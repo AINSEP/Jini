@@ -28,7 +28,7 @@ function quote(name: string): string {
 }
 
 async function addSheet(connection: DuckDBConnection, table: SheetTable, signal: AbortSignal): Promise<void> {
-  const fields = table.columns.map(column => quote(column.name) + (column.type === "number" ? " DOUBLE" : " VARCHAR"));
+  const fields = table.columns.map(column => quote(column.name) + " " + (column.sqlType ?? (column.type === "number" ? "DOUBLE" : "VARCHAR")));
   (await connection.run("CREATE TABLE sheet (" + fields.join(", ") + ")")).closeSync();
   signal.throwIfAborted();
   const appender = await connection.createAppender("sheet");

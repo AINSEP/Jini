@@ -60,6 +60,30 @@
       "types": "./dist/testing.d.ts",
       "import": "./dist/testing.js",
       "default": "./dist/testing.js"
+    },
+    "./spreadsheets/xlsx": {
+      "types": "./dist/spreadsheets/node.d.ts",
+      "import": "./dist/spreadsheets/node.js",
+      "default": "./dist/spreadsheets/node.js"
+    },
+    "./spreadsheets/univer": {
+      "types": "./dist/spreadsheets/univer.d.ts",
+      "import": "./dist/spreadsheets/univer.js",
+      "default": "./dist/spreadsheets/univer.js"
+    },
+    "./spreadsheets/univer-calc": {
+      "types": "./dist/spreadsheets/calculate.d.ts",
+      "import": "./dist/spreadsheets/calculate.js",
+      "default": "./dist/spreadsheets/calculate.js"
+    },
+    "./spreadsheets/tools": {
+      "types": "./dist/spreadsheets/tools.d.ts",
+      "import": "./dist/spreadsheets/tools.js",
+      "default": "./dist/spreadsheets/tools.js"
+    },
+    "./spreadsheets/duckdb": {
+      "types": "./dist/spreadsheets/duckdb.d.ts",
+      "import": "./dist/spreadsheets/duckdb.js"
     }
   },
   "files": [
@@ -77,5 +101,78 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
+  },
+  "peerDependencies": {
+    "@univerjs/core": "1.6.2",
+    "@univerjs/engine-formula": "1.6.2",
+    "@univerjs/sheets": "1.6.2",
+    "@univerjs/sheets-formula": "1.6.2",
+    "@univerjs/preset-sheets-core": "1.6.2",
+    "@univerjs/presets": "1.6.2",
+    "exceljs": "4.4.0",
+    "yauzl": "3.4.0",
+    "csv-parse": "7.0.3",
+    "csv-stringify": "6.9.0",
+    "@jini-ai/file-processor": "workspace:*",
+    "@jini-ai/agent-plugins": "workspace:*",
+    "rxjs": "7.8.2"
+  },
+  "peerDependenciesMeta": {
+    "@univerjs/core": {
+      "optional": true
+    },
+    "@univerjs/engine-formula": {
+      "optional": true
+    },
+    "@univerjs/sheets": {
+      "optional": true
+    },
+    "@univerjs/sheets-formula": {
+      "optional": true
+    },
+    "@univerjs/preset-sheets-core": {
+      "optional": true
+    },
+    "@univerjs/presets": {
+      "optional": true
+    },
+    "exceljs": {
+      "optional": true
+    },
+    "yauzl": {
+      "optional": true
+    },
+    "csv-parse": {
+      "optional": true
+    },
+    "csv-stringify": {
+      "optional": true
+    },
+    "@jini-ai/file-processor": {
+      "optional": true
+    },
+    "@jini-ai/agent-plugins": {
+      "optional": true
+    },
+    "rxjs": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@univerjs/core": "1.6.2",
+    "@univerjs/engine-formula": "1.6.2",
+    "@univerjs/sheets": "1.6.2",
+    "@univerjs/sheets-formula": "1.6.2",
+    "@univerjs/preset-sheets-core": "1.6.2",
+    "@univerjs/presets": "1.6.2",
+    "exceljs": "4.4.0",
+    "yauzl": "3.4.0",
+    "csv-parse": "7.0.3",
+    "csv-stringify": "6.9.0",
+    "@jini-ai/file-processor": "workspace:*",
+    "@jini-ai/agent-plugins": "workspace:*",
+    "rxjs": "7.8.2",
+    "@types/yauzl": "^3.4.0",
+    "zod": "^4.3.6"
   }
 }

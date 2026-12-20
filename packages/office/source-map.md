@@ -15,3 +15,27 @@ The contract design comes from [DoItForMe’s Office extraction spec](https://gi
 ## Styling rule for later Office units
 
 Each piece must ship its default stylesheet as a separate, optional import, such as `@jini-ai/office/spreadsheets/styles.css`. JavaScript must never inject CSS. Default styles must read only `--jini-office-*` CSS custom properties for theme values, falling back to shared Jini tokens so hosts can override the variables. Components must expose stable class names and data attributes and work without any Jini CSS so hosts can supply all styling themselves. Use inline styles only for computed geometry. U1a ships no CSS.
+
+## Spreadsheets
+
+Spreadsheet extraction baseline `3a25fae8f9ef227f9a6f079739b4bf3060a94f29`.
+
+| Source path | Adaptation |
+| --- | --- |
+| `packages/sheets/src/ports.ts` | Retained worksheet, cell, file codec, and SQL result contracts. |
+| `packages/sheets/src/limits.ts` | Retained frozen wire constraints and separated model bounds. |
+| `packages/sheets/src/service.ts` | Retained shared file inspection and query projections. |
+| `packages/sheets/src/table.ts` | Retained header inference and type coercion. |
+| `packages/sheets/src/adapters/workbook.ts` | Retained grid serialization and number formats with a headless model. |
+| `packages/sheets/src/adapters/calculate.ts` | Exposed the formula engine through an optional adapter. |
+| `packages/sheets/src/adapters/univer.ts` | Exposed the grid and reveal hooks through an optional adapter. |
+| `packages/sheets/src/adapters/csv.ts` | Reused the shared dialect detector and retained CSV formula handling. |
+| `packages/sheets/src/adapters/xlsx.ts` | Reused the shared reader and new-workbook writer. Kept the existing template update behavior. |
+| `packages/sheets/src/adapters/node.ts` | Adapted codec composition and removed eager formula and SQL loading. |
+| `features/views-design/src/adapters/views/embedded-sheets.ts` | Extracted A1 range operations, grid patching, chart metadata, and workbook export dispatch. |
+| `packages/contracts/src/editor-address.ts` | Preserved worksheet, address, and range schemas for tools. |
+| `packages/contracts/src/embedded-editors.ts` | Preserved patch IDs and schema shapes at the wire boundary. |
+| `features/views-design/src/tools/views/embedded-tools.ts` | Retained active selection, range replies, and saved-edit tool IDs behind host ports. |
+| `features/notes-office/src/tools/office.ts` | Retained spreadsheet catalog tool shapes behind the host catalog port. |
+| `features/documents/src/tools/sheets/tools.ts` | Retained shared spreadsheet inspection, query, and CSV artifact registrations. |
+| `features/documents/src/tools/sheets/local.ts` | Retained local picker and detached-copy IDs and input shapes. |

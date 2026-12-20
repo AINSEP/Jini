@@ -1,0 +1,144 @@
+import { OfficeError } from '../core/errors.js';
+import { SetSelectionsOperation, type ISetSelectionsOperationParams } from '@univerjs/sheets';
+import type { FWorkbook } from '@univerjs/sheets/facade';
+import { UniverSheetsCorePreset } from '@univerjs/preset-sheets-core';
+import enUS from '@univerjs/preset-sheets-core/locales/en-US';
+import esES from '@univerjs/preset-sheets-core/locales/es-ES';
+import { CommandType, createUniver, LocaleType, mergeLocales, type IRange, type IWorksheetData } from '@univerjs/presets';
+import { idFor, readGridCell, restoreWorkbook } from './workbook.js';
+import { sheetLimits } from './limits.js';
+import type { SheetCell, SheetDocument, SheetEdit, Worksheet } from './ports.js';
+
+function cellKey({ row, column }: Pick<SheetCell, 'row' | 'column'>) { return row * sheetLimits.columns + column; }
+
+function currentCells({ cellData = {} }: Pick<Partial<IWorksheetData>, 'cellData'>) {
+  const cells = new Map<number, SheetCell>();
+  for (const [r, columns] of Object.entries(cellData)) {
+    for (const [c, cell] of Object.entries(columns)) {
+      if (!cell) continue;
+      const entry = readGridCell({ row: Number(r), column: Number(c), cell });
+      if (entry.value !== null || entry.formula) cells.set(cellKey(entry), entry);
+    }
+  }
+  return cells;
+}
+
+function changedCell({ before, after }: { before?: SheetCell | undefined; after: SheetCell }) {
+  if (before?.formula || after.formula) return before?.formula !== after.formula;
+  return (before?.value ?? null) !== after.value;
+}
+
+function collectEdits({ grid, sheet }: { grid: Partial<IWorksheetData>; sheet: Worksheet }) {
+  if (grid.name !== sheet.name) throw new OfficeError('invalid-data', 'Keep the original worksheet names when saving a copy.');
+  const before = new Map(sheet.cells.map((cell) => [cellKey(cell), cell]));
+  const after = currentCells(grid);
+  const edits: SheetEdit[] = [];
+  for (const [key, cell] of after) {
+    if (changedCell({ before: before.get(key), after: cell })) edits.push({ ...cell, sheet: sheet.name });
+  }
+  for (const [key, cell] of before) {
+    if (!after.has(key) && (cell.formula || cell.value !== null)) {
+      edits.push({ sheet: sheet.name, row: cell.row, column: cell.column, value: null });
+    }
+  }
+  return edits;
+}
+
+type Selection = { sheet: string; range?: string | undefined };
+
+type GridOptions = {
+  container: HTMLElement; name: string; document: SheetDocument; onChange?: () => void;
+  onEditing?: () => void; onSelection?: (selection: Selection) => void; initialSelection?: Selection; full?: boolean; dark?: boolean; locale?: string;
+};
+
+function nativeChanges(id: string, type?: CommandType) {
+  return (type === undefined || type === CommandType.MUTATION) && /^(sheet|sheets|numfmt)\.mutation\./u.test(id)
+    && !/(?:selection|active-sheet|set-worksheet-active|formula-calculation)/u.test(id);
+}
+
+function rangeName(range?: IRange) {
+  if (!range) return undefined;
+  const cell = (r: number, c: number) => {
+    let name = '';
+    for (let n = c + 1; n > 0; n = Math.floor((n - 1) / 26)) name = String.fromCharCode(65 + (n - 1) % 26) + name;
+    return name + (r + 1);
+  };
+  const first = cell(range.startRow, range.startColumn);
+  const last = cell(range.endRow, range.endColumn);
+  return first === last ? first : first + ':' + last;
+}
+
+function restoreSelection(workbook: FWorkbook, selection?: Selection) {
+  if (!selection) return;
+  const tab = workbook.getSheetByName(selection.sheet);
+  if (!tab) return;
+  workbook.setActiveSheet(tab);
+  if (selection.range) tab.getRange(selection.range).activate();
+}
+
+function bindSelectionChanges(univerAPI: ReturnType<typeof createUniver>['univerAPI'], workbook: FWorkbook, onSelection?: (selection: Selection) => void) {
+  if (!onSelection) return;
+  const moves = univerAPI.addEvent(univerAPI.Event.SelectionChanged, ({ worksheet, selections }) => {
+    onSelection({ sheet: worksheet.getSheetName(), range: rangeName(selections.at(-1)) });
+  });
+  const commands = workbook.onCommandExecuted(({ id, params }) => {
+    if (id !== SetSelectionsOperation.id) return;
+    const data = params as ISetSelectionsOperationParams;
+    const worksheet = workbook.getSheetBySheetId(data.subUnitId);
+    const range = rangeName(data.selections.at(-1)?.range);
+    if (worksheet && range) onSelection({ sheet: worksheet.getSheetName(), range });
+  });
+  return { dispose: () => { moves?.dispose(); commands.dispose(); } };
+}
+
+function gridLocale(locale: string) {
+  return locale.split('-')[0] === 'es' ? LocaleType.ES_ES : LocaleType.EN_US;
+}
+
+export function mountSheetGrid({ container, name, document, onChange, onEditing, onSelection, initialSelection, full = false, dark = false, locale = 'en' }: GridOptions) {
+  const { univer, univerAPI } = createUniver({
+    locale: gridLocale(locale), locales: { [LocaleType.EN_US]: mergeLocales(enUS), [LocaleType.ES_ES]: mergeLocales(esES) }, darkMode: dark,
+    presets: [UniverSheetsCorePreset({ container, header: full, toolbar: full, contextMenu: full, formulaBar: full,
+      footer: full ? { sheetBar: true, statisticBar: true, menus: true, zoomSlider: true } : false,
+      disableAutoFocus: true, sheets: { enableFillHandle: full }, formula: { functionScreenTips: full } })],
+  });
+  try {
+    const workbook = univerAPI.createWorkbook(restoreWorkbook(document, name));
+    restoreSelection(workbook, initialSelection);
+    const changes = full
+      ? workbook.onCommandExecuted(({ id, type }) => { if (nativeChanges(id, type)) onChange?.(); })
+      : onChange && univerAPI.addEvent(univerAPI.Event.SheetValueChanged, onChange);
+    const started = onEditing && univerAPI.addEvent(univerAPI.Event.SheetEditStarted, onEditing);
+    const ended = onEditing && univerAPI.addEvent(univerAPI.Event.SheetEditEnded, () => onChange?.());
+    const selection = () => {
+      const active = workbook.getActiveSheet();
+      return { sheet: active.getSheetName(), range: active.getSelection()?.getActiveRange()?.getA1Notation() };
+    };
+    const selected = bindSelectionChanges(univerAPI, workbook, onSelection);
+    return {
+      selection,
+      reveal: (next: Selection) => restoreSelection(workbook, next),
+      setLocale: (next: string) => univer.setLocale(gridLocale(next)),
+      choose: ({ index }: { index: number }) => { workbook.setActiveSheet(idFor({ index })); },
+      setDark: (value: boolean) => univerAPI.toggleDarkMode(value),
+      activeSheet: () => workbook.getActiveSheet().getSheetName(),
+      editing: () => workbook.isCellEditing(),
+      capture: () => JSON.stringify(workbook.save()),
+      edits: async (_input: Record<string, never>) => {
+        if (workbook.isCellEditing() && !await workbook.endEditingAsync(true)) throw new OfficeError('invalid-data', 'Finish the active cell edit to save.');
+        const snapshot = workbook.save();
+        return document.worksheets.flatMap((sheet, index) => {
+          const grid = snapshot.sheets[idFor({ index })];
+          if (!grid) throw new OfficeError('invalid-data', 'Restore the original worksheets before saving a copy.');
+          return collectEdits({ grid, sheet });
+        });
+      },
+      dispose: (_input: Record<string, never>) => {
+        selected?.dispose(); changes?.dispose(); started?.dispose(); ended?.dispose(); univer.dispose();
+      },
+    };
+  } catch (error) {
+    univer.dispose();
+    throw error;
+  }
+}

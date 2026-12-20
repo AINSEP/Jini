@@ -1,0 +1,191 @@
+import { OfficeError } from '../core/errors.js';
+import { type ICellData, type IWorkbookData, type IWorksheetData } from '@univerjs/core';
+import { checkSheetSize, sheetLimits } from './limits.js';
+import type { SheetCell, SheetDocument, Worksheet } from './ports.js';
+
+export function idFor({ index }: { index: number }) { return `sheet-${index}`; }
+
+export function toGridCell({ formula, value }: SheetCell): ICellData {
+  if (formula) return { f: formula, v: value };
+  if (typeof value === 'string') return { v: value, t: 4 };
+  if (typeof value === 'boolean') return { v: value ? 1 : 0, t: 3 };
+  return { v: value };
+}
+
+function gridSheet(id: string, sheet: Worksheet): Partial<IWorksheetData> {
+  const cellData: IWorksheetData['cellData'] = {};
+  for (const cell of sheet.cells) (cellData[cell.row] ??= {})[cell.column] = toGridCell(cell);
+  return {
+    id, name: sheet.name, cellData,
+    rowCount: Math.max(60, sheet.rows + 20),
+    columnCount: Math.max(26, sheet.columns + 6),
+  };
+}
+
+export function initialWorkbook({ name, worksheets }: { name: string; worksheets: Worksheet[] }): Partial<IWorkbookData> {
+  const sheetOrder = worksheets.map((_sheet, index) => idFor({ index }));
+  const sheets = Object.fromEntries(worksheets.map((sheet, index) => {
+    const id = idFor({ index });
+    return [id, gridSheet(id, sheet)];
+  }));
+  return { name, sheets, sheetOrder };
+}
+
+export function readGridCell({ row, column, cell }: { row: number; column: number; cell: ICellData }): SheetCell {
+  const value = cell.p?.body?.dataStream?.replace(/\r\n$/u, '') ?? cell.v ?? null;
+  return { row, column, value: cell.t === 3 ? value === true || value === 1 : value,
+    formula: cell.f || undefined };
+}
+
+function workbookGrid(grid?: string): Partial<IWorkbookData> {
+  return grid ? JSON.parse(grid) as Partial<IWorkbookData> : {};
+}
+
+function worksheetId(name: string, index: number, previous: Partial<IWorkbookData>) {
+  const found = previous.sheetOrder?.find((id) => previous.sheets?.[id]?.name === name);
+  return found ?? `sheet-${index}-${encodeURIComponent(name)}`;
+}
+
+function cellStyles(base: Partial<IWorksheetData>) {
+  const data: IWorksheetData['cellData'] = {};
+  for (const [row, cells] of Object.entries(base.cellData ?? {})) {
+    for (const [column, cell] of Object.entries(cells as Record<string, ICellData | undefined>)) {
+      if (!cell) continue;
+      const { f: _formula, v: _value, t: _type, p: _rich, si: _sharedFormula, ...style } = cell;
+      if (Object.keys(style).length) (data[Number(row)] ??= {})[Number(column)] = style;
+    }
+  }
+  return data;
+}
+
+function currentCell(existing: ICellData | undefined, entry: SheetCell) {
+  if (!existing) return toGridCell(entry);
+  const original = readGridCell({ ...entry, cell: existing });
+  return original.formula === entry.formula && original.value === entry.value ? existing : toGridCell(entry);
+}
+
+function mergeGridSheet(base: Partial<IWorksheetData> | undefined, id: string, tab: Worksheet) {
+  const clean = gridSheet(id, tab);
+  if (!base) return clean;
+  return { ...base, ...clean, ...worksheetDimensions(base, clean), cellData: mergedCells(base, tab) };
+}
+
+function worksheetDimensions(base: Partial<IWorksheetData>, clean: Partial<IWorksheetData>) {
+  return { rowCount: Math.max(base.rowCount ?? 0, clean.rowCount ?? 0),
+    columnCount: Math.max(base.columnCount ?? 0, clean.columnCount ?? 0) };
+}
+
+function mergedCells(base: Partial<IWorksheetData>, tab: Worksheet) {
+  const data = cellStyles(base);
+  for (const entry of tab.cells) {
+    const row = data[entry.row] ??= {};
+    row[entry.column] = { ...row[entry.column], ...currentCell(base.cellData?.[entry.row]?.[entry.column], entry) };
+  }
+  return data;
+}
+
+export function restoreWorkbook(document: SheetDocument, name: string): Partial<IWorkbookData> {
+  if (!document.grid) return initialWorkbook({ name, worksheets: document.worksheets });
+  const previous = workbookGrid(document.grid);
+  const order = document.worksheets.map(({ name }, index) => worksheetId(name, index, previous));
+  const sheets = Object.fromEntries(document.worksheets.map((tab, index) => {
+    const id = order[index]!;
+    return [id, mergeGridSheet(previous.sheets?.[id], id, tab)];
+  }));
+  const { id: _id, ...rest } = previous;
+  return { ...rest, name, sheetOrder: order, sheets };
+}
+
+function projectedWorksheet(source: Partial<IWorksheetData>): Worksheet {
+  const name = source.name;
+  if (typeof name !== 'string' || !name.trim()) throw new OfficeError('invalid-data', 'Enter a worksheet name.');
+  const cells = projectCells(source);
+  const rows = cells.reduce((max, cell) => Math.max(max, cell.row + 1), 0);
+  const columns = cells.reduce((max, cell) => Math.max(max, cell.column + 1), 0);
+  checkSheetSize({ rows, columns });
+  return { name, cells, rows, columns };
+}
+
+function projectCells({ cellData }: Partial<IWorksheetData>) {
+  const cells: SheetCell[] = [];
+  for (const [row, columns] of Object.entries(cellData ?? {})) {
+    for (const [column, cell] of Object.entries(columns)) {
+      if (!cell) continue;
+      const entry = readGridCell({ row: Number(row), column: Number(column), cell });
+      validateCell(entry);
+      if (entry.value !== null || entry.formula) cells.push(entry);
+    }
+  }
+  return cells;
+}
+
+function gridCoordinate(index: number, limit: number) {
+  return Number.isInteger(index) && index >= 0 && index < limit;
+}
+
+function validateCell({ row, column, value }: SheetCell) {
+  if (!gridCoordinate(row, sheetLimits.rows) || !gridCoordinate(column, sheetLimits.columns)) {
+    throw new OfficeError('invalid-data', 'This cell exceeds the workbook bounds.');
+  }
+  if (value !== null && !['string', 'number', 'boolean'].includes(typeof value)) throw new OfficeError('invalid-data', 'This cell has an unsupported value.');
+}
+
+export function captureWorkbook(grid: string, format: SheetDocument['format']): SheetDocument {
+  const { sheetOrder, sheets } = workbookGrid(grid);
+  if (!Array.isArray(sheetOrder) || !sheetOrder.length || !sheets) throw new OfficeError('invalid-data', 'A workbook must contain a worksheet.');
+  const worksheets = sheetOrder.map((id) => {
+    if (typeof id !== 'string' || !Object.hasOwn(sheets, id) || !sheets[id]) throw new OfficeError('invalid-data', 'This workbook contains an invalid sheet.');
+    return projectedWorksheet(sheets[id]!);
+  });
+  if (new Set(worksheets.map(({ name }) => name.toLowerCase())).size !== worksheets.length) throw new OfficeError('invalid-data', 'Use unique names for worksheet tabs.');
+  return { format, grid, worksheets };
+}
+
+
+type CellArea = { start: { row: number; column: number }; end: { row: number; column: number } };
+
+function formatGridCells(tab: Partial<IWorksheetData>, styles: Partial<IWorkbookData>['styles'], { start, end }: CellArea, pattern: string) {
+  const data = (tab.cellData ??= {});
+  tab.rowCount = Math.max(tab.rowCount ?? 0, end.row + 1);
+  tab.columnCount = Math.max(tab.columnCount ?? 0, end.column + 1);
+  for (let r = start.row; r <= end.row; r++) {
+    const row = (data[r] ??= {});
+    for (let c = start.column; c <= end.column; c++) {
+      const cell = row[c] ?? {};
+      const style = typeof cell.s === 'string' ? styles?.[cell.s] : cell.s;
+      row[c] = { ...cell, s: { ...style, n: { pattern } } };
+    }
+  }
+}
+
+export function applyNumberFormat(document: SheetDocument, name: string, range: CellArea, pattern: string) {
+  const grid = restoreWorkbook(document, 'Workbook');
+  const id = grid.sheetOrder?.find((value) => grid.sheets?.[value]?.name === name);
+  const tab = id && grid.sheets?.[id];
+  if (!tab) throw new OfficeError('invalid-data', 'Choose an existing worksheet.');
+  formatGridCells(tab, grid.styles, range, pattern);
+  return { ...document, grid: JSON.stringify(grid) };
+}
+
+export type NumberFormat = { row: number; column: number; pattern: string };
+
+function formatPattern(cell: ICellData | undefined, styles: Partial<IWorkbookData>['styles']) {
+  const style = cell?.s;
+  return (typeof style === 'string' ? styles?.[style] : style)?.n?.pattern;
+}
+
+export function numberFormats(document: SheetDocument) {
+  const grid = workbookGrid(document.grid);
+  const formats = new Map<string, NumberFormat[]>();
+  for (const [index, tab] of document.worksheets.entries()) {
+    const id = worksheetId(tab.name, index, grid);
+    const data = grid.sheets?.[id]?.cellData;
+    if (!data) continue;
+    const cells = tab.cells.flatMap(({ row, column }) => {
+      const pattern = formatPattern(data[row]?.[column], grid.styles);
+      return pattern ? [{ row, column, pattern }] : [];
+    });
+    if (cells.length) formats.set(tab.name, cells);
+  }
+  return formats;
+}

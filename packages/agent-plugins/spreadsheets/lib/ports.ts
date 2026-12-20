@@ -3,12 +3,12 @@ import type { Cell, ColumnType, Result } from "./types.js";
 export type SheetValue = Cell | boolean;
 export type SheetRow = Record<string, SheetValue>;
 
-export interface SheetColumn { id: string; name: string; type: ColumnType }
+export interface SheetColumn { id: string; name: string; type: ColumnType; sqlType?: "BOOLEAN" }
 
 /** Column vectors keyed by opaque IDs keep worksheet headers separate from program identifiers. */
 export interface SheetTable {
   columns: SheetColumn[];
-  data: Record<string, Cell[]>;
+  data: Record<string, SheetValue[]>;
   rowCount: number;
 }
 
