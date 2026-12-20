@@ -9,8 +9,9 @@ export interface Frame extends SheetTable { nextId: number }
 
 export function frameOf(required: { loaded: LoadedTable }): Frame {
   const { loaded } = required;
-  const data: Record<string, Cell[]> = {};
-  for (const column of loaded.columns) data[column.id] = loaded.table.array(column.id) as Cell[];
+  // Loaded tables retain immutable vectors so paging never copies all cells just to read a page.
+  // A caller may also supply an Arquero table with its own ordering or filters.
+  const data = loaded.data ?? Object.fromEntries(loaded.columns.map(column => [column.id, loaded.table.array(column.id) as Cell[]]));
   return { columns: loaded.columns, data, rowCount: loaded.rowCount, nextId: loaded.columns.length };
 }
 
@@ -50,16 +51,23 @@ export interface RowBudget {
   measure: (columns: string[], row?: Row) => number;
 }
 
-export function frameRows(required: { frame: Frame; maxRows: number; budget: RowBudget }): Row[] {
-  const { frame, budget } = required;
+export function* rowsOf(frame: Frame, start: number, end: number): Generator<Row> {
+  for (let index = start; index < end; index++) {
+    const row: Row = Object.create(null); // Uploaded headers can name properties such as __proto__.
+    for (const column of frame.columns) row[column.name] = clean({ value: frame.data[column.id]![index] });
+    yield row;
+  }
+}
+
+export function frameRows(required: { frame: Frame; maxRows: number; offset: number; budget: RowBudget }): Row[] {
+  const { frame, budget, offset } = required;
   const columns = frame.columns.map(column => column.name);
   let remaining = budget.maxBytes - budget.measure(columns);
-  const count = Math.min(frame.rowCount, required.maxRows);
+  const end = Math.min(frame.rowCount, offset + required.maxRows);
   const rows: Row[] = [];
-  for (let i = 0; i < count; i++) {
-    const row: Row = Object.create(null); // Uploaded headers can name properties such as __proto__.
-    for (const column of frame.columns) row[column.name] = clean({ value: frame.data[column.id]![i] });
-    remaining -= budget.measure(columns, row);
+  for (const row of rowsOf(frame, offset, end)) {
+    const bytes = budget.measure(columns, row);
+    remaining -= bytes;
     // Repeated join values can expand a small input substantially. Stop before retaining the row.
     if (remaining < 0) break;
     rows.push(row);

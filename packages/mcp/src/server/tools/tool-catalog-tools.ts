@@ -23,6 +23,14 @@ import { inspectCommand } from '../command-validation.js';
 import { daemonCallOptions, READ_ONLY_ANNOTATIONS, requireString, type McpToolContext, type McpToolDef } from '../tool-protocol.js';
 
 
+function describedDiscoveryCopy({ purpose, usageNotes, keywords }: Record<string, unknown>) {
+  return {
+    ...(typeof purpose === 'string' ? { purpose } : {}),
+    ...(typeof usageNotes === 'string' ? { usageNotes } : {}),
+    ...(typeof keywords === 'string' ? { keywords } : {}),
+  };
+}
+
 /** Project the daemon descriptor after the handler has checked its shape and identity.
  * Unknown risk remains unclassified and therefore cannot claim a read-only annotation.
  * @complexity O(1); no effects. The schema is checked by the publication boundary.
@@ -35,7 +43,7 @@ function describedDescriptor({ id, data }: { id: string; data: Record<string, un
     ...(typeof data.readOnly === 'boolean' ? { readOnly: data.readOnly } : {}),
     ...(data.inputSchema === undefined ? {} : { inputSchema: data.inputSchema }),
     ...(data.inputExample === undefined ? {} : { inputExample: data.inputExample as NonNullable<ToolDescriptor['inputExample']> }),
-    ...(typeof data.usageNotes === 'string' ? { usageNotes: data.usageNotes } : {}),
+    ...describedDiscoveryCopy(data),
     ...(typeof data.unavailableReason === 'string' ? { unavailableReason: data.unavailableReason } : {}),
   };
 }

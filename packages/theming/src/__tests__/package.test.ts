@@ -1,6 +1,6 @@
 import { isThemeFont, isThemeFontPath, isWoff2, maxPackageTotalFontBytes } from '../index.js';
 import { describe, expect, it } from 'vitest';
-import { checkThemePackage, composeThemeCss, effectiveTokens, exportPackage, maxPackageFontBytes, maxThemeCssBytes, resolveToken, splitThemeCss, toBase64, validateThemeCss } from '../index.js';
+import { checkThemePackage, composeThemeCss, effectiveTokens, exportPackage, maxThemeCssBytes, resolveToken, splitThemeCss, toBase64, validateThemeCss } from '../index.js';
 import { css, fontBytes, fontPath, themeOptions } from './fixtures.js';
 
 it('round trips binary data across the Base64 encoder chunk boundary', () => {
@@ -31,7 +31,7 @@ describe('theme CSS', () => {
     ['@media all { :root { --fg: red; } }', 'only set custom properties'],
     [':root { --fg: "/* hidden */"; }', 'only set custom properties'],
     [':root { --fg: red; } /*', 'only set custom properties'],
-    [`/*${'é'.repeat(maxThemeCssBytes / 2)}*/`, 'up to 32 KB'],
+    [`/*${'é'.repeat(maxThemeCssBytes / 2)}*/`, 'up to 1048576 bytes'],
   ])('refuses CSS outside the token gate (%#)', (input, message) => {
     expect(validateThemeCss(input)).toEqual({ ok: false, error: expect.stringContaining(message) });
   });
@@ -65,10 +65,11 @@ describe('design-system packages', () => {
   });
 
   it('refuses CSS over the limit after composing valid sheets', () => {
+    const options = { packageLimits: { maxThemeCssBytes: 32_768 } };
     const sheet = css.replace('system-ui', 'a'.repeat(11_000));
-    expect(validateThemeCss(sheet).ok).toBe(true);
-    expect(() => exportPackage({ name: 'Large', sheets: [sheet], look: { font: 'theme', accent: null } }))
-      .toThrow('Theme CSS can be up to 32 KB.');
+    expect(validateThemeCss(sheet, options).ok).toBe(true);
+    expect(() => exportPackage({ name: 'Large', sheets: [sheet], look: { font: 'theme', accent: null } }, options))
+      .toThrow('Theme CSS can be up to 32768 bytes.');
   });
 
   it.each([[0, 0], [11, 0], [13, 0], [15, 1], [null, 0]])('rejects an invalid WOFF2 header (%#)', (offset, value) => {
@@ -79,14 +80,16 @@ describe('design-system packages', () => {
     expect(result).toEqual({ ok: false, error: 'A font is not a valid WOFF2 file.' });
   });
 
-  it('allows eight fonts at the per-file limit, and rejects larger files or a ninth font', () => {
+  it('allows eight fonts at the host per-file limit, and rejects larger files or a ninth font', () => {
+    const maxFont = 300_000;
+    const options = { packageLimits: { maxPackageFonts: 8, maxPackageFontBytes: maxFont } };
     const paths = Array.from({ length: 9 }, (_, i) => `fonts/brand-${i}.woff2`);
     const fonts = paths.map(file => ({ file, family: 'Brand' }));
-    const files = Object.fromEntries(paths.map(file => [file, fontBytes(maxPackageFontBytes)]));
-    expect(checkThemePackage({ manifest: { name: 'Test', fonts: fonts.slice(0, 8) }, css, files })).toMatchObject({ ok: true });
-    expect(checkThemePackage({ manifest: { name: 'Test', fonts }, css, files })).toEqual({ ok: false, error: 'A design system can bring up to 8 font files.' });
-    files[paths[0]!] = fontBytes(maxPackageFontBytes + 1);
-    expect(checkThemePackage({ manifest: { name: 'Test', fonts: fonts.slice(0, 1) }, css, files })).toEqual({ ok: false, error: 'Each font file can be up to 300 KB.' });
+    const files = Object.fromEntries(paths.map(file => [file, fontBytes(maxFont)]));
+    expect(checkThemePackage({ manifest: { name: 'Test', fonts: fonts.slice(0, 8) }, css, files }, options)).toMatchObject({ ok: true });
+    expect(checkThemePackage({ manifest: { name: 'Test', fonts }, css, files }, options)).toEqual({ ok: false, error: 'A design system can bring up to 8 font files.' });
+    files[paths[0]!] = fontBytes(maxFont + 1);
+    expect(checkThemePackage({ manifest: { name: 'Test', fonts: fonts.slice(0, 1) }, css, files }, options)).toEqual({ ok: false, error: 'Each font file can be up to 300000 bytes.' });
   });
 
   it('requires identity tokens and a dark block', () => {
@@ -110,7 +113,7 @@ it('bounds self references and deep chains without losing shallow fallbacks', ()
 it('leaves previews unresolved if var expansion would exceed the theme byte budget', () => {
   const nested = 'var(--leaf) '.repeat(100);
   const tokens = new Map([['--root', nested], ['--leaf', 'red '.repeat(100)]]);
-  expect(resolveToken(tokens, '--root')).toBe(nested);
+  expect(resolveToken(tokens, '--root', 32_768)).toBe(nested);
 });
 
 it('requires an explicit schemes list to include both light and dark', () => {
@@ -151,10 +154,10 @@ it.each([[16, 0], [20, 0], [20, 3], [28, 51], [36, 1], [44, 1]])(
   },
 );
 
-it('exports the shared font rules and preserves the existing full-package font allowance', () => {
+it('exports the shared font rules and exposes the default aggregate font allowance', () => {
   expect(isThemeFontPath(fontPath)).toBe(true);
   expect(isThemeFontPath('fonts/../brand.woff2')).toBe(false);
   expect(isThemeFont({ file: fontPath, family: 'Brand', weight: '400', style: 'normal' })).toBe(true);
   expect(isWoff2(fontBytes())).toBe(true);
-  expect(maxPackageTotalFontBytes).toBe(2_400_000);
+  expect(maxPackageTotalFontBytes).toBe(33_554_432);
 });

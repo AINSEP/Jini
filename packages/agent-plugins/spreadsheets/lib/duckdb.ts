@@ -1,7 +1,7 @@
 import { setImmediate } from "node:timers/promises";
 import type { DuckDBConnection, DuckDBDataChunk, DuckDBResult, DuckDBValue } from "@duckdb/node-api";
 import type { SheetAnalysis, SheetResult, SheetRow, SheetTable, SheetValue } from "./ports.js";
-import { fail, type Result } from "./types.js";
+import { defaultLimits, fail, type Result } from "./types.js";
 
 const allowedStatement = /^\s*(?:SELECT|WITH|FROM|PIVOT|SUMMARIZE|VALUES)\b/iu;
 const timeout = 5_000;
@@ -55,31 +55,39 @@ function sheetValue(value: DuckDBValue): SheetValue {
 function appendChunk(
   chunk: DuckDBDataChunk,
   columns: string[],
-  state: { rows: SheetRow[]; remaining: number; limit: number },
+  state: { rows: SheetRow[]; remaining: number; limit: number; skip: number; measure: (row: SheetRow) => number },
 ): boolean {
   for (let index = 0; index < chunk.rowCount; index++) {
+    // Skip the requested prefix without converting it to JavaScript row objects.
+    if (state.skip > 0) {
+      state.skip--;
+      continue;
+    }
     // Read only one row beyond the limit to detect truncation without counting the full result.
     if (state.rows.length === state.limit) return false;
     const cells = chunk.getRowValues(index);
     const row = Object.fromEntries(columns.map((column, at) => [column, sheetValue(cells[at] ?? null)]));
-    state.remaining -= Buffer.byteLength(JSON.stringify(row)) + 1;
+    state.remaining -= state.measure(row) + 1;
     if (state.remaining < 0) return false;
     state.rows.push(row);
   }
   return true;
 }
 
-async function readResult(stream: DuckDBResult, limit: number, signal: AbortSignal): Promise<Result<SheetResult>> {
+async function readResult(stream: DuckDBResult, { limit, offset = 0, signal }: QueryInput): Promise<Result<SheetResult>> {
   const columns = stream.deduplicatedColumnNames();
-  const maxBytes = limit <= 100 ? 96_000 : 512 * 1024;
-  const remaining = maxBytes - Buffer.byteLength(JSON.stringify(columns));
-  if (columns.length > 200 || remaining < 0) {
-    return fail({ code: "output_too_large", message: "Select at most 200 columns and shorten output column names." });
-  }
-  const state = { rows: [] as SheetRow[], remaining, limit };
+  const preview = limit <= 100;
+  const maxBytes = preview ? 48 * 1024 : defaultLimits.maxBytes;
+  const measure = (value: SheetRow | string[]) => Buffer.byteLength(preview ? JSON.stringify(JSON.stringify(value)) : JSON.stringify(value));
+  const remaining = maxBytes - measure(columns);
+  if (remaining < 0) return fail({ code: "output_too_large", message: "Shorten output column names." });
+  const state = { rows: [] as SheetRow[], remaining, limit, skip: offset, measure };
   for await (const chunk of stream) {
     signal.throwIfAborted();
-    if (!appendChunk(chunk, columns, state)) return { ok: true, value: { columns, rows: state.rows, truncated: true } };
+    if (appendChunk(chunk, columns, state)) continue;
+    // A preview must return a usable continuation or explain why its first row cannot fit.
+    if (preview && state.rows.length === 0) return fail({ code: "output_too_large", message: "A SQL result row exceeds the query response limit. Select fewer columns or use spreadsheet_export." });
+    return { ok: true, value: { columns, truncated: true, nextOffset: offset + state.rows.length, rows: state.rows } };
   }
   return { ok: true, value: { columns, rows: state.rows, truncated: false } };
 }
@@ -99,7 +107,7 @@ async function select(connection: DuckDBConnection, api: DuckDB, input: QueryInp
     input.signal.throwIfAborted();
     const stream = await statement.stream();
     try {
-      return await readResult(stream, input.limit, input.signal);
+      return await readResult(stream, input);
     } finally {
       stream.closeSync();
     }
@@ -139,7 +147,8 @@ async function loadDuckDB(): Promise<DuckDB | undefined> {
 
 function validInput(input: QueryInput): boolean {
   return input.query.length <= 8_000 && allowedStatement.test(input.query)
-    && Number.isInteger(input.limit) && input.limit > 0 && input.limit <= 1_000;
+    && Number.isInteger(input.limit) && input.limit > 0 && input.limit <= defaultLimits.maxRows
+    && Number.isSafeInteger(input.offset ?? 0) && (input.offset ?? 0) >= 0;
 }
 
 /** Optional adapter. Loading the module does not load the native peer. */

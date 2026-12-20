@@ -95,14 +95,14 @@ test("a one-byte-over ordinary upload reports the configured 50 MiB limit", asyn
   );
 });
 
-test("the document limit is the shared media policy value, not a second literal", () => {
+test("document ingress uses the shared document policy value", () => {
   const source = readFileSync(new URL("../document-ingress.ts", import.meta.url), "utf8");
-  assert.ok(source.includes("MEDIA_MAX_UPLOAD_BYTES"), "document-ingress binds the shared policy value");
-  assert.doesNotMatch(source, /50\s*\*\s*1024\s*\*\s*1024/);
+  assert.ok(source.includes("MEDIA_MAX_DOCUMENT_BYTES"), "document-ingress binds the shared policy value");
+  assert.doesNotMatch(source, /100\s*\*\s*1024\s*\*\s*1024/);
 });
 
 test("the cms media entry re-exports the shared policy value at 50 MiB", async () => {
   const media = await import("../index.js");
   assert.equal(media.MEDIA_MAX_UPLOAD_BYTES, 50 * MIB);
-  assert.equal(media.MAX_DOCUMENT_BYTES, media.MEDIA_MAX_UPLOAD_BYTES);
+  assert.equal(media.MAX_DOCUMENT_BYTES, 100 * 1024 * 1024);
 });

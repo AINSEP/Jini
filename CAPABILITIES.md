@@ -1486,7 +1486,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `jini/site-import` | Stage a website as drafts for preview | `@jini-ai/agent-plugins/site-import` |
 | `jini/slide-design` | Plan and design slide decks | `@jini-ai/agent-plugins/slide-design` |
 | `jini/software-engineering` | Guide software development and verification | `@jini-ai/agent-plugins/software-engineering` |
-| `jini/spreadsheets` | Analyze granted CSV, TSV, XLSX and JSON attachments with Arquero, export results, and serve a workspace spreadsheet page | `@jini-ai/agent-plugins/spreadsheets` |
+| `jini/spreadsheets` | Analyze granted CSV, TSV, XLS, XLSX and JSON attachments up to 100 MiB, page queries, export results, and serve a workspace spreadsheet page | `@jini-ai/agent-plugins/spreadsheets` |
 | `jini/stripe` | Connect the Stripe payments provider | `@jini-ai/agent-plugins/stripe` |
 | `jini/supabase` | Set up storage for sign-ups and form entries (soon) | `@jini-ai/agent-plugins/supabase` |
 | `jini/ui-ux-design` | Design accessible interfaces | `@jini-ai/agent-plugins/ui-ux-design` |
@@ -1606,7 +1606,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | Resolve executables using PATH alone with fixed Windows suffixes | `@jini-ai/agent-runtime` | Use `resolveOnPath` with `pathOnly: true` for Windows `.exe`, `.cmd`, `.bat` order independent of PATHEXT. |
 | Observe discovery subprocesses and decorate probe results | `@jini-ai/agent-runtime` | Use `NativeDiscoveryPolicy.observeProcess` and the `WrapProbeAgent` wrapper type with detectAgentsStream. |
 | Preview paths and undo availability during native turn capture | `@jini-ai/vibecoding` | Call `createNativeTurnCapture(...).preview()` to read checkpointed provenance without finishing. |
-| Set the HTML limit for direct screen add and update commands | `@jini-ai/canvas` | Pass `{ screenHtmlMaxLength }` to `createDesignCanvas`. |
+| Set the HTML limit for direct screen add and update commands | `@jini-ai/canvas` | Pass `{ screenHtmlMaxLength }` to `createDesignCanvas` to override the 1,000,000-character default. |
 | Rebind an authenticated window while preserving its exchange subscription | `@jini-ai/daemon/surface-exchanges/window-binding` and `@jini-ai/daemon/surface-exchanges` | Call `createWindowExchangeBinding(...).rebind()` and pass the binding to `createWindowExchangeDelivery`. |
 | Open both SQLite trace contracts with one provider setup | `@jini-ai/provider-plugins/observability-sqlite-trace/load` | Pass `loadProviders: loadPackagedProviderPlugins` to `openSqliteTrace`. |
 | Configure the shell session cookie name | `@jini-ai/http-kit/local-access` | Set the shellCookieName option on `LocalAccessPolicy` and `createLocalAccessSecretStore` |
@@ -1617,3 +1617,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | List and dismiss pending approval cards by owner and clear cards on activation revocation | `@jini-ai/core/gated-mutations` | `createPendingApprovalStore`, `PendingApprovalCard`, `IssuedApproval`, `IssuedApprovalStore`. Set the issuedApprovals gateway option and supply a reviewed-input digest. |
 | Import pending approval cards and their gateway port from the core entry point | `@jini-ai/core` | `createPendingApprovalStore`, `PendingApprovalCard`, `IssuedApproval`, `IssuedApprovalStore` |
 | Configure the validated length for a borrowed ZIP handle from the Node host entry point | `@jini-ai/plugins/host/node` | `LazyZipOptions` |
+| Enforce an SSE deadline through HTTP response completion | `@jini-ai/http-kit` | Pass `{ deadlineMs, hardDeadline: true }` to `createSseChannel`. |
+| Author purpose, usage notes, keywords and discovery metadata in `jini-agent-tools.json` | `@jini-ai/agent-plugins/lifecycle/tools` | Use `defineAgentPluginToolContribution` and `createAgentPluginToolProjection`. |
+| Project tool descriptions and search vocabulary | `@jini-ai/agentic`, `@jini-ai/mcp` | WebMCP registrations and MCP catalog entries carry `purpose`, `usageNotes` and `keywords`. |
+| Configure manifest, CSS, font and archive budgets through the packageLimits option | `@jini-ai/theming` | Share `ThemePackageLimits` across `checkThemePackage`, browser uploads and the appearance service. |

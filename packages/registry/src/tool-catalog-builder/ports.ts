@@ -8,6 +8,8 @@ export interface ToolDescriptor {
   readonly id: string;
   readonly purpose?: string;
   readonly description?: string | undefined;
+  readonly keywords?: string;
+  readonly usageNotes?: string;
   readonly inputSchema?: unknown;
 }
 export interface ToolDescriptorSource { list(): readonly ToolDescriptor[] }
@@ -17,10 +19,12 @@ export interface ToolCatalogEntry {
   readonly id: string;
   readonly source: string;
   readonly description: string;
+  readonly keywords?: string;
+  readonly usageNotes?: string;
   readonly purpose?: string;
   readonly inputSchema?: unknown;
 }
-export interface ToolCatalogHit extends Omit<ToolCatalogEntry, 'inputSchema' | 'purpose'> {
+export interface ToolCatalogHit extends Omit<ToolCatalogEntry, 'inputSchema' | 'purpose' | 'usageNotes' | 'keywords'> {
   readonly score: number;
   /** Bounded one-line argument signature; describe_tool has the schema. */
   readonly inputSignature: string;
@@ -32,7 +36,7 @@ export interface ToolCatalogQuery {
   describe(required: { id: string }): ToolCatalogEntry | null;
 }
 /** A ranking backend is not itself the builder's public discovery projection. */
-interface CatalogStoreRow extends ToolCatalogEntry { readonly keywords?: string }
+type CatalogStoreRow = ToolCatalogEntry;
 interface CatalogStore {
   search(required: { query: string }, optional?: { limit?: number }): (Omit<ToolCatalogHit, 'inputSignature'> & {
     readonly inputSignature?: string;

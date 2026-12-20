@@ -9,7 +9,7 @@ type Entry = NonNullable<ReturnType<PreparedSnapshot['byId']['get']>>;
 
 export const COMMAND_NOT_FOUND = 'Command not found. Use search_tools to find a registered command.';
 
-const DISCOVERY_FIELDS = ['description', 'purpose', 'readOnly', 'inputSchema', 'usageNotes', 'unavailableReason'] as const;
+const DISCOVERY_FIELDS = ['description', 'purpose', 'readOnly', 'inputSchema', 'usageNotes', 'keywords', 'unavailableReason'] as const;
 
 function publicDescriptor(descriptor: ToolCatalogDescriptor, { checkedExample = false } = {}): ToolDescriptor {
   const fields = DISCOVERY_FIELDS.flatMap(key => descriptor[key] === undefined ? [] : [[key, descriptor[key]]]);

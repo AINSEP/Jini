@@ -16,10 +16,11 @@ export interface SheetResult {
   columns: string[];
   rows: SheetRow[];
   truncated: boolean;
+  nextOffset?: number;
 }
 
 /** Execute a bounded, read-only query over a decoded worksheet. */
 export interface SheetAnalysis<Query, Output extends SheetResult = SheetResult> {
-  query: (input: { table: SheetTable; query: Query; limit: number; signal: AbortSignal }) =>
+  query: (input: { table: SheetTable; query: Query; limit: number; offset?: number; signal: AbortSignal }) =>
     Result<Output> | Promise<Result<Output>>;
 }

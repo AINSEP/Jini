@@ -7,19 +7,23 @@ import test from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import ExcelJS from 'exceljs';
+import * as XLS from '@e965/xlsx';
+import manifest from '../plugin.json' with { type: 'json' };
 import pluginMcp from '../mcp.json' with { type: 'json' };
 import { createToolSearchIndex } from '../../../core/dist/tool-search-ranker.js';
 import { pluginAttachmentMetadata } from '../../../mcp/dist/federation/chat-attachments.js';
 
-async function connect(t, { duckdb = false } = {}) {
+async function connect(t, { duckdb = false, xls = false } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'spreadsheets-mcp-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await cp(new URL('../runtime/', import.meta.url), join(root, 'runtime'), { recursive: true });
   // Only the SQL scenario provisions the native peer outside the installed plugin payload.
-  if (duckdb) {
-    const scope = join(root, 'node_modules', '@duckdb');
+  // The BIFF scenario provisions its JavaScript peer beside the copied plugin.
+  for (const [enabled, peer] of [[duckdb, '@duckdb/node-api'], [xls, '@e965/xlsx']]) {
+    if (!enabled) continue;
+    const scope = join(root, 'node_modules', peer.split('/')[0]);
     await mkdir(scope, { recursive: true });
-    await symlink(fileURLToPath(new URL('../../node_modules/@duckdb/node-api', import.meta.url)), join(scope, 'node-api'), 'junction');
+    await symlink(fileURLToPath(new URL('../../node_modules/' + peer, import.meta.url)), join(root, 'node_modules', peer), 'junction');
   }
   const config = pluginMcp.mcpServers.spreadsheets;
   const client = new Client({ name: 'spreadsheet-tests', version: '1.0.0' });
@@ -62,9 +66,20 @@ async function load(client, name, bytes, table) {
   return call(client, 'spreadsheet_load', { ...file.args, table }, await file.meta('my-run'));
 }
 
+async function collectExport(client, first) {
+  const chunks = [];
+  let page = first;
+  for (;;) {
+    assert.equal(page.error, undefined);
+    chunks.push(page.data);
+    if (page.nextOffset === undefined) return chunks;
+    page = await call(client, 'spreadsheet_export', { exportId: page.exportId, offset: page.nextOffset });
+  }
+}
+
 test('the installed launcher advertises tools and requires the generic granted attachment metadata', async t => {
   const client = await connect(t);
-  assert.deepEqual(client.getServerVersion(), { name: 'spreadsheets', version: '0.1.0' });
+  assert.deepEqual(client.getServerVersion(), { name: 'spreadsheets', version: manifest.version });
   const { tools } = await client.listTools();
   assert.deepEqual(tools.map(tool => tool.name), ['spreadsheet_load', 'spreadsheet_tables', 'spreadsheet_describe', 'spreadsheet_query', 'spreadsheet_export']);
   for (const tool of tools) {
@@ -95,13 +110,20 @@ test('the installed launcher advertises tools and requires the generic granted a
   assert.deepEqual(await call(client, 'spreadsheet_tables'), { tables: [{ name: 'sales', rowCount: 2 }, { name: 'pipe', rowCount: 1 }] });
 });
 
-test('the installed spreadsheet tool reads a granted CSV larger than 4 MiB', async t => {
+test('the installed spreadsheet tool accepts a granted 100 MiB CSV and refuses one byte over the limit', async t => {
   const client = await connect(t);
-  const value = 'a'.repeat(200);
-  const csv = 'Value\n' + (value + '\n').repeat(22_000);
-  assert.ok(Buffer.byteLength(csv) > 4 * 1024 * 1024);
+  const limit = 100 * 1024 * 1024;
+  const csv = Buffer.allocUnsafe(limit);
+  const headerLength = csv.write('Value\n');
+  const record = 'a'.repeat(1023) + '\n';
+  csv.fill(record, headerLength);
+  const rowCount = Math.ceil((limit - headerLength) / record.length);
   assert.deepEqual(await load(client, 'large.csv', csv, 'large'), {
-    table: 'large', rowCount: 22_000, columns: [{ name: 'Value', type: 'text' }],
+    table: 'large', rowCount, columns: [{ name: 'Value', type: 'text' }],
+  });
+  const oversized = attachment('oversized.csv', Buffer.alloc(limit + 1));
+  await assert.rejects(oversized.meta('my-run'), {
+    message: '[PLUGIN_ATTACHMENT_TOO_LARGE] The requested chat attachment exceeds the 104857600-byte federation limit.',
   });
 });
 
@@ -130,6 +152,12 @@ test('a real XLSX and JSON join supports filters, derive, grouped rollup, pivot,
   assert.deepEqual(await call(client, 'spreadsheet_export', { ...sqlArgs, format: 'csv', fileName: 'monthly.csv' }, meta), {
     fileName: 'monthly.csv', mediaType: 'text/csv', data: 'Month,total\nFeb,9\nJan,3\n', rowCount: 2,
   });
+  const sequence = { table: 'sales', sql: 'SELECT i FROM range(203) t(i) ORDER BY i' };
+  const firstSqlPage = await call(client, 'spreadsheet_query', sequence);
+  const secondSqlPage = await call(client, 'spreadsheet_query', { ...sequence, offset: firstSqlPage.nextOffset });
+  const thirdSqlPage = await call(client, 'spreadsheet_query', { ...sequence, offset: secondSqlPage.nextOffset });
+  assert.deepEqual([firstSqlPage.nextOffset, secondSqlPage.nextOffset, thirdSqlPage.nextOffset], [100, 200, undefined]);
+  assert.deepEqual([...firstSqlPage.rows, ...secondSqlPage.rows, ...thirdSqlPage.rows], Array.from({ length: 203 }, (_, i) => ({ i })));
   assert.equal((await load(client, 'products.json', '[{"SKU":"A","Group":"Email"},{"SKU":"C","Group":"Search"}]', 'products')).rowCount, 2);
 
   const steps = [
@@ -178,17 +206,92 @@ test('row and export limits are explicit and CSV neutralizes text formulas', asy
   assert.equal(preview.rows.length, 200);
   assert.equal(preview.truncated, true);
   assert.deepEqual(preview.rows.at(-1), { key: 'shared', value: 4801 });
-  assert.deepEqual((await call(client, 'spreadsheet_export', { table: 'many', format: 'json' })).error,
-    { code: 'export_too_large', message: 'Export is limited to 5,000 rows. Add a filter or limit.' });
+  const exported = await call(client, 'spreadsheet_export', { table: 'many', format: 'json' });
+  assert.equal(exported.rowCount, rows.length);
+  assert.deepEqual(JSON.parse((await collectExport(client, exported)).join('')), rows);
   const join = [{ join: { table: 'many', left: 'key', right: 'key' } }];
   assert.deepEqual((await call(client, 'spreadsheet_query', { table: 'many', steps: join })).error,
     { code: 'join_too_large', message: 'Step 1: The join exceeds the table limits. Filter or select first.' });
-  await load(client, 'wide.csv', 'text\n' + 'x'.repeat(512 * 1024), 'wide');
+  const longCell = 'x'.repeat(48 * 1024 - 1) + '🌱' + 'x'.repeat(5 * 1024 * 1024);
+  await load(client, 'wide.csv', 'text\n' + longCell, 'wide');
   assert.deepEqual(await call(client, 'spreadsheet_query', { table: 'wide', steps: [] }),
-    { table: 'wide', columns: ['text'], rows: [], rowCount: 1, truncated: true });
-  assert.deepEqual((await call(client, 'spreadsheet_export', { table: 'wide', format: 'csv' })).error,
-    { code: 'export_too_large', message: 'Export exceeds 512 KiB. Filter or select fewer columns.' });
+    { error: { code: 'output_too_large', message: 'A result row exceeds the query response limit. Select fewer columns or use spreadsheet_export.' } });
+  const first = await call(client, 'spreadsheet_export', { table: 'wide', format: 'csv' });
+  assert.equal(first.fileName, 'wide.csv');
+  assert.equal(first.mediaType, 'text/csv');
+  assert.equal(first.rowCount, 1);
+  const chunks = await collectExport(client, first);
+  assert.ok(chunks.length > 1);
+  assert.ok(chunks.every(chunk => Buffer.byteLength(JSON.stringify(JSON.stringify(chunk))) <= 48 * 1024));
+  assert.equal(chunks.join(''), 'text\n' + longCell + '\n');
   await load(client, 'formulas.tsv', 'candidate\tamount\n=1+1\t-2\n', 'formulas');
   const csv = await call(client, 'spreadsheet_export', { table: 'formulas', format: 'csv' });
   assert.equal(csv.data, "candidate,amount\n'=1+1,-2\n");
+});
+
+test('loads a marketing-sized CSV and pages through every row in order', async t => {
+  const client = await connect(t);
+  const count = 64_000;
+  const text = 'id,channel\n' + Array.from({ length: count }, (_, id) => id + ',email').join('\n');
+  assert.equal((await load(client, 'campaign.csv', text, 'campaign')).rowCount, count);
+  const all = [];
+  let offset = 0;
+  do {
+    const page = await call(client, 'spreadsheet_query', { table: 'campaign', steps: [], offset });
+    assert.equal(page.rowCount, count);
+    assert.equal(page.rows.length, 200);
+    all.push(...page.rows);
+    assert.equal(page.truncated, all.length < count);
+    assert.equal(page.nextOffset, page.truncated ? all.length : undefined);
+    offset = page.nextOffset;
+  } while (offset !== undefined);
+  assert.deepEqual(all, Array.from({ length: count }, (_, id) => ({ id, channel: 'email' })));
+});
+
+test('loads and queries more than 200 columns', async t => {
+  const client = await connect(t);
+  const columns = Array.from({ length: 240 }, (_, i) => 'value_' + i);
+  const result = await load(client, 'wide.csv', columns.join(',') + '\n' + columns.map((_, i) => i).join(','), 'wide');
+  assert.deepEqual(result.columns, columns.map(name => ({ name, type: 'number' })));
+  const page = await call(client, 'spreadsheet_query', { table: 'wide', steps: [] });
+  assert.deepEqual(page.columns, columns);
+  assert.deepEqual(page.rows, [Object.fromEntries(columns.map((name, i) => [name, i]))]);
+});
+
+test('imports a generated BIFF8 workbook and supports named worksheets', async t => {
+  const client = await connect(t, { xls: true });
+  const book = XLS.utils.book_new();
+  XLS.utils.book_append_sheet(book, XLS.utils.aoa_to_sheet([['Ignore'], [42]]), 'Other');
+  XLS.utils.book_append_sheet(book, XLS.utils.aoa_to_sheet([['Channel', 'Orders'], ['Email', 21]]), 'Campaign');
+  const bytes = XLS.write(book, { type: 'buffer', bookType: 'biff8' });
+  assert.deepEqual([...bytes.subarray(0, 4)], [0xd0, 0xcf, 0x11, 0xe0]);
+  const file = attachment('campaign.xls', bytes);
+  const meta = await file.meta('my-run');
+  const result = await call(client, 'spreadsheet_describe', { ...file.args, sheet: 'Campaign' }, meta);
+  assert.deepEqual(result.sheets, ['Other', 'Campaign']);
+  assert.equal(result.sheet, 'Campaign');
+  assert.deepEqual(result.sample, [{ Channel: 'Email', Orders: 21 }]);
+  assert.deepEqual((await call(client, 'spreadsheet_describe', { ...file.args, sheet: 'Missing' }, meta)).error,
+    { code: 'no_sheet', message: 'Choose an available worksheet from this workbook.' });
+  assert.deepEqual((await load(client, 'renamed.xls', 'Col,Value\nx,1', 'renamed')).error,
+    { code: 'bad_file', message: 'The XLS attachment is missing its workbook signature.' });
+});
+
+test('keeps quoted fields and multibyte text across CSV chunks', async t => {
+  const client = await connect(t);
+  const padding = 'x'.repeat(65_536 - Buffer.byteLength('id,text\r\n001,"') - 1);
+  const csv = 'id,text\r\n001,"' + padding + 'é""quoted\r\nfield"\r\n002,done';
+  assert.equal((await load(client, 'chunks.csv', csv, 'chunks')).rowCount, 2);
+  const result = await call(client, 'spreadsheet_export', { table: 'chunks', format: 'json' });
+  const chunks = await collectExport(client, result);
+  assert.deepEqual(JSON.parse(chunks.join('')), [{ id: '001', text: padding + 'é"quoted\r\nfield' }, { id: '002', text: 'done' }]);
+});
+
+test('loads one million data rows and returns the final page at a large offset', async t => {
+  const client = await connect(t);
+  const count = 1_000_000;
+  const csv = 'value\n' + '1\n'.repeat(count - 1) + '2';
+  assert.equal((await load(client, 'million.csv', csv, 'million')).rowCount, count);
+  const page = await call(client, 'spreadsheet_query', { table: 'million', steps: [], offset: count - 2 });
+  assert.deepEqual(page, { table: 'million', columns: ['value'], rowCount: count, truncated: false, rows: [{ value: 1 }, { value: 2 }] });
 });

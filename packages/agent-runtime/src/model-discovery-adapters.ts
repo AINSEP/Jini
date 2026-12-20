@@ -263,8 +263,10 @@ export async function probeAgentCatalog({ agentId, context, configuration, deps,
 }
 
 function runProcess(input: Parameters<ModelDiscoveryDeps['process']['run']>[0]): ReturnType<ModelDiscoveryDeps['process']['run']> {
+  // Node can add NODE_V8_COVERAGE to an explicit env; the context still owns the launch fingerprint.
+  const env = { ...input.context.env };
   if (input.stdin === undefined) return execAgentFile({ command: input.context.executable, args: [...input.args] }, { options: {
-    cwd: input.context.cwd, env: input.context.env as NodeJS.ProcessEnv, signal: input.signal,
+    cwd: input.context.cwd, env, signal: input.signal,
     timeout: input.timeoutMs, killSignal: 'SIGKILL', maxBuffer: 8 * 1024 * 1024,
   } }).then(({ stdout, stderr }) => ({ stdout: String(stdout), stderr: String(stderr) }));
   return scheduleProbeProcess({ work: () => new Promise<{ stdout: string; stderr: string }>((resolve, reject) => {
@@ -282,7 +284,7 @@ function runProcess(input: Parameters<ModelDiscoveryDeps['process']['run']>[0]):
     const killTree = () => { if (tree && child.pid) { try { process.kill(-child.pid, 'SIGKILL'); } catch {} } };
     // execFile forwards `detached` to spawn at runtime, but its typings omit it; a typed
     // variable (not a literal) keeps the process-group option without a cast.
-    const options: ExecFileOptions & Pick<SpawnOptions, 'detached'> = { cwd: input.context.cwd, env: input.context.env as NodeJS.ProcessEnv,
+    const options: ExecFileOptions & Pick<SpawnOptions, 'detached'> = { cwd: input.context.cwd, env,
       timeout: input.timeoutMs, killSignal: 'SIGKILL', signal: input.signal, maxBuffer: 8 * 1024 * 1024,
       detached: Boolean(tree),
       windowsVerbatimArguments: invocation.windowsVerbatimArguments,

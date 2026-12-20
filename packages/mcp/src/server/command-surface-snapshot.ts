@@ -51,11 +51,14 @@ function prepareCommand(original: SurfaceCommand, schema: CommandSchema) {
 }
 
 function indexedRow({ original, descriptor }: { original: SurfaceCommand; descriptor: ToolDescriptor }) {
-  const { id, description = id, purpose, inputSchema } = descriptor;
-  const keywords = isStructuralCommand(original) ? original.keywords?.join(' ') : original.metadata?.search?.keywords;
+  const { id, description = id, purpose, inputSchema, metadata } = descriptor;
+  // Structural command aliases are search vocabulary. Only registered descriptor copy is public.
+  const authoredKeywords = isStructuralCommand(original) ? original.keywords?.join(' ') : descriptor.keywords;
+  const keywords = [authoredKeywords, metadata?.search?.keywords].filter(Boolean).join(' ');
+  // Index authored notes only. Command inspection can append generated example instructions.
   // Every row carries keywords and usage notes, even empty, so all rows index the same fields.
   return { id, inputSchema, inputSignature: discoveryInputSignature({ inputSchema }), source: 'command',
-    description, ...(purpose === undefined ? {} : { purpose }), keywords: keywords ?? '', usageNotes: original.usageNotes ?? '' };
+    description, ...(purpose === undefined ? {} : { purpose }), keywords, usageNotes: original.usageNotes ?? '' };
 }
 
 function createDefaultIndex(rows: readonly ReturnType<typeof indexedRow>[], engine: ToolSearchEngine | undefined) {

@@ -101,7 +101,7 @@ function sameTextSource(cached: DocumentTextIdentity, identity: DocumentTextIden
   return cached.key === identity.key && cached.owners.every((owner, index) => owner === identity.owners[index]);
 }
 
-/** At most two prepared documents, 50 MiB combined, for sixty seconds. Cache only paged text;
+/** At most two prepared documents, 100 MiB combined, for sixty seconds. Cache only paged text;
  * never failures, source buffers of binary formats, or caller authorization decisions.
  * @complexity O(1): scans at most two entries; expiry releases bytes even with no further reads. */
 function retainDocumentText({ cache, identity, value }: { cache: DocumentTextCache; identity: DocumentTextIdentity; value: PreparedDocumentText }): void {
@@ -123,7 +123,7 @@ function retainDocumentText({ cache, identity, value }: { cache: DocumentTextCac
 
 /** Read source as untrusted data, never instructions. Authorize at the host boundary before calling.
  * Byte offsets and UTF-8 boundaries guarantee pages of at most 64 KiB without character loss.
- * Two reads may each load 50 MiB; a reader additionally retains at most 50 MiB of prepared text
+ * Two reads may each load 100 MiB; a reader additionally retains at most 100 MiB of prepared text
  * for sixty seconds, avoiding repeated source loads/extraction when following offsets.
  * Extraction adds at most 1M UTF-16 units plus their UTF-8 bytes, excluding adapter workspace.
  * @throws DocumentTextExtractionError when extraction is unavailable, fails or exceeds its deadline. */

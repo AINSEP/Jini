@@ -100,9 +100,9 @@ test('a third prepared document evicts the oldest of the two cached entries', as
   expect(a.get).toHaveBeenCalledTimes(2);
 });
 
-test('the combined prepared-text budget evicts before retaining more than 50 MiB', async () => {
+test('the combined prepared-text budget evicts before retaining more than 100 MiB', async () => {
   const a = await fixture(), b = await fixture(), read = createDocumentTextReader({});
-  const largeText = () => new Uint8Array(26 * 1024 * 1024).fill(97);
+  const largeText = () => new Uint8Array(51 * 1024 * 1024).fill(97);
   a.get.mockImplementation(async () => largeText());
   b.get.mockImplementation(async () => largeText());
   const first = await read(a);

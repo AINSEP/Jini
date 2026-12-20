@@ -1,10 +1,10 @@
 import { loadOptionalPeer } from '@jini-ai/core/optional-peer';
-import { MEDIA_MAX_UPLOAD_BYTES } from '@jini-ai/core/contracts/site/media-upload-limits';
+import { MEDIA_MAX_DOCUMENT_BYTES } from '@jini-ai/core/contracts/site/media-upload-limits';
 import { MediaValidationError } from './types.js';
 import { DOCUMENT_CONTENT_TYPES, documentContentType } from './document-types.js';
 
-/** Shared 50 MiB document limit for admission, extraction and host upload policy. */
-export const MAX_DOCUMENT_BYTES = MEDIA_MAX_UPLOAD_BYTES;
+/** Shared 100 MiB document limit for admission, extraction and host upload policy. */
+export const MAX_DOCUMENT_BYTES = MEDIA_MAX_DOCUMENT_BYTES;
 
 /** Streaming archive port: the existing host archive adapter supplies entries; never extract to disk.
  * File entries must include their ZIP compressed size for ratio checks.
@@ -49,6 +49,7 @@ interface ArchiveScan {
   readonly extension: ArchiveExtension;
   readonly office: (typeof OFFICE_PACKAGES)[OfficeExtension] | undefined;
   readonly archiveBytes: number;
+  readonly maxExpandedBytes: number;
   readonly names: Set<string>;
   readonly members: Map<string, string>;
   count: number;
@@ -73,7 +74,7 @@ function assertArchivePath(scan: ArchiveScan, path: string): void {
 /** Header sizes are checked before any byte is read; observed bytes are checked again while streaming. */
 function assertDeclaredSizes(scan: ArchiveScan, entry: ArchiveEntry): asserts entry is ArchiveEntry & { declaredSize: number; compressedSize: number; openReadStream: NonNullable<ArchiveEntry['openReadStream']> } {
   if (entry.kind !== 'file' || !entry.openReadStream) invalid(`${scan.label} contains a link or special entry`);
-  if (!Number.isSafeInteger(entry.declaredSize) || entry.declaredSize! < 0 || scan.total + entry.declaredSize! > MAX_EXPANDED_BYTES) invalid(`${scan.label} expanded size exceeds its limit`);
+  if (!Number.isSafeInteger(entry.declaredSize) || entry.declaredSize! < 0 || scan.total + entry.declaredSize! > scan.maxExpandedBytes) invalid(`${scan.label} expanded size exceeds its limit`);
   if (!Number.isSafeInteger(entry.compressedSize) || entry.compressedSize! < 0 || entry.compressedSize! > scan.archiveBytes) invalid(`${scan.label} archive compressed size is invalid`);
 }
 
@@ -84,7 +85,7 @@ async function readArchiveFile(scan: ArchiveScan, entry: ArchiveEntry & { declar
   const chunks: Uint8Array[] = [];
   for await (const chunk of entry.openReadStream({})) {
     scan.total += chunk.byteLength; size += chunk.byteLength;
-    if (scan.total > MAX_EXPANDED_BYTES || size > entry.declaredSize) invalid(`${scan.label} expanded size exceeds its limit`);
+    if (scan.total > scan.maxExpandedBytes || size > entry.declaredSize) invalid(`${scan.label} expanded size exceeds its limit`);
     // 100:1 permits ordinary Office XML but cuts off cheap decompression bombs even below
     // the absolute cap. Check observed bytes before buffering; entry limits resist ZIP padding.
     if (size > entry.compressedSize * MAX_DOCUMENT_COMPRESSION_RATIO ||
@@ -116,7 +117,7 @@ async function scanArchiveEntry(scan: ArchiveScan, entry: ArchiveEntry): Promise
 }
 
 /** Validate every entry, not just required members: hidden payloads and combined expansion matter.
- * 2048 entries / 40 MiB expanded bound both metadata work and decompression, before any persistence.
+ * 2048 entries and an extension-specific expanded-byte limit bound both metadata work and decompression, before any persistence.
  * O(expanded bytes + entries) work/space, bounded independently of compressed upload size. */
 async function validateDocumentArchive(required: { bytes: Uint8Array; extension: ArchiveExtension; archiveReader?: DocumentArchiveReaderPort | undefined },
   _optional: Record<string, never> = {}): Promise<void> {
@@ -125,6 +126,8 @@ async function validateDocumentArchive(required: { bytes: Uint8Array; extension:
   if (!required.archiveReader) invalid(`${label} validation requires an archive reader`);
   const scan: ArchiveScan = {
     label, extension: required.extension, office, archiveBytes: required.bytes.byteLength,
+    // Spreadsheets expand into large worksheet XML parts, even when the upload is small.
+    maxExpandedBytes: required.extension === 'xlsx' ? 1024 * 1024 * 1024 : MAX_EXPANDED_BYTES,
     names: new Set(), members: new Map(), count: 0, total: 0, iworkMarker: false
   };
   try {
@@ -205,11 +208,11 @@ function assertDocumentText({ bytes, contentType }: { bytes: Uint8Array; content
 }
 
 /** Extension selects a policy; actual bytes must satisfy it. Client MIME never grants admission.
- * Throws MediaValidationError before persistence; O(bytes) work/space, capped at 50 MiB input
- * and 40 MiB expanded archive data. Legacy OLE/RTF checks identify formats, not malware. */
+ * Throws MediaValidationError before persistence; O(bytes) work/space, bounded by the document input and expanded archive limits. Legacy OLE/RTF checks identify formats, not malware. */
 export async function validateDocumentIngress(required: { filename: string; bytes: Uint8Array },
-  optional: { archiveReader?: DocumentArchiveReaderPort | undefined } = {}): Promise<{ contentType: string }> {
-  if (!required.bytes.byteLength || required.bytes.byteLength > MAX_DOCUMENT_BYTES) invalid(`document must be non-empty and at most ${MAX_DOCUMENT_BYTES / (1024 * 1024)} MiB`);
+  optional: { archiveReader?: DocumentArchiveReaderPort | undefined; maxDocumentBytes?: number | undefined } = {}): Promise<{ contentType: string }> {
+  const maxDocumentBytes = optional.maxDocumentBytes ?? MAX_DOCUMENT_BYTES;
+  if (!required.bytes.byteLength || required.bytes.byteLength > maxDocumentBytes) invalid(`document must be non-empty and at most ${maxDocumentBytes / (1024 * 1024)} MiB`);
   const contentType = documentContentType({ filename: required.filename });
   const extension = required.filename.slice(required.filename.lastIndexOf('.') + 1).toLowerCase();
   const signatureCheck = SIGNATURE_CHECKS[extension as keyof typeof DOCUMENT_CONTENT_TYPES];

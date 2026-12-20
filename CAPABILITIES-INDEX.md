@@ -1058,6 +1058,8 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/agent-plugins/software-engineering/*` | files under this path | universal | — |
 | `@jini-ai/agent-plugins/spreadsheets` | asset | universal | — |
 | `@jini-ai/agent-plugins/spreadsheets/*` | files under this path | universal | — |
+| `@jini-ai/agent-plugins/spreadsheets/analysis` | `createSpreadsheetEngine`, `createArqueroAnalysis`, `SheetAnalysis`, `SheetResult`, `SheetRow`, `SheetTable`, `SheetValue` | node | — |
+| `@jini-ai/agent-plugins/spreadsheets/duckdb` | `createDuckDbAnalysis` | node | — |
 | `@jini-ai/agent-plugins/stripe` | asset | universal | — |
 | `@jini-ai/agent-plugins/stripe/*` | files under this path | universal | — |
 | `@jini-ai/agent-plugins/supabase` | asset | universal | — |
@@ -1150,7 +1152,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/agent-plugins/site-import` | Stage a website as drafts for preview |
 | `@jini-ai/agent-plugins/slide-design` | Plan and design slide decks |
 | `@jini-ai/agent-plugins/software-engineering` | Guide software development and verification |
-| `@jini-ai/agent-plugins/spreadsheets` | Analyze granted chat spreadsheets and export query results |
+| `@jini-ai/agent-plugins/spreadsheets` | Analyze and page granted chat spreadsheets up to 100 MiB and export query results |
 | `@jini-ai/agent-plugins/stripe` | Connect the Stripe payments provider |
 | `@jini-ai/agent-plugins/supabase` | Set up storage for sign-ups and form entries (soon) |
 | `@jini-ai/agent-plugins/ui-ux-design` | Design accessible interfaces |
@@ -2641,7 +2643,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/core/contracts/site/media-provider-contribution` | `MEDIA_PROVIDER_CONTRACT_ID`, `MediaRenderContext`, `MediaWireRequestInit`, `MediaProviderCredentials`, `MediaVendorRequest`, `MediaRenderResult`, `MediaCredentialGuard`, `MediaVendorAdapter`, `MediaRawBytesParserOptions`, `MediaWirePort`, `MediaContributionModel`, `MediaProviderContribution` | universal | — |
 | `@jini-ai/core/contracts/site/media-providers-catalog` | `MediaProvider`, `MediaModel` | universal | — |
 | `@jini-ai/core/contracts/site/media-tool-ports` | `MediaToolUploadInput`, `MediaToolSummary`, `ImportedMediaView`, `MediaToolStoragePorts`, `MediaStagedUploadInput`, `MediaLocalImportStoragePorts`, `MediaImportSourcePorts`, `MediaImportRefusalPorts`, `ImageGenerationCredential`, `GeneratedImageBytes`, `ImageGenerationPorts` | universal | — |
-| `@jini-ai/core/contracts/site/media-upload-limits` | `MEDIA_MAX_UPLOAD_BYTES` | universal | Tovu, OM |
+| `@jini-ai/core/contracts/site/media-upload-limits` | `MEDIA_MAX_UPLOAD_BYTES`, `MEDIA_MAX_DOCUMENT_BYTES` | universal | Tovu, OM |
 | `@jini-ai/core/contracts/site/nav` | `AdminNavLinkAttributes`, `AdminNavEntry`, `AdminNavGroup`, `AdminNavItem` | universal | Tovu, DIFM |
 | `@jini-ai/core/contracts/site/oauth-callback-page` | `oauthCallbackPageResponse`, `OAUTH_CALLBACK_FAILURE_REASONS`, `OAuthCallbackFailureReason`, `OAuthCallbackPageArgs`, `OAuthCallbackPageRenderer` | universal | Tovu |
 | `@jini-ai/core/contracts/site/packaging-electron` | `AsarHeaderNode`, `AsarMismatch`, `AsarVerification` | universal | Tovu |
@@ -3932,7 +3934,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 
 | Entry point | Key exports / assets | Runtime | Static imports |
 |---|---|---|---|
-| `@jini-ai/theming` | `themeTokens`, `requiredTokens`, `defaultTheme`, `defaultAppearance`, `ThemeToken`, `ThemeTokenGroup`, `accentInk`, `isAccent`, `isMode`, `maxImportedThemes`, `modes`, `AppearanceRefusalCode`, `AppearanceSettings`, `AppearanceState`, `BuiltInTheme`, `ColorMode`, `FontChoice`, `ImportedTheme`, `ThemeCard`, `maxThemeCssBytes`, `splitThemeCss`, `validateThemeCss`, `ThemeCssOptions`, `Validation`, `maxManifestBytes`, `maxPackageFontBytes`, `maxPackageFonts`, `PackageManifest`, `PackageResult`, `Preview`, `Scheme`, `Swatch`, `ThemeFont`, `checkThemePackage`, `composeThemeCss`, `effectiveTokens`, `exportPackage`, `previewFromCss`, `readThemeTokens`, `resolveToken`, `CheckedPackage`, `ExportedTheme`, `LookOptions`, `ThemePackage`, `ThemePackageUpload`, `toBase64` | universal | Jenzi, Sanaa |
+| `@jini-ai/theming` | `themeTokens`, `requiredTokens`, `defaultTheme`, `defaultAppearance`, `ThemeToken`, `ThemeTokenGroup`, `accentInk`, `isAccent`, `isMode`, `maxImportedThemes`, `modes`, `AppearanceRefusalCode`, `AppearanceSettings`, `AppearanceState`, `BuiltInTheme`, `ColorMode`, `FontChoice`, `ImportedTheme`, `ThemeCard`, `maxThemeCssBytes`, `splitThemeCss`, `validateThemeCss`, `ThemeCssOptions`, `Validation`, `maxManifestBytes`, `maxPackageFontBytes`, `maxPackageFonts`, `PackageManifest`, `PackageResult`, `Preview`, `Scheme`, `Swatch`, `ThemeFont`, `checkThemePackage`, `composeThemeCss`, `effectiveTokens`, `exportPackage`, `previewFromCss`, `readThemeTokens`, `resolveToken`, `CheckedPackage`, `ExportedTheme`, `LookOptions`, `ThemePackage`, `ThemePackageUpload`, `ThemePackageLimits`, `toBase64` | universal | Jenzi, Sanaa |
 | `@jini-ai/theming/fallback` | `createJiniFallbackCss`, `themeBridgeCss`, `createThemeSheet`, `FallbackTheme` | universal | Jenzi, Sanaa |
 | `@jini-ai/theming/react` | `Appearance`, `AppearanceClient`, `AppearanceProps`, `readThemeUpload` | browser | — |
 | `@jini-ai/theming/react.css` | CSS asset | browser | — |

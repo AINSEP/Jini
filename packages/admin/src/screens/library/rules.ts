@@ -1,4 +1,4 @@
-import { MEDIA_MAX_UPLOAD_BYTES } from "@jini-ai/core/contracts/site/media-upload-limits";
+import { MEDIA_MAX_DOCUMENT_BYTES } from "@jini-ai/core/contracts/site/media-upload-limits";
 import type { QueryKey } from "@jini-ai/core/fetch";
 import type { AdminMedia } from "@jini-ai/core/contracts/site/cms-admin-media";
 
@@ -20,10 +20,10 @@ export const LIBRARY_KEYS = {
 const LIBRARY_EXTENSIONS = ["md", "txt", "pdf", "docx", "csv", "json", "doc", "xls", "rtf", "xlsx", "pptx", "pages", "key"] as const;
 
 /**
- * Mirrors `@jini-ai/cms/media`'s `MAX_DOCUMENT_BYTES` (50 MiB). Only the default: a host that sets its
+ * Mirrors `@jini-ai/cms/media`'s `MAX_DOCUMENT_BYTES` (100 MiB). Only the default: a host that sets its
  * own upload limit passes it to `useLibrary` as `maxUploadBytes` and `libraryFileProblem` as `maxBytes`.
  */
-export const LIBRARY_MAX_BYTES = MEDIA_MAX_UPLOAD_BYTES;
+export const LIBRARY_MAX_BYTES = MEDIA_MAX_DOCUMENT_BYTES;
 
 /** The native picker's `accept` list. */
 export const LIBRARY_ACCEPT = LIBRARY_EXTENSIONS.map((ext) => `.${ext}`).join(",");

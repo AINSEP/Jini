@@ -33,7 +33,7 @@ export function jsonRows(text: string, limits: Limits): Result<Matrix> {
 
 export async function workbookRows(bytes: Buffer, limits: Limits, requestedSheet?: string): Promise<Result<{ matrix: Matrix; selection: WorksheetSelection }>> {
   // XLSX is a ZIP archive with XML expansion independent of attachment size.
-  if (!(await fitsWorkbookBudget(bytes, 16 * 1024 * 1024))) return fail({ code: "too_large", message: "The expanded workbook exceeds the XLSX limits." });
+  if (!(await fitsWorkbookBudget(bytes, 1024 * 1024 * 1024))) return fail({ code: "too_large", message: "The expanded workbook exceeds the XLSX limits." });
   const workbook = new Workbook();
   await workbook.xlsx.load(bytes as unknown as Parameters<typeof workbook.xlsx.load>[0]);
   const sheets = workbook.worksheets;

@@ -1,6 +1,7 @@
 /** @agent-note Types, one constant, and three pure helpers. The type closure a plugin provider implements against;
  * the manifest validator, provider host and contribution registry stay with the plugin host. */
 import type { PluginLookupPort } from "@jini-ai/core/plugin-directory";
+import type { ToolMetadata } from "../tool-metadata-types.js";
 import { captureLineTail } from "../text/index.js";
 
 /** Plain serializable entry envelope; hosts extend it with their own hook payload fields. */
@@ -61,6 +62,10 @@ export interface PluginRouteContribution {
 export type PluginToolEffect = 'read' | 'write' | 'destructive';
 export interface PluginToolContribution {
   readonly name: string; readonly description: string; readonly inputSchema: Readonly<Record<string, unknown>>;
+  readonly purpose?: string;
+  readonly usageNotes?: string;
+  readonly keywords?: string;
+  readonly metadata?: Pick<ToolMetadata, 'title' | 'search'>;
   readonly effect?: PluginToolEffect;
   readonly handler: (required: PluginInvocationContext & { readonly input: unknown }, optional?: Record<string, never>) => unknown | Promise<unknown>;
 }

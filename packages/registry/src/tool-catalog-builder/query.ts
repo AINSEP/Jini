@@ -78,16 +78,23 @@ function indexedCopy({ descriptor, enricher, includeSearchKeywords, includeDoc2q
   includeSearchKeywords: boolean;
   includeDoc2query: boolean;
 }): { description: string; keywords?: string } {
-  const { id, description = '', metadata } = descriptor;
+  const { id, description = '', metadata, keywords } = descriptor;
   // The host can disable all enrichment, even when the descriptor declares vocabulary.
   if (!includeSearchKeywords) return { description };
   const input = { id, ...(metadata === undefined ? {} : { metadata }) };
   const options = { includeDoc2query };
   // The ranker skips structured sections, so put vocabulary in its own field for those rows.
   if (toolSearchDescriptionLead({ description }) !== description) {
-    return { description, keywords: enricher.indexedDescription({ ...input, description: '' }, options) };
+    return { description, keywords: [keywords, enricher.indexedDescription({ ...input, description: '' }, options)].filter(Boolean).join(' ') };
   }
-  return { description: enricher.indexedDescription({ ...input, description }, options) };
+  return { description: enricher.indexedDescription({ ...input, description }, options), ...(keywords === undefined ? {} : { keywords }) };
+}
+
+function authoredVocabulary({ keywords, usageNotes }: Pick<ToolDescriptor, 'keywords' | 'usageNotes'>) {
+  return {
+    ...(keywords === undefined ? {} : { keywords }),
+    ...(usageNotes === undefined ? {} : { usageNotes }),
+  };
 }
 
 /** Disposable discovery snapshot; no SQLite construction or provider import in this builder.
@@ -112,7 +119,7 @@ export function buildToolCatalogQuery(
     });
   }
   const aliases = toolSearchAliasTargets(descriptors);
-  const authored = new Map<string, { description: string; purpose: string | null }>();
+  const authored = new Map<string, { description: string; purpose: string | null } & ReturnType<typeof authoredVocabulary>>();
   const names: SearchNameIndex = new Map();
   // Hits carry a compact signature, never the schema (PROP §6.1): every hit's first call needs the
   // required names and types, while full schemas on every hit doubled each search's output.
@@ -121,16 +128,17 @@ export function buildToolCatalogQuery(
   const entries = descriptors.map(descriptor => {
     const description = descriptor.description ?? '';
     const authoredDescription = required.enricher.authoredDescription({ description });
-    authored.set(descriptor.id, { description: authoredDescription, purpose: descriptor.purpose ?? null });
+    authored.set(descriptor.id, { description: authoredDescription, purpose: descriptor.purpose ?? null, ...authoredVocabulary(descriptor) });
     const entry = {
       id: descriptor.id,
       ...(descriptor.purpose === undefined ? {} : { purpose: descriptor.purpose }),
+      ...(descriptor.usageNotes === undefined ? {} : { usageNotes: descriptor.usageNotes }),
       source: required.classifier.classify({ id: descriptor.id }),
       ...indexedCopy({ descriptor, enricher: required.enricher, includeSearchKeywords, includeDoc2query }),
       ...(descriptor.inputSchema === undefined ? {} : { inputSchema: descriptor.inputSchema }),
     };
     // Named hits bypass the backing store, so give them only public catalog fields.
-    const { keywords: _keywords, ...namedEntry } = entry;
+    const { keywords: _keywords, usageNotes: _notes, ...namedEntry } = entry;
     indexSearchNames({ index: names, names: descriptor.metadata?.search?.names, entry: namedEntry });
     return entry;
   });
@@ -160,8 +168,10 @@ export function buildToolCatalogQuery(
       const entry = store.describe({ id });
       // The store can return search-only vocabulary alongside its authored fields.
       if (entry === null) return null;
-      const { keywords: _keywords, ...visible } = entry;
-      return { ...visible, ...effects.get(id), description: descriptionFor(entry) };
+      const { keywords: _keywords, usageNotes: _notes, ...visible } = entry;
+      const copy = authored.get(id);
+      // Backends can return enriched vocabulary or omit it. Publish the registration's own copy.
+      return { ...visible, ...effects.get(id), ...authoredVocabulary(copy ?? {}), description: descriptionFor(entry) };
     },
   };
 }

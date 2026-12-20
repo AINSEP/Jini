@@ -2728,6 +2728,18 @@
     {
       "id": "5ec8f2b6cc14",
       "reason": "The remaining comment preserves the ToolExecutor single-validation contract. The command surface no longer gates calls on catalog admission."
+    },
+    {
+      "id": "ba201131d9e0",
+      "reason": "Chat now defaults to 100 MiB per attachment. The old 20 MB default no longer applies."
+    },
+    {
+      "id": "1ef24a597112",
+      "reason": "Chat now defaults to 100 MiB per batch. The old 50 MB default no longer applies."
+    },
+    {
+      "id": "114af6b0fb5d",
+      "reason": "Document ingress now has a configurable payload limit and archive bounds that vary by extension. The replacement comment preserves extension and MIME validation."
     }
   ]
 }

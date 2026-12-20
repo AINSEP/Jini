@@ -49,6 +49,8 @@ export interface CapabilityDef {
   readonly id: string;
   readonly description: string;
   readonly inputSchema: CapabilityInputSchema;
+  readonly purpose?: string;
+  readonly keywords?: string;
   /** A public, schema-valid example, using sample values rather than live app data. */
   readonly inputExample?: Readonly<Record<string, JsonValue>>;
   /** Instructions for replacing example values with caller-visible identifiers. */

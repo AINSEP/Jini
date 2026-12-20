@@ -34,6 +34,8 @@ interface CreateSseChannelOptions<E extends SseEvent> {
   readonly headers?: Readonly<Record<string, string>>;
   /** Maximum open-stream lifetime in milliseconds, including time spent waiting for drain. */
   readonly deadlineMs?: number;
+  /** Keep the deadline armed until the response finishes or disconnects. Destroy unfinished responses at expiry. */
+  readonly hardDeadline?: boolean;
   /** Queued-event ceiling before the connection is dropped. Defaults to {@link DEFAULT_MAX_QUEUED_SSE_EVENTS}. */
   readonly maxQueuedEvents?: number;
   /** When true for a given event, the channel ends the stream immediately after writing it (matches `runs.ts`'s `'end'`-kind auto-close). Omit for a channel that only ends on client disconnect/overflow/explicit `end()`. */
@@ -112,11 +114,7 @@ interface SseChannel<E extends SseEvent> {
  *
  * @param res - The response to stream over, typed against the raw `node:http` `ServerResponse`
  * rather than Express's own `Response` — Express's `Response` extends `ServerResponse` directly,
- * so every existing Express caller still satisfies this signature unchanged. Never read from — only
- * `write`/`statusCode`/`setHeader`/`flushHeaders`/`end`/`on('close'|'drain')` are used, all of
- * which exist identically on the raw type (the one genuinely Express-specific call this function
- * used to make, `res.status(200)`, is `res.statusCode = 200` here instead — the same assignment
- * Express's own `.status()` performs internally).
+ * so every existing Express caller still satisfies this signature.
  * @param options - See {@link CreateSseChannelOptions}.
  * @complexity `enqueue`/`open`/`end` are O(1) amortized; a full queue drain is O(events written).
  * @overallScore 100/100
@@ -132,7 +130,8 @@ export function createSseChannel<E extends SseEvent>({ res }: { readonly res: Se
   const { markClosed, finish, end } = createSseLifecycle({ res, state });
   const isTerminalEvent = (event: E): boolean | undefined => options.isEndEvent?.({ event });
   const pump = createSsePump({ res, state, formatEvent, options, finish, end, isTerminalEvent });
-  const { enqueue, open } = createSseProducer({ res, state, maxQueuedEvents, finish, pump, options });
+  const { arm, cancel } = createSseDeadline({ res, state, options, finish, markClosed });
+  const { enqueue, open } = createSseProducer({ res, state, maxQueuedEvents, finish, pump, options, arm });
 
   res.on('drain', () => {
     state.writable = true;
@@ -142,7 +141,11 @@ export function createSseChannel<E extends SseEvent>({ res }: { readonly res: Se
   // (see `end()`'s doc for why calling it a second time would be safe anyway, but a route that
   // still wants to send a *non-SSE* response — e.g. a JSON error — after discovering a subscribe
   // failed needs `isClosed()` to be observable without the response having been touched yet).
-  res.on('close', markClosed);
+  const abandon = (): void => {
+    cancel();
+    markClosed();
+  };
+  res.on('close', abandon);
 
   const onClose = ({ callback }: { readonly callback: () => void }): void => {
     if (state.closed) {
@@ -157,7 +160,7 @@ export function createSseChannel<E extends SseEvent>({ res }: { readonly res: Se
     open,
     isClosed: () => state.closed,
     end,
-    abandon: markClosed,
+    abandon,
     onClose,
   };
 }
@@ -248,8 +251,44 @@ function writeNextSseEvent<E extends SseEvent>(
   return true;
 }
 
+function createSseDeadline<E>({ res, state, options, finish, markClosed }: {
+  res: ServerResponse;
+  state: SseChannelState<E>;
+  options: Pick<CreateSseChannelOptions<SseEvent>, 'deadlineMs' | 'hardDeadline'>;
+  finish: () => void;
+  markClosed: () => void;
+}) {
+  let hardTimer: ReturnType<typeof setTimeout> | undefined;
+  const cancel = (): void => {
+    clearTimeout(hardTimer);
+    clearTimeout(state.deadline);
+  };
+  const expireHard = (): void => {
+    // writableEnded only records the call to end(); writes may still be buffered.
+    if (!res.writableFinished && !res.destroyed) res.destroy();
+    markClosed();
+  };
+  const expireSoft = (): void => {
+    const stalled = !state.writable;
+    finish();
+    if (stalled) res.destroy(); // Drop pending socket writes when graceful EOF cannot reach the peer.
+  };
+  // A stalled socket may never drain, so the deadline bypasses the queue.
+  const arm = (): void => {
+    if (options.deadlineMs === undefined) return;
+    // Hard mode tracks the response lifetime independently of the channel's queue.
+    if (options.hardDeadline) {
+      hardTimer = setTimeout(expireHard, options.deadlineMs).unref();
+      res.on('finish', cancel);
+      return;
+    }
+    state.deadline = setTimeout(expireSoft, options.deadlineMs).unref();
+  };
+  return { arm, cancel };
+}
+
 function createSseProducer<E>(
-  { res, state, maxQueuedEvents, finish, pump, options }: { res: ServerResponse; state: SseChannelState<E>; maxQueuedEvents: number; finish: () => void; pump: () => void; options: Pick<CreateSseChannelOptions<SseEvent>, 'headers' | 'deadlineMs'> },
+  { res, state, maxQueuedEvents, finish, pump, options, arm }: { res: ServerResponse; state: SseChannelState<E>; maxQueuedEvents: number; finish: () => void; pump: () => void; options: Pick<CreateSseChannelOptions<SseEvent>, 'headers'>; arm: () => void },
   _optional: Record<string, never> = {}) {
   const enqueue = ({ event }: { readonly event: E }): void => {
     if (state.closed || state.ending) return;
@@ -271,15 +310,7 @@ function createSseProducer<E>(
     for (const [name, value] of Object.entries(options.headers ?? {})) res.setHeader(name, value);
     res.flushHeaders();
     state.flowing = true;
-    // A stalled socket may never drain, so the deadline bypasses the queue.
-    if (options.deadlineMs !== undefined) {
-      state.deadline = setTimeout(() => {
-        const stalled = !state.writable;
-        finish();
-        if (stalled) res.destroy(); // Drop pending socket writes when graceful EOF cannot reach the peer.
-      }, options.deadlineMs);
-      state.deadline.unref();
-    }
+    arm();
     pump();
   };
 

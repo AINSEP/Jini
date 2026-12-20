@@ -107,7 +107,7 @@ const mutations = {
   'board.arrange': arrange,
 };
 
-export function bindCanvasDesignCommands(dependencies: DesignCanvasDependencies, ports: CanvasDesignCommandPorts, htmlMaxLength?: number): CanvasDesignCommands {
+export function bindCanvasDesignCommands(dependencies: DesignCanvasDependencies, ports: CanvasDesignCommandPorts, htmlMaxLength = 1_000_000): CanvasDesignCommands {
   const policy = { ...ports.policy };
   revision({ expectedRevision: policy.startingRevision ?? 0 });
 
