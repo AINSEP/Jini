@@ -3584,7 +3584,8 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/office/spreadsheets` | `Workbook` | universal | — |
 | `@jini-ai/office/stickies` | `Sticky` | universal | — |
 | `@jini-ai/office/storage` | `OfficeRef`, `RevisionMatch`, `Versioned`, `PageQuery`, `RowQuery`, `Page`, `HistoryEntry`, `RevisionedStore`, `RevisionedTransaction`, `OfficeTransaction`, `OfficeUnitOfWork`, `SourceRef`, `SourceWriteback`, `SourceWritebackPort`, `BlobRef`, `StagedBlob`, `OfficeAbortSignal`, `OfficeBlobStore`, `OfficeErrorCode`, `OfficeError` | universal | — |
-| `@jini-ai/office/testing` | `createMemoryBlobStore`, `createMemoryFileDelivery`, `MemoryFileDelivery`, `createMemoryUnitOfWork`, `MemoryUnitOfWork`, `bindMemorySourceWriteback`, `createMemoryOffice` | universal | — |
+| `@jini-ai/office/storage/sqlite` | `createSqliteOffice`, `createSqliteUnitOfWork`, `OfficeSqliteKernel`, `SqliteUnitOfWork` | node | `kysely` |
+| `@jini-ai/office/testing` | `createMemoryBlobStore`, `createMemoryFileDelivery`, `MemoryFileDelivery`, `createMemoryUnitOfWork`, `MemoryUnitOfWork`, `bindMemorySourceWriteback`, `createMemoryOffice`, `testRevisionedStoreConformance`, `testOfficeBlobStoreConformance`, `testOfficeArtifactsConformance`, `OfficeConformanceRunner`, `RevisionedStoreConformanceFixture`, `OfficeArtifactsConformanceFixture` | universal | — |
 
 </details>
 

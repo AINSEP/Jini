@@ -3,8 +3,9 @@ import { OfficeError } from '../core/errors.js';
 import type {
   RevisionMatch, RevisionedStore, RevisionedTransaction, SourceRef, Versioned,
 } from '../storage.js';
-import { checkCancellation, copyFile } from './files.js';
-import { matchRevision, requireRow, snapshot } from './rows.js';
+import { checkCancellation, copyFile } from '../core/files.js';
+import { matchRevision, requireRow, snapshot } from '../core/rows.js';
+import { matchSource, requireLive } from '../core/artifacts.js';
 import type { MemoryUnitOfWork } from './rows.js';
 
 type ArtifactRow = {
@@ -26,25 +27,6 @@ function toArtifact({ ref, row, revision, trashed }: ArtifactVersion): Artifact 
   return { ref, revision, trashed, name, mimeType, ...metadata };
 }
 
-function requireLive<Row, Ref extends string>(current: Versioned<Row, Ref>): void {
-  // Trash keeps the revision for restore, but a trashed record cannot back publication or content reads.
-  if (current.trashed) {
-    throw new OfficeError('trashed', `Office record "${current.ref}" is in the trash.`);
-  }
-}
-
-async function matchSource<Content>(
-  sources: RevisionedTransaction<Content, SourceRef>,
-  match: RevisionMatch<SourceRef> | undefined,
-): Promise<SourceRef | undefined> {
-  // A standalone artifact has no source revision to validate.
-  if (!match) return undefined;
-  const current = await sources.read(match.ref);
-  matchRevision(match.ref, match.expectedRevision, current?.revision ?? null);
-  requireLive(requireRow(match.ref, current));
-  return match.ref;
-}
-
 async function publish<Content>(
   tx: RevisionedTransaction<ArtifactRow, ArtifactRef>,
   sources: RevisionedTransaction<Content, SourceRef>,
@@ -57,7 +39,7 @@ async function publish<Content>(
   if (current) requireLive(current);
   const row: ArtifactRow = {
     file, shared: current?.row.shared ?? false,
-    ...source && { source },
+    ...source !== undefined && { source },
     ...links && { links },
   };
   const saved = current

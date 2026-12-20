@@ -1713,7 +1713,21 @@ importers:
         specifier: 4.3.0
         version: 4.3.0
 
-  packages/office: {}
+  packages/office:
+    dependencies:
+      '@jini-ai/core':
+        specifier: workspace:^
+        version: link:../core
+    devDependencies:
+      '@jini-ai/db':
+        specifier: workspace:^
+        version: link:../db
+      '@jini-ai/platform':
+        specifier: workspace:^
+        version: link:../platform
+      kysely:
+        specifier: ^0.29.6
+        version: 0.29.6
 
   packages/platform:
     dependencies:

@@ -1,7 +1,7 @@
 {
   "name": "@jini-ai/office",
   "version": "0.7.40",
-  "description": "Host-neutral Office contracts and an in-memory fixture.",
+  "description": "Host-neutral Office contracts, in-memory fixtures and opt-in SQLite storage.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -11,7 +11,22 @@
   "jini": {
     "domain": "capability",
     "kind": "library",
-    "runtime": "universal"
+    "runtime": "universal",
+    "entries": {
+      "./storage/sqlite": "node"
+    },
+    "optionalPeerEntries": {
+      "@jini-ai/db": [
+        "./storage/sqlite"
+      ],
+      "kysely": [
+        "./storage/sqlite"
+      ]
+    },
+    "optionalPeers": {
+      "@jini-ai/db": "opt-in: SQLite storage \u2014 install @jini-ai/db to import @jini-ai/office/storage/sqlite.",
+      "kysely": "opt-in: SQLite storage \u2014 install kysely to import @jini-ai/office/storage/sqlite."
+    }
   },
   "type": "module",
   "sideEffects": false,
@@ -56,6 +71,11 @@
       "import": "./dist/storage.js",
       "default": "./dist/storage.js"
     },
+    "./storage/sqlite": {
+      "types": "./dist/storage/sqlite.d.ts",
+      "import": "./dist/storage/sqlite.js",
+      "default": "./dist/storage/sqlite.js"
+    },
     "./testing": {
       "types": "./dist/testing.d.ts",
       "import": "./dist/testing.js",
@@ -77,5 +97,25 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
+  },
+  "dependencies": {
+    "@jini-ai/core": "workspace:^"
+  },
+  "devDependencies": {
+    "@jini-ai/db": "workspace:^",
+    "@jini-ai/platform": "workspace:^",
+    "kysely": "^0.29.6"
+  },
+  "peerDependencies": {
+    "@jini-ai/db": "workspace:^",
+    "kysely": "^0.29.6"
+  },
+  "peerDependenciesMeta": {
+    "@jini-ai/db": {
+      "optional": true
+    },
+    "kysely": {
+      "optional": true
+    }
   }
 }
