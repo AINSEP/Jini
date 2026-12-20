@@ -47,7 +47,7 @@ it('does not return recovery or dispatch for a host-denied, missing, or non-read
   const surface = mcp.createCommandSurface({ ...adapter, commands: [write], admit: () => false });
   for (const name of ['execute_delegated_tool', 'execute_readonly_delegated_tool']) {
     const result = await surface.call({ name, input: { toolId: command.id, input: {} } });
-    expect(result).toEqual({ isError: true, content: [{ type: 'text', text: 'This command is unavailable for this caller. Use search_tools to find a command you can access.' }] });
+    expect(result).toEqual({ isError: true, content: [{ type: 'text', text: 'Command not found. Use search_tools to find a registered command.' }] });
   }
   expect(adapter.dispatch).not.toHaveBeenCalled();
 });
@@ -121,7 +121,7 @@ it('hides stale legacy hits after revocation and rejects both gateways before no
   const invoke = (name: string) => surface.executeTool({ name, input: { toolId: command.id, input: command.inputExample } });
   const search = () => surface.call({ name: 'search_tools', input: { query: 'record' } });
   expect(JSON.stringify(await search())).toContain(command.id);
-  const refusal = { isError: true, content: 'This command is unavailable for this caller. Use search_tools to find a command you can access.' };
+  const refusal = { isError: true, content: 'Command not found. Use search_tools to find a registered command.' };
   const unavailableReason = 'Connect the records workspace first.';
   // 0.7.20 regression: a catalog row's own non-blank reason reached callers only as the generic text.
   // It still never runs. A revoked or blank row stays indistinguishable from an absent command.
@@ -194,7 +194,7 @@ it('keeps an unavailable command absent for a caller that is not admitted to it'
       ...['execute_delegated_tool', 'execute_readonly_delegated_tool'].map(name => ({ name, input: { toolId: command.id, input: command.inputExample } }))];
     for (const request of requests) {
       const absent = await missing.executeTool(request);
-      expect(absent).toEqual({ isError: true, content: 'This command is unavailable for this caller. Use search_tools to find a command you can access.' });
+      expect(absent).toEqual({ isError: true, content: 'Command not found. Use search_tools to find a registered command.' });
       expect(await denied.executeTool(request)).toEqual(absent);
       expect(JSON.stringify(await denied.call(request))).not.toContain(unavailableReason);
       expect(JSON.stringify(await admitted.call(request))).toContain(unavailableReason);
@@ -209,7 +209,7 @@ it('does not reveal an unavailable write command through the read-only gateway, 
   try {
     const write = mcp.createCommandSurface({ commands: [{ ...command, readOnly: false, unavailableReason: 'Connect the records workspace first.' }], dispatch });
     const call = (name: string) => ({ name, input: { toolId: command.id, input: command.inputExample } });
-    const refusal = { isError: true, content: 'This command is unavailable for this caller. Use search_tools to find a command you can access.' };
+    const refusal = { isError: true, content: 'Command not found. Use search_tools to find a registered command.' };
     expect(await write.executeTool(call('execute_readonly_delegated_tool'))).toEqual(refusal);
     expect(await write.executeTool(call('execute_delegated_tool'))).toEqual({ isError: true, content: 'Connect the records workspace first.' });
     const blank = mcp.createCommandSurface({ commands: [{ ...command, unavailableReason: ' ' }], dispatch });
