@@ -201,17 +201,27 @@ export type CanvasLayoutContainer = { readonly mode: 'none' }
 export type CanvasLayoutChild = { readonly sizing: 'hug' | 'fill' }
   | { readonly sizing: 'fixed'; readonly width: number; readonly height: number };
 
+export type CanvasConstraintAxis = { readonly pin: 'start' | 'end'; readonly offset: number }
+  | { readonly pin: 'center' }
+  | { readonly pin: 'stretch' | 'scale'; readonly start: number; readonly end: number };
+
+export type CanvasConstraints = { readonly position: 'static' | 'relative'; readonly horizontal?: never; readonly vertical?: never }
+  | { readonly position: 'absolute'; readonly horizontal: CanvasConstraintAxis; readonly vertical: CanvasConstraintAxis };
+
 export interface CanvasLayoutEntry {
   readonly handle: string;
   readonly mode: CanvasLayoutContainer['mode'] | 'unknown';
   readonly sizing: CanvasLayoutChild['sizing'] | 'unknown';
-  readonly position: 'static' | 'relative' | 'absolute' | 'unknown';
+  readonly position: CanvasConstraints['position'] | 'unknown';
+  readonly anchors?: { readonly horizontal: CanvasConstraintAxis; readonly vertical: CanvasConstraintAxis };
+  readonly box?: CanvasMeasurement['box'];
   readonly declarations: readonly CanvasInlineDeclaration[];
 }
 
 export interface CanvasScreenLayout {
   readonly revision: number;
   readonly entries: readonly CanvasLayoutEntry[];
+  readonly measurementCoverage: 'unbound' | 'computed';
 }
 
 /** One visible direct-text sample per unique, handled element. */
