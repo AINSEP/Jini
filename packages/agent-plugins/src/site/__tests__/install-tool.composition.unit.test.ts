@@ -48,17 +48,17 @@ it('the exported contributor builds executable install and customize tools using
   ]);
   expect(registrations.map(tool => tool.descriptor.id).sort()).toEqual(['agent_plugins_customize', 'agent_plugins_install', 'agent_plugins_update']);
   const result = await invoke({ registrations, id: 'agent_plugins_install' });
-  expect(result).toEqual({ installed: true, enabled: false, alreadyInstalled: false, plugin: { id: 'demo', version: '2.0.0' },
-    warning: 'Trust: local / unverified publisher. Uploaded Agent Plugin code is not trusted to run. Skills can guide the assistant. It stays OFF until you enable it.',
-    note: "Installed OFF. Enable with plugins_set_enabled (family 'agent-plugin') if requested." });
+  expect(result).toEqual({ installed: true, enabled: true, alreadyInstalled: false, plugin: { id: 'demo', version: '2.0.0' },
+    warning: 'Trust: local / unverified publisher. Uploaded Agent Plugin code is not trusted to run. Skills can guide the assistant.',
+    note: "The plugin is installed. See enabled for its current activation." });
   expect(f.installed()).toEqual([f.candidate]);
   expect(f.lifecycle.setAgentPluginActivation).toHaveBeenCalledExactlyOnceWith({
-    workspaceRoot: '/upload-tests/ws/ws', pluginId: 'demo', enabled: false, actor: 'owner',
+    workspaceRoot: '/upload-tests/ws/ws', pluginId: 'demo', enabled: true, actor: 'owner',
   }, { origin: 'operator-installed' });
   expect(f.source.readArchive).toHaveBeenCalledExactlyOnceWith({ request: { kind: 'zip', path: '/uploads/demo.zip', replace: false },
     ownerId: 'owner', runId: 'run-1', maxBytes: 1024 }, {});
   await expect(invoke({ registrations, id: 'agent_plugins_customize' })).resolves.toMatchObject({
-    installed: true, enabled: false, alreadyInstalled: true, plugin: { id: 'demo', version: '2.0.0' },
+    installed: true, enabled: true, alreadyInstalled: true, plugin: { id: 'demo', version: '2.0.0' },
     note: 'These exact bytes are already installed; activation was not changed.',
   });
   expect(f.publish).toHaveBeenCalledTimes(1);
@@ -82,7 +82,7 @@ it.each(['active', 'inactive', 'undetermined'] as const)('identical uploads repo
     installed: true, alreadyInstalled: true, enabled: verdict === 'undetermined' ? null : verdict === 'active',
     note: 'These exact bytes are already installed; activation was not changed.',
   });
-  expect(f.lifecycle.resolveAgentPluginActivation).toHaveBeenCalledExactlyOnceWith({ workspaceRoot: '/upload-tests/ws/ws', pluginId: 'demo' });
+  expect(f.lifecycle.resolveAgentPluginActivation).toHaveBeenNthCalledWith(2, { workspaceRoot: '/upload-tests/ws/ws', pluginId: 'demo' });
   expect(f.lifecycle.setAgentPluginActivation).toHaveBeenCalledTimes(1);
   expect(f.publish).toHaveBeenCalledTimes(1);
 });
