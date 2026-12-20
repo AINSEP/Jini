@@ -417,3 +417,13 @@ screen-specific alignment settings in document CSS pixels. Each tool takes the c
 board revision and replaces its list. Send an empty list to clear it. Older snapshots can
 omit either field. Alignment edits participate in checkpoint history and preserve the
 render inputs used for stored thumbnails.
+
+### Play a prototype
+
+Import `PrototypePlayer` from `@jini-ai/canvas/prototype` in React hosts. Pass the
+authorized board snapshot, a `documents.resolveDocument` binding, a host
+measurement callback and `onError`. Measure the supplied resolved body at the
+supplied viewport and return one box per handle in unscaled document CSS pixels.
+Honor the abort signal. The player renders hit buttons over sandboxed previews and
+uses the board start screen, click, hover, timed links and overlay-first Back.
+Playback state lives in the player and resets when the board revision changes.

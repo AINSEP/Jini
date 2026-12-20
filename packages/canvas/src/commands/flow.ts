@@ -1,7 +1,7 @@
 import type { CanvasFlowState, CanvasFlowTransition, CanvasFlowTrigger, CanvasHotspot, CanvasSnapshot } from '../contracts.js';
 import { choice, diagnosticLabel, fieldError, number, record, rejectInput, type Input } from './input.js';
 
-function back({ state, board }: { state: CanvasFlowState; board: CanvasSnapshot }): CanvasFlowState {
+export function back({ state, board }: { state: CanvasFlowState; board: CanvasSnapshot }): CanvasFlowState {
   if (state.overlayId !== undefined) return { screenId: state.screenId, history: state.history };
   const index = state.history.findLastIndex(id => board.screens.some(screen => screen.id === id));
   if (index < 0) return state;
@@ -14,7 +14,6 @@ export function stepFlow({ board, state, hotspotId }: {
   readonly state: CanvasFlowState;
   readonly hotspotId: string;
 }): CanvasFlowState {
-  // TODO(row 26): Select the first matching trigger in stored order and schedule timers in the player.
   const source = state.overlayId ?? state.screenId;
   const link = board.hotspots.find(row => row.id === hotspotId && row.screenId === source);
   if (!link) return state;

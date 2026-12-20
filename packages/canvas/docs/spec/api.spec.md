@@ -397,3 +397,19 @@ resulting equal gap when the moving range lies between its neighbors.
 `measure({ from, to })` returns signed `dx`, `dy` and Euclidean `distance`.
 The universal `/adapters/grida-snap` entry offers `createGridaSnap()` using the optional
 `@grida/cmath` peer. These helpers calculate geometry without scene writes.
+
+## Browser prototype entry
+
+`@jini-ai/canvas/prototype` exports `PrototypePlayer` and the
+`PrototypePlayerProps`, `PrototypeMeasureRequest` and `PrototypePlayerError`
+types. The host pins `board` and resolves an offline body through
+`documents.resolveDocument({ board, screen })`. The player passes that same
+body, viewport, screen, literal handles and abort signal to `measure`.
+Use one measurement row per handle with unscaled CSS pixel coordinates.
+
+The player uses the first stored link for each trigger and handle, and the
+first timed link per screen. Back dismisses an overlay before returning to the
+previous screen. Revision changes cancel in-flight measurement and timers.
+`onError` receives coded errors, including `canvas.flow.start` when the start
+screen is missing and `canvas.flow.cycle` when a timed path returns to a visited
+screen. Playback steps update local state and do not save the board.
