@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { createDesignCanvas, stepFlow, type CanvasSnapshot } from '../index.js';
+import { Validator } from '@cfworker/json-schema';
+import { createToolRegistry } from '@jini-ai/core';
+import { createToolExecutor } from '@jini-ai/daemon';
+import { describe, expect, it, vi } from 'vitest';
+import { createDesignCanvas, designCommandSchemas, stepFlow, type CanvasSnapshot, type DesignCommandInput } from '../index.js';
 import { createMemoryCanvasStore } from '../test-support/memory-store.js';
 import { designFixture } from './design-fixture.js';
 
@@ -134,5 +137,529 @@ describe('design commands', () => {
     const read = await store.read({ boardId: 'demo' });
     (read?.screens as unknown[]).pop();
     expect((await store.read({ boardId: 'demo' }))?.screens).toHaveLength(2);
+  });
+});
+
+describe('canvas command errors', () => {
+  function setup() {
+    const fixture = designFixture();
+    const registry = createToolRegistry({});
+    fixture.canvas.register({ registry });
+    const executor = createToolExecutor({ registry }, { delegate: {} });
+    const turn = { boardId: fixture.seed.id, principal: fixture.dependencies.principal, run: { id: 'error-test' } };
+    return {
+      ...fixture,
+      turn,
+      patch: (input: Record<string, unknown>, signal?: AbortSignal) => executor.execute({
+        ...turn, toolId: 'design.screen.patchElement',
+        input: { boardId: turn.boardId, screenId: 'start', handle: 'title', expectedRevision: 0, text: 'New', ...input },
+      }, signal ? { signal } : {}),
+    };
+  }
+
+  it.each([
+    [{ screenId: 'absent' }, 'The screen is not on the current board. Screen absent is absent from this board. Details: canvas.screen.missing'],
+    [{ expectedRevision: 1 }, 'The design board changed. Read its current revision before trying again. Board demo changed. Read its revision again. Details: canvas.revision.stale'],
+    [{ boardId: 'absent' }, 'The design board was not found. Board absent was not found. Details: canvas.board.missing'],
+    [{ style: { background: '0' } }, 'Unsupported layout property or value. style.background must be a supported layout declaration. Details: canvas.input.field'],
+    [{ style: { width: 'url(private-value)' } }, 'Unsupported layout property or value. style.width must be a supported layout declaration. Details: canvas.input.field'],
+  ])('reports a specific validation error for %j through the executor', async (input, error) => {
+    const { patch, canvas, turn, store, seed } = setup();
+    expect(await patch(input)).toMatchObject({ status: 'failed', errorKind: 'validation', error });
+    await canvas.finishTurn({ ...turn, status: 'failed' });
+    expect(await store.read({ boardId: turn.boardId })).toEqual(seed);
+    expect(await store.checkpoints({ boardId: turn.boardId })).toEqual([]);
+  });
+
+  it('preserves the original cancellation when the board read returns after abort', async () => {
+    const { canvas, dependencies, store, seed } = designFixture();
+    const controller = new AbortController();
+    const reason = new DOMException('Board read cancelled', 'AbortError');
+    const elements = vi.spyOn(dependencies.html, 'elements');
+    vi.spyOn(store, 'read').mockImplementationOnce(async () => {
+      controller.abort(reason);
+      return undefined;
+    });
+    const entry = canvas.registrations.find(({ descriptor }) => descriptor.id === 'design.screen.patchElement')!;
+    const turn = { boardId: seed.id, principal: dependencies.principal, run: { id: 'cancelled-read' } };
+    await expect(entry.handler({
+      ...turn, executionId: 'execution', signal: controller.signal,
+      input: { boardId: seed.id, screenId: 'start', handle: 'title', expectedRevision: 0, text: 'New' },
+    })).rejects.toBe(reason);
+    expect(elements).not.toHaveBeenCalled();
+    await canvas.finishTurn({ ...turn, status: 'cancelled' });
+    expect(await store.read({ boardId: seed.id })).toEqual(seed);
+    expect(await store.checkpoints({ boardId: seed.id })).toEqual([]);
+  });
+
+  it('reports a cancelled write through the executor when the signal aborts during lookup', async () => {
+    const { canvas, patch, store, seed, turn } = setup();
+    const controller = new AbortController();
+    vi.spyOn(store, 'read').mockImplementationOnce(async () => {
+      controller.abort();
+      return seed;
+    });
+
+    expect(await patch({}, controller.signal)).toMatchObject({ status: 'cancelled' });
+    await canvas.finishTurn({ ...turn, status: 'cancelled' });
+    expect(await store.read({ boardId: seed.id })).toEqual(seed);
+    expect(await store.checkpoints({ boardId: seed.id })).toEqual([]);
+  });
+
+  it('reports a compare-and-swap miss without persisting the patch or a checkpoint', async () => {
+    const { patch, canvas, turn, store, seed } = setup();
+    const commit = vi.spyOn(store, 'commit').mockResolvedValueOnce(false);
+    expect(await patch({})).toMatchObject({
+      status: 'failed', errorKind: 'validation',
+      error: 'The design revision or turn changed. Read the board again before making a new edit. The board revision or turn changed before the design edit could be saved. Details: canvas.commit.conflict',
+    });
+    expect(commit).toHaveBeenCalledOnce();
+    await canvas.finishTurn({ ...turn, status: 'failed' });
+    expect(await store.read({ boardId: turn.boardId })).toEqual(seed);
+    expect(await store.checkpoints({ boardId: turn.boardId })).toEqual([]);
+  });
+
+  it('keeps a renderer rejection as a private cause and leaves the output port untouched', async () => {
+    const { call, dependencies } = designFixture();
+    const cause = new Error('private render diagnostics');
+    const render = { render: vi.fn().mockRejectedValue(cause) };
+    const canvas = createDesignCanvas({ ...dependencies, render });
+
+    await expect(call('design.export.png', { expectedRevision: 0 }, canvas)).rejects.toMatchObject({
+      code: 'canvas.port.failed', message: 'render could not complete design export. Details: canvas.port.failed', cause,
+    });
+    expect(dependencies.output.put).not.toHaveBeenCalled();
+  });
+
+  it('passes an adapter AbortError through with its original identity', async () => {
+    const { call, dependencies } = designFixture();
+    const reason = new DOMException('Render cancelled', 'AbortError');
+    const render = { render: vi.fn().mockRejectedValue(reason) };
+    const canvas = createDesignCanvas({ ...dependencies, render });
+
+    await expect(call('design.export.png', { expectedRevision: 0 }, canvas)).rejects.toBe(reason);
+    expect(dependencies.output.put).not.toHaveBeenCalled();
+  });
+
+  it('identifies an invalid renderer result without publishing its bytes', async () => {
+    const { call, dependencies } = designFixture();
+    const render = { render: async () => ({ bytes: Uint8Array.of(1), mime: 'application/pdf' as const }) };
+    const canvas = createDesignCanvas({ ...dependencies, render });
+
+    await expect(call('design.export.png', { expectedRevision: 0 }, canvas)).rejects.toMatchObject({
+      code: 'canvas.port.invalid', message: 'The host returned no valid artifact in the requested format. render returned invalid artifact MIME or bytes. Details: canvas.port.invalid',
+    });
+    expect(dependencies.output.put).not.toHaveBeenCalled();
+  });
+});
+
+describe('flow link options', () => {
+  const boardId = 'demo';
+  const address = { boardId, screenId: 'start', handle: 'title', hotspotId: 'open' };
+  const legacy = { ...address, expectedRevision: 0, action: 'overlay', targetId: 'detail' } as const;
+  const slide = { kind: 'slide', durationMs: 2000, easing: 'ease-out', direction: 'left' } as const;
+  const stored = { id: 'open', screenId: 'start', handle: 'title', action: 'overlay', targetId: 'detail' };
+  const timed = { ...legacy, expectedRevision: 1, trigger: 'after-delay', delayMs: 100, transition: slide } as const satisfies DesignCommandInput<'design.flow.link'>;
+
+  function setup(allowed = true) {
+    const fixture = designFixture();
+    const canvas = createDesignCanvas({ ...fixture.dependencies, policy: { authorize: () => allowed ? 'allow' : 'deny' } });
+    const turn = { boardId, principal: fixture.dependencies.principal, run: { id: 'flow' } };
+    const registry = createToolRegistry({});
+    canvas.register({ registry });
+    const executor = createToolExecutor({ registry }, { delegate: { onConfirm: () => 'confirm' } });
+    return { ...fixture, canvas, turn, execute: (toolId: string, input: unknown, signal?: AbortSignal, run = turn.run) =>
+      executor.execute({ ...turn, run, toolId, input }, signal ? { signal } : {}) };
+  }
+
+  it('advertises and enforces conditional link inputs through the normal registration', async () => {
+    const { canvas, execute, store, seed, turn } = setup(false);
+    const descriptor = canvas.registrations.find(entry => entry.descriptor.id === 'design.flow.link')?.descriptor;
+    expect(descriptor).toMatchObject({ readOnly: false, sideEffects: 'mutates-durable-state' });
+    expect(descriptor?.inputSchema).toBe(designCommandSchemas['design.flow.link']);
+    const validator = new Validator(JSON.parse(JSON.stringify(designCommandSchemas['design.flow.link'])));
+    for (const input of [legacy, timed, { ...timed, delayMs: 60000 }]) {
+      expect(validator.validate(input).valid).toBe(true);
+    }
+    for (const input of [
+      { ...legacy, trigger: 'after-delay' }, { ...legacy, targetId: '' }, { ...legacy, delayMs: 100 },
+      { ...legacy, action: 'back' }, { ...legacy, unexpected: true }, { ...legacy, expectedRevision: -1 },
+      { ...timed, delayMs: 60001 }, { ...timed, transition: { ...slide, kind: 'dissolve' } },
+      { ...timed, transition: { ...slide, extra: true } },
+    ]) {
+      expect(validator.validate(input).valid, JSON.stringify(input)).toBe(false);
+    }
+    expect(await execute('design.flow.link', legacy)).toMatchObject({ status: 'denied' });
+    await canvas.finishTurn({ ...turn, status: 'failed' });
+    expect(await store.read({ boardId })).toEqual(seed);
+    expect(await store.checkpoints({ boardId })).toEqual([]);
+  });
+
+  it('fences flow writes before lookup and preserves the snapshot on abort or store conflict', async () => {
+    const { canvas, execute, store, seed, turn, dependencies } = setup();
+    const elements = vi.spyOn(dependencies.html, 'elements');
+    const commit = vi.spyOn(store, 'commit').mockResolvedValueOnce(false);
+    expect(await execute('design.flow.link', timed)).toMatchObject({
+      status: 'failed', errorKind: 'validation', error: expect.stringContaining('Details: canvas.revision.stale'),
+    });
+    const controller = new AbortController();
+    vi.spyOn(store, 'read').mockImplementationOnce(async () => {
+      controller.abort();
+      return seed;
+    });
+    expect(await execute('design.flow.link', legacy, controller.signal)).toMatchObject({ status: 'cancelled' });
+    expect(elements).not.toHaveBeenCalled();
+    expect(commit).not.toHaveBeenCalled();
+    expect(await execute('design.flow.link', { ...timed, expectedRevision: 0 })).toMatchObject({
+      status: 'failed', errorKind: 'validation', error: expect.stringContaining('Details: canvas.commit.conflict'),
+    });
+    expect(commit).toHaveBeenCalledOnce();
+    await canvas.finishTurn({ ...turn, status: 'failed' });
+    expect(await store.read({ boardId })).toEqual(seed);
+    expect(await store.checkpoints({ boardId })).toEqual([]);
+  });
+
+  it('reads legacy clicks verbatim and replaces an ID in one revision with a restorable diff', async () => {
+    const { execute, canvas, turn, store } = setup();
+    const commit = vi.spyOn(store, 'commit');
+    expect(await execute('design.flow.link', legacy)).toMatchObject({ status: 'completed', output: { revision: 1 } });
+    await canvas.finishTurn({ ...turn, status: 'completed' });
+    const initial = await execute('design.flow.read', { boardId });
+    expect(initial.status).toBe('completed');
+    expect(initial.output).toEqual({ revision: 1, startScreenId: 'start', hotspots: [stored] });
+    expect(commit).toHaveBeenCalledTimes(1);
+    const run = { id: 'flow-replacement' };
+    expect(await execute('design.flow.link', timed, undefined, run)).toMatchObject({ status: 'completed', output: { revision: 2 } });
+    await canvas.finishTurn({ ...turn, run, status: 'completed' });
+    expect(commit).toHaveBeenCalledTimes(2);
+    const expected = { ...stored, trigger: 'after-delay', delayMs: 100, transition: slide };
+    const board = (await store.read({ boardId }))!;
+    const state = { screenId: 'start', history: ['detail'] };
+    const opened = stepFlow({ board, state, hotspotId: 'open' });
+    expect(opened).toEqual({ ...state, overlayId: 'detail' });
+    const back = { id: 'back', screenId: 'detail', handle: 'close', action: 'back' } as const;
+    expect(stepFlow({ board: { ...board, hotspots: [...board.hotspots, back] }, state: opened, hotspotId: 'back' })).toEqual(state);
+    expect(stepFlow({ board: { ...board, screens: board.screens.slice(0, 1) }, state, hotspotId: 'open' })).toBe(state);
+    const read = await execute('design.flow.read', { boardId });
+    expect(read.status).toBe('completed');
+    expect(read.output).toEqual({ revision: 2, startScreenId: 'start', hotspots: [expected] });
+    const history = await store.checkpoints({ boardId });
+    expect(history.map(row => [row.before.revision, row.after.revision])).toEqual([[0, 1], [1, 2]]);
+    const checkpointId = history[1]!.id;
+    expect(await execute('design.checkpoint.diff', { boardId, checkpointId }))
+      .toMatchObject({ status: 'completed', output: [{ kind: 'hotspot', id: 'open', change: 'updated' }] });
+    expect(await execute('design.checkpoint.restore', { boardId, checkpointId, expectedRevision: 2 }))
+      .toMatchObject({ status: 'completed', output: { revision: 3 } });
+    expect((await store.read({ boardId }))?.hotspots).toEqual([stored]);
+  });
+
+  it.each([
+    [{ trigger: 'after-delay' }, 'delayMs must be a finite number. Details: canvas.input.field'],
+    [{ delayMs: 100 }, 'delayMs must be omitted unless trigger is after-delay. Details: canvas.input.field'],
+    [{ trigger: 'after-delay', delayMs: 99 }, 'delayMs must be a safe integer from 100 to 60000. Details: canvas.input.field'],
+    [{ trigger: 'after-delay', delayMs: 60001 }, 'delayMs must be a safe integer from 100 to 60000. Details: canvas.input.field'],
+    [{ trigger: false }, 'trigger must be text of up to 16000 characters. Details: canvas.input.field'],
+    [{ transition: { ...slide, kind: 'dissolve' } }, 'dissolve requires direction to be omitted. Details: canvas.flow.transition'],
+    [{ transition: { kind: 'push', durationMs: 1, easing: 'linear' } }, 'push requires direction. Details: canvas.flow.transition'],
+    [{ transition: { kind: 'instant', durationMs: 1 } }, 'transition.durationMs must be a declared field. Details: canvas.input.field'],
+    [{ transition: { ...slide, durationMs: 2001 } }, 'transition.durationMs must be a safe integer from 1 to 2000. Details: canvas.input.field'],
+    [{ action: 'back' }, 'back requires targetId to be omitted. Details: canvas.flow.target'],
+    [{ targetId: undefined }, 'overlay requires targetId. Details: canvas.flow.target'],
+    [{ transition: { ...slide, unknown: true } }, 'transition.unknown must be a declared field. Details: canvas.input.field'],
+  ])('rejects %j without changing the board or checkpoint count', async (input, message) => {
+    const { execute, canvas, turn, store, seed } = setup();
+    expect(await execute('design.flow.link', { ...legacy, ...input })).toMatchObject({
+      status: 'failed', errorKind: 'validation', error: expect.stringMatching(new RegExp(message.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$')),
+    });
+    await canvas.finishTurn({ ...turn, status: 'failed' });
+    expect(await store.read({ boardId })).toEqual(seed);
+    expect(await store.checkpoints({ boardId })).toEqual([]);
+  });
+
+  it.each(['click', 'hover', 'after-delay'] as const)('rejects a repeated %s trigger but permits replacing its own ID', async trigger => {
+    const { execute, canvas, turn, store } = setup();
+    // A saved link from before the trigger field existed still reserves its click.
+    const first = trigger === 'click' ? legacy : { ...legacy, trigger, ...(trigger === 'after-delay' ? { delayMs: 60000 } : {}) };
+    const input = { ...first, trigger };
+    expect(await execute('design.flow.link', first)).toMatchObject({ status: 'completed', output: { revision: 1 } });
+    await canvas.finishTurn({ ...turn, status: 'completed' });
+    const before = await store.read({ boardId });
+    const run = { id: 'flow-conflict' };
+    expect(await execute('design.flow.link', { ...input, expectedRevision: 1, hotspotId: 'duplicate' }, undefined, run)).toMatchObject({
+      status: 'failed', errorKind: 'validation', error: 'Screen start already uses this trigger. Details: canvas.flow.trigger',
+    });
+    await canvas.finishTurn({ ...turn, run, status: 'failed' });
+    expect(await store.read({ boardId })).toEqual(before);
+    expect(await store.checkpoints({ boardId })).toHaveLength(1);
+    expect(await execute('design.flow.link', { ...input, expectedRevision: 1 }, undefined, { id: 'flow-replace' })).toMatchObject({
+      status: 'completed', output: { revision: 2 },
+    });
+  });
+
+  it('limits timers per screen and click or hover per handle', async () => {
+    const { execute, store, seed, turn, dependencies } = setup();
+    const opening = '<button data-agent-element="second">';
+    const first = seed.screens[0]!;
+    const screens = [{ ...first, html: first.html + opening + 'Open</button>' }, seed.screens[1]!];
+    const title = dependencies.html.elements({ html: first.html })[0]!;
+    const secondContent = first.html.length + opening.length;
+    vi.spyOn(dependencies.html, 'elements').mockReturnValue([
+      title,
+      { handle: 'second', start: first.html.length, openEnd: secondContent, text: { start: secondContent, end: secondContent + 'Open'.length } },
+    ]);
+    await store.commit({ ...turn, expectedRevision: 0, next: { ...seed, screens, revision: 1 } });
+    expect(await execute('design.flow.link', timed)).toMatchObject({ status: 'completed', output: { revision: 2 } });
+    const other = { ...timed, handle: 'second', hotspotId: 'other', expectedRevision: 2 };
+    expect(await execute('design.flow.link', other)).toMatchObject({
+      status: 'failed', error: 'Screen start already uses this trigger. Details: canvas.flow.trigger',
+    });
+    for (const [offset, handle] of ['title', 'second'].entries()) {
+      expect(await execute('design.flow.link', {
+        ...legacy, trigger: 'hover', handle, hotspotId: handle, expectedRevision: 2 + offset,
+      })).toMatchObject({ status: 'completed', output: { revision: 3 + offset } });
+    }
+  });
+});
+
+const svgTool = 'design.export.svg';
+const svgInput = { boardId: 'demo', screenId: 'start', expectedRevision: 0 } satisfies DesignCommandInput<typeof svgTool>;
+const svgMime = 'image/svg+xml';
+
+function svgFixture() {
+  const fixture = designFixture();
+  const bytes = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>');
+  const renderSvg = vi.fn(async (): Promise<{ bytes: Uint8Array; mime: typeof svgMime }> => ({ bytes, mime: svgMime }));
+  const dependencies = { ...fixture.dependencies, render: { ...fixture.dependencies.render, renderSvg } };
+  const canvas = createDesignCanvas(dependencies);
+  const callSvg = (input: Record<string, unknown> = svgInput) => fixture.call(svgTool, input, canvas);
+  return { ...fixture, bytes, renderSvg, dependencies, canvas, callSvg };
+}
+
+describe('screen snapshot SVG artifacts', () => {
+  it('advertises SVG only with the SVG method and output, independently of PNG', () => {
+    const { canvas, dependencies } = svgFixture();
+    const pngOnly = designFixture().canvas;
+    const { output: _output, ...renderOnly } = dependencies;
+    const withoutOutput = createDesignCanvas(renderOnly);
+    for (const unavailable of [pngOnly, withoutOutput]) {
+      expect(unavailable.registrations.map(({ descriptor }) => descriptor.id)).not.toContain(svgTool);
+    }
+    expect(pngOnly.registrations.map(({ descriptor }) => descriptor.id)).toContain('design.export.png');
+    const descriptor = canvas.registrations.find(entry => entry.descriptor.id === svgTool)?.descriptor;
+    expect(descriptor).toMatchObject({
+      description: expect.stringContaining('screen snapshot SVG'),
+      readOnly: false, sideEffects: 'mutates-durable-state',
+      inputSchema: {
+        additionalProperties: false, required: ['boardId', 'screenId', 'expectedRevision'],
+        properties: { screenId: { minLength: 1, maxLength: 300 }, expectedRevision: { minimum: 0, maximum: Number.MAX_SAFE_INTEGER - 1 } },
+      },
+    });
+  });
+
+  it.each(['render', 'output'] as const)('rejects a host that withdraws its %s port', async port => {
+    const { canvas, call, dependencies, renderSvg } = svgFixture();
+    // Registrations are created once, while a host can withdraw a dependency before execution.
+    Reflect.deleteProperty(dependencies, port);
+    await expect(call(svgTool, svgInput, canvas)).rejects.toMatchObject({
+      code: 'canvas.port.missing',
+      message: `Bind ${port === 'render' ? 'renderSvg' : 'output'} to use screen snapshot SVG export. Details: canvas.port.missing`,
+    });
+    expect(renderSvg).not.toHaveBeenCalled();
+  });
+
+  it('pins both ports to the requested revision and execution principal without changing the board', async () => {
+    const { canvas, seed, store, dependencies, bytes, renderSvg } = svgFixture();
+    const entry = canvas.registrations.find(({ descriptor }) => descriptor.id === svgTool)!;
+    const principal = { id: 'delegated-user', kind: 'user', roles: [] } as const;
+    const turn = { boardId: seed.id, principal, run: { id: 'svg-export' } };
+    const signal = new AbortController().signal;
+    const pinned = { ...seed, revision: 4 };
+    vi.spyOn(store, 'read').mockResolvedValue(pinned);
+    const commit = vi.spyOn(store, 'commit');
+    await expect(entry.handler({
+      ...turn, executionId: 'svg-execution', signal, input: { ...svgInput, expectedRevision: 4 },
+    })).resolves.toEqual({ ref: 'artifact-1', mime: svgMime, revision: 4 });
+    expect(renderSvg).toHaveBeenCalledExactlyOnceWith({ board: pinned, principal, screenId: 'start' }, { signal });
+    expect(dependencies.output.put).toHaveBeenCalledExactlyOnceWith({
+      bytes, mime: svgMime, principal, boardId: seed.id, revision: 4,
+    }, { signal });
+    await canvas.finishTurn({ ...turn, status: 'completed' });
+    expect(commit).not.toHaveBeenCalled();
+    expect(await store.read({ boardId: seed.id })).toBe(pinned);
+    expect(await store.checkpoints({ boardId: seed.id })).toEqual([]);
+  });
+
+  it.each([
+    [{ screenId: undefined }, 'screenId'],
+    [{ screenId: 4 }, 'screenId'],
+    [{ screenId: 'x'.repeat(301) }, 'screenId'],
+    [{ expectedRevision: Number.MAX_SAFE_INTEGER }, 'expectedRevision'],
+    [{ scale: 2 }, 'scale'],
+    [{ outputPath: '/destination' }, 'outputPath'],
+  ])('rejects invalid input %j before rendering', async (patch, field) => {
+    const { callSvg, renderSvg, dependencies } = svgFixture();
+    await expect(callSvg({ ...svgInput, ...patch })).rejects.toMatchObject({
+      code: 'canvas.input.field', message: expect.stringContaining(`${field} must be`),
+    });
+    expect(renderSvg).not.toHaveBeenCalled();
+    expect(dependencies.output.put).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['wrong MIME', 'image/png', 1, 'canvas.export.mime', 'Expected image/svg+xml from the renderer.'],
+    ['zero bytes', svgMime, 0, 'canvas.export.bytes', 'SVG must contain 1–8388608 bytes.'],
+    ['oversize', svgMime, 8_388_609, 'canvas.export.bytes', 'SVG must contain 1–8388608 bytes.'],
+  ])('does not publish %s', async (_name, mime, length, code, message) => {
+    const { callSvg, renderSvg, dependencies } = svgFixture();
+    // Exercise the runtime boundary with a renderer that can violate its declared MIME.
+    renderSvg.mockResolvedValueOnce({ mime: mime as typeof svgMime, bytes: new Uint8Array(length) });
+    await expect(callSvg()).rejects.toMatchObject({ code, message: `${message} Details: ${code}` });
+    expect(dependencies.output.put).not.toHaveBeenCalled();
+  });
+
+  it('rejects array-like values even when they claim a valid byte length', async () => {
+    const { callSvg, renderSvg, dependencies } = svgFixture();
+    renderSvg.mockResolvedValueOnce({ mime: svgMime, bytes: { byteLength: 1 } as Uint8Array });
+    await expect(callSvg()).rejects.toMatchObject({
+      code: 'canvas.export.bytes', message: 'SVG must contain 1–8388608 bytes. Details: canvas.export.bytes',
+    });
+    expect(dependencies.output.put).not.toHaveBeenCalled();
+  });
+
+  it.each([1, 8_388_608])('publishes the inclusive size boundary of %i bytes', async length => {
+    const { callSvg, renderSvg, dependencies } = svgFixture();
+    const bytes = new Uint8Array(length);
+    renderSvg.mockResolvedValueOnce({ mime: svgMime, bytes });
+    await expect(callSvg()).resolves.toEqual({ ref: 'artifact-1', mime: svgMime, revision: 0 });
+    expect(dependencies.output.put.mock.calls).toHaveLength(1);
+  });
+
+  it('honors executor policy before reading the board or invoking either export port', async () => {
+    const { dependencies, renderSvg, store } = svgFixture();
+    const policy = { authorize: vi.fn(() => 'deny' as const) };
+    const deniedCanvas = createDesignCanvas({ ...dependencies, policy });
+    const registry = createToolRegistry({});
+    deniedCanvas.register({ registry });
+    const executor = createToolExecutor({ registry }, { delegate: {} });
+    const read = vi.spyOn(store, 'read');
+    const turn = { boardId: svgInput.boardId, principal: dependencies.principal, run: { id: 'denied-svg' } };
+    expect(await executor.execute({ ...turn, toolId: svgTool, input: svgInput })).toMatchObject({ status: 'denied' });
+    expect(policy.authorize).toHaveBeenCalledOnce();
+    expect(read).not.toHaveBeenCalled();
+    expect(renderSvg).not.toHaveBeenCalled();
+    expect(dependencies.output.put).not.toHaveBeenCalled();
+    await deniedCanvas.finishTurn({ ...turn, status: 'failed' });
+    expect(await store.checkpoints({ boardId: turn.boardId })).toEqual([]);
+  });
+
+  it.each([
+    [{ boardId: 'absent' }, 'canvas.board.missing', 'Board absent was not found.'],
+    [{ screenId: 'absent' }, 'canvas.screen.missing', 'Screen absent is absent from this board.'],
+    [{ expectedRevision: 1 }, 'canvas.revision.stale', 'Board demo changed. Read its revision again.'],
+  ])('rejects an unavailable snapshot %j before rendering', async (patch, code, message) => {
+    const { callSvg, renderSvg, dependencies } = svgFixture();
+    await expect(callSvg({ ...svgInput, ...patch })).rejects.toMatchObject({
+      code, message: expect.stringContaining(`${message} Details: ${code}`),
+    });
+    expect(renderSvg).not.toHaveBeenCalled();
+    expect(dependencies.output.put).not.toHaveBeenCalled();
+  });
+
+  it('preserves the cancellation reason when rendering finishes after abort', async () => {
+    const { canvas, dependencies, renderSvg, bytes } = svgFixture();
+    const controller = new AbortController();
+    const reason = new DOMException('Cancelled SVG render', 'AbortError');
+    const entry = canvas.registrations.find(({ descriptor }) => descriptor.id === svgTool)!;
+    renderSvg.mockImplementationOnce(async () => {
+      controller.abort(reason);
+      return { bytes, mime: svgMime };
+    });
+    await expect(entry.handler({
+      principal: dependencies.principal, run: { id: 'svg-abort' },
+      executionId: 'svg-execution', input: svgInput, signal: controller.signal,
+    })).rejects.toBe(reason);
+    expect(dependencies.output.put).not.toHaveBeenCalled();
+  });
+
+  it.each(['render', 'put'] as const)('withholds the reference when the board changes during %s', async port => {
+    const { call, callSvg, renderSvg, dependencies, bytes } = svgFixture();
+    async function advanceBoard() {
+      await call('design.screen.setViewport', { screenId: 'start', width: 390, expectedRevision: 0 });
+    }
+    // Advance inside the selected port so the next freshness check observes the newer revision.
+    if (port === 'render') renderSvg.mockImplementationOnce(async () => {
+      await advanceBoard();
+      return { mime: svgMime, bytes };
+    });
+    else dependencies.output.put.mockImplementationOnce(async () => {
+      await advanceBoard();
+      return 'stale-artifact';
+    });
+    await expect(callSvg()).rejects.toMatchObject({
+      code: 'canvas.revision.stale', message: expect.stringContaining('Board demo changed. Read its revision again.'),
+    });
+    expect(dependencies.output.put).toHaveBeenCalledTimes(port === 'render' ? 0 : 1);
+  });
+});
+
+describe('screen exploration', () => {
+  const toolId = 'design.screen.explore';
+  const input = { boardId: 'demo', expectedRevision: 0, screenId: 'start', screenRevision: 0, count: 6 } satisfies DesignCommandInput<typeof toolId>;
+
+  function fixture(screens: (seed: CanvasSnapshot) => CanvasSnapshot['screens'] = seed => seed.screens,
+    candidates = Array.from({ length: 6 }, (_, index) => 'copy-' + (index + 1))) {
+    const { seed, dependencies } = designFixture();
+    const board = { ...seed, screens: screens(seed) };
+    const store = createMemoryCanvasStore({ boards: [board] });
+    const commit = vi.spyOn(store, 'commit');
+    const turn = { boardId: seed.id, principal: dependencies.principal, run: { id: 'explore' } };
+    const ids = candidates.values();
+    const newId = vi.fn(() => ids.next().value!);
+    const authorize = vi.fn((): 'allow' | 'deny' => 'allow');
+    const ports = { ...dependencies, store, policy: { authorize } };
+    const canvas = createDesignCanvas(ports, { designCommands: { ids: { newId }, authorize: async () => turn } });
+    const registry = createToolRegistry({});
+    canvas.register({ registry });
+    const executor = createToolExecutor({ registry });
+    return { board, store, commit, turn, newId, authorize, canvas, ports, execute: (fields: unknown) =>
+      executor.execute({ ...turn, toolId, input: fields }) };
+  }
+
+  it('projects six ordered copies from one commit and one turn checkpoint', async () => {
+    const { execute, store, commit, canvas, turn, ports, authorize, newId } = fixture();
+    expect(createDesignCanvas(ports).registrations.map(row => row.descriptor.id)).not.toContain(toolId);
+    expect(canvas.registrations.find(row => row.descriptor.id === toolId)?.descriptor)
+      .toMatchObject({ readOnly: false, sideEffects: 'mutates-durable-state' });
+    authorize.mockReturnValueOnce('deny');
+    expect(await execute(input)).toMatchObject({ status: 'denied' });
+    expect(newId).not.toHaveBeenCalled();
+
+    const screenIds = ['copy-1', 'copy-2', 'copy-3', 'copy-4', 'copy-5', 'copy-6'];
+    expect(await execute(input)).toMatchObject({ status: 'completed', output: { revision: 1, screenIds } });
+    const saved = await store.read(turn);
+    expect(saved?.screens.slice(2)).toEqual(screenIds.map((id, index) => ({
+      ...saved!.screens[0], id, revision: 0, title: 'Screen copy', x: 1682 + index * 832,
+    })));
+    expect(commit).toHaveBeenCalledTimes(1);
+    await canvas.finishTurn({ ...turn, status: 'completed' });
+    expect(await store.checkpoints(turn)).toMatchObject([{ before: { revision: 0 }, after: saved }]);
+  });
+
+  const crowded = (seed: CanvasSnapshot) => [seed.screens[0]!, ...Array.from({ length: 48 }, (_, index) => ({
+    ...seed.screens[1]!, id: 'existing-' + index,
+  }))];
+  const noRoom = (seed: CanvasSnapshot) => [{ ...seed.screens[0]!, width: 100_000 }];
+  it.each([
+    { name: 'seven copies', count: 7, message: /count must be .+ Details: canvas.input.field$/u },
+    { name: '49 active screens plus two', count: 2, screens: crowded, message: /2 copies would exceed 50 active screens\. Details: canvas.screen.capacity$/u },
+    { name: 'collision on copy three', count: 3, ids: ['first', 'second', 'first'], message: /Allocated ID first is already reserved\. Details: canvas.screen.id$/u },
+    { name: 'no room beside the source', count: 1, screens: noRoom, message: /No free position remains beside start\. Details: canvas.screen.space$/u },
+  ])('leaves the board untouched for $name', async ({ count, screens, ids, message }) => {
+    const { execute, board, store, commit, turn, canvas } = fixture(screens, ids);
+    expect(await execute({ ...input, count })).toMatchObject({ status: 'failed', error: expect.stringMatching(message) });
+    expect(commit).not.toHaveBeenCalled();
+    expect(await store.read(turn)).toEqual(board);
+    await canvas.finishTurn({ ...turn, status: 'completed' });
+    expect(await store.checkpoints(turn)).toEqual([]);
   });
 });

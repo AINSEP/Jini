@@ -1,13 +1,20 @@
-import { createRef } from 'react';
+import { createRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BoardCanvas, type BoardLayoutHandle, type BoardScenePort, type BoardStorePort } from '@jini-ai/canvas/board';
-import { createExcalidrawBoardScene, excalidrawBoardScene } from '@jini-ai/canvas/adapters/excalidraw';
-import type { CanvasDrawingElement, CanvasSnapshot } from '@jini-ai/canvas';
+import {
+  createExcalidrawBoardScene, excalidrawBoardScene, realSketchEditorEngine, SketchEditor,
+  type SketchScene, type SketchSvgExport,
+} from '@jini-ai/canvas/adapters/excalidraw';
+import { InspectPanel, LintPanel, type InspectPanelProps, type LintPanelProps } from '@jini-ai/canvas/panels';
+import type { CanvasDrawingElement, CanvasScreenInspection, CanvasScreenLint, CanvasSnapshot } from '@jini-ai/canvas';
 import sample from '../examples/event-schedule.json';
-import { captureSample } from './capture-fixture.js';
+import { captureSample, contrastSample, measureGridTracks, measureSample } from './capture-fixture.js';
 
-const narrow = new URLSearchParams(location.search).has('narrow');
-const key = narrow ? 'canvas-browser-host-board' : 'canvas-browser-regression-board';
+const params = new URLSearchParams(location.search);
+const narrow = params.has('narrow');
+const screenToolsKey = 'canvas-browser-screen-tools-board';
+const boardKey = narrow ? 'canvas-browser-host-board' : 'canvas-browser-regression-board';
+const key = params.has('screen-tools') ? screenToolsKey : boardKey;
 const layoutRef = createRef<BoardLayoutHandle>();
 const engine = narrow ? createExcalidrawBoardScene({
   UIOptions: { tools: { image: false } }, initialAppState: { viewBackgroundColor: '#f6fffa' },
@@ -58,12 +65,34 @@ function hasEditTools(): boolean {
     && controls.every(query => Boolean(document.querySelector(query)?.getBoundingClientRect().width));
 }
 
+async function componentPreview(html: string) {
+  // Only the test runner's saved fixture HTML is passed here. Keep script execution sandboxed.
+  const frame = document.createElement('iframe');
+  frame.sandbox.add('allow-same-origin');
+  const loaded = new Promise<void>(resolve => frame.addEventListener('load', () => resolve(), { once: true }));
+  frame.srcdoc = html;
+  document.body.append(frame);
+  try {
+    await loaded;
+    const badge = frame.contentDocument!.querySelector('[data-prop="badge"]')!;
+    const title = frame.contentDocument!.querySelector('[data-prop="title"]')!;
+    return { display: frame.contentWindow!.getComputedStyle(badge).display, title: title.textContent, elements: title.children.length };
+  } finally {
+    frame.remove();
+  }
+}
+
 Object.assign(window, { canvasSmoke: {
   cards: () => [...document.querySelectorAll<HTMLElement>('[data-screen-card]')].map(node => node.dataset.screenCard),
   selection: () => selection,
   liveDrawing: () => liveDrawing,
   savedDrawing: () => board.drawing,
   capture: captureSample,
+  measureGridTracks,
+  measure: measureSample,
+  contrast: contrastSample,
+  componentPreview,
+  saveScreenToolsBoard: (snapshot: CanvasSnapshot) => localStorage.setItem(screenToolsKey, JSON.stringify(snapshot)),
   zoom: () => zoom,
   fit: () => layoutRef.current?.fit(),
   changeZoom: (to: number) => layoutRef.current?.zoom({ to }),
@@ -71,18 +100,169 @@ Object.assign(window, { canvasSmoke: {
   hasEditTools,
 } });
 
+function sampleScreenText(html: string): string | undefined {
+  // Render the saved heading as inert React text.
+  return new DOMParser().parseFromString(html, 'text/html').querySelector('h1')?.textContent ?? undefined;
+}
+
 const editor = <BoardCanvas layoutRef={layoutRef} fixedScreenSize={narrow}
   board={board} mode="editable" store={store} scene={scene} onSelection={ids => { selection = ids; }}
   documents={{
     resolveDocument: ({ screen }) => screen.html,
-    renderScreen: ({ screen }) => <article className="sample-card" data-screen-card={screen.id}><h2>{screen.title}</h2></article>,
+    renderScreen: ({ screen }) => <article className="sample-card" data-screen-card={screen.id}>
+      <h2>{screen.title}</h2>
+      {params.has('screen-tools') && <p>{sampleScreenText(screen.html)}</p>}
+    </article>,
   }}
 />;
 
-createRoot(document.querySelector('#root')!).render(narrow
+const root = createRoot(document.querySelector('#root')!);
+root.render(params.has('inspect') ? <InspectionFixture />
+  : params.has('lint') ? <LintFixture />
+  : params.has('drawing') ? <DrawingExportFixture /> : narrow
   ? <main style={{ width: 580, height: 640 }}>
     <div style={{ height: 100 }} />
     <div style={{ height: 600 }}>{editor}</div>
     <div style={{ height: 200 }} />
   </main>
   : editor);
+
+const drawingExports = { svg: [] as { namespace: string | null; path: string | null; mime: string }[], png: [] as string[] };
+let blockDrawingExport = false;
+Object.assign(window, { drawingExports, blockDrawingExport: () => { blockDrawingExport = true; } });
+
+const drawingDependencies = { engine: {
+  ...realSketchEditorEngine,
+  async exportToSvg(input: Parameters<NonNullable<typeof realSketchEditorEngine.exportToSvg>>[0]) {
+    const svg = await realSketchEditorEngine.exportToSvg!(input);
+    // Change only the renderer's result to exercise the editor's validation before host delivery.
+    if (blockDrawingExport) {
+      const image = svg.ownerDocument.createElementNS(svg.namespaceURI, 'image');
+      image.setAttribute('href', 'https://example.invalid/drawing.png');
+      svg.append(image);
+    }
+    return svg;
+  },
+} };
+
+async function saveDrawingSvg({ bytes, mime }: SketchSvgExport) {
+  const drawing = new DOMParser().parseFromString(new TextDecoder().decode(bytes), mime);
+  drawingExports.svg.push({
+    mime,
+    namespace: drawing.documentElement.namespaceURI,
+    path: drawing.querySelector('path')?.getAttribute('d') ?? null,
+  });
+}
+
+function DrawingExportFixture() {
+  const [drawing, setDrawing] = useState<SketchScene>({ elements: [], appState: null, files: {} });
+  return <SketchEditor dependencies={drawingDependencies} scene={drawing} onSceneChange={setDrawing}
+    fileName="fixture.sketch" onSave={() => true} onExportSvg={saveDrawingSvg}
+    onExportImage={(base64, fileName) => {
+      const signature = Array.from(atob(base64).slice(0, 8), char => char.charCodeAt(0));
+      drawingExports.png.push(`${fileName}:${signature.join(',')}`);
+      return true;
+    }}
+  />;
+}
+
+
+const inspectLabels: InspectPanelProps['labels'] = {
+  title: 'Inspect element', emptySelection: 'Select an element', pending: 'Reading selection',
+  failure: 'Inspection failed', retry: 'Retry', ancestry: 'Element path',
+  incompleteAncestry: 'Path may be incomplete', authoredCss: 'Authored CSS',
+  noDeclarations: 'No inline declarations', computedCss: 'Computed CSS',
+  box: 'Box model', measurementsUnavailable: 'Measurements unavailable',
+  tokenReferences: 'Token references', unresolvedToken: 'Unresolved', tokenMatches: 'Probable token matches',
+  component: 'Component', override: 'Text override', emptyValue: 'Empty string',
+  bounds: { x: 'X', y: 'Y', width: 'Width', height: 'Height' },
+  sides: { top: 'Top', right: 'Right', bottom: 'Bottom', left: 'Left' },
+  layers: { margin: 'Margin', border: 'Border', padding: 'Padding' },
+};
+
+function InspectionFixture() {
+  const [handle, select] = useState('summary');
+  return <>
+    <button type="button" onClick={() => select('detail')}>Select detail</button>
+    <button type="button" onClick={() => select('measured')}>Select measured</button>
+    <InspectPanel selection={{ boardId: 'fixture', screenId: 'schedule', handle, revision: 7 }}
+      labels={inspectLabels} inspect={readInspection}
+      formatColour={value => `Formatted ${value}`}
+    />
+  </>;
+}
+
+const readInspection: InspectPanelProps['inspect'] = ({ screenId, handle }, { signal }) => {
+  const result: CanvasScreenInspection = {
+    screenId, handle, revision: 7, ancestors: ['page'], ancestryComplete: true,
+    measurementCoverage: 'unbound',
+    declarations: [
+      { property: 'color', value: handle === 'summary' ? 'red' : 'var(--ink)', important: false },
+      { property: 'color', value: 'var(--missing)', important: true },
+    ],
+    references: [{ property: 'color', name: '--ink', value: '#123456' }, { property: 'color', name: '--missing' }],
+    matches: [{ property: 'color', name: '--accent', type: 'color', value: '#123456' }],
+    instance: { screenId, handle, componentId: 'event', props: { badge: false, title: '<detail>' } },
+  };
+  // Ignore cancellation deliberately so the browser test can deliver the stale reply.
+  if (handle === 'summary') return new Promise(resolve => {
+    Object.assign(window, { finishStaleInspection: () => {
+      resolve(result);
+      return signal.aborted;
+    } });
+  });
+  if (handle === 'measured') return Promise.resolve({
+    ...result, measurementCoverage: 'computed', computed: {
+      handle, box: { x: 1, y: 2, width: 100, height: 40 },
+      styles: { 'padding-left': '3px', 'border-top-width': '1px', 'margin-right': '6px', color: 'rgb(18, 52, 86)' },
+    },
+  });
+  return Promise.resolve(result);
+};
+
+const lintLabels: LintPanelProps['labels'] = {
+  title: 'Screen lint', emptyScope: 'Choose a board', pending: 'Checking screens',
+  failure: 'Lint failed', retry: 'Retry lint', noFindings: 'No findings', truncated: 'More findings omitted',
+  source: { full: 'Full source', handled: 'Handled source only', unsafe: 'Source checks limited by unsafe markup' },
+  coverageUnavailable: 'Coverage unavailable', contrastSkipped: 'Contrast skipped', auditSkipped: 'Audit skipped',
+  severity: { warning: 'Warning', error: 'Error' },
+  jump: handle => `Select ${handle}`, jumpUnavailable: 'Element selection unavailable',
+};
+
+const lintResult: CanvasScreenLint = {
+  revision: 7, truncated: false,
+  coverage: [
+    { screenId: 'schedule', source: 'full', contrast: false, audit: false },
+    { screenId: 'detail', source: 'handled', contrast: true, audit: false },
+  ],
+  findings: [
+    { screenId: 'schedule', handle: 'summary', code: 'canvas.lint.missing-name', severity: 'warning', message: 'Name the summary button.' },
+    { screenId: 'detail', handle: 'summary', code: 'canvas.lint.duplicate-handle', severity: 'error', message: 'The summary handle is duplicated.' },
+  ],
+};
+
+function LintFixture() {
+  const [revision, setRevision] = useState(7);
+  const [selected, setSelected] = useState('');
+  return <>
+    <button type="button" onClick={() => setRevision(current => current + 1)}>Advance revision</button>
+    <output aria-label="Selected element">{selected}</output>
+    <LintPanel scope={{ boardId: 'fixture', revision }} labels={lintLabels}
+      lint={readLint} screenLabel={id => id === 'schedule' ? 'Schedule' : 'Session detail'}
+      canJump={() => true} onJump={({ screenId, handle }) => setSelected(`${screenId}/${handle}`)}
+    />
+  </>;
+}
+
+let lintReads = 0;
+const readLint: LintPanelProps['lint'] = (_input, { signal }) => {
+  const revision = 7 + lintReads++;
+  // Keep the intermediate read pending and allow it to resolve after a new revision wins.
+  if (revision === 8) return new Promise(resolve => {
+    Object.assign(window, { finishStaleLint: () => {
+      resolve({ ...lintResult, revision });
+      return signal.aborted;
+    } });
+  });
+  return Promise.resolve(revision === 7 ? lintResult : { ...lintResult, revision, findings: [] });
+};

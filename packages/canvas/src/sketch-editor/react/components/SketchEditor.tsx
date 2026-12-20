@@ -2,7 +2,7 @@ import type { Logger } from '@jini-ai/core/primitives';
 import { useRef, type ReactElement } from 'react';
 import { Toast, useI18n } from '@jini-ai/ui/canvas-support';
 import { defaultExcalidrawLangCode, sketchSceneHasContent, validateSketchEmbeddableUrl } from '../../rules.js';
-import type { ExcalidrawInitialDataState, SketchEditorDependencies } from '../../ports.js';
+import type { ExcalidrawInitialDataState, SketchEditorDependencies, SketchSvgExport } from '../../ports.js';
 import type {
   SketchDomTextOverrides,
   SketchExportImageResult,
@@ -29,6 +29,7 @@ export interface SketchEditorProps {
     fileName: string,
     scene: SketchScene,
   ) => Promise<SketchExportImageResult> | SketchExportImageResult;
+  onExportSvg?: (drawing: SketchSvgExport) => Promise<void>;
   onOpenExportedImage?: (fileName: string) => void;
   saving?: boolean;
   dirty?: boolean;
@@ -157,6 +158,7 @@ function SketchCanvas({ props, engine, theme, sceneState, workflow, hasContent, 
         exporting={workflow.exporting}
         canExport={hasContent}
         onExportImage={() => void workflow.handleExportImage()}
+        onExportSvg={workflow.handleExportSvg}
         canClear={hasContent}
         onClear={sceneState.handleClear}
       />
@@ -193,6 +195,7 @@ export function SketchEditor({ useI18nHook = useI18n, useSketchSceneHook = useSk
     currentScene: sceneState.currentScene,
     onSave: props.onSave,
     onExportImage: props.onExportImage,
+    onExportSvg: props.onExportSvg,
     onOpenExportedImage: props.onOpenExportedImage,
     engine,
     t,

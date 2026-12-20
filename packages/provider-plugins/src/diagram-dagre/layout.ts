@@ -48,6 +48,13 @@ const MAX_WIDTH = 340;
 const CHAR_WIDTH = 7;
 const ROW_CHAR_WIDTH = 6.4;
 const DETOUR = 28;
+export const MAX_EDGE_LABEL_CHARS = 40;
+
+export function edgeLabelWidth(label: string): number {
+  return Math.min([...label].length, MAX_EDGE_LABEL_CHARS) * 6.2 + 10;
+}
+
+interface RankBand { readonly start: number; readonly end: number }
 
 function clamp({ value, min, max }: { value: number; min: number; max: number }): number {
   return Math.min(max, Math.max(min, value));
@@ -71,11 +78,8 @@ function rowWidth({ row }: { row: DiagramRow }): number {
 /** Content-driven box size: wide enough for the longest line, capped so one long label cannot
  * stretch a rank across the page (the renderer truncates instead of overflowing). */
 function nodeSize({ title, subtitle, rows }: { title: string; subtitle?: string | undefined; rows: readonly DiagramRow[] }): { width: number; height: number } {
-  const contentWidth = widest({ values: [
-    textWidth({ text: title }),
-    subtitle === undefined ? 0 : textWidth({ text: subtitle, perChar: ROW_CHAR_WIDTH }),
-    ...rows.map((row) => rowWidth({ row })),
-  ] });
+  let contentWidth = Math.max(textWidth({ text: title }), subtitle === undefined ? 0 : textWidth({ text: subtitle, perChar: ROW_CHAR_WIDTH }));
+  for (const row of rows) contentWidth = Math.max(contentWidth, rowWidth({ row }));
   const width = clamp({ value: contentWidth + 28, min: MIN_WIDTH, max: MAX_WIDTH });
   const header = HEADER_HEIGHT + (subtitle === undefined ? 0 : SUBTITLE_HEIGHT);
   return { width, height: header + rows.length * ROW_HEIGHT + FOOTER_HEIGHT };
@@ -149,8 +153,10 @@ function sweep({ groups, adjacency }: { groups: string[][]; adjacency: ReadonlyM
       return { id, barycenter, index };
     });
     scored.sort((a, b) => a.barycenter - b.barycenter || a.index - b.index);
-    group.splice(0, group.length, ...scored.map(({ id }) => id));
-    group.forEach((id, index) => positions.set(id, index));
+    scored.forEach(({ id }, index) => {
+      group[index] = id;
+      positions.set(id, index);
+    });
   }
 }
 
@@ -179,7 +185,8 @@ function placeRanks({ groups, sizes, direction, inset }: {
   groups: readonly string[][];
   sizes: ReadonlyMap<string, { width: number; height: number }>;
   direction: 'right' | 'down';
-}): Map<string, DiagramLayoutNode> {
+}): { placed: Map<string, DiagramLayoutNode>; bands: RankBand[] } {
+  const bands: RankBand[] = [];
   const placed = new Map<string, DiagramLayoutNode>();
   let flow = PADDING + inset;
   for (const group of groups) {
@@ -191,9 +198,10 @@ function placeRanks({ groups, sizes, direction, inset }: {
       placed.set(id, layoutNode({ id, x, y, width, height, rows: [] }));
       cross += crossAdvance;
     }
+    bands.push({ start: flow, end: flow + thickness });
     flow += thickness + GAP_RANK;
   }
-  return placed;
+  return { placed, bands };
 }
 
 function layoutNode({ id, x, y, width, height, rows }: { id: string; x: number; y: number; width: number; height: number; rows: readonly DiagramLayoutRow[] }): DiagramLayoutNode {
@@ -212,14 +220,25 @@ function withRows({ node, rows, subtitle }: { node: DiagramLayoutNode; rows: rea
   };
 }
 
-function rowY({ node, rowId }: { node: DiagramLayoutNode; rowId: string | undefined }): number {
-  if (rowId === undefined) return node.y + node.height / 2;
-  return node.rows.find((row) => row.id === rowId)?.y ?? node.y + node.height / 2;
+type RoutedNode = DiagramLayoutNode & { readonly rowCoordinates: ReadonlyMap<string, number> };
+
+function indexRowCoordinates(node: DiagramLayoutNode): RoutedNode {
+  const rowCoordinates = new Map<string, number>();
+  for (const { id, y } of node.rows) {
+    // Direct layout callers still resolve repeated row IDs to the first row.
+    if (!rowCoordinates.has(id)) rowCoordinates.set(id, y);
+  }
+  return { ...node, rowCoordinates };
+}
+
+function rowY({ node, rowId }: { node: RoutedNode; rowId: string | undefined }): number {
+  const center = node.y + node.height / 2;
+  return rowId === undefined ? center : node.rowCoordinates.get(rowId) ?? center;
 }
 
 /** A downward row connection turns in the gutter beside the box, preserving the row's y. */
 function verticalPort({ node, rowId, outgoing }: {
-  node: DiagramLayoutNode; rowId: string | undefined; outgoing: boolean;
+  node: RoutedNode; rowId: string | undefined; outgoing: boolean;
 }): DiagramPoint[] {
   if (rowId === undefined) {
     return [{ x: node.x + node.width / 2, y: outgoing ? node.y + node.height : node.y }];
@@ -230,7 +249,7 @@ function verticalPort({ node, rowId, outgoing }: {
 }
 
 function routePoints({ from, to, edge, direction, bounds }: {
-  from: DiagramLayoutNode; to: DiagramLayoutNode; edge: DiagramEdge;
+  from: RoutedNode; to: RoutedNode; edge: DiagramEdge;
   direction: 'right' | 'down'; bounds: { width: number; height: number };
 }): DiagramPoint[] {
   if (direction === 'right') {
@@ -254,6 +273,34 @@ function routePoints({ from, to, edge, direction, bounds }: {
   }
   const detour = bounds.width + DETOUR;
   return [...start, { x: startX, y: bottom + DETOUR }, { x: detour, y: bottom + DETOUR }, { x: detour, y: to.y - DETOUR }, { x: endX, y: to.y - DETOUR }, ...end];
+}
+
+/** Turn outside the full endpoint ranks, then cross the skipped ranks outside the node bounds. */
+function routeShortcut({ from, to, edge, direction, bounds, fromBand, toBand }: {
+  from: RoutedNode; to: RoutedNode; edge: DiagramEdge;
+  direction: 'right' | 'down'; bounds: { width: number; height: number };
+  fromBand: RankBand; toBand: RankBand;
+}): { points: DiagramPoint[]; labelPoint: DiagramPoint } {
+  const exit = fromBand.end + GAP_RANK / 2;
+  const entrance = toBand.start - GAP_RANK / 2;
+  // Horizontal layouts use the bottom lane, where even a wide label clears the boxes vertically.
+  if (direction === 'right') {
+    const start = { x: from.x + from.width, y: rowY({ node: from, rowId: edge.fromRow }) };
+    const end = { x: to.x, y: rowY({ node: to, rowId: edge.toRow }) };
+    const y = bounds.height + DETOUR;
+    return {
+      points: [start, { x: exit, y: start.y }, { x: exit, y }, { x: entrance, y }, { x: entrance, y: end.y }, end],
+      labelPoint: { x: (exit + entrance) / 2, y },
+    };
+  }
+  const start = verticalPort({ node: from, rowId: edge.fromRow, outgoing: true });
+  const end = verticalPort({ node: to, rowId: edge.toRow, outgoing: false }).reverse();
+  // The right-hand lane needs room for the label's left half as well as the edge stroke.
+  const x = bounds.width + DETOUR + edgeLabelWidth(edge.label ?? '') / 2;
+  return {
+    points: [...start, { x: start.at(-1)!.x, y: exit }, { x, y: exit }, { x, y: entrance }, { x: end[0]!.x, y: entrance }, ...end],
+    labelPoint: { x, y: (exit + entrance) / 2 },
+  };
 }
 
 function midpoint({ points }: { points: readonly DiagramPoint[] }): DiagramPoint {
@@ -282,25 +329,34 @@ export function layoutDiagram({ spec }: { spec: DiagramSpec }, _options: Record<
   const sizes = new Map(spec.nodes.map((node) => [node.id, nodeSize({ title: node.title, subtitle: node.subtitle, rows: node.rows ?? [] })]));
   // Leave room before the first rank for a returning edge, including a self-loop.
   const inset = edges.some(({ to }) => rank.get(to) === 0) ? DETOUR : 0;
-  const placed = placeRanks({ groups, sizes, direction, inset });
+  const { placed, bands } = placeRanks({ groups, sizes, direction, inset });
   const nodes = spec.nodes.map((node) => withRows({ node: placed.get(node.id)!, rows: node.rows ?? [], subtitle: node.subtitle }));
-  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const byId = new Map(nodes.map((node) => [node.id, indexRowCoordinates(node)]));
   const bounds = {
     width: widest({ values: nodes.map((node) => node.x + node.width) }),
     height: widest({ values: nodes.map((node) => node.y + node.height) }),
   };
   const layoutEdges = edges.map((edge, index): DiagramLayoutEdge => {
-    const points = routePoints({ from: byId.get(edge.from)!, to: byId.get(edge.to)!, edge, direction, bounds });
+    const input = { from: byId.get(edge.from)!, to: byId.get(edge.to)!, edge, direction, bounds };
+    const fromRank = rank.get(edge.from)!;
+    const toRank = rank.get(edge.to)!;
+    // A shortcut crosses a whole rank, so use the endpoint gutters to bypass its boxes.
+    const shortcut = toRank > fromRank + 1
+      ? routeShortcut({ ...input, fromBand: bands[fromRank]!, toBand: bands[toRank]! })
+      : undefined;
+    const points = shortcut?.points ?? routePoints(input);
     return {
       id: edge.id ?? `${edge.from}->${edge.to}#${index}`, from: edge.from, to: edge.to, points,
-      labelPoint: midpoint({ points }),
+      labelPoint: shortcut?.labelPoint ?? midpoint({ points }),
       arrow: edge.arrow ?? 'end', style: edge.style ?? 'solid',
       ...(edge.label === undefined ? {} : { label: edge.label }),
     };
   });
   // Keep the routing bounds fixed until every edge has chosen its detour.
   let { width, height } = bounds;
-  for (const { points } of layoutEdges) {
+  for (const { points, label, labelPoint } of layoutEdges) {
+    // Labels on outside lanes can extend beyond their path and need their own viewport space.
+    if (label !== undefined) width = Math.max(width, labelPoint.x + edgeLabelWidth(label) / 2);
     for (const point of points) {
       width = Math.max(width, point.x);
       height = Math.max(height, point.y);

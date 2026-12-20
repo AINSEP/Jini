@@ -1,6 +1,6 @@
 import type { Principal, RunRef, ToolExecutionContext, ToolPolicy } from '@jini-ai/core';
 import type {
-  CanvasCheckpoint, CanvasDrawingElement, CanvasMarkupGeometry, CanvasMime, CanvasSnapshot, CanvasTurnStatus,
+  CanvasCheckpoint, CanvasContrastSample, CanvasDrawingElement, CanvasMarkupGeometry, CanvasMeasurement, CanvasMime, CanvasSnapshot, CanvasTurnStatus,
 } from './contracts.js';
 
 import type { BoardArrangement } from './commands/board.js';
@@ -45,11 +45,61 @@ export interface CanvasElement {
   readonly inner?: CanvasSourceRange;
 }
 
+export interface CanvasSourceAttribute {
+  readonly name: string;
+  readonly value: string;
+  readonly namespace?: string;
+  readonly prefix?: string;
+  readonly range?: CanvasSourceRange;
+}
+
+/** Elements in parsed tree pre-order. All ranges index the original UTF-16 source. */
+export interface CanvasSourceNode {
+  readonly parent: number | null;
+  readonly namespace: string;
+  readonly tag: string;
+  readonly attributes: readonly CanvasSourceAttribute[];
+  readonly directText: string;
+  readonly handle?: string;
+  readonly opening?: CanvasSourceRange;
+  /** Explicit boundaries for ordinary HTML containers. Inspection alone cannot authorize an edit. */
+  readonly inner?: CanvasSourceRange;
+  readonly outer?: CanvasSourceRange;
+  readonly recovered: boolean;
+  readonly raw: boolean;
+}
+
+export interface CanvasSourceProblem {
+  readonly code: `canvas.source.${string}`;
+  readonly message: string;
+  readonly range?: CanvasSourceRange;
+}
+
+export interface CanvasSourceAnalysis {
+  readonly nodes: readonly CanvasSourceNode[];
+  readonly problems: readonly CanvasSourceProblem[];
+}
+
+export type CanvasSourceAnalyzer = (required: {
+  readonly html: string;
+  readonly contextTag?: string;
+}) => CanvasSourceAnalysis;
+
 export interface CanvasHtmlPort {
+  readonly analyze?: CanvasSourceAnalyzer;
   elements(required: { readonly html: string }): readonly CanvasElement[];
 }
 
 export interface CanvasRenderPort {
+  /** Optional screen snapshot SVG renderer. The host owns SVG safety and download delivery. */
+  renderSvg?(required: {
+    readonly board: CanvasSnapshot;
+    readonly principal: Principal;
+    readonly screenId: string;
+  }, options: { readonly signal: CanvasSignal }): Promise<{
+    readonly bytes: Uint8Array;
+    readonly mime: 'image/svg+xml';
+  }>;
   render(required: {
     readonly board: CanvasSnapshot;
     readonly principal: Principal;
@@ -62,6 +112,45 @@ export interface CanvasRenderPort {
     readonly geometry?: CanvasMarkupGeometry;
   }>;
 }
+
+export interface CanvasMeasureRequest {
+  readonly board: CanvasSnapshot;
+  readonly principal: Principal;
+  readonly screenId: string;
+  readonly handles: readonly string[];
+}
+
+export interface CanvasMeasurePort {
+  measure(required: CanvasMeasureRequest, options: { readonly signal: CanvasSignal }): Promise<readonly CanvasMeasurement[]>;
+}
+
+export type CanvasLintRequest = Omit<CanvasMeasureRequest, 'handles'>;
+
+export interface CanvasLintChecks {
+  readonly contrast: boolean;
+  readonly samples: readonly CanvasContrastSample[];
+}
+
+export interface CanvasLintPort {
+  check(required: CanvasLintRequest, options: { readonly signal: CanvasSignal }): Promise<CanvasLintChecks>;
+}
+
+export const maxContrastSamples = 500;
+
+// Keep browser readback and validation on the same bounded set of computed longhands.
+export const measuredProperties = new Set([
+  'display', 'position', 'box-sizing', 'width', 'height', 'min-width', 'min-height', 'max-width', 'max-height',
+  'top', 'right', 'bottom', 'left', 'overflow-x', 'overflow-y',
+  'margin-top', 'margin-right', 'margin-bottom', 'margin-left',
+  'padding-top', 'padding-right', 'padding-bottom', 'padding-left',
+  'border-top-width', 'border-right-width', 'border-bottom-width', 'border-left-width',
+  'flex-direction', 'flex-wrap', 'flex-grow', 'flex-shrink', 'flex-basis', 'align-items', 'align-self',
+  'justify-content', 'row-gap', 'column-gap', 'grid-template-columns', 'grid-template-rows',
+  'font-family', 'font-size', 'font-style', 'font-weight', 'line-height', 'letter-spacing', 'color', 'background-color',
+]);
+
+export const maxMeasuredStyleLength = 1024;
+export const maxMeasureHandles = 500;
 
 export interface CanvasOutputPort {
   put(required: {
@@ -77,6 +166,8 @@ export interface DesignCanvasDependencies {
   readonly store: CanvasStore;
   readonly policy: ToolPolicy;
   readonly html: CanvasHtmlPort;
+  readonly measure?: CanvasMeasurePort;
+  readonly lint?: CanvasLintPort;
   readonly render?: CanvasRenderPort;
   readonly output?: CanvasOutputPort;
   readonly now?: () => number;

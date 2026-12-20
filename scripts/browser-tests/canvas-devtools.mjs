@@ -40,6 +40,7 @@ export function canvasPage({ send, exceptions, close }) {
     eval: evaluate,
     open: (url) => send('Page.navigate', { url }),
     reload: () => send('Page.reload'),
+    key: (params) => send('Input.dispatchKeyEvent', params),
     mouse: (params) => send('Input.dispatchMouseEvent', params),
     close,
     async waitFor(expression) {

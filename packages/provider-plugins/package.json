@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/provider-plugins",
-  "version": "0.7.31",
+  "version": "0.7.32",
   "description": "Provider runtime artifacts, independently addressable as subpaths of @jini-ai/provider-plugins. Agent-facing plugins live in @jini-ai/agent-plugins.",
   "type": "module",
   "license": "Apache-2.0",
@@ -17,6 +17,7 @@
       "./package.json": "node",
       "./catalog": "node",
       "./charts-recharts/*": "node",
+      "./charts-recharts/runtime": "node",
       "./diagram-dagre/*": "node",
       "./plugins/*": "node",
       "./ai-trace-langfuse": "node",
@@ -32,6 +33,7 @@
       "./observability-sentry/*": "node",
       "./observability-sqlite-trace": "node",
       "./observability-sqlite-trace/reader": "node",
+      "./observability-sqlite-trace/server": "node",
       "./observability-sqlite-trace/load": "node",
       "./observability-sqlite-trace/*": "node",
       "./payments-stripe": "node",
@@ -52,13 +54,17 @@
     "./package.json": "./package.json",
     "./catalog": "./catalog.json",
     "./charts-recharts/*": "./plugins/charts-recharts/*",
+    "./charts-recharts/runtime": {
+      "types": "./dist/charts-recharts-runtime/index.d.ts",
+      "import": "./dist/charts-recharts-runtime/index.js"
+    },
     "./diagram-dagre/*": "./plugins/diagram-dagre/*",
     "./plugins/*": "./plugins/*",
-    "./ai-trace-langfuse": "./plugins/ai-trace-langfuse/0.7.29/jini.plugin.json",
+    "./ai-trace-langfuse": "./plugins/ai-trace-langfuse/0.7.32/jini.plugin.json",
     "./ai-trace-langfuse/*": "./plugins/ai-trace-langfuse/*",
-    "./analytics-posthog": "./plugins/analytics-posthog/0.7.29/jini.plugin.json",
+    "./analytics-posthog": "./plugins/analytics-posthog/0.7.32/jini.plugin.json",
     "./analytics-posthog/*": "./plugins/analytics-posthog/*",
-    "./observability-opentelemetry": "./plugins/observability-opentelemetry/0.7.29/jini.plugin.json",
+    "./observability-opentelemetry": "./plugins/observability-opentelemetry/0.7.32/jini.plugin.json",
     "./observability-opentelemetry/port": {
       "types": "./dist/observability-opentelemetry/otel-port.d.ts",
       "import": "./dist/observability-opentelemetry/otel-port.js"
@@ -72,23 +78,27 @@
       "types": "./dist/model-proxy-*/index.d.ts",
       "import": "./dist/model-proxy-*/index.js"
     },
-    "./observability-sentry": "./plugins/observability-sentry/0.7.29/jini.plugin.json",
+    "./observability-sentry": "./plugins/observability-sentry/0.7.32/jini.plugin.json",
     "./observability-sentry/*": "./plugins/observability-sentry/*",
-    "./observability-sqlite-trace": "./plugins/observability-sqlite-trace/0.7.29/jini.plugin.json",
+    "./observability-sqlite-trace": "./plugins/observability-sqlite-trace/0.7.32/jini.plugin.json",
     "./observability-sqlite-trace/reader": {
       "types": "./dist/observability-sqlite-trace/reader.d.ts",
       "import": "./dist/observability-sqlite-trace/reader.js"
+    },
+    "./observability-sqlite-trace/server": {
+      "types": "./dist/observability-sqlite-trace/index.d.ts",
+      "default": "./plugins/observability-sqlite-trace/0.7.32/server/index.mjs"
     },
     "./observability-sqlite-trace/load": {
       "types": "./dist/observability-sqlite-trace/load.d.ts",
       "import": "./dist/observability-sqlite-trace/load.js"
     },
     "./observability-sqlite-trace/*": "./plugins/observability-sqlite-trace/*",
-    "./payments-stripe": "./plugins/payments-stripe/0.7.29/jini.plugin.json",
+    "./payments-stripe": "./plugins/payments-stripe/0.7.32/jini.plugin.json",
     "./payments-stripe/*": "./plugins/payments-stripe/*",
-    "./formspree": "./plugins/formspree/0.7.29/jini.plugin.json",
+    "./formspree": "./plugins/formspree/0.7.32/jini.plugin.json",
     "./formspree/*": "./plugins/formspree/*",
-    "./google-forms": "./plugins/google-forms/0.7.29/jini.plugin.json",
+    "./google-forms": "./plugins/google-forms/0.7.32/jini.plugin.json",
     "./google-forms/*": "./plugins/google-forms/*",
     "./xai/routes": {
       "types": "./dist/xai/routes.d.ts",
@@ -99,7 +109,7 @@
       "import": "./dist/xai/oauth-port.js"
     },
     "./charts-echarts/*": "./plugins/charts-echarts/*",
-    "./xai": "./plugins/xai/0.7.29/jini.plugin.json",
+    "./xai": "./plugins/xai/0.7.32/jini.plugin.json",
     "./xai/preset": {
       "types": "./dist/xai/preset.d.ts",
       "import": "./dist/xai/preset.js"
@@ -112,6 +122,7 @@
     "NOTICE",
     "README.md",
     "catalog.json",
+    "dist/charts-recharts-runtime",
     "dist/observability-opentelemetry",
     "dist/observability-sqlite-trace",
     "dist/xai",
@@ -145,8 +156,8 @@
     "registry": "https://registry.npmjs.org"
   },
   "peerDependencies": {
-    "@jini-ai/core": "^0.7.29",
-    "@jini-ai/protocol": "^0.7.20"
+    "@jini-ai/core": "^0.7.33",
+    "@jini-ai/protocol": "^0.7.31"
   },
   "devDependencies": {
     "@jini-ai/agent-runtime": "workspace:^",

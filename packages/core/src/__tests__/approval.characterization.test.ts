@@ -267,10 +267,93 @@ describe('applyApprovalPolicy', () => {
       describe: async () => 'Delete', askHuman: async () => ({ confirmed: true }), notConfirmed: () => undefined,
     }, { precondition: { capturePrecondition, execute } });
     await expect(applied.handler(context())).rejects.toThrow('Target changed before execution.');
-    expect(capturePrecondition).toHaveBeenCalledExactlyOnceWith({ input: { id: 'a' }, ctx: expect.objectContaining({ input: { id: 'a' } }) });
+    const expectedRead = { input: { id: 'a' }, ctx: expect.objectContaining({ input: { id: 'a' } }) };
+    expect(capturePrecondition.mock.calls).toEqual([[expectedRead], [expectedRead]]);
     expect(execute).toHaveBeenCalledExactlyOnceWith({ ctx: expect.objectContaining({ input: { id: 'a' } }),
       precondition: { resourceKey: 'folder', targetId: 'a', token: 'revision-1' }, run: handler }, {});
     expect(handler).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])('reviews the same target revision that apply checks (changed=%s)', async changed => {
+    let revision = '1';
+    let document = 'original';
+    const reviewed: unknown[] = [];
+    const applied = applyApprovalPolicy({
+      registration: { ...registration(), handler: async () => { document = 'updated'; return document; } },
+      classify: () => 'write', asks: () => true,
+      describe: async ({ precondition }) => ({ label: 'Update draft', precondition }),
+      askHuman: async ({ description }) => {
+        reviewed.push(description);
+        if (changed) revision = '2';
+        return { confirmed: true };
+      },
+      notConfirmed: () => 'declined',
+    }, { precondition: {
+      capturePrecondition: () => ({ resourceKey: 'document', targetId: 'draft', token: revision }),
+      async execute({ ctx, precondition, run }, options) {
+        if (precondition.token !== revision) throw new Error('Draft changed');
+        return run(ctx, options);
+      },
+    } });
+    const outcome = applied.handler(context());
+    if (changed) await expect(outcome).rejects.toMatchObject({ code: 'CHANGED', message: 'The action target changed after approval was requested. Review it and request approval again.' });
+    else await expect(outcome).resolves.toBe('updated');
+    expect(reviewed).toEqual([{
+      label: 'Update draft', precondition: { resourceKey: 'document', targetId: 'draft', token: '1' },
+    }]);
+    expect(document).toBe(changed ? 'original' : 'updated');
+  });
+
+  it.each(['unchanged', 'reader failure', 'different target', 'declined'] as const)(
+    'revalidates only accepted approvals (%s)', async scenario => {
+      const handler = vi.fn(async () => 'written');
+      const capturePrecondition = vi.fn()
+        .mockReturnValueOnce({ resourceKey: 'document', targetId: 'draft', token: '1' })
+        .mockImplementation(() => {
+          if (scenario === 'reader failure') throw new Error('Reader unavailable');
+          return { resourceKey: 'document', targetId: scenario === 'different target' ? 'other' : 'draft', token: '1' };
+        });
+      const askHuman = vi.fn(async (): Promise<ApprovalAnswer> => scenario === 'declined'
+        ? { confirmed: false, reason: 'declined' } : { confirmed: true });
+      const applied = applyApprovalPolicy({
+        registration: { ...registration(), handler }, classify: () => 'write', asks: () => true,
+        describe: async () => 'Write', askHuman, notConfirmed: ({ reason }) => ({ refused: reason }),
+      }, { precondition: { capturePrecondition, execute: async ({ ctx, run }, options) => run(ctx, options) } });
+      const outcome = applied.handler(context());
+      if (scenario === 'unchanged') {
+        await expect(outcome).resolves.toBe('written');
+        expect(handler).toHaveBeenCalledOnce();
+      } else {
+        if (scenario === 'declined') await expect(outcome).resolves.toEqual({ refused: 'declined' });
+        else await expect(outcome).rejects.toMatchObject({ code: 'CHANGED' });
+        expect(handler).not.toHaveBeenCalled();
+      }
+      expect(askHuman).toHaveBeenCalledOnce();
+      expect(capturePrecondition).toHaveBeenCalledTimes(scenario === 'declined' ? 1 : 2);
+    },
+  );
+
+  it('requires a declaration before asking a human to approve a risky command', async () => {
+    const handler = vi.fn();
+    const askHuman = vi.fn();
+    // Untyped consumers can omit the options argument even though the declaration is required.
+    const applied: ToolRegistration = Reflect.apply(applyApprovalPolicy, undefined, [{
+      registration: { ...registration(), handler }, classify: () => 'write', asks: () => true,
+      describe: async () => 'Write', askHuman, notConfirmed: () => 'declined',
+    }]);
+    await expect(applied.handler(context())).rejects.toThrow('An approval policy must declare a revision reader or opt out for a stateless action.');
+    expect(askHuman).not.toHaveBeenCalled();
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it('runs an explicitly stateless command after acceptance', async () => {
+    const askHuman = vi.fn(async (): Promise<ApprovalAnswer> => ({ confirmed: true }));
+    const applied = applyApprovalPolicy({
+      registration: registration(), classify: () => 'notify', asks: () => true,
+      describe: async () => 'Notify', askHuman, notConfirmed: () => 'declined',
+    }, { precondition: 'stateless' });
+    await expect(applied.handler(context())).resolves.toEqual({ handled: { id: 'a' } });
+    expect(askHuman).toHaveBeenCalledOnce();
   });
 
   it('captures an opaque approval context before asking and prepares the approved effect exactly once', async () => {
@@ -280,7 +363,7 @@ describe('applyApprovalPolicy', () => {
       classify: () => 'delete', asks: () => true, describe: async () => 'Delete',
       askHuman: async () => { events.push('ask'); return { confirmed: true }; },
       notConfirmed: () => undefined,
-    }, { context: {
+    }, { precondition: 'stateless', context: {
       capture: async ({ ctx }) => { events.push('capture'); return { id: (ctx.input as { id: string }).id }; },
       prepare: ({ ctx, snapshot }) => { events.push('prepare'); return { ...ctx, input: { ...(ctx.input as object), snapshot } }; },
     } });
@@ -294,7 +377,7 @@ describe('applyApprovalPolicy', () => {
     const applied = applyApprovalPolicy({
       registration: registration(), classify: () => 'edit', asks: () => false,
       describe: async () => 'Edit', askHuman: async () => ({ confirmed: true }), notConfirmed: () => undefined,
-    }, { context: { capture, prepare } });
+    }, { precondition: 'stateless', context: { capture, prepare } });
     expect(await applied.handler(context())).toEqual({ handled: { id: 'a' } });
     expect(capture).not.toHaveBeenCalled();
     expect(prepare).not.toHaveBeenCalled();
@@ -306,7 +389,7 @@ describe('applyApprovalPolicy', () => {
       const applied = applyApprovalPolicy({
         registration: { ...registration(), handler }, classify: () => 'delete', asks: () => true,
         describe: async () => 'Delete', askHuman: async () => ({ confirmed: true }), notConfirmed: () => undefined,
-      }, { context: {
+      }, { precondition: 'stateless', context: {
         capture: async () => { if (failingPort === 'capture') throw new Error('context unavailable'); return 1; },
         prepare: ({ ctx }) => { if (failingPort === 'prepare') throw new Error('context changed'); return ctx; },
       } });
@@ -323,7 +406,7 @@ describe('applyApprovalPolicy', () => {
       registration: { ...registration(), handler }, classify: () => 'delete', asks: () => true,
       describe: async () => 'Delete', askHuman: async () => ({ confirmed: false, reason: 'declined' }),
       notConfirmed: ({ reason, prepared }) => ({ reason, prepared }),
-    }, { context: { capture, prepare } });
+    }, { precondition: 'stateless', context: { capture, prepare } });
     expect(await applied.handler(context())).toEqual({ reason: 'declined', prepared: 'delete' });
     expect(capture).toHaveBeenCalledOnce();
     expect(prepare).not.toHaveBeenCalled();
@@ -342,7 +425,7 @@ describe('applyApprovalPolicy', () => {
         if (answers.size === 2) ready();
       }),
       notConfirmed: () => undefined,
-    }, { context: {
+    }, { precondition: 'stateless', context: {
       capture: async ({ ctx }) => (ctx.input as { id: string }).id,
       prepare: ({ ctx, snapshot }) => ({ ...ctx, input: { ...(ctx.input as object), snapshot } }),
     } });
@@ -357,7 +440,7 @@ describe('applyApprovalPolicy', () => {
     ]);
   });
 
-  const policy = (asks: boolean, answer: ApprovalAnswer = { confirmed: true }, optional = {}) => {
+  const policy = (asks: boolean, answer: ApprovalAnswer = { confirmed: true }, optional = { precondition: 'stateless' as const }) => {
     const seen: unknown[] = [];
     const base = registration();
     const applied = applyApprovalPolicy({
@@ -396,7 +479,7 @@ describe('applyApprovalPolicy', () => {
       registration: registration(), classify: () => 'escalation', asks: () => true,
       describe: async () => ({ description: 'Enable plugin', rememberKey: 'plugin@digest1' }),
       askHuman, notConfirmed: ({ reason }) => ({ refused: reason }),
-    }, { remembered: s.port });
+    }, { precondition: 'stateless', remembered: s.port });
 
     expect(await applied.handler(context())).toEqual({ handled: { id: 'a' } });
     expect(await applied.handler(context())).toEqual({ handled: { id: 'a' } });
@@ -411,7 +494,7 @@ describe('applyApprovalPolicy', () => {
     const applied = applyApprovalPolicy({
       registration: base, classify: () => 'c', asks: () => true, describe: async () => 'd',
       askHuman: async () => ({ confirmed: true }), notConfirmed: () => null,
-    }, { remembered: s.port });
+    }, { precondition: 'stateless', remembered: s.port });
     await applied.handler(context());
     expect(s.calls).toEqual([]);
   });

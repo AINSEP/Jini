@@ -70,6 +70,26 @@ port, make a separate call with `contract: 'observability'` and a validator for 
 port. Dispose each resource when its work finishes. Supply `exactSecrets` and
 `onFailure` alongside `open` to configure redaction and report write failures.
 
+### Hosts that import the server module directly
+
+Use the unversioned server export when your host needs a literal import for its bundler.
+Keep checking that the resolved module is the one beside the manifest. Verify the
+`server/index.mjs` integrity digest before importing, as with any direct plugin load.
+
+```ts
+const manifestUrl = import.meta.resolve('@jini-ai/provider-plugins/observability-sqlite-trace');
+const expectedEntry = new URL('server/index.mjs', manifestUrl).href;
+const resolvedEntry = import.meta.resolve('@jini-ai/provider-plugins/observability-sqlite-trace/server');
+if (resolvedEntry !== expectedEntry) {
+  throw new Error(
+    `SQLite trace plugin entry mismatch. Manifest entry: ${expectedEntry}. Resolved entry: ${resolvedEntry}. ` +
+    'Use @jini-ai/provider-plugins/observability-sqlite-trace/server from the same installed package as the manifest. Reinstall the package if the paths still differ.',
+  );
+}
+// Verify the manifest's server/index.mjs digest against the file at expectedEntry here.
+const { default: plugin } = await import('@jini-ai/provider-plugins/observability-sqlite-trace/server');
+```
+
 ## Site host
 
 Resolve `@jini-ai/provider-plugins/package.json` with Node's package resolver.
@@ -258,7 +278,7 @@ A memory incident is read back from the same file as a failing run.
 - **`resource_samples`** — one row per reading: `ts`, `role` (`site-server`, `daemon`,
   `renderer`, `main`, `cli-child`), `pid`, `rss`, `heap_used`, `external`, `array_buffers`,
   `sqlite_memory_used`, `event_log_retained_bytes`, and `trace_id`/`run_id`/`turn_id` while a
-  run is active. Pass `resourceSampling` to the provider options to sample every 10 s during
+  run is active. Pass `resourceSampling` to the `ai_trace/sqlite_trace` provider options to sample every 10 s during
   a run, every 60 s idle, and at each run/turn boundary:
 
   ```ts
@@ -273,8 +293,8 @@ A memory incident is read back from the same file as a failing run.
   ```
 
   `readMemory` defaults to `process.memoryUsage()` where a Node process exists; a renderer
-  injects its own. `schedule` is a timer port for tests. Enable it on one provider per
-  process, or samples double. When runs overlap, each active trace gets a row from
+  injects its own. `schedule` is a timer port for tests. Configure one AI trace provider per process for sampling. The observability
+  provider rejects this option because only the AI trace provider receives run boundaries. When runs overlap, each active trace gets a row from
   the same timer reading. A completed turn clears only its own trace's turn ID.
 
 - **Payload sizes** — `tool_calls.input_bytes`/`output_bytes` come from the captured text's
@@ -287,7 +307,9 @@ A memory incident is read back from the same file as a failing run.
 - **Budget events** — `port.recordBudget({ budget, originalBytes, keptBytes })` writes a
   `budget.<budget>` span with `budget.original_bytes`/`budget.kept_bytes`. Wire every cap
   that cuts data to it: for the in-memory event log, pass `onBudget` when creating it and
-  forward the report. A cut is then a span, never an invisible trim.
+  forward the complete report. A per-run cut with a `runId` appears in that run's memory view
+  when the tag scope has one matching owner, even outside an active span. Whole-log cuts
+  stay unassigned.
 
 - **Guard incidents** — `port.recordGuardIncident({ code, message, samples, holders })`
   writes one `errors` row (`operation = 'memory.guard'`) with the code, the specific
@@ -323,11 +345,23 @@ reused across tag sets.
 ```ts
 import { readTraceMemory, readTraceTimeline } from '@jini-ai/provider-plugins/observability-sqlite-trace/reader';
 
-const timeline = await readTraceTimeline({ db, by: { incidentId } }, { app: 'jini', scenario: 'dev', commit });
-const memory = await readTraceMemory({ db, by: { runId } }, { app: 'jini', scenario: 'dev', commit });
+const input = { db, by: { incidentId } };
+const tags = { app: 'jini', scenario: 'dev', commit };
+let timeline = await readTraceTimeline(input, tags);
+for (;;) {
+  for (const event of timeline.events) processEvent(event);
+  if (!timeline.continuation) break;
+  timeline = await readTraceTimeline(input, tags, { continuation: timeline.continuation });
+}
 ```
 
-`--memory` (or `readTraceMemory`) prints one clock for the run: RSS/heap samples,
+Both reader functions return up to 100 rows per collection. A continuation resumes
+the collections that still have rows. Use the same selector and tags on each call.
+Supply a snapshot-backed query adapter when the file can change between pages.
+The CLI reads every page in one read-only snapshot and streams text or one JSON
+document to stdout.
+
+`readTraceMemory` returns memory evidence collections. The CLI's `--memory` view prints them on one clock for the run: RSS/heap samples,
 turn payload sizes, tool input/output and image bytes, `budget.*` cuts and guard rows, so
 a peak lines up with the tool call that caused it. `--json` returns the raw rows.
 
@@ -358,3 +392,7 @@ ORDER BY time_ms IS NULL, time_ms, kind_order, id;
 ## Packaging
 
 The provider distribution builds the plugin and generates the artifact integrity digests.
+
+SQLite validates opaque identifiers and pseudonymizes sensitive values in newly recorded evidence.
+Use stored identifiers when querying that evidence. Configure the same redaction secrets on
+related writers in a tag scope so their pseudonyms join.

@@ -1996,7 +1996,7 @@
   {
     "kind": "agent",
     "path": "software-engineering",
-    "pluginVersion": "0.4.3",
+    "pluginVersion": "0.4.4",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -2007,12 +2007,12 @@
     "version": "0.7.31",
     "description": "Plan, implement, debug, test and review software changes with explicit boundaries and honest verification.",
     "expectedDigests": {
-      "CHANGELOG.md": "sha256-f5780ab379f3dcc8f39e4b98419eadf3b8921fc9b727e8f034b844ac69761133",
+      "CHANGELOG.md": "sha256-1bd5c2e18ddc13d589699e7cd8f3e91012aa97c3387167aa7944eafa7e29f4a3",
       "LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "NOTICE": "sha256-b5dfb3b93cd57ce4bf29b2714de23b3ad3f7f9d582dcd8d3d610ad4534692f91",
       "README.md": "sha256-e1fb4131c256b8aee257182b0709746999d5ab40e9dac8c582bb342b5023fed8",
       "THIRD_PARTY_NOTICES.md": "sha256-455804c03bff37f06e377520fc1d055b70170629b3c0b540193ee492d12e0ffd",
-      "plugin.json": "sha256-a05f2f868e6eff06568ee66ea660881733ef8f65b68a6b1b63c750ec49108a4d",
+      "plugin.json": "sha256-3f8c2b36e54b9f00035ad8d21d09a8e59702027b9f45f51caceafb6998cc135f",
       "skills/adversarial-test-design/SKILL.md": "sha256-684a91d16af88e8ccad1f3774f1bbfb1336f325b3ac2a45f33ed6504741527aa",
       "skills/adversarial-test-design/references/testing-mistakes.md": "sha256-5f705d802c10dbd721500f68aad31b0194d2efbfac120d5a69045322ba6f9fff",
       "skills/api-contracts/SKILL.md": "sha256-fa0005b294c3b614223d62ca15cbc93a3f96dabd506e47967431148ccc631dca",
@@ -2072,9 +2072,10 @@
       "skills/function-quality-assessment/references/checklist.md": "sha256-360753102d5891802b21d440a443a7cf0ad924bc01ebd1f009f044d64e2ef283",
       "skills/function-quality-assessment/references/finding-rubric.md": "sha256-1b0db55d3f20815eec9b2fd40b952608cb627e3accd6503563b48e65dccd43c9",
       "skills/hexagonal-architecture/SKILL.md": "sha256-639ca40b0cf0c2d3b31b6746f2650cab1b9a95d4d8ad230e69019631f4e1af3f",
-      "skills/implementation-guardrails/SKILL.md": "sha256-b5fde57667f9cca974d61e69d02a343a2a5f140f7de31d0e9822fd2c6da00eba",
+      "skills/implementation-guardrails/SKILL.md": "sha256-4057a87f2ba58f8ef5bb0b1a7f4ce4d81c49411f6fdbacbe6f93c2b4f720f5f0",
       "skills/implementation-guardrails/references/complexity-comments.md": "sha256-e5f5c86d577fafbb855cf3907b12ecd337c63402b23dd7be12a6afcb5a4abdcb",
       "skills/implementation-guardrails/references/defaults-checklist.md": "sha256-2c8a426addff2d2ef1381cf8a8e588a672b965eaaf9205033a3c220829c825e2",
+      "skills/implementation-guardrails/references/generated-app-checks.md": "sha256-16b78dc7672e0947cf1601f52974a3e1a41a2942fc97131038ffb905ce604271",
       "skills/improve-codebase-architecture/HTML-REPORT.md": "sha256-581e8bb5a521e46bbda8ca7e19b15948bed882187108092ebb90c62513b77528",
       "skills/improve-codebase-architecture/SKILL.md": "sha256-94c7082a62baa44c612e007c2f33d5a2b71a450ee80fe5d137c2bc69ef95fa26",
       "skills/improve-codebase-architecture/agents/openai.yaml": "sha256-c8cb20f68ebf0edb4e497bc11ae5fcaa196004e661cd189015b04f4109ced7f1",
@@ -2172,7 +2173,54 @@
       "skills/testable-design-patterns/references/testability-patterns-example.md": "sha256-b5243fd28c0e579c93baa93651cb3ec9777c195aab3a6389964f4813e8aba72e",
       "skills/vibe-coding/SKILL.md": "sha256-1ac26120cb480fda96613be239d787a8b24c5ddeab771873e1e7b5840b995a66",
       "skills/vibe-coding/references/product-validation.md": "sha256-896fb9173b1d0d631946a7712709bc7e03dac1acf4f31b70a14c4547a337d5bc",
-      "sources.json": "sha256-e9a4f6ecc0b7a2defa779e9bca8ed39684ec0d28df0b88c40afc775288eb38a8"
+      "sources.json": "sha256-1833646eb4f0ece1bc50be270f9425d37adbc0a205a1fde31f3fd2b125e9d7e0"
+    }
+  },
+  {
+    "kind": "agent",
+    "path": "spreadsheets",
+    "pluginVersion": "0.1.0",
+    "contract": {
+      "id": "agent-plugins",
+      "version": "1.0.0"
+    },
+    "id": "spreadsheets",
+    "publisherIdentity": "jini/spreadsheets",
+    "packageName": "@jini-ai/agent-plugins",
+    "version": "0.7.31",
+    "description": "Analyze chat spreadsheets, combine tables, and export results.",
+    "expectedDigests": {
+      "README.md": "sha256-78d654cc78be2187030b833866efdfe1e62e8b7965e17112d3dc17b4d0dc5031",
+      "lib/aggregate.ts": "sha256-bae55d8109c575cdd138a19f115389888c6a2cf62376195e075c906e73cc7790",
+      "lib/csv.ts": "sha256-a9068247e472828496fc62ef4353f5cea9ff0e3970c24caf040e02903faa9697",
+      "lib/derive.ts": "sha256-61f857b72f5dd65efab40706e345c77f59100963924dd99106a6b5fc4d9add06",
+      "lib/describe.ts": "sha256-abde330ede25b55748ca5960a0d23fb8c5f33013ea983ff6d68da8f52c11d3e2",
+      "lib/engine.ts": "sha256-e3ce7cc554669f74ef3e1924ac7ef25e91bacb905c085f9692dfbc0e41dc5377",
+      "lib/exceljs-workbook.d.ts": "sha256-38cafb545831f1822dce79d302f32451aabbcc8b10a67ba4682a80bc18a32bcb",
+      "lib/export.ts": "sha256-127765960cc95d136615d9406cc637561cb633e4c282f90f0a0f985e97647e16",
+      "lib/expr.ts": "sha256-9f466aa9b334c9690ea66916835bd638cc99ac6961c55300977ede37b9f03355",
+      "lib/filter.ts": "sha256-55923a7dc9658face6704a56656f92924165de7b7921bfcda02fd11918a796b8",
+      "lib/formats.ts": "sha256-72b329432abad5981beaa97e8d880e0d12b214c0172cdf4f0b9e96720523d848",
+      "lib/frame.ts": "sha256-cf4a31121c3fcea50f265c3ffb99905b67faa20207c9c573ee9bd8195cfbf949",
+      "lib/join.ts": "sha256-6ae631f4f67358f626cc5f32a35ca97a74a92c6bdd9228aff10db223d3ac5576",
+      "lib/loaded-table.ts": "sha256-a4373ed39eac27ff69f8377a06c6254db6419d0ae46a01f70c39c6b28c5b3ec7",
+      "lib/query.ts": "sha256-50ebc64ae3eab235719b00d5fbb988584e42933de4af940377b52f6db843fb76",
+      "lib/server.ts": "sha256-1e87253f305a02d2eb75ed650c4b48dd802674b4e15ef89797afdf7bb9f30a21",
+      "lib/shape.ts": "sha256-2c0af9f6abf0c43e04a9f0c272a5e9a5dbd405246fe099c21d0f440a54d49a4a",
+      "lib/tools.ts": "sha256-686c9c6a9670047acee8c9d3cb2c6ef09c8d11ef6eaee4e055e655050349e139",
+      "lib/types.ts": "sha256-717495a67f75524d12fcd640d4bad66bc2f8bec25091bb37a0ae9dd64c80b65c",
+      "lib/workbook-size.ts": "sha256-ab6e122706063776662760e6e8a72bfb36bf54c28ec8edbc606ca51abcb6ab49",
+      "lib/yauzl.d.ts": "sha256-7a54d7cb9526b2c5615728670156f395daf496a8b0b4de54c9e034197bd6d50a",
+      "mcp.json": "sha256-5ab449e1f00ad4a830b92642a380afb5c4b9893195fdfe868c1e969d109b0019",
+      "plugin.json": "sha256-ea040f16cc7a2ddeee416c169ebed9494ff4570f1d91e85883372e2da4ee94b3",
+      "runtime/THIRD-PARTY.txt": "sha256-87df2ee38ef2f4002cc37ee21cb86b2e407c6a462d9b063534b692bb76597012",
+      "runtime/server.cjs": "sha256-89ec523adeddaf11fb6e589f5dc61d8e097d4366b2fbdd61e6843a0d4655a37e",
+      "skills/spreadsheets/SKILL.md": "sha256-5f3310a2584e172386bdd6ebb9da200b32b442e98fbfe21c1b2e22dca358c7c3",
+      "skills/spreadsheets/references/recipes.md": "sha256-4872424ff83b798488d46c4893c76d5f7f12c1701d562ee60407f61682ba88a7",
+      "tsconfig.json": "sha256-50591dff3fd163da3f5ea3834274b035a04faf3310b12c02065d22df752dbdea",
+      "ui/spreadsheets.css": "sha256-3deafd713c2a6e2ffc85401f9f30dcba99dae493718b1bc266407fcd8a53e05a",
+      "ui/spreadsheets.html": "sha256-6bfa7fc35af95c217272fd0c75f4b270d020ffe675b783a2ef5596c8586e88bd",
+      "ui/spreadsheets.mjs": "sha256-c352dae8e5ee9c2328868e71cbb4ccba25967916a8381c1924b7b6ce1acdb91b"
     }
   },
   {

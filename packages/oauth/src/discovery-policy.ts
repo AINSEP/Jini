@@ -1,5 +1,6 @@
 import type { OAuthDiscoveryPolicy, OAuthEmptyArgs, OAuthUrlGuard } from '@jini-ai/core/contracts/oauth';
 export type { OAuthDiscoveryPolicy } from '@jini-ai/core/contracts/oauth';
+import { isLoopbackHost } from './endpoint-safety.js';
 import { OAuthError } from './errors.js';
 
 type DiscoveryPolicyOptions = { readonly guard?: OAuthUrlGuard };
@@ -11,14 +12,21 @@ function rejectMetadata({ message }: { message: string }, options: { cause?: unk
   }, options);
 }
 
-function parseMetadataEndpoint({ endpoint, label }: {
-  endpoint: unknown; label: string;
+function parseMetadataEndpoint({ endpoint, label, guardLabel = label }: {
+  endpoint: unknown; label: string; guardLabel?: string;
 }, { guard }: DiscoveryPolicyOptions): URL {
   const invalid = `${label} is not an absolute ${guard ? 'URL' : 'HTTPS URL'}`;
   if (typeof endpoint !== 'string') rejectMetadata({ message: invalid });
   try {
-    guard?.assertSafeUrl({ raw: endpoint, label });
+    guard?.assertSafeUrl({ raw: endpoint, label: guardLabel });
   } catch (cause) {
+    // Preserve the host’s typed diagnostic and operator action.
+    if (cause instanceof OAuthError) {
+      if (guardLabel === label) throw cause;
+      throw new OAuthError({
+        code: 'OAUTH_UNSAFE_ENDPOINT', message: `${label}: ${cause.message}`, operatorAction: cause.operatorAction,
+      }, { cause });
+    }
     rejectMetadata({ message: `${label} was rejected by the URL guard` }, { cause });
   }
   // Discovery uses the advertised string, so a guard cannot substitute a safer URL.
@@ -34,8 +42,7 @@ function allowsMetadataScheme({ protocol, hostname }: {
 }, { guard }: DiscoveryPolicyOptions): boolean {
   if (protocol === 'https:') return true;
   if (!guard || protocol !== 'http:') return false;
-  // URL.hostname canonicalizes IPv4 and retains brackets around IPv6.
-  return hostname === 'localhost' || hostname === '[::1]' || /^127\.\d+\.\d+\.\d+$/.test(hostname);
+  return isLoopbackHost({ hostname });
 }
 
 function assertMetadataEndpoint({ endpoint, key, origin }: {
@@ -43,14 +50,14 @@ function assertMetadataEndpoint({ endpoint, key, origin }: {
 }, options: DiscoveryPolicyOptions): void {
   if (endpoint === undefined || endpoint === null) return;
   const label = `OAuth metadata ${key}`;
-  const url = parseMetadataEndpoint({ endpoint, label }, options);
+  const url = parseMetadataEndpoint({ endpoint, label, guardLabel: `discovered ${key.replaceAll('_', ' ')}` }, options);
   const httpsOriginError = `${label} does not share the issuer's HTTPS origin`;
   if (!allowsMetadataScheme(url, options)) {
     rejectMetadata({ message: options.guard ? `${label} must use HTTPS or loopback HTTP` : httpsOriginError });
   }
   if (url.origin !== origin || url.username || url.password) {
     rejectMetadata({ message: options.guard
-      ? `${label} must share the issuer's origin and contain no userinfo`
+      ? `${label} does not share the issuer's origin`
       : httpsOriginError });
   }
 }
@@ -75,7 +82,11 @@ export function createIssuerBoundDiscoveryPolicy(
       // policy runs (by default), reject the substitution instead of trusting a different server's metadata.
       if (document.issuer !== undefined && document.issuer !== issuer)
         rejectMetadata({ message: 'OAuth metadata issuer does not equal the requested issuer' });
-      const origin = new URL(issuer).origin;
+      // Validate the requested issuer even when the metadata advertises no endpoints.
+      const issuerUrl = options.guard
+        ? parseMetadataEndpoint({ endpoint: issuer, label: 'authorization server issuer' }, options)
+        : new URL(issuer);
+      const { origin } = issuerUrl;
       for (const key of ['authorization_endpoint', 'token_endpoint', 'registration_endpoint', 'device_authorization_endpoint']) {
         assertMetadataEndpoint({ endpoint: document[key], key, origin }, options);
       }

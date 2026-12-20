@@ -32,18 +32,16 @@ function readSheet({ worksheet, offset, limits }: { worksheet: Worksheet; offset
 }
 
 async function loadWorkbook(
-  { bytes, limits, typed }: { bytes: Uint8Array; limits: FileReadLimits; typed: boolean },
+  { bytes, limits, xlsxByteBudget }: { bytes: Uint8Array; limits: FileReadLimits; xlsxByteBudget?: boolean },
   options: FileOperationOptions,
 ): Promise<ExcelJS.Workbook> {
   const workbook = new ExcelJS.Workbook();
   // Validation and column formatting ranges can allocate objects for cells absent from the XML.
   // Neither is needed to read underlying values or formulas.
   const ignoreNodes = ['drawing', 'picture', 'hyperlinks', 'extLst', 'cols', 'dataValidations', 'conditionalFormatting', 'tableParts'];
-  // The typed model needs original cells only. The paged display keeps bounded merged-cell followers.
-  if (typed) ignoreNodes.push('mergeCells');
   // Workbook loading preserves sparse rows and names even when archive parts are out of order.
   try {
-    const checked = await preflightXlsxArchive({ bytes, limits, inspectMerges: !typed, signal: options.signal });
+    const checked = await preflightXlsxArchive({ bytes, limits, xlsxByteBudget, signal: options.signal });
     await workbook.xlsx.load(Uint8Array.from(checked).buffer, { ignoreNodes });
   } catch (cause) {
     options.signal?.throwIfAborted();
@@ -104,6 +102,8 @@ function typedSheets(
     sheet.eachRow((row, rowNumber) => {
       signal?.throwIfAborted();
       row.eachCell((cell, column) => {
+        // The typed model needs original cells only. The paged display keeps bounded merged-cell followers.
+        if (cell.type === ExcelJS.ValueType.Merge) return;
         const value = typedCell({ cell, row: rowNumber - 1, column: column - 1 });
         bytes += jsonByteLength(value) + 1;
         requireWithin({ count: bytes, max: limits.maxOutputBytes, message: 'The typed Excel workbook exceeds the output byte limit.' });
@@ -115,14 +115,21 @@ function typedSheets(
   });
 }
 
+/** Replace the default 100:1 ratio checks with explicit compressed and expanded byte caps. */
+export type XlsxArchiveBudget = Pick<FileReadLimits, 'maxInputBytes' | 'maxExpandedBytes'>;
+
 /** Read every populated cell and cached formula result without evaluating formulas. */
 export async function readXlsx(
-  { bytes, limits: overrides = {} }: { bytes: Uint8Array; limits?: Partial<FileReadLimits> },
+  { bytes, limits: overrides = {}, archiveBudget }: { bytes: Uint8Array; limits?: Partial<FileReadLimits>; archiveBudget?: XlsxArchiveBudget },
   options: FileOperationOptions = {},
 ): Promise<readonly XlsxSheet[]> {
   const { maxColumns, maxRows, maxSheets, maxOutputBytes } = spreadsheetLimits;
   const limits = resolveLimits({ maxInputBytes: maxOutputBytes, maxColumns, maxRows, maxSheets, maxOutputBytes, ...overrides });
-  const workbook = await loadWorkbook({ bytes, limits, typed: true }, options);
+  // Require both explicit caps before opting out of the ratio, including for JavaScript callers.
+  const archiveLimits = archiveBudget === undefined ? limits : resolveLimits({
+    ...limits, maxInputBytes: archiveBudget.maxInputBytes, maxExpandedBytes: archiveBudget.maxExpandedBytes,
+  });
+  const workbook = await loadWorkbook({ bytes, limits: archiveLimits, xlsxByteBudget: archiveBudget !== undefined }, options);
   try {
     return typedSheets({ workbook, limits, signal: options.signal });
   } catch (cause) {
@@ -135,7 +142,7 @@ export async function readXlsx(
 export const xlsxExtractor: FileExtractor = {
   types: [mime],
   async extract({ bytes, limits }, { cursor = 0, sheet, signal } = {}): Promise<ExtractedContent> {
-    const workbook = await loadWorkbook({ bytes, limits, typed: false }, { signal });
+    const workbook = await loadWorkbook({ bytes, limits }, { signal });
     const allSheets = workbook.worksheets;
     const worksheets = sheet === undefined ? allSheets.slice(0, limits.maxSheets) : allSheets.slice(sheet, sheet + 1);
     return { kind: 'workbook', totalSheets: allSheets.length, sheets: worksheets.map(worksheet => readSheet({ worksheet, offset: cursor, limits })) };

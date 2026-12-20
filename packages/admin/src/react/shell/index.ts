@@ -8,3 +8,4 @@ export type {
 } from './types.js';
 export type { AdminThemePreferenceStorePort, AdminThemeEnvironment, AdminShellAppearance } from './theme-ports.js';
 export { useAdminTheme } from './use-admin-theme.js';
+export { PageHeader, type PageHeaderProps } from '../../shell/components/PageHeader.js';

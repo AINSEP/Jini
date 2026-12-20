@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { createExternalMcpProbe, type ExternalMcpProbeBaseDeps, type ExternalMcpProbeHost } from "../external-mcp-probe.js";
+import { createExternalMcpProbe, createExternalMcpStdioVerification, type ExternalMcpProbeBaseDeps, type ExternalMcpProbeHost } from "../external-mcp-probe.js";
 
 /**
  * @file The bound probe keeps the admin response contract (statuses, legacy codes) while every piece of host
@@ -14,9 +14,10 @@ const session = (log: string[]) => ({ listTools: async () => [{ name: "read_thin
 
 type Deps = ExternalMcpProbeBaseDeps & { readonly marker: string };
 
-function setup({ row = record(), configs = [config], failures = [] as unknown[], connect }: { row?: Record<string, unknown> | null; configs?: unknown[]; failures?: unknown[]; connect?: Deps["connect"] } = {}) {
+function setup({ row = record(), configs = [config], failures = [] as unknown[], connect, stdioVerification }: { row?: Record<string, unknown> | null; configs?: unknown[]; failures?: unknown[]; connect?: Deps["connect"]; stdioVerification?: NonNullable<ExternalMcpProbeHost<Deps>["stdioVerification"]> } = {}) {
   const log: string[] = [];
   const host: ExternalMcpProbeHost<Deps> = {
+    ...(stdioVerification ? { stdioVerification } : {}),
     readEnabledConfigs: async ({ deps, workspaceId }) => { log.push(`read:${deps.marker}:${workspaceId}`); return { configs: configs as never, failures: failures as never }; },
     connectHttpSession: async ({ spec, requestTimeoutMs }) => { log.push(`http:${spec.url}:${typeof requestTimeoutMs}`); return session(log) as never; },
     // The host's error object may carry its own stored message; the probe must answer with the host's response copy instead.
@@ -91,3 +92,45 @@ test('refuses a local launch target even when the stored row was HTTP', async ()
   });
   expect(log).toStrictEqual([`read:bag:${WS}`]);
 });
+
+test("host composition verifies and lists an approved saved stdio row without invoking tools", async () => {
+  const row = record({ transport: "stdio", enabled: false, command: "docs-mcp", args: '["--local"]',
+    sealedEnv: null, sealedOAuth: null, url: null, createdAt: new Date(NOW).toISOString(), version: 1 });
+  const actions: string[] = [];
+  const { probe, deps, log } = setup({
+    row,
+    stdioVerification: ({ deps: scope }) => createExternalMcpStdioVerification({
+      store: uncredentialedProbeStore(),
+      async approve({ record }) { actions.push(`approve:${record.serverId}:${scope.workspaceId}`); return true; },
+      async connect({ spec, signal }) {
+        expect(signal.aborted).toBe(false);
+        expect(spec).toEqual({ command: "docs-mcp", args: ["--local"], env: {} });
+        actions.push("connect");
+        return session(actions) as never;
+      },
+      remember({ names }) { actions.push(`remember:${names.join(",")}`); },
+    }),
+  });
+  const outcome = await probe({ deps, serverId: "remote" });
+  expect(outcome).toMatchObject({ ok: true, body: { tools: [{ remoteName: "read_thing" }], probedAt: new Date(NOW).toISOString() } });
+  expect(actions).toEqual([`approve:remote:${WS}`, "connect", "remember:read_thing", "close"]);
+  expect(log).toEqual([]);
+});
+
+/** A saved auth:none row must resolve without touching any credential or vault port. */
+function uncredentialedProbeStore(): Parameters<typeof createExternalMcpStdioVerification>[0]["store"] {
+  const unexpected = (): never => { throw new Error("unexpected credential access"); };
+  return {
+    sealer: { open: unexpected },
+    vault: { createService: unexpected, createMemoryRepo: unexpected },
+    vaultErrors: { create: unexpected },
+    metaParsers: unexpected,
+    assertFreeField: unexpected,
+    credential: {
+      normalize: unexpected, assert: unexpected, hint: unexpected, InputError: class extends Error { field = "credential"; },
+      messages: { env: "env", ascii: "ascii", storage: "storage", blank: "blank", url: "url" }, limit: 1024,
+    },
+    settingsLink: "/settings/integrations",
+    reauthRequiredCode: "REAUTH_REQUIRED",
+  };
+}

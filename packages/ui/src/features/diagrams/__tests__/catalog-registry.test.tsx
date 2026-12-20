@@ -53,7 +53,7 @@ describe('createDiagramInteractiveRegistry attaches a component to the catalog m
     const view = render(<Component {...er} />);
     await waitFor(() => expect(view.container.querySelector('.jini-diagram-list')).not.toBeNull());
     expect(view.container.textContent).toContain('customers');
-    expect(view.container.textContent).toContain('orders → customers (belongs to)');
+    expect(view.container.textContent).toContain('orders[customer_id] → customers[id] (belongs to)');
   });
 
   it('draws with the admitted provider, passing the spec through', async () => {
@@ -147,4 +147,21 @@ describe('real catalog: Diagram', () => {
     const error = result.rendererMessages.find((message): message is Extract<typeof message, { error: unknown }> => 'error' in message);
     expect(error?.error.message).toContain('Edge "bad" references unknown node "ghost".');
   });
+});
+
+it('advertises the explicit pin and checks runtime support before drawing', async () => {
+  const mounted: { provider: string; spec: DiagramSpec }[] = [];
+  const supports = vi.fn().mockReturnValue(false);
+  const providers = createDiagramProviderRegistry({ providers: [
+    recorder('plugin.disabled', mounted, false),
+    recorder('plugin.site', mounted),
+    { ...recorder('plugin.explicit', mounted), supports },
+  ] });
+  const pins = { provider: 'plugin.explicit', siteProvider: 'plugin.site' };
+  const entry = createDiagramInteractiveRegistry({ registry: empty, providers }, pins).resolveById({ id: DIAGRAM_COMPONENT_ID })!;
+  expect(entry.provider).toBe('plugin.explicit');
+  const Component = entry.Component as unknown as ComponentType<DiagramSpec>;
+  render(<Component {...er} />);
+  await waitFor(() => expect(mounted).toEqual([{ provider: 'plugin.site', spec: er }]));
+  expect(supports).toHaveBeenCalledWith({ spec: er });
 });

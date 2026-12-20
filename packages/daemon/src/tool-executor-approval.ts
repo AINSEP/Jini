@@ -104,7 +104,7 @@ export function createExecutionConfirmGate({ approvalStateChange, delegate, pend
     if (signal.aborted) return terminal({ executionId, status: 'cancelled' });
     const state = { run: request.run, executionId, toolId: request.tool.id };
     let expired = false;
-    const timer = setTimeout(() => { expired = true; controller.abort(); }, APPROVAL_WAIT_TIMEOUT_MS);
+    const timer = setTimeout(() => { expired = true; controller.abort(); }, Math.min(APPROVAL_WAIT_TIMEOUT_MS, request.expiresInMs ?? APPROVAL_WAIT_TIMEOUT_MS));
     timer.unref?.();
     let abandon!: () => void;
     try {

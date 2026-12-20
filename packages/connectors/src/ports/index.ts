@@ -35,16 +35,18 @@ export interface ConnectorListing {
 export interface InstalledConnector {
   /** The stored connection id. */
   readonly id: string;
+  /** Catalog identity when the installer uses its own opaque connection IDs. */
+  readonly listingId?: string;
   readonly title: string;
   readonly transport: 'remote' | 'local';
   readonly url: string | null;
   readonly auth: 'oauth' | 'headers' | 'none';
-  readonly status: 'connected' | 'needs_auth';
+  readonly status: 'connected' | 'needs_auth' | 'disabled';
 }
 
 /** What a connect attempt produced. A refusal throws a `ConnectorError` instead. */
 export type ConnectResult =
-  | { readonly status: 'connected'; readonly serverId: string }
+  | { readonly status: 'connected' | 'disabled'; readonly serverId: string }
   | { readonly status: 'needs_auth'; readonly serverId: string; readonly authUrl?: string };
 
 /** The host-bound installation port: connect a listing or URL, list what is stored, disconnect one. */
@@ -58,7 +60,7 @@ export interface ConnectorInstaller {
 export interface RegistryFetchResponse {
   readonly ok: boolean;
   readonly status: number;
-  json(): Promise<unknown>;
+  readonly body: ReadableStream<Uint8Array> | null;
 }
 
 /** A fetch-like port, so the catalog runs on the host's transport (and in tests without one). */
@@ -96,6 +98,8 @@ export interface ConnectorsCopy {
   readonly loadingState: string;
   readonly errorState: string;
   readonly invalidUrl: string;
+  readonly retryAction?: string;
+  readonly checkSignInAction?: string;
 }
 
 /** One catalog read: free-text query, whether community publishers are allowed, and whether local entries are. */

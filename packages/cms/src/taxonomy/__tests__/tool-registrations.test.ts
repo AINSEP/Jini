@@ -6,7 +6,7 @@ import { humanConfirmedHandler, ToolInputError, ToolPermissionDeniedError, type 
 import type { GatedMutationHooks } from "@jini-ai/core/gated-mutations";
 import { MERGE_TOOL_ID } from "../tool-handlers.js";
 import type { TaxonomyMergePrepared, TaxonomyPackageToolDeps } from "../tool-handlers.types.js";
-import { createTaxonomyAgentToolCatalog } from "../agent-tools.js";
+import { createTaxonomyAgentToolCatalog, termAssignmentCoverage } from "../agent-tools.js";
 import { buildTaxonomyToolRegistrations, taxonomyDerivedRisk } from "../tool-registrations.js";
 import { InMemoryContentLookup, InMemoryEntryTermRepo, InMemoryTaxonomyRepo, InMemoryTaxonomyRevisionRepo, InMemoryTermRepo } from "../repo.memory.js";
 
@@ -21,7 +21,7 @@ const WORKSPACE_ID = "ws-1";
 const NOW = "2026-07-29T00:00:00.000Z";
 const TOOL_IDS = [
   "taxonomy_get_term", "taxonomy_list", "taxonomy_get_assigned_terms", "taxonomy_create_taxonomy", "taxonomy_create_term",
-  "taxonomy_rename_term", "taxonomy_assign_terms", "taxonomy_unassign_terms", "taxonomy_plan_merge_term", "taxonomy_execute_merge_term",
+  "taxonomy_rename_term", "taxonomy_assign_terms", "taxonomy_unassign_terms", "taxonomy_set_term_assignments", "taxonomy_plan_merge_term", "taxonomy_execute_merge_term",
 ];
 
 /** The host extends the shared catalog with two read tools; the test supplies minimal entries for them. */
@@ -135,12 +135,19 @@ async function seedTerms(fixture: ReturnType<typeof makeFixture>) {
   return { taxonomyId: taxonomy.id, fromTermId: from.id, intoTermId: into.id };
 }
 
-test("registers the ten tools in order and classifies risk from the handlers", () => {
+test("registers the eleven tools in order and classifies risk from the handlers", () => {
   const { tools } = makeFixture();
   assert.deepEqual(tools.map((tool) => tool.descriptor.id), TOOL_IDS);
   assert.deepEqual([...taxonomyDerivedRisk.keys()].sort(), [...TOOL_IDS].sort());
   assert.equal(find(tools, "taxonomy_plan_merge_term").descriptor.readOnly, true);
   assert.equal(find(tools, "taxonomy_create_term").descriptor.readOnly, false);
+});
+
+test("an older host catalog retains its original registration order and names", () => {
+  const { deps } = makeFixture();
+  const catalog = CATALOG.filter(({ name }) => name !== "taxonomy_set_term_assignments");
+  const tools = buildTaxonomyToolRegistrations({ deps, surfaces: { surfaceExchanges: {} as never }, catalog });
+  assert.deepEqual(tools.map(tool => tool.descriptor.id), TOOL_IDS.filter(id => id !== "taxonomy_set_term_assignments"));
 });
 
 test("a catalog without an entry for a wired tool is refused, in plain words", () => {
@@ -244,6 +251,44 @@ test("assignment and unassignment both reject an invalid middle term before chan
   }
   assert.deepEqual((await f.deps.entryTermRepo.listForContent({ contentType: "post", contentId: "post-1" })).map(row => row.termId), [fromTermId]);
   assert.deepEqual(f.events, writes);
+});
+
+test("the combined term assignment tool preserves exact legacy IDs and both live operations", async () => {
+  const fixture = makeFixture();
+  const { fromTermId, intoTermId } = await seedTerms(fixture);
+  const tool = find(fixture.tools, "taxonomy_set_term_assignments");
+  const schema = tool.descriptor.inputSchema as { required: string[]; properties: { action: { enum: string[] } } };
+  assert.deepEqual(schema.required, ["contentType", "contentId", "termIds", "action"]);
+  assert.deepEqual(schema.properties.action.enum, ["assign", "unassign"]);
+  assert.deepEqual(tool.descriptor.metadata?.search?.aliases, Object.keys(termAssignmentCoverage));
+  assert.deepEqual(termAssignmentCoverage, {
+    taxonomy_assign_terms: { tool: "taxonomy_set_term_assignments", args: { action: "assign" } },
+    taxonomy_unassign_terms: { tool: "taxonomy_set_term_assignments", args: { action: "unassign" } },
+  });
+  const target = { contentType: "post", contentId: "post-1" };
+  await assert.rejects(fixture.call(tool.descriptor.id, { ...target, termIds: [intoTermId] }), ToolInputError);
+  await assert.rejects(fixture.call(tool.descriptor.id, { ...target, termIds: [intoTermId], action: "merge" }), ToolInputError);
+  const assign = termAssignmentCoverage.taxonomy_assign_terms;
+  const unassign = termAssignmentCoverage.taxonomy_unassign_terms;
+  assert.equal(find(fixture.tools, "taxonomy_assign_terms").descriptor.id, "taxonomy_assign_terms");
+  assert.equal(find(fixture.tools, "taxonomy_unassign_terms").descriptor.id, "taxonomy_unassign_terms");
+  assert.deepEqual(await fixture.call(assign.tool, { ...target, ...assign.args, termIds: [intoTermId] }), {
+    ...target, assignedTermIds: [intoTermId],
+  });
+  assert.deepEqual(await fixture.call(unassign.tool, { ...target, ...unassign.args, termIds: [fromTermId] }), {
+    ...target, unassignedTermIds: [fromTermId], notAssignedTermIds: [],
+  });
+  assert.deepEqual((await fixture.deps.entryTermRepo.listForContent(target)).map(row => row.termId), [intoTermId]);
+});
+
+test("both combined assignment actions still require content edit permission", async () => {
+  const fixture = makeFixture({ allow: false });
+  const input = { contentType: "post", contentId: "post-1", termIds: ["example-term"] };
+  for (const { tool, args } of Object.values(termAssignmentCoverage)) {
+    await assert.rejects(fixture.call(tool, { ...input, ...args }), /content\.write/);
+  }
+  assert.deepEqual(await fixture.deps.entryTermRepo.listForContent(input), []);
+  assert.deepEqual(fixture.events, []);
 });
 
 test("the registered commands each produce a validated discovery example", () => {

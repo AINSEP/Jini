@@ -2,6 +2,38 @@
   "version": 1,
   "allow": [
     {
+      "id": "ed2e0e405d0b",
+      "reason": "Row 10 fulfills this TODO. Explore reuses the duplicate planner with one working snapshot and commits only after all copies are planned."
+    },
+    {
+      "id": "aa7b2171049c",
+      "reason": "Job 16 implements the TODO by reusing the offline frame lifecycle for contrast."
+    },
+    {
+      "id": "1d7763c5d7c1",
+      "reason": "Job 16 implements revision-bound contrast. The remaining audit TODO for job 17 stays beside lint coverage."
+    },
+    {
+      "id": "272001cc588f",
+      "reason": "Row 06 fulfills this TODO. The inspection command measures only with a host binding and rechecks the board revision before returning computed data."
+    },
+    {
+      "id": "972051a61366",
+      "reason": "Row 04 completes this TODO. The final source tree and reference owners are checked before commit, and ignored closing tags are rejected during slot validation."
+    },
+    {
+      "id": "19fd485c24b7",
+      "reason": "Connector cards now resolve by authoritative identity. The old comment described the superseded endpoint matching rule."
+    },
+    {
+      "id": "9bf174f7ce30",
+      "reason": "The catalog deadline now cancels the in-flight list request directly. The updated comment documents cancellation ownership."
+    },
+    {
+      "id": "2e30a02a700a",
+      "reason": "Catalog collection now enforces an aggregate resource budget. The updated comment documents that budget and preserves ordered collection."
+    },
+    {
       "id": "64ce0b5d6de2",
       "reason": "PR #189 supersedes verification's redirect-following, idle-timeout-only behavior. The fixture now requires redirect refusal and a total deadline on both GETs because a public redirect must never count as verified access."
     },
@@ -2548,6 +2580,22 @@
     {
       "id": "eaccd80c7c8f",
       "reason": "The initialization promise still handles rejection immediately. Its handler now reports the incident once and settles false so later ticks skip reconciliation."
+    },
+    {
+      "id": "ce250db0fc02",
+      "reason": "Catalog results now use caller-scoped continuations. The command-surface comment still explains why discovery uses the same paging channel as delegated results."
+    },
+    {
+      "id": "5e78543ac32a",
+      "reason": "The old catalog delivery policy was replaced. The page-store comment now explains why catalog results need an additional continuation path."
+    },
+    {
+      "id": "7cea00f68218",
+      "reason": "The previous catalog delivery policy is obsolete. The replacement explains the continuation available for catalog discovery."
+    },
+    {
+      "id": "b536016ca71a",
+      "reason": "Dagre now schedules large first draws and reports their result through ready. The old synchronous readiness guarantee is obsolete, and the replacement comment documents the cancellation boundary."
     },
     {
       "id": "94120fbeb39f",

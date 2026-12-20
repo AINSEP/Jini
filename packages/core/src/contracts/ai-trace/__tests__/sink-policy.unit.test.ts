@@ -45,13 +45,16 @@ describe('fan-out preserves destination capture policies', () => {
     const onSinkError = vi.fn();
     const sink = createLazyAiTraceSink({ load: async () => createFanOutAiTraceSink({ sinks: [
       { record() {}, turnStarted() { throw new Error('meter failed'); } },
-      { record: event => received.push(event.kind), turnStarted: input => received.push(input.turnId) },
+      { record: event => received.push(event.kind), turnStarted: input => received.push(input.turnId),
+        recordPayload: input => received.push('payload:' + input.rawFrames) },
     ] }, { onSinkError }) });
     sink.record(events[0]);
     sink.turnStarted?.({ traceId: 'r', turnId: 't' });
     sink.record(events[1]);
+    sink.recordPayload?.({ traceId: 'r', turnId: 't', rawFrames: 0 });
     await sink.ready;
-    expect(received).toEqual(['run_started', 't', 'model_turn']);
+    sink.recordPayload?.({ traceId: 'r', turnId: 't', rawFrames: null });
+    expect(received).toEqual(['run_started', 't', 'model_turn', 'payload:0', 'payload:null']);
     expect(onSinkError).toHaveBeenCalledExactlyOnceWith(new Error('meter failed'));
   });
 
@@ -136,4 +139,48 @@ it('reports a synchronous loader failure once and drops later work without buffe
 it('counts a recorded event toward the lazy queue budget and skips turn notifications', () => {
   expect(traceQueueEventCount(events[0])).toBe(1);
   expect(traceQueueEventCount({ traceId: 'r', turnId: 't' })).toBe(0);
+});
+
+
+it.each([NaN, Infinity, -Infinity, -1, 0.5])('refuses invalid lazy queue limit %s before loading', maxQueued => {
+  const load = vi.fn(async () => createRecordingAiTraceSink());
+  expect(() => createLazyAiTraceSink({ load }, { maxQueued })).toThrow(expect.objectContaining({
+    code: 'INVALID_AI_TRACE_QUEUE_LIMIT',
+    message: 'maxQueued must be a non-negative safe integer',
+  }));
+  expect(load).not.toHaveBeenCalled();
+});
+
+it('bounds mixed lazy notifications and counts only evicted events', async () => {
+  const record = vi.fn();
+  const turnStarted = vi.fn();
+  const recordPayload = vi.fn();
+  const sink = createLazyAiTraceSink({ load: async () => ({ record, turnStarted, recordPayload }) }, { maxQueued: 1 });
+  const turn = { traceId: 'r', turnId: 't' };
+  const payload = { ...turn, rawBytes: 42 };
+  sink.record(events[0]);
+  sink.record(events[1]);
+  sink.recordPayload?.({ ...turn, rawBytes: 1 });
+  sink.turnStarted?.(turn);
+  sink.recordPayload?.(payload);
+  await sink.ready;
+  expect(sink.dropped()).toBe(2);
+  expect(record).not.toHaveBeenCalled();
+  expect(turnStarted).toHaveBeenCalledExactlyOnceWith(turn);
+  expect(recordPayload).toHaveBeenCalledExactlyOnceWith(payload);
+});
+
+it('reports a rejected lazy load once while containing mixed notifications', async () => {
+  const failure = new Error('trace initialization rejected');
+  const onLoadError = vi.fn();
+  const sink = createLazyAiTraceSink({ load: async () => { throw failure; } }, { maxQueued: 1, onLoadError });
+  const turn = { traceId: 'r', turnId: 't' };
+  sink.record(events[0]);
+  sink.record(events[1]);
+  sink.recordPayload?.({ ...turn, rawBytes: 0 });
+  await sink.ready;
+  sink.turnStarted?.(turn);
+  sink.recordPayload?.({ ...turn, rawBytes: null });
+  expect(onLoadError).toHaveBeenCalledExactlyOnceWith(failure);
+  expect(sink.dropped()).toBe(1);
 });

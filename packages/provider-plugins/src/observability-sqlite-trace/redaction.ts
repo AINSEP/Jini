@@ -1,6 +1,17 @@
 import { redactSecrets } from '@jini-ai/core/redaction';
 import type { OperationAttributes } from '@jini-ai/core/contracts/observability';
 
+const ID_ATTRIBUTES = new Set(['agent.run.id', 'budget.run_id', 'gen_ai.conversation.id', 'guard.open_chat_id']);
+const PSEUDONYM = /^~[A-Za-z0-9_-]{43}$/;
+
+export function isIdentityAttribute(name: string): boolean {
+  return ID_ATTRIBUTES.has(name);
+}
+
+export function isTracePseudonym(text: string): boolean {
+  return PSEUDONYM.test(text);
+}
+
 /** One redaction owner for every stored string: shared lexical rules plus the host's exact secrets.
  * Callers send content here and keep generated IDs and fixed labels intact for correlation.
  */
@@ -11,8 +22,14 @@ export function mask({ text, secrets }: { text: string; secrets: readonly string
 /** Attribute values are masked before they are serialized; numbers stay numbers. */
 export function attributeJson({ value, secrets }: { value: OperationAttributes | undefined; secrets: readonly string[] }): string {
   if (value === undefined) return '{}';
-  return JSON.stringify(Object.fromEntries(Object.entries(value).map(([name, entry]) => [
-    mask({ text: name, secrets }).slice(0, 64),
-    typeof entry === 'number' ? entry : mask({ text: entry, secrets }).slice(0, 512),
-  ])));
+  return JSON.stringify(Object.fromEntries(Object.entries(value).map(([name, entry]) => {
+    // Budget owners are independently bounded IDs; truncating them would break exact joins.
+    if (name === 'budget.run_id' && typeof entry === 'string') return [name, entry];
+    // Keep admitted pseudonyms and their fixed field names stable for the reader's joins.
+    if (isIdentityAttribute(name) && typeof entry === 'string' && isTracePseudonym(entry)) return [name, entry];
+    return [
+      mask({ text: name, secrets }).slice(0, 64),
+      typeof entry === 'number' ? entry : mask({ text: entry, secrets }).slice(0, 512),
+    ];
+  })));
 }

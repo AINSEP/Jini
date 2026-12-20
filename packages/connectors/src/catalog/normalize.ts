@@ -8,6 +8,7 @@
  */
 
 import { z } from 'zod';
+import { assertConnectorHttpsUrl } from '../core/url.js';
 import type { ConnectorListing } from '../ports/index.js';
 
 const RegistryHeaderSchema = z.union([
@@ -39,9 +40,11 @@ export const RegistryServerRowSchema = z.object({
   _meta: z.unknown().optional(),
 });
 
+export const MAX_REGISTRY_ROWS = 1000;
+
 /** The page envelope. `servers` stays `unknown[]` so each row can be validated and counted on its own. */
 export const RegistryResponseSchema = z.object({
-  servers: z.array(z.unknown()),
+  servers: z.array(z.unknown()).max(MAX_REGISTRY_ROWS),
   metadata: z
     .object({
       nextCursor: z.string().nullish(),
@@ -113,7 +116,7 @@ export function normalizeEntry({
     description: entry.description ?? '',
     version: entry.version,
     transport: remote === undefined ? 'local' : 'remote',
-    ...(remote === undefined ? {} : { remoteUrl: remote.url }),
+    ...(remote === undefined ? {} : { remoteUrl: assertConnectorHttpsUrl({ url: remote.url }).href }),
     auth: remote === undefined ? 'none' : remoteAuth({ remote, requiredHeaders }),
     requiredHeaders,
     verifiedPublisher: isVerifiedPublisher({ publisher, ...trust }),

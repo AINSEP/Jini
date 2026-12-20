@@ -12,18 +12,28 @@ const descriptions: Record<DesignCommandId, string> = {
   'design.checkpoint.list': 'List durable design turn checkpoints and their before and after revision numbers.',
   'design.checkpoint.diff': 'Summarize added, removed and updated stable IDs in one design checkpoint.',
   'design.checkpoint.restore': 'Restore the before state as a new revision. Requires human approval of this board, checkpoint and revision.',
-  'design.flow.link': 'Create or replace a stable hotspot on a handled element, with navigate, overlay or back behavior.',
+  'design.flow.link': 'Create or replace a stable hotspot on a handled element, with navigate, overlay or back behavior. Supports click, hover, or a screen-wide delay, plus optional transition data.',
   'design.flow.unlink': 'Remove a prototype hotspot by its stable ID.',
   'design.flow.setStart': 'Choose an existing screen as the prototype flow start.',
   'design.flow.read': 'Read the revision, start screen and data-only prototype hotspots.',
-  'design.screen.elements': 'List stable data-agent-element handles and whether each supports leaf text edits.',
+  'design.screen.create': 'Create a screen at the origin or a supplied x/y pair using a host-allocated ID.',
+  'design.screen.explore': 'Create one to six linked variations beside a revisioned source in one board edit. Outgoing hotspots are optional.',
+  'design.screen.duplicate': 'Copy a revisioned screen beside the source or at a supplied x/y pair. Components stay linked. Outgoing hotspots are optional.',
+  'design.screen.elements': 'List the screen revision, stable data-agent-element handles and whether each supports leaf text edits.',
+  'design.screen.lint': 'Check authored screen markup, token usage and hotspot references. Reports source and browser check coverage.',
+  'design.screen.inspect': 'Inspect a handled element’s authored inline CSS, board token references and matches, handled ancestry and component instance.',
+  'design.screen.layout': 'Read authored layout declarations and recognized layout patterns for one handle or the whole screen.',
+  'design.screen.setLayout': 'Set a handled element’s stack, grid or block layout and optionally its child sizing using bounded CSS values.',
   'design.screen.patchElement': 'Edit escaped leaf text or allowlisted layout and spacing styles by stable handle.',
   'design.screen.setViewport': 'Set a screen viewport width in CSS pixels without changing board geometry.',
+  'design.screen.setGrid': 'Replace screen layout grids in document CSS pixels. Send an empty array to clear grids.',
+  'design.screen.setGuides': 'Replace screen alignment guides in document CSS pixels. Send an empty array to clear guides.',
   'design.component.create': 'Create a board-local linked text or HTML definition with typed properties, optionally attaching it to a screen element.',
   'design.component.update': 'Update a board-local definition and re-materialize its instances, keeping their property values.',
   'design.component.bind': 'Attach an existing board-local component to an element with optional text override and property values.',
-  'design.component.detach': 'Materialize an existing linked instance and unlink it from its definition.',
+  'design.component.detach': 'Unlink an existing instance while preserving its saved HTML.',
   'design.component.setProps': 'Set the property values of one instance and materialize them into its element.',
+  'design.component.resetProps': 'Clear selected instance property overrides so those slots use their component defaults.',
   'design.component.list': 'List board-local component definitions, instances and explicit overrides.',
   'design.token.list': 'List board-local typed CSS variable tokens.',
   'design.token.set': 'Set a named board-local CSS variable with a color, length or number value.',
@@ -31,12 +41,14 @@ const descriptions: Record<DesignCommandId, string> = {
   'design.board.saveLayout': 'Save human board-item layout and free drawing JSON together. Requires the host to authorize direct editing.',
   'design.export.png': 'Render a pinned screen or host-composed board to an opaque PNG artifact reference.',
   'design.export.pdf': 'Render a pinned screen or host-composed board to an opaque PDF artifact reference.',
+  'design.export.svg': 'Export a pinned screen snapshot SVG to an opaque artifact reference.',
   'design.markup.capture': 'Render a pinned screen to a full-page PNG reference with CSS-pixel geometry, scale and truncation.',
 };
 
 const readOnly: ReadonlySet<DesignCommandId> = new Set([
   'design.checkpoint.list', 'design.checkpoint.diff', 'design.flow.read',
-  'design.screen.elements', 'design.component.list', 'design.token.list',
+  'design.screen.lint',
+  'design.screen.elements', 'design.screen.inspect', 'design.screen.layout', 'design.component.list', 'design.token.list',
 ]);
 
 function commandInput({ toolId, raw }: { toolId: DesignCommandId; raw: unknown }): Input {
@@ -72,8 +84,8 @@ function bindRestore({ policy, now, approvalMs }: { policy: ToolPolicy; now: () 
   };
 }
 
-function registration({ toolId, dependencies, approvalMs, revisionedScreens }: {
-  toolId: DesignCommandId; dependencies: DesignCanvasDependencies; approvalMs: number; revisionedScreens: boolean;
+function registration({ toolId, dependencies, approvalMs, screenIds }: {
+  toolId: DesignCommandId; dependencies: DesignCanvasDependencies; approvalMs: number; screenIds: CanvasDesignCommandPorts['ids'] | undefined;
 }): ToolRegistration {
   const restoring = toolId === restoreId ? bindRestore({ policy: dependencies.policy, now: dependencies.now ?? Date.now, approvalMs }) : undefined;
   const isRead = readOnly.has(toolId);
@@ -90,8 +102,8 @@ function registration({ toolId, dependencies, approvalMs, revisionedScreens }: {
       const input = commandInput({ toolId, raw: context.input });
       const boardId = id(input, 'boardId');
       const turn = { boardId, principal: context.principal, run: context.run };
-      const board = await readBoard({ dependencies, boardId });
-      return commands[toolId]({ dependencies, board, input, turn, context, revisionedScreens });
+      const board = await readBoard({ dependencies, boardId, signal: context.signal });
+      return commands[toolId]({ dependencies, board, input, turn, context, ...(screenIds && { screenIds }) });
     },
   };
 }
@@ -115,7 +127,9 @@ export function createDesignCanvas(dependencies: DesignCanvasDependencies, { res
   if (typeof dependencies.policy?.authorize !== 'function') invalid('A host authorization policy is required for design commands.');
   if (!Number.isSafeInteger(restoreApprovalMs) || restoreApprovalMs < 1) invalid('The restore approval window must be a positive duration.');
   const keys = Object.keys(designCommandSchemas) as DesignCommandId[];
-  const registrations = keys.filter(toolId => available({ toolId, dependencies })).map(toolId => registration({ toolId, dependencies, approvalMs: restoreApprovalMs, revisionedScreens: Boolean(designCommands) }));
+  const screenIds = designCommands?.ids;
+  const registrations = keys.filter(toolId => available({ toolId, dependencies, screenIds }))
+    .map(toolId => registration({ toolId, dependencies, approvalMs: restoreApprovalMs, screenIds }));
   return {
     registrations,
     ...(designCommands ? { commands: bindCanvasDesignCommands(dependencies, designCommands) } : {}),
@@ -124,7 +138,15 @@ export function createDesignCanvas(dependencies: DesignCanvasDependencies, { res
   };
 }
 
-function available({ toolId, dependencies }: { toolId: DesignCommandId; dependencies: DesignCanvasDependencies }): boolean {
+const allocatedTools: ReadonlySet<DesignCommandId> = new Set(['design.screen.create', 'design.screen.duplicate', 'design.screen.explore']);
+
+function available({ toolId, dependencies, screenIds }: {
+  toolId: DesignCommandId; dependencies: DesignCanvasDependencies; screenIds: CanvasDesignCommandPorts['ids'] | undefined;
+}): boolean {
+  // Lifecycle tools share the host ID allocator and the revision fence.
+  if (allocatedTools.has(toolId)) return typeof screenIds?.newId === 'function';
+  // PNG and PDF renderers do not necessarily support the independent SVG capability.
+  if (toolId === 'design.export.svg') return typeof dependencies.render?.renderSvg === 'function' && Boolean(dependencies.output);
   if (toolId.startsWith('design.export.') || toolId === 'design.markup.capture') return Boolean(dependencies.render && dependencies.output);
   return true;
 }

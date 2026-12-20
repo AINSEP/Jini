@@ -40,6 +40,8 @@
       "./plugin-ui": "universal",
       "./calendar": "universal",
       "./calendar/*": "universal",
+      "./spreadsheets": "universal",
+      "./spreadsheets/*": "universal",
       "./ffmpeg-transcode": "universal",
       "./ffmpeg-transcode/adapter": "node",
       "./ffmpeg-transcode/*": "universal",
@@ -184,7 +186,21 @@
       "./connect/installed-plugin": "universal",
       "./charts-echarts": "universal",
       "./charts-echarts/*": "universal",
-      "./site/tool-catalog": "universal"
+      "./site/tool-catalog": "universal",
+      "./signal": "universal",
+      "./signal/*": "node",
+      "./gmail": "universal",
+      "./gmail/*": "node",
+      "./telegram": "universal",
+      "./telegram/*": "node",
+      "./discord": "universal",
+      "./discord/*": "node",
+      "./whatsapp": "universal",
+      "./whatsapp/*": "node",
+      "./slack": "universal",
+      "./slack/*": "node",
+      "./email": "universal",
+      "./email/*": "node"
     },
     "isolation": {
       "entries": {
@@ -226,10 +242,26 @@
       ]
     },
     "optionalPeerEntries": {
-      "react": ["./react/*", "./react/use-agent-plugins.hooks"]
+      "react": ["./react/*", "./react/use-agent-plugins.hooks"],
+      "imapflow": [
+        "./email/*"
+      ],
+      "mailparser": [
+        "./email/*"
+      ],
+      "nodemailer": [
+        "./email/*"
+      ],
+      "@jini-ai/platform": [
+        "./email/*"
+      ]
     },
     "optionalPeers": {
-      "react": "opt-in: react browser bindings; import @jini-ai/agent-plugins/react/*, import @jini-ai/agent-plugins/react/use-agent-plugins.hooks — React browser bindings could not load react. Install react to enable this feature, or check its installed version."
+      "react": "opt-in: react browser bindings; import @jini-ai/agent-plugins/react/*, import @jini-ai/agent-plugins/react/use-agent-plugins.hooks — React browser bindings could not load react. Install react to enable this feature, or check its installed version.",
+      "imapflow": "opt-in: import @jini-ai/agent-plugins/email/* — The email connector could not load imapflow. Install it to enable standard mail.",
+      "mailparser": "opt-in: import @jini-ai/agent-plugins/email/* — The email connector could not load mailparser. Install it to enable standard mail.",
+      "nodemailer": "opt-in: import @jini-ai/agent-plugins/email/* — The email connector could not load nodemailer. Install it to enable standard mail.",
+      "@jini-ai/platform": "opt-in: import @jini-ai/agent-plugins/email/* — The email connector could not load @jini-ai/platform. Install it to enable standard mail."
     }
   },
   "type": "module",
@@ -372,6 +404,8 @@
     },
     "./calendar": "./calendar/plugin.json",
     "./calendar/*": "./calendar/*",
+    "./spreadsheets": "./spreadsheets/plugin.json",
+    "./spreadsheets/*": "./spreadsheets/*",
     "./ffmpeg-transcode": "./ffmpeg-transcode/plugin.json",
     "./ffmpeg-transcode/adapter": {
       "types": "./dist/ffmpeg-transcode/adapter.d.ts",
@@ -654,7 +688,21 @@
       "types": "./dist/site/tool-catalog.d.ts",
       "import": "./dist/site/tool-catalog.js",
       "default": "./dist/site/tool-catalog.js"
-    }
+    },
+    "./signal": "./signal/plugin.json",
+    "./signal/*": "./signal/*",
+    "./gmail": "./gmail/plugin.json",
+    "./gmail/*": "./gmail/*",
+    "./telegram": "./telegram/plugin.json",
+    "./telegram/*": "./telegram/*",
+    "./discord": "./discord/plugin.json",
+    "./discord/*": "./discord/*",
+    "./whatsapp": "./whatsapp/plugin.json",
+    "./whatsapp/*": "./whatsapp/*",
+    "./slack": "./slack/plugin.json",
+    "./slack/*": "./slack/*",
+    "./email": "./email/plugin.json",
+    "./email/*": "./email/*"
   },
   "files": [
     "formspree",
@@ -676,6 +724,7 @@
     "ainsep-browser",
     "charts-echarts",
     "calendar",
+    "spreadsheets",
     "ffmpeg-transcode",
     "calendly",
     "charts-recharts",
@@ -726,6 +775,13 @@
     "langfuse",
     "stripe",
     "commerce",
+    "signal",
+    "gmail",
+    "telegram",
+    "discord",
+    "whatsapp",
+    "slack",
+    "email",
     "!**/__tests__/**"
   ],
   "publishConfig": {
@@ -733,8 +789,8 @@
     "registry": "https://registry.npmjs.org"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && node scripts/build-cloudflare.mjs",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "tsc -p tsconfig.json && node scripts/build-cloudflare.mjs && node scripts/build-spreadsheets.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p spreadsheets/tsconfig.json --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"
   },
@@ -764,14 +820,36 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@testing-library/react": "^16.3.0",
-    "@jini-ai/ui": "workspace:^"
+    "@jini-ai/ui": "workspace:^",
+    "arquero": "8.0.3",
+    "exceljs": "4.4.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "imapflow": "^1.2.0",
+    "mailparser": "^3.9.0",
+    "nodemailer": "^10.6.2"
   },
   "peerDependencies": {
     "@jini-ai/core": "^0.7.12",
-    "react": "^18.3.0 || ^19.0.0"
+    "react": "^18.3.0 || ^19.0.0",
+    "imapflow": "^1.2.0",
+    "mailparser": "^3.9.0",
+    "nodemailer": "^10.6.2",
+    "@jini-ai/platform": "^0.7.31"
   },
   "peerDependenciesMeta": {
     "react": {
+      "optional": true
+    },
+    "imapflow": {
+      "optional": true
+    },
+    "mailparser": {
+      "optional": true
+    },
+    "nodemailer": {
+      "optional": true
+    },
+    "@jini-ai/platform": {
       "optional": true
     }
   }

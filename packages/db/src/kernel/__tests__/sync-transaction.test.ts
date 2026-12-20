@@ -31,6 +31,22 @@ describe("synchronous SQLite transactions", () => {
     expect(db.prepare("SELECT id FROM entries").all()).toEqual([]);
   });
 
+  test("propagates the same error object after rolling back a borrowed handle", () => {
+    using db = new DatabaseSync(":memory:");
+    db.exec("CREATE TABLE entries (id INTEGER PRIMARY KEY)");
+    const failure = new Error("caller cancelled");
+    const work = () => withSyncSqliteTransaction({ db, work: () => {
+      db.exec("INSERT INTO entries VALUES (1)");
+      throw failure;
+    } });
+    const captured = (() => {
+      try { work(); } catch (error) { return error; }
+    })();
+    expect(captured).toBe(failure);
+    expect(db.isTransaction).toBe(false);
+    expect(db.prepare("SELECT id FROM entries").all()).toEqual([]);
+  });
+
   test("refuses a promise result and rolls back the synchronous writes", () => {
     using db = new DatabaseSync(":memory:");
     db.exec("CREATE TABLE entries (id INTEGER PRIMARY KEY)");

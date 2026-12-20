@@ -70,6 +70,105 @@ export function visibleToolFamily(
   return { id: familyId, members, ...(selector === undefined ? {} : { selector }) };
 }
 
+export interface ToolFamilyPage extends ToolFamily {
+  readonly nextCursor?: number;
+  readonly selectedMember?: string;
+}
+
+const FAMILY_PAGE_SIZE = 64;
+
+function takeFamilyPage<T>(values: Iterable<T>, cursor: number): T[] {
+  const page: T[] = [];
+  let index = 0;
+  for (const value of values) {
+    if (index >= cursor) page.push(value);
+    index += 1;
+    // One lookahead identifies the final page without collecting all entries.
+    if (page.length > FAMILY_PAGE_SIZE) break;
+  }
+  return page;
+}
+
+function* visibleFamilyMembers(members: readonly string[], visible: ReadonlySet<string>): Generator<string> {
+  for (const member of members) {
+    if (visible.has(member)) yield member;
+  }
+}
+
+function* visibleFamilyKeys(keys: readonly string[]): Generator<string> {
+  for (const key of keys) {
+    if (isShortString(key)) yield key;
+  }
+}
+
+function* visibleFamilyEntries(selector: FamilySelector, visible: ReadonlySet<string>): Generator<[string, string]> {
+  for (const value in selector.byValue) {
+    if (!Object.hasOwn(selector.byValue, value) || !isShortString(value)) continue;
+    const member = selector.byValue[value];
+    if (typeof member === 'string' && visible.has(member)) yield [value, member];
+  }
+}
+
+function pageSelector(selector: FamilySelector, visible: ReadonlySet<string>, cursor: number) {
+  const keys = takeFamilyPage(visibleFamilyKeys(selector.keys), cursor);
+  const entries = takeFamilyPage(visibleFamilyEntries(selector, visible), cursor);
+  return {
+    more: keys.length > FAMILY_PAGE_SIZE || entries.length > FAMILY_PAGE_SIZE,
+    keys: keys.slice(0, FAMILY_PAGE_SIZE),
+    byValue: Object.fromEntries(entries.slice(0, FAMILY_PAGE_SIZE)),
+  };
+}
+
+function pageSelectedMember(selector: FamilySelector, visible: ReadonlySet<string>, input: unknown): string | undefined {
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) return undefined;
+  const fields = input as Record<string, unknown>;
+  for (const key of visibleFamilyKeys(selector.keys)) {
+    const value = fields[key];
+    if (!isShortString(value) || !Object.hasOwn(selector.byValue, value)) continue;
+    const member = selector.byValue[value];
+    if (typeof member === 'string' && visible.has(member)) return member;
+  }
+  return undefined;
+}
+
+/** Returns bounded discovery arrays and ranks against all visible selector entries. */
+export function visibleToolFamilyPage({ familyId, description, visibleIds, cursor, input }: {
+  familyId: string; description: ToolFamilyDescription; visibleIds: ReadonlySet<string>; cursor: number; input: unknown;
+}): ToolFamilyPage | undefined {
+  const members = takeFamilyPage(visibleFamilyMembers(description.members, visibleIds), cursor);
+  // A family must always have at least one visible member, even on a selector-only page.
+  if (visibleFamilyMembers(description.members, visibleIds).next().done) return undefined;
+  const { selection, selectedMember } = familyPageSelection(description, visibleIds, cursor, input);
+  const more = members.length > FAMILY_PAGE_SIZE || selection?.more === true;
+  const paged = more || cursor > 0;
+  const result = { id: familyId, members: members.slice(0, FAMILY_PAGE_SIZE) };
+  const discovery = selectorPageDetails(selection, paged);
+  return {
+    ...result, ...discovery,
+    ...(more ? { nextCursor: cursor + FAMILY_PAGE_SIZE } : {}),
+    ...(selectedMember === undefined ? {} : { selectedMember }),
+  };
+}
+
+function familyPageSelection(description: ToolFamilyDescription, visibleIds: ReadonlySet<string>, cursor: number, input: unknown) {
+  const { selector } = description;
+  if (selector === undefined) return {};
+  // Membership and registry visibility both constrain which selector values can be published.
+  const visibleMembers = new Set(visibleFamilyMembers(description.members, visibleIds));
+  return {
+    selection: pageSelector(selector, visibleMembers, cursor),
+    selectedMember: pageSelectedMember(selector, visibleMembers, input),
+  };
+}
+
+function selectorPageDetails(page: ReturnType<typeof pageSelector> | undefined, paged: boolean): { selector?: FamilySelector } {
+  if (page === undefined) return {};
+  const { keys, byValue } = page;
+  // A continuation can carry keys or values independently of the members on that page.
+  if (!paged && (keys.length === 0 || Object.keys(byValue).length === 0)) return {};
+  return { selector: { keys, byValue } };
+}
+
 /**
  * The member a request's input points at through the group's selector, for ranking suggestions only.
  *

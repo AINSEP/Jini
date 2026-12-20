@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/core",
-  "version": "0.7.32",
+  "version": "0.7.33",
   "description": "The Jini kernel: typed DI tokens, pack composition and lifecycle, the tool registry, redaction, and origin/API-token auth primitives. Zero dependencies.",
   "license": "Apache-2.0",
   "repository": {
@@ -52,6 +52,9 @@
       "./agent-handles": "universal",
       "./sortable": "universal",
       "./settings": "universal",
+      "./settings/browser-settings": "universal",
+      "./settings/sqlite": "node",
+      "./package.json": "universal",
       "./native-approval-memory": "universal",
       "./operator-locale": "universal",
       "./plugin-directory": "universal",
@@ -321,6 +324,7 @@
       "./env/format-env-issue": "universal",
       "./env/describe-env-for-diagnostics": "universal",
       "./contracts/server/conformance": "universal",
+      "./testing/command-journal": "universal",
       "./errors/approved-cause": "universal"
     },
     "isolation": {
@@ -615,6 +619,16 @@
       "types": "./dist/agent-handles/index.d.ts",
       "import": "./dist/agent-handles/index.js",
       "default": "./dist/agent-handles/index.js"
+    },
+    "./settings/browser-settings": {
+      "types": "./dist/settings/browser-settings.d.ts",
+      "import": "./dist/settings/browser-settings.js",
+      "default": "./dist/settings/browser-settings.js"
+    },
+    "./settings/sqlite": {
+      "types": "./dist/settings/sqlite.d.ts",
+      "import": "./dist/settings/sqlite.js",
+      "default": "./dist/settings/sqlite.js"
     },
     "./settings": {
       "types": "./dist/settings/index.d.ts",
@@ -1940,6 +1954,11 @@
       "types": "./dist/env/describe-env-for-diagnostics.d.ts",
       "import": "./dist/env/describe-env-for-diagnostics.js",
       "default": "./dist/env/describe-env-for-diagnostics.js"
+    },
+    "./testing/command-journal": {
+      "types": "./dist/testing/command-journal.d.ts",
+      "import": "./dist/testing/command-journal.js",
+      "default": "./dist/testing/command-journal.js"
     },
     "./contracts/server/conformance": {
       "types": "./dist/contracts/server/conformance.d.ts",

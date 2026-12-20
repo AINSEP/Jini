@@ -78,5 +78,35 @@
    "toEnqueueOnlyOutbox": "function:473de47fab",
    "withProcessedEventGuard": "function:f0c47572fb"
   }
+ },
+ "./events/outbox/sql": {
+  "types": "./dist/events/outbox/sql/index.d.ts",
+  "symbols": {
+   "SqlFencedOutboxTransaction": "type:16124e3209",
+   "SyncFencedEnqueueSqlite": "interface:094386431e",
+   "createSqlFencedOutbox": "function:86ba92261d",
+   "createSqlFencedOutboxMigration": "function:495a602051",
+   "createSqlFencedOutboxUncertaintyMigration": "function:e904c7878f",
+   "createSyncSqliteFencedEnqueue": "function:94cc6cc70b",
+   "withSqlFencedOutboxTransaction": "function:0580d10617"
+  }
+ },
+ "./notifications": {
+  "types": "./dist/notifications/index.d.ts",
+  "symbols": {
+   "DeliveryStatus": "type:775c4eea66",
+   "NotificationChannel": "interface:d57aedcda3",
+   "NotificationEntry": "type:7193f694d6",
+   "NotificationEvent": "interface:3c33b5d614",
+   "NotificationPreferences": "interface:0d8ca194a6",
+   "NotificationSeverity": "type:1f4f055a42",
+   "NotificationStore": "interface:f7d8b5dc22",
+   "QuietHours": "interface:0e03c2634e",
+   "createDesktopNotifications": "function:91829ab5ac",
+   "createNotificationMigrations": "function:e273798d7a",
+   "createSqliteNotificationStore": "function:224707eaf2",
+   "notificationOutboxTable": "variable:5c11a6c3fe",
+   "notificationSeverities": "variable:dd37aff692"
+  }
  }
 }

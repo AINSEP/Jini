@@ -2,19 +2,31 @@ import type { ToolMetadataById } from '../tool-metadata-types.js';
 import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approval-policy.js';
 
 export const toolMetadata = {
-  comments_get_provider: { search: { keywords: 'comments provider built-in active readiness pending', queries: ['Where do my comments live?'] }, approval: { class: 'read', confirmation: 'direct' } },
+  comments_get_provider: { search: { keywords: 'comments provider current enabled active service readiness pending status', queries: [
+    'Where do my comments live?',
+    'Is the public comments provider currently enabled?',
+    'Check which service handles comments and whether it is ready.',
+  ] }, approval: { class: 'read', confirmation: 'direct' } },
   comments_set_provider: {
     title: 'Change the comments provider',
     summary: 'This changes the service that handles comments on this site.',
-    search: { keywords: 'comments provider select switch disable built-in', queries: ['Switch my comments provider.'] }, approval: { class: 'escalation', confirmation: 'plan' } },
+    search: { keywords: 'comments provider select switch replace enable disable built-in service', queries: [
+      'Switch my comments provider.',
+      'Turn off public comments by disabling the provider.',
+      'Enable built-in comments for my website.',
+    ] }, approval: { class: 'escalation', confirmation: 'plan' } },
   "comments_get_comment": {
-    search: { keywords: "comment single details read approved spam trash id version" },
+    search: { keywords: "comment single details text read exact id version moderation status", queries: [
+      'Open the comment with this exact id.',
+      'Read the text and current version of this one comment.',
+      'Look up the status of a specific comment by id.',
+    ] },
     approval: { class: 'read', confirmation: 'direct' },
   },
 
   "comments_approve_comment": {
     search: {
-      keywords: "comment approve publish allow accept moderation",
+      keywords: "comment approve publish allow accept moderation visible pending public",
       queries: [
         "Can you approve this comment so it shows up publicly?",
         "This comment got flagged as spam but it's legit, can you approve it?",
@@ -53,7 +65,7 @@ export const toolMetadata = {
   },
   "comments_mark_comment_spam": {
     search: {
-      keywords: "comment spam junk abusive reported flag",
+      keywords: "comment spam junk abusive reported flag hide classify unsolicited",
       queries: [
         "This comment looks like spam, can you hide it?",
         "How do I flag a comment as junk?",

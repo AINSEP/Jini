@@ -20,3 +20,4 @@ export type { BinaryMediaMime } from './media-signatures.js';
 export { readImageHeader } from './image-dimensions.js';
 export { formatByteLimit } from './byte-limit.js';
 export { observedRunHandlers } from './chat-observation.js';
+export { comparePrerelease } from './semver.js';

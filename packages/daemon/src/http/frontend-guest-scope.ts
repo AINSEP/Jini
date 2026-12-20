@@ -1,30 +1,8 @@
 /** Opaque guest cookie plus independently minted document credential for public frontends. */
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { timingSafeTokenMatch } from '@jini-ai/core';
+import { randomBytes } from 'node:crypto';
+import { createCredentialCodec } from '../credential-codec.js';
 import type { FrontendSessionOwner } from '../frontend-session-registry.js';
 import type { FrontendHookInput } from '@jini-ai/core/contracts/site/daemon-http';
-
-/** Signs and reads the two credential kinds under one per-instance key: a payload and its HMAC, expiring by the instance's own clock. */
-function createCredentialCodec({ now }: { now: () => number }, _optional: Record<string, never> = {}) {
-  const key = randomBytes(32);
-  const sign = (text: string) => createHmac('sha256', key).update(text).digest('base64url');
-  const mint = (value: Record<string, unknown>) => { const payload = Buffer.from(JSON.stringify(value)).toString('base64url'); return `${payload}.${sign(payload)}`; };
-  function read(value: string): Record<string, unknown> | null {
-    if (value.length > 1024) return null;
-    const parts = value.split('.');
-    if (parts.length !== 2) return null;
-    const [payload, signature] = parts;
-    if (!payload || !signature) return null;
-    const expected = sign(payload);
-    // The shared matcher checks UTF-8 byte lengths before native comparison can throw.
-    if (!timingSafeTokenMatch({ presented: signature, expected, timingSafeEqual: ({ left, right }) => timingSafeEqual(left, right) })) return null;
-    try {
-      const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
-      return typeof parsed.expires === 'number' && parsed.expires > now() ? parsed : null;
-    } catch { return null; }
-  }
-  return { mint, read };
-}
 
 /** Per-instance keys isolate visitor control from every other frontend registry.
  * Tokens are bounded and expire; never put either credential in URLs or diagnostics.
@@ -35,6 +13,7 @@ export function createFrontendGuestScope({ workspaceId, cookieName, cookiePath, 
   /** Whether the request arrived over HTTPS: host policy (proxy trust), so the host answers it, as it does for the quota address. */
   isSecureRequest: (required: FrontendHookInput) => boolean;
 }, { now = Date.now, lifetimeMs = 30 * 60_000 }: { now?: () => number; lifetimeMs?: number } = {}) {
+  // Signs and reads the two credential kinds under one per-instance key: a payload and its HMAC, expiring by the instance's own clock.
   const { mint, read } = createCredentialCodec({ now });
   function guest({ request }: FrontendHookInput): string | undefined {
     const cookie = (request.headers.get('cookie') ?? '').split(';').map(part => part.trim()).find(part => part.startsWith(`${cookieName}=`));

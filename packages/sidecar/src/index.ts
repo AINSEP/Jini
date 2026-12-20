@@ -27,9 +27,9 @@ export {
   type ParentWatchdogEvent,
   type ParentWatchdogPorts,
   type WatchParentDeathOptions,
-} from "./supervision/parent-watchdog.js";
+} from "@jini-ai/platform/process";
 
-export * from './bootstrap.js';
+export { bootstrapSidecarRuntime, createSidecarLaunchEnv } from './bootstrap.js';
 export * from './ipc-path.js';
 export * from './json-ipc.js';
 export * from './paths.js';

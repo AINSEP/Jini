@@ -1,62 +1,243 @@
 import type { CanvasComponent, CanvasInstance, CanvasScreen, CanvasSnapshot } from '../contracts.js';
-import type { CanvasElement, CanvasHtmlPort, CanvasSourceRange } from '../ports.js';
-import { renderComponentHtml, validateComponent } from './component-html.js';
-import { invalid } from './input.js';
-import { elementByHandle, elementsFor, patchElement, replaceScreen, screenById } from './screen.js';
+import type { CanvasElement, CanvasHtmlPort, CanvasSourceNode, CanvasSourceRange } from '../ports.js';
+import { renderComponentHtml, requireAnalysis, validateComponent } from './component-html.js';
+import { diagnosticLabel, rejectInput } from './input.js';
+import { assertComponentEdit, elementByHandle, elementsFor, escapeText, screenById } from './screen.js';
 
 type ComponentMutation = { board: CanvasSnapshot; html: CanvasHtmlPort; definition: CanvasComponent };
 
-function innerRange(element: CanvasElement): CanvasSourceRange {
-  const range = element.inner ?? element.text;
-  if (!range) invalid('The linked element has no safe inner source range for component HTML. Details: canvas.component.inner-range');
-  return range;
-}
-
-function assertHandles({ screen, html, fragment, range }: {
-  screen: CanvasScreen; html: CanvasHtmlPort; fragment: string; range: CanvasSourceRange;
-}): void {
-  const injected = html.elements({ html: fragment }).map(row => row.handle);
-  const repeated = injected.find((handle, index) => injected.indexOf(handle) !== index);
-  if (repeated) invalid(`The component HTML repeats the element handle "${repeated}". Details: canvas.component.duplicate-handle`);
-  const outside = new Set(html.elements({ html: screen.html })
-    .filter(row => row.start < range.start || row.start >= range.end)
-    .map(row => row.handle));
-  const collision = injected.find(handle => outside.has(handle));
-  if (collision) invalid(`The component HTML reuses the element handle "${collision}" that is already on this screen. Details: canvas.component.handle-collision`);
-}
-
-function materialize({ board, html, definition, instance }: ComponentMutation & { instance: CanvasInstance }): CanvasSnapshot {
-  const screen = screenById({ board, screenId: instance.screenId });
-  const element = elementByHandle({ screen, html, handle: instance.handle });
-  if (definition.html === undefined) {
-    return replaceScreen({ board, replacement: patchElement({ screen, element, text: instance.override ?? definition.text }) });
+function componentTarget({ element, nodes }: {
+  element: CanvasElement; nodes: readonly CanvasSourceNode[];
+}): { range: CanvasSourceRange; contextTag: string; closingLength: number } {
+  const range = element.inner;
+  const matches = nodes.filter(node => node.opening?.start === element.start);
+  const node = matches[0];
+  // The scan must supply the writable span. Analysis confirms its context and exact boundaries.
+  if (!range || matches.length !== 1 || !node || !matchesTarget(node, element, range)) {
+    rejectInput('canvas.component.inner-range', 'The linked element has no safe inner source range for component HTML.');
   }
-  const range = innerRange(element);
-  const fragment = renderComponentHtml({ html: definition.html, properties: definition.properties, props: instance.props });
-  assertHandles({ screen, html, fragment, range });
-  const replacement = { ...screen, html: screen.html.slice(0, range.start) + fragment + screen.html.slice(range.end) };
-  const handles = new Set(elementsFor({ screen: replacement, html }).map(row => row.handle));
-  const orphan = [...board.instances, ...board.hotspots].find(row => row.screenId === screen.id && !handles.has(row.handle));
-  if (orphan) invalid(`The component HTML would remove the referenced element "${orphan.handle}". Details: canvas.component.referenced-handle`);
-  return replaceScreen({ board, replacement });
+  return { range, contextTag: node.tag, closingLength: node.outer!.end - range.end };
+}
+
+function matchesTarget(node: CanvasSourceNode, element: CanvasElement, range: CanvasSourceRange): boolean {
+  return node.outer !== undefined && node.handle === element.handle && node.opening?.end === element.openEnd &&
+    node.inner?.start === range.start && node.inner.end === range.end;
+}
+
+type ComponentEdit = { element: CanvasElement; range: CanvasSourceRange; fragment: string; closingLength?: number };
+
+const screenLimit = 256 * 1024;
+const operationLimit = 2 * 1024 * 1024;
+
+function expansionLimit(limit: number): never {
+  return rejectInput('canvas.component.limit', `Expansion exceeds ${limit} bytes.`);
+}
+
+function renderEdit({ definition, instance, element, nodes, analyze }: {
+  definition: CanvasComponent; instance: CanvasInstance; element: CanvasElement;
+  nodes: readonly CanvasSourceNode[]; analyze: CanvasHtmlPort['analyze'];
+}): ComponentEdit {
+  if (definition.html === undefined) {
+    // Keep the existing scan-only text edit and its diagnostics.
+    const range = element.text;
+    if (!range) rejectInput('canvas.handle.unsafe', `Only a safely bounded text leaf can be edited. Cannot safely edit the source range of ${diagnosticLabel(element.handle)}.`);
+    return { element, range, fragment: escapeText(instance.override ?? definition.text) };
+  }
+  const { range, contextTag, closingLength } = componentTarget({ element, nodes });
+  const fragment = renderComponentHtml({
+    source: definition.html, properties: definition.properties, props: instance.props, analyze: analyze!, contextTag,
+  });
+  return { element, range, fragment, closingLength };
+}
+
+function contextChanged(handle: string): never {
+  const label = diagnosticLabel(handle);
+  return rejectInput('canvas.component.context', `Slot content changes the parent structure of ${label}.`);
+}
+
+function sourceOwner(edits: readonly ComponentEdit[], offset: number): ComponentEdit | undefined {
+  let low = 0;
+  let high = edits.length;
+  // Edits use sorted, disjoint spans. Parse tree order can differ from source order.
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (edits[middle]!.range.end <= offset) low = middle + 1;
+    else high = middle;
+  }
+  const candidate = edits[low];
+  return candidate && candidate.range.start <= offset ? candidate : undefined;
+}
+
+function assertNodeContext(node: CanvasSourceNode, edits: readonly ComponentEdit[], owner: ComponentEdit | undefined, root: ComponentEdit | undefined): void {
+  // Foster parenting can move a node out of its authored slot or pull a sibling inside.
+  if (node.opening) {
+    const authoredOwner = sourceOwner(edits, node.opening.start);
+    if (authoredOwner !== owner) contextChanged((authoredOwner ?? owner)!.element.handle);
+  }
+  // The instance close tag must remain at its original boundary after shifting offsets.
+  if (root && !matchesRenderedRoot(node, root)) contextChanged(root.element.handle);
+}
+
+const tableContexts = new Set(['table', 'tbody', 'thead', 'tfoot', 'tr', 'colgroup']);
+
+function matchesRenderedRoot(node: CanvasSourceNode, root: ComponentEdit): boolean {
+  if (node.inner) return matchesTarget(node, root.element, root.range);
+  // A table insertion context can foster-parent literal text outside the root.
+  if (tableContexts.has(node.tag)) return false;
+  // Literal less-than text accepted by the slot analyzer can mark the parent recovered.
+  // The final parse still provides the explicit outer end, which must be the original close.
+  return node.handle === root.element.handle && node.opening?.end === root.range.start &&
+    node.outer?.end === root.range.end + root.closingLength! && /<[^a-zA-Z!/?]/u.test(root.fragment);
+}
+
+function outsideTree(nodes: readonly CanvasSourceNode[], edits: readonly ComponentEdit[]) {
+  const result: unknown[] = [];
+  const parentIndexes: number[] = [];
+  const owners: (ComponentEdit | undefined)[] = [];
+  const roots = new Map(edits.map(edit => [edit.element.start, edit]));
+  for (const node of nodes) {
+    const parent = node.parent ?? -1;
+    const owner = owners[parent];
+    const root = roots.get(node.opening?.start ?? -1);
+    assertNodeContext(node, edits, owner, root);
+    owners.push(owner ?? root);
+    parentIndexes.push(result.length);
+    // Children inside the replacement can change. Keep the outer tree and root ancestry.
+    if (owner) continue;
+    result.push([parentIndexes[parent] ?? null, node.namespace, node.tag, node.raw,
+      node.attributes.map(({ name, value, namespace, prefix }) => [name, value, namespace, prefix]),
+      root ? null : node.directText]);
+  }
+  return result;
+}
+
+function referencedHandles(board: CanvasSnapshot, screenId: string): string[] {
+  return [...board.instances, ...board.hotspots].filter(row => row.screenId === screenId).map(row => row.handle);
+}
+
+function assertReferences(before: ReadonlyMap<string, string | undefined>, after: ReadonlyMap<string, string | undefined>, references: readonly string[]): void {
+  for (const handle of references) {
+    const label = diagnosticLabel(handle);
+    // A stable name must stay on the same instance rather than silently retargeting.
+    if (!after.has(handle)) rejectInput('canvas.component.referenced-handle', `The component HTML would remove the referenced element "${label}".`);
+    if (before.get(handle) !== after.get(handle)) contextChanged(handle);
+  }
+}
+
+function checkRenderedHandles(nodes: readonly CanvasSourceNode[], edits: readonly ComponentEdit[]) {
+  const handles = new Map<string, string | undefined>();
+  const outside = new Set(nodes.filter(node => !sourceOwner(edits, node.opening?.start ?? -1)).map(node => node.handle));
+  for (const { handle, opening } of nodes) {
+    if (handle === undefined) continue;
+    // A handle identifies one source element across the final screen.
+    if (handles.has(handle)) {
+      const label = diagnosticLabel(handle);
+      // Preserve the collision diagnostic for a handle already present outside the slots.
+      if (edits.length > 0 && outside.has(handle)) rejectInput('canvas.component.handle-collision', `The component HTML reuses the element handle "${label}" that is already on this screen.`);
+      rejectInput('canvas.component.duplicate-handle', `The component HTML repeats the element handle "${label}".`);
+    }
+    handles.set(handle, sourceOwner(edits, opening?.start ?? -1)?.element.handle);
+  }
+  return handles;
+}
+
+function spliceEdits(source: string, edits: ComponentEdit[]) {
+  let end = 0;
+  let offset = 0;
+  const chunks: string[] = [];
+  const shifted = edits.sort((left, right) => left.range.start - right.range.start).map(edit => {
+    const { element, range, fragment } = edit;
+    // Preflight against a single original screen. No replacement may consume another.
+    if (range.start < end) contextChanged(element.handle);
+    chunks.push(source.slice(end, range.start), fragment);
+    const start = range.start + offset;
+    const next = { ...edit, element: { ...element, start: element.start + offset, openEnd: element.openEnd + offset }, range: { start, end: start + fragment.length } };
+    offset += fragment.length - (range.end - range.start);
+    end = range.end;
+    return next;
+  });
+  return { source: chunks.join('') + source.slice(end), shifted };
+}
+
+function renderScreen({ board, html, definition, screen, instances, budget }: ComponentMutation & {
+  screen: CanvasScreen; instances: readonly CanvasInstance[]; budget: { bytes: number };
+}): CanvasScreen {
+  const analyze = definition.html === undefined ? undefined : requireAnalysis(html);
+  const nodes = analyze?.({ html: screen.html }).nodes ?? [];
+  const elements = elementsFor({ screen, html });
+  const edits = instances.map(instance => {
+    const element = elementByHandle({ screen, html, handle: instance.handle, elements });
+    assertComponentEdit({ board, screen, elements, element, includeDescendants: true });
+    return renderEdit({ definition, instance, element, nodes, analyze });
+  });
+  const result = spliceEdits(screen.html, edits);
+  // Keep unchanged screen snapshots by identity and exclude them from the expansion budget.
+  if (result.source === screen.html) return screen;
+  budget.bytes += checkExpansion(result.source, budget.bytes);
+  // Text-only edits use an escaped, proven leaf range and cannot relocate markup.
+  if (analyze) {
+    const rendered = analyze({ html: result.source }).nodes;
+    if (JSON.stringify(outsideTree(nodes, edits)) !== JSON.stringify(outsideTree(rendered, result.shifted))) {
+      contextChanged(instances[0]!.handle);
+    }
+    assertReferences(checkRenderedHandles(nodes, edits), checkRenderedHandles(rendered, result.shifted), referencedHandles(board, screen.id));
+  }
+  return { ...screen, html: result.source };
+}
+
+function utf8Length(source: string): number {
+  let bytes = 0;
+  // Iterate Unicode code points. Lone surrogates encode as the three-byte replacement character.
+  for (const char of source) {
+    const code = char.codePointAt(0)!;
+    if (code <= 0x7f) bytes += 1;
+    else if (code <= 0x7ff) bytes += 2;
+    else bytes += code <= 0xffff ? 3 : 4;
+  }
+  return bytes;
+}
+
+function checkExpansion(source: string, previous: number): number {
+  // UTF-8 cannot use fewer bytes than the source has UTF-16 code units.
+  if (source.length > screenLimit) expansionLimit(screenLimit);
+  const bytes = utf8Length(source);
+  if (bytes > screenLimit) expansionLimit(screenLimit);
+  if (previous + bytes > operationLimit) expansionLimit(operationLimit);
+  return bytes;
+}
+
+function materialize(required: ComponentMutation & { instances: readonly CanvasInstance[] }): CanvasSnapshot {
+  const grouped = new Map<string, CanvasInstance[]>();
+  for (const instance of required.instances) {
+    const group = grouped.get(instance.screenId) ?? [];
+    group.push(instance);
+    grouped.set(instance.screenId, group);
+  }
+  const budget = { bytes: 0 };
+  const replacements = new Map([...grouped].map(([screenId, instances]) => [
+    screenId, renderScreen({ ...required, screen: screenById({ board: required.board, screenId }), instances, budget }),
+  ]));
+  return { ...required.board, screens: required.board.screens.map(screen => replacements.get(screen.id) ?? screen) };
 }
 
 /** Validates one instance's property values against its definition's declared types. */
 function instanceProps({ definition, value }: {
   definition: CanvasComponent; value: unknown;
 }): Readonly<Record<string, string | boolean>> {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) invalid('Expected a component property value object. Details: canvas.component.props-object');
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) rejectInput('canvas.component.props-object', 'Expected a component property value object.');
   const entries = Object.entries(value as Readonly<Record<string, unknown>>);
-  if (entries.length === 0) invalid('Supply at least one component property value. Details: canvas.component.empty-props');
+  if (entries.length === 0) rejectInput('canvas.component.empty-props', 'Supply at least one component property value.');
+  // Direct callers and stored snapshots also pass this boundary.
+  if (entries.length > 64) rejectInput('canvas.input.field', 'props must contain 1–64 property values.');
   const properties = definition.properties ?? {};
   const checked = entries.map(([name, raw]) => {
     const type = Object.hasOwn(properties, name) ? properties[name] : undefined;
-    if (!type) invalid(`The component "${definition.id}" does not declare the property "${name}". Details: canvas.component.unknown-property`);
+    if (!type) rejectInput('canvas.component.unknown-property', `The component "${diagnosticLabel(definition.id)}" does not declare the property "${diagnosticLabel(name)}".`);
     if (type === 'text') {
-      if (typeof raw !== 'string' || raw.length > 16_000) invalid(`Expected bounded text for the component property "${name}". Details: canvas.component.property-value`);
+      if (typeof raw !== 'string' || raw.length > 16_000) rejectInput('canvas.component.property-value', `Expected bounded text for the component property "${diagnosticLabel(name)}".`);
       return [name, raw] as const;
     }
-    if (typeof raw !== 'boolean') invalid(`Expected true or false for the component property "${name}". Details: canvas.component.property-value`);
+    if (typeof raw !== 'boolean') rejectInput('canvas.component.property-value', `Expected true or false for the component property "${diagnosticLabel(name)}".`);
     return [name, raw] as const;
   });
   // fromEntries defines own keys, so a property literally named __proto__ stays data.
@@ -64,18 +245,23 @@ function instanceProps({ definition, value }: {
 }
 
 function withCheckedProps({ definition, instance }: { definition: CanvasComponent; instance: CanvasInstance }): CanvasInstance {
+  // A text override would otherwise be silently ignored by rich rendering and upgrades.
+  if (definition.html !== undefined && instance.override !== undefined) {
+    rejectInput('canvas.component.override', `HTML component ${diagnosticLabel(definition.id)} cannot use a text override.`);
+  }
   if (instance.props === undefined) return instance;
   return { ...instance, props: instanceProps({ definition, value: instance.props }) };
 }
 
 function validateDefinition({ definition, html }: { definition: CanvasComponent; html: CanvasHtmlPort }): void {
-  validateComponent(definition);
+  const nodes = validateComponent(definition, html);
+  checkRenderedHandles(nodes, []);
   // The host parser is the authority on whether authored HTML is safely addressable.
   if (definition.html !== undefined) html.elements({ html: definition.html });
 }
 
 export function defineComponent({ board, html, definition, instance }: ComponentMutation & { instance?: CanvasInstance | undefined }): CanvasSnapshot {
-  if (board.components.some(row => row.id === definition.id)) invalid('A component with this identifier already exists.');
+  if (board.components.some(row => row.id === definition.id)) rejectInput('canvas.component.exists', `A component with this identifier already exists: ${diagnosticLabel(definition.id)}.`);
   validateDefinition({ definition, html });
   const next = { ...board, components: [...board.components, definition] };
   if (!instance) return next;
@@ -89,53 +275,84 @@ function sameInstance(left: CanvasInstance, right: Pick<CanvasInstance, 'screenI
 function linkComponent(required: ComponentMutation & { instance: CanvasInstance }): CanvasSnapshot {
   const { board, definition } = required;
   const instance = withCheckedProps({ definition, instance: required.instance });
-  if (board.instances.some(row => sameInstance(row, instance))) invalid('The element already has a linked component.');
-  return { ...materialize({ ...required, instance }), instances: [...board.instances, instance] };
+  if (board.instances.some(row => sameInstance(row, instance))) rejectInput('canvas.component.exists', `The element already has a linked component: ${diagnosticLabel(instance.handle)}.`);
+  return { ...materialize({ ...required, instances: [instance] }), instances: [...board.instances, instance] };
 }
 
 export function updateComponent({ board, html, definition }: ComponentMutation): CanvasSnapshot {
   const previous = board.components.find(row => row.id === definition.id);
-  if (!previous) invalid('The component was not found on this board.');
+  if (!previous) rejectInput('canvas.component.missing', `The component was not found on this board: ${diagnosticLabel(definition.id)}.`);
   // Omitted optional fields keep their stored value, so a text edit cannot silently drop HTML.
   const merged: CanvasComponent = { ...previous, ...definition };
   validateDefinition({ definition: merged, html });
   const next = { ...board, components: board.components.map(row => row.id === merged.id ? merged : row) };
-  return board.instances.filter(row => row.componentId === merged.id).reduce<CanvasSnapshot>(
-    (current, instance) => materialize({ board: current, html, definition: merged, instance: withCheckedProps({ definition: merged, instance }) }), next,
-  );
+  const instances = board.instances.filter(row => row.componentId === merged.id)
+    .map(instance => withCheckedProps({ definition: merged, instance }));
+  return materialize({ board: next, html, definition: merged, instances });
 }
 
 export function bindComponent({ board, html, instance }: Omit<ComponentMutation, 'definition'> & { instance: CanvasInstance }): CanvasSnapshot {
   const definition = board.components.find(row => row.id === instance.componentId);
-  if (!definition) invalid('The component was not found on this board.');
+  if (!definition) rejectInput('canvas.component.missing', `The component was not found on this board: ${diagnosticLabel(instance.componentId)}.`);
   return linkComponent({ board, html, definition, instance });
 }
 
-export function detachComponent({ board, html, target }: Omit<ComponentMutation, 'definition'> & {
-  target: Pick<CanvasInstance, 'screenId' | 'handle'>;
-}): CanvasSnapshot {
+type InstanceTarget = Pick<CanvasInstance, 'screenId' | 'handle'>;
+
+function boundInstance(board: CanvasSnapshot, target: InstanceTarget): CanvasInstance {
   const instance = board.instances.find(row => sameInstance(row, target));
-  if (!instance) invalid('The element does not have a linked component.');
+  if (!instance) rejectInput('canvas.component.unbound', `The element does not have a linked component: ${diagnosticLabel(target.handle)}.`);
+  return instance;
+}
+
+function boundDefinition(board: CanvasSnapshot, instance: CanvasInstance): CanvasComponent {
   const definition = board.components.find(row => row.id === instance.componentId);
-  if (!definition) invalid('The linked component definition is missing.');
-  return { ...materialize({ board, html, instance, definition }), instances: board.instances.filter(row => !sameInstance(row, target)) };
+  if (!definition) rejectInput('canvas.component.missing', `The linked component definition is missing: ${diagnosticLabel(instance.componentId)}.`);
+  return definition;
+}
+
+export function detachComponent({ board, target }: { board: CanvasSnapshot; target: InstanceTarget }): CanvasSnapshot {
+  boundInstance(board, target);
+  // Preserve the saved bytes even when an older binding is nested or its definition is missing.
+  return { ...board, instances: board.instances.filter(row => !sameInstance(row, target)) };
 }
 
 export function setComponentProps({ board, html, target, props }: Omit<ComponentMutation, 'definition'> & {
-  target: Pick<CanvasInstance, 'screenId' | 'handle'>; props: unknown;
+  target: InstanceTarget; props: unknown;
 }): CanvasSnapshot {
-  const instance = board.instances.find(row => sameInstance(row, target));
-  if (!instance) invalid('The element does not have a linked component.');
-  const definition = board.components.find(row => row.id === instance.componentId);
-  if (!definition) invalid('The linked component definition is missing.');
+  const instance = boundInstance(board, target);
+  const definition = boundDefinition(board, instance);
   const changes = instanceProps({ definition, value: props });
-  const updated: CanvasInstance = { ...instance, props: { ...instance.props, ...changes } };
-  const instances = board.instances.map(row => sameInstance(row, target) ? updated : row);
-  return materialize({ board: { ...board, instances }, html, definition, instance: updated });
+  return saveProps({ board, html, definition, instance, props: { ...instance.props, ...changes } });
+}
+
+export function resetComponentProps({ board, html, target, names }: Omit<ComponentMutation, 'definition'> & {
+  target: InstanceTarget; names: readonly string[];
+}): CanvasSnapshot {
+  const instance = boundInstance(board, target);
+  const definition = boundDefinition(board, instance);
+  const props = { ...instance.props };
+  for (const name of names) delete props[name];
+  return saveProps({ board, html, definition, instance, props });
+}
+
+function saveProps({ board, html, definition, instance, props }: ComponentMutation & {
+  instance: CanvasInstance; props: Readonly<Record<string, string | boolean>>;
+}): CanvasSnapshot {
+  // Omit the map when no explicit values remain so older snapshots keep the optional shape.
+  const { props: previous, ...binding } = instance;
+  const updated = withCheckedProps({ definition, instance: { ...binding, ...(Object.keys(props).length ? { props } : {}) } });
+  // Keep an override reset idempotent when the instance has no explicit values.
+  if (!previous && !updated.props) return board;
+  const instances = board.instances.map(row => sameInstance(row, instance) ? updated : row);
+  return materialize({ board: { ...board, instances }, html, definition, instances: [updated] });
 }
 
 export function patchLinkedOverride({ board, target, text }: {
   board: CanvasSnapshot; target: Pick<CanvasInstance, 'screenId' | 'handle'>; text: string;
 }): CanvasSnapshot {
-  return { ...board, instances: board.instances.map(row => sameInstance(row, target) ? { ...row, override: text } : row) };
+  const instance = board.instances.find(row => sameInstance(row, target));
+  if (!instance) return board;
+  withCheckedProps({ definition: boundDefinition(board, instance), instance: { ...instance, override: text } });
+  return { ...board, instances: board.instances.map(row => row === instance ? { ...row, override: text } : row) };
 }

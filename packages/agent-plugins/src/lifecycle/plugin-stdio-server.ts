@@ -20,6 +20,8 @@ export interface PluginStdioServerRequired {
 export interface PluginStdioServerOptions {
   readonly stdin?: Readable;
   readonly stdout?: Writable;
+  /** Match legacy tool execution and method lookup error frames. */
+  readonly legacyErrors?: boolean;
   readonly onClose?: () => void | Promise<void>;
 }
 
@@ -55,11 +57,33 @@ function rpcError(reply: Reply, id: RequestId | null, code: RpcErrorCode, messag
   reply(id, { error: { code: rpcCodes[code], message, data: { code } } });
 }
 
+function unknownRpc(reply: Reply, id: RequestId, { code, message, legacyErrors }: {
+  code: 'METHOD_NOT_FOUND' | 'TOOL_NOT_FOUND'; message: string; legacyErrors: boolean;
+}): void {
+  // Older clients expect a single error shape for both lookup failures.
+  if (legacyErrors) {
+    reply(id, { error: { code: rpcCodes[code], message: 'Unknown method or tool.' } });
+    return;
+  }
+  rpcError(reply, id, code, message);
+}
+
+function executionError(reply: Reply, id: RequestId, error: unknown, legacyErrors: boolean): void {
+  // Legacy clients expect only text, including their original fallback for non-Error throws.
+  if (legacyErrors) {
+    const text = error instanceof Error ? error.message : 'The request failed.';
+    reply(id, { result: { isError: true, content: [{ type: 'text', text }] } });
+    return;
+  }
+  const detail = error instanceof Error ? error.message : 'The handler threw a non-Error value.';
+  toolError(reply, id, 'TOOL_EXECUTION_FAILED', detail || 'The plugin tool handler failed.');
+}
+
 function toolError(reply: Reply, id: RequestId, code: ToolErrorCode, message: string): void {
   reply(id, { result: { isError: true, content: [{ type: 'text', text: message }], structuredContent: { code } } });
 }
 
-async function runTool(call: { id: RequestId; tool: PluginStdioTool; args: Fields; reply: Reply; active: ActiveCalls }): Promise<void> {
+async function runTool(call: { id: RequestId; tool: PluginStdioTool; args: Fields; reply: Reply; active: ActiveCalls; legacyErrors: boolean }): Promise<void> {
   const { id, tool, args, reply, active } = call;
   const controller = new AbortController();
   active.set(id, controller);
@@ -67,8 +91,7 @@ async function runTool(call: { id: RequestId; tool: PluginStdioTool; args: Field
   try {
     result = await tool.run(args, controller.signal);
   } catch (error) {
-    const detail = error instanceof Error ? error.message : 'The handler threw a non-Error value.';
-    toolError(reply, id, 'TOOL_EXECUTION_FAILED', detail || 'The plugin tool handler failed.');
+    executionError(reply, id, error, call.legacyErrors);
     return;
   } finally {
     active.delete(id);
@@ -98,8 +121,8 @@ function parseRequest(line: string, reply: Reply): Fields | undefined {
   return request;
 }
 
-function callTool(call: { id: RequestId; params: Fields; reply: Reply; active: ActiveCalls; tools: ReadonlyMap<string, PluginStdioTool> }): void {
-  const { id, params, reply, active, tools } = call;
+function callTool(call: { id: RequestId; params: Fields; reply: Reply; active: ActiveCalls; tools: ReadonlyMap<string, PluginStdioTool>; legacyErrors: boolean }): void {
+  const { id, params, reply, active, tools, legacyErrors } = call;
   const args = params.arguments ?? {};
   if (typeof params.name !== 'string' || !fields(args)) {
     rpcError(reply, id, 'INVALID_PARAMS', 'tools/call requires a tool name and an optional arguments object.');
@@ -107,7 +130,7 @@ function callTool(call: { id: RequestId; params: Fields; reply: Reply; active: A
   }
   const tool = tools.get(params.name);
   if (!tool) {
-    rpcError(reply, id, 'TOOL_NOT_FOUND', `Unknown plugin tool "${params.name}".`);
+    unknownRpc(reply, id, { code: 'TOOL_NOT_FOUND', message: `Unknown plugin tool "${params.name}".`, legacyErrors });
     return;
   }
   // A repeated ID would replace the controller of the earlier in-flight call.
@@ -115,7 +138,7 @@ function callTool(call: { id: RequestId; params: Fields; reply: Reply; active: A
     rpcError(reply, id, 'INVALID_REQUEST', 'The request ID already has an active plugin tool call.');
     return;
   }
-  void runTool({ id, tool, args, reply, active });
+  void runTool({ id, tool, args, reply, active, legacyErrors });
 }
 
 function handleNotification(method: unknown, params: Fields, active: ActiveCalls): void {
@@ -124,10 +147,10 @@ function handleNotification(method: unknown, params: Fields, active: ActiveCalls
 }
 
 function dispatchRequest(request: Fields, context: {
-  reply: Reply; active: ActiveCalls; serverInfo: PluginStdioServerRequired['serverInfo']; tools: ReadonlyMap<string, PluginStdioTool>;
+  reply: Reply; active: ActiveCalls; serverInfo: PluginStdioServerRequired['serverInfo']; tools: ReadonlyMap<string, PluginStdioTool>; legacyErrors: boolean;
 }): void {
   const { id, method } = request;
-  const { reply, active, serverInfo, tools } = context;
+  const { reply, active, serverInfo, tools, legacyErrors } = context;
   const params = fields(request.params) ? request.params : {};
   if (id === undefined) {
     handleNotification(method, params, active);
@@ -152,10 +175,10 @@ function dispatchRequest(request: Fields, context: {
       reply(id, { result: { tools: Array.from(tools, ([name, { run, renderText, ...metadata }]) => ({ ...metadata, name })) } });
       return;
     case 'tools/call':
-      callTool({ id, params, reply, active, tools });
+      callTool({ id, params, reply, active, tools, legacyErrors });
       return;
     default:
-      rpcError(reply, id, 'METHOD_NOT_FOUND', `Unknown plugin RPC method "${method}".`);
+      unknownRpc(reply, id, { code: 'METHOD_NOT_FOUND', message: `Unknown plugin RPC method "${method}".`, legacyErrors });
   }
 }
 
@@ -182,7 +205,7 @@ function createReplyWriter(stdout: Writable, onFailure: (cause: unknown) => void
 
 /** Serve newline-delimited plugin MCP requests until stdin closes or the caller closes the server. */
 export function servePluginStdio(required: PluginStdioServerRequired, options: PluginStdioServerOptions = {}) {
-  const { stdin = process.stdin, stdout = process.stdout, onClose } = options;
+  const { stdin = process.stdin, stdout = process.stdout, legacyErrors = false, onClose } = options;
   const { serverInfo } = required;
   const tools = new Map(Object.entries(required.tools));
   const active: ActiveCalls = new Map();
@@ -209,7 +232,7 @@ export function servePluginStdio(required: PluginStdioServerRequired, options: P
     // readline can emit more lines from the current chunk even after close().
     if (closed) return;
     const request = parseRequest(line, reply);
-    if (request) dispatchRequest(request, { reply, active, serverInfo, tools });
+    if (request) dispatchRequest(request, { reply, active, serverInfo, tools, legacyErrors });
   });
   const done = new Promise<void>((resolve, reject) => {
     input.once('close', async () => {

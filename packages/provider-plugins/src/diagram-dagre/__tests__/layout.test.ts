@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { DiagramSpec } from '@jini-ai/core/contracts/diagrams';
 import { layoutDiagram, nextDiagramRank, rankBoxPlacement } from '../layout.js';
 
@@ -105,6 +105,32 @@ describe('layoutDiagram', () => {
     }
   });
 
+  it.each(['right', 'down'] as const)('routes a labeled shortcut around the middle box in the %s layout', (direction) => {
+    const nodes = ['a', 'b', 'c'].map((id) => ({ id, title: id }));
+    const edges = [
+      { from: 'a', to: 'b' }, { from: 'b', to: 'c' },
+      { id: 'shortcut', from: 'a', to: 'c', label: 'Direct connection' },
+    ];
+    const layout = layoutDiagram({ spec: { direction, nodes, edges } });
+    const middle = layout.nodes[1]!;
+    const { points, labelPoint } = layout.edges.find(({ id }) => id === 'shortcut')!;
+    const segments = points.slice(1).map((end, index) => [points[index]!, end] as const);
+    for (const [start, end] of segments) {
+      expect(start.x === end.x || start.y === end.y).toBe(true);
+      const overlapsX = Math.min(start.x, end.x) <= middle.x + middle.width && Math.max(start.x, end.x) >= middle.x;
+      const overlapsY = Math.min(start.y, end.y) <= middle.y + middle.height && Math.max(start.y, end.y) >= middle.y;
+      expect(overlapsX && overlapsY).toBe(false);
+    }
+    expect(segments.some(([start, end]) =>
+      labelPoint.x === (start.x + end.x) / 2 && labelPoint.y === (start.y + end.y) / 2,
+    )).toBe(true);
+    const labelHalfWidth = ('Direct connection'.length * 6.2 + 10) / 2;
+    const labelOverlapsX = labelPoint.x - labelHalfWidth <= middle.x + middle.width && labelPoint.x + labelHalfWidth >= middle.x;
+    const labelOverlapsY = labelPoint.y - 9 <= middle.y + middle.height && labelPoint.y + 9 >= middle.y;
+    expect(labelOverlapsX && labelOverlapsY).toBe(false);
+    expect(labelPoint.x + labelHalfWidth).toBeLessThan(layout.width);
+  });
+
   it('routes an edge between the facing sides of its boxes', () => {
     const layout = layoutDiagram({ spec: er });
     const edge = layout.edges[0]!;
@@ -132,4 +158,33 @@ it('centers rank boxes and advances across the appropriate axis', () => {
   const dimensions = { width: 60, height: 40, flow: 20, cross: 15, thickness: 100 };
   expect(rankBoxPlacement({ ...dimensions, direction: 'right' })).toEqual({ x: 40, y: 15, crossAdvance: 64 });
   expect(rankBoxPlacement({ ...dimensions, direction: 'down' })).toEqual({ x: 15, y: 50, crossAdvance: 84 });
+});
+
+it('reads row identities in proportion to rows and preserves the last row anchor', () => {
+  function measure(count: number) {
+    let reads = 0;
+    const rows = Array.from({ length: count }, (_, index) => ({
+      get id() { reads++; return String(index); },
+      label: 'Column',
+    }));
+    const nodes = [{ id: 'a', title: 'A', rows }, { id: 'b', title: 'B' }];
+    const edges = rows.map(() => ({ from: 'a', to: 'b', fromRow: String(count - 1) }));
+    const find = Array.prototype.find;
+    let coordinateSearches = 0;
+    const spy = vi.spyOn(Array.prototype, 'find').mockImplementation(function (this: unknown[], predicate, receiver) {
+      // Count searches of layout rows while leaving unrelated array searches alone.
+      if ((this[0] as { y?: number } | undefined)?.y !== undefined) coordinateSearches++;
+      return find.call(this, predicate, receiver);
+    });
+    const layout = (() => {
+      try { return layoutDiagram({ spec: { nodes, edges } }); }
+      finally { spy.mockRestore(); }
+    })();
+    expect(coordinateSearches).toBe(0);
+    expect(layout.edges.map(({ points }) => points[0]!.y))
+      .toEqual(Array(count).fill(layout.nodes[0]!.rows.at(-1)!.y));
+    return reads;
+  }
+
+  expect(measure(64)).toBe(2 * measure(32));
 });

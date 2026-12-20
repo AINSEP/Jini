@@ -47,10 +47,13 @@ export interface SketchMainMenuComponent {
   };
 }
 
-export interface SketchExportToBlobOptions {
+export interface SketchExportToSvgOptions {
   elements: readonly OrderedExcalidrawElement[];
   appState: Partial<AppState>;
   files: BinaryFiles;
+}
+
+export interface SketchExportToBlobOptions extends SketchExportToSvgOptions {
   mimeType?: string;
   exportPadding?: number;
 }
@@ -62,6 +65,13 @@ export interface SketchEditorEnginePort {
   MainMenu: SketchMainMenuComponent;
   /** Rasterizes the current scene to a `Blob`. */
   exportToBlob: (opts: SketchExportToBlobOptions) => Promise<Blob>;
+  /** Renders the drawing as SVG when supported by the engine. */
+  exportToSvg?: ((opts: SketchExportToSvgOptions) => Promise<SVGSVGElement>) | undefined;
+}
+
+export interface SketchSvgExport {
+  bytes: Uint8Array;
+  mime: 'image/svg+xml';
 }
 
 export interface SketchEditorDependencies {

@@ -9,6 +9,7 @@ import { createAgUiConfirmationSession, type AgUiConfirmationSession, type AgUiC
   type AgUiConfirmationSegment } from './ag-ui-confirmation-session.js';
 import { APPROVAL_CARD_REOPEN_TTL_MS, type AgUiApprovalCardAnswerer, type AgUiApprovalCardReopener } from '../ag-ui/approval-cards.js';
 
+type LiveTurnHeaders = NonNullable<ConstructorParameters<typeof Headers>[0]>;
 type Empty = Record<string, never>;
 type ConfirmationPorts = Omit<AgUiConfirmationSessionPorts, 'resume' | 'onResumeError'>;
 type BrowserPorts = Omit<AgUiBrowserDeliveryPorts, 'signal'>;
@@ -30,9 +31,9 @@ export interface AgUiLiveTurnResult {
 export interface AgUiLiveTurnPorts {
   readonly reporter?: Pick<ErrorReporter, "record">;
   /** Host owns optional-page fallback, attachment identity and admission policy. */
-  readonly headers: (required: { signal: AbortSignal }, optional: Empty) => Promise<HeadersInit>;
+  readonly headers: (required: { signal: AbortSignal }, optional: Empty) => Promise<LiveTurnHeaders>;
   /** Host owns route, exact AG-UI Accept header, cookie/origin policy and credentials. */
-  readonly request: (required: { input: RunAgentInput; headers: HeadersInit; signal: AbortSignal }, optional: Empty) => Promise<Response>;
+  readonly request: (required: { input: RunAgentInput; headers: LiveTurnHeaders; signal: AbortSignal }, optional: Empty) => Promise<Response>;
   /** Parse/validate refusal details in the host; even a hanging parser is interruptible. */
   readonly refusal: (required: { response: Response; signal: AbortSignal }, optional: Empty) => Promise<unknown>;
   readonly onEvent: (required: { event: AgentEvent }, optional: Empty) => void;

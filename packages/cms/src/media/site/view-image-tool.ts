@@ -1,7 +1,7 @@
 import { toolMetadata } from '@jini-ai/core/tool-metadata/media';
 import { adaptLegacyAuthorize } from "@jini-ai/core/tool-permissions";
 import { ToolInputError } from "@jini-ai/core";
-import { buildDomainRegistrations, indexCatalogById, requireInputRecord, requireString, type AgentToolDefinition as SharedAgentToolDefinition, type AgentToolSideEffect, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
+import { buildDomainRegistrations, defineTool, indexCatalogById, requireInputRecord, requireString, type AgentToolDefinition as SharedAgentToolDefinition, type AgentToolSideEffect, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
 import { requireToolPermission } from "@jini-ai/core/tool-permissions";
 import type { ImageCodecPort } from "../index.js";
 
@@ -78,17 +78,17 @@ export function buildMediaViewImageAgentToolCatalog(
   { mediaAssetReadToolId, mediaMetadataWriteToolId }: MediaViewImageAgentToolCatalogArgs,
   _optional: Record<string, never> = {},
 ): AgentToolDefinition[] {
-  return [{
+  return [defineTool({
     name: MEDIA_VIEW_IMAGE_TOOL_ID,
-    // Only the authorized write path may change durable metadata, even when a read supplies the evidence.
-    description:
-      "THIS IS HOW TO LOOK AT / SEE / VIEW AN IMAGE in the media library — opens one image and returns the actual picture so you can see what it shows. " +
-      "Call this before writing or improving alt text, writing a caption, describing a photo, checking what a picture contains, or choosing between images; " +
-      `never guess what an image shows from its title or filename. Pass exactly one of \`mediaId\` or \`slug\` (find them with ${mediaAssetReadToolId}). ` +
-      `Returns the image (WebP, long edge at most ${VIEW_IMAGE_MAX_EDGE_PX}px, downscaled when larger) plus its metadata as JSON: id, slug, title, current alt, caption, description when stored (absent means never described; an empty string is an explicit clear), current version, status, the original's type and dimensions, and the returned dimensions. ` +
-      `Read-only: it changes nothing — to save new alt text afterwards, use ${mediaMetadataWriteToolId}. ` +
-      `When asked to save what you see, call ${mediaMetadataWriteToolId} with a short factual description of the picture and the asset's current version. ` +
-      "For video still frames use media_view_video; this tool refuses anything that is not a still image.",
+    purpose: "Open a still image from the media library and see what it shows.",
+    description: `Open a still image from the media library and see what it shows.
+Use when: You need to inspect an image before describing it, suggesting alt text, writing a caption, or choosing an image. Base the description on what you can see.
+Don't use when: You need sampled images from a clip. Use media_view_video.
+Arguments: Use a media id or URL name from ${mediaAssetReadToolId}.
+Returns: The image, resized to at most ${VIEW_IMAGE_MAX_EDGE_PX}px on its longest edge, plus the title, stored alt text, caption, description, dimensions, and version. A missing description has never been set. An empty string was explicitly cleared.
+Side effects: Read-only: it changes nothing. Ask before changing existing human wording. When asked to save what you see, call ${mediaMetadataWriteToolId} with a short factual description of the picture and the asset's current version. When needed to save new alt text afterwards, use ${mediaMetadataWriteToolId}.
+Fails when: The asset is missing, inaccessible, unsupported, or a video.`,
+    inputExample: { mediaId: "example-image" },
     sideEffects: "none",
     authorization: { permission: "media.read" },
     inputSchema: {
@@ -99,7 +99,7 @@ export function buildMediaViewImageAgentToolCatalog(
         slug: { type: "string", description: "The media asset's slug (short lookup name). Pass this or `mediaId`, not both." },
       },
     },
-  }];
+  })];
 }
 
 export const mediaViewImageDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new Map<string, AgentToolSideEffect>([

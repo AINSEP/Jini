@@ -9,3 +9,4 @@ export {
   type SecretRedactionPattern, type SecretRedactionOptions,
 } from './redaction-patterns.js';
 export * from './failure-record.js';
+export { redactDiagnosticDetail } from './diagnostic-redaction.js';
