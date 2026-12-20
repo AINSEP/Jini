@@ -34,7 +34,11 @@ function columnNames(fields: Database.ColumnDefinition[]) {
   return fields.map(({ name }) => {
     let unique = name;
     // SQLite permits repeated aliases. Preserve every projected column in record consumers.
-    for (let suffix = 1; used.has(unique.toLowerCase()); suffix++) unique = name + '_' + suffix;
+    let suffix = 1;
+    while (used.has(unique.toLowerCase())) {
+      unique = name + '_' + suffix;
+      suffix++;
+    }
     used.add(unique.toLowerCase());
     return unique;
   });
@@ -44,15 +48,15 @@ function sheetValue(value: unknown, boolean: boolean): SheetValue {
   if (value === null || typeof value === 'string') return value;
   // A direct projection of a boolean worksheet cell keeps its original result type.
   if (boolean) return value === 1n;
+  // JSON cannot represent nonfinite doubles or exact integers above its safe range.
   if (typeof value === 'number' && Number.isFinite(value)) return value;
-  // Keep integers beyond JSON's safe range exact.
   if (typeof value === 'bigint' && Number.isSafeInteger(Number(value))) return Number(value);
   // Native blobs arrive as bytes; represent them as a JSON-safe hex string.
   if (value instanceof Uint8Array) return Buffer.from(value).toString('hex');
   return String(value);
 }
 
-function responseBytes(value: unknown, embeddedJson?: boolean) {
+function responseBytes(value: unknown, embeddedJson = false) {
   const json = JSON.stringify(value);
   return Buffer.byteLength(embeddedJson ? JSON.stringify(json) : json);
 }
@@ -70,12 +74,12 @@ function resultRows(
   let remaining = (budget?.bytes ?? Infinity) - responseBytes(columns, budget?.embeddedJson);
   let skip = input.offset ?? 0;
   for (const cells of statement.raw().safeIntegers().iterate()) {
-    // Skip previous pages before converting values or spending response bytes.
+    // Skip the requested prefix without converting it to JavaScript row objects.
     if (skip > 0) {
       skip--;
       continue;
     }
-    // Read one extra row to report truncation without scanning a complete result.
+    // Read only one row beyond the limit to detect truncation without counting the full result.
     if (rows.length >= input.limit) return { columns, rows, truncated: true };
     const row = cells.map((value, index) => sheetValue(value, booleans[index]!));
     // Only callers carrying an explicit response budget pay for serializing each row.
@@ -91,6 +95,7 @@ function select(db: Database.Database, input: SqliteInput): SqliteReply {
   db.pragma('query_only = ON');
   // SQLite marks some connection-level statements read-only, so keep the worksheet SELECT contract.
   if (!/^\s*(?:SELECT|WITH|VALUES)\b/iu.test(input.sql)) return badSql();
+  // Inspect the parsed statement as well as the leading keyword to reject writes or stacked SQL.
   const statement = db.prepare<[], unknown[]>(input.sql);
   if (!statement.reader || !statement.readonly) return badSql();
   return { ok: true, result: resultRows(statement, input) };
@@ -106,12 +111,13 @@ function run(input: SqliteInput): SqliteReply {
     const Sqlite = createRequire(input.peer)(input.peer) as typeof Database;
     db = new Sqlite(':memory:');
   } catch {
+    // The connector may run without the peer or on a platform without its native binary.
     return { ok: false, code: 'sqlite-native-unavailable', message: 'SQLite could not load better-sqlite3. Check its installed version and native binary.' };
   }
   try {
     return select(db, input);
   } catch {
-    // Native SQL diagnostics can contain worksheet contents and local paths.
+    // Do not expose SQL diagnostics, which can contain private worksheet text and native paths.
     return badSql();
   } finally {
     db.close();

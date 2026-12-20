@@ -21,7 +21,7 @@ function resultPage(result: Awaited<ReturnType<ReturnType<typeof createWorkbookS
     return fail({ code: "output_too_large", message: "A SQL result row exceeds the query response limit. Select fewer columns or use spreadsheet_export." });
   }
   const value: SheetResult = {
-    columns, truncated, rows: rows.map(row => Object.fromEntries(columns.map((name, index) => [name, row[index]]))),
+    columns, truncated, rows: rows.map(row => Object.fromEntries(columns.map((name, index) => [name, row[index] ?? null]))),
     ...(truncated ? { nextOffset: offset + rows.length } : {}),
   };
   return { ok: true as const, value };

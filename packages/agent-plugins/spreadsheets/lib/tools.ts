@@ -164,7 +164,8 @@ async function selected(engine: Engine, input: Input, metadata: unknown) {
 export async function invoke(engine: Engine, name: string, args: unknown, attachmentMetadata: unknown, signal: AbortSignal) {
   const validator = validators.get(name);
   if (!validator) return fail({ code: "unknown_tool", message: "Unknown spreadsheet tool." });
-  // Recipe schemas permit nested objects. Keep their size check separate from the SQL string.
+  // Recipe schemas permit nested objects. Cap their serialized size before traversing them.
+  // Measure just the remaining fields for a SQL request.
   const { sql, ...otherArgs } = (args ?? {}) as Record<string, unknown>;
   const limitedArgs = typeof sql === "string" ? otherArgs : args;
   if (Buffer.byteLength(JSON.stringify(limitedArgs) ?? "") > 256 * 1024) {

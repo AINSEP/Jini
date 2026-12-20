@@ -273,7 +273,7 @@
     },
     "optionalPeers": {
       "@e965/xlsx": "opt-in: import @jini-ai/agent-plugins/spreadsheets/analysis — Legacy XLS parsing requires @e965/xlsx; import @jini-ai/agent-plugins/spreadsheets/runtime/server.cjs — the workbook worker loads it lazily for XLS imports.",
-      "better-sqlite3": "opt-in: import @jini-ai/agent-plugins/spreadsheets/duckdb — SQLite SQL analysis requires better-sqlite3; import @jini-ai/agent-plugins/spreadsheets/runtime/server.cjs — the bundled spreadsheets plugin's server runtime loads it lazily for its SQL tools.",
+      "better-sqlite3": "opt-in: import @jini-ai/agent-plugins/spreadsheets/sqlite — SQLite SQL analysis requires better-sqlite3; import @jini-ai/agent-plugins/spreadsheets/runtime/server.cjs — the bundled spreadsheets plugin's server runtime loads it lazily for its SQL tools.",
       "react": "opt-in: react browser bindings; import @jini-ai/agent-plugins/react/*, import @jini-ai/agent-plugins/react/use-agent-plugins.hooks — React browser bindings could not load react. Install react to enable this feature, or check its installed version.",
       "imapflow": "opt-in: import @jini-ai/agent-plugins/email/* — The email connector could not load imapflow. Install it to enable standard mail.",
       "mailparser": "opt-in: import @jini-ai/agent-plugins/email/* — The email connector could not load mailparser. Install it to enable standard mail.",

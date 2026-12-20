@@ -43,7 +43,7 @@ function runWorker(entry: URL | string, input: SqliteInput, signal: AbortSignal)
   });
 }
 
-/** Load the optional native peer only when a workbook query runs. */
+/** Optional adapter. Loading the module does not load the native peer. */
 export function createWorkbookSqliteAnalysis(options: { responseBudget?: SqliteInput['responseBudget'] } = {}): WorkbookSqlEngine {
   return {
     async query({ signal, ...query }: WorkbookSqlQuery) {
