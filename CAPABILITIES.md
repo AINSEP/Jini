@@ -1657,3 +1657,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `@jini-ai/office/docs/tiptap` | Optional TipTap document editor with page setup, formatting controls and live selection and revision hooks. | `WordProcessor`, `mountEditor`, `WordProcessorHandle`, `EditorImageSource`, `EditorIcon` |
 | Require authenticated human replies on pending approval cards | `@jini-ai/core/gated-mutations` | Set `humanOnly: true` in the second argument to `createPendingApprovalStore`. Pass `source: 'human'` to `reply` from the authenticated host dialog. Agent replies throw `approval_self_response` and replayed replies return false. |
 | Parse captions in an app without installing document engines or fonts | `@jini-ai/file-processor/captions` | Import `parseCaptions`. Document adapters load their optional peers on use and report `MISSING_OPTIONAL_PEER:<package>` when a required peer is absent. |
+
+| Package | Capability | Surface |
+| --- | --- | --- |
+| `@jini-ai/agent-runtime`, `@jini-ai/daemon` | Reuse a Codex app-server process for owner turns, sleep on idle, and carry peer mail into the next owner turn. | `liveChats`, `codex-app-server` |

@@ -200,6 +200,8 @@ async function dispatchChild({ scope, staged, warm, spawn }: {
   armHandoffWatcher({ runtimeLockHold: lock.hold, handoffInput: { logFilePath: resources.preparedLogFile?.path, model: selectedModel, processExited: lock.processExited }, release: releaseRuntimeLock }
   );
 
-  await dispatchPrompt({ scope, streamFormat, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, imageDelivery, stdinHandle }, {});
+  // A live RPC turn owns stdin for the lifetime of its app server.
+  if (warm?.turn.dispatch) warm.turn.dispatch({ prompt: overlayDelivery.prompt, imagePaths: input.imagePaths ?? [] });
+  else await dispatchPrompt({ scope, streamFormat, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, imageDelivery, stdinHandle }, {});
   scope.warm?.settlePrompt({ runId, delivered: true });
 }

@@ -141,7 +141,15 @@ function refuseOverlap(state: RegistryState, key: string) {
 
 function sessionBinding({ input, launch, staged }: { input: LiveBinding['input']; launch: LiveLaunch; staged: StagedLaunch }): LiveBinding {
   const endpoint = staged.prepared.resources.preparedHttpMcp;
-  return { input, launch, staged: { closeToolConnection: endpoint?.cleanup } };
+  const resources = staged.prepared.resources;
+  const home = resources.preparedRunHome;
+  const retain = () => {
+    // The first process keeps reading this home after the owner run's cleanup.
+    resources.preparedRunHome = null;
+    return home!.cleanup;
+  };
+  return { input, launch, staged: { closeToolConnection: endpoint?.cleanup,
+    ...(home ? { home: { path: home.path, retain } } : {}) } };
 }
 
 async function tryReuse({ previous, input, launch, staged }: LiveBinding & { previous: LiveSession }) {

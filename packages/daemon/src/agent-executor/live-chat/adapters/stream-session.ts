@@ -25,6 +25,28 @@ function liveMcpPath(staged: StagedLaunch): { bridgeRequired: boolean; path: str
   };
 }
 
+/** App-server has its own run-home rotation and does not require Claude's marker directory. */
+function appServerLaunch({ scope, staged, chat }: { scope: ExecutorScope; staged: StagedLaunch; chat: LiveChatIdentity }): LiveLaunch | undefined {
+  const { prepared: { admitted: { input, def, overlay, streamFormat }, resources, lock }, invocation, childEnv } = staged;
+  const { liveChatLaunch, liveChatWire } = scope.agentRuntime.strategies.for({ def });
+  // Keep launches with a separate lock or continuation driver on their established path.
+  if (lock.hold || scope.options.continuation || invocation.windowsVerbatimArguments) return;
+  if (!liveChatWire?.accepts({ format: streamFormat, prompt: def.promptInputFormat })) return;
+  const { key, name } = chatPeerIdentity({ cwd: input.cwd, chat, agentId: def.id });
+  const warm = liveChatLaunch?.({ command: invocation.command, argv: invocation.args, name,
+    runtimeTemp: undefined, capabilities: undefined, mcpPath: undefined });
+  if (!warm) {
+    scope.logger.warn({ message: 'Codex launch arguments could not be translated. Using per-turn exec (CODEX_LIVE_ARGUMENTS_UNSUPPORTED).' });
+    return;
+  }
+  const home = resources.preparedRunHome?.path;
+  const config = JSON.stringify([invocation.command, warm.comparable, childEnv, input.cwd, input.nativeCapabilities,
+    input.model, input.reasoning, input.extraAllowedDirs, input.readOnlyExtraDirs, input.permissionMode,
+    input.filesystemAccess, overlay.systemPromptOverlay, Boolean(home)]);
+  return { key, name, config: policyDigest({ config, paths: [home, input.filesystemRuntimeTempBase, input.filesystemTempDir] }),
+    invocation: { ...invocation, args: warm.args }, servers: {}, createSession: liveChatWire.createSession, setOwner: warm.setOwner };
+}
+
 /** Compare the actual command and policy, replacing only daemon-owned ephemeral paths.
  * Credentials stay out of both the registry and argv. */
 async function streamLiveLaunch({ scope, staged, chat }: { scope: ExecutorScope; staged: StagedLaunch; chat: LiveChatIdentity }): Promise<LiveLaunch | undefined> {
@@ -90,7 +112,8 @@ function sessionPorts({ scope, ...ports }: LiveSessionPorts): LiveWirePorts {
 }
 
 export const streamSessionAdapter: LiveChatAdapter = {
-  launch: streamLiveLaunch,
+  launch: input => input.staged.prepared.admitted.def.liveChat?.transport === 'codex-app-server'
+    ? Promise.resolve(appServerLaunch(input)) : streamLiveLaunch(input),
   createSession(ports) {
     // Registry callers may supply a different adapter, but this adapter only admits launches with a factory.
     if (!ports.createSession) throw new Error('Live stream launch is missing a session factory.');

@@ -21,6 +21,7 @@ export type LiveTurnSink<Platform extends LiveSessionPlatform> = {
 export interface LiveTurn<Platform extends LiveSessionPlatform> {
   ownerMessageId: string;
   sessionId: string | undefined;
+  dispatch?(input: { prompt: string; imagePaths: readonly string[] }): void;
   attach(sink: LiveTurnSink<Platform>): void;
   complete(): void;
   peer(event: Frame): void;
@@ -56,7 +57,8 @@ type Run = { runId: string };
 export type LiveBinding = {
   input: { runId: string; newSessionId?: string | null | undefined; resumeSessionId?: string | null | undefined };
   launch: { config: string; servers: Frame };
-  staged: { closeToolConnection: (() => Promise<void>) | undefined };
+  staged: { closeToolConnection: (() => Promise<void>) | undefined;
+    home?: { path: string; retain(): () => Promise<void> } };
 };
 
 /** Process and persistence effects delegated back to the daemon that owns them. */

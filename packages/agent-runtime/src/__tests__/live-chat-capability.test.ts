@@ -15,18 +15,20 @@ describe('live-chat capability for every registered def', () => {
     expect(Object.entries(modes).filter(([, mode]) => mode.endsWith('/gated'))).toEqual([['claude', 'claude-stream-json/gated']]);
     for (const def of AGENT_DEFS) {
       if (def.id === 'claude') continue;
-      expect(modes[def.id]).toBe(def.resumesSessionViaCli ? 'resume/record-only' : 'none/record-only');
+      const transport = def.id === 'codex' ? 'codex-app-server' : def.resumesSessionViaCli ? 'resume' : 'none';
+      expect(modes[def.id]).toBe(`${transport}/record-only`);
     }
   });
 
-  it('binds the live launch slot (and its one-release alias) only to the stream-json transport', () => {
+  it('binds the live launch slot (and its one-release alias) for stream-json and app-server', () => {
     for (const def of AGENT_DEFS) {
       const slots = strategiesForDef({ def });
       if (def.id === 'claude') {
         expect(slots.liveChatLaunch).toBe(warmClaudeLaunch);
         expect(slots.warmClaudeLaunch).toBe(warmClaudeLaunch);
       } else {
-        expect(slots.liveChatLaunch).toBeUndefined();
+        if (def.id === 'codex') expect(slots.liveChatLaunch).toBeTypeOf('function');
+        else expect(slots.liveChatLaunch).toBeUndefined();
         expect(slots.warmClaudeLaunch).toBeUndefined();
       }
     }
