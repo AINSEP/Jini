@@ -241,6 +241,36 @@ test('Chromium opens a standalone offline screen snapshot SVG', { timeout }, asy
   assert.equal(requests, 0);
 });
 
+test('Chromium lays out a 300px Canvas grid in three 90px tracks', { timeout }, async (t) => {
+  const { createDesignCanvas, createCanvasHtmlPort } = await import('../../packages/canvas/dist/index.js');
+  const { createMemoryCanvasStore } = await import('../../packages/canvas/dist/test-support/memory-store.js');
+  const { createToolExecutor } = await import('../../packages/daemon/dist/index.js');
+  const { scanHtmlRegions } = await import('../../packages/vibecoding/dist/html/node/index.js');
+  const boardId = 'grid-preview';
+  const html = '<main data-agent-element="grid" style="width:300px"><div>A</div><div>B</div><div>C</div></main>';
+  const seed = { id: boardId, revision: 0, items: [], drawing: [], components: [], instances: [], hotspots: [], tokens: [],
+    screens: [{ id: 'screen', html, x: 0, y: 0, width: 320, height: 480, viewportWidth: 320 }] };
+  const store = createMemoryCanvasStore({ boards: [seed] });
+  const principal = { id: 'owner', kind: 'user', roles: [] };
+  const canvas = createDesignCanvas({ store, principal, policy: { authorize: () => 'allow' },
+    html: createCanvasHtmlPort({ scan: scanHtmlRegions }) });
+  const registry = createToolRegistry({});
+  canvas.register({ registry });
+  const executor = createToolExecutor({ registry }, { delegate: {} });
+  const turn = { boardId, principal, run: { id: 'grid-preview' } };
+  const result = await executor.execute({ ...turn, toolId: 'design.screen.setLayout',
+    input: { boardId, screenId: 'screen', handle: 'grid', expectedRevision: 0, container: { mode: 'grid', columns: 3, gap: 15 } } });
+  assert.deepEqual(result.output, { revision: 1 });
+  await canvas.finishTurn({ ...turn, status: 'completed' });
+
+  const url = await serveCanvasFixture(t);
+  const browser = await launchChromium(t);
+  await browser.open(url);
+  await browser.waitFor('Boolean(window.canvasSmoke?.measureGridTracks)');
+  const saved = (await store.read({ boardId })).screens[0].html;
+  assert.deepEqual(await browser.eval(`window.canvasSmoke.measureGridTracks(${JSON.stringify(saved)})`), [90, 90, 90]);
+});
+
 async function clickDrawingMenu(browser, action) {
   const menu = '[data-testid="main-menu-trigger"]';
   const item = `[data-testid="sketch-menu-export-${action}"]`;

@@ -1,5 +1,5 @@
 import type { BoardArrangement } from './commands/board.js';
-import type { CanvasComponentPropertyType, CanvasDrawingElement, CanvasFlowTransition, CanvasGrid, CanvasGuide } from './contracts.js';
+import type { CanvasComponentPropertyType, CanvasDrawingElement, CanvasFlowTransition, CanvasGrid, CanvasGuide, CanvasLayoutChild, CanvasLayoutContainer } from './contracts.js';
 
 const identifier = { type: 'string', minLength: 1, maxLength: 300 } as const;
 const svgIdentifier = { ...identifier, pattern: '^[^\\u0000-\\u001f\\u007f]+$' } as const;
@@ -90,6 +90,30 @@ const flowLink = {
   ],
 } as const;
 
+const layoutAddress = { boardId: guideId, screenId: guideId, handle: guideId };
+const trackCount = { ...pixels, minimum: 1, maximum: 24 } as const;
+const layoutSpacing = {
+  gap: { ...pixels, default: 0 }, padding: { ...pixels, default: 0 },
+  align: { enum: ['start', 'center', 'end', 'stretch'], default: 'stretch' },
+  justify: { enum: ['start', 'center', 'end', 'space-between'], default: 'start' },
+} as const;
+const layoutContainer = { oneOf: [
+  { type: 'object', additionalProperties: false, required: ['mode'], properties: { mode: { const: 'none' } } },
+  { type: 'object', additionalProperties: false, required: ['mode'], properties: {
+    mode: { const: 'stack' }, direction: { enum: ['row', 'column'], default: 'row' },
+    wrap: { type: 'boolean', default: false }, ...layoutSpacing,
+  } },
+  { type: 'object', additionalProperties: false, required: ['mode', 'columns'], properties: {
+    mode: { const: 'grid' }, columns: trackCount, rows: trackCount, ...layoutSpacing,
+  } },
+] } as const;
+const layoutChild = { oneOf: [
+  { type: 'object', additionalProperties: false, required: ['sizing'], properties: { sizing: { enum: ['hug', 'fill'] } } },
+  { type: 'object', additionalProperties: false, required: ['sizing', 'width', 'height'], properties: {
+    sizing: { const: 'fixed' }, width: pixels, height: pixels,
+  } },
+] } as const;
+
 const screenPosition = {
   x: { type: 'number', minimum: -100000, maximum: 100000 },
   y: { type: 'number', minimum: -100000, maximum: 100000 },
@@ -122,6 +146,12 @@ export const designCommandSchemas = {
   'design.screen.elements': schema({ screenId: identifier }, ['screenId']),
   'design.screen.lint': schema({ boardId: guideId, screenId: guideId }, []),
   'design.screen.inspect': schema({ boardId: guideId, screenId: guideId, handle: guideId }, ['screenId', 'handle']),
+  'design.screen.layout': schema(layoutAddress, ['screenId']),
+  'design.screen.setLayout': {
+    ...schema({ ...layoutAddress, expectedRevision: guideRevision, container: layoutContainer, child: layoutChild },
+      ['screenId', 'handle', 'expectedRevision']),
+    anyOf: [{ required: ['container'] }, { required: ['child'] }],
+  },
   'design.screen.patchElement': write({ ...element, text, style: { type: 'object', additionalProperties: { type: 'string' } } }, ['screenId', 'handle']),
   'design.screen.setViewport': write({ screenId: identifier, width: { type: 'integer', description: 'CSS pixels from 240 to 4096, independent of frame size.' } }, ['screenId', 'width']),
   'design.screen.setGrid': schema({ boardId: guideId, screenId: guideId, expectedRevision: guideRevision, grids }, ['screenId', 'expectedRevision', 'grids']),
@@ -152,6 +182,8 @@ type Value<Field> = Field extends { readonly enum: readonly (infer Literal)[] } 
   : Field extends { readonly type: 'string' } ? string
   : Field extends { readonly type: 'boolean' } ? boolean
   : Field extends { readonly type: 'integer' | 'number' } ? number
+  : Field extends typeof layoutContainer ? CanvasLayoutContainer
+  : Field extends typeof layoutChild ? CanvasLayoutChild
   : Field extends typeof transition ? CanvasFlowTransition
   : Field extends typeof grids ? readonly CanvasGrid[]
   : Field extends typeof guides ? readonly CanvasGuide[]
@@ -164,8 +196,14 @@ type Value<Field> = Field extends { readonly enum: readonly (infer Literal)[] } 
 
 type Properties<Id extends DesignCommandId> = (typeof designCommandSchemas)[Id]['properties'];
 type RequiredKey<Id extends DesignCommandId> = (typeof designCommandSchemas)[Id]['required'][number];
-export type DesignCommandInput<Id extends DesignCommandId> = {
+type SchemaInput<Id extends DesignCommandId> = {
   readonly [Key in keyof Properties<Id> & RequiredKey<Id>]: Value<Properties<Id>[Key]>;
 } & {
   readonly [Key in Exclude<keyof Properties<Id>, RequiredKey<Id>>]?: Value<Properties<Id>[Key]>;
 };
+
+export type DesignCommandInput<Id extends DesignCommandId> = SchemaInput<Id> & (
+  Id extends 'design.screen.setLayout'
+    ? { readonly container: CanvasLayoutContainer } | { readonly child: CanvasLayoutChild }
+    : unknown
+);

@@ -3,9 +3,8 @@ import type { Invocation } from '../command-dispatch.js';
 import type { CanvasContrastSample, CanvasHotspot, CanvasLintCoverage, CanvasLintFinding, CanvasScreenLint, CanvasToken } from '../contracts.js';
 import { maxContrastSamples, type CanvasHtmlPort, type CanvasSourceNode } from '../ports.js';
 import { assertRevision, readBoard } from './export.js';
-import { readInlineStyle } from './inline-style.js';
+import { decodeStyleAttribute, readInlineStyle } from './inline-style.js';
 import { CanvasInputError, diagnosticLabel, id, rejectInput } from './input.js';
-import { scanStyle } from './inspect.js';
 import { screenById } from './screen.js';
 import { tokenReadback } from './token.js';
 
@@ -146,7 +145,7 @@ function scannedSource(html: CanvasHtmlPort, source: string): Source {
     const elements = html.elements({ html: source }).map(row => ({
       start: row.start, handle: row.handle,
       unsafe: row.start < 0 || row.start >= row.openEnd || row.openEnd > source.length,
-      style: scanStyle(row.style?.value ?? ''),
+      style: decodeStyleAttribute(row.style?.value ?? ''),
     }));
     return { elements, coverage: elements.some(row => row.unsafe) ? 'unsafe' : 'handled' };
   } catch (error) {
