@@ -12,7 +12,7 @@ export function checkCancellation(signal: OfficeAbortSignal | undefined, operati
 
 export function createMemoryBlobStore(): OfficeBlobStore {
   // Scope the fixture's opaque refs to this store without process-wide mutable state.
-  const namespace = Math.random().toString(36).slice(2);
+  const namespace = globalThis.crypto.getRandomValues(new Uint32Array(4)).join('-');
   let nextBlob = 0;
   const staging = new Map<StagedBlob, Uint8Array>();
   const published = new Map<BlobRef, Uint8Array>();
