@@ -2,10 +2,10 @@ import { randomUUID } from 'node:crypto';
 import type { ObjectStore } from '@jini-ai/core/object-store';
 import { withOwnedKernelTransaction } from '@jini-ai/db/kernel';
 import { sql } from 'kysely';
-import { OfficeError } from '../core/errors.js';
-import { checkCancellation } from '../core/files.js';
-import type { BlobRef, OfficeAbortSignal, OfficeBlobStore, StagedBlob } from '../storage.js';
-import { officeIo, type OfficeSqliteKernel } from './sqlite-rows.js';
+import { OfficeError } from '../../core/errors.js';
+import { checkCancellation } from '../../core/files.js';
+import type { BlobRef, OfficeAbortSignal, OfficeBlobStore, StagedBlob } from '../../storage.js';
+import { officeIo, type OfficeSqliteKernel } from './rows.js';
 
 export async function migrateBlobs(kernel: OfficeSqliteKernel): Promise<void> {
   await kernel.execute(sql`CREATE TABLE IF NOT EXISTS office_blobs (

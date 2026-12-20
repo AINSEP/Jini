@@ -1,10 +1,10 @@
-import type { Artifact, ArtifactRef, ArtifactWrite, OfficeArtifacts } from '../export.js';
-import { checkCancellation, copyFile } from '../core/files.js';
-import { matchRevision, requireRow, snapshot } from '../core/rows.js';
-import { matchSource, requireLive } from '../core/artifacts.js';
-import type { BlobRef, RevisionedTransaction, StagedBlob, Versioned } from '../storage.js';
-import type { bindSqliteBlobs } from './sqlite-blobs.js';
-import { officeIo, type SqliteUnitOfWork } from './sqlite-rows.js';
+import type { Artifact, ArtifactRef, ArtifactWrite, OfficeArtifacts } from '../../export.js';
+import { checkCancellation, copyFile } from '../../core/files.js';
+import { matchRevision, requireRow, snapshot } from '../../core/rows.js';
+import { matchSource, requireLive } from '../../core/artifacts.js';
+import type { BlobRef, RevisionedTransaction, StagedBlob, Versioned } from '../../storage.js';
+import type { bindSqliteBlobs } from './blobs.js';
+import { officeIo, type SqliteUnitOfWork } from './rows.js';
 
 type ArtifactRow = Omit<Artifact, 'ref' | 'revision' | 'trashed'> & { blob: BlobRef };
 

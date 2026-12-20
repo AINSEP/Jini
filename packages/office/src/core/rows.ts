@@ -29,15 +29,18 @@ export function matchRevision(ref: string, expected: number | null, actual: numb
   }
 }
 
-export function pageWithRefs<Item, Ref extends string>(
-  items: Item[], refOf: (item: Item) => Ref, query: PageQuery<Ref>,
-): Page<Item, Ref> {
-  const { after, limit = items.length + 1 } = query;
+export function validatePageLimit(limit: number): void {
   // A zero or fractional limit cannot advance a cursor reliably.
   if (!Number.isSafeInteger(limit) || limit < 1) {
     throw new OfficeError('invalid-page', `Office page limit must be a positive integer, received ${limit}.`);
   }
-  const ordered = items.filter(item => after === undefined || refOf(item) > after)
+}
+
+export function pageWithRefs<Item, Ref extends string>(
+  items: Item[], refOf: (item: Item) => Ref, query: PageQuery<Ref>,
+): Page<Item, Ref> {
+  const { after, limit = items.length + 1 } = query;
+  validatePageLimit(limit);  const ordered = items.filter(item => after === undefined || refOf(item) > after)
     .sort((left, right) => {
       const a = refOf(left);
       const b = refOf(right);

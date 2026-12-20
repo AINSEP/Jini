@@ -1,12 +1,12 @@
 import { deserialize, serialize } from 'node:v8';
 import { withOwnedKernelTransaction, type KyselyKernel } from '@jini-ai/db/kernel';
 import { sql } from 'kysely';
-import { matchRevision, pageWithRefs, requireRow } from '../core/rows.js';
-import { OfficeError } from '../core/errors.js';
+import { matchRevision, requireRow, validatePageLimit } from '../../core/rows.js';
+import { OfficeError } from '../../core/errors.js';
 import type {
-  HistoryEntry, OfficeRef, OfficeTransaction, OfficeUnitOfWork, RevisionedStore,
+  HistoryEntry, OfficeRef, OfficeTransaction, OfficeUnitOfWork, Page, RevisionedStore, RowQuery,
   RevisionedTransaction, Versioned,
-} from '../storage.js';
+} from '../../storage.js';
 
 export type OfficeSqliteKernel = KyselyKernel<unknown>;
 
@@ -49,7 +49,7 @@ type StoredRow = { ref: Uint8Array; content: Uint8Array; revision: number; trash
 
 function decode<Row, Ref extends string>(row: StoredRow): Versioned<Row, Ref> {
   return {
-    ref: Buffer.from(row.ref).toString('utf16le') as Ref,
+    ref: Buffer.from(row.ref).swap16().toString('utf16le') as Ref,
     row: deserialize(row.content) as Row,
     revision: row.revision,
     trashed: Boolean(row.trashed),
@@ -57,18 +57,30 @@ function decode<Row, Ref extends string>(row: StoredRow): Versioned<Row, Ref> {
 }
 
 function queries<Row, Ref extends string>(kernel: OfficeSqliteKernel, entity: string) {
-  // Preserve opaque JavaScript strings, including NULs and unmatched surrogates, across SQLite drivers.
-  const key = (ref: Ref) => Buffer.from(ref, 'utf16le');
+  // Big-endian code units preserve JavaScript ref ordering and round-trip NULs and lone surrogates.
+  const key = (ref: Ref) => Buffer.from(ref, 'utf16le').swap16();
   const where = (ref: Ref) => sql`entity = ${entity} AND ref = ${key(ref)}`;
   return {
     async read(ref: Ref) {
       const [row] = await kernel.query(sql<StoredRow>`SELECT * FROM office_rows WHERE ${where(ref)}`);
       return row && decode<Row, Ref>(row);
     },
-    async list(includeTrashed = false) {
+    async list({ after, limit, includeTrashed = false }: RowQuery<Ref>): Promise<Page<Versioned<Row, Ref>, Ref>> {
+      // An omitted cursor starts at the beginning, including an empty opaque ref.
+      const cursor = after === undefined ? sql`` : sql`AND ref > ${key(after)}`;
+      // An extra row is sufficient to determine whether to return the next cursor.
+      const page = limit === undefined ? sql`` : sql`LIMIT ${limit + 1}`;
+      if (limit !== undefined) validatePageLimit(limit);
       const rows = await kernel.query(sql<StoredRow>`
-        SELECT * FROM office_rows WHERE entity = ${entity} AND (${Number(includeTrashed)} OR trashed = 0)`);
-      return rows.map(decode<Row, Ref>);
+        SELECT * FROM office_rows WHERE entity = ${entity} AND (${Number(includeTrashed)} OR trashed = 0)
+        ${cursor} ORDER BY ref ${page}`);
+      const items = rows.map(decode<Row, Ref>);
+      // Keep the lookahead row out of the result and resume after the last returned ref.
+      if (limit !== undefined && items.length > limit) {
+        items.pop();
+        return { items, next: items[limit - 1]!.ref };
+      }
+      return { items };
     },
     async create(ref: Ref, row: Row) {
       const [saved] = await kernel.query(sql<StoredRow>`INSERT OR IGNORE INTO office_rows(entity, ref, content, revision)
@@ -174,8 +186,7 @@ export function bindSqliteUnitOfWork<Rows>(kernel: OfficeSqliteKernel): SqliteUn
       const query = queries<Rows[Entity], OfficeRef<Entity>>(kernel, entity);
       return {
         read: ref => officeIo('record read', () => query.read(ref)),
-        list: queryPage => officeIo('record list', async () =>
-          pageWithRefs(await query.list(queryPage.includeTrashed), row => row.ref, queryPage)),
+        list: queryPage => officeIo('record list', () => query.list(queryPage)),
         transact: work => transact(tx => work(tx.store(entity))),
       };
     },

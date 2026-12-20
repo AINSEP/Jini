@@ -1,11 +1,11 @@
 import type { ObjectStore } from '@jini-ai/core/object-store';
 import { OfficeError } from '../core/errors.js';
-import { bindSqliteArtifacts, type SqliteOfficeRows } from './sqlite-artifacts.js';
-import { bindSqliteBlobs, migrateBlobs } from './sqlite-blobs.js';
-import { bindSqliteUnitOfWork, migrate, officeIo, type OfficeSqliteKernel } from './sqlite-rows.js';
+import { bindSqliteArtifacts, type SqliteOfficeRows } from './sql/artifacts.js';
+import { bindSqliteBlobs, migrateBlobs } from './sql/blobs.js';
+import { bindSqliteUnitOfWork, migrate, officeIo, type OfficeSqliteKernel } from './sql/rows.js';
 import type { SourceWritebackPort } from '../storage.js';
 
-export type { OfficeSqliteKernel, SqliteUnitOfWork } from './sqlite-rows.js';
+export type { OfficeSqliteKernel, SqliteUnitOfWork } from './sql/rows.js';
 
 export async function createSqliteUnitOfWork<Rows>(kernel: OfficeSqliteKernel) {
   // This schema uses SQLite's STRICT tables and owns its write boundary.
