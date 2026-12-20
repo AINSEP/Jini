@@ -1590,3 +1590,4 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | Preserve unsupported SQLite trace files byte-for-byte when using the default opener | `@jini-ai/provider-plugins/observability-sqlite-trace/load` | `openSqliteTrace` checks the stored schema before enabling WAL. |
 | Use jsdom 26 through 29 for rich HTML PDF rendering and server-side SVG sanitization | `@jini-ai/file-processor/write/pdf/html`, `@jini-ai/cms/media` | `pdfHtmlExporter`, `sanitizeSvg` |
 | Register discovery metadata with native browser WebMCP | `@jini-ai/agentic/dom` | Pass `purpose`, `usageNotes` and `keywords` to `getAgentModelContext().registerTool`. |
+| Open the real SQLite trace database adapter synchronously | `@jini-ai/provider-plugins/observability-sqlite-trace/load` | Call `openSqliteTraceDatabase({ path })` and close the returned adapter when finished. |
