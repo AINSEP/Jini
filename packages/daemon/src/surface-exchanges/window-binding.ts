@@ -9,7 +9,12 @@ export interface WindowOwnerSession {
   readonly sessionId: string;
 }
 
-type WindowRequest<Request> = { request: Request; windowToken: unknown; windowId?: unknown };
+type WindowRequest<Request> = {
+  request: Request;
+  windowToken: unknown;
+  /** Optional window claim for transports that already include one. */
+  windowId?: unknown;
+};
 
 type SessionResolver<Request> = (request: Request) =>
   WindowOwnerSession | null | Promise<WindowOwnerSession | null>;

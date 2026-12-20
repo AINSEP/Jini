@@ -188,7 +188,6 @@ export function resolveOnPath({ bin }: { bin: string }, options: ExecutableResol
     .map(dir => dir.replace(/^"(.*)"$/, '$1'))
     .filter(dir => path.isAbsolute(dir));
   // Treat PATH-only extensions as suffixes even if the supplied PATHEXT contains a path.
-  // Use a fixed extension policy for both candidate order and file validation.
   return searchPath({ bin, dirs }, { ...resolved, env: { ...resolved.env, PATHEXT: '.exe;.cmd;.bat' } });
 }
 
