@@ -237,7 +237,7 @@ function probedFailureWithContext(
   return withProbeTails({ ...failure, exitCode, signal }, stdoutText, stderrText);
 }
 
-function runAuthProbe(
+async function runAuthProbe(
   { probe, resolvedBin, env }: { probe: AuthProbeSpec; resolvedBin: string; env: RuntimeEnv },
   { signal }: AuthProbeOptions,
 ) {
