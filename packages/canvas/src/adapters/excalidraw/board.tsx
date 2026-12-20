@@ -85,6 +85,7 @@ function ExcalidrawBoard({ boardId, initialScene, mode, onConnect, onChange, onC
   SurfaceProps & { options?: ExcalidrawBoardOptions }): ReactElement {
   const { files: filePort, overlayCards = false, initialAppState } = options;
   const [overlay, setOverlay] = useState<Overlay | null>(null);
+  const wasDragging = useRef(false);
   const items = useRef<ReadonlyMap<string, BoardSceneElement>>(new Map(initialScene.map(row => [row.id, row])));
   const [initialData] = useState(() => ({ elements: boardElements(initialScene, { overlay: overlayCards }),
     ...(initialAppState ? { appState: initialAppState } : {}), files: filePort?.read({ boardId }) ?? {} }));
@@ -102,8 +103,10 @@ function ExcalidrawBoard({ boardId, initialScene, mode, onConnect, onChange, onC
       const next = { cards, view: boardViewport(state) };
       setOverlay(old => JSON.stringify(old) === JSON.stringify(next) ? old : next);
     }
-    // Native snapping is configured by the host through initialAppState. Observe its result for labels only.
-    onCardDrag?.(mode === 'editable' ? nativeCardDrag(scene, state) : null);
+    const drag = mode === 'editable' ? nativeCardDrag(scene, state) : null;
+    // Report native card moves and their end. Idle and drawing changes need no drag notification.
+    if (drag || wasDragging.current) onCardDrag?.(drag);
+    wasDragging.current = drag !== null;
     onChange({ scene, selectedIds: Object.keys(state.selectedElementIds).filter(id => state.selectedElementIds[id]), viewport: boardViewport(state) });
   };
   return <><Excalidraw
