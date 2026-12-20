@@ -941,6 +941,11 @@ export const CHAT_PANE_STYLES = `
   font-weight: 400;
   color: var(--jini-chat-muted);
 }
+/* Keep focus visible on the adjacent control when tabbing to the clipped native input. */
+.jini-chat-pane .jini-composer-file-input:focus-visible + .jini-composer-attach {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
 .jini-chat-pane .jini-composer-file-input {
   position: absolute;
   width: 1px;
