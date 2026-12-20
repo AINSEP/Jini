@@ -246,7 +246,7 @@ describe('toolCatalog', () => {
     expect(valid).not.toHaveProperty('unavailableReason');
   });
 
-  it('keeps host-only stock tools out of search, describe, and both delegated gateways', async () => {
+  it('lists stock tools while their authorization policies still deny delegated callers', async () => {
     const { url, kernel } = await boot({ security: { mode: 'host' },
       osPorts: nodeOsPorts, storage: { kind: 'sqlite', open: openSqlite, dataDir: makeTempDataDir() },
       profile: 'local-daemon-v1', featureOptions: { ...shutdownOption, delegatedToolCalls: { resolvePrincipal: () => ({ id: 'model' }) } } });
@@ -254,20 +254,22 @@ describe('toolCatalog', () => {
     expect(ids).toEqual(['daemon.db.inspect', 'daemon.db.vacuum', 'daemon.db.verify', 'terminal.create']);
     const { run } = await kernel.base.lifecycle.start({ contextRef: 'stock-command-private' });
     for (const id of ids) {
-      expect((await fetch(`${url}/api/tools/${id}`)).status, id).toBe(404);
+      const description = await fetch(`${url}/api/tools/${id}`);
+      expect(description.status, id).toBe(200);
+      const descriptor = await description.json() as ToolDescriptor;
       for (const requireReadOnly of [false, true]) {
         const delegated = await fetch(`${url}/api/delegated-tool-calls`, {
           method: 'POST', headers: { 'content-type': 'application/json', origin: url },
           body: JSON.stringify({ runId: run.id, toolUseId: `${id}:${requireReadOnly}`, toolId: id,
-            input: {}, requireReadOnly }),
+            input: descriptor.inputExample ?? {}, requireReadOnly }),
         });
-        expect(delegated.status, id).toBe(404);
-        expect(await delegated.json(), id).toMatchObject({ error: { code: 'UNKNOWN_TOOL' } });
+        expect(delegated.status, id).toBe(403);
+        expect(await delegated.json(), id).toMatchObject({ error: { code: 'TOOL_OPERATION_DENIED' } });
       }
     }
-    for (const query of ['database', 'terminal']) {
+    for (const [query, expected] of [['database', 'daemon.db.inspect'], ['terminal', 'terminal.create']]) {
       const searched = await (await fetch(`${url}/api/tools/search?q=${query}`)).json();
-      expect(searched).toMatchObject({ hits: [] });
+      expect(searched.hits.map(({ id }: { id: string }) => id)).toContain(expected);
     }
   });
 

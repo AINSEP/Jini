@@ -4,10 +4,9 @@ import { toolFamilySentence, unknownToolSentence } from '@jini-ai/core/tool-call
 import { toolCandidates } from './tool-candidates.js';
 import { selectedFamilyMember, visibleToolFamily, visibleToolFamilyPage, type ToolFamilyPage, type ToolFamilyPort } from './tool-family.js';
 
-/** A model run has no authenticated frontend session, even when it shares the owner's principal. */
+/** An unavailable registration cannot execute until its underlying service is available. */
 export function canExposeRunTool({ tool }: { tool: ToolDescriptor }, _optional: Record<string, never> = {}): boolean {
-  const scope = tool.metadata?.callerScope;
-  return scope !== 'host-only' && scope !== 'authenticated-frontend' && tool.unavailableReason === undefined;
+  return tool.unavailableReason === undefined;
 }
 
 /**
