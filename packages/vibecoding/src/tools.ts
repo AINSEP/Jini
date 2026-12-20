@@ -281,7 +281,7 @@ function buildUndoDefinition(session: VibecodingSession): VibecodingToolDefiniti
           'Arguments: None ({}).\n' +
           'Returns: { entry } with the reverted HistoryEntry, or { entry: null } when there is no turn to undo.\n' +
           'Side effects: Replays prior part contents onto the artifact target, updates or reloads the session cache/part list, and enables vibecoding.redo for the undone turn.\n' +
-          'Fails when: Target replay throws (such as TurnChangeConflictError when guarded files changed externally) or the 10,000 ms timeout expires.',
+          'Fails when: ToolInputError if an injected edit turn adapter owns the session history, TurnChangeConflictError if guarded files changed externally, another target replay error, or the 10,000 ms timeout expires.',
         metadata: {
           search: {
             keywords: 'undo revert rollback previous change history back',
@@ -311,7 +311,7 @@ function buildRedoDefinition(session: VibecodingSession): VibecodingToolDefiniti
           'Arguments: None ({}).\n' +
           'Returns: { entry } with the re-applied HistoryEntry, or { entry: null } when there is no undone turn to redo.\n' +
           'Side effects: Replays the undone turn onto the artifact target and updates or reloads the session cache/part list.\n' +
-          'Fails when: Target replay throws (such as TurnChangeConflictError when guarded files changed externally) or the 10,000 ms timeout expires.',
+          'Fails when: ToolInputError if an injected edit turn adapter owns the session history, TurnChangeConflictError if guarded files changed externally, another target replay error, or the 10,000 ms timeout expires.',
         metadata: {
           search: {
             keywords: 'redo reapply restore undone change history forward',

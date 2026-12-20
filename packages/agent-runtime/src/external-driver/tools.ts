@@ -9,7 +9,7 @@ const search = {
     'Find available daemon tools matching a search query. Use describe_tool with a hit id for its schema.\n' +
     'Use when: You need to discover which tools exist on the connected daemon before inspecting a tool schema with describe_tool or invoking it.\n' +
     "Don't use when: You already know the exact tool id and need its input schema — call describe_tool instead, or invoke the tool directly once you have its schema.\n" +
-    'Arguments: query is a required string passed as the q parameter to /api/tools/search; optional numeric limit bounds the number of hits returned.\n' +
+    'Arguments: query is a required search string. An optional numeric limit is forwarded to the daemon when supplied.\n' +
     'Returns: The daemon /api/tools/search JSON response listing matching tool hits (pass a hit id to describe_tool), or { isError: true, status, error } on HTTP error.\n' +
     'Side effects: None — read-only HTTP GET to the loopback daemon /api/tools/search endpoint.\n' +
     'Fails when: Missing/non-string query throws `Expected search query` (caught and returned as { isError: true, error: \'No confirmed result. Verify state before retrying.\' }); aborted turn signal rethrows the abort reason; HTTP non-2xx returns { isError: true, status, error }.\n' +

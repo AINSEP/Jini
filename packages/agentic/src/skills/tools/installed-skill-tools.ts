@@ -304,13 +304,14 @@ export function buildSkillToolRegistrations(
     name: source.id,
     purpose: "Read an installed standalone Agent Skill's SKILL.md guidance or one of its supporting files.",
     description: `Loads an installed standalone Agent Skill's full SKILL.md instructions or a single supporting text file from its skill folder using progressive disclosure.
-Use when: You need the instructions in this installed standalone skill's SKILL.md, or want to read one of the supporting files listed under files/bundledFiles (such as references/, scripts/, or assets/).
+Use when: You need the instructions in this installed standalone skill's SKILL.md, or want to read a supporting text file listed under files. bundledFiles also inventories entries that may not be readable as text.
 Don't use when: You want to install a new standalone skill (use skills_install instead) or load guidance from a multi-skill Agent Plugin package (use load_agent_plugin instead).
 Arguments: Optional file (string relative to this skill folder, e.g. "references/guide.md"). Omit file (pass {}) to read SKILL.md. Any other argument key is rejected.
-Returns: { skillName, guidance, files, note?, bundledFiles: [{ kind, root, path }] } where guidance holds SKILL.md or the requested text file, files lists readable supporting files, bundledFiles lists paths under references/, scripts/, and assets/, and note explains any refused file request (unknown, unsafe, binary, over 256 KiB, or missing file reader).
+Returns: { skillName, guidance, files, note?, bundledFiles: [{ kind, root, path }] } where guidance holds SKILL.md, the requested text, or cached instructions if a file request is refused, files lists readable supporting files, bundledFiles lists paths under references/, scripts/, and assets/, and note explains any refused file request (unknown, unsafe, binary, over 256 KiB, or missing file reader).
 Side effects: None; read-only. Reads only operator-installed local skill content and never exposes absolute host paths.
 Fails when: Input is not an object or file is not a string (ToolInputError), any key other than file is provided (Error), the caller lacks the host's configured skill permission, or the injected file reader throws an underlying I/O error.
-Keywords: read skill, load skill guidance, skill instructions. Example requests: "load the instructions for this installed skill", "read the reference guide bundled with this skill"`,
+Keywords: read skill, load guidance, skill instructions
+Example requests: "load the instructions for this installed skill", "read the reference guide bundled with this skill"`,
     sideEffects: "none",
     authorization: { permission: host.permission },
     inputSchema: SKILL_INPUT_SCHEMA,
