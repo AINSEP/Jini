@@ -346,16 +346,24 @@ it('leaves the legacy grant usable for migration after an aborted SQLite write a
 });
 
 
-it('refreshes a migrated static grant without sending the host discovery URL as a resource', async () => {
+const migrationDiscoveryUrl = 'https://resource.example/mcp';
+
+it.each([
+  { discoveryUrl: migrationDiscoveryUrl },
+  { configuredIssuer: issuance.issuer },
+])('refreshes a static grant migrated with %j without sending a resource', async discoveryOptions => {
   const db = fixture({ grant: { ...sealed, schema: 1 } });
-  const discoveryUrl = 'https://resource.example/mcp';
   const guard = createOAuthUrlGuard({ assertAllowed: vi.fn() });
-  const discover = vi.fn<OAuthFetch>()
-    .mockResolvedValueOnce(Response.json({ resource: discoveryUrl, authorization_servers: [issuance.issuer] }))
-    .mockResolvedValueOnce(Response.json({ issuer: issuance.issuer, token_endpoint: issuance.tokenEndpoint }));
+  const discover = vi.fn<OAuthFetch>(async ({ url }) => {
+    if (url === 'https://resource.example/.well-known/oauth-protected-resource/mcp') {
+      return Response.json({ resource: migrationDiscoveryUrl, authorization_servers: [issuance.issuer] });
+    }
+    expect(url).toBe(new URL('/.well-known/oauth-authorization-server', issuance.issuer).href);
+    return Response.json({ issuer: issuance.issuer, token_endpoint: issuance.tokenEndpoint });
+  });
   const reseal = vi.fn<GrantMigrationDeps['reseal']>().mockResolvedValue(replacement.sealedOAuth);
   await expect(migrateGrant(key, {
-    ...migrationFor(db.fence()), discoveryUrl, discovery: { guard, fetchFn: discover }, reseal,
+    ...migrationFor(db.fence()), ...discoveryOptions, discovery: { guard, fetchFn: discover }, reseal,
     source: { verified: async () => ({
       kind: 'legacy-static', key, client: issuance.client, tokenEndpoint: issuance.tokenEndpoint, scopes: issuance.scopes,
     }) },
