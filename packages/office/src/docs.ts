@@ -1,5 +1,10 @@
+declare const model: unique symbol;
+
+/** Reserved for the Doc model. */
+export type Doc = { readonly [model]: never };
+
 export type {
-  Doc, DocCreate, DocEdit, DocExport, DocPort, DocRead, DocSave, DocSelection, DocSnapshot,
+  DocCreate, DocEdit, DocExport, DocPort, DocRead, DocRef, DocSave, DocSelection, DocSnapshot,
   DocumentContent, DocumentPatch, EditorTarget, RevisionTarget,
 } from './docs/types.js';
 export { cleanDocument, fromMarkdown, toMarkdown } from './docs/transforms.js';

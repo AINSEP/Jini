@@ -1,12 +1,12 @@
 import { expect, it } from 'vitest';
 import { fromMarkdown, patchDocument, readDocument, toMarkdown } from '../src/docs.js';
-import type { Doc, DocSelection, DocumentContent, DocumentPatch } from '../src/docs.js';
+import type { DocRef, DocSelection, DocumentContent, DocumentPatch } from '../src/docs.js';
 import { createMemoryUnitOfWork } from '../src/testing.js';
 
 type FixtureRow = { draft: DocumentContent; accepted: DocumentContent; acceptedRevision: number; pending: number };
 
 it('replays section edits, review, stale selection and undo against saved revisions', async () => {
-  const ref = 'dispatch-proof' as Doc;
+  const ref = 'dispatch-proof' as DocRef;
   const initial: DocumentContent = { kind: 'Document', html: fromMarkdown('## Dispatch\n\nMail the green proof.\n\n## Archive\n\nKeep the red proof.') };
   const { store } = createMemoryUnitOfWork<{ doc: FixtureRow }>();
   const docs = store('doc');

@@ -211,7 +211,8 @@ function alignBlock(block: Element, align: string) {
 }
 
 function format(root: HTMLElement, patch: Extract<DocumentPatch, { op: 'doc.format' }>) {
-  const blocks = patch.section ? sectionBlocks(root, patch.section) : Array.from(root.children);
+  // Zero is reserved for prepending with doc.insert. Formatting uses numbered sections.
+  const blocks = patch.section === undefined ? Array.from(root.children) : sectionBlocks(root, patch.section);
   for (const block of blocks) {
     markText(root, block, 'strong', patch.bold);
     markText(root, block, 'em', patch.italic);

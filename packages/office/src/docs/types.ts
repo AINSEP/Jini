@@ -1,9 +1,9 @@
 import type { OfficeFile } from '../export.js';
 import type { OfficeRef, RevisionMatch } from '../storage.js';
 
-export type Doc = OfficeRef<'doc'>;
-export type EditorTarget = { readonly ref: Doc; readonly node?: OfficeRef<'editor-node'> };
-export type RevisionTarget = EditorTarget & RevisionMatch<Doc>;
+export type DocRef = OfficeRef<'doc'>;
+export type EditorTarget = { readonly ref: DocRef; readonly node?: OfficeRef<'editor-node'> };
+export type RevisionTarget = EditorTarget & RevisionMatch<DocRef>;
 
 /** Editor positions are opaque to the headless implementation. */
 export type DocSelection = { from: number; to: number; text: string };
