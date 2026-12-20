@@ -16,7 +16,7 @@ function fixture(oldInstalled = false) {
   const optional = { layout, parseManifest: parseAgentPluginManifest, readInstallIdentity: readInstalledAgentPluginIdentity, sha256: (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex'), archiveReader: { async *entries() { const manifest = Buffer.from(JSON.stringify({ '$schema': 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json', name: 'demo', description: 'Demo' }));
     yield { kind: 'file', entryPath: 'plugin.json', declaredBytes: manifest.length, openReadStream: async function* () { yield manifest; } }; } },
     lifecycle: { installAgentPlugin: async (_input: unknown, options: { publishGuard(input: { plugin: unknown; publish(): Promise<unknown> }): Promise<unknown> }) => options.publishGuard({ plugin: candidate, publish: async () => { order.push('publish'); installed = [candidate]; return candidate; } }),
-      listInstalledPlugins: async () => installed, setAgentPluginActivation: async () => { order.push('off'); },
+      listInstalledPlugins: async () => installed, setAgentPluginActivation: async ({ enabled }: { enabled: boolean }) => { order.push(enabled ? 'on' : 'off'); },
     },
     createLifecycle: () => ({ updateAgentPlugin: async () => { throw new AgentPluginUpdateError({ code: 'PLUGIN_DOWNGRADE_REFUSED', message: 'Rejected update' }); } }),
     maxAgentPluginInstallArchiveBytes: () => 1000000, contain: async () => '/contained', assertOwnedPluginPath: async () => '/contained',
@@ -31,10 +31,10 @@ test('a rejected update preserves the old revision and never publishes', async (
   assert.deepEqual(await f.optional.lifecycle.listInstalledPlugins({ workspaceRoot: '/plugins/ws/ws' }), [{ pluginId: 'demo', archiveDigest: 'old', packageRoot: '/old', version: '1.0.0' }]);
   assert.deepEqual(f.order, []);
 });
-test('a new upload records OFF before publishing the package', async () => {
+test('a new upload records ON before publishing the package', async () => {
   const f = fixture();
   await installUploadedAgentPlugin(f.required, f.optional);
-  assert.deepEqual(f.order, ['off', 'publish']);
+  assert.deepEqual(f.order, ['on', 'publish']);
 });
 
 test('bound update refuses a missing settings snapshot before constructing lifecycle', async () => {
@@ -86,7 +86,7 @@ test('publication waits for publisher identity admission and persists nothing wh
   assert.equal(result.plugin.archiveDigest, f.required.expectedSha256);
   assert.deepEqual(candidateReads, ['/new', '/new']);
   assert.deepEqual(admissions, Array.from({ length: 2 }, () => ({ id: 'publisher/demo', localId: 'demo', family: 'agent-plugin' })));
-  assert.deepEqual(f.order, ['off', 'publish']);
+  assert.deepEqual(f.order, ['on', 'publish']);
   assert.deepEqual(await f.optional.lifecycle.listInstalledPlugins({ workspaceRoot: '/plugins/ws/ws' }), [result.plugin]);
 });
 

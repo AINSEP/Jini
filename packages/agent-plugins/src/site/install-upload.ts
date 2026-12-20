@@ -257,15 +257,6 @@ async function publishUpload(
   return { plugin, alreadyInstalled, ...(upgradeFrom.length > 0 ? { upgradeFrom } : {}), ...(warnings.length ? { warnings } : {}) };
 }
 
-/**
- * The explicit update: the candidate must carry the plugin id being updated, and the host must have
- * bound the settings-snapshot owner. Both are checked before the lifecycle owner opens its
- * transaction, so a refusal here changes nothing. The owner then re-checks the id, the installed
- * digest, bundled provenance and downgrades under the plugin lock.
- * @throws {AgentPluginUpdateError} PLUGIN_ID_MISMATCH, and every refusal of the lifecycle owner.
- * @throws {Error} A host that did not bind `snapshotSettings` (a wiring fault, not the caller's).
- * @complexity O(e + b), as the install it delegates to.
- */
 async function provisionNewUpload({ workspaceId, plugin, alreadyInstalled, upgradeFrom, mcpProvisioning }: {
   workspaceId: string; plugin: InstalledAgentPlugin; alreadyInstalled: boolean; upgradeFrom: readonly string[];
   mcpProvisioning: AgentPluginMcpProvisioningPort | undefined;
@@ -280,6 +271,15 @@ async function provisionNewUpload({ workspaceId, plugin, alreadyInstalled, upgra
   }
 }
 
+/**
+ * The explicit update: the candidate must carry the plugin id being updated, and the host must have
+ * bound the settings-snapshot owner. Both are checked before the lifecycle owner opens its
+ * transaction, so a refusal here changes nothing. The owner then re-checks the id, the installed
+ * digest, bundled provenance and downgrades under the plugin lock.
+ * @throws {AgentPluginUpdateError} PLUGIN_ID_MISMATCH, and every refusal of the lifecycle owner.
+ * @throws {Error} A host that did not bind `snapshotSettings` (a wiring fault, not the caller's).
+ * @complexity O(e + b), as the install it delegates to.
+ */
 async function updateUploadedAgentPlugin(
   required: InstallUploadedAgentPluginRequired & { readonly update: NonNullable<InstallUploadedAgentPluginRequired["update"]>; readonly archiveReader: AgentPluginArchiveReaderPort; readonly candidateId: string },
   optional: InstallUploadedAgentPluginOptional,

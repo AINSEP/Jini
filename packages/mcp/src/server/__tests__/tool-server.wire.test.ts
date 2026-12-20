@@ -648,7 +648,7 @@ describe('typed delegated publication — real MCP wire and existing daemon owne
     expect(typed.inputSchema).toEqual(draft.inputSchema);
     const result = await client.callTool({ name: typed.name, arguments: { id: 'draft-1' } });
     expect(result.isError).toBeUndefined();
-    expect(JSON.parse((result.content as { text: string }[])[0]!.text)).toEqual({ opened: true });
+    expect(JSON.parse((result.content as { text: string }[])[0]!.text)).toEqual({ status: 'completed', output: { opened: true } });
     expect(fetchImpl).toHaveBeenCalledOnce();
   });
 
