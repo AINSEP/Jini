@@ -2,7 +2,7 @@
  * labels, and a pan/zoom viewport with a fit-to-view button. Text always goes in through
  * `textContent`, never markup. */
 import type { DiagramNode, DiagramRow, DiagramSpec } from '@jini-ai/core/contracts/diagrams';
-import { edgeLabelWidth, layoutDiagram, MAX_EDGE_LABEL_CHARS, type DiagramLayoutEdge, type DiagramLayoutNode, type DiagramPoint } from './layout.js';
+import { edgeLabelWidth, layoutDiagram, MAX_EDGE_LABEL_CHARS, type DiagramLayout, type DiagramLayoutEdge, type DiagramLayoutNode, type DiagramPoint } from './layout.js';
 
 export const SVG_NS = 'http://www.w3.org/2000/svg';
 

@@ -277,7 +277,7 @@ function routePoints({ from, to, edge, direction, bounds }: {
 
 /** Turn outside the full endpoint ranks, then cross the skipped ranks outside the node bounds. */
 function routeShortcut({ from, to, edge, direction, bounds, fromBand, toBand }: {
-  from: DiagramLayoutNode; to: DiagramLayoutNode; edge: DiagramEdge;
+  from: RoutedNode; to: RoutedNode; edge: DiagramEdge;
   direction: 'right' | 'down'; bounds: { width: number; height: number };
   fromBand: RankBand; toBand: RankBand;
 }): { points: DiagramPoint[]; labelPoint: DiagramPoint } {
