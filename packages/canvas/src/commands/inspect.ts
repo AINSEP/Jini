@@ -4,7 +4,7 @@ import type { CanvasMeasurement, CanvasScreenInspection } from '../contracts.js'
 import type { CanvasElement, CanvasSourceAnalysis, CanvasSourceNode } from '../ports.js';
 import { maxMeasuredStyleLength, measuredProperties } from '../ports.js';
 import { readBoard, assertRevision } from './export.js';
-import { readInlineStyle } from './inline-style.js';
+import { decodeStyleAttribute, readInlineStyle } from './inline-style.js';
 import { CanvasInputError, diagnosticLabel, id, rejectInput } from './input.js';
 import { elementsFor, screenById } from './screen.js';
 import { tokenReadback } from './token.js';
@@ -61,27 +61,12 @@ function encloses(candidate: CanvasElement, target: CanvasElement, sourceLength:
     && inner.start <= target.start && target.openEnd <= inner.end;
 }
 
-const attributeEntities: ReadonlyMap<string, string> = new Map([
-  ['quot', '"'], ['apos', "'"], ['amp', '&'], ['lt', '<'], ['gt', '>'],
-  ['semi', ';'], ['colon', ':'], ['lpar', '('], ['rpar', ')'], ['Tab', '\t'], ['NewLine', '\n'],
-]);
-
-export function scanStyle(source: string): string {
-  return source.replace(/&(#(?:x[\da-f]+|\d+)|[a-z]+);/giu, (original, entity: string) => {
-    if (!entity.startsWith('#')) return attributeEntities.get(entity) ?? original;
-    const hex = entity[1]?.toLowerCase() === 'x';
-    const point = Number.parseInt(entity.slice(hex ? 2 : 1), hex ? 16 : 10);
-    // Reject code points HTML cannot decode as themselves.
-    return point > 0 && point <= 0x10ffff && !(point >= 0xd800 && point <= 0xdfff) ? String.fromCodePoint(point) : '\ufffd';
-  });
-}
-
 function scannedElement(elements: readonly CanvasElement[], address: Address, sourceLength: number): AuthoredElement {
   const target = elements.find(row => row.handle === address.handle);
   if (!target) handleError(address, 'missing');
   if (target.start < 0 || target.start >= target.openEnd || target.openEnd > sourceLength) handleError(address, 'unsafe');
   return {
-    style: scanStyle(target.style?.value ?? ''),
+    style: decodeStyleAttribute(target.style?.value ?? ''),
     ancestors: elements.filter(row => encloses(row, target, sourceLength))
       .sort((left, right) => left.start - right.start).map(row => row.handle),
     ancestryComplete: false,

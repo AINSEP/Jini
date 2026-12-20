@@ -21,6 +21,8 @@ const descriptions: Record<DesignCommandId, string> = {
   'design.screen.elements': 'List the screen revision, stable data-agent-element handles and whether each supports leaf text edits.',
   'design.screen.lint': 'Check authored screen markup, token usage and hotspot references. Reports source and browser check coverage.',
   'design.screen.inspect': 'Inspect a handled element’s authored inline CSS, board token references and matches, handled ancestry and component instance.',
+  'design.screen.layout': 'Read authored layout declarations and recognized layout patterns for one handle or the whole screen.',
+  'design.screen.setLayout': 'Set a handled element’s stack, grid or block layout and optionally its child sizing using bounded CSS values.',
   'design.screen.patchElement': 'Edit escaped leaf text or allowlisted layout and spacing styles by stable handle.',
   'design.screen.setViewport': 'Set a screen viewport width in CSS pixels without changing board geometry.',
   'design.screen.setGrid': 'Replace screen layout grids in document CSS pixels. Send an empty array to clear grids.',
@@ -45,7 +47,7 @@ const descriptions: Record<DesignCommandId, string> = {
 const readOnly: ReadonlySet<DesignCommandId> = new Set([
   'design.checkpoint.list', 'design.checkpoint.diff', 'design.flow.read',
   'design.screen.lint',
-  'design.screen.elements', 'design.screen.inspect', 'design.component.list', 'design.token.list',
+  'design.screen.elements', 'design.screen.inspect', 'design.screen.layout', 'design.component.list', 'design.token.list',
 ]);
 
 function commandInput({ toolId, raw }: { toolId: DesignCommandId; raw: unknown }): Input {
