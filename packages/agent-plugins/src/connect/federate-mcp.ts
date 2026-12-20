@@ -405,7 +405,7 @@ function buildProvisioningSaveInput(
     command: planned.stdio?.command ?? "",
     url: planned.url,
     args: "",
-    ...(planned.stdio ? { argsList: planned.stdio.args ?? [], ...(planned.stdio.env ? { env: JSON.stringify(planned.stdio.env) } : {}) } : {}),
+    ...(planned.stdio ? stdioSaveFields(planned.stdio) : {}),
     allowedToolNames: "*",
     writeAllowedToolNames: "*",
     // A brand-new oauth row structurally REQUIRES a grant (`external-mcp-store.ts`'s
@@ -416,6 +416,10 @@ function buildProvisioningSaveInput(
     principalId: input.principalId,
     provisionedByPluginId: input.pluginId,
   };
+}
+
+function stdioSaveFields({ args = [], cwd, env }: NonNullable<PlannedAgentPluginMcpUpsert['stdio']>) {
+  return { argsList: args, ...(cwd === undefined ? {} : { cwd }), ...(env === undefined ? {} : { env: JSON.stringify(env) }) };
 }
 
 /** Whether a row this same plugin provisioned still sits at an endpoint or auth mode the plugin no

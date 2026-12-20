@@ -1,7 +1,6 @@
 /**
  * @file MCP transport trust classification and contained reads of installed plugin skills/config.
  * Disk readers compose the lifecycle owner's path-containment guarantee with real file reads.
- * See classifyAgentPluginMcpServerTrust for the local-execution and remote-tool admission boundary.
  *
  * The Agent Plugins v1.0.0 open standard parsed here is distinct from any host's own signed package
  * format; their contracts cannot be unified. Only plugin.json metadata can authorize operator reads;
@@ -72,6 +71,21 @@ function createInstalledMcpConfigReader({ readFile, assertContainedOnDisk, parse
   };
 }
 
+async function resolveStdioWorkingDirectory({ server, packageRoot, contain }: {
+  server: Extract<McpServerConfig, { type: "stdio" }>; packageRoot: string;
+  contain: ReturnType<typeof createPackagePathsModule>["assertContainedOnDisk"];
+}): Promise<Extract<McpServerConfig, { type: "stdio" }>> {
+  const expand = (value: string) => value.replaceAll("${PLUGIN_ROOT}", () => packageRoot);
+  const relative = server.cwd?.replace(/^\$\{PLUGIN_ROOT\}(?:[/\\]|$)/, "") ?? "";
+  // Stdio starts in its package and may only select a contained working directory.
+  const cwd = relative === "" || relative === "." ? packageRoot : await contain(packageRoot, relative);
+  return {
+    ...server, cwd, command: expand(server.command),
+    ...(server.args === undefined ? {} : { args: server.args.map(expand) }),
+    ...(server.env === undefined ? {} : { env: Object.fromEntries(Object.entries(server.env).map(([key, value]) => [key, expand(value)])) }),
+  };
+}
+
 function buildModule(ports: AgentPluginLifecyclePorts) {
   const readFile = ports.filesystem.readFile.bind(ports.filesystem);
   const parseAgentPluginMcpConfig = (value: unknown, pluginManifest?: unknown) => parseAgentPluginMcpConfigValue({ value, extensionNamespace: resolveAgentPluginLifecycleNamespace({ value: pluginManifest, extensionNamespace: ports.extensionNamespace }, { legacyIdentity: ports.legacyIdentity }) }, { pluginManifest, readServerMetadata: ports.readServerMetadata, legacyMcpAliases: ports.legacyMcpAliases, legacyIdentity: ports.legacyIdentity });
@@ -127,7 +141,18 @@ function buildModule(ports: AgentPluginLifecyclePorts) {
    * readInstalledMcpConfig tolerates. @complexity See readInstalledMcpConfig. */
   async function readInstalledMcpServers(packageRoot: string): Promise<Readonly<Record<string, McpServerConfig>>> {
     const config = await readInstalledMcpConfig(packageRoot);
-    return config?.servers ?? {};
+    const servers: Record<string, McpServerConfig> = {};
+    for (const [key, server] of Object.entries(config?.servers ?? {})) {
+      try {
+        servers[key] = server.type === "stdio"
+          ? await resolveStdioWorkingDirectory({ server, packageRoot, contain: assertContainedOnDisk })
+          : server;
+      } catch {
+        // A path escaping this package must not affect the other declared connections.
+        ports.onEvent?.({ event: 'agent-plugin-metadata-warning', message: 'A plugin MCP working directory could not be resolved inside its package.' });
+      }
+    }
+    return servers;
   }
 
   return { classifyAgentPluginMcpServerTrust, readInstalledSkillMarkdown, readInstalledSkillFile, readInstalledMcpServerIds, readInstalledMcpServers };
