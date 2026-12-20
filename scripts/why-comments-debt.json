@@ -6,6 +6,10 @@
       "reason": "Row 27 fulfills this TODO by adding the optional transition port and animating committed playback steps."
     },
     {
+      "id": "6ae46a3e797b",
+      "reason": "Row 23 completes this TODO by providing the offline browser screen snapshot SVG renderer in the capture adapter."
+    },
+    {
       "id": "3c11a53a8f3b",
       "reason": "Row 13 fulfills this TODO. Layout decodes authored pins and attaches boxes from the shared revision-bound measurement path."
     },

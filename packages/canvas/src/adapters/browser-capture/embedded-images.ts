@@ -1,3 +1,6 @@
+import { readImageHeader } from '@jini-ai/core/primitives';
+import { rejectInput } from '../../commands/input.js';
+
 const IMAGE_ATTRS = ['src', 'href', 'xlink:href'] as const;
 const IMAGE_STYLES = ['background-image', 'list-style-image', 'border-image-source', 'mask-image', 'content'] as const;
 
@@ -39,4 +42,31 @@ export function keepEmbeddedCloneImages(document: Document): void {
   for (const element of document.querySelectorAll('*')) {
     if ('style' in element) keepEmbeddedStyles(window, element as ElementCSSInlineStyle & Element);
   }
+}
+
+const maxImageUrlLength = 1_400_000;
+
+function invalidSnapshotImage(): never {
+  return rejectInput('canvas.export.unsupported', 'Cannot represent an image without bounded embedded PNG or JPEG data in offline screen SVG. Use PNG.');
+}
+
+function validImageHeader(data: string, mime: string): boolean {
+  // Reject malformed base64 before decoding and use encoded dimensions to catch density-adjusted images.
+  if (data.length % 4 !== 0) return false;
+  const header = readImageHeader({ body: Uint8Array.from(atob(data), byte => byte.charCodeAt(0)) });
+  return header?.mimeType === `image/${mime}` && header.width * header.height <= 16_000_000;
+}
+
+export function snapshotImageSource(image: HTMLImageElement): string {
+  const src = image.getAttribute('src') ?? '';
+  const match = /^data:image\/(png|jpeg);base64,([a-z0-9+/]+={0,2})$/iu.exec(src);
+  // Responsive sources can select a different image than the bounded src being serialized.
+  if (!match || src.length > maxImageUrlLength || image.currentSrc !== src) {
+    return invalidSnapshotImage();
+  }
+  // Require a decoded image as well as a valid binary header. A forged header alone cannot supply pixels.
+  if (!validImageHeader(match[2]!, match[1]!.toLowerCase()) || !image.complete || !image.naturalWidth) {
+    return invalidSnapshotImage();
+  }
+  return src;
 }

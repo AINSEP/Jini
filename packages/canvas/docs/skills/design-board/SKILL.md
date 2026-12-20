@@ -52,7 +52,7 @@ override to duplicating the component. A definition may carry HTML with `data-pr
 declare each slot as text or boolean; set per-instance values instead of editing the materialized
 markup. Detach when an instance should keep its current materialized value but no longer follow
 later definition edits. HTML component writes require a host source analyzer. If it is missing, use a
-text component or have the host add the analyzer. Use `design.component.resetProps` with the
+text component or have the host add the analyzer. For a swap slot, set its value to a different board-local component ID without handles or swaps. Target edits update all instances using that target. Use `design.component.resetProps` with the
 names of slots that should inherit the definition again. Use text overrides for text components
 and named properties for HTML components. Detach to edit saved component content directly.
 
@@ -69,7 +69,7 @@ revision. To restore, list and diff the checkpoint, then request approval for th
 checkpoint and revision. Do not report a restore before the confirmed tool returns success.
 
 Exports return an opaque artifact reference. Use `design.export.svg` when advertised and
-provide the screen ID and current board revision. Label the result **Screen snapshot SVG**.
+provide the screen ID and current board revision. Label the result **Screen snapshot SVG**. The browser adapter supports static text, basic layout, solid paint and embedded PNG/JPEG. If it reports `canvas.export.unsupported`, use PNG for that screen.
 Use **Drawing SVG** for a separate sketch export. For markup, use full-page CSS coordinates and the
 returned scale. A truncated capture does not cover the page beyond its reported height.
 

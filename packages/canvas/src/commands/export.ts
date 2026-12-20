@@ -1,7 +1,7 @@
 import { isAbortError } from '@jini-ai/core/text';
 import type { CanvasArtifact, CanvasMime, CanvasSnapshot } from '../contracts.js';
 import type { CanvasOutputPort, CanvasSignal, CanvasTurn, DesignCanvasDependencies } from '../ports.js';
-import { diagnosticLabel, id, rejectInput, revision, type Input } from './input.js';
+import { CanvasInputError, diagnosticLabel, id, rejectInput, revision, type Input } from './input.js';
 import { screenById } from './screen.js';
 
 export async function readBoard({ dependencies, boardId, signal }: {
@@ -54,8 +54,8 @@ class CanvasExportPortError extends Error {
   }
 }
 
-async function callExportPort<T>({ port, operation, signal, work }: {
-  port: 'render' | 'output'; operation: string; signal: CanvasSignal; work: () => Promise<T>;
+async function callExportPort<T>({ port, operation, signal, work, preserveInputError = false }: {
+  port: 'render' | 'output'; operation: string; signal: CanvasSignal; work: () => Promise<T>; preserveInputError?: boolean;
 }): Promise<T> {
   try {
     return await work();
@@ -63,6 +63,8 @@ async function callExportPort<T>({ port, operation, signal, work }: {
     // A cancelled adapter may reject with a transport error instead of the signal's reason.
     signal.throwIfAborted();
     if (isAbortError({ error: cause })) throw cause;
+    // The stock SVG adapter uses bounded, coded input diagnostics for unsupported screens.
+    if (preserveInputError && cause instanceof CanvasInputError) throw cause;
     throw new CanvasExportPortError('canvas.port.failed', `${port} could not complete ${operation}.`, { cause });
   }
 }
@@ -143,8 +145,7 @@ export async function exportSvg(required: ExportArgs): Promise<CanvasArtifact & 
   screenById({ board, screenId });
   signal.throwIfAborted();
   const renderSvg = render.renderSvg;
-  // TODO(job 23): Bind the offline browser screen snapshot SVG renderer in the capture adapter.
-  const result = await callExportPort({ port: 'render', operation: 'screen snapshot SVG export', signal,
+  const result = await callExportPort({ port: 'render', operation: 'screen snapshot SVG export', signal, preserveInputError: true,
     work: () => renderSvg.call(render, { board, principal: turn.principal, screenId }, { signal }),
   });
   signal.throwIfAborted();

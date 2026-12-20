@@ -12,7 +12,7 @@
    "CanvasCheckpointStatus": "type:852499720e",
    "CanvasCommit": "interface:1e5cf05872",
    "CanvasComponent": "interface:88e6362f2d",
-   "CanvasComponentPropertyType": "type:54b65d823b",
+   "CanvasComponentPropertyType": "type:d6f32dec47",
    "CanvasComponentVariant": "interface:52da422f81",
    "CanvasConstraintAxis": "type:c99c09a655",
    "CanvasConstraints": "type:e23f6550b1",
@@ -81,7 +81,7 @@
    "bindCanvasDesignCommands": "function:f434e317c2",
    "createCanvasHtmlPort": "function:b97562b72c",
    "createDesignCanvas": "function:3b1431975b",
-   "designCommandSchemas": "variable:c728011db8",
+   "designCommandSchemas": "variable:f3b5eaa991",
    "diffCheckpoint": "function:288d34ad5d",
    "saveBoardLayout": "function:ef200c4bac",
    "stepFlow": "function:75e89d5419"
@@ -104,7 +104,8 @@
    "createBrowserCapture": "function:128f9259fe",
    "createBrowserCaptureScreenshot": "function:4b2b47d313",
    "createBrowserLint": "function:19b673524a",
-   "createBrowserMeasure": "function:da79ae0c40"
+   "createBrowserMeasure": "function:da79ae0c40",
+   "createBrowserSvg": "function:717ed3dc9f"
   }
  },
  "./adapters/excalidraw": {
@@ -324,7 +325,7 @@
    "BoardPlacement": "interface:d3e455efd1",
    "BoardSceneChange": "interface:ca3b7a7128",
    "BoardSceneController": "interface:b692a669e4",
-   "BoardSceneElement": "interface:5b5ec8e30f",
+   "BoardSceneElement": "type:82f9b078c5",
    "BoardScenePort": "interface:3dad4fcce7",
    "BoardStorePort": "interface:e7d9a6f2d7",
    "BoardViewport": "interface:aa6da360a4",

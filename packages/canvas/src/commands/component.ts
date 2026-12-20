@@ -2,6 +2,7 @@ import type { CanvasComponent, CanvasComponentVariant, CanvasInstance, CanvasScr
 import type { CanvasElement, CanvasHtmlPort, CanvasSourceNode, CanvasSourceRange } from '../ports.js';
 import { renderComponentHtml, requireAnalysis, validateComponent } from './component-html.js';
 import { diagnosticLabel, fieldError, id, rejectInput, string } from './input.js';
+import { assertSwapTarget, swapReference, swapRenderer } from './swap.js';
 import type { Mutation } from './mutations.js';
 import { readVariantKey, sameAxes, sameVariant, variantRow } from './variant.js';
 import { assertComponentEdit, elementByHandle, elementsFor, escapeText, screenById } from './screen.js';
@@ -35,9 +36,9 @@ function expansionLimit(limit: number): never {
   return rejectInput('canvas.component.limit', `Expansion exceeds ${limit} bytes.`);
 }
 
-function renderEdit({ definition, instance, element, nodes, analyze }: {
+function renderEdit({ definition, instance, element, nodes, analyze, swap }: {
   definition: CanvasComponent; instance: CanvasInstance; element: CanvasElement;
-  nodes: readonly CanvasSourceNode[]; analyze: CanvasHtmlPort['analyze'];
+  nodes: readonly CanvasSourceNode[]; analyze: CanvasHtmlPort['analyze']; swap: ReturnType<typeof swapRenderer>;
 }): ComponentEdit {
   if (definition.html === undefined) {
     // Keep the existing scan-only text edit and its diagnostics.
@@ -48,6 +49,7 @@ function renderEdit({ definition, instance, element, nodes, analyze }: {
   const { range, contextTag, closingLength } = componentTarget({ element, nodes });
   const fragment = renderComponentHtml({
     source: selectedHtml(definition, instance), properties: definition.properties, props: instance.props, analyze: analyze!, contextTag,
+    handle: instance.handle, swap: (name, targetId) => swap(definition, name, targetId),
   });
   return { element, range, fragment, closingLength };
 }
@@ -82,7 +84,7 @@ function assertNodeContext(node: CanvasSourceNode, edits: readonly ComponentEdit
     if (authoredOwner !== owner) contextChanged((authoredOwner ?? owner)!.element.handle);
   }
   // The instance close tag must remain at its original boundary after shifting offsets.
-  if (root && !matchesRenderedRoot(node, root)) contextChanged(root.element.handle);
+  if (root?.closingLength !== undefined && !matchesRenderedRoot(node, root)) contextChanged(root.element.handle);
 }
 
 const tableContexts: ReadonlySet<string> = new Set(['table', 'tbody', 'thead', 'tfoot', 'tr', 'colgroup']);
@@ -166,16 +168,19 @@ function spliceEdits(source: string, edits: ComponentEdit[]) {
   return { source: chunks.join('') + source.slice(end), shifted };
 }
 
-function renderScreen({ board, html, definition, screen, instances, budget }: ComponentMutation & {
-  screen: CanvasScreen; instances: readonly CanvasInstance[]; budget: { bytes: number };
+type RenderBinding = { definition: CanvasComponent; instance: CanvasInstance };
+
+function renderScreen({ board, html, screen, bindings, budget, swap }: Omit<ComponentMutation, 'definition'> & {
+  screen: CanvasScreen; bindings: readonly RenderBinding[]; budget: { bytes: number }; swap: ReturnType<typeof swapRenderer>;
 }): CanvasScreen {
-  const analyze = definition.html === undefined ? undefined : requireAnalysis(html);
+  // Dependents and direct instances can share a screen. Validate their combined edit once.
+  const analyze = bindings.some(({ definition }) => definition.html !== undefined) ? requireAnalysis(html) : undefined;
   const nodes = analyze?.({ html: screen.html }).nodes ?? [];
   const elements = elementsFor({ screen, html });
-  const edits = instances.map(instance => {
+  const edits = bindings.map(({ definition, instance }) => {
     const element = elementByHandle({ screen, html, handle: instance.handle, elements });
     assertComponentEdit({ board, screen, elements, element, includeDescendants: true });
-    return renderEdit({ definition, instance, element, nodes, analyze });
+    return renderEdit({ definition, instance, element, nodes, analyze, swap });
   });
   const result = spliceEdits(screen.html, edits);
   // Keep unchanged screen snapshots by identity and exclude them from the expansion budget.
@@ -185,7 +190,7 @@ function renderScreen({ board, html, definition, screen, instances, budget }: Co
   if (analyze) {
     const rendered = analyze({ html: result.source }).nodes;
     if (JSON.stringify(outsideTree(nodes, edits)) !== JSON.stringify(outsideTree(rendered, result.shifted))) {
-      contextChanged(instances[0]!.handle);
+      contextChanged(bindings[0]!.instance.handle);
     }
     assertReferences(checkRenderedHandles(nodes, edits), checkRenderedHandles(rendered, result.shifted), referencedHandles(board, screen.id));
   }
@@ -213,18 +218,20 @@ function checkExpansion(source: string, previous: number): number {
   return bytes;
 }
 
-function materialize(required: ComponentMutation & { instances: readonly CanvasInstance[] }): CanvasSnapshot {
-  const grouped = new Map<string, CanvasInstance[]>();
-  for (const instance of required.instances) {
-    const group = grouped.get(instance.screenId) ?? [];
-    group.push(instance);
-    grouped.set(instance.screenId, group);
+function materialize({ board, html, bindings }: Omit<ComponentMutation, 'definition'> & { bindings: readonly RenderBinding[] }): CanvasSnapshot {
+  const grouped = new Map<string, RenderBinding[]>();
+  for (const binding of bindings) {
+    const key = binding.instance.screenId;
+    const group = grouped.get(key) ?? [];
+    group.push(binding);
+    grouped.set(key, group);
   }
   const budget = { bytes: 0 };
-  const replacements = new Map([...grouped].map(([screenId, instances]) => [
-    screenId, renderScreen({ ...required, screen: screenById({ board: required.board, screenId }), instances, budget }),
+  const swap = swapRenderer(board, html);
+  const replacements = new Map([...grouped].map(([screenId, bindings]) => [
+    screenId, renderScreen({ board, html, screen: screenById({ board, screenId }), bindings, budget, swap }),
   ]));
-  return { ...required.board, screens: required.board.screens.map(screen => replacements.get(screen.id) ?? screen) };
+  return { ...board, screens: board.screens.map(screen => replacements.get(screen.id) ?? screen) };
 }
 
 /** Validates one instance's property values against its definition's declared types. */
@@ -240,15 +247,20 @@ function instanceProps({ definition, value }: {
   const checked = entries.map(([name, raw]) => {
     const type = Object.hasOwn(properties, name) ? properties[name] : undefined;
     if (!type) rejectInput('canvas.component.unknown-property', `The component "${diagnosticLabel(definition.id)}" does not declare the property "${diagnosticLabel(name)}".`);
-    if (type === 'text') {
-      if (typeof raw !== 'string' || raw.length > 16_000) rejectInput('canvas.component.property-value', `Expected bounded text for the component property "${diagnosticLabel(name)}".`);
-      return [name, raw] as const;
-    }
-    if (typeof raw !== 'boolean') rejectInput('canvas.component.property-value', `Expected true or false for the component property "${diagnosticLabel(name)}".`);
-    return [name, raw] as const;
+    return [name, checkedSlotValue(type, name, raw)] as const;
   });
   // fromEntries defines own keys, so a property literally named __proto__ stays data.
   return Object.fromEntries(checked);
+}
+
+function checkedSlotValue(type: NonNullable<CanvasComponent['properties']>[string], name: string, raw: unknown): string | boolean {
+  if (type === 'swap') return id({ [`props.${name}`]: raw }, `props.${name}`);
+  if (type === 'text') {
+    if (typeof raw !== 'string' || raw.length > 16_000) rejectInput('canvas.component.property-value', `Expected bounded text for the component property "${diagnosticLabel(name)}".`);
+    return raw;
+  }
+  if (typeof raw !== 'boolean') rejectInput('canvas.component.property-value', `Expected true or false for the component property "${diagnosticLabel(name)}".`);
+  return raw;
 }
 
 function withCheckedProps({ definition, instance }: { definition: CanvasComponent; instance: CanvasInstance }): CanvasInstance {
@@ -261,7 +273,10 @@ function withCheckedProps({ definition, instance }: { definition: CanvasComponen
 }
 
 function validateDefinition({ definition, html }: { definition: CanvasComponent; html: CanvasHtmlPort }): void {
-  const nodes = validateComponent(definition, html);
+  validateAnalyzedDefinition(definition, html, validateComponent(definition, html));
+}
+
+function validateAnalyzedDefinition(definition: CanvasComponent, html: CanvasHtmlPort, nodes: readonly CanvasSourceNode[]): void {
   checkRenderedHandles(nodes, []);
   // The host parser is the authority on whether authored HTML is safely addressable.
   if (definition.html !== undefined) html.elements({ html: definition.html });
@@ -283,20 +298,44 @@ function linkComponent(required: ComponentMutation & { instance: CanvasInstance 
   const { board, definition } = required;
   const instance = withCheckedProps({ definition, instance: required.instance });
   if (board.instances.some(row => sameInstance(row, instance))) rejectInput('canvas.component.exists', `The element already has a linked component: ${diagnosticLabel(instance.handle)}.`);
-  return { ...materialize({ ...required, instances: [instance] }), instances: [...board.instances, instance] };
+  return { ...materialize({ ...required, bindings: [{ definition, instance }] }), instances: [...board.instances, instance] };
 }
 
 export function updateComponent({ board, html, definition }: ComponentMutation): CanvasSnapshot {
   const previous = componentById(board, definition.id);
   // Omitted optional fields keep their stored value, so a text edit cannot silently drop HTML.
   const merged: CanvasComponent = { ...previous, ...definition };
-  validateDefinition({ definition: merged, html });
-  // An update must keep every stored row compatible, including rows without an instance.
-  for (const variant of merged.variants ?? []) validateVariantHtml(merged, variant, html);
+  const dependents = swapDependents(board, merged.id);
+  const reference = dependents[0]?.name;
+  checkDefinitionUpdate(merged, html, reference);
   const next = replaceDefinition(board, merged);
-  const instances = board.instances.filter(row => row.componentId === merged.id)
-    .map(instance => withCheckedProps({ definition: merged, instance }));
-  return materialize({ board: next, html, definition: merged, instances });
+  const direct = board.instances.filter(row => row.componentId === merged.id)
+    .map(instance => ({ definition: merged, instance: withCheckedProps({ definition: merged, instance }) }));
+  return materialize({ board: next, html, bindings: [...direct, ...dependents] });
+}
+
+function swapDependents(board: CanvasSnapshot, targetId: string): (RenderBinding & { name: string })[] {
+  const definitions = new Map(board.components.map(definition => [definition.id, definition]));
+  const dependents: (RenderBinding & { name: string })[] = [];
+  for (const instance of board.instances) {
+    const definition = definitions.get(instance.componentId);
+    // Missing definitions have no declarations that can establish a swap reference.
+    if (!definition) continue;
+    const name = swapReference(definition, instance, targetId);
+    if (name !== undefined) dependents.push({ definition, instance, name });
+  }
+  return dependents;
+}
+
+function checkDefinitionUpdate(definition: CanvasComponent, html: CanvasHtmlPort, reference: string | undefined): void {
+  // An update must keep every stored row compatible, including rows without an instance.
+  for (const source of [definition.html, ...(definition.variants ?? []).map(variant => variant.html)]) {
+    const row = source === undefined ? definition : { ...definition, html: source };
+    const nodes = validateComponent(row, html);
+    // Keep every live swap address valid before applying any replacements.
+    if (reference !== undefined) assertSwapTarget(row, nodes, reference);
+    validateAnalyzedDefinition(row, html, nodes);
+  }
 }
 
 export function bindComponent({ board, html, instance }: Omit<ComponentMutation, 'definition'> & { instance: CanvasInstance }): CanvasSnapshot {
@@ -357,7 +396,7 @@ function saveProps({ board, html, definition, instance, props }: ComponentMutati
 
 function saveInstance({ board, html, definition, instance }: ComponentMutation & { instance: CanvasInstance }): CanvasSnapshot {
   const instances = board.instances.map(row => sameInstance(row, instance) ? instance : row);
-  return materialize({ board: { ...board, instances }, html, definition, instances: [instance] });
+  return materialize({ board: { ...board, instances }, html, bindings: [{ definition, instance }] });
 }
 
 function componentById(board: CanvasSnapshot, componentId: string): CanvasComponent {
@@ -370,9 +409,9 @@ function replaceDefinition(board: CanvasSnapshot, definition: CanvasComponent): 
   return { ...board, components: board.components.map(row => row.id === definition.id ? definition : row) };
 }
 
-function validateVariantHtml(definition: CanvasComponent, variant: CanvasComponentVariant, html: CanvasHtmlPort): void {
+function validateVariantHtml(definition: CanvasComponent, variant: CanvasComponentVariant, html: CanvasHtmlPort, reference?: string): void {
   // Every row must implement the same declared slots and safe source boundaries as the base.
-  validateDefinition({ definition: { ...definition, html: variant.html }, html });
+  checkDefinitionUpdate({ ...definition, html: variant.html, variants: [] }, html, reference);
 }
 
 export function addComponentVariant({ board, input, html }: Mutation): CanvasSnapshot {
@@ -392,7 +431,7 @@ export function addComponentVariant({ board, input, html }: Mutation): CanvasSna
     rejectInput('canvas.component.variant', `Variant ${diagnosticLabel(JSON.stringify(key))} already exists.`);
   }
   const variant = { key, html: source };
-  validateVariantHtml(definition, variant, html);
+  validateVariantHtml(definition, variant, html, swapDependents(board, definition.id)[0]?.name);
   return replaceDefinition(board, { ...definition, variants: [...rows, variant] });
 }
 
