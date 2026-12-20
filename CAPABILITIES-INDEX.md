@@ -921,7 +921,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/agent-plugins/scheduler` | asset | universal | — |
 | `@jini-ai/agent-plugins/scheduler/*` | asset | universal | — |
 | `@jini-ai/agent-plugins/scheduler/notify/core` | `createNotificationRouter`, `createChatChannel`, `createEmailChannel`, `createRemoteChannel` | universal | — |
-| `@jini-ai/agent-plugins/scheduler/notify/macos` | `createMacOSChannel` | node | — |
+| `@jini-ai/agent-plugins/scheduler/notify/macos` | `createMacOSChannel`, `isMacOSBackgroundLaunch`, `bindMacOSNotificationLifecycle` | node | — |
 | `@jini-ai/agent-plugins/calendar` | asset | universal | — |
 | `@jini-ai/agent-plugins/calendar/*` | `lib/sqlite-store.mjs` provides `createSqliteCalendarStore` to restore events by ID and revision. | universal | — |
 | `@jini-ai/agent-plugins/calendly` | asset | universal | — |

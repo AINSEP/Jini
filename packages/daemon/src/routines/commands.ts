@@ -29,7 +29,7 @@ export type RoutineCommandOptions = {
 type ActorAndId = { actor: RoutineActor; id: string };
 
 export interface RoutineCommandsRequired {
-  readonly store: Pick<RoutineStore, 'list' | 'get' | 'create' | 'update' | 'setEnabled' | 'delete' | 'listRuns'>;
+  readonly store: Pick<RoutineStore, 'list' | 'get' | 'create' | 'update' | 'setEnabled' | 'delete' | 'listRuns' | 'cancelAnchor'>;
   readonly service: Pick<RoutineService, 'rescheduleOne' | 'unschedule'> &
     Partial<Pick<RoutineService, 'jobHandler' | 'validateJob' | 'describeRun'>> & {
     runNow(required: { readonly routineId: string }): Promise<{ runId?: string; projectId?: string; conversationId?: string; agentRunId?: string }>;
@@ -203,6 +203,16 @@ export function createRoutineCommands(required: RoutineCommandsRequired, options
       assertRoutineResume(current);
       const revision = options.expectedRevision ?? current?.revision;
       return committed('setEnabled', await store.setEnabled({ id, enabled }, revision === undefined ? {} : { expectedRevision: revision }));
+    },
+    async cancelAnchor({ actor, id, note }: ActorAndId & { note: string }, options: RoutineCommandOptions = {}) {
+      const denial = await gate(actor);
+      if (denial) return denial;
+      if (!store.cancelAnchor) {
+        return { ok: false as const, reason: 'ROUTINE_ANCHOR_UNAVAILABLE', status: 503,
+          message: 'ROUTINE_ANCHOR_UNAVAILABLE: this routine store cannot record anchor cancellations' };
+      }
+      const routine = await store.cancelAnchor({ id, note }, options.expectedRevision === undefined ? {} : { expectedRevision: options.expectedRevision });
+      return committed('setEnabled', routine);
     },
     async delete({ actor, id }: ActorAndId, options: RoutineCommandOptions = {}) {
       const denial = await gate(actor);

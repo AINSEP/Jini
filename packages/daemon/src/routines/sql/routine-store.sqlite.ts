@@ -3,6 +3,7 @@ import { ToolInputError } from '@jini-ai/core';
 import { ClientFacingError } from '@jini-ai/core/contracts/server';
 import { observeNativeSqlite, type NativeSqliteObservability, type SqliteDb } from '@jini-ai/core/contracts/storage';
 import type { RoutineStore, RoutineCreateInput, RoutineUpdateInput } from '../routine-store.js';
+import { anchorCancellationRun } from '../anchor-cancellation.js';
 import { assertRoutineRevision, matchesRoutineFilter, summarizeLastRun } from '../routine-store.js';
 import type { ClaimResult, DurableRoutine, DurableRoutineRun, RoutineDurablePersistence, RoutineRun, RoutineRunEntry } from '../types.js';
 import { assertRoutineSpend } from '../spending.js';
@@ -413,6 +414,24 @@ function createRoutineRunPersistence({ db, scope, readers, statements, claimDueS
   };
 }
 
+function prepareAnchorCancellation({ db, scope, list, insertRun, now, newId }: {
+  db: SqliteDb; scope: string; list: RoutineReaders['list']; insertRun: RunStatements['insertRun'];
+  now: () => number; newId: () => string;
+}): NonNullable<RoutineStore['cancelAnchor']> {
+  const disable = db.prepare(`UPDATE jini_routines SET enabled=0,next_run_at=NULL,anchor_json=NULL,updated_at=?,revision=revision+1
+    WHERE scope=? AND id=? AND deleted_at IS NULL`);
+  return async ({ id, note }, { expectedRevision } = {}) => db.transaction(() => {
+    const routine = list().find(row => row.id === id);
+    if (!routine?.anchor) return null;
+    assertRoutineRevision(routine, expectedRevision);
+    // Append history transactionally with disabling the routine, independently of the run lease.
+    const at = now();
+    disable.run(at, scope, id);
+    insertRun({ ...anchorCancellationRun({ id: newId(), routineId: id, note, now: at }), holderId: 'calendar' });
+    return list().find(row => row.id === id) ?? null;
+  }).immediate();
+}
+
 export function createSqliteRoutineStore(
   { db: borrowed, scope }: { db: SqliteDb; scope: string },
   { now = Date.now, newId = randomUUID, holderId, schemaSetup = 'host', observability, ...retention }:
@@ -430,6 +449,7 @@ export function createSqliteRoutineStore(
     async list(filter = {}, _optional = {}) { return readers.list().filter((row) => matchesRoutineFilter(row, filter)); },
     async get({ id }, _optional = {}) { return readers.list().find((r) => r.id === id) ?? null; },
     ...createRoutineMutationMethods({ db, scope, list: readers.list, now, newId, update }),
+    cancelAnchor: prepareAnchorCancellation({ db, scope, list: readers.list, insertRun: statements.insertRun, now, newId }),
     ...createRoutineHistoryMethods({ db, scope, listRuns: readers.listRuns }),
   };
   const persistence = createRoutineRunPersistence({ db, scope, readers, statements, claimDueSlot, recordSkipped, holderId, now });

@@ -23,6 +23,17 @@ const markup = `  <header><h2>Scheduler</h2><button type="button" data-new>New s
     <label data-field="expression">Cron expression <input name="expression" required></label>
     <output data-preview aria-live="polite"></output>
     <label>Missed runs <select name="missedRun"><option value="catch-up-one">Run once on return</option><option value="skip">Skip</option></select></label>
+    <details>
+      <summary>Run limits and spending</summary>
+      <label>Model cost per run (USD) <input name="cost" type="number" min="0.000001" step="0.000001" placeholder="Use job default"></label>
+      <label><span><input name="autoPay" type="checkbox"> Allow auto-pay</span></label>
+      <label>Spending cap <input name="spendCap" type="number" min="0" step="0.000001"></label>
+      <label>Spending currency <input name="currency" placeholder="USD"></label>
+      <label>Cap period <select name="period">
+        <option value="run">Per run</option><option value="day">Per day</option>
+        <option value="week">Per week</option><option value="month">Per month</option>
+      </select></label>
+    </details>
     <div><button type="submit">Save</button><button type="button" data-close-editor>Close</button></div>
   </form>
   <aside data-history hidden aria-label="Run history">
@@ -83,11 +94,46 @@ function loadJobFields(form, job) {
   form.elements.input.value = JSON.stringify(job?.input ?? { text: '' }, null, 2);
 }
 
+function loadLimits(form, row) {
+  const { limits, spend } = row;
+  form.elements.cost.value = limits?.costMicros == null ? '' : limits.costMicros / 1_000_000;
+  form.elements.autoPay.checked = spend?.autoPay === true;
+  form.elements.spendCap.value = spend?.capMicros == null ? '' : spend.capMicros / 1_000_000;
+  form.elements.currency.value = spend?.currency ?? '';
+  form.elements.period.value = spend?.per ?? 'run';
+}
+
+function editorLimits(values, previous) {
+  const limits = { ...previous };
+  const cost = values.get('cost');
+  if (cost === '') delete limits.costMicros;
+  else limits.costMicros = Math.round(Number(cost) * 1_000_000);
+  return Object.keys(limits).length ? limits : null;
+}
+
+function editorSpend(values, previous) {
+  if (!values.has('autoPay')) return previous?.autoPay ? { ...previous, autoPay: false } : previous ?? null;
+  const cap = values.get('spendCap');
+  const currency = values.get('currency').trim().toUpperCase();
+  return { autoPay: true, ...(cap === '' ? {} : { capMicros: Math.round(Number(cap) * 1_000_000) }),
+    ...(currency ? { currency } : {}), per: values.get('period') };
+}
+
+function editRunSettings(values, previous = {}) {
+  const limits = editorLimits(values, previous.limits);
+  const spend = editorSpend(values, previous.spend);
+  const changes = {};
+  if (JSON.stringify(limits) !== JSON.stringify(previous.limits ?? null)) changes.limits = limits;
+  if (JSON.stringify(spend) !== JSON.stringify(previous.spend ?? null)) changes.spend = spend;
+  return changes;
+}
+
 function initialize(form, row = {}, context, rules) {
   form.reset();
   const { schedule = { kind: 'once' }, name = '', job = {}, missedRun = 'catch-up-one' } = row;
   form.elements.name.value = name;
   loadJobFields(form, job);
+  loadLimits(form, row);
   form.elements.missedRun.value = missedRun;
   loadTimingFields(form, schedule, schedule.timezone ?? context.timeZone, rules);
   syncFields(form);
@@ -161,7 +207,7 @@ export function mountScheduler({ root, invoke, rules }) {
   async function save() {
     const values = new FormData(form);
     const schedule = scheduleFrom(form, rules, editing?.schedule);
-    const patch = { name: values.get('name'), missedRun: values.get('missedRun'),
+    const patch = { name: values.get('name'), missedRun: values.get('missedRun'), ...editRunSettings(values, editing),
       job: { kind: values.get('job'), input: JSON.parse(values.get('input')) } };
     // Avoid revalidating an unchanged completed once schedule on metadata updates.
     if (schedule !== editing?.schedule) patch.schedule = schedule;

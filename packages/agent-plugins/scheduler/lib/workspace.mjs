@@ -46,6 +46,15 @@ export function createSchedulerPort({ commands, service, actor, agentApprove, li
     },
     list,
     async get({ id }) { return result(await commands.get(actorFor(id))).routine; },
+    async listAnchored({ source, id }) {
+      return (await list()).schedules.filter(row => row.anchor?.source === source && row.anchor.id === id);
+    },
+    async moveAnchored(id, schedule, { expectedRevision }) {
+      return result(await commands.update({ ...actorFor(id), patch: { schedule } }, { expectedRevision })).routine;
+    },
+    async cancelAnchored(id, { note, expectedRevision }) {
+      return result(await commands.cancelAnchor({ ...actorFor(id), note }, { expectedRevision })).routine;
+    },
     history,
     async create(draft) {
       return result(await commands.create({ actor, draft }, options())).routine;

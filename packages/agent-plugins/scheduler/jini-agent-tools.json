@@ -322,104 +322,132 @@
             ]
           },
           "limits": {
-            "type": "object",
-            "properties": {
-              "timeMs": {
-                "type": "integer",
-                "minimum": 1
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "timeMs": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "tokens": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "costMicros": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
               },
-              "tokens": {
-                "type": "integer",
-                "minimum": 1
-              },
-              "costMicros": {
-                "type": "integer",
-                "minimum": 1
+              {
+                "type": "null"
               }
-            },
-            "required": [],
-            "additionalProperties": false
+            ]
           },
           "delivery": {
-            "type": "object",
-            "properties": {
-              "channels": {
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "minLength": 1
-                }
-              },
-              "severity": {
-                "enum": [
-                  "low",
-                  "normal",
-                  "high",
-                  "critical"
-                ]
-              },
-              "meta": {
+            "anyOf": [
+              {
                 "type": "object",
-                "additionalProperties": {
-                  "type": "string",
-                  "minLength": 1
-                }
+                "properties": {
+                  "channels": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "severity": {
+                    "enum": [
+                      "low",
+                      "normal",
+                      "high",
+                      "critical"
+                    ]
+                  },
+                  "meta": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                },
+                "required": [
+                  "channels",
+                  "severity"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
               }
-            },
-            "required": [
-              "channels",
-              "severity"
-            ],
-            "additionalProperties": false
+            ]
           },
           "grants": {
-            "type": "object",
-            "properties": {
-              "browser": {
-                "enum": [
-                  "none",
-                  "read",
-                  "full"
-                ]
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "browser": {
+                    "enum": [
+                      "none",
+                      "read",
+                      "full"
+                    ]
+                  },
+                  "denyTools": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
               },
-              "denyTools": {
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "minLength": 1
-                }
+              {
+                "type": "null"
               }
-            },
-            "required": [],
-            "additionalProperties": false
+            ]
           },
           "spend": {
-            "type": "object",
-            "properties": {
-              "autoPay": {
-                "type": "boolean"
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "autoPay": {
+                    "type": "boolean"
+                  },
+                  "capMicros": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "currency": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "per": {
+                    "enum": [
+                      "run",
+                      "day",
+                      "week",
+                      "month"
+                    ]
+                  }
+                },
+                "required": [
+                  "autoPay"
+                ],
+                "additionalProperties": false
               },
-              "capMicros": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "currency": {
-                "type": "string",
-                "minLength": 1
-              },
-              "per": {
-                "enum": [
-                  "run",
-                  "day",
-                  "week",
-                  "month"
-                ]
+              {
+                "type": "null"
               }
-            },
-            "required": [
-              "autoPay"
-            ],
-            "additionalProperties": false
+            ]
           }
         },
         "additionalProperties": false
@@ -653,104 +681,132 @@
                 ]
               },
               "limits": {
-                "type": "object",
-                "properties": {
-                  "timeMs": {
-                    "type": "integer",
-                    "minimum": 1
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "timeMs": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "tokens": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "costMicros": {
+                        "type": "integer",
+                        "minimum": 1
+                      }
+                    },
+                    "required": [],
+                    "additionalProperties": false
                   },
-                  "tokens": {
-                    "type": "integer",
-                    "minimum": 1
-                  },
-                  "costMicros": {
-                    "type": "integer",
-                    "minimum": 1
+                  {
+                    "type": "null"
                   }
-                },
-                "required": [],
-                "additionalProperties": false
+                ]
               },
               "delivery": {
-                "type": "object",
-                "properties": {
-                  "channels": {
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "minLength": 1
-                    }
-                  },
-                  "severity": {
-                    "enum": [
-                      "low",
-                      "normal",
-                      "high",
-                      "critical"
-                    ]
-                  },
-                  "meta": {
+                "anyOf": [
+                  {
                     "type": "object",
-                    "additionalProperties": {
-                      "type": "string",
-                      "minLength": 1
-                    }
+                    "properties": {
+                      "channels": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "severity": {
+                        "enum": [
+                          "low",
+                          "normal",
+                          "high",
+                          "critical"
+                        ]
+                      },
+                      "meta": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      }
+                    },
+                    "required": [
+                      "channels",
+                      "severity"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
                   }
-                },
-                "required": [
-                  "channels",
-                  "severity"
-                ],
-                "additionalProperties": false
+                ]
               },
               "grants": {
-                "type": "object",
-                "properties": {
-                  "browser": {
-                    "enum": [
-                      "none",
-                      "read",
-                      "full"
-                    ]
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "browser": {
+                        "enum": [
+                          "none",
+                          "read",
+                          "full"
+                        ]
+                      },
+                      "denyTools": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      }
+                    },
+                    "required": [],
+                    "additionalProperties": false
                   },
-                  "denyTools": {
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "minLength": 1
-                    }
+                  {
+                    "type": "null"
                   }
-                },
-                "required": [],
-                "additionalProperties": false
+                ]
               },
               "spend": {
-                "type": "object",
-                "properties": {
-                  "autoPay": {
-                    "type": "boolean"
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "autoPay": {
+                        "type": "boolean"
+                      },
+                      "capMicros": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "currency": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "per": {
+                        "enum": [
+                          "run",
+                          "day",
+                          "week",
+                          "month"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "autoPay"
+                    ],
+                    "additionalProperties": false
                   },
-                  "capMicros": {
-                    "type": "integer",
-                    "minimum": 0
-                  },
-                  "currency": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "per": {
-                    "enum": [
-                      "run",
-                      "day",
-                      "week",
-                      "month"
-                    ]
+                  {
+                    "type": "null"
                   }
-                },
-                "required": [
-                  "autoPay"
-                ],
-                "additionalProperties": false
+                ]
               }
             },
             "required": [],

@@ -447,3 +447,20 @@ it('reserves lease handover for the newer build without taking the live owner’
   expect(persistence.hasUpgradeRequest?.({ holderId: 'upgraded', now: clock })).toBe(false);
   expect(acquire('a', 1)).toBe(false);
 });
+
+it('disables an anchored routine and records Event deleted once in history', async () => {
+  const { store } = fixture();
+  const routine = await store.create({ name: 'Dentist', prompt: '', target: { mode: 'create_each_run' },
+    schedule: { kind: 'once', at: clock + 60_000, timezone: 'UTC' },
+    job: { kind: 'reminder', input: { text: 'Dentist' } },
+    anchor: { source: 'calendar', id: 'dentist', offsetMs: -900_000 },
+  });
+  const revision = routine.revision;
+  if (revision === undefined) throw new Error('A SQLite routine must have a revision');
+  const cancel = () => store.cancelAnchor!({ id: routine.id, note: 'Event deleted' }, { expectedRevision: revision });
+  expect(await cancel()).toMatchObject({ enabled: false, anchor: null, nextRunAt: null });
+  expect(await cancel()).toBeNull();
+  const history = await store.listRuns({ routineId: routine.id });
+  expect(history.items).toHaveLength(1);
+  expect(history.items[0]).toMatchObject({ status: 'canceled', summary: 'Event deleted' });
+});
