@@ -213,6 +213,27 @@ test('Chromium checks 100 handled nodes for contrast in one offline frame', { ti
   assert.deepEqual(samples[3], { handle: 'text-0', ratio: 21, largeText: false });
 });
 
+test('Chromium runs axe offline and cleans up the shared lint frame', { timeout }, async (t) => {
+  let requests = 0;
+  const assets = createServer((_request, response) => { requests++; response.writeHead(404).end(); });
+  await new Promise(resolve => assets.listen(0, '127.0.0.1', resolve));
+  t.after(() => assets.close());
+  const asset = JSON.stringify(`http://127.0.0.1:${assets.address().port}/blocked.png`);
+  const url = await serveCanvasFixture(t);
+  const browser = await launchChromium(t);
+  await browser.open(url);
+  await browser.waitFor('typeof window.canvasSmoke?.audit === "function"');
+  const result = await browser.eval(`window.canvasSmoke.audit(${asset})`);
+  assert.equal(result.contrast, true);
+  assert.deepEqual(result.audit.filter(row => row.rule === 'button-name'), [
+    { rule: 'button-name', handle: 'a["first"]' }, { rule: 'button-name' },
+  ]);
+  assert.equal(result.peakFrames, 1);
+  assert.equal(result.scriptCount, 0);
+  assert.equal(result.framesRemaining, 0);
+  assert.equal(requests, 0);
+});
+
 async function clickDrawingMenu(browser, action) {
   const menu = '[data-testid="main-menu-trigger"]';
   const item = `[data-testid="sketch-menu-export-${action}"]`;

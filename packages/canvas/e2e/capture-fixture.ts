@@ -103,3 +103,32 @@ export async function contrastSample() {
     observer.disconnect();
   }
 }
+
+
+export async function auditSample(assetUrl: string) {
+  const { createAxeAudit } = await import('@jini-ai/canvas/adapters/axe');
+  const screenId = 'start';
+  const principal = { id: 'owner' };
+  const board: CanvasSnapshot = {
+    id: 'board', revision: 3, screens: [], hotspots: [], components: [], instances: [], tokens: [], items: [], drawing: [],
+  };
+  const frames = () => document.querySelectorAll('iframe[sandbox="allow-same-origin"]');
+  let peakFrames = 0;
+  let scriptCount = -1;
+  const engine = createAxeAudit();
+  const lint = createBrowserLint({ document, resolveDocument: async () => ({
+    boardId: board.id, screenId, principalId: principal.id, revision: board.revision,
+    html: `<!doctype html><html lang="en"><head><title>Audit fixture</title></head><body><main>
+      <button data-agent-element='a["first"]' title=""></button><button></button><button>Named</button>
+      <img alt="" src="${assetUrl}">
+    </main></body></html>`,
+    viewport: { width: 200, height: 100 }, assertCurrent: () => true,
+  }) }, { audit: { async run(request) {
+    peakFrames = frames().length;
+    const result = await engine.run(request);
+    scriptCount = request.document.scripts.length;
+    return result;
+  } } });
+  const result = await lint.check({ board, principal, screenId }, { signal: new AbortController().signal });
+  return { ...result, peakFrames, scriptCount, framesRemaining: frames().length };
+}

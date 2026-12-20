@@ -1,7 +1,7 @@
 import { isAbortError } from '@jini-ai/core/text';
 import type { Invocation } from '../command-dispatch.js';
 import type { CanvasContrastSample, CanvasHotspot, CanvasLintCoverage, CanvasLintFinding, CanvasScreenLint, CanvasToken } from '../contracts.js';
-import { maxContrastSamples, type CanvasHtmlPort, type CanvasSourceNode } from '../ports.js';
+import { maxAuditViolations, maxContrastSamples, type CanvasHtmlPort, type CanvasSourceNode } from '../ports.js';
 import { assertRevision, readBoard } from './export.js';
 import { readInlineStyle } from './inline-style.js';
 import { CanvasInputError, diagnosticLabel, id, rejectInput } from './input.js';
@@ -275,41 +275,92 @@ function contrastFinding(sample: CanvasContrastSample): Finding | undefined {
   return undefined;
 }
 
-function invalidContrast(field: string): never {
+function invalidLint(field: string): never {
   return rejectInput('canvas.port.invalid', `lint returned invalid ${field}.`);
 }
 
-function contrastRecord(value: unknown, field: string): Record<string, unknown> {
+function lintRecord(value: unknown, field: string): Record<string, unknown> {
   // Treat adapter results as untrusted even when a TypeScript port supplied them.
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) invalidContrast(field);
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) invalidLint(field);
   return value as Record<string, unknown>;
 }
 
 function validateSample(value: unknown): CanvasContrastSample {
-  const { handle, ratio, largeText } = contrastRecord(value, 'contrast sample');
-  if (typeof handle !== 'string') invalidContrast('contrast sample handle');
+  const { handle, ratio, largeText } = lintRecord(value, 'contrast sample');
+  if (typeof handle !== 'string') invalidLint('contrast sample handle');
   if (ratio === 'unknown' && largeText === undefined) return { handle, ratio };
-  if (typeof ratio !== 'number' || !(ratio >= 1 && ratio <= 21)) invalidContrast('contrast ratio (expected 1–21)');
-  if (typeof largeText !== 'boolean') invalidContrast('contrast sample largeText');
+  if (typeof ratio !== 'number' || !(ratio >= 1 && ratio <= 21)) invalidLint('contrast ratio (expected 1–21)');
+  if (typeof largeText !== 'boolean') invalidLint('contrast sample largeText');
   return { handle, ratio, largeText };
 }
 
 function validatedContrast(value: unknown, elements: readonly Element[]) {
-  const { contrast, samples } = contrastRecord(value, 'contrast result');
-  if (typeof contrast !== 'boolean') invalidContrast('contrast coverage');
-  if (!Array.isArray(samples) || samples.length > maxContrastSamples) invalidContrast('contrast samples');
+  const { contrast, samples } = lintRecord(value, 'contrast result');
+  if (typeof contrast !== 'boolean') invalidLint('contrast coverage');
+  if (!Array.isArray(samples) || samples.length > maxContrastSamples) invalidLint('contrast samples');
   // A port that did not run the check cannot report sampled results.
-  if (!contrast && samples.length) invalidContrast('contrast coverage');
+  if (!contrast && samples.length) invalidLint('contrast coverage');
   const counts = handleCounts(elements);
   const byHandle = new Map<string, CanvasContrastSample>();
   for (const row of samples) {
     const sample = validateSample(row);
     // Findings can only address a unique handle on the pinned screen.
-    if (counts.get(sample.handle) !== 1) invalidContrast('contrast sample handle');
-    if (byHandle.has(sample.handle)) invalidContrast('duplicate contrast sample handle');
+    if (counts.get(sample.handle) !== 1) invalidLint('contrast sample handle');
+    if (byHandle.has(sample.handle)) invalidLint('duplicate contrast sample handle');
     byHandle.set(sample.handle, sample);
   }
   return { contrast, samples: byHandle };
+}
+
+interface BrowserFindings {
+  readonly contrast: boolean;
+  readonly samples: ReadonlyMap<string, CanvasContrastSample>;
+  readonly audit: boolean;
+  readonly auditByHandle: ReadonlyMap<string, Finding[]>;
+  readonly screenAudit: readonly Finding[];
+}
+
+function auditHandle(value: unknown, counts: ReadonlyMap<string, number>): string {
+  if (typeof value !== 'string' || !value.trim() || value.length > 300 || /\p{Cc}/u.test(value)) {
+    invalidLint('audit violation handle');
+  }
+  // The pinned source must independently establish that this address is unique.
+  if (counts.get(value) !== 1) invalidLint('audit violation handle');
+  return value;
+}
+
+function auditFinding(value: unknown, counts: ReadonlyMap<string, number>): Finding {
+  const row = lintRecord(value, 'audit violation');
+  const { rule, handle } = row;
+  // Accept only a bounded rule identifier and optional address. Never format peer messages or snippets.
+  if (Object.keys(row).some(key => key !== 'rule' && key !== 'handle')) invalidLint('audit violation fields');
+  if (typeof rule !== 'string' || !/^[a-z0-9][a-z0-9-]{0,99}$/u.test(rule)) invalidLint('audit violation rule');
+  return {
+    ...(handle === undefined ? {} : { handle: auditHandle(handle, counts) }),
+    code: `canvas.lint.audit.${rule}`, severity: 'error',
+    message: `Accessibility rule "${rule}" failed. Review the rule guidance and correct the affected markup.`,
+  };
+}
+
+function validatedAudit(value: unknown, elements: readonly Element[]) {
+  const auditByHandle = new Map<string, Finding[]>();
+  const screenAudit: Finding[] = [];
+  // Older ports omit audit entirely. An empty array means the audit ran and found no violations.
+  if (value === undefined) return { audit: false, auditByHandle, screenAudit };
+  if (!Array.isArray(value) || value.length > maxAuditViolations) invalidLint('audit violations (expected at most 500)');
+  const counts = handleCounts(elements);
+  for (const row of value) {
+    const finding = auditFinding(row, counts);
+    // Keep every row, including distinct unaddressable nodes that failed the same rule.
+    if (finding.handle === undefined) {
+      screenAudit.push(finding);
+      continue;
+    }
+    const group = auditByHandle.get(finding.handle) ?? [];
+    group.push(finding);
+    auditByHandle.set(finding.handle, group);
+  }
+  return { audit: true, auditByHandle, screenAudit: screenAudit.sort((a, b) => a.code.localeCompare(b.code)) };
 }
 
 async function assertPinned({ board, dependencies, context: { signal } }: Invocation): Promise<void> {
@@ -319,12 +370,14 @@ async function assertPinned({ board, dependencies, context: { signal } }: Invoca
   assertRevision({ board: current, expected: board.revision });
 }
 
-const contrastInputCodes = new Set(['canvas.document.stale', 'canvas.document.timeout', 'canvas.document.unsafe', 'canvas.lint.limit']);
+const lintInputCodes = new Set(['canvas.document.stale', 'canvas.document.timeout', 'canvas.document.unsafe', 'canvas.lint.limit']);
 
-async function checkContrast(invocation: Invocation, screenId: string, source: Source) {
+async function checkBrowser(invocation: Invocation, screenId: string, source: Source): Promise<BrowserFindings> {
   const { board, dependencies: { lint }, turn, context: { signal } } = invocation;
   // Unsafe markup still receives source findings without sending the document to a browser.
-  if (!lint || source.coverage === 'unsafe') return { contrast: false, samples: new Map<string, CanvasContrastSample>() };
+  if (!lint || source.coverage === 'unsafe') {
+    return { contrast: false, samples: new Map(), ...validatedAudit(undefined, source.elements) };
+  }
   await assertPinned(invocation);
   let result: unknown;
   try {
@@ -333,11 +386,14 @@ async function checkContrast(invocation: Invocation, screenId: string, source: S
     // Preserve native cancellation and trusted document diagnostics without exposing adapter exceptions.
     signal.throwIfAborted();
     if (isAbortError({ error: cause })) throw cause;
-    if (cause instanceof CanvasInputError && contrastInputCodes.has(cause.code)) throw cause;
+    if (cause instanceof CanvasInputError && lintInputCodes.has(cause.code)) throw cause;
     throw new CanvasLintPortError('lint', cause);
   }
   await assertPinned(invocation);
-  return validatedContrast(result, source.elements);
+  return {
+    ...validatedContrast(result, source.elements),
+    ...validatedAudit(lintRecord(result, 'lint result').audit, source.elements),
+  };
 }
 
 function styleFindings(element: Element, handle: string, tokens: readonly CanvasToken[], samples: ReadonlyMap<string, CanvasContrastSample>): Finding[] {
@@ -348,12 +404,12 @@ function styleFindings(element: Element, handle: string, tokens: readonly Canvas
   return findings;
 }
 
-function lintElements({ elements, tokens, report, linksAt, samples }: {
+function lintElements({ elements, tokens, report, addressedFindings, samples }: {
   elements: readonly Element[];
   tokens: readonly CanvasToken[];
   report: Report;
   samples: ReadonlyMap<string, CanvasContrastSample>;
-  linksAt: (handle: string, count: number) => Finding[];
+  addressedFindings: (handle: string, count: number) => Finding[];
 }): void {
   const counts = handleCounts(elements);
   const seen = new Set<string>();
@@ -365,7 +421,7 @@ function lintElements({ elements, tokens, report, linksAt, samples }: {
     const findings = elementFindings(element, count, first && count > 1);
     if (first) {
       seen.add(handle);
-      findings.push(...linksAt(handle, count));
+      findings.push(...addressedFindings(handle, count));
     }
     // A unique, valid handle makes the suggested token replacement addressable.
     if (handle !== undefined && count === 1 && !findings.some(finding => finding.code.endsWith('-handle'))) {
@@ -375,16 +431,17 @@ function lintElements({ elements, tokens, report, linksAt, samples }: {
   }
 }
 
-function lintSource({ source: { elements, coverage }, tokens, report, hotspots, screenIds, samples }: {
+function lintSource({ source: { elements, coverage }, tokens, report, hotspots, screenIds, browser }: {
   source: Source; tokens: readonly CanvasToken[]; report: Report; hotspots: readonly CanvasHotspot[];
-  screenIds: ReadonlySet<string>; samples: ReadonlyMap<string, CanvasContrastSample>;
+  screenIds: ReadonlySet<string>; browser: BrowserFindings;
 }): void {
   const links = groupHotspots(hotspots, 'handle');
-  lintElements({ elements, tokens, report, samples, linksAt: (handle, count) => {
+  lintElements({ elements, tokens, report, samples: browser.samples, addressedFindings: (handle, count) => {
     const matching = links.get(handle) ?? [];
     links.delete(handle);
-    return hotspotFindings(matching, screenIds, count);
+    return [...hotspotFindings(matching, screenIds, count), ...(browser.auditByHandle.get(handle) ?? [])];
   } });
+  browser.screenAudit.forEach(report);
   // Links without a source position follow authored findings. A failed scan cannot prove absence.
   const missing = coverage === 'unsafe' && !elements.length ? undefined : 0;
   for (const handle of [...links.keys()].sort()) {
@@ -410,11 +467,10 @@ export async function lintScreen(invocation: Invocation): Promise<CanvasScreenLi
   for (const screen of screens) {
     signal.throwIfAborted();
     const source = sourceFor(dependencies.html, screen.html, signal);
-    const { contrast, samples } = await checkContrast(invocation, screen.id, source);
-    lintSource({ source, tokens: board.tokens, report: at(screen.id), samples,
+    const browser = await checkBrowser(invocation, screen.id, source);
+    lintSource({ source, tokens: board.tokens, report: at(screen.id), browser,
       hotspots: hotspots.get(screen.id) ?? [], screenIds });
-    // TODO(job 17): Add optional browser audit using the same offline frame.
-    coverage.push({ screenId: screen.id, source: source.coverage, contrast, audit: false });
+    coverage.push({ screenId: screen.id, source: source.coverage, contrast: browser.contrast, audit: browser.audit });
   }
   // A whole-board read can also find links whose source screen no longer exists.
   if (input.screenId === undefined) {

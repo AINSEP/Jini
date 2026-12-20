@@ -12,6 +12,7 @@ Headless design commands and A2UI page documents with opt-in browser editing, ca
 | `/panels` | Read-only inspection of the selected screen element | React |
 | `/sql` | Durable board and checkpoint store over a host database kernel | Kysely |
 | `/adapters/parse5` | Analyze HTML source and fragment context without a DOM | None |
+| `/adapters/axe` | Optional accessibility audit for offline lint | axe-core |
 | `/adapters/browser-capture` | Offline screen measurement, PNG and the incoming `page.screenshot` port | html2canvas-pro |
 | `/sketch-editor` | Inject your own sketch engine | React, Jini UI |
 | `/annotation-canvas` | Draw marks over host content and inject capture/submission | React, React DOM, Jini UI |
@@ -98,6 +99,20 @@ const lint = createBrowserLint({ document, resolveDocument });
 Reuse the authorized document resolver from `createBrowserMeasure`. Contrast checks
 visible direct text at unique handles and reports unknown backdrops separately.
 Inspect `coverage` to see whether contrast ran for each screen.
+
+Install `axe-core@4.14.1` to add browser accessibility findings to the same offline pass:
+
+```ts
+import { createAxeAudit } from '@jini-ai/canvas/adapters/axe';
+
+const lint = createBrowserLint({ document, resolveDocument }, { audit: createAxeAudit() });
+```
+
+The axe adapter initializes the installed engine in the host JavaScript realm using
+the offline viewport as its DOM context. The host script policy must permit this
+dynamic initialization. The frame stays script-disabled and offline. Each failing
+node yields a finding, with a handle when the node has a unique supported address.
+Check `coverage.audit` per screen before interpreting the findings.
 
 ### Opt into HTML source analysis
 

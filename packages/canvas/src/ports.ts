@@ -126,9 +126,16 @@ export interface CanvasMeasurePort {
 
 export type CanvasLintRequest = Omit<CanvasMeasureRequest, 'handles'>;
 
+export interface CanvasAuditViolation {
+  readonly rule: string;
+  readonly handle?: string;
+}
+
 export interface CanvasLintChecks {
   readonly contrast: boolean;
   readonly samples: readonly CanvasContrastSample[];
+  /** Present when an audit ran, including when it found no violations. */
+  readonly audit?: readonly CanvasAuditViolation[];
 }
 
 export interface CanvasLintPort {
@@ -136,6 +143,7 @@ export interface CanvasLintPort {
 }
 
 export const maxContrastSamples = 500;
+export const maxAuditViolations = 500;
 
 // Keep browser readback and validation on the same bounded set of computed longhands.
 export const measuredProperties = new Set([

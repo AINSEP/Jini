@@ -20,7 +20,9 @@ screen ID. Send an empty list to clear the settings.
 Use `design.screen.lint` after editing to check markup, inline token drift and hotspot
 references. Read coverage before interpreting an empty findings list. Scan-only hosts
 check handled source. When contrast ran, use `contrast` findings to adjust text and
-background colors. Review `contrast-unknown` manually on the rendered screen.
+background colors. Review `contrast-unknown` manually on the rendered screen. Use `coverage.audit`
+to see whether an automated accessibility audit ran. Review each reported rule
+and its handle when available.
 
 Use `design.screen.elements` to find published handles. Use `design.screen.inspect` to read one
 handle’s authored inline CSS, token references, handled ancestry and explicit component props

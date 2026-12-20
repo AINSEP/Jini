@@ -5,6 +5,7 @@
    "BoardArrangement": "interface:d66c867ca2",
    "BoardStorePort": "interface:e7d9a6f2d7",
    "CanvasArtifact": "interface:0cea803b4d",
+   "CanvasAuditViolation": "interface:b510c73af9",
    "CanvasBoardItem": "interface:3ab97c0a77",
    "CanvasChange": "interface:03ec533365",
    "CanvasCheckpoint": "interface:632803c777",
@@ -23,7 +24,7 @@
    "CanvasHtmlPort": "interface:5ef40bd26a",
    "CanvasInlineDeclaration": "interface:8509cf3733",
    "CanvasInstance": "interface:149754e388",
-   "CanvasLintChecks": "interface:7774c29490",
+   "CanvasLintChecks": "interface:ac72154919",
    "CanvasLintCoverage": "interface:5ff78862e6",
    "CanvasLintFinding": "interface:8e5783f9f7",
    "CanvasLintPort": "interface:19b4dbd5e0",
@@ -62,9 +63,16 @@
    "stepFlow": "function:75e89d5419"
   }
  },
+ "./adapters/axe": {
+  "types": "./dist/adapters/axe/index.d.ts",
+  "symbols": {
+   "createAxeAudit": "function:8da9de86aa"
+  }
+ },
  "./adapters/browser-capture": {
   "types": "./dist/adapters/browser-capture/index.d.ts",
   "symbols": {
+   "BrowserAuditPort": "interface:ac7d55253f",
    "BrowserCapture": "type:fad5f4c02f",
    "BrowserCaptureEnvironment": "interface:e24596ab65",
    "BrowserCaptureGeometry": "interface:e9dfb24ee9",
@@ -73,12 +81,13 @@
    "BrowserCaptureResult": "interface:33f6117b3d",
    "BrowserCaptureScreenshotEnvironment": "interface:331f67b54a",
    "BrowserCaptureSource": "interface:c83c665d34",
+   "BrowserLintOptions": "interface:bb0c8ad4cd",
    "BrowserMeasureEnvironment": "interface:fb26979f45",
    "BrowserOfflineDocumentKey": "interface:977f63b77f",
    "BrowserOfflineSource": "interface:750cbf70df",
    "createBrowserCapture": "function:128f9259fe",
    "createBrowserCaptureScreenshot": "function:4b2b47d313",
-   "createBrowserLint": "function:19b673524a",
+   "createBrowserLint": "function:96271e320a",
    "createBrowserMeasure": "function:da79ae0c40"
   }
  },
