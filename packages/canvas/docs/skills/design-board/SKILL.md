@@ -45,3 +45,9 @@ returned scale. A truncated capture does not cover the page beyond its reported 
 
 Use **Export drawing SVG** in the sketch editor when the host offers it. Its path geometry
 represents the drawing. Refer to HTML screen exports as **Screen snapshot SVG**.
+
+For interactive playback, the host can mount `@jini-ai/canvas/prototype` with
+its authorized snapshot, offline document resolver and handle measurement
+binding. Click and hover links use the measured handle boxes. Timed links use
+the first stored timer for the active screen. The player pauses, with a coded
+error, if automatic navigation revisits a screen.

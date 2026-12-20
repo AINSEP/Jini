@@ -1,7 +1,9 @@
 import { back, stepFlow } from '../commands/flow.js';
 import { diagnosticLabel } from '../commands/input.js';
-import type { CanvasFlowState, CanvasHotspot, CanvasMarkupGeometry, CanvasMeasurement, CanvasSnapshot } from '../contracts.js';
+import type { CanvasFlowState, CanvasHotspot, CanvasMeasurement, CanvasSnapshot } from '../contracts.js';
 import type { PrototypePlayerError } from './ports.js';
+
+export type HitBox = CanvasMeasurement['box'];
 
 export function playbackError(code: string, message: string): PrototypePlayerError {
   return Object.assign(new Error(`${message} Details: ${code}`), { code });
@@ -45,13 +47,13 @@ export function advance(
   return next;
 }
 
-function validBox(box: CanvasMarkupGeometry): boolean {
+function validBox(box: HitBox): boolean {
   return !!box && [box.x, box.y, box.width, box.height].every(Number.isFinite)
     && box.width >= 0 && box.height >= 0;
 }
 
-export function measuredBoxes(handles: readonly string[], rows: readonly CanvasMeasurement[]): Map<string, CanvasMarkupGeometry> {
-  const boxes = new Map<string, CanvasMarkupGeometry>();
+export function measuredBoxes(handles: readonly string[], rows: readonly CanvasMeasurement[]): Map<string, HitBox> | undefined {
+  const boxes = new Map<string, HitBox>();
   const pending = new Set(handles);
   // Require an exact batch so an adapter cannot map a different handle to a hit target.
   if (Array.isArray(rows) && rows.length === handles.length) {
@@ -60,8 +62,12 @@ export function measuredBoxes(handles: readonly string[], rows: readonly CanvasM
       boxes.set(row.handle, row.box);
     }
   }
-  if (boxes.size !== handles.length) {
-    throw playbackError('canvas.port.invalid', 'Prototype measurement returned invalid handle boxes.');
-  }
-  return boxes;
+  return boxes.size === handles.length ? boxes : undefined;
+}
+
+export function clipBox(box: HitBox, width: number, height: number): HitBox {
+  const x = Math.max(0, box.x);
+  const y = Math.max(0, box.y);
+  return { x, y, width: Math.max(0, Math.min(width, box.x + box.width) - x),
+    height: Math.max(0, Math.min(height, box.y + box.height) - y) };
 }

@@ -1,12 +1,12 @@
-import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { ScreenFrame } from '../board/ScreenFrame.js';
 import type { BoardSceneElement } from '../board/ports.js';
-import type { CanvasFlowState, CanvasHotspot, CanvasMarkupGeometry, CanvasScreen } from '../contracts.js';
+import type { CanvasFlowState, CanvasHotspot, CanvasScreen } from '../contracts.js';
 import { maxMeasureHandles } from '../ports.js';
-import { advance, measuredBoxes, playbackError, targets, visibleScreen } from './playback.js';
+import { advance, clipBox, measuredBoxes, playbackError, targets, visibleScreen, type HitBox } from './playback.js';
 import type { PrototypePlayerProps } from './ports.js';
 
-const noBoxes: ReadonlyMap<string, CanvasMarkupGeometry> = new Map();
+const noBoxes: ReadonlyMap<string, HitBox> = new Map();
 
 type ScreenProps = PrototypePlayerProps & {
   screen: CanvasScreen;
@@ -37,11 +37,10 @@ function usePreview({ board, screen, documents, measure, hits, onError }: Screen
       const rows = await measure({ screen, body: resolved, viewport: { width: screen.viewportWidth, height }, handles, signal });
       // An adapter may finish after its screen, revision, or document binding is replaced.
       if (signal.aborted) return;
-      try {
-        setBoxes(measuredBoxes(handles, rows));
-      } catch {
-        onError(playbackError('canvas.port.invalid', 'Prototype measurement returned invalid handle boxes.'));
-      }
+      const measured = measuredBoxes(handles, rows);
+      // Reject the entire batch when its handle mapping is ambiguous.
+      if (measured) setBoxes(measured);
+      else onError(playbackError('canvas.port.invalid', 'Prototype measurement returned invalid handle boxes.'));
     }
 
     void prepare().catch(() => {
@@ -52,7 +51,7 @@ function usePreview({ board, screen, documents, measure, hits, onError }: Screen
   return { body, boxes };
 }
 
-function hitSize(box: CanvasMarkupGeometry): number {
+function hitSize(box: HitBox): number {
   return box.width * box.height;
 }
 
@@ -68,13 +67,15 @@ function Preview(props: ScreenProps) {
   const ordered = [...boxes].sort(([, a], [, b]) => hitSize(b) - hitSize(a));
   return <div style={{ position: 'relative', width: element.width, height: element.height, overflow: 'hidden' }}>
     {body !== undefined && <ScreenFrame screen={screen} element={element} body={body} />}
-    {ordered.map(([handle, box]) => {
+    {ordered.map(([handle, measured]) => {
+      const box = clipBox(measured, screen.viewportWidth, element.height / ratio);
       const hit = hits?.get(handle);
-      const activate = hit?.click ?? hit?.hover;
-      // Hidden boxes cannot receive focus or activate a prototype step.
+      const hover = hit?.hover;
+      const activate = hit?.click ?? hover;
+      // Hidden and entirely offscreen boxes cannot receive focus or activate a prototype step.
       if (!activate || !hitSize(box)) return null;
       return <button key={handle} type="button" aria-label={handle}
-        onClick={() => follow(activate)} onMouseEnter={hit?.hover && (() => follow(hit.hover!))}
+        onClick={() => follow(activate)} onMouseEnter={hover && (() => follow(hover))}
         style={{
           position: 'absolute', left: box.x * ratio, top: box.y * ratio,
           width: box.width * ratio, height: box.height * ratio,
@@ -116,7 +117,9 @@ function Session({ start, ...props }: PrototypePlayerProps & { start: string }) 
   const current = useRef(state);
   const visited = useRef(new Set([start]));
   const source = visibleScreen(state);
-  const { hits, timer } = useMemo(() => targets(board, source), [board, source]);
+  const base = useMemo(() => targets(board, state.screenId), [board, state.screenId]);
+  const active = useMemo(() => source === state.screenId ? base : targets(board, source), [board, base, source, state.screenId]);
+  const { timer } = active;
 
   function follow(link?: CanvasHotspot) {
     // Events from a disappearing surface must not act on its replacement.
@@ -144,8 +147,8 @@ function Session({ start, ...props }: PrototypePlayerProps & { start: string }) 
   const overlay = board.screens.find(row => row.id === state.overlayId);
   return <>
     {state.history.length > 0 && <button type="button" onClick={() => follow()}>Back</button>}
-    <Preview key={screen.id} {...props} screen={screen} follow={follow} {...(!overlay && { hits })} />
-    {overlay && <Overlay key={overlay.id} {...props} screen={overlay} hits={hits} follow={follow} close={() => follow()} />}
+    <Preview key={screen.id} {...props} screen={screen} follow={follow} hits={base.hits} />
+    {overlay && <Overlay key={overlay.id} {...props} screen={overlay} hits={active.hits} follow={follow} close={() => follow()} />}
   </>;
 }
 
@@ -158,8 +161,12 @@ function MissingStart({ onError }: Pick<PrototypePlayerProps, 'onError'>) {
 
 export function PrototypePlayer(props: PrototypePlayerProps) {
   const { board, onError } = props;
+  const report = useRef(onError);
+  useLayoutEffect(() => { report.current = onError; }, [onError]);
+  // A replacement error callback should not restart active timers or measurements.
+  const notify = useCallback<PrototypePlayerProps['onError']>(error => report.current(error), []);
   const start = board.screens.find(screen => screen.id === board.startScreenId);
   // Playback and pending effects belong to one board revision.
-  if (!start) return <MissingStart onError={onError} />;
-  return <Session key={JSON.stringify([board.id, board.revision, start.id])} {...props} start={start.id} />;
+  if (!start) return <MissingStart onError={notify} />;
+  return <Session key={JSON.stringify([board.id, board.revision, start.id])} {...props} onError={notify} start={start.id} />;
 }

@@ -195,3 +195,41 @@ test('a narrow host can fit, zoom and drag a fixed card after its ancestor start
   assert.equal(screen.height, 720);
   assert.equal(await browser.eval('window.canvasSmoke.screen("card-6").x'), 2628);
 });
+
+test('Chromium plays scaled hotspots in sandboxed previews and contains overlay focus', { timeout }, async (t) => {
+  const url = await serveCanvasFixture(t);
+  const browser = await launchChromium(t);
+  const route = url + '?prototype';
+  await browser.open(route);
+  await browser.waitFor('Boolean(document.querySelector(\'[aria-label="Next screen"]\'))');
+  assert.deepEqual(await browser.eval(`(() => {
+    const frame = document.querySelector('iframe');
+    const { x, y, width, height } = document.querySelector('[aria-label="Next screen"]').getBoundingClientRect();
+    return { x, y, width, height, sandbox: frame.getAttribute('sandbox'), inert: frame.inert };
+  })()`), { x: 20, y: 30, width: 50, height: 25, sandbox: '', inert: true });
+
+  // Click an authored download link outside the hotspot layer, then the nested link inside it.
+  await click(browser, { x: 165, y: 14 });
+  await click(browser, { x: 42, y: 45 });
+  await browser.waitFor('Boolean(document.querySelector(\'[aria-label="Open overlay"]\'))');
+  const hover = await browser.eval(`(() => {
+    const { x, y, width, height } = document.querySelector('[aria-label="Open overlay"]').getBoundingClientRect();
+    return { x: x + width / 2, y: y + height / 2 };
+  })()`);
+  await browser.mouse({ type: 'mouseMoved', ...hover });
+  await browser.waitFor('Boolean(document.querySelector(\'dialog[open] [aria-label="Close details"]\'))');
+  const label = 'document.activeElement.getAttribute("aria-label") ?? document.activeElement.textContent';
+  assert.equal(await browser.eval(label), 'Back');
+  for (const expected of ['Close details', 'Back']) {
+    await browser.key({ type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+    await browser.key({ type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+    assert.equal(await browser.eval(label), expected);
+  }
+  await browser.key({ type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await browser.key({ type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await browser.waitFor('Boolean(!document.querySelector("dialog") && document.querySelector(\'iframe[title="Second screen"]\'))');
+  await browser.eval('document.querySelector("button").click()');
+  await browser.waitFor('Boolean(document.querySelector(\'iframe[title="Start screen"]\'))');
+  assert.equal(await browser.eval('location.href'), route);
+  assert.deepEqual(await browser.eval('window.prototypeStatus()'), { errors: [], revision: 0, saved: null });
+});

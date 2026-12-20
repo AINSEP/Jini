@@ -854,10 +854,11 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 | `@jini-ai/canvas/views` | Edit Canvas pages with incoming revision rebases. | `CanvasEditor`, `CanvasIncomingRevisionPort` |
 | `@jini-ai/canvas/views/core` | Rebase Canvas documents with configurable order for concurrent child appends. | `rebaseCanvas` |
 | `@jini-ai/canvas/sketch-editor`, `@jini-ai/canvas/adapters/excalidraw` | Save editable drawing SVG through an optional engine and host callback. | `SketchEditor`, `SketchEditorEnginePort`, `SketchExportToSvgOptions`, `SketchSvgExport` |
+| `@jini-ai/canvas/prototype` | Play click, hover and timed prototype links over inert previews with overlay focus and Back. | `PrototypePlayer`, `PrototypePlayerProps`, `PrototypeMeasureRequest`, `PrototypePlayerError` |
 
 | Prefix | Subpaths |
 |---|---|
-|`.`|`annotation-canvas` `board` `html-editor` `sketch-editor` `sql` `views` `views/core`|
+|`.`|`annotation-canvas` `board` `html-editor` `prototype` `sketch-editor` `sql` `views` `views/core`|
 |`adapters`|`browser-capture` `excalidraw` `grapesjs` `grida-snap`|
 
 ## ui · `@jini-ai/ui`
