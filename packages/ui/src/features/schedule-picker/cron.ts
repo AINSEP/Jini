@@ -1,8 +1,10 @@
 import {
-  CRON_SEARCH_DAYS, nextCronRunAt, parseCron, RoutineScheduleError, type CronRule,
+  CRON_SEARCH_DAYS, nextCronRunAt, parseCron, RoutineScheduleError, validateCronSearchDays, type CronRule, type RoutineScheduleErrorCode,
 } from '@jini-ai/core/routine-schedule';
 
 export { CRON_SEARCH_DAYS, type CronRule };
+
+export const CRON_PREVIEW_MAX_COUNT = 100;
 
 /** The machine codes a rejected expression carries; each is also the first word of the message. */
 export type CronExpressionErrorCode = 'CRON_INVALID' | 'CRON_UNSUPPORTED' | 'CRON_NEVER_FIRES';
@@ -25,13 +27,15 @@ export function parseCronExpression(expression: string): CronRule {
   try {
     return parseCron(expression);
   } catch (error) {
-    if (!(error instanceof RoutineScheduleError) || error.code === 'ROUTINE_SCHEDULE_IN_PAST') throw error;
-    const codes = {
+    if (!(error instanceof RoutineScheduleError)) throw error;
+    const codes: Partial<Record<RoutineScheduleErrorCode, CronExpressionErrorCode>> = {
       ROUTINE_CRON_INVALID: 'CRON_INVALID',
       ROUTINE_CRON_UNSUPPORTED: 'CRON_UNSUPPORTED',
       ROUTINE_CRON_NEVER_FIRES: 'CRON_NEVER_FIRES',
-    } as const;
-    throw new CronExpressionError({ code: codes[error.code], detail: error.detail });
+    };
+    const code = codes[error.code];
+    if (code === undefined) throw error;
+    throw new CronExpressionError({ code, detail: error.detail });
   }
 }
 
@@ -65,17 +69,29 @@ export function cronPreview({ expression, timezone, now, count = 3 }: {
     // Rebuilt from the typed fields rather than read from `.message`: the preview shows the
     // parser's own copy, never a caught value's text.
     if (error instanceof CronExpressionError) return { error: `${error.code}: ${error.detail}`, runs: [] };
-    const detail = error instanceof RangeError ? `Invalid timezone: ${timezone}` : error instanceof Error ? error.message : String(error);
+    if (error instanceof RoutineScheduleError) return { error: error.message, runs: [] };
+    const detail = error instanceof Error ? error.message : String(error);
     return { error: `CRON_INVALID: ${detail}`, runs: [] };
   }
 }
 
-/** Each run gets the scheduler's full search window, including across skipped leap years. */
+/**
+ * Each run gets the scheduler's full search window, including across skipped leap years.
+ * Callers can request up to CRON_PREVIEW_MAX_COUNT runs and shorten the window to an
+ * integer from 0 to CRON_SEARCH_DAYS.
+ */
 export function nextRunsForRule({ rule, timezone, now, count = 3 }: {
   readonly rule: CronRule; readonly timezone: string; readonly now: Date; readonly count?: number;
 }, { searchDays = CRON_SEARCH_DAYS }: { readonly searchDays?: number } = {}): Date[] {
+  if (!Number.isInteger(count) || count < 0 || count > CRON_PREVIEW_MAX_COUNT) {
+    throw new RoutineScheduleError({
+      code: 'ROUTINE_CRON_PREVIEW_COUNT_INVALID',
+      detail: `Cron preview count must be an integer from 0 to ${CRON_PREVIEW_MAX_COUNT}; got ${count}`,
+    });
+  }
+  // Validate the search horizon even when the caller requests zero runs.
+  validateCronSearchDays(searchDays);
   const runs: Date[] = [];
-  if (!Number.isFinite(count)) return runs;
   let cursor = now;
   while (runs.length < count) {
     const next = nextCronRunAt({ rule, timezone, now: cursor }, { searchDays });
