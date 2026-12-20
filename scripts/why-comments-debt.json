@@ -2,6 +2,10 @@
   "version": 1,
   "allow": [
     {
+      "id": "c887639372c4",
+      "reason": "Row 27 fulfills this TODO by adding the optional transition port and animating committed playback steps."
+    },
+    {
       "id": "3c11a53a8f3b",
       "reason": "Row 13 fulfills this TODO. Layout decodes authored pins and attaches boxes from the shared revision-bound measurement path."
     },
