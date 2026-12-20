@@ -92,6 +92,10 @@ Object.assign(window, { canvasSmoke: {
   measure: measureSample,
   contrast: contrastSample,
   componentPreview,
+  publishScreenToolsBoard: (snapshot: CanvasSnapshot) => {
+    board = snapshot;
+    listeners.forEach(listener => listener(board));
+  },
   saveScreenToolsBoard: (snapshot: CanvasSnapshot) => localStorage.setItem(screenToolsKey, JSON.stringify(snapshot)),
   zoom: () => zoom,
   fit: () => layoutRef.current?.fit(),

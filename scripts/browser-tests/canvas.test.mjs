@@ -63,9 +63,9 @@ async function checkScreenTools(browser) {
   }, { designCommands: { ids: { newId: () => ids.next().value }, authorize: async () => turn } });
   const registry = createToolRegistry({});
   canvas.register({ registry });
-  const executor = createToolExecutor({ registry }, { delegate: {} });
-  const execute = (toolId, expectedRevision, fields) => executor.execute({
-    ...turn, toolId, input: { boardId, expectedRevision, ...fields },
+  const executor = createToolExecutor({ registry }, { delegate: { onConfirm: () => 'confirm' } });
+  const execute = (toolId, expectedRevision, fields, run = turn.run) => executor.execute({
+    ...turn, run, toolId, input: { boardId, expectedRevision, ...fields },
   });
 
   const html = '<h1 data-agent-element="title">Schedule</h1>';
@@ -103,6 +103,22 @@ async function checkScreenTools(browser) {
     const expectedHtml = screenId === 'variation-b' ? html.replace('Schedule', 'Updated schedule') : html;
     assert.deepEqual({ html: screen.html, css: screen.css, viewportWidth: screen.viewportWidth }, { html: expectedHtml, css, viewportWidth: 320 });
   }
+
+  const removeRun = { id: 'screen-remove' };
+  assert.deepEqual((await execute('design.screen.remove', 4, { screenId: 'phone', screenRevision: 0 }, removeRun)).output,
+    { revision: 5, screenId: 'phone' });
+  await canvas.finishTurn({ ...turn, run: removeRun, status: 'completed' });
+  const publish = async () => browser.eval('window.canvasSmoke.publishScreenToolsBoard(' + JSON.stringify(await store.read({ boardId })) + ')');
+  await publish();
+  await browser.waitFor('window.canvasSmoke.cards().length === 3');
+  assert.deepEqual(await browser.eval('window.canvasSmoke.cards()'), ['phone-copy', 'variation-a', 'variation-b']);
+
+  const checkpoint = (await store.checkpoints({ boardId })).find(row => row.after.revision === 5);
+  assert.deepEqual((await execute('design.checkpoint.restore', 5, { checkpointId: checkpoint.id }, { id: 'screen-restore' })).output,
+    { revision: 6 });
+  await publish();
+  await browser.waitFor('window.canvasSmoke.cards().length === 4');
+  assert.deepEqual(await browser.eval('window.canvasSmoke.cards()'), ['phone', 'phone-copy', 'variation-a', 'variation-b']);
 }
 
 async function checkBoard(browser) {
@@ -149,7 +165,7 @@ test('Chromium edits the real board, replays a persisted stroke, and captures be
   assert.deepEqual(capture, { width: 400, height: 1200, geometry, belowFoldPixel: [255, 0, 0, 255], signature: '137,80,78,71,13,10,26,10' });
 });
 
-test('Chromium projects created screens and independently edited variations after reloading the board', { timeout }, async (t) => {
+test('Chromium projects created screens and independently edited variations after reload, removal and restore', { timeout }, async (t) => {
   const url = await serveCanvasFixture(t);
   const browser = await launchChromium(t);
   await browser.open(url);
