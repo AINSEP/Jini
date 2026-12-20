@@ -1,0 +1,115 @@
+import { describe, expect, it } from 'vitest';
+
+import { createStreamingRedactor, redactSecrets, type StreamingRedactionOptions } from '../redaction.js';
+import { aggressiveVectors, conservativeVectors } from './fixtures/redaction-vectors.js';
+
+function stream(deltas: Iterable<string>, options?: StreamingRedactionOptions): string {
+  const redactor = createStreamingRedactor(options);
+  return Array.from(deltas, delta => redactor.push(delta)).join('') + redactor.flush();
+}
+
+function assertEverySplit(input: string, options?: StreamingRedactionOptions): void {
+  const expected = redactSecrets({ input }, options);
+  for (let split = 0; split <= input.length; split++) {
+    expect(stream([input.slice(0, split), input.slice(split)], options)).toBe(expected);
+  }
+  expect(stream(input.split(''), options)).toBe(expected);
+}
+
+function randomChunks(input: string, seed: number): string[] {
+  const chunks: string[] = [];
+  for (let offset = 0; offset < input.length;) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const end = offset + 1 + ((seed >>> 16) % 17);
+    chunks.push(input.slice(offset, end));
+    offset = end;
+  }
+  return chunks;
+}
+
+describe('streaming redaction across text deltas', () => {
+  it.each(conservativeVectors)('matches batch at every split for $input', ({ input, exactSecrets }) => {
+    assertEverySplit(input, exactSecrets === undefined ? {} : { exactSecrets });
+  });
+
+  it.each(aggressiveVectors)('matches the aggressive policy at every split for %s', input => {
+    assertEverySplit(input, { policy: 'aggressive' });
+  });
+
+  it('matches batch for randomized partitions of the redaction corpus', () => {
+    const input = [...conservativeVectors.map(vector => vector.input), ...aggressiveVectors].join('\n');
+    const exactSecrets = conservativeVectors.flatMap(vector => vector.exactSecrets ?? []);
+    const options = { policy: 'aggressive', exactSecrets, maxHold: input.length + 1 } as const;
+    const expected = redactSecrets({ input }, options);
+    for (let seed = 0; seed < 40; seed++) {
+      expect(stream(randomChunks(input, seed), options)).toBe(expected);
+    }
+  });
+
+  it('releases a disproven exact prefix and masks a match over several pushes', () => {
+    const redactor = createStreamingRedactor({ policy: 'exact-only', exactSecrets: ['hide'] });
+    expect(redactor.push('before hi')).toBe('before ');
+    expect(redactor.push('!')).toBe('hi!');
+    expect(redactor.push('hi')).toBe('');
+    expect(redactor.push('de')).toBe('');
+    expect(redactor.push(' after')).toBe('[REDACTED:exact_secret] after');
+    expect(redactor.flush()).toBe('');
+  });
+
+  it('preserves Unicode boundaries and merged spans across every exact-only split', () => {
+    const options = { policy: 'exact-only', exactSecrets: ['ab-cd', 'cd-ef', 'hide', '🚀ok', '\uD83D'] } as const;
+    assertEverySplit('𐐀hide hide𐐀 hide ab-cd-ef 🚀ok 😀 \uD83D', options);
+  });
+
+  it('matches exact-only batch output for randomized partitions with shared and overlapping prefixes', () => {
+    const options = {
+      policy: 'exact-only',
+      exactSecrets: ['aaab', 'abcdef', 'abcd', 'a-b-a-b', '🚀ok', 'déjà', 'a', '🚀', '\uDE80'],
+      marker: '#',
+    } as const;
+    const input = 'aaaab aaab abcabcdef abcdef abcd a-b-a-b-a-b 🚀ok 🚀 𐐀déjà déjà𐐀 déjà aaa a';
+    const expected = redactSecrets({ input }, options);
+    for (let seed = 0; seed < 40; seed++) {
+      expect(stream(randomChunks(input, seed), options)).toBe(expected);
+    }
+  });
+
+  it('handles empty pushes and flushes the final exact boundary once', () => {
+    const redactor = createStreamingRedactor({ policy: 'exact-only', exactSecrets: ['hide'] });
+    expect(redactor.push('')).toBe('');
+    expect(redactor.push('hide')).toBe('');
+    expect(redactor.push('')).toBe('');
+    expect(redactor.flush()).toBe('[REDACTED:exact_secret]');
+    expect(redactor.flush()).toBe('');
+  });
+
+  it('fails closed at the hold limit and resumes after the pending exact candidate', () => {
+    const options = { policy: 'exact-only', exactSecrets: ['hidden-value'], marker: '#', maxHold: 4 } as const;
+    const redactor = createStreamingRedactor(options);
+    expect(redactor.push('before hid')).toBe('before ');
+    expect(redactor.push('d')).toBe('#');
+    expect(redactor.push('en-va')).toBe('');
+    expect(redactor.push('lue after')).toBe(' after');
+    expect(redactor.flush()).toBe('');
+    expect(stream(['hidden-value'], options)).toBe('#');
+    const input = 'hidden-value after';
+    for (let split = 0; split <= input.length; split++) {
+      expect(stream([input.slice(0, split), input.slice(split)], options)).toBe('# after');
+    }
+  });
+
+  it('fails closed for context-sensitive policies at the limit, including large pushes', () => {
+    const redactor = createStreamingRedactor({ maxHold: 8 });
+    expect(redactor.push('password')).toBe('[REDACTED:credential]');
+    expect(redactor.push('=' + 'x'.repeat(10_000))).toBe('');
+    expect(redactor.flush()).toBe('');
+    expect(redactor.flush()).toBe('');
+  });
+
+  it.each([0, -1, 0.5, Infinity, NaN, Number.MAX_SAFE_INTEGER + 1])('rejects maxHold %s', maxHold => {
+    expect(() => createStreamingRedactor({ maxHold })).toThrow(expect.objectContaining({
+      message: 'maxHold must be a positive safe integer',
+      code: 'ERR_INVALID_REDACTION_OPTIONS',
+    }));
+  });
+});

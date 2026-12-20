@@ -1,3 +1,4 @@
+import { createExactRedactionStream } from './redaction-stream-exact.js';
 import { redactSecrets } from './redact.js';
 import type { SecretRedactionOptions } from './redaction-patterns.js';
 
@@ -35,12 +36,40 @@ function validatePolicy(options: StreamingRedactionOptions): void {
   }
 }
 
+function validateRules(options: StreamingRedactionOptions): void {
+  const { redactPii, diagnosticToolIds, exactSecrets, extraPatterns } = options;
+  if (redactPii !== undefined && typeof redactPii !== 'boolean') invalidOption('redactPii must be a boolean');
+  if (diagnosticToolIds !== undefined && !isRuleList(diagnosticToolIds, value => typeof value === 'string')) {
+    invalidOption('diagnosticToolIds must be an array of strings');
+  }
+  if (exactSecrets !== undefined && !isRuleList(exactSecrets, value => value == null || typeof value === 'string')) {
+    invalidOption('exactSecrets must be an array of strings or nullish values');
+  }
+  if (extraPatterns !== undefined && !isRuleList(extraPatterns, isNamedPattern)) {
+    invalidOption('extraPatterns must be an array of named regular expressions');
+  }
+}
+
+function isRuleList(value: unknown, valid: (element: unknown) => boolean): boolean {
+  return Array.isArray(value) && Array.from(value).every(valid);
+}
+
+function isNamedPattern(value: unknown): boolean {
+  if (value === null || typeof value !== 'object') return false;
+  const pattern = value as { name?: unknown; regex?: unknown };
+  return typeof pattern.name === 'string' && pattern.regex instanceof RegExp;
+}
+
 /**
  * Applies the batch redaction policy to ordered text deltas. Use one instance per stream and
  * concatenate the returns from push and the final flush. A repeated flush returns an empty string.
  *
- * Context-sensitive policies can depend on the entire input, so their text remains unresolved
- * until EOF. Below maxHold the result equals redactSecrets on the original text. At maxHold the
+ * Exact-only releases resolved text during push. It retains up to one additional UTF-16 code unit
+ * to resolve a split surrogate pair. At maxHold it emits the exact-secret marker (or its configured
+ * replacement) and suppresses the unresolved match until it can resume at a safe boundary.
+ *
+ * Streams that stay below maxHold match redactSecrets on the original text. Context-sensitive
+ * policies can depend on the entire input, so their text remains unresolved until EOF. At maxHold the
  * stream emits one redaction marker, discards its buffer, and suppresses output through EOF
  * because a safe resumption point cannot be established for every supported pattern.
  */
@@ -49,8 +78,23 @@ export function createStreamingRedactor(options: StreamingRedactionOptions = {})
     invalidOption('options must be an object');
   }
   validatePolicy(options);
+  validateRules(options);
   const limit = holdLimit(options);
-  return closeOnFlush(createBufferedRedactor(options, limit));
+  // Exact-only has finite literal rules and can prove when input is safe to release.
+  const redactor = options.policy === 'exact-only'
+    ? createExactRedactionStream(options, limit)
+    : createBufferedRedactor(snapshotRules(options), limit);
+  return closeOnFlush(redactor);
+}
+
+/** Fix the policy for the lifetime of the stream, including caller-owned rule arrays. */
+function snapshotRules(options: SecretRedactionOptions): SecretRedactionOptions {
+  return {
+    ...options,
+    exactSecrets: [...options.exactSecrets ?? []],
+    diagnosticToolIds: [...options.diagnosticToolIds ?? []],
+    extraPatterns: options.extraPatterns?.map(({ name, regex }) => ({ name, regex: new RegExp(regex) })) ?? [],
+  };
 }
 
 function closeOnFlush(redactor: StreamingRedactor): StreamingRedactor {
@@ -79,7 +123,7 @@ function createBufferedRedactor(options: SecretRedactionOptions, limit: number):
       if (delta.length >= limit - held.length) {
         held = '';
         suppressing = true;
-        return options.policy === 'exact-only' ? options.marker ?? '[REDACTED:exact_secret]' : '[REDACTED:credential]';
+        return '[REDACTED:credential]';
       }
       held += delta;
       return '';

@@ -36,6 +36,7 @@ import type { JsonValue } from './primitives/json.js';
 import { CATEGORY, STRUCTURED_SECRET_FIELD_RE, type SecretRedactionOptions } from './redaction-patterns.js';
 import { collectSpans } from './redaction-collectors.js';
 import { mergeSpans } from './redaction-spans.js';
+import { EXACT_SECRET_MARKER } from './redaction-exact-secrets.js';
 
 /**
  * Returns `input` with every recognised secret / PII pattern replaced by a
@@ -164,7 +165,7 @@ export function redactSecretsWithCounts({ input }: { input: string }, options: S
   let cursor = 0;
   for (const { start, end, category, suffix } of spans) {
     counts[category] = (counts[category] ?? 0) + 1;
-    redacted += input.slice(cursor, start) + (options.policy === 'exact-only' ? options.marker ?? '[REDACTED:exact_secret]' : `[REDACTED:${category}]`) + (suffix ?? '');
+    redacted += input.slice(cursor, start) + (options.policy === 'exact-only' ? options.marker ?? EXACT_SECRET_MARKER : `[REDACTED:${category}]`) + (suffix ?? '');
     cursor = end;
   }
   return { redacted: redacted + input.slice(cursor), counts };
