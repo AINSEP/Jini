@@ -13,7 +13,7 @@ export type CommandHistoryStep<Payload = JsonValue> = CommandIdentity & (
 );
 
 /** Called only for a committed host action. A host may append in its own domain transaction. */
-export interface CommandHistoryRecorder {
-  record(input: { scope: string; checkpointId: string; step: CommandHistoryStep }):
+export interface CommandHistoryRecorder<Payload = JsonValue> {
+  record(input: { scope: string; checkpointId: string; step: CommandHistoryStep<Payload> }):
     Promise<{ status: 'recorded' | 'duplicate' | 'stale' }>;
 }
