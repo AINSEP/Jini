@@ -40,6 +40,19 @@ const canvas = createDesignCanvas({
 canvas.register({ registry });
 ```
 
+### Create and duplicate screens
+
+Pass `{ designCommands: { ids: hostIds, authorize: authorizeHostCommand } }` as the second
+argument to `createDesignCanvas` before registering tools. The executor uses the supplied
+design tool policy for screen creation and duplication. The host supplies every new ID.
+
+Call `design.screen.create` with the board ID and revision, title, frame and HTML. Optional CSS
+and viewport width let a screen render at a different width from its board card. For
+`design.screen.duplicate`, read both revisions from `design.screen.elements` and pass them as
+`expectedRevision` and `screenRevision`. Copies keep their component links and independent
+property values. Use `links: 'copy'` to copy outgoing hotspots or `links: 'self'` to also redirect
+self-links to the copy. Both commands return the new screen ID and revisions.
+
 ### Inspect a screen element
 
 Call `design.screen.inspect` with `{ boardId, screenId, handle }` through the host's executor.
