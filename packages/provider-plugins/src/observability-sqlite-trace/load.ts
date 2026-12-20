@@ -90,11 +90,11 @@ async function transaction<T>(db: DatabaseSync, work: () => T | Promise<T>): Pro
 }
 
 /** Open the same synchronous SQLite adapter used by the packaged trace loader. */
-export const openSqliteTraceDatabase = (({ path }) => {
+export const openSqliteTraceDatabase = (({ path }, { validateSchema = true } = {}) => {
   const { DatabaseSync } = require('node:sqlite') as typeof import('node:sqlite');
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   // Closing a writable handle can checkpoint a pending WAL and change an unsupported file.
-  if (existsSync(`${path}-wal`)) {
+  if (validateSchema && existsSync(`${path}-wal`)) {
     const reader = new DatabaseSync(path, { readOnly: true, timeout: 5000 });
     try {
       checkTraceSchema(reader);
@@ -103,7 +103,7 @@ export const openSqliteTraceDatabase = (({ path }) => {
     }
   }
   const db = new DatabaseSync(path, { timeout: 5000 });
-  enableTraceWal(db);
+  enableTraceWal(db, { validateSchema });
   return {
     exec: ({ sql }) => db.exec(sql),
     run: ({ sql, params = [] }) => Number(db.prepare(sql).run(...params).changes),

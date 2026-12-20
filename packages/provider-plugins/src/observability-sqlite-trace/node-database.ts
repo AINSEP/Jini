@@ -10,10 +10,10 @@ export function checkTraceSchema(db: Pick<TraceConnection, 'prepare'>): void {
 }
 
 /** Turn on WAL before returning an open database to the trace provider. */
-export function enableTraceWal(db: TraceConnection): void {
+export function enableTraceWal(db: TraceConnection, { validateSchema = true }: { validateSchema?: boolean } = {}): void {
   try {
     // Switching journal modes writes to the file header, so refuse unsupported schemas first.
-    checkTraceSchema(db);
+    if (validateSchema) checkTraceSchema(db);
     db.exec('PRAGMA journal_mode = WAL');
   } catch (error) {
     // Cleanup can also fail. Keep the original storage diagnosis first.

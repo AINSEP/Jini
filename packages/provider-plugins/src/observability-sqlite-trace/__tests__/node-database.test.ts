@@ -67,3 +67,25 @@ it('preserves the caller aggregate message and both failures when rollback fails
     await rm(root, { recursive: true, force: true });
   }
 });
+
+it.each(['DELETE', 'WAL'])('defers schema validation to the provider in %s mode when requested', async mode => {
+  const root = await mkdtemp(join(tmpdir(), 'jini-trace-defer-schema-'));
+  try {
+    const path = join(root, 'trace.sqlite');
+    const original = new DatabaseSync(path);
+    try {
+      original.exec(`PRAGMA journal_mode = ${mode}; PRAGMA user_version = 999`);
+      expect(() => traceLoader.openSqliteTraceDatabase({ path })).toThrow(/schema/i);
+      const db = traceLoader.openSqliteTraceDatabase({ path }, { validateSchema: false });
+      try {
+        expect(db.query({ sql: 'PRAGMA user_version' })).toEqual([{ user_version: 999 }]);
+      } finally {
+        db.close();
+      }
+    } finally {
+      original.close();
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
