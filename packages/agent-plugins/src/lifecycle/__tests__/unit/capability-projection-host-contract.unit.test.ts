@@ -131,7 +131,9 @@ describe('readInstalledMcpServers / readInstalledMcpServerIds (object API)', () 
     if (!standalone.ok) return;
     expect(standalone.warnings?.length).toBeGreaterThan(0);
     expect(standalone.config.servers.remote).toMatchObject({ authMode: 'oauth' });
-    expect(await api.readInstalledMcpServers({ packageRoot: root })).toEqual({ ...standalone.config.servers });
+    expect(await api.readInstalledMcpServers({ packageRoot: root })).toEqual({
+      ...standalone.config.servers, local: { type: 'stdio', command: './bin/server', cwd: root },
+    });
     expect(events.slice(before).map(entry => entry.message)).toEqual([...(standalone.warnings ?? [])]);
     expect(await api.readInstalledMcpServerIds({ packageRoot: root })).toEqual([...standalone.config.serverIds]);
   });
