@@ -95,6 +95,7 @@ const screenPosition = {
   y: { type: 'number', minimum: -100000, maximum: 100000 },
 } as const;
 const positionPair = { dependentRequired: { x: ['y'], y: ['x'] } } as const;
+const screenRevision = { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER } as const;
 const screenWrite = { boardId: guideId, expectedRevision: guideRevision, ...screenPosition };
 
 export const designCommandSchemas = {
@@ -114,11 +115,12 @@ export const designCommandSchemas = {
   },
   'design.screen.duplicate': {
     ...schema({
-      ...screenWrite, screenId: guideId, screenRevision: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
+      ...screenWrite, screenId: guideId, screenRevision,
       title: text, links: { type: 'string', enum: ['none', 'copy', 'self'], default: 'none' },
     }, ['expectedRevision', 'screenId', 'screenRevision']),
     ...positionPair,
   },
+  'design.screen.remove': write({ boardId: guideId, expectedRevision: guideRevision, screenId: guideId, screenRevision }, ['screenId', 'screenRevision']),
   'design.screen.elements': schema({ screenId: identifier }, ['screenId']),
   'design.screen.lint': schema({ boardId: guideId, screenId: guideId }, []),
   'design.screen.inspect': schema({ boardId: guideId, screenId: guideId, handle: guideId }, ['screenId', 'handle']),

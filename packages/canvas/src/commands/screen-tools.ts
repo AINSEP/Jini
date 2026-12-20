@@ -5,7 +5,7 @@ import { copyCanvasValue } from '../store-records.js';
 import { positionBesideScreen } from './board.js';
 import { CanvasInputError, choice, diagnosticLabel, number, rejectInput, string, type Input } from './input.js';
 import { assertComponentEdit, elementsFor } from './screen.js';
-import { appendScreen, frameFields, position, reserveCanvasId, screenRoom, selectScreen } from './screen-plans.js';
+import { appendScreen, frameFields, planRemoveScreen, position, reserveCanvasId, screenRoom, selectScreen } from './screen-plans.js';
 
 type PlanInput = { board: CanvasSnapshot; input: Input; html: CanvasHtmlPort; newId: () => string };
 
@@ -104,6 +104,11 @@ export function duplicateScreen({ board, input, html, newId }: PlanInput) {
   const hotspots = links === 'none' ? [] : references.hotspots.map(link => copyHotspot({ board, link, id, links, newId, pending }));
   // TODO(row 10): Reuse this plan with one working snapshot for an atomic explore batch.
   return { ...plan, board: { ...plan.board, instances: [...board.instances, ...instances], hotspots: [...board.hotspots, ...hotspots] } };
+}
+
+export function removeScreen({ board, input, now }: { board: CanvasSnapshot; input: Input; now: () => number }) {
+  const plan = planRemoveScreen({ board, input: { screenId: input.screenId, screenRevision: input.screenRevision } }, 'screenRevision');
+  return plan(now());
 }
 
 function copyHotspot({ board, link, id, links, newId, pending }: {

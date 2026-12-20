@@ -3,11 +3,12 @@ import type { ToolExecutionContext, ToolPolicy, ToolRegistration, ToolRegistry }
 import type { CanvasTurnStatus } from './contracts.js';
 import { commands } from './command-dispatch.js';
 import { readBoard } from './commands/export.js';
-import { id, invalid, only, record, revision, type Input } from './commands/input.js';
+import { diagnosticLabel, id, invalid, only, record, rejectInput, revision, type Input } from './commands/input.js';
 import type { CanvasTurn, DesignCanvasDependencies } from './ports.js';
 import { designCommandSchemas, type DesignCommandId } from './schemas.js';
 
 const restoreId = 'design.checkpoint.restore';
+const removeId = 'design.screen.remove';
 const descriptions: Record<DesignCommandId, string> = {
   'design.checkpoint.list': 'List durable design turn checkpoints and their before and after revision numbers.',
   'design.checkpoint.diff': 'Summarize added, removed and updated stable IDs in one design checkpoint.',
@@ -18,6 +19,7 @@ const descriptions: Record<DesignCommandId, string> = {
   'design.flow.read': 'Read the revision, start screen and data-only prototype hotspots.',
   'design.screen.create': 'Create a screen at the origin or a supplied x/y pair using a host-allocated ID.',
   'design.screen.duplicate': 'Copy a revisioned screen beside the source or at a supplied x/y pair. Components stay linked. Outgoing hotspots are optional.',
+  [removeId]: 'Move a screen to Trash and clear its prototype links and component bindings. Requires human approval of this screen and its revisions.',
   'design.screen.elements': 'List the screen revision, stable data-agent-element handles and whether each supports leaf text edits.',
   'design.screen.lint': 'Check authored screen markup, token usage and hotspot references. Reports source and browser check coverage.',
   'design.screen.inspect': 'Inspect a handled element’s authored inline CSS, board token references and matches, handled ancestry and component instance.',
@@ -81,21 +83,54 @@ function bindRestore({ policy, now, approvalMs }: { policy: ToolPolicy; now: () 
   };
 }
 
+function bindRemoval({ policy, now, approvalMs }: { policy: ToolPolicy; now: () => number; approvalMs: number }) {
+  // A separate map per registration scopes approval to this tool and canvas.
+  const bindings = new WeakMap<object, { principalId: string; expiresAt: number }>();
+  return {
+    policy: {
+      authorize: request => {
+        const input = record(request.input);
+        // Policy, confirmation and execution share the normalized input in ToolExecutor.
+        bindings.set(Object.freeze(input), { principalId: request.principal.id, expiresAt: now() + approvalMs });
+        return policy.authorize(request);
+      },
+    } satisfies ToolPolicy,
+    verify: (context: ToolExecutionContext) => {
+      const input = record(context.input);
+      const binding = bindings.get(input);
+      // Consume even a mismatched or expired binding so it cannot be retried.
+      bindings.delete(input);
+      const screenId = diagnosticLabel(id(input, 'screenId'));
+      if (binding?.principalId !== context.principal.id) {
+        rejectInput('canvas.approval.target', `Removal approval does not cover screen ${screenId} for this principal.`);
+      }
+      if (now() >= binding.expiresAt) {
+        rejectInput('canvas.approval.expired', `Removal approval for ${screenId} expired. Request it again.`);
+      }
+    },
+  };
+}
+
+function confirmation(toolId: DesignCommandId, options: Parameters<typeof bindRestore>[0]) {
+  if (toolId === restoreId) return bindRestore(options);
+  if (toolId === removeId) return bindRemoval(options);
+}
+
 function registration({ toolId, dependencies, approvalMs, screenIds }: {
   toolId: DesignCommandId; dependencies: DesignCanvasDependencies; approvalMs: number; screenIds: CanvasDesignCommandPorts['ids'] | undefined;
 }): ToolRegistration {
-  const restoring = toolId === restoreId ? bindRestore({ policy: dependencies.policy, now: dependencies.now ?? Date.now, approvalMs }) : undefined;
+  const approval = confirmation(toolId, { policy: dependencies.policy, now: dependencies.now ?? Date.now, approvalMs });
   const isRead = readOnly.has(toolId);
   return {
     descriptor: {
       id: toolId, description: descriptions[toolId], inputSchema: designCommandSchemas[toolId],
       readOnly: isRead, sideEffects: isRead ? 'none' : 'mutates-durable-state',
-      ...(restoring ? { requiresConfirmation: true } : {}),
+      ...(approval ? { requiresConfirmation: true } : {}),
     },
-    policy: restoring?.policy ?? dependencies.policy,
+    policy: approval?.policy ?? dependencies.policy,
     handler: async context => {
-      restoring?.verify(context);
       context.signal.throwIfAborted();
+      approval?.verify(context);
       const input = commandInput({ toolId, raw: context.input });
       const boardId = id(input, 'boardId');
       const turn = { boardId, principal: context.principal, run: context.run };
@@ -135,13 +170,13 @@ export function createDesignCanvas(dependencies: DesignCanvasDependencies, { res
   };
 }
 
-const allocatedTools: ReadonlySet<DesignCommandId> = new Set(['design.screen.create', 'design.screen.duplicate']);
+const lifecycleTools: ReadonlySet<DesignCommandId> = new Set(['design.screen.create', 'design.screen.duplicate', removeId]);
 
 function available({ toolId, dependencies, screenIds }: {
   toolId: DesignCommandId; dependencies: DesignCanvasDependencies; screenIds: CanvasDesignCommandPorts['ids'] | undefined;
 }): boolean {
   // Lifecycle tools share the host ID allocator and the revision fence.
-  if (allocatedTools.has(toolId)) return typeof screenIds?.newId === 'function';
+  if (lifecycleTools.has(toolId)) return typeof screenIds?.newId === 'function';
   // PNG and PDF renderers do not necessarily support the independent SVG capability.
   if (toolId === 'design.export.svg') return typeof dependencies.render?.renderSvg === 'function' && Boolean(dependencies.output);
   if (toolId.startsWith('design.export.') || toolId === 'design.markup.capture') return Boolean(dependencies.render && dependencies.output);

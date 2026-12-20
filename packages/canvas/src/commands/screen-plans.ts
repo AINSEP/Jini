@@ -117,9 +117,9 @@ export function planDuplicateScreen({ board, screen, screenId, title, offset, st
   return appendScreen(board, { ...screen, id: screenId, revision: startingRevision, title, x });
 }
 
-export function planRemoveScreen({ board, input }: ScreenInput): (deletedAt: number) => ScreenPlan {
-  only(input, ['command', 'screenId', 'revision']);
-  const screen = selectScreen(board, input);
+export function planRemoveScreen({ board, input }: ScreenInput, revisionKey = 'revision'): (deletedAt: number) => ScreenPlan {
+  only(input, ['command', 'screenId', revisionKey]);
+  const screen = selectScreen(board, input, revisionKey);
   const value = { ...screen, revision: screen.revision + 1 };
   const keep = (id: string | undefined) => id !== value.id;
   const { startScreenId, ...rest } = board;

@@ -15,7 +15,7 @@ import {
   createComponent, link, patchScreenElement, setStart, setViewport, unlink, type Mutation,
 } from './commands/mutations.js';
 import { elementsFor, screenById } from './commands/screen.js';
-import { createScreen, duplicateScreen } from './commands/screen-tools.js';
+import { createScreen, duplicateScreen, removeScreen } from './commands/screen-tools.js';
 import type { DesignCommandId } from './schemas.js';
 import { revisionLegacyScreens } from './screen-revisions.js';
 
@@ -90,6 +90,15 @@ function screenTool(plan: typeof createScreen): Command {
   };
 }
 
+async function remove(invocation: Invocation): Promise<{ revision: number; screenId: string }> {
+  const { board, input, context, dependencies } = invocation;
+  context.signal.throwIfAborted();
+  assertRevision({ board, expected: revision(input) });
+  const changed = removeScreen({ board, input, now: dependencies.now ?? Date.now });
+  const result = await commit({ invocation, changed: changed.board });
+  return { ...result, screenId: changed.value.id };
+}
+
 async function restore(invocation: Invocation): Promise<{ revision: number }> {
   invocation.context.signal.throwIfAborted();
   assertRevision({ board: invocation.board, expected: revision(invocation.input) });
@@ -107,6 +116,7 @@ export const commands: Record<DesignCommandId, Command> = {
   'design.flow.read': ({ board }) => ({ revision: board.revision, startScreenId: board.startScreenId, hotspots: board.hotspots }),
   'design.screen.create': screenTool(createScreen),
   'design.screen.duplicate': screenTool(duplicateScreen),
+  'design.screen.remove': remove,
   'design.screen.elements': ({ dependencies, board, input }) => {
     const screen = screenById({ board, screenId: id(input, 'screenId') });
     return { revision: board.revision, screenRevision: screen.revision ?? 0, elements: elementsFor({ screen, html: dependencies.html }).map(element => ({ handle: element.handle, textEditable: element.text !== undefined })) };
