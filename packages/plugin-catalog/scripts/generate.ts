@@ -45,16 +45,23 @@ export function catalogEntry(required: {
   const { id, packageManifest: pkg, pluginManifest: plugin } = required;
   const kind = optional.kind ?? (plugin.$schema === undefined ? 'provider' : 'agent');
   const packageName = kind === 'agent' ? AGENT_PLUGINS_PACKAGE : PROVIDER_DISTRIBUTION;
-  if (pkg.name !== packageName || (optional.packageName !== undefined && optional.packageName !== packageName) || (plugin.id ?? plugin.name) !== id) {
-    throw new TypeError(`Package and plugin identity disagree: ${id}`);
-  }
+  assertCatalogIdentity({ id, packageName, declaredPackageName: optional.packageName, pkg, plugin });
   return {
     ...(kind === 'agent' ? agentMetadata(required) : providerMetadata(required)), id,
-    publisherIdentity: readPluginIdentity({ manifest: { ...plugin }, namespace: kind === 'agent' ? 'jini' : CATALOG_HOST_NAMESPACE, name: id }).id,
+    publisherIdentity: readPluginIdentity({ manifest: { ...plugin }, namespace: CATALOG_HOST_NAMESPACE, name: id }).id,
     packageName: pkg.name, version: pkg.version,
     description: plugin.description ?? plugin.name, expectedDigests: null,
     ...readPluginLocalization({ extension: plugin.extensions?.[CATALOG_HOST_NAMESPACE] }),
   };
+}
+
+function assertCatalogIdentity({ id, packageName, declaredPackageName, pkg, plugin }: {
+  id: string; packageName: string; declaredPackageName: string | undefined; pkg: PackageManifest; plugin: PluginManifest;
+}): void {
+  // Both manifest layers must still identify the same package as the selected catalog source.
+  if (pkg.name !== packageName || (declaredPackageName !== undefined && declaredPackageName !== packageName) || (plugin.id ?? plugin.name) !== id) {
+    throw new TypeError(`Package and plugin identity disagree: ${id}`);
+  }
 }
 
 type ArtifactMetadata = Pick<CatalogEntry, 'kind' | 'path' | 'pluginVersion' | 'contract'>;
