@@ -46,6 +46,7 @@ export interface DocumentsUi {
   useFormats(): { t: Translate; locale: string; number(value: number, options?: Intl.NumberFormatOptions): string;
     date(value: Date | number, options?: Intl.DateTimeFormatOptions): string; list(values: readonly string[]): string };
   usePageHash(): string;
+  openPdfRoute?(id?: string): void;
   useLibraryAction(): { run(input: { work: () => Promise<string | void> }): Promise<void>; status: string; error: string; busy: boolean };
   diagnostic(message: string, t: Translate, number?: (value: number) => string): string;
   pageEntity(entity: ContextEntity, selected?: boolean): Record<string, string | undefined>;

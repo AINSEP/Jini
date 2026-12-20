@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 const pdf = new URL('../office/pdf/', import.meta.url);
 await build({
   entryPoints: [fileURLToPath(new URL('src/mount.tsx', pdf))],
-  outfile: fileURLToPath(new URL('ui/pdf.mjs', pdf)),
+  outfile: fileURLToPath(new URL('ui/pdf.bundle.mjs', pdf)),
   tsconfig: fileURLToPath(new URL('tsconfig.json', pdf)),
   bundle: true,
   // The host and its injected controls must share the same React runtime.

@@ -1,7 +1,8 @@
+import { PdfLink } from './PdfLink.js';
 import type { DocumentsUi } from '../ports.js';
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import type { PdfInspection, PdfResult, PdfValue } from '@jini-ai/office/pdf';
-import { fileDetailsTabs, pdfSigningPanels, pdfViewerTabs, pdfsHash, type FileDetailsTab, type PdfBridge, type PdfViewState,
+import { fileDetailsTabs, pdfSigningPanels, pdfViewerTabs, type FileDetailsTab, type PdfBridge, type PdfViewState,
   type PdfViewerTab, type ViewerFileSheet } from '@jini-ai/office/pdf';
 import { formWidgets, PdfFields, PdfFormPage } from './PdfFields.js';
 import { PdfSigningWorkspace } from './PdfSigningWorkspace.js';
@@ -170,7 +171,7 @@ function FormEditActions({ edits, t }: { edits: Edits; t: ReturnType<DocumentsUi
   return <div className="jini-office-pdf-controls">
     <button disabled={edits.busy} onClick={() => void edits.run({ action: 'preview' })}>{t('Preview changes')}</button>
     <button disabled={edits.busy} onClick={() => void edits.run({ action: 'save' })}>{t('Save edited copy')}</button>
-    {edits.savedId && <a className="jini-office-button" href={pdfsHash(edits.savedId)}>{t('Open edited copy')}</a>}
+    {edits.savedId && <PdfLink className="jini-office-button" id={edits.savedId} ui={ui}>{t('Open edited copy')}</PdfLink>}
   </div>;
 }
 

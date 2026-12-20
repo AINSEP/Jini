@@ -1,6 +1,6 @@
 # Office PDF page
 
-The page fragment is `ui/pdf.html`. Serve its declared asset through the agent-plugin HTML fragment loader. The agent-plugins build generates `ui/pdf.mjs` from `src/mount.tsx`.
+The Office fragment declares this page’s descriptor and lazy client module as assets. The agent-plugins build generates `ui/pdf.bundle.mjs` from `src/mount.tsx`. The shell mounts the PDF list, viewer and signing workspace through `loadPdfPage` in `page.mjs`.
 
 Import the module and call `mountPdf({ root, transport, library, ui })` with the section element, the signed-in host’s tool transport, and its library and UI slots. The transport carries the existing `pdf.*` command IDs and native binary results. A host can pass a `PdfBridge` as `pdf` instead. Call `destroy()` when the page unmounts. The host supplies the React module URLs for `react`, `react/jsx-runtime` and `react-dom/client` so injected components and page hooks use the same runtime.
 

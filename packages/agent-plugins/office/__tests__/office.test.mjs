@@ -1,0 +1,183 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import test from 'node:test';
+import { createAgentPluginPageHandler } from '@jini-ai/http-kit/agent-plugin-pages';
+import { readAgentPluginAsset, readAgentPluginHtmlFragment } from '@jini-ai/agent-plugins/html-fragment';
+import { createAgentPluginLayout, createAgentPluginLifecycle } from '@jini-ai/agent-plugins/lifecycle';
+import {
+  createAgentPluginToolProjection, createIssuedTokenMemories, defineAgentPluginToolContribution,
+} from '@jini-ai/agent-plugins/lifecycle/tools';
+import { createPluginContributionRegistry, pluginToolIdFor } from '@jini-ai/plugins/host';
+import { forceRemove } from '../../dist/lifecycle/__tests__/fixtures/force-remove.js';
+import { ports } from '../../dist/lifecycle/__tests__/test-support.js';
+import { emptyCatalog, mountEmptyOffice } from './empty-host.mjs';
+import docTool from '../tools/list-docs.mjs';
+import sheetTool from '../tools/list-spreadsheets.mjs';
+import manifest from '../plugin.json' with { type: 'json' };
+
+const page = manifest.extensions.jini.page;
+const html = await readFile(new URL('../' + page.html, import.meta.url), 'utf8');
+const workspaceId = 'workspace';
+const pluginId = 'office';
+
+async function install(t) {
+  const root = await mkdtemp(join(tmpdir(), 'office-plugin-'));
+  t.after(() => forceRemove(root));
+  const layout = createAgentPluginLayout({ root });
+  const lifecycle = createAgentPluginLifecycle({ ...ports, layout });
+  const archive = await lifecycle.packAgentPluginDirectory({ sourceDir: fileURLToPath(new URL('../', import.meta.url)) });
+  await lifecycle.installAgentPlugin({
+    layout, workspaceId, archive: archive.bytes, expectedSha256: archive.sha256,
+    archiveReader: lifecycle.createBundledSourceArchiveReader({}),
+  });
+  await lifecycle.recordBundledAgentPluginDigests({
+    workspaceRoot: layout.forWorkspace({ workspaceId }).root,
+    seeded: [{ pluginId, archiveDigest: archive.sha256 }],
+  });
+  await lifecycle.setAgentPluginEnabled({ workspaceId, pluginId, enabled: true, actor: 'owner' });
+  return lifecycle;
+}
+
+test('serves the active Office fragment and assets through the shared page handler', async t => {
+  const lifecycle = await install(t);
+  const handle = createAgentPluginPageHandler({ ports: {
+    findTrustedPluginPackages: lifecycle.findTrustedPluginPackages,
+    readFragment: readAgentPluginHtmlFragment,
+    readAsset: readAgentPluginAsset,
+  } });
+  const input = { workspaceId, pluginId };
+  const response = await handle(input);
+  assert.equal(response.status, 200);
+  const { value } = await response.json();
+  assert.match(value.html, /^<div data-jini-plugin="office">/);
+  const prefix = '/api/agent-plugins/pages/office/assets/';
+  const assets = new Map(await Promise.all(value.assets.map(async url => {
+    assert.ok(url.startsWith(prefix));
+    const assetPath = url.slice(prefix.length);
+    const asset = await handle({ ...input, assetPath });
+    assert.equal(asset.status, 200, assetPath);
+    return [assetPath, await asset.text()];
+  })));
+  assert.match(assets.get('ui/styles.css'), /@layer jini-plugin/);
+  assert.match(assets.get('pdf/page.js'), /pdf\.bundle\.js/);
+  assert.match(assets.get('pdf/ui/pdf.bundle.js'), /createPdfPageAdapter/);
+  for (const { asset } of Object.values(page.subpages)) {
+    const served = asset.replace(/\.mjs$/, '.js');
+    assert.ok(assets.has(served), served);
+    assert.ok(assets.get('ui/office.js').includes('../' + served), served);
+  }
+  assert.equal((await handle({ ...input, workspaceId: 'another-workspace' })).status, 404);
+  assert.equal((await handle({ ...input, assetPath: 'plugin.json' })).status, 404);
+  await lifecycle.setAgentPluginEnabled({ workspaceId, pluginId, enabled: false, actor: 'owner' });
+  assert.equal((await handle(input)).status, 404);
+});
+
+test('mounts every declared route in a CSS-free host and calls the registered catalog tools', async t => {
+  const lifecycle = await install(t);
+  const definition = defineAgentPluginToolContribution({ filename: 'jini-agent-tools.json' });
+  const { items, refusals } = await lifecycle.loadPluginContributions({ workspaceId, definition });
+  assert.deepEqual(refusals, []);
+  assert.deepEqual(items.map(item => item.descriptor.name), ['doc_list', 'sheet_list']);
+  const registry = createPluginContributionRegistry({});
+  const projection = createAgentPluginToolProjection({
+    registry, toolIdFor: pluginToolIdFor, issuedTokens: createIssuedTokenMemories(), capabilities: () => ({}),
+  });
+  const loaded = items.map(item => ({ ...item, module: item.module.withWorkspace({ catalog: emptyCatalog }) }));
+  assert.deepEqual(projection.sync({ loaded, refusals }).refusals, []);
+  const calls = [];
+  const invoke = async (name, input) => {
+    const tool = registry.list({})[0].tools.find(tool => tool.name === name);
+    assert.equal(tool.effect, 'read');
+    const rows = await tool.handler({ pluginId, auth: { workspaceId }, input });
+    assert.deepEqual(rows, []);
+    calls.push(name);
+    return rows;
+  };
+  const { root, office } = mountEmptyOffice({ html, subpages: page.subpages, invoke, options: { locale: 'es' } });
+  t.after(office.destroy);
+  await office.ready;
+  assert.equal(root.querySelector('[role="status"]').textContent, 'No se encontraron archivos');
+  assert.equal(root.querySelector('button[aria-current="page"]').textContent, 'Documentos');
+  for (const [piece, { views }] of Object.entries(page.subpages)) {
+    const descriptor = await import('@jini-ai/agent-plugins/office/' + piece);
+    assert.deepEqual(descriptor.default.views, views);
+    for (const view of views) {
+      await office.open(piece, view);
+      assert.equal(root.querySelector('.jini-office-page').dataset.piece, piece);
+      assert.equal(root.querySelector('.jini-office-page').dataset.view, view);
+    }
+  }
+  assert.deepEqual(calls, ['doc_list', 'doc_list', 'doc_list', 'sheet_list', 'sheet_list']);
+  assert.equal(root.ownerDocument.styleSheets.length, 0);
+  assert.equal(root.querySelectorAll('[style]').length, 0);
+});
+
+test('keeps catalog filters, full results and coded adapter errors', async () => {
+  const signal = new AbortController().signal;
+  const rows = Array.from({ length: 151 }, (_, i) => ({ ref: String(i), title: 'Budget', revision: 2 }));
+  const catalog = {
+    list(input) {
+      assert.deepEqual(input, { piece: 'docs', search: 'Budget', trash: false, signal });
+      return rows;
+    },
+  };
+  assert.equal(await docTool.withWorkspace({ catalog }).invoke({ input: { search: 'Budget', query: 'ignored', trash: false }, signal }), rows);
+  assert.deepEqual(await sheetTool.invoke({ input: {} }), {
+    error: { code: 'OFFICE_CATALOG_UNAVAILABLE', message: 'The host has not connected an Office catalog.' },
+  });
+  const invalid = Object.assign(new Error('Choose a valid catalog range.'), { name: 'OfficeError', code: 'invalid-range' });
+  const failing = docTool.withWorkspace({ catalog: { list: () => { throw invalid; } } });
+  assert.deepEqual(await failing.invoke({ input: {} }), { error: { code: invalid.code, message: invalid.message } });
+  assert.deepEqual(await failing.invoke({ input: {}, signal: AbortSignal.abort() }), {
+    error: { code: 'ABORTED', message: 'The Office catalog request was cancelled.' },
+  });
+});
+
+test('cancels old mounts and supports piece omissions and host locale injection', async t => {
+  const contexts = [];
+  const pending = Promise.withResolvers();
+  let disposed = 0;
+  const loaders = {
+    docs: async () => ({ mount: context => {
+      contexts.push(context);
+      return pending.promise;
+    } }),
+    slides: async () => ({ mount: context => { contexts.push(context); } }),
+  };
+  const { root, office } = mountEmptyOffice({ html, subpages: page.subpages, options: {
+    loaders, disabledPieces: ['pdf'], locale: 'en-GB',
+    translate: (text, locale) => text === 'Slides' ? 'Presentation ' + locale : undefined,
+  } });
+  t.after(office.destroy);
+  await Promise.resolve();
+  assert.equal(contexts[0].route.piece, 'docs');
+  await office.open('slides', 'presenter', { ref: 'a' });
+  assert.deepEqual(contexts[1].route, { piece: 'slides', view: 'presenter', params: { ref: 'a' } });
+  assert.equal(contexts[1].locale, 'en-GB');
+  assert.equal(contexts[1].t('Slides'), 'Presentation en-GB');
+  assert.equal(contexts[0].signal.aborted, true);
+  pending.resolve(() => { disposed += 1; });
+  await office.ready;
+  assert.equal(disposed, 1);
+  assert.equal(root.querySelector('[data-piece="pdf"]'), null);
+  assert.equal((await office.open('pdf')).code, 'OFFICE_PAGE_NOT_FOUND');
+  await office.open('notes');
+  assert.equal(root.querySelector('[role="alert"]').dataset.code, 'OFFICE_PAGE_ADAPTER_UNAVAILABLE');
+});
+
+test('retains the legacy catalog inputs alongside uncapped runtime schemas', async () => {
+  const readJson = async path => JSON.parse(await readFile(new URL(path, import.meta.url), 'utf8'));
+  const legacy = await readJson('./legacy-catalog-schemas.json');
+  const { tools } = await readJson('../jini-agent-tools.json');
+  for (const { name, inputSchema } of tools) {
+    const original = legacy[name.replace('_', '.')];
+    assert.equal(original.properties.search.maxLength, 240);
+    assert.equal(original.properties.query.maxLength, 240);
+    delete original.properties.search.maxLength;
+    delete original.properties.query.maxLength;
+    assert.deepEqual(inputSchema, original);
+  }
+});

@@ -1,9 +1,9 @@
+import { PdfLink } from './PdfLink.js';
 import type { DocumentsUi } from '../ports.js';
 import type { Translate } from '../ports.js';
 import { useEffect, useState, type ReactNode } from 'react';
 import { pdfSigningLabels, type PdfSignatureAppearance, type PdfSigningField, type PdfSigningKind, type PdfSigningRect, type PdfSigningSuggestion, type PdfValue } from '@jini-ai/office/pdf';
 import type { PdfBridge } from '@jini-ai/office/pdf';
-import { pdfsHash } from '@jini-ai/office/pdf';
 import type { PdfView } from './view-state.js';
 import { selectedPdfSigner, type PdfSigningChange } from '@jini-ai/office/pdf';
 import { PdfSigningPage, boundsFor } from './PdfSigningPage.js';
@@ -362,7 +362,7 @@ function PanelContent({ ui, workspace, appearances, form }: Omit<DialogProps, 'i
     return <>
       <p className="jini-office-sign-hint" role="status">{t('Signed copy saved to Library as {name}.', { name: copy.name })}</p>
       <div className="jini-office-sign-row">
-        <a className="jini-office-button is-primary" href={pdfsHash(copy.id)}><Glyph name="file-pdf-2-line" size={16} />{t('Open the signed copy')}</a>
+        <PdfLink className="jini-office-button is-primary" id={copy.id} ui={ui}><Glyph name="file-pdf-2-line" size={16} />{t('Open the signed copy')}</PdfLink>
         <IconButton label={t('Download signed copy')} icon="download-2-line" disabled={busy} onClick={() => {
           void signing.download(copy.id).then((saved) => { if (saved) workspace.setNotice('Signed PDF exported.'); });
         }} />

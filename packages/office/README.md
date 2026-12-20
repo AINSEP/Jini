@@ -34,6 +34,20 @@ This package currently ships contracts and fixtures. CSS will ship with future O
 2. Default styles read only `--jini-office-*` CSS custom properties for theme values, with fallbacks to the shared Jini tokens. Hosts can restyle the defaults by overriding those variables.
 3. Components expose stable class names and data attributes and work without Jini CSS. Hosts can omit the default stylesheet and style everything from scratch. Inline styles are limited to computed geometry.
 
+## Documents
+
+Use the @jini-ai/office/docs entry point to convert Markdown to HTML, convert HTML
+back to Markdown, read heading sections, and apply document content patches.
+Section numbering starts at one. An insert after section zero prepends content.
+Selections carry editor coordinates and exact text. The headless rewrite finds
+a unique occurrence within one text block using that text.
+
+Hosts can opt into @jini-ai/office/docs/styles.css. Apply the
+jini-office-docs class to the wrapper and jini-office-docs-surface to the
+editable or preview surface. The wrapper accepts data-paged, data-paper,
+data-orientation and data-margin. The CSS reads Office custom properties
+and falls back to shared Jini tokens.
+
 ## PDF
 
 Import `@jini-ai/office/pdf` for PDF result types and editor ports. Select the browser PDF.js worker, Node engine, or standalone pdf-lib engine through the optional adapter subpaths. The browser receives worker creation and runtime assets from its host. Hosts may pass the file processor's `viewerPdfText` through the text-reader hook and provide `adaptPdfMerger(mergePdfs)` as the Node engine's merge port. For page images, pass the file processor's `openPdfRaster` into `createPdfPageReader`.

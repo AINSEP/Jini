@@ -2,3 +2,11 @@ declare const model: unique symbol;
 
 /** Reserved for the Doc model. */
 export type Doc = { readonly [model]: never };
+
+export type {
+  DocCreate, DocEdit, DocExport, DocPort, DocRead, DocRef, DocSave, DocSelection, DocSnapshot,
+  DocumentContent, DocumentPatch, DocumentRead, EditorTarget, RevisionTarget,
+} from './docs/types.js';
+export { cleanDocument, fromMarkdown, toMarkdown } from './docs/transforms.js';
+export { patchDocument, readDocument } from './docs/patches.js';
+export { OfficeError } from './core/errors.js';

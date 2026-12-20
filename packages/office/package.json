@@ -43,15 +43,16 @@
       ]
     },
     "optionalPeers": {
-      "@napi-rs/canvas": "opt-in: PDF codec; import @jini-ai/office/pdf/pdfjs-node — Install @napi-rs/canvas to enable this PDF adapter.",
-      "@pdf-lib/fontkit": "opt-in: PDF codec; import @jini-ai/office/pdf/pdf-lib — Install @pdf-lib/fontkit to enable this PDF adapter.",
-      "dejavu-fonts-ttf": "opt-in: PDF codec; import @jini-ai/office/pdf/pdfjs-node — Install dejavu-fonts-ttf to enable this PDF adapter.",
-      "pdf-lib": "opt-in: PDF codec; import @jini-ai/office/pdf/pdf-lib — Install pdf-lib to enable this PDF adapter.",
-      "pdfjs-dist": "opt-in: PDF codec; import @jini-ai/office/pdf/pdfjs-browser — Install pdfjs-dist to enable this PDF adapter."
+      "@napi-rs/canvas": "opt-in: PDF codec; import @jini-ai/office/pdf/pdfjs-node \u2014 Install @napi-rs/canvas to enable this PDF adapter.",
+      "@pdf-lib/fontkit": "opt-in: PDF codec; import @jini-ai/office/pdf/pdf-lib \u2014 Install @pdf-lib/fontkit to enable this PDF adapter.",
+      "dejavu-fonts-ttf": "opt-in: PDF codec; import @jini-ai/office/pdf/pdfjs-node \u2014 Install dejavu-fonts-ttf to enable this PDF adapter.",
+      "pdf-lib": "opt-in: PDF codec; import @jini-ai/office/pdf/pdf-lib \u2014 Install pdf-lib to enable this PDF adapter.",
+      "pdfjs-dist": "opt-in: PDF codec; import @jini-ai/office/pdf/pdfjs-browser \u2014 Install pdfjs-dist to enable this PDF adapter."
     }
   },
   "type": "module",
   "sideEffects": [
+    "./styles/docs.css",
     "./styles.css"
   ],
   "exports": {
@@ -60,6 +61,7 @@
       "import": "./dist/docs.js",
       "default": "./dist/docs.js"
     },
+    "./docs/styles.css": "./styles/docs.css",
     "./slides": {
       "types": "./dist/slides.d.ts",
       "import": "./dist/slides.js",
@@ -137,11 +139,12 @@
   },
   "files": [
     "dist",
-    "assets",
+    "styles/docs.css",
     "README.md",
     "LICENSE",
     "source-map.md",
     "!dist/**/*.map",
+    "assets",
     "styles.css"
   ],
   "publishConfig": {
@@ -155,6 +158,10 @@
     "test:pdf": "corepack pnpm run build && node --test fixtures/pdf/pdf.test.mjs"
   },
   "dependencies": {
+    "linkedom": "^0.18.15",
+    "marked": "^17.0.6",
+    "sanitize-html": "^2.18.2",
+    "turndown": "^7.2.5",
     "zod": "^4.6.6",
     "@jini-ai/core": "workspace:^"
   },
@@ -183,6 +190,8 @@
     }
   },
   "devDependencies": {
+    "@types/sanitize-html": "^2.16.2",
+    "@types/turndown": "^5.0.6",
     "@napi-rs/canvas": "1.2.1",
     "@pdf-lib/fontkit": "1.1.1",
     "dejavu-fonts-ttf": "2.37.3",

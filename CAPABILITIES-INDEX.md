@@ -988,6 +988,16 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/agent-plugins/meilisearch/*` | files under this path | universal | — |
 | `@jini-ai/agent-plugins/netlify` | asset | universal | — |
 | `@jini-ai/agent-plugins/netlify/*` | files under this path | universal | — |
+| `@jini-ai/agent-plugins/office` | asset | universal | — |
+| `@jini-ai/agent-plugins/office/*` | files under this path | universal | — |
+| `@jini-ai/agent-plugins/office/docs` | `default` | universal | — |
+| `@jini-ai/agent-plugins/office/export` | `default` | universal | — |
+| `@jini-ai/agent-plugins/office/notes` | `default` | universal | — |
+| `@jini-ai/agent-plugins/office/pdf` | `default` | universal | — |
+| `@jini-ai/agent-plugins/office/slides` | `default` | universal | — |
+| `@jini-ai/agent-plugins/office/spreadsheets` | `default` | universal | — |
+| `@jini-ai/agent-plugins/office/stickies` | `default` | universal | — |
+| `@jini-ai/agent-plugins/office/styles.css` | asset | universal | — |
 | `@jini-ai/agent-plugins/opentelemetry` | asset | universal | — |
 | `@jini-ai/agent-plugins/opentelemetry/*` | files under this path | universal | — |
 | `@jini-ai/agent-plugins/operations` | asset | universal | — |
@@ -3576,7 +3586,8 @@ The board entry projects and renders saved vectors in both standard and overlay 
 
 | Entry point | Key exports / assets | Runtime | Static imports |
 |---|---|---|---|
-| `@jini-ai/office/docs` | `Doc` | universal | — |
+| `@jini-ai/office/docs` | `Doc`, `DocRef`, `DocCreate`, `DocEdit`, `DocExport`, `DocPort`, `DocRead`, `DocSave`, `DocSelection`, `DocSnapshot`, `DocumentContent`, `DocumentPatch`, `DocumentRead`, `EditorTarget`, `RevisionTarget`, `cleanDocument`, `fromMarkdown`, `toMarkdown`, `patchDocument`, `readDocument`, `OfficeError` | universal | — |
+| `@jini-ai/office/docs/styles.css` | stylesheet | browser | — |
 | `@jini-ai/office/export` | `OfficeFile`, `OfficeChartImage`, `ArtifactRef`, `ArtifactLinkRef`, `Artifact`, `ArtifactQuery`, `ArtifactPage`, `ArtifactPreconditions`, `ArtifactWrite`, `ArtifactRename`, `ArtifactShare`, `ArtifactTrash`, `OfficeArtifacts`, `FileDelivery` | universal | — |
 | `@jini-ai/office/notes` | `Note` | universal | — |
 | `@jini-ai/office/pdf` | `createPdf`, `pdfSigningKinds`, `pdfSigningLabels`, `PdfSigningKind`, `pdfSigningDateFormats`, `PdfSigningDateFormat`, `InvalidPdfSigningDate`, `formatPdfSigningDate`, `pdfSignatureFonts`, `PdfSignatureFont`, `PdfSigningRect`, `PdfSigningPosition`, `PdfSigningSuggestion`, `PdfSignatureImage`, `PdfSignatureAppearance`, `PdfSigningValue`, `PdfSigningFieldInput`, `PdfSigningField`, `PdfSigningCertificate`, `PdfSignInput`, `avoidPrintedText`, `PdfValue`, `PdfFormWidget`, `PdfField`, `PdfLayoutText`, `PdfLayoutLine`, `PdfPageLayout`, `PdfUnsupportedReason`, `PdfFailure`, `PdfResult`, `PdfBytes`, `PdfStructure`, `PdfInspection`, `PdfRange`, `PdfPageText`, `PdfTextInput`, `PdfLayoutInput`, `PdfFillInput`, `PdfMergeInput`, `PdfSplitInput`, `PdfPageInput`, `PdfRotateInput`, `PdfImageInput`, `PdfEditPort`, `PdfTextPort`, `PdfApi`, `PdfViewDocument`, `PdfViewerPort`, `unsupported`, `PdfAssetRequest`, `PdfLibraryEntry`, `PdfListEntry`, `PdfEdits`, `PdfFillDraftInput`, `PdfFillDraftResult`, `pdfSigningPanels`, `PdfSigningPanel`, `fileDetailsTabs`, `FileDetailsTab`, `ViewerFileSheet`, `pdfViewerTabs`, `PdfViewerTab`, `viewerSheetSizing`, `PdfFormTarget`, `PdfPageObservation`, `PdfSignatureRequest`, `PdfSignatureResponse`, `PdfViewState`, `PdfViewChanges`, `initialPdfView`, `PdfFindInput`, `PdfFindMatch`, `PdfBridge`, `pdfFileIdPattern`, `pdfIdsInMessage`, `maxSigningFields`, `maxSignatureImageLength`, `PdfSigningDraft`, `selectedPdfSigner`, `PdfSigningChange`, `PdfSigningTarget`, `PdfSigningFillValue`, `PdfSigningBridge`, `pdfsHash`, `pdfIdFromHash`, `PdfRef`, `PdfTarget`, `PdfPageEdit`, `PdfDocumentPort`, `PdfRevisionTarget`, `PdfSigningPort`, `PdfViewerState`, `Pdf` | universal | — |

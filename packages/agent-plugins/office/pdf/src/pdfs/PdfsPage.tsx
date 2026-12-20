@@ -1,5 +1,6 @@
 import type { DocumentsUi } from '../ports.js';
 import { lazy, Suspense, useEffect, useRef, useState, type DragEvent } from 'react';
+import { PdfLink } from '../pdf/PdfLink.js';
 import type { LibraryBridge } from '../ports.js';
 import type { PdfBridge, PdfListEntry } from '@jini-ai/office/pdf';
 import { pdfIdFromHash, pdfsHash } from '@jini-ai/office/pdf';
@@ -209,7 +210,7 @@ function PdfRow({ ui, entry, ...tools }: { entry: PdfListEntry } & Omit<Paramete
   return <li className="jini-office-pdfs-row">
     <Glyph name="file-pdf-2-line" size={24} />
     <div className="jini-office-pdfs-row-name">
-      <a href={pdfsHash(entry.id)} title={t('Open {name}', { name: entry.name })}>{entry.name}</a>
+      <PdfLink ui={ui} id={entry.id} title={t('Open {name}', { name: entry.name })}>{entry.name}</PdfLink>
       <EntryMeta ui={ui} entry={entry} />
     </div>
     <StatusBadges ui={ui} entry={entry} />
@@ -247,13 +248,13 @@ function PdfOpen({ ui, id, signRoute, entry, notices, ...tools }: { id: string; 
   const signedCopy = entry?.signing.signedCopyId;
   return <section className="jini-office-pdfs-open">
     <header className="jini-office-pdfs-open-head">
-      <IconButton label={t('Go back')} icon="arrow-left-line" onClick={() => void ui.invoke('files.back', { fromViewer: true })} />
+      <IconButton label={t('Go back')} icon="arrow-left-line" onClick={() => { if (ui.openPdfRoute) ui.openPdfRoute(); else void ui.invoke('files.back', { fromViewer: true }); }} />
       <div className="jini-office-pdfs-row-name">
         <h1>{entry?.name ?? t('PDF')}</h1>
         {entry && <EntryMeta ui={ui} entry={entry} />}
       </div>
       {entry && <StatusBadges ui={ui} entry={entry} />}
-      {signedCopy && <IconButton label={t('Open the signed copy')} icon="quill-pen-line" onClick={() => { location.hash = pdfsHash(signedCopy); }} />}
+      {signedCopy && <IconButton label={t('Open the signed copy')} icon="quill-pen-line" onClick={() => openPdfRoute(ui, signedCopy)} />}
       {entry && <EntryTools ui={ui} entry={entry} {...tools} />}
     </header>
     <PageNotices ui={ui} notices={notices} />
@@ -278,7 +279,7 @@ export default function PdfsPage(ports: Ports & { ui: DocumentsUi; usePdfListHoo
   const done = (message: string) => {
     const leaving = dialog?.type === 'trash' && dialog.entry.id === id;
     void action.run({ work: async () => message, scope: leaving ? undefined : id });
-    if (leaving) location.hash = pdfsHash();
+    if (leaving) openPdfRoute(ui);
   };
   const notices = [action.error || error, action.status];
   return <div className="jini-office-pdfs" onDragOver={(event) => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); }}
@@ -302,4 +303,10 @@ export default function PdfsPage(ports: Ports & { ui: DocumentsUi; usePdfListHoo
     </section>}
     {dialog && <EntryDialog ui={ui} dialog={dialog} ports={ports} close={() => choose(undefined)} done={done} />}
   </div>;
+}
+
+
+function openPdfRoute(ui: DocumentsUi, id?: string) {
+  if (ui.openPdfRoute) ui.openPdfRoute(id);
+  else location.hash = pdfsHash(id);
 }
