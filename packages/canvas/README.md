@@ -9,6 +9,7 @@ Headless design commands and A2UI page documents with opt-in browser editing, ca
 |---|---|---|
 | Root | Board design commands, flow, snapshots and checkpoints | None |
 | `/board` | Editable multi-screen board with injected scene and document ports | React |
+| `/panels` | Read-only inspection of the selected screen element | React |
 | `/sql` | Durable board and checkpoint store over a host database kernel | Kysely |
 | `/adapters/parse5` | Analyze HTML source and fragment context without a DOM | None |
 | `/adapters/browser-capture` | Offline screen measurement, PNG and the incoming `page.screenshot` port | html2canvas-pro |
@@ -71,13 +72,32 @@ A computed result has `measurementCoverage: 'computed'` and a `computed` row wit
 CSS-pixel box and bounded computed styles. The adapter measures below the fold in one offline frame,
 waits for fonts, and rejects stale results and timeouts.
 
+In a React host, import `InspectPanel` from `@jini-ai/canvas/panels`. Pass the current
+`selection` as `{ boardId, screenId, handle, revision }` or `null`, localized `labels`, and a
+stable `inspect(input, { signal })` callback that forwards to the authorized
+`design.screen.inspect` executor. Update the selection revision when the board advances.
+The panel cancels replaced reads and discards late replies, preserves authored CSS when
+measurement is unavailable, and accepts an optional `formatColour(value, property)` for
+computed foreground and background colours.
+
 ### Lint a screen or board
 
 Call `design.screen.lint` with `{ boardId, screenId? }` through the host's executor.
 Source analysis adds checks for unhandled markup. Scan-only hosts report handled
 coverage. The result includes the board revision, findings, per-screen coverage
 and a truncation flag. This read checks authored markup, token literals and hotspot
-references. Browser contrast and audit are reported as unchecked.
+references. To add computed contrast, bind the optional lint port:
+
+```ts
+import { createBrowserLint } from '@jini-ai/canvas/adapters/browser-capture';
+
+const lint = createBrowserLint({ document, resolveDocument });
+// Pass lint to createDesignCanvas with the existing store, policy and HTML port.
+```
+
+Reuse the authorized document resolver from `createBrowserMeasure`. Contrast checks
+visible direct text at unique handles and reports unknown backdrops separately.
+Inspect `coverage` to see whether contrast ran for each screen.
 
 ### Opt into HTML source analysis
 

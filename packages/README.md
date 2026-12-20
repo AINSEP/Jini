@@ -122,6 +122,7 @@ primitives as dependencies of its interactive controls so hosts need not share a
 | `@jini-ai/canvas` | `html2canvas-pro` | `./adapters/browser-capture` |
 | `@jini-ai/canvas` | `kysely` | `./sql` |
 | `@jini-ai/canvas` | React | `./views` (host binds the shared A2UI renderer from UI) |
+| `@jini-ai/canvas` | React | `./panels` |
 | `@jini-ai/rn-app-modules` | `react`, `react-native` | `./notifications` (the thin native inbox/preferences view; universal entries need neither) |
 | `@jini-ai/ui` | `parse5` | `./renderers` (sandboxed document construction) |
 | `@jini-ai/ui` | `recharts` | `./interactive-ui` (chart provider components) |

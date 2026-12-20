@@ -1,5 +1,5 @@
 import type { CanvasSnapshot } from '@jini-ai/canvas';
-import { createBrowserCapture, createBrowserMeasure } from '@jini-ai/canvas/adapters/browser-capture';
+import { createBrowserCapture, createBrowserLint, createBrowserMeasure } from '@jini-ai/canvas/adapters/browser-capture';
 
 const html = `<!doctype html><style>
   html { scrollbar-width: none } body { margin: 0 }
@@ -65,4 +65,41 @@ export async function measureSample(assetUrl: string, scenario: 'normal' | 'swap
     result = { error: (error as Error).message };
   }
   return { ...result, loadedFont, peakFrames, framesRemaining: frames().length };
+}
+
+
+export async function contrastSample() {
+  const screenId = 'start';
+  const principal = { id: 'owner' };
+  const board: CanvasSnapshot = {
+    id: 'board', revision: 3, screens: [], hotspots: [], components: [], instances: [], tokens: [], items: [], drawing: [],
+  };
+  const source = `<style>
+    html { background: white; color: black }
+    section p { background: rgba(255, 0, 0, .5) }
+  </style>
+  <section style="background:black" data-agent-element="wrapper"><p data-agent-element="dark">Dark</p></section>
+  <section style="background:white"><p data-agent-element="light">Light</p></section>
+  <p style="background:linear-gradient(black,white)" data-agent-element="gradient">Gradient</p>
+  <p style="visibility:hidden" data-agent-element="hidden">Hidden</p>
+  <div style="opacity:0"><p data-agent-element="transparent">Transparent</p></div>
+  ${Array.from({ length: 94 }, (_, i) => `<p data-agent-element="text-${i}">Text</p>`).join('')}`;
+  const frames = () => document.querySelectorAll('iframe[sandbox="allow-same-origin"]');
+  let opened = 0;
+  const observer = new MutationObserver(records => {
+    for (const record of records) {
+      opened += Array.from(record.addedNodes).filter(node => node instanceof HTMLIFrameElement).length;
+    }
+  });
+  observer.observe(document.body, { childList: true });
+  try {
+    const lint = createBrowserLint({ document, resolveDocument: async () => ({
+      boardId: board.id, screenId, principalId: principal.id, revision: board.revision,
+      html: source, viewport: { width: 200, height: 100 }, assertCurrent: () => true,
+    }) });
+    const result = await lint.check({ board, principal, screenId }, { signal: new AbortController().signal });
+    return { ...result, opened, framesRemaining: frames().length };
+  } finally {
+    observer.disconnect();
+  }
 }

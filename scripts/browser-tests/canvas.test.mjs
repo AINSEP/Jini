@@ -147,6 +147,25 @@ test('Chromium projects the created and duplicated screens after reloading the b
   await checkScreenTools(browser);
 });
 
+test('Chromium inspection keeps authored details after a stale selection reply', { timeout }, async t => {
+  const url = await serveCanvasFixture(t);
+  const browser = await launchChromium(t);
+  await browser.open(url + '?inspect');
+  await browser.waitFor('typeof window.finishStaleInspection === "function"');
+  assert.equal(await browser.eval('document.querySelector("[role=status]").textContent'), 'Reading selection');
+  await browser.eval('document.querySelector("#root > button").click()');
+  await browser.waitFor('document.querySelector("section li:last-child")?.textContent === "detail"');
+  assert.equal(await browser.eval('window.finishStaleInspection()'), true);
+  const details = await browser.eval('document.querySelector("section").textContent');
+  assert.match(details, /page.*detail.*color: var\(--ink\).*color: var\(--missing\) !important/u);
+  assert.match(details, /--ink · #123456.*--missing · Unresolved.*--accent.*false.*<detail>.*Measurements unavailable/u);
+  assert.doesNotMatch(details, /summary|color: red/u);
+  await browser.eval('document.querySelectorAll("#root > button")[1].click()');
+  await browser.waitFor('document.querySelector("section").textContent.includes("Formatted rgb")');
+  assert.match(await browser.eval('document.querySelector("section").textContent'),
+    /Width100 px.*Margin · Right6px.*Border · Top1px.*Padding · Left3px.*Formatted rgb\(18, 52, 86\)/u);
+});
+
 test('Chromium measures offscreen handles with fonts in one offline frame and cleans up on timeout', { timeout }, async (t) => {
   let requests = 0;
   const assets = createServer((_request, response) => { requests++; response.writeHead(404).end(); });
@@ -174,6 +193,24 @@ test('Chromium measures offscreen handles with fonts in one offline frame and cl
   assert.equal(timedOut.peakFrames, 1);
   assert.equal(timedOut.framesRemaining, 0);
   assert.equal(requests, 0);
+});
+
+test('Chromium checks 100 handled nodes for contrast in one offline frame', { timeout }, async (t) => {
+  const url = await serveCanvasFixture(t);
+  const browser = await launchChromium(t);
+  await browser.open(url);
+  await browser.waitFor('typeof window.canvasSmoke?.contrast === "function"');
+  const { contrast, samples, opened, framesRemaining } = await browser.eval('window.canvasSmoke.contrast()');
+  assert.equal(contrast, true);
+  assert.equal(opened, 1);
+  assert.equal(framesRemaining, 0);
+  assert.deepEqual(samples.map(row => row.handle), ['dark', 'light', 'gradient',
+    ...Array.from({ length: 94 }, (_, i) => `text-${i}`)]);
+  // Black text on 50% red over black and white should use different ancestor layers.
+  assert.ok(Math.abs(samples[0].ratio - 1.9101029293) < 1e-8);
+  assert.ok(Math.abs(samples[1].ratio - 8.6227198802) < 1e-8);
+  assert.deepEqual(samples[2], { handle: 'gradient', ratio: 'unknown' });
+  assert.deepEqual(samples[3], { handle: 'text-0', ratio: 21, largeText: false });
 });
 
 async function clickDrawingMenu(browser, action) {
