@@ -3577,6 +3577,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | Entry point | Key exports / assets | Runtime | Static imports |
 |---|---|---|---|
 | `@jini-ai/office/docs` | `Doc`, `DocRef`, `DocCreate`, `DocEdit`, `DocExport`, `DocPort`, `DocRead`, `DocSave`, `DocSelection`, `DocSnapshot`, `DocumentContent`, `DocumentPatch`, `DocumentRead`, `EditorTarget`, `RevisionTarget`, `cleanDocument`, `fromMarkdown`, `toMarkdown`, `patchDocument`, `readDocument`, `OfficeError` | universal | — |
+| `@jini-ai/office/docs/styles.css` | stylesheet | browser | — |
 | `@jini-ai/office/export` | `OfficeFile`, `OfficeChartImage`, `ArtifactRef`, `ArtifactLinkRef`, `Artifact`, `ArtifactQuery`, `ArtifactPage`, `ArtifactPreconditions`, `ArtifactWrite`, `ArtifactRename`, `ArtifactShare`, `ArtifactTrash`, `OfficeArtifacts`, `FileDelivery` | universal | — |
 | `@jini-ai/office/notes` | `Note` | universal | — |
 | `@jini-ai/office/pdf` | `Pdf` | universal | — |
