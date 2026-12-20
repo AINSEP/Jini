@@ -27,8 +27,8 @@ const guides = { type: 'array', maxItems: 200, items: {
 } } as const;
 const element = { screenId: identifier, handle: identifier };
 const property = { type: 'string', enum: ['text', 'boolean', 'swap'], description: 'Slot type: text is escaped into the element content; boolean shows the element when true by toggling its hidden attribute; swap inserts the base defaults of a board-local component.' } as const;
-const properties = { type: 'object', maxProperties: 64, additionalProperties: property, description: 'Declared data-prop slot types for the component HTML.' } as const;
-const props = { type: 'object', maxProperties: 64, additionalProperties: { type: ['string', 'boolean'] }, description: 'Per-instance values for the declared component properties.' } as const;
+const properties = { type: 'object', maxProperties: 64, propertyNames: guideId, additionalProperties: property, description: 'Declared data-prop slot types for the component HTML.' } as const;
+const props = { type: 'object', minProperties: 1, maxProperties: 64, propertyNames: guideId, additionalProperties: { type: ['string', 'boolean'], maxLength: 16_000 }, description: 'Per-instance values for the declared component properties.' } as const;
 const names = { type: 'array', items: guideId, minItems: 1, maxItems: 64, uniqueItems: true } as const;
 const variantKey = { type: 'object', minProperties: 1, maxProperties: 4, propertyNames: guideId, additionalProperties: guideId } as const;
 const variantSelection = { oneOf: [variantKey, { type: 'null' }] } as const;

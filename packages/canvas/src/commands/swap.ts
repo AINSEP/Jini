@@ -15,19 +15,28 @@ export function assertSwapTarget(definition: CanvasComponent, nodes: readonly Ca
   }
 }
 
+export interface SwapContent {
+  html: string;
+  openings: readonly number[];
+}
+
 export function swapRenderer(board: CanvasSnapshot, html: CanvasHtmlPort) {
-  const replacements = new Map<string, string>();
-  return (owner: CanvasComponent, name: string, targetId: string): string => {
+  const replacements = new Map<string, SwapContent>();
+  return (owner: CanvasComponent, name: string, targetId: string): SwapContent => {
     const target = board.components.find(row => row.id === targetId);
     // Check self-reference before consulting the shared cache since the owner varies by instance.
     if (!target || target.id === owner.id) invalidSwap(name);
     const cached = replacements.get(targetId);
     if (cached !== undefined) return cached;
-    assertSwapTarget(target, validateComponent(target, html), name);
+    const nodes = validateComponent(target, html);
+    assertSwapTarget(target, nodes, name);
     for (const variant of target.variants ?? []) {
       assertSwapTarget(target, validateComponent({ ...target, html: variant.html }, html), name);
     }
-    const replacement = target.html ?? escapeText(target.text);
+    const replacement = {
+      html: target.html ?? escapeText(target.text),
+      openings: nodes.flatMap(node => node.opening ? [node.opening.start] : []),
+    };
     replacements.set(targetId, replacement);
     return replacement;
   };

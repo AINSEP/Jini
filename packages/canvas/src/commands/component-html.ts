@@ -2,6 +2,7 @@ import type { CanvasComponent, CanvasComponentPropertyType } from '../contracts.
 import type { CanvasHtmlPort, CanvasSourceAnalyzer, CanvasSourceNode, CanvasSourceRange } from '../ports.js';
 import { diagnosticLabel, rejectInput } from './input.js';
 import { escapeText } from './screen.js';
+import type { SwapContent } from './swap.js';
 
 const htmlNamespace = 'http://www.w3.org/1999/xhtml';
 
@@ -66,10 +67,15 @@ function makeSlot({ node, parent, name, properties, ancestry }: {
   if (ancestry.slot) rejectInput('canvas.component.nested-property', 'The component property "' + label + '" cannot sit inside another property element.');
   const opening = slotOpening(node, parent, label);
   if (ancestry.blocked) rejectInput('canvas.component.context', 'Slot "' + label + '" needs a safe HTML parent context.');
-  if (type === 'text' && !node.inner) rejectInput('canvas.component.text-property-void', 'The text property "' + label + '" needs a non-void element with inner content.');
-  // A swap replaces inner content, so a void element has nowhere to insert the target.
-  if (type === 'swap' && !node.inner) rejectInput('canvas.component.context', 'Swap slot "' + label + '" needs a non-void element with inner content.');
+  assertSlotContentRange(type, node, label);
   return { name, type, node, opening };
+}
+
+function assertSlotContentRange(type: CanvasComponentPropertyType, node: CanvasSourceNode, label: string): void {
+  // Boolean visibility only edits the opening tag, which is safe even on a void element.
+  if (node.inner || type === 'boolean') return;
+  if (type === 'text') rejectInput('canvas.component.text-property-void', 'The text property "' + label + '" needs a non-void element with inner content.');
+  rejectInput('canvas.component.context', 'Swap slot "' + label + '" needs a non-void element with inner content.');
 }
 
 function checkSyntax(source: string, problems: ReturnType<CanvasSourceAnalyzer>['problems']): void {
@@ -156,7 +162,7 @@ export function validateComponent(definition: CanvasComponent, port: CanvasHtmlP
 
 interface Edit extends CanvasSourceRange {
   html: string;
-  swap?: Slot;
+  swap?: { slot: Slot; openings: readonly number[] };
 }
 
 // Find the tag boundary without treating a quoted greater-than sign as markup.
@@ -207,7 +213,8 @@ function applyEdits(source: string, edits: Edit[]): string {
 function slotEdit(source: string, slot: Slot, value: string | boolean | undefined, swap: SwapRenderer): Edit | undefined {
   // Resolve only explicitly assigned IDs. An absent assignment keeps the authored markup.
   if (slot.type === 'swap' && typeof value === 'string') {
-    return { ...slot.node.inner!, html: swap(slot.name, value), swap: slot };
+    const { html, openings } = swap(slot.name, value);
+    return { ...slot.node.inner!, html, swap: { slot, openings } };
   }
   // Stored instances with no applicable value keep their authored slot defaults.
   if (slot.type === 'text' && typeof value === 'string' && slot.node.inner) {
@@ -217,36 +224,57 @@ function slotEdit(source: string, slot: Slot, value: string | boolean | undefine
   return undefined;
 }
 
-type SwapRenderer = (name: string, targetId: string) => string;
+type SwapRenderer = (name: string, targetId: string) => SwapContent;
 
-function swapRanges(edits: readonly Edit[]): ReadonlyMap<number, CanvasSourceRange> {
+function swapRanges(edits: readonly Edit[]) {
   let delta = 0;
   const ranges = new Map<number, CanvasSourceRange>();
+  const openings = new Set<number>();
   for (const edit of [...edits].sort((left, right) => left.start - right.start)) {
     // Other edits can shift the slot and its closing boundary.
-    if (edit.swap) ranges.set(edit.swap.opening.start + delta, { start: edit.start + delta, end: edit.start + delta + edit.html.length });
+    if (edit.swap) {
+      const start = edit.start + delta;
+      ranges.set(edit.swap.slot.opening.start + delta, { start, end: start + edit.html.length });
+      for (const offset of edit.swap.openings) openings.add(start + offset);
+    }
     delta += edit.html.length - (edit.end - edit.start);
   }
-  return ranges;
+  return { ranges, openings };
 }
 
-function assertSwapContext(nodes: readonly CanvasSourceNode[], ranges: ReadonlyMap<number, CanvasSourceRange>, handle: string): void {
+function assertSwapContext(nodes: readonly CanvasSourceNode[], { ranges, openings }: ReturnType<typeof swapRanges>, handle: string): void {
   const owners: (CanvasSourceRange | undefined)[] = [];
   const found = new Set<CanvasSourceRange>();
+  const spans = [...ranges.values()];
   for (const node of nodes) {
     const offset = node.opening?.start ?? -1;
     const range = ranges.get(offset);
     const parent = owners[node.parent ?? -1];
     owners.push(range ?? parent);
     // Parser recovery can move an authored child outside its slot or close the slot early.
-    if (range && (node.inner?.start !== range.start || node.inner.end !== range.end)) swapContext(handle);
-    if (range) found.add(range);
-    if (offset < 0) continue;
-    const authored = [...ranges.values()].find(span => offset >= span.start && offset < span.end);
-    if (authored !== parent) swapContext(handle);
+    if (range) {
+      assertSwapBoundary(node.inner, range, handle);
+      found.add(range);
+    }
+    assertSwapAncestry({ offset, parent, spans, handle });
+    openings.delete(offset);
   }
-  // Some insertion modes can discard a slot entirely.
-  if (found.size !== ranges.size) swapContext(handle);
+  // Some insertion modes discard a slot or a target element without moving any boundaries.
+  if (found.size !== ranges.size || openings.size) swapContext(handle);
+}
+
+function assertSwapBoundary(actual: CanvasSourceRange | undefined, expected: CanvasSourceRange, handle: string): void {
+  // A recovered slot may have consumed or released content beyond the intended edit.
+  if (actual?.start !== expected.start || actual.end !== expected.end) swapContext(handle);
+}
+
+function assertSwapAncestry({ offset, parent, spans, handle }: {
+  offset: number; parent: CanvasSourceRange | undefined; spans: readonly CanvasSourceRange[]; handle: string;
+}): void {
+  // An implied wrapper may have no authored opening offset. Check its authored descendants.
+  if (offset < 0) return;
+  const authored = spans.find(span => offset >= span.start && offset < span.end);
+  if (authored !== parent) swapContext(handle);
 }
 
 function swapContext(handle: string): never {
@@ -265,8 +293,8 @@ export function renderComponentHtml({ source, properties, props, analyze, contex
     if (edit) edits.push(edit);
   }
   const rendered = applyEdits(source, edits);
-  const ranges = swapRanges(edits);
+  const swapped = swapRanges(edits);
   // Validate inserted markup in the same fragment context used by the linked screen.
-  if (ranges.size) assertSwapContext(analyze({ html: rendered, contextTag }).nodes, ranges, handle);
+  if (swapped.ranges.size) assertSwapContext(analyze({ html: rendered, contextTag }).nodes, swapped, handle);
   return rendered;
 }

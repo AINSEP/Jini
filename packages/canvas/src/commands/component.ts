@@ -328,7 +328,7 @@ function swapDependents(board: CanvasSnapshot, targetId: string): (RenderBinding
 }
 
 function checkDefinitionUpdate(definition: CanvasComponent, html: CanvasHtmlPort, reference: string | undefined): void {
-  // Validate all rows even when no current instance has selected them.
+  // An update must keep every stored row compatible, including rows without an instance.
   for (const source of [definition.html, ...(definition.variants ?? []).map(variant => variant.html)]) {
     const row = source === undefined ? definition : { ...definition, html: source };
     const nodes = validateComponent(row, html);

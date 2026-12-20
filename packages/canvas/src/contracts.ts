@@ -84,6 +84,7 @@ export interface CanvasFlowState {
   readonly overlayId?: string;
 }
 
+/** A swap slot takes a board-local component ID as its instance value. */
 export type CanvasComponentPropertyType = 'text' | 'boolean' | 'swap';
 
 /** Exact choices for the axes of a component variant. */
@@ -111,7 +112,7 @@ export interface CanvasInstance {
   readonly override?: string;
   /** Omitted when the instance uses the base definition. */
   readonly variant?: CanvasVariantKey;
-  /** Per-instance values for the definition's declared properties. Boolean true shows the slot. A swap value is a board-local component ID. */
+  /** Per-instance values for the definition's declared properties. A boolean slot shows when true. */
   readonly props?: Readonly<Record<string, string | boolean>>;
 }
 
