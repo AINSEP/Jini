@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "tools": [
+    {
+      "name": "doc_list",
+      "description": "List workspace Office docs by title.\nUse when: Finding files and their saved revisions before opening or editing.\nArguments: Optional title substring (search or query) and trash filter.\nReturns: The workspace catalog rows.\nSide effects: Reads the current workspace catalog.\nFails when: No workspace catalog is connected (OFFICE_CATALOG_UNAVAILABLE), the request is cancelled (ABORTED), or the catalog read fails (OFFICE_CATALOG_READ_FAILED).",
+      "effect": "read",
+      "module": "tools/list-docs.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "search": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string",
+            "description": "Alias for search."
+          },
+          "trash": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "sheet_list",
+      "description": "List workspace Office spreadsheets by title.\nUse when: Finding files and their saved revisions before opening or editing.\nArguments: Optional title substring (search or query) and trash filter.\nReturns: The workspace catalog rows.\nSide effects: Reads the current workspace catalog.\nFails when: No workspace catalog is connected (OFFICE_CATALOG_UNAVAILABLE), the request is cancelled (ABORTED), or the catalog read fails (OFFICE_CATALOG_READ_FAILED).",
+      "effect": "read",
+      "module": "tools/list-spreadsheets.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "search": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string",
+            "description": "Alias for search."
+          },
+          "trash": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  ]
+}

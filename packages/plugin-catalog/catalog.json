@@ -1503,6 +1503,39 @@
   },
   {
     "kind": "agent",
+    "path": "office",
+    "pluginVersion": "0.1.0",
+    "contract": {
+      "id": "agent-plugins",
+      "version": "1.0.0"
+    },
+    "id": "office",
+    "publisherIdentity": "jini/office",
+    "packageName": "@jini-ai/agent-plugins",
+    "version": "0.7.40",
+    "description": "Mount Office pages and connect workspace document and spreadsheet catalogs.",
+    "expectedDigests": {
+      "README.md": "sha256-3c723063ba5ba5af5edbf6013cccdf64d9e044ce7f4bf0ddb870f01a5a91e230",
+      "docs/page.mjs": "sha256-d8bf942ac409d37f9a84d185738b28356edc201e5355e1b5bd6832269f0ff51c",
+      "export/page.mjs": "sha256-fd1ae5e40d28d85e4827d18e1a132b88395b683cc4148f4e7fac892030f2262a",
+      "jini-agent-tools.json": "sha256-5249b6fb7361fca94c90e7341439d7617d5668d39b74799e89b330c30768b1ff",
+      "notes/page.mjs": "sha256-9ea7ecc3a86939e1a3bad3e5a447bf87cad7b546f5671da2c0543bad096bfd64",
+      "pdf/page.mjs": "sha256-f59a135309a57ac5b18bf7efb72b25c25feb52ca8fb342c43bf09222c38a9e59",
+      "plugin.json": "sha256-7b1adc760f35f776406f2c9126237d16c35874979290a6c691b0e8af6f5aee24",
+      "slides/page.mjs": "sha256-b6edf8ba2611641397b768786008779ebf4790f0420e66c1ef487b871097af6d",
+      "spreadsheets/page.mjs": "sha256-ac38106785e18fc8d3810eef792a596ef8df277a8c4f87d2f1411c735a793cbf",
+      "stickies/page.mjs": "sha256-fa0a51bbe77986ef226cb0e81fc08920b2e92976f2174f48c3a33e9920ce1258",
+      "tools/catalog.mjs": "sha256-e36f3d6b2824116c43e51802d60215ad1323aac1adf780f15f71c818e3b35cef",
+      "tools/list-docs.mjs": "sha256-06a70df46cfea53447f90e70c9e82fbed404e73bcc956e57308eb6718ec0874c",
+      "tools/list-spreadsheets.mjs": "sha256-6baa23850b4a22c12617880d0b9560d8e8e3cbc12d8bb46b3c37b28a4b52dcff",
+      "ui/copy.mjs": "sha256-3ace7ef18a87c131b8d3f1be41821a4793d420eb27009f473dfab4cd2351232c",
+      "ui/office.html": "sha256-6bb47ed0d149cfd70944ef1517eb57aa2bb9db525eeabc0e239239bc60e4083a",
+      "ui/office.mjs": "sha256-2b95e366441dd4b13cf7f08a865e9be8ad5113eaf1b0c68c35ca03a44b612f57",
+      "ui/styles.css": "sha256-42d3680cdbc6e872a81e05d9bbbaf97d69dd45269519cd8852b095abfd077ba1"
+    }
+  },
+  {
+    "kind": "agent",
     "path": "opentelemetry",
     "pluginVersion": "0.1.3",
     "contract": {

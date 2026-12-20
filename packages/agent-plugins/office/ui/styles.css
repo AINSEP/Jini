@@ -1,0 +1,44 @@
+.jini-office {
+  min-width: 0;
+  display: grid;
+  gap: var(--jini-office-gap, var(--jini-space-3, .75rem));
+  color: var(--jini-office-ink, var(--jini-text, CanvasText));
+  background: var(--jini-office-surface, var(--jini-surface, Canvas));
+  font-family: var(--jini-office-font-body, var(--jini-font-sans, system-ui));
+}
+
+.jini-office-tabs {
+  display: flex;
+  gap: var(--jini-office-tab-gap, var(--jini-space-1, .25rem));
+  overflow-x: auto;
+  align-items: stretch;
+  padding: var(--jini-office-tab-gap, var(--jini-space-1, .25rem));
+  border-bottom: var(--jini-office-border-width, var(--jini-border-width, 1px)) solid var(--jini-office-border, var(--jini-border, ButtonBorder));
+}
+
+.jini-office-tab {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  font: inherit;
+  color: inherit;
+  border: 0;
+  padding: var(--jini-office-tab-padding, var(--jini-space-2, .5rem));
+  border-radius: var(--jini-office-radius, var(--jini-radius-sm, .5rem));
+  background: var(--jini-office-tab-surface, var(--jini-tab-bg, Canvas));
+}
+
+.jini-office-tab[data-selected='true'] {
+  color: var(--jini-office-accent-ink, var(--jini-nav-active-text, CanvasText));
+  background: var(--jini-office-accent-surface, var(--jini-nav-active-bg, ButtonFace));
+}
+
+.jini-office-tab:focus-visible {
+  outline: var(--jini-office-focus-width, var(--jini-focus-width, 2px)) solid var(--jini-office-focus, var(--jini-accent, Highlight));
+  outline-offset: -2px;
+}
+
+.jini-office-page {
+  min-width: 0;
+  padding: var(--jini-office-gap, var(--jini-space-3, .75rem));
+}
