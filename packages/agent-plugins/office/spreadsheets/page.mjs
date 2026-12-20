@@ -1,3 +1,4 @@
+import { spreadsheetCopy } from "./copy.mjs";
 import { attachGrid } from './grid.mjs';
 import { renderPreview } from './preview.mjs';
 
@@ -32,20 +33,31 @@ function actions({ root, state, bindings, target, change, save, report, signal }
 }
 
 function renderChrome(root, state, t, bindings) {
-  const { snapshot, loading, dirty, failed } = state;
-  root.dataset.suggested = String(Boolean(snapshot?.pending));
-  root.querySelector('[data-title]').textContent = snapshot?.title ?? t('Spreadsheets');
-  root.querySelector('[data-review]').hidden = !snapshot?.pending && !snapshot?.canUndo;
-  root.querySelector('[data-pending]').textContent = snapshot?.pending ? t('Suggestions awaiting review') : '';
-  root.querySelector('[data-grid]').inert = Boolean(snapshot?.pending);
-  root.querySelector('[data-action="retry"]').hidden = !failed || !dirty;
-  const enabled = {
-    ask: bindings.ask, pick: bindings.pick, accept: snapshot?.pending && !dirty && !loading,
-    undo: snapshot?.canUndo && !dirty && !loading, retry: dirty && !loading,
-    xlsx: snapshot && bindings.download && !dirty && !loading && !snapshot.pending,
-    csv: snapshot && bindings.download && !dirty && !loading && !snapshot.pending,
-  };
+  const { snapshot, dirty, failed } = state;
+  const { title, pending, canUndo } = snapshot ?? {};
+  root.dataset.suggested = String(Boolean(pending));
+  root.querySelector('[data-title]').textContent = title ?? t('Spreadsheets');
+  root.querySelector('[data-review]').hidden = !(pending || canUndo);
+  root.querySelector('[data-pending]').textContent = pending ? t('Suggestions awaiting review') : '';
+  root.querySelector('[data-grid]').inert = Boolean(pending);
+  root.querySelector('[data-action="retry"]').hidden = !(failed && dirty);
+  const enabled = enabledActions(state, bindings);
   for (const button of root.querySelectorAll('[data-action]')) button.disabled = !enabled[button.dataset.action];
+}
+
+function enabledActions({ snapshot, dirty, loading }, bindings) {
+  const editable = Boolean(snapshot) && !dirty && !loading;
+  const { pending, canUndo } = snapshot ?? {};
+  const exportable = editable && !pending && bindings.download;
+  return {
+    ask: bindings.ask,
+    pick: bindings.pick,
+    accept: editable && pending,
+    undo: editable && canUndo,
+    retry: dirty && !loading,
+    xlsx: exportable,
+    csv: exportable,
+  };
 }
 
 function gridState() {
@@ -156,7 +168,7 @@ function translateControls(root, t) {
 /** The host supplies its existing authenticated transport and can inject its own engine and UI hooks. */
 export function mountOfficeSpreadsheets({ root, invoke, page }, options = {}) {
   const target = options.target ?? page?.target ?? {};
-  const t = options.t ?? (message => message);
+  const t = options.t ?? (message => spreadsheetCopy(options.locale ?? root.ownerDocument.documentElement.lang, message));
   translateControls(root, t);
   options.decorateControls?.(root);
   const bindings = options.bindings ?? editorTransport(invoke);
@@ -167,7 +179,7 @@ export function mountOfficeSpreadsheets({ root, invoke, page }, options = {}) {
     if (signal.aborted) return;
     const status = root.querySelector('[role="status"]');
     status.dataset.code = error?.code ?? 'io-failed';
-    status.textContent = error?.message ?? t('Could not open the spreadsheet.');
+    status.textContent = t(error?.message ?? 'Could not open the spreadsheet.');
     state.failed = true;
     renderChrome(root, state, t, bindings);
   };

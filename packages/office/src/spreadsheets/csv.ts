@@ -2,10 +2,9 @@ import { OfficeError } from '../core/errors.js';
 import { parse } from 'csv-parse/sync';
 import { stringify } from 'csv-stringify/sync';
 import { checkSheetSize } from './limits.js';
-import { detectCsvDelimiter } from '@jini-ai/file-processor/csv-dialect';
 import type { SheetCell, SheetEdit, SheetResult, SheetValue } from './ports.js';
 
-export function readCsv({ bytes }: { bytes: Uint8Array }) {
+export function readCsv({ bytes }: { bytes: Uint8Array }, detectCsvDelimiter: (text: string) => string) {
   const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   const records: string[][] = parse(text, {
     bom: true, relax_column_count: true, delimiter: detectCsvDelimiter(text),
@@ -29,11 +28,11 @@ function csvBytes({ rows, escape }: { rows: SheetValue[][]; escape: boolean }) {
   return bytes;
 }
 
-export function saveCsv({ bytes, edits }: { bytes: Uint8Array; edits: SheetEdit[] }) {
+export function saveCsv({ bytes, edits }: { bytes: Uint8Array; edits: SheetEdit[] }, detectCsvDelimiter: (text: string) => string) {
   if (edits.some(({ sheet, formula }) => sheet !== 'Sheet1' || formula !== undefined)) {
     throw new OfficeError('bad-format', 'CSV copies support values in a single worksheet.');
   }
-  const sheet = readCsv({ bytes });
+  const sheet = readCsv({ bytes }, detectCsvDelimiter);
   const height = edits.reduce((rows, edit) => Math.max(rows, edit.row + 1), sheet.rows);
   const width = edits.reduce((columns, edit) => Math.max(columns, edit.column + 1), sheet.columns);
   checkSheetSize({ rows: height, columns: width });

@@ -1622,9 +1622,13 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `@jini-ai/office/slides` | Slide deck model name. | `Deck` |
 | `@jini-ai/office/spreadsheets` | Headless sparse workbook model, A1 range edits, revision history and suggested edits. | `WorkbookPort`, `createWorkbookPort`, `patchWorkbook`, `readRange`, `bounds` |
 | `@jini-ai/office/spreadsheets/xlsx` | CSV and XLSX import, staged copy editing and export with original-workbook fidelity. | `createNodeSheetCodec`, `encodeWorkbook` |
-| `@jini-ai/office/spreadsheets/univer` and `/univer-calc` | Optional browser grid and headless formula engines. | `mountSheetGrid`, `calculateWorkbook` |
+| `@jini-ai/office/spreadsheets/univer` | Optional browser spreadsheet grid with selection and capture. | `mountSheetGrid` |
+| `@jini-ai/office/spreadsheets/univer-calc` | Optional headless spreadsheet formula engine. | `calculateWorkbook` |
+| `@jini-ai/office/spreadsheets/styles.css` | Optional stylesheet for spreadsheet editor chrome and preview. | — |
+| `@jini-ai/office/spreadsheets/univer.css` | Optional structural engine stylesheet and theme aliases. | — |
+| `@jini-ai/agent-plugins/office` | Office plugin manifest for host page registration. | — |
 | `@jini-ai/office/spreadsheets/duckdb` | Workbook SQL queries through the existing Spreadsheets plugin adapter. | `createWorkbookDuckDbAnalysis` |
-| `@jini-ai/office/spreadsheets/tools` | Spreadsheet tool schemas and saved-editor and Library tool bindings. | `buildSpreadsheetTools`, `sheetPatchSchema`, `sheetRequest` |
+| `@jini-ai/office/spreadsheets/tools` | Spreadsheet tool schemas and saved-editor and Library tool bindings. | `buildSpreadsheetTools`, `registerSpreadsheetTools`, `sheetPatchSchema`, `sheetRequest` |
 | `@jini-ai/agent-plugins/office/spreadsheets` | Office spreadsheet editor fragment with an injected browser grid, chart slot and file delivery. | `mountOfficeSpreadsheets` |
 | `@jini-ai/office/stickies` | Sticky model name. | `Sticky` |
 | `@jini-ai/office/storage` | Revisioned storage, shared transactions, source writeback and staged blobs. | `OfficeRef`, `RevisionMatch`, `Versioned`, `PageQuery`, `RowQuery`, `Page`, `HistoryEntry`, `RevisionedStore`, `RevisionedTransaction`, `OfficeTransaction`, `OfficeUnitOfWork`, `SourceRef`, `SourceWriteback`, `SourceWritebackPort`, `BlobRef`, `StagedBlob`, `OfficeAbortSignal`, `OfficeBlobStore`, `OfficeErrorCode`, `OfficeError` |

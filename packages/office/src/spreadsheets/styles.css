@@ -40,7 +40,7 @@
 }
 .jini-office-spreadsheets__preview th {
   text-align: start;
-  background: var(--jini-office-spreadsheets-grid-surface-raised, var(--jini-surface-2, Canvas));
+  background: var(--jini-office-spreadsheets-grid-surface-raised, var(--jini-bg-elevated, Canvas));
 }
 .jini-office-spreadsheets__chart {
   margin: var(--jini-office-space-3, var(--jini-space-3, 0.75rem)) 0;

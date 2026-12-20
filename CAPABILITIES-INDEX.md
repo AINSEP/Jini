@@ -1057,6 +1057,8 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/agent-plugins/software-engineering` | asset | universal | — |
 | `@jini-ai/agent-plugins/software-engineering/*` | files under this path | universal | — |
 | `@jini-ai/agent-plugins/spreadsheets` | asset | universal | — |
+| `@jini-ai/agent-plugins/office/spreadsheets` | `mountOfficeSpreadsheets` | browser | unscanned |
+| `@jini-ai/agent-plugins/office` | asset | universal | unscanned |
 | `@jini-ai/agent-plugins/spreadsheets/*` | files under this path | universal | — |
 | `@jini-ai/agent-plugins/spreadsheets/analysis` | `createSpreadsheetEngine`, `createArqueroAnalysis`, `SheetAnalysis`, `SheetResult`, `SheetRow`, `SheetTable`, `SheetValue` | node | — |
 | `@jini-ai/agent-plugins/spreadsheets/duckdb` | `createDuckDbAnalysis` | node | — |
@@ -3581,7 +3583,14 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/office/notes` | `Note` | universal | — |
 | `@jini-ai/office/pdf` | `Pdf` | universal | — |
 | `@jini-ai/office/slides` | `Deck` | universal | — |
-| `@jini-ai/office/spreadsheets` | `Workbook` | universal | — |
+| `@jini-ai/office/spreadsheets` | `createWorkbookPort`, `readRange`, `createSheets`, `Matrix`, `SheetChart`, `SheetPatch`, `WorkbookContent`, `WorkbookReveal`, `SheetFormat`, `SheetValue`, `SheetCell`, `Worksheet`, `SheetDocument`, `SheetEdit`, `SheetCodec`, `ColumnType`, `SheetTable`, `SheetResult`, `SheetAnalysis`, `WorkbookRef`, `EditorTarget`, `RevisionTarget`, `WorkbookRow`, `WorkbookSnapshot`, `WorkbookCreate`, `WorkbookRange`, `WorkbookEdit`, `WorkbookExport`, `WorkbookImport`, `SheetInspect`, `SheetQuery`, `RangeResult`, `SheetDescription`, `SheetQueryResult`, `WorkbookPort`, `WorkbookAdapters`, `bounds`, `emptyWorksheet`, `patchWorkbook`, `sheetFormat`, `Workbook`, `createSpreadsheetLibrary`, `SpreadsheetLibraryHost`, `SpreadsheetLibrarySource` | universal | unscanned |
+| `@jini-ai/office/spreadsheets/univer.css` | asset | browser | unscanned |
+| `@jini-ai/office/spreadsheets/styles.css` | asset | browser | unscanned |
+| `@jini-ai/office/spreadsheets/duckdb` | `createWorkbookDuckDbAnalysis`, `WorkbookDuckDb` | node | unscanned |
+| `@jini-ai/office/spreadsheets/tools` | `buildSpreadsheetTools`, `registerSpreadsheetTools`, `editorAddress`, `sheetName`, `a1Range`, `chartInput`, `rangeInput`, `sheetPatchSchema`, `sheetRequest`, `SpreadsheetCaller`, `SpreadsheetToolHost`, `SpreadsheetTool` | universal | unscanned |
+| `@jini-ai/office/spreadsheets/univer-calc` | `calculateWorkbook` | node | unscanned |
+| `@jini-ai/office/spreadsheets/univer` | `mountSheetGrid` | browser | unscanned |
+| `@jini-ai/office/spreadsheets/xlsx` | `createNodeSheetCodec`, `encodeWorkbook`, `WorkbookFileProcessor` | node | unscanned |
 | `@jini-ai/office/stickies` | `Sticky` | universal | — |
 | `@jini-ai/office/storage` | `OfficeRef`, `RevisionMatch`, `Versioned`, `PageQuery`, `RowQuery`, `Page`, `HistoryEntry`, `RevisionedStore`, `RevisionedTransaction`, `OfficeTransaction`, `OfficeUnitOfWork`, `SourceRef`, `SourceWriteback`, `SourceWritebackPort`, `BlobRef`, `StagedBlob`, `OfficeAbortSignal`, `OfficeBlobStore`, `OfficeErrorCode`, `OfficeError` | universal | — |
 | `@jini-ai/office/testing` | `createMemoryBlobStore`, `createMemoryFileDelivery`, `MemoryFileDelivery`, `createMemoryUnitOfWork`, `MemoryUnitOfWork`, `bindMemorySourceWriteback`, `createMemoryOffice` | universal | — |

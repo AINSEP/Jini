@@ -1,5 +1,18 @@
-import { createDuckDbAnalysis, type DuckDbTable } from '@jini-ai/agent-plugins/spreadsheets/duckdb';
-import type { SheetAnalysis, SheetTable } from './ports.js';
+import type { SheetAnalysis, SheetTable, SheetValue } from './ports.js';
+
+interface DuckDbTable {
+  columns: { id: string; name: string; type: 'number' | 'text'; sqlType?: 'BOOLEAN' }[];
+  data: Record<string, SheetValue[]>;
+  rowCount: number;
+}
+
+type DuckDbResult =
+  | { ok: true; value: { columns: string[]; rows: Record<string, SheetValue>[]; truncated: boolean } }
+  | { ok: false; code: string; message: string };
+
+export interface WorkbookDuckDb {
+  query(input: { table: DuckDbTable; query: string; limit: number; signal: AbortSignal }): Promise<DuckDbResult>;
+}
 
 function vectors(table: SheetTable): DuckDbTable {
   const columns = table.columns.map(({ name, type }, index) => ({
@@ -10,8 +23,7 @@ function vectors(table: SheetTable): DuckDbTable {
   return { columns, data, rowCount: table.rows.length };
 }
 
-export function createWorkbookDuckDbAnalysis(): SheetAnalysis {
-  const analysis = createDuckDbAnalysis();
+export function createWorkbookDuckDbAnalysis(analysis: WorkbookDuckDb): SheetAnalysis {
   return { async query({ table, sql, limit, signal }) {
     const result = await analysis.query({ table: vectors(table), query: sql, limit, signal });
     if (!result.ok) throw Object.assign(new Error(result.message), { code: result.code });

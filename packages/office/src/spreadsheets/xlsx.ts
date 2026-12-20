@@ -2,8 +2,6 @@ import { OfficeError } from '../core/errors.js';
 import ExcelJS from 'exceljs';
 import type { CellValue, Worksheet as ExcelSheet } from 'exceljs';
 import { fromBufferPromise, type Entry, type ZipFile } from 'yauzl';
-import { xlsxExporter } from '@jini-ai/file-processor/write/xlsx';
-import { readXlsx as readTypedXlsx } from '@jini-ai/file-processor/read/xlsx';
 import type { NumberFormat } from './workbook.js';
 import type { SheetCell, SheetEdit, SheetValue } from './ports.js';
 
@@ -70,7 +68,17 @@ function readSheets({ workbook }: { workbook: ExcelJS.Workbook }) {
   return sheets;
 }
 
-export async function readXlsx({ bytes }: { bytes: Uint8Array }) {
+type ProcessorCell = Omit<SheetCell, 'value'> & { value: SheetValue | Date | { error: string } };
+
+export interface WorkbookFileProcessor {
+  readXlsx(input: { bytes: Uint8Array }): Promise<readonly { name: string; rows: number; columns: number; cells: readonly ProcessorCell[] }[]>;
+  writeXlsx(input: { document: ReadonlyArray<{ name: string; rows: number; columns: number;
+    cells: readonly (Omit<SheetCell, 'formula'> & { formula?: string; numberFormat?: string })[] }>; limits: Record<string, never> }):
+    Promise<{ bytes: Uint8Array }>;
+  detectCsvDelimiter(text: string): string;
+}
+
+export async function readXlsx({ bytes }: { bytes: Uint8Array }, readTypedXlsx: WorkbookFileProcessor['readXlsx']) {
   const sheets = await readTypedXlsx({ bytes });
   return sheets.map((sheet) => ({ ...sheet, cells: sheet.cells.map(({ value, ...cell }) => ({
     ...cell, value: value instanceof Date ? value.toISOString() : typeof value === 'object' && value !== null ? value.error : value,
@@ -116,9 +124,9 @@ export async function saveXlsx({ bytes, edits }: { bytes: Uint8Array; edits: She
   return new Uint8Array(await workbook.xlsx.writeBuffer());
 }
 
-export async function exportXlsx(sheets: ReturnType<typeof readSheets>, original?: Uint8Array, formats?: Map<string, NumberFormat[]>) {
+export async function exportXlsx(sheets: ReturnType<typeof readSheets>, writeXlsx: WorkbookFileProcessor['writeXlsx'], original?: Uint8Array, formats?: Map<string, NumberFormat[]>) {
   // The shared writer handles new workbooks. The template path retains rich cells and array metadata.
-  if (!original) return writeNewWorkbook(sheets, formats);
+  if (!original) return writeNewWorkbook(sheets, writeXlsx, formats);
   const workbook = await workbookFrom({ bytes: original });
   const names = new Set(sheets.map(({ name }) => name));
   for (const existing of workbook.worksheets) if (!names.has(existing.name)) workbook.removeWorksheet(existing.id);
@@ -128,7 +136,7 @@ export async function exportXlsx(sheets: ReturnType<typeof readSheets>, original
   return bytes;
 }
 
-async function writeNewWorkbook(sheets: ReturnType<typeof readSheets>, formats?: Map<string, NumberFormat[]>) {
+async function writeNewWorkbook(sheets: ReturnType<typeof readSheets>, writeXlsx: WorkbookFileProcessor['writeXlsx'], formats?: Map<string, NumberFormat[]>) {
   const document = sheets.map((sheet) => {
     const cells = new Map(sheet.cells.map(({ formula, ...cell }) => [
       cell.row * 16_384 + cell.column, { ...cell, ...(formula ? { formula } : {}), numberFormat: '' },
@@ -142,7 +150,7 @@ async function writeNewWorkbook(sheets: ReturnType<typeof readSheets>, formats?:
     return { ...sheet, rows, columns, cells: [...cells.values()].map(({ numberFormat, ...cell }) =>
       numberFormat ? { ...cell, numberFormat } : cell) };
   });
-  return (await xlsxExporter.write({ document, limits: {} })).bytes;
+  return (await writeXlsx({ document, limits: {} })).bytes;
 }
 
 function putWorksheet(workbook: ExcelJS.Workbook, sheet: ReturnType<typeof readSheet>, formats: NumberFormat[]) {

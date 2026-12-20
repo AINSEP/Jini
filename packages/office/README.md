@@ -41,10 +41,10 @@ and a workbook service backed by a host `RevisionedStore`. The browser grid, for
 engine, file codec, and SQL engine are separate subpaths under `spreadsheets`.
 Install the optional peers required for the adapters selected by the host.
 
-- `spreadsheets/xlsx` provides `createNodeSheetCodec` and `encodeWorkbook` for CSV/XLSX.
+- `spreadsheets/xlsx` provides `createNodeSheetCodec` and `encodeWorkbook` for CSV/XLSX. Pass the file processor’s `readXlsx`, `xlsxExporter.write`, and `detectCsvDelimiter` as host bindings.
 - `spreadsheets/univer-calc` provides headless formula calculation.
 - `spreadsheets/univer` mounts the selected workbook in a browser.
-- `spreadsheets/duckdb` adapts the existing Spreadsheets plugin's SQL engine.
+- `spreadsheets/duckdb` adapts the existing Spreadsheets plugin's SQL engine. Pass the result of its `createDuckDbAnalysis()` as the query binding.
 - `spreadsheets/tools` provides frozen tool inputs, IDs, and host adapters.
 - `spreadsheets/styles.css` and `spreadsheets/univer.css` opt into the default chrome
   and engine structural/palette styles, respectively. Use

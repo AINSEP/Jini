@@ -1,4 +1,5 @@
-import type { ToolPolicy, ToolRegistry } from '@jini-ai/core';
+import { defineTool, type ToolPolicy, type ToolRegistry } from '@jini-ai/core';
+import { frozenDescriptions } from './tool-copy.js';
 import { z } from 'zod';
 import type { RevisionMatch, SourceRef } from '../storage.js';
 import { OfficeError } from '../core/errors.js';
@@ -223,13 +224,26 @@ export function buildSpreadsheetTools(host: SpreadsheetToolHost): SpreadsheetToo
   ];
 }
 
+function registryDescription(tool: SpreadsheetTool) {
+  return frozenDescriptions[tool.id] ?? [
+    tool.description,
+    'Use when: Working with this spreadsheet operation in the current workspace.',
+    "Don't use when: Editing an attachment copy or a different Office format.",
+    'Arguments: Use the target and revision fields from the tool schema.',
+    'Returns: The Office catalog record or spreadsheet edit result.',
+    'Side effects: The requested catalog or editor operation runs in the current workspace.',
+    'Fails when: The spreadsheet is missing, the input is invalid, or its revision has changed.',
+  ].join('\n');
+}
+
 /** Register agent-visible tools with the host's existing tool executor and session policy. */
 export function registerSpreadsheetTools(registry: ToolRegistry, host: SpreadsheetToolHost, policy: ToolPolicy) {
   for (const tool of buildSpreadsheetTools(host)) {
     // UI-only commands stay on the page transport and never enter agent discovery.
     if (tool.uiOnly) continue;
     registry.register({
-      descriptor: { id: tool.id, description: tool.description, inputSchema: tool.inputSchema, readOnly: tool.risk === 'read' },
+      descriptor: defineTool({ id: tool.id, purpose: tool.description, description: registryDescription(tool),
+        inputSchema: tool.inputSchema, readOnly: tool.risk === 'read' }),
       policy,
       handler: ({ input, run, signal }) => tool.execute(input, { runId: run.id, signal }),
     });

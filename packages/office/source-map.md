@@ -43,4 +43,6 @@ Spreadsheet extraction baseline `3a25fae8f9ef227f9a6f079739b4bf3060a94f29`.
 | `features/views-design/src/react/views/EmbeddedSheet.tsx` | Ported debounced grid capture, measurable mount, native selection, preview and numeric chart projection into fragment lifecycle hooks. |
 | `features/views-design/src/react/views/embedded-editors.css` | Ported full-page sizing, menu, preview, suggestion and chart hooks to optional Office CSS. |
 | `features/documents/src/react/sheets/sheets.css` | Ported the embedded grid layout and tokenized dimensions. |
-| `apps/desktop/src/renderer/styles/d&#105;fm-theme.css` | Mapped engine palette aliases to host Office variables at the grid and portal scopes. |
+| `apps/desktop/src/renderer/styles/difm-theme.css` | Mapped engine palette aliases to host Office variables at the grid and portal scopes. |
+| `features/documents/src/react/sheets/sheets-i18n.ts` | Extracted user-visible Spanish spreadsheet and export labels for host-overridable copy. |
+| `features/views-design/src/core/views-i18n.ts` | Extracted Spanish chart, suggestion, and native save labels. |

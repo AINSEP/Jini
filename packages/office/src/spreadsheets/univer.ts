@@ -95,13 +95,17 @@ function gridLocale(locale: string) {
   return locale.split('-')[0] === 'es' ? LocaleType.ES_ES : LocaleType.EN_US;
 }
 
+function gridPreset(container: HTMLElement, full: boolean) {
+  return UniverSheetsCorePreset({ container, header: full, toolbar: full, contextMenu: full, formulaBar: full,
+    footer: full ? { sheetBar: true, statisticBar: true, menus: true, zoomSlider: true } : false,
+    disableAutoFocus: true, sheets: { enableFillHandle: full }, formula: { functionScreenTips: full } });
+}
+
 export function mountSheetGrid({ container, name, document, onChange, onEditing, onSelection, initialSelection, full = false, dark = false, locale = 'en' }: GridOptions) {
   container.dataset.colorScheme = dark ? 'dark' : 'light';
   const { univer, univerAPI } = createUniver({
     locale: gridLocale(locale), locales: { [LocaleType.EN_US]: mergeLocales(enUS), [LocaleType.ES_ES]: mergeLocales(esES) }, darkMode: dark,
-    presets: [UniverSheetsCorePreset({ container, header: full, toolbar: full, contextMenu: full, formulaBar: full,
-      footer: full ? { sheetBar: true, statisticBar: true, menus: true, zoomSlider: true } : false,
-      disableAutoFocus: true, sheets: { enableFillHandle: full }, formula: { functionScreenTips: full } })],
+    presets: [gridPreset(container, full)],
   });
   try {
     const workbook = univerAPI.createWorkbook(restoreWorkbook(document, name));

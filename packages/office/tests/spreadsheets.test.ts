@@ -1,3 +1,8 @@
+import { createToolRegistry } from '@jini-ai/core';
+import { readXlsx } from '@jini-ai/file-processor/read/xlsx';
+import { xlsxExporter } from '@jini-ai/file-processor/write/xlsx';
+import { detectCsvDelimiter } from '@jini-ai/file-processor/csv-dialect';
+import { createDuckDbAnalysis } from '@jini-ai/agent-plugins/spreadsheets/duckdb';
 import ExcelJS from 'exceljs';
 import { describe, expect, it } from 'vitest';
 import { bounds, createSheets, createWorkbookPort, type WorkbookRef, type WorkbookRow } from '../src/spreadsheets.js';
@@ -5,17 +10,18 @@ import { createMemoryUnitOfWork } from '../src/testing.js';
 import { createNodeSheetCodec, encodeWorkbook } from '../src/spreadsheets/node.js';
 import { calculateWorkbook } from '../src/spreadsheets/calculate.js';
 import { createWorkbookDuckDbAnalysis } from '../src/spreadsheets/duckdb.js';
-import { buildSpreadsheetTools, type SpreadsheetToolHost } from '../src/spreadsheets/tools.js';
+import { buildSpreadsheetTools, registerSpreadsheetTools, type SpreadsheetToolHost } from '../src/spreadsheets/tools.js';
 import { captureWorkbook, numberFormats } from '../src/spreadsheets/workbook.js';
 
 const ref = 'spreadsheet-one' as WorkbookRef;
-const codec = createNodeSheetCodec();
-const sheets = createSheets({ codec, analysis: createWorkbookDuckDbAnalysis() });
+const processor = { readXlsx, writeXlsx: xlsxExporter.write, detectCsvDelimiter };
+const codec = createNodeSheetCodec(processor);
+const sheets = createSheets({ codec, analysis: createWorkbookDuckDbAnalysis(createDuckDbAnalysis()) });
 const csv = (text: string) => new TextEncoder().encode(text);
 
 function fixture() {
   const { store } = createMemoryUnitOfWork<{ spreadsheets: WorkbookRow }>();
-  return createWorkbookPort(store('spreadsheets'), { sheets, calculate: calculateWorkbook, encode: encodeWorkbook });
+  return createWorkbookPort(store('spreadsheets'), { sheets, calculate: calculateWorkbook, encode: encodeWorkbook(processor) });
 }
 
 describe('spreadsheet compatibility', () => {
@@ -91,7 +97,13 @@ describe('spreadsheet compatibility', () => {
     const workbooks = fixture();
     await workbooks.create({ ref, title: 'Budget' });
     const resolve: SpreadsheetToolHost['resolve'] = async () => ({ id: '00000000-0000-4000-8000-000000000000', ref, sheet: 'Sheet1', range: 'B2' });
-    const tools = buildSpreadsheetTools({ workbooks, sheets, resolve } as SpreadsheetToolHost);
+    const host = { workbooks, sheets, resolve } as SpreadsheetToolHost;
+    const tools = buildSpreadsheetTools(host);
+    const registry = createToolRegistry();
+    registerSpreadsheetTools(registry, host, { authorize: () => 'allow' });
+    expect(registry.list({}).map(tool => tool.id).sort()).toEqual(
+      tools.filter(tool => !tool.uiOnly).map(tool => tool.id).sort(),
+    );
     expect(tools.map(tool => tool.id).sort()).toEqual([
       'sheet.add_chart', 'sheet.add_rows', 'sheet.add_sheet', 'sheet.create', 'sheet.duplicate', 'sheet.format',
       'sheet.inspect', 'sheet.list', 'sheet.listLocal', 'sheet.open', 'sheet.openLocal', 'sheet.query', 'sheet.read_range',

@@ -17,7 +17,75 @@
       "./spreadsheets/univer.css": "browser",
       "./spreadsheets/styles.css": "browser",
       "./spreadsheets/xlsx": "node",
-      "./spreadsheets/duckdb": "node"
+      "./spreadsheets/duckdb": "node",
+      "./docs": "universal",
+      "./slides": "universal",
+      "./spreadsheets": "universal",
+      "./pdf": "universal",
+      "./export": "universal",
+      "./notes": "universal",
+      "./stickies": "universal",
+      "./storage": "universal",
+      "./testing": "universal",
+      "./spreadsheets/univer-calc": "node",
+      "./spreadsheets/tools": "universal"
+    },
+    "optionalPeerEntries": {
+      "@univerjs/core": [
+        "./spreadsheets/univer",
+        "./spreadsheets/univer-calc"
+      ],
+      "@univerjs/engine-formula": [
+        "./spreadsheets/univer",
+        "./spreadsheets/univer-calc"
+      ],
+      "@univerjs/sheets": [
+        "./spreadsheets/univer",
+        "./spreadsheets/univer-calc"
+      ],
+      "@univerjs/sheets-formula": [
+        "./spreadsheets/univer",
+        "./spreadsheets/univer-calc"
+      ],
+      "@univerjs/preset-sheets-core": [
+        "./spreadsheets/univer"
+      ],
+      "@univerjs/presets": [
+        "./spreadsheets/univer"
+      ],
+      "exceljs": [
+        "./spreadsheets/xlsx"
+      ],
+      "yauzl": [
+        "./spreadsheets/xlsx"
+      ],
+      "csv-parse": [
+        "./spreadsheets/xlsx"
+      ],
+      "csv-stringify": [
+        "./spreadsheets/xlsx"
+      ],
+      "rxjs": [
+        "./spreadsheets/univer",
+        "./spreadsheets/univer-calc"
+      ],
+      "@jini-ai/core": [
+        "./spreadsheets/tools"
+      ]
+    },
+    "optionalPeers": {
+      "@univerjs/core": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc \u2014 Install @univerjs/core before enabling the corresponding spreadsheet adapter.",
+      "@univerjs/engine-formula": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc \u2014 Install @univerjs/engine-formula before enabling the corresponding spreadsheet adapter.",
+      "@univerjs/sheets": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc \u2014 Install @univerjs/sheets before enabling the corresponding spreadsheet adapter.",
+      "@univerjs/sheets-formula": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc \u2014 Install @univerjs/sheets-formula before enabling the corresponding spreadsheet adapter.",
+      "@univerjs/preset-sheets-core": "opt-in: import @jini-ai/office/spreadsheets/univer \u2014 Install @univerjs/preset-sheets-core before enabling the corresponding spreadsheet adapter.",
+      "@univerjs/presets": "opt-in: import @jini-ai/office/spreadsheets/univer \u2014 Install @univerjs/presets before enabling the corresponding spreadsheet adapter.",
+      "exceljs": "opt-in: import @jini-ai/office/spreadsheets/xlsx \u2014 Install exceljs before enabling the corresponding spreadsheet adapter.",
+      "yauzl": "opt-in: import @jini-ai/office/spreadsheets/xlsx \u2014 Install yauzl before enabling the corresponding spreadsheet adapter.",
+      "csv-parse": "opt-in: import @jini-ai/office/spreadsheets/xlsx \u2014 Install csv-parse before enabling the corresponding spreadsheet adapter.",
+      "csv-stringify": "opt-in: import @jini-ai/office/spreadsheets/xlsx \u2014 Install csv-stringify before enabling the corresponding spreadsheet adapter.",
+      "rxjs": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc \u2014 Install rxjs before enabling the corresponding spreadsheet adapter.",
+      "@jini-ai/core": "opt-in: import @jini-ai/office/spreadsheets/tools \u2014 Install @jini-ai/core before enabling the corresponding spreadsheet adapter."
     }
   },
   "type": "module",
@@ -125,8 +193,6 @@
     "yauzl": "3.4.0",
     "csv-parse": "7.0.3",
     "csv-stringify": "6.9.0",
-    "@jini-ai/file-processor": "workspace:*",
-    "@jini-ai/agent-plugins": "workspace:*",
     "rxjs": "7.8.2",
     "@jini-ai/core": "workspace:*"
   },
@@ -159,12 +225,6 @@
       "optional": true
     },
     "csv-stringify": {
-      "optional": true
-    },
-    "@jini-ai/file-processor": {
-      "optional": true
-    },
-    "@jini-ai/agent-plugins": {
       "optional": true
     },
     "rxjs": {

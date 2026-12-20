@@ -1,5 +1,5 @@
+import { OfficeError } from '../core/errors.js';
 import type { ArtifactLinkRef, ArtifactRef, OfficeArtifacts, OfficeFile } from '../export.js';
-import { OfficeError } from '../storage.js';
 import type { RevisionMatch, SourceRef } from '../storage.js';
 import { sheetFormat } from './limits.js';
 import type { SheetEdit } from './ports.js';

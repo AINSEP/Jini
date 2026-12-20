@@ -1,5 +1,6 @@
+import { OfficeError } from '../core/errors.js';
 import type { OfficeFile } from '../export.js';
-import { OfficeError, type OfficeRef, type RevisionedStore, type RevisionedTransaction, type RevisionMatch, type Versioned } from '../storage.js';
+import type { OfficeRef, RevisionedStore, RevisionedTransaction, RevisionMatch, Versioned } from '../storage.js';
 import { sheetFormat } from './limits.js';
 import type { SheetPatch, WorkbookContent, WorkbookReveal } from './model.js';
 import type { SheetDocument, SheetFormat } from './ports.js';
