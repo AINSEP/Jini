@@ -3,14 +3,14 @@ import { createToolExecutor } from '@jini-ai/daemon';
 import { scanHtmlRegions } from '@jini-ai/vibecoding/html/node';
 import { describe, expect, it, vi } from 'vitest';
 import { createSourceAnalysis } from '../adapters/parse5/index.js';
-import { createCanvasHtmlPort, createDesignCanvas, type CanvasHotspot, type CanvasScreenLint, type DesignCommandInput } from '../index.js';
+import { createCanvasHtmlPort, createDesignCanvas, type CanvasHotspot, type CanvasLintPort, type CanvasScreenLint, type DesignCommandInput } from '../index.js';
 import { createMemoryCanvasStore } from '../test-support/memory-store.js';
 import { designFixture } from './design-fixture.js';
 
 const toolId = 'design.screen.lint';
 
-function fixture(html: string, { scanOnly = false, deny = false, hotspots = [] }: {
-  scanOnly?: boolean; deny?: boolean; hotspots?: readonly CanvasHotspot[];
+function fixture(html: string, { scanOnly = false, deny = false, hotspots = [], lint }: {
+  scanOnly?: boolean; deny?: boolean; hotspots?: readonly CanvasHotspot[]; lint?: CanvasLintPort;
 } = {}) {
   const { seed, dependencies } = designFixture();
   const board = { ...seed, revision: 7, screens: [{ ...seed.screens[0]!, html }, seed.screens[1]!], hotspots,
@@ -18,7 +18,7 @@ function fixture(html: string, { scanOnly = false, deny = false, hotspots = [] }
   const store = createMemoryCanvasStore({ boards: [board] });
   const commit = vi.spyOn(store, 'commit');
   const port = createCanvasHtmlPort({ scan: scanHtmlRegions, ...(scanOnly ? {} : { analyze: createSourceAnalysis() }) });
-  const canvas = createDesignCanvas({ store, html: port, policy: { authorize: () => deny ? 'deny' : 'allow' } });
+  const canvas = createDesignCanvas({ store, html: port, ...(lint ? { lint } : {}), policy: { authorize: () => deny ? 'deny' : 'allow' } });
   const registry = createToolRegistry({});
   canvas.register({ registry });
   const executor = createToolExecutor({ registry });
@@ -93,6 +93,31 @@ describe('design.screen.lint', () => {
       expect(result.findings).toHaveLength(500);
       expect(result.findings.every(row => row.code === 'canvas.lint.missing-alt')).toBe(true);
     }
+  });
+
+  it('rejects invalid ratios and compares unrounded ordinary and large text thresholds', async () => {
+    let ratio = 0;
+    const check = vi.fn<CanvasLintPort['check']>(async () => ({ contrast: true, samples: [
+      { handle: 'large', ratio: 3, largeText: true },
+      { handle: 'fail', ratio, largeText: false },
+      { handle: 'pass', ratio: 4.5, largeText: false },
+    ] }));
+    const html = ['fail', 'pass', 'large'].map(handle => `<p data-agent-element="${handle}">Text</p>`).join('');
+    const { board, commit, execute } = fixture(html, { lint: { check } });
+    await expect(execute({ screenId: 'start' })).resolves.toMatchObject({
+      status: 'failed', error: 'lint returned invalid contrast ratio (expected 1–21). Details: canvas.port.invalid',
+    });
+    ratio = 4.499;
+    const result = await execute({ screenId: 'start' });
+    expect(result.status).toBe('completed');
+    expect(result.output).toEqual({ revision: 7, truncated: false,
+      coverage: [{ screenId: 'start', source: 'full', contrast: true, audit: false }],
+      findings: [{ screenId: 'start', handle: 'fail', code: 'canvas.lint.contrast', severity: 'error',
+        message: 'Text contrast is 4.499:1. Adjust the foreground or background to reach 4.5:1.' }],
+    });
+    expect(check).toHaveBeenLastCalledWith({ board, principal: expect.objectContaining({ id: expect.any(String) }), screenId: 'start' },
+      { signal: expect.any(AbortSignal) });
+    expect(commit).not.toHaveBeenCalled();
   });
 
   it('enforces host policy and closed input validation', async () => {

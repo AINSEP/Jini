@@ -198,6 +198,12 @@ export interface CanvasScreenInspection {
   readonly instance?: CanvasInstance;
 }
 
+/** One visible direct-text sample per unique, handled element. */
+export type CanvasContrastSample = { readonly handle: string } & (
+  | { readonly ratio: number; readonly largeText: boolean }
+  | { readonly ratio: 'unknown' }
+);
+
 export interface CanvasLintFinding {
   readonly code: `canvas.lint.${string}`;
   readonly severity: 'error' | 'warning';
