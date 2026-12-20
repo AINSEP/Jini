@@ -133,3 +133,21 @@ it('appends synchronously to caller-owned history using the host size budget', (
   expect(recorder.append({ history, step: third })).toEqual({ past: [second, third], future: [] });
   expect(history).toEqual({ past: [first, second], future: [undone] });
 });
+
+it('appends a repeated revision and clears redo when ID deduplication is disabled', async () => {
+  const { db } = fixture();
+  const port = sqlPort(db);
+  const recorder = createCommandHistoryRecorder({ port }, { deduplicateById: false });
+  const first = step('revision', 'before', 'first');
+  const redo = step('redo', 'first', 'undone');
+  const next = step('revision', 'first', 'next');
+  const checkpoint = { scope, checkpointId: '1' };
+  await recorder.record({ ...checkpoint, step: first });
+  await recorder.record({ ...checkpoint, step: redo });
+  await recorder.undo(checkpoint);
+  const history = { past: [first], future: [redo] };
+  const expected = { past: [first, next], future: [] };
+  expect(recorder.append({ history, step: next })).toEqual(expected);
+  expect(await recorder.record({ scope, checkpointId: '2', step: next })).toEqual({ status: 'recorded' });
+  expect((await port.load({ scope }))?.history).toEqual(expected);
+});

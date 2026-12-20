@@ -67,6 +67,8 @@ function appendMeasured(
 
 export interface CommandHistoryLimits {
   entryLimit?: number;
+  /** Set false when distinct commands can share a revision ID. Defaults to true. */
+  deduplicateById?: boolean;
   /** Budget in bytes by default, or in the units returned by measureSize. */
   byteLimit?: number;
   /** Size of a candidate in persisted stack order, including the cleared redo stack. */
@@ -88,7 +90,7 @@ export function createCommandHistoryRecorder(input: { port: CommandHistoryPort }
 export function createCommandHistoryRecorder(input: { port?: undefined }, limits?: CommandHistoryLimits): CommandHistoryAppender;
 export function createCommandHistoryRecorder(
   { port }: { port?: CommandHistoryPort | undefined },
-  { entryLimit = 50, byteLimit = 4_000_000, measureSize }: CommandHistoryLimits = {},
+  { entryLimit = 50, byteLimit = 4_000_000, measureSize, deduplicateById = true }: CommandHistoryLimits = {},
 ): CommandHistoryAppender | PersistedHistoryRecorder {
   if (![entryLimit, byteLimit].every(limit => Number.isSafeInteger(limit) && limit > 0)) {
     throw new RangeError('Command history limits must be positive safe integers');
@@ -98,7 +100,7 @@ export function createCommandHistoryRecorder(
     append({ history, step }) {
       const current = history ?? emptyHistory;
       // A retry can arrive after the original command moved to the redo stack.
-      if ([...current.past, ...current.future].some(previous => previous.id === step.id)) return current;
+      if (deduplicateById && [...current.past, ...current.future].some(previous => previous.id === step.id)) return current;
       // Preserve linear UTF-8 sizing for the default persisted shape.
       return measureSize
         ? appendMeasured(current, step, entryLimit, byteLimit, measureSize)
@@ -108,7 +110,7 @@ export function createCommandHistoryRecorder(
   return port ? withPersistence(port, appender) : appender;
 }
 
-/** Persist bounded command history alongside the host's revisions. IDs deduplicate retained entries. */
+/** Persist bounded command history alongside the host's revisions. */
 function withPersistence(port: CommandHistoryPort, appender: CommandHistoryAppender): PersistedHistoryRecorder {
   async function move(input: HistoryTarget, direction: 'undo' | 'redo'): Promise<StepResult> {
     const current = await port.load({ scope: input.scope });
@@ -134,7 +136,7 @@ function withPersistence(port: CommandHistoryPort, appender: CommandHistoryAppen
       const current = await port.load({ scope });
       if (current?.checkpointId !== checkpointId) return { status: 'stale' };
       const history = appender.append({ history: current.history, step });
-      // Appending a retained ID returns the original value, so avoid a duplicate write.
+      // Deduplicating a retained ID returns the original value, so avoid a duplicate write.
       if (history === current.history) return { status: 'duplicate' };
       const saved = await port.save({ scope, checkpointId, expectedHistory: current.history, history });
       return { status: saved ? 'recorded' : 'stale' };
