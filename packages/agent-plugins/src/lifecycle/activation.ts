@@ -373,11 +373,11 @@ function assertTargetEntryReadable(workspaceRoot: string, current: RawPluginsBag
 const SEED_ACTOR = "system:seed";
 
 /**
- * Whether a RAW entry is the seeder's own disabled record that no operator has touched since.
+ * Whether a raw entry is a legacy system-disabled record untouched by an operator.
  *  @complexity O(1).
  */
 function isUntouchedDisabledSeed(entry: unknown): boolean {
-  return isPlainObject(entry) && entry.enabled === false && entry.updatedBy === SEED_ACTOR;
+  return isPlainObject(entry) && entry.enabled === false && (entry.updatedBy === SEED_ACTOR || entry.updatedBy === "system:soon-lock");
 }
 
 function assertPluginId(pluginId: string): void {
