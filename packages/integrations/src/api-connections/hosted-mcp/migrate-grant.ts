@@ -51,7 +51,8 @@ async function resolveIssuance(key: GrantKey, prior: GrantVersion, deps: GrantMi
   const evidence = await deps.source.verified(key, prior);
   // Complete issuance bypasses discovery. The legacy marker is reserved for the result of cutover.
   if (matchesIssuance(evidence, key) && evidence.registration.kind !== 'legacy-verified') return evidence;
-  // Only authenticated legacy evidence can justify a metadata lookup.
+  // Only authenticated legacy dynamic evidence can justify a metadata lookup.
+  // For pre-registered clients, require authenticated legacy static evidence instead.
   if (!matchesLegacyIssuance(evidence, key) || !deps.discovery) return null;
   return verifyLegacyIssuance(evidence, deps.discovery, deps.discoveryUrl);
 }
