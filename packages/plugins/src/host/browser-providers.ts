@@ -45,7 +45,6 @@ function validateBrowserProviderDeclaration(
   _options: Record<string, never> = {},
 ): string[] {
   const errors: string[] = [];
-  if (Object.keys(provider).some((key) => !['id', 'kind', 'contractVersion', 'kinds', 'javascript', 'stylesheet', 'label', 'default'].includes(key))) errors.push('Unknown browser provider field.');
   if (!validBrowserProviderId(provider.id, ids)) errors.push('Browser provider id must be unique and non-empty.');
   if (typeof provider.id === 'string') ids.add(provider.id);
   if (!supportsBrowserProviderContract(provider.kind, provider.contractVersion)) {

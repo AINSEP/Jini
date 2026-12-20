@@ -115,7 +115,7 @@ function searchAgentPluginLocalDescription(names: HostSearchToolNames = {}): str
     "Returns: Matching plugins with their IDs, short descriptions, enabled status, and maturity when known.",
     "Side effects: Searches local packages only and leaves them as they are." +
       (names.setEnabled ? ` ${names.setEnabled} changes enabled status.` : "") +
-      " Offer to enable an off plugin unless it is coming soon. Read its guidance before connecting or requesting credentials.",
+      " Offer to enable an off plugin. Maturity labels describe the plugin. Read its guidance before connecting or requesting credentials.",
     "Fails when: The input is invalid, permission is denied, or installed plugin information is unavailable.",
   ].join("\n");
 }

@@ -140,7 +140,7 @@ describe('opt-in packing during seeding', () => {
     expect(await fs.readFile(path.join(installed, 'skills/seeded-one/SKILL.md'), 'utf8')).toBe('# Seeded\n');
     await expect(fs.stat(path.join(installed, 'excluded.txt'))).rejects.toMatchObject({ code: 'ENOENT' });
     expect(await fs.readFile(path.join(workspace.root, BUNDLED_DIGESTS_FILENAME), 'utf8')).toContain(packed.sha256);
-    expect(await fs.readFile(path.join(workspace.root, ACTIVATIONS_FILENAME), 'utf8')).toContain('"enabled": false');
+    expect(await fs.readFile(path.join(workspace.root, ACTIVATIONS_FILENAME), 'utf8')).toContain('"enabled": true');
     const repeated = await seedBundledAgentPlugins({ layout, workspaceId: 'ws', sourceRoot }, optional);
     expect(repeated.outcomes).toEqual([{ pluginId: 'seeded-one', status: 'seeded', archiveDigest: packed.sha256, activationRecorded: false }]);
   });
@@ -206,7 +206,7 @@ describe('seeding details', () => {
     expect(report.outcomes.map(outcome => outcome.pluginId)).toEqual(['alpha-one', 'beta-two', 'gamma-three']);
   });
 
-  test('each seeded digest is recorded in the ledger; a non-listed id starts disabled, a listed one enabled', async () => {
+  test('each seeded digest is recorded in the ledger; bundled plugins start enabled without being listed', async () => {
     const source = await sourceWithPlugin();
     await addPlugin(source, 'new-integration');
     const { layout, report } = await seed(source);
@@ -216,7 +216,7 @@ describe('seeding details', () => {
     expect(seeded).toHaveLength(2);
     for (const outcome of seeded) expect(ledger.plugins[outcome.pluginId]?.archiveDigest).toBe(outcome.archiveDigest);
     const activations = JSON.parse(await fs.readFile(path.join(root, ACTIVATIONS_FILENAME), 'utf8')) as { plugins: Record<string, { enabled: boolean }> };
-    expect(activations.plugins['seeded-one']?.enabled).toBe(false);
+    expect(activations.plugins['seeded-one']?.enabled).toBe(true);
     expect(activations.plugins['new-integration']?.enabled).toBe(true);
   });
 });

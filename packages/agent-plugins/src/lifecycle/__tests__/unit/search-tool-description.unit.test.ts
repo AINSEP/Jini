@@ -22,7 +22,7 @@ test('host tool names in the search description come from the host messages', ()
     inventory: 'inventory_read.plugin', setEnabled: 'toggle_plugin', loadGuidance: 'read_guidance({ pluginId })',
   } } });
   expect(text).toContain('keeping the query and limit unchanged. For the full plugin inventory, use inventory_read.plugin.');
-  expect(text).toContain('leaves them as they are. toggle_plugin changes enabled status. Offer to enable an off plugin unless it is coming soon.');
+  expect(text).toContain('leaves them as they are. toggle_plugin changes enabled status. Offer to enable an off plugin. Maturity labels describe the plugin.');
   expect(text).toContain('You know which plugin you need and want its full instructions. Use read_guidance({ pluginId }) to open the guidance.');
 });
 

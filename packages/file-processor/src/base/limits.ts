@@ -1,14 +1,14 @@
 import { FileProcessingError, type FileReadLimits } from './contracts.js';
 
 const defaults: FileReadLimits = {
-  maxInputBytes: 10 * 1024 * 1024,
-  maxOutputBytes: 48 * 1024,
-  maxLines: 200,
-  maxRows: 100,
-  maxPages: 10,
-  maxSheets: 8,
-  maxColumns: 128,
-  maxExpandedBytes: 32 * 1024 * 1024,
+  maxInputBytes: 64 * 1024 * 1024,
+  maxOutputBytes: 1024 * 1024,
+  maxLines: 2_000,
+  maxRows: 2_000,
+  maxPages: 100,
+  maxSheets: 64,
+  maxColumns: 512,
+  maxExpandedBytes: 128 * 1024 * 1024,
 };
 
 export function resolveLimits(overrides: Partial<FileReadLimits>): FileReadLimits {

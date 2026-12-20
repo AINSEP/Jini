@@ -41,7 +41,7 @@ test('a Soon plugin projects as coming soon with its maturity, and enabled rows 
     { ...plugin, pluginId: 'described', enabled: true, description: 'Full description.', maturity: 'untested' },
   ], offset: 0, limit: 10, totalInstalled: 4 });
   expect(page.matches).toEqual([
-    { id: 'soon', pluginId: 'soon', enabled: false, maturity: 'soon', description: 'coming soon: Soon: Create images. More prose. — not ready yet; it cannot be turned on' },
+    { id: 'soon', pluginId: 'soon', enabled: false, maturity: 'soon', description: 'coming soon: Soon: Create images. More prose. — installed, off' },
     { id: 'summary-only', pluginId: 'summary-only', enabled: true, description: 'Summary line.' },
     { id: 'publisher/nothing', pluginId: 'nothing', enabled: true, description: '' },
     { id: 'described', pluginId: 'described', enabled: true, maturity: 'untested', description: 'Full description.' },

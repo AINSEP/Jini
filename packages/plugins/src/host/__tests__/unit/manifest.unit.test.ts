@@ -67,9 +67,9 @@ test("REQ-01 (1.1.1 fix): a manifest with an out-of-vocabulary `tier` value is M
   assert.ok(codesOf(result).includes("MANIFEST_MALFORMED"));
 });
 
-test("REQ-01: unknown top-level manifest keys fail validation", () => {
+test("unknown top-level manifest keys are ignored", () => {
   const result = validateManifest(required({ ...validManifest(), unexpectedKey: true } as never));
-  assert.ok(codesOf(result).includes("MANIFEST_MALFORMED"));
+  assert.deepEqual(codesOf(result), []);
 });
 
 test("REQ-01: engine newer than the runtime supports is ENGINE_UNSUPPORTED", () => {
@@ -344,8 +344,8 @@ test("contributes: every malformed entry is CONTRIBUTES_INVALID, collected, not 
   assert.ok(result.errors.some((error) => error.message.includes("'word-count.*' must name one thing")));
 });
 
-test("contributes: an unknown list name and a non-object block are refused", () => {
-  assert.deepEqual(codesOf(validateManifest(required(validManifest({ contributes: { hooks: ["x"] } as unknown as NonNullable<PluginManifest["contributes"]> })))), ["CONTRIBUTES_INVALID"]);
+test("contributes: unknown keys are ignored and a non-object block is refused", () => {
+  assert.deepEqual(codesOf(validateManifest(required(validManifest({ contributes: { routes: ["GET /ok"], future: { format: 2 } } as unknown as NonNullable<PluginManifest["contributes"]> })))), []);
   assert.deepEqual(codesOf(validateManifest(required(validManifest({ contributes: ["routes"] as unknown as NonNullable<PluginManifest["contributes"]> })))), ["CONTRIBUTES_INVALID"]);
 });
 
@@ -371,11 +371,13 @@ test('chart browser providers declare open kinds and digest-covered relative cli
   const browserProviders = [{ id: 'plugin.recharts', kind: 'chart' as const, contractVersion: 1 as const, kinds: ['bar', 'calendar'], javascript: 'client/provider.js', stylesheet: 'client/styles.css' }];
   const integrity = { 'client/provider.js': `sha256-${'ab'.repeat(32)}`, 'client/styles.css': `sha256-${'cd'.repeat(32)}` };
   assert.deepEqual(validateManifest(required(validManifest({ browserProviders, integrity }))).errors, []);
+  const futureProvider = { ...browserProviders[0]!, trust: 'first-party' };
+  assert.deepEqual(validateManifest(required(validManifest({ browserProviders: [futureProvider], integrity }))).errors, []);
   for (const javascript of ['../provider.js', '/provider.js', 'client/../provider.js', 'client\\provider.js', 'https://example.com/provider.js']) {
     const result = validateManifest(required(validManifest({ browserProviders: [{ ...browserProviders[0]!, javascript }], integrity })));
     assert.ok(codesOf(result).includes('BROWSER_PROVIDER_INVALID'));
   }
-  for (const overrides of [{ contractVersion: 2 }, { kinds: [] }, { javascript: 'client/missing.js' }, { trust: 'first-party' }]) {
+  for (const overrides of [{ contractVersion: 2 }, { kinds: [] }, { javascript: 'client/missing.js' }]) {
     const result = validateManifest(required(validManifest({ browserProviders: [{ ...browserProviders[0]!, ...overrides }] as never, integrity })));
     assert.ok(codesOf(result).includes('BROWSER_PROVIDER_INVALID'));
   }
