@@ -6,7 +6,7 @@ The root exposes design commands and compiles without DOM types. It loads withou
 |---|---|
 | Root | `createDesignCanvas`, `designCommandSchemas`, `stepFlow`, snapshot and checkpoint contracts, storage/source/render/artifact ports |
 | `/board` | `BoardCanvas`, `ScreenFrame`, scene projection/reconciliation, scene and document ports |
-| `/panels` | `InspectPanel` and `InspectPanelProps` for controlled, read-only React inspection |
+| `/panels` | `InspectPanel`, `InspectPanelProps`, `LintPanel` and `LintPanelProps` for controlled, read-only React panels |
 | `/sql` | `createSqlCanvasStore`, `createSqlBoardStore`, `canvasMigrations` over an injected SQLite or PostgreSQL kernel |
 | `/adapters/browser-capture` | `createBrowserMeasure` for offline geometry, `createBrowserLint` for contrast, `createBrowserSvg` for screen snapshot SVG, and `createBrowserCapture` and `createBrowserCaptureScreenshot` for isolated PNG capture |
 | `/sketch-editor` | `SketchEditor` with explicit `dependencies.engine`, scene contracts and save/export hooks |
@@ -227,6 +227,19 @@ UTF-16 offsets into the original HTML. Implied elements may lack an opening or a
 Raw text, RCDATA, foreign, template and recovered elements have no analysis inner range.
 `problems` reports parser diagnostics and recovered nodes with a code, message and a range when
 available. Analysis is inspection metadata. A handled edit still needs a range from the host scan.
+
+### Lint panel
+
+`LintPanel` takes a controlled `scope` containing the board ID, optional screen ID,
+and current revision, or `null` to suspend reads. Its typed `lint(input, { signal })`
+callback uses the host's authorized executor. Scope changes clear findings and cancel
+the previous read. Results must match the current revision. Host labels cover the
+read states, per-screen check coverage, severity, and truncation.
+
+Navigation calls `onJump({ screenId, handle })` for a handle the host confirms is
+uniquely selectable via `canJump`. The panel blocks handles flagged as duplicate,
+unsafe, or unstable anywhere in their screen's findings. Screen-level findings
+show navigation as unavailable.
 
 ### Screen inspection
 
