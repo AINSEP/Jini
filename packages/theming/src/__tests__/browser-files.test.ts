@@ -1,7 +1,7 @@
 import { zipSync } from 'fflate';
 import { expect, it } from 'vitest';
 import { createJiniFallbackCss, createThemeSheet, themeBridgeCss } from '../fallback.js';
-import { maxManifestBytes, maxPackageFontBytes, maxPackageFonts, maxThemeCssBytes } from '../index.js';
+import { maxManifestBytes } from '../index.js';
 import { readThemeUpload } from '../react/index.js';
 import { css, fontBytes, fontPath, themeOptions, uploadWithFont } from './fixtures.js';
 
@@ -27,7 +27,7 @@ it('reads the same package from a picked folder and a zip with one enclosing dir
 it('reads only bounded zip entries and rejects oversized manifest or ambiguous duplicates', async () => {
   const entries = { 'manifest.json': encode(manifest), 'theme.css': encode(css), [fontPath]: fontBytes() };
   const fail = { ok: false, error: 'The zip contains duplicate design-system files or exceeds the package limits.' };
-  const large = zipSync({ ...entries, 'manifest.json': new Uint8Array(16_385) });
+  const large = zipSync({ ...entries, 'manifest.json': new Uint8Array(maxManifestBytes + 1) });
   const ambiguous = zipSync({ ...entries, 'other/theme.css': encode(css) });
   for (const zip of [large, ambiguous]) {
     await expect(readThemeUpload([new File([Uint8Array.from(zip)], 'design.zip')])).resolves.toEqual(fail);
@@ -35,10 +35,10 @@ it('reads only bounded zip entries and rejects oversized manifest or ambiguous d
 });
 
 it('refuses an archive above the total upload budget', async () => {
-  const maxZipBytes = maxManifestBytes + maxThemeCssBytes + maxPackageFonts * maxPackageFontBytes + 65_536;
+  const maxZipBytes = 2_000_000;
   const zip = zipSync({ 'padding.bin': new Uint8Array(maxZipBytes) }, { level: 0 });
   const file = new File([Uint8Array.from(zip)], 'design.zip');
-  await expect(readThemeUpload([file])).resolves.toEqual({
+  await expect(readThemeUpload([file], { packageLimits: { maxZipBytes } })).resolves.toEqual({
     ok: false,
     error: 'The design-system zip is larger than the package allows.',
   });
@@ -97,14 +97,30 @@ it('fills missing optional admin font and radius tokens', () => {
 });
 
 it('refuses a folder or compressed archive whose uncompressed font bytes exceed the package budget', async () => {
-  const data = fontBytes(maxPackageFontBytes);
+  const options = { packageLimits: { maxPackageFontBytes: 300_000, maxPackageTotalFontBytes: 2_400_000 } };
+  const data = fontBytes(300_000);
   const entries = Object.fromEntries(Array.from({ length: 9 }, (_, index) => [`fonts/${index}.woff2`, data]));
   const folder = Object.entries(entries).map(([path, bytes]) => folderFile(`theme/${path}`, bytes));
   const zip = zipSync(entries);
-  await expect(readThemeUpload(folder)).resolves.toEqual({
-    ok: false, error: 'Font files can use up to 2.4 MB per package.',
+  await expect(readThemeUpload(folder, options)).resolves.toEqual({
+    ok: false, error: 'Font files can use up to 2400000 bytes per package.',
   });
-  await expect(readThemeUpload([new File([Uint8Array.from(zip)], 'theme.zip')])).resolves.toEqual({
+  await expect(readThemeUpload([new File([Uint8Array.from(zip)], 'theme.zip')], options)).resolves.toEqual({
     ok: false, error: 'The zip contains duplicate design-system files or exceeds the package limits.',
   });
+});
+
+
+it('reads larger packages from folders and ZIPs with the same host budgets', async () => {
+  const largeManifest = { name: 'Expanded design system', extra: 'é'.repeat(530_000) };
+  const entries = { 'manifest.json': encode(JSON.stringify(largeManifest)), 'theme.css': encode(css) };
+  const folder = Object.entries(entries).map(([name, bytes]) => folderFile(name, bytes));
+  const archive = new File([Uint8Array.from(zipSync(entries))], 'theme.zip');
+  const options = { packageLimits: { maxManifestBytes: 2_000_000 } };
+  for (const files of [folder, [archive]]) {
+    await expect(readThemeUpload(files)).resolves.toMatchObject({ ok: false });
+    await expect(readThemeUpload(files, options)).resolves.toEqual({
+      ok: true, value: { manifest: largeManifest, css, fonts: {} },
+    });
+  }
 });

@@ -311,6 +311,16 @@ describe('describeToolTool', () => {
     expect(result).toEqual({ id: 'page.fill', description: 'Fill a field', callAs: 'none' });
   });
 
+  it('publishes the daemon catalog entry’s authored discovery fields', async () => {
+    const copy = { purpose: 'Open a manuscript.', usageNotes: 'Use the edition identifier.', keywords: 'bibliography' };
+    const descriptor = { id: 'page.read', description: 'Read a page', readOnly: true, inputSchema: { type: 'object' }, ...copy };
+    const publishTool = vi.fn(async () => ({ wireName: descriptor.id }));
+    getDaemonJson.mockResolvedValueOnce(descriptor);
+    const result = await describeToolTool.handler({ args: { id: descriptor.id }, ctx: { ...ctx, publishTool } });
+    expect(result).toMatchObject(copy);
+    expect(publishTool).toHaveBeenCalledWith({ descriptor });
+  });
+
   it('keeps schema-less descriptions informational and publishes only concrete fields the daemon described', async () => {
     const published: unknown[] = [];
     const publishing: McpToolContext = { ...ctx, publishTool: async ({ descriptor }) => { published.push(descriptor); return { wireName: descriptor.id }; } };

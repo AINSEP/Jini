@@ -1,7 +1,7 @@
 import { ToolInputError } from '@jini-ai/core';
 import { isAccent, isMode, maxImportedThemes, type AppearanceRefusalCode, type AppearanceSettings, type AppearanceState, type BuiltInTheme, type FontChoice, type ImportedTheme, type ThemeCard } from '../appearance.js';
 import { decodeUtf8, validateThemeCss, type ThemeCssOptions } from '../css.js';
-import { asRecord, isThemeFont, readPreview, maxPackageFonts, type ThemeFont } from '../manifest.js';
+import { asRecord, isThemeFont, readPreview, type ThemeFont } from '../manifest.js';
 import { previewFromCss } from '../package.js';
 
 export type AppearanceStore = {
@@ -43,7 +43,7 @@ export function themeExists(id: unknown, imported: ImportedTheme[], { themes, de
 
 function storedFonts(input: unknown): ThemeFont[] {
   if (!Array.isArray(input)) return [];
-  return input.filter(isThemeFont).filter(font => /^fonts\/\d{1,2}\.woff2$/.test(font.file)).slice(0, maxPackageFonts);
+  return input.filter(isThemeFont).filter(font => /^fonts\/\d+\.woff2$/.test(font.file));
 }
 
 function storedTheme(input: unknown, context: StoreContext): ImportedTheme | undefined {

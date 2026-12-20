@@ -1605,7 +1605,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | Resolve executables using PATH alone with fixed Windows suffixes | `@jini-ai/agent-runtime` | Use `resolveOnPath` with `pathOnly: true` for Windows `.exe`, `.cmd`, `.bat` order independent of PATHEXT. |
 | Observe discovery subprocesses and decorate probe results | `@jini-ai/agent-runtime` | Use `NativeDiscoveryPolicy.observeProcess` and the `WrapProbeAgent` wrapper type with detectAgentsStream. |
 | Preview paths and undo availability during native turn capture | `@jini-ai/vibecoding` | Call `createNativeTurnCapture(...).preview()` to read checkpointed provenance without finishing. |
-| Set the HTML limit for direct screen add and update commands | `@jini-ai/canvas` | Pass `{ screenHtmlMaxLength }` to `createDesignCanvas`. |
+| Set the HTML limit for direct screen add and update commands | `@jini-ai/canvas` | Pass `{ screenHtmlMaxLength }` to `createDesignCanvas` to override the 1,000,000-character default. |
 | Rebind an authenticated window while preserving its exchange subscription | `@jini-ai/daemon/surface-exchanges/window-binding` and `@jini-ai/daemon/surface-exchanges` | Call `createWindowExchangeBinding(...).rebind()` and pass the binding to `createWindowExchangeDelivery`. |
 | Open both SQLite trace contracts with one provider setup | `@jini-ai/provider-plugins/observability-sqlite-trace/load` | Pass `loadProviders: loadPackagedProviderPlugins` to `openSqliteTrace`. |
 | Configure the shell session cookie name | `@jini-ai/http-kit/local-access` | Set the shellCookieName option on `LocalAccessPolicy` and `createLocalAccessSecretStore` |
@@ -1616,3 +1616,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | List and dismiss pending approval cards by owner and clear cards on activation revocation | `@jini-ai/core/gated-mutations` | `createPendingApprovalStore`, `PendingApprovalCard`, `IssuedApproval`, `IssuedApprovalStore`. Set the issuedApprovals gateway option and supply a reviewed-input digest. |
 | Import pending approval cards and their gateway port from the core entry point | `@jini-ai/core` | `createPendingApprovalStore`, `PendingApprovalCard`, `IssuedApproval`, `IssuedApprovalStore` |
 | Configure the validated length for a borrowed ZIP handle from the Node host entry point | `@jini-ai/plugins/host/node` | `LazyZipOptions` |
+| Enforce an SSE deadline through HTTP response completion | `@jini-ai/http-kit` | Pass `{ deadlineMs, hardDeadline: true }` to `createSseChannel`. |
+| Author purpose, usage notes, keywords and discovery metadata in `jini-agent-tools.json` | `@jini-ai/agent-plugins/lifecycle/tools` | Use `defineAgentPluginToolContribution` and `createAgentPluginToolProjection`. |
+| Project tool descriptions and search vocabulary | `@jini-ai/agentic`, `@jini-ai/mcp` | WebMCP registrations and MCP catalog entries carry `purpose`, `usageNotes` and `keywords`. |
+| Configure manifest, CSS, font and archive budgets through the packageLimits option | `@jini-ai/theming` | Share `ThemePackageLimits` across `checkThemePackage`, browser uploads and the appearance service. |

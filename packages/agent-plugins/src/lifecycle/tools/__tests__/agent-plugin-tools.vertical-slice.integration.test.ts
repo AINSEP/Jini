@@ -38,3 +38,26 @@ test('load a fake plugin .mjs tool, project it, invoke it with injected capabili
       headers: { authorization: `Bearer ${FAKE_TOKEN}` }, body: '{"values":["a","b"]}' }]);
   });
 });
+
+test('publishes every template discovery field and retains host approval metadata', async () => {
+  await withWorkspace(async workspaceRoot => {
+    const discovery = {
+      purpose: 'Maintain the lead tracker.',
+      usageNotes: 'Provide rows in sheet order.',
+      keywords: 'grid append',
+      metadata: { title: 'Append leads', search: { keywords: 'table', queries: ['Add these leads.'] } },
+    };
+    await installPlugin({ workspaceRoot, pluginId: 'acme-office', files: {
+      [TOOLS_FILENAME]: toolsFile([{ name: 'append_rows', description: 'Append rows.', effect: 'write',
+        module: 'tools/append-rows.mjs', inputSchema: { type: 'object' }, ...discovery,
+        metadata: { ...discovery.metadata, approval: { class: 'read', confirmation: 'plan' } },
+      }]),
+      'tools/append-rows.mjs': APPEND_MODULE,
+    } });
+    const harness = createHarness();
+    expect(await harness.refresh()).toEqual([]);
+    const tool = harness.tools.list({}).find(tool => tool.id === 'p_acme_office__append_rows');
+    expect(tool).toMatchObject(discovery);
+    expect(tool?.metadata).toEqual({ ...discovery.metadata, approval: { class: 'edit', confirmation: 'direct' } });
+  });
+});

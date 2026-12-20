@@ -77,3 +77,15 @@ test('ranks each compatibility action under the combined tool and keeps exact de
   const scoped = buildToolCatalogQuery({ ...args, source: { list: () => args.source.list().slice(1) } });
   expect(scoped.search({ query: 'restore a hidden comment' })[0]?.id).toBe('restore');
 });
+
+test('ranks each authored discovery field in catalog entries', () => {
+  const catalog = buildToolCatalogQuery(fixture([{
+    id: 'lookup', description: 'Find an entry.', purpose: 'Retain an anthology.',
+    usageNotes: 'Use the stackroom.', keywords: 'bibliography',
+    metadata: { search: { keywords: 'manuscript' } },
+  }]));
+  for (const query of ['anthology', 'stackroom', 'bibliography', 'manuscript']) {
+    expect(catalog.search({ query }).map(hit => hit.id)).toEqual(['lookup']);
+  }
+  expect(catalog.describe({ id: 'lookup' })).toMatchObject({ purpose: 'Retain an anthology.', usageNotes: 'Use the stackroom.', keywords: 'bibliography' });
+});

@@ -17,6 +17,8 @@ export interface AgentPluginToolDescriptor {
   readonly name: string;
   readonly description: string;
   readonly purpose?: string;
+  readonly usageNotes?: string;
+  readonly keywords?: string;
   readonly metadata?: Pick<ToolMetadata, 'title' | 'search'>;
   readonly effect: AgentPluginToolEffect;
   /** Plain-JS module inside the plugin root (`.mjs`); containment is checked on disk at import. */
@@ -59,6 +61,15 @@ function fieldProblem(entry: Record<string, unknown>): string | undefined {
   return descriptionProblem(name, entry.description) ?? effectProblem ?? moduleProblem(name, entry.module);
 }
 
+function readDiscoveryText({ purpose, usageNotes, keywords }: Record<string, unknown>) {
+  // Optional discovery copy from older and newer manifests can be projected independently.
+  return {
+    ...(typeof purpose === 'string' ? { purpose } : {}),
+    ...(typeof usageNotes === 'string' ? { usageNotes } : {}),
+    ...(typeof keywords === 'string' ? { keywords } : {}),
+  };
+}
+
 /** One declaration, or why it is refused. Unknown keys are ignored. @complexity O(1). */
 function parseEntry(entry: unknown): AgentPluginToolDescriptor | string {
   if (!isRecord(entry)) return 'every tool declaration must be an object';
@@ -69,7 +80,7 @@ function parseEntry(entry: unknown): AgentPluginToolDescriptor | string {
   if (typeof inputSchema === 'string') return inputSchema;
   const metadata = readToolSearchMetadata(entry.metadata);
   return Object.freeze({
-    ...(typeof entry.purpose === 'string' ? { purpose: entry.purpose } : {}),
+    ...readDiscoveryText(entry),
     ...(metadata === undefined ? {} : { metadata }),
     name, description: entry.description as string, effect: entry.effect as AgentPluginToolEffect,
     module: entry.module as string, inputSchema,

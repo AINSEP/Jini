@@ -68,6 +68,8 @@ export interface ToolDescriptor {
   /** Public, value-free diagnostics when a command's authored contract cannot be used. */
   readonly unavailableReason?: string;
   readonly usageNotes?: string;
+  /** Extra vocabulary for tool search. */
+  readonly keywords?: string;
   /**
    * JSON-Schema-shaped description of the raw value this tool's handler resolves with, carried as
    * `unknown` for the same reason as `inputSchema`: the kernel holds no validator. A host-injected
