@@ -1,5 +1,5 @@
 import { useLayoutEffect } from "react";
-import { act, cleanup, render, renderHook } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { usePostUrlDialog, type PostUrlEditorPort } from "../use-post-url-dialog.hooks.js";
 
@@ -111,4 +111,26 @@ test("image submit forwards authored alt text as well as its URL", () => {
   act(() => result.current.submit({ preventDefault() {} }));
   expect(images).toEqual([{ src: "https://example.test/bike.png", alt: "A blue bicycle" }]);
   expect(result.current.open).toBe(false);
+});
+
+test("restores the connected opener before returning focus to the editor after insertion", () => {
+  const order: string[] = [];
+  const editorView = render(<div tabIndex={-1} data-testid="editor" onFocus={() => order.push("editor")} />);
+  const editorElement = editorView.getByTestId("editor");
+  const chain: ReturnType<PostUrlEditorPort["chain"]> = {
+    focus: () => { editorElement.focus(); return chain; },
+    extendMarkRange: () => chain, unsetLink: () => chain, setLink: () => chain,
+    setImage: () => chain, setYoutubeVideo: () => chain, run: () => true,
+  };
+  const frames: (() => void)[] = [];
+  const editor = { isActive: () => false, chain: () => chain };
+  const { result } = renderHook(() => usePostUrlDialog({ editor, getEmbedUrlFromYoutubeUrl: () => null },
+    { afterEditorFocus: close => frames.push(close) }));
+  const buttonView = render(<button onClick={result.current.openImage} onFocus={() => order.push("opener")}>Image</button>);
+  fireEvent.click(buttonView.getByRole("button"));
+  order.length = 0;
+  act(() => result.current.changeUrl({ value: "https://example.test/bike.png" }));
+  act(() => result.current.submit({ preventDefault() {} }));
+  act(() => frames[0]!());
+  expect(order).toEqual(["editor", "opener", "editor"]);
 });
