@@ -1,7 +1,10 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { setAcpModelProbe } from '../acp-model-probe.js';
 import { offlineDiscoveryDeps } from '../defs/__tests__/discovery-fakes.js';
 /** Host isolation and explicit policy tests use real runtime owners with injected ACP/probe effects. */
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { createNativeAgentRuntime } from '../native-runtime.js';
 import { createAgentRuntimeState } from '../runtime-state.js';
 import { AGENT_DEFS } from '../registry.js';
@@ -210,4 +213,25 @@ it('binds every ACP definition to the host probe, unaffected by the legacy sette
     expect(await def.fetchModels!(required)).toEqual(rows('legacy'));
   }
   await Promise.all([a.dispose({}), b.dispose({})]);
+});
+
+it.each([undefined, 'model probe input'])('keeps the launch environment unchanged with stdin %s', async stdin => {
+  // Node propagates NODE_V8_COVERAGE into explicit child environments.
+  const coverage = await mkdtemp(join(tmpdir(), 'jini-probe-coverage-'));
+  vi.stubEnv('NODE_V8_COVERAGE', coverage);
+  try {
+    const env = { PROBE_VALUE: 'catalog' };
+    const result = await getRuntimeModelDiscoveryDeps({ state: createAgentRuntimeState({}) }).process.run({
+      context: { ...context, executable: process.execPath, cwd: process.cwd(), env },
+      args: ['-e', 'process.stdout.write(process.env.PROBE_VALUE)'],
+      signal: new AbortController().signal,
+      timeoutMs: 5_000,
+      ...(stdin === undefined ? {} : { stdin }),
+    });
+    expect(result).toEqual({ stdout: 'catalog', stderr: '' });
+    expect(env).toEqual({ PROBE_VALUE: 'catalog' });
+  } finally {
+    vi.unstubAllEnvs();
+    await rm(coverage, { recursive: true, force: true });
+  }
 });
