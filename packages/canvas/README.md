@@ -233,6 +233,10 @@ The port also measures signed offsets and straight-line distances in board units
 
 For a narrow editor, pass `createExcalidrawBoardScene({ UIOptions: { tools: { image: false } },
 minFitZoom: 0.5, overlayCards: true })`. Overlay cards use draggable rectangles without link badges.
+Saved vector items render as SVG cards in both board modes without a `renderImage` callback.
+Resizing a vector card changes its frame and preserves its path, fill rule and paint.
+Custom scene drivers should carry vector fields forward when reporting new geometry. For example,
+pass `{ ...projectedVector, width: nextWidth }` to `renderItem` and in the updated scene.
 The factory accepts `initialAppState` and `detectScroll`. Set `autoFit={false}` to keep a supplied
 viewport. The board refreshes on ancestor scroll and pointer entry. Use `fixedScreenSize` to keep
 host dimensions and `interactiveCards` to give custom cards pointer events. Leave the card body

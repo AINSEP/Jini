@@ -15,14 +15,15 @@ import { captureSample, contrastSample, measureConstraintResize, measureGridTrac
 const params = new URLSearchParams(location.search);
 const narrow = params.has('narrow');
 const rulers = params.has('rulers');
+const vectorMode = params.get('vector');
 const screenToolsKey = 'canvas-browser-screen-tools-board';
 const boardKey = narrow ? 'canvas-browser-host-board' : 'canvas-browser-regression-board';
-const key = rulers ? 'canvas-browser-rulers' : params.has('screen-tools') ? screenToolsKey : boardKey;
+const key = vectorMode ? `canvas-browser-vector-${vectorMode}` : rulers ? 'canvas-browser-rulers' : params.has('screen-tools') ? screenToolsKey : boardKey;
 const layoutRef = createRef<BoardLayoutHandle>();
 const engine = narrow ? createExcalidrawBoardScene({
   UIOptions: { tools: { image: false } }, initialAppState: { viewBackgroundColor: '#f6fffa' },
   minFitZoom: 0.5, overlayCards: true,
-}) : rulers ? createExcalidrawBoardScene({ overlayCards: true }) : excalidrawBoardScene;
+}) : (rulers || vectorMode === 'overlay') ? createExcalidrawBoardScene({ overlayCards: true }) : excalidrawBoardScene;
 let zoom = 0;
 const saved = localStorage.getItem(key);
 let board: CanvasSnapshot = saved ? JSON.parse(saved) as CanvasSnapshot : sample as CanvasSnapshot;
@@ -30,6 +31,15 @@ if (narrow && !saved) {
   const template = board.screens[0]!;
   const screens = Array.from({ length: 12 }, (_, i) => ({ ...template, id: 'card-' + i, x: i * 438 }));
   board = { ...board, screens, startScreenId: screens[0]!.id, hotspots: [] };
+}
+// Seed the board directly so the fixture exercises the card without a geometry adapter or image resolver.
+if (vectorMode && !saved) {
+  board = { ...board, screens: [], hotspots: [], drawing: [], items: [{
+    id: 'vector-ring', kind: 'vector', x: 500, y: 250, width: 240, height: 240, scale: 0.75,
+    path: { d: 'M 0 0 L 100 0 L 100 100 L 0 100 Z M 25 25 L 75 25 L 75 75 L 25 75 Z',
+      fillRule: 'evenodd', viewWidth: 100, viewHeight: 100 },
+    fill: '#126dc4', stroke: 'none',
+  }] };
 }
 if (rulers) {
   const screens = board.screens.slice(0, 2).map((screen, index) => ({
@@ -111,6 +121,7 @@ Object.assign(window, { canvasSmoke: {
   zoom: () => zoom,
   fit: () => layoutRef.current?.fit(),
   changeZoom: (to: number) => layoutRef.current?.zoom({ to }),
+  vector: () => board.items.find(row => row.kind === 'vector'),
   screen: (id: string) => board.screens.find(row => row.id === id),
   hasEditTools,
 } });
@@ -120,7 +131,7 @@ function sampleScreenText(html: string): string | undefined {
   return new DOMParser().parseFromString(html, 'text/html').querySelector('h1')?.textContent ?? undefined;
 }
 
-const editor = <BoardCanvas layoutRef={layoutRef} fixedScreenSize={narrow}
+const editor = <BoardCanvas layoutRef={layoutRef} fixedScreenSize={narrow} autoFit={!vectorMode}
   board={board} mode="editable" store={store} scene={scene} onSelection={ids => { selection = ids; }}
   documents={{
     resolveDocument: ({ screen }) => screen.html,

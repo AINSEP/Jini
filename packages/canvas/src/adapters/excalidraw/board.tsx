@@ -3,7 +3,7 @@ import { useCallback, useRef, useState, type ComponentProps, type ReactElement }
 import type { BoardSceneController, BoardSceneElement, BoardScenePort } from '../../board/ports.js';
 import { zoomBoard } from './board-viewport.js';
 import { sceneId } from './board-visual-links.js';
-import { boardElements, boardViewport, fromBoardElements, replaceBoardElements } from './board-scene.js';
+import { boardElements, boardViewport, fromBoardElements, isBoardCard, replaceBoardElements } from './board-scene.js';
 import type { BinaryFiles, ExcalidrawImperativeAPI, ExcalidrawInitialDataState, OrderedExcalidrawElement } from './types.js';
 
 type SurfaceProps = ComponentProps<BoardScenePort['Surface']>;
@@ -98,7 +98,7 @@ function ExcalidrawBoard({ boardId, initialScene, mode, onConnect, onChange, ren
     publishFiles({ mode, files, port: filePort, boardId, previous: previousFiles });
     const scene = fromBoardElements({ elements, known: items.current });
     if (overlayCards) {
-      const cards = scene.filter(row => row.kind === 'screen' || row.kind === 'note' || row.kind === 'image');
+      const cards = scene.filter(isBoardCard);
       const next = { cards, view: boardViewport(state) };
       setOverlay(old => JSON.stringify(old) === JSON.stringify(next) ? old : next);
     }
