@@ -60,10 +60,32 @@
       "types": "./dist/testing.d.ts",
       "import": "./dist/testing.js",
       "default": "./dist/testing.js"
-    }
+    },
+    "./pdf/pdfjs-browser": {
+      "types": "./dist/pdf/adapters/browser.d.ts",
+      "default": "./dist/pdf/adapters/browser.js"
+    },
+    "./pdf/pdfjs-node": {
+      "types": "./dist/pdf/adapters/node.d.ts",
+      "default": "./dist/pdf/adapters/node.js"
+    },
+    "./pdf/pdf-lib": {
+      "types": "./dist/pdf/adapters/pdf-lib.d.ts",
+      "default": "./dist/pdf/adapters/pdf-lib.js"
+    },
+    "./pdf/fonts": {
+      "types": "./dist/pdf/fonts.d.ts",
+      "default": "./dist/pdf/fonts.js"
+    },
+    "./pdf/worker": {
+      "types": "./dist/pdf/adapters/worker.d.ts",
+      "default": "./dist/pdf/adapters/worker.js"
+    },
+    "./pdf/fonts/*": "./assets/signature-fonts/*"
   },
   "files": [
     "dist",
+    "assets",
     "README.md",
     "LICENSE",
     "source-map.md",
@@ -76,6 +98,41 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:pdf": "pnpm run build && node --test fixtures/pdf/pdf.test.mjs"
+  },
+  "dependencies": {
+    "@jini-ai/file-processor": "workspace:^"
+  },
+  "peerDependencies": {
+    "@napi-rs/canvas": "^1.2.1",
+    "@pdf-lib/fontkit": "^1.1.1",
+    "dejavu-fonts-ttf": "^2.37.3",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^6.5.438"
+  },
+  "peerDependenciesMeta": {
+    "@napi-rs/canvas": {
+      "optional": true
+    },
+    "@pdf-lib/fontkit": {
+      "optional": true
+    },
+    "dejavu-fonts-ttf": {
+      "optional": true
+    },
+    "pdf-lib": {
+      "optional": true
+    },
+    "pdfjs-dist": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@napi-rs/canvas": "1.2.1",
+    "@pdf-lib/fontkit": "1.1.1",
+    "dejavu-fonts-ttf": "2.37.3",
+    "pdf-lib": "1.17.1",
+    "pdfjs-dist": "6.5.438"
   }
 }

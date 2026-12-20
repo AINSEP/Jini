@@ -15,3 +15,51 @@ The contract design comes from [DoItForMe’s Office extraction spec](https://gi
 ## Styling rule for later Office units
 
 Each piece must ship its default stylesheet as a separate, optional import, such as `@jini-ai/office/spreadsheets/styles.css`. JavaScript must never inject CSS. Default styles must read only `--jini-office-*` CSS custom properties for theme values, falling back to shared Jini tokens so hosts can override the variables. Components must expose stable class names and data attributes and work without any Jini CSS so hosts can supply all styling themselves. Use inline styles only for computed geometry. U1a ships no CSS.
+
+## PDF codec and fixtures
+
+Source revision for the paths below is `a99665d7cc3d8a2948a44565bf9f16ea93b008e2`.
+
+| Source | Change |
+| --- | --- |
+| `packages/pdf/assets/signature-fonts/Allura-Regular.ttf` | Preserved font or license. |
+| `packages/pdf/assets/signature-fonts/GreatVibes-Regular.ttf` | Preserved font or license. |
+| `packages/pdf/assets/signature-fonts/Sacramento-Regular.ttf` | Preserved font or license. |
+| `packages/pdf/assets/signature-fonts/allura-OFL.txt` | Preserved font or license. |
+| `packages/pdf/assets/signature-fonts/greatvibes-OFL.txt` | Preserved font or license. |
+| `packages/pdf/assets/signature-fonts/sacramento-OFL.txt` | Preserved font or license. |
+| `packages/pdf/fixtures/embedded.pdf` | Preserved corpus bytes or relocated fixture imports. |
+| `packages/pdf/fixtures/encrypted.pdf` | Preserved corpus bytes or relocated fixture imports. |
+| `packages/pdf/fixtures/flattened.pdf` | Preserved corpus bytes or relocated fixture imports. |
+| `packages/pdf/fixtures/huge.pdf` | Preserved corpus bytes or relocated fixture imports. |
+| `packages/pdf/fixtures/image.mjs` | Preserved corpus bytes or relocated fixture imports. |
+| `packages/pdf/fixtures/malformed.pdf` | Preserved corpus bytes or relocated fixture imports. |
+| `packages/pdf/fixtures/multi-page.pdf` | Preserved corpus bytes or relocated fixture imports. |
+| `packages/pdf/fixtures/pdf.test.mjs` | Preserved corpus bytes or relocated fixture imports. |
+| `packages/pdf/fixtures/rotated.pdf` | Preserved corpus bytes or relocated fixture imports. |
+| `packages/pdf/fixtures/scanned.pdf` | Preserved corpus bytes or relocated fixture imports. |
+| `packages/pdf/fixtures/signed.pdf` | Preserved corpus bytes or relocated fixture imports. |
+| `packages/pdf/fixtures/simple.pdf` | Preserved corpus bytes or relocated fixture imports. |
+| `packages/pdf/fixtures/unicode.pdf` | Preserved corpus bytes or relocated fixture imports. |
+| `packages/pdf/fixtures/xfa.pdf` | Preserved corpus bytes or relocated fixture imports. |
+| `packages/pdf/src/adapters/browser.ts` | Moved to the Office PDF subpath. |
+| `packages/pdf/src/adapters/node-document.ts` | Moved to the Office PDF subpath. |
+| `packages/pdf/src/adapters/node.ts` | Reused the file-processor merge and configured licensed font assets. |
+| `packages/pdf/src/adapters/page-layout.ts` | Moved to the Office PDF subpath. |
+| `packages/pdf/src/adapters/pages.ts` | Moved to the Office PDF subpath. |
+| `packages/pdf/src/adapters/pdf-lib-fields.ts` | Moved to the Office PDF subpath. |
+| `packages/pdf/src/adapters/pdf-lib-load.ts` | Moved to the Office PDF subpath. |
+| `packages/pdf/src/adapters/pdf-lib-signing.ts` | Moved to the Office PDF subpath. |
+| `packages/pdf/src/adapters/pdf-lib-widgets.ts` | Moved to the Office PDF subpath. |
+| `packages/pdf/src/adapters/pdf-lib.ts` | Moved to the Office PDF subpath. |
+| `packages/pdf/src/adapters/pdfjs-text.ts` | Reused the file-processor text projection and retained PDF.js layout. |
+| `packages/pdf/src/adapters/raster.ts` | Reused the file-processor raster implementation. |
+| `packages/pdf/src/adapters/signing-geometry.ts` | Moved to the Office PDF subpath. |
+| `packages/pdf/src/adapters/signing-text.ts` | Moved to the Office PDF subpath. |
+| `packages/pdf/src/adapters/text-pdf.ts` | Moved to the Office PDF subpath. |
+| `packages/pdf/src/adapters/worker.ts` | Moved to the Office PDF subpath. |
+| `packages/pdf/src/form-labels.ts` | Moved to the Office PDF subpath. |
+| `packages/pdf/src/form-types.ts` | Moved to the Office PDF subpath. |
+| `packages/pdf/src/index.ts` | Moved to the Office PDF subpath. |
+| `packages/pdf/src/signing-placement.ts` | Moved to the Office PDF subpath. |
+| `packages/pdf/src/signing.ts` | Moved to the Office PDF subpath. |

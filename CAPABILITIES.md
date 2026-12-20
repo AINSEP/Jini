@@ -109,6 +109,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Serve local plugin tool handlers through the MCP SDK | `@jini-ai/mcp/plugin-stdio` | `servePluginStdio` |
 | Read PDF, Word or Excel files for the agent | `@jini-ai/file-processor` | `createFileReader`, `buildFileReadTool` |
 | Export a PDF | `@jini-ai/file-processor/write/pdf` | `pdfExporter`, `mergePdfs` |
+| Inspect, edit and render PDFs with host-selected engines | `@jini-ai/office/pdf` | `createPdf`, optional `pdfjs-browser`, `pdfjs-node`, `pdf-lib` and `fonts` |
 | Make filled PDF fields permanent on the page | `@jini-ai/file-processor/write/pdf` | `flattenPdf` |
 | Save every field of a credential set in one sealed write | `@jini-ai/platform/secrets/credential-sets` | `SecretsVaultService.put`, with one payload and an expected revision |
 | Keep agent notes and memory | `@jini-ai/memory` | `createNoteStore` |
