@@ -126,11 +126,19 @@ it.each([
     const cards = await invoke('approvals.list');
     expect(cards.map((card: Card) => card.source)).toEqual(['local', 'remote']);
     expect(await invoke('approvals.list', { runId: 'two' })).toEqual([cards[1]]);
+    const refusal = {
+      accepted: false, code: 'approval_self_response', message: expect.stringContaining('allowAgentSelfApproval'),
+    };
+    const localList = vi.spyOn(local, 'list');
+    const remoteList = vi.spyOn(remote, 'list');
+    expect(await invoke('approvals.answer', { id: 'unknown', decision: 'yes' }))
+      .toEqual(allowed ? { accepted: false } : refusal);
+    // A disabled reply must not ask either source whether the card exists.
+    expect(localList).toHaveBeenCalledTimes(allowed ? 1 : 0);
+    expect(remoteList).toHaveBeenCalledTimes(allowed ? 1 : 0);
     for (const card of cards) {
       const input = { id: card.id, decision: 'yes' };
-      const expected = allowed ? { accepted: true } : {
-        accepted: false, code: 'ALLOW_AGENT_SELF_APPROVAL_DISABLED', message: expect.stringContaining('allowAgentSelfApproval'),
-      };
+      const expected = allowed ? { accepted: true } : refusal;
       expect(await invoke('approvals.answer', input)).toEqual(expected);
       expect(await invoke('approvals.answer', input)).toEqual(allowed ? { accepted: false } : expected);
     }

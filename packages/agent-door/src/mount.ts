@@ -1,6 +1,7 @@
 import { createPhoneBackend, createPhoneSession, type PhoneOptions } from './phone.js';
 import { phoneTools } from './phone/tools.js';
 import { readWithApprovals } from './read.js';
+import { APPROVAL_SELF_RESPONSE } from '@jini-ai/core';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { randomUUID } from 'node:crypto';
 import type { startMcpHttpToolServer, McpToolDef } from '@jini-ai/mcp';
@@ -125,7 +126,7 @@ function doorTools(options: DoorOptions, phone?: ReturnType<typeof createPhoneSe
         'Use when: You have a pending card ID and valid decision from approvals.list and are allowed to confirm or decline it.',
         'Don\'t use when: You do not yet have the card ID, choices, or checkboxIds — call approvals.list first. Do not use to cancel a running chat turn — use chat.stop instead.',
         'Arguments: id (required non-empty string from approvals.list) and decision (required non-empty string from the card\'s choices); optional picks (unique strings from the card\'s checkboxIds).',
-        'Returns: { accepted } (boolean) — true if the card was claimed and answered; false if unknown, expired, already claimed or given invalid decision/picks. A humanOnly card returns { accepted: false, code: "ALLOW_AGENT_SELF_APPROVAL_DISABLED", message } unless the host enables allowAgentSelfApproval for testing.',
+        'Returns: { accepted } (boolean) — true if the card was claimed and answered; false if unknown, expired, already claimed or given invalid decision/picks. When self-approval testing is disabled, agent replies return { accepted: false, code: "approval_self_response", message } before any card lookup.',
         'Side effects: Claims and resolves the pending approval card once, allowing or refusing the waiting action and retiring its display claim. Does not affect other cards.',
         'Fails when: Schema validation rejects missing/empty id or decision or duplicate picks; forwarded renderer call throws Error (`Renderer call timed out` after 10s or `Renderer call failed`); the approval source throws.',
         'Keywords: answer approval confirm card approve action decline prompt',
@@ -133,7 +134,11 @@ function doorTools(options: DoorOptions, phone?: ReturnType<typeof createPhoneSe
       ].join('\n'),
     },
     { id: string, decision: string, picks: { type: 'array', items: string, uniqueItems: true } },
-    ['id', 'decision'], input => approvals.answer(input));
+    ['id', 'decision'], async input => {
+      // The mounted MCP responder is the proposing agent. Refuse before listing either source.
+      if (!isolated) return { accepted: false, ...APPROVAL_SELF_RESPONSE };
+      return approvals.answer(input);
+    });
   if (chat || target) {
     register('chat.list',
       {

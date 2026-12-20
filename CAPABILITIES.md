@@ -1602,3 +1602,4 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | Record separate commands that share a revision ID and clear redo | `@jini-ai/core` | Pass `{ deduplicateById: false }` as the second argument to `createCommandHistoryRecorder`. |
 | Read unfinished tag-like text literally in caption cues | @jini-ai/file-processor/captions | Set lenientCueMarkup in ParseCaptionsOptions. Malformed closed tags still raise INVALID_CUE_MARKUP. |
 | Choose direct execution and timeout handling for auth-only agent inventory | `@jini-ai/agent-runtime` | Set `authOnly.direct`, `authOnly.timeoutMs` and `authOnly.killSignal` in either detection API. |
+| Refuse proposing-agent replies before checking a card ID | `@jini-ai/core`, `@jini-ai/agent-door` | `createApprovalProposalStore` and `mountAgentDoor` return code `approval_self_response` when the self-approval test switch is off. |
