@@ -225,6 +225,11 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 
 | Entry point | What it does | Key exports |
 |---|---|---|
+| `@jini-ai/agent-plugins/scheduler` | Scheduler plugin manifest and workspace tools. | asset |
+| `@jini-ai/agent-plugins/scheduler/*` | Scheduler handlers, page, skill and agent tool assets. | asset |
+| `@jini-ai/agent-plugins/scheduler/notify/core` | Route deliveries and fill ahead-capable channels. | `createNotificationRouter`, `createChatChannel`, `createEmailChannel`, `createRemoteChannel` |
+| `@jini-ai/agent-plugins/scheduler/notify/macos` | Deliver and arm native macOS notifications using the host’s bundle identity. | `createMacOSChannel` |
+| `@jini-ai/core/contracts/site/notification-channel` | Portable contracts for native and remote notification channels. | `Notice`, `AheadNotice`, `NoticeSeverity`, `NotificationChannel` |
 | `@jini-ai/core/contracts/site/routines` | Store routine schedules with optional extended cron syntax. | `RoutineSchedule` |
 | `@jini-ai/core` | Compose packs, register tools and share authorization and redaction rules. | `token`, `bindings`, `definePack`, `createDaemon`, `createToolRegistry` |
 | `@jini-ai/core` | Validate and freeze reversible command previews for a host-owned transaction journal. | `Actor`, `Target`, `Preview`, `CommandCommit`, `CommandJournal`, `ReversibleCommand`, `LifecycleTools`, `validateCommandPreview` |

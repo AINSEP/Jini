@@ -29,7 +29,7 @@ export class DurableScheduler {
   private lastLook: { wall: number; mono: number } | undefined;
 
   constructor(private readonly input: {
-    persistence: RoutineDurablePersistence; holderId: string; now: () => number; monotonicNow: () => number; timers: SchedulerPort;
+    persistence: RoutineDurablePersistence; holderId: string; holderVersion?: number | undefined; now: () => number; monotonicNow: () => number; timers: SchedulerPort;
     newId: () => string;
     graceMs: number; maxArmMs: number; leaseTtlMs: number;
     policy: { activeSlotVisibility: 'diagnostic-only'; catchUpOnAssistantEnable: boolean };
@@ -134,7 +134,8 @@ export class DurableScheduler {
   private writeLease(): boolean {
     const { persistence, holderId, now, leaseTtlMs } = this.input;
     const acquiredAt = now();
-    const acquired = persistence.acquireLease({ holderId, now: acquiredAt, ttlMs: leaseTtlMs }, {});
+    const version = this.input.holderVersion;
+    const acquired = persistence.acquireLease({ holderId, now: acquiredAt, ttlMs: leaseTtlMs, ...(version === undefined ? {} : { holderVersion: version }) }, {});
     if (acquired) this.leaseExpiresAt = acquiredAt + leaseTtlMs;
     return acquired;
   }
@@ -212,12 +213,26 @@ export class DurableScheduler {
     return this.state === 'owner' && (this.input.now() < this.leaseExpiresAt || this.refreshLease());
   }
 
+  private beginUpgradeDrain(): void {
+    if (!this.accepting || !this.input.persistence.hasUpgradeRequest?.({ holderId: this.input.holderId, now: this.input.now() })) return;
+    // Stop admitting new work, but keep the lease renewed while existing work settles.
+    this.quiesce();
+    this.detach({
+      step: 'Drain routines for an upgraded app',
+      work: async () => {
+        const { drained } = await this.drainActive();
+        if (!drained) this.input.onLeaseLost?.();
+        this.stop();
+      },
+    });
+  }
+
   private renewLease(): void {
     const { timers, leaseTtlMs } = this.input;
     const cancel = timers.schedule({ delayMs: leaseTtlMs / 3, callback: () => {
       // A queued heartbeat may outlive its cancellation and the next lease acquisition.
       if (this.heartbeat !== cancel || this.state !== 'owner' || !this.refreshLease()) return;
-      orFallbackSync({ work: () => this.renewLease(), step: 'Schedule routine lease renewal', fallback: undefined }, {
+      orFallbackSync({ work: () => { this.beginUpgradeDrain(); this.renewLease(); }, step: 'Schedule routine lease renewal', fallback: undefined }, {
         observe: failure => {
           this.loseLease();
           this.reportFailure(failure);

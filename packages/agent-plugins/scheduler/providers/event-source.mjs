@@ -29,3 +29,28 @@ export function createSchedulerEventSource({ occurrences }) {
 export default function schedulerSource({ scheduler }) {
   return createSchedulerEventSource({ occurrences: range => scheduler.occurrences(range) });
 }
+
+/** Register the source through the host's existing provider loader. */
+export function schedulerCalendarContribution({ defineProviderContribution, scheduler }) {
+  return defineProviderContribution({
+    contract: 'calendar.event-source',
+    filename: 'jini-calendar-sources.json',
+    parse({ raw }) {
+      try {
+        const { schemaVersion, sources } = JSON.parse(raw);
+        const source = sources?.[0];
+        if (schemaVersion === 1 && sources.length === 1 && source.id === 'scheduler' &&
+            source.module === 'providers/event-source.mjs' && typeof source.label === 'string') {
+          return { ok: true, descriptors: [source] };
+        }
+      } catch {
+        // Invalid manifests are reported as contribution refusals by the host.
+      }
+      return { ok: false, reason: 'SCHEDULER_SOURCE_INVALID: invalid scheduler calendar source manifest' };
+    },
+    validate({ exported }) {
+      if (typeof exported !== 'function') return 'SCHEDULER_SOURCE_INVALID: expected a scheduler source factory';
+      return exported({ scheduler });
+    },
+  });
+}

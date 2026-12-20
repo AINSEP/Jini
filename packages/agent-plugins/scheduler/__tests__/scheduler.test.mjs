@@ -36,3 +36,57 @@ test('the reminder shortcut preserves the requested instant in the workspace zon
     missedRun: 'catch-up-one', delivery: { channels: ['desktop'], severity: 'normal' },
   });
 });
+
+test('an anchored reminder resolves and follows event moves and deletion', async () => {
+  const { bindReminderAnchors } = await import('../lib/anchors.mjs');
+  const anchor = { source: 'calendar', id: 'dentist', offsetMs: -900_000 };
+  const startAt = Date.UTC(2026, 11, 21, 16);
+  const tool = create.withWorkspace({
+    scheduler: { create: draft => draft }, timeZone: 'America/New_York',
+    resolveAnchor: async requested => { assert.deepEqual(requested, anchor); return startAt; },
+  });
+  const draft = await tool.invoke({ input: { remind: { text: 'Dentist', anchor } } });
+  assert.equal(draft.schedule.at, startAt - 900_000);
+  let listener;
+  const calls = [];
+  bindReminderAnchors({
+    subscribe: receive => { listener = receive; },
+    listAnchored: async event => {
+      assert.deepEqual(event, { source: 'calendar', id: 'dentist' });
+      return [{ id: 'reminder', revision: 7, ...draft }];
+    },
+    move: (...args) => calls.push(args), cancel: (...args) => calls.push(args), report: assert.fail,
+  });
+  await listener({ type: 'calendar.event.changed', id: 'dentist', startAt: startAt + 3_600_000 });
+  await listener({ type: 'calendar.event.deleted', id: 'dentist' });
+  assert.deepEqual(calls, [
+    ['reminder', { ...draft.schedule, at: startAt + 2_700_000 }, { expectedRevision: 7 }],
+    ['reminder', { expectedRevision: 7, note: 'Event deleted' }],
+  ]);
+});
+
+test('the calendar source shows timed entries and collapses a dense cadence by day', async () => {
+  const { createSchedulerEventSource } = await import('../providers/event-source.mjs');
+  const start = Date.UTC(2026, 11, 20, 15);
+  const source = createSchedulerEventSource({ occurrences: async () => [
+    { id: 'once', name: 'Dentist', at: start, nextAt: null },
+    { id: 'dense', name: 'Check mail', at: start, nextAt: start + 3_600_000 },
+    { id: 'dense', name: 'Check mail', at: start + 3_600_000, previousAt: start },
+  ] });
+  const result = await source.list({ timeZone: 'America/New_York' });
+  assert.deepEqual(result.map(event => [event.scheduleId, event.start, event.allDay, event.readOnly]), [
+    ['dense', '2026-12-20', true, true], ['once', '2026-12-20T15:00:00.000Z', false, true],
+  ]);
+});
+
+test('plugin loading accepts all scheduler descriptors', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { parseAgentPluginToolsFile } = await import('@jini-ai/agent-plugins/lifecycle/tools');
+  const raw = await readFile(new URL('../jini-agent-tools.json', import.meta.url), 'utf8');
+  const result = parseAgentPluginToolsFile({ raw });
+  assert.equal(result.ok, true, result.reason);
+  assert.deepEqual(result.descriptors.map(tool => tool.name), [
+    'scheduler_context', 'scheduler_create', 'scheduler_list', 'scheduler_history',
+    'scheduler_update', 'scheduler_pause', 'scheduler_resume', 'scheduler_cancel',
+  ]);
+});

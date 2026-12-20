@@ -432,3 +432,18 @@ describe('missed-run setting and skipped runs', () => {
     expect((await f.store.listRuns({ routineId: row.id })).items).toEqual([]);
   });
 });
+
+it('reserves lease handover for the newer build without taking the live owner’s lease', () => {
+  const { persistence } = fixture();
+  const acquire = (holderId: string, holderVersion: number, now = clock) =>
+    persistence.acquireLease({ holderId, holderVersion, now, ttlMs: 90_000 });
+  expect(acquire('a', 1)).toBe(true);
+  expect(acquire('upgraded', 2)).toBe(false);
+  expect(persistence.hasUpgradeRequest?.({ holderId: 'a', now: clock })).toBe(true);
+  expect(acquire('a', 1, clock + 100)).toBe(true);
+  persistence.releaseLease({ holderId: 'a' });
+  expect(acquire('passive-old', 1)).toBe(false);
+  expect(acquire('upgraded', 2)).toBe(true);
+  expect(persistence.hasUpgradeRequest?.({ holderId: 'upgraded', now: clock })).toBe(false);
+  expect(acquire('a', 1)).toBe(false);
+});

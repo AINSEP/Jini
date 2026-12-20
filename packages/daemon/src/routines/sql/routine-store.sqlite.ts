@@ -381,13 +381,34 @@ function createRoutineRunPersistence({ db, scope, readers, statements, claimDueS
       return ids.flatMap((r) => listRuns(r.routine_id)).filter((r) => ['queued', 'running'].includes(r.status) && r.holderId !== excludeHolderId);
     },
     markInterrupted(input) { recoverInterruptedRuns({ db, scope, lease, spendLedger }, input); },
-    acquireLease({ holderId: holder, now: time, ttlMs }, _optional = {}) {
-      return db.transaction(() => Number(db.prepare(`INSERT INTO jini_routine_leases (scope,holder_id,expires_at) VALUES (?,?,?)
-        ON CONFLICT(scope) DO UPDATE SET holder_id=excluded.holder_id,expires_at=excluded.expires_at
-        WHERE jini_routine_leases.holder_id=excluded.holder_id OR jini_routine_leases.expires_at<=?`).run(scope, holder, time + ttlMs, time).changes) === 1).immediate();
+    hasUpgradeRequest({ holderId: holder, now: time }) {
+      return Boolean(db.prepare(`SELECT 1 FROM jini_routine_leases
+        WHERE scope=? AND holder_id=? AND requested_until>? AND requested_version>COALESCE(holder_version,0)`).get(scope, holder, time));
+    },
+    acquireLease({ holderId: holder, now: time, ttlMs, holderVersion }, _optional = {}) {
+      const version = holderVersion ?? 0;
+      return db.transaction(() => {
+        // A higher build asks for a cooperative handover without fencing the current owner yet.
+        db.prepare(`UPDATE jini_routine_leases SET requested_version=?,requested_until=?
+          WHERE scope=? AND holder_id<>? AND expires_at>? AND COALESCE(holder_version,0)<?
+            AND (requested_until<=? OR COALESCE(requested_version,0)<=?)`)
+          .run(version, time + 2 * ttlMs, scope, holder, time, version, time, version);
+        return Number(db.prepare(`INSERT INTO jini_routine_leases (scope,holder_id,expires_at,holder_version) VALUES (?,?,?,?)
+          ON CONFLICT(scope) DO UPDATE SET holder_id=excluded.holder_id,expires_at=excluded.expires_at,
+            holder_version=excluded.holder_version,
+            requested_version=CASE WHEN jini_routine_leases.holder_id=excluded.holder_id THEN requested_version END,
+            requested_until=CASE WHEN jini_routine_leases.holder_id=excluded.holder_id THEN requested_until END
+          WHERE (jini_routine_leases.holder_id=excluded.holder_id AND jini_routine_leases.expires_at>?) OR
+            (jini_routine_leases.expires_at<=? AND (COALESCE(requested_until,0)<=? OR requested_version<=?))`)
+          .run(scope, holder, time + ttlMs, version, time, time, time, version).changes) === 1;
+      }).immediate();
     },
     releaseLease({ holderId: holder }, _optional = {}) {
-      db.transaction(() => { db.prepare('DELETE FROM jini_routine_leases WHERE scope=? AND holder_id=?').run(scope, holder); }).immediate();
+      db.transaction(() => {
+        // Preserve the upgrade request across release so an older passive process cannot win the handover.
+        db.prepare(`UPDATE jini_routine_leases SET expires_at=0 WHERE scope=? AND holder_id=? AND requested_version IS NOT NULL`).run(scope, holder);
+        db.prepare(`DELETE FROM jini_routine_leases WHERE scope=? AND holder_id=? AND requested_version IS NULL`).run(scope, holder);
+      }).immediate();
     },
   };
 }

@@ -61,6 +61,7 @@ export interface RoutineServiceOptions {
   maxConcurrentRuns?: number;
   maxConcurrentRunsByKind?: Readonly<Record<string, number>>;
   now?: () => number; monotonicNow?: () => number; newId?: () => string; timers?: SchedulerPort; holderId?: string;
+  holderVersion?: number;
   graceMs?: number; maxArmMs?: number; leaseTtlMs?: number;
   policy?: { activeSlotVisibility?: 'diagnostic-only'; catchUpOnAssistantEnable?: boolean };
   log?: (code: string, detail: unknown) => void;
@@ -68,8 +69,9 @@ export interface RoutineServiceOptions {
   onInterrupted?: (required: { runs: RoutineRun[] }, optional: Record<string, never>) => Promise<void>;
 }
 
-type ResolvedServiceOptions = Required<Omit<RoutineServiceOptions, 'holderId' | 'reporter' | 'maxConcurrentRuns' | 'maxConcurrentRunsByKind'>> & {
+type ResolvedServiceOptions = Required<Omit<RoutineServiceOptions, 'holderId' | 'holderVersion' | 'reporter' | 'maxConcurrentRuns' | 'maxConcurrentRunsByKind'>> & {
   holderId: string | undefined;
+  holderVersion: number | undefined;
 };
 
 /** The scheduler supplies safe copy and a class label. Keep the reference intact: a second
@@ -89,11 +91,11 @@ function defaultRoutineLog(): NonNullable<RoutineServiceOptions['log']> {
 /** Destructuring-default semantics: `undefined` falls back, everything else (including `null`) passes through; the fallback is only evaluated when used. */
 function resolveServiceOptions({
   now = Date.now, monotonicNow = () => performance.now(), newId = randomUUID,
-  timers = createTimeoutScheduler({}, {}), holderId, graceMs = DEFAULT_ROUTINE_GRACE_MS,
+  timers = createTimeoutScheduler({}, {}), holderId, holderVersion, graceMs = DEFAULT_ROUTINE_GRACE_MS,
   maxArmMs = 300_000, leaseTtlMs = 90_000, policy = {}, log = defaultRoutineLog(),
   onInterrupted = async () => {},
 }: RoutineServiceOptions): ResolvedServiceOptions {
-  return { now, monotonicNow, newId, timers, holderId, graceMs, maxArmMs, leaseTtlMs, policy, log, onInterrupted };
+  return { now, monotonicNow, newId, timers, holderId, holderVersion, graceMs, maxArmMs, leaseTtlMs, policy, log, onInterrupted };
 }
 
 export class RoutineService {
@@ -166,7 +168,7 @@ export class RoutineService {
   private buildDurable(persistence: RoutineDurablePersistence, opts: ResolvedServiceOptions): DurableScheduler {
     const { now, monotonicNow, newId, timers, holderId, graceMs, maxArmMs, leaseTtlMs, policy, log, onInterrupted } = opts;
     if (!holderId) throw new Error('Durable routines require holderId');
-    return new DurableScheduler({ persistence,
+    return new DurableScheduler({ persistence, holderVersion: opts.holderVersion,
       now, monotonicNow, newId, timers, holderId, graceMs, maxArmMs, leaseTtlMs, log, onInterrupted: async (input, optional) => {
         try { await onInterrupted(input, optional); }
         finally { this.delivery.resume(); }

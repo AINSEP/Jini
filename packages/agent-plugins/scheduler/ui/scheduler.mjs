@@ -1,3 +1,36 @@
+const markup = `  <header><h2>Scheduler</h2><button type="button" data-new>New schedule</button></header>
+  <p role="status" data-status></p>
+  <ul data-list aria-label="Schedules"></ul>
+  <form data-editor hidden>
+    <h3 data-editor-title></h3>
+    <label>Name <input name="name" required></label>
+    <label>Job <select name="job" required></select></label>
+    <label>Job input <textarea name="input" required></textarea></label>
+    <label>Repeat <select name="kind">
+      <option value="once">Once</option><option value="hourly">Hourly</option>
+      <option value="daily">Daily</option><option value="weekdays">Weekdays</option>
+      <option value="weekly">Weekly</option><option value="cron">Cron</option>
+    </select></label>
+    <label data-field="timezone">Time zone <input name="timezone" required></label>
+    <label data-field="at">Date and time <input type="datetime-local" name="at" step="0.001" required></label>
+    <label data-field="minute">Minute of the hour <input type="number" min="0" max="59" name="minute" required></label>
+    <label data-field="time">Time <input type="time" name="time" required></label>
+    <label data-field="weekday">Day <select name="weekday">
+      <option value="0">Sunday</option><option value="1">Monday</option><option value="2">Tuesday</option>
+      <option value="3">Wednesday</option><option value="4">Thursday</option>
+      <option value="5">Friday</option><option value="6">Saturday</option>
+    </select></label>
+    <label data-field="expression">Cron expression <input name="expression" required></label>
+    <output data-preview aria-live="polite"></output>
+    <label>Missed runs <select name="missedRun"><option value="catch-up-one">Run once on return</option><option value="skip">Skip</option></select></label>
+    <div><button type="submit">Save</button><button type="button" data-close-editor>Close</button></div>
+  </form>
+  <aside data-history hidden aria-label="Run history">
+    <header><h3>Run history</h3><button type="button" data-close-history>Close</button></header>
+    <ol data-runs></ol>
+  </aside>
+`;
+
 const fields = {
   once: ['at', 'timezone'], hourly: ['minute'], daily: ['time', 'timezone'],
   weekdays: ['time', 'timezone'], weekly: ['time', 'weekday', 'timezone'], cron: ['expression', 'timezone'],
@@ -26,8 +59,10 @@ function scheduleFrom(form, rules, previous) {
     draft.onceAt = rules.onceInstantFromWall(draft.onceWall, timezone);
   }
   // Editing a name must keep an existing once instant, including a completed occurrence.
-  if (previous?.kind === 'once' && kind === 'once' && previous.timezone === timezone &&
-      draft.onceAt === previous.at) return previous;
+  if (previous?.kind === 'once' && kind === 'once' && previous.timezone === timezone) {
+    const original = rules.onceWallFromState({ onceAt: previous.at, timezone });
+    if (original.date + 'T' + original.time === at) return previous;
+  }
   return rules.checkedScheduleValue(draft, new Date());
 }
 
@@ -59,6 +94,7 @@ function textElement(doc, tag, text) {
 
 /** The host supplies the same framework-free rules used by its React picker. */
 export function mountScheduler({ root, invoke, rules }) {
+  root.innerHTML = markup;
   const doc = root.ownerDocument;
   const abort = new AbortController();
   const find = selector => root.querySelector(selector);
