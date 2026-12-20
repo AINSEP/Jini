@@ -282,11 +282,14 @@ it('creates and copies screens through the executor with independent props and o
     expect(canvas.registrations.find(row => row.descriptor.id === toolId)?.descriptor)
       .toMatchObject({ readOnly: false, sideEffects: 'mutates-durable-state' });
   }
+  expect(await execute(toolIds[0], create)).toMatchObject({ status: 'denied' });
+  expect(await execute(toolIds[1], { ...duplicate, expectedRevision: 0 })).toMatchObject({ status: 'denied' });
+  expect(newId).not.toHaveBeenCalled();
+  allowed = true;
   const cases = [
     [toolIds[0], create, { x: 0 }, 'y'],
     [toolIds[0], create, { viewportWidth: 239 }, 'viewportWidth'],
     [toolIds[1], duplicate, { links: false }, 'links'],
-    [toolIds[1], duplicate, { id: 'caller-chosen' }, 'id'],
   ] as const;
   for (const [toolId, valid, patch, field] of cases) {
     const commandSchema = new Validator(JSON.parse(JSON.stringify(designCommandSchemas[toolId])));
@@ -297,10 +300,12 @@ it('creates and copies screens through the executor with independent props and o
       error: expect.stringMatching(new RegExp(field + ' must be .+ Details: canvas.input.field$')),
     });
   }
-  expect(await execute(toolIds[0], create)).toMatchObject({ status: 'denied' });
-  expect(await execute(toolIds[1], { ...duplicate, expectedRevision: 0 })).toMatchObject({ status: 'denied' });
-  expect(newId).not.toHaveBeenCalled();
-  allowed = true;
+  const callerId = { ...duplicate, expectedRevision: 0, id: 'caller-chosen' };
+  const duplicateSchema = new Validator(JSON.parse(JSON.stringify(designCommandSchemas[toolIds[1]])));
+  expect(duplicateSchema.validate(callerId).valid).toBe(false);
+  // The core normalizer rejects unknown fields before the Canvas handler runs.
+  expect(await execute(toolIds[1], callerId)).toMatchObject({ status: 'failed', errorKind: 'validation',
+    error: expect.stringContaining("Unknown input 'id'.") });
   expect(await execute(toolIds[0], create)).toMatchObject({ status: 'completed',
     output: { revision: 1, screenId: 'phone', screenRevision: 0 } });
   expect(await execute('design.screen.elements', { boardId: seed.id, screenId: screen.id })).toMatchObject({

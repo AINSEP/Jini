@@ -44,7 +44,7 @@ async function checkComponent(browser) {
   assert.deepEqual(await inspect(), { display: 'inline', title: '<em>literal</em>', elements: 0 });
 }
 
-async function checkScreenTools(browser, url) {
+async function checkScreenTools(browser) {
   const { createDesignCanvas, createCanvasHtmlPort } = await import('../../packages/canvas/dist/index.js');
   const { createSourceAnalysis } = await import('../../packages/canvas/dist/adapters/parse5/index.js');
   const { createMemoryCanvasStore } = await import('../../packages/canvas/dist/test-support/memory-store.js');
@@ -77,11 +77,11 @@ async function checkScreenTools(browser, url) {
   })).output, { revision: 2, screenId: 'phone-copy', screenRevision: 0 });
   await canvas.finishTurn({ ...turn, status: 'completed' });
 
-  await browser.eval('window.canvasSmoke.saveScreenToolsBoard(' + JSON.stringify(await store.read({ boardId })) + ')');
-  await browser.open(url + '?screen-tools');
-  await browser.waitFor('window.canvasSmoke?.cards().length === 2');
+  const saved = JSON.stringify(await store.read({ boardId }));
+  const previousLoad = await browser.eval('performance.timeOrigin');
+  await browser.eval('window.canvasSmoke.saveScreenToolsBoard(' + saved + '); history.replaceState(null, "", "?screen-tools")');
   await browser.reload();
-  await browser.waitFor('window.canvasSmoke?.cards().length === 2');
+  await browser.waitFor('performance.timeOrigin !== ' + previousLoad + ' && window.canvasSmoke?.cards().length === 2');
   assert.deepEqual(await browser.eval('window.canvasSmoke.cards()'), ['phone', 'phone-copy']);
   for (const screenId of ['phone', 'phone-copy']) {
     const screen = await browser.eval(`window.canvasSmoke.screen(${JSON.stringify(screenId)})`);
@@ -131,7 +131,14 @@ test('Chromium edits the real board, replays a persisted stroke, and captures be
 
   const capture = await browser.eval('window.canvasSmoke.capture()');
   assert.deepEqual(capture, { width: 400, height: 1200, geometry, belowFoldPixel: [255, 0, 0, 255], signature: '137,80,78,71,13,10,26,10' });
-  await checkScreenTools(browser, url);
+});
+
+test('Chromium projects the created and duplicated screens after reloading the board', { timeout }, async (t) => {
+  const url = await serveCanvasFixture(t);
+  const browser = await launchChromium(t);
+  await browser.open(url);
+  await browser.waitFor('typeof window.canvasSmoke?.saveScreenToolsBoard === "function"');
+  await checkScreenTools(browser);
 });
 
 test('Chromium measures offscreen handles with fonts in one offline frame and cleans up on timeout', { timeout }, async (t) => {
