@@ -31,8 +31,6 @@ export interface RuntimeState<TEvent, TOptions> {
   browserGeneration: number;
   readonly pluginContributions: ReturnType<typeof createPluginContributionRegistry>;
   readonly providerContributions: ReturnType<typeof createPluginContributionRegistry>;
-  // Only boot's configured selection may admit provider factories (`loadProviderPlugins`).
-  readonly selectedProviders: Set<string>;
   readonly loadEpochs: Map<string, number>;
   readonly hookRegistry: ReturnType<typeof createHookRegistry>;
   readonly coreClaims: NonNullable<PluginRuntimeCoreOptional["coreClaims"]>;
@@ -90,7 +88,6 @@ export function createRuntimeState<TEvent, TOptions>(
     browserGeneration: 0,
     pluginContributions: createPluginContributionRegistry({}),
     providerContributions: createPluginContributionRegistry({}),
-    selectedProviders: new Set<string>(),
     loadEpochs: new Map<string, number>(),
     hookRegistry: createHookRegistry({ pluginSdkBinding: required.pluginSdkBinding }, {
       ...(optional.failureThreshold === undefined ? {} : { failureThreshold: optional.failureThreshold }),

@@ -141,8 +141,10 @@ function buildModule(ports: AgentPluginLifecyclePorts) {
    * readInstalledMcpConfig tolerates. @complexity See readInstalledMcpConfig. */
   async function readInstalledMcpServers(packageRoot: string): Promise<Readonly<Record<string, McpServerConfig>>> {
     const config = await readInstalledMcpConfig(packageRoot);
-    const servers: Record<string, McpServerConfig> = {};
-    for (const [key, server] of Object.entries(config?.servers ?? {})) {
+    if (!config) return {};
+    // A remote-controlled name must remain an ordinary key, including __proto__.
+    const servers: Record<string, McpServerConfig> = Object.create(null);
+    for (const [key, server] of Object.entries(config.servers)) {
       try {
         servers[key] = server.type === "stdio"
           ? await resolveStdioWorkingDirectory({ server, packageRoot, contain: assertContainedOnDisk })

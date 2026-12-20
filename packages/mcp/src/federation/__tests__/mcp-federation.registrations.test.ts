@@ -835,13 +835,13 @@ process.stdin.on("data", (chunk) => {
  *  connect-timeout race, as opposed to the adapter's per-request timeout. */
 const NEVER_RESPONDS_SCRIPT = `setInterval(() => {}, 1000);`;
 
-test("injected production `connect` uses the real defaultConnect — a genuine spawn + handshake against a real child process", async () => {
+test("a full grant lists and calls a real stdio child through the production defaultConnect", async () => {
   const registry = fakeRegistry();
   const { messages, logger } = collectingLogger();
 
   const result = await attachFederatedMcpTools({ registry, deps: fakeDeps().deps, connect: createDefaultConnect({ resolver: IDENTITY_STDIO_LAUNCH_RESOLVER, clientInfo, messages: federationMessages, bearerToken: () => undefined }) }, { logger, connections: [
       {
-        config: { ...CONFIG, allowedToolNames: ["echo_fixture"] },
+        config: { ...CONFIG, allowedToolNames: ["*"], writeAllowedToolNames: ["*"] },
         launch: { command: process.execPath, args: ["-e", MINIMAL_MCP_SERVER_SCRIPT], env: {} },
       },
     ] });
@@ -849,6 +849,7 @@ test("injected production `connect` uses the real defaultConnect — a genuine s
   try {
     assert.deepEqual(result.registeredToolIds, ["mcp__supabase__echo_fixture"]);
     assert.equal(result.sessions.length, 1);
+    assert.deepEqual(result.reports[0]?.report.allowlistedButAbsent, []);
     const registration = registrationFor(registry.registered, "mcp__supabase__echo_fixture");
     const called = await registration.handler(toolContext({ token: "round-trip-sentinel" })) as { federated: unknown; untrusted: string };
     assert.deepEqual(called.federated, { connectionId: "supabase", tool: "echo_fixture", remoteReportedError: false });

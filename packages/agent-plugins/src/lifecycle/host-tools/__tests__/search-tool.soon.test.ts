@@ -35,17 +35,18 @@ async function searchWith({ manifestMaturity, hostMaturity }: { manifestMaturity
   return result.matches[0]!;
 }
 
-test("a Soon plugin is not offered for enable", async () => {
+test("a Soon plugin is shown with its actual activation status", async () => {
   const match = await searchWith({ manifestMaturity: "soon" });
   expect(match.maturity).toBe("soon");
   expect(match.description).toMatch(/coming soon/i);
-  expect(match.description).not.toMatch(/installed, off/);
+  expect(match.description).toMatch(/installed, off/);
 });
 
-test("a plugin the host lists as Soon is not offered for enable", async () => {
+test("a plugin the host lists as Soon is shown with its actual activation status", async () => {
   const match = await searchWith({ hostMaturity: ({ pluginId }) => (pluginId === "later" ? "soon" : undefined) });
   expect(match.maturity).toBe("soon");
   expect(match.description).toMatch(/coming soon/i);
+  expect(match.description).toMatch(/installed, off/);
 });
 
 test("an ordinary off plugin is still offered as installed, off", async () => {
