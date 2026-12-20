@@ -35,7 +35,7 @@ if (narrow && !saved) {
 // Seed the board directly so the fixture exercises the card without a geometry adapter or image resolver.
 if (vectorMode && !saved) {
   board = { ...board, screens: [], hotspots: [], drawing: [], items: [{
-    id: 'vector-ring', kind: 'vector', x: 0, y: 0, width: 240, height: 240, scale: 0.75,
+    id: 'vector-ring', kind: 'vector', x: 500, y: 250, width: 240, height: 240, scale: 0.75,
     path: { d: 'M 0 0 L 100 0 L 100 100 L 0 100 Z M 25 25 L 75 25 L 75 75 L 25 75 Z',
       fillRule: 'evenodd', viewWidth: 100, viewHeight: 100 },
     fill: '#126dc4', stroke: 'none',
@@ -130,7 +130,7 @@ function sampleScreenText(html: string): string | undefined {
   return new DOMParser().parseFromString(html, 'text/html').querySelector('h1')?.textContent ?? undefined;
 }
 
-const editor = <BoardCanvas layoutRef={layoutRef} fixedScreenSize={narrow}
+const editor = <BoardCanvas layoutRef={layoutRef} fixedScreenSize={narrow} autoFit={!vectorMode}
   board={board} mode="editable" store={store} scene={scene} onSelection={ids => { selection = ids; }}
   documents={{
     resolveDocument: ({ screen }) => screen.html,

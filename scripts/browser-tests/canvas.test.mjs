@@ -170,7 +170,8 @@ async function vectorCard(browser) {
   return browser.eval(`(() => {
     const svg = document.querySelector('[data-vector-card]');
     const path = svg.querySelector('path');
-    const { x, y, width, height } = svg.getBoundingClientRect();
+    const frame = svg.closest('.excalidraw__embeddable-container__inner') ?? svg;
+    const { x, y, width, height } = frame.getBoundingClientRect();
     return { x, y, width, height, geometry: svg.getAttribute('preserveAspectRatio'),
       painted: path.isPointInFill(new DOMPoint(10, 10)),
       hole: !path.isPointInFill(new DOMPoint(50, 50)) };
@@ -190,9 +191,9 @@ test('Chromium renders vector cards with a hole after a one-axis resize and relo
     assert.equal(before.hole, true);
     await click(browser, { x: before.x + before.width / 2, y: before.y + before.height / 2 });
     await browser.waitFor('window.canvasSmoke.selection().includes("vector-ring")');
-    // The east handle sits just outside the card. Move only along its horizontal axis.
-    const east = { x: before.x + before.width + 8, y: before.y + before.height / 2 };
-    await drag(browser, east, { ...east, x: east.x + 80 });
+    // Desktop Excalidraw exposes corner handles. Drag the southeast handle horizontally.
+    const corner = { x: before.x + before.width + 4, y: before.y + before.height + 4 };
+    await drag(browser, corner, { ...corner, x: corner.x + 80 });
     await browser.waitFor(`window.canvasSmoke.vector().width > ${initial.width}`);
     const resized = await browser.eval('window.canvasSmoke.vector()');
     assert.deepEqual(resized, { ...initial, width: resized.width });
