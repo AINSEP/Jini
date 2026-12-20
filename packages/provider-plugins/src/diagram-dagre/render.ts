@@ -2,7 +2,7 @@
  * labels, and a pan/zoom viewport with a fit-to-view button. Text always goes in through
  * `textContent`, never markup. */
 import type { DiagramNode, DiagramRow, DiagramSpec } from '@jini-ai/core/contracts/diagrams';
-import { edgeLabelWidth, layoutDiagram, MAX_EDGE_LABEL_CHARS, type DiagramLayoutEdge, type DiagramLayoutNode, type DiagramPoint } from './layout.js';
+import { edgeLabelWidth, layoutDiagram, MAX_EDGE_LABEL_CHARS, type DiagramLayout, type DiagramLayoutEdge, type DiagramLayoutNode, type DiagramPoint } from './layout.js';
 
 export const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -276,22 +276,22 @@ export function createDiagramView({ element, spec }: { element: HTMLElement; spe
   const fit = (): void => { viewport.current = { x: 0, y: 0, scale: 1 }; controls.apply(); };
   fitButton.addEventListener('click', fit);
 
-  function draw(next: DiagramSpec): void {
-    viewport.layout = layoutDiagram({ spec: next });
+  function draw(next: DiagramSpec, layout: DiagramLayout): void {
+    viewport.layout = layout;
     svg.setAttribute('viewBox', `0 0 ${viewport.layout.width} ${viewport.layout.height}`);
     const label = summaryOf({ spec: next });
     svg.setAttribute('aria-label', label); caption.textContent = label;
     const sources = new Map(next.nodes.map((node) => [node.id, node]));
-    viewportGroup.replaceChildren(
-      ...viewport.layout.edges.map((edge) => edgeElement({ doc, edge })),
-      ...viewport.layout.nodes.map((node) => nodeElement({ doc, node, source: sources.get(node.id)! })),
-    );
+    const drawing = doc.createDocumentFragment();
+    for (const edge of layout.edges) drawing.append(edgeElement({ doc, edge }));
+    for (const node of layout.nodes) drawing.append(nodeElement({ doc, node, source: sources.get(node.id)! }));
+    viewportGroup.replaceChildren(drawing);
     fit();
   }
-  draw(spec);
+  draw(spec, viewport.layout);
   return {
     svg,
-    update(next) { draw(next); },
+    update(next) { draw(next, layoutDiagram({ spec: next })); },
     fit,
     destroy() {
       fitButton.removeEventListener('click', fit);

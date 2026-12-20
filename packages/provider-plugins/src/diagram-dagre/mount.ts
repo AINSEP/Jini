@@ -1,6 +1,5 @@
 /** The vanilla diagram ABI: validate, apply the host theme, then own one SVG view inside the
- * provider's assigned element. Rendering is synchronous, so `ready` is already settled and a bad
- * spec throws from mount or update, where the host's fallback chain catches it. */
+ * provider's assigned element. Large draws yield before starting so teardown can cancel them. */
 import {
   validateDiagramSpec,
   type DiagramInstance,
@@ -29,13 +28,27 @@ function assertSupported({ spec }: { spec: DiagramSpec }): void {
   if (issue !== undefined) throw new UnsupportedDiagramSpecError(issue.message, issue.path);
 }
 
-/** A failed first draw must not leave a half-built figure behind. */
-function createView({ element, spec }: { element: HTMLElement; spec: DiagramSpec }): DiagramView {
+/** Keep ordinary diagrams synchronous while giving larger draws a cancellable task boundary. */
+function scheduleDraw(spec: DiagramSpec, signal: AbortSignal, draw: () => void): void | Promise<void> {
+  const elements = spec.nodes.reduce((count, node) => count + 1 + (node.rows?.length ?? 0), spec.edges.length);
+  if (elements <= 1024) return draw();
+  return new Promise<void>((resolve, reject) => {
+    // Teardown can happen before the next task starts.
+    const abort = (): void => { clearTimeout(timer); resolve(); };
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', abort);
+      try { draw(); resolve(); } catch (error) { reject(error); }
+    }, 0);
+    signal.addEventListener('abort', abort, { once: true });
+  });
+}
+
+function renderWithDiagnostics(draw: () => void): void {
   try {
-    return createDiagramView({ element, spec });
-  } catch (error) {
-    element.replaceChildren();
-    throw error;
+    draw();
+  } catch (cause) {
+    const detail = cause instanceof Error ? cause.message : String(cause);
+    throw Object.assign(new Error(`Dagre could not draw the diagram: ${detail}`, { cause }), { code: 'DIAGRAM_DRAW_FAILED' });
   }
 }
 
@@ -48,22 +61,48 @@ export function mount(
   { element, applyTheme, ...input }: DiagramRenderInput & { element: HTMLElement; applyTheme: DiagramThemeApplier<HTMLElement> },
   _options: DiagramMountOptions = {},
 ): DiagramInstance {
-  assertSupported({ spec: input.spec });
-  applyTheme({ element, theme: input.theme });
-  const view = createView({ element, spec: input.spec });
-  let destroyed = false;
+  const lifetime = new AbortController();
+  let view: DiagramView | undefined;
+  let pending: AbortController | undefined;
+
+  function draw(next: DiagramRenderInput): void | Promise<void> {
+    assertSupported({ spec: next.spec });
+    // A newer valid input supersedes a scheduled draw, including for direct provider callers.
+    pending?.abort();
+    pending = new AbortController();
+    return scheduleDraw(next.spec, pending.signal, () => {
+      renderWithDiagnostics(() => {
+        applyTheme({ element, theme: next.theme });
+        // The view is created by the first draw, including when that draw was scheduled.
+        if (view) view.update(next.spec);
+        else view = createDiagramView({ element, spec: next.spec });
+      });
+    });
+  }
+
+  /** A failed first draw must not leave a half-built figure behind. */
+  function clearFailedMount(error: unknown): never {
+    element.replaceChildren();
+    throw error;
+  }
+
+  let ready: Promise<void>;
+  try {
+    ready = Promise.resolve(draw(input)).catch(clearFailedMount);
+  } catch (error) {
+    return clearFailedMount(error);
+  }
+
   return {
-    ready: Promise.resolve(),
+    ready,
     update(next, _updateOptions = {}) {
-      if (destroyed) return;
-      assertSupported({ spec: next.spec });
-      applyTheme({ element, theme: next.theme });
-      view.update(next.spec);
+      return lifetime.signal.aborted ? undefined : draw(next);
     },
     destroy(_destroyInput = {}, _destroyOptions = {}) {
-      if (destroyed) return;
-      destroyed = true;
-      view.destroy();
+      if (lifetime.signal.aborted) return;
+      lifetime.abort();
+      pending?.abort();
+      view?.destroy();
     },
   };
 }

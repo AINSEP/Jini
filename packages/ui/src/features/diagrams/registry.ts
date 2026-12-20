@@ -1,3 +1,4 @@
+import { orderDiagramProviders, type DiagramProviderPins } from './provider-pins.js';
 /** Capability storage for diagram providers, mirroring the chart provider registry. */
 import { z } from 'zod/v3';
 import { InteractiveUiRegistry } from '../interactive-ui/registry.js';
@@ -61,23 +62,26 @@ export function createDiagramProviderRegistry(
   return new InteractiveUiRegistry<RegisteredDiagramProvider>({ entries });
 }
 
-/** The explicit provider pin wins, then the site default, then registration order. */
-function pinOrder({ candidates, provider, siteProvider }: {
-  candidates: readonly RegisteredDiagramProvider[];
-  provider: string | undefined; siteProvider: string | undefined;
-}): readonly RegisteredDiagramProvider[] {
-  const pinned = [provider, siteProvider]
-    .filter((id): id is string => id !== undefined)
-    .flatMap((id) => candidates.filter((entry) => entry.id === id));
-  return [...new Set([...pinned, ...candidates])];
+type SupportFailure = (entry: RegisteredDiagramProvider, error: unknown) => void;
+
+function supportsDiagram(entry: RegisteredDiagramProvider, spec: DiagramSpec, onSupportError: SupportFailure | undefined): boolean {
+  try {
+    return entry.supports?.({ spec }) ?? true;
+  } catch (error) {
+    // A failing callback only disqualifies its own provider.
+    onSupportError?.(entry, error);
+    return false;
+  }
 }
 
 /** Enabled providers that can draw this spec, in pin order. The browser supplies the list fallback
  * when this chain exhausts. */
 export function selectDiagramProviders(
   { registry, spec }: { registry: DiagramProviderRegistry; spec: DiagramSpec },
-  { provider, siteProvider }: { provider?: string | undefined; siteProvider?: string | undefined } = {},
+  { provider, siteProvider, onSupportError, excluded }: DiagramProviderPins & {
+    onSupportError?: SupportFailure; excluded?: ReadonlySet<string>;
+  } = {},
 ): readonly RegisteredDiagramProvider[] {
-  const candidates = registry.resolveByCapability({ capability: DIAGRAM_CAPABILITY }).filter((entry) => entry.enabled);
-  return pinOrder({ candidates, provider, siteProvider }).filter((entry) => entry.supports?.({ spec }) ?? true);
+  const candidates = registry.resolveByCapability({ capability: DIAGRAM_CAPABILITY }).filter((entry) => entry.enabled && !excluded?.has(entry.id));
+  return orderDiagramProviders(candidates, { provider, siteProvider }).filter((entry) => supportsDiagram(entry, spec, onSupportError));
 }
