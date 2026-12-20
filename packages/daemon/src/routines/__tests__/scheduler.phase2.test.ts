@@ -33,7 +33,7 @@ function fixture() {
   const { store, persistence } = createSqliteRoutineStore({ db, scope: 'test' });
   let generation = 0;
   return {
-    store,
+    store, persistence,
     create: (kind: string, limits?: RoutineLimits, spend?: RoutineSpend) => store.create({
       name: 'A job', prompt: '', target: { mode: 'create_each_run' },
       schedule: { kind: 'once', timezone: 'UTC', at }, job: { kind, input: {} }, ...(limits === undefined ? {} : { limits }), ...(spend === undefined ? {} : { spend }),
@@ -255,10 +255,14 @@ it('hands the lease to a newer build before a due slot without duplicate deliver
   const deliver = vi.fn(() => ({ ref: 'notice' }));
   const clock = { leaseTtlMs: 3_000, monotonicNow: Date.now };
   const old = await f.start([reminder()], { deliver }, { ...clock, holderVersion: 1 });
-  const upgraded = await f.start([reminder()], { deliver }, { ...clock, holderVersion: 2 });
+  const upgraded = new RoutineService({ store: f.store, persistence: f.persistence, handlers: [reminder()], delivery: { deliver } },
+    { ...clock, holderId: 'upgraded', holderVersion: 2, log: vi.fn() });
+  cleanups.push(() => upgraded.stop({}));
+  upgraded.start();
   expect(old.leaseState()).toBe('owner');
   expect(upgraded.leaseState()).toBe('passive');
   await vi.advanceTimersByTimeAsync(at - boot);
+  await upgraded.whenReady();
   expect(old.leaseState()).toBe('stopped');
   expect(upgraded.leaseState()).toBe('owner');
   expect(deliver).toHaveBeenCalledTimes(1);

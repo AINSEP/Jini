@@ -418,7 +418,7 @@ function prepareAnchorCancellation({ db, scope, list, insertRun, now, newId }: {
   db: SqliteDb; scope: string; list: RoutineReaders['list']; insertRun: RunStatements['insertRun'];
   now: () => number; newId: () => string;
 }): NonNullable<RoutineStore['cancelAnchor']> {
-  const disable = db.prepare(`UPDATE jini_routines SET enabled=0,next_run_at=NULL,anchor_json=NULL,updated_at=?,revision=revision+1
+  const disable = db.prepare(`UPDATE jini_routines SET enabled=0,next_run_at=NULL,anchor_json='null',updated_at=?,revision=revision+1
     WHERE scope=? AND id=? AND deleted_at IS NULL`);
   return async ({ id, note }, { expectedRevision } = {}) => db.transaction(() => {
     const routine = list().find(row => row.id === id);
