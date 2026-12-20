@@ -125,26 +125,27 @@ export function createNativeTurnCapture({ turnId, initial }: { turnId: string; i
     // A failed or obsolete final read cannot prove completion of outstanding writes.
     if (!source || source.generation < baseline.generation) untracked = true;
     else checkpoint({ canAttribute, pendingShell, source });
-    receipt = buildReceipt(pendingShell);
+    receipt = buildReceipt({ turnId, changes, foreign }, untracked || pending.size > 0 || pendingShell);
     pending.clear();
     seen.clear();
     return receipt;
   }
 
-  function buildReceipt(pendingShell: boolean): TurnChangeReceipt {
-    const attributed = changes.map(change => foreign.has(change.id) ? { ...change, interleaved: true as const } : change);
-    return createTurnChangeReceipt({ turnId, changes: attributed }, {
-      ...(untracked || pending.size > 0 || pendingShell ? { untrackedChanges: true } : {}),
-    });
-  }
-
   /** Read checkpointed and committed provenance without consuming pending evidence or closing capture. */
   function preview(): NativeTurnReceiptPreview {
-    const currentReceipt = receipt ?? buildReceipt(lastCheckpoint.pendingShell);
+    const hasPendingWrites = untracked || pending.size > 0 || lastCheckpoint.pendingShell;
+    const currentReceipt = receipt ?? buildReceipt({ turnId, changes, foreign }, hasPendingWrites);
     return summarizeReceipt(currentReceipt, baseline);
   }
 
   return { observe, checkpoint, committed, preview, finish };
+}
+
+function buildReceipt({ turnId, changes, foreign }: {
+  turnId: string; changes: readonly TurnContentChange[]; foreign: ReadonlySet<string>;
+}, untracked: boolean): TurnChangeReceipt {
+  const attributed = changes.map(change => foreign.has(change.id) ? { ...change, interleaved: true as const } : change);
+  return createTurnChangeReceipt({ turnId, changes: attributed }, untracked ? { untrackedChanges: true } : {});
 }
 
 function summarizeReceipt(receipt: TurnChangeReceipt, baseline: TurnTreeRevision): NativeTurnReceiptPreview {
