@@ -120,7 +120,7 @@ const discoveredIssuer = 'https://issuer.example/tenant';
 const metadataUrls = [
   'https://resource.example/.well-known/oauth-protected-resource/mcp/',
   'https://issuer.example/.well-known/oauth-authorization-server/tenant',
-];
+] as const;
 const resourceMetadata = { resource: legacyDynamic.resource, authorization_servers: [discoveredIssuer] };
 const serverMetadata = { issuer: discoveredIssuer, token_endpoint: legacyDynamic.tokenEndpoint };
 
