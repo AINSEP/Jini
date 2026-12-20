@@ -219,3 +219,13 @@ it('blocks a legacy row whose source claims the migration marker without discove
   expect(deps.discovery.fetchFn).not.toHaveBeenCalled();
   expect(deps.reseal).not.toHaveBeenCalled();
 });
+
+it('blocks when the injected fetch refuses egress after the URL check', async () => {
+  const deps = { ...fixture(legacy, legacyDynamic), discovery: discoveryFixture() };
+  deps.discovery.fetchFn.mockRejectedValueOnce(Object.assign(new Error('fixture-private-policy-detail'), {
+    name: 'EgressRefusedError',
+  }));
+  expect(await migrateGrant(key, deps)).toBe('reauthorize');
+  expect(await deps.read()).toEqual({ ...legacy, state: 'blocked', revision: { ...revision, grantRevision: 1 } });
+  expect(deps.reseal).not.toHaveBeenCalled();
+});

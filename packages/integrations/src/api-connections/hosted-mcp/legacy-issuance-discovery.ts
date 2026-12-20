@@ -1,5 +1,4 @@
 import type { OAuthHttpPorts } from '@jini-ai/core/contracts/oauth';
-import { EgressRefusedError } from '@jini-ai/platform/http/guarded';
 import type { IssuanceV2, LegacyDynamicIssuance } from '../issuance.js';
 
 function discoveryUnavailable(): Error {
@@ -9,10 +8,10 @@ function discoveryUnavailable(): Error {
 }
 
 function permanentFetchFailure(error: unknown): boolean {
-  // The existing OAuth transport can reject redirects, unsafe destinations and oversized bodies.
-  if (error instanceof EgressRefusedError) return true;
-  const code = (error as { code?: unknown } | null)?.code;
-  return code === 'OAUTH_UNSAFE_ENDPOINT' || code === 'OAUTH_MALFORMED_RESPONSE';
+  // The injected transport signals policy refusal by name and OAuth protocol failures by code.
+  const failure = error as { name?: unknown; code?: unknown } | null;
+  return failure?.name === 'EgressRefusedError'
+    || failure?.code === 'OAUTH_UNSAFE_ENDPOINT' || failure?.code === 'OAUTH_MALFORMED_RESPONSE';
 }
 
 function metadataUrl(raw: string, name: string, { guard }: OAuthHttpPorts): URL | null {
