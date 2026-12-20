@@ -11,3 +11,14 @@ export class StaleInverseError extends CommandRefusal {
     super('CHANGED', 'The signing draft changed after the edit. Reload it and try again.');
   }
 }
+
+
+export class CommandApprovalError extends Error {
+  readonly code: 'APPROVAL_CANCELLED' | 'APPROVAL_DECLINED';
+
+  constructor(readonly status: 'declined' | 'cancelled') {
+    const cancelled = status === 'cancelled';
+    super(cancelled ? 'Command approval was cancelled.' : 'Command approval was declined or expired.');
+    this.code = cancelled ? 'APPROVAL_CANCELLED' : 'APPROVAL_DECLINED';
+  }
+}

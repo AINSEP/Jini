@@ -5,3 +5,4 @@ export type { PdfLibrary } from '../core/pdf-library.js';
 export type { DocumentLibrary } from '../core/library-ports.js';
 export { createPdfLibrary } from '../core/pdf-library.js';
 export { CommandRefusal } from '../command-errors.js';
+export { createPdfSigningPort } from './port.js';

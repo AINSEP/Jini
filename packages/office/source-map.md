@@ -106,6 +106,7 @@ Source revision for the paths below is `a99665d7cc3d8a2948a44565bf9f16ea93b008e2
 | `features/documents/src/adapters/pdf/signing-blanks.ts` | Relocated to `src/pdf/signing/signing-blanks.ts` and bound to Office host ports. |
 | `features/documents/src/adapters/pdf/signing-fields.ts` | Relocated to `src/pdf/signing/signing-fields.ts` and bound to Office host ports. |
 | `features/documents/src/adapters/pdf/signing-store.ts` | Relocated to `src/pdf/signing/signing-store.ts` and bound to Office host ports. |
+| `packages/commands/src/index.ts` | Preserved approval decline and cancellation status and message with explicit error codes. |
 | `packages/commands/src/failures.ts` | Relocated to `src/pdf/command-errors.ts` and bound to Office host ports. |
 | `features/documents/src/tools/pdf/schemas.ts` | Relocated to `src/pdf/tools/schemas.ts` and bound to Office host ports. |
 | `features/documents/src/tools/pdf/signing-schemas.ts` | Relocated to `src/pdf/tools/signing-schemas.ts` and bound to Office host ports. |

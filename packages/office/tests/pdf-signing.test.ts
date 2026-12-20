@@ -98,7 +98,7 @@ test('signing checks saved appearance after review and publishes a distinct copy
     });
     await expect(run('pdf.apply_saved_signature', { id, revision: 1 })).rejects.toMatchObject({ code: 'CHANGED' });
     review.mockResolvedValueOnce(false);
-    await expect(run('pdf.fill_and_sign', { id, revision: 1 })).rejects.toMatchObject({ code: 'HUMAN_REQUIRED' });
+    await expect(run('pdf.fill_and_sign', { id, revision: 1 })).rejects.toMatchObject({ code: 'APPROVAL_DECLINED', status: 'declined', message: 'Command approval was declined or expired.' });
     expect(signing.state({ id }).draft.revision).toBe(1);
     const signed = await run('pdf.fill_and_sign', { id, revision: 1 });
     const copy = signing.state({ id }).draft.signedCopy!;

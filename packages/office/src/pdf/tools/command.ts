@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Inverse } from './output.js';
 
-import { CommandRefusal } from '../command-errors.js';
+import { CommandApprovalError, CommandRefusal } from '../command-errors.js';
 export { CommandRefusal } from '../command-errors.js';
 export { jsonOutput, jsonResult, recordedInverse, withCommandUndo } from './output.js';
 export { revisionBinding } from './revision-reader.js';
@@ -85,10 +85,10 @@ async function reviewPdfCommand<Input extends z.ZodType>({ definition, input, ca
   // Read before requesting review so stale input returns the original INPUT error.
   const before = await binding?.freshness.readRevision(caller, json);
   if (!review || !definition.approval) throw new CommandRefusal('HUMAN_REQUIRED');
-  if (!await review(await definition.approval(input, caller))) {
-    throw new CommandRefusal('HUMAN_REQUIRED', 'The signing approval was cancelled.');
-  }
-  caller.signal?.throwIfAborted();
+  const accepted = await review(await definition.approval(input, caller));
+  // A transport cancellation can arrive alongside an accepted review.
+  if (caller.signal?.aborted) throw new CommandApprovalError('cancelled');
+  if (!accepted) throw new CommandApprovalError('declined');
   const after = await binding?.freshness.readRevision(caller, json).catch(() => undefined);
   if (JSON.stringify(before) !== JSON.stringify(after)) {
     throw new CommandRefusal('CHANGED', 'The signing draft or appearance changed during approval. Review it again.');
