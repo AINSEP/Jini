@@ -11,7 +11,7 @@ afterEach(() => { vi.restoreAllMocks(); });
 it.each([failure(), sentinel])('approval publishes fixed copy and rejects with the original value', async error => {
   const store = createApprovalProposalStore({ responseTool: 'reply', messages: { closed: 'closed', pending: 'pending', missing: 'missing' }, ids: fixedIds('proposal'), scheduler: fakeScheduler() });
   store.propose({ description: 'approved action', signal: new AbortController().signal, execute: async () => { throw error; } });
-  await expect(store.respond({ approvalId: 'proposal', approved: true })).rejects.toBe(error);
+  await expect(store.respond({ approvalId: 'proposal', approved: true }, { source: 'human' })).rejects.toBe(error);
   expect(store.getSnapshot()).toEqual({ pending: null, error: `The approved action stopped with an error (${error instanceof Error ? 'Error' : 'string'}).` });
   expect(JSON.stringify(store.getSnapshot())).not.toContain(sentinel);
 });

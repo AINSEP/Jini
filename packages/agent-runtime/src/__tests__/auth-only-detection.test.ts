@@ -106,3 +106,14 @@ it.skipIf(process.platform === 'win32')('can report unknown for a terminated pro
     expect(await stream.next()).toEqual({ done: true, value: undefined });
   });
 });
+
+it.skipIf(process.platform === 'win32')('sends the configured signal when an auth-only probe times out', async () => {
+  await withAuthExecutable([
+    'trap \'printf terminated > "$HOME/termination"; exit 0\' TERM',
+    'while :; do sleep 0.01; done',
+  ].join('\n'), async options => {
+    const authOnly = { argsByAgent: { opencode: ['status'] }, direct: true, timeoutMs: 300, killSignal: 'SIGTERM' } satisfies AuthOnlyDiscoveryOptions;
+    await detectAgents({ agentIds: ['opencode'] }, { ...options, authOnly });
+    await expect(readFile(join(options!.env!.HOME!, 'termination'), 'utf8')).resolves.toBe('terminated');
+  });
+}, 8000);
