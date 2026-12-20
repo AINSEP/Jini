@@ -180,7 +180,7 @@
     "@types/react-dom": "^19.2.0",
     "electron": "^43.8.1",
     "esbuild": "^0.28.1",
-    "jsdom": "^26.1.0",
+    "jsdom": ">=26 <30",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   }

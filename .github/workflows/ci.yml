@@ -145,8 +145,12 @@ jobs:
       - name: integration workspace tests
         run: pnpm --filter @jini-ai/integration-tests run test
 
-      - name: File processor tests
-        run: pnpm --filter @jini-ai/file-processor run test
+      - name: Verify jsdom 29 compatibility
+        run: |
+          pnpm exec vitest run scripts/__tests__/jsdom-compatibility.test.ts
+          pnpm --filter @jini-ai/file-processor --filter @jini-ai/cms exec node -e 'require("node:assert/strict").match(require("jsdom/package.json").version, /^29\./)'
+          pnpm --filter @jini-ai/file-processor run test
+          pnpm --filter @jini-ai/cms exec vitest run src/media/__tests__/sanitize-svg.test.ts
 
       - name: Canvas design and editor tests
         run: pnpm --filter @jini-ai/canvas run test

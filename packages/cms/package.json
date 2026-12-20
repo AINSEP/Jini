@@ -5898,7 +5898,7 @@
     "sharp": "^0.35.5",
     "typescript": "^5.6.0",
     "unpdf": "^1.9.1",
-    "jsdom": "^26.1.0"
+    "jsdom": ">=26 <30"
   },
   "dependencies": {
     "@jini-ai/core": "workspace:^",
@@ -5915,7 +5915,7 @@
     "express": "^4.21.0 || ^5.0.0",
     "kysely": "^0.29.6",
     "sharp": "^0.35.3",
-    "jsdom": "^25.0.1 || ^26.0.0 || ^27.0.0"
+    "jsdom": ">=25.0.1 <30"
   },
   "peerDependenciesMeta": {
     "jsdom": {
