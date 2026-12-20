@@ -30,6 +30,9 @@ test('binds delete approval to the reviewed revision and leaves regular note upd
   assert.deepEqual(removed, []);
   assert.equal(await approval.apply(), null);
   assert.deepEqual(removed, [{ id: 'note', revision: 3 }]);
+  current = { ...current, revision: 4 };
+  await assert.rejects(approval.apply(), { code: 'stale-revision' });
+  assert.deepEqual(removed, [{ id: 'note', revision: 3 }]);
 });
 
 test('preserves uncapped sticky results and the dotted command wire', async () => {

@@ -33,6 +33,10 @@ async function trash({ input, id, requestDelete, remove, get, context }) {
   if (revision !== note.revision) return failed('stale-revision', 'This note changed. Read it again before requesting deletion.');
   if (!requestDelete || !remove) return failed('missing-capability', 'The host has not connected the Office delete action.');
   return requestDelete({ ...context, id, revision, title: note.title, apply: async () => {
+    // The approval can outlive the reviewed revision. The host removal also checks the expected revision atomically.
+    if ((await get(input.id)).revision !== revision) {
+      throw Object.assign(new Error('This note changed after deletion was requested.'), { code: 'stale-revision' });
+    }
     await remove({ id: input.id, revision });
     return null;
   } });
