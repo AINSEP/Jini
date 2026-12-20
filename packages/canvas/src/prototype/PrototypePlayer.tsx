@@ -6,8 +6,6 @@ import { maxMeasureHandles } from '../ports.js';
 import { advance, clipBox, measuredBoxes, playbackError, targets, visibleScreen, type HitBox } from './playback.js';
 import type { PrototypePlayerProps } from './ports.js';
 
-const noBoxes: ReadonlyMap<string, HitBox> = new Map();
-
 type ScreenProps = PrototypePlayerProps & {
   screen: CanvasScreen;
   hits?: ReturnType<typeof targets>['hits'];
@@ -16,12 +14,12 @@ type ScreenProps = PrototypePlayerProps & {
 
 function usePreview({ board, screen, documents, measure, hits, onError }: ScreenProps, element: BoardSceneElement) {
   const [body, setBody] = useState<string>();
-  const [boxes, setBoxes] = useState(noBoxes);
+  const [boxes, setBoxes] = useState<ReadonlyMap<string, HitBox>>(() => new Map());
   const height = element.height / (element.width / screen.viewportWidth);
   useLayoutEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    setBoxes(noBoxes);
+    setBoxes(new Map());
     setBody(undefined);
 
     async function prepare() {
