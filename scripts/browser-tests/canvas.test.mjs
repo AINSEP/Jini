@@ -358,3 +358,34 @@ test('a narrow host can fit, zoom and drag a fixed card after its ancestor start
   assert.equal(screen.height, 720);
   assert.equal(await browser.eval('window.canvasSmoke.screen("card-6").x'), 2628);
 });
+
+test('Chromium navigates lint findings by keyboard and drops obsolete revisions', { timeout }, async t => {
+  const url = await serveCanvasFixture(t);
+  const browser = await launchChromium(t);
+  await browser.open(url + '?lint');
+  const schedule = 'document.querySelector("[aria-label=Schedule]")';
+  const detail = 'document.querySelector("[aria-label=\\\"Session detail\\\"]")';
+  const advance = 'document.querySelector("#root > button")';
+  await browser.waitFor(`Boolean(${schedule}?.querySelector("button"))`);
+  assert.match(await browser.eval(`${schedule}.textContent`), /Full source.*Contrast skipped.*Audit skipped.*Name the summary button/u);
+  assert.match(await browser.eval(`${detail}.textContent`), /Handled source only.*summary handle is duplicated/u);
+  assert.equal(await browser.eval(`${detail}.querySelector("button").disabled`), true);
+
+  await browser.eval(`${advance}.focus()`);
+  await browser.key({ type: 'rawKeyDown', key: 'Tab', windowsVirtualKeyCode: 9 });
+  await browser.key({ type: 'keyUp', key: 'Tab', windowsVirtualKeyCode: 9 });
+  assert.equal(await browser.eval(`document.activeElement === ${schedule}.querySelector("button")`), true);
+  // Space activates a focused native button on key release.
+  await browser.key({ type: 'rawKeyDown', key: ' ', code: 'Space', windowsVirtualKeyCode: 32 });
+  await browser.key({ type: 'keyUp', key: ' ', code: 'Space', windowsVirtualKeyCode: 32 });
+  await browser.waitFor('document.querySelector("output").textContent === "schedule/summary"');
+  assert.equal(await browser.eval('document.querySelector("output").textContent'), 'schedule/summary');
+
+  await browser.eval(`${advance}.click()`);
+  await browser.waitFor('typeof window.finishStaleLint === "function"');
+  assert.equal(await browser.eval(`Boolean(${schedule})`), false);
+  await browser.eval(`${advance}.click()`);
+  await browser.waitFor('document.querySelector("[aria-label=\\\"Screen lint\\\"]").textContent.includes("No findings")');
+  assert.equal(await browser.eval('window.finishStaleLint()'), true);
+  assert.equal(await browser.eval(`Boolean(${schedule}.querySelector("button"))`), false);
+});
