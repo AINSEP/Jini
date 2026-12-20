@@ -382,7 +382,7 @@
     "id": "cloudflare",
     "publisherIdentity": "jini/cloudflare",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.39",
+    "version": "0.7.40",
     "description": "Publishes static exports to Cloudflare Workers or Pages and attaches reviewed custom domains using your saved Cloudflare connection. Workers sites with active forms store submissions in a D1 database in your Cloudflare account for the host to pull. Preview reads current infrastructure; domain changes require human confirmation.",
     "expectedDigests": {
       "NOTES.md": "sha256-3841fc50cb2fd214ab350755340d7d25b314b30ad610304a9e093e38eac748d2",
@@ -720,7 +720,7 @@
     "id": "expo-rn",
     "publisherIdentity": "jini/expo-rn",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.39",
+    "version": "0.7.40",
     "description": "Build, test, debug and release native phone apps with Expo and React Native. The plugin works on its own.",
     "expectedDigests": {
       "CHANGELOG.md": "sha256-a1d1f470300c8cb3f9e70025eee636ac207c92af4ce2b4846f55b37c2cdda24f",
@@ -1102,7 +1102,7 @@
     "id": "google-workspace",
     "publisherIdentity": "jini/google-workspace",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.39",
+    "version": "0.7.40",
     "description": "Connects one Google account to this site with Google's own sign-in, then works with the Google files the person picks or this site creates (the drive.file permission, never the whole Drive). v1 ships Google Sheets: chat tools for spreadsheets and a form destination that appends submissions as rows. Products are turned on separately; turning one off stops its tools and deliveries without revoking the sign-in.",
     "expectedDigests": {
       "README.md": "sha256-3345e6ec8232cf78dc7f7e6de6c7bb91c29316490f2d8a717b75e780ca454d14",
@@ -1194,7 +1194,7 @@
     "id": "higgsfield-media",
     "publisherIdentity": "jini/higgsfield-media",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.39",
+    "version": "0.7.40",
     "description": "Generate images and video through Higgsfield, then check the asynchronous job for the resulting assets.",
     "expectedDigests": {
       "http-session.mjs": "sha256-c701f4086da7b684d77525f990b183410c57b2e4caab2fab1fdf975fad7fc52b",
@@ -2208,7 +2208,7 @@
     "id": "spreadsheets",
     "publisherIdentity": "jini/spreadsheets",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.39",
+    "version": "0.7.40",
     "description": "Analyze chat spreadsheets, combine tables, and export results.",
     "expectedDigests": {
       "README.md": "sha256-df1e5d3dc3a679ae9541adec5aaa3f1f4fa60b3eb9c6a5b5582ead77f36d8b54",
