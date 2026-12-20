@@ -1334,6 +1334,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 |---|---|
 | `@jini-ai/canvas` | Authorize design commands, revision writes, restore, prototype triggers and transitions, screen alignment metadata, linked content, tokens and artifact output. |
 | `@jini-ai/canvas` | Lint authored markup, token drift and hotspot references with optional revision-bound text contrast and per-screen coverage using `design.screen.lint`. |
+| `@jini-ai/canvas` | Assign board-local component swaps with `design.component.setProps` or `design.component.bind` and refresh dependents when their target changes. |
 | `@jini-ai/canvas` | Export a revision-pinned screen snapshot SVG when the host binds SVG rendering and artifact output. |
 | `@jini-ai/canvas` | Create and copy revisioned screens with the host ID allocator through `design.screen.create`, `design.screen.duplicate` and atomic `design.screen.explore`. |
 | `@jini-ai/canvas` | Move a revisioned screen to Trash through `design.screen.remove` with human confirmation and recover it with a separately confirmed checkpoint restore. |

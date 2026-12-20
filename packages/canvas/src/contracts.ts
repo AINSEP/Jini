@@ -105,7 +105,8 @@ export interface CanvasFlowState {
   readonly overlayId?: string;
 }
 
-export type CanvasComponentPropertyType = 'text' | 'boolean';
+/** A swap slot takes a board-local component ID as its instance value. */
+export type CanvasComponentPropertyType = 'text' | 'boolean' | 'swap';
 
 /** Exact choices for the axes of a component variant. */
 export type CanvasVariantKey = Readonly<Record<string, string>>;

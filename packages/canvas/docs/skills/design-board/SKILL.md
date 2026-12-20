@@ -52,7 +52,7 @@ override to duplicating the component. A definition may carry HTML with `data-pr
 declare each slot as text or boolean; set per-instance values instead of editing the materialized
 markup. Detach when an instance should keep its current materialized value but no longer follow
 later definition edits. HTML component writes require a host source analyzer. If it is missing, use a
-text component or have the host add the analyzer. Use `design.component.resetProps` with the
+text component or have the host add the analyzer. For a swap slot, set its value to a different board-local component ID without handles or swaps. Target edits update all instances using that target. Use `design.component.resetProps` with the
 names of slots that should inherit the definition again. Use text overrides for text components
 and named properties for HTML components. Detach to edit saved component content directly.
 

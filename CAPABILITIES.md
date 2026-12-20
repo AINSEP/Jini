@@ -848,6 +848,7 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 | `@jini-ai/canvas` | Lint authored markup, token drift and hotspot references through `design.screen.lint` with optional revision-bound text contrast and per-screen coverage. | `CanvasLintPort`, `CanvasScreenLint`, `CanvasLintFinding`, `CanvasLintCoverage` |
 | `@jini-ai/canvas` | Protect linked component content and hotspot handles across atomic edits, reset selected overrides, and detach while preserving saved HTML. | `designCommandSchemas`, `bindCanvasDesignCommands` |
 | `@jini-ai/canvas` | Manage exact HTML component variant matrices and switch linked instances while preserving slot overrides and checkpoint identities. | `designCommandSchemas`, `CanvasComponentVariant`, `CanvasVariantKey` |
+| `@jini-ai/canvas` | Swap a slot to the base defaults of a board-local component and refresh all dependent instances atomically when the target changes. | `designCommandSchemas`, `CanvasComponentPropertyType` |
 | `@jini-ai/canvas` | Export a revision-pinned screen snapshot SVG through optional host rendering and artifact output. | `CanvasRenderPort`, `CanvasOutputPort`, `designCommandSchemas` |
 | `@jini-ai/canvas/adapters/browser-capture` | Render revision-pinned static screens as offline browser-viewable SVG downloads. | `createBrowserSvg` |
 | `@jini-ai/canvas` | Create HTML screens and copy linked variations through the authorized executor, including atomic batches of up to six with optional outgoing hotspots. | `createDesignCanvas`, `designCommandSchemas` |
