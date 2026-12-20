@@ -4,7 +4,8 @@ import type { BoardSceneElement } from '../board/ports.js';
 import type { CanvasFlowState, CanvasHotspot, CanvasScreen } from '../contracts.js';
 import { maxMeasureHandles } from '../ports.js';
 import { advance, clipBox, measuredBoxes, playbackError, targets, visibleScreen, type HitBox } from './playback.js';
-import { browserTransition, runTransition, shouldAnimate } from './transitions.js';
+import { prepareMatches } from './matches.js';
+import { nativeTransition, runTransition, shouldAnimate } from './transitions.js';
 import type { PrototypePlayerProps } from './ports.js';
 
 type ScreenProps = PrototypePlayerProps & {
@@ -110,10 +111,24 @@ function Overlay({ close, ...props }: ScreenProps & { close: () => void }) {
   </dialog>;
 }
 
+function matchNavigation(
+  transition: NonNullable<CanvasHotspot['transition']>, element: HTMLElement,
+  state: CanvasFlowState, next: CanvasFlowState, props: PrototypePlayerProps, signal: AbortSignal,
+) {
+  // Overlay surfaces are modal and cannot share a single clipped preview with their base screen.
+  if (transition.kind !== 'smart' || state.overlayId || next.overlayId || state.screenId === next.screenId) return undefined;
+  const document = element.ownerDocument;
+  // Skip geometry work when native support is absent and the host has no adapter.
+  if (!props.transition && !document.startViewTransition) return undefined;
+  const from = props.board.screens.find(screen => screen.id === state.screenId);
+  const to = props.board.screens.find(screen => screen.id === next.screenId);
+  return from && to ? prepareMatches(props, document, from, to, signal) : undefined;
+}
+
 function usePlaybackTransition(
   state: CanvasFlowState,
   setState: (next: CanvasFlowState) => void,
-  port = browserTransition,
+  props: PrototypePlayerProps,
 ) {
   const wrapper = useRef<HTMLDivElement>(null);
   const active = useRef<AbortController>(null);
@@ -139,7 +154,9 @@ function usePlaybackTransition(
     const element = wrapper.current;
     // A newer step interrupts the previous animation without sharing its snapshot name.
     if (active.current) {
-      active.current.abort();
+      const previous = active.current;
+      active.current = null;
+      previous.abort();
       setState(next);
       return;
     }
@@ -151,18 +168,34 @@ function usePlaybackTransition(
 
     const controller = new AbortController();
     active.current = controller;
-    void runTransition(port, {
-      from: element, to: element, transition, matches: [], signal: controller.signal,
+    void play(element, next, transition, controller).finally(() => {
+      // A superseded animation must not clear its replacement's controller.
+      if (active.current === controller) active.current = null;
+    });
+  }
+
+  async function play(
+    element: HTMLElement, next: CanvasFlowState, transition: NonNullable<CanvasHotspot['transition']>,
+    controller: AbortController,
+  ) {
+    const { signal } = controller;
+    const shared = matchNavigation(transition, element, state, next, props, signal);
+    // Keep the existing synchronous adapter invocation for ordinary transitions.
+    const regions = shared && await shared;
+    if (signal.aborted) return;
+    await runTransition(props.transition ?? nativeTransition(regions), {
+      from: element, to: element, transition, matches: regions?.matches ?? [], signal,
       commit: () => new Promise<void>(resolve => {
         // An obsolete session has no destination DOM for a late adapter callback to update.
-        if (!mounted.current) {
+        // A superseded step must also leave the newer playback state alone.
+        if (!mounted.current || active.current !== controller) {
           resolve();
           return;
         }
         rendered.current = resolve;
         setState(next);
       }),
-    }).finally(() => { active.current = null; });
+    });
   }
 
   return { wrapper, show };
@@ -172,7 +205,7 @@ function Session({ start, ...props }: PrototypePlayerProps & { start: string }) 
   const { board, onError } = props;
   const [state, setState] = useState<CanvasFlowState>({ screenId: start, history: [] });
   const current = useRef(state);
-  const { wrapper, show } = usePlaybackTransition(state, setState, props.transition);
+  const { wrapper, show } = usePlaybackTransition(state, setState, props);
   const visited = useRef(new Set([start]));
   const source = visibleScreen(state);
   const base = useMemo(() => targets(board, state.screenId), [board, state.screenId]);

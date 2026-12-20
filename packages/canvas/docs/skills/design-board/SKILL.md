@@ -81,8 +81,10 @@ and vertical pins on an absolute element. Use relative positioning on the intend
 establish its CSS containing block. When resetting constraints, send static or relative positioning
 without axes. Check anchors in `design.screen.layout` and use measured boxes when available.
 
-Use dissolve, slide or push when a prototype link needs motion. Smart currently
-dissolves. The player honors reduced motion and can play links immediately.
+Use smart motion when two screens share up to eight unique, non-overlapping
+element handles. Keep the handles identical on both screens. Smart falls back
+to dissolve if it cannot isolate the shared regions. The player honors reduced
+motion and can play links immediately.
 
 For interactive playback, the host can mount `@jini-ai/canvas/prototype` with
 its authorized snapshot, offline document resolver and handle measurement

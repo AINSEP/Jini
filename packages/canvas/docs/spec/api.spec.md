@@ -466,6 +466,10 @@ animation adapter. Its `run` method accepts a `CanvasTransitionRequest` with
 `from` and `to` parent wrappers, link transition metadata, `matches`, an abort
 signal and an idempotent async `commit`. The player can reuse the same wrapper
 for both snapshots. Await `commit()` before reading destination geometry.
-The `CanvasTransitionMatch` list is currently empty. Smart links dissolve until
-shared-region matching is available. Instant links and reduced motion bypass the
-port. When the adapter fails or is cancelled, playback still commits once.
+For smart navigation between base screens, `CanvasTransitionMatch` pairs the
+CSS pixel boxes of exact shared handles in their respective viewports. The list
+has at most eight pairs. Missing, duplicate, clipped or overlapping regions
+produce an empty list and the native adapter uses dissolve. It captures the
+matched regions in clipped inert preview copies and masks those regions in the
+base snapshots. Instant links and reduced motion bypass the port. When the
+adapter fails or is cancelled, playback still commits once.
