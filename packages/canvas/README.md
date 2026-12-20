@@ -67,6 +67,14 @@ The panel cancels replaced reads and discards late replies, preserves authored C
 measurement is unavailable, and accepts an optional `formatColour(value, property)` for
 computed foreground and background colours.
 
+### Lint a screen or board
+
+Call `design.screen.lint` with `{ boardId, screenId? }` through the host's executor.
+Source analysis adds checks for unhandled markup. Scan-only hosts report handled
+coverage. The result includes the board revision, findings, per-screen coverage
+and a truncation flag. This read checks authored markup, token literals and hotspot
+references. Browser contrast and audit are reported as unchecked.
+
 ### Opt into HTML source analysis
 
 HTML component writes require an analyzer. Add it to the existing host binding as shown below.
