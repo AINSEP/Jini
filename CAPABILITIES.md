@@ -1661,3 +1661,5 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | Package | Capability | Surface |
 | --- | --- | --- |
 | `@jini-ai/agent-runtime`, `@jini-ai/daemon` | Reuse a Codex app-server process for owner turns, sleep on idle, and carry peer mail into the next owner turn. | `liveChats`, `codex-app-server` |
+| `@jini-ai/chat/core` | Summarize a transcript through a selected message and build a quoted seed for a new conversation. | `planMessageFork`, `buildForkSeed` |
+| `@jini-ai/chat/react` | Fork a conversation from a message through host persistence and optional summarizer ports. | `useForkFromMessage` |

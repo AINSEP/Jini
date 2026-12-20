@@ -65,6 +65,8 @@ export interface UseAssistantChats {
   create: (required: Record<string, never>, optional?: Record<string, never>) => Promise<void>;
   remove: (required: { id: string }, optional?: Record<string, never>) => Promise<void>;
   rename: (required: { id: string; title: string }, optional?: Record<string, never>) => Promise<void>;
+  onForkFromMessage?: ((input: { sessionId: string; messageId: string }) => void) | undefined;
+  forkError?: { message: string; code: string } | undefined;
   onMessagesChange: (required: { messages: ChatMessage[] }, optional?: Record<string, never>) => void;
   /**
    * This pane's conversation id, adopting one if none is active yet. Awaited by
