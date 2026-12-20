@@ -46,6 +46,8 @@ your own ports. The Canvas root does not load any editor peers.
 | `screen.create/duplicate` | Available with the host `designCommands` ID allocator and executor authorization. Each command creates one screen in one revision-fenced board write. |
 | `screen.explore` | Same host binding and authorization as duplicate. Takes `boardId`, `expectedRevision`, `screenId`, `screenRevision`, integer `count` (1–6) and optional `links` (none, copy or self). Returns `{ revision, screenIds }` in placement order after one commit. Copies start at screen revision zero. Capacity, placement or ID errors leave the board unchanged. |
 | `screen.inspect` | Read authored inline CSS and linked instance values by handle at the returned board revision. |
+| `screen.layout` | Read authored inline layout of all handled elements or one specified handle. |
+| `screen.setLayout` | Set a handled element’s container layout, child sizing, or both in one revision-checked write. |
 | `screen.elements/patchElement/setViewport` | Source ranges come from the injected parser. Duplicate handles are rejected. Text is escaped and must be on a leaf. Layout edits use allowlisted keys and values. |
 | `screen.setGrid/setGuides` | Revision-fenced replacement of optional screen alignment metadata. An empty array clears the corresponding list. |
 | `component.create/update/bind/detach/list` | Board-local linked text definitions. Text instances may override their text. Detach preserves the current saved HTML. |
@@ -289,6 +291,34 @@ paint and excludes overlapping elements and generated content. Ratios below 4.5
 for ordinary text or below 3 for large text yield `canvas.lint.contrast`. Large
 text is at least 24 CSS pixels, or at least 14 points at weight 700 or above.
 The tool compares the original ratio before formatting. `audit` is false.
+
+### Authored screen layout
+
+`design.screen.layout` accepts `boardId`, `screenId` and optional `handle`. It returns the
+board `revision` and ordered `entries` with each element’s `handle`, `mode`, `sizing`,
+`position` and authored `declarations`. Unrecognized patterns report `unknown`.
+Declarations include authored direction, wrapping, gap, padding and tracks when present.
+The read creates no checkpoint.
+
+`design.screen.setLayout` also requires `expectedRevision` and `handle`. Supply a
+`container`, a `child`, or both. Container options are:
+
+- `{ mode: 'stack', direction?, wrap? }` defaults to a row without wrapping.
+- `{ mode: 'grid', columns, rows? }` creates 1–24 equal tracks on either explicit axis.
+  Omit `rows` for automatic rows.
+- `{ mode: 'none' }` resets the managed container layout to block.
+
+Stack and grid accept optional `gap`, `padding`, `align` and `justify`. Their defaults
+are zero gap and padding, stretch alignment and start justification. The values for
+`align` are `start`, `center`, `end` and `stretch`. The values for `justify` are
+`start`, `center`, `end` and `space-between`.
+
+For child sizing, use `{ sizing: 'hug' }` to fit content, `{ sizing: 'fill' }`
+to stretch into the available space, or `{ sizing: 'fixed', width, height }` to
+set both dimensions. Child-only sizing preserves the element’s display. Numeric lengths
+use integer CSS pixels from 0 to 9999. A successful write returns the new `revision`.
+An edit without a container or child returns `canvas.layout.empty`. A conflicting
+authored declaration returns `canvas.layout.conflict` with the affected property and handle.
 
 ### Board snap math
 

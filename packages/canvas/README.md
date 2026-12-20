@@ -104,6 +104,17 @@ Reuse the authorized document resolver from `createBrowserMeasure`. Contrast che
 visible direct text at unique handles and reports unknown backdrops separately.
 Inspect `coverage` to see whether contrast ran for each screen.
 
+### Edit screen layout
+
+Call `design.screen.layout` with `{ boardId, screenId }` to read authored inline layout at
+the current board revision. Include `handle` to limit the read to one element. Pass that
+revision as `expectedRevision` when calling `design.screen.setLayout`.
+
+A layout edit can set a stack, grid or block container, change child sizing, or do both.
+For example, send `container: { mode: 'grid', columns: 3, gap: 15 }` for three equal
+columns with 15 CSS pixels between them. Send `child: { sizing: 'hug' }` to fit one child to
+its content while keeping its display unchanged. The browser applies the resulting CSS.
+
 ### Opt into HTML source analysis
 
 HTML component writes require an analyzer. Add it to the existing host binding as shown below.

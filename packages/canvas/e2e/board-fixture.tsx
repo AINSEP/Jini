@@ -8,7 +8,7 @@ import {
 import { InspectPanel, type InspectPanelProps } from '@jini-ai/canvas/panels';
 import type { CanvasDrawingElement, CanvasScreenInspection, CanvasSnapshot } from '@jini-ai/canvas';
 import sample from '../examples/event-schedule.json';
-import { captureSample, contrastSample, measureSample } from './capture-fixture.js';
+import { captureSample, contrastSample, measureGridTracks, measureSample } from './capture-fixture.js';
 
 const params = new URLSearchParams(location.search);
 const narrow = params.has('narrow');
@@ -88,6 +88,7 @@ Object.assign(window, { canvasSmoke: {
   liveDrawing: () => liveDrawing,
   savedDrawing: () => board.drawing,
   capture: captureSample,
+  measureGridTracks,
   measure: measureSample,
   contrast: contrastSample,
   componentPreview,
