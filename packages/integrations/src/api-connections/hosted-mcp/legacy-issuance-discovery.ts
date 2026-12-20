@@ -18,8 +18,10 @@ function permanentFetchFailure(error: unknown): boolean {
 function metadataUrl(raw: string, name: string, { guard }: OAuthHttpPorts): URL | null {
   try {
     const url = guard.assertSafeUrl({ raw, label: 'OAuth metadata identifier' });
-    const suffix = url.pathname.replace(/\/$/u, '');
-    return new URL(`/.well-known/${name}${suffix}`, url);
+    // RFC 8414 removes a terminating slash. RFC 9728 preserves a non-root resource path.
+    const suffix = name === 'oauth-authorization-server' ? url.pathname.replace(/\/$/u, '') : url.pathname;
+    url.pathname = `/.well-known/${name}${suffix === '/' ? '' : suffix}`;
+    return url;
   } catch {
     // A refused or invalid identifier supplies no evidence and must not be fetched.
     return null;

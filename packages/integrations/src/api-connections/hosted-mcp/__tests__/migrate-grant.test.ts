@@ -107,12 +107,12 @@ it('fails closed on a transient read failure without blocking or resealing the g
 const legacyDynamic: LegacyDynamicIssuance = {
   kind: 'legacy-dynamic', key, scopes: ['read'],
   client: { clientId: 'registered', clientSecret: 'sealed-client-secret', authMethod: 'client_secret_basic' },
-  resource: 'https://resource.example/mcp',
+  resource: 'https://resource.example/mcp/',
   tokenEndpoint: 'https://tokens.example/issued-token',
 };
 const discoveredIssuer = 'https://issuer.example/tenant';
 const metadataUrls = [
-  'https://resource.example/.well-known/oauth-protected-resource/mcp',
+  'https://resource.example/.well-known/oauth-protected-resource/mcp/',
   'https://issuer.example/.well-known/oauth-authorization-server/tenant',
 ];
 const resourceMetadata = { resource: legacyDynamic.resource, authorization_servers: [discoveredIssuer] };
