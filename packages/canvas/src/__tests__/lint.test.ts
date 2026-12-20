@@ -120,6 +120,36 @@ describe('design.screen.lint', () => {
     expect(commit).not.toHaveBeenCalled();
   });
 
+  it('reports each audited node and rejects forged, oversized or stale results', async () => {
+    const audit = [{ rule: 'button-name', handle: 'first' }, { rule: 'button-name', handle: 'second' }];
+    const check = vi.fn<CanvasLintPort['check']>(async () => ({ contrast: false, samples: [], audit }));
+    const { board, store, commit, invoke } = fixture(
+      '<button data-agent-element="first"></button><button data-agent-element="second"></button>', { lint: { check } },
+    );
+    const result = await invoke({ screenId: 'start' }) as CanvasScreenLint;
+    expect(result.coverage).toEqual([{ screenId: 'start', source: 'full', contrast: false, audit: true }]);
+    expect(result.findings.filter(row => row.code === 'canvas.lint.audit.button-name')).toEqual(audit.map(({ handle }) => ({
+      screenId: 'start', handle, severity: 'error', code: 'canvas.lint.audit.button-name',
+      message: 'Accessibility rule "button-name" failed. Review the rule guidance and correct the affected markup.',
+    })));
+    check.mockResolvedValueOnce({ contrast: false, samples: [], audit: [{ rule: 'button-name', handle: 'forged' }] });
+    await expect(invoke({ screenId: 'start' })).rejects.toMatchObject({
+      code: 'canvas.port.invalid', message: 'lint returned invalid audit violation handle. Details: canvas.port.invalid',
+    });
+    check.mockResolvedValueOnce({ contrast: false, samples: [], audit: Array.from({ length: 501 }, () => audit[0]!) });
+    await expect(invoke({ screenId: 'start' })).rejects.toMatchObject({
+      code: 'canvas.port.invalid', message: 'lint returned invalid audit violations (expected at most 500). Details: canvas.port.invalid',
+    });
+    let finish!: (result: Awaited<ReturnType<CanvasLintPort['check']>>) => void;
+    check.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const pending = invoke({ screenId: 'start' });
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+    vi.spyOn(store, 'read').mockResolvedValue({ ...board, revision: board.revision + 1 });
+    finish({ contrast: false, samples: [], audit });
+    await expect(pending).rejects.toMatchObject({ code: 'canvas.revision.stale' });
+    expect(commit).not.toHaveBeenCalled();
+  });
+
   it('enforces host policy and closed input validation', async () => {
     const { execute, invoke } = fixture('');
     expect((await fixture('', { deny: true }).execute()).status).toBe('denied');

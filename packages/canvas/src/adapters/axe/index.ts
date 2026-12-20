@@ -24,16 +24,18 @@ function nodeHandle(node: Element | undefined, handles: ReadonlyMap<string, Elem
 
 /** Bind the optional accessibility engine to the script-disabled offline frame. */
 export function createAxeAudit(): BrowserAuditPort {
-  // Axe binds DOM globals at initialization. Evaluate only the installed peer's source in the
-  // host realm, with the offline window as its explicit DOM context and no iframe script.
-  const initialize = new Function('window', 'module', axe.source) as
-    (view: Window, module: { exports: typeof axe }) => void;
+  type Initialize = (view: Window, module: { exports: typeof axe }) => void;
+  let initialize: Initialize | undefined;
   return {
     async run({ document, signal }) {
       signal.throwIfAborted();
       const view = document.defaultView;
       // The adapter needs an attached viewport to run layout-based rules.
       if (!view) rejectInput('canvas.port.invalid', 'audit requires an offline document with a viewport.');
+      // Axe binds DOM globals at initialization. Compile only the installed peer's source in the
+      // host realm so the offline window supplies DOM APIs without executing a frame script.
+      // Defer this to the audit so a host policy failure uses the same error and cleanup path.
+      initialize ??= new Function('window', 'module', axe.source) as Initialize;
       const module = { exports: axe };
       initialize(view, module);
       const { violations } = await module.exports.run(document, { elementRef: true, iframes: false, resultTypes: ['violations'] });

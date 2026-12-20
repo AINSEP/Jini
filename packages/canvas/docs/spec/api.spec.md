@@ -8,6 +8,7 @@ The root exposes design commands and compiles without DOM types. It loads withou
 | `/board` | `BoardCanvas`, `ScreenFrame`, scene projection/reconciliation, scene and document ports |
 | `/panels` | `InspectPanel` and `InspectPanelProps` for controlled, read-only React inspection |
 | `/sql` | `createSqlCanvasStore`, `createSqlBoardStore`, `canvasMigrations` over an injected SQLite or PostgreSQL kernel |
+| `/adapters/axe` | `createAxeAudit` binds the optional axe-core browser engine |
 | `/adapters/browser-capture` | `createBrowserMeasure` for offline geometry, `createBrowserLint` for contrast, and `createBrowserCapture` and `createBrowserCaptureScreenshot` for isolated PNG capture |
 | `/sketch-editor` | `SketchEditor` with explicit `dependencies.engine`, scene contracts and save/export hooks |
 | `/annotation-canvas` | `AnnotationCanvas`, mark/drawing contracts and host capture/submission port |
@@ -258,7 +259,7 @@ dangling hotspots and unambiguous inline token drift. Missing alt/name and token
 suggestions are heuristic warnings. Source coverage is `full` with source analysis,
 `handled` with a scan-only port or `unsafe` when source recovery limits confidence.
 The optional `CanvasLintPort.check({ board, principal, screenId }, { signal })`
-returns `{ contrast, samples }`. Each sample has a unique handle and either a ratio
+returns `{ contrast, samples, audit? }`. Each sample has a unique handle and either a ratio
 from 1 through 21 with `largeText`, or `ratio: 'unknown'`. The port returns at
 most 500 samples, and an unchecked screen returns an empty array. The tool checks
 the board pin around the call and skips browser checks for unsafe source.
@@ -271,7 +272,14 @@ compositing yield `canvas.lint.contrast-unknown`. The calculation covers ancesto
 paint and excludes overlapping elements and generated content. Ratios below 4.5
 for ordinary text or below 3 for large text yield `canvas.lint.contrast`. Large
 text is at least 24 CSS pixels, or at least 14 points at weight 700 or above.
-The tool compares the original ratio before formatting. `audit` is false.
+The tool compares the original ratio before formatting.
+
+Pass `audit: createAxeAudit()` in the browser lint options to run the optional
+`BrowserAuditPort.run({ document, signal })` in the same frame and deadline.
+The port may supply up to 500 `{ rule, handle? }` audit rows, one per failing node.
+An omitted `audit` array means the check did not run. An empty array means it ran
+without violations. The command validates handles against the pinned source and
+returns `canvas.lint.audit.<rule>` findings with no source snippets.
 
 ### Board snap math
 
