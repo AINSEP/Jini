@@ -21,15 +21,15 @@
       "import": "./dist/docs.js",
       "default": "./dist/docs.js"
     },
-    "./deck": {
-      "types": "./dist/deck.d.ts",
-      "import": "./dist/deck.js",
-      "default": "./dist/deck.js"
+    "./slides": {
+      "types": "./dist/slides.d.ts",
+      "import": "./dist/slides.js",
+      "default": "./dist/slides.js"
     },
-    "./workbook": {
-      "types": "./dist/workbook.d.ts",
-      "import": "./dist/workbook.js",
-      "default": "./dist/workbook.js"
+    "./spreadsheets": {
+      "types": "./dist/spreadsheets.d.ts",
+      "import": "./dist/spreadsheets.js",
+      "default": "./dist/spreadsheets.js"
     },
     "./pdf": {
       "types": "./dist/pdf.d.ts",
