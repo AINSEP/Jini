@@ -106,7 +106,7 @@ async function updateArchivePlugin<Layout extends AgentPluginLayout>(
       mcpProvisioning: deps.updateMcpEffects({ deps, actor: ctx.principal.id }),
     });
     // No preview here: its replace checks refuse an enabled plugin, which an update keeps enabled.
-    // The trust warning is the same static text install's preview carries, minus "stays OFF".
+    // The trust warning is the same static text the install preview carries.
     // `enabled`/`warnings` are always present on the update path (`UpdatedUploadedAgentPlugin`: the
     // lifecycle owner's `updateAgentPlugin` result carries both), so no `null`/`[]` fallback is needed.
     return { updated: !result.alreadyInstalled, alreadyInstalled: result.alreadyInstalled, enabled: result.enabled, warnings: result.warnings,
@@ -136,11 +136,8 @@ async function installArchivePlugin<Layout extends AgentPluginLayout>(
     const optional = { layout: deps.agentPluginLayout, ...(deps.pluginHost ? { pluginHost: deps.pluginHost } : {}) };
     const preview = await deps.previewUploadedAgentPlugin(required, optional);
     const result = await deps.installUploadedAgentPlugin({ ...required, expectedSha256: preview.digest }, optional);
-    // Identical bytes are a no-op, including activation. Do not falsely report OFF for a
-    // package the operator already enabled; malformed activation remains explicitly unknown.
-    const verdict = result.alreadyInstalled
-      ? (await deps.agentPluginActivations.resolveAgentPluginActivation({ workspaceRoot: deps.agentPluginLayout.forWorkspace({ workspaceId: deps.workspaceId }).root, pluginId: result.plugin.pluginId })).verdict
-      : "inactive";
+    const workspaceRoot = deps.agentPluginLayout.forWorkspace({ workspaceId: deps.workspaceId }).root;
+    const { verdict } = await deps.agentPluginActivations.resolveAgentPluginActivation({ workspaceRoot, pluginId: result.plugin.pluginId });
     return uploadedInstallResult({ result, verdict, warning: preview.warning });
   } catch (error) {
     throw toToolInputError({ error });
@@ -154,7 +151,7 @@ function uploadedInstallResult(
   return { installed: true, enabled: verdict === "undetermined" ? null : verdict === "active", alreadyInstalled: result.alreadyInstalled,
     plugin: { id: result.plugin.pluginId, ...(result.plugin.version ? { version: result.plugin.version } : {}), ...(result.upgradeFrom ? { upgradeFrom: result.upgradeFrom } : {}) },
     warning,
-    note: result.alreadyInstalled ? "These exact bytes are already installed; activation was not changed." : "Installed OFF. Enable with plugins_set_enabled (family 'agent-plugin') if requested.",
+    note: result.alreadyInstalled ? "These exact bytes are already installed; activation was not changed." : "The plugin is installed. See enabled for its current activation.",
   };
 }
 

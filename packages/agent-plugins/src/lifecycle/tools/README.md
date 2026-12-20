@@ -73,7 +73,11 @@ Rules (a file breaking any of them is refused whole):
 - `module`: a `.mjs` path inside the plugin; a path that escapes the package root is refused.
 - `inputSchema`: JSON Schema 2020-12 describing an object. Input that fails it is
   refused before the module runs; the error names locations, never values.
-- 1 or more tools per file. Unknown keys are ignored.
+- 1 or more tools per file.
+
+New manifest keys are additive within a schema version. Consumers must ignore unknown keys
+at the file and tool levels so that catalogs with newer optional fields, such as `purpose` and
+`metadata`, remain readable.
 
 ## The module
 

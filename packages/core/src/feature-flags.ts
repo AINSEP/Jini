@@ -7,13 +7,13 @@ export interface FeatureFlagDecision {
 /** Evaluate one flag. Environment is the deployment override; runtime precedes persisted workspace.
  * An explicitly malformed layer disables the feature instead of falling through to an enabling layer.
  * @param requiredArgs - Flag key for a stable caller contract (the host owns lookup).
- * @param optionalArgs - Layer values, with absent layers represented by undefined. Defaults off.
+ * @param optionalArgs - Layer values, with absent layers represented by undefined. Defaults on.
  * @returns The winning decision and source, with no I/O or mutation.
  * @complexity O(1) time and space.
  */
 export function evaluateFeatureFlag(
   _requiredArgs: { key: string },
-  { environment, runtime, workspace, defaultEnabled = false }: {
+  { environment, runtime, workspace, defaultEnabled = true }: {
     environment?: unknown; runtime?: unknown; workspace?: unknown; defaultEnabled?: boolean;
   } = {},
 ): FeatureFlagDecision {

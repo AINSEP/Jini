@@ -244,12 +244,7 @@
       ]
     },
     "optionalPeerEntries": {
-      "@duckdb/node-api": [
-        "./spreadsheets/duckdb",
-        "./spreadsheets/lib/duckdb.ts",
-        "./spreadsheets/lib/server.ts",
-        "./spreadsheets/runtime/server.cjs"
-      ],
+      "@duckdb/node-api": ["./spreadsheets/duckdb"],
       "react": ["./react/*", "./react/use-agent-plugins.hooks"],
       "imapflow": [
         "./email/*"
@@ -262,7 +257,7 @@
       ]
     },
     "optionalPeers": {
-      "@duckdb/node-api": "opt-in: import @jini-ai/agent-plugins/spreadsheets/duckdb, import @jini-ai/agent-plugins/spreadsheets/lib/server.ts — DuckDB SQL analysis requires @duckdb/node-api.",
+      "@duckdb/node-api": "opt-in: import @jini-ai/agent-plugins/spreadsheets/duckdb — DuckDB SQL analysis requires @duckdb/node-api; import @jini-ai/agent-plugins/spreadsheets/runtime/server.cjs — the bundled spreadsheets plugin's server runtime loads it lazily for its SQL tools.",
       "react": "opt-in: react browser bindings; import @jini-ai/agent-plugins/react/*, import @jini-ai/agent-plugins/react/use-agent-plugins.hooks — React browser bindings could not load react. Install react to enable this feature, or check its installed version.",
       "imapflow": "opt-in: import @jini-ai/agent-plugins/email/* — The email connector could not load imapflow. Install it to enable standard mail.",
       "mailparser": "opt-in: import @jini-ai/agent-plugins/email/* — The email connector could not load mailparser. Install it to enable standard mail.",

@@ -13,6 +13,7 @@ import {
 import { CLAUDE_CODE_INITIALIZE_ARGS, CLAUDE_CODE_INITIALIZE_REQUEST, initializeModelsFromLine } from './claude-code-models.js';
 import { listProviderModels, type ProviderModelsInput } from './providers/model-catalog.js';
 import { ambientCommandShell, execAgentFile, type AmbientCommandShell } from './invocation.js';
+import { observeDiscoveryProcess } from './discovery-policy.js';
 import { scheduleProbeProcess } from './probe-scheduler.js';
 import { probeDroidSdk } from './model-discovery-sdk.js';
 import { readModelConfiguration } from './model-discovery-config.js';
@@ -295,6 +296,7 @@ function runProcess(input: Parameters<ModelDiscoveryDeps['process']['run']>[0]):
       if (child.pid && child.exitCode === null && child.signalCode === null) child.once('close', settleOutcome);
       else settleOutcome();
     });
+    void observeDiscoveryProcess(child);
     if (tree) {
       input.signal.addEventListener('abort', killTree, { once: true });
       treeTimer = setTimeout(killTree, input.timeoutMs);

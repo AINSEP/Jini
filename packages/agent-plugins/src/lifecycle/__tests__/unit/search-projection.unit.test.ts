@@ -76,7 +76,7 @@ test('a disabled soon plugin has a discovery-only status, not an invitation to e
     offset: 0, limit: 1, totalInstalled: 1,
   })).toEqual({
     matches: [{ id: 'publisher/studio', pluginId: 'studio', enabled: false, maturity: 'soon',
-      description: 'coming soon: Document Studio: Formats documents — not ready yet; it cannot be turned on' }],
+      description: 'coming soon: Document Studio: Formats documents — installed, off' }],
     totalInstalled: 1, totalMatches: 1, nextOffset: null,
   });
 });

@@ -38,3 +38,10 @@ it('redacts an environment value echoed as a JSON string', () => {
   expect(redactDiagnosticDetail({ input: 'echo ' + JSON.stringify(value) }, { environmentValues: [value] }))
     .toBe('echo "[REDACTED:env]"');
 });
+
+it('masks embedded six- and seven-character exact secrets alongside environment values', () => {
+  expect(redactDiagnosticDetail(
+    { input: 'xqwertyy xqwertuyy (pw9) x012abcy' },
+    { exactSecrets: ['qwerty', 'qwertuy', '012abc'], environmentValues: ['pw9'] },
+  )).toBe('x[REDACTED:exact_secret]y x[REDACTED:exact_secret]y ([REDACTED:env]) x012abcy');
+});

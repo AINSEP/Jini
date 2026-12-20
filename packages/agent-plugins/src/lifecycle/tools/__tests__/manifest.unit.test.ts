@@ -23,7 +23,9 @@ function withTool(overrides: Record<string, unknown>) {
 
 describe('file shape', () => {
   test('accepts one declaration and returns a frozen descriptor without unknown keys', () => {
-    const parsed = parseTools([{ ...TOOL, extra: 'ignored' }]);
+    const parsed = parse(JSON.stringify({
+      schemaVersion: 1, extra: 'ignored', tools: [{ ...TOOL, extra: 'ignored' }],
+    }));
     expect(parsed).toEqual({ ok: true, descriptors: [TOOL] });
     expect(Object.isFrozen(parsed.ok ? parsed.descriptors[0] : undefined)).toBe(true);
   });

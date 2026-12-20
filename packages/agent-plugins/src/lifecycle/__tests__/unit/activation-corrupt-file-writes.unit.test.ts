@@ -261,7 +261,7 @@ test("GUARD: seedBundledAgentPlugins still seeds normally against an ABSENT file
     assert.equal((result.outcomes[0] as { activationRecorded: boolean }).activationRecorded, true);
     assert.equal(
       (await resolveAgentPluginActivation(layout.forWorkspace({ workspaceId: WORKSPACE_ID }).root, "mini-bundled")).verdict,
-      "inactive",
+      "active",
     );
   } finally {
     await forceRemove(cwd);

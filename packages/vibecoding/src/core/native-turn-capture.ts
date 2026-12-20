@@ -35,6 +35,14 @@ function treePaths(before: TurnTreeRevision, after: TurnTreeRevision) {
   return new Set([...Object.keys(before.files), ...Object.keys(after.files)]);
 }
 
+export interface NativeTurnReceiptPreview {
+  readonly receipt: TurnChangeReceipt;
+  readonly createdPaths: readonly string[];
+  readonly changedPaths: readonly string[];
+  /** Availability at the latest checkpoint, subject to confirmation and the host's revision check. */
+  readonly undoAvailable: boolean;
+}
+
 /** The host pairs each successful result to its pending use once, before reading immediate evidence. */
 export function createNativeTurnCapture({ turnId, initial }: { turnId: string; initial: TurnTreeRevision }) {
   let baseline = { generation: initial.generation, files: { ...initial.files } };
@@ -117,16 +125,41 @@ export function createNativeTurnCapture({ turnId, initial }: { turnId: string; i
     // A failed or obsolete final read cannot prove completion of outstanding writes.
     if (!source || source.generation < baseline.generation) untracked = true;
     else checkpoint({ canAttribute, pendingShell, source });
-    const attributed = changes.map(change => foreign.has(change.id) ? { ...change, interleaved: true as const } : change);
-    receipt = createTurnChangeReceipt({ turnId, changes: attributed }, {
-      ...(untracked || pending.size > 0 || pendingShell ? { untrackedChanges: true } : {}),
-    });
+    receipt = buildReceipt({ turnId, changes, foreign }, untracked || pending.size > 0 || pendingShell);
     pending.clear();
     seen.clear();
     return receipt;
   }
 
-  return { observe, checkpoint, committed, finish };
+  /** Read checkpointed and committed provenance without consuming pending evidence or closing capture. */
+  function preview(): NativeTurnReceiptPreview {
+    const hasPendingWrites = untracked || pending.size > 0 || lastCheckpoint.pendingShell;
+    const currentReceipt = receipt ?? buildReceipt({ turnId, changes, foreign }, hasPendingWrites);
+    return summarizeReceipt(currentReceipt, baseline);
+  }
+
+  return { observe, checkpoint, committed, preview, finish };
+}
+
+function buildReceipt({ turnId, changes, foreign }: {
+  turnId: string; changes: readonly TurnContentChange[]; foreign: ReadonlySet<string>;
+}, untracked: boolean): TurnChangeReceipt {
+  const attributed = changes.map(change => foreign.has(change.id) ? { ...change, interleaved: true as const } : change);
+  return createTurnChangeReceipt({ turnId, changes: attributed }, untracked ? { untrackedChanges: true } : {});
+}
+
+function summarizeReceipt(receipt: TurnChangeReceipt, baseline: TurnTreeRevision): NativeTurnReceiptPreview {
+  const createdPaths: string[] = [];
+  const changedPaths: string[] = [];
+  const current = new Map<string, string | null>();
+  for (const { id, before, after } of receipt.changes) {
+    current.set(id, readValue(baseline.files, id));
+    // Evidence of a no-op can block undo, but does not make a path changed.
+    if (before === after) continue;
+    (before === null ? createdPaths : changedPaths).push(id);
+  }
+  const undoAvailable = createdPaths.length + changedPaths.length > 0 && planTurnUndo({ receipt, current }).status !== 'blocked';
+  return Object.freeze({ receipt, createdPaths: Object.freeze(createdPaths), changedPaths: Object.freeze(changedPaths), undoAvailable });
 }
 
 export type TurnUndoPlan =

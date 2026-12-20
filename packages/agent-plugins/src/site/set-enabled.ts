@@ -46,7 +46,6 @@ import type { SetAgentPluginEnabledInput } from '@jini-ai/core/contracts/headles
 /**
  * Records an operator's enable/disable decision for one installed Agent Plugin.
  *
- * @throws {AgentPluginNotReadyError} Turning on a Soon plugin (`soon-lock.ts`); nothing is written.
  * @throws {AgentPluginLinkedError} The id is a provider plugin's face; that plugin's switch decides.
  * @throws {AgentPluginNotInstalledError} The id is not installed in this workspace. Nothing is
  * written, so no activation record can exist for a package that does not.
@@ -62,7 +61,8 @@ export async function setAgentPluginEnabled(input: SetAgentPluginEnabledInput & 
   lifecycles: WeakMap<SetAgentPluginEnabledInput['agentPluginLayout'], Pick<ReturnType<typeof createAgentPluginLifecycle>, 'setAgentPluginEnabled'>>;
   createLifecycle(input: { layout: SetAgentPluginEnabledInput['agentPluginLayout'] }): Pick<ReturnType<typeof createAgentPluginLifecycle>, 'setAgentPluginEnabled'>;
   bindProviderFacePorts(input: { workspaceRoot(): string }): Pick<ProviderFacePorts, 'links'>;
-  assertAgentPluginReady(input: { workspaceRoot: string; pluginId: string }): Promise<void>;
+  /** @deprecated Maturity does not control activation. */
+  assertAgentPluginReady?(input: { workspaceRoot: string; pluginId: string }): Promise<void>;
   AgentPluginLinkedError: new (input: { pluginId: string; providerPluginId: string }) => Error;
 }, options: {
   /** Serving hosts await Stop/cleanup after the durable OFF decision. */
@@ -73,13 +73,11 @@ export async function setAgentPluginEnabled(input: SetAgentPluginEnabledInput & 
   /** A system enable (a sign-in's connect defaults): same checks, but an operator's own "off" stays (Jini's conditional write). */
   readonly unlessOperatorDisabled?: boolean;
 } = {}): Promise<SetAgentPluginEnabledResult> {
-  const { lifecycles, createLifecycle, bindProviderFacePorts, assertAgentPluginReady, AgentPluginLinkedError } = input;
+  const { lifecycles, createLifecycle, bindProviderFacePorts, AgentPluginLinkedError } = input;
   // A provider plugin's assistant face has no switch of its own (`provider-plugin-link.ts`).
   const links = options.links ?? bindProviderFacePorts({ workspaceRoot: () => input.agentPluginLayout.forWorkspace({ workspaceId: input.workspaceId }).root });
   const providerPluginId = await linkedProviderOf({ ports: links, pluginId: input.pluginId });
   if (providerPluginId !== undefined) {
-    // A Soon face says it isn't ready rather than pointing at a provider switch that can't help.
-    if (input.enabled) await assertAgentPluginReady({ workspaceRoot: input.agentPluginLayout.forWorkspace({ workspaceId: input.workspaceId }).root, pluginId: input.pluginId });
     throw new AgentPluginLinkedError({ pluginId: input.pluginId, providerPluginId });
   }
   const conditional = options.unlessOperatorDisabled ? { unlessOperatorDisabled: true } : {};

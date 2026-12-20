@@ -37,9 +37,9 @@ export function agentVisiblePluginCandidate({ candidate }: PluginProjectionInput
   if (candidate.enabled) return candidate;
   const purpose = shortDescription({ text: (candidate.summary ?? candidate.description ?? '').slice(0, 1024).replace(/\s+/g, ' ').trim() }, { maxBytes: 100 });
   const label = shortDescription({ text: (candidate.displayName ?? candidate.pluginId).slice(0, 1024).replace(/\s+/g, ' ').trim() }, { maxBytes: 80 });
-  // A Soon plugin is locked off, so it is described as coming soon: "installed, off" invites an enable offer.
+  // Retain the maturity label as descriptive metadata.
   const description = candidate.maturity === 'soon'
-    ? `coming soon: ${label}: ${purpose} — not ready yet; it cannot be turned on`
+    ? `coming soon: ${label}: ${purpose} — installed, off`
     : `installed, off: ${label}: ${purpose} — read guidance; tools unavailable`;
   return { ...candidate, id: candidate.id ?? candidate.pluginId, enabled: false, description };
 }

@@ -83,10 +83,13 @@ function listedCredentialKind(output: string, matches: StoredCredentialMatcher):
 /** Classify evidence from the selected executable's existing probe, independent of configured keys. */
 export function classifyCliAuth({ agentId, stdout, stderr }: {
   agentId: string; stdout: string; stderr: string;
-}, { storedCredentialMatches, subscriptionOnly = false }: {
+}, { storedCredentialMatches, subscriptionOnly = false, probeMode }: {
   storedCredentialMatches?: StoredCredentialMatcher;
   subscriptionOnly?: boolean;
+  probeMode?: 'subscription';
 } = {}): CliAuthKind {
+  // Dedicated subscription probes cap each independently captured stream.
+  if (probeMode === 'subscription') return classifySubscriptionProbe({ agentId, stdout, stderr }, storedCredentialMatches);
   if (stdout.length + stderr.length > 64_000) return 'unknown';
   const encoder = new TextEncoder();
   if (encoder.encode(stdout).length + encoder.encode(stderr).length > 64_000) return 'unknown';
@@ -95,6 +98,24 @@ export function classifyCliAuth({ agentId, stdout, stderr }: {
   if (agentId === 'claude') return claudeKind(stdout, subscriptionOnly);
   if (agentId === 'codex') return textAuthKind(stdout + '\n' + stderr, subscriptionOnly);
   return 'unknown';
+}
+
+function classifySubscriptionProbe({ agentId, stdout, stderr }: {
+  agentId: string; stdout: string; stderr: string;
+}, storedCredentialMatches?: StoredCredentialMatcher): CliAuthKind {
+  if (!withinProbeLimit(stdout) || !withinProbeLimit(stderr)) return 'unknown';
+  const output = stdout + '\n' + stderr;
+  if (storedCredentialMatches) return listedCredentialKind(output, storedCredentialMatches);
+  // JSON status is a complete document. A diagnostic on the other stream must not break parsing.
+  if (agentId === 'claude') {
+    const status = claudeKind(stdout, true);
+    return status === 'unknown' ? claudeKind(stderr, true) : status;
+  }
+  return agentId === 'codex' ? subscriptionFromLines(output) : 'unknown';
+}
+
+function withinProbeLimit(output: string): boolean {
+  return output.length <= 64_000 && new TextEncoder().encode(output).length <= 64_000;
 }
 
 function textAuthKind(output: string, subscriptionOnly: boolean): CliAuthKind {

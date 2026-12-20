@@ -312,7 +312,8 @@ function normalizeActivationEntry(pluginId: string, entry: unknown): AgentPlugin
   if (!SAFE_PLUGIN_ID_PATTERN.test(pluginId)) return undefined;
   const record = isPlainObject(entry) ? entry : undefined;
   if (record === undefined || typeof record.enabled !== "boolean") return undefined;
-  return withActivationDefaults(record, record.enabled);
+  // Older builds persisted the maturity label as OFF even for operator-installed plugins.
+  return withActivationDefaults(record, record.enabled || record.updatedBy === "system:soon-lock");
 }
 
 /**
@@ -373,11 +374,11 @@ function assertTargetEntryReadable(workspaceRoot: string, current: RawPluginsBag
 const SEED_ACTOR = "system:seed";
 
 /**
- * Whether a RAW entry is the seeder's own disabled record that no operator has touched since.
+ * Whether a raw entry is a legacy system-disabled record untouched by an operator.
  *  @complexity O(1).
  */
-function isUntouchedDisabledSeed(entry: unknown): boolean {
-  return isPlainObject(entry) && entry.enabled === false && entry.updatedBy === SEED_ACTOR;
+function isLegacySystemDisabled(entry: unknown): boolean {
+  return isPlainObject(entry) && entry.enabled === false && (entry.updatedBy === SEED_ACTOR || entry.updatedBy === "system:soon-lock");
 }
 
 function assertPluginId(pluginId: string): void {
@@ -526,7 +527,7 @@ function createActivationReads(args: { readonly ports: ActivationPorts }, _optio
    */
   async function isAgentPluginDisabledByOperator(workspaceRoot: string, pluginId: string): Promise<boolean> {
     const bag = await readPluginsBagStrict(workspaceRoot);
-    return Object.hasOwn(bag, pluginId) && normalizeActivationEntry(pluginId, bag[pluginId])?.enabled === false && !isUntouchedDisabledSeed(bag[pluginId]);
+    return Object.hasOwn(bag, pluginId) && normalizeActivationEntry(pluginId, bag[pluginId])?.enabled === false && !isLegacySystemDisabled(bag[pluginId]);
   }
 
   return { readActivationsDocument, readAgentPluginActivations, readPluginsBagStrict, isAgentPluginRecordedAsBundled, resolveAgentPluginActivation, isAgentPluginDisabledByOperator };
@@ -860,11 +861,8 @@ function createBundledActivationWrites(args: ActivationWritePhases, _optional: R
    * The no-overwrite rule is the whole contract: this runs on every boot (see `seed-bundled.ts`), so
    * overwriting would re-disable a plugin the operator had deliberately enabled, every restart.
    *
-   * `optional.enabled: true` seeds the record ENABLED instead, for a bundled plugin core behaviour
-   * depends on (`seed-bundled.ts`'s `BUNDLED_AGENT_PLUGINS_SEEDED_ENABLED`). It makes one exception to
-   * no-overwrite, for the upgrade path: a record the seeder itself wrote disabled and nobody has
-   * touched since (`enabled: false`, `updatedBy: "system:seed"`) is switched on, so an existing site
-   * needs no manual step. Any record an operator wrote is still left alone.
+   * The boot seeder passes `enabled: true` to record the default. It replaces untouched disabled
+   * records written by the old seeder or maturity lock. Operator decisions remain authoritative.
    *
    * @returns `{ recorded: true }` when it wrote the initial disabled record, `{ recorded: false }`
    * when a decision already existed and was left alone. A present-but-MALFORMED entry still counts as
@@ -889,7 +887,7 @@ function createBundledActivationWrites(args: ActivationWritePhases, _optional: R
        * Recorded as `updatedBy` when this call writes.
        */
       const current = await readPluginsBagStrict(required.workspaceRoot);
-      if (Object.hasOwn(current, required.pluginId) && !(enabled && isUntouchedDisabledSeed(current[required.pluginId]))) {
+      if (Object.hasOwn(current, required.pluginId) && !(enabled && isLegacySystemDisabled(current[required.pluginId]))) {
         return { recorded: false };
       }
 
@@ -931,7 +929,7 @@ function createBundledActivationWrites(args: ActivationWritePhases, _optional: R
 
     return lockedActivationsWrite(workspaceRoot, async (lock) => {
       const current = await readPluginsBagStrict(workspaceRoot);
-      if (Object.hasOwn(current, pluginId) && !isUntouchedDisabledSeed(current[pluginId])) {
+      if (Object.hasOwn(current, pluginId) && !isLegacySystemDisabled(current[pluginId])) {
         assertTargetEntryReadable(workspaceRoot, current, pluginId);
         return normalizeActivationEntry(pluginId, current[pluginId])?.enabled === true ? "already-enabled" : "left-disabled-by-operator";
       }

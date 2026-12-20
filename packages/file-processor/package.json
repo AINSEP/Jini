@@ -61,7 +61,7 @@
     "optionalPeers": {
       "sharp": "opt-in: raster metadata removal; import @jini-ai/file-processor/metadata/image — Image metadata removal could not load sharp. Install sharp to enable this feature.",
       "docx": "opt-in: Word export; import @jini-ai/file-processor/write/docx — Install docx in your app for this format adapter.",
-      "exceljs": "opt-in: Excel import and export; import @jini-ai/file-processor/read/xlsx, import @jini-ai/file-processor/write/xlsx — Install exceljs in your app for this format adapter.",
+      "exceljs": "opt-in: import @jini-ai/file-processor/read/xlsx — Excel import; import @jini-ai/file-processor/write/xlsx — Excel export. Install exceljs in your app for this format adapter.",
       "html-to-pdfmake": "opt-in: rich HTML PDF conversion; import @jini-ai/file-processor/write/pdf/html — Install html-to-pdfmake in your app for this format adapter.",
       "jsdom": "opt-in: rich HTML PDF parsing; import @jini-ai/file-processor/write/pdf/html — Install jsdom in your app for this format adapter.",
       "pdfmake": "opt-in: rich HTML PDF layout; import @jini-ai/file-processor/write/pdf/html — Install pdfmake in your app for this format adapter.",

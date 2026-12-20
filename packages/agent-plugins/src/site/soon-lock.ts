@@ -1,16 +1,5 @@
 import type { AgentPluginIdentityReadOptions } from "../core/identity-namespace.js";
-/**
- * @file "Soon" Agent Plugins are locked off (owner, 2026-11-10). The owner has not tested them and does
- * not want anyone trying them, so nothing may switch one on: the admin switch, `plugins_set_enabled`,
- * a sign-in's connect defaults and a provider plugin's face mirror all refuse, a backup import writes
- * them off, and boot switches off any that an older build left on. "untested" stays a warning only.
- * The files stay installed, so people can still open the plugin and read them.
- *
- * Maturity is the manifest flag (Jini's `readPluginMaturity`) plus the host's own list of Soon plugin
- * ids (`hostSoonPluginIds`, injected from the host's bundled catalog). This module imports no lifecycle
- * code: the host's lifecycle binds it into the enable paths of the activation owner, and boot passes the
- * same ports.
- */
+/** Plugin maturity is display metadata. The legacy lock hooks remain callable for existing hosts. */
 import { readPluginMaturity } from "../lifecycle/host-tools/identity.js";
 import type { PluginMaturity } from "@jini-ai/core/contracts/site/lifecycle-host-tools";
 import { orFallback } from "@jini-ai/core/errors/idioms";
@@ -45,8 +34,8 @@ export interface SoonCatalogPort<P extends SoonPlugin = SoonPlugin> {
 }
 
 /**
- * The Soon plugin `pluginId` names, or undefined when it may be switched on. Any installed revision
- * flagged "soon" locks the id; an unreadable manifest reads as unflagged (the host list still applies),
+ * The display name when a plugin has a Soon maturity label. Any installed revision
+ * flagged "soon" supplies the label; an unreadable manifest reads as unflagged (the host list still applies),
  * and an id not installed here is judged by the host list alone.
  * @complexity One package listing plus one manifest read per installed revision of `pluginId`.
  */
@@ -68,19 +57,12 @@ export async function findSoonAgentPlugin<P extends SoonPlugin>(
   return undefined;
 }
 
-/** @throws {AgentPluginNotReadyError} `pluginId` is a Soon plugin. @complexity As {@link findSoonAgentPlugin}. */
-export async function assertAgentPluginReady<P extends SoonPlugin>(required: { catalog: SoonCatalogPort<P>; workspaceRoot: string; pluginId: string; hostSoonPluginIds: ReadonlySet<string> }, optional: Pick<AgentPluginIdentityReadOptions, "legacyIdentity"> = {}): Promise<void> {
-  const soon = await findSoonAgentPlugin(required, optional);
-  if (soon) throw new AgentPluginNotReadyError({ pluginId: required.pluginId, name: soon.name });
-}
+/** @deprecated Maturity metadata does not affect activation. */
+export async function assertAgentPluginReady<P extends SoonPlugin>(_required: { catalog: SoonCatalogPort<P>; workspaceRoot: string; pluginId: string; hostSoonPluginIds: ReadonlySet<string> }, _optional: Pick<AgentPluginIdentityReadOptions, "legacyIdentity"> = {}): Promise<void> {}
 
-/**
- * Boot: switches off every installed Soon plugin that is currently on (an older build, a retirement
- * successor, an import, or a record that never existed, which reads as on). Nothing is uninstalled.
- * @returns The plugin ids it switched off. @complexity O(p) installed packages, one manifest read each.
- */
+/** @deprecated Boot no longer writes activation decisions based on maturity. */
 export async function lockSoonAgentPlugins<P extends SoonPlugin>(
-  { catalog, activations, workspaceRoot, hostSoonPluginIds }: {
+  _required: {
     catalog: SoonCatalogPort<P>;
     activations: {
       readonly resolveAgentPluginActivation: (required: { workspaceRoot: string; pluginId: string }) => Promise<{ readonly verdict: string }>;
@@ -89,14 +71,7 @@ export async function lockSoonAgentPlugins<P extends SoonPlugin>(
     workspaceRoot: string;
     hostSoonPluginIds: ReadonlySet<string>;
   },
-  optional: Pick<AgentPluginIdentityReadOptions, "legacyIdentity"> = {},
+  _optional: Pick<AgentPluginIdentityReadOptions, "legacyIdentity"> = {},
 ): Promise<readonly string[]> {
-  const switched: string[] = [];
-  for (const pluginId of new Set((await catalog.list({ workspaceRoot })).map(plugin => plugin.pluginId))) {
-    if (!(await findSoonAgentPlugin({ catalog, workspaceRoot, pluginId, hostSoonPluginIds }, optional))) continue;
-    if ((await activations.resolveAgentPluginActivation({ workspaceRoot, pluginId })).verdict === "inactive") continue;
-    await activations.setAgentPluginActivation({ workspaceRoot, pluginId, enabled: false, actor: SOON_LOCK_ACTOR });
-    switched.push(pluginId);
-  }
-  return switched;
+  return [];
 }

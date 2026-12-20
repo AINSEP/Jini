@@ -80,8 +80,7 @@ export interface AgentPluginHostToolPorts {
   readonly metadata?: ToolMetadataById;
   readonly messages?: HostToolMessages;
   /** A maturity the host assigns a plugin whose manifest declares none (for example a host's own
-   *  "soon" list). The manifest's own value wins. A `soon` plugin is listed as coming soon and is
-   *  never offered for enable. */
+   *  "soon" list). The manifest's own value wins. A `soon` label is display metadata. */
   readonly hostMaturity?: (required: { readonly pluginId: string }) => PluginMaturity | undefined;
 }
 

@@ -32,9 +32,11 @@ export function record(value: unknown, path = 'input'): Input {
   return value as Input;
 }
 
-export function string(input: Input, key: string): string {
+export const DEFAULT_TEXT_MAX_LENGTH = 16_000;
+
+export function string(input: Input, key: string, maxLength = DEFAULT_TEXT_MAX_LENGTH): string {
   const value = input[key];
-  if (typeof value !== 'string' || value.length > 16_000) fieldError(key, 'text of up to 16000 characters', `Expected bounded text for ${key}.`);
+  if (typeof value !== 'string' || value.length > maxLength) fieldError(key, `text of up to ${maxLength} characters`, `Expected bounded text for ${key}.`);
   return value;
 }
 

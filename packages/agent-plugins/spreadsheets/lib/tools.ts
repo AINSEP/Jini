@@ -119,13 +119,13 @@ type Input = {
   format?: "csv" | "json"; fileName?: string;
 };
 
-function attachmentInput(input: Input, raw: unknown) {
+function attachmentInput(input: Input, raw: unknown, maxBytes: number) {
   const file = raw as { id?: unknown; name?: unknown; base64?: unknown } | undefined;
   // Attachment bytes are accepted only in the generic federation metadata on the matching call.
   if (!file || file.id !== input.jiniAttachmentId || typeof file.name !== "string" || typeof file.base64 !== "string") {
     return fail({ code: "attachment_unavailable", message: "Select a chat attachment granted to the current run." });
   }
-  if (file.base64.length > Math.ceil(4 * 1024 * 1024 / 3) * 4) return fail({ code: "too_large", message: "The attachment exceeds 4 MiB." });
+  if (file.base64.length > Math.ceil(maxBytes / 3) * 4) return fail({ code: "too_large", message: `The attachment exceeds the ${maxBytes}-byte limit.` });
   const stem = file.name.replace(/\.[^.]+$/, "").replace(/[^A-Za-z0-9 _.-]/g, "_");
   const safeName = /^[A-Za-z0-9]/.test(stem) ? stem : "table_" + stem;
   return { ok: true as const, value: {
@@ -140,7 +140,7 @@ async function selected(engine: Engine, input: Input, metadata: unknown) {
     return { ok: true as const, value: { table: input.table } };
   }
   if (input.table !== undefined) return fail({ code: "bad_input", message: "Choose an attachment ID or a loaded table name." });
-  const attachment = attachmentInput(input, metadata);
+  const attachment = attachmentInput(input, metadata, engine.maxAttachmentBytes);
   if (!attachment.ok) return attachment;
   const opened = await engine.open(attachment.value);
   return opened.ok ? { ok: true as const, value: { source: opened.value } } : opened;
@@ -157,7 +157,7 @@ export async function invoke(engine: Engine, name: string, args: unknown, attach
   if (!validator.validate(args).valid) return fail({ code: "bad_input", message: "Provide arguments matching the tool schema." });
   const input = args as Input;
   if (name === "spreadsheet_load") {
-    const file = attachmentInput(input, attachmentMetadata);
+    const file = attachmentInput(input, attachmentMetadata, engine.maxAttachmentBytes);
     return file.ok ? engine.load(file.value) : file;
   }
   if (name === "spreadsheet_tables") return { ok: true as const, value: { tables: engine.tables() } };

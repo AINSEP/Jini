@@ -24,14 +24,15 @@ function environmentPatterns(value: string): SecretRedactionPattern[] {
 /** Redact diagnostic text, then return its first line capped at 500 code units by default. */
 export function redactDiagnosticDetail(
   { input }: { input: string },
-  { environmentValues = [], maxLength = 500 }: {
+  { environmentValues = [], exactSecrets = [], maxLength = 500 }: {
     environmentValues?: Iterable<string | undefined>;
+    exactSecrets?: readonly string[];
     maxLength?: number;
   } = {},
 ): string {
   const values = [...new Set(environmentValues)].filter((value): value is string => Boolean(value));
   const extraPatterns = [...diagnosticPatterns, ...values.flatMap(environmentPatterns)];
   // Redact before truncating so a multiline value matches in full.
-  const [firstLine = ''] = redactSecrets({ input }, { extraPatterns }).split(/\r\n?|\n/, 1);
+  const [firstLine = ''] = redactSecrets({ input }, { extraPatterns, exactSecrets }).split(/\r\n?|\n/, 1);
   return firstLine.slice(0, maxLength);
 }

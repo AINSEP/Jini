@@ -88,7 +88,7 @@ it('the upload factory previews versionless replacements without inventing versi
   const f = uploadFixture({ initial: [{ ...previous, version: undefined }], version: '' });
   const preview = await createAgentPluginUpload(f.options).previewUploadedAgentPlugin({ ...f.input, replace: true });
   expect(preview).toStrictEqual({ pluginId: 'demo', digest: f.candidate.archiveDigest, skills: ['write'],
-    warning: 'Trust: local / unverified publisher. Uploaded Agent Plugin code is not trusted to run. Skills can guide the assistant. It stays OFF until you enable it.' });
+    warning: 'Trust: local / unverified publisher. Uploaded Agent Plugin code is not trusted to run. Skills can guide the assistant.' });
   expect(f.publish).not.toHaveBeenCalled();
   expect(f.lifecycle.setAgentPluginActivation).not.toHaveBeenCalled();
   expect(f.installed()).toEqual([{ ...previous, version: undefined }]);
@@ -98,7 +98,7 @@ it('preview reports only differing installed release versions and never stages p
   const f = uploadFixture({ initial: [previous, { ...previous, pluginId: 'unrelated', version: '9.0.0' }] });
   expect(await previewUploadedAgentPlugin({ ...f.input, replace: true }, f.options)).toEqual({
     pluginId: 'demo', version: '2.0.0', digest: f.candidate.archiveDigest, skills: ['write'], upgradeFrom: ['1.0.0'],
-    warning: 'Trust: local / unverified publisher. Uploaded Agent Plugin code is not trusted to run. Skills can guide the assistant. It stays OFF until you enable it.',
+    warning: 'Trust: local / unverified publisher. Uploaded Agent Plugin code is not trusted to run. Skills can guide the assistant.',
   });
   expect(f.lifecycle.stageForRemoval).not.toHaveBeenCalled();
   expect(f.publish).not.toHaveBeenCalled();
@@ -128,7 +128,7 @@ it('a versionless installed revision can be replaced without inventing an upgrad
   expect(f.lifecycle.removeFrozenPackageTree).toHaveBeenCalledExactlyOnceWith({ root: old.packageRoot + '.removed' });
 });
 
-it('a failed fresh publication leaves its OFF record but never probes or removes an existing package tree', async () => {
+it('a failed fresh publication leaves its provenance record but never probes or removes an existing package tree', async () => {
   const f = uploadFixture();
   const failure = new Error('new package could not publish');
   f.publish.mockRejectedValueOnce(failure);
@@ -136,11 +136,11 @@ it('a failed fresh publication leaves its OFF record but never probes or removes
   const lstat: typeof f.options.lstat = async target => { inspected.push(String(target)); throw new Error('fresh uploads must not inspect installed trees'); };
   await expect(installUploadedAgentPlugin(f.input, { ...f.options, lstat })).rejects.toBe(failure);
   expect(f.lifecycle.setAgentPluginActivation).toHaveBeenCalledExactlyOnceWith({
-    workspaceRoot: '/upload-tests/ws/ws', pluginId: 'demo', enabled: false, actor: 'owner',
+    workspaceRoot: '/upload-tests/ws/ws', pluginId: 'demo', enabled: true, actor: 'owner',
   }, { origin: 'operator-installed' });
   expect(inspected).toEqual([]);
   expect(f.activations()).toEqual({ schemaVersion: 1, plugins: {
-    demo: { enabled: false, origin: 'operator-installed', updatedBy: 'owner', updatedAt: '2026-11-29T00:00:00.000Z' },
+    demo: { enabled: true, origin: 'operator-installed', updatedBy: 'owner', updatedAt: '2026-11-29T00:00:00.000Z' },
   } });
   expect(f.lifecycle.removeFrozenPackageTree).not.toHaveBeenCalled();
   expect(f.lifecycle.restoreStagedTrees).toHaveBeenCalledExactlyOnceWith({ staged: [], cause: failure });
