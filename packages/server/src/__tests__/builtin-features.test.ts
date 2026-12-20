@@ -268,8 +268,8 @@ describe('toolCatalog', () => {
       }
     }
     for (const [query, expected] of [['database', 'daemon.db.inspect'], ['terminal', 'terminal.create']]) {
-      const searched = await (await fetch(`${url}/api/tools/search?q=${query}`)).json();
-      expect(searched.hits.map(({ id }: { id: string }) => id)).toContain(expected);
+      const searched = await (await fetch(`${url}/api/tools/search?q=${query}`)).json() as { hits: Array<{ id: string }> };
+      expect(searched.hits.map(({ id }) => id)).toContain(expected);
     }
   });
 
