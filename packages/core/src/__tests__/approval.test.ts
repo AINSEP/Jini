@@ -110,7 +110,11 @@ it('abort between a browser reply and effect prevents execution', async () => {
 });
 
 it('defaults to owner decisions for awaiting proposals, freezes inputs and audits single-use replies', async () => {
-  const store = createApprovalProposalStore<{ target: string }>({ responseTool: 'reply', messages: { closed: 'closed', pending: 'pending', missing: 'missing' }, ids: fixedIds('human'), scheduler: fakeScheduler() });
+  const auditResponse = vi.fn();
+  const store = createApprovalProposalStore<{ target: string }>({
+    responseTool: 'reply', messages: { closed: 'closed', missing: 'missing', pending: 'pending' },
+    ids: fixedIds('human'), scheduler: fakeScheduler(),
+  }, { auditResponse });
   const description = { target: 'original' };
   const pending = store.request({ description, signal: new AbortController().signal });
   description.target = 'replacement';
