@@ -321,10 +321,11 @@ interface BrowserFindings {
 }
 
 function auditHandle(value: unknown, counts: ReadonlyMap<string, number>): string {
-  // The pinned source must independently establish a unique, syntactically valid handle.
-  if (typeof value !== 'string' || !value.trim() || value.length > 300 || /\p{Cc}/u.test(value) || counts.get(value) !== 1) {
+  if (typeof value !== 'string' || !value.trim() || value.length > 300 || /\p{Cc}/u.test(value)) {
     invalidLint('audit violation handle');
   }
+  // The pinned source must independently establish that this address is unique.
+  if (counts.get(value) !== 1) invalidLint('audit violation handle');
   return value;
 }
 
@@ -403,12 +404,12 @@ function styleFindings(element: Element, handle: string, tokens: readonly Canvas
   return findings;
 }
 
-function lintElements({ elements, tokens, report, linksAt, browser }: {
+function lintElements({ elements, tokens, report, addressedFindings, samples }: {
   elements: readonly Element[];
   tokens: readonly CanvasToken[];
   report: Report;
-  browser: BrowserFindings;
-  linksAt: (handle: string, count: number) => Finding[];
+  samples: ReadonlyMap<string, CanvasContrastSample>;
+  addressedFindings: (handle: string, count: number) => Finding[];
 }): void {
   const counts = handleCounts(elements);
   const seen = new Set<string>();
@@ -420,12 +421,11 @@ function lintElements({ elements, tokens, report, linksAt, browser }: {
     const findings = elementFindings(element, count, first && count > 1);
     if (first) {
       seen.add(handle);
-      findings.push(...(browser.auditByHandle.get(handle) ?? []));
-      findings.push(...linksAt(handle, count));
+      findings.push(...addressedFindings(handle, count));
     }
     // A unique, valid handle makes the suggested token replacement addressable.
     if (handle !== undefined && count === 1 && !findings.some(finding => finding.code.endsWith('-handle'))) {
-      findings.push(...styleFindings(element, handle, tokens, browser.samples));
+      findings.push(...styleFindings(element, handle, tokens, samples));
     }
     findings.sort((a, b) => a.code.localeCompare(b.code)).forEach(report);
   }
@@ -436,10 +436,10 @@ function lintSource({ source: { elements, coverage }, tokens, report, hotspots, 
   screenIds: ReadonlySet<string>; browser: BrowserFindings;
 }): void {
   const links = groupHotspots(hotspots, 'handle');
-  lintElements({ elements, tokens, report, browser, linksAt: (handle, count) => {
+  lintElements({ elements, tokens, report, samples: browser.samples, addressedFindings: (handle, count) => {
     const matching = links.get(handle) ?? [];
     links.delete(handle);
-    return hotspotFindings(matching, screenIds, count);
+    return [...hotspotFindings(matching, screenIds, count), ...(browser.auditByHandle.get(handle) ?? [])];
   } });
   browser.screenAudit.forEach(report);
   // Links without a source position follow authored findings. A failed scan cannot prove absence.
