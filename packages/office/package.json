@@ -111,7 +111,7 @@
       ]
     },
     "optionalPeers": {
-      "better-sqlite3": "opt-in: import @jini-ai/office/spreadsheets/sqlite. Install better-sqlite3 to run spreadsheet SQL.",
+      "better-sqlite3": "opt-in: import @jini-ai/office/spreadsheets/sqlite \u2014 Install better-sqlite3 to run spreadsheet SQL.",
       "@tiptap/core": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install @tiptap/core to use this adapter.",
       "@tiptap/pm": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install @tiptap/pm to use this adapter.",
       "@tiptap/react": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install @tiptap/react to use this adapter.",
