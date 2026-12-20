@@ -166,6 +166,8 @@
     "zod": "^4.6.6"
   },
   "devDependencies": {
+    "@types/sanitize-html": "^2.16.2",
+    "@types/turndown": "^5.0.6",
     "@jini-ai/core": "workspace:*",
     "@jini-ai/protocol": "workspace:*",
     "@fontsource-variable/dm-sans": "^5.2.8",

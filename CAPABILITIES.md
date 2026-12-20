@@ -1391,7 +1391,7 @@ connector-catalog · [README](packages/connectors/README.md)
 | `@jini-ai/agent-plugins/office/export` | Export route. | `default` |
 | `@jini-ai/agent-plugins/office/notes` | Notes list and editor routes. | `default` |
 | `@jini-ai/agent-plugins/office/pdf` | PDF list, viewer and signing routes. | `default` |
-| `@jini-ai/agent-plugins/office/slides` | Slides list, editor, presenter and audience routes. | `default` |
+| `@jini-ai/agent-plugins/office/slides` | Lazy Slides editor, presenter, and audience pages in the Office shell. | `default`, `loadSlidesPage` |
 | `@jini-ai/agent-plugins/office/spreadsheets` | Spreadsheet list and editor routes. | `default` |
 | `@jini-ai/agent-plugins/office/stickies` | Stickies board and window routes. | `default` |
 | `@jini-ai/agent-plugins/office/styles.css` | Opt-in token-based Office shell stylesheet. | CSS |
@@ -1643,9 +1643,6 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `@jini-ai/office/slides/react` | Mount the editor, presenter and chat embed with host UI and transport. | `SlidesPage`, `Presenter`, `DeckEmbed`, `renderDeck` |
 | `@jini-ai/office/slides/styles.css` | Optional default Slides styling with Office custom properties. | CSS import |
 | `@jini-ai/office/slides/compatibility` | Legacy IPC and chat component identifiers at the host boundary. | `deckChannels`, `chatDeckComponentId` |
-| `@jini-ai/agent-plugins/office` | Office plugin manifest. | Plugin manifest |
-| `@jini-ai/agent-plugins/office/slides/*` | Client and stylesheet assets for the Office Slides fragment. | Plugin assets |
-| `@jini-ai/agent-plugins/office/slides` | Lazy Slides editor, presenter, and audience pages in the Office shell. | `loadSlidesPage` |
 | `@jini-ai/office/spreadsheets` | Workbook model name. | `Workbook` |
 | `@jini-ai/office/stickies` | Sticky model name. | `Sticky` |
 | `@jini-ai/office/storage` | Revisioned storage, shared transactions, source writeback and staged blobs. | `OfficeRef`, `RevisionMatch`, `Versioned`, `PageQuery`, `RowQuery`, `Page`, `HistoryEntry`, `RevisionedStore`, `RevisionedTransaction`, `OfficeTransaction`, `OfficeUnitOfWork`, `SourceRef`, `SourceWriteback`, `SourceWritebackPort`, `BlobRef`, `StagedBlob`, `OfficeAbortSignal`, `OfficeBlobStore`, `OfficeErrorCode`, `OfficeError` |
