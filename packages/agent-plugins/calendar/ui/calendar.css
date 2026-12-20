@@ -49,17 +49,35 @@
   display: flex;
   align-items: center;
   gap: .5rem;
-  flex-wrap: wrap;
 }
-.jini-calendar__toolbar h2 { font-size: 1.4rem; margin: 0 auto 0 .5rem; }
-.jini-calendar__toolbar select { text-transform: capitalize; }
+.jini-calendar__toolbar h2 { font-size: 1.1rem; margin: 0 auto 0 .5rem; }
+.jini-calendar__toolbar :is(button, select) {
+  box-sizing: border-box;
+  min-inline-size: 2rem;
+  min-block-size: 2rem;
+  font-size: .8125rem;
+  padding: .25rem .5rem;
+}
+.jini-calendar__toolbar select {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' style='color-scheme:light dark;color:CanvasText'%3E%3Cpath d='m2 4 4 4 4-4' fill='none' stroke='currentColor' stroke-width='1.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right .5rem center;
+  background-size: .75rem;
+  padding-inline-end: 1.75rem;
+  text-transform: capitalize;
+}
+.jini-calendar__toolbar select:dir(rtl) { background-position: left .5rem center; }
+@media (forced-colors: active) {
+  .jini-calendar__toolbar select { appearance: auto; background-image: none; }
+}
 .jini-calendar__legend, .jini-calendar [role="status"] {
   color: var(--jini-calendar-muted);
   margin-top: .65rem;
   font-size: .875rem;
 }
 .jini-calendar__legend::before { content: '● '; color: var(--jini-calendar-accent); }
-.jini-calendar__layout { align-items: stretch; gap: 1rem; }
+.jini-calendar__layout { align-items: stretch; gap: 1rem; flex-wrap: wrap; }
 .jini-calendar__grid {
   flex: 1 1 36rem;
   display: grid;
@@ -127,6 +145,7 @@
 .jini-calendar__dow-narrow { display: none; }
 .jini-calendar__dow-long { display: inline; }
 @container (max-width: 40rem) {
+  .jini-calendar__toolbar { flex-wrap: wrap; }
   .jini-calendar__toolbar h2 { order: -1; flex-basis: 100%; margin: 0; }
   .jini-calendar__grid:not([data-view="day"]) .jini-calendar__day { min-height: 4rem; padding: .15rem; font-size: .6875rem; min-width: 0; }
   .jini-calendar__grid:not([data-view="day"]) .jini-calendar__day > button { padding: .05rem .2rem; }
