@@ -127,7 +127,8 @@ async function expectProcessStopped(pid: number) {
 test.skipIf(process.platform === 'win32')('cleans up descendants with closed pipes after a clean exit', async () => {
   const result = await run(`
     const { spawn } = require('node:child_process');
-    const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 500)'], { stdio: 'ignore' });
+    const script = "const { closeSync } = require('node:fs'); closeSync(1); closeSync(2); setInterval(() => {}, 500)";
+    const child = spawn(process.execPath, ['-e', script], { stdio: 'inherit' });
     child.unref();
     console.log(child.pid);
   `);
