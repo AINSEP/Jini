@@ -988,6 +988,16 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/agent-plugins/meilisearch/*` | files under this path | universal | — |
 | `@jini-ai/agent-plugins/netlify` | asset | universal | — |
 | `@jini-ai/agent-plugins/netlify/*` | files under this path | universal | — |
+| `@jini-ai/agent-plugins/office` | asset | universal | — |
+| `@jini-ai/agent-plugins/office/*` | files under this path | universal | — |
+| `@jini-ai/agent-plugins/office/docs` | `default` | universal | — |
+| `@jini-ai/agent-plugins/office/export` | `default` | universal | — |
+| `@jini-ai/agent-plugins/office/notes` | `default` | universal | — |
+| `@jini-ai/agent-plugins/office/pdf` | `default` | universal | — |
+| `@jini-ai/agent-plugins/office/slides` | `default` | universal | — |
+| `@jini-ai/agent-plugins/office/spreadsheets` | `default` | universal | — |
+| `@jini-ai/agent-plugins/office/stickies` | `default` | universal | — |
+| `@jini-ai/agent-plugins/office/styles.css` | asset | universal | — |
 | `@jini-ai/agent-plugins/opentelemetry` | asset | universal | — |
 | `@jini-ai/agent-plugins/opentelemetry/*` | files under this path | universal | — |
 | `@jini-ai/agent-plugins/operations` | asset | universal | — |
