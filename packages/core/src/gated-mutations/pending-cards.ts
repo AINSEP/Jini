@@ -45,22 +45,7 @@ function unavailable(entry: Pick<Entry<unknown>, 'card' | 'signal'>, now: number
   return undefined;
 }
 
-/** Instance-owned store. Pass it as GatewayDeps.issuedApprovals and use the same clock as the gateway.
- * Hosts must authenticate the owner before exposing list, dismiss, or reply. IDs remain reserved for the
- * life of the store, including after claim, dismissal, expiration or activation revocation.
- * With humanOnly, only the authenticated host reply entry point may pass source: 'human'.
- */
-export function createPendingApprovalStore<TReply = unknown>(
-  { clock }: { clock: Clock },
-  { humanOnly = false }: { humanOnly?: boolean } = {},
-): IssuedApprovalStore & {
-  list(selection: Selection): PendingApprovalCard[];
-  dismiss(selection: CardSelection): boolean;
-  /** Record one chat reply. The gateway still owns confirmation and claim. */
-  reply(selection: CardSelection & { reply: TReply }, options?: { source?: 'human' }): boolean;
-  waitForReply(selection: CardSelection, options: { scheduler: ApprovalSchedulerPort }): Promise<PendingApprovalReplyResult<TReply>>;
-} {
-  const issuedIds = new Set<string>();
+function pendingCardLifecycle<TReply>(clock: Clock) {
   const pending = new Map<string, Entry<TReply>>();
   const activations = new Map<AbortSignal, ActivationCards>();
 
@@ -129,6 +114,27 @@ export function createPendingApprovalStore<TReply = unknown>(
       checkDeadline();
     });
   }
+
+  return { pending, getPending, remove, track, startWait };
+}
+
+/** Instance-owned store. Pass it as GatewayDeps.issuedApprovals and use the same clock as the gateway.
+ * Hosts must authenticate the owner before exposing list, dismiss, or reply. IDs remain reserved for the
+ * life of the store, including after claim, dismissal, expiration or activation revocation.
+ * With humanOnly, only the authenticated host reply entry point may pass source: 'human'.
+ */
+export function createPendingApprovalStore<TReply = unknown>(
+  { clock }: { clock: Clock },
+  { humanOnly = false }: { humanOnly?: boolean } = {},
+): IssuedApprovalStore & {
+  list(selection: Selection): PendingApprovalCard[];
+  dismiss(selection: CardSelection): boolean;
+  /** Record one chat reply. The gateway still owns confirmation and claim. */
+  reply(selection: CardSelection & { reply: TReply }, options?: { source?: 'human' }): boolean;
+  waitForReply(selection: CardSelection, options: { scheduler: ApprovalSchedulerPort }): Promise<PendingApprovalReplyResult<TReply>>;
+} {
+  const issuedIds = new Set<string>();
+  const { pending, getPending, remove, track, startWait } = pendingCardLifecycle<TReply>(clock);
 
   return {
     requiresInputBinding: true,
