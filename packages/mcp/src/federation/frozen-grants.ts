@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 /** Registry scopes for live roster connections and their most recent tool listings. */
 import { createToolRegistrationScope, type ToolRegistry, type ToolRegistration } from '@jini-ai/core';
 import type { ResolvedFederatedConnection } from './config.js';
@@ -7,13 +8,12 @@ import { buildFederatedMcpRegistrations, federateSession, type FederationDeps } 
 
 interface FrozenConnection {
   readonly session: McpSessionPort;
-  readonly config: FederatedMcpConnectionConfig;
+  config: FederatedMcpConnectionConfig;
   tools: readonly RemoteToolDescriptor[];
   readonly deps: FederationDeps;
   readonly buildRegistrations: typeof buildFederatedMcpRegistrations;
   readonly scope: ReturnType<typeof createToolRegistrationScope>;
   ids: ReadonlySet<string>;
-  grantsKey: string;
   visible: boolean;
   sourcePresent: boolean;
 }
@@ -35,11 +35,6 @@ export function readFrozenFederationToolNames(
   return frozen.tools.map(tool => tool.name);
 }
 
-/** Compare only owner grants; remote definitions, endpoint identity and read trust remain frozen. */
-function grantsKey({ config }: { config: FederatedMcpConnectionConfig }, _options = {}): string {
-  return JSON.stringify([config.allowedToolNames, config.writeAllowedToolNames]);
-}
-
 /** Register one roster source in the existing core revocation scope and retain its first listing.
  * @returns Registered tool ids; remote snapshots stay private to this registry's lifetime.
  * @throws Core scope/collision errors before publishing a partial replacement.
@@ -54,7 +49,7 @@ export function registerFrozenFederationConnection(
   const connections = connectionsByRegistry.get(registry) ?? new Map<string, FrozenConnection>();
   connectionsByRegistry.set(registry, connections);
   const ids = registrations.map(registration => registration.descriptor.id);
-  connections.set(config.connectionId, { scope, session, deps, buildRegistrations, config: structuredClone(config), tools: structuredClone(tools), ids: new Set(ids), grantsKey: grantsKey({ config }), visible: true, sourcePresent: true });
+  connections.set(config.connectionId, { scope, session, deps, buildRegistrations, config: structuredClone(config), tools: structuredClone(tools), ids: new Set(ids), visible: true, sourcePresent: true });
   return ids;
 }
 
@@ -74,12 +69,11 @@ async function refreshConnection({ registry, frozen, current }: {
   const { registrations, report, frozenTools } = await federateSession({
     config, session: frozen.session, deps: frozen.deps, nativeToolIds, buildRegistrations: frozen.buildRegistrations,
   });
-  const key = grantsKey({ config });
-  if (frozen.visible && key === frozen.grantsKey && JSON.stringify(frozenTools) === JSON.stringify(frozen.tools)) return null;
+  if (frozen.visible && isDeepStrictEqual(config, frozen.config) && isDeepStrictEqual(frozenTools, frozen.tools)) return null;
   frozen.scope.replace({ registrations });
   frozen.tools = frozenTools;
   frozen.ids = new Set(registrations.map(registration => registration.descriptor.id));
-  frozen.grantsKey = key;
+  frozen.config = structuredClone(config);
   frozen.visible = true;
   return report;
 }
