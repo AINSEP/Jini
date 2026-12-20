@@ -92,6 +92,50 @@ describe('@jini-ai/http-kit — sse — createSseChannel', () => {
     expect(res.write).toHaveBeenCalledWith('custom:42\n\n');
   });
 
+  it('aborts a pending lookup at the pre-open deadline and leaves the host free to refuse it', async () => {
+    vi.useFakeTimers();
+    try {
+      const res = makeRes();
+      const channel = createSseChannel<TestEvent>({ res: asResponse(res) }, { preOpenDeadlineMs: 20 });
+      const lookup = new Promise<void>((_resolve, reject) => {
+        const { preOpenSignal } = channel;
+        preOpenSignal.addEventListener('abort', () => reject(preOpenSignal.reason), { once: true });
+      });
+      const refused = expect(lookup).rejects.toMatchObject({
+        code: 'SSE_PRE_OPEN_DEADLINE_EXCEEDED',
+        message: 'The SSE channel did not open before its pre-open deadline.',
+      });
+      await Promise.all([refused, vi.advanceTimersByTimeAsync(20)]);
+      expect(channel.isClosed()).toBe(true);
+      channel.open();
+      expect(res.flushHeaders).not.toHaveBeenCalled();
+      expect(res.end).not.toHaveBeenCalled();
+      expect(res.destroy).not.toHaveBeenCalled();
+      const error = { code: 'RUN_NOT_FOUND', message: 'Could not resolve the run before the deadline' };
+      sendRawApiError({ res: asResponse(res), status: 504, error });
+      expect(res.statusCode).toBe(504);
+      expect(res.end).toHaveBeenCalledWith(JSON.stringify({ error }));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(['open', 'abandon', 'end', 'disconnect'] as const)('cancels the pre-open timer on %s', action => {
+    vi.useFakeTimers();
+    try {
+      const res = makeRes();
+      const channel = createSseChannel<TestEvent>({ res: asResponse(res) }, { preOpenDeadlineMs: 20 });
+      // Each way out of the pre-open phase must cancel its timer.
+      if (action === 'disconnect') res.emitClose();
+      else channel[action]();
+      vi.advanceTimersByTime(20);
+      expect(channel.preOpenSignal.aborted).toBe(false);
+      expect(channel.isClosed()).toBe(action !== 'open');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('applies caller headers and closes a stalled queue at the deadline', async () => {
     const res = makeRes();
     res.write.mockReturnValueOnce(false);

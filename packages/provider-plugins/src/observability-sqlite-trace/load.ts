@@ -85,7 +85,8 @@ async function transaction<T>(db: DatabaseSync, work: () => T | Promise<T>): Pro
   }
 }
 
-const open: OpenSqliteTraceDatabase = ({ path }) => {
+/** Open the same synchronous SQLite adapter used by the packaged trace loader. */
+export const openSqliteTraceDatabase = (({ path }) => {
   const { DatabaseSync } = require('node:sqlite') as typeof import('node:sqlite');
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   // Closing a writable handle can checkpoint a pending WAL and change an unsupported file.
@@ -106,7 +107,7 @@ const open: OpenSqliteTraceDatabase = ({ path }) => {
     transaction: ({ work }) => transaction(db, work),
     close: () => { if (db.isOpen) db.close(); },
   };
-};
+}) satisfies OpenSqliteTraceDatabase;
 
 function hasMethods(required: { provider: unknown }, methods: readonly string[]): string | undefined {
   const { provider } = required;
@@ -135,7 +136,7 @@ export async function openSqliteTrace(
     id: 'sqlite_trace', settings: { ...settings },
   };
   const factoryOptions = {
-    open, exactSecrets: options.exactSecrets ?? [], failureObservability: options.failureObservability,
+    open: openSqliteTraceDatabase, exactSecrets: options.exactSecrets ?? [], failureObservability: options.failureObservability,
     onFailure: (event: SqliteTraceDiagnostic) => options.onFailure?.(event.error, event),
   };
   // Existing single-contract adapters remain usable. A batch adapter owns one plugin setup.

@@ -32,6 +32,8 @@ function defaultFormatEvent<E extends SseEvent>({ event }: { event: E }, _option
 interface CreateSseChannelOptions<E extends SseEvent> {
   /** Extra response headers, applied after the defaults. */
   readonly headers?: Readonly<Record<string, string>>;
+  /** Maximum wait from channel creation to open. Expiry abandons the channel and aborts preOpenSignal. */
+  readonly preOpenDeadlineMs?: number;
   /** Maximum open-stream lifetime in milliseconds, including time spent waiting for drain. */
   readonly deadlineMs?: number;
   /** Keep the deadline armed until the response finishes or disconnects. Destroy unfinished responses at expiry. */
@@ -47,6 +49,8 @@ interface CreateSseChannelOptions<E extends SseEvent> {
 }
 
 interface SseChannel<E extends SseEvent> {
+  /** Pass to lookups before open. On pre-open timeout, reason.code is SSE_PRE_OPEN_DEADLINE_EXCEEDED. */
+  readonly preOpenSignal: AbortSignal;
   /**
    * Queues `event` for delivery. A no-op once ending is requested or the channel is closed. Before
    * {@link SseChannel.open} is called, events accumulate in the same bounded
@@ -146,6 +150,7 @@ export function createSseChannel<E extends SseEvent>({ res }: { readonly res: Se
     markClosed();
   };
   res.on('close', abandon);
+  const preOpenSignal = armPreOpenDeadline(state, options.preOpenDeadlineMs, markClosed);
 
   const onClose = ({ callback }: { readonly callback: () => void }): void => {
     if (state.closed) {
@@ -156,6 +161,7 @@ export function createSseChannel<E extends SseEvent>({ res }: { readonly res: Se
   };
 
   return {
+    preOpenSignal,
     enqueue,
     open,
     isClosed: () => state.closed,
@@ -173,6 +179,7 @@ interface SseChannelState<E> {
   ending: boolean;
   closeCallbacks: Array<() => void>;
   deadline?: ReturnType<typeof setTimeout>;
+  preOpenDeadline?: ReturnType<typeof setTimeout>;
 }
 
 function createSseLifecycle<E>({ res, state }: { res: ServerResponse; state: SseChannelState<E> }, _optional: Record<string, never> = {}) {
@@ -180,6 +187,7 @@ function createSseLifecycle<E>({ res, state }: { res: ServerResponse; state: Sse
     if (state.closed) return;
     state.closed = true;
     clearTimeout(state.deadline);
+    clearTimeout(state.preOpenDeadline);
     state.queue.length = 0;
     // Copy first: a callback that itself calls `onClose` during this loop must not be invoked
     // twice or mutate the array being iterated.
@@ -251,6 +259,24 @@ function writeNextSseEvent<E extends SseEvent>(
   return true;
 }
 
+function armPreOpenDeadline<E>(state: SseChannelState<E>, timeoutMs: number | undefined, markClosed: () => void): AbortSignal {
+  const controller = new AbortController();
+  // Hosts opt in separately from the open-stream lifetime limit.
+  if (timeoutMs !== undefined) {
+    state.preOpenDeadline = setTimeout(() => {
+      // Close the queue without touching the response so the host can still send a refusal.
+      try {
+        markClosed();
+      } finally {
+        controller.abort(Object.assign(new Error('The SSE channel did not open before its pre-open deadline.'), {
+          code: 'SSE_PRE_OPEN_DEADLINE_EXCEEDED',
+        }));
+      }
+    }, timeoutMs).unref();
+  }
+  return controller.signal;
+}
+
 function createSseDeadline<E>({ res, state, options, finish, markClosed }: {
   res: ServerResponse;
   state: SseChannelState<E>;
@@ -303,6 +329,7 @@ function createSseProducer<E>(
 
   const open = (): void => {
     if (state.closed || state.flowing) return;
+    clearTimeout(state.preOpenDeadline);
     res.statusCode = 200;
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
