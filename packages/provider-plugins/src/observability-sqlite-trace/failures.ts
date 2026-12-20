@@ -92,6 +92,7 @@ export function createFailureDiagnostics(
       const fields = error instanceof SqliteTraceFailure ? failureFields(error) : undefined;
       // Bookkeeping and admission errors are separate from SQLite writer failures.
       if (fields !== undefined) lastFailure = fields;
+      // Diagnostics cannot fail the run.
       orFallbackSync({ work: () => onFailure?.({ error, ...fields }), fallback: undefined, step: 'sqlite-trace.onFailure' });
       // Incident export must use a host sink independent of the failing trace database.
       if (fields === undefined || observability === undefined) return;
