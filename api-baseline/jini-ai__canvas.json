@@ -364,6 +364,8 @@
   "symbols": {
    "InspectPanel": "function:44d72dadb5",
    "InspectPanelProps": "interface:c9954d9653",
+   "LayoutPanel": "function:baed193d8a",
+   "LayoutPanelProps": "interface:69a8aabfa9",
    "LintPanel": "function:689d8f832e",
    "LintPanelProps": "interface:12a3717d58"
   }

@@ -44,6 +44,8 @@ Use `design.screen.layout` to read container mode, child sizing and authored dec
 With the returned revision, use `design.screen.setLayout` to choose a stack, grid or block
 reset. Send only `child` for hug, fill or fixed sizing when the element’s display should
 stay as authored. Columns and explicit rows each support 1–24 equal tracks.
+The React layout panel refreshes the measured box once the host publishes the saved
+revision. A conflict leaves the form draft available for review before resubmission.
 
 Make a linked component when content should be kept in sync across screens. Prefer an explicit
 override to duplicating the component. A definition may carry HTML with `data-prop` slots and

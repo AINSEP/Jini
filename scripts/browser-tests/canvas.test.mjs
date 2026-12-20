@@ -415,3 +415,47 @@ test('Chromium navigates lint findings by keyboard and drops obsolete revisions'
   assert.equal(await browser.eval('window.finishStaleLint()'), true);
   assert.equal(await browser.eval(`Boolean(${schedule}.querySelector("button"))`), false);
 });
+
+test('Chromium layout panel fences keyboard edits, reloads measurements and retains a conflicting draft', { timeout }, async t => {
+  const url = await serveCanvasFixture(t);
+  const browser = await launchChromium(t);
+  await browser.open(url + '?layout-panel');
+  const panel = 'document.querySelector("[aria-label=Layout]")';
+  const field = name => `${panel}.querySelector('[name="${name}"]')`;
+  const submit = `${panel}.querySelector('button[type=submit]')`;
+  const choose = async (name, key, code) => {
+    await browser.eval(`${field(name)}.focus()`);
+    await browser.key({ type: 'rawKeyDown', key, windowsVirtualKeyCode: code });
+    await browser.key({ type: 'keyUp', key, windowsVirtualKeyCode: code });
+  };
+  const apply = async () => {
+    await browser.eval(`${submit}.focus()`);
+    await browser.key({ type: 'rawKeyDown', key: ' ', code: 'Space', windowsVirtualKeyCode: 32 });
+    await browser.key({ type: 'keyUp', key: ' ', code: 'Space', windowsVirtualKeyCode: 32 });
+  };
+
+  await browser.waitFor(`${panel}?.textContent.includes("Width 100 px")`);
+  await choose('sizing', 'ArrowDown', 40);
+  await apply();
+  await browser.waitFor(`${panel}.textContent.includes("Width 240 px")`);
+  const address = { boardId: 'fixture', screenId: 'schedule', handle: 'summary' };
+  assert.deepEqual(await browser.eval('window.layoutWrites'), [
+    { ...address, expectedRevision: 7, child: { sizing: 'hug' } },
+  ]);
+
+  await choose('mode', 'End', 35);
+  assert.equal(await browser.eval(`${field('columns')}.value`), '2');
+  await choose('mode', 'ArrowUp', 38);
+  await choose('direction', 'End', 35);
+  assert.equal(await browser.eval(field('columns')), null);
+  await choose('mode', 'End', 35);
+  assert.equal(await browser.eval(field('direction')), null);
+  await choose('columns', 'ArrowUp', 38);
+  await apply();
+  await browser.waitFor(`${panel}.querySelector('[role=alert]')?.textContent === "Layout change conflicted"`);
+  assert.deepEqual(await browser.eval('window.layoutWrites.slice(1)'), [
+    { ...address, expectedRevision: 8, container: { mode: 'grid', columns: 3, align: 'stretch', justify: 'start' } },
+  ]);
+  assert.equal(await browser.eval(`${field('mode')}.value`), 'grid');
+  assert.equal(await browser.eval(`${field('columns')}.value`), '3');
+});
