@@ -98,6 +98,7 @@ Source revision for the paths below is `a99665d7cc3d8a2948a44565bf9f16ea93b008e2
 | `packages/contracts/src/documents-pdf.ts` | Relocated to `src/pdf/workspace.ts` and bound to Office host ports. |
 | `features/documents/src/core/pdf-library.ts` | Relocated to `src/pdf/core/pdf-library.ts` and bound to Office host ports. |
 | `features/documents/src/core/pdf-catalog.ts` | Relocated to `src/pdf/core/pdf-catalog.ts` and bound to Office host ports. |
+| `packages/contracts/src/ocr.ts` | Retained the OCR line, word, and coordinate shapes used by PDF search. |
 | `features/documents/src/core/pdf-page-reader.ts` | Relocated to `src/pdf/core/pdf-page-reader.ts` and bound to Office host ports. |
 | `features/documents/src/core/pdf-signing-service.ts` | Relocated to `src/pdf/core/pdf-signing-service.ts` and bound to Office host ports. |
 | `features/documents/src/core/library-ports.ts` | Relocated to `src/pdf/core/library-ports.ts` and bound to Office host ports. |
