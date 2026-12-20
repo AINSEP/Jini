@@ -1,6 +1,7 @@
 import { parseHTML } from 'linkedom';
 import { OfficeError } from '../core/errors.js';
 import type { OfficeFile } from '../export.js';
+import { documentImageId } from './asset-ref.js';
 import { cleanDocument } from './transforms.js';
 
 export const docxMime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -17,7 +18,6 @@ export type DocRenderSource = {
   signal?: AbortSignal;
 };
 
-const libraryImage = /^library-image:[a-f0-9-]{36}$/iu;
 const raster = /^data:image\/(?:png|jpe?g|gif|webp);base64,[a-z0-9+/=]+$/iu;
 
 export async function resolveDocumentImages({ html, loadImage, signal }: DocRenderSource) {
@@ -25,9 +25,9 @@ export async function resolveDocumentImages({ html, loadImage, signal }: DocRend
   document.body.innerHTML = cleanDocument(html);
   for (const node of document.body.querySelectorAll('span[data-library-image]')) {
     signal?.throwIfAborted();
-    const reference = node.getAttribute('data-library-image') ?? '';
+    const id = documentImageId(node.getAttribute('data-library-image'));
     const alt = node.getAttribute('aria-label') ?? '';
-    const src = libraryImage.test(reference) && await loadImage?.(reference.slice('library-image:'.length));
+    const src = id && await loadImage?.(id);
     // Preserve the accessible label when a referenced asset is unavailable.
     if (!src || !raster.test(src)) { node.replaceWith(alt); continue; }
     const image = document.createElement('img');

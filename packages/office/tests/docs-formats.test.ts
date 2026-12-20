@@ -11,7 +11,7 @@ const { exportDocx, importWord } = bindDocx({ readDocxHtml, readWordText, docxEx
 const exportPrint = bindPrint({ pdfHtmlExporter });
 
 const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pksAAAAASUVORK5CYII=';
-const id = '00000000-0000-4000-8000-000000000000';
+const id = 'host-image-42';
 const source = {
   title: 'Report & <Notes>',
   html: [

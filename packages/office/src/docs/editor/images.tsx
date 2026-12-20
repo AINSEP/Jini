@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import type { EditorTranslate } from './presentation-types.js';
+import { documentImageId } from '../asset-ref.js';
 import { Image } from '@tiptap/extension-image';
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react';
 
@@ -15,11 +16,6 @@ export const EditorTranslation = createContext<EditorTranslate>((key) => key);
 const scheme = 'library-image:';
 export const imageReference = ({ id }: { id: string }) => scheme + id;
 
-function readReference({ value }: { value: unknown }) {
-  const match = typeof value === 'string' && /^library-image:([a-z\d][a-z\d_-]{0,99})$/iu.exec(value);
-  return match ? match[1] : undefined;
-}
-
 const raster = /^data:image\/(?:png|jpe?g|gif|webp);base64,[a-z0-9+/=]+$/iu;
 
 function imageSource(state: { value: unknown; embedded: boolean; id: string | undefined; asset: { id: string; src: string | undefined } | undefined }) {
@@ -30,7 +26,7 @@ function imageSource(state: { value: unknown; embedded: boolean; id: string | un
 
 function ImageView({ node, resolve, embedded }: NodeViewProps & { resolve: EditorImageSource['resolve']; embedded: boolean }) {
   const t = useContext(EditorTranslation);
-  const id = readReference({ value: node.attrs['src'] });
+  const id = documentImageId(node.attrs['src']);
   const label = String(node.attrs['alt'] ?? '');
   const [asset, setAsset] = useState<{ id: string; src: string | undefined }>();
   useEffect(() => {
