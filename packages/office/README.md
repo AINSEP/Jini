@@ -19,7 +19,7 @@ import type { Workbook } from '@jini-ai/office/spreadsheets';
 | `/storage/sqlite` | Opt-in Node SQLite and object-store adapter |
 | `/testing` | In-memory fixtures and shared storage conformance suites |
 
-The package exposes subpaths only. The model names are placeholders for later Office units. The SQLite adapter is Node-only. The remaining entries are universal and independently importable.
+The package exposes subpaths only. Headless Office contracts are independently importable. Engine and file adapters, including the Node-only SQLite adapter, have separate opt-in subpaths.
 
 Hosts bind their own identifiers to `OfficeRef` at their storage or transport boundary. A revisioned store commits row and history changes together. For a change that spans entities, use `OfficeUnitOfWork.transact` and enlist each store with `tx.store(entity)`. Bind source writeback to the active transaction when it accompanies a document edit.
 
@@ -76,3 +76,26 @@ jini-office-docs class to the wrapper and jini-office-docs-surface to the
 editable or preview surface. The wrapper accepts data-paged, data-paper,
 data-orientation and data-margin. The CSS reads Office custom properties
 and falls back to shared Jini tokens.
+
+## Spreadsheets
+
+Import `@jini-ai/office/spreadsheets` for the sparse workbook model, A1 range operations,
+and a workbook service backed by a host `RevisionedStore`. The browser grid, formula
+engine, file codec, and SQL engine are separate subpaths under `spreadsheets`.
+Install the optional peers required for the adapters selected by the host.
+
+- `spreadsheets/xlsx` provides `createNodeSheetCodec` and `encodeWorkbook` for CSV/XLSX. Pass the file processor’s `readXlsx`, `xlsxExporter.write`, and `detectCsvDelimiter` as host bindings.
+- `spreadsheets/univer-calc` provides headless formula calculation.
+- `spreadsheets/univer` mounts the selected workbook in a browser.
+- `spreadsheets/duckdb` adapts the existing Spreadsheets plugin's SQL engine. Pass the result of its `createDuckDbAnalysis()` as the query binding.
+- `spreadsheets/tools` provides frozen tool inputs, IDs, and host adapters.
+- `spreadsheets/styles.css` and `spreadsheets/univer.css` opt into the default chrome
+  and engine structural/palette styles, respectively. Use
+  `--jini-office-spreadsheets-grid-*` variables and the grid and portal data hooks
+  to control appearance.
+
+The Office plugin's spreadsheet fragment is available at
+`@jini-ai/agent-plugins/office/spreadsheets`. Mount it with the host's authenticated
+editor bridge and supply a lazy grid loader for editing. Library selection, file
+delivery, chart rendering, assistant focus, localization, and appearance are
+injected through the page's mount options.

@@ -52,3 +52,34 @@ The extracted paths below were verified against upstream commit
 | `features/notes-office/src/core/stickies-i18n.ts:2` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Retain the Spanish Stickies label in the Office navigation. |
 | `packages/contracts/src/office.ts:27` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Turn the docs and sheets panel distinction into plain-name page routes selected within one host fragment. |
 | `features/notes-office/src/tools/office.ts:34` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Keep the catalog list arguments and search alias precedence, route each read through a host-bound catalog in the existing plugin runtime, and remove the slice and input cap. The host projects catalog rows and opaque refs. |
+
+## Spreadsheets
+
+Spreadsheet extraction baseline `3a25fae8f9ef227f9a6f079739b4bf3060a94f29`.
+
+| Source path | Adaptation |
+| --- | --- |
+| `packages/sheets/src/ports.ts` | Retained worksheet, cell, file codec, and SQL result contracts. |
+| `packages/sheets/src/limits.ts` | Retained frozen wire constraints and separated model bounds. |
+| `packages/sheets/src/service.ts` | Retained shared file inspection and query projections. |
+| `packages/sheets/src/table.ts` | Retained header inference and type coercion. |
+| `packages/sheets/src/adapters/workbook.ts` | Retained grid serialization and number formats with a headless model. |
+| `packages/sheets/src/adapters/calculate.ts` | Exposed the formula engine through an optional adapter. |
+| `packages/sheets/src/adapters/univer.ts` | Exposed the grid and reveal hooks through an optional adapter. |
+| `packages/sheets/src/adapters/csv.ts` | Reused the shared dialect detector and retained CSV formula handling. |
+| `packages/sheets/src/adapters/xlsx.ts` | Reused the shared reader and new-workbook writer. Kept the existing template update behavior. |
+| `packages/sheets/src/adapters/node.ts` | Adapted codec composition and removed eager formula and SQL loading. |
+| `features/views-design/src/adapters/views/embedded-sheets.ts` | Extracted A1 range operations, grid patching, chart metadata, and workbook export dispatch. |
+| `packages/contracts/src/editor-address.ts` | Preserved worksheet, address, and range schemas for tools. |
+| `packages/contracts/src/embedded-editors.ts` | Preserved patch IDs and schema shapes at the wire boundary. |
+| `features/views-design/src/tools/views/embedded-tools.ts` | Retained active selection, range replies, and saved-edit tool IDs behind host ports. |
+| `features/notes-office/src/tools/office.ts` | Retained spreadsheet catalog tool shapes behind the host catalog port. |
+| `features/documents/src/tools/sheets/tools.ts` | Retained shared spreadsheet inspection, query, and CSV artifact registrations. |
+| `features/documents/src/tools/sheets/local.ts` | Retained local picker and detached-copy IDs and input shapes. |
+| `features/documents/src/core/sheets-service.ts` | Extracted Library file loading, detached copies and checked publication through Office artifacts. |
+| `features/views-design/src/react/views/EmbeddedSheet.tsx` | Ported debounced grid capture, measurable mount, native selection, preview and numeric chart projection into fragment lifecycle hooks. |
+| `features/views-design/src/react/views/embedded-editors.css` | Ported full-page sizing, menu, preview, suggestion and chart hooks to optional Office CSS. |
+| `features/documents/src/react/sheets/sheets.css` | Ported the embedded grid layout and tokenized dimensions. |
+| `apps/desktop/src/renderer/styles/difm-theme.css` | Mapped engine palette aliases to host Office variables at the grid and portal scopes. |
+| `features/documents/src/react/sheets/sheets-i18n.ts` | Extracted user-visible Spanish spreadsheet and export labels for host-overridable copy. |
+| `features/views-design/src/core/views-i18n.ts` | Extracted Spanish chart, suggestion, and native save labels. |

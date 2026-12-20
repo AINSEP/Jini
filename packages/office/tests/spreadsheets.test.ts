@@ -1,0 +1,147 @@
+import { createToolRegistry } from '@jini-ai/core';
+import { readXlsx } from '@jini-ai/file-processor/read/xlsx';
+import { xlsxExporter } from '@jini-ai/file-processor/write/xlsx';
+import { detectCsvDelimiter } from '@jini-ai/file-processor/csv-dialect';
+import { createDuckDbAnalysis } from '@jini-ai/agent-plugins/spreadsheets/duckdb';
+import ExcelJS from 'exceljs';
+import { describe, expect, it } from 'vitest';
+import { bounds, createSheets, createSpreadsheetLibrary, createWorkbookPort, type WorkbookRef, type WorkbookRow } from '../src/spreadsheets.js';
+import type { ArtifactRef } from '../src/export.js';
+import type { SourceRef } from '../src/storage.js';
+import { createMemoryOffice, createMemoryUnitOfWork } from '../src/testing.js';
+import { createNodeSheetCodec, encodeWorkbook } from '../src/spreadsheets/node.js';
+import { calculateWorkbook } from '../src/spreadsheets/calculate.js';
+import { createWorkbookDuckDbAnalysis } from '../src/spreadsheets/duckdb.js';
+import { buildSpreadsheetTools, registerSpreadsheetTools, type SpreadsheetToolHost } from '../src/spreadsheets/tools.js';
+import { captureWorkbook, numberFormats } from '../src/spreadsheets/workbook.js';
+
+const ref = 'spreadsheet-one' as WorkbookRef;
+const processor = { readXlsx, writeXlsx: xlsxExporter.write, detectCsvDelimiter };
+const codec = createNodeSheetCodec(processor);
+const sheets = createSheets({ codec, analysis: createWorkbookDuckDbAnalysis(createDuckDbAnalysis()) });
+const csv = (text: string) => new TextEncoder().encode(text);
+
+function fixture() {
+  const { store } = createMemoryUnitOfWork<{ spreadsheets: WorkbookRow }>();
+  return createWorkbookPort(store('spreadsheets'), { sheets, calculate: calculateWorkbook, encode: encodeWorkbook(processor) });
+}
+
+describe('spreadsheet compatibility', () => {
+  it('calculates formulas, keeps the suggested draft across reload, and serializes competing edits', async () => {
+    const port = fixture();
+    const initial = await port.create({ ref, title: 'Budget' });
+    const patch = { op: 'sheet.set_range' as const, range: '$A$1:B1', values: [[4, { formula: '=A1*3' }]] };
+    const edit = port.edit({ ref, expectedRevision: initial.revision, patch, suggestion: true });
+    const concurrent = port.edit({ ref, expectedRevision: initial.revision, patch });
+    const race = await Promise.allSettled([edit, concurrent]);
+    expect(race[1]).toMatchObject({ status: 'rejected', reason: { code: 'stale-revision' } });
+    const revised = await edit;
+    expect(await port.open({ ref })).toMatchObject({ revision: 2, pending: 1, reveal: { sheet: 'Sheet1', range: '$A$1:B1' } });
+    expect(await port.readRange({ ref, range: 'B1' })).toEqual({ sheet: 'Sheet1', range: 'B1', values: [[{ formula: '=A1*3', value: 12 }]] });
+    await expect(port.export({ ref, format: 'xlsx' })).rejects.toMatchObject({ code: 'invalid-data' });
+    const accepted = await port.accept({ ref, expectedRevision: revised.revision });
+    expect(accepted.pending).toBe(0);
+    const undone = await port.undo({ ref, expectedRevision: accepted.revision });
+    expect(undone).toMatchObject({ revision: 4, pending: 0, canUndo: false });
+    expect((await port.readRange({ ref, range: 'A1:B1' })).values).toEqual([[null, null]]);
+  });
+
+  it('preserves grid IDs and number formats and returns coded invalid addresses', () => {
+    const grid = JSON.stringify({ sheetOrder: ['stored-id'], sheets: { 'stored-id': { name: 'Data',
+      cellData: { 0: { 0: { v: 1, t: 3 }, 1: { v: 3.5, s: 'money' } } } } }, styles: { money: { n: { pattern: '$0.00' } } } });
+    const document = captureWorkbook(grid, 'xlsx');
+    expect(document.grid).toBe(grid);
+    expect(document.worksheets[0]?.cells[0]?.value).toBe(true);
+    expect(numberFormats(document).get('Data')).toEqual([{ row: 0, column: 1, pattern: '$0.00' }]);
+    for (const range of ['A0', 'A1:B2:C3', 'XFE1', 'B2:A1']) {
+      expect(() => bounds(range)).toThrow(expect.objectContaining({ code: 'invalid-range' }));
+    }
+  });
+
+  it('reopens an original workbook with cached formulas and preserves note, format, merge and hyperlink in a copy', async () => {
+    const source = new ExcelJS.Workbook();
+    const tab = source.addWorksheet('Data');
+    tab.getCell('A1').value = { text: 'Source', hyperlink: 'https://example.com/' };
+    tab.getCell('B2').value = 2;
+    tab.getCell('B2').numFmt = '0.00';
+    tab.getCell('B2').note = 'Original comment';
+    tab.getCell('C2').value = { formula: 'B2*2', result: 4 };
+    tab.mergeCells('A4:B4');
+    const original = new Uint8Array(await source.xlsx.writeBuffer());
+    const port = fixture();
+    const imported = await port.importFile({ ref, file: { name: 'Data.xlsx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', bytes: original } });
+    expect((await port.readRange({ ref, sheet: 'Data', range: 'C2' })).values).toEqual([[{ formula: '=B2*2', value: 4 }]]);
+    const next = await port.edit({ ref, expectedRevision: imported.revision, patch: { op: 'sheet.set_range', range: 'B2', values: [[7]] } });
+    const file = await port.export({ ref, format: 'xlsx', expectedRevision: next.revision });
+    const saved = new ExcelJS.Workbook();
+    await saved.xlsx.load(new Uint8Array(file.bytes).buffer);
+    const copied = saved.getWorksheet('Data')!;
+    expect(copied.getCell('A1').value).toEqual({ text: 'Source', hyperlink: 'https://example.com/' });
+    expect(copied.getCell('B2')).toMatchObject({ value: 7, numFmt: '0.00', note: 'Original comment' });
+    expect(copied.getCell('C2').value).toEqual({ formula: 'B2*2', result: 14 });
+    expect(copied.getCell('B4').master.address).toBe('A4');
+    expect(tab.getCell('B2').value).toBe(2);
+  });
+
+  it('retains Library SQL and CSV projections, with BOOL inputs and formula-like text', async () => {
+    const source = { bytes: csv('label,active,amount\n"Needs, review",true,2\n=1+2,true,4\nDone,false,6\n'), format: 'csv' as const };
+    const signal = new AbortController().signal;
+    expect(await sheets.inspect(source)).toMatchObject({ sheet: 'Sheet1', rowCount: 3,
+      columns: [{ name: 'label', type: 'VARCHAR' }, { name: 'active', type: 'BOOLEAN' }, { name: 'amount', type: 'DOUBLE' }] });
+    const result = await sheets.query({ ...source, signal, sql: 'SELECT label, active, amount FROM sheet WHERE active ORDER BY amount' });
+    expect(result).toEqual({ columns: ['label', 'active', 'amount'],
+      rows: [['Needs, review', true, 2], ['=1+2', true, 4]], truncated: false });
+    expect(new TextDecoder().decode(sheets.encodeResult({ result }))).toBe('label,active,amount\n"Needs, review",true,2\n\'=1+2,true,4\n');
+  });
+
+  it('publishes a detached CSV copy and rejects a result derived from a stale source revision', async () => {
+    const { artifacts, sources, sourceWriteback } = createMemoryOffice<string>();
+    const sourceRef = 'library-original' as SourceRef;
+    const destination = 'library-copy' as ArtifactRef;
+    await sources.transact(tx => tx.create(sourceRef, 'amount\n2\n'));
+    const library = createSpreadsheetLibrary({
+      artifacts,
+      destination: () => destination,
+      links: () => [],
+      async read() {
+        const source = (await sources.read(sourceRef))!;
+        return { file: { name: 'Budget.csv', mimeType: 'text/csv', bytes: csv(source.row) },
+          match: { ref: sourceRef, expectedRevision: source.revision } };
+      },
+      project: ref => artifacts.get(ref),
+    }, sheets);
+    const old = await library.load('library-original', {});
+    await sourceWriteback.writeback({ ref: sourceRef, expectedRevision: 1, content: 'amount\n3\n' });
+    await expect(library.saveResult({ name: 'Query.csv', bytes: csv('amount\n2\n'), match: old.match }, {}))
+      .rejects.toMatchObject({ code: 'stale-revision' });
+    await expect(artifacts.get(destination)).resolves.toBeUndefined();
+    await expect(library.saveCopy('library-original', [{ sheet: 'Sheet1', row: 1, column: 0, value: 7 }], {}))
+      .resolves.toMatchObject({ name: 'Budget (copy).csv' });
+    expect(new TextDecoder().decode(await artifacts.read(destination))).toBe('amount\n7\n');
+    expect((await sources.read(sourceRef))?.row).toBe('amount\n3\n');
+  });
+
+  it('exposes the frozen IDs and applies a saved edit to the active selection', async () => {
+    const workbooks = fixture();
+    await workbooks.create({ ref, title: 'Budget' });
+    const resolve: SpreadsheetToolHost['resolve'] = async () => ({ id: '00000000-0000-4000-8000-000000000000', ref, sheet: 'Sheet1', range: 'B2' });
+    const host = { workbooks, sheets, resolve } as SpreadsheetToolHost;
+    const tools = buildSpreadsheetTools(host);
+    const registry = createToolRegistry({});
+    registerSpreadsheetTools(registry, host, { authorize: () => 'allow' });
+    expect(registry.list({}).map(tool => tool.id).sort()).toEqual(
+      tools.filter(tool => !tool.uiOnly).map(tool => tool.id).sort(),
+    );
+    expect(tools.map(tool => tool.id).sort()).toEqual([
+      'sheet.add_chart', 'sheet.add_rows', 'sheet.add_sheet', 'sheet.create', 'sheet.duplicate', 'sheet.format',
+      'sheet.inspect', 'sheet.list', 'sheet.listLocal', 'sheet.open', 'sheet.openLocal', 'sheet.query', 'sheet.read_range',
+      'sheet.recalc', 'sheet.rename', 'sheet.saveResult', 'sheet.setRange', 'sheet.set_range', 'sheet.trash', 'sheet.undo',
+    ]);
+    const caller = { runId: 'spreadsheet-test', signal: new AbortController().signal };
+    const edit = tools.find(tool => tool.id === 'sheet.set_range')!;
+    expect(await edit.execute({ revision: 1, values: [[18]] }, caller)).toMatchObject({ revision: 2, pending: 0, undoable: true });
+    const read = tools.find(tool => tool.id === 'sheet.read_range')!;
+    expect(await read.execute({}, caller)).toMatchObject({ sheet: 'Sheet1', range: 'B2', values: [[18]] });
+  });
+});

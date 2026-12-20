@@ -1,0 +1,50 @@
+.jini-office-spreadsheets { min-width: 0; }
+.jini-office-spreadsheets__grid {
+  position: relative;
+  width: 100%;
+  height: var(--jini-office-spreadsheets-grid-height, clamp(17rem, 55vh, 38rem));
+  min-height: var(--jini-office-spreadsheets-grid-min-height, 17rem);
+  margin-top: var(--jini-office-space-3, var(--jini-space-3, 0.75rem));
+  border: var(--jini-office-border-width, 1px) solid var(--jini-office-spreadsheets-grid-border, var(--jini-border, #d4d4d8));
+  overflow: hidden;
+}
+.jini-office-spreadsheets {
+  color: var(--jini-office-spreadsheets-grid-ink, var(--jini-text, CanvasText));
+  font-family: var(--jini-office-font-body, var(--jini-font-sans, system-ui));
+}
+.jini-office-spreadsheets[data-office="true"] .jini-office-spreadsheets__grid {
+  height: var(--jini-office-spreadsheets-grid-height, calc(100dvh - 258px));
+  min-height: var(--jini-office-spreadsheets-grid-min-height, 430px);
+}
+.jini-office-spreadsheets__surface { position: absolute; inset: 0; min-width: 0; overflow: hidden; }
+.jini-office-spreadsheets__header,
+.jini-office-spreadsheets__actions,
+.jini-office-spreadsheets__review {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--jini-office-space-2, var(--jini-space-2, 0.5rem));
+}
+.jini-office-spreadsheets__actions,
+.jini-office-spreadsheets__menu { margin-inline-start: auto; }
+.jini-office-spreadsheets__review[hidden] { display: none; }
+.jini-office-spreadsheets[data-suggested="true"] .jini-office-spreadsheets__review {
+  border-inline-start: var(--jini-office-spreadsheets-review-width, 3px) solid var(--jini-office-accent, var(--jini-primary, Highlight));
+  padding-inline-start: var(--jini-office-space-2, var(--jini-space-2, 0.5rem));
+}
+.jini-office-spreadsheets__preview { min-width: 0; overflow-x: auto; }
+.jini-office-spreadsheets__preview table { border-collapse: collapse; width: 100%; }
+.jini-office-spreadsheets__preview :is(th, td) {
+  border: var(--jini-office-border-width, 1px) solid var(--jini-office-spreadsheets-grid-border, var(--jini-border, #d4d4d8));
+  padding: var(--jini-office-space-2, var(--jini-space-2, 0.5rem));
+}
+.jini-office-spreadsheets__preview th {
+  text-align: start;
+  background: var(--jini-office-spreadsheets-grid-surface-raised, var(--jini-bg-elevated, Canvas));
+}
+.jini-office-spreadsheets__chart {
+  margin: var(--jini-office-space-3, var(--jini-space-3, 0.75rem)) 0;
+  padding: var(--jini-office-space-3, var(--jini-space-3, 0.75rem));
+  border: var(--jini-office-border-width, 1px) solid var(--jini-office-spreadsheets-grid-border, var(--jini-border, #d4d4d8));
+  border-radius: var(--jini-office-radius, var(--jini-radius-md, 0.5rem));
+}

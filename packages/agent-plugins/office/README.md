@@ -66,3 +66,24 @@ classes and the `data-office`, `data-piece`, `data-view` and
 `data-selected` attributes directly. For a host using the shared look
 controller from `@jini-ai/agent-plugins/plugin-ui`, apply the controller to
 the fragment wrapper. The shell works without a stylesheet.
+
+## Spreadsheet editor
+
+Use `createSpreadsheetPageAdapter` from
+`@jini-ai/agent-plugins/office/spreadsheets` as the shell's `spreadsheets` loader.
+The list view invokes the existing `sheet_list` catalog tool. Selecting a file
+opens the editor view with the host-owned workbook reference.
+
+```js
+loaders: {
+  spreadsheets: async () => createSpreadsheetPageAdapter({
+    bindings,
+    loadGrid: async () => (await import('@jini-ai/office/spreadsheets/univer')).mountSheetGrid,
+  }),
+}
+```
+
+Bind `open` and `patch` to the workspace editor service. Optionally supply
+`download`, `pick`, `ask`, `select`, and a numeric `mountChart` slot. Import
+`@jini-ai/office/spreadsheets/styles.css` for the editor chrome and
+`@jini-ai/office/spreadsheets/univer.css` for the default grid adapter styles.
