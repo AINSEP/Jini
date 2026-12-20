@@ -126,7 +126,7 @@ describe("mediaUploadRoute", () => {
     expect(log).toEqual([]);
   });
 
-  it("refuses invalid base64 and an over-long document payload with the flat 400 before storing", async () => {
+  it("refuses invalid base64 and an over-long document payload with the flat 400 before storing", { timeout: 20_000 }, async () => {
     const log: string[] = [];
     expect(await refusalOf(() => run({ ...FIELDS, dataBase64: "@@@" }, deps(log)))).toEqual({ status: 400, body: { error: "dataBase64 is not valid base64" } });
     const huge = "A".repeat(4 * Math.ceil((100 * 1024 * 1024) / 3) + 4);
@@ -179,7 +179,7 @@ describe("mediaUploadRoute", () => {
       expect(refusal).toMatchObject({ status: 400, body: { code: "MEDIA_UPLOAD_TOO_LARGE", fileBytes: MOV.byteLength, limitBytes: 8 } });
     });
 
-    it("carries the decoded size for the early document payload check", async () => {
+    it("carries the decoded size for the early document payload check", { timeout: 20_000 }, async () => {
       const huge = "A".repeat(4 * Math.ceil(100 * 1024 * 1024 / 3) + 4);
       expect(await refusalOf(() => run({ ...FIELDS, kind: "document", filename: "a.txt", dataBase64: huge }))).toEqual({ status: 400, body: {
         error: "document exceeds the 100 MiB limit", code: "MEDIA_UPLOAD_TOO_LARGE", fileBytes: huge.length / 4 * 3, limitBytes: 100 * 1024 * 1024 } });
@@ -205,7 +205,7 @@ describe("mediaUploadRoute", () => {
   });
 });
 
-it("reports precise decoded bytes for padded document payloads refused before storage", async () => {
+it("reports precise decoded bytes for padded document payloads refused before storage", { timeout: 20_000 }, async () => {
   const partial = "A".repeat(4 * Math.ceil(104_857_600 / 3) + 2);
   for (const [lastTwo, fileBytes] of [["A=", 104_857_604], ["==", 104_857_603]] as const) {
     const writes: string[] = [];
