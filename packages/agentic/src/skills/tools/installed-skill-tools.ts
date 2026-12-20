@@ -302,7 +302,18 @@ export function buildSkillToolRegistrations(
 ): ToolRegistration[] {
   const catalog: AgentToolDefinition[] = sources.map((source) => ({
     name: source.id,
-    description: source.description,
+    purpose: source.description,
+    description: `Read the installed ${source.skillName} skill instructions or one supporting text file.
+Use when: You need the instructions in this installed standalone skill's SKILL.md, or want to read a supporting text file listed under files. bundledFiles also inventories entries that may not be readable as text. Skill author’s description: ${source.description.replace(/\s+/g, ' ').trim()}
+Don't use when: You want to install a new standalone skill (use skills_install instead) or load guidance from a multi-skill Agent Plugin package (use load_agent_plugin instead).
+Arguments: Optional file (string relative to this skill folder, e.g. "references/guide.md"). Omit file (pass {}) to read SKILL.md. Any other argument key is rejected.
+Returns: { skillName, guidance, files, note?, bundledFiles: [{ kind, root, path }] } where guidance holds SKILL.md, the requested text, or cached instructions if a file request is refused, files lists readable supporting files, bundledFiles lists paths under references/, scripts/, and assets/, and note explains any refused file request (unknown, unsafe, binary, over 256 KiB, or missing file reader).
+Side effects: Reads cached skill guidance or requests a supporting file through the host reader. File locations use a host-named root and relative paths.
+Fails when: Input is not an object or file is not a string (ToolInputError), any key other than file is provided (Error), the caller lacks the host's configured skill permission, or the injected file reader throws an underlying I/O error.`,
+    metadata: { search: {
+      keywords: `skill instructions reference guide ${source.skillName}`,
+      queries: [`Show me the instructions for ${source.skillName}.`, 'Read the reference guide that comes with this skill.'],
+    } },
     sideEffects: "none",
     authorization: { permission: host.permission },
     inputSchema: SKILL_INPUT_SCHEMA,

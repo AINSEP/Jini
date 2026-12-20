@@ -30,10 +30,10 @@ describe('createEmailTemplatesAgentToolCatalog', () => {
 
   it('names the bound permission in the write tools’ model-facing text and nowhere else', () => {
     expect(byName.get('email_template_create')!.description.endsWith(' Requires host.edit_html.')).toBe(true);
-    expect(byName.get('email_template_edit')!.description).toContain('a stale version writes nothing (EMAIL_TEMPLATES_VERSION_CONFLICT). Returns the saved template. ');
+    expect(byName.get('email_template_edit')!.description).toContain('expectedVersion is stale or another writer edited the template concurrently (EMAIL_TEMPLATES_VERSION_CONFLICT).');
     expect(byName.get('email_template_edit')!.description.endsWith(' Requires host.edit_html.')).toBe(true);
     expect(byName.get('email_template_list')!.description).toBe(
-      "Lists this site's HTML email templates. Returns {templates:[{id,name,subject,fields,version,updatedAt}]}. Requires content.read.",
+      "List this site's saved HTML email templates, ordered most recently updated first.\nUse when: Browsing available email templates, finding a template id before reading or editing it, or checking template subjects and declared fields.\nDon't use when: Reading a template's full HTML body — use email_template_get instead; rendering a template with sample or real values — use email_template_preview instead; creating or updating a template — use email_template_create or email_template_edit instead.\nArguments: limit (optional integer 1–100, default 25) caps page size; cursor (optional string) is the nextCursor token returned by an earlier email_template_list call.\nReturns: { templates: [{ id, name, subject, fields, version, updatedAt }], nextCursor? }. Pass id to email_template_get or email_template_preview, and pass nextCursor back as cursor for the next page.\nSide effects: None; read-only listing of saved templates.\nFails when: Caller lacks content.read permission (EMAIL_TEMPLATES_FORBIDDEN), input is not an object (ToolInputError), or limit or cursor is invalid (EMAIL_TEMPLATES_INVALID_INPUT).\nKeywords: email templates, list newsletters, transactional mail, \"Show me all my email templates\", \"What email templates do we have saved?\"",
     );
     for (const name of ['email_template_list', 'email_template_get', 'email_template_preview']) {
       expect(byName.get(name)!.description).not.toContain('host.edit_html');

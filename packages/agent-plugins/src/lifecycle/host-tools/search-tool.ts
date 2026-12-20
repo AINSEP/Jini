@@ -109,14 +109,14 @@ function searchAgentPluginLocalDescription(names: HostSearchToolNames = {}): str
     "Use when: You need to see which installed plugins can help with a task.",
     "Don't use when: You know which plugin you need and want its full instructions." +
       (names.loadGuidance ? ` Use ${names.loadGuidance} to open the guidance.` : ""),
-    "Arguments: Leave the query empty to list all installed plugins in plugin ID order. " +
+    "Arguments: Optional query, offset (default 0), and limit (1–50, default 10). Leave the query empty to list all installed plugins in plugin ID order. " +
       "Use the returned nextOffset as offset to continue, keeping the query and limit unchanged." +
       (names.inventory ? ` For the full plugin inventory, use ${names.inventory}.` : ""),
-    "Returns: Matching plugins with their IDs, short descriptions, enabled status, and maturity when known.",
+    "Returns: matches with plugin IDs, short descriptions, enabled status, and maturity when known, plus totalInstalled, totalMatches, and nextOffset (null on the last page).",
     "Side effects: Searches local packages only and leaves them as they are." +
       (names.setEnabled ? ` ${names.setEnabled} changes enabled status.` : "") +
       " Offer to enable an off plugin. Maturity labels describe the plugin. Read its guidance before connecting or requesting credentials.",
-    "Fails when: The input is invalid, permission is denied, or installed plugin information is unavailable.",
+    "Fails when: ToolInputError for invalid argument types or offsets, RangeError if a result exceeds the page byte budget, or the host denies permission or cannot read the catalog.",
   ].join("\n");
 }
 

@@ -347,8 +347,15 @@ export function createTerminalToolRegistrations(requiredArgs: Pick<CreateTermina
     create: {
       descriptor: {
         id: TERMINAL_CREATE_TOOL_ID,
-        description:
-          'Spawns an interactive shell session (a real PTY) rooted at a resolved working directory and returns its session id. Every subsequent write/resize/kill against that id is validated separately (see terminal-session.ts) rather than re-gated through this tool.',
+        purpose: 'Spawn an interactive PTY shell session rooted at a host-authorized working directory.',
+        description: `Spawns an interactive shell session (PTY) rooted at a resolved working directory and binds ownership to the calling principal.
+Use when: Starting a new interactive terminal session through ToolExecutor authorization so a host or caller can subsequently attach, write, resize, or kill that session by id.
+Don't use when: Sending input to, resizing, attaching to, or killing an already-running terminal session (use the terminal session manager's write, resize, attach, or kill methods with the returned session id instead).
+Arguments: Pass cwd (required non-empty resolved workspace directory path authorized by the host); optionally pass resourceRef (opaque scoping string or null), cols and rows (terminal dimensions as numbers), and shell (shell executable path or null).
+Returns: TerminalSessionInfo {id, resourceRef, cwd, shell, cols, rows, status, createdAt, updatedAt, exitCode, signal}; use id for subsequent session operations.
+Side effects: Spawns a live OS shell process in the PTY service and records principal ownership metadata in memory; subsequent write/resize/kill calls against the returned id are validated by principal ownership rather than re-gated through this tool.
+Fails when: The ToolPolicy denies execution (default denyAllTerminalCreatePolicy rejects all callers unless the host supplies a permissive policy), input.cwd is missing or empty (Error: "terminal.create: input.cwd must be a non-empty string"), or the underlying TerminalService fails to spawn the PTY.
+Keywords: open terminal, start shell session, create pty. Example requests: "Start a new terminal session in the workspace directory." "Open an interactive shell for this project."`,
         inputSchema: {
           type: 'object', additionalProperties: false, required: ['cwd'],
           properties: {

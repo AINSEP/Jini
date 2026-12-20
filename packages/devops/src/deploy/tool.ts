@@ -128,7 +128,23 @@ export function createDeployPublishToolRegistration(
   return {
     descriptor: {
       id: DEPLOY_PUBLISH_TOOL_ID,
-      description: 'Publishes a file set to a bound deploy target (a hosting provider the host registered).',
+      purpose: 'Publish a static file set to a bound hosting deploy target and return its live URL.',
+      description: `Publishes a file set to a bound deploy target (a hosting provider registered by the host) and returns the deployment URL and status.
+Use when: Deploying an already-prepared set of static files directly to a configured hosting provider target.
+Don't use when: Exporting a static site bundle without publishing — use deployment_trigger_export instead; checking an export's status or diagnosing export issues — use deployment_get_export_status or deployment_diagnose_static_export instead; managing deployment secrets — use deployment_ops_list_secrets or deployment_ops_set_secret instead.
+Arguments: targetId (required string matching a bound DeployTarget id), files (required DeployFile[] of { file, data, contentType? } with deploy-relative paths), projectName (required string, with naming rules set by the target), and optional metadata (target-specific option bag forwarded to the target).
+Returns: { targetId, url, deploymentId?, status, statusMessage?, reachableAt?, providerMetadata? } where status is 'ready' | 'protected' | 'failed' | 'link-delayed'.
+Side effects: Calls the selected target's publish adapter. Depending on the target, this can upload files, publish a URL, and update custom-domain DNS records. The default tool policy denies publishing.
+Fails when: Authorization policy denies the call (default denyAllDeployPublishPolicy denies every principal, or principal lacks an allowed role), no bound target matches targetId (DeployError status 404, details.errorCode 'deploy_target_not_found'), the target rejects malformed input, credentials, or upstream provider requests (DeployError), or execution is cancelled or times out. The target receives the abort signal.`,
+      metadata: {
+        search: {
+          keywords: 'deploy publish website hosting upload files go live',
+          queries: [
+            'Publish my built site files to the hosting provider.',
+            'Deploy this static file set live and give me the URL.',
+          ],
+        },
+      },
       ...(requiresConfirmation !== undefined ? { requiresConfirmation } : {}),
       ...(timeoutMs !== undefined ? { timeoutMs } : {}),
     },

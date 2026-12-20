@@ -110,7 +110,21 @@ function registrations(deps: LocalAccessToolOptions): ToolRegistration[] {
   const { modes, policy, tokenLocation } = deps;
   return [{
     descriptor: {
-      id: 'settings.local_access.get', description: 'Read the current local access mode.',
+      id: 'settings.local_access.get',
+      purpose: 'Read the current local access mode (open or locked).',
+      description: `Read the current local access mode.
+Use when: You need to check whether local access to this host is currently open or locked.
+Don't use when: You want to lock or unlock local access — use settings.local_access.set instead.
+Arguments: None. Pass {} or omit input; any properties are refused.
+Returns: { mode } where mode is "open" or "locked".
+Side effects: None — read-only; changes no settings and touches no credentials.
+Fails when: Throws ToolInputError with code INVALID_GET ("Reading local access takes no arguments.") when input is not an empty object.`,
+      metadata: {
+        search: {
+          keywords: 'local access status locked open security mode check',
+          queries: ['Is local access currently locked or open?', 'Check the local access security setting.'],
+        },
+      },
       inputSchema: z.toJSONSchema(getInput), readOnly: true, sideEffects: 'none',
     },
     policy,
@@ -120,7 +134,21 @@ function registrations(deps: LocalAccessToolOptions): ToolRegistration[] {
     },
   }, {
     descriptor: {
-      id: 'settings.local_access.set', description: 'Change the local access mode. Opening may require host approval.',
+      id: 'settings.local_access.set',
+      purpose: 'Change the local access mode. Opening may require host approval.',
+      description: `Change the local access mode. Opening may require host approval.
+Use when: The user wants to lock local access to require authentication, or unlock it to open mode (the host may require an approval card).
+Don't use when: You only want to check the current mode — use settings.local_access.get instead.
+Arguments: mode is required and must be "open" or "locked". No additional properties are accepted.
+Returns: { mode } when set to "open", or { mode, tokenLocation } when set to "locked", naming the shell view that displays the launch MCP token.
+Side effects: Locking delivers the HTTP-only session cookie to the host shell. A changed mode is recorded in the trusted checkpoint when configured. Opening from "locked" asks for approval only when the host configures one.
+Fails when: Throws ToolInputError with code INVALID_SET ("Changing local access requires only mode, either open or locked."), APPROVAL_REQUIRED ("Opening locked local access requires an authorized settings call and any configured approval.") when the call is unauthorized or a configured approval is declined, or APPROVAL_STALE ("The unlock request was cancelled or superseded. Request fresh approval.") if aborted or superseded while waiting for a configured approval. Shell delivery or checkpoint errors can also propagate.`,
+      metadata: {
+        search: {
+          keywords: 'lock local access unlock open mode security require token',
+          queries: ['Lock local access so a token is required.', 'Unlock local access back to open mode.'],
+        },
+      },
       inputSchema: z.toJSONSchema(setInput), readOnly: false, sideEffects: 'mutates-durable-state',
     },
     policy,

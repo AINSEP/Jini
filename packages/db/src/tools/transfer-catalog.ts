@@ -31,6 +31,7 @@ export function getDatabaseTransferAgentToolCatalog(
   return [
     {
       name: PLAN_TOOL_ID,
+      purpose: "Plan a read-only copy of the source's data into the saved Postgres destination and return a planId.",
       description: messages.plan({ naming }),
       sideEffects: "none",
       authorization: { permission: RUN_PERMISSION },
@@ -38,6 +39,7 @@ export function getDatabaseTransferAgentToolCatalog(
     },
     {
       name: SET_DESTINATION_TOOL_ID,
+      purpose: "Show a private form for the user to enter, test, and save a Postgres destination database.",
       description: messages.setDestination,
       sideEffects: "mutates-durable-state",
       authorization: { permission: RUN_PERMISSION },
@@ -45,6 +47,7 @@ export function getDatabaseTransferAgentToolCatalog(
     },
     {
       name: STATUS_TOOL_ID,
+      purpose: "Report the saved Postgres copy destination, last copy run outcome, and remote copy marker.",
       description: messages.status,
       sideEffects: "none",
       authorization: { permission: RUN_PERMISSION },
@@ -52,6 +55,7 @@ export function getDatabaseTransferAgentToolCatalog(
     },
     {
       name: DATABASE_TRANSFER_RUN_TOOL_ID,
+      purpose: "Execute a planned copy snapshot into the saved Postgres destination schema.",
       inputExample: { planId: "backup-transfer-plan-4" },
       description: messages.run,
       sideEffects: "mutates-durable-state",

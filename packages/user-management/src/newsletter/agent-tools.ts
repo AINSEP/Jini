@@ -62,7 +62,15 @@ export const newsletterAgentToolCatalog: AgentToolDefinition[] = [
   // --- Read tools ---
   {
     name: "newsletter_list_campaigns",
-    description: "Lists the workspace's campaigns, optionally filtered by status. Read-only. Call this to find a campaign's id before getting, updating, canceling, or pausing it.",
+    purpose: "List the workspace's newsletter campaigns, optionally filtered by status.",
+    description: `List the workspace's newsletter campaigns, optionally filtered by status.
+Use when: You need to browse existing campaigns, filter them by lifecycle status, or find a campaignId before reading, editing, canceling, or pausing it.
+Don't use when: You already have a campaignId and want that one campaign's details — use newsletter_get_campaign instead; or you want per-recipient delivery rows — use newsletter_list_send_log instead.
+Arguments: Optional limit (1-100, default 100), optional cursor from a previous call's nextCursor, and optional status (draft, scheduled, sending, sent, paused, canceled, failed).
+Returns: { campaigns, nextCursor, more? } where each campaign includes id, status, subject, preheader, fromName, fromEmail, replyTo, listId, scheduledAt, counters, version, createdAt, and updatedAt.
+Side effects: None; read-only.
+Fails when: The caller lacks admin.newsletter.read (NEWSLETTER_FORBIDDEN), or input/limit/cursor fails validation (ToolInputError).
+Keywords: email campaigns, newsletters, drafts. Examples: "Show me our draft newsletters." / "What email campaigns have we sent or scheduled?"`,
     sideEffects: "none",
     authorization: { permission: "admin.newsletter.read" },
     inputSchema: {
@@ -83,7 +91,15 @@ export const newsletterAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: "newsletter_get_campaign",
     inputExample: { campaignId: EXAMPLE_CAMPAIGN_ID },
-    description: "Fetches a single campaign's full details by id, including its current status and delivery counters. Read-only.",
+    purpose: "Fetch full details and delivery counters for one newsletter campaign.",
+    description: `Fetch full details and delivery counters for one newsletter campaign by id.
+Use when: You already have a campaignId and need its current status, editorial fields, scheduledAt, version, or delivery counters.
+Don't use when: You do not know the campaignId yet — use newsletter_list_campaigns instead; or you need per-recipient delivery records — use newsletter_list_send_log instead.
+Arguments: Required campaignId; obtain it from newsletter_list_campaigns or newsletter_create_campaign.
+Returns: { campaign } with id, status, subject, preheader, fromName, fromEmail, replyTo, listId, scheduledAt, counters, version, createdAt, and updatedAt.
+Side effects: None; read-only.
+Fails when: The caller lacks admin.newsletter.read (NEWSLETTER_FORBIDDEN), the campaign does not exist in this workspace (NEWSLETTER_CAMPAIGN_NOT_FOUND), or campaignId is missing or invalid (ToolInputError).
+Keywords: campaign details, newsletter status, delivery count. Examples: "Pull up the details for this newsletter campaign." / "How many emails has this campaign delivered so far?"`,
     sideEffects: "none",
     authorization: { permission: "admin.newsletter.read" },
     inputSchema: {
@@ -95,7 +111,15 @@ export const newsletterAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "newsletter_list_lists",
-    description: "Lists the workspace's subscriber lists. Read-only. Call this to find a listId before creating a campaign, adding a subscription, or archiving a list.",
+    purpose: "List all subscriber mailing lists in the workspace.",
+    description: `List all subscriber mailing lists in the workspace.
+Use when: You need to see existing subscriber lists or find a listId before creating a campaign, listing or adding subscriptions, or archiving a list.
+Don't use when: You want the individual subscribers on a list — use newsletter_list_subscriptions instead; or you want to create a new list — use newsletter_create_list instead.
+Arguments: Takes no required arguments (pass an empty object {}).
+Returns: { lists } where each list has id, name, slug, isDefault, and status.
+Side effects: None; read-only.
+Fails when: The caller lacks admin.newsletter.read (NEWSLETTER_FORBIDDEN), or input is not an object (ToolInputError).
+Keywords: mailing lists, subscriber lists, audience segments. Examples: "What subscriber lists do we have?" / "Show me all our mailing lists."`,
     sideEffects: "none",
     authorization: { permission: "admin.newsletter.read" },
     inputSchema: {
@@ -108,7 +132,15 @@ export const newsletterAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: "newsletter_list_subscriptions",
     inputExample: { listId: EXAMPLE_LIST_ID },
-    description: "Lists the subscriptions on one list. Read-only.",
+    purpose: "List the subscriptions belonging to one newsletter list.",
+    description: `List the subscriptions belonging to one newsletter list.
+Use when: You want to see subscription records and status on a specific list, or look up a subscriptionId before removing a subscription or resending its confirmation email.
+Don't use when: You need to find a listId first — use newsletter_list_lists instead; or you want per-recipient delivery outcomes for a sent campaign — use newsletter_list_send_log instead.
+Arguments: Required listId (from newsletter_list_lists or newsletter_create_list), optional limit (1-100, default 100), and optional cursor from a previous call's nextCursor.
+Returns: { subscriptions, nextCursor, more? } where each subscription has id, listId, subscriberId, status, source, subscribedAt, and unsubscribedAt.
+Side effects: None; read-only.
+Fails when: The caller lacks admin.newsletter.subscriber.read (NEWSLETTER_FORBIDDEN), or listId/limit/cursor is invalid (ToolInputError).
+Keywords: list subscribers, mailing list members, signups. Examples: "Who is subscribed to this mailing list?" / "Show me everyone signed up for our newsletter list."`,
     sideEffects: "none",
     authorization: { permission: "admin.newsletter.subscriber.read" },
     inputSchema: {
@@ -123,7 +155,15 @@ export const newsletterAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: "newsletter_list_send_log",
     inputExample: { campaignId: EXAMPLE_CAMPAIGN_ID },
-    description: "Lists the per-recipient delivery log for one campaign (id, recipient email, delivery status, attempts). Read-only; PII-adjacent (recipient email addresses). Returns at most 100 rows per page; supply the previous nextCursor and stop on null.",
+    purpose: "List per-recipient delivery log rows for one newsletter campaign.",
+    description: `List per-recipient delivery log rows for one newsletter campaign.
+Use when: You need to inspect recorded recipient send statuses, attempt counts, or recorded errors.
+Don't use when: You only need summary counters for a campaign — use newsletter_get_campaign instead; or you want list membership — use newsletter_list_subscriptions instead.
+Arguments: Required campaignId (from newsletter_list_campaigns), optional limit (1-100, default 100), and optional cursor from a previous call's nextCursor (stop when nextCursor is null).
+Returns: { sends, nextCursor, more?, truncated } where each send row includes id, subscriberId, recipientEmail, status, attempts, providerMessageId, lastError, nextAttemptAt, and updatedAt.
+Side effects: None; read-only (returns recipient email addresses).
+Fails when: The caller lacks admin.newsletter.subscriber.read (NEWSLETTER_FORBIDDEN), the campaign does not exist (NEWSLETTER_CAMPAIGN_NOT_FOUND), or campaignId/limit/cursor is invalid (ToolInputError).
+Keywords: delivery log, sent emails, recipient history. Examples: "Did everyone actually receive this newsletter?" / "Show me who didn't get this campaign and why."`,
     sideEffects: "none",
     authorization: { permission: "admin.newsletter.subscriber.read" },
     inputSchema: {
@@ -140,8 +180,15 @@ export const newsletterAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: "newsletter_create_campaign",
     inputExample: { subject: "The monthly garden update", fromName: "Garden Club", fromEmail: "news@example.test", replyTo: "editors@example.test", listId: EXAMPLE_LIST_ID },
-    description:
-      "Creates a new newsletter campaign in 'draft' status. Returns {campaign}. Use newsletter_update_campaign to edit it, newsletter_send_test for an owner-only test, or newsletter_send_campaign/newsletter_schedule_campaign for a human-confirmed subscriber send. Refuses an unknown list or invalid editorial fields.",
+    purpose: "Create a new newsletter campaign in draft status.",
+    description: `Create a new newsletter campaign in draft status without sending any email.
+Use when: You want to start a new newsletter draft targeting an active subscriber list before editing, testing, scheduling, or sending it.
+Don't use when: You want to edit an existing draft — use newsletter_update_campaign instead; or you want to send or schedule a campaign — use newsletter_send_test, newsletter_send_campaign, or newsletter_schedule_campaign instead.
+Arguments: Required subject (1-998 chars), fromName, fromEmail, replyTo, and listId (obtain from newsletter_list_lists or newsletter_create_list); optional preheader (max 300 chars, or null).
+Returns: { campaign } containing the new draft campaign record with its id, status ("draft"), version, and counters.
+Side effects: Writes a new draft campaign row and its initial revision in durable storage; sends no email.
+Fails when: The caller lacks admin.newsletter.campaign.compose (NEWSLETTER_FORBIDDEN), listId does not exist (NEWSLETTER_LIST_NOT_FOUND), the list is archived or editorial fields exceed length bounds (NEWSLETTER_VALIDATION_FAILED), or required string fields are missing (ToolInputError).
+Keywords: draft newsletter, create email campaign, new announcement. Examples: "Draft a new email newsletter for our club." / "Start a newsletter campaign without sending it yet."`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: "admin.newsletter.campaign.compose" },
     inputSchema: {
@@ -154,8 +201,15 @@ export const newsletterAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: "newsletter_update_campaign",
     inputExample: { campaignId: EXAMPLE_CAMPAIGN_ID, subject: "The spring garden update" },
-    description:
-      "Edits an existing campaign's editorial fields (subject/preheader/fromName/fromEmail/replyTo/listId). Only works while the campaign is 'draft' — refused once it is scheduled or beyond. A partial patch: omitted fields keep their current value. Never changes status.",
+    purpose: "Update editorial fields on an existing draft newsletter campaign.",
+    description: `Update editorial fields on an existing draft newsletter campaign.
+Use when: You need to change the subject, preheader, sender details, or target listId of a campaign that is still in draft status.
+Don't use when: You want to start a new campaign — use newsletter_create_campaign instead; or you want to cancel or pause a campaign — use newsletter_cancel_campaign or newsletter_pause_campaign instead.
+Arguments: Required campaignId (from newsletter_list_campaigns or newsletter_create_campaign), plus any subset of subject, preheader (string or null), fromName, fromEmail, replyTo, and listId; omitted fields keep their existing values.
+Returns: { campaign } with the updated draft campaign fields and incremented version.
+Side effects: Updates the campaign row and appends a new revision in durable storage; never changes campaign status or sends email.
+Fails when: The caller lacks admin.newsletter.campaign.compose (NEWSLETTER_FORBIDDEN), the campaign does not exist (NEWSLETTER_CAMPAIGN_NOT_FOUND), the campaign is no longer in draft status (NEWSLETTER_CAMPAIGN_NOT_EDITABLE), listId does not exist (NEWSLETTER_LIST_NOT_FOUND), the list is archived or field lengths are invalid (NEWSLETTER_VALIDATION_FAILED), or campaignId is invalid (ToolInputError).
+Keywords: edit newsletter, update draft campaign, change subject. Examples: "Change the subject line on this draft newsletter." / "Switch which mailing list this draft campaign goes to."`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: "admin.newsletter.campaign.compose" },
     inputSchema: {
@@ -168,8 +222,15 @@ export const newsletterAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: "newsletter_cancel_campaign",
     inputExample: { campaignId: EXAMPLE_CAMPAIGN_ID },
-    description:
-      "Cancels a 'draft' or 'scheduled' campaign, terminally taking it out of the send pipeline before it ever sends. This is a safety/rollback action — it never causes mail to go out, only prevents it. Cannot cancel a campaign that is already 'sending' or 'sent'.",
+    purpose: "Cancel a draft or scheduled newsletter campaign so it will not send.",
+    description: `Cancel a draft or scheduled newsletter campaign, permanently removing it from the send pipeline.
+Use when: You want to stop a draft or scheduled campaign before delivery starts.
+Don't use when: The campaign is already actively sending — use newsletter_pause_campaign instead; or you only want to edit a draft — use newsletter_update_campaign instead.
+Arguments: Required campaignId; obtain it from newsletter_list_campaigns or newsletter_get_campaign.
+Returns: { campaign } with status set to "canceled".
+Side effects: Transitions the campaign status to "canceled" and appends a revision in durable storage; never sends email.
+Fails when: The caller lacks admin.newsletter.campaign.compose (NEWSLETTER_FORBIDDEN), the campaign does not exist (NEWSLETTER_CAMPAIGN_NOT_FOUND), the campaign status cannot transition to canceled such as sending or sent (NEWSLETTER_CAMPAIGN_NOT_EDITABLE), or campaignId is invalid (ToolInputError).
+Keywords: cancel newsletter, stop scheduled campaign, abort email. Examples: "Cancel this scheduled newsletter before it goes out." / "Pull the plug on this draft email campaign."`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: "admin.newsletter.campaign.compose" },
     inputSchema: {
@@ -182,8 +243,15 @@ export const newsletterAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: "newsletter_pause_campaign",
     inputExample: { campaignId: EXAMPLE_CAMPAIGN_ID },
-    description:
-      "Pauses a campaign that is actively 'sending', halting remaining recipients without a confirmation card. An in-flight recipient may finish. Returns {campaign}. Use newsletter_resume_campaign to resume with human confirmation. Refuses campaigns that are not sending.",
+    purpose: "Pause an actively sending newsletter campaign to halt remaining deliveries.",
+    description: `Pause an actively sending newsletter campaign to halt remaining deliveries without a confirmation card.
+Use when: A campaign is currently sending and you need to stop outbound mail to remaining recipients immediately.
+Don't use when: The campaign is still draft or scheduled — use newsletter_cancel_campaign instead; or you want to restart a paused campaign — use newsletter_resume_campaign instead.
+Arguments: Required campaignId; obtain it from newsletter_list_campaigns or newsletter_get_campaign.
+Returns: { campaign } with status set to "paused".
+Side effects: Transitions the campaign status to "paused" in durable storage and stops further batches (an in-flight recipient may finish); never sends new mail.
+Fails when: The caller lacks admin.newsletter.campaign.send (NEWSLETTER_FORBIDDEN), the campaign does not exist (NEWSLETTER_CAMPAIGN_NOT_FOUND), the campaign is not currently in sending status (NEWSLETTER_CAMPAIGN_NOT_EDITABLE), or campaignId is invalid (ToolInputError).
+Keywords: pause newsletter, halt sending, stop email blast. Examples: "Pause this newsletter that is currently sending." / "Stop the rest of the emails on this campaign right now."`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: "admin.newsletter.campaign.send" },
     inputSchema: {
@@ -198,7 +266,15 @@ export const newsletterAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: "newsletter_create_list",
     inputExample: { name: "Garden Club Updates", slug: "garden-club" },
-    description: "Creates a new subscriber list with a unique name and slug. Always created active, never the default list.",
+    purpose: "Create a new active subscriber mailing list with a unique slug.",
+    description: `Create a new active subscriber mailing list with a unique workspace slug.
+Use when: You need a new mailing list for a distinct audience or topic before creating campaigns or adding subscriptions.
+Don't use when: You want to inspect existing lists — use newsletter_list_lists instead; or you want to retire an existing list — use newsletter_archive_list instead.
+Arguments: Required non-empty name and workspace-unique slug.
+Returns: { list } containing id, name, slug, isDefault (always false), and status ("active").
+Side effects: Writes a new active non-default list row in durable storage; sends no email.
+Fails when: The caller lacks admin.newsletter.list.manage (NEWSLETTER_FORBIDDEN), name or slug is blank (NEWSLETTER_VALIDATION_FAILED), a list with that slug already exists in the workspace (NEWSLETTER_CONFLICT), or required string fields are missing (ToolInputError).
+Keywords: create mailing list, new subscriber list, audience group. Examples: "Create a new mailing list for club updates." / "Set up a fresh newsletter list with its own slug."`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: "admin.newsletter.list.manage" },
     inputSchema: {
@@ -214,7 +290,15 @@ export const newsletterAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: "newsletter_archive_list",
     inputExample: { listId: EXAMPLE_LIST_ID },
-    description: "Archives a subscriber list. The workspace's default 'all subscribers' list can never be archived and is refused.",
+    purpose: "Archive a non-default subscriber mailing list.",
+    description: `Archive a non-default subscriber list so it cannot be chosen for new campaign drafts or subscriptions.
+Use when: You want to retire an unused subscriber list while keeping historical campaign records intact.
+Don't use when: You want to remove a single person from a list — use newsletter_remove_subscription instead; or you want to see which list is the default — use newsletter_list_lists instead.
+Arguments: Required listId; obtain it from newsletter_list_lists or newsletter_create_list.
+Returns: { list } with status set to "archived".
+Side effects: Marks the list's status as "archived" in durable storage; does not delete campaigns or email subscribers.
+Fails when: The caller lacks admin.newsletter.list.manage (NEWSLETTER_FORBIDDEN), the list does not exist (NEWSLETTER_LIST_NOT_FOUND), the list is the workspace's default list (NEWSLETTER_DEFAULT_LIST_PROTECTED), or listId is missing or invalid (ToolInputError).
+Keywords: archive mailing list, retire list, disable subscriber list. Examples: "Archive this old subscriber list we no longer use." / "Retire this unused mailing list."`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: "admin.newsletter.list.manage" },
     inputSchema: {
@@ -229,8 +313,15 @@ export const newsletterAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: "newsletter_create_subscription",
     inputExample: { listId: EXAMPLE_LIST_ID, subscriberId: "example-member" },
-    description:
-      "Adds a single existing Members subscriber to a list, creating a 'pending' subscription and emailing them ONE double-opt-in confirmation link (they must still click it to become 'subscribed'). subscriberId must resolve to an existing Members principal. Never sends marketing content — only the confirmation link.",
+    purpose: "Add an existing member to a list and send a double-opt-in confirmation email.",
+    description: `Add a member to a subscriber list or reuse their existing subscription and request confirmation by email.
+Use when: You want to subscribe one existing Members principal to an active newsletter list so they can confirm opt-in by email.
+Don't use when: The subscription already exists and you only need to resend the confirmation link — use newsletter_resend_confirmation instead; or you want to remove someone from a list — use newsletter_remove_subscription instead.
+Arguments: Required listId (from newsletter_list_lists) and subscriberId (an existing Members subscriber id); optional source ("admin", "import", or "api", defaults to "admin").
+Returns: { subscription } with id, listId, subscriberId, status, source, subscribedAt, and unsubscribedAt. New subscriptions have status "pending".
+Side effects: Creates a pending subscription or reuses an existing subscription, issues a confirmation token, and attempts to email the double-opt-in link; never sends marketing content or marks the subscriber confirmed.
+Fails when: The caller lacks admin.newsletter.subscriber.manage (NEWSLETTER_FORBIDDEN), listId does not exist (NEWSLETTER_LIST_NOT_FOUND), the list is archived (NEWSLETTER_VALIDATION_FAILED), subscriberId is not an existing member (NEWSLETTER_SUBSCRIBER_NOT_FOUND), or required string fields are missing (ToolInputError).
+Keywords: add subscriber, subscribe member, opt-in signup. Examples: "Add this member to our newsletter list." / "Sign up an existing member for this mailing list."`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: "admin.newsletter.subscriber.manage" },
     inputSchema: {
@@ -247,8 +338,15 @@ export const newsletterAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: "newsletter_remove_subscription",
     inputExample: { listId: EXAMPLE_LIST_ID, subscriptionId: "example-subscription" },
-    description:
-      "Unsubscribes one existing subscription (admin-triggered removal, by id — not a caller-supplied email). Idempotent: removing an already-unsubscribed subscription is a no-op success. This only ever narrows a subscriber's access to future sends, never grants or re-adds it.",
+    purpose: "Unsubscribe an existing subscription from a newsletter list.",
+    description: `Unsubscribe an existing subscription from a newsletter list by its subscription id.
+Use when: An admin needs to remove one subscriber from a specific list; safe to retry because removing an already-unsubscribed record succeeds as a no-op.
+Don't use when: You want to retire the entire list — use newsletter_archive_list instead; or you need to look up subscriptionId first — use newsletter_list_subscriptions instead.
+Arguments: Required listId (from newsletter_list_lists) and subscriptionId (from newsletter_list_subscriptions or newsletter_create_subscription).
+Returns: { subscription } with status set to "unsubscribed" and unsubscribedAt populated.
+Side effects: Flips the subscription status to "unsubscribed" in durable storage and revokes member consent when a consent capability is bound; never re-adds a subscriber or sends email.
+Fails when: The caller lacks admin.newsletter.subscriber.manage (NEWSLETTER_FORBIDDEN), the subscription does not exist or does not belong to listId (NEWSLETTER_SUBSCRIPTION_NOT_FOUND), or required string fields are missing (ToolInputError).
+Keywords: unsubscribe member, remove subscriber, opt out. Examples: "Unsubscribe this person from the mailing list." / "Take this subscriber off our newsletter list."`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: "admin.newsletter.subscriber.manage" },
     inputSchema: {
@@ -264,8 +362,15 @@ export const newsletterAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: "newsletter_resend_confirmation",
     inputExample: { subscriptionId: "example-subscription" },
-    description:
-      "Resends a double-opt-in link directly. Invalidates prior links for a pending subscription. Returns {delivered:true,mailDeliveryAvailable:true} as a privacy-preserving acknowledgement, without revealing whether the subscription/contact exists or guaranteeing delivery, or {delivered:false,mailDeliveryAvailable:false,note} when mail is off and nothing was sent. Requires subscriber-management permission.",
+    purpose: "Resend a double-opt-in confirmation email for a pending subscription.",
+    description: `Resend a double-opt-in confirmation email for a pending subscription, invalidating any prior confirmation links.
+Use when: A pending subscriber never received or lost their opt-in confirmation email and needs a fresh link.
+Don't use when: The person is not yet on the list — use newsletter_create_subscription instead; or you need to look up subscriptionId first — use newsletter_list_subscriptions instead.
+Arguments: Required subscriptionId; obtain it from newsletter_list_subscriptions or newsletter_create_subscription.
+Returns: { delivered: true, mailDeliveryAvailable: true } as a privacy-preserving acknowledgement when mail is enabled (does not reveal whether the subscription exists or is pending), { delivered: false, mailDeliveryAvailable: false, note } when mail delivery is disabled, or { confirmed: false, reason: "abandoned", delivered: false, mailDeliveryAvailable: true } if aborted.
+Side effects: When mail is configured and the subscription is pending with a resolvable contact, invalidates prior tokens, writes a new confirmation token, and sends one confirmation email; sends no marketing content.
+Fails when: The caller lacks admin.newsletter.subscriber.manage (NEWSLETTER_FORBIDDEN), or subscriptionId is missing or invalid (ToolInputError).
+Keywords: resend confirmation, opt-in email, verification link. Examples: "Resend the confirmation email for this pending subscriber." / "Send a fresh double opt-in link to someone who lost theirs."`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: "admin.newsletter.subscriber.manage" },
     inputSchema: {

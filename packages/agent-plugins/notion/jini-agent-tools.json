@@ -3,7 +3,19 @@
   "tools": [
     {
       "name": "search",
-      "description": "Search pages shared with the connected workspace.",
+      "purpose": "Search pages shared with the connected Notion workspace.",
+      "description": "Search pages shared with the connected Notion workspace.\nUse when: You need to find Notion pages by title, or obtain a parentPageId before creating a child page.\nDon't use when: You want to create a new page under an existing Notion page — use create_page instead.\nArguments: connectionRef (required workspace connection reference) and query (required search string, 1-2000 chars); optional cursor (nextCursor from a previous call) and limit (integer 1-100, default 20).\nReturns: { pages: [{ id, url, title }], nextCursor } listing matching pages and the pagination cursor (or null).\nSide effects: None — read-only; queries Notion /v1/search without modifying workspace pages.\nFails when: Throws \"This workspace connection has no access token.\" when no token is available, or \"The workspace service returned HTTP <status>.\" on a non-2xx Notion API response.",
+      "metadata": {
+        "title": "Search Notion pages",
+        "search": {
+          "keywords": "search notion find page lookup workspace pages query notes",
+          "queries": [
+            "Find my meeting notes page in Notion.",
+            "Search Notion for the Q4 roadmap.",
+            "Find the Notion page titled Project Plan."
+          ]
+        }
+      },
       "effect": "read",
       "module": "search.mjs",
       "inputSchema": {
@@ -39,7 +51,19 @@
     },
     {
       "name": "create_page",
-      "description": "Create a child page under a connected workspace page after approval.",
+      "purpose": "Create a child page under a connected Notion workspace page after approval.",
+      "description": "Create a child page under a connected Notion workspace page after approval.\nUse when: The user wants to create a new Notion page (with a title and optional body paragraph) under a known parent page.\nDon't use when: You need to find the parent page ID first — use search instead.\nArguments: connectionRef (required workspace connection reference), parentPageId (required 32-hex or UUID page id from search) and title (required string, 1-2000 chars); optional text (1-2000 chars) adds an initial paragraph block.\nReturns: { id, url } for the newly created Notion page.\nSide effects: Creates a new child page in the connected Notion workspace via POST /v1/pages under the host's approval policy.\nFails when: Throws \"This workspace connection has no access token.\" when no token is available, or \"The workspace service returned HTTP <status>.\" on a non-2xx Notion API response.",
+      "metadata": {
+        "title": "Create a Notion page",
+        "search": {
+          "keywords": "create notion page add child page new note write notion",
+          "queries": [
+            "Create a new Notion page under my Projects page.",
+            "Add a summary note in Notion.",
+            "Create a child page in Notion for my planning notes."
+          ]
+        }
+      },
       "effect": "destructive",
       "module": "create-page.mjs",
       "inputSchema": {

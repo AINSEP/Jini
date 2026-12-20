@@ -92,8 +92,15 @@ const SET_DOCKERFILE_SCHEMA = {
 export const deploymentsAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: "deployment_trigger_export",
-    description:
-      "Starts a full static export of the site to disk: a self-contained, fully static COPY of every public page and asset, with NO checkout, admin UI, or assistant included in the output (those only exist in this running server — the exported copy is pure static HTML/CSS/JS/assets, suitable for any static host). This is slow — seconds to minutes, one HTTP fetch per route and asset — so this call returns immediately once the run STARTS, not once it finishes; call deployment_get_export_status afterward (poll it) to learn whether the export actually succeeded. Only one export can run at a time on this instance: calling this while one is already running fails outright rather than queuing or restarting it — check status first if unsure. Set basePath when the destination serves the site from a subpath; see that field's own description for exactly when.",
+    purpose: "Start a background static export of the site's public pages and assets to disk.",
+    description: `Starts a background full static export of this site to disk, writing a self-contained static copy (HTML, CSS, JS, and assets) without checkout, admin UI, or assistant endpoints.
+Use when: Building a static export bundle on disk for a static host, optionally rewriting links for a subpath or wiping a previous export directory first.
+Don't use when: Checking whether a static export would fail or drop links without writing persistent files — use deployment_diagnose_static_export instead; checking progress or results of a started export — use deployment_get_export_status instead; publishing directly to a remote host — use deployment_execute_static_publish instead; editing Docker build config — use deployment_set_dockerfile instead.
+Arguments: Both optional — basePath (string subpath such as "/reponame" ONLY when the destination serves from a subpath; omit for root or custom domains) and clean (boolean, defaults to false; pass true to clear existing files in the server's configured export output directory before exporting). Output directory is server-configured and not caller-controllable.
+Returns: Immediate "running" ExportRunSnapshot {status: "running", startedAtIso, finishedAtIso: null, outputDir}. Because export runs asynchronously (seconds to minutes), poll deployment_get_export_status to observe completion, counts, and failures.
+Side effects: Reserves the process-local single-flight export slot and writes exported static files into the configured export output directory (wiping prior output first if clean is true). Never modifies the running site's database, content, or Dockerfile.
+Fails when: Caller lacks system.export (ToolPermissionDeniedError), another export or diagnostic is already running in this process (code ALREADY_RUNNING), or input/clean/basePath have invalid types (ToolInputError). Export-time failures (such as a non-empty outputDir when clean is false) settle asynchronously into status "errored" on deployment_get_export_status.
+Keywords: static export, build static site, export html files. Example requests: "Export my website as static HTML files." "Run a clean static export for hosting under /docs."`,
     sideEffects: "mutates-durable-state",
     authorization: { permission: "system.export" },
     inputSchema: TRIGGER_EXPORT_SCHEMA,
@@ -101,8 +108,15 @@ export const deploymentsAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "deployment_diagnose_static_export",
-    description:
-      "Reports what a static export/publish of this site would drop or fail, without publishing. Call before deployment_execute_static_publish or when a publish was refused; returns counts and full failure/drop diagnostics, or ALREADY_RUNNING while another export is running.",
+    purpose: "Run a disposable static-export preflight check to report failed routes, failed assets, and dropped links.",
+    description: `Runs a disposable static export in temporary storage to report what a static export or publish of this site would fail, skip, or drop, without publishing or writing persistent output files.
+Use when: Checking a site for broken routes, missing assets, skipped manifest entries, or server-only links before running deployment_execute_static_publish or deployment_trigger_export, or diagnosing why a static publish was refused.
+Don't use when: Producing persistent static files on disk — use deployment_trigger_export instead; checking the status of an export already triggered — use deployment_get_export_status instead.
+Arguments: Takes no arguments (omit input or pass an empty object {}).
+Returns: {ok, counts: {routesSucceeded, routesFailed, assetsSucceeded, assetsFailed}, failedRoutes: [{path, kind, reason}], failedAssets: [{url, reason}], skippedManifestEntries: [{reason, detail}], unreferencedThemeFiles, droppedReferences: [{page, url, attribute, reason ("not-exported" | "needs-server")}] (capped at 200), basePath?, basePathRewriteWarning?}. ok is true only when zero routes and zero assets failed.
+Side effects: None persistent; briefly reserves the process-local export slot, writes to a temporary directory, deletes the temporary directory on completion, and restores the prior export snapshot. Never modifies the site, export output directory, credentials, or remote hosts.
+Fails when: Caller lacks system.read (ToolPermissionDeniedError), another export is already running in this process (code ALREADY_RUNNING), unexpected input keys are passed (ToolInputError), or the export engine or temporary storage fails.
+Keywords: diagnose static export, check broken export links, preflight static publish. Example requests: "Check if anything would break when exporting my site as static files." "Why was our static site publish refused?"`,
     sideEffects: "none",
     authorization: { permission: "system.read" },
     inputSchema: NO_INPUT_SCHEMA,
@@ -110,8 +124,15 @@ export const deploymentsAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "deployment_get_export_status",
-    description:
-      "Reports the status of the most recent (or currently running) static-site export started by deployment_trigger_export: 'idle' (never run in this process), 'running', 'completed', or 'errored'. Poll this after triggering an export, since the trigger itself returns before the export finishes. On 'completed', reports route/asset success and failure counts, every failed route/asset with its reason, and any base-path rewrite warning; ok is true only when every route and asset exported successfully (an asset failure also makes ok false — check counts.assetsFailed to tell asset failures from route failures).",
+    purpose: "Check the status, counts, and failure details of the current or most recent static export.",
+    description: `Reports the process-local status snapshot of the currently running or most recent static-site export started by deployment_trigger_export.
+Use when: Polling after deployment_trigger_export to see whether the export finished, failed, or had route/asset failures, or checking whether an export is currently running before starting a new one.
+Don't use when: Starting a new static export — use deployment_trigger_export instead; running a fresh read-only diagnostic check without writing persistent files — use deployment_diagnose_static_export instead.
+Arguments: Takes no arguments (omit input or pass an empty object {}).
+Returns: ExportRunSnapshot with {status ("idle" | "running" | "completed" | "errored"), startedAtIso, finishedAtIso, outputDir}; when status is "completed", also includes {ok, counts: {routesSucceeded, routesFailed, assetsSucceeded, assetsFailed}, failedRoutes, failedAssets, skippedManifestEntries, unreferencedThemeFiles, droppedReferences, basePath?, basePathRewriteWarning?} (ok is true only when every route and asset exported successfully); when status is "errored", includes {error}.
+Side effects: None; reads in-memory process-local state with no disk or network I/O.
+Fails when: Caller lacks system.read (ToolPermissionDeniedError) or unexpected input keys are passed (ToolInputError).
+Keywords: export status, static build progress, check export result. Example requests: "Is the static site export finished yet?" "Did any pages or images fail in the last static export?"`,
     sideEffects: "none",
     authorization: { permission: "system.read" },
     inputSchema: NO_INPUT_SCHEMA,
@@ -119,8 +140,15 @@ export const deploymentsAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "deployment_get_dockerfile",
-    description:
-      "Returns the repo-root Dockerfile's current contents (exists:true/contents:'...'), or exists:false if none has been created yet, plus an 'etag' identifying exactly this version of the contents. This is the build file a human runs `docker build`/`docker push` against in a terminal — reading it does not build, validate, or deploy anything. ALWAYS call this immediately before deployment_set_dockerfile to get a fresh etag: a human can edit and save this same file in the admin UI's Dockerfile tab at any time, so an etag from long ago may already be stale.",
+    purpose: "Read the repo-root Dockerfile contents and its current etag for version-safe editing.",
+    description: `Reads the repo-root Dockerfile's current contents (or reports that none exists yet) together with a content-derived etag required for version-checked writes.
+Use when: Inspecting the project's Dockerfile or obtaining a fresh etag immediately before calling deployment_set_dockerfile.
+Don't use when: Saving changes to the Dockerfile — use deployment_set_dockerfile instead; exporting static HTML files — use deployment_trigger_export instead.
+Arguments: Takes no arguments (omit input or pass an empty object {}).
+Returns: {exists: true, contents: "<file text>", etag: '"<sha256>"'} when a repo-root Dockerfile exists, or {exists: false, contents: null, etag: 'W/"missing"'} when none exists yet. Pass etag as ifMatch to deployment_set_dockerfile.
+Side effects: None; read-only filesystem check and read of the fixed repo-root Dockerfile path. Does not validate, build, or deploy any container image.
+Fails when: Caller lacks system.read (ToolPermissionDeniedError) or unexpected input keys are passed (ToolInputError).
+Keywords: read dockerfile, view docker config, get dockerfile etag. Example requests: "Show me what is currently in our Dockerfile." "Check if this site has a Dockerfile set up."`,
     sideEffects: "none",
     authorization: { permission: "system.read" },
     inputSchema: NO_INPUT_SCHEMA,
@@ -128,8 +156,15 @@ export const deploymentsAgentToolCatalog: AgentToolDefinition[] = [
   },
   {
     name: "deployment_set_dockerfile",
-    description:
-      "Overwrites the repo-root Dockerfile with the given contents, creating it if it does not exist. Requires 'ifMatch' — the 'etag' from a just-prior deployment_get_dockerfile call — to prove the write is based on the file's CURRENT contents, since a human can edit and save the same file in the admin UI at any time; a stale or missing etag is refused with a conflict/error rather than silently overwriting whatever they saved (see the 'ifMatch' field's own description for the recovery steps). This ONLY writes bytes to disk — it does NOT build, validate as Dockerfile syntax, or trigger any build/deploy; nothing about the running container changes as a result of this call, and a human still has to run `docker build` themselves afterward. The previous contents are not backed up by this tool; call deployment_get_dockerfile first if you need them.",
+    purpose: "Replace the repo-root Dockerfile contents after verifying the current etag.",
+    description: `Overwrites the repo-root Dockerfile (or creates it if absent) with full replacement contents only when ifMatch matches the file's current etag on disk.
+Use when: Updating or creating the repo-root Dockerfile after reading its current contents and etag with deployment_get_dockerfile.
+Don't use when: Reading the current Dockerfile or getting a fresh etag — use deployment_get_dockerfile first; running a static HTML export — use deployment_trigger_export instead.
+Arguments: contents (required non-empty string — full replacement file text; previous contents are not backed up and Dockerfile syntax is not validated) and ifMatch (required non-empty string — the etag returned by deployment_get_dockerfile or a prior deployment_set_dockerfile call). Path is fixed to the repo-root Dockerfile and cannot be changed.
+Returns: The updated DockerfileSourceSnapshot {exists: true, contents, etag} reflecting the newly written file and its new sha256 etag.
+Side effects: Overwrites or creates the repo-root Dockerfile on disk. Does not validate Dockerfile syntax, back up prior contents, run docker build, restart services, or deploy anything.
+Fails when: Caller lacks system.write (ToolPermissionDeniedError), contents or ifMatch are missing/empty or input is not an object (ToolInputError), or the file on disk changed since ifMatch was read (ToolInputError whose message includes the current etag and current file contents so you can reconcile and retry).
+Keywords: edit dockerfile, update docker config, save dockerfile. Example requests: "Update our Dockerfile to use Node 22." "Create a Dockerfile for deploying this site."`,
     sideEffects: "mutates-durable-state",
     authorization: { permission: "system.write" },
     inputSchema: SET_DOCKERFILE_SCHEMA,

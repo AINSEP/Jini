@@ -1,7 +1,15 @@
 /** Only the recent raw buffer is built; this catalog makes no history or visitor-total claims. */
 export const analyticsAgentToolCatalog = [{
   name: "analytics_list_recent_hits",
-  description: "Reads the site's raw recent-hit buffer (newest first), not a full analytics history. Use to inspect recent traffic, page views, events, popular paths and referrer hosts. Returns hits with occurredAt, kind, path, referrerHost, deviceClass, browserFamily and eventName only. limit defaults to 100 (1..500); path filters exactly after reading that window. summarize:true adds hits, top 10 byPath/byReferrerHost and byDeviceClass over the returned window only. No visitor counts across days; country and region are not recorded. Cannot answer historical weekly visitor totals or identify who visited. Requires analytics.read.",
+  purpose: "Read the site's recent raw analytics hit buffer, optionally filtered by path and summarized.",
+  description: `Read the site's recent raw analytics hit buffer (newest first) to inspect recent traffic, page views, events, paths, and referrer hosts.
+Use when: You want to inspect recent site hits, check popular paths or referrer hosts, or summarize device classes over the latest raw-hit window.
+Don't use when: You need historical multi-day visitor totals, geographic country/region data, or visitor identity — this buffer records none of those and cannot answer long-term history queries.
+Arguments: Optional limit (finite integer, default 100, clamped to 1..500), optional path (exact path match applied after reading the recent window), and optional summarize (boolean, default false).
+Returns: { hits } where each hit has { occurredAt, kind, path, referrerHost, deviceClass, browserFamily, eventName }; when summarize is true, also includes summary: { hits, byPath, byReferrerHost, byDeviceClass } with top 10 paths and referrer hosts over the returned window only.
+Side effects: None; read-only sink query and in-memory reduction.
+Fails when: Input is not an object or limit/path/summarize has an invalid type (ToolInputError), the caller lacks analytics.read permission (ANALYTICS_FORBIDDEN, reported as a ToolInputError), or the analytics sink fails.
+Keywords: recent traffic, page views, site analytics. Examples: "Show me the latest visits and popular pages on my site." / "Summarize recent traffic by path, referrer, and device."`,
   sideEffects: "none" as const,
   authorization: { permission: "analytics.read" },
   inputSchema: { type: "object", additionalProperties: false, properties: {

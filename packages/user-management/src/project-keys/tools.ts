@@ -9,10 +9,52 @@ export function createProjectKeysCatalog({ readPermission, restartPermission, de
   readPermission: string; restartPermission: string; descriptions: { list: string; use: string; restart: string };
 }, _optional: Record<string, never> = {}): AgentToolDefinition[] {
   return [
-  { name: "project_keys_list", description: descriptions.list, sideEffects: "none", authorization: { permission: readPermission }, inputSchema: { type: "object", additionalProperties: false, properties: {} } },
-  { name: "project_key_use", description: descriptions.use, inputExample: { keyId: "example-granted-key", use: false },
-    sideEffects: "mutates-durable-state", authorization: { permission: "resolved-per-kind" }, inputSchema: { type: "object", additionalProperties: false, required: ["keyId", "use"], properties: { keyId: { type: "string", minLength: 1 }, use: { type: "boolean", const: false } } } },
-  { name: "site_restart", description: descriptions.restart, sideEffects: "mutates-durable-state", authorization: { permission: restartPermission }, inputSchema: { type: "object", additionalProperties: false, properties: {} } },
+  {
+    name: "project_keys_list",
+    purpose: "List shared project keys currently granted to this site without exposing secrets.",
+    description: `List shared project keys granted to this site without revealing secret values. ${descriptions.list}
+Use when: Checking which shared project keys are attached to this site or finding a keyId before revoking access with project_key_use.
+Don't use when: Removing a granted key from this site — use project_key_use instead; attaching a Shared Key or copying a key from another site — use credential_copy_from_project instead; entering a brand-new secret — use credential_save instead.
+Arguments: Takes no arguments (pass an empty object {}).
+Returns: { keys: [{ keyId, name, kind, usedByThisSite, usedBy }] } (usedBy is an empty array; secret values are never returned). Pass keyId to project_key_use to detach a key from this site.
+Side effects: None; read-only listing of granted key metadata.
+Fails when: Input is non-empty or not an object (ToolInputError), caller lacks ${readPermission} authorization, or project keys are unavailable on this site (ToolInputError).
+Keywords: shared keys, project credentials, list api keys, "Which shared keys is this site using?", "List the project keys granted to my site"`,
+    sideEffects: "none",
+    authorization: { permission: readPermission },
+    inputSchema: { type: "object", additionalProperties: false, properties: {} },
+  },
+  {
+    name: "project_key_use",
+    purpose: "Revoke this site's access to a granted shared project key.",
+    description: `Detach a granted shared project key from this site (revoke only; use must be false). ${descriptions.use}
+Use when: Stopping this site from using a shared project key listed by project_keys_list.
+Don't use when: Viewing granted keys — use project_keys_list instead; attaching or copying a shared key to this site — use credential_copy_from_project instead; restarting the site after appliesAt is "restart" — use site_restart instead.
+Arguments: keyId (required non-empty string) is a keyId returned by project_keys_list; use must be the boolean literal false (granting with true is rejected).
+Returns: { keyId, usedByThisSite, usedBy: [], appliesAt ("now" | "restart" | "failed"), message? }. When appliesAt is "restart", call site_restart to apply the change.
+Side effects: Detaches the key from this site in durable storage and reapplies provider settings when applicable. Does not delete the key from Shared Keys or change other sites.
+Fails when: Input has extra fields, missing or empty keyId, or use !== false (ToolInputError), caller lacks ${readPermission} or the key-kind's resolved permission, project keys are unavailable (ToolInputError), keyId is not currently granted to this site (ToolInputError), or the call is aborted.
+Keywords: revoke shared key, detach project key, remove site credential, "Stop using this shared key on my site", "Disconnect a project key from this site"`,
+    inputExample: { keyId: "example-granted-key", use: false },
+    sideEffects: "mutates-durable-state",
+    authorization: { permission: "resolved-per-kind" },
+    inputSchema: { type: "object", additionalProperties: false, required: ["keyId", "use"], properties: { keyId: { type: "string", minLength: 1 }, use: { type: "boolean", const: false } } },
+  },
+  {
+    name: "site_restart",
+    purpose: "Request a human-confirmed site restart to apply live provider settings.",
+    description: `Request a restart of this site process after explicit human confirmation so updated provider settings take effect. ${descriptions.restart}
+Use when: A key or provider update (such as project_key_use returning appliesAt: "restart") requires restarting the site to apply settings live.
+Don't use when: Listing or detaching shared keys — use project_keys_list or project_key_use instead; deploying or restarting a remote production server — use deployment_ops_deploy instead.
+Arguments: Takes no arguments (pass an empty object {}).
+Returns: { restartRequested: true, message } when confirmed and accepted by the supervisor; { restarted: false, message } when no restart supervisor is available; or { restarted: false, reason } if declined, unconfirmed, or rejected.
+Side effects: Displays a confirmation card when a supervisor is present; after explicit human confirmation, requests a site process restart with the host-configured restart reason. Changes nothing if declined or unavailable.
+Fails when: Input is non-empty or not an object (ToolInputError), caller lacks ${restartPermission} authorization, approval transport fails (SITE_RESTART), or the call is aborted.
+Keywords: restart site, reload server, apply settings, "Restart my site so the new key takes effect", "Reload the site to apply provider changes"`,
+    sideEffects: "mutates-durable-state",
+    authorization: { permission: restartPermission },
+    inputSchema: { type: "object", additionalProperties: false, properties: {} },
+  },
   ];
 }
 export const projectKeysRisk: ReadonlyMap<string, AgentToolSideEffect> = new Map<string, AgentToolSideEffect>([["project_keys_list", "none"], ["project_key_use", "mutates-durable-state"], ["site_restart", "mutates-durable-state"]]);
