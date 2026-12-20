@@ -183,3 +183,13 @@ it('discards WebVTT NOTE blocks before validating NULs in lenient mode', () => {
   expect(() => parseCaptions({ format: 'srt', text: srtBody('A\0cue') }, options))
     .toThrow(new TypeError('Invalid plain SRT or WebVTT captions.'));
 });
+
+it.each(['<a <>', '<a\t<>', '<a title <>'])('rejects a malformed tag with whitespace in lenient mode (%s)', text => {
+  const track = (text: string) => ({ format: 'srt' as const, text: srtBody(text) });
+  const options = { lenientCueMarkup: true };
+  const malformed = { code: 'INVALID_CUE_MARKUP', message: 'Malformed cue markup in plain SRT or WebVTT captions.' };
+  expect(() => parseCaptions(track('<a<>'), options)).toThrow(expect.objectContaining(malformed));
+  expect(() => parseCaptions(track(text), options)).toThrow(expect.objectContaining(malformed));
+  expect(parseCaptions(track('<'), options)).toEqual([{ ...cue, text: '<' }]);
+  expect(parseCaptions(track(text))).toEqual([{ ...cue, text }]);
+});
