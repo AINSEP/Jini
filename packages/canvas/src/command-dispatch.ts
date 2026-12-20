@@ -3,6 +3,7 @@ import type { ToolExecutionContext } from '@jini-ai/core';
 import type { CanvasCheckpoint, CanvasSnapshot } from './contracts.js';
 import type { CanvasTurn, DesignCanvasDependencies } from './ports.js';
 import { arrangeBoard, saveBoardLayout } from './commands/board.js';
+import { setConstraints } from './commands/constraints.js';
 import { diffCheckpoint } from './commands/checkpoint.js';
 import { assertRevision, exportArtifact, exportSvg } from './commands/export.js';
 import { id, invalid, rejectInput, revision, type Input } from './commands/input.js';
@@ -134,6 +135,7 @@ export const commands: Record<DesignCommandId, Command> = {
   'design.screen.inspect': inspectScreen,
   'design.screen.layout': readLayout,
   'design.screen.setLayout': mutation(setLayout),
+  'design.screen.setConstraints': mutation(setConstraints),
   'design.screen.patchElement': mutation(patchScreenElement),
   'design.screen.setViewport': mutation(setViewport),
   'design.screen.setGrid': mutation(setGrid),

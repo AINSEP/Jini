@@ -269,6 +269,43 @@ test('Chromium lays out a 300px Canvas grid in three 90px tracks', { timeout }, 
   assert.deepEqual(await browser.eval(`window.canvasSmoke.measureGridTracks(${JSON.stringify(saved)})`), [90, 90, 90]);
 });
 
+test('Chromium resolves scale and center pins as the containing block resizes', { timeout }, async (t) => {
+  const { createDesignCanvas, createCanvasHtmlPort } = await import('../../packages/canvas/dist/index.js');
+  const { createMemoryCanvasStore } = await import('../../packages/canvas/dist/test-support/memory-store.js');
+  const { createToolExecutor } = await import('../../packages/daemon/dist/index.js');
+  const { scanHtmlRegions } = await import('../../packages/vibecoding/dist/html/node/index.js');
+  const boardId = 'constraints';
+  const screenId = 'screen';
+  const html = '<style>body{margin:0}</style><main style="position:relative;width:100%;height:200px">' +
+    '<div data-agent-element="scale">Scale</div><div data-agent-element="center" style="width:80px">Center</div></main>';
+  const store = createMemoryCanvasStore({ boards: [{
+    id: boardId, revision: 0, items: [], drawing: [], components: [], instances: [], hotspots: [], tokens: [],
+    screens: [{ id: screenId, html, x: 0, y: 0, width: 400, height: 200, viewportWidth: 400 }],
+  }] });
+  const principal = { id: 'owner', kind: 'user', roles: [] };
+  const canvas = createDesignCanvas({ store, principal, policy: { authorize: () => 'allow' },
+    html: createCanvasHtmlPort({ scan: scanHtmlRegions }) });
+  const registry = createToolRegistry({});
+  canvas.register({ registry });
+  const executor = createToolExecutor({ registry }, { delegate: {} });
+  const turn = { boardId, principal, run: { id: 'constraints' } };
+  const pin = (handle, expectedRevision, horizontal) => executor.execute({ ...turn, toolId: 'design.screen.setConstraints',
+    input: { boardId, screenId, handle, expectedRevision, position: 'absolute', horizontal, vertical: { pin: 'start', offset: 0 } } });
+  assert.deepEqual((await pin('scale', 0, { pin: 'scale', start: 10, end: 20 })).output, { revision: 1 });
+  assert.deepEqual((await pin('center', 1, { pin: 'center' })).output, { revision: 2 });
+  await canvas.finishTurn({ ...turn, status: 'completed' });
+
+  const url = await serveCanvasFixture(t);
+  const browser = await launchChromium(t);
+  await browser.open(url);
+  await browser.waitFor('Boolean(window.canvasSmoke?.measureConstraintResize)');
+  const saved = (await store.read({ boardId })).screens[0].html;
+  assert.deepEqual(await browser.eval(`window.canvasSmoke.measureConstraintResize(${JSON.stringify(saved)})`), [
+    [{ x: 40, width: 280 }, { x: 160, width: 80 }],
+    [{ x: 80, width: 560 }, { x: 360, width: 80 }],
+  ]);
+});
+
 async function clickDrawingMenu(browser, action) {
   const menu = '[data-testid="main-menu-trigger"]';
   const item = `[data-testid="sketch-menu-export-${action}"]`;

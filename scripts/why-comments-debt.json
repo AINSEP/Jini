@@ -2,6 +2,10 @@
   "version": 1,
   "allow": [
     {
+      "id": "3c11a53a8f3b",
+      "reason": "Row 13 fulfills this TODO. Layout decodes authored pins and attaches boxes from the shared revision-bound measurement path."
+    },
+    {
       "id": "ed2e0e405d0b",
       "reason": "Row 10 fulfills this TODO. Explore reuses the duplicate planner with one working snapshot and commits only after all copies are planned."
     },
