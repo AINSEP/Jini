@@ -1,9 +1,33 @@
+import { DatabaseSync } from 'node:sqlite';
+import { readTraceMemory } from '@jini-ai/provider-plugins/observability-sqlite-trace/reader';
+import { createSqliteObservabilityProvider, createSqliteTraceProvider } from '@jini-ai/provider-plugins/observability-sqlite-trace/server';
 import { expect, it } from 'vitest';
-import { createInMemoryEventLog, type EventLogBudgetReport } from '../../../../daemon/src/event-log.js';
-import { createSqliteTraceObservabilityPort } from '../observability-port.js';
-import { readTraceMemory } from '../reader.js';
-import { createSqliteTraceStore } from '../store.js';
-import { openTestTraceDatabase } from './trace-database.js';
+import { createInMemoryEventLog, type EventLogBudgetReport } from '../event-log.js';
+
+type TraceDatabase = Parameters<typeof readTraceMemory>[0]['db'];
+
+function openTestTraceDatabase() {
+  const sqlite = new DatabaseSync(':memory:');
+  const db: TraceDatabase = {
+    exec: ({ sql }) => { sqlite.exec(sql); },
+    run: ({ sql, params = [] }) => Number(sqlite.prepare(sql).run(...params).changes),
+    query: ({ sql, params = [] }) => sqlite.prepare(sql).all(...params),
+    async transaction({ work }) {
+      sqlite.exec('BEGIN');
+      try {
+        const result = await work();
+        sqlite.exec('COMMIT');
+        return result;
+      } catch (error) {
+        sqlite.exec('ROLLBACK');
+        throw error;
+      }
+    },
+    // The test host owns the connection. Closing an individual provider only ends its lease.
+    close: () => {},
+  };
+  return { db, [Symbol.dispose]: () => { sqlite.close(); } };
+}
 
 const tags = { app: 'test', scenario: 'budget-links', commit: 'one' };
 const other = { ...tags, commit: 'two' };
@@ -20,16 +44,19 @@ async function cutRun(onBudget: (report: EventLogBudgetReport) => void, global =
   await log.append({ runId, event: 'end', data: { status: 'succeeded' } });
 }
 
-function fixture(db: ReturnType<typeof openTestTraceDatabase>['db'], scope = tags) {
-  const store = createSqliteTraceStore({ tags: scope, open: () => db, path: ':memory:' });
-  const port = createSqliteTraceObservabilityPort({ store });
+function fixture(db: TraceDatabase, scope = tags) {
+  const settings = { ...scope, path: ':memory:' };
+  const options = { open: () => db };
+  const trace = createSqliteTraceProvider(settings, options);
+  const observability = createSqliteObservabilityProvider(settings, options);
   return {
-    port,
+    port: observability.port,
     start(traceId: string, runId = 'run') {
-      store.recordAiTrace({ event: { kind: 'run_started', traceId, runId, at: 1, agentId: 'agent',
-        provider: null, model: null, sessionId: null, input: null, tags: [] } });
+      trace.port.record({ kind: 'run_started', traceId, runId, at: 1, agentId: 'agent',
+        provider: null, model: null, sessionId: null, input: null, tags: [] });
     },
-    flush: () => store.flush({}),
+    flushRuns: () => trace.dispose({}),
+    flushBudget: () => observability.dispose({}),
   };
 }
 
@@ -41,10 +68,11 @@ it('links an actual detached event-log cut only to its unique run in the same ta
   first.start('target');
   first.start('unrelated', 'another-run');
   second.start('other-scope');
-  await first.flush();
-  await second.flush();
+  await first.flushRuns();
+  await second.flushRuns();
   await cutRun(report => first.port.recordBudget(report));
-  await first.flush();
+  await first.flushBudget();
+  await second.flushBudget();
 
   const view = await readTraceMemory({ db, by: { runId: 'run' } }, tags);
   expect(view.budgets).toMatchObject([{ name: 'budget.event_log.run', kind: 'budget' }]);
@@ -62,8 +90,9 @@ it('leaves an actual cut unassigned when its run has two owners in the same scop
   const trace = fixture(db);
   trace.start('first');
   trace.start('second');
+  await trace.flushRuns();
   await cutRun(report => trace.port.recordBudget(report));
-  await trace.flush();
+  await trace.flushBudget();
 
   expect(await db.query({ sql: `SELECT name, json_extract(attributes, '$."budget.run_id"') AS owner FROM spans WHERE kind = 'budget'` })).toEqual([{ name: 'budget.event_log.run', owner: 'run' }]);
   for (const traceId of ['first', 'second']) {
@@ -76,10 +105,11 @@ it('keeps an actual whole-log cut unassigned even inside an agent-run span', asy
   const { db } = database;
   const trace = fixture(db);
   trace.start('target');
+  await trace.flushRuns();
   const active = trace.port.trackAgentRun({ runId: 'run' });
   await active.run(() => cutRun(report => trace.port.recordBudget(report), true));
   active.end({ status: 'succeeded' });
-  await trace.flush();
+  await trace.flushBudget();
 
   expect(await db.query({ sql: "SELECT name, parent_span_id FROM spans WHERE kind = 'budget'" }))
     .toEqual([{ name: 'budget.event_log.total', parent_span_id: null }]);
@@ -93,8 +123,9 @@ it('links a valid explicit owner whose ID exceeds the generic attribute limit', 
   const trace = fixture(db);
   const runId = 'run-'.repeat(140);
   trace.start('target', runId);
+  await trace.flushRuns();
   await cutRun(report => trace.port.recordBudget(report), false, runId);
-  await trace.flush();
+  await trace.flushBudget();
 
   const view = await readTraceMemory({ db, by: { runId } }, tags);
   expect(view.budgets).toMatchObject([{ name: 'budget.event_log.run' }]);
