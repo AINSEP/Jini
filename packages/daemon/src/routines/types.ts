@@ -1,4 +1,4 @@
-import type { Weekday, RoutineSchedule, RoutineJobFields, RoutineRunEntry } from "@jini-ai/core/contracts/site/routines";
+import type { RoutineSchedule, RoutineJobFields, RoutineRunEntry } from "@jini-ai/core/contracts/site/routines";
 import type { RoutineSpendLedger } from './spending.js';
 export type { Weekday, RoutineSchedule, RoutineJob, RoutineJobFields, RoutineLimits, RoutineDelivery,
   RoutineGrants, RoutineSpend, RoutineAnchor, RoutineWarning, RoutineRunEntry } from "@jini-ai/core/contracts/site/routines";
@@ -99,6 +99,7 @@ export interface RoutineRun {
 }
 
 export interface RoutineRunHandlerStart {
+  runId?: string;
   projectId: string;
   conversationId: string;
   agentRunId: string;

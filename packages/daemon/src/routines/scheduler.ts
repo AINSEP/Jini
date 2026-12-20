@@ -140,7 +140,7 @@ export class RoutineService {
       readonly persistence: RoutinePersistence; readonly agentPauseGate?: RoutineAgentPauseGate;
       readonly store?: Pick<RoutineStore, 'setEnabled'>;
       readonly handlers?: readonly RoutineJobHandler<any>[];
-      readonly delivery?: RoutineDeliveryPort;
+      readonly delivery?: RoutineDeliveryPort | undefined;
       readonly approveSpend?: ToolSpendApproval;
       readonly runHandler?: RoutineRunHandler;
     },
@@ -268,9 +268,10 @@ export class RoutineService {
   }
 
   whenReady(_required = {}, _optional = {}): Promise<void> { return this.durable?.whenReady({}, {}) ?? Promise.resolve(); }
-  reconcile({ reason }: { reason: ReconcileReason }, _optional = {}): Promise<void> {
-    if (this.durable) return this.durable.reconcile({ reason }, {});
-    this.rescheduleAll({}); return Promise.resolve();
+  async reconcile({ reason }: { reason: ReconcileReason }, _optional = {}): Promise<void> {
+    if (this.durable) await this.durable.reconcile({ reason }, {});
+    else this.rescheduleAll({});
+    this.delivery.resume();
   }
   leaseState(_required = {}, _optional = {}): 'owner' | 'passive' | 'stopped' {
     return this.durable?.leaseState({}, {}) ?? (this.started ? 'owner' : 'stopped');
@@ -416,15 +417,15 @@ export class RoutineService {
       || run.conversationId !== handlerStart.conversationId
       || run.agentRunId !== handlerStart.agentRunId
       || run.assistantMessageId !== handlerStart.assistantMessageId;
-    handlerStart.projectId = run.projectId ?? '';
-    handlerStart.conversationId = run.conversationId ?? '';
-    handlerStart.agentRunId = run.agentRunId ?? '';
+    handlerStart.projectId = run.projectId!;
+    handlerStart.conversationId = run.conversationId!;
+    handlerStart.agentRunId = run.agentRunId!;
     if (this.durable) handlerStart.assistantMessageId = run.assistantMessageId ?? null;
     if (this.durable || attempt.scheduledSlotAt != null || preparedIdsChanged) {
       this.persistence.updateRun({ id: attempt.runId, patch: {
-        projectId: run.projectId,
-        conversationId: run.conversationId,
-        agentRunId: run.agentRunId,
+        projectId: handlerStart.projectId,
+        conversationId: handlerStart.conversationId,
+        agentRunId: handlerStart.agentRunId,
         ...(this.durable ? { assistantMessageId: run.assistantMessageId, agentId: run.agentId, model: run.model } : {}),
       } });
     }

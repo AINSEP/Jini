@@ -15,7 +15,7 @@ interface PendingDelivery {
 
 interface DeliveryInput {
   persistence: RoutinePersistence;
-  delivery?: RoutineDeliveryPort;
+  delivery?: RoutineDeliveryPort | undefined;
   now: () => number;
   timers: SchedulerPort;
   owned: () => boolean;
@@ -97,7 +97,11 @@ export class RoutineDelivery {
     const { delivery } = this.input;
     if (!delivery) throw new Error('no routine delivery port is configured');
     const { channels = [], severity = 'normal', meta } = routine.delivery ?? {};
-    return (await delivery.deliver({ routine, run: { ...run, refs: publicRoutineRefs(run.refs) }, ...notify, channels, severity, meta })).ref;
+    const sanitized = { ...run };
+    const refs = publicRoutineRefs(run.refs);
+    if (refs) sanitized.refs = refs;
+    else delete sanitized.refs;
+    return (await delivery.deliver({ routine, run: sanitized, ...notify, channels, severity, ...(meta ? { meta } : {}) })).ref;
   }
 
   private async fail(run: RoutineRun, state: PendingDelivery, error: unknown): Promise<void> {

@@ -14,7 +14,7 @@ export class RoutineExecution {
   private readonly stopped = new Promise<RoutineRunCompletion>(resolve => { this.finish = resolve; });
   private totals: RoutineLimits = {};
   private spendLimit?: Error;
-  private spentMicros?: number;
+  private readonly paid = new Map<string | undefined, number>();
 
   constructor(private readonly limits: RoutineLimits, private readonly timers: SchedulerPort) {}
 
@@ -51,35 +51,50 @@ export class RoutineExecution {
     this.stop('canceled', new RoutineJobError('ROUTINE_RUN_CANCELED', 'the routine run was canceled'));
   }
 
-  recordSpend(amount: number): void {
-    this.spentMicros = (this.spentMicros ?? 0) + amount;
+  recordSpend(amount: number, currency?: string): void {
+    this.paid.set(currency, (this.paid.get(currency) ?? 0) + amount);
+  }
+
+  private singleCurrencySpend(): number | undefined {
+    // The scalar history field has no currency key, so mixed or unquoted charges stay in the ledger.
+    if (this.paid.size !== 1 || this.paid.has(undefined)) return undefined;
+    return this.paid.values().next().value;
   }
 
   usage(): { tokens?: number; costMicros?: number; spentMicros?: number } {
     const { tokens, costMicros } = this.totals;
+    const spentMicros = this.singleCurrencySpend();
     return {
       ...(tokens === undefined ? {} : { tokens }),
       ...(costMicros === undefined ? {} : { costMicros }),
-      ...(this.spentMicros === undefined ? {} : { spentMicros: this.spentMicros }),
+      ...(spentMicros === undefined ? {} : { spentMicros }),
     };
   }
 
   async wait<T extends RoutineRunCompletion>(completion: Promise<T>): Promise<T | RoutineRunCompletion> {
     try {
       const result = await Promise.race([completion, this.stopped]);
-      // A blocked payment still lets the agent finish composing its result.
-      if (this.spendLimit && result.status !== 'canceled') {
-        return { status: 'limited', summary: result.summary, error: this.spendLimit.message, errorCode: 'ROUTINE_SPEND_CAP_REACHED' };
-      }
-      return this.terminal ?? result;
+      return this.terminal ?? this.applySpendLimit(result);
     } catch (error) {
       // An abort can also make a provider reject the completion promise.
       if (this.terminal) return this.terminal;
+      if (this.spendLimit) return this.applySpendLimit({ status: 'failed' });
       throw error;
     } finally {
       this.stopTimer?.();
       if (!this.signal.aborted) this.controller.abort(new RoutineJobError('ROUTINE_RUN_FINISHED', 'the routine run has finished'));
     }
+  }
+
+  private applySpendLimit<T extends RoutineRunCompletion>(result: T): T | RoutineRunCompletion {
+    // A blocked payment still lets the agent finish composing its result.
+    if (!this.spendLimit || result.status === 'canceled') return result;
+    return {
+      status: 'limited',
+      ...(result.summary === undefined ? {} : { summary: result.summary }),
+      error: this.spendLimit.message,
+      errorCode: 'ROUTINE_SPEND_CAP_REACHED',
+    };
   }
 
   private limit(message: string): void {

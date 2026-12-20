@@ -25,7 +25,7 @@ interface ActiveJob {
 }
 
 interface RunAdmission {
-  holderId?: string;
+  holderId?: string | undefined;
   claim(attempt: RoutineRunAttempt): boolean;
   wouldOwn(): boolean;
 }
@@ -36,7 +36,7 @@ interface RunnerInput {
   delivery: RoutineDelivery;
   now: () => number;
   timers: SchedulerPort;
-  approveSpend?: ToolSpendApproval;
+  approveSpend?: ToolSpendApproval | undefined;
   disableOnce(routine: Routine): void | Promise<void>;
 }
 
@@ -112,7 +112,7 @@ export class GenericRoutineRunner {
     if (latest?.errorCode !== error.code || latest.refs?.missingSlot !== String(input.options.scheduledSlotAt)) {
       const outcome = failureOutcome(error);
       const attempt = claimStrategy({
-        ...input, options: {}, handlerStart: this.handle(Promise.resolve(outcome)),
+        ...input, options: {}, handlerStart: this.handle(input.runId, Promise.resolve(outcome)),
       }, { holderId: admission.holderId });
       this.clearLegacyIds(attempt.run);
       Object.assign(attempt.run, {
@@ -130,7 +130,7 @@ export class GenericRoutineRunner {
     const context = this.context(input, execution, line => entries.push(line));
     const prepared = await this.prepare(handler, context);
     await this.waitForSlot(input.options.scheduledSlotAt, execution.signal);
-    const handle = this.handle(Promise.resolve(prepared ?? { status: 'canceled' }));
+    const handle = this.handle(input.runId, Promise.resolve(prepared ?? { status: 'canceled' }));
     const attempt = claimStrategy({ ...input, startedAt: this.input.now(), handlerStart: handle }, { holderId: admission.holderId });
     this.clearLegacyIds(attempt.run);
     // Preparation may outlive an edit or lease takeover. Only the current owner can start.
@@ -165,8 +165,8 @@ export class GenericRoutineRunner {
     delete run.agentRunId;
   }
 
-  private handle(completion: Promise<RoutineRunCompletion>): RoutineRunHandlerStart {
-    return { projectId: '', conversationId: '', agentRunId: '', completion };
+  private handle(runId: string, completion: Promise<RoutineRunCompletion>): RoutineRunHandlerStart {
+    return { runId, projectId: '', conversationId: '', agentRunId: '', completion };
   }
 
   private context(input: GenericRunInput, execution: RoutineExecution, entry: RoutineJobContext['entry']): RoutineJobContext {
@@ -176,7 +176,7 @@ export class GenericRoutineRunner {
       routine, runId, signal, now: this.input.now,
       ledger: this.input.persistence.spendLedger ?? (('claimDueSlot' in this.input.persistence) ? undefined : this.memoryLedger),
       onLimit: (error) => execution.markSpendLimit(error),
-      onSettled: (amount) => execution.recordSpend(amount),
+      onSettled: (amount, currency) => execution.recordSpend(amount, currency),
       entry: line => this.entry(runId, line),
     }, { approve: this.input.approveSpend });
     return {
@@ -205,7 +205,7 @@ export class GenericRoutineRunner {
     execution.begin();
     try {
       const started = handler.start(context);
-      run.refs = started.refs;
+      if (started.refs) run.refs = started.refs;
       return started.completion;
     } catch (error) { return Promise.resolve(failureOutcome(error)); }
   }
@@ -216,17 +216,21 @@ export class GenericRoutineRunner {
     if (!admission.wouldOwn() && admission.holderId) return outcome;
     const usage = execution.usage();
     this.noteCost(input, usage.costMicros);
-    const stored = this.input.persistence.getRun?.({ id: run.id });
-    const patch = {
-      ...run, sequence: stored?.sequence, ...usage, status: outcome.status, completedAt: this.input.now(), summary: outcome.summary ?? null,
-      error: outcome.error ?? null, errorCode: outcome.errorCode ?? null,
-    };
+    const patch = { ...this.settlement(run, outcome), ...usage };
     if (isNotification(outcome)) this.input.delivery.enqueue(patch, input.routine, outcome, outcome.notify);
     else {
       this.input.persistence.updateRun({ id: input.runId, patch });
       if (outcome.status === 'succeeded' && input.trigger === 'scheduled') await this.input.disableOnce(input.routine);
     }
     return outcome;
+  }
+
+  private settlement(run: RoutineRun, outcome: RoutineRunCompletion): RoutineRun {
+    const stored = this.input.persistence.getRun?.({ id: run.id });
+    return {
+      ...run, ...(stored?.sequence === undefined ? {} : { sequence: stored.sequence }), status: outcome.status, completedAt: this.input.now(),
+      summary: outcome.summary ?? null, error: outcome.error ?? null, errorCode: outcome.errorCode ?? null,
+    };
   }
 
   private noteCost(input: GenericRunInput, costMicros?: number): void {

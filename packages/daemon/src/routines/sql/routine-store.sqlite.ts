@@ -213,13 +213,14 @@ function createRoutineMutationMethods({ db, scope, list, now, newId, update }: {
   return {
     async create(required: RoutineCreateInput, { creatorId, createdByKind = 'person', tenant = null, ...options } = {}) {
       if (!creatorId) throw new ClientFacingError({ apiError: { code: 'UNAUTHORIZED', message: 'A trusted creator is required' } });
-      assertRoutineSpend(required.spend);
+      const input = { ...required, ...options };
+      assertRoutineSpend(input.spend);
       return db.transaction(() => {
         const id = `routine-${newId()}`;
         db.prepare(`INSERT INTO jini_routines (scope,id,name,prompt,schedule,target,skill_id,agent_id,model,context,creator_id,created_by_kind,
           enabled,next_run_at,missed_run,tenant,job_json,limits_json,delivery_json,grants_json,spend_json,anchor_json,import_issue,
           revision,created_at,updated_at,deleted_at) VALUES (${Array(23).fill('?').join(',')},1,?,?,NULL)`).run(
-          ...routineInsertParams({ scope, id, input: { ...required, ...options }, creatorId, createdByKind, tenant, time: now() }));
+          ...routineInsertParams({ scope, id, input, creatorId, createdByKind, tenant, time: now() }));
         return list().find((r) => r.id === id)!;
       }).immediate();
     },
@@ -271,7 +272,8 @@ function createRoutineHistoryMethods({ db, scope, listRuns }: {
 }
 
 function historyRun({ refs, ...run }: DurableRoutineRun): DurableRoutineRun {
-  const { routineDeliveryPending: _pending, ...publicRefs } = refs ?? {};
+  const publicRefs = { ...refs };
+  delete publicRefs.routineDeliveryPending;
   // A skipped legacy run has an established history representation without a sequence.
   if (run.status === 'skipped' && run.projectId !== undefined) delete run.sequence;
   return Object.keys(publicRefs).length ? { ...run, refs: publicRefs } : run;
@@ -291,10 +293,11 @@ function updateRecordedRun({ db, scope, prune, required, pending = false }: {
   const { id, patch } = required;
   const entries = Object.entries(patch).filter(([key, value]) => RUN_PATCH_COLUMNS[key] !== undefined && value !== undefined);
   if (!entries.length) return;
+  const assignments = entries.map(([key]) => `${RUN_PATCH_COLUMNS[key]}=?`).join(',');
   db.transaction(() => {
     // Late retries may update a finalized run only while its durable delivery checkpoint exists.
     const condition = pending ? PENDING_DELIVERY : "status IN ('queued','running')";
-    const result = db.prepare(`UPDATE jini_routine_runs SET ${entries.map(([key]) => `${RUN_PATCH_COLUMNS[key]}=?`).join(',')}
+    const result = db.prepare(`UPDATE jini_routine_runs SET ${assignments}
       WHERE scope=? AND id=? AND ${condition}`).run(
       ...entries.map(([key, value]) => key === 'refs' ? JSON.stringify(value) : value), scope, id);
     if (Number(result.changes) === 0) return;
@@ -324,6 +327,21 @@ function prepareRunDetails({ db, scope, prune }: { db: SqliteDb; scope: string; 
       entry.run(scope, runId, scope, runId, level, text, createdAt, scope, runId);
     },
   };
+}
+
+function recoverInterruptedRuns({ db, scope, lease, spendLedger }: {
+  db: SqliteDb; scope: string; lease: RunStatements['lease']; spendLedger: ReturnType<typeof createSqliteRoutineSpendLedger>;
+}, { runIds, now, holderId }: Parameters<RoutineDurablePersistence['markInterrupted']>[0]): void {
+  db.transaction(() => {
+    const owns = Number(Boolean(lease.get(scope, holderId, now)));
+    const statement = db.prepare(`UPDATE jini_routine_runs SET status='interrupted',completed_at=?,
+      approval_state=CASE WHEN approval_state='waiting' THEN 'expired' ELSE approval_state END
+      WHERE scope=? AND id=? AND status IN ('queued','running') AND (holder_id=? OR ?=1)`);
+    for (const id of runIds) {
+      // Reservations survive recovery only for runs this holder actually interrupted.
+      if (Number(statement.run(now, scope, id, holderId, owns).changes)) spendLedger.reconcile(id);
+    }
+  }).immediate();
 }
 
 function createRoutineRunPersistence({ db, scope, readers, statements, claimDueSlot, recordSkipped, holderId, now }: {
@@ -360,18 +378,7 @@ function createRoutineRunPersistence({ db, scope, readers, statements, claimDueS
       const ids = db.prepare<[string], { routine_id: string }>("SELECT DISTINCT routine_id FROM jini_routine_runs WHERE scope=? AND status IN ('queued','running')").all(scope);
       return ids.flatMap((r) => listRuns(r.routine_id)).filter((r) => ['queued', 'running'].includes(r.status) && r.holderId !== excludeHolderId);
     },
-    markInterrupted({ runIds, now: time, holderId: holder }, _optional = {}) {
-      db.transaction(() => {
-        const owns = Boolean(lease.get(scope, holder, time));
-        const statement = db.prepare(`UPDATE jini_routine_runs SET status='interrupted',completed_at=?,
-          approval_state=CASE WHEN approval_state='waiting' THEN 'expired' ELSE approval_state END
-          WHERE scope=? AND id=? AND status IN ('queued','running') AND (holder_id=? OR ?=1)`);
-        for (const id of runIds) {
-          // Reservations survive recovery only for runs this holder actually interrupted.
-          if (Number(statement.run(time, scope, id, holder, Number(owns)).changes)) spendLedger.reconcile(id);
-        }
-      }).immediate();
-    },
+    markInterrupted(input) { recoverInterruptedRuns({ db, scope, lease, spendLedger }, input); },
     acquireLease({ holderId: holder, now: time, ttlMs }, _optional = {}) {
       return db.transaction(() => Number(db.prepare(`INSERT INTO jini_routine_leases (scope,holder_id,expires_at) VALUES (?,?,?)
         ON CONFLICT(scope) DO UPDATE SET holder_id=excluded.holder_id,expires_at=excluded.expires_at

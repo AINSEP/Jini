@@ -300,7 +300,7 @@ export class DurableScheduler {
       if (!persistence.setNextRunAt({ routineId: routine.id, expected: routine.nextRunAt, nextRunAt, holderId, now: now() }, {})) {
         this.rearmFromStore(routine.id); return;
       }
-      if (nextRunAt !== null) this.arm(routine.id, nextRunAt);
+      if (nextRunAt !== null) this.arm(routine, nextRunAt);
       return;
     }
     if (decision === 'future') { this.armOrPrepare(routine); return; }
@@ -319,7 +319,9 @@ export class DurableScheduler {
     const window = missedSlotWindow({ schedule: routine.schedule, firstSlotAt, now: time });
     const nextRunAt = nextRunAtForSchedule({ schedule: routine.schedule }, { now: new Date(time) })?.getTime() ?? null;
     const run: RoutineRun = { id: newId(), routineId: routine.id, trigger: 'scheduled', status: 'skipped',
-      projectId: '', conversationId: '', agentRunId: '', startedAt: time, completedAt: time,
+      // Preserve the original identifiers in legacy history while generic records need none.
+      ...(routine.job ? {} : { projectId: '', conversationId: '', agentRunId: '' }),
+      startedAt: time, completedAt: time,
       summary: describeSkippedSlots(window), error: null, errorCode: null, catchUp: false, holderId,
       slotAt: window.firstSlotAt, lastSlotAt: window.lastSlotAt, missedCount: window.missedCount,
       approvalState: 'none', approvalRef: null, approvalSince: null, assistantMessageId: null,
@@ -328,7 +330,7 @@ export class DurableScheduler {
       this.rearmFromStore(routine.id); return;
     }
     if (nextRunAt === null) this.unschedule({ routineId: routine.id });
-    else this.arm(routine.id, nextRunAt);
+    else this.arm(routine, nextRunAt);
   }
 
   /** Capture both generations now; a later owner or routine edit invalidates the callback. */
@@ -345,14 +347,14 @@ export class DurableScheduler {
     // Preparation can run early, while the atomic slot claim still waits until its due time.
     if (lead > 0 && slot - this.input.now() <= lead) {
       this.detach({ work: () => this.fireSlot(routine.id, slot, false, 0), step: 'Prepare scheduled routine' });
-    } else this.arm(routine.id, slot);
+    } else this.arm(routine, slot);
   }
 
-  private arm(routineId: string, slotAt: number): void {
+  private arm(routine: Routine, slotAt: number): void {
+    const routineId = routine.id;
     this.unschedule({ routineId });
     const current = this.captureSlotOwnership({ routineId });
-    const routine = this.input.persistence.list().find(candidate => candidate.id === routineId);
-    const lead = routine ? this.input.leadMs?.(routine) ?? 0 : 0;
+    const lead = this.input.leadMs?.(routine) ?? 0;
     const beforeSlot = slotAt - lead - this.input.now();
     const delayMs = Math.max(lead ? 1 : 1000, Math.min(this.input.maxArmMs, beforeSlot));
     const cancel = this.input.timers.schedule({ delayMs, callback: () => {
@@ -376,19 +378,26 @@ export class DurableScheduler {
     try {
       await this.input.fireSlot(routineId, { scheduledSlotAt: slotAt, catchUp, current });
     } catch (err) {
-      if (err instanceof RoutineSlotPendingError) {
-        this.retryPendingSlot({ routineId, slotAt, catchUp, current, delayMs: err.retryAfterMs });
-        return;
-      }
-      if (err instanceof RoutinePausedError) {
-        this.retryHeldSlot({ routineId, slotAt, current });
-        return;
-      }
+      if (this.retryAdmission({ err, routineId, slotAt, catchUp, current })) return;
       if (this.retryPersistenceFailure({ err, routineId, slotAt, catchUp, retry, current })) return;
       const error = err instanceof ScheduledRunPersistenceError ? err.originalError : err;
       this.reportFailure({ error, step: 'Run scheduled routine' }, { code: 'ROUTINE_RUN_FAILED' });
     }
     if (current()) this.rearmFromStore(routineId);
+  }
+
+  private retryAdmission({ err, routineId, slotAt, catchUp, current }: {
+    err: unknown; routineId: string; slotAt: number; catchUp: boolean; current: () => boolean;
+  }): boolean {
+    if (err instanceof RoutineSlotPendingError) {
+      this.retryPendingSlot({ routineId, slotAt, catchUp, current, delayMs: err.retryAfterMs });
+      return true;
+    }
+    if (err instanceof RoutinePausedError) {
+      this.retryHeldSlot({ routineId, slotAt, current });
+      return true;
+    }
+    return false;
   }
 
   private retryPersistenceFailure({ err, routineId, slotAt, catchUp, retry, current }: {
@@ -442,7 +451,7 @@ export class DurableScheduler {
     this.unschedule({ routineId });
     if (this.state !== 'owner' || !this.accepting) return;
     const routine = this.input.persistence.list().find((r) => r.id === routineId);
-    if (routine?.enabled && routine.nextRunAt !== null) this.arm(routineId, routine.nextRunAt);
+    if (routine?.enabled && routine.nextRunAt !== null) this.arm(routine, routine.nextRunAt);
   }
 
   nextRunAt({ routineId }: { routineId: string }): Date | null {
@@ -509,7 +518,7 @@ export function claimStrategy(
   { routine, trigger, startedAt, runId, handlerStart, options }: {
     routine: Routine; trigger: RoutineRunTrigger; startedAt: number; runId: string; handlerStart: RoutineRunHandlerStart;
     options: { scheduledSlotAt?: number; catchUp?: boolean; current?: () => boolean };
-  }, { holderId }: { holderId?: string } = {},
+  }, { holderId }: { holderId?: string | undefined } = {},
 ): RoutineRunAttempt {
   const run: RoutineRun = {
     id: runId,

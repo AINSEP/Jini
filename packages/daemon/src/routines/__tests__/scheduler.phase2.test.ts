@@ -34,7 +34,7 @@ function fixture() {
     store,
     create: (kind: string, limits?: RoutineLimits) => store.create({
       name: 'A job', prompt: '', target: { mode: 'create_each_run' },
-      schedule: { kind: 'once', timezone: 'UTC', at }, job: { kind, input: {} }, limits,
+      schedule: { kind: 'once', timezone: 'UTC', at }, job: { kind, input: {} }, ...(limits === undefined ? {} : { limits }),
     }, { creatorId: 'owner', createdByKind: 'agent' }),
     start: async (handlers: RoutineJobHandler[], delivery?: RoutineDeliveryPort, options?: ConstructorParameters<typeof RoutineService>[1]) => {
       const service = new RoutineService({ store, persistence, handlers, delivery },

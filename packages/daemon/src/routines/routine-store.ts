@@ -121,7 +121,8 @@ function definedRunFields({ run }: { readonly run: RoutineRun }): Record<string,
     if (run[key] !== undefined) out[key] = run[key];
   }
   // Delivery checkpoints are operational state and may contain private notification content.
-  const { routineDeliveryPending: _pending, ...refs } = run.refs ?? {};
+  const refs = { ...run.refs };
+  delete refs.routineDeliveryPending;
   if (Object.keys(refs).length) out.refs = refs;
   if (run.projectId === undefined && run.sequence !== undefined) out.sequence = run.sequence;
   return out;
@@ -235,9 +236,10 @@ function createInMemoryRunReaders({ runs }: { runs: RoutineRun[] }): Pick<InMemo
 }
 
 export function matchesRoutineFilter(routine: Routine, { kind, enabled, tenant }: RoutineListFilter): boolean {
-  return (kind === undefined || (routine.job?.kind ?? 'agent-prompt') === kind)
-    && (enabled === undefined || routine.enabled === enabled)
-    && (tenant === undefined || (routine.tenant ?? null) === tenant);
+  // Unclassified older rows belong to the legacy handler and to no tenant.
+  if (kind !== undefined && (routine.job?.kind ?? 'agent-prompt') !== kind) return false;
+  if (tenant !== undefined && (routine.tenant ?? null) !== tenant) return false;
+  return enabled === undefined || routine.enabled === enabled;
 }
 
 function createInMemoryRunMutations({ runs }: { runs: RoutineRun[] }): Pick<InMemoryRoutineStore, 'setApproval' | 'recordRun' | 'patchRun'> {
@@ -292,11 +294,12 @@ export function createInMemoryRoutineStore(_requiredArgs: Record<string, never>,
     },
 
     async create(requiredArgs: RoutineCreateInput, optionalArgs: Pick<RoutineCreateInput, "skillId" | "agentId" | "model" | "context" | "enabled"> & { creatorId?: string; createdByKind?: RoutineCreatorKind; tenant?: string | null } = {}): Promise<Routine> {
-      assertRoutineSpend(requiredArgs.spend);
       const createdAt = now();
       const { creatorId, createdByKind = 'person', tenant, ...fields } = optionalArgs;
+      const input = { ...requiredArgs, ...fields };
+      assertRoutineSpend(input.spend);
       const provenance = { createdByKind, ...(creatorId === undefined ? {} : { creatorId }), ...(tenant === undefined ? {} : { tenant }) };
-      const routine = buildRoutine({ input: { ...requiredArgs, ...fields }, id: `routine-${newId()}`, createdAt }, provenance);
+      const routine = buildRoutine({ input, id: `routine-${newId()}`, createdAt }, provenance);
       routines.set(routine.id, structuredClone(routine));
       return withLastRun(routine);
     },
