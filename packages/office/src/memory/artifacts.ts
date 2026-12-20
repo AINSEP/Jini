@@ -1,5 +1,5 @@
 import type { Artifact, ArtifactLinkRef, ArtifactRef, ArtifactWrite, OfficeArtifacts, OfficeFile } from '../export.js';
-import { OfficeError } from '../storage.js';
+import { OfficeError } from '../core/errors.js';
 import type {
   RevisionMatch, RevisionedStore, RevisionedTransaction, SourceRef, Versioned,
 } from '../storage.js';

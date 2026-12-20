@@ -1,5 +1,5 @@
 import type { FileDelivery, OfficeFile } from '../export.js';
-import { OfficeError } from '../storage.js';
+import { OfficeError } from '../core/errors.js';
 import type { BlobRef, OfficeAbortSignal, OfficeBlobStore, StagedBlob } from '../storage.js';
 import { snapshot } from './rows.js';
 

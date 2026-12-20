@@ -1,4 +1,4 @@
-import { OfficeError } from '../storage.js';
+import { OfficeError } from '../core/errors.js';
 import type {
   HistoryEntry, OfficeRef, OfficeTransaction, OfficeUnitOfWork, Page, PageQuery,
   RevisionedStore, RevisionedTransaction, Versioned,
