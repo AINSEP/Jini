@@ -203,6 +203,23 @@ describe('scheduled executor spending', () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
+  it('reserves nothing when the existing tool confirmation is declined', async () => {
+    const f = setup();
+    const handler = vi.fn(async () => 'paid');
+    const providerQuote = vi.fn(() => quote(12));
+    const registry = createToolRegistry({});
+    registry.register({ descriptor: { ...pay, requiresConfirmation: true }, handler,
+      quote: providerQuote, policy: { authorize: () => 'allow' } });
+    const onConfirm = vi.fn(() => 'deny' as const);
+    const executor = createToolExecutor({ registry }, { delegate: { onConfirm } });
+    const run: RunRef = { id: 'agent', scheduled: true, spendGate: f.gate };
+    await expect(executor.execute({ principal, run, toolId: 'pay', input: {} })).resolves.toMatchObject({ status: 'confirmation-denied' });
+    expect(onConfirm).toHaveBeenCalledOnce();
+    expect(providerQuote).not.toHaveBeenCalled();
+    expect(handler).not.toHaveBeenCalled();
+    expect(f.db.prepare('SELECT * FROM jini_routine_spends').all()).toEqual([]);
+  });
+
   it('hands the authoritative ceiling and settlement callbacks to a quoted paying tool', async () => {
     const f = setup();
     const providerQuote = quote(12);

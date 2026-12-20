@@ -141,14 +141,27 @@ function dispatchAuthorized(args: Omit<Parameters<typeof confirmCommand>[0], 'co
   return confirmAndRun(args, options);
 }
 
-async function dispatchSpending(args: Parameters<typeof dispatchAuthorized>[0], options: Parameters<typeof dispatchAuthorized>[1]): Promise<ToolExecutionResult> {
+async function dispatchSpendingCommand(args: Parameters<typeof dispatchAuthorized>[0], options: Parameters<typeof dispatchAuthorized>[1]): Promise<ToolExecutionResult> {
   const authorized = await authorizeScheduledSpend(args);
-  // A refused charge is terminal only for this invocation, never for the calling agent run.
+  // Command dispatch uses the journal instead of runHandler, so it still needs an explicit payment check.
   if ('failure' in authorized) {
     args.cleanupCancellation();
     return authorized.failure;
   }
-  return dispatchAuthorized({ ...args, call: authorized.call }, options);
+  const result = await dispatchAuthorized({ ...args, call: authorized.call }, options);
+  // A known confirmation refusal never reached the journal's commit.
+  if (result.status === 'confirmation-denied') await authorized.call.spend?.release();
+  return result;
+}
+
+function dispatchSpending(args: Parameters<typeof dispatchAuthorized>[0], options: Parameters<typeof dispatchAuthorized>[1]): Promise<ToolExecutionResult> {
+  if (args.commandInvocation?.handles(args.call.toolId)) return dispatchSpendingCommand(args, options);
+  // Ordinary confirmation decides whether the tool can run before reserving any payment.
+  const runHandler: typeof args.runHandler = async (call, handlerOptions) => {
+    const authorized = await authorizeScheduledSpend({ ...args, call });
+    return 'failure' in authorized ? authorized.failure : args.runHandler(authorized.call, handlerOptions);
+  };
+  return dispatchAuthorized({ ...args, runHandler }, options);
 }
 
 function dispatchAdmitted(args: Parameters<typeof dispatchAuthorized>[0], options: Parameters<typeof dispatchAuthorized>[1]): Promise<ToolExecutionResult> {
