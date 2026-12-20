@@ -124,6 +124,7 @@ describe('packed Canvas consumers', () => {
         assert.equal(canvas.createSqlCanvasStore, undefined);
         assert.equal(canvas.createBrowserCapture, undefined);
         assert.equal(canvas.createBrowserMeasure, undefined);
+        assert.equal(canvas.createBrowserSvg, undefined);
       `);
       expect(root.status, root.stderr || root.stdout).toBe(0);
       expectDomFreeTypes(dir);
@@ -135,13 +136,14 @@ describe('packed Canvas consumers', () => {
       const optional = run(dir, `
         import assert from 'node:assert/strict';
         import { createSqlCanvasStore, canvasMigrations } from '@jini-ai/canvas/sql';
-        import { createBrowserCaptureScreenshot, createBrowserMeasure } from '@jini-ai/canvas/adapters/browser-capture';
+        import { createBrowserCaptureScreenshot, createBrowserMeasure, createBrowserSvg } from '@jini-ai/canvas/adapters/browser-capture';
         assert.equal(typeof createSqlCanvasStore, 'function');
         assert.deepEqual(canvasMigrations.map(step => step.id), [
           '0001_canvas_boards_and_checkpoints', '0002_canvas_thumbnail_render_signature',
         ]);
         assert.equal(typeof createBrowserCaptureScreenshot, 'function');
         assert.equal(typeof createBrowserMeasure, 'function');
+        assert.equal(typeof createBrowserSvg, 'function');
       `);
       expect(optional.status, optional.stderr || optional.stdout).toBe(0);
 

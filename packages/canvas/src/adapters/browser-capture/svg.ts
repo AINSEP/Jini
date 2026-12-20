@@ -1,7 +1,7 @@
 import { rejectInput } from '../../commands/input.js';
 import type { CanvasRenderPort } from '../../ports.js';
 import { snapshotImageSource } from './embedded-images.js';
-import { assertSnapshotBounds, snapshotGeometry } from './geometry.js';
+import { assertSnapshotBounds, assertSnapshotElement, snapshotGeometry } from './geometry.js';
 import { offlineTimeout, withOfflineDocument, type BrowserMeasureEnvironment } from './offline.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -36,7 +36,7 @@ const properties = [
   'flex-direction', 'flex-wrap', 'flex-grow', 'flex-shrink', 'flex-basis', 'order',
   'align-items', 'align-content', 'align-self', 'justify-content', 'justify-items', 'justify-self',
   'row-gap', 'column-gap', 'grid-template-columns', 'grid-template-rows', 'grid-auto-flow',
-  'grid-auto-columns', 'grid-auto-rows', 'grid-column-start', 'grid-column-end', 'grid-row-start', 'grid-row-end',
+  'grid-auto-columns', 'grid-auto-rows', 'grid-template-areas', 'grid-column-start', 'grid-column-end', 'grid-row-start', 'grid-row-end',
   'object-fit', 'object-position',
 ];
 const effects: Record<string, string> = {
@@ -46,7 +46,8 @@ const effects: Record<string, string> = {
   'offset-path': 'none', 'mix-blend-mode': 'normal', 'background-blend-mode': 'normal',
   'box-shadow': 'none', 'text-shadow': 'none', 'outline-style': 'none',
   'text-overflow': 'clip', 'content-visibility': 'visible', 'animation-name': 'none',
-  'container-type': 'normal', 'float': 'none', clear: 'none',
+  'container-type': 'normal', contain: 'none', float: 'none', clear: 'none',
+  content: 'normal', zoom: '1', 'column-count': 'auto', 'column-width': 'auto',
 };
 
 function unsupported(feature: string): never {
@@ -81,7 +82,12 @@ function assertStyles(element: Element, view: Window, style: CSSStyleDeclaration
 }
 
 function copyStyles(style: CSSStyleDeclaration, target: CSSStyleDeclaration): void {
-  for (const name of properties) target.setProperty(name, style.getPropertyValue(name));
+  for (const name of properties) {
+    const value = style.getPropertyValue(name);
+    // One authored value can otherwise expand into thousands of inherited declarations.
+    if (value.length > 512) unsupported('an oversized computed style');
+    target.setProperty(name, value);
+  }
   // Computed static insets have no effect, and the snapshot should not introduce positioning.
   if (style.position !== 'static') {
     for (const name of positionProperties) target.setProperty(name, style.getPropertyValue(name));
@@ -128,7 +134,7 @@ function copyElement(source: Element, tree: SnapshotTree, depth: number): HTMLEl
   if (namespaceURI !== XHTML || !structuralTags.has(tag)) unsupported('visible markup outside the static subset');
   if (depth > maxDepth) unsupported('a screen above the nesting limit');
   assertStyles(source, tree.view, style);
-  assertSnapshotBounds(source.getClientRects(), tree.viewport);
+  assertSnapshotElement(source, style, tree.viewport);
   // Links retain their computed visual styles on an inert span.
   const target = tree.doc.createElementNS(XHTML, tag === 'a' ? 'span' : tag);
   copyStyles(style, target.style);
@@ -144,17 +150,22 @@ function viewportTree(source: Document, tree: SnapshotTree): HTMLElement {
   const bodyStyle = tree.view.getComputedStyle(source.body);
   assertStyles(source.documentElement, tree.view, rootStyle);
   assertStyles(source.body, tree.view, bodyStyle);
+  assertSnapshotElement(source.documentElement, rootStyle, tree.viewport);
+  assertSnapshotElement(source.body, bodyStyle, tree.viewport);
   copyStyles(rootStyle, html.style);
   copyStyles(bodyStyle, body.style);
   // HTML propagates a page background to the viewport. A nested XHTML div has no such rule.
+  let background = rootStyle.backgroundColor;
   if (rootStyle.backgroundColor === 'rgba(0, 0, 0, 0)') {
-    html.style.backgroundColor = bodyStyle.backgroundColor;
+    background = bodyStyle.backgroundColor;
     body.style.backgroundColor = 'transparent';
   }
+  html.style.backgroundColor = 'transparent';
   const { width, height } = tree.viewport;
   const viewport = tree.doc.createElementNS(XHTML, 'div');
-  viewport.style.cssText = `width:${width}px;height:${height}px;display:flow-root;background-color:${html.style.backgroundColor}`;
-  copyChildren(source.body, body, tree, 0);
+  viewport.style.cssText = `width:${width}px;height:${height}px;display:flow-root;background-color:${background}`;
+  // A hidden body has no rendered descendants to include or disclose.
+  if (bodyStyle.display !== 'none') copyChildren(source.body, body, tree, 0);
   html.append(body);
   viewport.append(html);
   return viewport;

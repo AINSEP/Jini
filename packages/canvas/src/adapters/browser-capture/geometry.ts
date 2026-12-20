@@ -58,7 +58,7 @@ export function assertSnapshotBounds(rects: Iterable<DOMRect>, { width, height }
     // Empty line boxes paint nothing. Fractional edge coordinates can differ by a layout unit.
     if (rect.width === 0 || rect.height === 0) continue;
     if (rect.left < -0.02 || rect.top < -0.02 || rect.right > width + 0.02 || rect.bottom > height + 0.02) {
-      rejectInput('canvas.export.unsupported', 'Cannot represent viewport clipping in offline screen SVG. Use PNG.');
+      unsupportedClipping();
     }
   }
 }
@@ -67,7 +67,18 @@ export function snapshotGeometry(doc: Document): CaptureViewport {
   const { innerWidth: width, innerHeight: height } = doc.defaultView!;
   const page = documentBounds({ doc, viewport: { width, height }, request: { fullPage: true } });
   if (page.width > width || page.height > height) {
-    rejectInput('canvas.export.unsupported', 'Cannot represent viewport clipping in offline screen SVG. Use PNG.');
+    unsupportedClipping();
   }
   return { width, height };
+}
+
+function unsupportedClipping(): never {
+  return rejectInput('canvas.export.unsupported', 'Cannot represent clipping in offline screen SVG. Use PNG.');
+}
+
+export function assertSnapshotElement(element: Element, style: CSSStyleDeclaration, viewport: CaptureViewport): void {
+  assertSnapshotBounds(element.getClientRects(), viewport);
+  // Local overflow can clip content even when every box fits the overall viewport.
+  if ((style.overflowX !== 'visible' && element.scrollWidth > element.clientWidth)
+      || (style.overflowY !== 'visible' && element.scrollHeight > element.clientHeight)) unsupportedClipping();
 }

@@ -1,5 +1,5 @@
 import type { CanvasSnapshot } from '@jini-ai/canvas';
-import { createBrowserCapture, createBrowserMeasure } from '@jini-ai/canvas/adapters/browser-capture';
+import { createBrowserCapture, createBrowserMeasure, createBrowserSvg } from '@jini-ai/canvas/adapters/browser-capture';
 
 const html = `<!doctype html><style>
   html { scrollbar-width: none } body { margin: 0 }
@@ -65,4 +65,84 @@ export async function measureSample(assetUrl: string, scenario: 'normal' | 'swap
     result = { error: (error as Error).message };
   }
   return { ...result, loadedFont, peakFrames, framesRemaining: frames().length };
+}
+
+function edgeSamples(doc: Document, elements: Element[]) {
+  return elements.map(element => {
+    const text = doc.createRange();
+    text.selectNodeContents(element);
+    return {
+      label: element.textContent,
+      fill: doc.defaultView!.getComputedStyle(element).backgroundColor,
+      rect: element.getBoundingClientRect().toJSON(),
+      textRect: text.getBoundingClientRect().toJSON(),
+    };
+  });
+}
+
+async function readSvgDownload(bytes: Uint8Array) {
+  const blob = new Blob([Uint8Array.from(bytes)], { type: 'image/svg+xml' });
+  const url = URL.createObjectURL(blob);
+  const frame = document.createElement('iframe');
+  frame.style.cssText = 'width:200px;height:100px;border:0;position:fixed;left:-30000px';
+  try {
+    await new Promise<void>(resolve => {
+      frame.onload = () => resolve();
+      frame.src = url;
+      document.body.append(frame);
+    });
+    const doc = frame.contentDocument!;
+    const svg = doc.documentElement;
+    const foreign = svg.firstElementChild!;
+    const xhtml = foreign.firstElementChild!;
+    return {
+      namespaces: [svg.namespaceURI, foreign.namespaceURI, xhtml.namespaceURI],
+      size: [svg.getAttribute('width'), svg.getAttribute('height')],
+      samples: edgeSamples(doc, Array.from(xhtml.querySelectorAll('b'))),
+      serialized: await blob.text(),
+    };
+  } finally {
+    frame.remove();
+    URL.revokeObjectURL(url);
+  }
+}
+
+export async function svgSample(assetUrl: string, scenario: 'static' | 'active' | 'forged' | 'escaped' | 'clipped') {
+  const board: CanvasSnapshot = {
+    id: 'board', revision: 3, screens: [], hotspots: [], components: [], instances: [], tokens: [], items: [], drawing: [],
+  };
+  const viewport = { width: 200, height: 100 };
+  const principal = { id: 'owner' };
+  const screenId = 'start';
+  const base = `<!doctype html><style>
+    html { background: white } body { margin: 0 }
+    b { position: absolute; font: 12px monospace; width: 72px; height: 20px; }
+    b:first-of-type { top: 0; left: 0; background: #f00; }
+    b:last-of-type { right: 0; bottom: 0; background: #00f; color: white; }
+  </style><!--secret-comment--><b title="secret-attribute" onclick="fetch('${assetUrl}')">A &amp; B</b>
+  <b>Bottom</b>`;
+  const additions = {
+    static: '',
+    active: '<script>throw new Error("blocked")</script>',
+    forged: '<img src="data:image/png;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" width="1" height="1">',
+    escaped: `<style>b { background-image: u\\72l("${assetUrl}") }</style>`,
+    clipped: '<style>b:first-of-type { left: -1px }</style>',
+  };
+  // Read the real source layout while its pinned offline frame is still mounted.
+  let expected: ReturnType<typeof edgeSamples> = [];
+  const renderSvg = createBrowserSvg({ document, resolveDocument: async () => ({
+    boardId: board.id, principalId: principal.id, screenId, revision: board.revision, viewport,
+    html: base + additions[scenario],
+    assertCurrent: () => {
+      const doc = document.querySelector<HTMLIFrameElement>('iframe[sandbox="allow-same-origin"]')?.contentDocument;
+      if (doc) expected = edgeSamples(doc, Array.from(doc.querySelectorAll('b')));
+      return true;
+    },
+  }) });
+  try {
+    const { bytes, mime } = await renderSvg({ board, principal, screenId }, { signal: new AbortController().signal });
+    return { ...await readSvgDownload(bytes), mime, expected };
+  } catch (error) {
+    return { error: (error as Error).message };
+  }
 }

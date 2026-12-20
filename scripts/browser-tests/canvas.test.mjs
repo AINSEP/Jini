@@ -117,6 +117,33 @@ test('Chromium measures offscreen handles with fonts in one offline frame and cl
   assert.equal(requests, 0);
 });
 
+test('Chromium opens a standalone offline screen snapshot SVG', { timeout }, async (t) => {
+  let requests = 0;
+  const assets = createServer((_request, response) => { requests++; response.writeHead(404).end(); });
+  await new Promise(resolve => assets.listen(0, '127.0.0.1', resolve));
+  t.after(() => assets.close());
+  const asset = `http://127.0.0.1:${assets.address().port}/blocked.png`;
+  const url = await serveCanvasFixture(t);
+  const browser = await launchChromium(t);
+  await browser.open(url);
+  await browser.waitFor('typeof window.canvasSmoke?.svg === "function"');
+  const render = (scenario) => browser.eval(`window.canvasSmoke.svg(${JSON.stringify(asset)}, ${JSON.stringify(scenario)})`);
+  const output = await render('static');
+  assert.equal(output.mime, 'image/svg+xml', output.error);
+  const svg = 'http://www.w3.org/2000/svg';
+  assert.deepEqual(output.namespaces, [svg, svg, 'http://www.w3.org/1999/xhtml']);
+  assert.deepEqual(output.size, ['200', '100']);
+  assert.deepEqual(output.samples.map(row => [row.label, row.fill]), [['A & B', 'rgb(255, 0, 0)'], ['Bottom', 'rgb(0, 0, 255)']]);
+  assert.deepEqual(output.samples, output.expected);
+  assert.doesNotMatch(output.serialized, /secret-|onclick|blocked\.png|<style[> ]/u);
+  assert.deepEqual(await render('active'), { error: 'Screen start contains blocked active content. Details: canvas.document.unsafe' });
+  for (const [scenario, feature] of [['forged', 'an image without bounded embedded PNG or JPEG data'],
+    ['escaped', 'background-image'], ['clipped', 'clipping']]) {
+    assert.deepEqual(await render(scenario), { error: `Cannot represent ${feature} in offline screen SVG. Use PNG. Details: canvas.export.unsupported` });
+  }
+  assert.equal(requests, 0);
+});
+
 async function clickDrawingMenu(browser, action) {
   const menu = '[data-testid="main-menu-trigger"]';
   const item = `[data-testid="sketch-menu-export-${action}"]`;
