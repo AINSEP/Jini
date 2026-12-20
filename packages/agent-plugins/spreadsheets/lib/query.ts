@@ -2,7 +2,8 @@ import { joinStep } from "./join.js";
 import { aggregateStep } from "./aggregate.js";
 import { deriveStep } from "./derive.js";
 import { filterStep } from "./filter.js";
-import { frameOf, frameRows, type Frame } from "./frame.js";
+import { frameRows, type Frame, type RowBudget } from "./frame.js";
+import type { SheetTable } from "./ports.js";
 import type { LoadedTable } from "./loaded-table.js";
 import { limitStep, orderbyStep, pivotStep, selectStep } from "./shape.js";
 import type { Result, Row } from "./types.js";
@@ -10,6 +11,11 @@ import { fail } from "./types.js";
 
 const stepNames = ["filter", "derive", "aggregate", "orderby", "limit", "select", "pivot", "join"] as const;
 const maxSteps = 12;
+const previewBudget: RowBudget = {
+  maxBytes: 512 * 1024,
+  measure: (columns, row) => Buffer.byteLength(JSON.stringify(row ?? columns)) + 1,
+};
+
 export interface QueryOutput { columns: string[]; rows: Row[]; rowCount: number; truncated: boolean }
 
 const runners: Record<string, (required: { frame: Frame; value: unknown }) => Result<Frame>> = {
@@ -34,17 +40,26 @@ function runStep(required: { frame: Frame; step: unknown; position: number; tabl
 
 /** Run a recipe: an ordered list of single-key steps applied to a copy of the table. The stored table is never changed.
  * @complexity O(steps x rows), bounded by the load limits.
- * @example runQuery({ loaded, steps: [{ aggregate: { by: ["channel"], measures: [{ name: "spend", op: "sum", column: "cost" }] } }], resultRows: 200 })
+ * @example runQuery({ table, steps: [{ aggregate: { by: ["channel"], measures: [{ name: "spend", op: "sum", column: "cost" }] } }], resultRows: 200 })
  */
-export function runQuery(required: { loaded: LoadedTable; steps: unknown; resultRows: number; tables: ReadonlyMap<string, LoadedTable>; maxRows: number; maxColumns: number }): Result<QueryOutput> {
+export function runQuery(required: { table: SheetTable; steps: unknown; resultRows: number; budget?: RowBudget; tables: ReadonlyMap<string, LoadedTable>; maxRows: number; maxColumns: number }): Result<QueryOutput> {
   if (!Array.isArray(required.steps) || required.steps.length > maxSteps)
     return fail({ code: "bad_steps", message: "\"steps\" must be a list of up to " + maxSteps + " steps." });
-  let frame = frameOf({ loaded: required.loaded });
+  let frame: Frame = { ...required.table, nextId: required.table.columns.length };
   for (const [position, step] of required.steps.entries()) {
     const next = runStep({ ...required, frame, step, position });
     if (!next.ok) return { ok: false, code: next.code, message: "Step " + (position + 1) + ": " + next.message };
+    // Derive, select and pivot may change width independently of the input width.
+    if (next.value.columns.length > required.maxColumns) {
+      return fail({ code: "too_many_columns", message: "Step " + (position + 1) + ": Result has too many columns." });
+    }
     frame = next.value;
   }
-  const rows = frameRows({ frame, maxRows: required.resultRows });
-  return { ok: true, value: { columns: frame.columns.map(column => column.name), rows, rowCount: frame.rowCount, truncated: frame.rowCount > rows.length } };
+  const columns = frame.columns.map(column => column.name);
+  const budget = required.budget ?? previewBudget;
+  if (budget.measure(columns) > budget.maxBytes) {
+    return fail({ code: "output_too_large", message: "Result headers exceed the output byte limit. Select fewer columns." });
+  }
+  const rows = frameRows({ frame, maxRows: required.resultRows, budget });
+  return { ok: true, value: { columns, rows, rowCount: frame.rowCount, truncated: frame.rowCount > rows.length } };
 }
