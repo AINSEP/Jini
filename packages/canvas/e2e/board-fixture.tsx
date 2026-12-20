@@ -7,7 +7,7 @@ import {
 } from '@jini-ai/canvas/adapters/excalidraw';
 import type { CanvasDrawingElement, CanvasSnapshot } from '@jini-ai/canvas';
 import sample from '../examples/event-schedule.json';
-import { captureSample } from './capture-fixture.js';
+import { captureSample, measureSample } from './capture-fixture.js';
 
 const params = new URLSearchParams(location.search);
 const narrow = params.has('narrow');
@@ -87,6 +87,7 @@ Object.assign(window, { canvasSmoke: {
   liveDrawing: () => liveDrawing,
   savedDrawing: () => board.drawing,
   capture: captureSample,
+  measure: measureSample,
   componentPreview,
   saveScreenToolsBoard: (snapshot: CanvasSnapshot) => localStorage.setItem(screenToolsKey, JSON.stringify(snapshot)),
   zoom: () => zoom,
