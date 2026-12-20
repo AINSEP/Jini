@@ -81,7 +81,19 @@
       "types": "./dist/pdf/adapters/worker.d.ts",
       "default": "./dist/pdf/adapters/worker.js"
     },
-    "./pdf/fonts/*": "./assets/signature-fonts/*"
+    "./pdf/fonts/*": "./assets/signature-fonts/*",
+    "./pdf/tools": {
+      "types": "./dist/pdf/tools/index.d.ts",
+      "default": "./dist/pdf/tools/index.js"
+    },
+    "./pdf/signing": {
+      "types": "./dist/pdf/signing/index.d.ts",
+      "default": "./dist/pdf/signing/index.js"
+    },
+    "./pdf/signing-sqlite": {
+      "types": "./dist/pdf/signing/signing-store.d.ts",
+      "default": "./dist/pdf/signing/signing-store.js"
+    }
   },
   "files": [
     "dist",
@@ -102,7 +114,8 @@
     "test:pdf": "pnpm run build && node --test fixtures/pdf/pdf.test.mjs"
   },
   "dependencies": {
-    "@jini-ai/file-processor": "workspace:^"
+    "@jini-ai/file-processor": "workspace:^",
+    "zod": "^4.6.6"
   },
   "peerDependencies": {
     "@napi-rs/canvas": "^1.2.1",

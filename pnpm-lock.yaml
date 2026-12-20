@@ -1718,6 +1718,9 @@ importers:
       '@jini-ai/file-processor':
         specifier: workspace:^
         version: link:../file-processor
+      zod:
+        specifier: ^4.6.6
+        version: 4.6.7
     devDependencies:
       '@napi-rs/canvas':
         specifier: 1.2.1

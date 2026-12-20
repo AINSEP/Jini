@@ -45,11 +45,11 @@ export interface PdfInspection extends PdfStructure {
 /** Page numbers and inclusive range bounds are one-based. */
 export interface PdfRange { readonly start: number; readonly end: number }
 export interface PdfPageText { readonly page: number; readonly text: string }
-export interface PdfTextInput extends PdfBytes { readonly pages?: readonly number[] }
-export interface PdfLayoutInput extends PdfTextInput { readonly includeRules?: boolean; readonly forSigning?: boolean }
+export interface PdfTextInput extends PdfBytes { readonly pages?: readonly number[] | undefined }
+export interface PdfLayoutInput extends PdfTextInput { readonly includeRules?: boolean | undefined; readonly forSigning?: boolean }
 export interface PdfFillInput extends PdfBytes {
   readonly values: Readonly<Record<string, PdfValue>>;
-  readonly flatten?: boolean;
+  readonly flatten?: boolean | undefined;
 }
 export interface PdfMergeInput { readonly files: readonly PdfBytes[] }
 export interface PdfSplitInput extends PdfBytes { readonly ranges: readonly PdfRange[] }

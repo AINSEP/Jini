@@ -63,3 +63,38 @@ Source revision for the paths below is `a99665d7cc3d8a2948a44565bf9f16ea93b008e2
 | `packages/pdf/src/index.ts` | Moved to the Office PDF subpath. |
 | `packages/pdf/src/signing-placement.ts` | Moved to the Office PDF subpath. |
 | `packages/pdf/src/signing.ts` | Moved to the Office PDF subpath. |
+
+## PDF signing and tools
+
+Source revision for the paths below is `a99665d7cc3d8a2948a44565bf9f16ea93b008e2`.
+
+| Source | Change |
+| --- | --- |
+| `packages/contracts/src/documents-pdf.ts` | Relocated to `src/pdf/workspace.ts` and bound to Office host ports. |
+| `features/documents/src/core/pdf-library.ts` | Relocated to `src/pdf/core/pdf-library.ts` and bound to Office host ports. |
+| `features/documents/src/core/pdf-catalog.ts` | Relocated to `src/pdf/core/pdf-catalog.ts` and bound to Office host ports. |
+| `features/documents/src/core/pdf-page-reader.ts` | Relocated to `src/pdf/core/pdf-page-reader.ts` and bound to Office host ports. |
+| `features/documents/src/core/pdf-signing-service.ts` | Relocated to `src/pdf/core/pdf-signing-service.ts` and bound to Office host ports. |
+| `features/documents/src/core/library-ports.ts` | Relocated to `src/pdf/core/library-ports.ts` and bound to Office host ports. |
+| `features/documents/src/adapters/pdf/signing.ts` | Relocated to `src/pdf/signing/signing.ts` and bound to Office host ports. |
+| `features/documents/src/adapters/pdf/signing-blanks.ts` | Relocated to `src/pdf/signing/signing-blanks.ts` and bound to Office host ports. |
+| `features/documents/src/adapters/pdf/signing-fields.ts` | Relocated to `src/pdf/signing/signing-fields.ts` and bound to Office host ports. |
+| `features/documents/src/adapters/pdf/signing-store.ts` | Relocated to `src/pdf/signing/signing-store.ts` and bound to Office host ports. |
+| `packages/commands/src/failures.ts` | Relocated to `src/pdf/command-errors.ts` and bound to Office host ports. |
+| `features/documents/src/tools/pdf/schemas.ts` | Relocated to `src/pdf/tools/schemas.ts` and bound to Office host ports. |
+| `features/documents/src/tools/pdf/signing-schemas.ts` | Relocated to `src/pdf/tools/signing-schemas.ts` and bound to Office host ports. |
+| `features/documents/src/tools/pdf/form-review.ts` | Relocated to `src/pdf/tools/form-review.ts` and bound to Office host ports. |
+| `features/documents/src/tools/pdf/signing-placements.ts` | Relocated to `src/pdf/tools/signing-placements.ts` and bound to Office host ports. |
+| `features/documents/src/tools/pdf/signing-batch-commands.ts` | Relocated to `src/pdf/tools/signing-batch-commands.ts` and bound to Office host ports. |
+| `features/documents/src/tools/pdf/signing-commands.ts` | Relocated to `src/pdf/tools/signing-commands.ts` and bound to Office host ports. |
+| `features/documents/src/tools/pdf/command-ports.ts` | Relocated to `src/pdf/tools/command-ports.ts` and bound to Office host ports. |
+| `packages/commands/src/output.ts` | Relocated to `src/pdf/tools/output.ts` and bound to Office host ports. |
+| `packages/commands/src/revision-reader.ts` | Relocated to `src/pdf/tools/revision-reader.ts` and bound to Office host ports. |
+| `features/documents/src/tools/pdf/tools.ts` | Extracted tool execution and result shaping. |
+| `features/documents/src/tools/pdf/drafts.ts` | Extracted tool execution and result shaping. |
+| `features/documents/src/tools/pdf/view-commands.ts` | Relocated to `src/pdf/tools/view-commands.ts` with host session and capability ports. |
+| `features/documents/src/tools/pdf/page-commands.ts` | Relocated to `src/pdf/tools/page-commands.ts` with host session and capability ports. |
+| `features/documents/src/tools/pdf/viewer-tools.ts` | Relocated to `src/pdf/tools/viewer-tools.ts` with host session and capability ports. |
+| `features/documents/src/tools/pdf/arrange-commands.ts` | Relocated to `src/pdf/tools/arrange-commands.ts` with host session and capability ports. |
+| `features/documents/src/tools/pdf/signing-questions.ts` | Relocated to `src/pdf/tools/signing-questions.ts` with host session and capability ports. |
+| `features/documents/src/adapters/pdf/page-reader.ts` | Relocated to `src/pdf/signing/page-reader.ts` with host session and capability ports. |

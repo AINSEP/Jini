@@ -245,9 +245,9 @@ function measureInk(canvas) {
 }
 
 const signatureFontFiles = {
-  'Great Vibes': new URL('../assets/signature-fonts/GreatVibes-Regular.ttf', import.meta.url),
-  Allura: new URL('../assets/signature-fonts/Allura-Regular.ttf', import.meta.url),
-  Sacramento: new URL('../assets/signature-fonts/Sacramento-Regular.ttf', import.meta.url),
+  'Great Vibes': new URL('../../assets/signature-fonts/GreatVibes-Regular.ttf', import.meta.url),
+  Allura: new URL('../../assets/signature-fonts/Allura-Regular.ttf', import.meta.url),
+  Sacramento: new URL('../../assets/signature-fonts/Sacramento-Regular.ttf', import.meta.url),
 };
 
 async function signatureInk(bytes) {

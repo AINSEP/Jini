@@ -90,15 +90,15 @@ export type PdfSigningValue =
 
 export interface PdfSigningFieldInput extends PdfSigningPosition {
   kind: PdfSigningKind;
-  label?: string;
-  dateFormat?: PdfSigningDateFormat;
+  label?: string | undefined;
+  dateFormat?: PdfSigningDateFormat | undefined;
   signer: string;
   required: boolean;
-  blank?: { id: string; fontSize: number };
+  blank?: { id: string; fontSize: number } | undefined;
 }
 export interface PdfSigningField extends PdfSigningFieldInput {
   id: string;
-  value?: PdfSigningValue;
+  value?: PdfSigningValue | undefined;
 }
 export interface PdfSigningCertificate {
   id: string;
@@ -110,5 +110,5 @@ export interface PdfSignInput {
   fields: readonly PdfSigningField[];
   appearances: Readonly<Record<string, PdfSignatureAppearance>>;
   certificate: PdfSigningCertificate;
-  includeCertificate?: boolean;
+  includeCertificate?: boolean | undefined;
 }
