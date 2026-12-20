@@ -17,6 +17,8 @@ export interface GrantMigrationDeps {
   discovery?: OAuthHttpPorts;
   /** The MCP server URL for this grant, used for discovery only when issuance omitted resource. */
   discoveryUrl?: string;
+  /** Trusted OAuth issuer for this grant, used only when both resource and discoveryUrl are absent. */
+  configuredIssuer?: string;
   /** Authenticate the v2 envelope with the exact grant identity. Return null for invalid data. */
   openCurrent(key: GrantKey, prior: GrantVersion): Promise<unknown>;
   /** Seal authenticated issuance with the existing grant payload and v2 purpose and identity. */
@@ -54,5 +56,5 @@ async function resolveIssuance(key: GrantKey, prior: GrantVersion, deps: GrantMi
   // Only authenticated legacy dynamic evidence can justify a metadata lookup.
   // For pre-registered clients, require authenticated legacy static evidence instead.
   if (!matchesLegacyIssuance(evidence, key) || !deps.discovery) return null;
-  return verifyLegacyIssuance(evidence, deps.discovery, deps.discoveryUrl);
+  return verifyLegacyIssuance(evidence, deps.discovery, deps.discoveryUrl, deps.configuredIssuer);
 }
