@@ -1,5 +1,5 @@
 import { PLUGIN_PROVIDER_CAPABILITY, type PluginProviderResource } from '@jini-ai/core/contracts/plugin-sdk';
-import { loadProviderPluginArtifact } from './provider-artifact.js';
+import { loadProviderPluginArtifact, loadProviderPluginArtifacts } from './provider-artifact.js';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { readDefinedPlugin } from '../../core/plugin-export.js';
@@ -8,6 +8,7 @@ import type { DeclarativeContentTypesPort, PluginSdkBinding } from '../ports.js'
 import type { LoadPluginRequired } from './loader.js';
 import { createPluginModuleImporter } from './module-snapshot.js';
 import { PackagedProviderPluginError } from './packaged-provider-errors.js';
+import type { PluginProviderContract } from '../provider-host.js';
 import { hash } from './plugin-digest.js';
 
 function noSite(): never {
@@ -61,7 +62,7 @@ interface PackagedProviderRequest {
   settings: Readonly<Record<string, unknown>>;
 }
 
-async function readManifest({ manifestPath, hostSdkVersion }: PackagedProviderRequest): Promise<PluginManifest> {
+async function readManifest({ manifestPath, hostSdkVersion }: Pick<PackagedProviderRequest, 'manifestPath' | 'hostSdkVersion'>): Promise<PluginManifest> {
   const text = await readFile(manifestPath, 'utf8').catch((cause: unknown) => {
     throw new PackagedProviderPluginError({
       pluginId: undefined, manifestPath, code: 'PROVIDER_PLUGIN_MANIFEST_UNREADABLE',
@@ -116,11 +117,26 @@ export async function loadPackagedProviderPlugin(required: PackagedProviderReque
   validate?: (required: { provider: unknown }) => string | undefined;
 } = {}): Promise<PluginProviderResource> {
   const { manifestPath, hostSdkVersion, contract, id, settings } = required;
-  const manifest = await readManifest(required);
-  const load = createPackagedProviderLoad({ manifest, manifestPath, hostSdkVersion });
-  await checkEntry({ manifest, manifestPath, entryPath: load.entryPath });
+  const load = await readPackagedProviderLoad({ manifestPath, hostSdkVersion });
   const validate = optional.validate ?? (({ provider }) =>
     typeof provider === 'object' && provider !== null ? undefined : 'expected a non-null object');
   return loadProviderPluginArtifact({ load, contracts: [{ contract, validate }], contract, id, input: settings },
     { ...optional, checkedManifestPath: manifestPath });
+}
+
+async function readPackagedProviderLoad({ manifestPath, hostSdkVersion }: Pick<PackagedProviderRequest, 'manifestPath' | 'hostSdkVersion'>) {
+  const manifest = await readManifest({ manifestPath, hostSdkVersion });
+  const load = createPackagedProviderLoad({ manifest, manifestPath, hostSdkVersion });
+  await checkEntry({ manifest, manifestPath, entryPath: load.entryPath });
+  return load;
+}
+
+/** Set up a trusted packaged plugin once for multiple contracts in a shared provider host. */
+export async function loadPackagedProviderPlugins(
+  { manifestPath, hostSdkVersion, contracts, id, settings }: Omit<PackagedProviderRequest, 'contract'> & { contracts: readonly PluginProviderContract[] },
+  options: { factoryOptions?: Readonly<Record<string, unknown>> } = {},
+): Promise<{ ports: ReadonlyMap<string, unknown>; dispose(): Promise<void> }> {
+  const load = await readPackagedProviderLoad({ manifestPath, hostSdkVersion });
+  return loadProviderPluginArtifacts({ load, contracts, selectedContracts: contracts.map(({ contract }) => contract), id, input: settings },
+    { ...options, checkedManifestPath: manifestPath });
 }

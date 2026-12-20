@@ -170,26 +170,34 @@ export interface DesignCanvas {
   finishTurn(required: CanvasTurn & { readonly status: CanvasTurnStatus }): Promise<void>;
 }
 
-interface DesignCanvasOptions {
+export interface DesignCanvasOptions {
+  /** Maximum HTML code units for host screen.add and screen.update commands. Defaults to 16,000. */
+  readonly screenHtmlMaxLength?: number;
   readonly restoreApprovalMs?: number;
   readonly designCommands?: CanvasDesignCommandPorts;
 }
 
 export function createDesignCanvas(dependencies: DesignCanvasDependencies, options: DesignCanvasOptions & { designCommands: CanvasDesignCommandPorts }): DesignCanvas & { commands: CanvasDesignCommands };
 export function createDesignCanvas(dependencies: DesignCanvasDependencies, options?: DesignCanvasOptions): DesignCanvas;
-export function createDesignCanvas(dependencies: DesignCanvasDependencies, { restoreApprovalMs = 120_000, designCommands }: DesignCanvasOptions = {}): DesignCanvas {
+export function createDesignCanvas(dependencies: DesignCanvasDependencies, { restoreApprovalMs = 120_000, designCommands, screenHtmlMaxLength }: DesignCanvasOptions = {}): DesignCanvas {
   if (typeof dependencies.policy?.authorize !== 'function') invalid('A host authorization policy is required for design commands.');
   if (!Number.isSafeInteger(restoreApprovalMs) || restoreApprovalMs < 1) invalid('The restore approval window must be a positive duration.');
+  validateScreenHtmlLimit(screenHtmlMaxLength);
   const keys = Object.keys(designCommandSchemas) as DesignCommandId[];
   const screenIds = designCommands?.ids;
   const registrations = keys.filter(toolId => available({ toolId, dependencies, screenIds }))
     .map(toolId => registration({ toolId, dependencies, approvalMs: restoreApprovalMs, screenIds }));
   return {
     registrations,
-    ...(designCommands ? { commands: bindCanvasDesignCommands(dependencies, designCommands) } : {}),
+    ...(designCommands ? { commands: bindCanvasDesignCommands(dependencies, designCommands, screenHtmlMaxLength) } : {}),
     register: ({ registry }) => { registrations.forEach(entry => registry.register(entry)); },
     finishTurn: turn => dependencies.store.finishTurn(turn),
   };
+}
+
+function validateScreenHtmlLimit(limit?: number): void {
+  // An invalid configured limit must not accidentally disable validation.
+  if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 1)) invalid('The screen HTML limit must be a positive integer.');
 }
 
 const variantWrites: ReadonlySet<DesignCommandId> = new Set([

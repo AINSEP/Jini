@@ -1,3 +1,4 @@
+import type { ModelSource } from '@jini-ai/core/contracts/agents';
 import type { StoredAttachment } from "@jini-ai/core/contracts/site/daemon-http";
 /**
  * @file The chat library's shapes the admin kit restates (see `kit.tsx`'s file doc): messages, run
@@ -81,7 +82,7 @@ export interface ChatPaneAgent {
   discoveryPending?: boolean; id: string; name: string; available?: boolean; version?: string | null; authStatus?: 'ok' | 'missing' | 'unknown';
   models?: readonly ChatPaneAgentOption[];
   modelCatalog?: {
-    source: 'cli' | 'rpc' | 'provider-api' | 'cli-cache' | 'config-file' | 'offline-fallback';
+    source: ModelSource;
     freshness: 'fresh' | 'stale' | 'offline-fallback'; fetchedAt: string; expiresAt: string;
     coverage: 'account' | 'provider' | 'configured' | 'observed'; launchFingerprint: string;
   };

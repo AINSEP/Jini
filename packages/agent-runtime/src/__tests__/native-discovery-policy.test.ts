@@ -158,3 +158,33 @@ it('starts no probe if policy evaluation cancels the scan while preparing anothe
   expect(admitted).toEqual(['opencode', 'crush']);
   expect(probed).toEqual([]);
 });
+
+it.skipIf(process.platform === 'win32')('observes the default version subprocess and extends its inventory result', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'observed-discovery-'));
+  try {
+    const bin = path.join(root, 'opencode');
+    await writeFile(bin, '#!/bin/sh\nprintf "1.2.3\\n"\n', { mode: 0o755 });
+    const events: Array<Parameters<NonNullable<NativeDiscoveryPolicy['observeProcess']>>[0]> = [];
+    const options = {
+      state: createAgentRuntimeState({}),
+      env: { HOME: root, PATH: root },
+      discoveryPolicy: {
+        admitAgent: () => true, allowProbe: ({ stage }) => stage === 'version',
+        missingVersion: () => 'unavailable', observeProcess: event => events.push(event),
+      } satisfies NativeDiscoveryPolicy,
+    };
+    const selection = { agentIds: ['opencode'] };
+    const [extended] = await collect(detectAgentsStream(selection, {
+      ...options, wrapProbeAgent: async ({ run }) => ({ ...await run(), name: 'Observed runtime' }),
+    }));
+    expect(extended).toMatchObject({ available: true, version: '1.2.3', name: 'Observed runtime' });
+    expect(events).toMatchObject([
+      { def: { id: 'opencode' }, stage: 'version', kind: 'spawn', pid: expect.any(Number) },
+      { def: { id: 'opencode' }, stage: 'version', kind: 'close', pid: events[0]?.pid, code: 0, signal: null },
+    ]);
+    expect((await collect(detectAgentsStream(selection, options)))[0]?.name).toBe('OpenCode');
+    expect(events).toHaveLength(2);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

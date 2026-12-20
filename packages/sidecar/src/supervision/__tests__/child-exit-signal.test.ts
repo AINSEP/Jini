@@ -27,3 +27,15 @@ test("the repaired entry store observes synchronous replay through the real subs
   expect(entries.has("child")).toBe(false);
   expect(report.mock.calls).toEqual([[{ key: "child", entry, exit: { code: 1, signal: null } }]]);
 });
+
+test("adapts an opaque IPC handle and replays its resolved outcome", async () => {
+  const closed = Promise.resolve({ code: 17, signal: null });
+  const signal = createChildExitSignal({ child: { closed } });
+  const early = vi.fn();
+  signal.onExit({ listener: early });
+  await closed;
+  const late = vi.fn();
+  signal.onExit({ listener: late });
+  expect(early.mock.calls).toEqual([[{ code: 17, signal: null }]]);
+  expect(late.mock.calls).toEqual(early.mock.calls);
+});

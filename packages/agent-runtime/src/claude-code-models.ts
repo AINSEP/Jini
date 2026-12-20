@@ -35,6 +35,7 @@ import { defaultRuntimeState, type AgentRuntimeState } from './runtime-state.js'
  * disagree about what that cache says.
  */
 import { execFile } from 'node:child_process';
+import { observeDiscoveryProcess } from './discovery-policy.js';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import os from 'node:os';
@@ -226,6 +227,7 @@ function runInitializeProbe(bin: string, env: RuntimeEnv): Promise<string | null
         // A timeout or non-zero exit still hands back what was captured; the parser decides.
         (_err, stdout) => resolve(stdout),
       );
+      void observeDiscoveryProcess(child);
       child.stdin?.on('error', () => {});
       child.stdin?.end(CLAUDE_CODE_INITIALIZE_REQUEST);
     } catch {

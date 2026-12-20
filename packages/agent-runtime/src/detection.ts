@@ -1,3 +1,4 @@
+import { inventoryAgent } from './detection-inventory.js';
 import { rememberLiveModels } from './models.js';
 import { noopAmrProfileResolver, type AmrProfileResolver } from './amr-profile-resolver.js';
 import { createHash } from 'node:crypto';
@@ -31,8 +32,8 @@ import type {
 } from './types.js';
 import type { AgentDiagnostic } from '@jini-ai/protocol';
 import { omitKeys } from '@jini-ai/core/records';
-import { DiscoveryProbeDenied, inDiscoveryStage, type DiscoveryStage, type NativeDiscoveryPolicy } from './discovery-policy.js';
-export type { DiscoveryStage, NativeDiscoveryPolicy } from './discovery-policy.js';
+import { completedDetections, DiscoveryProbeDenied, inDiscoveryStage, observeDetection, type DiscoveryStage, type NativeDiscoveryPolicy } from './discovery-policy.js';
+export type { DiscoveryProcessEvent, DiscoveryStage, NativeDiscoveryPolicy } from './discovery-policy.js';
 
 type FetchedRuntimeModels = {
   models: RuntimeModelOption[];
@@ -444,6 +445,23 @@ function stripFns(def: RuntimeAgentDef): Omit<DetectedAgent, 'models' | 'modelsS
  * Explicit force queues after the current scan, so a rescan cannot overlap its predecessor.
  * Hash credentials rather than retaining them in keys. @complexity O(e) launch-env hashing. */
 function safeProbe({ def, configuredEnv }: { def: RuntimeAgentDef; configuredEnv: Record<string, string> }, options: DetectionOptions): Promise<DetectedAgent> {
+  const work = () => cachedDetection({ def, configuredEnv }, options);
+  // Wrap outside the cache so host decorations never enter the built-in inventory.
+  return options.wrapProbeAgent ? runProbeWrapper({ def, run: work }, options.wrapProbeAgent) : work();
+}
+
+async function runProbeWrapper(input: Parameters<WrapProbeAgent>[0], wrap: WrapProbeAgent): Promise<DetectedAgent> {
+  let pending: Promise<DetectedAgent> | undefined;
+  const run = () => pending ??= input.run();
+  try {
+    return await wrap({ ...input, run });
+  } catch {
+    // A diagnostics hook failure must not erase the built-in detection result.
+    return run();
+  }
+}
+
+function cachedDetection({ def, configuredEnv }: { def: RuntimeAgentDef; configuredEnv: Record<string, string> }, options: DetectionOptions): Promise<DetectedAgent> {
   // Policy scans isolate every mutable cache from discovery used for launches.
   // The policy scope already keys the state by admission, stages and launch inputs.
   if (options.discoveryPolicy) return cachedPolicyProbe({ def, configuredEnv }, options);
@@ -546,35 +564,25 @@ function rememberDetectedModelList(
   rememberLiveModels({ agentId: def.id, models: models.filter((row) => row.identityKind !== 'routing-mode') }, { scope: scope, state });
 }
 
+export type WrapProbeAgent = (input: { def: RuntimeAgentDef; run(): Promise<DetectedAgent> }) => Promise<DetectedAgent>;
+
 export interface AgentDetectionModelOptions { discoveryPolicy?: NativeDiscoveryPolicy; amrProfileResolver?: AmrProfileResolver; context?: ModelDiscoveryContext | undefined; deps?: ModelDiscoveryDeps; force?: boolean; state?: AgentRuntimeState; env?: NodeJS.ProcessEnv;
   /** Replacement probes must enter later discovery stages through this runner before performing their effects. */
   runDiscoveryStage?: <T>(stage: DiscoveryStage, work: () => Promise<T>) => Promise<T | undefined>;
   signal?: AbortSignal | undefined;
+  /** Wrap the selected probe, including its existing stage policy and caches. */
+  wrapProbeAgent?: WrapProbeAgent;
   probeAgent?: (input: { def: RuntimeAgentDef; configuredEnv: Record<string, string>; amrProfileResolver: AmrProfileResolver }, options: AgentDetectionModelOptions) => Promise<DetectedAgent>;
 }
 
 /** Options accepted by {@link detectAgents}. */
-type DetectAgentsOptions = { discoveryPolicy?: NativeDiscoveryPolicy; signal?: AbortSignal; state?: AgentRuntimeState; env?: NodeJS.ProcessEnv; configuredEnvByAgent?: Record<string, Record<string, string>>; amrProfileResolver?: AmrProfileResolver; modelContextByAgent?: Record<string, ModelDiscoveryContext>; modelDiscoveryDeps?: ModelDiscoveryDeps; force?: boolean; probeAgent?: AgentDetectionModelOptions['probeAgent'] };
+type DetectAgentsOptions = { discoveryPolicy?: NativeDiscoveryPolicy; signal?: AbortSignal; state?: AgentRuntimeState; env?: NodeJS.ProcessEnv; configuredEnvByAgent?: Record<string, Record<string, string>>; amrProfileResolver?: AmrProfileResolver; modelContextByAgent?: Record<string, ModelDiscoveryContext>; modelDiscoveryDeps?: ModelDiscoveryDeps; force?: boolean; probeAgent?: AgentDetectionModelOptions['probeAgent']; wrapProbeAgent?: WrapProbeAgent };
 
 /** Select existing registry entries; an empty or unknown-only list does no work. */
 function selectedDefs(agentIds?: readonly string[]): RuntimeAgentDef[] {
   if (!agentIds) return AGENT_DEFS;
   const selected = new Set(agentIds);
   return AGENT_DEFS.filter(def => selected.has(def.id));
-}
-
-/** Cancellation detaches this observer; a coalesced probe still serves other callers and the cache. */
-async function observeDetection<T>(pending: Promise<T>, signal?: AbortSignal): Promise<T> {
-  if (!signal) return pending;
-  // Observe the pending work even if the signal was aborted while constructing the jobs.
-  if (signal.aborted) return Promise.race([Promise.reject(signal.reason), pending]);
-  let abort!: () => void;
-  const stopped = new Promise<never>((_resolve, reject) => {
-    abort = () => reject(signal.reason);
-    signal.addEventListener('abort', abort, { once: true });
-  });
-  try { return await Promise.race([pending, stopped]); }
-  finally { signal.removeEventListener('abort', abort); }
 }
 
 /** Probe the selected inventory (all agents when omitted), reusing the existing host cache.
@@ -589,9 +597,9 @@ function detectionJobs({ agentIds }: { agentIds?: readonly string[] }, optional:
 }
 
 function detectionOptions({ state = defaultRuntimeState, env = process.env, force = false,
-  modelDiscoveryDeps, probeAgent, amrProfileResolver = noopAmrProfileResolver }: DetectAgentsOptions): DetectionOptions {
+  modelDiscoveryDeps, probeAgent, wrapProbeAgent, amrProfileResolver = noopAmrProfileResolver }: DetectAgentsOptions): DetectionOptions {
   return { deps: modelDiscoveryDeps ?? getRuntimeModelDiscoveryDeps({ state }), force, state, env, amrProfileResolver,
-    ...(probeAgent ? { probeAgent } : {}) };
+    ...(probeAgent ? { probeAgent } : {}), ...(wrapProbeAgent ? { wrapProbeAgent } : {}) };
 }
 
 function legacyJobs(defs: RuntimeAgentDef[], { configuredEnvByAgent = {}, modelContextByAgent = {} }: DetectAgentsOptions, base: DetectionOptions) {
@@ -602,42 +610,6 @@ function legacyJobs(defs: RuntimeAgentDef[], { configuredEnvByAgent = {}, modelC
     // Publish exactly the list shown to the picker so later selection validation sees it.
     rememberDetectedModelList({ def, configuredEnv, models: agent.models, amrProfileResolver: base.amrProfileResolver ?? noopAmrProfileResolver }, base);
     return inventoryAgent(agent);
-  });
-}
-
-const inventoryProjections = new WeakMap<DetectedAgent, DetectedAgent>();
-
-function inventoryAgent(agent: DetectedAgent): DetectedAgent {
-  const cached = inventoryProjections.get(agent);
-  // Keep the same published object when detection reuses a fresh cached result.
-  if (cached) return cached;
-  const models = inventoryLabels(agent.models);
-  const projected = models === agent.models ? agent : { ...agent, models };
-  inventoryProjections.set(agent, projected);
-  return projected;
-}
-
-/** Preserve original labels where possible and keep all selectable runtime IDs. */
-function inventoryLabels(models: RuntimeModelOption[]): RuntimeModelOption[] {
-  const reserved = new Set(models.map(model => model.label));
-  // Unique labels need no copy or transformation.
-  if (reserved.size === models.length) return models;
-  const seen = new Set<string>();
-  return models.map(model => {
-    // Keep the first occurrence unchanged so existing picker labels remain stable.
-    if (!seen.has(model.label)) {
-      seen.add(model.label);
-      return model;
-    }
-    const base = `${model.label} (${model.id})`;
-    let label = base;
-    let suffix = 2;
-    // An upstream label can already look like our generated label.
-    while (reserved.has(label) || seen.has(label)) {
-      label = `${base} (${suffix++})`;
-    }
-    seen.add(label);
-    return { ...model, label };
   });
 }
 
@@ -685,7 +657,8 @@ function policyProbeOptions({ def, configuredEnv, options }: {
   Object.assign(state.executable.envNames, host.executable.envNames);
   return {
     ...options, state, deps: { ...options.deps, cache: state.modelCatalog },
-    discoveryPolicy: { admitAgent: () => true, allowProbe: ({ stage }) => allowed.includes(stage), missingVersion: () => missingVersion },
+    discoveryPolicy: { admitAgent: () => true, allowProbe: ({ stage }) => allowed.includes(stage), missingVersion: () => missingVersion,
+      ...(policy.observeProcess ? { observeProcess: policy.observeProcess.bind(policy) } : {}) },
   };
 }
 
@@ -703,16 +676,5 @@ export async function* detectAgentsStream(required: { agentIds?: readonly string
     yield* completedDetections(detectionJobs(required, { ...optional, ...(signal && { signal }) }), signal);
   } finally {
     scan?.abort();
-  }
-}
-
-async function* completedDetections(jobs: Promise<DetectedAgent>[], signal?: AbortSignal): AsyncGenerator<DetectedAgent> {
-  const tagged = jobs.map((job, index) => job.then(agent => ({ index, agent })));
-  const pending = new Set(tagged.keys());
-  while (pending.size > 0) {
-    const { index, agent } = await observeDetection(Promise.race(tagged.filter((_, i) => pending.has(i))), signal);
-    signal?.throwIfAborted();
-    pending.delete(index);
-    yield agent;
   }
 }
