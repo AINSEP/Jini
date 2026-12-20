@@ -109,5 +109,7 @@ export function nativeCardDrag(scene: readonly BoardSceneElement[], state: AppSt
   // Excalidraw owns the drag and snapping. Ignore its other selection transforms.
   if (!state.objectsSnapModeEnabled || !state.selectedElementsAreBeingDragged) return null;
   if (state.isResizing || state.isRotating) return null;
-  return { kind: 'move', elements: scene.filter(row => state.selectedElementIds[row.id]), viewport: boardViewport(state) };
+  // Managed IDs can share names with properties on the selection map's prototype.
+  const elements = scene.filter(({ id }) => Object.hasOwn(state.selectedElementIds, id) && state.selectedElementIds[id]);
+  return { kind: 'move', elements, viewport: boardViewport(state) };
 }
