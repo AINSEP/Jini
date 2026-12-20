@@ -106,6 +106,7 @@ export function validateTraceSchemaVersion(value: unknown): number {
   return version;
 }
 
+/** The file's schema version; a version this build does not know is refused, never guessed at. */
 async function storedVersion({ db }: { db: SqliteTraceDatabase }): Promise<number> {
   const rows = await db.query({ sql: 'PRAGMA user_version' });
   return validateTraceSchemaVersion(rows[0]?.user_version);

@@ -14,7 +14,7 @@ export function enableTraceWal(db: TraceConnection): void {
   } catch (error) {
     // Cleanup can also fail. Keep the original storage diagnosis first.
     try { db.close(); }
-    catch { /* Preserve the setup error even when closing fails. */ }
+    catch { /* Preserve the WAL setup error even when closing fails. */ }
     throw error;
   }
 }
