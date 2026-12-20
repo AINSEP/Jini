@@ -37,7 +37,13 @@ function routineCatalog(permission: string) {
   const authorization = { permission };
   const detail = { sideEffects: "mutates-durable-state" as const, authorization };
   return indexCatalogById<AgentToolDefinition>({ catalog: [
-  { name: ROUTINE_LIST_TOOL_ID, description: `Lists the owner's routines with their current revision. ${ROUTINE_BLURB}`,
+  { name: ROUTINE_LIST_TOOL_ID, purpose: "List the owner's scheduled routines and revisions.", description: `List the owner's routines with their current revision.
+Use when: You need a routine ID, current revision, or schedule.
+Don't use when: You already have the current revision and want to modify that routine.
+Arguments: None.
+Returns: The owner's scheduled routines, including their revisions.
+Side effects: None.
+Fails when: The caller cannot access the workspace's routines.`,
     sideEffects: "none" as const, authorization, inputSchema: { type: "object", additionalProperties: false, properties: {} } },
   { name: ROUTINE_CREATE_TOOL_ID, ...detail, description: `Creates a routine after the owner confirms a card. ${ROUTINE_BLURB} Hourly schedules pick a minute past the hour; daily, weekdays and weekly schedules require a timezone.`,
     inputExample: { name: "Daily draft roundup", prompt: "Summarize the current draft posts.", schedule: { kind: "daily", time: "09:00", timezone: "America/Los_Angeles" } },

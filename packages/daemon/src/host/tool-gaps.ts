@@ -55,7 +55,7 @@ export interface RunAudit {
 }
 
 export function createRunAudit(
-  { location, identity, lifecycle, conversations, reporter, redact, onEnd }: {
+  { location, identity, lifecycle, conversations, reporter, redact, onEnd, catalogNamesRequireEvidence }: {
     location: GapLocation;
     identity: Identity;
     lifecycle: RunLifecycle;
@@ -63,6 +63,7 @@ export function createRunAudit(
     reporter: ErrorReporter;
     redact: (required: { text: string }, optional?: Pad) => string;
     onEnd: () => void;
+    catalogNamesRequireEvidence?: boolean | undefined;
   },
   _optional: Pad = {},
 ): RunAudit {
@@ -73,7 +74,7 @@ export function createRunAudit(
       const entry = decodeToolGapEntry({ json: detail ?? null });
       if (entry) await conversations.appendToolGap({ entry });
     } },
-  }, { onError: error => { reporter.record({ error, step: 'Write tool-gap audit', operation: 'assistant-host.audit' }); } });
+  }, { ...(catalogNamesRequireEvidence ? { catalogNamesRequireEvidence } : {}), onError: error => { reporter.record({ error, step: 'Write tool-gap audit', operation: 'assistant-host.audit' }); } });
   let stopped = false;
   let unsubscribe: Unsubscribe | undefined;
   const stopSubscription = (stop: Unsubscribe): void => {

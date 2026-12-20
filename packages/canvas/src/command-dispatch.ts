@@ -3,6 +3,7 @@ import type { ToolExecutionContext } from '@jini-ai/core';
 import type { CanvasCheckpoint, CanvasSnapshot } from './contracts.js';
 import type { CanvasTurn, DesignCanvasDependencies } from './ports.js';
 import { arrangeBoard, saveBoardLayout } from './commands/board.js';
+import { setConstraints } from './commands/constraints.js';
 import { diffCheckpoint } from './commands/checkpoint.js';
 import { assertRevision, exportArtifact, exportSvg } from './commands/export.js';
 import { id, invalid, rejectInput, revision, type Input } from './commands/input.js';
@@ -16,7 +17,7 @@ import {
   createComponent, link, patchScreenElement, setStart, setViewport, unlink, type Mutation,
 } from './commands/mutations.js';
 import { elementsFor, screenById } from './commands/screen.js';
-import { createScreen, duplicateScreen, exploreScreen } from './commands/screen-tools.js';
+import { createScreen, duplicateScreen, exploreScreen, removeScreen } from './commands/screen-tools.js';
 import type { DesignCommandId } from './schemas.js';
 import { revisionLegacyScreens } from './screen-revisions.js';
 
@@ -98,6 +99,15 @@ function screenIdentity({ id: screenId, revision: screenRevision }: ReturnType<t
   return { screenId, screenRevision };
 }
 
+async function remove(invocation: Invocation): Promise<{ revision: number; screenId: string }> {
+  const { board, input, context, dependencies } = invocation;
+  context.signal.throwIfAborted();
+  assertRevision({ board, expected: revision(input) });
+  const changed = removeScreen({ board, input, now: dependencies.now ?? Date.now });
+  const result = await commit({ invocation, changed: changed.board });
+  return { ...result, screenId: changed.value.id };
+}
+
 async function restore(invocation: Invocation): Promise<{ revision: number }> {
   invocation.context.signal.throwIfAborted();
   assertRevision({ board: invocation.board, expected: revision(invocation.input) });
@@ -116,6 +126,7 @@ export const commands: Record<DesignCommandId, Command> = {
   'design.screen.create': screenTool(createScreen, screenIdentity),
   'design.screen.duplicate': screenTool(duplicateScreen, screenIdentity),
   'design.screen.explore': screenTool(exploreScreen, value => value),
+  'design.screen.remove': remove,
   'design.screen.elements': ({ dependencies, board, input }) => {
     const screen = screenById({ board, screenId: id(input, 'screenId') });
     return { revision: board.revision, screenRevision: screen.revision ?? 0, elements: elementsFor({ screen, html: dependencies.html }).map(element => ({ handle: element.handle, textEditable: element.text !== undefined })) };
@@ -124,6 +135,7 @@ export const commands: Record<DesignCommandId, Command> = {
   'design.screen.inspect': inspectScreen,
   'design.screen.layout': readLayout,
   'design.screen.setLayout': mutation(setLayout),
+  'design.screen.setConstraints': mutation(setConstraints),
   'design.screen.patchElement': mutation(patchScreenElement),
   'design.screen.setViewport': mutation(setViewport),
   'design.screen.setGrid': mutation(setGrid),

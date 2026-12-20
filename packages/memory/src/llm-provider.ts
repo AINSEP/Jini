@@ -1,5 +1,5 @@
 import { sanitizeUntrustedText } from "@jini-ai/core/text";
-import { failureError, fromHttpResponse, fromThrown, type FailureRecord } from '@jini-ai/core/redaction';
+import { fromHttpResponse, fromThrown, type FailureRecord } from '@jini-ai/core/redaction';
 import { outermostBraces, trimTrailing } from './text-scan.js';
 /**
  * @module llm-provider
@@ -230,7 +230,9 @@ function mergedHeaders(required: Record<string, string>, extra: Record<string, s
 function providerResponseError({ response, message, headers, apiKey, failure }: {
   response: Response; message: string; headers: Record<string, string>; apiKey: string; failure?: FailureRecord;
 }): Error {
-  const error = failure ? failureError({ failure, message }) : new Error(message);
+  const error = new Error(message);
+  // Keep bounded provider diagnostics on the structured record instead of the caller-facing message.
+  if (failure) Object.assign(error, { failure, code: failure.code });
   const requestId = response.headers.get('x-request-id') ?? response.headers.get('request-id');
   // Provider bodies can contain prompts and model output. Keep correlation evidence in the cause
   // while preserving the message that reaches callers.

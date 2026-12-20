@@ -193,7 +193,7 @@ export function createToolGapCollector(required: {
   sink: ToolAttemptAuditSink; workspaceId: string; principalId: string;
   site: string; chatId: string; runId: string; provider: string;
   redact: (text: string) => string;
-}, optional: { onError?: (error: unknown) => void } = {}) {
+}, optional: { onError?: (error: unknown) => void; catalogNamesRequireEvidence?: boolean } = {}) {
   const seen = new Set<string>();
   let state = INITIAL_GAP_STATE;
   let pending = Promise.resolve();
@@ -216,7 +216,7 @@ export function createToolGapCollector(required: {
   const recordToolUse = (tool: ToolUse, ts: number) => {
     if (seen.has(tool.id)) return;
     // Catalog bridge calls are already audited by the catalog itself and are never marked seen.
-    if (required.provider !== 'opencode' && CATALOG_BRIDGE_TOOLS.has(tool.name.replace(/^(?:mcp__jini__|functions\.)/, ''))) return;
+    if (!optional.catalogNamesRequireEvidence && CATALOG_BRIDGE_TOOLS.has(tool.name.replace(/^(?:mcp__jini__|functions\.)/, ''))) return;
     seen.add(tool.id);
     const summary = nativeFallbackSummary({ name: tool.name, input: tool.input }, {});
     if (summary === null) append(toolUseEntry({ identity: required, tool, summary, ts, safe, gapLine: null }));

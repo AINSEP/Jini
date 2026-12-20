@@ -5,6 +5,7 @@
  * Pure: no I/O. A file that fails any rule is refused whole, so a plugin never ships half its tools.
  */
 import type { ToolMetadata } from '@jini-ai/core';
+import { readToolSearchMetadata } from '../../core/tool-search-metadata.js';
 import type { PluginContributionParseResult } from '../contribution-loader.js';
 
 export type AgentPluginToolEffect = import("@jini-ai/core/contracts/site/agent-plugins-admin-surfaces").AgentPluginToolEffect;
@@ -54,17 +55,6 @@ function fieldProblem(entry: Record<string, unknown>): string | undefined {
   if (typeof name !== 'string' || !NAME_PATTERN.test(name)) return 'a tool name must be lower snake case, at most 64 characters';
   const effectProblem = EFFECTS.has(entry.effect) ? undefined : `tool '${name}' effect must be read, write or destructive`;
   return descriptionProblem(name, entry.description) ?? effectProblem ?? moduleProblem(name, entry.module);
-}
-
-/** Select only plugin-authored discovery fields, independently of the host approval policy. */
-export function readToolSearchMetadata(value: unknown): AgentPluginToolDescriptor['metadata'] {
-  // Plugin-authored metadata can describe the tool, but cannot set host approval or authorization.
-  if (!isRecord(value) || !isRecord(value.search)) return undefined;
-  const { title } = value;
-  const { keywords, queries } = value.search;
-  // Older manifests can omit discovery metadata entirely.
-  if (typeof title !== 'string' || typeof keywords !== 'string' || !Array.isArray(queries)) return undefined;
-  return { title, search: { keywords, queries: queries.filter((query): query is string => typeof query === 'string') } };
 }
 
 /** One declaration, or why it is refused. Unknown keys are ignored. @complexity O(1). */

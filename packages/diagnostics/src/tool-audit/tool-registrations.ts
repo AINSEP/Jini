@@ -16,8 +16,14 @@ export const toolGapsDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new
 
 export const toolGapsAgentToolCatalog: AgentToolDefinition[] = [{
   name: TOOL_ID,
-  description: 'List recent shell or direct file edit/write gaps (tool_gap) and other native tool use (native_tool_used). ' +
-    'Includes time, site, chat ID, provider, tool, redacted summary, and any agent explanation. Read-only and owner-only.',
+  purpose: 'List recent native-tool audit entries and tool gaps.',
+  description: `List recent shell or direct file edit/write gaps (tool_gap) and other native tool use (native_tool_used).
+Use when: The owner wants to audit native tool use or identify missing approved tool surfaces.
+Don't use when: The goal is to execute a tool or retrieve the original command arguments.
+Arguments: None.
+Returns: Audit entries with time, site, chat ID, provider, tool, redacted summary, and any agent explanation.
+Side effects: None.
+Fails when: The caller is not the owner or audit storage is unavailable.`,
   sideEffects: 'none',
   authorization: { permission: 'system.read' },
   inputSchema: { type: 'object', properties: {}, additionalProperties: false },

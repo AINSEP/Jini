@@ -128,6 +128,8 @@ function decodedLocalPath({ value }: { value: string }, _options = {}): string |
 
 /** Keep only a lexically contained app-relative path; no filesystem or cwd is consulted. O(nr). */
 function maskedLocalPath({ value, keepRoots }: { value: string; keepRoots: readonly string[] }, _options = {}): string {
+  // Isolated root markers have no coordinates and need no containment check without retained roots.
+  if (value === '/' && keepRoots.length === 0) return '<path>';
   const coordinates = /(?::\d+){1,2}$/.exec(value)?.[0] ?? '';
   const path = decodedLocalPath({ value: value.slice(0, value.length - coordinates.length) });
   if (path === undefined) return `<path>${coordinates}`;

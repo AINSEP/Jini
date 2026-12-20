@@ -1,12 +1,11 @@
 import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { observeStartupPayload } from './startup-timing.js';
-import { constants } from 'node:os';
+import { processExitCause } from '../run-failure.js';
 import { fromThrown } from '@jini-ai/core/redaction';
 import { isNonArrayRecord as isRecord } from '@jini-ai/core/records';
 import type {
    RunAgentPayload,
    RunErrorPayload,
-   RunProcessExitCause,
 } from '@jini-ai/protocol';
 import { normalizeAiUsage } from '@jini-ai/core/contracts/ai-trace';
 import type { RunLifecycle } from '../run-lifecycle.js';
@@ -257,15 +256,17 @@ export function translateAgentRuntimeEvent({ rawEvent }: { readonly rawEvent: un
   return translator ? translator(event.value) : { kind: 'ignored' };
 }
 
-function processExitCause(value: unknown): RunProcessExitCause | undefined {
-  const candidate = { value };
-  if (!isRecord(candidate)) return undefined;
-  const { kind, stage, code, signal } = candidate.value;
-  if (kind !== 'process_exit' || stage !== 'child_close') return undefined;
-  // Copy only validated process evidence. Raw provider error fields can contain secrets.
-  if (code !== null && (typeof code !== 'number' || !Number.isSafeInteger(code))) return undefined;
-  if (signal !== null && (typeof signal !== 'string' || !Object.hasOwn(constants.signals, signal))) return undefined;
-  return { kind, stage, code, signal };
+function acpApiError(error: Record<string, unknown> | null, fallback: string): Pick<RunErrorPayload, 'error'> {
+  const code = asOptionalString({ value: error?.code });
+  if (code === undefined) return {};
+  const retryable = error?.retryable;
+  return {
+    error: {
+      code,
+      message: asString({ value: error?.message }, { fallback }),
+      ...(typeof retryable === 'boolean' ? { retryable } : {}),
+    },
+  };
 }
 
 /**
@@ -278,22 +279,12 @@ export function translateAcpError({ payload }: { payload: unknown }, _optional: 
   if (!isRecord(candidate)) return { message: asString({ value: payload }, { fallback: 'ACP agent failed' }) };
   const message = asString({ value: candidate.value.message }, { fallback: 'ACP agent failed' });
   const error = isRecord({ value: candidate.value.error }) ? candidate.value.error as Record<string, unknown> : null;
-  const code = error ? asOptionalString({ value: error.code }) : undefined;
-  const retryable = error && typeof error.retryable === 'boolean' ? error.retryable : undefined;
   const cause = processExitCause(candidate.value.cause);
   return {
     message,
     ...(cause ? { cause } : {}),
     ...streamFailure({ ...candidate.value, ...error }),
-    ...(code !== undefined
-      ? {
-          error: {
-            code,
-            message: asString({ value: error?.message }, { fallback: message }),
-            ...(retryable !== undefined ? { retryable } : {}),
-          },
-        }
-      : {}),
+    ...acpApiError(error, message),
   };
 }
 

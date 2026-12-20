@@ -371,6 +371,9 @@ test("secret-bearing failures never enter lastError or resolver diagnostics", as
   await resolved.mailer.send(SEND);
   const report = await resolved.status();
   assert.doesNotMatch(JSON.stringify({ report, warnings: host.warnings }), /secret-token|private body|Authorization/);
+  assert.deepEqual(report.senderDomainVerification, {
+    state: "unknown", domain: "example.com", providerId: "api", reason: "The provider domain check could not complete.",
+  });
   // A later check must retain the send failure (the older host suite expected a check here).
   assert.equal(report.lastError!.message, "The provider did not confirm acceptance. Check provider configuration.");
 });

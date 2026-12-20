@@ -23,6 +23,7 @@
  *   skipped, and its times inside a fold fire in both occurrences.
  */
 import { RoutineScheduleError } from './routine-errors.js';
+import { validateRoutineTimezone } from './validation.js';
 import { partsInTimezone, tzOffsetMinutes, tzTransitionInstant, tzWallToUtcCandidates } from './timezone.js';
 
 /** A parsed cron expression. Build one with {@link parseCron}; the sets hold the values each field allows. */
@@ -54,6 +55,8 @@ export interface CronRule {
  */
 export const CRON_SEARCH_DAYS = 8 * 366;
 
+/** Maximum length of the raw expression, including surrounding whitespace. */
+export const MAX_RAW_CRON_EXPRESSION_LENGTH = 1024;
 const MAX_EXPRESSION_LENGTH = 256;
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -96,18 +99,7 @@ interface ParsedField {
   readonly lastDay: boolean;
 }
 
-/** Swaps month or day names for their numbers. A day range ending in `SUN` ends at 7, so `FRI-SUN` is Friday to Sunday. */
-function replaceNames(item: string, spec: FieldSpec): string {
-  const { names, nameBase = 0 } = spec;
-  if (!names) return item;
-  const sundayEnd = spec.name === 'day-of-week' ? item.replace(/-SUN(?=\/|$)/, '-7') : item;
-  return sundayEnd.replace(/[A-Z]+/g, (word) => {
-    const index = names.indexOf(word);
-    return index < 0 ? word : String(index + nameBase);
-  });
-}
-
-/** Refuses a word left after name replacement: `W`, `LW` and any other use of `L` (`L-2`, `5L`) are unsupported; other words are typos. */
+/** Refuses an unsupported or unrecognized word: `W`, `LW` and any other use of `L` (`L-2`, `5L`) are unsupported; other words are typos. */
 function refuseLetters({ item, upper, spec, expression }: { item: string; upper: string; spec: FieldSpec; expression: string }): void {
   const word = /[A-Z]+/.exec(upper)?.[0];
   if (word === undefined) return;
@@ -122,24 +114,40 @@ function checkInRange({ text, spec, expression }: { text: string; spec: FieldSpe
   return value;
 }
 
-const ITEM_PATTERN = /^(\*|\d+)(?:-(\d+))?(?:\/(\d+))?$/;
+const ITEM_PATTERN = /^(\*|\d+|[A-Z]+)(?:-(\d+|[A-Z]+))?(?:\/(\d+))?$/;
 
 /** Splits one list item into its start, end and step texts, refusing a shape cron does not have (`*-5`, `1-2-3`). */
 function matchItem({ item, upper, spec, expression }: { item: string; upper: string; spec: FieldSpec; expression: string }): RegExpExecArray {
   const match = ITEM_PATTERN.exec(upper);
   if (!match || (match[1] === '*' && match[2] !== undefined)) {
+    // A recognized field name is still invalid in the numeric step position.
+    const step = upper.split('/')[1];
+    if (step !== undefined && spec.names?.includes(step)) {
+      invalid(`cron field "${spec.name}" has "${item}", whose step must be a number, in "${expression}"`);
+    }
+    // Keep the dialect-specific diagnostics for unsupported tokens in malformed items.
+    refuseLetters({ item, upper, spec, expression });
     invalid(`cron field "${spec.name}" has "${item}", which is not a valid value, in "${expression}"`);
   }
   return match;
 }
 
+function operandValue({ text, item, spec, expression }: { text: string; item: string; spec: FieldSpec; expression: string }): number {
+  const index = spec.names?.indexOf(text) ?? -1;
+  if (index >= 0) return index + (spec.nameBase ?? 0);
+  refuseLetters({ item, upper: text, spec, expression });
+  return checkInRange({ text, spec, expression });
+}
+
 /** Where an item's range ends: `*` spans the field (a day-of-week `*` stops at 6, so Sunday is not counted twice), `5/10` runs to the field's end. */
-function itemEnd({ startText, endText, stepText, start, spec, expression }: {
-  startText: string; endText: string | undefined; stepText: string | undefined; start: number; spec: FieldSpec; expression: string;
+function itemEnd({ item, startText, endText, stepText, start, spec, expression }: {
+  item: string; startText: string; endText: string | undefined; stepText: string | undefined; start: number; spec: FieldSpec; expression: string;
 }): number {
   if (startText === '*') return spec.name === 'day-of-week' ? 6 : spec.max;
-  if (endText !== undefined) return checkInRange({ text: endText, spec, expression });
-  return stepText === undefined ? start : spec.max;
+  if (endText === undefined) return stepText === undefined ? start : spec.max;
+  const end = operandValue({ text: endText, item, spec, expression });
+  // Sunday closes a descending weekday range at 7. A Sunday start and end stays at 0.
+  return spec.name === 'day-of-week' && endText === 'SUN' && start > end ? 7 : end;
 }
 
 /** Adds one list item (`*`, `5`, `1-5`, `*\/15`, `7-11/2`, `5/10`) to `values`. */
@@ -147,8 +155,8 @@ function addItem({ item, upper, spec, expression, values }: { item: string; uppe
   const [, startText, endText, stepText] = matchItem({ item, upper, spec, expression });
   const step = stepText === undefined ? 1 : Number(stepText);
   if (step < 1) invalid(`cron field "${spec.name}" has "${item}", whose step must be at least 1, in "${expression}"`);
-  const start = startText === '*' ? spec.min : checkInRange({ text: startText!, spec, expression });
-  const end = itemEnd({ startText: startText!, endText, stepText, start, spec, expression });
+  const start = startText === '*' ? spec.min : operandValue({ text: startText!, item, spec, expression });
+  const end = itemEnd({ item, startText: startText!, endText, stepText, start, spec, expression });
   if (start > end) invalid(`cron field "${spec.name}" has "${item}", a range that starts after it ends, in "${expression}"`);
   for (let value = start; value <= end; value += step) values.add(spec.name === 'day-of-week' ? value % 7 : value);
 }
@@ -165,9 +173,8 @@ function parseField({ text, spec, expression }: { text: string; spec: FieldSpec;
   let lastDay = false;
   for (const item of text.split(',')) {
     refuseEmptyOrQuartz({ item, spec, expression });
-    const upper = replaceNames(item.toUpperCase(), spec);
+    const upper = item.toUpperCase();
     if (spec.name === 'day-of-month' && upper === 'L') { lastDay = true; continue; }
-    refuseLetters({ item, upper, spec, expression });
     addItem({ item, upper, spec, expression, values });
   }
   return { values, lastDay };
@@ -184,15 +191,25 @@ function refuseImpossibleDate(rule: CronRule): void {
   if (!reachable) throw new RoutineScheduleError({ code: 'ROUTINE_CRON_NEVER_FIRES', detail: `"${rule.expression}" never matches a real date` });
 }
 
+function normalizeCronExpression(expression: string): string {
+  if (typeof expression !== 'string') invalid('a cron expression must be a non-empty string');
+  // Raw and trimmed expressions have separate limits so callers can allow surrounding whitespace.
+  if (expression.length > MAX_RAW_CRON_EXPRESSION_LENGTH) {
+    invalid(`a raw cron expression must be at most ${MAX_RAW_CRON_EXPRESSION_LENGTH} characters; this one has ${expression.length}`);
+  }
+  const trimmed = expression.trim();
+  if (trimmed === '') invalid('a cron expression must be a non-empty string');
+  if (trimmed.length > MAX_EXPRESSION_LENGTH) invalid(`a cron expression must be at most ${MAX_EXPRESSION_LENGTH} characters; this one has ${trimmed.length}`);
+  return trimmed;
+}
+
 /**
  * Parses a 5-field cron expression. Throws {@link RoutineScheduleError} with
  * `ROUTINE_CRON_INVALID` (malformed or out of range), `ROUTINE_CRON_UNSUPPORTED` (valid in some
  * other cron dialect, not here) or `ROUTINE_CRON_NEVER_FIRES` (no real date matches).
  */
 export function parseCron(expression: string): CronRule {
-  if (typeof expression !== 'string' || expression.trim() === '') invalid('a cron expression must be a non-empty string');
-  const trimmed = expression.trim();
-  if (trimmed.length > MAX_EXPRESSION_LENGTH) invalid(`a cron expression must be at most ${MAX_EXPRESSION_LENGTH} characters; this one has ${trimmed.length}`);
+  const trimmed = normalizeCronExpression(expression);
   if (trimmed.startsWith('@')) unsupported(`"${trimmed.split(/\s+/)[0]}"`, trimmed);
   const texts = trimmed.split(/\s+/);
   if (texts.length === 6) unsupported('a 6th (seconds) field', trimmed);
@@ -292,22 +309,29 @@ function firstFireOnDay({ rule, timezone, day, nowMs }: { rule: CronRule; timezo
   return best;
 }
 
+/** A search can include today alone or up to the full cron search horizon. */
+export function validateCronSearchDays(searchDays: number): void {
+  if (!Number.isInteger(searchDays) || searchDays < 0 || searchDays > CRON_SEARCH_DAYS) {
+    throw new RoutineScheduleError({
+      code: 'ROUTINE_CRON_SEARCH_DAYS_INVALID',
+      detail: `Cron searchDays must be an integer from 0 to ${CRON_SEARCH_DAYS}; got ${searchDays}`,
+    });
+  }
+}
+
 /**
  * The next instant strictly after `now` at which `rule` fires in `timezone`, or `null` when none
  * falls within `searchDays` local days ({@link CRON_SEARCH_DAYS}, eight years, by default) or
  * before the last date JavaScript can represent. An invalid time zone throws
- * `Invalid timezone: <tz>`, the same text routine schedule validation uses.
+ * a `ROUTINE_TIMEZONE_INVALID` schedule error.
  */
 export function nextCronRunAt({ rule, timezone, now }: { readonly rule: CronRule; readonly timezone: string; readonly now: Date },
   { searchDays = CRON_SEARCH_DAYS }: { readonly searchDays?: number } = {}): Date | null {
+  validateCronSearchDays(searchDays);
   const nowMs = now.getTime();
   if (Number.isNaN(nowMs)) return null;
-  let start: ReturnType<typeof partsInTimezone>;
-  try {
-    start = partsInTimezone({ timezone, atUtc: now });
-  } catch {
-    throw new Error(`Invalid timezone: ${timezone}`);
-  }
+  validateRoutineTimezone(timezone);
+  const start = partsInTimezone({ timezone, atUtc: now });
   const firstMidnight = Date.UTC(start.year, start.month - 1, start.day);
   for (let index = 0; index <= searchDays; index += 1) {
     const midnight = firstMidnight + index * DAY_MS;

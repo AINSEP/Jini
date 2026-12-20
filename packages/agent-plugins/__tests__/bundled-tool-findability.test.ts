@@ -4,7 +4,7 @@ import { defineTool, type AgentToolDefinition, type ToolDescriptor } from '@jini
 import { createSearchEnricher } from '@jini-ai/core/tool-catalog-memory';
 import { pluginToolIdFor } from '@jini-ai/plugins/host';
 import { expect, test } from 'vitest';
-import { assertToolCatalogFindability, createMemoryCatalogStoreFactory } from '../../registry/src/tool-catalog-builder/index.js';
+import { assertToolCatalogFindability, createMemoryCatalogStoreFactory } from '@jini-ai/registry/tool-catalog-builder';
 import {
   agentPluginSearchToolCatalog, buildAgentPluginToolRegistrations, buildPluginMemoryRegistrations,
   createProviderStatusTools, pluginNoteToolCatalog, pluginUiLookToolCatalog,

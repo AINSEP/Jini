@@ -1,5 +1,5 @@
 ---
-name: channel-setup
+name: slack-channel-setup
 description: Connect a Slack Socket Mode app for direct messages and replies in selected channels.
 ---
 

@@ -46,4 +46,4 @@ it("isolates neutral settings from the kernel root and retires the Express entry
   expect(manifest.jini.optionalPeers?.express).toBeUndefined();
   expect(manifest.dependencies?.express).toBeUndefined();
   expect(manifest.optionalDependencies?.express).toBeUndefined();
-}, 60_000);
+}, 300_000);

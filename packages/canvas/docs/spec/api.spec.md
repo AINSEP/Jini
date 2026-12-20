@@ -6,7 +6,7 @@ The root exposes design commands and compiles without DOM types. It loads withou
 |---|---|
 | Root | `createDesignCanvas`, `designCommandSchemas`, `stepFlow`, snapshot and checkpoint contracts, storage/source/render/artifact ports |
 | `/board` | `BoardCanvas`, `ScreenFrame`, scene projection/reconciliation, scene and document ports |
-| `/panels` | `InspectPanel`, `LintPanel`, `GuidesPanel` and their props for controlled React inspection, lint findings, and guide editing |
+| `/panels` | `InspectPanel`, `GuidesPanel`, `LayoutPanel`, `LintPanel` and their props for host-controlled inspection, guide editing, layout editing, and lint findings |
 | `/sql` | `createSqlCanvasStore`, `createSqlBoardStore`, `canvasMigrations` over an injected SQLite or PostgreSQL kernel |
 | `/adapters/browser-capture` | `createBrowserMeasure` for offline geometry, `createBrowserLint` for contrast, and `createBrowserCapture` and `createBrowserCaptureScreenshot` for isolated PNG capture |
 | `/sketch-editor` | `SketchEditor` with explicit `dependencies.engine`, scene contracts and save/export hooks |
@@ -46,7 +46,9 @@ your own ports. The Canvas root does not load any editor peers.
 | `screen.create/duplicate` | Available with the host `designCommands` ID allocator and executor authorization. Each command creates one screen in one revision-fenced board write. |
 | `screen.explore` | Same host binding and authorization as duplicate. Takes `boardId`, `expectedRevision`, `screenId`, `screenRevision`, integer `count` (1–6) and optional `links` (none, copy or self). Returns `{ revision, screenIds }` in placement order after one commit. Copies start at screen revision zero. Capacity, placement or ID errors leave the board unchanged. |
 | `screen.inspect` | Read authored inline CSS and linked instance values by handle at the returned board revision. |
+| `screen.remove` | Available with the host `designCommands` ID binding. Takes `{ boardId, screenId, expectedRevision, screenRevision }` and returns `{ revision, screenId }`. The executor requires single-use confirmation of the frozen input and principal. Removal is one revision-fenced write to Trash that clears the screen's links, bindings and flow start. Checkpoint restore requires separate approval. |
 | `screen.layout` | Read authored inline layout of all handled elements or one specified handle. |
+| `screen.setConstraints` | Set or clear CSS pins on a handled element in one revision-checked write. |
 | `screen.setLayout` | Set a handled element’s container layout, child sizing, or both in one revision-checked write. |
 | `screen.elements/patchElement/setViewport` | Source ranges come from the injected parser. Duplicate handles are rejected. Text is escaped and must be on a leaf. Layout edits use allowlisted keys and values. |
 | `screen.setGrid/setGuides` | Revision-fenced replacement of optional screen alignment metadata. An empty array clears the corresponding list. |
@@ -239,6 +241,19 @@ Raw text, RCDATA, foreign, template and recovered elements have no analysis inne
 `problems` reports parser diagnostics and recovered nodes with a code, message and a range when
 available. Analysis is inspection metadata. A handled edit still needs a range from the host scan.
 
+### Layout panel
+
+`LayoutPanel` takes the current `{ boardId, screenId, handle, revision }` selection
+or `null`. Use stable `readLayout(input, { signal })` and `setLayout(input, { signal })`
+callbacks backed by the host executor. The panel reads authored declarations and
+the optional measured box. Its native form submits one command with the verified
+board revision. The unchanged choice omits that part of the command.
+
+After a successful write, use `onSaved({ revision })` to publish the refreshed
+selection revision, which triggers a fresh layout read. Publish revision changes
+from other writers too. The panel keeps a failed draft for the same element and
+requires an explicit submission to try it again at the refreshed revision.
+
 ### Lint panel
 
 `LintPanel` takes a controlled `scope` containing the board ID, optional screen ID,
@@ -342,6 +357,28 @@ set both dimensions. Child-only sizing preserves the element’s display. Numeri
 use integer CSS pixels from 0 to 9999. A successful write returns the new `revision`.
 An edit without a container or child returns `canvas.layout.empty`. A conflicting
 authored declaration returns `canvas.layout.conflict` with the affected property and handle.
+
+### Screen constraints
+
+`design.screen.setConstraints` accepts `boardId`, `expectedRevision`, `screenId`, `handle`
+and `position`. `absolute` requires `horizontal` and `vertical` pins:
+
+- `{ pin: 'start' | 'end', offset }` uses a signed CSS-pixel offset from −100000 to 100000.
+- `{ pin: 'center' }` uses a 50% start edge and its own −50% translation.
+- `{ pin: 'stretch', start, end }` uses integer CSS pixels from 0 to 9999.
+- `{ pin: 'scale', start, end }` uses percentages from 0 to 100 whose sum is below 100.
+
+Stretch and scale set the corresponding dimension to `auto`. The containing block comes
+from CSS, typically the nearest positioned ancestor. Use `relative` on the intended parent
+to establish the block. `static` and `relative` take no axes and clear physical edges and
+the command’s own translation. The command preserves authored `transform`. Authored
+`translate` and conflicting inset declarations return `canvas.layout.conflict`. A scale sum
+of 100 or more returns `canvas.constraints.scale`.
+
+`design.screen.layout` resolves inline priorities before decoding recognizable anchors.
+It returns `measurementCoverage: 'computed'` with document CSS-pixel boxes when the host
+binds `measure`, or `'unbound'` for an authored-only read. Unfiltered screens without
+handles return an empty `entries` array.
 
 ### Board snap math
 

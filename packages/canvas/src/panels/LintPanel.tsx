@@ -43,7 +43,7 @@ function groupByScreen({ coverage, findings }: CanvasScreenLint) {
   return groups;
 }
 
-const blockedAddresses = new Set([
+const blockedAddresses: ReadonlySet<string> = new Set([
   'canvas.lint.duplicate-handle', 'canvas.lint.unsafe-handle', 'canvas.lint.unstable-handle',
 ]);
 

@@ -39,12 +39,12 @@ async function findTicket(dir: string, runId: string | undefined, signal: AbortS
 }
 
 /** Read the private rendezvous file, never a URL or secret from the command line. */
-export async function driverCommand(argv: readonly string[], env: NodeJS.ProcessEnv) {
+export async function driverCommand(argv: readonly string[], env: NodeJS.ProcessEnv, fetcher: typeof fetch = fetch) {
   const { path, body } = command(argv);
   const signal = AbortSignal.timeout(30_000);
   const { port, token } = await findTicket(await privateDirectory(env), env.JINI_DRIVER_RUN_ID, signal);
   if (!Number.isInteger(port) || port < 1 || port > 65535 || !/^[a-f0-9]{64}$/u.test(token)) throw new Error('invalid_ticket');
-  const response = await fetch('http://127.0.0.1:' + port + path, {
+  const response = await fetcher('http://127.0.0.1:' + port + path, {
     signal, redirect: 'error', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
     ...(body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }),
   });

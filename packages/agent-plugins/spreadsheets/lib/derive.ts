@@ -40,12 +40,15 @@ function baseline(required: { frame: Frame; item: Record<string, unknown> }): Re
   const { frame, item } = required;
   const value = findColumn({ frame, name: item.value });
   const where = item.where as Record<string, unknown> | undefined;
+  const equals = where?.equals;
+  // Caller objects can throw during string coercion. Only scalar cells are valid match values.
+  if (typeof equals !== "string" && typeof equals !== "number") return fail({ code: "bad_derive", message: "Baseline where.equals must be text or a number." });
   const key = findColumn({ frame, name: where?.column });
   if (!value.ok) return value;
   if (!key.ok) return key;
   const keyCells = frame.data[key.value.id]!;
-  const at = keyCells.findIndex(cell => cell !== null && String(cell) === String(where?.equals));
-  if (at < 0) return fail({ code: "no_baseline", message: "No row has " + key.value.name + " = " + String(where?.equals) + "." });
+  const at = keyCells.findIndex(cell => cell !== null && String(cell) === String(equals));
+  if (at < 0) return fail({ code: "no_baseline", message: "No row has " + key.value.name + " = " + String(equals) + "." });
   return { ok: true, value: Array.from({ length: frame.rowCount }, () => frame.data[value.value.id]![at] ?? null) };
 }
 

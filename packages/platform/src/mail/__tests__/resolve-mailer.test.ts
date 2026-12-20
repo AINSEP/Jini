@@ -265,7 +265,11 @@ test("status unknown providers do not claim the configured sender is missing", a
   const report = await host.create({ readSenderEmail: async () => "news@example.com" }).status();
   assert.deepEqual(report.lanes.map(lane => lane.state), ["unknown_provider", "unconfigured"]);
   assert.deepEqual(report.warnings, []);
-  assert.deepEqual((await host.create({ readSenderEmail: async () => { throw new Error("db"); } }).status()).warnings, ["sender_unknown"]);
+  const unreadable = await host.create({ readSenderEmail: async () => { throw new Error("db"); } }).status();
+  assert.deepEqual(unreadable.warnings, []);
+  assert.deepEqual(unreadable.senderDomainVerification, {
+    state: "unknown", providerId: "gone", reason: "The provider domain check could not complete.",
+  });
 });
 
 test.each(["verified", "pending", "failed", "not_found"] as const)("status reflects provider domain state %s without requesting requirements", async state => {

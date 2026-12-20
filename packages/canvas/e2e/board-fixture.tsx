@@ -5,10 +5,10 @@ import {
   createExcalidrawBoardScene, excalidrawBoardScene, realSketchEditorEngine, SketchEditor,
   type SketchScene, type SketchSvgExport,
 } from '@jini-ai/canvas/adapters/excalidraw';
-import { GuidesPanel, InspectPanel, LintPanel, type GuidesPanelProps, type InspectPanelProps, type LintPanelProps } from '@jini-ai/canvas/panels';
+import { GuidesPanel, InspectPanel, LayoutPanel, LintPanel, type GuidesPanelProps, type InspectPanelProps, type LayoutPanelProps, type LintPanelProps } from '@jini-ai/canvas/panels';
 import type { CanvasDrawingElement, CanvasScreenInspection, CanvasScreenLint, CanvasSnapshot } from '@jini-ai/canvas';
 import sample from '../examples/event-schedule.json';
-import { captureSample, contrastSample, measureGridTracks, measureSample } from './capture-fixture.js';
+import { captureSample, contrastSample, measureConstraintResize, measureGridTracks, measureSample } from './capture-fixture.js';
 
 const params = new URLSearchParams(location.search);
 const narrow = params.has('narrow');
@@ -95,10 +95,15 @@ Object.assign(window, { canvasSmoke: {
   liveDrawing: () => liveDrawing,
   savedDrawing: () => board.drawing,
   capture: captureSample,
+  measureConstraintResize,
   measureGridTracks,
   measure: measureSample,
   contrast: contrastSample,
   componentPreview,
+  publishScreenToolsBoard: (snapshot: CanvasSnapshot) => {
+    board = snapshot;
+    listeners.forEach(listener => listener(board));
+  },
   saveScreenToolsBoard: (snapshot: CanvasSnapshot) => localStorage.setItem(screenToolsKey, JSON.stringify(snapshot)),
   zoom: () => zoom,
   fit: () => layoutRef.current?.fit(),
@@ -125,6 +130,7 @@ const editor = <BoardCanvas layoutRef={layoutRef} fixedScreenSize={narrow}
 
 const root = createRoot(document.querySelector('#root')!);
 root.render(rulers ? <RulersFixture /> : params.has('inspect') ? <InspectionFixture />
+  : params.has('layout-panel') ? <LayoutFixture />
   : params.has('lint') ? <LintFixture />
   : params.has('drawing') ? <DrawingExportFixture /> : narrow
   ? <main style={{ width: 580, height: 640 }}>
@@ -299,3 +305,40 @@ const readLint: LintPanelProps['lint'] = (_input, { signal }) => {
   });
   return Promise.resolve(revision === 7 ? lintResult : { ...lintResult, revision, findings: [] });
 };
+
+const layoutLabels: LayoutPanelProps['labels'] = {
+  title: 'Layout', emptySelection: 'Select an element', reading: 'Reading layout', saving: 'Saving layout',
+  readFailure: 'Layout read failed', writeFailure: 'Layout change conflicted', retry: 'Retry layout',
+  apply: 'Apply layout', container: 'Container mode', child: 'Child sizing', direction: 'Direction',
+  wrap: 'Wrap', align: 'Align', justify: 'Justify', authored: 'Authored layout', measurements: 'Measured box',
+  measurementsUnavailable: 'Box unavailable',
+  choices: { unchanged: 'Unchanged', none: 'Block', stack: 'Stack', grid: 'Grid', hug: 'Hug', fill: 'Fill',
+    fixed: 'Fixed', row: 'Row', column: 'Column', stretch: 'Stretch', start: 'Start', center: 'Center',
+    end: 'End', 'space-between': 'Space between' },
+  fields: { columns: 'Columns', rows: 'Rows', gap: 'Gap', padding: 'Padding', x: 'X', y: 'Y', width: 'Width', height: 'Height' },
+};
+
+const layoutWrites: Parameters<LayoutPanelProps['setLayout']>[0][] = [];
+let layoutRevision = 7;
+
+const readPanelLayout: LayoutPanelProps['readLayout'] = async ({ handle }) => ({
+  revision: layoutRevision, measurementCoverage: 'computed',
+  entries: [{ handle: handle!, mode: 'stack', sizing: 'unknown', position: 'static', declarations: [],
+    box: { x: 0, y: 0, width: layoutRevision === 7 ? 100 : 240, height: 40 } }],
+});
+
+const writePanelLayout: LayoutPanelProps['setLayout'] = async input => {
+  layoutWrites.push(input);
+  // Simulate a concurrent save after the first successful edit.
+  if (layoutWrites.length > 1) throw new Error('Board fixture changed. Read its revision again. Details: canvas.revision.stale');
+  return { revision: ++layoutRevision };
+};
+
+function LayoutFixture() {
+  const [revision, setRevision] = useState(7);
+  Object.assign(window, { layoutWrites });
+  return <LayoutPanel selection={{ boardId: 'fixture', screenId: 'schedule', handle: 'summary', revision }}
+    labels={layoutLabels} readLayout={readPanelLayout} setLayout={writePanelLayout}
+    onSaved={result => setRevision(result.revision)}
+  />;
+}

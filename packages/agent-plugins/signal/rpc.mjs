@@ -1,5 +1,3 @@
-import { createRequire } from 'node:module';
-import { pathToFileURL } from 'node:url';
 import { createSignalConnector } from './connector.mjs';
 import { readFile } from 'node:fs/promises';
 
@@ -38,7 +36,10 @@ export function signalTools({ getConnector, approvedTool }) {
 }
 
 export async function serve() {
-  const { createMcpToolServer } = await import(pathToFileURL(createRequire(import.meta.url).resolve('@jini-ai/mcp')).href);
+  // Only the host can select the runtime used by a detached connector archive.
+  const moduleUrl = process.env.JINI_PLUGIN_MCP_MODULE;
+  if (!moduleUrl?.startsWith('file:')) throw new Error('The host must supply the MCP runtime file URL.');
+  const { createMcpToolServer } = await import(moduleUrl);
   const manifest = JSON.parse(await readFile(new URL('./plugin.json', import.meta.url), 'utf8'));
   const credential = process.env.JINI_SIGNAL_CREDENTIAL;
   const approvedTool = process.env.JINI_SIGNAL_APPROVED_TOOL;

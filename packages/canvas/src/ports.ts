@@ -138,7 +138,7 @@ export interface CanvasLintPort {
 export const maxContrastSamples = 500;
 
 // Keep browser readback and validation on the same bounded set of computed longhands.
-export const measuredProperties = new Set([
+export const measuredProperties: ReadonlySet<string> = new Set([
   'display', 'position', 'box-sizing', 'width', 'height', 'min-width', 'min-height', 'max-width', 'max-height',
   'top', 'right', 'bottom', 'left', 'overflow-x', 'overflow-y',
   'margin-top', 'margin-right', 'margin-bottom', 'margin-left',

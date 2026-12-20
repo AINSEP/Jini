@@ -58,6 +58,18 @@ It returns `{ revision, screenIds }` in placement order. Each copy starts at scr
 The batch uses the same component and hotspot defaults as duplication and saves in one board
 revision. If any copy fails, the board keeps its original screens.
 
+### Remove a screen
+
+With the same `designCommands` binding, call `design.screen.remove` through the executor
+with `{ boardId, screenId, expectedRevision, screenRevision }`. Read both revisions from
+`design.screen.elements`. The executor requests human confirmation for the exact screen
+and revisions. An intervening board edit requires a fresh read and confirmation.
+
+Success returns `{ revision, screenId }`. The screen moves to Trash, its incoming and outgoing
+hotspots and component bindings are removed, and the flow start is cleared if it pointed to
+that screen. Finish the turn to close its checkpoint. Restoring that checkpoint requires a
+separate confirmation and recovers the card, links, bindings and flow start.
+
 ### Inspect a screen element
 
 Call `design.screen.inspect` with `{ boardId, screenId, handle }` through the host's executor.
@@ -84,6 +96,14 @@ stable `inspect(input, { signal })` callback that forwards to the authorized
 The panel cancels replaced reads and discards late replies, preserves authored CSS when
 measurement is unavailable, and accepts an optional `formatColour(value, property)` for
 computed foreground and background colours.
+
+### Edit element layout in React
+
+Import `LayoutPanel` from `@jini-ai/canvas/panels` and supply the current
+`{ boardId, screenId, handle, revision }`, localized labels, and stable callbacks
+for the authorized `design.screen.layout` and `design.screen.setLayout` tools.
+Use `onSaved({ revision })` to refresh the host's board selection so the panel reads
+the confirmed layout and measured box. A failed write keeps the form draft.
 
 ### Lint a screen or board
 
@@ -121,6 +141,14 @@ A layout edit can set a stack, grid or block container, change child sizing, or 
 For example, send `container: { mode: 'grid', columns: 3, gap: 15 }` for three equal
 columns with 15 CSS pixels between them. Send `child: { sizing: 'hug' }` to fit one child to
 its content while keeping its display unchanged. The browser applies the resulting CSS.
+
+Use `design.screen.setConstraints` with the same revision and handle to pin an element inside
+its CSS containing block. Set the intended parent to `position: 'relative'` first if it
+needs to establish that block. For example, send `position: 'absolute'`,
+`horizontal: { pin: 'scale', start: 10, end: 20 }` and `vertical: { pin: 'center' }`.
+The horizontal edges then follow the parent width while the element stays vertically centered.
+Use `position: 'static'` or `'relative'` to clear pins and their generated translation.
+Layout reads return recognized anchors and optional measured boxes when the host binds `measure`.
 
 ### Opt into HTML source analysis
 
