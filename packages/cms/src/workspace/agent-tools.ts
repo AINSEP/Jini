@@ -99,7 +99,7 @@ Don't use when: Renaming the workspace or changing its slug (use workspace_updat
 Arguments: Optional workspaceId — omit it to read the current workspace; if supplied, it must match the boot-wired workspace id (v1 exposes only one workspace).
 Returns: {workspace} containing the current WorkspaceRecord (id, name, slug, createdAt, version, and stored fields).
 Side effects: None; read-only.
-Fails when: Caller lacks workspace.manage (ToolPermissionDeniedError), workspaceId names another workspace or input is invalid (ToolInputError), or the workspace row is missing (WorkspaceNotFoundError).`,
+Fails when: Caller lacks workspace.manage (ForbiddenError), workspaceId names another workspace or input is invalid (ToolInputError), or the workspace row is missing (WorkspaceNotFoundError).`,
       metadata: {
         search: {
           keywords: "workspace details get workspace info version slug",
@@ -123,7 +123,7 @@ Don't use when: Only checking the current workspace's name, slug, or version (us
 Arguments: Pass expectedVersion (required integer from workspace_get) and at least one of name (new workspace name) or slug (lowercase letters, numbers, and dashes only).
 Returns: {workspace} containing the updated WorkspaceRecord with its incremented version.
 Side effects: Persists the updated name and/or slug and increments version; preserves id, createdAt, and all related records.
-Fails when: Caller lacks workspace.manage (ToolPermissionDeniedError), expectedVersion is missing or invalid (ToolInputError), neither name nor slug is provided or either fails validation (WorkspaceValidationError), the workspace is missing (WorkspaceNotFoundError), the slug collides with another workspace (WorkspaceConflictError), or expectedVersion is stale (concurrency conflict).`,
+Fails when: Caller lacks workspace.manage (ForbiddenError), expectedVersion is missing or invalid (ToolInputError), supplied name or slug has the wrong type (ToolInputError), neither name nor slug is provided or either fails validation (WorkspaceValidationError), the workspace is missing (WorkspaceNotFoundError), the slug collides with another workspace (WorkspaceConflictError), or expectedVersion is stale (VERSION_CONFLICT).`,
       metadata: {
         search: {
           keywords: "rename workspace update workspace slug change workspace name",
@@ -199,7 +199,7 @@ Don't use when: Reading the single workspace record directly (use workspace_get)
 Arguments: None; pass an empty object or omit arguments.
 Returns: {workspaces} containing an array with the single current WorkspaceRecord.
 Side effects: None; read-only and does not switch workspaces.
-Fails when: Caller lacks workspace.manage (ToolPermissionDeniedError), unexpected arguments are supplied (ToolInputError), or the workspace row is missing (WorkspaceNotFoundError).`,
+Fails when: Caller lacks workspace.manage (ForbiddenError), unexpected arguments are supplied (ToolInputError), or the workspace row is missing (WorkspaceNotFoundError).`,
       metadata: {
         search: {
           keywords: "list workspaces available workspaces show workspaces",

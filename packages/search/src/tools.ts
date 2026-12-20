@@ -63,7 +63,7 @@ export const catalog: AgentToolDefinition[] = [
     description: `Searches this site's published public content and returns ranked plain-text hits with highlight ranges.
 Use when: Finding published posts, pages, or other public site documents matching a search query.
 Don't use when: Checking which search backend is configured or how indexing is progressing (use search_status), or rebuilding a stale index (use search_reindex).
-Arguments: Pass text (required non-empty query string); optionally pass collections (array of collection names such as ["post","page"]), locale, filters (exact-match object of string, number, or boolean values), limit (1-100, default 10), and cursor (nextCursor from the previous page).
+Arguments: Pass text (required non-empty query string); optionally pass collections (array of collection names such as ["post","page"]), locale, filters (exact-match object of string, number, or boolean values), limit (positive integer, capped at 100, default 10), and cursor (nextCursor from the previous page).
 Returns: {status: "ok", providerId, page: {hits: [{key, url, title, snippet, highlights, score}], nextCursor?}}, or {status: "invalid", message} or {status: "unavailable", reason}.
 Side effects: None; read-only. Never passes viewer audiences, so members-only and draft documents are never returned.
 Fails when: Caller lacks settings.read (host permission error), or text, collections, filters, limit, locale, or cursor is malformed (ToolInputError); bad query syntax returns status "invalid" and backend outages return status "unavailable".`,
@@ -120,7 +120,7 @@ Fails when: Caller lacks settings.read (host permission error) or unexpected arg
 Use when: Re-indexing all public site documents from scratch in the current search provider because results are missing or stale.
 Don't use when: Switching to a different search provider (use search_set_provider) or checking rebuild progress (use search_status).
 Arguments: None; pass an empty object or omit arguments.
-Returns: {started: true, providerId, generation} on approval and start, {started: false, code, message} when refused (not_configured or provider_not_registered), or {started: false, reason} when approval is not confirmed.
+Returns: {started: true, providerId, generation} after approval or a remembered grant and a successful start, {started: false, code, message} when refused (not_configured or provider_not_registered), or {started: false, reason} when approval is not confirmed.
 Side effects: After human approval (may be remembered per provider), persists a new building generation and writes every public document to the provider in the background while the old index keeps serving; changes nothing if refused or not confirmed.
 Fails when: Caller lacks admin.integrations.manage (host permission error) or unexpected arguments are supplied (ToolInputError); returns code "not_configured" when no active provider is set or "provider_not_registered" when the active provider is not loaded.`,
     metadata: {

@@ -71,7 +71,7 @@ function definitions(appearance: AppearanceService): ToolDefinition[] {
         'Arguments: None. Pass {} or omit input.\n' +
         'Returns: ExportedTheme ({ manifest, css, fonts }), where fonts maps font file paths to base64 strings (empty object for built-in themes without custom fonts).\n' +
         'Side effects: None — read-only; reads and composes the active theme without changing stored settings.\n' +
-        'Fails when: Throws ToolInputError with code theme-not-found (no built-in base theme available) or export-too-large (composed CSS exceeds 32 KB); storage read errors propagate.',
+        'Fails when: Throws ToolInputError with code theme-not-found (no built-in base theme available) export-too-large (composed CSS exceeds 32 KB), or stored-font-invalid (a stored font is missing or is not valid WOFF2). Storage read errors propagate.',
       metadata: {
         search: {
           keywords: 'export theme css manifest fonts download backup design system',
@@ -91,7 +91,7 @@ function definitions(appearance: AppearanceService): ToolDefinition[] {
         'Arguments: Provide either css (token-only CSS string, with optional name up to 60 characters) or package ({ manifest, css, fonts? } where fonts maps file paths to base64 strings).\n' +
         'Returns: Updated AppearanceState ({ theme, mode, font, accent, imported, themes }) with the newly imported theme active.\n' +
         'Side effects: Persists any uploaded font files, adds the new custom theme to imported themes, and sets it as the active theme in appearance.json (rolling back uploaded fonts if saving fails). Never removes existing themes.\n' +
-        'Fails when: Throws ToolInputError with code package-invalid (non-object input or invalid package/manifest/fonts), theme-limit (maximum imported themes already reached) or css-invalid (CSS fails validation); aborts or storage write errors propagate.',
+        'Fails when: Throws ToolInputError with code package-invalid (non-object input or invalid package/manifest/fonts), theme-limit (maximum imported themes already reached), css-invalid (pasted CSS fails validation), font-invalid (unreadable base64), or font-too-large (file or total font data exceeds the limit). Aborts or storage write errors propagate.',
       metadata: {
         search: {
           keywords: 'import theme custom css upload design system install theme package',

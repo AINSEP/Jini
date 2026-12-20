@@ -141,8 +141,8 @@ function registrations(deps: LocalAccessToolOptions): ToolRegistration[] {
         'Don\'t use when: You only want to check the current mode — use settings.local_access.get instead.\n' +
         'Arguments: mode is required and must be "open" or "locked". No additional properties are accepted.\n' +
         'Returns: { mode } when set to "open", or { mode, tokenLocation } when set to "locked", naming the shell view that displays the launch MCP token.\n' +
-        'Side effects: Locking delivers the HTTP-only session cookie to the host shell and saves mode "locked" to the trusted checkpoint without exposing the secret in tool output. Opening from "locked" prompts for explicit human approval and saves mode "open" only if confirmed.\n' +
-        'Fails when: Throws ToolInputError with code INVALID_SET ("Changing local access requires only mode, either open or locked."), INVALID_MODE ("Local access mode must be open or locked."), APPROVAL_REQUIRED ("Opening locked local access requires explicit human approval.") when confirmation is unavailable or declined, or APPROVAL_STALE ("The unlock request was cancelled or superseded. Request fresh approval.") if aborted or superseded while waiting.',
+        'Side effects: Locking delivers the HTTP-only session cookie to the host shell. A changed mode is recorded in the trusted checkpoint when configured. Opening from "locked" requires explicit human approval.\n' +
+        'Fails when: Throws ToolInputError with code INVALID_SET ("Changing local access requires only mode, either open or locked."), APPROVAL_REQUIRED ("Opening locked local access requires explicit human approval.") when confirmation is unavailable or declined, or APPROVAL_STALE ("The unlock request was cancelled or superseded. Request fresh approval.") if aborted or superseded while waiting. Shell delivery or checkpoint errors can also propagate.',
       metadata: {
         search: {
           keywords: 'lock local access unlock open mode security require token',

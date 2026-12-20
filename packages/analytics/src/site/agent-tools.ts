@@ -8,7 +8,7 @@ Don't use when: You need historical multi-day visitor totals, geographic country
 Arguments: Optional limit (finite integer, default 100, clamped to 1..500), optional path (exact path match applied after reading the recent window), and optional summarize (boolean, default false).
 Returns: { hits } where each hit has { occurredAt, kind, path, referrerHost, deviceClass, browserFamily, eventName }; when summarize is true, also includes summary: { hits, byPath, byReferrerHost, byDeviceClass } with top 10 paths and referrer hosts over the returned window only.
 Side effects: None; read-only sink query and in-memory reduction.
-Fails when: Input is not an object or limit/path/summarize has an invalid type (ToolInputError), the caller lacks analytics.read permission (ANALYTICS_FORBIDDEN / ToolPermissionDeniedError), or the analytics sink fails.
+Fails when: Input is not an object or limit/path/summarize has an invalid type (ToolInputError), the caller lacks analytics.read permission (ANALYTICS_FORBIDDEN, reported as a ToolInputError), or the analytics sink fails.
 Keywords: recent traffic, page views, site analytics. Examples: "Show me the latest visits and popular pages on my site." / "Summarize recent traffic by path, referrer, and device."`,
   sideEffects: "none" as const,
   authorization: { permission: "analytics.read" },

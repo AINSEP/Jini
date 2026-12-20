@@ -31,7 +31,7 @@ Don't use when: You want to approve, resolve, edit, or create review items or ta
 Arguments: Takes no arguments; pass an empty object {}. Any unexpected property or non-object input is rejected.
 Returns: { items } where each entry has { id, title, owner, dueAt, source: { id, kind, href }, state: 'pending' } (owner and dueAt may be null).
 Side effects: None; read-only projection with no mutations.
-Fails when: Input is not an empty object (ToolInputError), the host authorize check denies the call or revokes access before disclosure (ToolInputError), the AbortSignal is aborted, or ports.read throws.
+Fails when: Input is not an empty object (ToolInputError), the host policy denies the call, the handler detects access was revoked before disclosure (ToolInputError), the AbortSignal is aborted, or ports.read throws.
 Keywords: review queue, pending approvals, items to review. Examples: "What items are currently waiting in my review queue?" / "Show pending reviews with their owners and due dates."`,
       readOnly: true, sideEffects: 'none', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
     policy: { authorize: async ({ principal, run }) => await ports.authorize({ principal, run }) ? 'allow' : 'deny' },
