@@ -193,33 +193,36 @@ export async function plan(
   const { planHash, details } = await hooks.computePlan({});
   const planId = deps.idGen.newId();
   const boundHash = boundPlanHash(deps, hooks, planHash);
-  await saveIssuedCard(required, { planId, planHash: boundHash, details });
+  // Stateless plans need no issuance write or asynchronous settlement.
+  if (deps.issuedApprovals) {
+    await saveIssuedCard(deps.issuedApprovals, required, { planId, planHash: boundHash, details });
+  }
   return { domain: hooks.domain, planId, planHash: boundHash, details };
 }
 
 async function saveIssuedCard(
+  store: IssuedApprovalStore,
   { deps, hooks, principalId, principalKind }: Parameters<typeof plan>[0],
   { planId, planHash, details }: Omit<GatewayPlan, 'domain'>,
 ): Promise<void> {
-  const store = deps.issuedApprovals;
   // The card belongs to the current user/agent owner, not any other authorized principal.
-  if (store) {
-    const ownerPrincipalId = await hooks.resolveActorClassIdentity({ principalId, principalKind });
-    if (ownerPrincipalId === null) {
-      throw new ForbiddenError({ message: "Cannot issue an approval card without an owner.", reasonCode: "OWNER_REQUIRED" });
-    }
-    const issuedAt = nowIso({ clock: deps.clock });
-    const card = {
-      planId, planHash, domain: hooks.domain, scopeId: hooks.scopeId, ownerPrincipalId,
-      scopeKind: hooks.scopeKind ?? 'workspace', issuedAt,
-    } as const;
-    // Only pending stores need a display snapshot and activation lease.
-    if (store.requiresInputBinding) {
-      const activation = hooks.approvalBinding?.activation;
-      await store.save(card, { details, expiresAt: approvalExpiry(issuedAt, deps.ttlSeconds), ...(activation && { activation }) });
-    } else {
-      await store.save(card);
-    }
+  const ownerPrincipalId = await hooks.resolveActorClassIdentity({ principalId, principalKind });
+  if (ownerPrincipalId === null) {
+    throw new ForbiddenError({ message: "Cannot issue an approval card without an owner.", reasonCode: "OWNER_REQUIRED" });
+  }
+  const issuedAt = nowIso({ clock: deps.clock });
+  const card = {
+    planId, planHash, domain: hooks.domain, scopeId: hooks.scopeId, ownerPrincipalId,
+    scopeKind: hooks.scopeKind ?? 'workspace', issuedAt,
+  } as const;
+  // Only pending stores need a display snapshot and activation lease.
+  if (store.requiresInputBinding) {
+    const activation = hooks.approvalBinding?.activation;
+    await store.save(card, { details, expiresAt: approvalExpiry(issuedAt, deps.ttlSeconds), ...(activation && { activation }) });
+    // Revocation can win while issuance is in flight.
+    activation?.signal.throwIfAborted();
+  } else {
+    await store.save(card);
   }
 }
 
