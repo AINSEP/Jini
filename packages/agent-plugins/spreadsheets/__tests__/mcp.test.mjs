@@ -95,6 +95,16 @@ test('the installed launcher advertises tools and requires the generic granted a
   assert.deepEqual(await call(client, 'spreadsheet_tables'), { tables: [{ name: 'sales', rowCount: 2 }, { name: 'pipe', rowCount: 1 }] });
 });
 
+test('the installed spreadsheet tool reads a granted CSV larger than 4 MiB', async t => {
+  const client = await connect(t);
+  const value = 'a'.repeat(200);
+  const csv = 'Value\n' + (value + '\n').repeat(22_000);
+  assert.ok(Buffer.byteLength(csv) > 4 * 1024 * 1024);
+  assert.deepEqual(await load(client, 'large.csv', csv, 'large'), {
+    table: 'large', rowCount: 22_000, columns: [{ name: 'Value', type: 'text' }],
+  });
+});
+
 test('a real XLSX and JSON join supports filters, derive, grouped rollup, pivot, sort and export', async t => {
   const client = await connect(t, { duckdb: true });
   const book = new ExcelJS.Workbook();

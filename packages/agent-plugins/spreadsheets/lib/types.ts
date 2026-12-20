@@ -10,7 +10,7 @@ export interface Limits {
   maxBytes: number;
   resultRows: number;
 }
-export const defaultLimits: Limits = { maxTables: 8, maxRows: 50_000, maxColumns: 200, maxBytes: 4 * 1024 * 1024, resultRows: 200 };
+export const defaultLimits: Limits = { maxTables: 8, maxRows: 50_000, maxColumns: 200, maxBytes: 32 * 1024 * 1024, resultRows: 200 };
 
 export function fail(required: { code: string; message: string }): { ok: false; code: string; message: string } {
   return { ok: false, code: required.code, message: required.message };

@@ -39,6 +39,7 @@ export function createSpreadsheetEngine(required: { limits?: Partial<Limits>; sq
   const select = (selection: Selection): Result<LoadedTable> =>
     selection.source ? { ok: true, value: selection.source } : pick({ tables, table: selection.table });
   return {
+    maxAttachmentBytes: limits.maxBytes,
     open: (source: AttachmentInput) => parseFile({ ...source, limits }),
     async load({ name, ...source }: AttachmentInput) {
       if (!nameShape.test(name)) return fail({ code: "bad_name", message: "Table name: letters, digits, space, _ . - only, up to 60 characters." });
@@ -86,7 +87,7 @@ async function parseWorkbook(input: AttachmentInput & { limits: Limits }): Promi
 async function parseFile(input: AttachmentInput & { limits: Limits }): Promise<Result<LoadedTable>> {
   const { bytes, fileName, limits } = input;
   // Check compressed input before invoking a format parser.
-  if (bytes.length > limits.maxBytes) return fail({ code: "too_large", message: "The file exceeds the 4 MiB limit." });
+  if (bytes.length > limits.maxBytes) return fail({ code: "too_large", message: `The file exceeds the ${limits.maxBytes}-byte limit.` });
   try {
     if (/\.xlsx$/i.test(fileName)) return await parseWorkbook(input);
     // A worksheet selector has meaning only for Excel workbooks.
