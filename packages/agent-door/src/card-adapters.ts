@@ -13,7 +13,7 @@ export function registerSurfaceExchange({ registry, card, exchanges, exchangeId,
   binding: SurfaceExchangeBinding;
 }) {
   const { principalId, toolId, channel } = binding;
-  return registry.register({ ...card, choices: ['confirm', 'cancel'] }, ({ decision }) =>
+  return registry.register({ humanOnly: true, ...card, choices: ['confirm', 'cancel'] }, ({ decision }) =>
     exchanges.deliver({ principalId, exchangeId, params: { decision } },
       { toolId, ...(channel !== undefined && { channel }) }).ok);
 }
@@ -31,7 +31,7 @@ export function registerAgUiInterrupt({ registry, card, relay, exchangeId }: Car
   exchangeId: string;
   relay: { answer(input: { exchangeId: string; allow: boolean }): Promise<boolean> };
 }) {
-  return registry.register({ ...card, choices: ['allow', 'deny'] }, ({ decision }) =>
+  return registry.register({ humanOnly: true, ...card, choices: ['allow', 'deny'] }, ({ decision }) =>
     relay.answer({ exchangeId, allow: decision === 'allow' }));
 }
 
@@ -44,11 +44,11 @@ export function registerAgUiCard({ registry, card, cardId, request, client }: Ca
   client: { answerCard(input: { cardId: string; answer: CardAnswer }): Promise<boolean> };
 }) {
   if (request.kind === 'choice') {
-    return registry.register({ ...card, choices: request.choices }, ({ decision }) =>
+    return registry.register({ humanOnly: true, ...card, choices: request.choices }, ({ decision }) =>
       client.answerCard({ cardId, answer: { kind: 'choice', value: decision } }));
   }
   const checkboxIds = request.items.map(item => item.id);
-  return registry.register({ ...card, choices: ['submit', 'deny'], checkboxIds }, ({ decision, picks }) =>
+  return registry.register({ humanOnly: true, ...card, choices: ['submit', 'deny'], checkboxIds }, ({ decision, picks }) =>
     client.answerCard({ cardId, answer: { kind: 'batch', decisions: checkboxIds.map(id => ({
       id, decision: decision === 'submit' && picks?.includes(id) ? 'allow' : 'deny',
     })) } }));
