@@ -76,6 +76,8 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Attach files through a labelled picker, send with user text, and expand completed tool calls | `@jini-ai/chat/react/chat-pane` | `ChatPane`, `toolCallDisplay: 'collapsed'` |
 | Recover encoded or wrapped arguments to delegated MCP tools | `@jini-ai/mcp` | `createExecuteDelegatedToolTool`, `createExecuteReadonlyDelegatedToolTool` |
 | Save chat conversations | `@jini-ai/chat/store/sqlite` | `createSqliteChatStore` |
+| Let agents answer their approval cards in a host-enabled test and audit the responder | `@jini-ai/agent-door`, `@jini-ai/core` | `mountAgentDoor` or `createApprovalProposalStore` with `allowAgentSelfApproval`, an `auditResponse` sink, and `HumanConfirmSurfaceDeps.approvalCards` for live daemon cards |
+| Read or change local access without exposing the shell credential | `@jini-ai/http-kit/local-access` | `createLocalAccessPack` with the host's settings tool policy |
 | Track runs and gate tool calls behind approval | `@jini-ai/daemon` | `createRunLifecycle`, `createToolExecutor` |
 | Format single-line run and bridge diagnostics | `@jini-ai/daemon` | `formatRunLogLine` |
 | Let the owner list redacted native tool use and tool gaps through the shared audit reader. | `@jini-ai/diagnostics/tool-audit/tool-registrations` | `buildToolGapsRegistrations`, `toolGapsAgentToolCatalog`, `toolGapsDerivedRisk` |

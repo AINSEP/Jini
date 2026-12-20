@@ -158,6 +158,12 @@ Keep authentication on owner and admin API routes, owner credentials out of agen
 - `foundry/automation/**` MUST NOT share domain types with the engine (vocabulary firewall: engine {Run, Agent, Tool} vs automation {PipelineRun, WorkItem, JobAttempt, Persona}). It MAY consume `@jini-ai/agent-runtime` only as a pinned leaf subprocess library.
 - **Platform and provider variants are optional subpaths, never separate packages (owner hard rule, 2026-12-19).** One capability = one package. Its per-platform or per-provider adapters ship as optional subpath exports of that package (`@jini-ai/voice/ios`, `/android`, `/macos`, `/windows`, `/whisper`), with each variant's heavy dependencies as optional `peerDependencies`, and a root entry that imports none of them. A host imports only the variant it needs. Never create `@jini-ai/<pkg>-<platform>` packages, and never publish one: a design note or debate transcript saying otherwise does not override this. (Voice was wrongly split into five packages on 12-19 and published; they were unpublished and folded back.)
 
+## Agent approvals and settings
+
+Spend, post, send and delete still present an approval card and normally wait for the owner. A host can enable `allowAgentSelfApproval` for isolated tests so the agent can discover and answer its own pending cards. The default is off. An agent reply to an owner approval then fails with `ALLOW_AGENT_SELF_APPROVAL_DISABLED`. Record whether the agent or the human answered each card.
+
+Agents can read and change non-secret local-access, login and authentication settings through Jini's normal settings and tools, subject to their assigned permissions and any configured approval. Keep raw credentials and secrets out of all model-visible inputs and results. See [DR-004](docs/decisions/DR-004-human-surfaces-model-results.md).
+
 ## Commands
 
 ```

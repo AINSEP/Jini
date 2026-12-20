@@ -17,6 +17,8 @@ export interface DoorOptions {
   enabled?: boolean;
   target?: DoorTarget;
   approvals?: readonly ApprovalSource[];
+  /** Off by default. Lets an agent answer owner approval cards during an isolated test. */
+  allowAgentSelfApproval?: boolean;
   testProfile?: boolean;
   /** Supply the process environment at the host entry. Omission disables the door. */
   env?: Readonly<Record<string, string | undefined>>;
@@ -59,8 +61,8 @@ function defaultAudit(options: DoorOptions): NonNullable<DoorOptions['audit']> {
 }
 
 function isolatedProfile(options: DoorOptions) {
-  return options.dev === true &&
-    (options.testProfile === true || options.env?.JINI_AGENT_DOOR_TEST_PROFILE === '1');
+  return options.allowAgentSelfApproval ??
+    (options.dev === true && (options.testProfile === true || options.env?.JINI_AGENT_DOOR_TEST_PROFILE === '1'));
 }
 
 function rendererSource(target: DoorTarget, isolated: boolean): ApprovalSource {
@@ -97,7 +99,7 @@ function doorTools(options: DoorOptions, phone?: ReturnType<typeof createPhoneSe
   const isolated = isolatedProfile(options);
   const sources = [...(options.approvals ?? [])];
   if (target) sources.push(rendererSource(target, isolated));
-  const approvals = mergeApprovalSources(sources, { dev: options.dev, testProfile: isolated });
+  const approvals = mergeApprovalSources(sources, { allowAgentSelfApproval: isolated });
   register('approvals.list', 'List pending cards and their allowed decisions.', { runId: string }, [],
     async ({ runId }) => (await approvals.list()).filter(card => runId === undefined || card.runId === runId));
   register('approvals.answer', 'Answer a listed card once. Picks must be offered checkbox IDs.',
