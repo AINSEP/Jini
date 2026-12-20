@@ -33,6 +33,7 @@ import { SAFE_LINK_HREF } from './Markdown.js';
 import { TodoCard } from './TodoCard.js';
 import { targetAtOffset, toolRowTarget } from './ToolCard.rules.js';
 import { toolPresentation } from '../../core/tool-presentation.js';
+import { delegatedCall } from '../../core/tool-events.js';
 
 type ToolUseEvent = Extract<AgentEvent, { kind: 'tool_use' }>;
 type ToolResultEvent = Extract<AgentEvent, { kind: 'tool_result' }>;
@@ -245,10 +246,9 @@ interface DelegatedToolCardProps extends CardProps {
  * blob this replaces.
  */
 function DelegatedToolCard({ name, input, result, runStreaming, runSucceeded }: DelegatedToolCardProps) {
-  // Unpaired wrapper events carry the underlying tool id and arguments in the envelope.
-  const wrapper = (input ?? {}) as { toolId?: string; input?: unknown };
-  const toolId = isDelegatedWrapperToolName({ name: name }) ? (wrapper.toolId ?? name) : name;
-  const args = isDelegatedWrapperToolName({ name: name }) ? wrapper.input : input;
+  const wrapper = isDelegatedWrapperToolName({ name }) ? delegatedCall({ input }) : undefined;
+  const toolId = wrapper?.name ?? name;
+  const args = wrapper ? wrapper.input : input;
   return (
     <ExpandableCard
       className="jini-op-jini-tool"

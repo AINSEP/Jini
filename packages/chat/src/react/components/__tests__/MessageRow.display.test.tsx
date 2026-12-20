@@ -79,7 +79,7 @@ describe('MessageRow toolCallDisplay', () => {
 
   it('shows arguments and outcomes for completed delegated calls without bridge events', async () => {
     const message = assistant('saved', [
-      { kind: 'tool_use', id: 'read', name: 'execute_delegated_tool', input: { toolId: 'record.read', input: { id: 'record-42' } } },
+      { kind: 'tool_use', id: 'read', name: 'execute_delegated_tool', input: '{"toolId":"record.read","input":{"id":"record-42"}}' },
       { kind: 'tool_result', toolUseId: 'read', content: 'record found', isError: false },
       { kind: 'tool_use', id: 'update', name: 'execute_delegated_tool', input: { toolId: 'record.update', input: { id: 'record-43' } } },
       { kind: 'tool_result', toolUseId: 'update', content: 'record missing', isError: true },
