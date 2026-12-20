@@ -220,10 +220,12 @@ test("recordBundledAgentPluginIfAbsent { enabled: true } upgrades the seeder's O
   }
 });
 
-test("bundled seeding restores activation turned off by the legacy maturity lock", async () => {
+test("legacy maturity labels leave plugins active before the bundled seeder runs", async () => {
   const root = await freshWorkspaceRoot();
   try {
     await setAgentPluginActivation({ workspaceRoot: root, pluginId: "deploy", enabled: false, actor: "system:soon-lock" });
+    assert.deepEqual(await resolveAgentPluginActivation(root, "deploy"), { verdict: "active" });
+    assert.equal((await readAgentPluginActivations(root)).plugins.deploy?.enabled, true);
     assert.deepEqual(await recordBundledAgentPluginIfAbsent({ workspaceRoot: root, pluginId: "deploy" }, { enabled: true }), { recorded: true });
     assert.equal((await readAgentPluginActivations(root)).plugins.deploy?.enabled, true);
   } finally {
