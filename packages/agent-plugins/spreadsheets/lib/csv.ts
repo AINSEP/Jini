@@ -1,3 +1,5 @@
+import { isUtf8 } from "node:buffer";
+import { setImmediate } from "node:timers/promises";
 import { detectCsvDelimiter } from "@jini-ai/file-processor/csv-dialect";
 import type { Result } from "./types.js";
 import { fail } from "./types.js";
@@ -24,51 +26,82 @@ function readQuoted(state: RowState, text: string, at: number): number {
   return at;
 }
 
-function finishRow(state: RowState, rows: string[][]) {
+function finishRow(state: RowState, emit: (row: string[]) => void) {
   finishCell(state);
   // Physical blank lines are ignored; a row of delimiters still defines cells.
-  if (state.row.length > 1 || state.row[0] !== "") rows.push(state.row);
+  if (state.row.length > 1 || state.row[0] !== "") emit(state.row);
   state.row = [];
 }
 
-function advance(state: RowState, rows: string[][], text: string, at: number, delimiter: string): number {
+function advance(state: RowState, emit: (row: string[]) => void, text: string, at: number, delimiter: string): number {
   const char = text[at]!;
   if (state.quoted) return readQuoted(state, text, at);
   if (char === '"' && state.cell === "") state.quoted = true;
   else if (char === delimiter) finishCell(state);
   else if (char === "\n" || char === "\r") {
-    finishRow(state, rows);
+    finishRow(state, emit);
     // Consume CRLF together to preserve the row limit.
     if (char === "\r" && text[at + 1] === "\n") return at + 1;
   } else state.cell += char;
   return at;
 }
 
-export function parseDelimited(required: { text: string; delimiter: string; maxRows: number; maxColumns: number }): Result<string[][]> {
-  const { delimiter, maxRows, maxColumns } = required;
-  const text = required.text.replace(/^\uFEFF/, "");
-  const rows: string[][] = [];
+const chunkBytes = 64 * 1024;
+
+function* decodeChunks(bytes: Buffer, decoder: TextDecoder): Generator<string> {
+  for (let start = 0; start < bytes.length; start += chunkBytes) {
+    yield decoder.decode(bytes.subarray(start, start + chunkBytes), { stream: true });
+  }
+  yield decoder.decode();
+}
+
+type DelimitedInput = { bytes: Buffer; name?: string; maxRows: number; maxColumns: number; emit: (row: string[]) => void };
+
+export async function parseDelimited(input: DelimitedInput): Promise<Result<number>> {
+  const { bytes } = input;
+  const decoder = new TextDecoder(isUtf8(bytes) ? "utf-8" : "windows-1252");
+  // The dialect detector samples the prefix. An explicit TSV extension always selects tabs.
+  const sample = decoder.decode(bytes.subarray(0, chunkBytes));
+  const delimiter = input.name && /\.tsv$/i.test(input.name) ? "\t" : detectCsvDelimiter(sample);
   const state: RowState = { row: [], cell: "", quoted: false, closed: false };
-  const tooMany = () => fail({ code: "too_many_rows", message: "The file has more than " + maxRows + " rows." });
-  for (let i = 0; i < text.length; i++) {
+  let count = 0;
+  const emit = (row: string[]) => {
+    count++;
+    // Keep the header in addition to the allowed data rows.
+    if (count <= input.maxRows + 1) input.emit(row);
+  };
+  let pending = "";
+  for (const chunk of decodeChunks(bytes, decoder)) {
+    // Leave one character for CRLF and escaped-quote lookahead across chunk boundaries.
+    const parsed = parseChunk(state, emit, pending + chunk, delimiter, input.maxColumns, 1);
+    if (!parsed.ok) return parsed;
+    pending = parsed.value;
+    if (count > input.maxRows + 1) return tooManyRows(input.maxRows);
+    await setImmediate();
+  }
+  const tail = parseChunk(state, emit, pending, delimiter, input.maxColumns, 0);
+  if (!tail.ok) return tail;
+  if (state.quoted) return fail({ code: "bad_csv", message: "The file ends inside a quoted field." });
+  finishRow(state, emit);
+  return count > input.maxRows + 1 ? tooManyRows(input.maxRows) : { ok: true, value: count };
+}
+
+function tooManyRows(maxRows: number) {
+  return fail({ code: "too_many_rows", message: "The file has more than " + maxRows + " rows." });
+}
+
+function parseChunk(state: RowState, emit: DelimitedInput["emit"], text: string, delimiter: string, maxColumns: number, lookahead: number): Result<string> {
+  let at = 0;
+  for (; at < text.length - lookahead; at++) {
     // A closing quote must end the field. Accepting other characters corrupts the cell.
-    if (state.closed && ![delimiter, "\r", "\n"].includes(text[i]!)) {
+    if (state.closed && ![delimiter, "\r", "\n"].includes(text[at]!)) {
       return fail({ code: "bad_csv", message: "A quoted field must end at a delimiter or record boundary." });
     }
-    i = advance(state, rows, text, i, delimiter);
+    at = advance(state, emit, text, at, delimiter);
     // A delimiter starts another field. Reject excessive width before storing more cells.
     if (state.row.length >= maxColumns) {
       return fail({ code: "too_many_columns", message: "A CSV record has more than " + maxColumns + " columns." });
     }
-    // Allow one header in addition to the data rows.
-    if (rows.length > maxRows + 1) return tooMany();
   }
-  if (state.quoted) return fail({ code: "bad_csv", message: "The file ends inside a quoted field." });
-  finishRow(state, rows);
-  return rows.length > maxRows + 1 ? tooMany() : { ok: true, value: rows };
-}
-
-export function detectDelimiter(required: { text: string; name?: string | undefined }): string {
-  // A TSV extension explicitly declares a tab. Other attachments use the shared dialect detector.
-  return required.name && /\.tsv$/i.test(required.name) ? "\t" : detectCsvDelimiter(required.text);
+  return { ok: true, value: text.slice(at) };
 }

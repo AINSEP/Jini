@@ -92,12 +92,11 @@ async function parseFile(input: AttachmentInput & { limits: Limits }): Promise<R
     if (/\.xlsx$/i.test(fileName)) return await parseWorkbook(input);
     // A worksheet selector has meaning only for Excel workbooks.
     if (input.sheet !== undefined) return fail({ code: "bad_sheet", message: "Worksheet selection is available for XLSX files." });
-    const text = decodeText(bytes);
+    if (/\.(csv|tsv)$/i.test(fileName)) return await loadTable(input);
     if (/\.json$/i.test(fileName)) {
-      const parsed = jsonRows(text.replace(/^\uFEFF/, ""), limits);
+      const parsed = jsonRows(decodeText(bytes).replace(/^\uFEFF/, ""), limits);
       return parsed.ok ? loadMatrix({ ...input, matrix: parsed.value }) : parsed;
     }
-    if (/\.(csv|tsv)$/i.test(fileName)) return loadTable({ ...input, text });
     return fail({ code: "bad_format", message: "Use CSV, TSV, XLSX or JSON." });
   } catch {
     // Parser exceptions can include XML, ZIP or JSON excerpts from the private attachment.
