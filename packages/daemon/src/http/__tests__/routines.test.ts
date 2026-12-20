@@ -950,8 +950,8 @@ describe('routine occurrence query', () => {
   it('uses engine time-zone math and keeps results scoped to the host tenant', async () => {
     const store = createInMemoryRoutineStore({});
     const schedule = { kind: 'daily', time: '09:00', timezone: 'America/Los_Angeles' } as const;
-    const routine = await store.create({ name: 'Visible', schedule, target: { mode: 'create_each_run' }, prompt: 'Test', tenant: 'a' });
-    await store.create({ name: 'Hidden', schedule, target: { mode: 'create_each_run' }, prompt: 'Test', tenant: 'b' });
+    const routine = await store.create({ name: 'Visible', schedule, target: { mode: 'create_each_run' }, prompt: 'Test' }, { tenant: 'a' });
+    await store.create({ name: 'Hidden', schedule, target: { mode: 'create_each_run' }, prompt: 'Test' }, { tenant: 'b' });
     const { routineOccurrencesRoute } = await import('../routines.js');
     const from = '2030-12-01T00:00:00Z';
     const to = '2030-12-02T00:00:00Z';

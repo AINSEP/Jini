@@ -2,11 +2,15 @@ export function refusal(code, message) {
   return Object.assign(new Error(`${code}: ${message}`), { code });
 }
 
+function errorCode(apiError) {
+  return apiError?.details?.reason ?? apiError?.code;
+}
+
 function asErrorResult(error, signal) {
   if (signal?.aborted) return { error: 'ABORTED', message: 'The scheduler request was canceled.' };
   // Phase 2 exposes its actionable error through ClientFacingError.
   const apiError = error?.apiError;
-  const code = apiError?.details?.reason ?? apiError?.code ?? error?.code;
+  const code = errorCode(apiError) ?? error?.code;
   if (typeof code === 'string') return { error: code, message: apiError?.message ?? error.message };
   return { error: 'SCHEDULER_FAILED', message: 'The scheduler could not complete this request.' };
 }
@@ -50,6 +54,6 @@ export function describeSchedule(name, schedule, timeZone) {
 
 export async function describeExistingSchedule({ input }, workspace) {
   const row = await workspace?.scheduler?.get?.({ id: input.id });
-  return [describeSchedule(input.patch?.name ?? row?.name ?? `Schedule ${input.id}`,
-    input.patch?.schedule ?? row?.schedule, workspace?.timeZone)];
+  const { name = `Schedule ${input.id}`, schedule } = { ...row, ...input.patch };
+  return [describeSchedule(name, schedule, workspace?.timeZone)];
 }

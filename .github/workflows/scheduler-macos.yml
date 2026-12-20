@@ -26,8 +26,8 @@ jobs:
             mkdir -p "prebuilds/darwin-$arch"
             cp native/build/Release/scheduler-notify.node "prebuilds/darwin-$arch/"
           done
-          lipo -verify_arch arm64 prebuilds/darwin-arm64/scheduler-notify.node
-          lipo -verify_arch x86_64 prebuilds/darwin-x64/scheduler-notify.node
+          test "$(lipo -archs prebuilds/darwin-arm64/scheduler-notify.node)" = arm64
+          test "$(lipo -archs prebuilds/darwin-x64/scheduler-notify.node)" = x86_64
           node -e 'const addon = require("./prebuilds/darwin-" + process.arch + "/scheduler-notify.node"); if (typeof addon.request !== "function") process.exitCode = 1'
       - uses: actions/upload-artifact@v4
         with:

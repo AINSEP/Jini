@@ -88,13 +88,19 @@ function defaultRoutineLog(): NonNullable<RoutineServiceOptions['log']> {
 }
 
 /** Destructuring-default semantics: `undefined` falls back, everything else (including `null`) passes through; the fallback is only evaluated when used. */
-function resolveServiceOptions({
+function resolveClockOptions({
   now = Date.now, monotonicNow = () => performance.now(), newId = randomUUID,
-  timers = createTimeoutScheduler({}, {}), holderId, graceMs = DEFAULT_ROUTINE_GRACE_MS,
-  maxArmMs = 300_000, leaseTtlMs = 90_000, policy = {}, log = defaultRoutineLog(),
-  onInterrupted = async () => {},
-}: RoutineServiceOptions): ResolvedServiceOptions {
-  return { now, monotonicNow, newId, timers, holderId, graceMs, maxArmMs, leaseTtlMs, policy, log, onInterrupted };
+  timers = createTimeoutScheduler({}, {}),
+}: RoutineServiceOptions) {
+  return { now, monotonicNow, newId, timers };
+}
+
+function resolveServiceOptions(options: RoutineServiceOptions): ResolvedServiceOptions {
+  const {
+    holderId, graceMs = DEFAULT_ROUTINE_GRACE_MS, maxArmMs = 300_000, leaseTtlMs = 90_000,
+    policy = {}, log = defaultRoutineLog(), onInterrupted = async () => {},
+  } = options;
+  return { ...resolveClockOptions(options), holderId, graceMs, maxArmMs, leaseTtlMs, policy, log, onInterrupted };
 }
 
 export class RoutineService {

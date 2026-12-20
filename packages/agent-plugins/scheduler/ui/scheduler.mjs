@@ -78,12 +78,16 @@ function loadTimingFields(form, schedule, zone, rules) {
   }
 }
 
+function loadJobFields(form, job) {
+  form.elements.job.value = job?.kind ?? 'reminder';
+  form.elements.input.value = JSON.stringify(job?.input ?? { text: '' }, null, 2);
+}
+
 function initialize(form, row = {}, context, rules) {
   form.reset();
   const { schedule = { kind: 'once' }, name = '', job = {}, missedRun = 'catch-up-one' } = row;
   form.elements.name.value = name;
-  form.elements.job.value = job?.kind ?? 'reminder';
-  form.elements.input.value = JSON.stringify(job?.input ?? { text: '' }, null, 2);
+  loadJobFields(form, job);
   form.elements.missedRun.value = missedRun;
   loadTimingFields(form, schedule, schedule.timezone ?? context.timeZone, rules);
   syncFields(form);
