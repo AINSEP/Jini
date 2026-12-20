@@ -1,4 +1,6 @@
 import type { ToolExecutionContext } from "../../tool-registry.js";
+import type { ApprovalResponseAudit } from "../../approval.js";
+import type { ApprovalAnswer, PendingApproval } from "./chat-core.js";
 import type { ApprovalReceiptObserver } from "../../surface-exchanges.js";
 import type { SurfaceExchangeStore } from "../../surface-exchanges.js";
 
@@ -33,6 +35,13 @@ export type ChatDeleteSurfaceDeps = AssistantSurfaceDeps & {
  * invocation after a late answer (a routine has no tab that could legitimately bring it back).
  */
 export type HumanConfirmSurfaceDeps = ChatDeleteSurfaceDeps & {
+  /** A host may bind an Agent Door registry to publish decision-only cards for this surface. */
+  approvalCards?: {
+    register(card: Omit<PendingApproval, 'id'>, respond: (
+      input: Omit<ApprovalAnswer, 'id'>,
+      respondedBy: ApprovalResponseAudit['respondedBy'],
+    ) => boolean): () => void;
+  };
   approvalReceiptsFor?: (required: { ctx: Pick<ToolExecutionContext, "run" | "principal"> }, optional?: Record<string, never>) =>
     { onApprovalReceipt: ApprovalReceiptObserver; restorable?: false } | undefined;
 };

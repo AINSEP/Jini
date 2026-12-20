@@ -1,5 +1,5 @@
 import { createApprovalHandler, createBatchApprovalHandler, type ApprovalSteps, type HumanConfirmer, type RememberedApprovalPort, type ToolHandler } from '@jini-ai/core';
-import { ToolInputError, type AccessApprovalDescription, type SurfaceEmitter, type ToolExecutionContext, type ToolExecutionOptions } from "@jini-ai/core";
+import { ToolInputError, type AccessApprovalDescription, type SurfaceExchange, type SurfaceEmitter, type ToolExecutionContext, type ToolExecutionOptions } from "@jini-ai/core";
 import type { ChatDeleteSurfaceDeps, HumanConfirmSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import type { HumanConfirmSpec, HumanConfirmAlternative } from "@jini-ai/core/contracts/site/human-confirm";
 import type { UIResource } from "@jini-ai/core/contracts/site/protocol-mcp-ui";
@@ -45,12 +45,11 @@ export async function requireHumanConfirm(
   if (ctx.signal.aborted) return { confirmed: false, reason: "abandoned" };
   const exchange = openConfirmation({ ctx, surfaces, spec, emitSurface });
   const alternatives = spec.alternatives ?? [];
-  const resource = render({ spec, exchange, alternatives });
 
   const closeOnAbort = () => exchange.close({});
   ctx.signal.addEventListener("abort", closeOnAbort, { once: true });
   try {
-    const answer = await askOnce({ exchange, emission: { channel: "mcp-ui", payload: { resource } } });
+    const answer = await askConfirmation({ ctx, surfaces, spec, exchange, render: () => render({ spec, exchange, alternatives }) });
     const outcome = classifyConfirmationAnswer({ answer });
     if (!outcome.confirmed || answer.status !== "received") return outcome;
     await requireAccessApprover({ surfaces, principalId: ctx.principal.id, toolId: spec.toolId, access: spec.access });
@@ -61,6 +60,36 @@ export async function requireHumanConfirm(
     return offered && typeof choice === "string" ? { confirmed: true, choice } : { confirmed: true };
   } finally {
     ctx.signal.removeEventListener("abort", closeOnAbort);
+  }
+}
+
+async function askConfirmation({ ctx, surfaces, spec, exchange, render }: {
+  ctx: ToolExecutionContext;
+  surfaces: HumanConfirmSurfaceDeps;
+  spec: HumanConfirmSpec;
+  exchange: SurfaceExchange;
+  render: () => UIResource;
+}) {
+  let unregister;
+  let resource;
+  try {
+    resource = render();
+    // Publish only public coordinates and fixed decisions. Exchange IDs and rendered content
+    // remain inside the host, including when testing approval responses.
+    unregister = surfaces.approvalCards?.register({
+      runId: ctx.run.id, title: spec.toolId, humanOnly: true, choices: ['confirm', 'cancel'],
+    }, ({ decision }, respondedBy) => surfaces.surfaceExchanges.deliver({
+      exchangeId: exchange.id, principalId: ctx.principal.id, params: { decision },
+    }, { toolId: spec.toolId, respondedBy }).ok);
+  } catch (error) {
+    // Registration failed before askOnce took ownership of closing the exchange.
+    exchange.close({});
+    throw error;
+  }
+  try {
+    return await askOnce({ exchange, emission: { channel: 'mcp-ui', payload: { resource } } });
+  } finally {
+    unregister?.();
   }
 }
 
@@ -84,7 +113,7 @@ function openConfirmation({ ctx, surfaces, spec, emitSurface }: { ctx: ToolExecu
   const binding = { toolId, principalId: ctx.principal.id };
   // A late click must never reissue a cancelled write. Live cards can still reconnect.
   const emit = withoutRestore(emitSurface);
-  return surfaces.surfaceExchanges.open({ binding, emit }, receipts ? { onApprovalReceipt: receipts.onApprovalReceipt } : {});
+  return surfaces.surfaceExchanges.open({ binding, emit }, { singleAnswer: true, ...receipts });
 }
 
 /**

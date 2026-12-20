@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { requireHumanConfirm } from '@jini-ai/daemon/surface-exchanges/human-confirm';
 import { createSurfaceExchangeStore } from '@jini-ai/daemon/surface-exchanges';
 import { createApprovalRegistry, mergeApprovalSources } from '../approvals.js';
 import { registerSurfaceExchange, registerBoundConfirmation, registerAgUiInterrupt,
@@ -68,4 +69,36 @@ it('keeps owner, document and relay secrets in closures and denies unchecked bat
   expect(submit).toHaveBeenCalledWith({ decision: 'confirm' });
   expect(onPress).toHaveBeenCalledTimes(1);
   expect(await isolated.list()).toEqual([]);
+});
+
+
+it('lets the agent answer the daemon card for its own pending tool call', async () => {
+  const surfaceExchanges = createSurfaceExchangeStore({
+    scheduler: { schedule({ delayMs, callback }) {
+      const timer = setTimeout(callback, delayMs);
+      return () => clearTimeout(timer);
+    } },
+    clock: { nowMs: Date.now }, idGenerator: { newId: () => 'owner-exchange-id' }, defaultChannel: 'default',
+  });
+  const auditResponse = vi.fn();
+  const approvalCards = createApprovalRegistry('tool', { auditResponse });
+  const source = mergeApprovalSources([approvalCards], { allowAgentSelfApproval: true });
+  const signal = new AbortController().signal;
+  const rendered = vi.fn(async () => {});
+  const pending = requireHumanConfirm({
+    ctx: { principal: { id: 'agent' }, run: { id: 'agent-run' }, signal, executionId: 'call', input: {} },
+    surfaces: { surfaceExchanges, approvalCards },
+    spec: { toolId: 'delete', errorCode: 'DELETE', title: 'Owner-facing title', details: [], confirmLabel: 'Confirm' },
+    requireDeleteGrant: async () => {},
+    render: () => ({ type: 'resource', resource: { uri: 'ui://approval', mimeType: 'text/html', text: 'owner-only form' } }),
+  }, { emitSurface: rendered });
+  await vi.waitFor(() => expect(rendered).toHaveBeenCalledOnce());
+  const [card] = await source.list();
+  expect(card).toEqual({ id: expect.any(String), source: 'tool', runId: 'agent-run', title: 'delete', choices: ['confirm', 'cancel'], humanOnly: true });
+  expect(await source.answer({ id: card!.id, decision: 'confirm' })).toEqual({ accepted: true });
+  expect(await pending).toEqual({ confirmed: true });
+  expect(await source.list()).toEqual([]);
+  expect(auditResponse).toHaveBeenCalledExactlyOnceWith({
+    approvalId: expect.not.stringMatching(/owner-exchange-id/), respondedBy: 'agent', decision: 'confirm',
+  });
 });

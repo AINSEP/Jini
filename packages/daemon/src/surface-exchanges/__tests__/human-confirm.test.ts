@@ -153,7 +153,7 @@ it("uses an explicit offered alternative from the real exchange and reports its 
   ]);
   expect(receipt.mock.calls).toEqual([
     [{ receipt: { exchangeId: "exchange", kind: "open" }, runId: "r", principalId: "person" }, {}],
-    [{ receipt: { exchangeId: "exchange", kind: "answered", confirmed: true }, runId: "r", principalId: "person" }, {}],
+    [{ receipt: { exchangeId: "exchange", kind: "answered", confirmed: true, respondedBy: "human" }, runId: "r", principalId: "person" }, {}],
   ]);
   expect(surfaces.surfaceExchanges.size()).toBe(0);
 });

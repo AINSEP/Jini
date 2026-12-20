@@ -10,7 +10,7 @@ interface ProtectedSource extends ApprovalSource {
 }
 
 type Presentation = Omit<PendingApproval, 'id'>;
-type Respond = (input: Omit<ApprovalAnswer, 'id'>) => boolean | Promise<boolean>;
+type Respond = (input: Omit<ApprovalAnswer, 'id'>, respondedBy: ApprovalResponseAudit['respondedBy']) => boolean | Promise<boolean>;
 export interface ApprovalRegistrationOptions {
   /** The callback claims this handle under the host's execution lock. The registry owns teardown. */
   displayClaim?: Pick<DisplayClaim<unknown>, 'expiresAt' | 'close'>;
@@ -49,7 +49,7 @@ export function createApprovalRegistry(source: string, { auditResponse }: {
   async function deliver(entry: NonNullable<ReturnType<typeof cards.get>>, input: ApprovalAnswer, respondedBy: ApprovalResponseAudit['respondedBy']) {
     entry.claimed = true;
     try {
-      const accepted = await entry.respond({ decision: input.decision, ...(input.picks && { picks: input.picks }) });
+      const accepted = await entry.respond({ decision: input.decision, ...(input.picks && { picks: input.picks }) }, respondedBy);
       if (accepted) {
         // Retire before calling the audit sink, even if the sink throws.
         dispose(input.id);

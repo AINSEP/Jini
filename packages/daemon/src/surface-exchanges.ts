@@ -90,7 +90,7 @@ export const DEFAULT_SURFACE_IDLE_TTL_MS = APPROVAL_WAIT_TIMEOUT_MS + 60 * 1000;
  * run-bound exchanges instead end with their executor lifetime.
  */
 export const DEFAULT_SURFACE_MAX_LIFETIME_MS = DEFAULT_SURFACE_IDLE_TTL_MS + 30 * 1000;
-interface Registered { binding: SurfaceExchangeBinding; windowDecision: boolean; accept: (params: Record<string, unknown>) => void }
+interface Registered { binding: SurfaceExchangeBinding; windowDecision: boolean; accept: (params: Record<string, unknown>, respondedBy: NonNullable<SurfaceDeliverySpec['respondedBy']>) => boolean }
 
 /** Distinguishes an ended exchange from an emitter failure without matching error text. */
 class SurfaceExchangeEndedError extends Error {
@@ -136,12 +136,12 @@ function createApprovalReceipts({ id, observer, runId, principalId }: {
   return {
     sending() { sendStarted = true; },
     open,
-    answered(params: Record<string, unknown>) {
+    answered(params: Record<string, unknown>, respondedBy: NonNullable<SurfaceDeliverySpec['respondedBy']>) {
       if (!observer || settled) return;
       open();
       settled = true;
       const { confirmed } = classifyConfirmationAnswer({ answer: { status: 'received', params } });
-      notify({ exchangeId: id, kind: 'answered', confirmed });
+      notify({ exchangeId: id, kind: 'answered', confirmed, respondedBy });
     },
     ended(reason: SurfaceMessage) {
       if (!observer || settled || !opened || (reason.status !== 'expired' && reason.status !== 'abandoned')) return;
@@ -277,21 +277,25 @@ function createSurfaceExchangeOpener(context: SurfaceStoreContext, windowDecisio
     const lifecycle = createSurfaceConversationLifecycle(context, state);
     // Register only after both timers are installed, so scheduler failure leaves no discoverable exchange.
     lifecycle.installTimers();
+    let answered = false;
     openExchanges.set(id, {
       binding: { ...binding },
       windowDecision,
-      accept(params) {
+      accept(params, respondedBy) {
         lifecycle.expireIfDue();
-        if (state.terminal) return;
+        // Both the owner and the test agent can reach a confirmation. The first claim wins.
+        if (state.terminal || (optional.singleAnswer && answered)) return false;
+        answered = true;
         recovery?.answered();
         // Reported before any waiter resolves, so the observer sees the answer before the handler acts.
-        state.receipts.answered(params);
+        state.receipts.answered(params, respondedBy);
         lifecycle.armIdle();
         const waiter = waiters.shift();
         if (waiter) waiter({ status: 'received', params });
         // The human can answer while the handler composes its next send. Queue rather than
         // drop: dropping would deadlock the exchange on an answer already given.
         else inbox.push(params);
+        return true;
       },
     });
     if (leased) {
@@ -309,7 +313,7 @@ function sameDeliveryChannel(binding: SurfaceExchangeBinding, spec: SurfaceDeliv
 
 function createSurfaceDelivery(context: SurfaceStoreContext, windowDecision = false): SurfaceExchangeStore['deliver'] {
   const { deps, openExchanges } = context;
-  return function deliver(requiredArgs: Pick<SurfaceDeliverySpec, "exchangeId" | "params" | "principalId">, optionalArgs: Pick<SurfaceDeliverySpec, "toolId" | "channel"> = {}) {
+  return function deliver(requiredArgs: Pick<SurfaceDeliverySpec, "exchangeId" | "params" | "principalId">, optionalArgs: Pick<SurfaceDeliverySpec, "toolId" | "channel" | "respondedBy"> = {}) {
     const spec: SurfaceDeliverySpec = { ...requiredArgs, ...optionalArgs };
     const entry = openExchanges.get(spec.exchangeId);
     // Unknown and closed are the same situation to a human whose dialog is no longer waiting.
@@ -321,8 +325,8 @@ function createSurfaceDelivery(context: SurfaceStoreContext, windowDecision = fa
       // A wrong-binding delivery must not consume a conversation the right human is still having.
       return { ok: false, reason: 'binding-mismatch' };
     }
-    entry.accept(spec.params);
-    return openExchanges.has(spec.exchangeId) ? { ok: true } : { ok: false, reason: 'unknown-or-closed' };
+    const accepted = entry.accept(spec.params, spec.respondedBy ?? 'human');
+    return accepted && openExchanges.has(spec.exchangeId) ? { ok: true } : { ok: false, reason: 'unknown-or-closed' };
   };
 }
 
