@@ -22,6 +22,10 @@
       "reason": "Job 16 implements revision-bound contrast. The remaining audit TODO for job 17 stays beside lint coverage."
     },
     {
+      "id": "0cccc903c24c",
+      "reason": "Row 26 fulfills this TODO. The player selects the first stored link for each trigger and owns timer scheduling and cancellation."
+    },
+    {
       "id": "272001cc588f",
       "reason": "Row 06 fulfills this TODO. The inspection command measures only with a host binding and rechecks the board revision before returning computed data."
     },
