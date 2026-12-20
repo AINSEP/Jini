@@ -15,10 +15,14 @@ function validName(value: unknown): value is string {
   return typeof value === "string" && value.length > 0;
 }
 
+function isMeasureOp(op: unknown): op is MeasureOp {
+  return typeof op === "string" && Object.hasOwn(measureOps, op);
+}
+
 function measureOf(required: { frame: Frame; item: unknown; taken: Set<string> }): Result<Measure> {
   const item = required.item as Record<string, unknown> | null;
-  const op = item?.op as MeasureOp;
-  if (!item || !validName(item.name) || typeof op !== "string" || !Object.hasOwn(measureOps, op))
+  const op = item?.op;
+  if (!item || !validName(item.name) || !isMeasureOp(op))
     return fail({ code: "bad_measure", message: "Each measure is {\"name\": \"total\", \"op\": " + Object.keys(measureOps).join("|") + ", \"column\": ...} (count needs no column)." });
   if (required.taken.has(item.name)) return fail({ code: "bad_measure", message: "Two outputs are named \"" + item.name + "\"." });
   required.taken.add(item.name);

@@ -1,10 +1,11 @@
 import { table } from "arquero";
+import type { SheetTable } from "./ports.js";
 import type { ColumnInfo, LoadedTable } from "./loaded-table.js";
 import type { Cell, Result, Row } from "./types.js";
 import { fail } from "./types.js";
 
 /** Working copy of a table while a recipe runs: plain column arrays keyed by internal id. */
-export interface Frame { columns: ColumnInfo[]; data: Record<string, Cell[]>; rowCount: number; nextId: number }
+export interface Frame extends SheetTable { nextId: number }
 
 export function frameOf(required: { loaded: LoadedTable }): Frame {
   const { loaded } = required;

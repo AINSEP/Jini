@@ -6,7 +6,8 @@ import { fail } from "./types.js";
 
 /** One column: the name the user sees, the internal id used in generated expressions, and its type. */
 export interface ColumnInfo { name: string; id: string; type: ColumnType }
-export interface LoadedTable { name: string; columns: ColumnInfo[]; table: ColumnTable; rowCount: number }
+export interface WorksheetSelection { sheet: string; sheets: string[] }
+export interface LoadedTable { name: string; columns: ColumnInfo[]; table: ColumnTable; rowCount: number; selection?: WorksheetSelection }
 
 const numberPattern = /^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/;
 const leadingZeroId = /^[-+]?0\d/;

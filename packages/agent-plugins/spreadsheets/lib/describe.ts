@@ -3,7 +3,7 @@ import type { LoadedTable } from "./loaded-table.js";
 import type { Cell, Row } from "./types.js";
 
 export interface ColumnSummary { name: string; type: "number" | "text"; filled: number; blank: number; distinct: number; min?: number; max?: number; mean?: number; top?: { value: string; count: number }[] }
-export interface Description { table: string; rowCount: number; columns: ColumnSummary[]; sample: Row[] }
+export interface Description { table: string; rowCount: number; columns: ColumnSummary[]; sample: Row[]; sheet?: string; sheets?: string[] }
 
 function numberSummary(required: { cells: Cell[] }) {
   let min = Infinity; let max = -Infinity; let sum = 0; let n = 0;
@@ -42,5 +42,5 @@ export function describeTable(required: { loaded: LoadedTable }): Description {
     for (const column of frame.columns) row[column.name] = sampleCell(frame.data[column.id]![i] ?? null);
     sample.push(row);
   }
-  return { table: loaded.name, rowCount: loaded.rowCount, columns, sample };
+  return { table: loaded.name, rowCount: loaded.rowCount, columns, sample, ...loaded.selection };
 }

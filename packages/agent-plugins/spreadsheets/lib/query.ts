@@ -2,7 +2,8 @@ import { joinStep } from "./join.js";
 import { aggregateStep } from "./aggregate.js";
 import { deriveStep } from "./derive.js";
 import { filterStep } from "./filter.js";
-import { frameOf, frameRows, type Frame, type RowBudget } from "./frame.js";
+import { frameRows, type Frame, type RowBudget } from "./frame.js";
+import type { SheetTable } from "./ports.js";
 import type { LoadedTable } from "./loaded-table.js";
 import { limitStep, orderbyStep, pivotStep, selectStep } from "./shape.js";
 import type { Result, Row } from "./types.js";
@@ -39,12 +40,12 @@ function runStep(required: { frame: Frame; step: unknown; position: number; tabl
 
 /** Run a recipe: an ordered list of single-key steps applied to a copy of the table. The stored table is never changed.
  * @complexity O(steps x rows), bounded by the load limits.
- * @example runQuery({ loaded, steps: [{ aggregate: { by: ["channel"], measures: [{ name: "spend", op: "sum", column: "cost" }] } }], resultRows: 200 })
+ * @example runQuery({ table, steps: [{ aggregate: { by: ["channel"], measures: [{ name: "spend", op: "sum", column: "cost" }] } }], resultRows: 200 })
  */
-export function runQuery(required: { loaded: LoadedTable; steps: unknown; resultRows: number; budget?: RowBudget; tables: ReadonlyMap<string, LoadedTable>; maxRows: number; maxColumns: number }): Result<QueryOutput> {
+export function runQuery(required: { table: SheetTable; steps: unknown; resultRows: number; budget?: RowBudget; tables: ReadonlyMap<string, LoadedTable>; maxRows: number; maxColumns: number }): Result<QueryOutput> {
   if (!Array.isArray(required.steps) || required.steps.length > maxSteps)
     return fail({ code: "bad_steps", message: "\"steps\" must be a list of up to " + maxSteps + " steps." });
-  let frame = frameOf({ loaded: required.loaded });
+  let frame: Frame = { ...required.table, nextId: required.table.columns.length };
   for (const [position, step] of required.steps.entries()) {
     const next = runStep({ ...required, frame, step, position });
     if (!next.ok) return { ok: false, code: next.code, message: "Step " + (position + 1) + ": " + next.message };

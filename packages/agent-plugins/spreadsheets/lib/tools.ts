@@ -1,7 +1,7 @@
 import { Validator, type Schema } from "@cfworker/json-schema";
 import type { Tool } from "@modelcontextprotocol/sdk/types.js";
 import { createSpreadsheetEngine } from "./engine.js";
-import { exportResult } from "./export.js";
+import { exportResult, exportSqlResult } from "./export.js";
 import { fail } from "./types.js";
 
 const table = { type: "string", description: "Loaded table name. Omit when exactly one table is loaded.", minLength: 1, maxLength: 60 };
@@ -14,6 +14,10 @@ const attachment = {
   type: "string", minLength: 12, maxLength: 256, pattern: "^attachment:",
   description: "Opaque ID of a chat attachment granted to the current run.",
 };
+const sheet = { type: "string", minLength: 1, maxLength: 31, description: "Exact XLSX worksheet name. Defaults to the first worksheet." };
+const sql = { type: "string", minLength: 1, maxLength: 8000, description: "One read-only SQL statement over the worksheet named sheet. Requires the optional DuckDB peer." };
+const fileName = { type: "string", minLength: 1, maxLength: 220, pattern: "^[^/\\\\\u0000-\u001F]+$", description: "Download filename. The format extension is appended if needed." };
+const source = { table, jiniAttachmentId: attachment, sheet };
 const newTable = { ...table, description: "Name for the loaded table. Defaults to the attachment filename without its extension." };
 const format = { type: "string", enum: ["csv", "json"], description: "Download format, CSV or JSON." };
 
@@ -45,13 +49,13 @@ export const tools = [
     summary: "Open a chat attachment as a named spreadsheet table.",
     use: "The user attached a CSV, TSV, XLSX or JSON file to analyze.",
     near: "The table is already loaded. Use spreadsheet_describe to inspect it.",
-    arguments: "Use the opaque ID shown with the chat upload. XLSX uses the first worksheet. JSON uses an array of row objects.",
+    arguments: "Use the opaque ID shown with the chat upload. XLSX uses the named or first worksheet. JSON uses an array of row objects.",
     returns: "The table name for subsequent calls, row count, and column names and types.",
     effect: "Creates or replaces one in-memory table for this plugin session.",
     fails: "The attachment is unavailable to the run, malformed, unsupported, oversized, or the table limit is reached.",
     keywords: ["upload", "attachment", "open", "import", "csv", "tsv", "xlsx", "excel", "json", "sheet", "analyze my csv"],
     queries: ["open the Excel file I attached", "analyze my csv", "import this JSON spreadsheet"],
-    inputSchema: schema({ jiniAttachmentId: attachment, table: newTable }, ["jiniAttachmentId"], { jiniAttachmentId: "attachment:example", table: "sales" }),
+    inputSchema: schema({ jiniAttachmentId: attachment, table: newTable, sheet }, ["jiniAttachmentId"], { jiniAttachmentId: "attachment:example", table: "sales" }),
     write: true,
   }),
   tool({
@@ -66,47 +70,56 @@ export const tools = [
     inputSchema: schema({}, [], {}),
   }),
   tool({
-    name: "spreadsheet_describe", title: "Profile a loaded spreadsheet", summary: "Inspect spreadsheet columns, types, sample rows and statistics.",
+    name: "spreadsheet_describe", title: "Profile a loaded spreadsheet", summary: "Inspect the worksheets, columns, types, sample rows and statistics of a spreadsheet.",
     use: "You need the exact headers, data types, missing counts or value distribution before querying.",
     near: "You need calculated or filtered rows. Use spreadsheet_query.",
-    arguments: "Get the table name from spreadsheet_load or spreadsheet_tables.",
-    returns: "Row count, five sample rows and a profile for each column.",
+    arguments: "Use a loaded table name or an attachment ID and optional XLSX worksheet name.",
+    returns: "Worksheet names when available, row count, up to five sample rows and a profile for each column.",
     effect: "Reads the selected table.", fails: "The table is missing (no_table) or ambiguous (which_table).",
     keywords: ["columns", "headers", "types", "sample", "summary", "summarize spreadsheet", "statistics", "profile", "blank", "average"],
     queries: ["what columns are in sales", "summarize spreadsheet", "how many cells are blank"],
-    inputSchema: schema({ table }, [], { table: "sales" }),
+    inputSchema: schema(source, [], { table: "sales" }),
   }),
   tool({
     name: "spreadsheet_query", title: "Analyze loaded spreadsheet rows", summary: "Filter, calculate, group, join, pivot or sort loaded spreadsheet rows.",
     use: "You want totals by category, a computed percentage, or rows that match another table.",
     near: "You need a CSV or JSON download. Use spreadsheet_export.",
-    arguments: "Use headers from spreadsheet_describe and the recipe shapes in the plugin README. Derive takes JSON expressions.",
-    returns: "Ordered columns, up to 200 rows, rowCount and a truncated flag.",
-    effect: "Runs a recipe against an in-memory view.", fails: "An invalid step or missing column reports its step number. Oversized joins return join_too_large.",
+    arguments: "Use a loaded table or granted attachment. Pass recipe steps, or a single read-only SQL query over sheet when DuckDB is available.",
+    returns: "Ordered columns, rows and a truncated flag. Recipes return up to 200 rows and a total count; SQL previews return up to 100 rows.",
+    effect: "Reads an in-memory view of the selected worksheet.", fails: "An invalid step or missing column reports its step number. Oversized joins return join_too_large.",
     keywords: ["filter", "derive", "calculate", "group by", "sum", "average", "join", "pivot", "conversion rate by month", "sort", "rollup", "top"],
     queries: ["group by channel and total sales", "pivot orders by month", "conversion rate by month"],
-    inputSchema: schema({ table, steps }, ["steps"], { table: "sales", steps: [{ orderby: [{ column: "Revenue", desc: true }] }] }),
+    inputSchema: {
+      ...schema({ ...source, steps, sql }, [], { table: "sales", steps: [{ orderby: [{ column: "Revenue", desc: true }] }] }),
+      oneOf: [{ required: ["steps"] }, { required: ["sql"] }],
+    },
   }),
   tool({
     name: "spreadsheet_export", title: "Export a spreadsheet result", summary: "Serialize a loaded table or query result to CSV or JSON.",
     use: "The user wants to save the result of their spreadsheet analysis.",
     near: "You need a small preview in chat. Use spreadsheet_query.",
-    arguments: "Pass the same recipe used for the preview, or omit steps for the whole table.",
+    arguments: "Pass the preview recipe or SQL query, or omit both for the whole table. Pass fileName to name the download.",
     returns: "A filename, mediaType, text data and rowCount.",
-    effect: "Reads the recipe result and returns file content.",
-    fails: "An invalid recipe reports its step number. Results over 5,000 rows or 512 KiB return export_too_large.",
+    effect: "Reads the query result and returns downloadable file content.",
+    fails: "An invalid recipe reports its step number. Results over 5,000 recipe rows, 1,000 SQL rows, or 512 KiB return export_too_large.",
     keywords: ["export", "download", "save", "file", "csv", "json", "serialize", "extract", "spreadsheet"],
     queries: ["download the filtered rows as CSV", "export the pivot results", "give me the table as JSON"],
-    inputSchema: schema({ table, steps, format }, ["format"], { table: "sales", format: "csv" }),
+    inputSchema: {
+      ...schema({ ...source, steps, sql, format, fileName }, ["format"], { table: "sales", format: "csv" }),
+      not: { required: ["steps", "sql"] },
+    },
   }),
 ];
 
 const validators = new Map(tools.map(item => [item.name, new Validator(item.inputSchema as Schema)]));
 
 type Engine = ReturnType<typeof createSpreadsheetEngine>;
-type Input = { table?: string; jiniAttachmentId?: string; steps?: unknown; format?: "csv" | "json" };
+type Input = {
+  table?: string; jiniAttachmentId?: string; sheet?: string; steps?: unknown; sql?: string;
+  format?: "csv" | "json"; fileName?: string;
+};
 
-function load(engine: Engine, input: Input, raw: unknown) {
+function attachmentInput(input: Input, raw: unknown) {
   const file = raw as { id?: unknown; name?: unknown; base64?: unknown } | undefined;
   // Attachment bytes are accepted only in the generic federation metadata on the matching call.
   if (!file || file.id !== input.jiniAttachmentId || typeof file.name !== "string" || typeof file.base64 !== "string") {
@@ -115,10 +128,25 @@ function load(engine: Engine, input: Input, raw: unknown) {
   if (file.base64.length > Math.ceil(4 * 1024 * 1024 / 3) * 4) return fail({ code: "too_large", message: "The attachment exceeds 4 MiB." });
   const stem = file.name.replace(/\.[^.]+$/, "").replace(/[^A-Za-z0-9 _.-]/g, "_");
   const safeName = /^[A-Za-z0-9]/.test(stem) ? stem : "table_" + stem;
-  return engine.load({ name: input.table ?? safeName.slice(0, 60), bytes: Buffer.from(file.base64, "base64"), fileName: file.name });
+  return { ok: true as const, value: {
+    name: input.table ?? safeName.slice(0, 60), bytes: Buffer.from(file.base64, "base64"), fileName: file.name, sheet: input.sheet,
+  } };
 }
 
-export function invoke(engine: Engine, name: string, args: unknown, attachmentMetadata: unknown) {
+async function selected(engine: Engine, input: Input, metadata: unknown) {
+  if (input.jiniAttachmentId === undefined) {
+    // Worksheet selection is tied to the attachment. A named table already has a selected worksheet.
+    if (input.sheet !== undefined) return fail({ code: "bad_sheet", message: "Supply jiniAttachmentId to select an XLSX worksheet." });
+    return { ok: true as const, value: { table: input.table } };
+  }
+  if (input.table !== undefined) return fail({ code: "bad_input", message: "Choose an attachment ID or a loaded table name." });
+  const attachment = attachmentInput(input, metadata);
+  if (!attachment.ok) return attachment;
+  const opened = await engine.open(attachment.value);
+  return opened.ok ? { ok: true as const, value: { source: opened.value } } : opened;
+}
+
+export async function invoke(engine: Engine, name: string, args: unknown, attachmentMetadata: unknown, signal: AbortSignal) {
   const validator = validators.get(name);
   if (!validator) return fail({ code: "unknown_tool", message: "Unknown spreadsheet tool." });
   // Recipe schemas permit nested objects. Cap their serialized size before traversing them.
@@ -128,11 +156,25 @@ export function invoke(engine: Engine, name: string, args: unknown, attachmentMe
   // Validate the declared input before dispatching even when the MCP client skips validation.
   if (!validator.validate(args).valid) return fail({ code: "bad_input", message: "Provide arguments matching the tool schema." });
   const input = args as Input;
-  switch (name) {
-    case "spreadsheet_load": return load(engine, input, attachmentMetadata);
-    case "spreadsheet_tables": return { ok: true as const, value: { tables: engine.tables() } };
-    case "spreadsheet_describe": return engine.describe(input);
-    case "spreadsheet_query": return engine.query(input as Parameters<Engine["query"]>[0]);
-    default: return exportResult(engine, { ...input, format: input.format! });
+  if (name === "spreadsheet_load") {
+    const file = attachmentInput(input, attachmentMetadata);
+    return file.ok ? engine.load(file.value) : file;
   }
+  if (name === "spreadsheet_tables") return { ok: true as const, value: { tables: engine.tables() } };
+  const selection = await selected(engine, input, attachmentMetadata);
+  if (!selection.ok) return selection;
+  return analyze(engine, name, input, selection.value, signal);
+}
+
+function analyze(engine: Engine, name: string, input: Input, selection: Parameters<Engine["describe"]>[0], signal: AbortSignal) {
+  if (name === "spreadsheet_describe") return engine.describe(selection);
+  if (name === "spreadsheet_query") {
+    return input.sql === undefined
+      ? engine.query({ ...selection, steps: input.steps, signal })
+      : engine.querySql({ ...selection, sql: input.sql, limit: 100, signal });
+  }
+  const output = { ...selection, ...(input.fileName === undefined ? {} : { fileName: input.fileName }), format: input.format!, signal };
+  return input.sql === undefined
+    ? exportResult(engine, { ...output, steps: input.steps })
+    : exportSqlResult(engine, { ...output, sql: input.sql });
 }

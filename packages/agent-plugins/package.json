@@ -42,6 +42,8 @@
       "./calendar/*": "universal",
       "./spreadsheets": "universal",
       "./spreadsheets/*": "universal",
+      "./spreadsheets/analysis": "node",
+      "./spreadsheets/duckdb": "node",
       "./ffmpeg-transcode": "universal",
       "./ffmpeg-transcode/adapter": "node",
       "./ffmpeg-transcode/*": "universal",
@@ -242,6 +244,7 @@
       ]
     },
     "optionalPeerEntries": {
+      "@duckdb/node-api": ["./spreadsheets/duckdb"],
       "react": ["./react/*", "./react/use-agent-plugins.hooks"],
       "imapflow": [
         "./email/*"
@@ -257,6 +260,7 @@
       ]
     },
     "optionalPeers": {
+      "@duckdb/node-api": "opt-in: import @jini-ai/agent-plugins/spreadsheets/duckdb — DuckDB SQL analysis requires @duckdb/node-api.",
       "react": "opt-in: react browser bindings; import @jini-ai/agent-plugins/react/*, import @jini-ai/agent-plugins/react/use-agent-plugins.hooks — React browser bindings could not load react. Install react to enable this feature, or check its installed version.",
       "imapflow": "opt-in: import @jini-ai/agent-plugins/email/* — The email connector could not load imapflow. Install it to enable standard mail.",
       "mailparser": "opt-in: import @jini-ai/agent-plugins/email/* — The email connector could not load mailparser. Install it to enable standard mail.",
@@ -406,6 +410,14 @@
     "./calendar/*": "./calendar/*",
     "./spreadsheets": "./spreadsheets/plugin.json",
     "./spreadsheets/*": "./spreadsheets/*",
+    "./spreadsheets/analysis": {
+      "types": "./spreadsheets/runtime/types/engine.d.ts",
+      "import": "./spreadsheets/runtime/analysis.mjs"
+    },
+    "./spreadsheets/duckdb": {
+      "types": "./spreadsheets/runtime/types/duckdb.d.ts",
+      "import": "./spreadsheets/runtime/duckdb.mjs"
+    },
     "./ffmpeg-transcode": "./ffmpeg-transcode/plugin.json",
     "./ffmpeg-transcode/adapter": {
       "types": "./dist/ffmpeg-transcode/adapter.d.ts",
@@ -789,7 +801,7 @@
     "registry": "https://registry.npmjs.org"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && node scripts/build-cloudflare.mjs && node scripts/build-spreadsheets.mjs",
+    "build": "tsc -p tsconfig.json && node scripts/build-cloudflare.mjs && tsc -p spreadsheets/tsconfig.api.json && node scripts/build-spreadsheets.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p spreadsheets/tsconfig.json --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"
@@ -801,6 +813,7 @@
     "@cfworker/json-schema": "^4.1.1"
   },
   "devDependencies": {
+    "@duckdb/node-api": "2.0.1-r.1",
     "@jini-ai/http-kit": "workspace:^",
     "@jini-ai/file-processor": "workspace:^",
     "express": "^4.21.0",
@@ -830,6 +843,7 @@
     "nodemailer": "^10.6.2"
   },
   "peerDependencies": {
+    "@duckdb/node-api": "^2.0.1-r.1",
     "@jini-ai/core": "^0.7.12",
     "react": "^18.3.0 || ^19.0.0",
     "imapflow": "^1.2.0",
@@ -838,6 +852,7 @@
     "@jini-ai/platform": "^0.7.31"
   },
   "peerDependenciesMeta": {
+    "@duckdb/node-api": { "optional": true },
     "react": {
       "optional": true
     },

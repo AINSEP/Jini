@@ -40,16 +40,27 @@ async function writeLicenses(inputs) {
   await writeFile(new URL('runtime/THIRD-PARTY.txt', plugin), texts.join('\n\n---\n\n') + '\n');
 }
 
-const result = await build({
-  absWorkingDir: root,
-  entryPoints: [fileURLToPath(new URL('lib/server.ts', plugin))],
-  outfile: fileURLToPath(new URL('runtime/server.cjs', plugin)),
-  platform: 'node',
-  target: 'node22',
-  format: 'cjs',
-  bundle: true,
-  minify: true,
-  metafile: true,
-  legalComments: 'inline',
-});
-await writeLicenses(Object.keys(result.metafile.inputs));
+function bundle(entry, output, format) {
+  return build({
+    absWorkingDir: root,
+    entryPoints: [fileURLToPath(new URL("lib/" + entry + ".ts", plugin))],
+    outfile: fileURLToPath(new URL("runtime/" + output, plugin)),
+    platform: 'node',
+    target: 'node22',
+    format,
+    bundle: true,
+    minify: true,
+    metafile: true,
+    legalComments: 'inline',
+    external: ['@duckdb/node-api'],
+    // Bundled CommonJS workbook code imports Node builtins at runtime.
+    ...(format === 'esm' ? { banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" } } : {}),
+  });
+}
+
+const bundles = await Promise.all([
+  bundle('server', 'server.cjs', 'cjs'),
+  bundle('engine', 'analysis.mjs', 'esm'),
+  bundle('duckdb', 'duckdb.mjs', 'esm'),
+]);
+await writeLicenses(bundles.flatMap(result => Object.keys(result.metafile.inputs)));

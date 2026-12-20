@@ -54,6 +54,10 @@ function operation(required: { frame: Frame; node: Record<string, unknown>; budg
   }) };
 }
 
+function isOperation(keys: string[]): boolean {
+  return keys.length === 2 && keys.includes("op") && keys.includes("args");
+}
+
 function evaluate(required: { frame: Frame; node: unknown; budget: { left: number } }): Result<Values> {
   const { node, budget } = required;
   if (!node || typeof node !== "object" || Array.isArray(node)) return fail({ code: "bad_expr", message: "An expression must be an object such as {\"col\": \"Spend\"}." });
@@ -62,7 +66,7 @@ function evaluate(required: { frame: Frame; node: unknown; budget: { left: numbe
   const keys = Object.keys(record);
   // Own keys must match exactly one grammar production.
   if (keys.length === 1 && (keys[0] === "col" || keys[0] === "num")) return leaf({ frame: required.frame, node: record })!;
-  if (keys.length === 2 && keys.includes("op") && keys.includes("args")) return operation({ frame: required.frame, node: record, budget });
+  if (isOperation(keys)) return operation({ frame: required.frame, node: record, budget });
   return fail({ code: "bad_expr", message: "Use one col or num key, or exactly op and args." });
 }
 
