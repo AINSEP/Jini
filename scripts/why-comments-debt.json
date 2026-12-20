@@ -7,7 +7,7 @@
     },
     {
       "id": "98223e337a5f",
-      "reason": "SQLite loads worksheets in a worker that can be terminated on cancellation instead of yielding between row inserts."
+      "reason": "SQLite loads worksheets in a child process that can be terminated on cancellation instead of yielding between row inserts."
     },
     {
       "id": "4ebbd3058f07",

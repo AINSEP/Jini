@@ -1,5 +1,4 @@
 import { createRequire } from 'node:module';
-import { parentPort, workerData } from 'node:worker_threads';
 import type Database from 'better-sqlite3';
 import type { SheetResult, SheetTable, SheetValue } from './ports.js';
 import type { WorkbookSqlQuery } from './sql.js';
@@ -126,4 +125,6 @@ function run(input: SqliteInput): SqliteReply {
   }
 }
 
-parentPort!.postMessage(run(workerData as SqliteInput));
+process.once('message', message => {
+  process.send!(run(message as SqliteInput), () => process.disconnect!());
+});
