@@ -18,6 +18,7 @@
       "./annotation-canvas": "browser",
       "./html-editor": "browser",
       "./adapters/excalidraw": "browser",
+      "./adapters/excalidraw/fonts": "node",
       "./adapters/grapesjs": "browser",
       "./adapters/parse5": "universal",
       "./board": "browser",
@@ -32,7 +33,7 @@
       "./adapters/grida-snap": "universal"
     },
     "optionalPeerEntries": {
-      "@excalidraw/excalidraw": ["./adapters/excalidraw"],
+      "@excalidraw/excalidraw": ["./adapters/excalidraw", "./adapters/excalidraw/fonts"],
       "@jini-ai/ui": [
         "./adapters/excalidraw",
         "./adapters/grapesjs",
@@ -178,6 +179,7 @@
   "type": "module",
   "sideEffects": [
     "./dist/adapters/excalidraw/index.js",
+    "./dist/adapters/excalidraw/local-assets.js",
     "./dist/adapters/grapesjs/index.js",
     "./dist/**/*.css"
   ],
@@ -209,6 +211,11 @@
       "browser": "./dist/adapters/excalidraw/index.js",
       "import": "./dist/adapters/excalidraw/index.js",
       "default": "./dist/adapters/excalidraw/index.js"
+    },
+    "./adapters/excalidraw/fonts": {
+      "types": "./dist/adapters/excalidraw/fonts.d.ts",
+      "import": "./dist/adapters/excalidraw/fonts.js",
+      "default": "./dist/adapters/excalidraw/fonts.js"
     },
     "./adapters/grapesjs": {
       "types": "./dist/adapters/grapesjs/index.d.ts",

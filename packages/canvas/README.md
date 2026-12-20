@@ -489,3 +489,14 @@ handle matches. Ambiguous or unavailable regions use dissolve. Playback
 advances immediately when the API is
 unavailable or the user prefers reduced motion. To provide a host animation,
 pass a `CanvasTransitionPort` as the optional `transition` prop.
+
+### Offline Excalidraw fonts
+
+Run `copyExcalidrawFonts({ publicDir })` from
+`@jini-ai/canvas/adapters/excalidraw/fonts` before serving or packaging the
+app. The helper copies the installed Excalidraw font tree to
+`publicDir/excalidraw/fonts`. By default the adapter resolves `./excalidraw/`
+relative to the document base URL. For a custom location, pass
+`assetDirectory` to the helper and set `window.EXCALIDRAW_ASSET_PATH` before
+mounting the canvas. The adapter removes the upstream esm.sh FontFace
+fallback so a local `font-src` policy can serve the fonts offline.
