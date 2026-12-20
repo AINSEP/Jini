@@ -60,7 +60,7 @@ export const catalog: AgentToolDefinition[] = [
   {
     name: 'search_query',
     purpose: 'Search this site’s published public content with optional collection, locale, and field filters.',
-    description: `Searches this site's published public content and returns ranked plain-text hits with highlight ranges.
+    description: `Searches this site's published PUBLIC content only and returns ranked plain-text hits with highlight ranges.
 Use when: Finding published posts, pages, or other public site documents matching a search query.
 Don't use when: Checking which search backend is configured or how indexing is progressing (use search_status), or rebuilding a stale index (use search_reindex).
 Arguments: Pass text (required non-empty query string); optionally pass collections (array of collection names such as ["post","page"]), locale, filters (exact-match object of string, number, or boolean values), limit (positive integer, capped at 100, default 10), and cursor (nextCursor from the previous page).
