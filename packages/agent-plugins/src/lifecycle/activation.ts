@@ -312,7 +312,8 @@ function normalizeActivationEntry(pluginId: string, entry: unknown): AgentPlugin
   if (!SAFE_PLUGIN_ID_PATTERN.test(pluginId)) return undefined;
   const record = isPlainObject(entry) ? entry : undefined;
   if (record === undefined || typeof record.enabled !== "boolean") return undefined;
-  return withActivationDefaults(record, record.enabled);
+  // Older builds persisted the maturity label as OFF even for operator-installed plugins.
+  return withActivationDefaults(record, record.enabled || record.updatedBy === "system:soon-lock");
 }
 
 /**
