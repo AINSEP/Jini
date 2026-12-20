@@ -325,7 +325,7 @@
    "BoardPlacement": "interface:d3e455efd1",
    "BoardSceneChange": "interface:ca3b7a7128",
    "BoardSceneController": "interface:b692a669e4",
-   "BoardSceneElement": "interface:5b5ec8e30f",
+   "BoardSceneElement": "type:82f9b078c5",
    "BoardScenePort": "interface:3dad4fcce7",
    "BoardStorePort": "interface:e7d9a6f2d7",
    "BoardViewport": "interface:aa6da360a4",
@@ -425,10 +425,13 @@
  "./prototype": {
   "types": "./dist/prototype/index.d.ts",
   "symbols": {
+   "CanvasTransitionMatch": "interface:db67e057fa",
+   "CanvasTransitionPort": "interface:5318ee1025",
+   "CanvasTransitionRequest": "interface:c2b2466be8",
    "PrototypeMeasureRequest": "interface:52e15b69f4",
    "PrototypePlayer": "function:676ff63bc3",
    "PrototypePlayerError": "interface:c649ae3821",
-   "PrototypePlayerProps": "interface:7729c04908"
+   "PrototypePlayerProps": "interface:8f696e031e"
   }
  },
  "./sketch-editor": {

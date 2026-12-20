@@ -861,6 +861,7 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 | `@jini-ai/canvas` | Apply responsive screen constraints through `design.screen.setConstraints` and read back pins and optional revision-bound boxes through `design.screen.layout`. | `CanvasConstraints`, `CanvasConstraintAxis` |
 | `@jini-ai/canvas/panels` | Render element inspection and lint findings, and edit linked components and selected element layout through revision-fenced host commands. | `ComponentPanel`, `ComponentPanelProps`, `InspectPanel`, `InspectPanelProps`, `LayoutPanel`, `LayoutPanelProps`, `LintPanel`, `LintPanelProps` |
 | `@jini-ai/canvas` | Store closed compound vector paths with solid paint in board snapshots and checkpoints. Defines an optional headless geometry port. | `CanvasVectorItem`, `CanvasVectorPath`, `CanvasPathOpsPort`, `CanvasPathOperation` |
+| `@jini-ai/canvas/board` | Render saved compound vector paths as SVG cards in standard and overlay boards and persist card resizes. | `BoardCanvas`, `BoardSceneElement`, `projectBoard` |
 | `@jini-ai/canvas/adapters/parse5` | Inspect parsed HTML fragments with source locations and recovery diagnostics. Bind this analyzer with the handled source scan for HTML component writes. | `createSourceAnalysis` |
 | `@jini-ai/canvas/document-editor` | Edit Markdown and paged rich text with formatting, source mode, host-resolved images and revision-checked HTML updates. | `RichTextEditor`, `RichTextEditorProps`, `EditorImage`, `EditorImageSource`, `EditorIcon`, `EditorTranslate`, `WordProcessor`, `WordProcessorHandle`, `ToolMenu`, `MenuAction` |
 | `@jini-ai/canvas/document-editor/style.css` | Style the editor toolbar and document content. | |
@@ -870,6 +871,7 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 | `@jini-ai/canvas/views/core` | Rebase Canvas documents with configurable order for concurrent child appends. | `rebaseCanvas` |
 | `@jini-ai/canvas/sketch-editor`, `@jini-ai/canvas/adapters/excalidraw` | Save editable drawing SVG through an optional engine and host callback. | `SketchEditor`, `SketchEditorEnginePort`, `SketchExportToSvgOptions`, `SketchSvgExport` |
 | `@jini-ai/canvas/prototype` | Play click, hover and timed prototype links over inert previews with overlay focus and Back. | `PrototypePlayer`, `PrototypePlayerProps`, `PrototypeMeasureRequest`, `PrototypePlayerError` |
+| `@jini-ai/canvas/prototype` | Animate prototype links with dissolve, slide and push, with instant playback for reduced motion or unavailable native support. | `PrototypePlayer`, `CanvasTransitionPort` |
 
 | Prefix | Subpaths |
 |---|---|

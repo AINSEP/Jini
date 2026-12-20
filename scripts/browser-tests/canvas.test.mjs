@@ -165,6 +165,50 @@ test('Chromium edits the real board, replays a persisted stroke, and captures be
   assert.deepEqual(capture, { width: 400, height: 1200, geometry, belowFoldPixel: [255, 0, 0, 255], signature: '137,80,78,71,13,10,26,10' });
 });
 
+async function vectorCard(browser) {
+  await browser.waitFor('document.querySelector("[data-vector-card]")?.getBoundingClientRect().width > 0');
+  return browser.eval(`(() => {
+    const svg = document.querySelector('[data-vector-card]');
+    const path = svg.querySelector('path');
+    const frame = svg.closest('.excalidraw__embeddable-container__inner') ?? svg;
+    const { x, y, width, height } = frame.getBoundingClientRect();
+    return { x, y, width, height, geometry: svg.getAttribute('preserveAspectRatio'),
+      painted: path.isPointInFill(new DOMPoint(10, 10)),
+      hole: !path.isPointInFill(new DOMPoint(50, 50)) };
+  })()`);
+}
+
+test('Chromium renders vector cards with a hole after a one-axis resize and reload', { timeout }, async t => {
+  const url = await serveCanvasFixture(t);
+  const browser = await launchChromium(t);
+  for (const mode of ['standard', 'overlay']) {
+    await browser.open(url + '?vector=' + mode);
+    await browser.waitFor('window.canvasSmoke?.zoom() > 0');
+    const before = await vectorCard(browser);
+    const initial = await browser.eval('window.canvasSmoke.vector()');
+    assert.equal(before.geometry, 'none');
+    assert.equal(before.painted, true);
+    assert.equal(before.hole, true);
+    await click(browser, { x: before.x + before.width / 2, y: before.y + before.height / 2 });
+    await browser.waitFor('window.canvasSmoke.selection().includes("vector-ring")');
+    // Desktop Excalidraw exposes corner handles. Drag the southeast handle horizontally.
+    const corner = { x: before.x + before.width + 4, y: before.y + before.height + 4 };
+    await drag(browser, corner, { ...corner, x: corner.x + 80 });
+    await browser.waitFor(`window.canvasSmoke.vector().width > ${initial.width}`);
+    const resized = await browser.eval('window.canvasSmoke.vector()');
+    assert.deepEqual(resized, { ...initial, width: resized.width });
+    const firstLoad = await browser.eval('performance.timeOrigin');
+    await browser.reload();
+    await browser.waitFor(`performance.timeOrigin !== ${firstLoad} && window.canvasSmoke?.zoom() > 0`);
+    const reloaded = await vectorCard(browser);
+    assert.equal(reloaded.painted, true);
+    assert.equal(reloaded.hole, true);
+    assert.ok(reloaded.width / reloaded.height > before.width / before.height);
+    assert.deepEqual(await browser.eval('window.canvasSmoke.vector()'), resized);
+    assert.deepEqual(await browser.eval('window.canvasSmoke.savedDrawing()'), []);
+  }
+});
+
 test('Chromium rulers stay screen-local and let card drags pass through', { timeout }, async t => {
   const url = await serveCanvasFixture(t);
   const browser = await launchChromium(t);
@@ -584,6 +628,52 @@ test('Chromium plays scaled hotspots in sandboxed previews and contains overlay 
   await browser.waitFor('Boolean(document.querySelector(\'iframe[title="Start screen"]\'))');
   assert.equal(await browser.eval('location.href'), route);
   assert.deepEqual(await browser.eval('window.prototypeStatus()'), { errors: [], revision: 0, saved: null });
+});
+
+test('Chromium animates prototype push and dissolve and cleans up on instant fallback', { timeout }, async (t) => {
+  const url = await serveCanvasFixture(t);
+  const browser = await launchChromium(t);
+  for (const mode of ['push', 'dissolve', 'unsupported', 'reduced']) {
+    await browser.open(`${url}?prototype&transition=${mode}`);
+    await browser.waitFor(`Boolean(document.querySelector('[aria-label="Next screen"]'))`);
+    const effect = await browser.eval(`(async () => {
+      const start = document.startViewTransition.bind(document);
+      let transition;
+      document.startViewTransition = callback => transition = start(callback);
+      if ('${mode}' === 'unsupported') document.startViewTransition = undefined;
+      if ('${mode}' === 'reduced') window.matchMedia = () => ({ matches: true });
+      document.querySelector('[aria-label="Next screen"]').click();
+      if (!transition) return null;
+      await transition.ready;
+      const wrapper = document.querySelector('[style*="view-transition-name"]');
+      const name = wrapper.style.viewTransitionName;
+      const pseudo = part => getComputedStyle(document.documentElement, '::view-transition-' + part + '(' + name + ')');
+      return {
+        incoming: pseudo('new').animationName.replace(name, 'prototype'),
+        outgoing: pseudo('old').animationName.replace(name, 'prototype'),
+        keyframes: [...document.styleSheets].flatMap(sheet => [...sheet.cssRules])
+          .filter(rule => rule.name?.startsWith(name))
+          .map(rule => rule.cssRules[0].style.transform),
+      };
+    })()`);
+    if (mode === 'push') {
+      assert.deepEqual(effect, {
+        incoming: 'prototype-in', outgoing: 'prototype-out',
+        keyframes: ['translate(100%, 0%)', 'translate(-100%, 0%)'],
+      });
+    } else if (mode === 'dissolve') {
+      assert.match(effect.incoming, /fade-in/);
+      assert.match(effect.outgoing, /fade-out/);
+    } else {
+      assert.equal(effect, null);
+    }
+    await browser.waitFor(`Boolean(document.querySelector('iframe[title="Second screen"]')
+      && document.querySelector('[aria-label="Open overlay"]')
+      && !document.querySelector('[style*="view-transition-name"]'))`);
+    assert.equal(await browser.eval(`[...document.head.querySelectorAll('style')]
+      .some(style => style.textContent.includes('canvas-prototype-'))`), false);
+    assert.equal(await browser.eval(`document.querySelectorAll('button').length`), 2);
+  }
 });
 
 test('Chromium component panel switches variants, resets one property and detaches', { timeout }, async t => {

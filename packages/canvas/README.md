@@ -241,6 +241,10 @@ The port also measures signed offsets and straight-line distances in board units
 
 For a narrow editor, pass `createExcalidrawBoardScene({ UIOptions: { tools: { image: false } },
 minFitZoom: 0.5, overlayCards: true })`. Overlay cards use draggable rectangles without link badges.
+Saved vector items render as SVG cards in both board modes without a `renderImage` callback.
+Resizing a vector card changes its frame and preserves its path, fill rule and paint.
+Custom scene drivers should carry vector fields forward when reporting new geometry. For example,
+pass `{ ...projectedVector, width: nextWidth }` to `renderItem` and in the updated scene.
 The factory accepts `initialAppState` and `detectScroll`. Set `autoFit={false}` to keep a supplied
 viewport. The board refreshes on ancestor scroll and pointer entry. Use `fixedScreenSize` to keep
 host dimensions and `interactiveCards` to give custom cards pointer events. Leave the card body
@@ -469,3 +473,8 @@ supplied viewport and return one box per handle in unscaled document CSS pixels.
 Honor the abort signal. The player renders hit buttons over sandboxed previews and
 uses the board start screen, click, hover, timed links and overlay-first Back.
 Playback state lives in the player and resets when the board revision changes.
+
+The player uses the browser View Transitions API for dissolve, slide and push.
+Smart currently uses dissolve. Playback advances immediately when the API is
+unavailable or the user prefers reduced motion. To provide a host animation,
+pass a `CanvasTransitionPort` as the optional `transition` prop.

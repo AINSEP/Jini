@@ -81,6 +81,9 @@ and vertical pins on an absolute element. Use relative positioning on the intend
 establish its CSS containing block. When resetting constraints, send static or relative positioning
 without axes. Check anchors in `design.screen.layout` and use measured boxes when available.
 
+Use dissolve, slide or push when a prototype link needs motion. Smart currently
+dissolves. The player honors reduced motion and can play links immediately.
+
 For interactive playback, the host can mount `@jini-ai/canvas/prototype` with
 its authorized snapshot, offline document resolver and handle measurement
 binding. Click and hover links use the measured handle boxes. Timed links use

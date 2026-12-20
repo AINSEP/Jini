@@ -49,6 +49,12 @@ Each board can hold 250 vectors independently of its 250 sketch marks. Vector ID
 board's item, drawing, screen and Trash namespaces. Vector records use existing snapshot and
 checkpoint JSON storage.
 
+`projectBoard` emits `BoardSceneElement` rows with `kind: 'vector'` and the stored
+`path`, `fill` and `stroke`. Their width and height include the saved card scale.
+`BoardCanvas` maps the path view box independently to each frame dimension and applies
+the stored fill rule and a one-local-unit stroke. Layout saves update the frame while
+preserving the vector data.
+
 ## Design commands
 
 | IDs under `design.` | Rules |
@@ -446,3 +452,12 @@ previous screen. Revision changes cancel in-flight measurement and timers.
 `onError` receives coded errors, including `canvas.flow.start` when the start
 screen is missing and `canvas.flow.cycle` when a timed path returns to a visited
 screen. Playback steps update local state and do not save the board.
+
+The optional `transition: CanvasTransitionPort` prop overrides the native
+animation adapter. Its `run` method accepts a `CanvasTransitionRequest` with
+`from` and `to` parent wrappers, link transition metadata, `matches`, an abort
+signal and an idempotent async `commit`. The player can reuse the same wrapper
+for both snapshots. Await `commit()` before reading destination geometry.
+The `CanvasTransitionMatch` list is currently empty. Smart links dissolve until
+shared-region matching is available. Instant links and reduced motion bypass the
+port. When the adapter fails or is cancelled, playback still commits once.
