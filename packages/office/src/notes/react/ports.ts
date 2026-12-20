@@ -34,4 +34,3 @@ export type NotesUi = {
     onCancel: () => void; onConfirm: () => Promise<void>;
   }>;
 };
-
