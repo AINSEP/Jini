@@ -2,11 +2,14 @@ import { useImperativeHandle, useRef, type ReactElement, type ReactNode } from '
 import { useBoardRuntime, useBoardSnapshot } from './board-hooks.js';
 import { useCanvasGuards } from './canvas-guards.js';
 import { ScreenFrame } from './ScreenFrame.js';
+import { VectorCard } from './VectorCard.js';
 import type { BoardCanvasProps, BoardLayoutHandle, BoardSceneElement } from './ports.js';
 
 function content({ element, props }: { element: BoardSceneElement; props: BoardCanvasProps }): ReactNode {
   const { board, documents } = props;
   if (element.kind === 'note') return <div style={{ whiteSpace: 'pre-wrap', padding: 8 }}>{element.text}</div>;
+  // Vector geometry is already part of the board projection and requires no asset lookup.
+  if (element.kind === 'vector') return <VectorCard id={element.id} path={element.path} fill={element.fill} stroke={element.stroke} />;
   if (element.kind === 'image') return documents.renderImage?.({ element, board });
   if (element.kind !== 'screen') return null;
   const screen = board.screens.find(row => row.id === element.id);
