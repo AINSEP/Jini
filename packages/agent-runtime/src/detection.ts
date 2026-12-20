@@ -32,7 +32,7 @@ import type {
 import type { AgentDiagnostic } from '@jini-ai/protocol';
 import { omitKeys } from '@jini-ai/core/records';
 import { DiscoveryProbeDenied, inDiscoveryStage, type DiscoveryStage, type NativeDiscoveryPolicy } from './discovery-policy.js';
-export type { DiscoveryStage, NativeDiscoveryPolicy } from './discovery-policy.js';
+export type { DiscoveryProcessEvent, DiscoveryStage, NativeDiscoveryPolicy } from './discovery-policy.js';
 
 type FetchedRuntimeModels = {
   models: RuntimeModelOption[];
@@ -444,6 +444,23 @@ function stripFns(def: RuntimeAgentDef): Omit<DetectedAgent, 'models' | 'modelsS
  * Explicit force queues after the current scan, so a rescan cannot overlap its predecessor.
  * Hash credentials rather than retaining them in keys. @complexity O(e) launch-env hashing. */
 function safeProbe({ def, configuredEnv }: { def: RuntimeAgentDef; configuredEnv: Record<string, string> }, options: DetectionOptions): Promise<DetectedAgent> {
+  const work = () => cachedDetection({ def, configuredEnv }, options);
+  // Wrap outside the cache so host decorations never enter the built-in inventory.
+  return options.wrapProbeAgent ? runProbeWrapper({ def, run: work }, options.wrapProbeAgent) : work();
+}
+
+async function runProbeWrapper(input: Parameters<WrapProbeAgent>[0], wrap: WrapProbeAgent): Promise<DetectedAgent> {
+  let pending: Promise<DetectedAgent> | undefined;
+  const run = () => pending ??= input.run();
+  try {
+    return await wrap({ ...input, run });
+  } catch {
+    // A diagnostics hook failure must not erase the built-in detection result.
+    return run();
+  }
+}
+
+function cachedDetection({ def, configuredEnv }: { def: RuntimeAgentDef; configuredEnv: Record<string, string> }, options: DetectionOptions): Promise<DetectedAgent> {
   // Policy scans isolate every mutable cache from discovery used for launches.
   // The policy scope already keys the state by admission, stages and launch inputs.
   if (options.discoveryPolicy) return cachedPolicyProbe({ def, configuredEnv }, options);
@@ -546,15 +563,19 @@ function rememberDetectedModelList(
   rememberLiveModels({ agentId: def.id, models: models.filter((row) => row.identityKind !== 'routing-mode') }, { scope: scope, state });
 }
 
+export type WrapProbeAgent = (input: { def: RuntimeAgentDef; run(): Promise<DetectedAgent> }) => Promise<DetectedAgent>;
+
 export interface AgentDetectionModelOptions { discoveryPolicy?: NativeDiscoveryPolicy; amrProfileResolver?: AmrProfileResolver; context?: ModelDiscoveryContext | undefined; deps?: ModelDiscoveryDeps; force?: boolean; state?: AgentRuntimeState; env?: NodeJS.ProcessEnv;
   /** Replacement probes must enter later discovery stages through this runner before performing their effects. */
   runDiscoveryStage?: <T>(stage: DiscoveryStage, work: () => Promise<T>) => Promise<T | undefined>;
   signal?: AbortSignal | undefined;
+  /** Wrap the selected probe, including its existing stage policy and caches. */
+  wrapProbeAgent?: WrapProbeAgent;
   probeAgent?: (input: { def: RuntimeAgentDef; configuredEnv: Record<string, string>; amrProfileResolver: AmrProfileResolver }, options: AgentDetectionModelOptions) => Promise<DetectedAgent>;
 }
 
 /** Options accepted by {@link detectAgents}. */
-type DetectAgentsOptions = { discoveryPolicy?: NativeDiscoveryPolicy; signal?: AbortSignal; state?: AgentRuntimeState; env?: NodeJS.ProcessEnv; configuredEnvByAgent?: Record<string, Record<string, string>>; amrProfileResolver?: AmrProfileResolver; modelContextByAgent?: Record<string, ModelDiscoveryContext>; modelDiscoveryDeps?: ModelDiscoveryDeps; force?: boolean; probeAgent?: AgentDetectionModelOptions['probeAgent'] };
+type DetectAgentsOptions = { discoveryPolicy?: NativeDiscoveryPolicy; signal?: AbortSignal; state?: AgentRuntimeState; env?: NodeJS.ProcessEnv; configuredEnvByAgent?: Record<string, Record<string, string>>; amrProfileResolver?: AmrProfileResolver; modelContextByAgent?: Record<string, ModelDiscoveryContext>; modelDiscoveryDeps?: ModelDiscoveryDeps; force?: boolean; probeAgent?: AgentDetectionModelOptions['probeAgent']; wrapProbeAgent?: WrapProbeAgent };
 
 /** Select existing registry entries; an empty or unknown-only list does no work. */
 function selectedDefs(agentIds?: readonly string[]): RuntimeAgentDef[] {
@@ -589,9 +610,9 @@ function detectionJobs({ agentIds }: { agentIds?: readonly string[] }, optional:
 }
 
 function detectionOptions({ state = defaultRuntimeState, env = process.env, force = false,
-  modelDiscoveryDeps, probeAgent, amrProfileResolver = noopAmrProfileResolver }: DetectAgentsOptions): DetectionOptions {
+  modelDiscoveryDeps, probeAgent, wrapProbeAgent, amrProfileResolver = noopAmrProfileResolver }: DetectAgentsOptions): DetectionOptions {
   return { deps: modelDiscoveryDeps ?? getRuntimeModelDiscoveryDeps({ state }), force, state, env, amrProfileResolver,
-    ...(probeAgent ? { probeAgent } : {}) };
+    ...(probeAgent ? { probeAgent } : {}), ...(wrapProbeAgent ? { wrapProbeAgent } : {}) };
 }
 
 function legacyJobs(defs: RuntimeAgentDef[], { configuredEnvByAgent = {}, modelContextByAgent = {} }: DetectAgentsOptions, base: DetectionOptions) {
@@ -685,7 +706,8 @@ function policyProbeOptions({ def, configuredEnv, options }: {
   Object.assign(state.executable.envNames, host.executable.envNames);
   return {
     ...options, state, deps: { ...options.deps, cache: state.modelCatalog },
-    discoveryPolicy: { admitAgent: () => true, allowProbe: ({ stage }) => allowed.includes(stage), missingVersion: () => missingVersion },
+    discoveryPolicy: { admitAgent: () => true, allowProbe: ({ stage }) => allowed.includes(stage), missingVersion: () => missingVersion,
+      ...(policy.observeProcess ? { observeProcess: policy.observeProcess.bind(policy) } : {}) },
   };
 }
 

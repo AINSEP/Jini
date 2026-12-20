@@ -12,7 +12,7 @@
  */
 import { execFile } from 'node:child_process';
 import { scheduleProbeProcess } from './probe-scheduler.js';
-import { activeDiscoveryStage, discoverySignal } from './discovery-policy.js';
+import { activeDiscoveryStage, discoverySignal, type DiscoveryProcessEvent } from './discovery-policy.js';
 import os from 'node:os';
 import { promisify } from 'node:util';
 import { planCommandInvocation, type RuntimePlatform } from '@jini-ai/core/contracts/runtime';
@@ -54,19 +54,38 @@ export function execAgentFile({ command, args }: { command: string; args: string
     { args, fallbackComSpec: commandShell.fallbackComSpec },
   );
   const signal = discoverySignal(options.signal);
-  const cwd = options.cwd ?? activeDiscoveryStage()?.cwd ?? os.tmpdir();
+  const scope = activeDiscoveryStage();
+  const cwd = options.cwd ?? scope?.cwd ?? os.tmpdir();
   return scheduleProbeProcess({ work: async () => {
     const pending = execute({ command: invocation.command, args: invocation.args, options: {
       killSignal: 'SIGKILL', ...options, ...(signal && { signal }), cwd,
       windowsVerbatimArguments: invocation.windowsVerbatimArguments,
     } }, {});
+    const observedClose = observeProcess(pending.child, scope);
     try { return await pending; }
     finally {
       // AbortError can precede close. Hold the shared slot until the child actually exits.
       const child = pending.child;
-      if (child?.pid && child.exitCode === null && child.signalCode === null) {
+      if (observedClose) await observedClose;
+      else if (child?.pid && child.exitCode === null && child.signalCode === null) {
         await new Promise<void>(resolve => { child.once('close', () => resolve()); });
       }
     }
   } }, { priority: args.includes('--version') ? 'version' : 'metadata', signal });
+}
+
+function observeProcess(child: ReturnType<ProbeExecPort>['child'], scope: ReturnType<typeof activeDiscoveryStage>): Promise<void> | undefined {
+  const observe = scope?.policy.observeProcess;
+  if (!scope || !observe || !child) return undefined;
+  const base = () => ({ def: scope.def, stage: scope.stage, pid: child.pid });
+  const emit = (event: DiscoveryProcessEvent) => {
+    // Host diagnostics must not interfere with child cleanup or the result.
+    try { void Promise.resolve(observe(event)).catch(() => {}); }
+    catch { /* Keep observing the child. */ }
+  };
+  child.once('spawn', () => emit({ ...base(), kind: 'spawn' }));
+  return new Promise(resolve => child.once('close', (code, signal) => {
+    emit({ ...base(), kind: 'close', code, signal });
+    resolve();
+  }));
 }

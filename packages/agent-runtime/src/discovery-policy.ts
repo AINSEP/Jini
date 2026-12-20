@@ -3,7 +3,18 @@ import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 
 export type DiscoveryStage = 'version' | 'help' | 'auth' | 'models';
 
+export type DiscoveryProcessEvent = {
+  readonly def: RuntimeAgentDef;
+  readonly stage: DiscoveryStage;
+  readonly pid: number | undefined;
+} & (
+  | { readonly kind: 'spawn' }
+  | { readonly kind: 'close'; readonly code: number | null; readonly signal: NodeJS.Signals | null }
+);
+
 export interface NativeDiscoveryPolicy {
+  /** Observe actual child lifecycle events, including close after abort. Cache hits do not spawn. */
+  observeProcess?(event: DiscoveryProcessEvent): void;
   admitAgent(input: { def: RuntimeAgentDef }): boolean;
   allowProbe(input: { def: RuntimeAgentDef; stage: DiscoveryStage }): boolean;
   missingVersion(input: { def: RuntimeAgentDef }): 'allow-invocable' | 'unavailable';
