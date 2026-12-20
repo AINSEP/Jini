@@ -20,6 +20,23 @@ export interface McpOAuthVault {
   clear(input: Binding): void;
 }
 
+type VaultErrorCode =
+  | 'OAUTH_VAULT_INVALID_INPUT' | 'OAUTH_VAULT_READ_FAILED' | 'OAUTH_VAULT_SEAL_FAILED'
+  | 'OAUTH_VAULT_WRITE_FAILED' | 'OAUTH_VAULT_CONFLICT';
+
+function vaultError(code: VaultErrorCode, message: string): Error {
+  return Object.assign(new Error(message), { code });
+}
+
+function assertSaveActive(signal: AbortSignal): void {
+  // A caller-supplied abort reason can contain the credential being saved.
+  if (signal.aborted) {
+    throw Object.assign(new DOMException('Saving MCP OAuth credentials was cancelled.', 'AbortError'), {
+      codeName: 'OAUTH_VAULT_CANCELLED',
+    });
+  }
+}
+
 const text = { type: 'string' } as const;
 const nullableText = { type: ['string', 'null'] } satisfies ConstructorParameters<typeof Validator>[0];
 const credentialsSchema = new Validator({
@@ -63,11 +80,11 @@ const expirySchema = new Validator({ type: 'string', format: 'date-time' }, '202
 
 function parseCredentials(value: unknown): McpOAuthCredentials {
   // Project only the fields in the legacy payload. Extra properties never reach callers or writes.
-  if (!credentialsSchema.validate(value).valid) throw new Error('Invalid MCP OAuth credentials.');
+  if (!credentialsSchema.validate(value).valid) throw vaultError('OAUTH_VAULT_INVALID_INPUT', 'Invalid MCP OAuth credentials.');
   const { client, tokens, tokenEndpoint, resource } = value as McpOAuthCredentials;
   const validResource = resource === undefined || URL.canParse(resource);
   // Runtime-valid OAuth URLs and a usable timestamp are required before returning credentials.
-  if (!URL.canParse(tokenEndpoint) || !validResource || !validExpiry(tokens.expiresAt)) throw new Error('Invalid MCP OAuth credentials.');
+  if (!URL.canParse(tokenEndpoint) || !validResource || !validExpiry(tokens.expiresAt)) throw vaultError('OAUTH_VAULT_INVALID_INPUT', 'Invalid MCP OAuth credentials.');
   const { clientId, authMethod, clientSecret } = client;
   const { accessToken, expiresAt, refreshToken, scopes, tokenType } = tokens;
   return {
@@ -80,7 +97,7 @@ function parseCredentials(value: unknown): McpOAuthCredentials {
 
 function tableName(table: string): string {
   // Table names cannot be bound as parameters. Only accept one unqualified SQLite identifier.
-  if (!/^[a-z_][a-z0-9_]*$/iu.test(table)) throw new TypeError('Invalid OAuth vault table name.');
+  if (!/^[a-z_][a-z0-9_]*$/iu.test(table)) throw Object.assign(new TypeError('Invalid OAuth vault table name.'), { code: 'OAUTH_VAULT_INVALID_INPUT' });
   return '"' + table + '"';
 }
 
@@ -115,23 +132,36 @@ export function createSqliteMcpOAuthVault(options: {
         return { revision: row.revision, credentials: parseCredentials(JSON.parse(plaintext)) };
       } catch {
         // Both parsers and host sealers can attach sensitive input to errors.
-        throw new Error('Stored MCP OAuth credentials could not be read.');
+        throw vaultError('OAUTH_VAULT_READ_FAILED', 'Stored MCP OAuth credentials could not be read.');
       }
     },
     async save({ binding, credentials, expectedRevision, signal }) {
-      signal.throwIfAborted();
-      const context = { aad: aad(binding) };
+      assertSaveActive(signal);
       const plaintext = JSON.stringify(parseCredentials(credentials));
-      const key = await keyring.activeKey({});
-      const sealed = await sealer.seal({ plaintext, key, ...context });
-      // Verify the envelope before making a durable update to the binding.
-      if (await sealer.open({ sealed }, context) !== plaintext) throw new Error('OAuth credentials could not be verified.');
-      signal.throwIfAborted();
-      const envelope = JSON.stringify(sealed);
-      // Keep first-write and existing-write CAS distinct so a stale writer cannot recreate a row.
-      const result = expectedRevision === null ? create.run(binding, envelope) : update.run(envelope, binding, expectedRevision);
+      let envelope: string;
+      try {
+        const context = { aad: aad(binding) };
+        const key = await keyring.activeKey({});
+        const sealed = await sealer.seal({ plaintext, key, ...context });
+        // Verify the envelope before making a durable update to the binding.
+        if (await sealer.open({ sealed }, context) !== plaintext) throw new Error('OAuth envelope round trip failed.');
+        envelope = JSON.stringify(sealed);
+      } catch {
+        // The keyring, sealer and AAD provider may attach sensitive inputs to failures.
+        throw vaultError('OAUTH_VAULT_SEAL_FAILED', 'OAuth credentials could not be verified.');
+      }
+      assertSaveActive(signal);
+      let changes: number;
+      try {
+        // Keep first-write and existing-write CAS distinct so a stale writer cannot recreate a row.
+        const result = expectedRevision === null ? create.run(binding, envelope) : update.run(envelope, binding, expectedRevision);
+        changes = Number(result.changes);
+      } catch {
+        // Host triggers and drivers control the database error text.
+        throw vaultError('OAUTH_VAULT_WRITE_FAILED', 'MCP OAuth credentials could not be saved.');
+      }
       // Both statements report zero rows when the caller's expected revision has changed.
-      if (Number(result.changes) !== 1) throw new Error('OAuth credentials changed during the operation.');
+      if (changes !== 1) throw vaultError('OAUTH_VAULT_CONFLICT', 'OAuth credentials changed during the operation.');
     },
     clear({ binding }) {
       remove.run(binding);

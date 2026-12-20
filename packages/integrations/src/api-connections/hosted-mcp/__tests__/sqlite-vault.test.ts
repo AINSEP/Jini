@@ -79,7 +79,7 @@ it.each(['secret-invalid-json', '{"clientId":"secret-invalid-shape"}'])('redacts
   const { db, vault } = fixture();
   await insertLegacy(db, plaintext);
   const failure = await vault.read({ binding }).catch((error: unknown) => error);
-  expect(failure).toEqual(new Error('Stored MCP OAuth credentials could not be read.'));
+  expect(failure).toEqual(Object.assign(new Error('Stored MCP OAuth credentials could not be read.'), { code: 'OAUTH_VAULT_READ_FAILED' }));
   expect(failure).not.toHaveProperty('cause');
   expect(String(failure)).not.toContain(plaintext);
 });
@@ -88,4 +88,34 @@ it('rejects an unsafe table identifier without altering the host table', () => {
   const { db, options } = fixture();
   expect(() => createSqliteMcpOAuthVault({ ...options, table: 'credential_rows; DROP TABLE credential_rows' })).toThrow('Invalid OAuth vault table name.');
   expect(db.prepare('SELECT COUNT(*) AS count FROM credential_rows').get()).toEqual({ count: 0 });
+});
+
+it('redacts sealer failures and caller abort reasons without storing credentials', async () => {
+  const { options, vault } = fixture();
+  const privateInput = 'fixture-private-oauth-value';
+  const failing = createSqliteMcpOAuthVault({
+    ...options,
+    sealer: { open: (input, context) => sealer.open(input, context), seal: async () => { throw new Error(privateInput); } },
+  });
+  const signal = new AbortController().signal;
+  const sealFailure = await failing.save({ binding, credentials, expectedRevision: null, signal }).catch((error: unknown) => error);
+  expect(sealFailure).toMatchObject({ code: 'OAUTH_VAULT_SEAL_FAILED', message: 'OAuth credentials could not be verified.' });
+  expect(sealFailure).not.toHaveProperty('cause');
+  expect(String(sealFailure)).not.toContain(privateInput);
+  const abort = AbortSignal.abort(new Error(privateInput));
+  const abortFailure = await vault.save({ binding, credentials, expectedRevision: null, signal: abort }).catch((error: unknown) => error);
+  expect(abortFailure).toMatchObject({ name: 'AbortError', codeName: 'OAUTH_VAULT_CANCELLED' });
+  expect(String(abortFailure)).not.toContain(privateInput);
+  expect(vault.configured({ binding })).toBe(false);
+});
+
+it('redacts driver errors from a rejected SQLite write', async () => {
+  const { db, vault } = fixture();
+  db.exec("CREATE TRIGGER deny_write BEFORE INSERT ON credential_rows BEGIN SELECT RAISE(ABORT, 'fixture-private-oauth-value'); END");
+  const failure = await vault.save({ binding, credentials, expectedRevision: null, signal: new AbortController().signal })
+    .catch((error: unknown) => error);
+  expect(failure).toMatchObject({ code: 'OAUTH_VAULT_WRITE_FAILED', message: 'MCP OAuth credentials could not be saved.' });
+  expect(failure).not.toHaveProperty('cause');
+  expect(String(failure)).not.toContain('fixture-private-oauth-value');
+  expect(vault.configured({ binding })).toBe(false);
 });
