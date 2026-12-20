@@ -30,7 +30,7 @@ export function attachNextRunAt(routine: Routine, scheduler: Pick<RoutineSchedul
   return { ...routine, nextRunAt: scheduler.nextRunAt({ routineId: routine.id })?.getTime() ?? routine.nextRunAt };
 }
 
-interface RoutineRunsQuery {
+export interface RoutineRunsQuery {
   readonly id: string;
   readonly limit: number;
   readonly cursor: string | null;
@@ -63,7 +63,7 @@ export interface RoutineListResponse {
 }
 
 type RoutineListFilters = NonNullable<Parameters<RoutineStore['list']>[0]>;
-interface RoutineListQuery {
+export interface RoutineListQuery {
   filters: RoutineListFilters;
   page?: ReturnType<typeof parseListPageRequest>;
 }

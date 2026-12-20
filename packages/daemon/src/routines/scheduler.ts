@@ -85,6 +85,7 @@ function defaultRoutineLog(): NonNullable<RoutineServiceOptions['log']> {
   };
 }
 
+/** Destructuring-default semantics: `undefined` falls back, everything else (including `null`) passes through; the fallback is only evaluated when used. */
 function resolveServiceOptions({
   now = Date.now, monotonicNow = () => performance.now(), newId = randomUUID,
   timers = createTimeoutScheduler({}, {}), holderId, graceMs = DEFAULT_ROUTINE_GRACE_MS,
