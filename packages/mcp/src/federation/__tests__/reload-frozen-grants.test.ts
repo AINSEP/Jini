@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { authorizeToolInvocation, createToolRegistry } from '@jini-ai/core';
+import { createToolRegistry } from '@jini-ai/core';
+import { createToolExecutor } from '@jini-ai/daemon';
 import { attachFederatedMcpTools } from '../bootstrap.js';
 import { createFederationReloadCoordinator } from '../reload.js';
 import { FEDERATED_CONNECTION_DEFAULTS, type ResolvedFederatedConnection } from '../config.js';
@@ -49,9 +50,8 @@ it('reloads owner grants and withdraws disabled sources using current schemas an
   expect(registry.list({}).find(tool => tool.id === 'mcp__media__write')?.inputSchema).toEqual({ type: 'object', properties: { updated: { type: 'string' } } });
   expect(registry.list({}).find(tool => tool.id === 'mcp__media__write')?.description).toBe('Host approval adapter retained');
   const call = { principal: { id: 'member' }, run: { id: 'run' }, input: { updated: 'allowed' } };
-  const invocation = await authorizeToolInvocation({ registry, toolId: 'mcp__media__write', ...call }, { validateCommandInput: true });
-  if (invocation?.decision !== 'allow') throw new Error('The full grant did not expose the updated tool');
-  await invocation.handler({ ...call, input: invocation.input, executionId: 'test', signal: new AbortController().signal });
+  const result = await createToolExecutor({ registry }).execute({ toolId: 'mcp__media__write', ...call });
+  expect(result.status).toBe('completed');
   expect(session.calls).toEqual([{ name: 'write', arguments: { updated: 'allowed' } }]);
 
   connections = [];
