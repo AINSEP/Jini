@@ -454,7 +454,7 @@ it('disables an anchored routine and records Event deleted once in history', asy
     schedule: { kind: 'once', at: clock + 60_000, timezone: 'UTC' },
     job: { kind: 'reminder', input: { text: 'Dentist' } },
     anchor: { source: 'calendar', id: 'dentist', offsetMs: -900_000 },
-  });
+  }, { creatorId: 'owner' });
   const revision = routine.revision;
   if (revision === undefined) throw new Error('A SQLite routine must have a revision');
   const cancel = () => store.cancelAnchor!({ id: routine.id, note: 'Event deleted' }, { expectedRevision: revision });

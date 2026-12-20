@@ -90,3 +90,16 @@ test('plugin loading accepts all scheduler descriptors', async () => {
     'scheduler_update', 'scheduler_pause', 'scheduler_resume', 'scheduler_cancel',
   ]);
 });
+
+test('tool schemas accept the supported reminder shapes and reject unexpected fields', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { Validator } = await import('@cfworker/json-schema');
+  const { tools } = JSON.parse(await readFile(new URL('../jini-agent-tools.json', import.meta.url), 'utf8'));
+  const schema = new Validator(tools.find(tool => tool.name === 'scheduler_create').inputSchema, '2020-12', false);
+  assert.equal(schema.validate({ remind: { text: 'Draft', at: '2030-12-22T09:00:00-05:00' } }).valid, true);
+  assert.equal(schema.validate({ remind: { text: 'Dentist', anchor: { source: 'calendar', id: 'dentist', offsetMs: -900_000 } } }).valid, true);
+  assert.equal(schema.validate({ remind: { text: 'Draft', at: 1, extra: true } }).valid, false);
+  assert.equal(schema.validate({ remind: { text: 'Draft', at: 1 }, name: 'Mixed input' }).valid, false);
+  assert.equal(schema.validate({ name: 'Host job', schedule: { kind: 'hourly', minute: 5 },
+    job: { kind: 'host.custom', input: { host: 'value' } } }).valid, true);
+});

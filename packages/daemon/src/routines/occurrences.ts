@@ -17,13 +17,16 @@ function nextAt(routine: Routine, after: number): number | null {
   return nextRunAtForSchedule({ schedule: routine.schedule }, { now: new Date(after) })?.getTime() ?? null;
 }
 
-function* routineOccurrences(routine: Routine, from: number, to: number): Generator<RoutineOccurrence> {
-  if (!routine.enabled || routine.approvalPending || routine.importIssue) return;
+function hasProjectedSlots(routine: Routine): boolean {
+  if (!routine.enabled || routine.approvalPending || routine.importIssue) return false;
   // Memory-backed stores do not persist timer slots. A finished once run still must stay off the calendar.
-  if (routine.schedule.kind === 'once' && routine.nextRunAt == null && routine.lastRun) return;
+  return !(routine.schedule.kind === 'once' && routine.nextRunAt == null && routine.lastRun);
+}
+
+function* routineOccurrences(routine: Routine, from: number, to: number): Generator<RoutineOccurrence> {
+  if (!hasProjectedSlots(routine)) return;
   // Persisted admission can defer the first slot past one the schedule formula would predict.
   const first = routine.nextRunAt;
-
   let previousAt = null;
   let at = first != null && first >= from ? first : nextAt(routine, from - 1);
   while (at !== null && at < to) {
