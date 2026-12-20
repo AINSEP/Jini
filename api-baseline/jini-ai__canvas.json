@@ -411,6 +411,8 @@
  "./panels": {
   "types": "./dist/panels/index.d.ts",
   "symbols": {
+   "ComponentPanel": "function:7ae712a089",
+   "ComponentPanelProps": "interface:7ef5ee58d3",
    "GuidesPanel": "function:6df8b3327e",
    "GuidesPanelProps": "interface:e41e195192",
    "InspectPanel": "function:44d72dadb5",

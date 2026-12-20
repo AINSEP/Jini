@@ -9,7 +9,7 @@ Headless design commands and A2UI page documents with opt-in browser editing, ca
 |---|---|---|
 | Root | Board design commands, flow, snapshots and checkpoints | None |
 | `/board` | Editable multi-screen board with injected scene and document ports | React |
-| `/panels` | Read-only element inspection and screen lint findings | React |
+| `/panels` | Element inspection, lint findings, and component, layout and guide editing | React |
 | `/sql` | Durable board and checkpoint store over a host database kernel | Kysely |
 | `/adapters/parse5` | Analyze HTML source and fragment context without a DOM | None |
 | `/adapters/browser-capture` | Offline screen measurement, screen snapshot SVG, PNG and the incoming `page.screenshot` port | html2canvas-pro |
@@ -98,6 +98,14 @@ measurement is unavailable, and accepts an optional `formatColour(value, propert
 computed foreground and background colours.
 
 ### Edit element layout in React
+
+Import `ComponentPanel` from `@jini-ai/canvas/panels` and pass the current board,
+the selected screen ID and handle, and host labels. Forward its typed `execute`
+callback through your authorized executor and publish the saved snapshot in
+`onSaved`. Supply the same HTML port used by the executor to offer eligible
+swap targets. The panel displays inherited and explicit properties, applies
+exact variant rows, resets one property at a time, and detaches while preserving
+the rendered element.
 
 Import `LayoutPanel` from `@jini-ai/canvas/panels` and supply the current
 `{ boardId, screenId, handle, revision }`, localized labels, and stable callbacks
