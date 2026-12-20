@@ -105,7 +105,7 @@ export { arg } from './tool-arguments.js';
 export * from "./registration-kit.js";
 export {
   createApprovalProposalStore, createPreparedBatchHandler, type ApprovalSchedulerPort,
-  AGENT_SELF_APPROVAL_DISABLED, type ApprovalResponseAudit,
+  AGENT_SELF_APPROVAL_DISABLED, APPROVAL_SELF_RESPONSE, type ApprovalResponseAudit,
   APPROVAL_WAIT_TIMEOUT_MS, snapshotAccessApproval, resolveApproval, createApprovalHandler,
   expandBatchContexts, createBatchApprovalHandler, applyApprovalPolicy,
   type AccessApprovalResource, type AccessApprovalDescription, type ApprovalPlan, type ApprovalAnswer,

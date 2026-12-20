@@ -156,3 +156,14 @@ it('exposes a distinct size error for byte and cue limits', () => {
   expect(() => writeCaptions({ format: 'vtt', cues: [{ ...cue, text: 'x'.repeat(1001) }] }))
     .toThrow(RangeError);
 });
+
+it.each([{}, { allowWebVttHeaderArrow: true }])('keeps literal brackets with lenient cue markup (%#)', headerOptions => {
+  const header = headerOptions.allowWebVttHeaderArrow ? 'WEBVTT title --> subtitle' : 'WEBVTT title';
+  const track = (text: string) => ({ format: 'vtt' as const, text: `${header}\n\n00:00.000 --> 00:01.000\n${text}\n` });
+  const options = { ...headerOptions, lenientCueMarkup: true };
+  expect(() => parseCaptions(track('<a<'), headerOptions)).toThrow(CaptionMarkupError);
+  expect(() => parseCaptions(track('<a<>'), headerOptions)).toThrow(CaptionMarkupError);
+  expect(parseCaptions(track('<a<'), options)).toEqual([{ ...cue, text: '<a<' }]);
+  expect(() => parseCaptions(track('<a<>'), options)).toThrow(CaptionMarkupError);
+  expect(() => parseCaptions(track('<b>markup</b>'), options)).toThrow(TypeError);
+});
