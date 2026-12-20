@@ -42,6 +42,17 @@ describe('general file reader', () => {
     expect(JSON.stringify(redacted)).not.toContain('wicked-secret');
   });
 
+  it('reads more than 100 CSV rows with default limits', async () => {
+    const reader = createFileReader({ roots: {} });
+    const rows = Array.from({ length: 150 }, (_, index) => [String(index)]);
+    const csv = ['ID', ...rows.map(([id]) => id)].join('\n');
+    const result = await reader.read({ attachmentId: 'visible' }, {
+      attachments: attachment(Buffer.from(csv), 'table.csv'),
+    });
+    expect(result).toMatchObject({ ok: true, content: { kind: 'csv', header: ['ID'], rows } });
+    expect(result.ok && result.content).not.toHaveProperty('nextCursor');
+  });
+
   it('pages CSV data by logical rows and repeats the header', async () => {
     const reader = createFileReader({ roots: {} }, { limits: { maxRows: 1 } });
     const source = { attachmentId: 'visible' };
