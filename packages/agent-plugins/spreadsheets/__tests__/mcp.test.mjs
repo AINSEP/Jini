@@ -211,7 +211,7 @@ test('row and export limits are explicit and CSV neutralizes text formulas', asy
   const join = [{ join: { table: 'many', left: 'key', right: 'key' } }];
   assert.deepEqual((await call(client, 'spreadsheet_query', { table: 'many', steps: join })).error,
     { code: 'join_too_large', message: 'Step 1: The join exceeds the table limits. Filter or select first.' });
-  const longCell = 'x'.repeat(512 * 1024);
+  const longCell = 'x'.repeat(48 * 1024 - 1) + '🌱' + 'x'.repeat(5 * 1024 * 1024);
   await load(client, 'wide.csv', 'text\n' + longCell, 'wide');
   assert.deepEqual(await call(client, 'spreadsheet_query', { table: 'wide', steps: [] }),
     { error: { code: 'output_too_large', message: 'A result row exceeds the query response limit. Select fewer columns or use spreadsheet_export.' } });
