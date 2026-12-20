@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/artifacts",
-  "version": "0.7.37",
+  "version": "0.7.38",
   "description": "Generic in-memory artifact store with validated manifests.",
   "license": "Apache-2.0",
   "repository": {
