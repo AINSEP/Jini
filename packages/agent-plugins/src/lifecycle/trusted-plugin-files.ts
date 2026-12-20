@@ -50,6 +50,7 @@ export interface TrustedPluginPackagesQuery {
 
   /** The file a plugin ships at its root to opt in to this seam. */
   readonly filename: string;
+  readonly fallbackFilename?: string;
 
   /** Plural noun for refusal text, e.g. `"deploy targets"`: "deploy targets from 'x' were not loaded: …". */
   readonly contribution: string;
@@ -148,7 +149,7 @@ function buildModule(ports: AgentPluginLifecyclePorts) {
 
     const verdicts: TrustedPluginVerdict[] = [];
     for (const plugin of installed) {
-      if (!plugin.files.includes(query.filename)) continue;
+      if (!plugin.files.includes(query.filename) && !plugin.files.includes(query.fallbackFilename ?? query.filename)) continue;
       const refusal = await trustRefusal(query, plugin, bundled.get(plugin.pluginId), layout.root);
       const trusted = { pluginId: plugin.pluginId, packageRoot: plugin.packageRoot };
       if (refusal === null) verdicts.push({ trusted: admitPage(trusted, query.requireActive, ports) });

@@ -15,6 +15,7 @@ export interface PluginContributionDefinition<D, T> {
   /** A string is the complete refusal line; successful values retain declaration order. */
   readonly load: (input: { readonly plugin: TrustedPluginPackage; readonly descriptor: D; readonly importModule: PluginModuleImportPort }) => T | string | Promise<T | string>;
   /** Undefined propagates the fault; [] deliberately tolerates a missing source manifest. */
+  readonly fallback?: { readonly filename: string; readonly parse: (input: { readonly raw: string }) => PluginContributionParseResult<D> };
   readonly onReadError?: (input: { readonly plugin: TrustedPluginPackage; readonly error: unknown }) => readonly string[] | undefined;
 }
 export interface LoadedPluginContribution<D, M> {
@@ -35,6 +36,10 @@ export interface LoadPluginContributionsOptional {
   readonly packageRefusal?: (input: { readonly plugin: TrustedPluginPackage }) => string | undefined;
 }
 
+function fallbackQuery(fallback: { readonly filename: string } | undefined) {
+  return fallback ? { fallbackFilename: fallback.filename } : {};
+}
+
 /** Bind traversal to the lifecycle's existing trust/read/import owner. Parser and error policies
  * remain contribution ports: manifests and refusal contracts do not change.
  * @param required - Trusted-file effects, injectable for direct failure and ordering tests.
@@ -50,14 +55,21 @@ export function createPluginContributionLoader(required: PluginContributionPorts
   ): Promise<PluginContributionResult<T>> {
     const { plugin, definition } = input;
     let raw: string;
+    let source = definition;
     try { raw = await required.readFile({ plugin, filename: definition.filename }); }
     catch (error) {
-      const refusals = definition.onReadError?.({ plugin, error });
-      if (refusals === undefined) throw error;
-      return { items: [], refusals };
+      const fallback = definition.fallback;
+      // A malformed or unsafe primary path must surface its own error.
+      if (!fallback || (error as NodeJS.ErrnoException | null)?.code !== 'ENOENT') {
+        const refusals = definition.onReadError?.({ plugin, error });
+        if (refusals === undefined) throw error;
+        return { items: [], refusals };
+      }
+      source = { ...definition, ...fallback };
+      raw = await required.readFile({ plugin, filename: source.filename });
     }
-    const parsed = definition.parse({ raw });
-    if (!parsed.ok) return { items: [], refusals: [`${definition.contribution} from '${plugin.pluginId}' were not loaded: ${definition.filename} is invalid: ${parsed.reason}`] };
+    const parsed = source.parse({ raw });
+    if (!parsed.ok) return { items: [], refusals: [`${definition.contribution} from '${plugin.pluginId}' were not loaded: ${source.filename} is invalid: ${parsed.reason}`] };
     const items: T[] = [];
     // The existing host channel carries diagnostics as well as refusals. Diagnostics do not skip loading.
     const refusals = (parsed.diagnostics ?? []).map(line => `${definition.contribution} from '${plugin.pluginId}': ${line}`);
@@ -79,7 +91,7 @@ export function createPluginContributionLoader(required: PluginContributionPorts
     const { packageRefusal, requireActive = true, ...discovery } = options;
     const verdicts = await required.findPackages({
       ...discovery, workspaceId: input.workspaceId, filename: definition.filename,
-      contribution: definition.contribution, requireActive: definition.kind === 'executable' || requireActive,
+      ...fallbackQuery(definition.fallback), contribution: definition.contribution, requireActive: definition.kind === 'executable' || requireActive,
     });
     const items: T[] = [];
     const refusals: string[] = [];

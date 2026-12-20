@@ -39,9 +39,18 @@ export function defineAgentPluginToolContribution(
   required: { readonly filename: string },
   _optional: Record<string, never> = {},
 ): PluginContributionDefinition<AgentPluginToolDescriptor, LoadedAgentPluginTool> {
-  return defineExecutablePluginContribution<AgentPluginToolDescriptor, AgentPluginToolModule>({
+  const definition = defineExecutablePluginContribution<AgentPluginToolDescriptor, AgentPluginToolModule>({
     filename: required.filename, contribution: 'agent tools',
     parse: parseAgentPluginToolsFile, modulePath: ({ descriptor }) => descriptor.module, validate: validateToolModule,
     refusal: ({ plugin, descriptor, reason }) => `agent tool '${descriptor.name}' from '${plugin.pluginId}' was not loaded: ${reason}`,
   });
+  return { ...definition, fallback: { filename: 'plugin.json', parse: parseInlineTools } };
+}
+
+function parseInlineTools({ raw }: { readonly raw: string }): ReturnType<typeof parseAgentPluginToolsFile> {
+  let value: { tools?: unknown } | null;
+  try { value = JSON.parse(raw); } catch { return { ok: false, reason: 'not valid JSON' }; }
+  // Most plugin manifests have no executable tools.
+  if (value?.tools === undefined) return { ok: true, descriptors: [] };
+  return parseAgentPluginToolsFile({ raw: JSON.stringify({ schemaVersion: 1, tools: value.tools }) });
 }
