@@ -16,7 +16,7 @@ it('delivers only to the bound exchange through the live daemon store', async ()
   const exchange = exchanges.open({ binding, emit: async () => {} });
   try {
     const registry = createApprovalRegistry('surface');
-    const source = mergeApprovalSources([registry]);
+    const source = mergeApprovalSources([registry], { allowAgentSelfApproval: true });
     const input = { registry, card: { runId: 'r' }, exchanges, exchangeId: exchange.id };
     registerSurfaceExchange({ ...input, binding: { ...binding, principalId: 'other' } });
     registerSurfaceExchange({ ...input, binding });
@@ -45,14 +45,17 @@ it('keeps owner, document and relay secrets in closures and denies unchecked bat
   const ordinary = mergeApprovalSources([registry]);
   const cards = await ordinary.list();
   expect(JSON.stringify(cards)).not.toContain('private');
-  for (const index of [0, 3, 4]) {
-    const card = cards[index]!;
-    expect(await ordinary.answer({ id: card.id, decision: card.choices[0]! })).toEqual({ accepted: false });
+  for (const card of cards) {
+    expect(await ordinary.answer({ id: card.id, decision: card.choices[0]! })).toEqual({
+      accepted: false, code: 'ALLOW_AGENT_SELF_APPROVAL_DISABLED', message: expect.stringContaining('allowAgentSelfApproval'),
+    });
   }
   expect(confirm).not.toHaveBeenCalled();
+  expect(answer).not.toHaveBeenCalled();
+  expect(answerCard).not.toHaveBeenCalled();
   expect(submit).not.toHaveBeenCalled();
   expect(onPress).not.toHaveBeenCalled();
-  const isolated = mergeApprovalSources([registry], { dev: true, testProfile: true });
+  const isolated = mergeApprovalSources([registry], { allowAgentSelfApproval: true });
   const pending = await isolated.list();
   for (const card of pending) {
     expect(await isolated.answer({ id: card.id, decision: card.choices[0]!,

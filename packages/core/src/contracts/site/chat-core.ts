@@ -143,7 +143,7 @@ export interface ApprovalAnswer {
   decision: string;
   picks?: readonly string[];
 }
-export interface AnswerReceipt { accepted: boolean }
+export interface AnswerReceipt { accepted: boolean; code?: string; message?: string }
 export interface ApprovalSource {
   source: string;
   list(): Promise<readonly PendingApproval[]>;

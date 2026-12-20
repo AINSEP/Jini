@@ -47,15 +47,22 @@ it('rejects disposed, changed and expired presentations and forwards notificatio
 });
 
 it('blocks human-only claims on the registry and rejects forged profile arguments', async () => {
-  const registry = createApprovalRegistry('human');
+  const auditResponse = vi.fn();
+  const registry = createApprovalRegistry('human', { auditResponse });
   const respond = vi.fn(() => true);
   registry.register({ humanOnly: true, choices: ['allow'] }, respond);
   for (const source of [registry, mergeApprovalSources([registry], { dev: false, testProfile: true })]) {
     const [card] = await source.list();
     const forged = { id: card!.id, decision: 'allow', testProfile: true, dev: true };
-    expect(await source.answer(forged)).toEqual({ accepted: false });
+    expect(await source.answer(forged)).toEqual({
+      accepted: false, code: 'ALLOW_AGENT_SELF_APPROVAL_DISABLED', message: expect.stringContaining('allowAgentSelfApproval'),
+    });
   }
   expect(respond).not.toHaveBeenCalled();
+  expect(auditResponse).not.toHaveBeenCalled();
+  const [card] = await registry.list();
+  expect(await registry.answerHuman({ id: card!.id, decision: 'allow' })).toEqual({ accepted: true });
+  expect(auditResponse).toHaveBeenCalledExactlyOnceWith({ approvalId: card!.id, respondedBy: 'human', decision: 'allow' });
 });
 
 it('releases a failed claim through both registry and router until accepted', async () => {
