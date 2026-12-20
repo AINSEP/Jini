@@ -6,6 +6,9 @@ import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
 import type { PluginProviderResource } from '@jini-ai/core/contracts/plugin-sdk';
 import type { OpenSqliteTraceDatabase } from './contract.js';
+import type { SqliteTraceDiagnostic, SqliteTraceFailureObservability } from './failures.js';
+
+export type { SqliteTraceDiagnostic, SqliteTraceFailureFields, SqliteTraceFailureKind, SqliteTraceFailureObservability } from './failures.js';
 
 const require = createRequire(import.meta.url);
 const manifestEntry = '@jini-ai/provider-plugins/observability-sqlite-trace';
@@ -24,7 +27,8 @@ export interface OpenSqliteTraceOptions {
   /** A trusted provider artifact. Defaults to the manifest shipped with this package. */
   manifestPath?: string;
   exactSecrets?: readonly string[];
-  onFailure?(error: unknown): void;
+  onFailure?(error: unknown, event: SqliteTraceDiagnostic): void;
+  failureObservability?: SqliteTraceFailureObservability;
 }
 
 export type SqliteTraceProviderLoader = (
@@ -109,7 +113,10 @@ export async function openSqliteTrace(
     manifestPath: options.manifestPath ?? require.resolve(manifestEntry), hostSdkVersion: '1.0.0',
     id: 'sqlite_trace', settings: { ...settings },
   };
-  const factoryOptions = { open, exactSecrets: options.exactSecrets ?? [], onFailure: ({ error }: { error: unknown }) => options.onFailure?.(error) };
+  const factoryOptions = {
+    open, exactSecrets: options.exactSecrets ?? [], failureObservability: options.failureObservability,
+    onFailure: (event: SqliteTraceDiagnostic) => options.onFailure?.(event.error, event),
+  };
   const ai = await loadProvider({ ...required, contract: 'ai_trace' }, {
     factoryOptions, validate: provider => hasMethods(provider, ['record']),
   });

@@ -11,7 +11,8 @@ import { expect, test } from 'vitest';
 
 const packageRoot = fileURLToPath(new URL('../../../', import.meta.url));
 
-test('root and default dispatcher use installed dependencies; web entry needs opt-in peers', () => {
+// A physical installation copies two built packages and starts two independent Node processes.
+test('root and default dispatcher use installed dependencies; web entry needs opt-in peers', { timeout: 60_000 }, () => {
   const fixture = mkdtempSync(join(tmpdir(), 'jini-platform-nohtml-'));
   const installed = join(fixture, 'node_modules/@jini-ai/platform');
   try {

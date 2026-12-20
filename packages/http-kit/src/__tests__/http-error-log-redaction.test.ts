@@ -50,6 +50,8 @@ function isLoggerRecordArg(arg: ts.Expression, index: number, file: ts.SourceFil
 }
 
 function rawErrorLogs(source: string): string[] {
+  // The AST matcher requires this contiguous receiver and method spelling in the original text.
+  if (!/(?:console|logger)\.(?:error|warn|log)/.test(source)) return [];
   const file = ts.createSourceFile('boundary.ts', source, ts.ScriptTarget.Latest, true);
   const violations: string[] = [];
   const visit = (node: ts.Node): void => {
@@ -150,11 +152,10 @@ describe('HTTP exception logging class guard', () => {
     expect(rawErrorLogs('logger.warn({ message: redactSecrets({ input: name }), extra: name })')).not.toEqual([]);
   });
 
-  it('requires the shared redactor at every exception log in HTTP packages', () => {
+  it.each(['daemon', 'http-kit', 'server'])('requires the shared redactor at every exception log in %s', name => {
     const packages = fileURLToPath(new URL('../../../', import.meta.url));
-    const violations = ['daemon', 'http-kit', 'server'].flatMap(name =>
-      sources(join(packages, name, 'src')).flatMap(path => rawErrorLogs(readFileSync(path, 'utf8')).map(call => `${path}: ${call}`)),
-    );
+    const violations = sources(join(packages, name, 'src')).flatMap(path =>
+      rawErrorLogs(readFileSync(path, 'utf8')).map(call => `${path}: ${call}`));
     expect(violations).toEqual([]);
   });
 
@@ -196,11 +197,11 @@ describe('HTTP exception logging class guard', () => {
     expect(rawCaughtErrorLogs('const view = <button onClick={() => { try { save(); } catch (unexpected) { console.error("save failed", unexpected); } }} />;', 'view.tsx')).not.toEqual([]);
   });
 
-  it('requires shared redaction for caught errors across the remaining packages', () => {
+  it.each(['core', 'cms', 'agent-runtime', 'mcp', 'db', 'chat', 'plugins', 'ui'])(
+    'requires shared redaction for caught errors in %s', name => {
     const packages = fileURLToPath(new URL('../../../', import.meta.url));
-    const violations = ['core', 'cms', 'agent-runtime', 'mcp', 'db', 'chat', 'plugins', 'ui'].flatMap(name =>
-      sources(join(packages, name, 'src')).flatMap(path => rawCaughtErrorLogs(readFileSync(path, 'utf8'), path).map(call => `${path}: ${call}`)),
-    );
+    const violations = sources(join(packages, name, 'src')).flatMap(path =>
+      rawCaughtErrorLogs(readFileSync(path, 'utf8'), path).map(call => `${path}: ${call}`));
     expect(violations).toEqual([]);
   });
 });

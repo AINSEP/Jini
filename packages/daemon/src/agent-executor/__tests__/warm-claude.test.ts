@@ -160,7 +160,8 @@ describe.runIf(process.platform !== 'win32')('warm Claude stream-json sessions',
       expect(usage).toBe(1);
       expect(p.child.stdout.listenerCount('data')).toBe(1);
       expect(p.child.stderr.listenerCount('data')).toBe(1);
-      expect(p.child.listenerCount('close')).toBe(1);
+      // The supervisor and the warm session each have one process-lifetime listener.
+      expect(p.child.listenerCount('close')).toBe(2);
     }
     expect(f.children).toHaveLength(1);
     expect(f.holds.size).toBe(1);

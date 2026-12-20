@@ -1,6 +1,6 @@
-import type { CanvasScreen, CanvasSnapshot } from '../contracts.js';
+import type { CanvasInlineDeclaration, CanvasScreen, CanvasSnapshot } from '../contracts.js';
 import type { CanvasElement, CanvasHtmlPort } from '../ports.js';
-import { patchInlineStyle } from './inline-style.js';
+import { decodeStyleAttribute, patchInlineStyle, readInlineStyle } from './inline-style.js';
 import { diagnosticLabel, fieldError, record, rejectInput } from './input.js';
 
 export function screenById({ board, screenId }: { board: CanvasSnapshot; screenId: string }): CanvasScreen {
@@ -58,9 +58,11 @@ function styleUpdates(value: unknown): ReadonlyMap<string, string> {
   }));
 }
 
-function withStyle({ source, element, value }: { source: string; element: CanvasElement; value: unknown }): string {
+function withStyle({ source, element, updates }: {
+  source: string; element: CanvasElement; updates: ReadonlyMap<string, string | null>;
+}): string {
   const range = element.style;
-  const update = patchInlineStyle({ source: range?.value ?? '', updates: styleUpdates(value) }).replaceAll('"', '&quot;');
+  const update = patchInlineStyle({ source: range?.value ?? '', updates }).replaceAll('"', '&quot;');
   if (!range) {
     // A self-closing slash must stay last in the opening tag.
     const close = element.openEnd - (source[element.openEnd - 2] === '/' ? 2 : 1);
@@ -73,16 +75,28 @@ export function patchElement({ screen, element, text, style }: {
   screen: CanvasScreen; element: CanvasElement; text?: string | undefined; style?: unknown;
 }): CanvasScreen {
   let source = screen.html;
-  if (element.start < 0 || element.openEnd <= element.start) {
-    rejectInput('canvas.handle.unsafe', `This element does not have a safe opening source range. Cannot safely edit the source range of ${diagnosticLabel(element.handle)}.`);
-  }
+  assertOpening(element, source);
   if (text !== undefined) {
     if (!element.text) rejectInput('canvas.handle.unsafe', `Only a safely bounded text leaf can be edited. Cannot safely edit the source range of ${diagnosticLabel(element.handle)}.`);
     source = source.slice(0, element.text.start) + escapeText(text) + source.slice(element.text.end);
   }
   // Text comes after the opening tag, so the original attribute offsets remain valid.
-  if (style !== undefined) source = withStyle({ source, element, value: style });
+  if (style !== undefined) source = withStyle({ source, element, updates: styleUpdates(style) });
   return { ...screen, html: source };
+}
+
+function assertOpening(element: CanvasElement, source: string): void {
+  if (element.start < 0 || element.openEnd <= element.start || element.openEnd > source.length) {
+    rejectInput('canvas.handle.unsafe', `This element does not have a safe opening source range. Cannot safely edit the source range of ${diagnosticLabel(element.handle)}.`);
+  }
+}
+
+export function patchGeneratedStyle({ screen, element, updates }: {
+  screen: CanvasScreen; element: CanvasElement; updates: ReadonlyMap<string, string | null>;
+}): CanvasScreen {
+  assertOpening(element, screen.html);
+  const html = withStyle({ source: screen.html, element, updates });
+  return html === screen.html ? screen : { ...screen, html };
 }
 
 function assertUnowned(handle: string): never {
@@ -132,4 +146,18 @@ export function assertHostHtmlPatch({ board, before, after, html }: {
     // Opening attributes such as style belong to the screen. Linked inner bytes have a single writer.
     if (linkedBytes(before, source.get(handle)) !== linkedBytes(after, root)) assertUnowned(handle);
   }
+}
+
+export function checkedStyle(source: string, handle: string, updates: ReadonlyMap<string, string | null>): readonly CanvasInlineDeclaration[] {
+  const decoded = decodeStyleAttribute(source);
+  const declarations = readInlineStyle(decoded);
+  if (source === decoded) return declarations;
+  const managed = (rows: readonly CanvasInlineDeclaration[]) => rows.map(row => row.property).filter(key => updates.has(key));
+  const original = managed(readInlineStyle(source, { rawAttribute: true }));
+  const effective = managed(declarations);
+  const mismatched = effective.find((key, index) => key !== original[index]) ?? original[effective.length];
+  // Encoded names or delimiters can hide declarations from the raw source patcher.
+  if (mismatched) rejectInput('canvas.layout.conflict',
+    `Resolve ${mismatched} on ${diagnosticLabel(handle)} before applying layout.`);
+  return declarations;
 }

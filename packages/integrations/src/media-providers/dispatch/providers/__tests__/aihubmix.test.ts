@@ -167,11 +167,11 @@ describe('renderAIHubMixImage', () => {
             vi.stubGlobal('fetch', vi.fn(async () => new Response('bad request', { status: 400 })));
             await expect(renderAIHubMixImage({ ctx: baseCtx(), credentials: { apiKey: 'ahm-test', model: 'aihubmix-gemini-3-pro-image-preview' } })).rejects.toThrow(/^aihubmix image \(gemini\) 400: bad request$/);
         });
-        it('falls back to an empty error body when reading the non-OK response text itself fails', async () => {
+        it('retains buffered error evidence when the Response.text convenience method fails', async () => {
             vi.stubGlobal('fetch', vi.fn(async () => new Response('unreadable error', { status: 500 })));
             // The guarded transport buffers bytes before the provider reads its reconstructed Response.
             vi.spyOn(Response.prototype, 'text').mockRejectedValueOnce(new Error('stream closed'));
-            await expect(renderAIHubMixImage({ ctx: baseCtx(), credentials: { apiKey: 'ahm-test', model: 'aihubmix-gemini-3-pro-image-preview' } })).rejects.toThrow(/^aihubmix image \(gemini\) 500: $/);
+            await expect(renderAIHubMixImage({ ctx: baseCtx(), credentials: { apiKey: 'ahm-test', model: 'aihubmix-gemini-3-pro-image-preview' } })).rejects.toThrow(/^aihubmix image \(gemini\) 500: unreadable error$/);
         });
         it('throws when the response has no inline image data anywhere', async () => {
             vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'no image' }] } }] }), { status: 200 })));
@@ -217,9 +217,13 @@ describe('renderAIHubMixImage response decoding (pinned before refactor)', () =>
             'aihubmix gemini image response had no inline image data: {"candidates":[{"content":{"parts":[{"inlineData":{"data":42}}]}}]}',
         );
     });
-    it('surfaces the raw JSON SyntaxError, untagged, for a non-JSON 200 Gemini body (reported, not fixed)', async () => {
+    it('normalizes a non-JSON 200 Gemini reply into structured failure evidence', async () => {
         vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>oops</html>', { status: 200 })));
-        await expect(renderAIHubMixImage({ ctx: baseCtx(), credentials: GEMINI })).rejects.toThrow(SyntaxError);
+        await expect(renderAIHubMixImage({ ctx: baseCtx(), credentials: GEMINI })).rejects.toMatchObject({
+            code: 'UNKNOWN_ERROR',
+            message: `Unexpected token '<', "<html>oops</html>" is not valid JSON`,
+            failure: { code: 'UNKNOWN_ERROR', vendorMessage: `Unexpected token '<', "<html>oops</html>" is not valid JSON` },
+        });
     });
     it('falls through an empty b64_json to the url download', async () => {
         vi.stubGlobal('fetch', vi.fn(async (url: string) => (url === 'http://203.0.113.7/y.png'

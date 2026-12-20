@@ -187,6 +187,49 @@ export interface CanvasScreenInspection {
   readonly instance?: CanvasInstance;
 }
 
+interface CanvasLayoutSpacing {
+  readonly gap?: number;
+  readonly padding?: number;
+  readonly align?: 'start' | 'center' | 'end' | 'stretch';
+  readonly justify?: 'start' | 'center' | 'end' | 'space-between';
+}
+
+export type CanvasLayoutContainer = { readonly mode: 'none' }
+  | (CanvasLayoutSpacing & { readonly mode: 'stack'; readonly direction?: 'row' | 'column'; readonly wrap?: boolean })
+  | (CanvasLayoutSpacing & { readonly mode: 'grid'; readonly columns: number; readonly rows?: number });
+
+export type CanvasLayoutChild = { readonly sizing: 'hug' | 'fill' }
+  | { readonly sizing: 'fixed'; readonly width: number; readonly height: number };
+
+export type CanvasConstraintAxis = { readonly pin: 'start' | 'end'; readonly offset: number }
+  | { readonly pin: 'center' }
+  | { readonly pin: 'stretch' | 'scale'; readonly start: number; readonly end: number };
+
+export type CanvasConstraints = { readonly position: 'static' | 'relative'; readonly horizontal?: never; readonly vertical?: never }
+  | { readonly position: 'absolute'; readonly horizontal: CanvasConstraintAxis; readonly vertical: CanvasConstraintAxis };
+
+export interface CanvasLayoutEntry {
+  readonly handle: string;
+  readonly mode: CanvasLayoutContainer['mode'] | 'unknown';
+  readonly sizing: CanvasLayoutChild['sizing'] | 'unknown';
+  readonly position: CanvasConstraints['position'] | 'unknown';
+  readonly anchors?: { readonly horizontal: CanvasConstraintAxis; readonly vertical: CanvasConstraintAxis };
+  readonly box?: CanvasMeasurement['box'];
+  readonly declarations: readonly CanvasInlineDeclaration[];
+}
+
+export interface CanvasScreenLayout {
+  readonly revision: number;
+  readonly entries: readonly CanvasLayoutEntry[];
+  readonly measurementCoverage: 'unbound' | 'computed';
+}
+
+/** One visible direct-text sample per unique, handled element. */
+export type CanvasContrastSample = { readonly handle: string } & (
+  | { readonly ratio: number; readonly largeText: boolean }
+  | { readonly ratio: 'unknown' }
+);
+
 export interface CanvasLintFinding {
   readonly code: `canvas.lint.${string}`;
   readonly severity: 'error' | 'warning';

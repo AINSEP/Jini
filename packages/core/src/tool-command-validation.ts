@@ -303,7 +303,7 @@ function fieldIssue({ issue, schema }: { issue: OutputUnit; schema: unknown }): 
 
 const schemaTypeNames: readonly string[] = ['array', 'boolean', 'integer', 'null', 'number', 'object', 'string'];
 
-const validationHints = new Map([
+const validationHints: ReadonlyMap<string, string> = new Map([
   ['required', 'supply all required fields'],
   ['enum', 'choose a value allowed by the input schema'],
   ['const', 'supply the value specified by the input schema'],

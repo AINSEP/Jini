@@ -7,12 +7,16 @@ import {
 } from '@jini-ai/canvas/adapters/excalidraw';
 import { PrototypePlayer, type PrototypeMeasureRequest } from '@jini-ai/canvas/prototype';
 import { createBrowserMeasure } from '@jini-ai/canvas/adapters/browser-capture';
-import type { CanvasDrawingElement, CanvasSnapshot } from '@jini-ai/canvas';
+import { InspectPanel, LayoutPanel, LintPanel, type InspectPanelProps, type LayoutPanelProps, type LintPanelProps } from '@jini-ai/canvas/panels';
+import type { CanvasDrawingElement, CanvasScreenInspection, CanvasScreenLint, CanvasSnapshot } from '@jini-ai/canvas';
 import sample from '../examples/event-schedule.json';
-import { captureSample, measureSample } from './capture-fixture.js';
+import { captureSample, contrastSample, measureConstraintResize, measureGridTracks, measureSample } from './capture-fixture.js';
 
-const narrow = new URLSearchParams(location.search).has('narrow');
-const key = narrow ? 'canvas-browser-host-board' : 'canvas-browser-regression-board';
+const params = new URLSearchParams(location.search);
+const narrow = params.has('narrow');
+const screenToolsKey = 'canvas-browser-screen-tools-board';
+const boardKey = narrow ? 'canvas-browser-host-board' : 'canvas-browser-regression-board';
+const key = params.has('screen-tools') ? screenToolsKey : boardKey;
 const layoutRef = createRef<BoardLayoutHandle>();
 const engine = narrow ? createExcalidrawBoardScene({
   UIOptions: { tools: { image: false } }, initialAppState: { viewBackgroundColor: '#f6fffa' },
@@ -86,8 +90,16 @@ Object.assign(window, { canvasSmoke: {
   liveDrawing: () => liveDrawing,
   savedDrawing: () => board.drawing,
   capture: captureSample,
+  measureConstraintResize,
+  measureGridTracks,
   measure: measureSample,
+  contrast: contrastSample,
   componentPreview,
+  publishScreenToolsBoard: (snapshot: CanvasSnapshot) => {
+    board = snapshot;
+    listeners.forEach(listener => listener(board));
+  },
+  saveScreenToolsBoard: (snapshot: CanvasSnapshot) => localStorage.setItem(screenToolsKey, JSON.stringify(snapshot)),
   zoom: () => zoom,
   fit: () => layoutRef.current?.fit(),
   changeZoom: (to: number) => layoutRef.current?.zoom({ to }),
@@ -95,17 +107,28 @@ Object.assign(window, { canvasSmoke: {
   hasEditTools,
 } });
 
+function sampleScreenText(html: string): string | undefined {
+  // Render the saved heading as inert React text.
+  return new DOMParser().parseFromString(html, 'text/html').querySelector('h1')?.textContent ?? undefined;
+}
+
 const editor = <BoardCanvas layoutRef={layoutRef} fixedScreenSize={narrow}
   board={board} mode="editable" store={store} scene={scene} onSelection={ids => { selection = ids; }}
   documents={{
     resolveDocument: ({ screen }) => screen.html,
-    renderScreen: ({ screen }) => <article className="sample-card" data-screen-card={screen.id}><h2>{screen.title}</h2></article>,
+    renderScreen: ({ screen }) => <article className="sample-card" data-screen-card={screen.id}>
+      <h2>{screen.title}</h2>
+      {params.has('screen-tools') && <p>{sampleScreenText(screen.html)}</p>}
+    </article>,
   }}
 />;
 
 const root = createRoot(document.querySelector('#root')!);
-root.render(new URLSearchParams(location.search).has('prototype') ? <PrototypeFixture />
-  : new URLSearchParams(location.search).has('drawing') ? <DrawingExportFixture /> : narrow
+root.render(params.has('prototype') ? <PrototypeFixture />
+  : params.has('inspect') ? <InspectionFixture />
+  : params.has('layout-panel') ? <LayoutFixture />
+  : params.has('lint') ? <LintFixture />
+  : params.has('drawing') ? <DrawingExportFixture /> : narrow
   ? <main style={{ width: 580, height: 640 }}>
     <div style={{ height: 100 }} />
     <div style={{ height: 600 }}>{editor}</div>
@@ -149,6 +172,144 @@ function DrawingExportFixture() {
       drawingExports.png.push(`${fileName}:${signature.join(',')}`);
       return true;
     }}
+  />;
+}
+
+
+const inspectLabels: InspectPanelProps['labels'] = {
+  title: 'Inspect element', emptySelection: 'Select an element', pending: 'Reading selection',
+  failure: 'Inspection failed', retry: 'Retry', ancestry: 'Element path',
+  incompleteAncestry: 'Path may be incomplete', authoredCss: 'Authored CSS',
+  noDeclarations: 'No inline declarations', computedCss: 'Computed CSS',
+  box: 'Box model', measurementsUnavailable: 'Measurements unavailable',
+  tokenReferences: 'Token references', unresolvedToken: 'Unresolved', tokenMatches: 'Probable token matches',
+  component: 'Component', override: 'Text override', emptyValue: 'Empty string',
+  bounds: { x: 'X', y: 'Y', width: 'Width', height: 'Height' },
+  sides: { top: 'Top', right: 'Right', bottom: 'Bottom', left: 'Left' },
+  layers: { margin: 'Margin', border: 'Border', padding: 'Padding' },
+};
+
+function InspectionFixture() {
+  const [handle, select] = useState('summary');
+  return <>
+    <button type="button" onClick={() => select('detail')}>Select detail</button>
+    <button type="button" onClick={() => select('measured')}>Select measured</button>
+    <InspectPanel selection={{ boardId: 'fixture', screenId: 'schedule', handle, revision: 7 }}
+      labels={inspectLabels} inspect={readInspection}
+      formatColour={value => `Formatted ${value}`}
+    />
+  </>;
+}
+
+const readInspection: InspectPanelProps['inspect'] = ({ screenId, handle }, { signal }) => {
+  const result: CanvasScreenInspection = {
+    screenId, handle, revision: 7, ancestors: ['page'], ancestryComplete: true,
+    measurementCoverage: 'unbound',
+    declarations: [
+      { property: 'color', value: handle === 'summary' ? 'red' : 'var(--ink)', important: false },
+      { property: 'color', value: 'var(--missing)', important: true },
+    ],
+    references: [{ property: 'color', name: '--ink', value: '#123456' }, { property: 'color', name: '--missing' }],
+    matches: [{ property: 'color', name: '--accent', type: 'color', value: '#123456' }],
+    instance: { screenId, handle, componentId: 'event', props: { badge: false, title: '<detail>' } },
+  };
+  // Ignore cancellation deliberately so the browser test can deliver the stale reply.
+  if (handle === 'summary') return new Promise(resolve => {
+    Object.assign(window, { finishStaleInspection: () => {
+      resolve(result);
+      return signal.aborted;
+    } });
+  });
+  if (handle === 'measured') return Promise.resolve({
+    ...result, measurementCoverage: 'computed', computed: {
+      handle, box: { x: 1, y: 2, width: 100, height: 40 },
+      styles: { 'padding-left': '3px', 'border-top-width': '1px', 'margin-right': '6px', color: 'rgb(18, 52, 86)' },
+    },
+  });
+  return Promise.resolve(result);
+};
+
+const lintLabels: LintPanelProps['labels'] = {
+  title: 'Screen lint', emptyScope: 'Choose a board', pending: 'Checking screens',
+  failure: 'Lint failed', retry: 'Retry lint', noFindings: 'No findings', truncated: 'More findings omitted',
+  source: { full: 'Full source', handled: 'Handled source only', unsafe: 'Source checks limited by unsafe markup' },
+  coverageUnavailable: 'Coverage unavailable', contrastSkipped: 'Contrast skipped', auditSkipped: 'Audit skipped',
+  severity: { warning: 'Warning', error: 'Error' },
+  jump: handle => `Select ${handle}`, jumpUnavailable: 'Element selection unavailable',
+};
+
+const lintResult: CanvasScreenLint = {
+  revision: 7, truncated: false,
+  coverage: [
+    { screenId: 'schedule', source: 'full', contrast: false, audit: false },
+    { screenId: 'detail', source: 'handled', contrast: true, audit: false },
+  ],
+  findings: [
+    { screenId: 'schedule', handle: 'summary', code: 'canvas.lint.missing-name', severity: 'warning', message: 'Name the summary button.' },
+    { screenId: 'detail', handle: 'summary', code: 'canvas.lint.duplicate-handle', severity: 'error', message: 'The summary handle is duplicated.' },
+  ],
+};
+
+function LintFixture() {
+  const [revision, setRevision] = useState(7);
+  const [selected, setSelected] = useState('');
+  return <>
+    <button type="button" onClick={() => setRevision(current => current + 1)}>Advance revision</button>
+    <output aria-label="Selected element">{selected}</output>
+    <LintPanel scope={{ boardId: 'fixture', revision }} labels={lintLabels}
+      lint={readLint} screenLabel={id => id === 'schedule' ? 'Schedule' : 'Session detail'}
+      canJump={() => true} onJump={({ screenId, handle }) => setSelected(`${screenId}/${handle}`)}
+    />
+  </>;
+}
+
+let lintReads = 0;
+const readLint: LintPanelProps['lint'] = (_input, { signal }) => {
+  const revision = 7 + lintReads++;
+  // Keep the intermediate read pending and allow it to resolve after a new revision wins.
+  if (revision === 8) return new Promise(resolve => {
+    Object.assign(window, { finishStaleLint: () => {
+      resolve({ ...lintResult, revision });
+      return signal.aborted;
+    } });
+  });
+  return Promise.resolve(revision === 7 ? lintResult : { ...lintResult, revision, findings: [] });
+};
+
+const layoutLabels: LayoutPanelProps['labels'] = {
+  title: 'Layout', emptySelection: 'Select an element', reading: 'Reading layout', saving: 'Saving layout',
+  readFailure: 'Layout read failed', writeFailure: 'Layout change conflicted', retry: 'Retry layout',
+  apply: 'Apply layout', container: 'Container mode', child: 'Child sizing', direction: 'Direction',
+  wrap: 'Wrap', align: 'Align', justify: 'Justify', authored: 'Authored layout', measurements: 'Measured box',
+  measurementsUnavailable: 'Box unavailable',
+  choices: { unchanged: 'Unchanged', none: 'Block', stack: 'Stack', grid: 'Grid', hug: 'Hug', fill: 'Fill',
+    fixed: 'Fixed', row: 'Row', column: 'Column', stretch: 'Stretch', start: 'Start', center: 'Center',
+    end: 'End', 'space-between': 'Space between' },
+  fields: { columns: 'Columns', rows: 'Rows', gap: 'Gap', padding: 'Padding', x: 'X', y: 'Y', width: 'Width', height: 'Height' },
+};
+
+const layoutWrites: Parameters<LayoutPanelProps['setLayout']>[0][] = [];
+let layoutRevision = 7;
+
+const readPanelLayout: LayoutPanelProps['readLayout'] = async ({ handle }) => ({
+  revision: layoutRevision, measurementCoverage: 'computed',
+  entries: [{ handle: handle!, mode: 'stack', sizing: 'unknown', position: 'static', declarations: [],
+    box: { x: 0, y: 0, width: layoutRevision === 7 ? 100 : 240, height: 40 } }],
+});
+
+const writePanelLayout: LayoutPanelProps['setLayout'] = async input => {
+  layoutWrites.push(input);
+  // Simulate a concurrent save after the first successful edit.
+  if (layoutWrites.length > 1) throw new Error('Board fixture changed. Read its revision again. Details: canvas.revision.stale');
+  return { revision: ++layoutRevision };
+};
+
+function LayoutFixture() {
+  const [revision, setRevision] = useState(7);
+  Object.assign(window, { layoutWrites });
+  return <LayoutPanel selection={{ boardId: 'fixture', screenId: 'schedule', handle: 'summary', revision }}
+    labels={layoutLabels} readLayout={readPanelLayout} setLayout={writePanelLayout}
+    onSaved={result => setRevision(result.revision)}
   />;
 }
 

@@ -10,6 +10,9 @@ import { createSqliteTraceObservabilityPort } from './observability-port.js';
 import { InvalidResourceSampling, type ResourceSamplerOptions } from './resource-sampler.js';
 import type { OpenSqliteTraceDatabase } from './contract.js';
 
+import type { SqliteTraceDiagnostic, SqliteTraceFailureObservability } from './failures.js';
+
+export type { SqliteTraceDiagnostic, SqliteTraceFailureFields, SqliteTraceFailureKind, SqliteTraceFailureObservability } from './failures.js';
 export type { ResourceSamplerOptions };
 export type { TraceProcessRole } from './contract.js';
 
@@ -40,6 +43,12 @@ function optionalObject<T extends object>({ bag, name }: { readonly bag: Readonl
   return value as T;
 }
 
+function failureObservabilityOptions(optional: Readonly<Record<string, unknown>>) {
+  const port = optionalObject<SqliteTraceFailureObservability>({ bag: optional, name: 'failureObservability' });
+  // Omit the option for hosts using only the diagnostic callback.
+  return port === undefined ? {} : { failureObservability: port };
+}
+
 /** Opens the plugin's own file and returns the one store both ports write through. */
 function createTraceStore(required: Readonly<Record<string, unknown>>, optional: Readonly<Record<string, unknown>> = {}): SqliteTraceStore {
   const { path, app, scenario, commit, capture, retention } = readSqliteTraceConfiguration({ settings: required });
@@ -48,9 +57,10 @@ function createTraceStore(required: Readonly<Record<string, unknown>>, optional:
     throw new SqliteTraceProviderConfigError({ details: 'optional.open is missing: pass open(path) from the host driver (see README).' });
   }
   const exactSecrets = optionalStringList({ bag: optional, name: 'exactSecrets' });
-  const onFailure = optionalFunction<({ error }: { readonly error: unknown }) => void>({ bag: optional, name: 'onFailure' });
+  const onFailure = optionalFunction<(event: SqliteTraceDiagnostic) => void>({ bag: optional, name: 'onFailure' });
   const resourceSampling = optionalObject<ResourceSamplerOptions>({ bag: optional, name: 'resourceSampling' });
   return createSqliteTraceStore({ open, path, tags: { app, scenario, commit }, capture, ...(retention === undefined ? {} : { retention }), ...(exactSecrets === undefined ? {} : { exactSecrets }) }, {
+    ...failureObservabilityOptions(optional),
     ...(onFailure === undefined ? {} : { onFailure }),
     ...(resourceSampling === undefined ? {} : { resourceSampling }),
   });

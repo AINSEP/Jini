@@ -5,8 +5,8 @@ export type BinaryMediaMime =
   | 'audio/wav' | 'audio/aiff' | 'audio/flac' | 'audio/ogg' | 'audio/mp4'
   | 'audio/aac' | 'audio/mpeg' | 'video/quicktime' | 'video/mp4' | 'video/webm';
 
-const audioBrands = new Set(['M4A ', 'M4B ', 'M4P ']);
-const videoBrands = new Set(['isom', 'iso2', 'mp41', 'mp42', 'avc1']);
+const audioBrands: ReadonlySet<string> = new Set(['M4A ', 'M4B ', 'M4P ']);
+const videoBrands: ReadonlySet<string> = new Set(['isom', 'iso2', 'mp41', 'mp42', 'avc1']);
 const oggMarkers = ['OpusHead', '\x01vorbis', '\x7fFLAC'];
 
 function matches(body: Uint8Array, offset: number, tag: string): boolean {

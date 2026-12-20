@@ -66,7 +66,11 @@ test('a real bundled install discovers the calendar skill and excludes tests', a
     archiveReader: lifecycle.createBundledSourceArchiveReader({}),
   });
   assert.equal(installed.id, 'jini/calendar');
-  assert.deepEqual(installed.skills, [{ name: 'calendar', skillPath: 'skills/calendar/SKILL.md' }]);
+  assert.deepEqual(installed.skills, [
+    { name: 'calendar', skillPath: 'skills/calendar/SKILL.md' },
+    { name: 'find-a-meeting-time', skillPath: 'skills/find-a-meeting-time/SKILL.md' },
+    { name: 'plan-my-day', skillPath: 'skills/plan-my-day/SKILL.md' },
+  ]);
 });
 
 test('documentation, skills and UI are independent of host products', async () => {

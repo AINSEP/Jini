@@ -6,7 +6,7 @@ export const position = { min: -100_000, max: 100_000 };
 const screenKeys = ['title', 'frame', 'html', 'x', 'y'];
 const sizes = { phone: [390, 844], tablet: [768, 1024], desktop: [1440, 900] } as const;
 
-function frameFields(input: Input): Pick<CanvasScreen, 'frame' | 'width' | 'height' | 'viewportWidth'> {
+export function frameFields(input: Input): Pick<CanvasScreen, 'frame' | 'width' | 'height' | 'viewportWidth'> {
   const frame = choice(input, 'frame', ['phone', 'tablet', 'desktop']);
   const [width, height] = sizes[frame];
   return { frame, width, height, viewportWidth: width };
@@ -29,10 +29,13 @@ export function asScreen(screen: CanvasScreen): RevisionedScreen {
   return { ...screen, revision: screen.revision ?? 0 };
 }
 
-function selectScreen(board: CanvasSnapshot, input: Input): RevisionedScreen {
+export function selectScreen(board: CanvasSnapshot, input: Input, key = 'revision'): RevisionedScreen {
   const selected = asScreen(screenById({ board, screenId: id(input, 'screenId') }));
   // The board CAS covers interleaving writes; screen revisions also fence earlier reads.
-  if (revision({ expectedRevision: input.revision }) !== selected.revision) {
+  const expected = key === 'revision'
+    ? revision({ expectedRevision: input.revision })
+    : number(input, key, { min: 0, max: Number.MAX_SAFE_INTEGER, integer: true });
+  if (expected !== selected.revision) {
     rejectInput('canvas.screen.stale', `The design screen changed. Read it again before editing. Screen ${diagnosticLabel(selected.id)} changed. Reload it before editing.`);
   }
   return selected;
@@ -52,14 +55,19 @@ type RevisionedScreen = CanvasScreen & { revision: number };
 type ScreenPlan = { board: CanvasSnapshot; value: RevisionedScreen };
 type ScreenInput = { board: CanvasSnapshot; input: Input };
 
-function appendScreen(board: CanvasSnapshot, screen: RevisionedScreen): ScreenPlan {
+export function appendScreen(board: CanvasSnapshot, screen: RevisionedScreen): ScreenPlan {
   return { board: { ...board, screens: [...board.screens, screen] }, value: screen };
 }
 
-function screenRoom(board: CanvasSnapshot): void {
+export function screenRoom(board: CanvasSnapshot, operation?: 'create' | 'duplicate'): void {
   // Only active screens spend this board's screen capacity.
   if (board.screens.length >= 50) {
-    rejectInput('canvas.screen.capacity', 'This board already has 50 active screens. Adding a screen would exceed that limit.');
+    const message = {
+      create: 'Adding a screen would exceed 50 active screens.',
+      duplicate: '1 copies would exceed 50 active screens.',
+      host: 'This board already has 50 active screens. Adding a screen would exceed that limit.',
+    };
+    rejectInput('canvas.screen.capacity', message[operation ?? 'host']);
   }
 }
 
@@ -78,7 +86,8 @@ export function planAddScreen({ board, input }: ScreenInput): (candidate: string
 export function planUpdateScreen({ board, input }: ScreenInput, bumpRevisionOnNoOpPatch = false): ScreenPlan {
   only(input, ['command', 'screenId', 'revision', 'patch']);
   const screen = selectScreen(board, input);
-  // TODO(row 04): Guard referenced handles and linked content on host HTML patches.
+  // Done (row 04): Guard referenced handles and linked content on host HTML patches.
+  // The host calls assertHostHtmlPatch on this plan before commit.
   const patch = patchFields(record(input.patch, 'patch'));
   const unchanged = Object.entries(patch).every(([key, value]) => record(screen)[key] === value);
   // Empty or identical patches leave both revision counters unchanged.
@@ -97,7 +106,8 @@ export function prepareDuplicateScreen({ board, input }: ScreenInput): Revisione
 export function planDuplicateScreen({ board, screen, screenId, title, offset, startingRevision }: {
   board: CanvasSnapshot; screen: RevisionedScreen; screenId: string; title: string; offset: number; startingRevision: number;
 }): ScreenPlan {
-  // TODO(row 09): Tool copies need scaled, collision-aware placement, handle checks, and link modes.
+  // Row 09: Tool copies need scaled, collision-aware placement, handle checks, and link modes.
+  // duplicateScreen provides those rules for tool calls.
   // Host callbacks also have to return a persistable coordinate.
   if (!Number.isFinite(offset)) rejectInput('canvas.input.field', 'The duplicate offset must be finite.');
   const right = screen.x + offset;
@@ -107,9 +117,9 @@ export function planDuplicateScreen({ board, screen, screenId, title, offset, st
   return appendScreen(board, { ...screen, id: screenId, revision: startingRevision, title, x });
 }
 
-export function planRemoveScreen({ board, input }: ScreenInput): (deletedAt: number) => ScreenPlan {
-  only(input, ['command', 'screenId', 'revision']);
-  const screen = selectScreen(board, input);
+export function planRemoveScreen({ board, input }: ScreenInput, revisionKey = 'revision'): (deletedAt: number) => ScreenPlan {
+  only(input, ['command', 'screenId', revisionKey]);
+  const screen = selectScreen(board, input, revisionKey);
   const value = { ...screen, revision: screen.revision + 1 };
   const keep = (id: string | undefined) => id !== value.id;
   const { startScreenId, ...rest } = board;

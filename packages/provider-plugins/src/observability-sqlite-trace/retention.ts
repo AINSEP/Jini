@@ -1,18 +1,11 @@
 import { stat } from 'node:fs/promises';
 import type { SqliteTraceDatabase, SqliteTraceTags } from './contract.js';
 import { pruneCompletedTraces } from './reader.js';
+import { SqliteTraceFailure } from './failures.js';
 
 export interface TraceRetention {
   readonly maxAgeMs: number;
   readonly maxBytes: number;
-}
-
-class SqliteTraceRetentionError extends Error {
-  readonly code = 'sqlite_trace_retention_failed' as const;
-
-  constructor(cause: unknown) {
-    super('The SQLite trace writer could not apply retention to its trace database.', { cause });
-  }
 }
 
 async function walBytes(path: string): Promise<number> {
@@ -66,7 +59,7 @@ export function createRetentionMaintenance({ path, tags, retention, serialize, r
         usedBytes: () => usedBytes(db, path), includeStandalone: true });
       // Continue after yielding to writers if a bounded pass made progress and more work remains.
       if (overBudget && removed > 0) delay = RETRY_INTERVAL_MS;
-    }).catch(cause => report({ error: new SqliteTraceRetentionError(cause) })).finally(() => {
+    }).catch(cause => report({ error: new SqliteTraceFailure('retention', cause) })).finally(() => {
       active = undefined;
       schedule(db, delay);
     });

@@ -4,7 +4,7 @@ import type { CanvasMeasurement, CanvasScreenInspection } from '../contracts.js'
 import type { CanvasElement, CanvasSourceAnalysis, CanvasSourceNode } from '../ports.js';
 import { maxMeasuredStyleLength, measuredProperties } from '../ports.js';
 import { readBoard, assertRevision } from './export.js';
-import { readInlineStyle } from './inline-style.js';
+import { decodeStyleAttribute, readInlineStyle } from './inline-style.js';
 import { CanvasInputError, diagnosticLabel, id, rejectInput } from './input.js';
 import { elementsFor, screenById } from './screen.js';
 import { tokenReadback } from './token.js';
@@ -61,27 +61,12 @@ function encloses(candidate: CanvasElement, target: CanvasElement, sourceLength:
     && inner.start <= target.start && target.openEnd <= inner.end;
 }
 
-const attributeEntities = new Map([
-  ['quot', '"'], ['apos', "'"], ['amp', '&'], ['lt', '<'], ['gt', '>'],
-  ['semi', ';'], ['colon', ':'], ['lpar', '('], ['rpar', ')'], ['Tab', '\t'], ['NewLine', '\n'],
-]);
-
-export function scanStyle(source: string): string {
-  return source.replace(/&(#(?:x[\da-f]+|\d+)|[a-z]+);/giu, (original, entity: string) => {
-    if (!entity.startsWith('#')) return attributeEntities.get(entity) ?? original;
-    const hex = entity[1]?.toLowerCase() === 'x';
-    const point = Number.parseInt(entity.slice(hex ? 2 : 1), hex ? 16 : 10);
-    // Reject code points HTML cannot decode as themselves.
-    return point > 0 && point <= 0x10ffff && !(point >= 0xd800 && point <= 0xdfff) ? String.fromCodePoint(point) : '\ufffd';
-  });
-}
-
 function scannedElement(elements: readonly CanvasElement[], address: Address, sourceLength: number): AuthoredElement {
   const target = elements.find(row => row.handle === address.handle);
   if (!target) handleError(address, 'missing');
   if (target.start < 0 || target.start >= target.openEnd || target.openEnd > sourceLength) handleError(address, 'unsafe');
   return {
-    style: scanStyle(target.style?.value ?? ''),
+    style: decodeStyleAttribute(target.style?.value ?? ''),
     ancestors: elements.filter(row => encloses(row, target, sourceLength))
       .sort((left, right) => left.start - right.start).map(row => row.handle),
     ancestryComplete: false,
@@ -136,18 +121,19 @@ class MeasurementError extends Error {
   }
 }
 
-function validateMeasurement(rows: unknown, handle: string): CanvasMeasurement {
-  // Inspection requests one handle, so both a missing and a duplicate row violate cardinality.
-  if (!Array.isArray(rows) || rows.length !== 1) invalidMeasurement('row count');
-  const row: unknown = rows[0];
-  if (!isRecord(row) || Object.keys(row).length !== 3 || row.handle !== handle) invalidMeasurement('row handle');
+function validateMeasurement(row: unknown, pending: Set<string>): CanvasMeasurement {
+  // Deleting the expected handle also catches duplicate and unsolicited rows.
+  if (!isRecord(row) || Object.keys(row).length !== 3 || typeof row.handle !== 'string' || !pending.delete(row.handle)) {
+    invalidMeasurement('row handle');
+  }
+  const handle = row.handle;
   if (!validBox(row.box)) invalidMeasurement('box');
   if (!validStyles(row.styles)) invalidMeasurement('styles');
   const { x, y, width, height } = row.box;
   return { handle, box: { x, y, width, height }, styles: { ...row.styles } };
 }
 
-function assertBoardIdentity(actual: string, expected: string): void {
+export function assertBoardIdentity(actual: string, expected: string): void {
   // A revision can also exist on a different board.
   if (actual !== expected) rejectInput('canvas.revision.stale', `Board ${diagnosticLabel(expected)} changed. Read its revision again.`);
 }
@@ -158,32 +144,45 @@ async function assertPinned({ board, dependencies, context: { signal } }: Invoca
   assertRevision({ board: current, expected: board.revision });
 }
 
-const measurementInputCodes = new Set([
+const measurementInputCodes: ReadonlySet<string> = new Set([
   'canvas.document.stale', 'canvas.document.timeout', 'canvas.document.unsafe',
   'canvas.handle.missing', 'canvas.handle.duplicate', 'canvas.measure.limit',
 ]);
 
-async function measureInspection(invocation: Invocation, screenId: string, handle: string): Promise<CanvasMeasurement> {
+export async function measureScreen(
+  invocation: Invocation, screenId: string, handles: readonly string[], operation: 'screen inspection' | 'screen layout',
+): Promise<ReadonlyMap<string, CanvasMeasurement>> {
+  // Keep the browser budget bounded and avoid opening a frame for an empty screen.
+  if (handles.length > 500) rejectInput('canvas.measure.limit', `Select at most 500 handles on ${diagnosticLabel(screenId)}.`);
+  if (handles.length === 0) return new Map();
   const { board, dependencies, turn, context: { signal } } = invocation;
   await assertPinned(invocation);
   let rows: unknown;
   try {
-    rows = await dependencies.measure!.measure({ board, principal: turn.principal, screenId, handles: [handle] }, { signal });
+    rows = await dependencies.measure!.measure({ board, principal: turn.principal, screenId, handles: [...handles] }, { signal });
   } catch (cause) {
     // Preserve cancellation and the browser adapter's actionable document or handle diagnostics.
     signal.throwIfAborted();
     if (isAbortError({ error: cause })) throw cause;
     if (cause instanceof CanvasInputError && measurementInputCodes.has(cause.code)) throw cause;
-    throw new MeasurementError('canvas.port.failed', 'measure could not complete screen inspection.', { cause });
+    throw new MeasurementError('canvas.port.failed', `measure could not complete ${operation}.`, { cause });
   }
   await assertPinned(invocation);
-  return validateMeasurement(rows, handle);
+  // Equal cardinality and unique requested handles guarantee complete results.
+  if (!Array.isArray(rows) || rows.length !== handles.length) invalidMeasurement('row count');
+  const pending = new Set(handles);
+  return new Map(Array.from(rows, row => {
+    const measurement = validateMeasurement(row, pending);
+    return [measurement.handle, measurement];
+  }));
 }
 
 export async function inspectScreen(invocation: Invocation): Promise<CanvasScreenInspection> {
   const authored = authoredInspection(invocation);
   // Scan-only hosts still get the authored inspection and explicit measurement coverage.
   if (!invocation.dependencies.measure) return { ...authored, measurementCoverage: 'unbound' };
-  const computed = await measureInspection(invocation, authored.screenId, authored.handle);
+  // Inspection requests one handle, so both a missing and a duplicate row violate cardinality.
+  const results = await measureScreen(invocation, authored.screenId, [authored.handle], 'screen inspection');
+  const computed = results.get(authored.handle)!;
   return { ...authored, measurementCoverage: 'computed', computed };
 }

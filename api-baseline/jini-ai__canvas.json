@@ -11,6 +11,9 @@
    "CanvasCheckpointStatus": "type:852499720e",
    "CanvasCommit": "interface:1e5cf05872",
    "CanvasComponent": "interface:c32dca111c",
+   "CanvasConstraintAxis": "type:c99c09a655",
+   "CanvasConstraints": "type:e23f6550b1",
+   "CanvasContrastSample": "type:b96a06cbfd",
    "CanvasDrawingElement": "interface:37ffb45e43",
    "CanvasElement": "interface:d045d0f087",
    "CanvasFlowState": "interface:7d17bf7c05",
@@ -22,8 +25,14 @@
    "CanvasHtmlPort": "interface:5ef40bd26a",
    "CanvasInlineDeclaration": "interface:8509cf3733",
    "CanvasInstance": "interface:149754e388",
+   "CanvasLayoutChild": "type:4ef8cb4e4e",
+   "CanvasLayoutContainer": "type:0f464e6397",
+   "CanvasLayoutEntry": "interface:b6bcfda5fa",
+   "CanvasLintChecks": "interface:7774c29490",
    "CanvasLintCoverage": "interface:5ff78862e6",
    "CanvasLintFinding": "interface:8e5783f9f7",
+   "CanvasLintPort": "interface:19b4dbd5e0",
+   "CanvasLintRequest": "type:bfc761a840",
    "CanvasMarkupGeometry": "interface:063f65d380",
    "CanvasMeasurePort": "interface:0db5f66a5e",
    "CanvasMeasureRequest": "interface:f02c98129c",
@@ -34,6 +43,7 @@
    "CanvasRenderPort": "interface:f896544dac",
    "CanvasScreen": "interface:f4b9eb1e71",
    "CanvasScreenInspection": "interface:281497b198",
+   "CanvasScreenLayout": "interface:5bfb92a182",
    "CanvasScreenLint": "interface:b7fc32201f",
    "CanvasSignal": "type:f90f4c1ce4",
    "CanvasSnapshot": "interface:46b5106f0b",
@@ -48,12 +58,12 @@
    "CanvasTurn": "interface:68c53a7bda",
    "CanvasTurnStatus": "type:8e886b065e",
    "DesignCanvas": "interface:9a7987c2b7",
-   "DesignCanvasDependencies": "interface:4654cc5da8",
+   "DesignCanvasDependencies": "interface:715fd485ff",
    "DesignCommandId": "type:096b15ec56",
-   "DesignCommandInput": "type:07b5de0a0e",
+   "DesignCommandInput": "type:e22d871111",
    "createCanvasHtmlPort": "function:b97562b72c",
    "createDesignCanvas": "function:d80e056629",
-   "designCommandSchemas": "variable:fb14941fab",
+   "designCommandSchemas": "variable:e5f20f7f8c",
    "diffCheckpoint": "function:288d34ad5d",
    "stepFlow": "function:75e89d5419"
   }
@@ -69,11 +79,12 @@
    "BrowserCaptureResult": "interface:33f6117b3d",
    "BrowserCaptureScreenshotEnvironment": "interface:331f67b54a",
    "BrowserCaptureSource": "interface:c83c665d34",
-   "BrowserMeasureEnvironment": "interface:2c8b52bc1a",
+   "BrowserMeasureEnvironment": "interface:fb26979f45",
    "BrowserOfflineDocumentKey": "interface:977f63b77f",
    "BrowserOfflineSource": "interface:750cbf70df",
    "createBrowserCapture": "function:128f9259fe",
    "createBrowserCaptureScreenshot": "function:4b2b47d313",
+   "createBrowserLint": "function:19b673524a",
    "createBrowserMeasure": "function:da79ae0c40"
   }
  },
@@ -346,6 +357,17 @@
    "registerProtectedElementType": "function:c754169939",
    "serializeEditorSource": "function:53d6694cd6",
    "useInteractiveHtmlEditor": "function:f46044d178"
+  }
+ },
+ "./panels": {
+  "types": "./dist/panels/index.d.ts",
+  "symbols": {
+   "InspectPanel": "function:44d72dadb5",
+   "InspectPanelProps": "interface:c9954d9653",
+   "LayoutPanel": "function:baed193d8a",
+   "LayoutPanelProps": "interface:69a8aabfa9",
+   "LintPanel": "function:689d8f832e",
+   "LintPanelProps": "interface:12a3717d58"
   }
  },
  "./prototype": {

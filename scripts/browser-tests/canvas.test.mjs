@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
 import { createToolRegistry } from '@jini-ai/core';
+import { pollUntil } from './canvas-devtools.mjs';
 import { launchChromium, runElectron, serveCanvasFixture } from './canvas-runtime.mjs';
 import { click, drag, selectTool, visibleCard } from './canvas-gestures.mjs';
 
@@ -42,6 +43,82 @@ async function checkComponent(browser) {
   assert.deepEqual((await execute('design.component.resetProps', 1, { names: ['badge'] })).output, { revision: 2 });
   await canvas.finishTurn({ ...turn, status: 'completed' });
   assert.deepEqual(await inspect(), { display: 'inline', title: '<em>literal</em>', elements: 0 });
+}
+
+async function checkScreenTools(browser) {
+  const { createDesignCanvas, createCanvasHtmlPort } = await import('../../packages/canvas/dist/index.js');
+  const { createSourceAnalysis } = await import('../../packages/canvas/dist/adapters/parse5/index.js');
+  const { createMemoryCanvasStore } = await import('../../packages/canvas/dist/test-support/memory-store.js');
+  const { createToolExecutor } = await import('../../packages/daemon/dist/index.js');
+  const { scanHtmlRegions } = await import('../../packages/vibecoding/dist/html/node/index.js');
+  const boardId = 'screen-tools';
+  const principal = { id: 'owner', kind: 'user', roles: [] };
+  const turn = { boardId, principal, run: { id: 'screen-tools' } };
+  const store = createMemoryCanvasStore({ boards: [{
+    id: boardId, revision: 0, screens: [], items: [], drawing: [], components: [], instances: [], hotspots: [], tokens: [],
+  }] });
+  const ids = ['phone', 'phone-copy', 'variation-a', 'variation-b'].values();
+  const canvas = createDesignCanvas({ store, principal, policy: { authorize: () => 'allow' },
+    html: createCanvasHtmlPort({ scan: scanHtmlRegions, analyze: createSourceAnalysis() }),
+  }, { designCommands: { ids: { newId: () => ids.next().value }, authorize: async () => turn } });
+  const registry = createToolRegistry({});
+  canvas.register({ registry });
+  const executor = createToolExecutor({ registry }, { delegate: { onConfirm: () => 'confirm' } });
+  const execute = (toolId, expectedRevision, fields, run = turn.run) => executor.execute({
+    ...turn, run, toolId, input: { boardId, expectedRevision, ...fields },
+  });
+
+  const html = '<h1 data-agent-element="title">Schedule</h1>';
+  const css = 'h1 { color: red }';
+  assert.deepEqual((await execute('design.screen.create', 0, {
+    title: 'Schedule', frame: 'phone', viewportWidth: 320, html, css,
+  })).output, { revision: 1, screenId: 'phone', screenRevision: 0 });
+  assert.deepEqual((await execute('design.screen.duplicate', 1, {
+    screenId: 'phone', screenRevision: 0, title: 'Schedule variation',
+  })).output, { revision: 2, screenId: 'phone-copy', screenRevision: 0 });
+  assert.deepEqual((await execute('design.screen.explore', 2, {
+    screenId: 'phone', screenRevision: 0, count: 2,
+  })).output, { revision: 3, screenIds: ['variation-a', 'variation-b'] });
+  assert.deepEqual((await execute('design.screen.patchElement', 3, {
+    screenId: 'variation-b', handle: 'title', text: 'Updated schedule',
+  })).output, { revision: 4 });
+  await canvas.finishTurn({ ...turn, status: 'completed' });
+
+  const saved = JSON.stringify(await store.read({ boardId }));
+  const previousLoad = await browser.eval('performance.timeOrigin');
+  await browser.eval('window.canvasSmoke.saveScreenToolsBoard(' + saved + '); history.replaceState(null, "", "?screen-tools")');
+  await browser.reload();
+  const reloaded = 'performance.timeOrigin !== ' + previousLoad + ' && window.canvasSmoke?.cards().length === 4';
+  await pollUntil(() => browser.eval(reloaded).catch(error => {
+    // Chromium can discard an evaluation while it swaps the renderer for a reload.
+    if (/^Runtime\.evaluate: (?:Inspected target navigated or closed|.*context (?:was destroyed|with specified id))/iu.test(error.message)) return false;
+    throw error;
+  }), 'all four screen cards in the reloaded document');
+  assert.deepEqual(await browser.eval('window.canvasSmoke.cards()'), ['phone', 'phone-copy', 'variation-a', 'variation-b']);
+  assert.deepEqual(await browser.eval(
+    "Array.from(document.querySelectorAll('[data-screen-card^=variation-] p'), heading => heading.textContent)",
+  ), ['Schedule', 'Updated schedule']);
+  for (const screenId of ['phone', 'phone-copy', 'variation-a', 'variation-b']) {
+    const screen = await browser.eval(`window.canvasSmoke.screen(${JSON.stringify(screenId)})`);
+    const expectedHtml = screenId === 'variation-b' ? html.replace('Schedule', 'Updated schedule') : html;
+    assert.deepEqual({ html: screen.html, css: screen.css, viewportWidth: screen.viewportWidth }, { html: expectedHtml, css, viewportWidth: 320 });
+  }
+
+  const removeRun = { id: 'screen-remove' };
+  assert.deepEqual((await execute('design.screen.remove', 4, { screenId: 'phone', screenRevision: 0 }, removeRun)).output,
+    { revision: 5, screenId: 'phone' });
+  await canvas.finishTurn({ ...turn, run: removeRun, status: 'completed' });
+  const publish = async () => browser.eval('window.canvasSmoke.publishScreenToolsBoard(' + JSON.stringify(await store.read({ boardId })) + ')');
+  await publish();
+  await browser.waitFor('window.canvasSmoke.cards().length === 3');
+  assert.deepEqual(await browser.eval('window.canvasSmoke.cards()'), ['phone-copy', 'variation-a', 'variation-b']);
+
+  const checkpoint = (await store.checkpoints({ boardId })).find(row => row.after.revision === 5);
+  assert.deepEqual((await execute('design.checkpoint.restore', 5, { checkpointId: checkpoint.id }, { id: 'screen-restore' })).output,
+    { revision: 6 });
+  await publish();
+  await browser.waitFor('window.canvasSmoke.cards().length === 4');
+  assert.deepEqual(await browser.eval('window.canvasSmoke.cards()'), ['phone', 'phone-copy', 'variation-a', 'variation-b']);
 }
 
 async function checkBoard(browser) {
@@ -88,6 +165,33 @@ test('Chromium edits the real board, replays a persisted stroke, and captures be
   assert.deepEqual(capture, { width: 400, height: 1200, geometry, belowFoldPixel: [255, 0, 0, 255], signature: '137,80,78,71,13,10,26,10' });
 });
 
+test('Chromium projects created screens and independently edited variations after reload, removal and restore', { timeout }, async (t) => {
+  const url = await serveCanvasFixture(t);
+  const browser = await launchChromium(t);
+  await browser.open(url);
+  await browser.waitFor('typeof window.canvasSmoke?.saveScreenToolsBoard === "function"');
+  await checkScreenTools(browser);
+});
+
+test('Chromium inspection keeps authored details after a stale selection reply', { timeout }, async t => {
+  const url = await serveCanvasFixture(t);
+  const browser = await launchChromium(t);
+  await browser.open(url + '?inspect');
+  await browser.waitFor('typeof window.finishStaleInspection === "function"');
+  assert.equal(await browser.eval('document.querySelector("[role=status]").textContent'), 'Reading selection');
+  await browser.eval('document.querySelector("#root > button").click()');
+  await browser.waitFor('document.querySelector("section li:last-child")?.textContent === "detail"');
+  assert.equal(await browser.eval('window.finishStaleInspection()'), true);
+  const details = await browser.eval('document.querySelector("section").textContent');
+  assert.match(details, /page.*detail.*color: var\(--ink\).*color: var\(--missing\) !important/u);
+  assert.match(details, /--ink · #123456.*--missing · Unresolved.*--accent.*false.*<detail>.*Measurements unavailable/u);
+  assert.doesNotMatch(details, /summary|color: red/u);
+  await browser.eval('document.querySelectorAll("#root > button")[1].click()');
+  await browser.waitFor('document.querySelector("section").textContent.includes("Formatted rgb")');
+  assert.match(await browser.eval('document.querySelector("section").textContent'),
+    /Width100 px.*Margin · Right6px.*Border · Top1px.*Padding · Left3px.*Formatted rgb\(18, 52, 86\)/u);
+});
+
 test('Chromium measures offscreen handles with fonts in one offline frame and cleans up on timeout', { timeout }, async (t) => {
   let requests = 0;
   const assets = createServer((_request, response) => { requests++; response.writeHead(404).end(); });
@@ -115,6 +219,91 @@ test('Chromium measures offscreen handles with fonts in one offline frame and cl
   assert.equal(timedOut.peakFrames, 1);
   assert.equal(timedOut.framesRemaining, 0);
   assert.equal(requests, 0);
+});
+
+test('Chromium checks 100 handled nodes for contrast in one offline frame', { timeout }, async (t) => {
+  const url = await serveCanvasFixture(t);
+  const browser = await launchChromium(t);
+  await browser.open(url);
+  await browser.waitFor('typeof window.canvasSmoke?.contrast === "function"');
+  const { contrast, samples, opened, framesRemaining } = await browser.eval('window.canvasSmoke.contrast()');
+  assert.equal(contrast, true);
+  assert.equal(opened, 1);
+  assert.equal(framesRemaining, 0);
+  assert.deepEqual(samples.map(row => row.handle), ['dark', 'light', 'gradient',
+    ...Array.from({ length: 94 }, (_, i) => `text-${i}`)]);
+  // Black text on 50% red over black and white should use different ancestor layers.
+  assert.ok(Math.abs(samples[0].ratio - 1.9101029293) < 1e-8);
+  assert.ok(Math.abs(samples[1].ratio - 8.6227198802) < 1e-8);
+  assert.deepEqual(samples[2], { handle: 'gradient', ratio: 'unknown' });
+  assert.deepEqual(samples[3], { handle: 'text-0', ratio: 21, largeText: false });
+});
+
+test('Chromium lays out a 300px Canvas grid in three 90px tracks', { timeout }, async (t) => {
+  const { createDesignCanvas, createCanvasHtmlPort } = await import('../../packages/canvas/dist/index.js');
+  const { createMemoryCanvasStore } = await import('../../packages/canvas/dist/test-support/memory-store.js');
+  const { createToolExecutor } = await import('../../packages/daemon/dist/index.js');
+  const { scanHtmlRegions } = await import('../../packages/vibecoding/dist/html/node/index.js');
+  const boardId = 'grid-preview';
+  const html = '<main data-agent-element="grid" style="width:300px"><div>A</div><div>B</div><div>C</div></main>';
+  const seed = { id: boardId, revision: 0, items: [], drawing: [], components: [], instances: [], hotspots: [], tokens: [],
+    screens: [{ id: 'screen', html, x: 0, y: 0, width: 320, height: 480, viewportWidth: 320 }] };
+  const store = createMemoryCanvasStore({ boards: [seed] });
+  const principal = { id: 'owner', kind: 'user', roles: [] };
+  const canvas = createDesignCanvas({ store, principal, policy: { authorize: () => 'allow' },
+    html: createCanvasHtmlPort({ scan: scanHtmlRegions }) });
+  const registry = createToolRegistry({});
+  canvas.register({ registry });
+  const executor = createToolExecutor({ registry }, { delegate: {} });
+  const turn = { boardId, principal, run: { id: 'grid-preview' } };
+  const result = await executor.execute({ ...turn, toolId: 'design.screen.setLayout',
+    input: { boardId, screenId: 'screen', handle: 'grid', expectedRevision: 0, container: { mode: 'grid', columns: 3, gap: 15 } } });
+  assert.deepEqual(result.output, { revision: 1 });
+  await canvas.finishTurn({ ...turn, status: 'completed' });
+
+  const url = await serveCanvasFixture(t);
+  const browser = await launchChromium(t);
+  await browser.open(url);
+  await browser.waitFor('Boolean(window.canvasSmoke?.measureGridTracks)');
+  const saved = (await store.read({ boardId })).screens[0].html;
+  assert.deepEqual(await browser.eval(`window.canvasSmoke.measureGridTracks(${JSON.stringify(saved)})`), [90, 90, 90]);
+});
+
+test('Chromium resolves scale and center pins as the containing block resizes', { timeout }, async (t) => {
+  const { createDesignCanvas, createCanvasHtmlPort } = await import('../../packages/canvas/dist/index.js');
+  const { createMemoryCanvasStore } = await import('../../packages/canvas/dist/test-support/memory-store.js');
+  const { createToolExecutor } = await import('../../packages/daemon/dist/index.js');
+  const { scanHtmlRegions } = await import('../../packages/vibecoding/dist/html/node/index.js');
+  const boardId = 'constraints';
+  const screenId = 'screen';
+  const html = '<style>body{margin:0}</style><main style="position:relative;width:100%;height:200px">' +
+    '<div data-agent-element="scale">Scale</div><div data-agent-element="center" style="width:80px">Center</div></main>';
+  const store = createMemoryCanvasStore({ boards: [{
+    id: boardId, revision: 0, items: [], drawing: [], components: [], instances: [], hotspots: [], tokens: [],
+    screens: [{ id: screenId, html, x: 0, y: 0, width: 400, height: 200, viewportWidth: 400 }],
+  }] });
+  const principal = { id: 'owner', kind: 'user', roles: [] };
+  const canvas = createDesignCanvas({ store, principal, policy: { authorize: () => 'allow' },
+    html: createCanvasHtmlPort({ scan: scanHtmlRegions }) });
+  const registry = createToolRegistry({});
+  canvas.register({ registry });
+  const executor = createToolExecutor({ registry }, { delegate: {} });
+  const turn = { boardId, principal, run: { id: 'constraints' } };
+  const pin = (handle, expectedRevision, horizontal) => executor.execute({ ...turn, toolId: 'design.screen.setConstraints',
+    input: { boardId, screenId, handle, expectedRevision, position: 'absolute', horizontal, vertical: { pin: 'start', offset: 0 } } });
+  assert.deepEqual((await pin('scale', 0, { pin: 'scale', start: 10, end: 20 })).output, { revision: 1 });
+  assert.deepEqual((await pin('center', 1, { pin: 'center' })).output, { revision: 2 });
+  await canvas.finishTurn({ ...turn, status: 'completed' });
+
+  const url = await serveCanvasFixture(t);
+  const browser = await launchChromium(t);
+  await browser.open(url);
+  await browser.waitFor('Boolean(window.canvasSmoke?.measureConstraintResize)');
+  const saved = (await store.read({ boardId })).screens[0].html;
+  assert.deepEqual(await browser.eval(`window.canvasSmoke.measureConstraintResize(${JSON.stringify(saved)})`), [
+    [{ x: 40, width: 280 }, { x: 160, width: 80 }],
+    [{ x: 80, width: 560 }, { x: 360, width: 80 }],
+  ]);
 });
 
 async function clickDrawingMenu(browser, action) {
@@ -194,6 +383,81 @@ test('a narrow host can fit, zoom and drag a fixed card after its ancestor start
   assert.equal(screen.width, 390);
   assert.equal(screen.height, 720);
   assert.equal(await browser.eval('window.canvasSmoke.screen("card-6").x'), 2628);
+});
+
+test('Chromium navigates lint findings by keyboard and drops obsolete revisions', { timeout }, async t => {
+  const url = await serveCanvasFixture(t);
+  const browser = await launchChromium(t);
+  await browser.open(url + '?lint');
+  const schedule = 'document.querySelector("[aria-label=Schedule]")';
+  const detail = 'document.querySelector("[aria-label=\\\"Session detail\\\"]")';
+  const advance = 'document.querySelector("#root > button")';
+  await browser.waitFor(`Boolean(${schedule}?.querySelector("button"))`);
+  assert.match(await browser.eval(`${schedule}.textContent`), /Full source.*Contrast skipped.*Audit skipped.*Name the summary button/u);
+  assert.match(await browser.eval(`${detail}.textContent`), /Handled source only.*summary handle is duplicated/u);
+  assert.equal(await browser.eval(`${detail}.querySelector("button").disabled`), true);
+
+  await browser.eval(`${advance}.focus()`);
+  await browser.key({ type: 'rawKeyDown', key: 'Tab', windowsVirtualKeyCode: 9 });
+  await browser.key({ type: 'keyUp', key: 'Tab', windowsVirtualKeyCode: 9 });
+  assert.equal(await browser.eval(`document.activeElement === ${schedule}.querySelector("button")`), true);
+  // Space activates a focused native button on key release.
+  await browser.key({ type: 'rawKeyDown', key: ' ', code: 'Space', windowsVirtualKeyCode: 32 });
+  await browser.key({ type: 'keyUp', key: ' ', code: 'Space', windowsVirtualKeyCode: 32 });
+  await browser.waitFor('document.querySelector("output").textContent === "schedule/summary"');
+  assert.equal(await browser.eval('document.querySelector("output").textContent'), 'schedule/summary');
+
+  await browser.eval(`${advance}.click()`);
+  await browser.waitFor('typeof window.finishStaleLint === "function"');
+  assert.equal(await browser.eval(`Boolean(${schedule})`), false);
+  await browser.eval(`${advance}.click()`);
+  await browser.waitFor('document.querySelector("[aria-label=\\\"Screen lint\\\"]").textContent.includes("No findings")');
+  assert.equal(await browser.eval('window.finishStaleLint()'), true);
+  assert.equal(await browser.eval(`Boolean(${schedule}.querySelector("button"))`), false);
+});
+
+test('Chromium layout panel fences keyboard edits, reloads measurements and retains a conflicting draft', { timeout }, async t => {
+  const url = await serveCanvasFixture(t);
+  const browser = await launchChromium(t);
+  await browser.open(url + '?layout-panel');
+  const panel = 'document.querySelector("[aria-label=Layout]")';
+  const field = name => `${panel}.querySelector('[name="${name}"]')`;
+  const submit = `${panel}.querySelector('button[type=submit]')`;
+  const choose = async (name, key, code) => {
+    await browser.eval(`${field(name)}.focus()`);
+    await browser.key({ type: 'rawKeyDown', key, windowsVirtualKeyCode: code });
+    await browser.key({ type: 'keyUp', key, windowsVirtualKeyCode: code });
+  };
+  const apply = async () => {
+    await browser.eval(`${submit}.focus()`);
+    await browser.key({ type: 'rawKeyDown', key: ' ', code: 'Space', windowsVirtualKeyCode: 32 });
+    await browser.key({ type: 'keyUp', key: ' ', code: 'Space', windowsVirtualKeyCode: 32 });
+  };
+
+  await browser.waitFor(`${panel}?.textContent.includes("Width 100 px")`);
+  await choose('sizing', 'ArrowDown', 40);
+  await apply();
+  await browser.waitFor(`${panel}.textContent.includes("Width 240 px")`);
+  const address = { boardId: 'fixture', screenId: 'schedule', handle: 'summary' };
+  assert.deepEqual(await browser.eval('window.layoutWrites'), [
+    { ...address, expectedRevision: 7, child: { sizing: 'hug' } },
+  ]);
+
+  await choose('mode', 'End', 35);
+  assert.equal(await browser.eval(`${field('columns')}.value`), '2');
+  await choose('mode', 'ArrowUp', 38);
+  await choose('direction', 'End', 35);
+  assert.equal(await browser.eval(field('columns')), null);
+  await choose('mode', 'End', 35);
+  assert.equal(await browser.eval(field('direction')), null);
+  await choose('columns', 'ArrowUp', 38);
+  await apply();
+  await browser.waitFor(`${panel}.querySelector('[role=alert]')?.textContent === "Layout change conflicted"`);
+  assert.deepEqual(await browser.eval('window.layoutWrites.slice(1)'), [
+    { ...address, expectedRevision: 8, container: { mode: 'grid', columns: 3, align: 'stretch', justify: 'start' } },
+  ]);
+  assert.equal(await browser.eval(`${field('mode')}.value`), 'grid');
+  assert.equal(await browser.eval(`${field('columns')}.value`), '3');
 });
 
 test('Chromium plays scaled hotspots in sandboxed previews and contains overlay focus', { timeout }, async (t) => {

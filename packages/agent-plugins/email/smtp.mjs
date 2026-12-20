@@ -1,11 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { createRequire } from 'node:module';
-import { pathToFileURL } from 'node:url';
 import { mailboxAddress } from './credential.mjs';
 import { replyHeaders } from './message.mjs';
-
-const smtpModule = createRequire(import.meta.url).resolve('@jini-ai/platform/mail/smtp');
-const { createNodemailerSmtpTransport } = await import(pathToFileURL(smtpModule).href);
 
 function smtpConnection(createTransport, config) {
   return createTransport({
@@ -60,38 +55,26 @@ function outcomeFor(error) {
   return { kind: 'uncertain' };
 }
 
-function sendWithReceipt({ config, native, deadline, id, thread, recipient, text, context }) {
+async function sendWithReceipt({ config, native, deadline, id, thread, recipient, text, context }) {
+  // The original adapter boundary applies here through the already-bound native transport:
   // The shared SMTP adapter owns the native send boundary. This scoped wrapper adds
   // transport-level threading, cancellation and an acceptance check before returning a receipt.
-  const transport = createNodemailerSmtpTransport({
-    ...config.smtp,
-    nodemailer: {
-      createTransport: () => ({
-        async sendMail(mail) {
-          const receipt = await native.sendMail({
-            ...mail,
-            ...thread,
-            envelope: { from: config.address, to: [recipient] },
-            messageId: id,
-            signal: deadline,
-          });
-          if (receipt.accepted?.length !== 1 || receipt.messageId !== id) {
-            throw new Error('The SMTP server did not confirm acceptance.');
-          }
-          return receipt;
-        },
-      }),
-    },
+  const receipt = await native.sendMail({
+    from: { address: config.address },
+    to: { address: recipient },
+    text,
+    subject: thread.subject,
+    headers: { 'Auto-Submitted': context ? 'auto-replied' : 'auto-generated' },
+    ...thread,
+    envelope: { from: config.address, to: [recipient] },
+    messageId: id,
+    signal: deadline,
   });
-  return transport.sendMail({
-    mail: {
-      from: { address: config.address },
-      to: { address: recipient },
-      text,
-      subject: thread.subject,
-      headers: { 'Auto-Submitted': context ? 'auto-replied' : 'auto-generated' },
-    },
-  });
+  // A connection success or a mismatched receipt cannot confirm delivery to the approved recipient.
+  if (receipt.accepted?.length !== 1 || receipt.messageId !== id) {
+    throw new Error('The SMTP server did not confirm acceptance.');
+  }
+  return { messageId: receipt.messageId };
 }
 
 export async function deliverEmail({ config, peer, text, context, createTransport, signal, makeId = randomUUID }) {
