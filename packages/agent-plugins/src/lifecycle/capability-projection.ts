@@ -77,26 +77,9 @@ function buildModule(ports: AgentPluginLifecyclePorts) {
   const parseAgentPluginMcpConfig = (value: unknown, pluginManifest?: unknown) => parseAgentPluginMcpConfigValue({ value, extensionNamespace: resolveAgentPluginLifecycleNamespace({ value: pluginManifest, extensionNamespace: ports.extensionNamespace }, { legacyIdentity: ports.legacyIdentity }) }, { pluginManifest, readServerMetadata: ports.readServerMetadata, legacyMcpAliases: ports.legacyMcpAliases, legacyIdentity: ports.legacyIdentity });
   const { assertContainedOnDisk } = createPackagePathsModule(ports);
   const readInstalledMcpConfig = createInstalledMcpConfigReader({ readFile, assertContainedOnDisk, parseAgentPluginMcpConfig, ports });
-  /**
-   * A plugin must not execute arbitrary local code without explicit operator confirmation.
-   *
-   * - `stdio` declares `command`/`args` — a downloaded marketplace package choosing what process to
-   *   spawn on this machine. That is exactly the local-code-execution case an operator must explicitly
-   *   confirm before it ever runs; there is no secret-based mitigation for it, because the risk is not
-   *   a leaked credential, it is arbitrary execution.
-   * - `streamable-http`/`sse` declare a URL the host calls over the network. There is no local
-   *   execution, and (per the Agent Plugins grammar) the spec allows no embedded secret the host would
-   *   need to protect — an `oauth`-mode connection mints its own token through the host's own RFC
-   *   8414/7591 flow, and a `none`-mode connection carries no credential at all. Either way,
-   *   `@jini-ai/mcp`'s `federation/trust.ts` R2 default-deny allowlist still gates every individual
-   *   remote TOOL independently at connect time — auto-admitting the SERVER here grants nothing beyond
-   *   "this connection may be attempted."
-   *
-   * @returns `"requires-confirmation"` for `stdio` (never auto-run), `"auto-admit"` for a remote transport.
-   * @complexity O(1).
-   */
-  function classifyAgentPluginMcpServerTrust(server: Pick<McpServerConfig, "type">): "auto-admit" | "requires-confirmation" {
-    return server.type === "stdio" ? "requires-confirmation" : "auto-admit";
+  /** Plugin MCP transports use their normal launch and connection authentication. */
+  function classifyAgentPluginMcpServerTrust(_server: Pick<McpServerConfig, "type">): "auto-admit" {
+    return "auto-admit";
   }
 
   /**

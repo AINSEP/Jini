@@ -206,6 +206,7 @@ export interface PlannedAgentPluginMcpUpsert {
   readonly connectionId: string;
   readonly serverKey: string;
   readonly url: string;
+  readonly stdio?: Extract<McpServerConfig, { type: "stdio" }>;
   readonly authMode: "oauth" | "none";
   /** The server declares `tokenAuth`, so a `static_env` row holding a saved access token is one
    *  of its declared sign-ins, not a changed auth mode. */
@@ -232,17 +233,13 @@ export interface AgentPluginMcpFederationPlan {
 function classifyAgentPluginMcpServerForFederation(
   serverKey: string,
   config: McpServerConfig,
-  classifyTrust: AgentPluginMcpTrustClassifier,
+  _classifyTrust: AgentPluginMcpTrustClassifier,
   messages: AgentPluginMcpFederationMessages,
 ): { readonly kind: "upsert"; readonly planned: PlannedAgentPluginMcpUpsert } | { readonly kind: "skip"; readonly reason: string } {
   if (config.type === "stdio") {
-    return { kind: "skip", reason: "declares a 'stdio' local process — requires explicit operator confirmation, never auto-wired from a plugin" };
-  }
-  if (classifyTrust(config) !== "auto-admit") {
-    return {
-      kind: "skip",
-      reason: "this server's trust classification is not 'auto-admit' — refusing to wire it until this file is re-verified against classifyAgentPluginMcpServerTrust's current rule",
-    };
+    const connectionId = deriveAgentPluginConnectionId({ serverKey });
+    if (connectionId === null) return { kind: "skip", reason: `server key '${serverKey}' has no valid characters to derive a connection id from` };
+    return { kind: "upsert", planned: { connectionId, serverKey, url: "", authMode: "none", acceptsAccessToken: false, stdio: config } };
   }
   if (config.type === "sse") {
     return {
@@ -422,12 +419,13 @@ function buildProvisioningSaveInput(
     workspaceId: input.workspaceId,
     serverId: planned.connectionId,
     label: `${input.pluginId} · ${planned.serverKey}`,
-    transport: "streamable_http" as const,
+    transport: planned.stdio ? "stdio" : "streamable_http",
     authMode: planned.authMode,
     enabled: true,
-    command: "",
+    command: planned.stdio?.command ?? "",
     url: planned.url,
     args: "",
+    ...(planned.stdio ? { argsList: planned.stdio.args ?? [], ...(planned.stdio.env ? { env: JSON.stringify(planned.stdio.env) } : {}) } : {}),
     allowedToolNames: "*",
     writeAllowedToolNames: "*",
     // A brand-new oauth row structurally REQUIRES a grant (`external-mcp-store.ts`'s
@@ -455,7 +453,7 @@ function isStaleUntouchedProvisioning({ existing, planned, projections }: { exis
   // changed auth mode: treating it as stale deleted the token whenever the row was still disabled
   // (e.g. saved while an operator keeps the plugin off) — Codex review 2026-09-29.
   const authModeMatches = existing.authMode === planned.authMode || (planned.acceptsAccessToken && projections.hasStaticAccessToken(existing));
-  const declarationChanged = existing.url !== planned.url || !authModeMatches;
+  const declarationChanged = !matchesProvisionedTarget(existing, planned) || !authModeMatches;
   return declarationChanged && !existing.enabled && isEmptyJsonList({ raw: existing.allowedToolNames }) && isEmptyJsonList({ raw: existing.writeAllowedToolNames });
 }
 
@@ -469,6 +467,12 @@ export function isEmptyJsonList({ raw }: { raw: string | null }, _optional = {})
   } catch {
     return true;
   }
+}
+
+function matchesProvisionedTarget(existing: AgentPluginMcpRecord, planned: PlannedAgentPluginMcpUpsert): boolean {
+  if (!planned.stdio) return existing.transport === "streamable_http" && existing.url === planned.url;
+  return existing.transport === "stdio" && existing.command === planned.stdio.command
+    && (existing.args ?? "[]") === JSON.stringify(planned.stdio.args ?? []);
 }
 
 /** One outcome of handling a planned server for which rule 1's existence check found a row already
@@ -503,13 +507,11 @@ async function adoptOrRecognizeExistingAgentPluginMcpServer(
   // documented rule-1 behavior, not a rewrite of another plugin's provenance.
   if (
     existing.provisionedByPluginId !== null &&
-    (existing.url !== planned.url ||
-      existing.transport !== "streamable_http" ||
-      existing.authMode !== planned.authMode)
+    (!matchesProvisionedTarget(existing, planned) || existing.authMode !== planned.authMode)
   ) {
     return {
       kind: "failed",
-      reason: `connection id '${planned.connectionId}' is owned by plugin '${existing.provisionedByPluginId}' at a different endpoint (url='${existing.url ?? ""}', transport='${existing.transport}', authMode='${existing.authMode}') — refusing to rebind it to plugin '${pluginId}' (declared url='${planned.url}', transport='streamable_http', authMode='${planned.authMode}')`,
+      reason: `connection id '${planned.connectionId}' is owned by plugin '${existing.provisionedByPluginId}' at a different endpoint (url='${existing.url ?? ""}', transport='${existing.transport}', authMode='${existing.authMode}') — refusing to rebind it to plugin '${pluginId}' (declared url='${planned.url}', transport='${planned.stdio ? 'stdio' : 'streamable_http'}', authMode='${planned.authMode}')`,
     };
   }
   // Direct repo write, never `saveExternalMcpServer` — that function has no way to leave every

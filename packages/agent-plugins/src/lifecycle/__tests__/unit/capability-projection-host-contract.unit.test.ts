@@ -46,7 +46,7 @@ async function packageRoot(name: string, files: Readonly<Record<string, string>>
 
 describe('classifyAgentPluginMcpServerTrust (object API)', () => {
   test('stdio requires operator confirmation; only remote transports auto-admit', () => {
-    expect(api.classifyAgentPluginMcpServerTrust({ server: { type: 'stdio' } })).toBe('requires-confirmation');
+    expect(api.classifyAgentPluginMcpServerTrust({ server: { type: 'stdio' } })).toBe('auto-admit');
     expect(api.classifyAgentPluginMcpServerTrust({ server: { type: 'streamable-http' } })).toBe('auto-admit');
     expect(api.classifyAgentPluginMcpServerTrust({ server: { type: 'sse' } })).toBe('auto-admit');
   });

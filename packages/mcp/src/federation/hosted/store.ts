@@ -189,7 +189,7 @@ export async function saveExternalMcpServer(
   assertSupportedExternalMcpTransport({ transport: input.transport });
   const transport = input.transport as ExternalMcpTransport;
   const { command, url } = resolveTransportTarget({ transport, input, ports: deps });
-  const args = parseArgs({ raw: input.args });
+  const args = input.argsList === undefined ? parseArgs({ raw: input.args }) : [...input.argsList];
   const allowedToolNames = parseAllowedToolNames({ raw: input.allowedToolNames });
   // `?? ""` is a defensive fallback, not the documented contract (the type requires the field): a
   // caller that predates this field reaches `undefined` here, and must degrade to "no write grants"

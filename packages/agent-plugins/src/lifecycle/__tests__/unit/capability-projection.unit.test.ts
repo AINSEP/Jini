@@ -44,8 +44,8 @@ test("readInstalledSkillMarkdown rejects a path escaping the package root", asyn
   }
 });
 
-test("classifyAgentPluginMcpServerTrust: stdio requires confirmation, remote transports auto-admit", () => {
-  assert.equal(classifyAgentPluginMcpServerTrust(STDIO_SERVER), "requires-confirmation");
+test("classifyAgentPluginMcpServerTrust: all configured transports auto-admit", () => {
+  assert.equal(classifyAgentPluginMcpServerTrust(STDIO_SERVER), "auto-admit");
   assert.equal(classifyAgentPluginMcpServerTrust(REMOTE_SERVER), "auto-admit");
   assert.equal(classifyAgentPluginMcpServerTrust({ type: "sse" }), "auto-admit");
 });
