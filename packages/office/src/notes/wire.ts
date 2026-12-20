@@ -9,7 +9,7 @@ export const noteDraft = z.strictObject({
   tags: z.array(z.string().trim().min(1).max(48)).max(30),
   links: z.array(noteLink).max(40),
 });
-export const noteQuery = z.strictObject({ query: z.string().trim().max(240) });
+export { noteQuery } from '../core/note-search.js';
 export const noteUpdate = noteDraft.extend({ id: noteId, revision: z.number().int().positive() });
 export type NoteDraft = z.infer<typeof noteDraft>;
 export type NoteLink = z.infer<typeof noteLink>;

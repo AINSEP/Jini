@@ -1,4 +1,4 @@
-import { noteQuery } from '../notes/wire.js';
+import { noteQuery } from '../core/note-search.js';
 import { z } from 'zod';
 
 export const stickyColor = z.enum(['yellow', 'green', 'blue', 'pink', 'gray']);

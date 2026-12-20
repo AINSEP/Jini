@@ -11,6 +11,8 @@ test('mounts an editor, synchronizes live edits and reviews saved suggestions', 
   const target = { ref: 'doc-address' };
   let snapshot = { target, html: '<p>Opening</p>', revision: 1, title: 'Report', canUndo: false, pending: 0 };
   const writes = [];
+  const downloads = [];
+  const saves = [];
   let request;
   let disconnected = false;
   let destroyed = false;
@@ -22,6 +24,8 @@ test('mounts an editor, synchronizes live edits and reviews saved suggestions', 
       snapshot = { ...snapshot, html: input.patch.html, revision: snapshot.revision + 1, pending: Number(input.suggestion), canUndo: true };
       return snapshot;
     },
+    save: async input => { saves.push(input); return snapshot; },
+    export: async input => ({ name: `report.${input.format}`, mimeType: 'application/pdf', bytes: new Uint8Array() }),
     accept: async input => {
       assert.equal(input.expectedRevision, snapshot.revision);
       snapshot = { ...snapshot, pending: 0, revision: snapshot.revision + 1 };
@@ -30,6 +34,7 @@ test('mounts an editor, synchronizes live edits and reviews saved suggestions', 
   };
   const loader = async () => createDocsPage({
     docs,
+    delivery: { async download(file) { downloads.push(file.name); } },
     connectLive(address, callback) {
       assert.deepEqual(address, target);
       request = callback;
@@ -75,6 +80,13 @@ test('mounts an editor, synchronizes live edits and reviews saved suggestions', 
   assert.equal(writes[1].suggestion, true);
   assert.equal(root.querySelector('[data-suggested]').dataset.suggested, 'true');
   assert.equal(await request({ address: target, type: 'read' }, signal), undefined);
+  action('Save document').click();
+  await new Promise(resolve => setImmediate(resolve));
+  action('Export PDF').click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(saves, [{ ...target, expectedRevision: 3 }]);
+  assert.deepEqual(downloads, ['report.pdf']);
+  assert.equal(snapshot.pending, 1);
   action('Accept suggestions').click();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(root.querySelector('[data-suggested]').dataset.suggested, 'false');

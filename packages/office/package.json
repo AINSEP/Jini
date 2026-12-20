@@ -153,9 +153,9 @@
       "csv-stringify": "opt-in: import @jini-ai/office/spreadsheets/xlsx — Install csv-stringify before enabling the corresponding spreadsheet adapter.",
       "rxjs": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc — Install rxjs before enabling the corresponding spreadsheet adapter.",
       "kysely": "opt-in: SQLite storage — install kysely to import @jini-ai/office/storage/sqlite.",
-      "@dnd-kit/core": "Optional sticky board adapter dependency. Install @dnd-kit/core to mount the board.",
-      "@dnd-kit/sortable": "Optional sticky board adapter dependency. Install @dnd-kit/sortable to mount the board.",
-      "@dnd-kit/utilities": "Optional sticky board adapter dependency. Install @dnd-kit/utilities to mount the board."
+      "@dnd-kit/core": "opt-in: import @jini-ai/office/stickies/react — Install @dnd-kit/core to mount the sortable sticky board.",
+      "@dnd-kit/sortable": "opt-in: import @jini-ai/office/stickies/react — Install @dnd-kit/sortable to mount the sortable sticky board.",
+      "@dnd-kit/utilities": "opt-in: import @jini-ai/office/stickies/react — Install @dnd-kit/utilities to mount the sortable sticky board."
     }
   },
   "type": "module",

@@ -3597,8 +3597,8 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/office/docs/print` | `bindPrint` | node | — |
 | `@jini-ai/office/docs/styles.css` | stylesheet | browser | — |
 | `@jini-ai/office/docs/tiptap` | `WordProcessor`, `mountEditor`, `WordProcessorHandle`, `EditorImageSource`, `EditorIcon` | browser | — |
-| `@jini-ai/office/export` | `OfficeFile`, `OfficeChartImage`, `ArtifactRef`, `ArtifactLinkRef`, `Artifact`, `ArtifactQuery`, `ArtifactPage`, `ArtifactPreconditions`, `ArtifactWrite`, `ArtifactRename`, `ArtifactShare`, `ArtifactTrash`, `OfficeArtifacts`, `FileDelivery` | universal | — |
-| `@jini-ai/office/notes` | `Note` | universal | — |
+| `@jini-ai/office/export` | `OfficeFile`, `OfficeChartImage`, `ArtifactRef`, `ArtifactLinkRef`, `Artifact`, `ArtifactQuery`, `ArtifactPage`, `ArtifactPreconditions`, `ArtifactWrite`, `ArtifactRename`, `ArtifactShare`, `ArtifactTrash`, `OfficeArtifacts`, `FileDelivery`, `createSavedExporter`, `officeExportAction`, `editorExportInput`, `ArtifactDestination`, `ExportArtifact`, `ExportFormat`, `SavedExportAdapter`, `SavedExportHost`, `SavedExportRequest`, `SavedExportSource` | universal | — |
+| `@jini-ai/office/notes` | `Note`, `createNotes`, `ftsTerms`, `Notes`, `NoteStorage`, `NoteDraft`, `NoteLink`, `NotePage`, `NoteSummary`, `bindNoteSourceWriteback`, `notesEs` | universal | — |
 | `@jini-ai/office/pdf` | `Pdf` | universal | — |
 | `@jini-ai/office/slides` | `Deck` | universal | — |
 | `@jini-ai/office/spreadsheets` | `createWorkbookPort`, `readRange`, `createSheets`, `Matrix`, `SheetChart`, `SheetPatch`, `WorkbookContent`, `WorkbookReveal`, `SheetFormat`, `SheetValue`, `SheetCell`, `Worksheet`, `SheetDocument`, `SheetEdit`, `SheetCodec`, `ColumnType`, `SheetTable`, `SheetResult`, `SheetAnalysis`, `WorkbookRef`, `EditorTarget`, `RevisionTarget`, `WorkbookRow`, `WorkbookSnapshot`, `WorkbookCreate`, `WorkbookRange`, `WorkbookEdit`, `WorkbookExport`, `WorkbookImport`, `SheetInspect`, `SheetQuery`, `RangeResult`, `SheetDescription`, `SheetQueryResult`, `WorkbookPort`, `WorkbookAdapters`, `bounds`, `emptyWorksheet`, `patchWorkbook`, `sheetFormat`, `Workbook`, `createSpreadsheetLibrary`, `SpreadsheetLibraryHost`, `SpreadsheetLibrarySource` | universal | unscanned |
@@ -3609,7 +3609,16 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/office/spreadsheets/univer-calc` | `calculateWorkbook` | node | unscanned |
 | `@jini-ai/office/spreadsheets/univer` | `mountSheetGrid` | browser | unscanned |
 | `@jini-ai/office/spreadsheets/xlsx` | `createNodeSheetCodec`, `encodeWorkbook`, `WorkbookFileProcessor` | node | unscanned |
-| `@jini-ai/office/stickies` | `Sticky` | universal | — |
+| `@jini-ai/office/stickies` | `Sticky`, `createStickies`, `Stickies`, `StickyStorage`, `StickyWindows`, `StickyNote`, `StickyBounds`, `StickyMetadata`, `StickiesPage`, `stickiesEs` | universal | — |
+| `@jini-ai/office/export/styles.css` | stylesheet | browser | — |
+| `@jini-ai/office/notes/sqlite` | `createSqliteNotesStorage`, `notesSchemaV1`, `migrateStickies` | node | — |
+| `@jini-ai/office/notes/wire` | `noteId`, `noteLink`, `noteBody`, `noteDraft`, `noteQuery`, `noteUpdate`, `NoteDraft`, `NoteLink`, `Note`, `NoteSummary`, `NotePage`, `documentSourceRef`, `sourceRef`, `SourceRef`, `DocumentSourceRef`, `sourceReference`, `LinkOption`, `LibraryEntry`, `NotesLibraryPreview`, `notesMutation`, `NotesMutation`, `editTaskDraftInput`, `NotesOperations`, `OfficeNotesReader` | universal | — |
+| `@jini-ai/office/notes/react` | `mountNotes`, `Backlinks`, `NoteEditor`, `NoteLinks`, `NotesPage`, `QuickNoteDetails`, `TaskArtifactDraft`, `NotesUi`, `NotesOperations` | browser | — |
+| `@jini-ai/office/notes/styles.css` | stylesheet | browser | — |
+| `@jini-ai/office/stickies/sqlite` | `createSqliteStickies` | node | — |
+| `@jini-ai/office/stickies/wire` | `stickyColor`, `stickyTextLimit`, `stickyBounds`, `stickyMetadata`, `StickyBounds`, `StickyMetadata`, `stickyNote`, `StickyNote`, `stickyId`, `stickyText`, `stickyEdit`, `stickiesPage`, `StickiesPage`, `StickyWindowBridge`, `stickyWindowBounds`, `stickyPatch`, `stickiesListInput`, `stickyCreateInput`, `stickyMoveInput` | universal | — |
+| `@jini-ai/office/stickies/react` | `mountStickies`, `StickiesBoard`, `StickyWindow`, `StickyBoardUi`, `StickyWindowPort` | browser | — |
+| `@jini-ai/office/stickies/styles.css` | stylesheet | browser | — |
 | `@jini-ai/office/storage` | `OfficeRef`, `RevisionMatch`, `Versioned`, `PageQuery`, `RowQuery`, `Page`, `HistoryEntry`, `RevisionedStore`, `RevisionedTransaction`, `OfficeTransaction`, `OfficeUnitOfWork`, `SourceRef`, `SourceWriteback`, `SourceWritebackPort`, `BlobRef`, `StagedBlob`, `OfficeAbortSignal`, `OfficeBlobStore`, `OfficeErrorCode`, `OfficeError` | universal | — |
 | `@jini-ai/office/storage/sqlite` | `createSqliteOffice`, `createSqliteUnitOfWork`, `OfficeSqliteKernel`, `SqliteUnitOfWork` | node | `kysely` |
 | `@jini-ai/office/testing` | `createMemoryBlobStore`, `createMemoryFileDelivery`, `MemoryFileDelivery`, `createMemoryUnitOfWork`, `MemoryUnitOfWork`, `bindMemorySourceWriteback`, `createMemoryOffice`, `testRevisionedStoreConformance`, `testOfficeBlobStoreConformance`, `testOfficeArtifactsConformance`, `OfficeConformanceRunner`, `RevisionedStoreConformanceFixture`, `OfficeArtifactsConformanceFixture` | universal | — |

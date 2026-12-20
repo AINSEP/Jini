@@ -31,14 +31,14 @@ async function trash({ input, id, requestDelete, remove, get, context }) {
   const revision = input.revision ?? note.revision;
   // Recheck before showing a delete card and pass the same revision into the mutation.
   if (revision !== note.revision) return failed('stale-revision', 'This note changed. Read it again before requesting deletion.');
-  if (!requestDelete) return failed('missing-capability', 'The host has not connected the Office delete action.');
+  if (!requestDelete || !remove) return failed('missing-capability', 'The host has not connected the Office delete action.');
   return requestDelete({ ...context, id, revision, title: note.title, apply: async () => {
     await remove({ id: input.id, revision });
     return null;
   } });
 }
 
-export function bindNoteTools({ notes, isSticky, linkOptions, requestDelete, recordInverse, moveToTrash = notes.remove }) {
+export function bindNoteTools({ notes, isSticky, linkOptions, requestDelete, recordInverse, moveToTrash }) {
   async function get(input, context) {
     const note = await notes.get(input);
     // The renderer uses the full stored note shape. Agent reads include projection metadata.
@@ -65,7 +65,12 @@ export function bindNoteTools({ notes, isSticky, linkOptions, requestDelete, rec
     'note.backlinks': notes.backlinks,
     'note.create': async (input, context) => {
       const saved = await notes.create({ ...input, tags: input.tags ?? [], links: input.links ?? [] });
-      recordInverse?.(context, () => moveToTrash({ id: saved.id, revision: saved.revision }));
+      // Creation undo uses the same host trash operation, including any later revision aliases.
+      if (moveToTrash) recordInverse?.(context, () => {
+        const alias = restored.get(saved.id);
+        const revision = alias?.from === saved.revision ? alias.to : saved.revision;
+        return moveToTrash({ id: saved.id, revision });
+      });
       return saved;
     },
     'note.update': (input, context) => reversible(input, context, notes.update),

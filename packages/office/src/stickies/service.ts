@@ -1,5 +1,5 @@
 import type { z } from 'zod';
-import { OfficeError } from '../storage.js';
+import { OfficeError } from '../core/errors.js';
 import { type StickyBounds, type StickyMetadata, type StickyNote, type stickyPatch } from './wire.js';
 import type { Notes } from '../notes/notes.js';
 
@@ -9,6 +9,11 @@ type CreateTask = (input: {
   input: { title: string; fields: { notes: string } };
   record: (input: { task: { id: string } }) => void;
 }) => { id: string };
+export interface StickyWindows {
+  show(note: StickyNote): void;
+  hide(id: string): void;
+}
+
 export type StickyStorage = {
   get(id: string): StickyNote | undefined;
   list(query?: string): StickyNote[];
@@ -45,22 +50,29 @@ function bindEdits({ storage, get, patch, write, notes }: {
     return get(id);
   };
   const move = ({ id, position }: { id: string; position: number }) => {
-    const items = storage.list();
-    const index = items.findIndex((note) => note.id === id);
-    if (index < 0 || position < 1 || position > items.length) throw new OfficeError('invalid-range', 'Choose a position on the Stickies board.');
-    const [item] = items.splice(index, 1);
-    if (!item) throw new OfficeError('not-found', 'This sticky is unavailable.');
-    items.splice(position - 1, 0, item);
-    write(() => items.forEach(({ id, color, pinned, order, bounds }, next) => {
-      if (next !== order) storage.save(id, { color, pinned, bounds, order: next });
-    }));
+    write(() => reorder(storage, id, position));
     return get(id);
   };
   return { create, update, move };
 }
 
-function bindConversion({ get, notes, createTask, storage, changed }: {
-  get: Get; notes: Notes; createTask: CreateTask; storage: StickyStorage; changed: () => void;
+function reorder(storage: StickyStorage, id: string, position: number) {
+  const items = storage.list();
+  const index = items.findIndex(note => note.id === id);
+  // Positions are one-based across the whole saved board.
+  if (index < 0 || position < 1 || position > items.length || !Number.isInteger(position)) {
+    throw new OfficeError('invalid-range', 'Choose a position on the Stickies board.');
+  }
+  const item = items.splice(index, 1)[0]!;
+  items.splice(position - 1, 0, item);
+  items.forEach(({ id, color, pinned, order, bounds }, next) => {
+    // Only rows whose position moved need a metadata update.
+    if (next !== order) storage.save(id, { color, pinned, bounds, order: next });
+  });
+}
+
+function bindConversion({ get, notes, createTask, storage, changed, windows }: {
+  get: Get; notes: Notes; createTask: CreateTask; storage: StickyStorage; changed: () => void; windows?: StickyWindows | undefined;
 }) {
   return ({ id }: { id: string }, { actor }: Pick<Actor, 'actor'> & { actor: 'agent' | 'user' }) => {
     const sticky = get(id);
@@ -70,18 +82,21 @@ function bindConversion({ get, notes, createTask, storage, changed }: {
       actor, input: { title: title.slice(0, 120), fields: { notes: sticky.text } },
       record: ({ task }) => {
         const { body, tags, links, revision, title } = notes.get({ id });
+        // The host calls record inside the task transaction, so a stale sticky also rolls back the task.
+        if (revision !== sticky.revision) throw new OfficeError('stale-revision', 'The sticky changed before conversion.');
         notes.update({ id, body, tags, title, revision, links: [...links, { kind: 'task', id: task.id }] });
         storage.save(id, null);
       },
     });
     changed();
+    windows?.hide(id);
     return { id: task.id, noteId: id };
   };
 }
 
-export function createStickies({ storage, transaction, notes, createTask, moveToTrash, changed, desktopAvailable }: {
+export function createStickies({ storage, transaction, notes, createTask, moveToTrash, changed, windows, desktopAvailable = !!windows }: {
   storage: StickyStorage; transaction: (input: { work: () => void }) => void; notes: Notes; createTask: CreateTask;
-  moveToTrash: (id: string, caller: Actor) => void; changed: () => void; desktopAvailable: boolean;
+  moveToTrash: (id: string, caller: Actor) => void; changed: () => void; desktopAvailable?: boolean; windows?: StickyWindows;
 }) {
   const get = (id: string) => {
     const note = storage.get(id);
@@ -97,13 +112,18 @@ export function createStickies({ storage, transaction, notes, createTask, moveTo
     // Native windows are optional for browser hosts.
     if (pinned && !desktopAvailable) throw new OfficeError('missing-capability', 'The host has not connected sticky windows.');
     write(() => patch(id, { pinned, ...(bounds && { bounds }) }));
-    return get(id);
+    const item = get(id);
+    // Native windows follow the committed board state.
+    if (pinned) windows?.show(item);
+    else windows?.hide(id);
+    return item;
   };
+  const toTask = bindConversion({ get, notes, createTask, storage, changed, windows });
   return {
     get, ...bindEdits({ storage, get, patch, write, notes }), pin,
-    toTodo: bindConversion({ get, notes, createTask, storage, changed }), desktopAvailable, list: storage.list, pinned: storage.pinned, find: storage.get,
+    toTask, toTodo: toTask, desktopAvailable, list: storage.list, pinned: storage.pinned, find: storage.get,
     saveBounds: (id: string, bounds: StickyBounds) => { if (storage.get(id)) patch(id, { bounds }); },
-    remove: (id: string, caller: Actor) => { get(id); moveToTrash(id, caller); },
+    remove: (id: string, caller: Actor) => { get(id); moveToTrash(id, caller); windows?.hide(id); },
   };
 }
 

@@ -1,4 +1,5 @@
-import { OfficeError } from '../storage.js';
+import { ftsTerms } from '../core/note-search.js';
+import { OfficeError } from '../core/errors.js';
 import { z } from 'zod';
 import { noteLink, type NoteDraft } from './wire.js';
 import type { NoteStorage } from './storage.js';
@@ -27,10 +28,6 @@ function normalize({ draft, id }: { draft: NoteDraft; id: string }) {
   const links = [...new Map(draft.links.map((link) => [`${link.kind}:${link.id}`, link])).values()];
   if (links.some((link) => link.kind === 'note' && link.id === id)) throw new OfficeError('invalid-data', 'A note cannot link to itself.');
   return { ...draft, tags, links };
-}
-
-export function ftsTerms({ query }: { query: string }) {
-  return (query.match(/[\p{L}\p{N}\p{M}]+/gu) ?? []).map((word) => `"${word}"*`).join(' AND ');
 }
 
 export function createNotes({ storage, now, newId }: Ports) {

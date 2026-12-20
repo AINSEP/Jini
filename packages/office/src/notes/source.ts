@@ -1,4 +1,5 @@
-import { OfficeError, type SourceWritebackPort } from '../storage.js';
+import { OfficeError } from '../core/errors.js';
+import type { SourceWritebackPort } from '../storage.js';
 import type { Notes } from './notes.js';
 
 /** Bind to the same host transaction as the document edit to keep both revisions atomic. */

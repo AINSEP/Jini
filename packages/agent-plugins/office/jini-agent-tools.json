@@ -731,7 +731,7 @@
     },
     {
       "name": "doc_export",
-      "description": "Export an Office document to Library as DOCX or PDF.\nUse when: You want one or both file formats from a saved document revision.\nDon't use when: You want to import Library sources or just save editor changes.\nArguments: PDF or DOCX format, optional formats array, optional document selectors and saved revision.\nReturns: The export revision, Library files and pending suggestion count.\nSide effects: Writes export files with a source revision precondition.\nFails when: The document changed or requires owner review.",
+      "description": "Export an Office document to Library as DOCX or PDF.\nUse when: You want one or both file formats from a saved document revision.\nDon't use when: You want to import Library sources or just save editor changes.\nArguments: PDF or DOCX format, optional formats array, optional document selectors and saved revision.\nReturns: The export revision, Library files and pending suggestion count.\nSide effects: Writes export files with a source revision precondition.\nFails when: The document changed or the requested format is unavailable.",
       "effect": "write",
       "module": "tools/doc-export.mjs",
       "inputSchema": {
@@ -1730,7 +1730,7 @@
     },
     {
       "name": "office_export",
-      "description": "Export an Office file at its saved revision.\nUse when: Exporting a saved Office file into the active chat’s Library.\nArguments: Office ID, saved revision, format, and optional node or sheet.\nReturns: Library export metadata.\nSide effects: Publishes a copy with a saved revision check. Pending suggestions remain available for review.\nFails when: The source changed, is in Trash, or the requested format is unavailable.",
+      "description": "Export an Office file at its saved revision.\nUse when: Exporting a saved Office file into the active chat’s Library.\nDon't use when: You need to synchronize an unsaved live document before exporting.\nArguments: Office ID, saved revision, format, and optional node or sheet.\nReturns: Library export metadata.\nSide effects: Publishes a copy with a saved revision check. Pending suggestions remain available for review.\nFails when: The source changed, is in Trash, or the requested format is unavailable.",
       "effect": "write",
       "module": "tools/office-export.mjs",
       "inputSchema": {

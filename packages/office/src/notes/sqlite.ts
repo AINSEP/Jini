@@ -1,4 +1,4 @@
-import { OfficeError } from '../storage.js';
+import { OfficeError } from '../core/errors.js';
 import type { SqliteClient } from '@jini-ai/core/contracts/storage';
 import type { Note, NoteLink, NoteSummary } from './wire.js';
 import type { NoteStorage } from './storage.js';

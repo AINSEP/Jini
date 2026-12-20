@@ -1,7 +1,7 @@
-import { OfficeError } from '../storage.js';
+import { OfficeError } from '../core/errors.js';
 import type { SqliteClient } from '@jini-ai/core/contracts/storage';
 import { stickyMetadata, type StickyMetadata, type StickyNote } from './wire.js';
-import { ftsTerms } from '../notes/notes.js';
+import { ftsTerms } from '../core/note-search.js';
 
 type Row = { id: string; title: string; text: string; revision: number; sticky: string };
 

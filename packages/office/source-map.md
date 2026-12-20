@@ -165,3 +165,7 @@ Source revision `3a25fae8f9ef227f9a6f079739b4bf3060a94f29`.
 
 - `features/notes-office/src/adapters/notes-migration.ts` — Preserved legacy schema for new host setup and conformance fixtures.
 - `features/views-design/src/adapters/views/embedded.ts` — Preserved checked Markdown writeback and distinct editor and note revisions.
+
+- `features/notes-office/src/core/notes-i18n.ts` — Extracted the Spanish notes catalog for host locale composition.
+- `features/notes-office/src/core/stickies-i18n.ts` — Extracted the Spanish sticky catalog for host locale composition.
+- `features/notes-office/src/react/TaskArtifactDraft.tsx` — Retained the Markdown task draft editor with injected revision-bound task mutation and editor hooks.

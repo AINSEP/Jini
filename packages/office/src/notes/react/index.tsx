@@ -8,6 +8,7 @@ export { NoteEditor } from './NoteEditor.js';
 export { NoteLinks } from './NoteLinks.js';
 export { NotesPage } from './NotesPage.js';
 export { QuickNoteDetails } from './QuickNoteDetails.js';
+export { TaskArtifactDraft } from './TaskArtifactDraft.js';
 export type { NotesUi } from './ports.js';
 export type { NotesOperations } from '../wire.js';
 
