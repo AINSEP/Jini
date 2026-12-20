@@ -3,14 +3,14 @@
 Host-neutral Office contracts for editing, persistence and file publication. Import only the piece you need.
 
 ```ts
-import type { Workbook } from '@jini-ai/office/workbook';
+import type { Workbook } from '@jini-ai/office/spreadsheets';
 ```
 
 | Subpath | Contents |
 | --- | --- |
 | `/docs` | Document model name |
-| `/deck` | Slide deck model name |
-| `/workbook` | Workbook model name |
+| `/slides` | Slide deck model name |
+| `/spreadsheets` | Workbook model name |
 | `/pdf` | PDF model name |
 | `/export` | File and chart-image values, artifact publication, host file delivery |
 | `/notes` | Note model name |

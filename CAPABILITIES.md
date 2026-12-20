@@ -1615,13 +1615,13 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 
 | Entry point | Capability | Use |
 |---|---|---|
-| `@jini-ai/office/deck` | Slide deck model name. | `Deck` |
 | `@jini-ai/office/docs` | Document model name. | `Doc` |
 | `@jini-ai/office/export` | File and chart-image values, revision-checked artifact publication and host file delivery. | `OfficeFile`, `OfficeChartImage`, `ArtifactRef`, `ArtifactLinkRef`, `Artifact`, `ArtifactQuery`, `ArtifactPage`, `ArtifactPreconditions`, `ArtifactWrite`, `ArtifactRename`, `ArtifactShare`, `ArtifactTrash`, `OfficeArtifacts`, `FileDelivery` |
 | `@jini-ai/office/notes` | Note model name. | `Note` |
 | `@jini-ai/office/pdf` | PDF model name. | `Pdf` |
+| `@jini-ai/office/slides` | Slide deck model name. | `Deck` |
+| `@jini-ai/office/spreadsheets` | Workbook model name. | `Workbook` |
 | `@jini-ai/office/stickies` | Sticky model name. | `Sticky` |
 | `@jini-ai/office/storage` | Revisioned storage, shared transactions, source writeback and staged blobs. | `OfficeRef`, `RevisionMatch`, `Versioned`, `PageQuery`, `RowQuery`, `Page`, `HistoryEntry`, `RevisionedStore`, `RevisionedTransaction`, `OfficeTransaction`, `OfficeUnitOfWork`, `SourceRef`, `SourceWriteback`, `SourceWritebackPort`, `BlobRef`, `StagedBlob`, `OfficeAbortSignal`, `OfficeBlobStore`, `OfficeErrorCode`, `OfficeError` |
 | `@jini-ai/office/testing` | In-memory Office fixtures for revision, blob, artifact and delivery contracts. | `createMemoryBlobStore`, `createMemoryFileDelivery`, `MemoryFileDelivery`, `createMemoryUnitOfWork`, `MemoryUnitOfWork`, `bindMemorySourceWriteback`, `createMemoryOffice` |
-| `@jini-ai/office/workbook` | Workbook model name. | `Workbook` |
 | Record undo and redo history with host-defined payloads | `@jini-ai/core` | Use `createCommandHistoryRecorder<Payload>` with caller-owned stacks or a `CommandHistoryPort<Payload>`. Omitting Payload defaults to JsonValue. |

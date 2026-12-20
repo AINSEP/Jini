@@ -3576,15 +3576,15 @@ The board entry projects and renders saved vectors in both standard and overlay 
 
 | Entry point | Key exports / assets | Runtime | Static imports |
 |---|---|---|---|
-| `@jini-ai/office/deck` | `Deck` | universal | — |
 | `@jini-ai/office/docs` | `Doc` | universal | — |
 | `@jini-ai/office/export` | `OfficeFile`, `OfficeChartImage`, `ArtifactRef`, `ArtifactLinkRef`, `Artifact`, `ArtifactQuery`, `ArtifactPage`, `ArtifactPreconditions`, `ArtifactWrite`, `ArtifactRename`, `ArtifactShare`, `ArtifactTrash`, `OfficeArtifacts`, `FileDelivery` | universal | — |
 | `@jini-ai/office/notes` | `Note` | universal | — |
 | `@jini-ai/office/pdf` | `Pdf` | universal | — |
+| `@jini-ai/office/slides` | `Deck` | universal | — |
+| `@jini-ai/office/spreadsheets` | `Workbook` | universal | — |
 | `@jini-ai/office/stickies` | `Sticky` | universal | — |
 | `@jini-ai/office/storage` | `OfficeRef`, `RevisionMatch`, `Versioned`, `PageQuery`, `RowQuery`, `Page`, `HistoryEntry`, `RevisionedStore`, `RevisionedTransaction`, `OfficeTransaction`, `OfficeUnitOfWork`, `SourceRef`, `SourceWriteback`, `SourceWritebackPort`, `BlobRef`, `StagedBlob`, `OfficeAbortSignal`, `OfficeBlobStore`, `OfficeErrorCode`, `OfficeError` | universal | — |
 | `@jini-ai/office/testing` | `createMemoryBlobStore`, `createMemoryFileDelivery`, `MemoryFileDelivery`, `createMemoryUnitOfWork`, `MemoryUnitOfWork`, `bindMemorySourceWriteback`, `createMemoryOffice` | universal | — |
-| `@jini-ai/office/workbook` | `Workbook` | universal | — |
 
 </details>
 

@@ -1,10 +1,4 @@
 {
- "./deck": {
-  "types": "./dist/deck.d.ts",
-  "symbols": {
-   "Deck": "type:1be275d9bf"
-  }
- },
  "./docs": {
   "types": "./dist/docs.d.ts",
   "symbols": {
@@ -40,6 +34,18 @@
   "types": "./dist/pdf.d.ts",
   "symbols": {
    "Pdf": "type:dfcc15f18b"
+  }
+ },
+ "./slides": {
+  "types": "./dist/slides.d.ts",
+  "symbols": {
+   "Deck": "type:1be275d9bf"
+  }
+ },
+ "./spreadsheets": {
+  "types": "./dist/spreadsheets.d.ts",
+  "symbols": {
+   "Workbook": "type:7f271c8502"
   }
  },
  "./stickies": {
@@ -83,12 +89,6 @@
    "createMemoryFileDelivery": "function:27f81d75b8",
    "createMemoryOffice": "function:2236f2e580",
    "createMemoryUnitOfWork": "function:8d7dd88e30"
-  }
- },
- "./workbook": {
-  "types": "./dist/workbook.d.ts",
-  "symbols": {
-   "Workbook": "type:7f271c8502"
   }
  }
 }
