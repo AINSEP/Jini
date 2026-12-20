@@ -141,19 +141,24 @@ function checkSecret({ headers, url, policy }: {
 }): LocalAccessCode | undefined {
   const authorization = headers.get('authorization')?.join(',');
   const cookies = headers.get('cookie')?.join(';');
-  const { credential, secret } = policy;
+  const { credential } = policy;
   // An explicitly authenticated agent request must not be treated as a shell request.
   if (credential === 'shell-cookie' && authorization !== undefined) return 'SECRET_INVALID';
   if (authorization === undefined && cookies === undefined) return 'SECRET_MISSING';
-  const presented = readBearer(authorization, policy.strictBearer);
-  // Strict hosts need a separate error for header syntax even when a cookie is present.
-  if (policy.strictBearer && authorization !== undefined && presented === null) return 'BEARER_FORMAT';
-  if (matchesBearer(presented, secret)) return undefined;
-  if (credential === 'mcp-bearer') return 'SECRET_INVALID';
+  const bearerRefusal = checkPresentedBearer(authorization, policy);
+  // Cookie fallback applies only to a missing or nonmatching bearer, never to strict syntax errors.
+  if (!bearerRefusal || bearerRefusal === 'BEARER_FORMAT' || credential === 'mcp-bearer') return bearerRefusal;
   return checkShellCookie({ cookies, url, policy });
 }
 
-function readBearer(header: string | undefined, strict: boolean | undefined): string | null {
+function checkPresentedBearer(authorization: string | undefined, policy: LocalAccessPolicy): LocalAccessCode | undefined {
+  const presented = readBearer(authorization, policy.strictBearer);
+  // Strict hosts need a separate error for header syntax even when a cookie is present.
+  if (policy.strictBearer && authorization !== undefined && presented === null) return 'BEARER_FORMAT';
+  return matchesBearer(presented, policy.secret) ? undefined : 'SECRET_INVALID';
+}
+
+function readBearer(header: string | undefined, strict = false): string | null {
   // Use an absolute end assertion so even a final line break is refused.
   if (strict) return /^Bearer ([^\s,]+)(?![\s\S])/.exec(header ?? '')?.[1] ?? null;
   return bearerTokenFromHeader({ header });
