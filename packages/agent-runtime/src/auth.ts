@@ -206,6 +206,13 @@ export type ClassifyAuthProbe = (input: {
   exitCode: number;
 }) => Pick<AgentAuthProbeResult, 'status' | 'message'> | null;
 
+export interface AuthOnlyDiscoveryOptions {
+  /** Override the auth probe arguments for an agent, including agents without a built-in probe. */
+  argsByAgent?: Readonly<Record<string, readonly string[]>>;
+  /** Classify bounded output from a numeric exit. Return null to use the built-in classification. */
+  classify?: ClassifyAuthProbe;
+}
+
 type AuthProbeOptions = {
   hostName?: string;
   args?: readonly string[] | undefined;
@@ -293,6 +300,8 @@ function probeRejectionResult(
   );
 }
 
+// Without host-supplied argv:
+//
 // Run an adapter's declared authentication probe (a cheap, side-effect-free
 // status/whoami command) and classify the result. Returns null when the
 // adapter declares no `authProbe` — those agents are never actively probed;

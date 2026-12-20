@@ -25,14 +25,15 @@ import { installMetaForAgent } from './metadata.js';
 import { AGENT_DEFS } from './registry.js';
 import { applyAgentLaunchEnv, resolveAgentLaunch } from './launch.js';
 import { spawnEnvForAgent } from './env.js';
-import { probeAgentAuthStatus, type AgentAuthProbeResult, type ClassifyAuthProbe } from './auth.js';
+import { probeAgentAuthStatus, type AgentAuthProbeResult, type AuthOnlyDiscoveryOptions } from './auth.js';
 import { buildAuthDiagnostic, buildExecutableDiagnostic, buildNotInvocableDiagnostic, type NotInvocableCause } from './diagnostics.js';
 import type {
   DetectedAgent,
 } from './types.js';
 import type { AgentDiagnostic } from '@jini-ai/protocol';
 import { omitKeys } from '@jini-ai/core/records';
-import { completedDetections, DiscoveryProbeDenied, inDiscoveryStage, observeDetection, type DiscoveryStage, type NativeDiscoveryPolicy } from './discovery-policy.js';
+import { completedDetections, DiscoveryProbeDenied, observeDetection, runDiscoveryStage, type DiscoveryStage, type NativeDiscoveryPolicy } from './discovery-policy.js';
+export type { AuthOnlyDiscoveryOptions } from './auth.js';
 export type { DiscoveryProcessEvent, DiscoveryStage, NativeDiscoveryPolicy } from './discovery-policy.js';
 
 type FetchedRuntimeModels = {
@@ -353,15 +354,6 @@ function scopedVersion(def: RuntimeAgentDef, version: string | null, policy?: Na
   return policy.missingVersion({ def }) === 'allow-invocable' ? null : undefined;
 }
 
-async function runDiscoveryStage<T>(stage: DiscoveryStage, def: RuntimeAgentDef, { discoveryPolicy: policy, signal, context }: DetectionOptions, work: () => Promise<T>): Promise<T | undefined> {
-  if (!policy) return work();
-  signal?.throwIfAborted();
-  if (!policy.allowProbe({ def, stage })) return undefined;
-  const result = await inDiscoveryStage({ policy, def, stage, signal, cwd: context?.cwd }, work);
-  signal?.throwIfAborted();
-  return result;
-}
-
 /** Drop stale capability evidence (always on force) and re-probe through the shared cache. */
 async function refreshCapabilities(
   { def, launchPath, probeEnv, state }: { def: RuntimeAgentDef; launchPath: string; probeEnv: NodeJS.ProcessEnv; state: AgentRuntimeState },
@@ -587,13 +579,6 @@ function rememberDetectedModelList(
 }
 
 export type WrapProbeAgent = (input: { def: RuntimeAgentDef; run(): Promise<DetectedAgent> }) => Promise<DetectedAgent>;
-
-export interface AuthOnlyDiscoveryOptions {
-  /** Override the auth probe arguments for an agent, including agents without a built-in probe. */
-  argsByAgent?: Readonly<Record<string, readonly string[]>>;
-  /** Classify bounded output from a numeric exit. Return null to use the built-in classification. */
-  classify?: ClassifyAuthProbe;
-}
 
 export interface AgentDetectionModelOptions { authOnly?: AuthOnlyDiscoveryOptions; discoveryPolicy?: NativeDiscoveryPolicy; amrProfileResolver?: AmrProfileResolver; context?: ModelDiscoveryContext | undefined; deps?: ModelDiscoveryDeps; force?: boolean; state?: AgentRuntimeState; env?: NodeJS.ProcessEnv;
   /** Replacement probes must enter later discovery stages through this runner before performing their effects. */
