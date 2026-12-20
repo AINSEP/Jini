@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 const plugin = new URL('../spreadsheets/', import.meta.url);
 const { version } = JSON.parse(await readFile(new URL('plugin.json', plugin), 'utf8'));
 const root = fileURLToPath(new URL('../', import.meta.url));
+const officeWorker = fileURLToPath(new URL('./sqlite-worker.js', import.meta.resolve('@jini-ai/office/spreadsheets/sqlite')));
 
 async function packageOwner(input) {
   let directory = dirname(resolve(root, input));
@@ -44,7 +45,7 @@ async function writeLicenses(inputs) {
 function bundle(entry, output, format) {
   return build({
     absWorkingDir: root,
-    entryPoints: [fileURLToPath(new URL("lib/" + entry + ".ts", plugin))],
+    entryPoints: [entry === 'sqlite-worker' ? officeWorker : fileURLToPath(new URL("lib/" + entry + ".ts", plugin))],
     outfile: fileURLToPath(new URL(output, plugin)),
     platform: 'node',
     target: 'node22',
@@ -53,11 +54,15 @@ function bundle(entry, output, format) {
     minify: true,
     metafile: true,
     legalComments: 'inline',
-    external: ['@duckdb/node-api', '@e965/xlsx'],
-    define: { IMPORT_WORKER_PATH: 'spreadsheetImportWorker', SPREADSHEET_VERSION: JSON.stringify(version) },
+    external: ['better-sqlite3', '@e965/xlsx'],
+    define: {
+      IMPORT_WORKER_PATH: 'spreadsheetImportWorker',
+      WORKBOOK_SQLITE_WORKER: 'spreadsheetSqliteWorker',
+      SPREADSHEET_VERSION: JSON.stringify(version),
+    },
     banner: { js: format === 'esm'
-      ? "import { fileURLToPath } from 'node:url'; const spreadsheetImportWorker = fileURLToPath(new URL('../../spreadsheets/runtime/import-worker.cjs', import.meta.url));"
-      : "const spreadsheetImportWorker = __dirname + '/import-worker.cjs';" },
+      ? "import { fileURLToPath } from 'node:url'; const spreadsheetImportWorker = fileURLToPath(new URL('../../spreadsheets/runtime/import-worker.cjs', import.meta.url)); const spreadsheetSqliteWorker = fileURLToPath(new URL('../../spreadsheets/runtime/sqlite-worker.cjs', import.meta.url));"
+      : "const spreadsheetImportWorker = __dirname + '/import-worker.cjs'; const spreadsheetSqliteWorker = __dirname + '/sqlite-worker.cjs';" },
   });
 }
 
@@ -66,6 +71,7 @@ const bundles = await Promise.all([
   bundle('import-worker', 'runtime/import-worker.cjs', 'cjs'),
   bundle('server', 'runtime/server.cjs', 'cjs'),
   bundle('engine', '../dist/spreadsheets/analysis.mjs', 'esm'),
-  bundle('duckdb', '../dist/spreadsheets/duckdb.mjs', 'esm'),
+  bundle('sqlite-worker', 'runtime/sqlite-worker.cjs', 'cjs'),
+  bundle('sqlite', '../dist/spreadsheets/sqlite.mjs', 'esm'),
 ]);
 await writeLicenses(bundles.flatMap(result => Object.keys(result.metafile.inputs)));

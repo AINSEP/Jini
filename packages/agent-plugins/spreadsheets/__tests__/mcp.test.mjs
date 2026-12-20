@@ -13,15 +13,15 @@ import pluginMcp from '../mcp.json' with { type: 'json' };
 import { createToolSearchIndex } from '../../../core/dist/tool-search-ranker.js';
 import { pluginAttachmentMetadata } from '../../../mcp/dist/federation/chat-attachments.js';
 
-async function connect(t, { duckdb = false, xls = false } = {}) {
+async function connect(t, { sqlite = false, xls = false } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'spreadsheets-mcp-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await cp(new URL('../runtime/', import.meta.url), join(root, 'runtime'), { recursive: true });
   // Only the SQL scenario provisions the native peer outside the installed plugin payload.
   // The BIFF scenario provisions its JavaScript peer beside the copied plugin.
-  for (const [enabled, peer] of [[duckdb, '@duckdb/node-api'], [xls, '@e965/xlsx']]) {
+  for (const [enabled, peer] of [[sqlite, 'better-sqlite3'], [xls, '@e965/xlsx']]) {
     if (!enabled) continue;
-    const scope = join(root, 'node_modules', peer.split('/')[0]);
+    const scope = join(root, 'node_modules', ...peer.split('/').slice(0, -1));
     await mkdir(scope, { recursive: true });
     await symlink(fileURLToPath(new URL('../../node_modules/' + peer, import.meta.url)), join(root, 'node_modules', peer), 'junction');
   }
@@ -128,7 +128,7 @@ test('the installed spreadsheet tool accepts a granted 100 MiB CSV and refuses o
 });
 
 test('a real XLSX and JSON join supports filters, derive, grouped rollup, pivot, sort and export', async t => {
-  const client = await connect(t, { duckdb: true });
+  const client = await connect(t, { sqlite: true });
   const book = new ExcelJS.Workbook();
   const sheet = book.addWorksheet('Sales');
   sheet.addRows([
@@ -152,7 +152,7 @@ test('a real XLSX and JSON join supports filters, derive, grouped rollup, pivot,
   assert.deepEqual(await call(client, 'spreadsheet_export', { ...sqlArgs, format: 'csv', fileName: 'monthly.csv' }, meta), {
     fileName: 'monthly.csv', mediaType: 'text/csv', data: 'Month,total\nFeb,9\nJan,3\n', rowCount: 2,
   });
-  const sequence = { table: 'sales', sql: 'SELECT i FROM range(203) t(i) ORDER BY i' };
+  const sequence = { table: 'sales', sql: 'WITH RECURSIVE seq(i) AS (VALUES (0) UNION ALL SELECT i + 1 FROM seq WHERE i < 202) SELECT i FROM seq ORDER BY i' };
   const firstSqlPage = await call(client, 'spreadsheet_query', sequence);
   const secondSqlPage = await call(client, 'spreadsheet_query', { ...sequence, offset: firstSqlPage.nextOffset });
   const thirdSqlPage = await call(client, 'spreadsheet_query', { ...sequence, offset: secondSqlPage.nextOffset });

@@ -16,7 +16,7 @@ const attachment = {
   description: "Opaque ID of a chat attachment granted to the current run.",
 };
 const sheet = { type: "string", minLength: 1, maxLength: 31, description: "Exact XLS or XLSX worksheet name. Defaults to the first worksheet." };
-const sql = { type: "string", minLength: 1, maxLength: 8000, description: "One read-only SQL statement over the worksheet named sheet. Requires the optional DuckDB peer." };
+const sql = { type: "string", minLength: 1, description: "One read-only SQLite SQL statement over the worksheet named sheet. Requires the optional better-sqlite3 peer." };
 const fileName = { type: "string", minLength: 1, maxLength: 220, pattern: "^[^/\\\\\u0000-\u001F]+$", description: "Download filename. The format extension is appended if needed." };
 const source = { table, jiniAttachmentId: attachment, sheet };
 const newTable = { ...table, description: "Name for the loaded table. Defaults to the attachment filename without its extension." };
@@ -87,7 +87,7 @@ export const tools = [
     name: "spreadsheet_query", title: "Analyze loaded spreadsheet rows", summary: "Group by columns, pivot results, or calculate conversion rate by month with a table query.",
     use: "You want totals by category, a computed percentage, or rows that match another table.",
     near: "You need a CSV or JSON download. Use spreadsheet_export.",
-    arguments: "Use a loaded table or granted attachment. Pass recipe steps, or a single read-only SQL query over sheet when DuckDB is available.",
+    arguments: "Use a loaded table or granted attachment. Pass recipe steps, or a single read-only SQLite SQL query over sheet.",
     returns: "Ordered columns, rows and a truncated flag. Recipes return up to 200 rows and a total count; SQL pages return up to 100 rows. Pass nextOffset as offset to continue. Use a stable ordering for SQL.",
     effect: "Reads an in-memory view of the selected worksheet.", fails: "An invalid step or missing column reports its step number. Oversized joins return join_too_large.",
     keywords: ["filter", "derive", "calculate", "group by", "sum", "average", "join", "pivot", "conversion rate by month", "sort", "rollup", "top"],
@@ -104,7 +104,7 @@ export const tools = [
     arguments: "Pass the preview recipe or SQL query, or omit both for the whole table. Pass fileName to name the download.",
     returns: "A filename, mediaType, text data and rowCount. For a large download, concatenate data from each call with the returned exportId and nextOffset as offset.",
     effect: "Reads the query result and returns downloadable file content.",
-    fails: "An invalid recipe reports its step number. Results over 1,000,000 rows or 100 MiB return export_too_large. Replaced or expired chunked downloads return export_expired.",
+    fails: "An invalid recipe reports its step number. Recipes over 1,000,000 rows or results over 100 MiB return export_too_large. Replaced or expired chunked downloads return export_expired.",
     keywords: ["export", "download", "save", "file", "csv", "json", "serialize", "extract", "spreadsheet"],
     queries: ["download the filtered rows as CSV", "export the pivot results", "give me the table as JSON"],
     inputSchema: {
@@ -164,8 +164,10 @@ async function selected(engine: Engine, input: Input, metadata: unknown) {
 export async function invoke(engine: Engine, name: string, args: unknown, attachmentMetadata: unknown, signal: AbortSignal) {
   const validator = validators.get(name);
   if (!validator) return fail({ code: "unknown_tool", message: "Unknown spreadsheet tool." });
-  // Recipe schemas permit nested objects. Cap their serialized size before traversing them.
-  if (Buffer.byteLength(JSON.stringify(args) ?? "") > 256 * 1024) {
+  // Recipe schemas permit nested objects. Keep their size check separate from the SQL string.
+  const { sql, ...otherArgs } = (args ?? {}) as Record<string, unknown>;
+  const limitedArgs = typeof sql === "string" ? otherArgs : args;
+  if (Buffer.byteLength(JSON.stringify(limitedArgs) ?? "") > 256 * 1024) {
     return fail({ code: "too_large", message: "Spreadsheet arguments exceed 256 KiB." });
   }
   // Validate the declared input before dispatching even when the MCP client skips validation.
