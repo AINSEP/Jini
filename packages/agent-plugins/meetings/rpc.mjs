@@ -4,13 +4,13 @@ import { bindMeetingTools } from './meeting-tools.mjs';
 const text = { type: 'string', minLength: 1, maxLength: 230 };
 const specs = [
   ['recording_start',
-    'Start a private microphone recording after confirming the active recording window with the user.\n' +
+    'Request permission to start a private microphone recording in the selected window.\n' +
     'Use when: The user asks to start recording audio for a meeting or voice note and a recording window is available.\n' +
     "Don't use when: You only want to check whether a recording is already active — use recording_status instead. To end an active recording, use recording_stop.\n" +
     'Arguments: None ({}).\n' +
-    'Returns: The started recording session object returned by recorder.start (including the recording id for recording_stop or recording_discard).\n' +
-    'Side effects: Requests explicit user approval (start_microphone) and starts live microphone capture bound to the current conversationId.\n' +
-    'Fails when: Throws Error `No recording window is available.`, `The meeting action was not approved.`, `The recording window changed after approval.`, or recorder.start / resolveContext errors.\n' +
+    'Returns: { phase: "starting", id }. Use recording_status to check whether capture has started.\n' +
+    'Side effects: Requests explicit user approval (start_microphone) and asks the confirmed window to begin microphone capture for the current conversationId.\n' +
+    'Fails when: Throws Error `No recording window is available.`, `The meeting action was not approved.`, `The recording window changed after approval.`, `A microphone recording is already in progress.`, or `Open a recording window before starting the microphone.` Host context or capture errors can also propagate.\n' +
     'Keywords: start recording, record meeting, microphone capture, begin audio\n' +
     'Example requests: "Start recording this meeting.", "Turn on the microphone to record audio."',
     null],
@@ -30,9 +30,9 @@ const specs = [
     'Use when: A recording is running and the user wants to finish capturing and save it privately.\n' +
     "Don't use when: You want to delete or trash a recording instead of keeping it — use recording_discard instead. To check the current recording ID first, use recording_status.\n" +
     'Arguments: id is a required non-empty string (1-230 chars) identifying the active recording from recording_start or recording_status.\n' +
-    'Returns: The saved recording result returned by recorder.stop(id).\n' +
-    'Side effects: Stops microphone capture and saves the recording privately without sharing its transcript with the conversation.\n' +
-    'Fails when: Schema validation rejects missing/empty or >230-char id, or recorder.stop / resolveContext throws.\n' +
+    'Returns: A saved state with phase, id, startedAt and file, or a failed state with phase and error. A repeated stop for the same saved recording returns its saved state.\n' +
+    'Side effects: Requests the end of active capture and saves the audio privately if capture and storage succeed.\n' +
+    'Fails when: Schema validation rejects missing/empty or >230-char id, or the handler throws `This recording is unavailable to stop.` when the active ID does not match or microphone permission is still pending. Host context errors can also propagate.\n' +
     'Keywords: stop recording, finish capture, save meeting audio, end recording\n' +
     'Example requests: "Stop recording the meeting and save it.", "End the current audio capture."',
     'id'],
@@ -41,9 +41,9 @@ const specs = [
     'Use when: The user asks to discard or move an active or saved recording to the trash.\n' +
     "Don't use when: You want to stop and keep the recording — use recording_stop instead.\n" +
     'Arguments: id is a required non-empty string (1-230 chars) identifying the recording to discard.\n' +
-    'Returns: The discard result returned by recorder.discard(id, target).\n' +
+    'Returns: The recorder state after discarding or trashing the recording. Discarding the active recording returns { phase: "idle" }.\n' +
     'Side effects: Prompts for user approval (discard_recording) and discards/trashes the targeted recording if approved.\n' +
-    'Fails when: Schema validation rejects missing/empty or >230-char id; throws Error `The meeting action was not approved.` if declined; or recorder.discardTarget / recorder.discard / resolveContext throws.\n' +
+    'Fails when: Schema validation rejects missing/empty or >230-char id; throws Error `The meeting action was not approved.` if declined; `This recording is unavailable to discard.` for a missing or busy target, or `The recording changed after approval.` when the target changed. Storage and host context errors can also propagate.\n' +
     'Keywords: discard recording, delete audio, trash meeting recording, cancel recording\n' +
     'Example requests: "Discard that meeting recording.", "Trash the recording I just made."',
     'id'],

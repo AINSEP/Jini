@@ -63,9 +63,9 @@ export function buildAdminSurfaceActionTools(required: {
           `Use when: You need to run the ${action.name} action on the ${descriptor.title} admin surface with a payload matching its schema.\n` +
           `Don't use when: You need a different action on this surface or another plugin's tool — search for that specific tool instead. This seam cannot open a browser directly.\n` +
           `Arguments: payload is required (the sole input property) and must satisfy the declared input schema for ${action.name} within the admin surface payload size limit.\n` +
-          `Returns: The AdminSurfaceActionOutcome from the surface dispatcher, plus any host-issued sign-in URLs added by the host runner.\n` +
+          `Returns: The AdminSurfaceActionOutcome from the dispatcher, or the result produced by the optional host runner. Browser sign-in flows can return URLs.\n` +
           `Side effects: Executes the ${action.effect ?? 'write'} action "${action.name}" on "${descriptor.title}" after fresh principal authorization and any host confirmation; browser sign-in actions return a URL rather than launching a browser.\n` +
-          `Fails when: Throws ToolInputError if no authenticated principal is present ("Admin actions require an authenticated principal.") or if input is not a single-key { payload } object matching the schema and payload limit ("Supply payload matching the declared admin action schema."); authorization or action handler errors propagate.\n` +
+          `Fails when: Throws ToolInputError if no authenticated principal is present ("Admin actions require an authenticated principal.") or if the input is not an object, has fields other than payload, or payload violates the action schema or size limit. Authorization or action handler errors propagate.\n` +
           `Keywords: ${descriptor.title}, ${action.name}, admin surface action, plugin action\n` +
           `Example requests: "Run ${action.name} on ${descriptor.title}.", "Execute the ${descriptor.title} ${action.name} action."`,
         ...action.tool,

@@ -47,8 +47,8 @@ export function createComputerUseMcpServer({ createMcpToolServer, driver, author
     `Use when: You have an element id from snapshot in an authorized window and need to perform ${name.replaceAll('_', ' ')} on it.\n` +
     `Don't use when: You do not yet have the element id — use snapshot first. To drag between coordinates, use drag instead; to bring the window forward, use focus_app; to sign into a website, use request_website_login.\n` +
     `Arguments: app (64-char hex app id from list_apps), window (numeric window id from list_windows) and element (element id from snapshot, up to 128 chars) are required. Depending on the action, also pass text (up to 4000 chars for type_text), key (up to 64 chars for press_key), or direction (up/down/left/right) and amount (1-20) for scroll.\n` +
-    `Returns: The desktop driver's result for the ${name.replaceAll('_', ' ')} input command.\n` +
-    `Side effects: Requests operator approval and dispatches a live desktop ${name.replaceAll('_', ' ')} event to the target window, which can change desktop application state. Refuses disabled or protected/credential fields.\n` +
+    `Returns: { status: "accepted" } when the driver accepts the input command.\n` +
+    `Side effects: Requests operator approval and sends a desktop ${name.replaceAll('_', ' ')} input to the target window in background mode, which can change desktop application state. Refuses disabled or protected/credential fields.\n` +
     `Fails when: Throws if authorization fails, the target element is missing, disabled or protected ("Choose an enabled, unprotected element in the authorized window."), approval is denied ("The desktop operation was not approved."), or the element's label or role changes between approval and execution ("The desktop element changed after approval.").\n` +
     `Keywords: desktop ${name.replaceAll('_', ' ')}, interact window element, computer use input\n` +
     `Example requests: "Perform ${name.replaceAll('_', ' ')} on that button in the app window.", "Use ${name.replaceAll('_', ' ')} on the selected desktop control."`,
@@ -66,7 +66,7 @@ export function createComputerUseMcpServer({ createMcpToolServer, driver, author
       'Use when: You need to see which desktop applications are running and obtain an app identifier before listing windows or interacting with an app.\n' +
       'Don\'t use when: You already have an app id and want its windows — use list_windows instead. To inspect elements inside a window, use snapshot.\n' +
       'Arguments: None. Pass {} or omit input.\n' +
-      'Returns: The driver\'s list of running desktop applications and their 64-char hex app identifiers.\n' +
+      'Returns: An array of { id, name } entries for visible-to-the-driver running apps, with 64-character hexadecimal IDs.\n' +
       'Side effects: None — read-only.\n' +
       'Fails when: Authorization fails or the desktop driver rejects the request.\n' +
       'Keywords: running apps, desktop applications, open programs, find app\n' +
@@ -77,9 +77,9 @@ export function createComputerUseMcpServer({ createMcpToolServer, driver, author
       'Use when: You have an app id from list_apps and need a window id before reading a snapshot, taking a screenshot or sending desktop input.\n' +
       'Don\'t use when: You do not have the app id yet — use list_apps first. To inspect UI elements inside a known window, use snapshot instead.\n' +
       'Arguments: app is required (64-char lowercase hex app id from list_apps).\n' +
-      'Returns: The driver\'s list of visible windows and their numeric window identifiers for that app.\n' +
+      'Returns: An array of { id, title } entries for visible windows in the app. Each id is a numeric string.\n' +
       'Side effects: None — read-only.\n' +
-      'Fails when: Authorization fails, app does not match the 64-char hex pattern, or the desktop driver throws.\n' +
+      'Fails when: Authorization or input validation fails, the authorized application is unavailable, the driver returns an invalid inventory, or the driver refuses the operation.\n' +
       'Keywords: app windows, open windows, find window id, desktop windows\n' +
       'Example requests: "What windows does this app have open?", "Find the main window for this application."',
       { app },
@@ -89,7 +89,7 @@ export function createComputerUseMcpServer({ createMcpToolServer, driver, author
       'Use when: You need the list of UI elements, labels, roles, enabled/protected flags and element IDs in a window before clicking, typing, pressing keys or scrolling.\n' +
       'Don\'t use when: You need pixels of the window — use screenshot instead. To wait for a label to appear, use wait_for.\n' +
       'Arguments: app (64-char hex app id from list_apps) and window (numeric window id from list_windows) are required.\n' +
-      'Returns: Accessibility snapshot data from the driver, including elements with id, label, role, enabled and protected fields.\n' +
+      'Returns: { title, elements, complete }. Elements include id, label, role, enabled and protected. Protected values are omitted.\n' +
       'Side effects: None — read-only.\n' +
       'Fails when: Authorization fails, app or window fails schema validation, or the desktop driver cannot read the window.\n' +
       'Keywords: window accessibility, inspect desktop ui, find buttons, window elements\n' +
@@ -101,7 +101,7 @@ export function createComputerUseMcpServer({ createMcpToolServer, driver, author
       'Use when: You need to visually inspect the rendered appearance of a desktop window.\n' +
       'Don\'t use when: You need element IDs or accessibility labels — use snapshot instead.\n' +
       'Arguments: app (64-char hex app id) and window (numeric window id) are required. Optional maxDimension (integer 128–2048, default 1024) caps the captured image dimension.\n' +
-      'Returns: The driver\'s window screenshot capture.\n' +
+      'Returns: Image content containing a PNG or JPEG screenshot of the authorized window.\n' +
       'Side effects: None — read-only.\n' +
       'Fails when: Authorization fails, arguments fail schema validation, or the desktop driver cannot capture the window.\n' +
       'Keywords: window screenshot, capture desktop, view app screen, desktop image\n' +
@@ -113,9 +113,9 @@ export function createComputerUseMcpServer({ createMcpToolServer, driver, author
       'Use when: You need to pause until a specific UI label appears in a desktop window before reading or interacting with it.\n' +
       'Don\'t use when: You want to inspect what is in the window right now — use snapshot instead.\n' +
       'Arguments: app (64-char hex app id), window (numeric window id), label (non-empty string up to 220 chars) and timeoutMs (integer 1–12000 ms) are required.\n' +
-      'Returns: The driver\'s wait result once the label appears or the wait finishes.\n' +
+      'Returns: The accessibility snapshot from the first match. Labels are matched by case-insensitive substring.\n' +
       'Side effects: None — read-only; waits for window state changes.\n' +
-      'Fails when: Authorization fails, arguments fail schema validation, or the driver times out or aborts.\n' +
+      'Fails when: Authorization fails, arguments fail schema validation, or the call is aborted or throws Timed out waiting for the accessibility label.\n' +
       'Keywords: wait for desktop label, wait for window, pause until text appears\n' +
       'Example requests: "Wait until Export Complete appears in the window.", "Wait for the Save dialog to show up."',
       { ...targetFields, label: text(220), timeoutMs: integer(1, 12000) },
@@ -125,7 +125,7 @@ export function createComputerUseMcpServer({ createMcpToolServer, driver, author
       'Use when: You need to activate and bring a specific desktop application window to the front.\n' +
       'Don\'t use when: You want to click a specific control inside the window — use click instead. To find windows first, use list_windows.\n' +
       'Arguments: app (64-char hex app id) and window (numeric window id) are required.\n' +
-      'Returns: The driver\'s focus result.\n' +
+      'Returns: { status: "accepted" } when the driver accepts the focus request.\n' +
       'Side effects: Requests operator approval and changes desktop window focus by raising the target window.\n' +
       'Fails when: Authorization fails, approval is denied ("The desktop operation was not approved."), or the driver cannot focus the window.\n' +
       'Keywords: focus window, bring app to front, switch desktop app, activate window\n' +
@@ -139,7 +139,7 @@ export function createComputerUseMcpServer({ createMcpToolServer, driver, author
       'Use when: You need to drag an item, slider or selection from one point to another inside a desktop window.\n' +
       'Don\'t use when: You only need a single or double click on a control — use click or double_click instead. To scroll, use scroll.\n' +
       'Arguments: app (64-char hex app id), window (numeric window id), from ({ x, y }, integers 0–16384) and to ({ x, y }, integers 0–16384) are required.\n' +
-      'Returns: The driver\'s desktop drag result.\n' +
+      'Returns: { status: "accepted" } when the driver accepts the drag.\n' +
       'Side effects: Requests operator approval and performs a live pointer drag in the target window, which can move or alter application content.\n' +
       'Fails when: Authorization fails, coordinates fail validation, approval is denied ("The desktop operation was not approved."), or the driver throws.\n' +
       'Keywords: drag desktop, move item in window, pointer drag, drag and drop\n' +
@@ -154,7 +154,7 @@ export function createComputerUseMcpServer({ createMcpToolServer, driver, author
       'Use when: The user wants you to inspect text or data they copied to the desktop clipboard.\n' +
       'Don\'t use when: You want text visible inside a desktop window — use snapshot instead.\n' +
       'Arguments: None. Pass {} or omit input.\n' +
-      'Returns: The driver\'s clipboard payload.\n' +
+      'Returns: { text } with up to 4,000 characters of clipboard text.\n' +
       'Side effects: Prompts for operator approval; reading the clipboard does not modify clipboard contents.\n' +
       'Fails when: Authorization fails, approval is denied ("The desktop operation was not approved."), or the driver cannot read the clipboard.\n' +
       'Keywords: read clipboard, paste contents, copied text, desktop clipboard\n' +
