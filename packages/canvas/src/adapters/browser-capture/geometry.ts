@@ -78,8 +78,11 @@ function unsupportedClipping(): never {
 
 export function assertSnapshotElement(element: Element, style: CSSStyleDeclaration, viewport: CaptureViewport): void {
   assertSnapshotBounds(element.getClientRects(), viewport);
-  // Chromium clips replaced images by default. A filled image paints wholly inside its box.
-  if (element.localName === 'img' && style.objectFit === 'fill') return;
+  // Chromium clips replaced images by default. Centered fill keeps all embedded pixels inside the box.
+  if (element.localName === 'img') {
+    if (style.objectFit !== 'fill' || style.objectPosition !== '50% 50%') unsupportedClipping();
+    return;
+  }
   // Scroll metrics omit negative overflow and cannot prove that a local clip is empty.
   if (style.overflowX !== 'visible' || style.overflowY !== 'visible') unsupportedClipping();
 }
