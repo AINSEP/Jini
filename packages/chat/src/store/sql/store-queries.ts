@@ -46,16 +46,12 @@ const MID_RUN_COUNT = sql<number>`case when m.events_json like ${sql.lit('%' + M
 /** This scope's conversations, projected as {@link ConversationRow}s with their message count. */
 function ownedConversations({ ctx, db }: { ctx: SqlStoreContext; db: Kysely<ChatDatabase> }) {
   const { scopeId, ownerKind, ownerId } = ctx.scope;
-  return db
-    .selectFrom("ai_chats as c")
-    .select((eb) => [
-      "c.id",
-      "c.title",
-      "c.title_source",
-      "c.created_at",
-      CONVERSATION_UPDATED_AT,
-      "c.expires_at",
-      "c.pinned_at",
+  const conversations = db.selectFrom("ai_chats as c");
+  // A read-only SQLite store can predate pinning. Its small metadata row has no transcript columns.
+  const projection = ctx.kernel.dialect === 'sqlite' ? conversations.selectAll('c') : conversations.select([
+    "c.id", "c.title", "c.title_source", "c.created_at", CONVERSATION_UPDATED_AT, "c.expires_at", "c.pinned_at",
+  ]);
+  return projection.select((eb) => [
       eb
         .selectFrom("ai_chat_messages as m")
         .select(sql<number>`coalesce(sum(1 + case when m.role = 'assistant' then ${MID_RUN_COUNT} else 0 end), 0)`.as("n"))

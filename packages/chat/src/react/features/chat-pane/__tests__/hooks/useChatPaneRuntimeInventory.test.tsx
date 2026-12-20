@@ -528,10 +528,10 @@ it('waits for the host cache refresh deadline when it is later than the pending 
   const listAgents = vi.fn<ChatPaneRuntimeAccess['listAgents']>()
     .mockResolvedValueOnce([{ id: 'codex', name: 'Codex', discoveryPending: true }])
     .mockResolvedValue([{ id: 'codex', name: 'Codex' }]);
-  const access = runtimeAccess({ listAgents, getAgentsRefreshAt: () => Date.now() + 500 });
+  const access = runtimeAccess({ listAgents, getAgentsRefreshAt: () => Date.now() + 30_000 });
   const { unmount } = renderHook(() => useChatPaneRuntimeInventory({ access, retryDelaysMs: [20] }));
   await act(async () => {});
-  await act(async () => vi.advanceTimersByTime(499));
+  await act(async () => vi.advanceTimersByTime(29_999));
   expect(listAgents).toHaveBeenCalledTimes(1);
   await act(async () => vi.advanceTimersByTime(1));
   expect(listAgents).toHaveBeenCalledTimes(2);
