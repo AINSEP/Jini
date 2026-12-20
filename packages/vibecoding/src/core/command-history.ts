@@ -181,16 +181,46 @@ export function createHistoryToolRegistrations({ history, policy }: {
     throw new ToolInputError({ message: 'Choose undo or redo.' });
   };
   return [
-    registration('history.list', 'List committed checkpoints in a scope.', true,
+    registration('history.list', [
+      "List the calling principal’s committed checkpoints.",
+      "Use when: You want to see recent changes or page through earlier checkpoints.",
+      "Don't use when: You need to check if the latest undo or redo can run. Use history.preview.",
+      "Arguments: Optional limit is 1–100 and defaults to 20. Pass the previous nextCursor as cursor to continue.",
+      "Returns: items with checkpoint and step details, newest first, and nextCursor or null. Only the undo stack is listed.",
+      "Side effects: Reads history.",
+      "Fails when: ToolInputError if limit is outside 1–100 or cursor is no longer available.",
+      "Keywords: recent changes, edit history, checkpoints",
+      "Example requests: \"Show me my recent changes.\", \"What did I edit earlier?\"",
+    ].join('\n'), true,
       { cursor: string, limit: { type: 'integer', minimum: 1, maximum: 100 } }, [], (input, scope) => history.list({
         scope, ...(typeof input.cursor === 'string' ? { cursor: input.cursor } : {}),
         ...(typeof input.limit === 'number' ? { limit: input.limit } : {}),
       })),
-    registration('history.preview', 'Preview an undo or redo and any blocking steps.', true,
+    registration('history.preview', [
+      "Preview the latest available undo or redo for the calling principal.",
+      "Use when: You need to see which steps would be replayed and whether any block the operation.",
+      "Don't use when: You already reviewed the checkpoint and want to replay it. Use history.apply.",
+      "Arguments: Pass direction (undo or redo). Optionally pass checkpointId to require that it matches the top of that stack.",
+      "Returns: revision, checkpoint details or null, and blockers with stepId and reason.",
+      "Side effects: Reads history and verifies replay steps without applying them.",
+      "Fails when: ToolInputError if direction is neither undo nor redo. An unavailable or nonmatching checkpoint returns null.",
+      "Keywords: preview undo, preview redo, check changes",
+      "Example requests: \"What happens if I undo that?\", \"Can my last change be redone?\"",
+    ].join('\n'), true,
       { direction, checkpointId: string }, ['direction'], (input, scope) => history.preview({
         scope, direction: readDirection(input), ...(typeof input.checkpointId === 'string' ? { checkpointId: input.checkpointId } : {}),
       })),
-    registration('history.apply', 'Apply a reviewed checkpoint with its preview revision.', false,
+    registration('history.apply', [
+      "Apply a reviewed undo or redo for the calling principal.",
+      "Use when: You have reviewed the latest available checkpoint and want to replay it.",
+      "Don't use when: You need to learn which checkpoint is available or get its revision. Use history.preview.",
+      "Arguments: Pass direction (undo or redo), checkpointId, and expectedRevision from history.preview.",
+      "Returns: status is applied, stale, not-found, or blocked. A blocked result includes blockers with stepId and reason.",
+      "Side effects: On success, replays the steps and moves the checkpoint between history stacks in the same commit.",
+      "Fails when: ToolInputError for invalid direction or missing required strings. Stale revisions, unavailable checkpoints, and blockers are returned as statuses.",
+      "Keywords: undo changes, redo changes, restore edit",
+      "Example requests: \"Undo my last edit.\", \"Redo the change I just undid.\"",
+    ].join('\n'), false,
       { direction, checkpointId: string, expectedRevision: string }, ['direction', 'checkpointId', 'expectedRevision'], (input, scope) => history.apply({
         scope, direction: readDirection(input), checkpointId: requireString({ input, key: 'checkpointId' }),
         expectedRevision: requireString({ input, key: 'expectedRevision' }),
