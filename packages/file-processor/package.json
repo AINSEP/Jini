@@ -15,6 +15,7 @@
     "entries": {
       ".": "node",
       "./captions": "universal",
+      "./csv-dialect": "universal",
       "./isolated": "node",
       "./metadata/image": "node",
       "./metadata/pdf": "node",
@@ -83,6 +84,11 @@
       "types": "./dist/base/index.d.ts",
       "import": "./dist/base/index.js",
       "default": "./dist/base/index.js"
+    },
+    "./csv-dialect": {
+      "types": "./dist/base/csv-dialect.d.ts",
+      "import": "./dist/base/csv-dialect.js",
+      "default": "./dist/base/csv-dialect.js"
     },
     "./captions": {
       "types": "./dist/captions/index.d.ts",

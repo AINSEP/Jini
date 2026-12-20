@@ -488,6 +488,9 @@ importers:
       '@jini-ai/core':
         specifier: workspace:^
         version: link:../core
+      '@jini-ai/file-processor':
+        specifier: workspace:^
+        version: link:../file-processor
       '@jini-ai/http-kit':
         specifier: workspace:^
         version: link:../http-kit

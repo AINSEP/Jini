@@ -1,3 +1,4 @@
+import { detectCsvDelimiter } from "@jini-ai/file-processor/csv-dialect";
 import type { Result } from "./types.js";
 import { fail } from "./types.js";
 
@@ -68,9 +69,6 @@ export function parseDelimited(required: { text: string; delimiter: string; maxR
 }
 
 export function detectDelimiter(required: { text: string; name?: string | undefined }): string {
-  if (required.name && /\.tsv$/i.test(required.name)) return "\t";
-  // Delimiters in quoted labels are field content.
-  const header = required.text.slice(0, 4096).split(/\r?\n/, 1)[0]!.replace(/"(?:[^"]|"")*"/g, "");
-  const counts = [",", "\t", ";"].map(d => ({ d, n: header.split(d).length - 1 }));
-  return counts.sort((a, b) => b.n - a.n)[0]!.d;
+  // A TSV extension explicitly declares a tab. Other attachments use the shared dialect detector.
+  return required.name && /\.tsv$/i.test(required.name) ? "\t" : detectCsvDelimiter(required.text);
 }

@@ -64,7 +64,7 @@ test('the installed launcher advertises tools and requires the generic granted a
     assert.equal(tool._meta['jini.ai/search'].queries.length, 3);
     assert.ok(tool._meta['jini.ai/search'].keywords.length >= 8);
   }
-  const file = attachment('sales.csv', 'ID,Revenue\r\n001,12\r\n002,24\r\n');
+  const file = attachment('sales.csv', 'ID;Revenue\r\n001;12\r\n002;24\r\n');
   await assert.rejects(file.meta('other-run'), { code: 'PLUGIN_ATTACHMENT_NOT_FOUND' });
   assert.deepEqual(await call(client, 'spreadsheet_load', file.args), {
     error: { code: 'attachment_unavailable', message: 'Select a chat attachment granted to the current run.' },
@@ -72,10 +72,12 @@ test('the installed launcher advertises tools and requires the generic granted a
   assert.deepEqual(await call(client, 'spreadsheet_load', file.args, await file.meta('my-run')), {
     table: 'sales', rowCount: 2, columns: [{ name: 'ID', type: 'text' }, { name: 'Revenue', type: 'number' }],
   });
-  const profile = await call(client, 'spreadsheet_describe');
+  const pipe = await load(client, 'pipe.csv', 'Label|Value\n"North|East"|3\n', 'pipe');
+  assert.deepEqual(pipe.columns, [{ name: 'Label', type: 'text' }, { name: 'Value', type: 'number' }]);
+  const profile = await call(client, 'spreadsheet_describe', { table: 'sales' });
   assert.deepEqual(profile.sample, [{ ID: '001', Revenue: 12 }, { ID: '002', Revenue: 24 }]);
   assert.equal(profile.columns[1].mean, 18);
-  assert.deepEqual(await call(client, 'spreadsheet_tables'), { tables: [{ name: 'sales', rowCount: 2 }] });
+  assert.deepEqual(await call(client, 'spreadsheet_tables'), { tables: [{ name: 'sales', rowCount: 2 }, { name: 'pipe', rowCount: 1 }] });
 });
 
 test('a real XLSX and JSON join supports filters, derive, grouped rollup, pivot, sort and export', async t => {
