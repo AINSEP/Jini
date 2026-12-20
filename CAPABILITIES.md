@@ -1592,12 +1592,12 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | Switch browser backends atomically while preserving the stop-all latch | `@jini-ai/core/settings/browser-settings` | `createBrowserSettings` with fail-closed reads |
 | Read the installed core package version | `@jini-ai/core/package.json` | Package metadata JSON asset |
 | Use a shared fallback for empty list slugs and suffix collisions | `@jini-ai/core/agent-handles` | `buildAgentListHandles` with the empty-slug fallback option |
-| Mask caller-supplied secrets in diagnostic text | `@jini-ai/core/redaction` | Pass `exactSecrets` alongside `environmentValues` to `redactDiagnosticDetail`. |
-| Observe closure of an opaque desktop IPC sidecar | `@jini-ai/sidecar/supervisor/node` | Pass the IPC handle as `child` to `createChildExitSignal`. |
+| Mask caller-supplied secrets in diagnostic text | `@jini-ai/core/redaction` | Pass `{ exactSecrets, environmentValues }` to `redactDiagnosticDetail`. |
+| Observe closure of an opaque desktop IPC sidecar | `@jini-ai/sidecar/supervisor/node` | Pass the IPC handle to `createChildExitSignal({ child: handle })`. |
 | Classify subscription probe evidence with a separate cap per output stream | `@jini-ai/agent-runtime/inventory` | Use `classifyCliAuth` with `probeMode: "subscription"`. |
 | Resolve executables using PATH alone with fixed Windows suffixes | `@jini-ai/agent-runtime` | Use `resolveOnPath` with `pathOnly: true` for Windows `.exe`, `.cmd`, `.bat` order independent of PATHEXT. |
-| Observe discovery subprocesses and decorate probe results | `@jini-ai/agent-runtime` | Use `NativeDiscoveryPolicy.observeProcess` and the `wrapProbeAgent` detection option. |
+| Observe discovery subprocesses and decorate probe results | `@jini-ai/agent-runtime` | Use `NativeDiscoveryPolicy.observeProcess` and the `WrapProbeAgent` wrapper type with detectAgentsStream. |
 | Preview paths and undo availability during native turn capture | `@jini-ai/vibecoding` | Call `createNativeTurnCapture(...).preview()` to read checkpointed provenance without finishing. |
-| Set the HTML limit for direct screen add and update commands | `@jini-ai/canvas` | Pass `screenHtmlMaxLength` to `createDesignCanvas`. |
+| Set the HTML limit for direct screen add and update commands | `@jini-ai/canvas` | Pass `{ screenHtmlMaxLength }` to `createDesignCanvas`. |
 | Rebind an authenticated window while preserving its exchange subscription | `@jini-ai/daemon/surface-exchanges/window-binding` and `@jini-ai/daemon/surface-exchanges` | Call `createWindowExchangeBinding(...).rebind()` and pass the binding to `createWindowExchangeDelivery`. |
 | Open both SQLite trace contracts with one provider setup | `@jini-ai/provider-plugins/observability-sqlite-trace/load` | Pass `loadProviders: loadPackagedProviderPlugins` to `openSqliteTrace`. |
