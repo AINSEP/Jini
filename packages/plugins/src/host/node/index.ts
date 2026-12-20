@@ -6,7 +6,7 @@ export * from './install.js';
 export * from './module-snapshot.js';
 export * from './source-drafts.js';
 export * from './browser-provider-assets.js';
-export * from './provider-artifact.js';
+export { loadProviderPluginArtifact } from './provider-artifact.js';
 export { loadPackagedProviderPlugin, loadPackagedProviderPlugins } from './packaged-provider.js';
 export { PackagedProviderPluginError } from './packaged-provider-errors.js';
 export * from './invocation-binding.js';
