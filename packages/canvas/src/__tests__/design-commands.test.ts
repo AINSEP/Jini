@@ -245,7 +245,9 @@ it.each([false, true])('keeps a no-op patch unchanged and places a copy with a c
 
 it('creates and copies screens through the executor with independent props and optional outgoing links', async () => {
   const { seed, dependencies } = designFixture();
-  const screen = { ...seed.screens[0]!, revision: 4, scale: 0.5, css: 'h1 { color: red }' };
+  const screen = { ...seed.screens[0]!, revision: 4, scale: 0.5, css: 'h1 { color: red }',
+    html: '<h1 data-agent-element="title"><span data-prop="label">Old</span><i data-prop="show" hidden>Icon</i></h1>',
+  };
   const instance = { screenId: screen.id, handle: 'title', componentId: 'heading', props: { label: 'Old', show: false } };
   const outgoing = { id: 'self-link', screenId: screen.id, handle: 'title', targetId: screen.id, action: 'navigate' } as const;
   const incoming = { ...outgoing, id: 'incoming', screenId: 'detail' };
@@ -302,7 +304,7 @@ it('creates and copies screens through the executor with independent props and o
   expect(await execute(toolIds[0], create)).toMatchObject({ status: 'completed',
     output: { revision: 1, screenId: 'phone', screenRevision: 0 } });
   expect(await execute('design.screen.elements', { boardId: seed.id, screenId: screen.id })).toMatchObject({
-    output: { revision: 1, screenRevision: 4, elements: [{ handle: 'title', textEditable: true }] },
+    output: { revision: 1, screenRevision: 4, elements: [{ handle: 'title', textEditable: false }] },
   });
   const beforeFailures = await store.read(turn);
   expect(await execute(toolIds[1], { ...duplicate, screenRevision: 3 })).toMatchObject({ status: 'failed',
