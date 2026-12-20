@@ -14,17 +14,19 @@ export interface ThemePackageLimits {
   readonly maxZipBytes: number;
 }
 
-export function resolveThemePackageLimits(overrides?: Partial<ThemePackageLimits>): ThemePackageLimits {
-  const limits = {
-    maxManifestBytes: overrides?.maxManifestBytes ?? maxManifestBytes,
-    maxThemeCssBytes: overrides?.maxThemeCssBytes ?? maxThemeCssBytes,
-    maxPackageFonts: overrides?.maxPackageFonts ?? maxPackageFonts,
-    maxPackageFontBytes: overrides?.maxPackageFontBytes ?? maxPackageFontBytes,
-    maxPackageTotalFontBytes: overrides?.maxPackageTotalFontBytes ?? maxPackageTotalFontBytes,
+export function resolveThemePackageLimits(overrides: Partial<ThemePackageLimits> = {}): ThemePackageLimits {
+  const {
+    maxManifestBytes: manifestBytes = maxManifestBytes,
+    maxThemeCssBytes: cssBytes = maxThemeCssBytes,
+    maxPackageFonts: fontCount = maxPackageFonts,
+    maxPackageFontBytes: fontBytes = maxPackageFontBytes,
+    maxPackageTotalFontBytes: totalFontBytes = maxPackageTotalFontBytes,
+    maxZipBytes = manifestBytes + cssBytes + totalFontBytes + 65_536,
+  } = overrides;
+  const resolved = {
+    maxManifestBytes: manifestBytes, maxThemeCssBytes: cssBytes, maxPackageFonts: fontCount,
+    maxPackageFontBytes: fontBytes, maxPackageTotalFontBytes: totalFontBytes, maxZipBytes,
   };
-  const maxZipBytes = overrides?.maxZipBytes ??
-    limits.maxManifestBytes + limits.maxThemeCssBytes + limits.maxPackageTotalFontBytes + 65_536;
-  const resolved = { ...limits, maxZipBytes };
   // Invalid numeric budgets must never silently disable a size check.
   for (const [key, value] of Object.entries(resolved)) {
     if (!Number.isSafeInteger(value) || value < 0) {

@@ -123,12 +123,21 @@ const WOFF2_HEADER_BYTES = 48;
 export function isWoff2(bytes: Uint8Array, maxBytes = maxPackageFontBytes): boolean {
   if (bytes.length < WOFF2_HEADER_BYTES || bytes.length > maxBytes) return false;
   const header = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (header.getUint32(0) !== 0x774f4632 || header.getUint32(8) !== bytes.length || header.getUint16(14) !== 0) return false;
+  // Verify signature and length before interpreting table offsets.
+  if (!hasWoff2Header(header)) return false;
+  return hasWoff2Tables(header);
+}
+
+function hasWoff2Header(header: DataView): boolean {
+  return header.getUint32(0) === 0x774f4632 && header.getUint32(8) === header.byteLength && header.getUint16(14) === 0;
+}
+
+function hasWoff2Tables(header: DataView): boolean {
   const tables = header.getUint16(12);
   const compressedBytes = header.getUint32(20);
   // Every table directory entry needs at least a flags byte and a one-byte length.
   const earliestCompressedEnd = WOFF2_HEADER_BYTES + 2 * tables + compressedBytes;
-  return tables > 0 && compressedBytes > 0 && earliestCompressedEnd <= bytes.length
+  return tables > 0 && compressedBytes > 0 && earliestCompressedEnd <= header.byteLength
     && header.getUint32(16) >= 12 + 16 * tables
     && hasValidWoff2OptionalBlocks(header, earliestCompressedEnd);
 }
