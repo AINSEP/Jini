@@ -209,13 +209,15 @@ export type ClassifyAuthProbe = (input: {
 export interface AuthOnlyDiscoveryOptions {
   /** Maximum captured bytes per stream for the auth probe. Defaults to 1 MiB. */
   maxBuffer?: number;
+  /** Treat failures without a numeric exit code as unknown, even if partial output looks unauthenticated. */
+  unknownOnNoExitCode?: boolean;
   /** Override the auth probe arguments for an agent, including agents without a built-in probe. */
   argsByAgent?: Readonly<Record<string, readonly string[]>>;
   /** Classify bounded output from a numeric exit. Return null to use the built-in classification. */
   classify?: ClassifyAuthProbe;
 }
 
-type AuthProbeOptions = Pick<AuthOnlyDiscoveryOptions, 'maxBuffer'> & {
+type AuthProbeOptions = Pick<AuthOnlyDiscoveryOptions, 'maxBuffer' | 'unknownOnNoExitCode'> & {
   hostName?: string;
   args?: readonly string[] | undefined;
   classify?: ClassifyAuthProbe | undefined;
@@ -232,8 +234,10 @@ function stringOrEmpty(value: unknown): string {
 // the exit context and the stdout/stderr tails.
 function probedFailureWithContext(
   { def, output, stdoutText, stderrText, exitCode, signal }: { def: AuthProbeDef; output: string; stdoutText: string; stderrText: string; exitCode: number | null; signal: string | null },
-  { hostName }: { hostName: string },
+  { hostName, unknownOnNoExitCode }: { hostName: string; unknownOnNoExitCode?: boolean | undefined },
 ): AgentAuthProbeResult | null {
+  // Without a numeric exit the output could be partial, so let hosts opt out of inferring missing credentials.
+  if (unknownOnNoExitCode && exitCode === null) return null;
   const failure = classifyProbedAuthFailure(def, output, hostName);
   if (!failure) return null;
   return withProbeTails({ ...failure, exitCode, signal }, stdoutText, stderrText);
@@ -266,7 +270,7 @@ function probeSuccessResult(
 
 function probeRejectionResult(
   { def, probe, error }: { def: AuthProbeDef; probe: AuthProbeSpec; error: unknown },
-  { hostName, classify }: { hostName: string; classify?: ClassifyAuthProbe | undefined },
+  { hostName, classify, unknownOnNoExitCode }: { hostName: string; classify?: ClassifyAuthProbe | undefined; unknownOnNoExitCode?: boolean | undefined },
 ): AgentAuthProbeResult {
   const err = error as NodeJS.ErrnoException & {
     stdout?: unknown;
@@ -288,7 +292,7 @@ function probeRejectionResult(
     const custom = classify?.({ agentId: def.id, stdout: stdoutText, stderr: stderrText, exitCode });
     if (custom) return custom;
   }
-  const failure = probedFailureWithContext({ def, output, stdoutText, stderrText, exitCode, signal }, { hostName });
+  const failure = probedFailureWithContext({ def, output, stdoutText, stderrText, exitCode, signal }, { hostName, unknownOnNoExitCode });
   if (failure) return failure;
   return withProbeTails(
     {
@@ -310,13 +314,13 @@ function probeRejectionResult(
 // their auth status is inferred only from a real chat failure's error text.
 export async function probeAgentAuthStatus(
   { def, resolvedBin, env }: { def: AuthProbeDef; resolvedBin: string; env: RuntimeEnv },
-  { hostName = DEFAULT_HOST_NAME, args, classify, ...processOptions }: AuthProbeOptions = {},
+  { hostName = DEFAULT_HOST_NAME, args, classify, unknownOnNoExitCode, ...processOptions }: AuthProbeOptions = {},
 ): Promise<AgentAuthProbeResult | null> {
   const probe = args ? { ...def.authProbe, args: [...args] } : def.authProbe;
   if (!probe) return null;
   // Explicit probes must collect evidence even when an environment key is present.
   if (!args && !classify && hasProbeSatisfyingApiKey(def, env)) return { status: 'ok' };
-  const resultOptions = { hostName, classify };
+  const resultOptions = { hostName, classify, unknownOnNoExitCode };
   return runAuthProbe({ probe, resolvedBin, env }, processOptions).then(
     output => probeSuccessResult(def, output, resultOptions),
     error => probeRejectionResult({ def, probe, error }, resultOptions),

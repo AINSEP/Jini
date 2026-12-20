@@ -95,3 +95,14 @@ it.skipIf(process.platform === 'win32')('applies the host capture limit independ
     });
   });
 });
+
+it.skipIf(process.platform === 'win32')('can report unknown for a terminated probe even when partial output looks unauthenticated', async () => {
+  await withAuthExecutable('printf "not logged in\\n" >&2\nkill -TERM "$$"\n', async options => {
+    const selection = { agentIds: ['opencode'] };
+    const authOnly = { argsByAgent: { opencode: ['auth'] } };
+    expect(await detectAgents(selection, { ...options, authOnly })).toMatchObject([{ authStatus: 'missing' }]);
+    const stream = detectAgentsStream(selection, { ...options, authOnly: { ...authOnly, unknownOnNoExitCode: true } });
+    expect(await stream.next()).toMatchObject({ done: false, value: { available: true, authStatus: 'unknown' } });
+    expect(await stream.next()).toEqual({ done: true, value: undefined });
+  });
+});

@@ -1593,3 +1593,4 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | Open the real SQLite trace database adapter synchronously | `@jini-ai/provider-plugins/observability-sqlite-trace/load` | Call `openSqliteTraceDatabase({ path })` and close the returned adapter when finished. |
 | Bound SSE setup time and cancel a pending lookup before headers are sent | `@jini-ai/http-kit` | Set `preOpenDeadlineMs` on `createSseChannel`, pass `preOpenSignal` to the lookup, and handle `SSE_PRE_OPEN_DEADLINE_EXCEEDED` with the host response. |
 | Set the per-stream capture budget for auth-only agent inventory | `@jini-ai/agent-runtime` | Pass `authOnly.maxBuffer` in bytes to either detection API. The default is 1 MiB per stream. |
+| Report unknown authentication after a probe fails without a numeric exit | `@jini-ai/agent-runtime` | Set `authOnly.unknownOnNoExitCode: true` on either detection API. |
