@@ -83,8 +83,8 @@ serve({
       'Fails when: Transport, protocol, or pagination failures return the error result The Higgsfield request did not complete.',
     ].join('\n'),
     _meta: { search: {
-      keywords: 'media actions, image tools, video tools',
-      queries: ['Which Higgsfield media actions are available?', 'List the image and video tools in my Higgsfield account.'],
+      keywords: 'available media actions, image generation tools, video generation tools',
+      queries: ['Which Higgsfield media actions are available?', 'List the image and video tools in my Higgsfield account.', 'Show me the actions my Higgsfield account supports.'],
     } },
     inputSchema: { type: 'object', properties: { credential: credentialSchema }, required: ['credential'] },
     run: ({ credential }, signal) => withSession({ credential, signal, run: listTools }),
@@ -101,8 +101,8 @@ serve({
       'Fails when: Transport or protocol failures return the error result The Higgsfield request did not complete. The action can also report isError in value.',
     ].join('\n'),
     _meta: { search: {
-      keywords: 'run media action, make image, make video',
-      queries: ['Run this selected Higgsfield video action.', 'Send these inputs to the Higgsfield image action I chose.'],
+      keywords: 'run a media action, make an image, generate a video',
+      queries: ['Run this selected Higgsfield video action.', 'Send these inputs to the Higgsfield image action I chose.', 'Use the Higgsfield action I picked to create this clip.'],
     } },
     inputSchema: {
       type: 'object',

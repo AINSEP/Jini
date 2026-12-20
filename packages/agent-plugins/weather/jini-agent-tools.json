@@ -11,7 +11,8 @@
           "keywords": "weather forecast temperature rain high low conditions US city noaa",
           "queries": [
             "What is the weather forecast for Seattle this week?",
-            "Will it rain in Austin, Texas over the next 3 days?"
+            "Will it rain in Austin, Texas over the next 3 days?",
+            "Give me the local weather outlook for Denver, Colorado."
           ]
         }
       },

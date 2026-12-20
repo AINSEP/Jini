@@ -11,7 +11,8 @@
           "keywords": "job tracker parse csv markdown table application spreadsheet roles companies status",
           "queries": [
             "Import my job search spreadsheet into structured applications.",
-            "Parse this Markdown table of roles I applied to."
+            "Parse this Markdown table of roles I applied to.",
+            "Turn this table of my job applications into tracker entries."
           ]
         }
       },
@@ -67,7 +68,8 @@
           "keywords": "job board greenhouse openings fetch jobs latest roles careers feed",
           "queries": [
             "Check the latest open roles on Acme's Greenhouse board.",
-            "Fetch recent job postings from this company's job board."
+            "Fetch recent job postings from this company's job board.",
+            "See what jobs are open on the Greenhouse board for this company."
           ]
         }
       },
@@ -97,7 +99,8 @@
           "keywords": "parse job feed normalize greenhouse json job listings postings",
           "queries": [
             "Normalize this Greenhouse jobs JSON I already downloaded.",
-            "Extract the job titles and links from this saved job feed."
+            "Extract the job titles and links from this saved job feed.",
+            "Turn this saved Greenhouse job feed into a list of open roles."
           ]
         }
       },

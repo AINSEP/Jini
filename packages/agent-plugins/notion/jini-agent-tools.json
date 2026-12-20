@@ -11,7 +11,8 @@
           "keywords": "search notion find page lookup workspace pages query notes",
           "queries": [
             "Find my meeting notes page in Notion.",
-            "Search Notion for the Q4 roadmap."
+            "Search Notion for the Q4 roadmap.",
+            "Find the Notion page titled Project Plan."
           ]
         }
       },
@@ -58,7 +59,8 @@
           "keywords": "create notion page add child page new note write notion",
           "queries": [
             "Create a new Notion page under my Projects page.",
-            "Add a summary note in Notion."
+            "Add a summary note in Notion.",
+            "Create a child page in Notion for my planning notes."
           ]
         }
       },

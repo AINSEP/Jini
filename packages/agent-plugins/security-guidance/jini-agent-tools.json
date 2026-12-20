@@ -10,7 +10,8 @@
         "keywords": "security scan inspect check vulnerabilities code review unsafe patterns secrets",
         "queries": [
           "Check this code snippet for security problems.",
-          "Scan this configuration text for unsafe patterns."
+          "Scan this configuration text for unsafe patterns.",
+          "Review this code for exposed secrets and unsafe settings."
         ]
       }
     },
