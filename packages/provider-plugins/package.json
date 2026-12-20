@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/provider-plugins",
-  "version": "0.7.37",
+  "version": "0.7.38",
   "description": "Provider runtime artifacts, independently addressable as subpaths of @jini-ai/provider-plugins. Agent-facing plugins live in @jini-ai/agent-plugins.",
   "type": "module",
   "license": "Apache-2.0",
@@ -156,7 +156,7 @@
     "registry": "https://registry.npmjs.org"
   },
   "peerDependencies": {
-    "@jini-ai/core": "^0.7.37",
+    "@jini-ai/core": "^0.7.38",
     "@jini-ai/protocol": "^0.7.31"
   },
   "devDependencies": {
