@@ -1,9 +1,9 @@
 import type { CommandHistoryRecorder, CommandHistoryStep } from './contracts/command-history.js';
 import type { JsonValue } from './primitives/json.js';
 
-export type CommandHistory = {
-  readonly past: readonly CommandHistoryStep[];
-  readonly future: readonly CommandHistoryStep[];
+export type CommandHistory<Payload = JsonValue> = {
+  readonly past: readonly CommandHistoryStep<Payload>[];
+  readonly future: readonly CommandHistoryStep<Payload>[];
 };
 
 type HistoryTarget = { scope: string; checkpointId: string };
@@ -12,31 +12,31 @@ type HistoryTarget = { scope: string; checkpointId: string };
  * For a newly applied command, record against the revision produced by the same transaction.
  * For undo and redo, checkpointId is the revision the caller reviewed before requesting the move.
  */
-export interface CommandHistoryPort {
-  load(input: { scope: string }): Promise<{ checkpointId: string; history: CommandHistory | null } | null>;
+export interface CommandHistoryPort<Payload = JsonValue> {
+  load(input: { scope: string }): Promise<{ checkpointId: string; history: CommandHistory<Payload> | null } | null>;
   /** Compare both the revision and the previous history, then save and apply any effect atomically. */
   save(input: HistoryTarget & {
-    expectedHistory: CommandHistory | null;
-    history: CommandHistory;
-    effect?: { direction: 'undo' | 'redo'; value: JsonValue };
+    expectedHistory: CommandHistory<Payload> | null;
+    history: CommandHistory<Payload>;
+    effect?: { direction: 'undo' | 'redo'; value: Payload };
   }): Promise<boolean>;
 }
 
-type StepResult =
-  | { status: 'applied'; step: CommandHistoryStep }
+type StepResult<Payload> =
+  | { status: 'applied'; step: CommandHistoryStep<Payload> }
   | { status: 'blocked'; reason: 'irreversible' | 'unverified' }
   | { status: 'empty' | 'stale' };
 
-const emptyHistory: CommandHistory = { past: [], future: [] };
+const emptyHistory: CommandHistory<never> = { past: [], future: [] };
 const encoder = new TextEncoder();
 
-export function commandHistorySizeBytes(history: CommandHistory): number {
+export function commandHistorySizeBytes<Payload = JsonValue>(history: CommandHistory<Payload>): number {
   return encoder.encode(JSON.stringify(history)).byteLength;
 }
 
-function append(
-  history: CommandHistory, step: CommandHistoryStep, entryLimit: number, byteLimit: number,
-): CommandHistory {
+function append<Payload>(
+  history: CommandHistory<Payload>, step: CommandHistoryStep<Payload>, entryLimit: number, byteLimit: number,
+): CommandHistory<Payload> {
   const past = [step];
   let size = commandHistorySizeBytes({ past, future: [] });
   for (const previous of history.past.slice(-entryLimit).reverse()) {
@@ -49,11 +49,11 @@ function append(
   return { past: past.reverse(), future: [] };
 }
 
-function appendMeasured(
-  history: CommandHistory, step: CommandHistoryStep, entryLimit: number, limit: number,
-  measureSize: (candidate: CommandHistory) => number,
-): CommandHistory {
-  let candidate: CommandHistory = { past: [step], future: [] };
+function appendMeasured<Payload>(
+  history: CommandHistory<Payload>, step: CommandHistoryStep<Payload>, entryLimit: number, limit: number,
+  measureSize: (candidate: CommandHistory<Payload>) => number,
+): CommandHistory<Payload> {
+  let candidate: CommandHistory<Payload> = { past: [step], future: [] };
   for (const previous of history.past.slice(-entryLimit).reverse()) {
     // An oversized newest entry is retained, matching the default recorder.
     if (candidate.past.length === entryLimit) break;
@@ -65,38 +65,42 @@ function appendMeasured(
   return candidate;
 }
 
-export interface CommandHistoryLimits {
+export interface CommandHistoryLimits<Payload = JsonValue> {
   entryLimit?: number;
   /** Set false when distinct commands can share a revision ID. Defaults to true. */
   deduplicateById?: boolean;
   /** Budget in bytes by default, or in the units returned by measureSize. */
   byteLimit?: number;
   /** Size of a candidate in persisted stack order, including the cleared redo stack. */
-  measureSize?: (candidate: CommandHistory) => number;
+  measureSize?: (candidate: CommandHistory<Payload>) => number;
 }
 
-interface CommandHistoryAppender {
+interface CommandHistoryAppender<Payload> {
   /** Append without I/O. The caller owns persistence and supplies a stable step ID. */
-  append(input: { history: CommandHistory | null; step: CommandHistoryStep }): CommandHistory;
+  append(input: { history: CommandHistory<Payload> | null; step: CommandHistoryStep<Payload> }): CommandHistory<Payload>;
 }
 
-type PersistedHistoryRecorder = CommandHistoryAppender & CommandHistoryRecorder & {
-  undo(input: HistoryTarget): Promise<StepResult>;
-  redo(input: HistoryTarget): Promise<StepResult>;
+type PersistedHistoryRecorder<Payload> = CommandHistoryAppender<Payload> & CommandHistoryRecorder<Payload> & {
+  undo(input: HistoryTarget): Promise<StepResult<Payload>>;
+  redo(input: HistoryTarget): Promise<StepResult<Payload>>;
 };
 
 /** Use the same append rules with caller-owned stacks or an async persistence port. */
-export function createCommandHistoryRecorder(input: { port: CommandHistoryPort }, limits?: CommandHistoryLimits): PersistedHistoryRecorder;
-export function createCommandHistoryRecorder(input: { port?: undefined }, limits?: CommandHistoryLimits): CommandHistoryAppender;
-export function createCommandHistoryRecorder(
-  { port }: { port?: CommandHistoryPort | undefined },
-  { entryLimit = 50, byteLimit = 4_000_000, measureSize, deduplicateById = true }: CommandHistoryLimits = {},
-): CommandHistoryAppender | PersistedHistoryRecorder {
+export function createCommandHistoryRecorder<Payload = JsonValue>(
+  input: { port: CommandHistoryPort<Payload> }, limits?: CommandHistoryLimits<Payload>,
+): PersistedHistoryRecorder<Payload>;
+export function createCommandHistoryRecorder<Payload = JsonValue>(
+  input: { port?: undefined }, limits?: CommandHistoryLimits<Payload>,
+): CommandHistoryAppender<Payload>;
+export function createCommandHistoryRecorder<Payload = JsonValue>(
+  { port }: { port?: CommandHistoryPort<Payload> | undefined },
+  { entryLimit = 50, byteLimit = 4_000_000, measureSize, deduplicateById = true }: CommandHistoryLimits<Payload> = {},
+): CommandHistoryAppender<Payload> | PersistedHistoryRecorder<Payload> {
   if (![entryLimit, byteLimit].every(limit => Number.isSafeInteger(limit) && limit > 0)) {
     throw new RangeError('Command history limits must be positive safe integers');
   }
 
-  const appender: CommandHistoryAppender = {
+  const appender: CommandHistoryAppender<Payload> = {
     append({ history, step }) {
       const current = history ?? emptyHistory;
       // A retry can arrive after the original command moved to the redo stack.
@@ -112,8 +116,8 @@ export function createCommandHistoryRecorder(
 
 /** Persist bounded command history alongside the host's revisions. IDs deduplicate retained entries. */
 // The recorder can opt out, in which case the appender always creates a new history.
-function withPersistence(port: CommandHistoryPort, appender: CommandHistoryAppender): PersistedHistoryRecorder {
-  async function move(input: HistoryTarget, direction: 'undo' | 'redo'): Promise<StepResult> {
+function withPersistence<Payload>(port: CommandHistoryPort<Payload>, appender: CommandHistoryAppender<Payload>): PersistedHistoryRecorder<Payload> {
+  async function move(input: HistoryTarget, direction: 'undo' | 'redo'): Promise<StepResult<Payload>> {
     const current = await port.load({ scope: input.scope });
     if (current?.checkpointId !== input.checkpointId) return { status: 'stale' };
     const history = current.history ?? emptyHistory;
