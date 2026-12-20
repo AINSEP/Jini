@@ -80,7 +80,11 @@ export function assertSnapshotElement(element: Element, style: CSSStyleDeclarati
   assertSnapshotBounds(element.getClientRects(), viewport);
   // Chromium clips replaced images by default. Centered fill keeps all embedded pixels inside the box.
   if (element.localName === 'img') {
-    if (style.objectFit !== 'fill' || style.objectPosition !== '50% 50%') unsupportedClipping();
+    const corners = [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomLeftRadius, style.borderBottomRightRadius];
+    // A replaced element's rounded corners can clip pixels without changing its bounding box.
+    if (style.objectFit !== 'fill' || style.objectPosition !== '50% 50%' || corners.some(radius => radius !== '0px')) {
+      unsupportedClipping();
+    }
     return;
   }
   // Scroll metrics omit negative overflow and cannot prove that a local clip is empty.
