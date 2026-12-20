@@ -44,7 +44,7 @@ test('publishes every template discovery field and retains host approval metadat
     const discovery = {
       purpose: 'Maintain the lead tracker.',
       usageNotes: 'Provide rows in sheet order.',
-      keywords: 'spreadsheet append',
+      keywords: 'grid append',
       metadata: { title: 'Append leads', search: { keywords: 'table', queries: ['Add these leads.'] } },
     };
     await installPlugin({ workspaceRoot, pluginId: 'acme-office', files: {
