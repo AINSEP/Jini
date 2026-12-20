@@ -3,6 +3,7 @@ import { rememberLiveModels } from './models.js';
 import { noopAmrProfileResolver, type AmrProfileResolver } from './amr-profile-resolver.js';
 import { createHash } from 'node:crypto';
 import { isAbsolute } from 'node:path';
+import { statSync } from 'node:fs';
 import { isAgentExecutableFile, userToolchainBinDirs } from './executables.js';
 import { createAgentRuntimeState, defaultRuntimeState, policyDetectionStates, type AgentRuntimeState } from './runtime-state.js';
 import { getRuntimeModelDiscoveryDeps } from './model-discovery-adapters.js';
@@ -531,9 +532,35 @@ function detectionCacheKey({ def, configuredEnv, options }: {
   def: RuntimeAgentDef; configuredEnv: Record<string, string>; options: DetectionOptions;
 }, _options: Record<string, never> = {}): string {
   const launch = resolveAgentLaunch({ def }, { configuredEnv, state: options.state, env: options.env });
-  return createHash('sha256').update(JSON.stringify({ id: def.id, path: launch.launchPath,
+  return createHash('sha256').update(JSON.stringify({ id: def.id, selectedPath: launch.selectedPath,
+    executable: detectionExecutableIdentity(launch.launchPath),
     env: Object.entries(options.env).sort(([a], [b]) => a.localeCompare(b)), configuredEnv,
     context: options.context })).digest('hex');
+}
+
+/** Distinguish absent files and replacements at the same launch path, including changed symlink targets. */
+function detectionExecutableIdentity(path: string | null) {
+  // Missing resolution has its own cache identity until an executable appears on disk.
+  if (path === null) return null;
+  try {
+    const { dev, ino, size, mode, mtimeMs, ctimeMs } = statSync(path);
+    return { path, dev, ino, size, mode, mtimeMs, ctimeMs };
+  } catch {
+    // The file can disappear between resolution and stat. Keep the path but record no file evidence.
+    return { path };
+  }
+}
+
+function policyExecutableIdentity(def: RuntimeAgentDef, configuredEnv: Record<string, string>, options: DetectionOptions) {
+  // Explicit contexts probe their supplied path, without searching the ambient PATH.
+  if (options.context) return detectionExecutableIdentity(options.context.executable);
+  try {
+    const launch = resolveAgentLaunch({ def }, { configuredEnv, state: options.state, env: options.env });
+    return { selectedPath: launch.selectedPath, executable: detectionExecutableIdentity(launch.launchPath) };
+  } catch {
+    // Let the normal probe isolate resolution errors per agent rather than failing the whole scan.
+    return null;
+  }
 }
 
 async function executeSafeProbe(
@@ -662,7 +689,8 @@ function policyProbeOptions({ def, configuredEnv, options }: {
   const missingVersion = policy.missingVersion({ def });
   const { context, env, state: host } = options;
   const key = createHash('sha256').update(JSON.stringify({
-    id: def.id, allowed, missingVersion, env: sortedEnv(env), configuredEnv: sortedEnv(configuredEnv),
+    id: def.id, allowed, missingVersion, executable: policyExecutableIdentity(def, configuredEnv, options),
+    env: sortedEnv(env), configuredEnv: sortedEnv(configuredEnv),
     context: context && Object.entries({ ...context, env: sortedEnv(context.env) }).sort(([a], [b]) => a.localeCompare(b)),
     cwd: process.cwd(), envNames: host.executable.envNames, customProbe: Boolean(options.probeAgent),
   })).digest('hex');

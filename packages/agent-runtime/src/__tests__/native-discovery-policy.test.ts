@@ -1,4 +1,4 @@
-import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { expect, it } from 'vitest';
@@ -18,11 +18,11 @@ it.skipIf(process.platform === 'win32')('ignores cached denied agents, discovers
     const calls = path.join(root, 'calls');
     const opencode = path.join(root, 'opencode');
     const crush = path.join(root, 'crush');
-    await writeFile(opencode, '#!/bin/sh\nprintf "%s\\n" "opencode $*" >> "$PROBE_CALLS"\nprintf "%s\\n" "1.2.3"\n');
-    await writeFile(crush, '#!/bin/sh\nprintf "%s\\n" "crush $*" >> "$PROBE_CALLS"\ncase "$1" in\n  --version) exit 1 ;;\n  models) printf "%s\\n" "provider/live-model" ;;\n  *) exit 2 ;;\nesac\n');
+    await writeFile(opencode, '#!/bin/sh\nprintf "%s\\n" "opencode $*" >> "${0%/*}/calls"\nprintf "%s\\n" "1.2.3"\n');
+    await writeFile(crush, '#!/bin/sh\nprintf "%s\\n" "crush $*" >> "${0%/*}/calls"\ncase "$1" in\n  --version) exit 1 ;;\n  models) printf "%s\\n" "provider/live-model" ;;\n  *) exit 2 ;;\nesac\n');
     await Promise.all([chmod(opencode, 0o755), chmod(crush, 0o755)]);
 
-    const env = { HOME: root, PATH: root, PROBE_CALLS: calls };
+    const env = { HOME: root, PATH: root };
     const options = { state, env, configuredEnvByAgent: { opencode: { OPENCODE_BIN: opencode }, crush: { CRUSH_BIN: crush } } };
     const [cached] = await collect(detectAgentsStream({ agentIds: ['opencode'] }, options));
     expect(cached?.available).toBe(true);
@@ -44,7 +44,8 @@ it.skipIf(process.platform === 'win32')('ignores cached denied agents, discovers
     expect(state.detections.size).toBe(1);
 
     await rm(crush);
-    expect(await collect(detectAgentsStream(selection, { ...options, discoveryPolicy: { ...discoveryPolicy } }))).toEqual([row]);
+    const removed = await collect(detectAgentsStream(selection, { ...options, discoveryPolicy: { ...discoveryPolicy } }));
+    expect(removed.map(agent => [agent.id, agent.available])).toEqual([['crush', false]]);
     const missing = await collect(detectAgentsStream(selection, { ...options, discoveryPolicy, force: true }));
     expect(missing.map(agent => [agent.id, agent.available])).toEqual([['crush', false]]);
     expect(await readFile(calls, 'utf8')).toBe('crush --version\ncrush models\n');
@@ -184,6 +185,43 @@ it.skipIf(process.platform === 'win32')('observes the default version subprocess
     ]);
     expect((await collect(detectAgentsStream(selection, options)))[0]?.name).toBe('OpenCode');
     expect(events).toHaveLength(2);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it.skipIf(process.platform === 'win32')('reprobes when a scoped executable appears or is replaced at the same path', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'discovery-executable-identity-'));
+  try {
+    const executable = path.join(root, 'opencode');
+    const state = createAgentRuntimeState({});
+    const events: string[] = [];
+    const options = {
+      state,
+      modelContextByAgent: { opencode: { executable, cwd: root, env: { HOME: root, PATH: root } } },
+      discoveryPolicy: {
+        admitAgent: () => true,
+        allowProbe: ({ stage }: { stage: string }) => stage === 'version',
+        missingVersion: () => 'unavailable' as const,
+        observeProcess: ({ kind, stage }: Parameters<NonNullable<NativeDiscoveryPolicy['observeProcess']>>[0]) => {
+          events.push(`${stage}:${kind}`);
+        },
+      },
+    };
+    const scan = () => collect(detectAgentsStream({ agentIds: ['opencode'] }, options));
+    expect(await scan()).toMatchObject([{ available: false }]);
+    events.length = 0;
+
+    await writeFile(executable, '#!/bin/sh\nprintf "1.0.0\n"\n', { mode: 0o755 });
+    expect(await scan()).toMatchObject([{ available: true, version: '1.0.0' }]);
+    expect(await scan()).toMatchObject([{ available: true, version: '1.0.0' }]);
+    expect(events).toEqual(['version:spawn', 'version:close']);
+
+    const replacement = path.join(root, 'replacement');
+    await writeFile(replacement, '#!/bin/sh\nprintf "2.0.0\n"\n', { mode: 0o755 });
+    await rename(replacement, executable);
+    expect(await scan()).toMatchObject([{ available: true, version: '2.0.0' }]);
+    expect(events).toEqual(['version:spawn', 'version:close', 'version:spawn', 'version:close']);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
