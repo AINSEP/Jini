@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { JSDOM } from 'jsdom';
 import { createDocsPage } from '../docs/page.mjs';
+import { bindDocumentTools } from '../tools/document.mjs';
 import { mountOffice } from '../ui/office.mjs';
 
 test('mounts an editor, synchronizes live edits and reviews saved suggestions', async t => {
@@ -81,4 +82,18 @@ test('mounts an editor, synchronizes live edits and reviews saved suggestions', 
   office.destroy();
   assert.equal(disconnected, true);
   assert.equal(destroyed, true);
+});
+
+test('routes only the deleting branch of the legacy trash command to the host action', async () => {
+  const calls = [];
+  const binding = bindDocumentTools({
+    commands: {},
+    catalog: {
+      invoke: context => calls.push(['restore', context.input.revision]),
+      requestDelete: context => calls.push(['delete', context.input.revision]),
+    },
+  });
+  await binding.invoke({ id: 'doc.trash', input: { trashed: true, revision: 4 } });
+  await binding.invoke({ id: 'doc.trash', input: { trashed: false, revision: 5 } });
+  assert.deepEqual(calls, [['delete', 4], ['restore', 5]]);
 });

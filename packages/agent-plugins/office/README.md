@@ -101,8 +101,9 @@ revision for persisted changes and the editor revision for active drafts.
 and export over the injected document port. Use `bindDocumentTools` from
 `@jini-ai/agent-plugins/office/tools/document.mjs` with those commands and a host
 catalog binding. The catalog binding handles creation, navigation, rename,
-duplication, trash and Library import. Its resource resolver can identify the
-specific document for a delete approval. Artifact publication receives the
+duplication, restore and Library import. Bind `catalog.requestDelete` to the
+host delete action for `doc.trash` with `trashed: true`. That action owns the
+approval and revision check. Restore runs through the ordinary catalog binding. Artifact publication receives the
 source revision precondition alongside the rendered files.
 
 The optional `importInto` hook receives a Word file and target revision. The

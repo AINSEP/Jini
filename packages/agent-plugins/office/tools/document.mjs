@@ -42,7 +42,14 @@ export function bindDocumentTools({ commands, catalog }) {
       const handler = handlers[id];
       if (handler) return handler(input, signal);
       if (editIds.has(id)) return commands.edit(id, input, signal);
+      // One legacy wire command covers both delete and restore. Only deleting calls the host approval action.
+      if (id === 'doc.trash' && input.trashed) return requestDelete(catalog, context);
       return catalog.invoke(context);
     },
   };
+}
+
+function requestDelete(catalog, context) {
+  if (catalog.requestDelete) return catalog.requestDelete(context);
+  return { error: { code: 'missing-capability', message: 'The host has not connected the Office delete action.' } };
 }
