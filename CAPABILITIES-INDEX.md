@@ -3570,6 +3570,24 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/oauth/dns-pinned-transport` | Pin guarded OAuth connections through host dispatcher ports or adapt a DNS-pinned HTTP client with redirect refusal and bounded responses. |
 | `@jini-ai/oauth/testing` | Single-process memory token, registration, and pending-authorization stores. |
 
+## `@jini-ai/office`
+
+<details><summary>Show entries</summary>
+
+| Entry point | Key exports / assets | Runtime | Static imports |
+|---|---|---|---|
+| `@jini-ai/office/deck` | `Deck` | universal | — |
+| `@jini-ai/office/docs` | `Doc` | universal | — |
+| `@jini-ai/office/export` | `OfficeFile`, `OfficeChartImage`, `ArtifactRef`, `ArtifactLinkRef`, `Artifact`, `ArtifactQuery`, `ArtifactPage`, `ArtifactPreconditions`, `ArtifactWrite`, `ArtifactRename`, `ArtifactShare`, `ArtifactTrash`, `OfficeArtifacts`, `FileDelivery` | universal | — |
+| `@jini-ai/office/notes` | `Note` | universal | — |
+| `@jini-ai/office/pdf` | `Pdf` | universal | — |
+| `@jini-ai/office/stickies` | `Sticky` | universal | — |
+| `@jini-ai/office/storage` | `OfficeRef`, `RevisionMatch`, `Versioned`, `PageQuery`, `RowQuery`, `Page`, `HistoryEntry`, `RevisionedStore`, `RevisionedTransaction`, `OfficeTransaction`, `OfficeUnitOfWork`, `SourceRef`, `SourceWriteback`, `SourceWritebackPort`, `BlobRef`, `StagedBlob`, `OfficeAbortSignal`, `OfficeBlobStore`, `OfficeErrorCode`, `OfficeError` | universal | — |
+| `@jini-ai/office/testing` | `createMemoryBlobStore`, `createMemoryFileDelivery`, `MemoryFileDelivery`, `createMemoryUnitOfWork`, `MemoryUnitOfWork`, `bindMemorySourceWriteback`, `createMemoryOffice` | universal | — |
+| `@jini-ai/office/workbook` | `Workbook` | universal | — |
+
+</details>
+
 ## `@jini-ai/platform`
 
 <details><summary>Show entries</summary>
