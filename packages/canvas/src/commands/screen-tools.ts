@@ -1,12 +1,25 @@
+import { isAbortError } from '@jini-ai/core/text';
 import type { CanvasHotspot, CanvasPosition, CanvasScreen, CanvasSnapshot } from '../contracts.js';
 import type { CanvasHtmlPort } from '../ports.js';
 import { copyCanvasValue } from '../store-records.js';
 import { positionBesideScreen } from './board.js';
-import { choice, diagnosticLabel, number, rejectInput, string, type Input } from './input.js';
+import { CanvasInputError, choice, diagnosticLabel, number, rejectInput, string, type Input } from './input.js';
 import { assertComponentEdit, elementsFor } from './screen.js';
 import { appendScreen, frameFields, position, reserveCanvasId, screenRoom, selectScreen } from './screen-plans.js';
 
 type PlanInput = { board: CanvasSnapshot; input: Input; html: CanvasHtmlPort; newId: () => string };
+
+function callScreenPort<T>(port: string, operation: string, work: () => T): T {
+  try {
+    return work();
+  } catch (cause) {
+    // Preserve input diagnostics and cancellation while keeping adapter exceptions private.
+    if (cause instanceof CanvasInputError || isAbortError({ error: cause })) throw cause;
+    const code = 'canvas.port.failed';
+    const message = port + ' could not complete ' + operation + '. Details: ' + code;
+    throw Object.assign(new Error(message, { cause }), { code });
+  }
+}
 
 function explicitPosition(input: Input): CanvasPosition | undefined {
   // A single coordinate would silently move the card onto a different row or column.
@@ -15,7 +28,7 @@ function explicitPosition(input: Input): CanvasPosition | undefined {
 }
 
 function toolId(board: CanvasSnapshot, newId: () => string, pending = new Set<string>()): string {
-  const id = reserveCanvasId(board, newId());
+  const id = reserveCanvasId(board, callScreenPort('designCommands.ids', 'screen or hotspot ID allocation', newId));
   // Hotspots share the tool allocation space, including IDs allocated in this plan.
   if (pending.has(id) || board.hotspots.some(link => link.id === id)) {
     rejectInput('canvas.screen.id', 'Allocated ID ' + diagnosticLabel(id) + ' is already reserved.');
@@ -33,7 +46,7 @@ export function createScreen({ board, input, html, newId }: PlanInput) {
   const css = input.css === undefined ? {} : { css: string(input, 'css') };
   const fields = { ...frame, ...placement, ...css, viewportWidth, title: string(input, 'title'), html: string(input, 'html') };
   const screen = { ...fields, id: toolId(board, newId), revision: 0 };
-  elementsFor({ screen, html });
+  callScreenPort('html', 'screen handle validation', () => elementsFor({ screen, html }));
   return appendScreen(board, screen);
 }
 
@@ -42,7 +55,7 @@ function brokenReference(screenId: string, handle: string): never {
 }
 
 function sourceReferences(board: CanvasSnapshot, screen: CanvasScreen, html: CanvasHtmlPort) {
-  const elements = elementsFor({ screen, html });
+  const elements = callScreenPort('html', 'screen handle validation', () => elementsFor({ screen, html }));
   const handles = new Map(elements.map(element => [element.handle, element]));
   const definitions = new Set(board.components.map(component => component.id));
   const instances = board.instances.filter(row => row.screenId === screen.id);
