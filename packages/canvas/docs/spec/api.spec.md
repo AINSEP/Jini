@@ -6,7 +6,7 @@ The root exposes design commands and compiles without DOM types. It loads withou
 |---|---|
 | Root | `createDesignCanvas`, `designCommandSchemas`, `stepFlow`, snapshot and checkpoint contracts, storage/source/render/artifact ports |
 | `/board` | `BoardCanvas`, `ScreenFrame`, scene projection/reconciliation, scene and document ports |
-| `/panels` | `InspectPanel`, `GuidesPanel`, `LayoutPanel`, `LintPanel` and their props for host-controlled inspection, guide editing, layout editing, and lint findings |
+| `/panels` | `ComponentPanel`, `InspectPanel`, `GuidesPanel`, `LayoutPanel`, `LintPanel` and their props |
 | `/sql` | `createSqlCanvasStore`, `createSqlBoardStore`, `canvasMigrations` over an injected SQLite or PostgreSQL kernel |
 | `/adapters/browser-capture` | `createBrowserMeasure` for offline geometry, `createBrowserLint` for contrast, `createBrowserSvg` for screen snapshot SVG, and `createBrowserCapture` and `createBrowserCaptureScreenshot` for isolated PNG capture |
 | `/sketch-editor` | `SketchEditor` with explicit `dependencies.engine`, scene contracts and save/export hooks |
@@ -256,6 +256,14 @@ Raw text, RCDATA, foreign, template and recovered elements have no analysis inne
 available. Analysis is inspection metadata. A handled edit still needs a range from the host scan.
 
 ### Layout panel
+
+`ComponentPanel` takes a controlled `CanvasSnapshot`, a selected `{ screenId, handle }`,
+and host labels. It accepts an optional `CanvasHtmlPort` to verify swap targets
+with the same rules as the writer. Forward its typed `{ toolId, input }` commands
+for setting props, resetting one prop, selecting a variant, or detaching through
+the host executor. The writes use the snapshot's revision and receive an abort
+signal. On success, refresh the snapshot through `onSaved`. Detach preserves the
+saved screen HTML.
 
 `LayoutPanel` takes the current `{ boardId, screenId, handle, revision }` selection
 or `null`. Use stable `readLayout(input, { signal })` and `setLayout(input, { signal })`

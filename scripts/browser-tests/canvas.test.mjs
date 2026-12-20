@@ -585,3 +585,86 @@ test('Chromium plays scaled hotspots in sandboxed previews and contains overlay 
   assert.equal(await browser.eval('location.href'), route);
   assert.deepEqual(await browser.eval('window.prototypeStatus()'), { errors: [], revision: 0, saved: null });
 });
+
+test('Chromium component panel switches variants, resets one property and detaches', { timeout }, async t => {
+  const { createDesignCanvas, createCanvasHtmlPort } = await import('../../packages/canvas/dist/index.js');
+  const { createSourceAnalysis } = await import('../../packages/canvas/dist/adapters/parse5/index.js');
+  const { createMemoryCanvasStore } = await import('../../packages/canvas/dist/test-support/memory-store.js');
+  const { createToolExecutor } = await import('../../packages/daemon/dist/index.js');
+  const { scanHtmlRegions } = await import('../../packages/vibecoding/dist/html/node/index.js');
+  const boardId = 'component-panel';
+  const address = { boardId, screenId: 'demo', handle: 'card' };
+  const slots = title => '<b data-prop="title">' + title + '</b><span data-prop="badge">Badge</span><i data-prop="icon"></i>';
+  const seed = { id: boardId, revision: 0, items: [], drawing: [], instances: [], hotspots: [], tokens: [],
+    components: [
+      { id: 'safe', text: 'Icon' },
+      { id: 'handled', text: 'Handled', html: '<i data-agent-element="inner"></i>' },
+      { id: 'unsafe-variant', text: 'Variant', html: '<i></i>',
+        variants: [{ key: { size: 'small' }, html: '<i data-agent-element="inner"></i>' }] },
+      { id: 'chain', text: 'Chain', html: '<i data-prop="icon"></i>', properties: { icon: 'swap' } },
+      { id: 'card', text: 'Card', html: slots('Default'), properties: { title: 'text', badge: 'boolean', icon: 'swap' },
+        variants: [
+          { key: { size: 'large', tone: 'quiet' }, html: slots('Large') },
+          { key: { size: 'small', tone: 'strong' }, html: slots('Small') },
+        ] },
+    ],
+    screens: [{ id: 'demo', html: '<section data-agent-element="card">Seed</section>',
+      x: 0, y: 0, width: 320, height: 480, viewportWidth: 320 }] };
+  const store = createMemoryCanvasStore({ boards: [seed] });
+  const principal = { id: 'owner', kind: 'user', roles: [] };
+  const canvas = createDesignCanvas({ store, principal, policy: { authorize: () => 'allow' },
+    html: createCanvasHtmlPort({ scan: scanHtmlRegions, analyze: createSourceAnalysis() }) });
+  const registry = createToolRegistry({});
+  canvas.register({ registry });
+  const executor = createToolExecutor({ registry }, { delegate: {} });
+  const turn = { boardId, principal, run: { id: boardId } };
+  const execute = command => executor.execute({ ...turn, ...command });
+  const read = () => store.read({ boardId });
+
+  assert.deepEqual((await execute({ toolId: 'design.component.bind',
+    input: { ...address, expectedRevision: 0, componentId: 'card', props: { badge: false } } })).output, { revision: 1 });
+  const browser = await launchChromium(t);
+  await browser.open((await serveCanvasFixture(t)) + '?component-panel');
+  await browser.waitFor('typeof window.publishComponent === "function"');
+  await browser.eval('window.publishComponent(' + JSON.stringify(await read()) + ')');
+
+  const panel = 'document.querySelector("[aria-label=Component]")';
+  const selects = `${panel}.querySelectorAll("select")`;
+  const variantApply = `${panel}.querySelector("fieldset fieldset button")`;
+  const choose = (index, value) => browser.eval(`(() => {
+    const select = ${selects}[${index}];
+    select.value = ${JSON.stringify(value)};
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  })()`);
+  const commit = async (button, toolId, revision, fields) => {
+    await browser.eval(`window.componentCommand = undefined; ${button}.click()`);
+    await browser.waitFor('Boolean(window.componentCommand)');
+    const command = await browser.eval('window.componentCommand');
+    assert.deepEqual(command, { toolId, input: { ...address, expectedRevision: revision, ...fields } });
+    assert.deepEqual((await execute(command)).output, { revision: revision + 1 });
+    await browser.eval('window.finishComponent(' + JSON.stringify(await read()) + ')');
+    await browser.waitFor(`!${panel}.querySelector("fieldset")?.disabled`);
+  };
+  const preview = async () => browser.eval('window.canvasSmoke.componentPreview(' +
+    JSON.stringify((await read()).screens[0].html) + ')');
+
+  await browser.waitFor(`${selects}.length === 4`);
+  assert.equal(await browser.eval(`${selects}[2].value`), 'false');
+  assert.equal(await browser.eval(`${selects}[2].closest("label").textContent.endsWith("Explicit")`), true);
+  assert.deepEqual(await browser.eval(`Array.from(${selects}[3].options, option => option.value)`), ['', 'safe']);
+  await choose(0, 'small');
+  assert.equal(await browser.eval(`${variantApply}.disabled`), true);
+  await choose(1, 'strong');
+  await commit(variantApply, 'design.component.setVariant', 1, { key: { size: 'small', tone: 'strong' } });
+  assert.deepEqual(await preview(), { display: 'none', title: 'Small', elements: 0 });
+  await commit(`${panel}.querySelector('[aria-label="Reset badge"]')`, 'design.component.resetProps', 2, { names: ['badge'] });
+  assert.equal(await browser.eval(`${selects}[2].value`), '');
+  assert.equal(await browser.eval(`${selects}[2].closest("label").textContent.endsWith("Inherited")`), true);
+  assert.deepEqual(await preview(), { display: 'inline', title: 'Small', elements: 0 });
+  const savedHtml = (await read()).screens[0].html;
+  await commit(`${panel}.querySelector(":scope > fieldset > button:last-child")`, 'design.component.detach', 3, {});
+  assert.deepEqual((await read()).instances, []);
+  assert.equal((await read()).screens[0].html, savedHtml);
+  assert.deepEqual(await preview(), { display: 'inline', title: 'Small', elements: 0 });
+  await canvas.finishTurn({ ...turn, status: 'completed' });
+});

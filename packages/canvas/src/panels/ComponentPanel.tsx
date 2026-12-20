@@ -72,6 +72,7 @@ function PropertyInput({ name, type, value, targets, labels, set }: {
   targets: readonly string[]; labels: Labels; set: (value: string | boolean) => void;
 }) {
   const statusId = useId();
+  const status = value === undefined ? labels.inherited : labels.explicit;
   const [draft, setDraft] = useState(typeof value === 'string' ? value : '');
   // Selects only expose actual choices. Inheritance is restored by the separate Reset action.
   if (type !== 'text') {
@@ -84,13 +85,13 @@ function PropertyInput({ name, type, value, targets, labels, set }: {
         <option value="" disabled>{value === undefined ? labels.inherited : String(value)}</option>
         {options.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
       </select>
-      <span id={statusId}>{value === undefined ? labels.inherited : labels.explicit}</span>
+      <span id={statusId}>{status}</span>
     </label>;
   }
   return <form onSubmit={event => { event.preventDefault(); set(draft); }}>
     <label>{name}<input aria-describedby={statusId} maxLength={16000} value={draft}
       onChange={event => setDraft(event.currentTarget.value)} /></label>
-    <span id={statusId}>{value === undefined ? labels.inherited : labels.explicit}</span>
+    <span id={statusId}>{status}</span>
     <button type="submit" disabled={draft === value}>{labels.apply}</button>
   </form>;
 }
