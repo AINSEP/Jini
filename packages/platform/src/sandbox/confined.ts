@@ -88,8 +88,13 @@ export async function runConfined(request: ProgramRequest, scope: SandboxScope, 
 }
 
 /**
+ * For runners with immediate group termination enabled:
+ *
  * Check the running launch against its budgets until `signal` aborts: memory as the watch reports it, and every tick
- * the bytes under `folders`, one walk at a time. The launch is aborted with a refusal naming the budget it outgrew.
+ * the bytes under `folders`, one walk at a time. Over either budget the whole process group is killed at once, and
+ * the launch stops with a refusal naming the budget it outgrew.
+ *
+ * Custom runners receive the same budget refusal through their abort signal and handle termination by default.
  */
 function watch(input: { pid: number; folders: readonly string[]; confinement: Confinement; stop: AbortController; label: string; signal: AbortSignal }) {
   const { pid, folders, confinement: { memory, limits: budget, messages, runner = runProgram, hardKillOnBreach = runner === runProgram }, stop, label, signal } = input;
