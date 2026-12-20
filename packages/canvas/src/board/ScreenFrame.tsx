@@ -10,6 +10,11 @@ export function offlineScreenDocument({ body, viewportWidth }: { body: string; v
   return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="viewport" content="width=${viewportWidth}"><style>html,body{margin:0;min-height:100%}</style></head><body>${body}</body></html>`;
 }
 
+function makeInert(frame: HTMLIFrameElement | null): void {
+  // Also exclude the preview from keyboard focus and assistive technology.
+  frame?.setAttribute('inert', '');
+}
+
 function ScreenMark({ mark, arrow }: { mark: BoardMark; arrow: string }): ReactElement | null {
   const { x, y, width = 0, height = 0, color = '#c53b36' } = mark;
   if (mark.kind === 'box') return <rect x={x} y={y} width={width} height={height} fill="none" stroke={color} strokeWidth={3} />;
@@ -41,7 +46,7 @@ export function ScreenFrame({ screen, element, body, marks = [], showRulers = fa
   return <div style={{ width: element.width, height: element.height, position: 'relative', overflow: 'hidden', pointerEvents: 'none' }}>
     <div style={{ width: innerWidth, height: innerHeight, transform: `scale(${scale})`, transformOrigin: 'top left' }}>
       <iframe
-        title={screen.title ?? 'Design screen'} tabIndex={-1} sandbox=""
+        ref={makeInert} title={screen.title ?? 'Design screen'} tabIndex={-1} sandbox=""
         srcDoc={offlineScreenDocument({ body, viewportWidth: innerWidth })}
         style={{ width: innerWidth, height: innerHeight, border: 0, pointerEvents: 'none' }}
       />

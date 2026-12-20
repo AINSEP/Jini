@@ -55,6 +55,8 @@ your own ports. The Canvas root does not load any editor peers.
 | `component.create/update/bind/detach/list` | Board-local linked text definitions. Text instances may override their text. Detach preserves the current saved HTML. |
 | `component.setProps` | Components may also define HTML with typed `data-prop` slots. Each call updates only the supplied instance values. Text is escaped and boolean values toggle `hidden` (true shows). Definition updates must accept all stored values. Replacing inner HTML must preserve handles referenced by instances and hotspots and cannot introduce duplicate handles. |
 | `component.resetProps` | Supply `screenId`, `handle` and 1–64 unique property `names` with the board revision. Clear only those overrides and render the corresponding defaults. |
+| `component.addVariant/removeVariant` | Supply a `componentId` and exact `key` with the board revision. Adding also requires `html` (up to 16,000 characters). An HTML definition can contain up to 32 rows. Each key maps 1–4 axes to choices. The keys are order-independent and all rows share the same axes and declared slots. Duplicate rows and removal of selected rows are rejected. |
+| `component.setVariant` | Supply a `screenId`, `handle` and exact `key` with the board revision. Use `null` for the base. The selected HTML is resolved before applying overrides. Variant writes are available with the HTML analyzer. List returns optional `variants` and `variant` fields. Checkpoint diff uses existing component and instance identities. |
 | `token.list/set` | Typed board-local CSS variables. The host injects them into screen and board rendering. |
 | `board.arrange/saveLayout` | Arrange stable IDs using board-space coordinates, scale, or explicit base dimensions. The UI uses the same revision fence and injects its drawing save port. Host policy must restrict direct layout saves to human editor sessions. |
 | `export.png/pdf`, `markup.capture` | Pin by board, principal and expected revision. Return opaque references only. Markup geometry is CSS pixels from the origin, with scale and an explicit truncation flag. |
@@ -395,3 +397,19 @@ resulting equal gap when the moving range lies between its neighbors.
 `measure({ from, to })` returns signed `dx`, `dy` and Euclidean `distance`.
 The universal `/adapters/grida-snap` entry offers `createGridaSnap()` using the optional
 `@grida/cmath` peer. These helpers calculate geometry without scene writes.
+
+## Browser prototype entry
+
+`@jini-ai/canvas/prototype` exports `PrototypePlayer` and the
+`PrototypePlayerProps`, `PrototypeMeasureRequest` and `PrototypePlayerError`
+types. The host pins `board` and resolves an offline body through
+`documents.resolveDocument({ board, screen })`. The player passes that same
+body, viewport, screen, literal handles and abort signal to `measure`.
+Use one measurement row per handle with unscaled CSS pixel coordinates.
+
+The player uses the first stored link for each trigger and handle, and the
+first timed link per screen. Back dismisses an overlay before returning to the
+previous screen. Revision changes cancel in-flight measurement and timers.
+`onError` receives coded errors, including `canvas.flow.start` when the start
+screen is missing and `canvas.flow.cycle` when a timed path returns to a visited
+screen. Playback steps update local state and do not save the board.

@@ -847,6 +847,7 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 | `@jini-ai/canvas` | Authorize design commands, revision writes, restore, prototype triggers and transitions, screen alignment metadata, linked content, tokens and artifact output. | `createDesignCanvas`, `CanvasDesignCommands`, `stepFlow`, `createCanvasHtmlPort`, `CanvasGrid`, `CanvasGuide` |
 | `@jini-ai/canvas` | Lint authored markup, token drift and hotspot references through `design.screen.lint` with optional revision-bound text contrast and per-screen coverage. | `CanvasLintPort`, `CanvasScreenLint`, `CanvasLintFinding`, `CanvasLintCoverage` |
 | `@jini-ai/canvas` | Protect linked component content and hotspot handles across atomic edits, reset selected overrides, and detach while preserving saved HTML. | `designCommandSchemas`, `bindCanvasDesignCommands` |
+| `@jini-ai/canvas` | Manage exact HTML component variant matrices and switch linked instances while preserving slot overrides and checkpoint identities. | `designCommandSchemas`, `CanvasComponentVariant`, `CanvasVariantKey` |
 | `@jini-ai/canvas` | Export a revision-pinned screen snapshot SVG through optional host rendering and artifact output. | `CanvasRenderPort`, `CanvasOutputPort`, `designCommandSchemas` |
 | `@jini-ai/canvas` | Create HTML screens and copy linked variations through the authorized executor, including atomic batches of up to six with optional outgoing hotspots. | `createDesignCanvas`, `designCommandSchemas` |
 | `@jini-ai/canvas` | Move a revisioned screen to Trash with `design.screen.remove` and separately confirm `design.checkpoint.restore` to recover its card, links and component bindings. | `designCommandSchemas`, `bindCanvasDesignCommands` |
@@ -865,10 +866,11 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 | `@jini-ai/canvas/views` | Edit Canvas pages with incoming revision rebases. | `CanvasEditor`, `CanvasIncomingRevisionPort` |
 | `@jini-ai/canvas/views/core` | Rebase Canvas documents with configurable order for concurrent child appends. | `rebaseCanvas` |
 | `@jini-ai/canvas/sketch-editor`, `@jini-ai/canvas/adapters/excalidraw` | Save editable drawing SVG through an optional engine and host callback. | `SketchEditor`, `SketchEditorEnginePort`, `SketchExportToSvgOptions`, `SketchSvgExport` |
+| `@jini-ai/canvas/prototype` | Play click, hover and timed prototype links over inert previews with overlay focus and Back. | `PrototypePlayer`, `PrototypePlayerProps`, `PrototypeMeasureRequest`, `PrototypePlayerError` |
 
 | Prefix | Subpaths |
 |---|---|
-|`.`|`annotation-canvas` `board` `html-editor` `sketch-editor` `sql` `views` `views/core`|
+|`.`|`annotation-canvas` `board` `html-editor` `panels` `prototype` `sketch-editor` `sql` `views` `views/core`|
 |`adapters`|`browser-capture` `excalidraw` `grapesjs` `grida-snap`|
 
 ## ui · `@jini-ai/ui`
