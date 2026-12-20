@@ -25,7 +25,7 @@ export type DuckDbTable = Omit<SheetTable, "columns" | "data"> & {
   data: Record<string, SheetValue[]>;
 };
 
-type QueryInput = Omit<Parameters<SheetAnalysis<string>["query"]>[0], "table"> & { table: DuckDbTable };
+type QueryInput = Omit<Parameters<SheetAnalysis<string>["query"]>[0], "table"> & { table: DuckDbTable; office?: true };
 type DuckDB = typeof import("@duckdb/node-api").default;
 
 function quote(name: string): string {
@@ -79,10 +79,11 @@ function appendChunk(
   return true;
 }
 
-async function readResult(stream: DuckDBResult, { limit, offset = 0, signal }: QueryInput): Promise<Result<SheetResult>> {
+async function readResult(stream: DuckDBResult, { limit, offset = 0, signal, office }: QueryInput): Promise<Result<SheetResult>> {
   const columns = stream.deduplicatedColumnNames();
-  const preview = limit <= 100;
-  const maxBytes = preview ? 48 * 1024 : defaultLimits.maxBytes;
+  // Office owns its result policy. Keep the existing transport budgets for plugin queries.
+  const preview = !office && limit <= 100;
+  const maxBytes = office ? Infinity : preview ? 48 * 1024 : defaultLimits.maxBytes;
   const measure = (value: SheetRow | string[]) => Buffer.byteLength(preview ? JSON.stringify(JSON.stringify(value)) : JSON.stringify(value));
   const remaining = maxBytes - measure(columns);
   if (remaining < 0) return fail({ code: "output_too_large", message: "Shorten output column names." });
@@ -151,8 +152,10 @@ async function loadDuckDB(): Promise<DuckDB | undefined> {
 }
 
 function validInput(input: QueryInput): boolean {
-  return input.query.length <= 8_000 && allowedStatement.test(input.query)
-    && Number.isInteger(input.limit) && input.limit > 0 && input.limit <= defaultLimits.maxRows
+  // Office validates host-configured row and SQL limits before calling this adapter.
+  const withinLimits = input.office || (input.query.length <= 8_000 && input.limit <= defaultLimits.maxRows);
+  return withinLimits && allowedStatement.test(input.query)
+    && Number.isInteger(input.limit) && input.limit > 0
     && Number.isSafeInteger(input.offset ?? 0) && (input.offset ?? 0) >= 0;
 }
 

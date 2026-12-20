@@ -124,3 +124,7 @@ Spreadsheet extraction baseline `3a25fae8f9ef227f9a6f079739b4bf3060a94f29`.
 Document agent commands apply saved edits directly unless the host opts into
 `DocCommandHost.suggestAgentEdits`. Save and export work with the current text
 and report pending suggestions without accepting them.
+
+Spreadsheet limits are host settings on the workbook and file services.
+Workbook dimensions default to 1,048,576 rows and 16,384 columns, and cell
+count, query and save result rows, and SQL length have no default cap.

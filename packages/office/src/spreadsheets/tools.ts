@@ -3,7 +3,7 @@ import { frozenDescriptions } from './tool-copy.js';
 import { z } from 'zod';
 import type { RevisionMatch, SourceRef } from '../storage.js';
 import { OfficeError } from '../core/errors.js';
-import { sheetLimits } from './limits.js';
+import type { SheetLimits } from './limits.js';
 import { bounds, readRange } from './ranges.js';
 import type { EditorTarget, WorkbookPort } from './repository.js';
 import type { SheetPatch } from './model.js';
@@ -12,7 +12,7 @@ import type { Sheets } from './service.js';
 
 export const editorAddress = z.strictObject({ id: z.uuid(), node: z.string().regex(/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/u).optional() });
 export const sheetName = z.string().trim().min(1).max(31).regex(/^[^\\/*?:[\]]+$/u);
-export const a1Range = z.string().trim().regex(/^\$?[A-Z]{1,3}\$?[1-9][0-9]{0,4}(?::\$?[A-Z]{1,3}\$?[1-9][0-9]{0,4})?$/iu);
+export const a1Range = z.string().trim().regex(/^\$?[A-Z]{1,3}\$?[1-9][0-9]{0,6}(?::\$?[A-Z]{1,3}\$?[1-9][0-9]{0,6})?$/iu);
 
 
 const revision = z.number().int().positive();
@@ -22,13 +22,13 @@ const versioned = officeTarget.extend({ revision });
 const officeRevision = officeOnly.extend({ revision });
 const title = z.string().trim().min(1).max(120);
 
-const scalar = z.union([z.string().max(sheetLimits.cellChars), z.number(), z.boolean(), z.null()]);
-const formula = z.string().startsWith('=').min(2).max(sheetLimits.formulaChars);
+const scalar = z.union([z.string(), z.number(), z.boolean(), z.null()]);
+const formula = z.string().startsWith('=').min(2);
 const cell = z.union([scalar, z.strictObject({ formula })]);
-const rows = z.array(z.array(cell).min(1).max(sheetLimits.columns)).min(1).max(500);
+const rows = z.array(z.array(cell).min(1)).min(1);
 const edit = z.strictObject({
-  sheet: sheetName, row: z.number().int().min(0).max(sheetLimits.rows - 1),
-  column: z.number().int().min(0).max(sheetLimits.columns - 1), value: scalar, formula: formula.optional(),
+  sheet: sheetName, row: z.number().int().min(0),
+  column: z.number().int().min(0), value: scalar, formula: formula.optional(),
 });
 export const chartInput = z.strictObject({
   sheet: sheetName.optional(), range: a1Range, title: z.string().trim().min(1).max(120),
@@ -38,7 +38,7 @@ export const rangeInput = z.strictObject({ sheet: sheetName.optional(), range: a
 
 export const sheetPatchSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('sheet.capture'), grid: z.string().min(2).max(6_000_000) }),
-  z.strictObject({ op: z.literal('sheet.edit'), edits: z.array(edit).max(sheetLimits.cells) }),
+  z.strictObject({ op: z.literal('sheet.edit'), edits: z.array(edit) }),
   rangeInput.extend({ op: z.literal('sheet.set_range'), values: rows }),
   z.strictObject({ op: z.literal('sheet.add_rows'), sheet: sheetName.optional(), values: rows }),
   z.strictObject({ op: z.literal('sheet.add_sheet'), name: sheetName }),
@@ -54,23 +54,23 @@ export const sheetPatchSchema = z.discriminatedUnion('op', [
 const id = z.uuid();
 const localEdit = z.strictObject({
   sheet: z.string().min(1).max(31),
-  row: z.number().int().min(0).max(sheetLimits.rows - 1),
-  column: z.number().int().min(0).max(sheetLimits.columns - 1),
-  value: z.union([z.string().max(sheetLimits.cellChars), z.number(), z.boolean(), z.null()]),
-  formula: z.string().startsWith('=').min(2).max(sheetLimits.formulaChars).optional(),
+  row: z.number().int().min(0),
+  column: z.number().int().min(0),
+  value: z.union([z.string(), z.number(), z.boolean(), z.null()]),
+  formula: z.string().startsWith('=').min(2).optional(),
 });
 
 export const sheetRequest = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('list'), format: z.enum(['csv', 'xlsx']), query: z.string().max(240), offset: z.number().int().min(0) }),
   z.strictObject({ type: z.literal('open'), id }),
-  z.strictObject({ type: z.literal('save'), id, edits: z.array(localEdit).max(sheetLimits.cells) }),
+  z.strictObject({ type: z.literal('save'), id, edits: z.array(localEdit) }),
 ]);
 
 const source = z.strictObject({
   reference: z.string().regex(/^LIB:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u),
   sheet: z.string().min(1).max(31).optional(),
 });
-const query = source.extend({ sql: z.string().trim().min(1).max(sheetLimits.sqlChars) });
+const query = source.extend({ sql: z.string().trim().min(1) });
 const save = query.extend({ name: z.string().trim().min(1).max(220) });
 
 export interface SpreadsheetCaller {
@@ -85,6 +85,7 @@ type CatalogAction = 'list' | 'create' | 'open' | 'rename' | 'duplicate' | 'tras
 
 export interface SpreadsheetToolHost {
   workbooks: WorkbookPort;
+  sheetLimits?: SheetLimits;
   sheets: Sheets;
   resolve(input: Target, caller: SpreadsheetCaller): Promise<Resolved>;
   catalog(action: CatalogAction, input: unknown, caller: SpreadsheetCaller): Promise<unknown>;
@@ -126,11 +127,11 @@ function replyTarget({ id, node }: Resolved) {
   return node ? { id, node } : { id, officeId: id };
 }
 
-function rangeReply(workbook: Awaited<ReturnType<WorkbookPort['open']>>, data: { sheet?: string | undefined; range?: string | undefined }, selected: Resolved) {
-  if (data.range) return readRange(workbook, data.sheet ?? selected.sheet, data.range);
+function rangeReply(workbook: Awaited<ReturnType<WorkbookPort['open']>>, data: { sheet?: string | undefined; range?: string | undefined }, selected: Resolved, limits?: SheetLimits) {
+  if (data.range) return readRange(workbook, data.sheet ?? selected.sheet, data.range, limits);
   // An implicit selection on another sheet describes the cursor, not the requested worksheet.
   if (selected.range && (!data.sheet || data.sheet === selected.sheet) && bounds(selected.range).size <= 1_000) {
-    return readRange(workbook, selected.sheet, selected.range);
+    return readRange(workbook, selected.sheet, selected.range, limits);
   }
   return { activeSheet: selected.sheet, selection: selected.range };
 }
@@ -209,7 +210,7 @@ export function buildSpreadsheetTools(host: SpreadsheetToolHost): SpreadsheetToo
         const selected = await host.resolve(data, caller);
         const snapshot = await host.workbooks.open(selected);
         const sheets = snapshot.workbook.worksheets.map(({ name, rows, columns }) => ({ name, rows, columns }));
-        return { ...replyTarget(selected), revision: snapshot.revision, sheets, ...rangeReply(snapshot, data, selected) };
+        return { ...replyTarget(selected), revision: snapshot.revision, sheets, ...rangeReply(snapshot, data, selected, host.sheetLimits) };
       }),
     define('sheet.undo', 'Undo the latest spreadsheet edit.', versioned, async (data, caller) => {
       const selected = await host.resolve(data, caller);

@@ -11,7 +11,7 @@ type DuckDbResult =
   | { ok: false; code: string; message: string };
 
 export interface WorkbookDuckDb {
-  query(input: { table: DuckDbTable; query: string; limit: number; signal: AbortSignal }): Promise<DuckDbResult>;
+  query(input: { table: DuckDbTable; query: string; office?: true; limit: number; signal: AbortSignal }): Promise<DuckDbResult>;
 }
 
 function vectors(table: SheetTable): DuckDbTable {
@@ -25,7 +25,7 @@ function vectors(table: SheetTable): DuckDbTable {
 
 export function createWorkbookDuckDbAnalysis(analysis: WorkbookDuckDb): SheetAnalysis {
   return { async query({ table, sql, limit, signal }) {
-    const result = await analysis.query({ table: vectors(table), query: sql, limit, signal });
+    const result = await analysis.query({ table: vectors(table), query: sql, office: true, limit, signal });
     if (!result.ok) throw Object.assign(new Error(result.message), { code: result.code });
     const { columns, rows, truncated } = result.value;
     return { columns, rows: rows.map(row => columns.map(column => row[column] ?? null)), truncated };

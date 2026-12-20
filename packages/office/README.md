@@ -128,3 +128,12 @@ Agent document edits apply directly by default. Set
 `DocCommandHost.suggestAgentEdits` to `true` to record edits to saved documents
 as suggestions and review them in the editor. Save and export use the current
 document text and report `pending` and `pendingSuggestions`, respectively.
+
+Spreadsheet hosts can pass `sheetLimits` to `createWorkbookPort` (editor
+workbooks), `createSheets` (file and query operations), and
+`SpreadsheetToolHost` (tool range reads). Defaults support
+1,048,576 rows and 16,384 columns. Optional settings include `cells`,
+`cellChars`, `formulaChars`, `queryRows`, `saveRows`, and `sqlChars`.
+Cell count, text and formula length, query and save result rows, and SQL
+length have no default Office limits.
+Limit errors use `invalid-range` and name the setting and its configured value.

@@ -145,3 +145,22 @@ describe('spreadsheet compatibility', () => {
     expect(await read.execute({}, caller)).toMatchObject({ sheet: 'Sheet1', range: 'B2', values: [[18]] });
   });
 });
+
+it('runs Office queries beyond the previous SQL and result row caps and reports host overrides', async () => {
+  const analysis = createWorkbookDuckDbAnalysis(createDuckDbAnalysis());
+  const bytes = new TextEncoder().encode('value\n1\n');
+  const query = { format: 'csv' as const, bytes, sql: `SELECT * FROM range(10001) /* ${'a'.repeat(8000)} */`,
+    signal: new AbortController().signal };
+  const unrestricted = createSheets({ codec, analysis });
+  const limited = createSheets({ codec, analysis, sheetLimits: { queryRows: 10, saveRows: 20, sqlChars: 9_000 } });
+  await expect(unrestricted.query(query)).resolves.toMatchObject({ rows: Array.from({ length: 10001 }, (_, index) => [index]), truncated: false });
+  await expect(limited.query(query)).rejects.toMatchObject({
+    code: 'invalid-range', message: 'Spreadsheet limit queryRows (10) exceeded. Raise sheetLimits.queryRows in the host settings.',
+  });
+  await expect(limited.query(query, { save: true })).rejects.toMatchObject({
+    code: 'invalid-range', message: 'Spreadsheet limit saveRows (20) exceeded. Raise sheetLimits.saveRows in the host settings.',
+  });
+  await expect(limited.query({ ...query, sql: query.sql + ' '.repeat(1000) })).rejects.toMatchObject({
+    code: 'invalid-range', message: 'Spreadsheet limit sqlChars (9000) exceeded. Raise sheetLimits.sqlChars in the host settings.',
+  });
+});
