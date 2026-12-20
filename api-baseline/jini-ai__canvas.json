@@ -61,7 +61,7 @@
    "DesignCommandInput": "type:8f0625c9a0",
    "createCanvasHtmlPort": "function:b97562b72c",
    "createDesignCanvas": "function:d80e056629",
-   "designCommandSchemas": "variable:0874d982aa",
+   "designCommandSchemas": "variable:d431b9d139",
    "diffCheckpoint": "function:288d34ad5d",
    "stepFlow": "function:75e89d5419"
   }
