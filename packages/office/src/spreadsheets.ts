@@ -1,4 +1,11 @@
-declare const model: unique symbol;
+export * from './spreadsheets/model.js';
+export * from './spreadsheets/ports.js';
+export * from './spreadsheets/repository.js';
+export { bounds, emptyWorksheet, patchWorkbook, readRange } from './spreadsheets/ranges.js';
+export { createSheets } from './spreadsheets/service.js';
+export { sheetFormat } from './spreadsheets/limits.js';
 
-/** Reserved for the Workbook model. */
-export type Workbook = { readonly [model]: never };
+/** The spreadsheet entry point was reserved for the Workbook model. This alias supplies that model to existing consumers. */
+export type { SheetDocument as Workbook } from './spreadsheets/ports.js';
+export { createSpreadsheetLibrary } from './spreadsheets/library.js';
+export type { SpreadsheetLibraryHost, SpreadsheetLibrarySource } from './spreadsheets/library.js';

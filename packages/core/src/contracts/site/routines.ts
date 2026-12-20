@@ -11,16 +11,58 @@ export type RoutineSchedule =
   /** A 5-field cron expression (minute hour day-of-month month day-of-week) read as wall time in `timezone`. */
   | { kind: 'cron'; expression: string; timezone: string; dialect?: 'extended' };
 
+export interface RoutineJob { kind: string; input: unknown }
+export interface RoutineLimits { timeMs?: number; tokens?: number; costMicros?: number }
+export interface RoutineDelivery {
+  channels: string[];
+  severity: 'low' | 'normal' | 'high' | 'critical';
+  meta?: Record<string, string>;
+}
+export interface RoutineGrants { browser?: 'none' | 'read' | 'full'; denyTools?: string[] }
+export interface RoutineSpend {
+  autoPay: boolean;
+  capMicros?: number;
+  currency?: string;
+  per?: 'run' | 'day' | 'week' | 'month';
+}
+export interface RoutineAnchor { source: string; id: string; offsetMs: number }
+export interface RoutineWarning { code: string; message: string }
+export interface RoutineRunEntry {
+  sequence: number;
+  level: string;
+  text: string;
+  createdAt: number;
+}
+
+export interface RoutineJobFields {
+  /** Omitted or null for routines backed by the legacy agent-prompt handler. */
+  job?: RoutineJob | null;
+  limits?: RoutineLimits | null;
+  delivery?: RoutineDelivery | null;
+  grants?: RoutineGrants | null;
+  spend?: RoutineSpend | null;
+  anchor?: RoutineAnchor | null;
+  importIssue?: string | null;
+  warnings?: RoutineWarning[] | null;
+  approvalPending?: boolean;
+}
+
 export interface RoutineRunSummary {
   runId: string;
   trigger: 'manual' | 'scheduled';
   /** `skipped` records the slots a `missedRun: 'skip'` routine missed; nothing ran. */
-  status: 'queued' | 'running' | 'succeeded' | 'failed' | 'canceled' | 'interrupted' | 'skipped';
+  status: 'queued' | 'running' | 'succeeded' | 'failed' | 'canceled' | 'interrupted' | 'skipped' | 'limited';
   startedAt: number;
   completedAt?: number;
-  projectId: string;
-  conversationId: string;
-  agentRunId: string;
+  projectId?: string;
+  conversationId?: string;
+  agentRunId?: string;
+  refs?: Record<string, string>;
+  description?: { state: string; label: string; refs?: Record<string, string> };
+  sequence?: number;
+  tokens?: number;
+  costMicros?: number;
+  spentMicros?: number;
   assistantMessageId?: string | null;
   agentId?: string | null;
   model?: string | null;
@@ -36,7 +78,7 @@ export interface RoutineRunSummary {
   lastSlotAt?: number;
 }
 
-export interface RoutineRow {
+export interface RoutineRow extends RoutineJobFields {
   id: string;
   name: string;
   prompt: string;

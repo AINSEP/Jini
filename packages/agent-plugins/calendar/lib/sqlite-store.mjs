@@ -1,6 +1,6 @@
 import { migrateCalendar } from './schema.mjs';
 import { normalizeEvent } from './schemas.mjs';
-import { bindCalendarStore } from './store.mjs';
+import { bindCalendarStore, publishCalendarChange } from './store.mjs';
 import { CalendarRefusal, check } from './validate.mjs';
 
 function decode(row) {
@@ -38,7 +38,7 @@ function values(event, workspaceId) {
 // Previously the contract assumed "The workspace owns the database and its lifetime."
 // The host now owns the shared connection. No runtime needs to load a
 // database driver just to work with the in-memory store.
-export function createSqliteCalendarStore({ db, workspaceId, nowMs = Date.now, newId } = {}) {
+export function createSqliteCalendarStore({ db, workspaceId, nowMs = Date.now, newId, publish, report } = {}) {
   if (typeof workspaceId !== 'string' || !workspaceId.trim()) {
     throw new CalendarRefusal('INVALID_WORKSPACE_ID', 'Calendar SQLite storage requires a non-empty workspaceId.');
   }
@@ -89,7 +89,7 @@ export function createSqliteCalendarStore({ db, workspaceId, nowMs = Date.now, n
   };
   const timestamp = () => new Date(nowMs()).toISOString();
   return {
-    ...bindCalendarStore({ rows, nowMs, newId }),
+    ...bindCalendarStore({ rows, nowMs, newId, publish, report }),
     async delete({ id, etag, signal }) {
       signal?.throwIfAborted();
       const current = get.get(workspaceId, id);
@@ -100,6 +100,7 @@ export function createSqliteCalendarStore({ db, workspaceId, nowMs = Date.now, n
       const tombstone = remove.get(deletedAt, deletedAt, workspaceId, id, current.etag);
       // Use the returned revision as the restore token so it cannot restore a later deletion.
       check(tombstone, 'CHANGED');
+      await publishCalendarChange({ publish, report, change: { type: 'calendar.event.deleted', id } });
       return { id, etag: String(tombstone.etag), deletedAt };
     },
     async restore({ id, etag, signal }) {

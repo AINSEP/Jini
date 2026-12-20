@@ -70,7 +70,7 @@ function checkProfile({ info, fixture }) {
   assert.equal(info.scanned, fixture.readFailure ? null : Boolean(fixture.scanned));
   assert.equal(info.hasTextLayer, fixture.readFailure ? null : !fixture.scanned);
   if (!fixture.encrypted) {
-    assert.equal(info.metadata.author, 'DIFM fixture generator');
+    assert.equal(info.metadata.author, 'Test fixture generator');
     assert.equal(info.metadata.createdAt, '2026-01-01T00:00:00.000Z');
   }
 }

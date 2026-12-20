@@ -6,7 +6,7 @@ import type { ToolInputFailureStage } from '@jini-ai/protocol';
 import type { ToolExecutionPhase, ToolExecutionStatus } from '@jini-ai/core/contracts/site/daemon-tool-audit';
 export type { ToolExecutionPhase, ToolExecutionStatus } from '@jini-ai/core/contracts/site/daemon-tool-audit';
 import type { ToolAuthorizationContext } from '@jini-ai/core';
-import type { Principal, RunRef, ToolDescriptor, AuthorizationDecision, SurfaceEmitter, ToolRegistry, ToolHandler, ToolOutputValidator, ToolOutputMismatchReporter } from '@jini-ai/core';
+import type { Principal, RunRef, ToolDescriptor, AuthorizationDecision, SurfaceEmitter, ToolRegistry, ToolHandler, ToolOutputValidator, ToolOutputMismatchReporter, ToolSpendAuthorization, ToolRegistration } from '@jini-ai/core';
 import type { ToolInvocationAuthorization } from '@jini-ai/core/composition';
 import type { PrepareToolGuidance } from "@jini-ai/core/contracts/site/daemon";
 
@@ -98,6 +98,7 @@ export interface ToolExecutionResult {
   readonly receiptId?: string;
   readonly truncated?: boolean;
   readonly error?: string;
+  readonly errorCode?: string;
   readonly errorId?: string;
   /** Set only when `status === 'failed'` — see {@link ToolExecutionErrorKind}. */
   readonly errorKind?: ToolExecutionErrorKind;
@@ -171,6 +172,8 @@ export interface AdmittedCall {
   readonly input: unknown;
   readonly descriptor: ToolDescriptor;
   readonly handler: ToolHandler;
+  readonly quote?: ToolRegistration['quote'];
+  readonly spend?: ToolSpendAuthorization;
   readonly summarizeApproval?: ToolApprovalFormatter | undefined;
   readonly normalizationNotes: readonly string[];
   readonly invocationRegistry: ToolRegistry;

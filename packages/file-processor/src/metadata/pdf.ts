@@ -1,10 +1,10 @@
-import { PDFDict, PDFDocument, PDFName, PDFRef, PDFStream } from 'pdf-lib';
-
-const metadata = PDFName.of('Metadata');
-const type = PDFName.of('Type');
+import { loadEngine } from '../base/optional-engine.js';
 
 /** Remove the document information dictionary and XMP streams while retaining page content. */
 export async function stripPdfMetadata({ bytes }: { bytes: Uint8Array }, _optional = {}): Promise<Uint8Array> {
+  const { PDFDict, PDFDocument, PDFName, PDFRef, PDFStream } = await loadEngine(() => import('pdf-lib'), 'pdf-lib');
+  const metadata = PDFName.of('Metadata');
+  const type = PDFName.of('Type');
   const document = await PDFDocument.load(bytes, { updateMetadata: false, throwOnInvalidObject: true });
   const { context } = document;
   const info = context.trailerInfo.Info;

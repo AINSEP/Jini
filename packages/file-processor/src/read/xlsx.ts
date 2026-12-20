@@ -1,4 +1,6 @@
-import ExcelJS, { type Cell, type CellValue, type Row, type Worksheet } from 'exceljs';
+import type ExcelJS from 'exceljs';
+import type { Cell, CellValue, Row, Worksheet } from 'exceljs';
+import { loadEngine } from '../base/optional-engine.js';
 import { FileProcessingError, type ExtractedContent, type FileExtractor, type FileOperationOptions, type FileReadLimits } from '../base/contracts.js';
 import { nextPage, requireWithin, resolveLimits } from '../base/limits.js';
 import { jsonByteLength } from '../base/content.js';
@@ -34,8 +36,9 @@ function readSheet({ worksheet, offset, limits }: { worksheet: Worksheet; offset
 async function loadWorkbook(
   { bytes, limits, xlsxByteBudget }: { bytes: Uint8Array; limits: FileReadLimits; xlsxByteBudget?: boolean },
   options: FileOperationOptions,
-): Promise<ExcelJS.Workbook> {
-  const workbook = new ExcelJS.Workbook();
+) {
+  const { default: engine } = await loadEngine(() => import('exceljs'), 'exceljs');
+  const workbook = new engine.Workbook();
   // Validation and column formatting ranges can allocate objects for cells absent from the XML.
   // Neither is needed to read underlying values or formulas.
   const ignoreNodes = ['drawing', 'picture', 'hyperlinks', 'extLst', 'cols', 'dataValidations', 'conditionalFormatting', 'tableParts'];
@@ -49,7 +52,7 @@ async function loadWorkbook(
     throw new FileProcessingError({ code: 'denied', message: 'The Excel workbook contains invalid worksheet or formula data.', cause });
   }
   options.signal?.throwIfAborted();
-  return workbook;
+  return { workbook, mergeType: engine.ValueType.Merge };
 }
 
 function scalar(value: CellValue): XlsxCell['value'] {
@@ -82,7 +85,7 @@ function typedCell({ cell, row, column }: { cell: Cell; row: number; column: num
 }
 
 function typedSheets(
-  { workbook, limits, signal }: { workbook: ExcelJS.Workbook; limits: FileReadLimits; signal?: AbortSignal | undefined },
+  { workbook, mergeType, limits, signal }: { workbook: ExcelJS.Workbook; mergeType: ExcelJS.ValueType; limits: FileReadLimits; signal?: AbortSignal | undefined },
 ): XlsxSheet[] {
   if (workbook.worksheets.length === 0) {
     throw new FileProcessingError({ code: 'denied', message: 'The Excel file does not contain any worksheets.' });
@@ -103,7 +106,7 @@ function typedSheets(
       signal?.throwIfAborted();
       row.eachCell((cell, column) => {
         // The typed model needs original cells only. The paged display keeps bounded merged-cell followers.
-        if (cell.type === ExcelJS.ValueType.Merge) return;
+        if (cell.type === mergeType) return;
         const value = typedCell({ cell, row: rowNumber - 1, column: column - 1 });
         bytes += jsonByteLength(value) + 1;
         requireWithin({ count: bytes, max: limits.maxOutputBytes, message: 'The typed Excel workbook exceeds the output byte limit.' });
@@ -129,9 +132,9 @@ export async function readXlsx(
   const archiveLimits = archiveBudget === undefined ? limits : resolveLimits({
     ...limits, maxInputBytes: archiveBudget.maxInputBytes, maxExpandedBytes: archiveBudget.maxExpandedBytes,
   });
-  const workbook = await loadWorkbook({ bytes, limits: archiveLimits, xlsxByteBudget: archiveBudget !== undefined }, options);
+  const { workbook, mergeType } = await loadWorkbook({ bytes, limits: archiveLimits, xlsxByteBudget: archiveBudget !== undefined }, options);
   try {
-    return typedSheets({ workbook, limits, signal: options.signal });
+    return typedSheets({ workbook, mergeType, limits, signal: options.signal });
   } catch (cause) {
     options.signal?.throwIfAborted();
     if (cause instanceof FileProcessingError) throw cause;
@@ -142,7 +145,7 @@ export async function readXlsx(
 export const xlsxExtractor: FileExtractor = {
   types: [mime],
   async extract({ bytes, limits }, { cursor = 0, sheet, signal } = {}): Promise<ExtractedContent> {
-    const workbook = await loadWorkbook({ bytes, limits }, { signal });
+    const { workbook } = await loadWorkbook({ bytes, limits }, { signal });
     const allSheets = workbook.worksheets;
     const worksheets = sheet === undefined ? allSheets.slice(0, limits.maxSheets) : allSheets.slice(sheet, sheet + 1);
     return { kind: 'workbook', totalSheets: allSheets.length, sheets: worksheets.map(worksheet => readSheet({ worksheet, offset: cursor, limits })) };

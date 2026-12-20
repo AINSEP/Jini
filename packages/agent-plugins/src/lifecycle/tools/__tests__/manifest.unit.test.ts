@@ -121,6 +121,18 @@ describe('effect', () => {
     expect(withTool({ effect }).ok).toBe(true);
   });
 
+  test('preserves a spending declaration on a write tool', () => {
+    expect(withTool({ effect: 'write', sideEffects: 'spends-money' })).toMatchObject({
+      ok: true, descriptors: [{ effect: 'write', sideEffects: 'spends-money' }],
+    });
+  });
+
+  test('rejects a spending declaration on a read tool', () => {
+    expect(withTool({ sideEffects: 'spends-money' })).toEqual({
+      ok: false, reason: "TOOL_SPEND_DECLARATION_INVALID: tool 'list_rows' spends money and must declare a write or destructive effect",
+    });
+  });
+
   test('an effect problem is reported before a module problem', () => {
     expect(withTool({ effect: 'admin', module: 'x.js' })).toEqual({ ok: false, reason: "tool 'list_rows' effect must be read, write or destructive" });
   });

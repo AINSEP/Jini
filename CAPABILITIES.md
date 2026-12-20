@@ -21,6 +21,8 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Parse cron, calculate timezone-aware runs, or validate a once instant or timezone | `@jini-ai/core/routine-schedule` | `parseCron`, `nextCronRunAt`, `validateOnceInstant`, `validateRoutineTimezone`. |
 | Schedule a daily job, run every N minutes, or run weekly | `@jini-ai/daemon` | `RoutineService`, `nextRunAtForSchedule`, `validateSchedule`. Use a cron expression for minute intervals or a wall-clock schedule for daily, weekday and weekly jobs. Search for recurring jobs, timezone, DST, cron, automation. |
 | Save scheduled routines and their run history in SQLite | `@jini-ai/daemon/routines/sqlite` | `createSqliteRoutineStore`, `migrateJiniRoutines`. Search for durable schedule, job persistence, routine history. |
+| Register host-defined scheduled jobs with schemas, execution limits and notification delivery | `@jini-ai/daemon` | `RoutineService`, `RoutineHandlerRegistry`, `RoutineJobHandler`, `RoutineDeliveryPort` |
+| Approve payments in unattended runs or enforce a capped auto-pay budget | `@jini-ai/daemon` | `createRoutineSpendGate`, `RoutineSpendGate`, `RoutineSpendLedger`, `ToolExecutor` |
 | Drain queued events on a schedule and retry failed deliveries | `@jini-ai/infra/events/outbox` | `startOutboxDrainer`, `processOutbox`, `createNodeOutboxScheduler`. Search for periodic polling, outbox worker, retry, backoff. |
 | Import or parse a CSV file into rows and headers | `@jini-ai/file-processor` | `createFileReader` and `buildFileReadTool` recognize CSV by extension, MIME or comma-separated content. Hosts can configure page, row, and byte limits. Search for tabular import, comma-separated values, pagination, TSV, tab-separated values, delimiter detection. The reader treats TSV as text. Track structured TSV and delimiter support in [PR #255](https://github.com/AINSEP/Jini/pull/255). |
 | Import an Excel workbook or read .xlsx sheets | `@jini-ai/file-processor/read/xlsx` | `readXlsx` returns typed cells, formulas and cached results. `xlsxExtractor` returns paged display values. Search for spreadsheet import, worksheet, rows, cells. |
@@ -225,6 +227,11 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 
 | Entry point | What it does | Key exports |
 |---|---|---|
+| `@jini-ai/agent-plugins/scheduler` | Scheduler plugin manifest and workspace tools. | asset |
+| `@jini-ai/agent-plugins/scheduler/*` | Scheduler handlers, page, skill and agent tool assets. | asset |
+| `@jini-ai/agent-plugins/scheduler/notify/core` | Route deliveries and fill ahead-capable channels. | `createNotificationRouter`, `createChatChannel`, `createEmailChannel`, `createRemoteChannel` |
+| `@jini-ai/agent-plugins/scheduler/notify/macos` | Deliver and arm native macOS notifications using the host’s bundle identity. | `createMacOSChannel` |
+| `@jini-ai/core/contracts/site/notification-channel` | Portable contracts for native and remote notification channels. | `Notice`, `AheadNotice`, `NoticeSeverity`, `NotificationChannel` |
 | `@jini-ai/core/contracts/site/routines` | Store routine schedules with optional extended cron syntax. | `RoutineSchedule` |
 | `@jini-ai/core` | Compose packs, register tools and share authorization and redaction rules. | `token`, `bindings`, `definePack`, `createDaemon`, `createToolRegistry` |
 | `@jini-ai/core` | Validate and freeze reversible command previews for a host-owned transaction journal. | `Actor`, `Target`, `Preview`, `CommandCommit`, `CommandJournal`, `ReversibleCommand`, `LifecycleTools`, `validateCommandPreview` |
@@ -1387,12 +1394,12 @@ connector-catalog · [README](packages/connectors/README.md)
 | `@jini-ai/agent-plugins/manifest` | Strict plugin/MCP manifest parsing and namespace metadata readers. | `parseAgentPluginManifest`, `parseAgentPluginMcpConfig`, `readAgentPluginExtension` |
 | `@jini-ai/agent-plugins/persistent-state` | Lock plugin data and migrate layouts. State survives uninstall by default. | `pluginStatePaths`, `createPluginMemory`, `migratePluginLayout` |
 | `@jini-ai/agent-plugins/office/*` | Office fragment, localized client and workspace catalog tool declarations. | `ui/office.mjs`, `jini-agent-tools.json` |
-| `@jini-ai/agent-plugins/office/docs` | Docs list and editor routes. | `default` |
+| `@jini-ai/agent-plugins/office/docs` | Mount the Docs catalog and editor with host storage, live editor and delivery ports. | `default`, `createDocsPage` |
 | `@jini-ai/agent-plugins/office/export` | Export route. | `default` |
 | `@jini-ai/agent-plugins/office/notes` | Notes list and editor routes. | `default` |
 | `@jini-ai/agent-plugins/office/pdf` | PDF list, viewer and signing routes. | `default`, `loadPdfPage` |
 | `@jini-ai/agent-plugins/office/slides` | Slides list, editor, presenter and audience routes. | `default` |
-| `@jini-ai/agent-plugins/office/spreadsheets` | Spreadsheet list and editor routes. | `default` |
+| `@jini-ai/agent-plugins/office/spreadsheets` | Spreadsheet list and editor routes with injected grid, chart and delivery ports. | `default`, `createSpreadsheetPageAdapter`, `mountOfficeSpreadsheets` |
 | `@jini-ai/agent-plugins/office/stickies` | Stickies board and window routes. | `default` |
 | `@jini-ai/agent-plugins/office/styles.css` | Opt-in token-based Office shell stylesheet. | CSS |
 | `@jini-ai/agent-plugins/ui-ux-design/*` | Plugin manifests and skill files. | `plugin.json`, `mcp.json`, `skills/*/SKILL.md` |
@@ -1628,7 +1635,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 
 | Entry point | Capability | Use |
 |---|---|---|
-| `@jini-ai/office/docs` | Headless HTML and Markdown transforms, section and selection patches, and document host ports. | `Doc`, `DocRef`, `DocPort`, `DocSnapshot`, `DocSelection`, `DocumentPatch`, `cleanDocument`, `fromMarkdown`, `toMarkdown`, `readDocument`, `patchDocument` |
+| `@jini-ai/office/docs` | Headless HTML and Markdown transforms, section and selection patches, and document host ports. | `Doc`, `DocRef`, `DocPort`, `DocSnapshot`, `DocSelection`, `DocumentPatch`, `cleanDocument`, `fromMarkdown`, `toMarkdown`, `readDocument`, `patchDocument`, `createDocCommands`, `updateLiveDocument`, `LiveDocOperation`, `LiveDocRequest`, `LiveDocSnapshot`, `DocCommandHost` |
 | `@jini-ai/office/docs/styles.css` | Optional token-based document surface and page defaults. | CSS |
 | `@jini-ai/office/export` | File and chart-image values, revision-checked artifact publication and host file delivery. | `OfficeFile`, `OfficeChartImage`, `ArtifactRef`, `ArtifactLinkRef`, `Artifact`, `ArtifactQuery`, `ArtifactPage`, `ArtifactPreconditions`, `ArtifactWrite`, `ArtifactRename`, `ArtifactShare`, `ArtifactTrash`, `OfficeArtifacts`, `FileDelivery` |
 | `@jini-ai/office/notes` | Note model name. | `Note` |
@@ -1644,8 +1651,21 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `@jini-ai/office/pdf/tools` | Register PDF commands with a host tool transport. | `registerPdfCommands`, `registerPdfAgentCommands`, `runPdfCommand` |
 | `@jini-ai/office/pdf/styles.css` | Apply the opt-in PDF page and signing theme. | Stylesheet |
 | `@jini-ai/office/slides` | Slide deck model name. | `Deck` |
-| `@jini-ai/office/spreadsheets` | Workbook model name. | `Workbook` |
+| `@jini-ai/office/spreadsheets` | Headless sparse workbook model, A1 range edits, revision history and suggested edits. | `WorkbookPort`, `createWorkbookPort`, `patchWorkbook`, `readRange`, `bounds` |
+| `@jini-ai/office/spreadsheets/xlsx` | CSV and XLSX import, staged copy editing and export with original-workbook fidelity. | `createNodeSheetCodec`, `encodeWorkbook` |
+| `@jini-ai/office/spreadsheets/univer` | Optional browser spreadsheet grid with selection and capture. | `mountSheetGrid` |
+| `@jini-ai/office/spreadsheets/univer-calc` | Optional headless spreadsheet formula engine. | `calculateWorkbook` |
+| `@jini-ai/office/spreadsheets/styles.css` | Optional stylesheet for spreadsheet editor chrome and preview. | — |
+| `@jini-ai/office/spreadsheets/univer.css` | Optional structural engine stylesheet and theme aliases. | — |
+| `@jini-ai/office/spreadsheets/duckdb` | Workbook SQL queries through the existing Spreadsheets plugin adapter. | `createWorkbookDuckDbAnalysis` |
+| `@jini-ai/office/spreadsheets/tools` | Spreadsheet tool schemas and saved-editor and Library tool bindings. | `buildSpreadsheetTools`, `registerSpreadsheetTools`, `sheetPatchSchema`, `sheetRequest` |
 | `@jini-ai/office/stickies` | Sticky model name. | `Sticky` |
 | `@jini-ai/office/storage` | Revisioned storage, shared transactions, source writeback and staged blobs. | `OfficeRef`, `RevisionMatch`, `Versioned`, `PageQuery`, `RowQuery`, `Page`, `HistoryEntry`, `RevisionedStore`, `RevisionedTransaction`, `OfficeTransaction`, `OfficeUnitOfWork`, `SourceRef`, `SourceWriteback`, `SourceWritebackPort`, `BlobRef`, `StagedBlob`, `OfficeAbortSignal`, `OfficeBlobStore`, `OfficeErrorCode`, `OfficeError` |
-| `@jini-ai/office/testing` | In-memory Office fixtures for revision, blob, artifact and delivery contracts. | `createMemoryBlobStore`, `createMemoryFileDelivery`, `MemoryFileDelivery`, `createMemoryUnitOfWork`, `MemoryUnitOfWork`, `bindMemorySourceWriteback`, `createMemoryOffice` |
+| `@jini-ai/office/storage/sqlite` | SQLite unit of work and object-store artifact publication with queued blob cleanup. | `createSqliteOffice`, `createSqliteUnitOfWork`, `OfficeSqliteKernel`, `SqliteUnitOfWork` |
+| `@jini-ai/office/testing` | In-memory fixtures and shared storage conformance suites. | `createMemoryBlobStore`, `createMemoryFileDelivery`, `MemoryFileDelivery`, `createMemoryUnitOfWork`, `MemoryUnitOfWork`, `bindMemorySourceWriteback`, `createMemoryOffice`, `testRevisionedStoreConformance`, `testOfficeBlobStoreConformance`, `testOfficeArtifactsConformance`, `OfficeConformanceRunner`, `RevisionedStoreConformanceFixture`, `OfficeArtifactsConformanceFixture` |
 | Record undo and redo history with host-defined payloads | `@jini-ai/core` | Use `createCommandHistoryRecorder<Payload>` with caller-owned stacks or a `CommandHistoryPort<Payload>`. Omitting Payload defaults to JsonValue. |
+| `@jini-ai/office/docs/docx` | Optional Word import and export, with editable DOCX HTML and legacy Word ingestion. | `bindDocx`, `DocxProcessor` |
+| `@jini-ai/office/docs/print` | Optional headless PDF render and standalone HTML and Markdown downloads. | `bindPrint` |
+| `@jini-ai/office/docs/tiptap` | Optional TipTap document editor with page setup, formatting controls and live selection and revision hooks. | `WordProcessor`, `mountEditor`, `WordProcessorHandle`, `EditorImageSource`, `EditorIcon` |
+| Require authenticated human replies on pending approval cards | `@jini-ai/core/gated-mutations` | Set `humanOnly: true` in the second argument to `createPendingApprovalStore`. Pass `source: 'human'` to `reply` from the authenticated host dialog. Agent replies throw `approval_self_response` and replayed replies return false. |
+| Parse captions in an app without installing document engines or fonts | `@jini-ai/file-processor/captions` | Import `parseCaptions`. Document adapters load their optional peers on use and report `MISSING_OPTIONAL_PEER:<package>` when a required peer is absent. |

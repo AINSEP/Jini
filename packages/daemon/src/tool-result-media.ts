@@ -95,6 +95,10 @@ export function serializeDelegatedToolOutput({ output }: { readonly output: unkn
   }
 }
 
+function confirmationDenialContent({ errorCode, error }: ToolExecutionResult): string {
+  return errorCode && error ? error : 'Tool execution denied during confirmation.';
+}
+
 /**
  * Maps a `ToolExecutionResult`'s status to the visible output or failure reason returned
  * by the delegated-tool bridge.
@@ -106,7 +110,7 @@ export function resultContent({ result }: { readonly result: ToolExecutionResult
     case 'denied':
       return 'Tool execution denied by policy.';
     case 'confirmation-denied':
-      return 'Tool execution denied during confirmation.';
+      return confirmationDenialContent(result);
     case 'timed-out':
       return result.approvalTimedOut === true ? APPROVAL_TIMEOUT_MESSAGE : 'Tool execution timed out.';
     case 'cancelled':

@@ -36,7 +36,7 @@ function ForgetAppearance({ ui, close, busy, error, confirm }: Omit<ModalProps, 
   const { useT } = ui;
   const t = useT();
   return <SigningDialog ui={ui} title={t('Forget saved signature')} close={close} busy={busy}>
-    <p>{t('Remove the reusable signature and initials from this DIFM profile?')}</p>
+    <p>{t('Remove the reusable signature and initials from this profile?')}</p>
     {error && <p role="alert">{t(error)}</p>}
     <div className="jini-office-pdf-controls">
       <button type="button" className="jini-office-button" disabled={busy} onClick={close}>{t('Cancel')}</button>

@@ -10,14 +10,17 @@ async function checkTargetProjectExists(target: RoutineProjectTarget, deps: Rout
 function parseRoutineCreate(input: RouteInputContext): Result<RoutineCreateInput> {
   const bodyRecord = { value: input.body };
   if (!isNonArrayRecord(bodyRecord)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
+  const generic = bodyRecord.value.job != null;
   for (const [key, parse] of ROUTINE_FIELD_PARSERS) {
-    if (bodyRecord.value[key] !== undefined) continue;
+    // Generic jobs keep legacy storage defaults without asking callers for project details.
+    const legacyOnly = key === 'prompt' || key === 'target';
+    if (bodyRecord.value[key] !== undefined || (generic && legacyOnly)) continue;
     const missing = parse(bodyRecord.value);
     if (!missing.ok) return missing;
   }
   const fields = parseRoutineFields({ body: bodyRecord.value });
   if (!fields.ok) return fields;
-  return ok({ value: fields.value as unknown as RoutineCreateInput });
+  return ok({ value: configuredRoutine(fields.value as RoutineCreateBody) });
 }
 /**
  * Host-configurable routine CRUD and run-history route builders.
@@ -99,26 +102,22 @@ import {
   type RoutineCreateInput,
   type RoutineMissedRun,
   type RoutineProjectTarget,
-  type RoutineRun,
   type RoutineSchedule,
   type RoutineService,
   type RoutineStore,
   type RoutineUpdateInput,
 } from '../index.js';
-import { ToolInputError } from '@jini-ai/core';
+import { listRoutineOccurrences, type RoutineOccurrence } from '../routines/occurrences.js';
+import { parseJobFields, configuredRoutine, withRoutineWarnings, assertRoutineResume } from '../routines/job-configuration.js';
+import {
+  attachNextRunAt, ROUTINE_NOT_FOUND_MESSAGE,
+  routineGetRoute, routineListRoute, routineRunNowRoute, routineRunsListRoute,
+  type RoutineResponse, type RoutineScheduler,
+} from './routine-read-routes.js';
+export { routineGetRoute, routineListRoute, routineRunNowRoute, routineRunsListRoute } from './routine-read-routes.js';
+export type { RoutineListResponse, RoutineResponse, RoutineRunNowResponse, RoutineRunsResponse, RoutineScheduler } from './routine-read-routes.js';
 import { createApiError, type ApiError } from '@jini-ai/protocol';
 import { ClientFacingError, defineJsonRoute, validationError, err, ok, type Result, type RouteInputContext } from '@jini-ai/core/contracts/server';
-
-/** The 404 message for an unknown routine id. */
-const ROUTINE_NOT_FOUND_MESSAGE = 'routine not found';
-
-/** The scheduler surface these routes need — a structural subset of `RoutineService`, matching OD's own `RoutineRoutesService` narrowing (`Pick<RoutineService, 'nextRunAt' | 'rescheduleOne' | 'runNow' | 'unschedule'>`). Wiring a real `RoutineService` in satisfies this with zero adapter code. */
-export type RoutineScheduler = Pick<RoutineService, 'nextRunAt' | 'rescheduleOne' | 'runNow' | 'unschedule'>;
-
-/** Overlays the scheduler's live `nextRunAt` onto a routine fetched from the store — `RoutineStore` itself has no scheduler knowledge (see `routine-store.ts`'s module doc), matching OD's own `routineFromDb` two-step (fetch, then overlay `routineService.nextRunAt`). */
-function attachNextRunAt(routine: Routine, scheduler: Pick<RoutineScheduler, 'nextRunAt'>): Routine {
-  return { ...routine, nextRunAt: scheduler.nextRunAt({ routineId: routine.id })?.getTime() ?? routine.nextRunAt };
-}
 
 function parseNonEmptyString(value: unknown, field: string): Result<string> {
   if (typeof value !== 'string' || value.trim().length === 0) {
@@ -228,7 +227,8 @@ function parseRoutineFields({ body }: { body: Record<string, unknown> }): Result
     if (!parsed.ok) return parsed;
     if (parsed.value !== undefined) fields[key] = parsed.value;
   }
-  return ok({ value: fields });
+  const jobs = parseJobFields(body);
+  return jobs.ok ? ok({ value: { ...fields, ...jobs.value } }) : jobs;
 }
 
 interface RoutineUpdateRequest {
@@ -248,122 +248,9 @@ function parseRoutineUpdate(input: RouteInputContext): Result<RoutineUpdateReque
   return ok({ value: { id: idResult.value, patch: patch.value as RoutineUpdateInput } });
 }
 
-interface RoutineRunsQuery {
-  readonly id: string;
-  readonly limit: number;
-  readonly cursor: string | null;
-}
-
-function parseRoutineRunsQuery(input: RouteInputContext): Result<RoutineRunsQuery> {
-  const idResult = parseIdParam(input);
-  if (!idResult.ok) return idResult;
-  const raw = input.query.limit;
-  const rawValue = Array.isArray(raw) ? raw[0] : raw;
-  // Retains OD's ceiling/floor and fallback for NaN/0/absent. Unlike its `|| 20` expression,
-  // explicitly fall back for negatives too: a truthy negative must not defeat the documented default.
-  const parsed = Number(rawValue);
-  const numeric = parsed > 0 ? parsed : 20;
-  const limit = Math.min(100, Math.max(1, numeric));
-  const rawCursor = Array.isArray(input.query.cursor) ? input.query.cursor[0] : input.query.cursor;
-  if (rawCursor !== undefined && (typeof rawCursor !== 'string' || rawCursor.length === 0)) {
-    return err({ error: validationError({ message: 'cursor must be a non-empty string' }) });
-  }
-  return ok({ value: { id: idResult.value, limit, cursor: rawCursor ?? null } });
-}
-
-// ---------------------------------------------------------------------------
-// GET /api/routines, POST /api/routines
-// ---------------------------------------------------------------------------
-
-export interface RoutineListResponse {
-  readonly routines: readonly Routine[];
-}
-
-export const routineListRoute = defineJsonRoute<void, RoutineListResponse, { store: Pick<RoutineStore, 'list'>; scheduler: Pick<RoutineScheduler, 'nextRunAt'> }>({
-  method: 'get', path: '/api/routines', parse: () => ok({ value: undefined }), handle: async ({ input: _input, deps }) => {
-    const routines = await deps.store.list();
-    return ok({ value: { routines: routines.map((routine) => attachNextRunAt(routine, deps.scheduler)) } });
-  }
-});
-
-export interface RoutineResponse {
-  readonly routine: Routine;
-}
-
-// ---------------------------------------------------------------------------
-// GET/PATCH/DELETE /api/routines/:id
-// ---------------------------------------------------------------------------
-
-export const routineGetRoute = defineJsonRoute<string, RoutineResponse, { store: Pick<RoutineStore, 'get'>; scheduler: Pick<RoutineScheduler, 'nextRunAt'> }>({
-  method: 'get', path: '/api/routines/:id', parse: parseIdParam, handle: async ({ input: id, deps }) => {
-    const routine = await deps.store.get({ id });
-    return routine === null
-      ? err({ error: createApiError({ code: 'NOT_FOUND', message: ROUTINE_NOT_FOUND_MESSAGE }) })
-      : ok({ value: { routine: attachNextRunAt(routine, deps.scheduler) } });
-  }
-});
-
 export interface RoutineDeleteResponse {
   readonly ok: true;
 }
-
-// ---------------------------------------------------------------------------
-// POST /api/routines/:id/run
-// ---------------------------------------------------------------------------
-
-export interface RoutineRunNowResponse {
-  readonly routine: Routine | null;
-  readonly run: RoutineRun | null;
-  readonly projectId: string;
-  readonly conversationId: string;
-  readonly agentRunId: string;
-}
-
-export const routineRunNowRoute = defineJsonRoute<string, RoutineRunNowResponse, { store: Pick<RoutineStore, 'get' | 'getLatestRun'>; scheduler: Pick<RoutineScheduler, 'runNow' | 'nextRunAt'> }>({
-  method: 'post', path: '/api/routines/:id/run', parse: parseIdParam, handle: async ({ input: id, deps }) => {
-    const existing = await deps.store.get({ id });
-    if (existing === null) return err({ error: createApiError({ code: 'NOT_FOUND', message: ROUTINE_NOT_FOUND_MESSAGE }) });
-    const started = await deps.scheduler.runNow({ routineId: id });
-    const [routine, run] = await Promise.all([deps.store.get({ id }), deps.store.getLatestRun({ routineId: id })]);
-    return ok({
-      value: {
-        routine: routine ? attachNextRunAt(routine, deps.scheduler) : null,
-        run,
-        projectId: started.projectId,
-        conversationId: started.conversationId,
-        agentRunId: started.agentRunId,
-      }
-    });
-  }
-}, { requireSameOrigin: true, successStatus: 202 });
-
-// ---------------------------------------------------------------------------
-// GET /api/routines/:id/runs
-// ---------------------------------------------------------------------------
-
-export interface RoutineRunsResponse {
-  readonly runs: readonly RoutineRun[];
-  /** Opaque cursor for the next (older) page, or `null` on the last page. */
-  readonly nextCursor: string | null;
-}
-
-export const routineRunsListRoute = defineJsonRoute<RoutineRunsQuery, RoutineRunsResponse, { store: Pick<RoutineStore, 'get' | 'listRuns'> }>({
-  method: 'get', path: '/api/routines/:id/runs', parse: parseRoutineRunsQuery, handle: async ({ input: { id, limit, cursor }, deps }) => {
-    const existing = await deps.store.get({ id });
-    if (existing === null) return err({ error: createApiError({ code: 'NOT_FOUND', message: ROUTINE_NOT_FOUND_MESSAGE }) });
-    try {
-      const page = await deps.store.listRuns({ routineId: id }, { cursor, limit });
-      return ok({ value: { runs: page.items, nextCursor: page.nextCursor } });
-    } catch (error) {
-      if (error instanceof ToolInputError) {
-        // `ToolInputError` text is Jini's own plain-words input refusal (an invalid cursor), meant for the caller.
-        const refusal = validationError({ message: error.message });
-        return err({ error: refusal });
-      }
-      throw error;
-    }
-  }
-});
 
 type RouteCopy = Readonly<Record<string, string>>;
 type RouteFailure = Result<never>;
@@ -375,10 +262,8 @@ function sqliteFailure(error: unknown, copy: RouteCopy): RouteFailure | null {
   return err({ error: { code: code === 'SQLITE_BUSY' ? 'SERVICE_UNAVAILABLE' : 'INSUFFICIENT_STORAGE', message: copy[reason] ?? 'Routine storage is unavailable', details: { reason } } });
 }
 
-type RoutineFailureOptions = {
-  mapActive?: boolean;
-  reporter?: Pick<ErrorReporter, 'record'> | undefined;
-};
+type RoutineRouteReporter = { reporter?: Pick<ErrorReporter, 'record'> | undefined };
+type RoutineFailureOptions = RoutineRouteReporter & { mapActive?: boolean };
 
 function clientFacingFailure(error: unknown, copy: RouteCopy, mapActive: boolean): RouteFailure | null {
   if (error instanceof ClientFacingError) {
@@ -437,8 +322,15 @@ export function createRoutineRunsRoute({ path, copy }: RoutePathCopy, _optional 
 }
 
 type RoutineCreateBody = Omit<RoutineCreateInput, 'target'> & { target?: RoutineProjectTarget };
-type RoutineCreateDeps = { store: Pick<RoutineStore, 'create'>; scheduler: Pick<RoutineScheduler, 'rescheduleOne' | 'nextRunAt'>;
+type RoutineCreateDeps = { store: Pick<RoutineStore, 'create'>; scheduler: Pick<RoutineScheduler, 'rescheduleOne' | 'nextRunAt' | 'jobHandler' | 'validateJob'>;
+  tenant?: string | null;
   defaults?: { target: RoutineProjectTarget }; resolveCreator(required: { context: unknown }, optional: Record<string, never>): string | null | Promise<string | null> };
+
+function preserveJobError(error: ApiError) {
+  const reason = (error.details as { reason?: string } | undefined)?.reason;
+  return reason === 'ROUTINE_JOB_CONFIG_INVALID' || error.code === 'ROUTINE_SPEND_CAP_REQUIRED'
+    ? err({ error }) : invalidSchedule(error);
+}
 
 function invalidSchedule(error: ApiError) {
   return err({ error: { ...error, details: { reason: 'INVALID_SCHEDULE' } } });
@@ -447,26 +339,35 @@ function invalidSchedule(error: ApiError) {
 function parseCreateBody(raw: RouteInputContext): Result<RoutineCreateBody> {
   const bodyRecord = { value: raw.body };
   if (!isNonArrayRecord(bodyRecord)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
-  const fields = parseRoutineFields({ body: bodyRecord.value });
-  if (!fields.ok) return invalidSchedule(fields.error);
-  for (const key of ['name', 'prompt']) {
-    if (bodyRecord.value[key] !== undefined) continue;
-    const parsed = parseNonEmptyString(undefined, key);
-    if (!parsed.ok) return parsed;
-  }
-  if (bodyRecord.value.schedule === undefined) {
+  const body = bodyRecord.value;
+  const fields = parseRoutineFields({ body });
+  if (!fields.ok) return preserveJobError(fields.error);
+  const name = parseNonEmptyString(fields.value.name, 'name');
+  if (!name.ok) return name;
+  const prompt = requireLegacyPrompt(fields.value);
+  if (!prompt.ok) return prompt;
+  // Use the same schedule validator for a missing schedule so callers get the legacy reason.
+  if (body.schedule === undefined) {
     const schedule = parseSchedule(undefined);
     if (!schedule.ok) return invalidSchedule(schedule.error);
   }
   return ok({ value: fields.value as RoutineCreateBody });
 }
 
+function requireLegacyPrompt(fields: Record<string, unknown>): Result<string | undefined> {
+  // A generic job carries its own prompt, where relevant.
+  return fields.job == null ? parseNonEmptyString(fields.prompt, 'prompt') : ok({ value: undefined });
+}
+
 async function handleCreate({ input, deps, context }: { input: RoutineCreateBody; deps: RoutineCreateDeps; context?: unknown }, copy: RouteCopy) {
   const creatorId = await deps.resolveCreator({ context }, {});
   if (creatorId === null) return err({ error: { code: 'UNAUTHORIZED', message: copy.UNAUTHORIZED ?? 'A trusted creator is required' } });
   const target = input.target ?? deps.defaults?.target;
-  if (!target) return err({ error: validationError({ message: 'target is required' }) });
-  const routine = await deps.store.create({ ...input, target }, { creatorId });
+  if (!target && !input.job) return err({ error: validationError({ message: 'target is required' }) });
+  const draft = configuredRoutine({ ...input, ...(target === undefined ? {} : { target }) });
+  const routine = await deps.store.create(withRoutineWarnings(draft, deps.scheduler), {
+    creatorId, ...(deps.tenant === undefined ? {} : { tenant: deps.tenant }),
+  });
   deps.scheduler.rescheduleOne({ routineId: routine.id });
   return ok({ value: { routine: attachNextRunAt(routine, deps.scheduler) } });
 }
@@ -483,7 +384,7 @@ export function createRoutineCreateRoute({ path, copy }: RoutePathCopy, _optiona
 type RoutineUpdateBody = RoutineUpdateRequest & { expectedRevision?: number };
 
 function parseUpdateBody(raw: RouteInputContext): Result<RoutineUpdateBody> {
-  const parsed = parseRoutineUpdate(raw); if (!parsed.ok) return invalidSchedule(parsed.error);
+  const parsed = parseRoutineUpdate(raw); if (!parsed.ok) return preserveJobError(parsed.error);
   const revision = (raw.body as Record<string, unknown>).expectedRevision;
   if (revision !== undefined && (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 1)) return err({ error: validationError({ message: 'expectedRevision must be a positive safe integer' }) });
   return ok({ value: { ...parsed.value, ...(revision === undefined ? {} : { expectedRevision: revision }) } });
@@ -495,11 +396,11 @@ function revisionOption(expectedRevision: number | undefined): { expectedRevisio
 
 export function createRoutineUpdateRoute({ path, copy }: RoutePathCopy, _optional = {}) {
   return defineJsonRoute<RoutineUpdateBody, RoutineResponse,
-    { store: Pick<RoutineStore, 'update'>; scheduler: Pick<RoutineScheduler, 'rescheduleOne' | 'nextRunAt'> }>({
+    { store: Pick<RoutineStore, 'update'> & Partial<Pick<RoutineStore, 'get'>>; scheduler: Pick<RoutineScheduler, 'rescheduleOne' | 'nextRunAt' | 'jobHandler' | 'validateJob'> }>({
     method: 'patch', path, parse: parseUpdateBody,
     handle: async ({ input: { id, patch, expectedRevision }, deps }, { reporter } = {}) => {
       try {
-        const routine = await deps.store.update({ id, patch }, revisionOption(expectedRevision));
+        const routine = await updateConfiguredRoutine({ id, patch, deps, expectedRevision });
         if (!routine) return routineNotFound(copy);
         deps.scheduler.rescheduleOne({ routineId: id }); return ok({ value: { routine: attachNextRunAt(routine, deps.scheduler) } });
       } catch (error) { return mapRoutineError(error, copy, { reporter }); }
@@ -533,6 +434,7 @@ export function createRoutineDeleteRoute({ path, copy }: RoutePathCopy, _optiona
 export interface RoutineHttpDeps {
   readonly store: RoutineStore;
   readonly scheduler: RoutineScheduler;
+  readonly tenant?: string | null;
   /** Validates a `target: {mode: 'reuse', projectId}`'s `projectId` before create/update accept it. Omit to skip existence-checking entirely — see this module's doc comment. */
   readonly projectExists?: ({ projectId }: { projectId: string }) => boolean | Promise<boolean>;
 }
@@ -541,7 +443,7 @@ export const routineCreateRoute = defineJsonRoute<RoutineCreateInput, RoutineRes
   method: 'post', path: '/api/routines', parse: parseRoutineCreate, handle: async ({ input, deps }) => {
     const targetError = await checkTargetProjectExists(input.target, deps);
     if (targetError) return err({ error: targetError });
-    const routine = await deps.store.create(input);
+    const routine = await deps.store.create(withRoutineWarnings(input, deps.scheduler), deps.tenant === undefined ? undefined : { tenant: deps.tenant });
     deps.scheduler.rescheduleOne({ routineId: routine.id });
     return ok({ value: { routine: attachNextRunAt(routine, deps.scheduler) } });
   }
@@ -553,7 +455,7 @@ export const routineUpdateRoute = defineJsonRoute<RoutineUpdateRequest, RoutineR
       const targetError = await checkTargetProjectExists(patch.target, deps);
       if (targetError) return err({ error: targetError });
     }
-    const routine = await deps.store.update({ id, patch });
+    const routine = await updateConfiguredRoutine({ id, patch, deps });
     if (routine === null) return err({ error: createApiError({ code: 'NOT_FOUND', message: ROUTINE_NOT_FOUND_MESSAGE }) });
     deps.scheduler.rescheduleOne({ routineId: id });
     return ok({ value: { routine: attachNextRunAt(routine, deps.scheduler) } });
@@ -568,15 +470,127 @@ export const routineDeleteRoute = defineJsonRoute<string, RoutineDeleteResponse,
   }
 }, { requireSameOrigin: true });
 
+type ConfiguredUpdateDeps = {
+  store: Pick<RoutineStore, 'update'> & Partial<Pick<RoutineStore, 'get'>>;
+  scheduler: Pick<RoutineScheduler, 'jobHandler' | 'validateJob'>;
+};
+
+function saveRoutinePatch(store: ConfiguredUpdateDeps['store'], id: string, patch: RoutineUpdateInput, revision?: number) {
+  return revision === undefined ? store.update({ id, patch }) : store.update({ id, patch }, { expectedRevision: revision });
+}
+
+async function updateConfiguredRoutine({ id, patch, deps, expectedRevision }: {
+  id: string; patch: RoutineUpdateInput; deps: ConfiguredUpdateDeps; expectedRevision?: number | undefined;
+}): Promise<Routine | null> {
+  // These fields influence validation or admission, so bind them to the revision inspected here.
+  const configure = ['job', 'grants', 'spend'].some(key => Object.hasOwn(patch, key));
+  if (!configure && patch.enabled !== true) return saveRoutinePatch(deps.store, id, patch, expectedRevision);
+  const existing = await deps.store.get?.({ id });
+  if (patch.enabled === true) assertRoutineResume(existing);
+  // A removed handler can still be paused, resumed or renamed without revalidating its input.
+  const warnings = configure ? withRoutineWarnings({ ...existing, ...patch }, deps.scheduler, { validateInput: Object.hasOwn(patch, 'job') }).warnings : undefined;
+  const update = warnings === undefined ? patch : { ...patch, warnings };
+  return saveRoutinePatch(deps.store, id, update, expectedRevision ?? existing?.revision);
+}
+
+type SetEnabledDeps = { store: Pick<RoutineStore, 'get' | 'setEnabled'>; scheduler: Pick<RoutineScheduler, 'nextRunAt' | 'rescheduleOne' | 'unschedule'> };
+
+function createRoutineSetEnabledRoute({ path, copy, enabled }: RoutePathCopy & { enabled: boolean }) {
+  return defineJsonRoute<string, RoutineResponse, SetEnabledDeps>({
+    method: 'post', path, parse: parseIdParam,
+    handle: async ({ input: id, deps }, { reporter }: RoutineRouteReporter = {}) => {
+      try {
+        const current = await deps.store.get({ id });
+        if (!current) return routineNotFound(copy);
+        if (enabled) assertRoutineResume(current);
+        const routine = await deps.store.setEnabled({ id, enabled }, revisionOption(current.revision));
+        if (!routine) return routineNotFound(copy);
+        if (enabled) deps.scheduler.rescheduleOne({ routineId: id });
+        else deps.scheduler.unschedule({ routineId: id });
+        return ok({ value: { routine: attachNextRunAt(routine, deps.scheduler) } });
+      } catch (error) { return mapRoutineError(error, copy, { reporter }); }
+    },
+  }, { requireSameOrigin: true });
+}
+
+export function createRoutinePauseRoute(required: RoutePathCopy, _optional = {}) {
+  return createRoutineSetEnabledRoute({ ...required, enabled: false });
+}
+
+export function createRoutineResumeRoute(required: RoutePathCopy, _optional = {}) {
+  return createRoutineSetEnabledRoute({ ...required, enabled: true });
+}
+
+export function createRoutineHandlersRoute({ path }: RoutePathCopy, _optional = {}) {
+  return defineJsonRoute<void, { handlers: ReturnType<RoutineService['listHandlers']> }, { scheduler: Pick<RoutineScheduler, 'listHandlers'> }>({
+    method: 'get', path, parse: () => ok({ value: undefined }),
+    handle: ({ deps }) => ok({ value: { handlers: deps.scheduler.listHandlers?.() ?? [] } }),
+  });
+}
+
+function parseCancelRun(input: RouteInputContext): Result<{ routineId: string; runId: string }> {
+  const id = parseIdParam(input);
+  if (!id.ok) return id;
+  const runId = parseNonEmptyString(input.params.runId, 'runId');
+  return runId.ok ? ok({ value: { routineId: id.value, runId: runId.value } }) : runId;
+}
+
+export function createRoutineCancelRunRoute({ path, copy }: RoutePathCopy, _optional = {}) {
+  return defineJsonRoute<{ routineId: string; runId: string }, { ok: true }, { scheduler: Pick<RoutineScheduler, 'cancelRun'> }>({
+    method: 'post', path, parse: parseCancelRun,
+    handle: async ({ input, deps }, { reporter }: RoutineRouteReporter = {}) => {
+      try {
+        if (await deps.scheduler.cancelRun?.(input)) return ok({ value: { ok: true } });
+        const reason = 'ROUTINE_RUN_NOT_ACTIVE';
+        return err({ error: { code: 'NOT_FOUND', message: copy[reason] ?? `${reason}: no active run "${input.runId}" for routine "${input.routineId}"`, details: { reason } } });
+      } catch (error) { return mapRoutineError(error, copy, { reporter }); }
+    },
+  }, { requireSameOrigin: true });
+}
+
+function rangeInstant(value: unknown): number {
+  return typeof value === 'string' && /(?:Z|[+-]\d{2}:\d{2})$/.test(value) ? Date.parse(value) : NaN;
+}
+
+export function createRoutineOccurrencesRoute({ path }: RoutePathCopy, _optional = {}) {
+  return defineJsonRoute<{ from: number; to: number }, { occurrences: RoutineOccurrence[] }, Pick<RoutineHttpDeps, 'store' | 'tenant'>>({
+    method: 'get', path,
+    parse: ({ query }) => {
+      const from = rangeInstant(query.from);
+      const to = rangeInstant(query.to);
+      if (!(to > from && to - from <= 50 * 86_400_000)) {
+        const reason = 'ROUTINE_OCCURRENCE_RANGE_INVALID';
+        return err({ error: { ...validationError({ message: `${reason}: provide offset timestamps for a positive range of up to 50 days` }), details: { reason } } });
+      }
+      return ok({ value: { from, to } });
+    },
+    handle: async ({ input, deps }) => {
+      const routines = await deps.store.list(deps.tenant === undefined ? undefined : { tenant: deps.tenant });
+      return ok({ value: { occurrences: listRoutineOccurrences(routines, input) } });
+    },
+  });
+}
+
+export const routineOccurrencesRoute = createRoutineOccurrencesRoute({ path: '/api/routines/occurrences', copy: {} });
+export const routinePauseRoute = createRoutinePauseRoute({ path: '/api/routines/:id/pause', copy: {} });
+export const routineResumeRoute = createRoutineResumeRoute({ path: '/api/routines/:id/resume', copy: {} });
+export const routineHandlersRoute = createRoutineHandlersRoute({ path: '/api/routines/handlers', copy: {} });
+export const routineCancelRunRoute = createRoutineCancelRunRoute({ path: '/api/routines/:id/runs/:runId/cancel', copy: {} });
+
 /** Every routine route as data; the four writes sit behind the same-origin gate their specs declare. */
 export function routineRoutes({ deps, host }: { readonly deps: RoutineHttpDeps; readonly host: DaemonRouteHost }, _optional: Record<string, never> = {}): DaemonRoute[] {
   return [
     gatedJsonRoute({ spec: routineListRoute, deps, host }),
     gatedJsonRoute({ spec: routineCreateRoute, deps, host }),
+    gatedJsonRoute({ spec: routineHandlersRoute, deps, host }),
+    gatedJsonRoute({ spec: routineOccurrencesRoute, deps, host }),
     gatedJsonRoute({ spec: routineGetRoute, deps, host }),
     gatedJsonRoute({ spec: routineUpdateRoute, deps, host }),
     gatedJsonRoute({ spec: routineDeleteRoute, deps, host }),
     gatedJsonRoute({ spec: routineRunNowRoute, deps, host }),
     gatedJsonRoute({ spec: routineRunsListRoute, deps, host }),
+    gatedJsonRoute({ spec: routinePauseRoute, deps, host }),
+    gatedJsonRoute({ spec: routineResumeRoute, deps, host }),
+    gatedJsonRoute({ spec: routineCancelRunRoute, deps, host }),
   ];
 }

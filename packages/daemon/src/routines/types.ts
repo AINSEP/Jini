@@ -1,5 +1,7 @@
-import type { Weekday, RoutineSchedule } from "@jini-ai/core/contracts/site/routines";
-export type { Weekday, RoutineSchedule };
+import type { RoutineSchedule, RoutineJobFields, RoutineRunEntry } from "@jini-ai/core/contracts/site/routines";
+import type { RoutineSpendLedger } from './spending.js';
+export type { Weekday, RoutineSchedule, RoutineJob, RoutineJobFields, RoutineLimits, RoutineDelivery,
+  RoutineGrants, RoutineSpend, RoutineAnchor, RoutineWarning, RoutineRunEntry } from "@jini-ai/core/contracts/site/routines";
 /**
  * Domain types for the routine scheduler ({@link ./scheduler.js}) and its HTTP-facing
  * CRUD+history counterpart, {@link RoutineStore} (`./routine-store.js`). Mirrors OD's
@@ -9,7 +11,7 @@ export type { Weekday, RoutineSchedule };
  */
 
 /** `skipped` is a scheduler record, never a run: one row per reconcile for the slots a `missedRun: 'skip'` routine missed. */
-export type RoutineRunStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'canceled' | 'interrupted' | 'skipped';
+export type RoutineRunStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'canceled' | 'interrupted' | 'skipped' | 'limited';
 
 /**
  * What the durable scheduler does with slots that came due while nothing was running (sleep, a
@@ -38,7 +40,7 @@ export interface RoutineContextSelection {
   connectorIds?: string[];
 }
 
-export interface Routine {
+export interface Routine extends RoutineJobFields {
   id: string;
   name: string;
   prompt: string;
@@ -68,9 +70,15 @@ export interface RoutineRun {
   routineId: string;
   trigger: RoutineRunTrigger;
   status: RoutineRunStatus;
-  projectId: string;
-  conversationId: string;
-  agentRunId: string;
+  projectId?: string;
+  conversationId?: string;
+  agentRunId?: string;
+  refs?: Record<string, string>;
+  description?: { state: string; label: string; refs?: Record<string, string> };
+  sequence?: number;
+  tokens?: number;
+  costMicros?: number;
+  spentMicros?: number;
   startedAt: number;
   completedAt: number | null;
   summary: string | null;
@@ -91,6 +99,7 @@ export interface RoutineRun {
 }
 
 export interface RoutineRunHandlerStart {
+  runId?: string;
   projectId: string;
   conversationId: string;
   agentRunId: string;
@@ -150,6 +159,11 @@ export type RoutineRunHandler = (input: {
  * into `RunLifecycle` itself.
  */
 export interface RoutinePersistence {
+  spendLedger?: RoutineSpendLedger;
+  appendRunEntry?(entry: Omit<RoutineRunEntry, 'sequence'> & { runId: string }): void;
+  getRun?(required: { id: string }): RoutineRun | null;
+  listPendingDeliveryRuns?(): RoutineRun[];
+  updatePendingDelivery?(required: { id: string; patch: Partial<RoutineRun> }): void;
   list(): Routine[];
   insertRun(args: { readonly run: RoutineRun }, optionalArgs?: { scheduledSlotAt?: number; holderId?: string; now?: number }): boolean | void;
   updateRun(args: { readonly id: string; readonly patch: Partial<RoutineRun> }): void;
@@ -192,6 +206,7 @@ export interface RoutineDurablePersistence extends RoutinePersistence {
     holderId: string; now: number }, optional?: Record<string, never>): boolean;
   listInFlight(required: { excludeHolderId?: string }, optional?: Record<string, never>): RoutineRun[];
   markInterrupted(required: { runIds: string[]; now: number; holderId: string }, optional?: Record<string, never>): void;
-  acquireLease(required: { holderId: string; now: number; ttlMs: number }, optional?: Record<string, never>): boolean;
+  hasUpgradeRequest?(input: { holderId: string; now: number }): boolean;
+  acquireLease(required: { holderId: string; now: number; ttlMs: number; holderVersion?: number }, optional?: Record<string, never>): boolean;
   releaseLease(required: { holderId: string }, optional?: Record<string, never>): void;
 }

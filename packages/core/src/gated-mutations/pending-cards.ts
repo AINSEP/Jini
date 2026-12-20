@@ -1,4 +1,5 @@
-import type { ApprovalSchedulerPort } from '../approval.js';
+import { APPROVAL_SELF_RESPONSE, type ApprovalSchedulerPort } from '../approval.js';
+import { ToolInputError } from '../tool-registry.js';
 import type { Clock } from '../primitives/index.js';
 import type { IssuedApproval, IssuedApprovalStore } from './gateway.js';
 
@@ -44,18 +45,7 @@ function unavailable(entry: Pick<Entry<unknown>, 'card' | 'signal'>, now: number
   return undefined;
 }
 
-/** Instance-owned store. Pass it as GatewayDeps.issuedApprovals and use the same clock as the gateway.
- * Hosts must authenticate the owner before exposing list, dismiss, or reply. IDs remain reserved for the
- * life of the store, including after claim, dismissal, expiration or activation revocation.
- */
-export function createPendingApprovalStore<TReply = unknown>({ clock }: { clock: Clock }): IssuedApprovalStore & {
-  list(selection: Selection): PendingApprovalCard[];
-  dismiss(selection: CardSelection): boolean;
-  /** Record one chat reply. The gateway still owns confirmation and claim. */
-  reply(selection: CardSelection & { reply: TReply }): boolean;
-  waitForReply(selection: CardSelection, options: { scheduler: ApprovalSchedulerPort }): Promise<PendingApprovalReplyResult<TReply>>;
-} {
-  const issuedIds = new Set<string>();
+function pendingCardLifecycle<TReply>(clock: Clock) {
   const pending = new Map<string, Entry<TReply>>();
   const activations = new Map<AbortSignal, ActivationCards>();
 
@@ -125,6 +115,27 @@ export function createPendingApprovalStore<TReply = unknown>({ clock }: { clock:
     });
   }
 
+  return { pending, getPending, remove, track, startWait };
+}
+
+/** Instance-owned store. Pass it as GatewayDeps.issuedApprovals and use the same clock as the gateway.
+ * Hosts must authenticate the owner before exposing list, dismiss, or reply. IDs remain reserved for the
+ * life of the store, including after claim, dismissal, expiration or activation revocation.
+ * With humanOnly, only the authenticated host reply entry point may pass source: 'human'.
+ */
+export function createPendingApprovalStore<TReply = unknown>(
+  { clock }: { clock: Clock },
+  { humanOnly = false }: { humanOnly?: boolean } = {},
+): IssuedApprovalStore & {
+  list(selection: Selection): PendingApprovalCard[];
+  dismiss(selection: CardSelection): boolean;
+  /** Record one chat reply. The gateway still owns confirmation and claim. */
+  reply(selection: CardSelection & { reply: TReply }, options?: { source?: 'human' }): boolean;
+  waitForReply(selection: CardSelection, options: { scheduler: ApprovalSchedulerPort }): Promise<PendingApprovalReplyResult<TReply>>;
+} {
+  const issuedIds = new Set<string>();
+  const { pending, getPending, remove, track, startWait } = pendingCardLifecycle<TReply>(clock);
+
   return {
     requiresInputBinding: true,
     async save(card, context) {
@@ -163,7 +174,12 @@ export function createPendingApprovalStore<TReply = unknown>({ clock }: { clock:
       // Another owner must not be able to hide or invalidate the card.
       return card?.ownerPrincipalId === ownerPrincipalId && remove(planId, 'APPROVAL_CARD_DISMISSED');
     },
-    reply({ planId, ownerPrincipalId, reply }) {
+    reply({ planId, ownerPrincipalId, reply }, options) {
+      // Reject before looking up the card so agent replies cannot probe IDs or consume a human reply.
+      if (humanOnly && options?.source !== 'human') {
+        const error = new ToolInputError({ message: 'Only an authenticated human can reply to this pending approval card.' });
+        throw Object.assign(error, { code: APPROVAL_SELF_RESPONSE.code });
+      }
       const card = getPending(planId, clock.nowMs());
       // A reply belongs to the same owner as the issued card.
       if (card?.ownerPrincipalId !== ownerPrincipalId) return false;

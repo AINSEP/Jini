@@ -72,3 +72,68 @@ classes and the `data-office`, `data-piece`, `data-view` and
 `data-selected` attributes directly. For a host using the shared look
 controller from `@jini-ai/agent-plugins/plugin-ui`, apply the controller to
 the fragment wrapper. The shell works without a stylesheet.
+
+### Docs
+
+Bind the docs page through the shell's existing loaders.
+
+```js
+import { createDocsPage } from '@jini-ai/agent-plugins/office/docs';
+
+const loaders = {
+  docs: async () => createDocsPage({
+    docs: workspaceDocuments,
+    loadEditor: () => import('@jini-ai/office/docs/tiptap'),
+    delivery: fileDelivery,
+    subscribe: subscribeToDocument,
+    connectLive: connectLiveDocument,
+  }),
+};
+```
+
+`docs` implements the Office `DocPort`. `subscribe` publishes stored snapshots and
+`connectLive` registers the active `LiveDocRequest` for the current session.
+Both hooks may return teardown callbacks. `activate`, `onSelection`, `Glyph` and
+`imageSource` connect the corresponding host surfaces. The loader can select
+another adapter implementing the same editor mount interface. Import
+`@jini-ai/office/docs/styles.css` separately to use the default styles.
+
+Bind document tool modules using `withWorkspace({ documents })`. The workspace
+binding accepts the authenticated invocation context and a dotted command ID.
+The plugin projection uses its standard snake-case names. Use the stored
+revision for persisted changes and the editor revision for active drafts.
+
+`createDocCommands` from `@jini-ai/office/docs` supplies read, edit, save, undo
+and export over the injected document port. Use `bindDocumentTools` from
+`@jini-ai/agent-plugins/office/tools/document.mjs` with those commands and a host
+catalog binding. The catalog binding handles creation, navigation, rename,
+duplication, restore and Library import. Bind `catalog.requestDelete` to the
+host delete action for `doc.trash` with `trashed: true`. That action owns the
+approval and revision check. Restore runs through the ordinary catalog binding. Artifact publication receives the
+source revision precondition alongside the rendered files.
+
+The optional `importInto` hook receives a Word file and target revision. The
+optional `print` hook receives the saved HTML and page setup for host print
+preview. The image source can provide a fetch implementation for inserting a
+public raster image by URL.
+
+## Spreadsheet editor
+
+Use `createSpreadsheetPageAdapter` from
+`@jini-ai/agent-plugins/office/spreadsheets` as the shell's `spreadsheets` loader.
+The list view invokes the existing `sheet_list` catalog tool. Selecting a file
+opens the editor view with the host-owned workbook reference.
+
+```js
+loaders: {
+  spreadsheets: async () => createSpreadsheetPageAdapter({
+    bindings,
+    loadGrid: async () => (await import('@jini-ai/office/spreadsheets/univer')).mountSheetGrid,
+  }),
+}
+```
+
+Bind `open` and `patch` to the workspace editor service. Optionally supply
+`download`, `pick`, `ask`, `select`, and a numeric `mountChart` slot. Import
+`@jini-ai/office/spreadsheets/styles.css` for the editor chrome and
+`@jini-ai/office/spreadsheets/univer.css` for the default grid adapter styles.

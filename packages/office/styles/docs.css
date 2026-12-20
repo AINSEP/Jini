@@ -21,7 +21,7 @@
   outline: var(--jini-office-focus-width, 2px) solid var(--jini-office-focus, var(--jini-focus-ring, Highlight));
 }
 
-.jini-office-docs[data-paged="true"] .jini-office-docs-surface {
+.jini-office-docs-word-processor.jini-office-docs[data-paged="true"] .jini-office-docs-surface {
   width: min(100%, var(--jini-office-docs-paper-width, 794px));
   min-height: var(--jini-office-docs-paper-min-height, 900px);
   margin: var(--jini-office-docs-paper-margin, 16px) auto;
@@ -30,20 +30,20 @@
   color: var(--jini-office-docs-paper-ink, var(--jini-fg, CanvasText));
 }
 
-.jini-office-docs[data-paged="true"][data-paper="legal"] .jini-office-docs-surface {
+.jini-office-docs-word-processor.jini-office-docs[data-paged="true"][data-paper="legal"] .jini-office-docs-surface {
   min-height: var(--jini-office-docs-paper-min-height, 940px);
 }
 
-.jini-office-docs[data-paged="true"][data-orientation="landscape"] .jini-office-docs-surface {
+.jini-office-docs-word-processor.jini-office-docs[data-paged="true"][data-orientation="landscape"] .jini-office-docs-surface {
   width: min(100%, var(--jini-office-docs-paper-width, 1056px));
   min-height: var(--jini-office-docs-paper-min-height, 500px);
 }
 
-.jini-office-docs[data-paged="true"][data-margin="narrow"] .jini-office-docs-surface {
+.jini-office-docs-word-processor.jini-office-docs[data-paged="true"][data-margin="narrow"] .jini-office-docs-surface {
   padding: var(--jini-office-docs-page-padding, clamp(12px, 3%, 35px));
 }
 
-.jini-office-docs[data-paged="true"][data-margin="wide"] .jini-office-docs-surface {
+.jini-office-docs-word-processor.jini-office-docs[data-paged="true"][data-margin="wide"] .jini-office-docs-surface {
   padding: var(--jini-office-docs-page-padding, clamp(22px, 9%, 92px));
 }
 
@@ -57,3 +57,171 @@
   padding: var(--jini-office-docs-cell-padding, 0 0.45rem);
   border: var(--jini-office-border-width, 1px) solid var(--jini-office-border, var(--jini-border, GrayText));
 }
+
+.jini-office-docs-editor { display: grid; gap: var(--jini-office-docs-space-2, 8px); min-width: 0; }
+.jini-office-docs-editor :is(button, select, input, textarea) { font: inherit; color: inherit; }
+.jini-office-docs-editor :is(button, select, input) {
+  border: var(--jini-office-docs-border-width, 1px) solid var(--jini-office-docs-border-strong, color-mix(in srgb, currentColor 22%, transparent));
+  border-radius: var(--jini-office-docs-r-sm, 6px);
+  background-color: var(--jini-office-docs-surface, transparent);
+  padding-block: 4px;
+  padding-inline: 8px var(--jini-office-docs-select-padding-end, 8px);
+}
+.jini-office-docs-editor :is(select, input) { min-height: 30px; }
+.jini-office-docs-editor :is(button, select):enabled { cursor: pointer; }
+.jini-office-docs-editor :is(button, select, input, textarea, .tiptap):focus-visible {
+  outline: var(--jini-office-docs-focus-ring-width, 2px) solid var(--jini-office-docs-focus-ring, currentColor); outline-offset: 2px;
+}
+.jini-office-docs-editor button:hover:not(:disabled) { background: var(--jini-office-docs-hover-bg, color-mix(in srgb, currentColor 7%, transparent)); }
+.jini-office-docs-editor button:is([aria-pressed="true"], [aria-expanded="true"]) {
+  background: var(--jini-office-docs-selected-bg, color-mix(in srgb, currentColor 12%, transparent));
+  color: var(--jini-office-docs-selected-text, inherit);
+}
+.jini-office-docs-editor button:disabled { opacity: .45; }
+.jini-office-docs-editor-toolbar {
+  position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: var(--jini-office-docs-space-1, 4px) var(--jini-office-docs-space-2, 8px); padding: var(--jini-office-docs-space-1-5, 6px) var(--jini-office-docs-space-2, 8px);
+  border: var(--jini-office-docs-border-width, 1px) solid var(--jini-office-docs-border, var(--jini-office-border, var(--jini-border, ButtonBorder)));
+  border-radius: var(--jini-office-docs-r-md, 8px); background: var(--jini-office-docs-surface, var(--jini-surface, Canvas));
+}
+.jini-office-docs-editor-group { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; min-width: 0; }
+.jini-office-docs-editor-group + .jini-office-docs-editor-group {
+  border-inline-start: var(--jini-office-docs-border-width, 1px) solid var(--jini-office-docs-border, var(--jini-office-border, var(--jini-border, ButtonBorder)));
+  padding-inline-start: var(--jini-office-docs-space-2, 8px);
+}
+.jini-office-docs-editor-group select { max-width: min(100%, 14rem); }
+.jini-office-docs-editor button.jini-office-docs-editor-icon {
+  display: grid; place-items: center; width: var(--jini-office-docs-icon-button-size); height: var(--jini-office-docs-icon-button-size); padding: 0;
+  border-color: transparent; background: transparent; color: var(--jini-office-docs-muted, var(--jini-fg-muted, GrayText)); font-size: var(--jini-office-docs-icon-size); line-height: 1;
+}
+.jini-office-docs-editor button.jini-office-docs-editor-icon:enabled:hover { background: var(--jini-office-docs-hover-bg, color-mix(in srgb, currentColor 7%, transparent)); color: var(--jini-office-docs-fg, inherit); }
+.jini-office-docs-editor button.jini-office-docs-editor-icon:is([aria-pressed="true"], [aria-expanded="true"]) {
+  background: var(--jini-office-docs-selected-bg, color-mix(in srgb, currentColor 12%, transparent));
+  border-color: var(--jini-office-docs-border, color-mix(in srgb, currentColor 22%, transparent));
+}
+.jini-office-docs-editor-link {
+  position: absolute; z-index: 1; inset: calc(100% + 4px) 0 auto;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px;
+  border: var(--jini-office-docs-border-width, 1px) solid var(--jini-office-docs-border, currentColor); border-radius: var(--jini-office-docs-r-md, 8px);
+  background: var(--jini-office-docs-surface, Canvas); box-shadow: var(--jini-office-docs-shadow-md, 0 4px 12px color-mix(in srgb, CanvasText 13%, transparent));
+}
+.jini-office-docs-editor-link[hidden] { display: none; }
+.jini-office-docs-editor-link input { flex: 1 1 12rem; min-width: 0; }
+.jini-office-docs-editor-link [role="alert"] { flex-basis: 100%; color: var(--jini-office-docs-danger, inherit); }
+.jini-office-docs-editor :is(.tiptap, .jini-office-docs-editor-markdown) {
+  box-sizing: border-box;
+  min-height: 15rem;
+  width: 100%;
+  padding: 0.8rem 1rem;
+  border: var(--jini-office-docs-border-width, 1px) solid var(--jini-office-docs-border, var(--jini-office-border, var(--jini-border, ButtonBorder)));
+  border-radius: var(--jini-office-docs-r-sm, 6px);
+  overflow-wrap: anywhere;
+  background: transparent;
+}
+.jini-office-docs-editor-markdown { resize: vertical; }
+.jini-office-docs-editor .tiptap > :first-child { margin-top: 0; }
+.jini-office-docs-editor .tiptap img { max-width: 100%; max-height: 24rem; }
+.jini-office-docs-editor .tiptap pre { overflow-x: auto; }
+.jini-office-docs-editor .tiptap blockquote { border-inline-start: 3px solid currentColor; padding-inline-start: 0.75rem; }
+.jini-office-docs-editor .tiptap table { border-collapse: collapse; width: 100%; table-layout: fixed; }
+.jini-office-docs-editor .tiptap :is(td, th) { border: var(--jini-office-docs-border-width, 1px) solid var(--jini-office-docs-border, var(--jini-office-border, var(--jini-border, ButtonBorder))); padding: 0 0.45rem; }
+.jini-office-docs-editor .tiptap th { background: var(--jini-office-docs-surface-2, var(--jini-surface, Canvas)); }
+.jini-office-docs-editor .tiptap .selectedCell { background: var(--jini-office-docs-selected-bg, var(--jini-selection-bg, Highlight)); }
+.jini-office-docs-editor .tiptap [data-type="taskList"] { list-style: none; padding-inline-start: 0.5rem; }
+.jini-office-docs-editor .tiptap [data-type="taskItem"] { display: flex; align-items: baseline; gap: 0.5rem; }
+
+.jini-office-docs-word-processor[data-paged='true'] .tiptap {
+  box-sizing: border-box;
+  width: min(100%, 794px);
+  min-height: 900px;
+  margin: 16px auto;
+  padding: clamp(20px, 7%, 72px);
+  background: var(--jini-office-docs-paper, Canvas);
+  color: var(--jini-office-docs-paper-ink, CanvasText);
+  border: var(--jini-office-docs-border-width, 1px) solid var(--jini-office-docs-border, ButtonBorder);
+}
+
+/* Simple Editor toolbar and groups, adapted from Tiptap UI Components. */
+.jini-office-docs-word-processor { margin: 0; display: block; min-width: 0; background: var(--jini-office-docs-surface, Canvas); }
+.tiptap-toolbar { display: flex; align-items: center; gap: 4px; color: var(--jini-office-docs-fg-2, CanvasText); }
+.tiptap-toolbar[data-variant='fixed'] {
+  flex-wrap: wrap; min-height: 46px; padding: 6px 12px; background: var(--jini-office-docs-surface, Canvas); border-bottom: var(--jini-office-docs-border-width, 1px) solid var(--jini-office-docs-border, color-mix(in srgb, CanvasText 14%, transparent));
+}
+.tiptap-toolbar-group { display: flex; align-items: center; gap: 2px; }
+.tiptap-toolbar-group + .tiptap-toolbar-group { border-inline-start: var(--jini-office-docs-border-width, 1px) solid var(--jini-office-docs-border, color-mix(in srgb, CanvasText 14%, transparent)); padding-inline-start: 5px; }
+.tiptap-toolbar[data-variant='floating'], .jini-office-docs-slash-menu {
+  padding: 4px; border: var(--jini-office-docs-border-width, 1px) solid var(--jini-office-docs-border, color-mix(in srgb, CanvasText 14%, transparent)); border-radius: var(--jini-office-docs-r-md, 10px);
+  background: var(--jini-office-docs-surface, Canvas); box-shadow: var(--jini-office-docs-shadow-md, 0 4px 14px color-mix(in srgb, CanvasText 13%, transparent));
+}
+.jini-office-docs-simple-tool { display: inline-flex; align-items: center; justify-content: center; gap: 1px; min-width: var(--jini-office-docs-icon-button-size, 32px); height: var(--jini-office-docs-icon-button-size, 32px);
+  border: 1px solid transparent; border-radius: var(--jini-office-docs-r-sm, 6px); background: transparent; color: var(--jini-office-docs-muted, CanvasText); cursor: pointer; padding: 0 5px; font: inherit; }
+.jini-office-docs-simple-tool > svg, .jini-office-docs-simple-menu-panel button > svg { width: 17px; height: 17px; }
+.jini-office-docs-simple-tool > .jini-office-docs-menu-chevron { width: 10px; height: 10px; opacity: .68; }
+.jini-office-docs-simple-tool:hover:not(:disabled), .jini-office-docs-simple-menu-panel button:hover, .jini-office-docs-slash-menu [aria-selected='true'] { background: var(--jini-office-docs-hover-bg, color-mix(in srgb, currentColor 7%, transparent)); color: var(--jini-office-docs-fg, CanvasText); }
+.jini-office-docs-simple-tool[aria-pressed='true'], .jini-office-docs-simple-tool[aria-expanded='true'] { background: var(--jini-office-docs-selected-bg, var(--jini-selection-bg, Highlight)); color: var(--jini-office-docs-selected-text, HighlightText); }
+.jini-office-docs-simple-tool:disabled { opacity: .35; cursor: default; }
+.jini-office-docs-font-icon { font: var(--jini-office-docs-weight-semibold, 600) var(--jini-office-docs-text-md, 15px)/1 var(--jini-office-docs-font-ui, var(--jini-office-font-body, var(--jini-font-body, system-ui))); }
+.jini-office-docs-simple-menu { position: relative; }
+.jini-office-docs-simple-menu-panel, .jini-office-docs-slash-menu { display: grid; min-width: 170px; padding: 5px; max-height: 20rem; overflow: auto; }
+.jini-office-docs-slash-menu { z-index: 40; width: 240px; max-height: 296px; }
+.jini-office-docs-simple-menu-panel { position: absolute; z-index: 30; inset-block-start: calc(100% + 5px); inset-inline-start: 0;
+  border: var(--jini-office-docs-border-width, 1px) solid var(--jini-office-docs-border, color-mix(in srgb, CanvasText 14%, transparent)); border-radius: var(--jini-office-docs-r-md, 10px); background: var(--jini-office-docs-surface, Canvas);
+  box-shadow: var(--jini-office-docs-shadow-md, 0 4px 14px color-mix(in srgb, CanvasText 13%, transparent)); }
+.jini-office-docs-simple-menu-panel button, .jini-office-docs-slash-menu button { text-align: start; border: 0; background: transparent; color: var(--jini-office-docs-fg, CanvasText);
+  border-radius: var(--jini-office-docs-r-sm, 6px); font: inherit; font-size: var(--jini-office-docs-text-sm, .82rem); padding: 7px 9px; cursor: pointer; display: flex; align-items: center; gap: 6px; }
+.jini-office-docs-simple-menu-panel > span, .jini-office-docs-slash-menu > span { font-size: var(--jini-office-docs-text-sm, .8rem); padding: 7px 9px; }
+.jini-office-docs-simple-fields { display: grid; gap: 7px; padding: 6px; min-width: 205px; font-size: var(--jini-office-docs-text-sm, .8rem); color: var(--jini-office-docs-fg, CanvasText); }
+.jini-office-docs-simple-fields label { display: grid; align-items: center; gap: 3px; }
+.jini-office-docs-simple-fields input, .jini-office-docs-simple-fields select { border: var(--jini-office-docs-border-width, 1px) solid var(--jini-office-docs-border-strong, color-mix(in srgb, CanvasText 22%, transparent)); border-radius: var(--jini-office-docs-r-sm, 6px);
+  background: var(--jini-office-docs-surface, Field); color: var(--jini-office-docs-fg, FieldText); min-height: 30px; padding: 3px 7px; font: inherit; }
+.jini-office-docs-simple-fields > div { display: flex; gap: 3px; flex-wrap: wrap; }
+.jini-office-docs-word-canvas { background: var(--jini-office-docs-bg, Canvas); padding: clamp(14px, 3vw, 33px); min-width: 0; }
+.jini-office-docs-word-processor .tiptap.ProseMirror {
+  width: min(100%, 790px); min-height: 420px; box-sizing: border-box; margin: 0 auto;
+  border-radius: var(--jini-office-docs-r-xs, 3px); border: var(--jini-office-docs-border-width, 1px) solid var(--jini-office-docs-border, color-mix(in srgb, CanvasText 14%, transparent)); background: var(--jini-office-docs-surface, Canvas); color: var(--jini-office-docs-fg, CanvasText);
+  padding: clamp(22px, 5%, 62px); font: var(--jini-office-docs-text-lg, 16px)/var(--jini-office-docs-leading-relaxed, 1.68) var(--jini-office-docs-font-ui, var(--jini-office-font-body, var(--jini-font-body, system-ui))); box-shadow: var(--jini-office-docs-shadow-sm);
+}
+.jini-office-docs-word-processor[data-paged='false'] .tiptap.ProseMirror { width: 100%; padding: 12px; box-shadow: none; border-color: transparent; }
+.jini-office-docs-word-processor .tiptap.ProseMirror h1 { font-size: 2em; }
+.jini-office-docs-word-processor .tiptap.ProseMirror h2 { font-size: 1.56em; }
+.jini-office-docs-word-processor .tiptap.ProseMirror h3 { font-size: 1.22em; }
+.jini-office-docs-word-processor .tiptap.ProseMirror :is(h1,h2,h3,h4,h5,h6) { line-height: 1.22; margin: 1.18em 0 .45em; font-family: var(--jini-office-docs-font-display, var(--jini-office-font-heading, var(--jini-font-heading, inherit))); }
+.jini-office-docs-word-processor .tiptap.ProseMirror > :first-child { margin-top: 0; }
+.jini-office-docs-word-processor .tiptap.ProseMirror p { margin: .5em 0; }
+.jini-office-docs-word-processor .tiptap.ProseMirror blockquote { margin-inline: 0; padding-inline-start: 1em; border-inline-start: 3px solid var(--jini-office-docs-accent, Highlight); }
+.jini-office-docs-word-processor .tiptap.ProseMirror img { max-width: 100%; }
+.jini-office-docs-word-processor .tiptap.ProseMirror table { table-layout: fixed; width: 100%; border-collapse: collapse; }
+.jini-office-docs-word-processor .tiptap.ProseMirror th, .jini-office-docs-word-processor .tiptap.ProseMirror td { border: var(--jini-office-docs-border-width, 1px) solid var(--jini-office-docs-border-strong, color-mix(in srgb, CanvasText 22%, transparent)); padding: 6px; }
+.jini-office-docs-word-status { display: flex; align-items: center; justify-content: flex-end; gap: 9px; padding: 2px 12px;
+  border-top: var(--jini-office-docs-border-width, 1px) solid var(--jini-office-docs-border, color-mix(in srgb, CanvasText 14%, transparent)); color: var(--jini-office-docs-muted, GrayText); font: var(--jini-office-docs-text-xs, .8rem)/var(--jini-office-docs-leading-normal, 1.4) var(--jini-office-docs-font-ui, var(--jini-office-font-body, var(--jini-font-body, system-ui))); }
+
+.jini-office-docs-word-tools { min-width: 0; }
+.jini-office-docs-tool-overflow { display: grid; gap: 6px; padding: 3px; }
+.jini-office-docs-tool-overflow > .tiptap-toolbar-group { border: 0; padding: 0; }
+.jini-office-docs-simple-menu-panel:has(> .jini-office-docs-tool-overflow) { overflow: visible; }
+.jini-office-docs-simple-menu-panel:has(> .jini-office-docs-tool-overflow), .jini-office-docs-tool-overflow .jini-office-docs-simple-menu-panel { inset-inline-start: auto; inset-inline-end: 0; }
+.jini-office-docs-character-menu { width: min(225px, 63vw); }
+.jini-office-docs-character-menu > div { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.jini-office-docs-character-menu strong { display: block; font-size: var(--jini-office-docs-text-xs, .8rem); padding: 6px 4px; }
+.jini-office-docs-character-menu button { justify-content: center; }
+.jini-office-docs-simple-menu-panel .jini-office-docs-color-swatches button { background: var(--jini-office-docs-swatch); width: 22px; height: 22px; padding: 0; border: var(--jini-office-docs-border-width, 1px) solid var(--jini-office-docs-border, var(--jini-office-border, var(--jini-border, ButtonBorder))); }
+.jini-office-docs-word-processor [data-paragraph-style='title'] { font-size: 2.2em; font-weight: 700; line-height: 1.16; }
+.jini-office-docs-word-processor [data-paragraph-style='subtitle'] { font-size: 1.35em; color: var(--jini-office-docs-muted, var(--jini-fg-muted, GrayText)); }
+.jini-office-docs-word-processor [data-page-break] { margin: 24px 0; border-top: 1px dashed var(--jini-office-docs-border, var(--jini-office-border, var(--jini-border, ButtonBorder))); break-after: page; text-align: center; }
+.jini-office-docs-word-processor [data-page-break]::after { content: 'Page break'; font-size: var(--jini-office-docs-text-2xs, .7rem); color: var(--jini-office-docs-muted, var(--jini-fg-muted, GrayText)); }
+.jini-office-docs-word-processor section[data-columns='2'] { columns: 2; column-gap: 28px; }
+.jini-office-docs-word-processor section[data-columns='3'] { columns: 3; column-gap: 22px; }
+.jini-office-docs-word-processor [data-page-region] { padding-block: 8px; color: var(--jini-office-docs-muted, var(--jini-fg-muted, GrayText)); font-size: .8em; }
+.jini-office-docs-word-processor [data-page-region='header'] { border-bottom: var(--jini-office-docs-border-width, 1px) solid var(--jini-office-docs-border, var(--jini-office-border, var(--jini-border, ButtonBorder))); margin-bottom: 18px; }
+.jini-office-docs-word-processor [data-page-region='footer'] { border-top: var(--jini-office-docs-border-width, 1px) solid var(--jini-office-docs-border, var(--jini-office-border, var(--jini-border, ButtonBorder))); margin-top: 18px; }
+.jini-office-docs-word-processor [data-document-comment] { text-decoration: underline dotted var(--jini-office-docs-accent, var(--jini-accent, Highlight)); text-underline-offset: 3px; }
+.jini-office-docs-word-processor [data-document-contents] { border-inline-start: 2px solid var(--jini-office-docs-border, var(--jini-office-border, var(--jini-border, ButtonBorder))); padding-inline: .75em; }
+.jini-office-docs-word-processor [data-footnote] { color: var(--jini-office-docs-link, LinkText); cursor: help; }
+
+.jini-office-docs-word-zoom { zoom: var(--jini-office-docs-zoom, 1); }
+
+.jini-office-docs-surface.ProseMirror { white-space: pre-wrap; }
+.jini-office-docs-surface .ProseMirror-gapcursor { display: none; }
+.jini-office-docs-surface.ProseMirror-focused .ProseMirror-gapcursor { display: block; }
+.jini-office-docs-surface [hidden] { display: none; }
+.jini-office-docs-actions { display: flex; flex-wrap: wrap; gap: var(--jini-office-docs-gap, var(--jini-space-2, 8px)); }
+.jini-office-docs-file-menu { margin-inline-start: auto; }

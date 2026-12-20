@@ -16,15 +16,44 @@ import type { Workbook } from '@jini-ai/office/spreadsheets';
 | `/notes` | Note model name |
 | `/stickies` | Sticky model name |
 | `/storage` | Opaque references, revisioned storage and history, unit of work, source writeback, blobs and coded errors |
-| `/testing` | In-memory fixtures for storage, artifact publication, source writeback and delivery |
+| `/storage/sqlite` | Opt-in Node SQLite and object-store adapter |
+| `/testing` | In-memory fixtures and shared storage conformance suites |
 
-The package exposes subpaths only. The model names are placeholders for later Office units. All entries are universal and independently importable.
+The package exposes subpaths only. Headless Office contracts are independently importable. Engine and file adapters, including the Node-only SQLite adapter, have separate opt-in subpaths.
 
 Hosts bind their own identifiers to `OfficeRef` at their storage or transport boundary. A revisioned store commits row and history changes together. For a change that spans entities, use `OfficeUnitOfWork.transact` and enlist each store with `tx.store(entity)`. Bind source writeback to the active transaction when it accompanies a document edit.
 
 Supply `ifMatch.destination` for artifact publication. Use a revision to replace an existing artifact or `null` to create one. Supply `ifMatch.source` with the source ref and its `expectedRevision` when the bytes derive from a saved source. Publication checks the revisions inside the transaction and commits the whole batch together. Hosts deliver downloads through `FileDelivery`.
 
 The in-memory fixture stores structured-cloneable data and assigns revision 1 at creation. Compare-and-swap and trash changes increment revisions. Enlist related writes using the transaction handles the callback receives. The fixture reads committed state through the outer store and serializes top-level transactions. Use the enlisted stores for reads and writes during a transaction.
+
+## SQLite and object storage
+
+Install the optional `kysely` peer to use the adapter. Pass a SQLite kernel with an owned transaction runner and a private object store. The example uses `@jini-ai/db` for both the kernel and its transaction boundary. The host owns both lifecycles and can reopen with the same database and object-store root.
+
+```ts
+import { withOwnedKernelTransaction } from '@jini-ai/db/kernel';
+import { sqliteKernel } from '@jini-ai/db/kernel/sqlite';
+import { openNodeSqlite } from '@jini-ai/db/sqlite';
+import { createSqliteOffice } from '@jini-ai/office/storage/sqlite';
+import { createLocalFsObjectStore } from '@jini-ai/platform/object-store';
+
+const source = openNodeSqlite('office.sqlite');
+const kernel = sqliteKernel({ source });
+const objects = createLocalFsObjectStore({ rootDir: 'office-objects' });
+const storage = {
+  ...kernel,
+  transact: <T>(work: () => Promise<T>) => withOwnedKernelTransaction({ kernel, work }),
+};
+const office = await createSqliteOffice({ kernel: storage, objects });
+await office.flushCleanup();
+```
+
+Use `createSqliteUnitOfWork<Rows>(storage)` for typed domain stores on the same kernel. The combined factory reserves the `artifact` entity and checks source revisions against the `source` entity. Within an Office transaction, use its enlisted store handles. The SQLite adapter persists V8-serializable row values and history snapshots, including typed arrays and ordinary JavaScript object graphs.
+
+Artifact saves stage object bytes first. A single SQLite transaction checks the source and destination revisions, publishes blob references and metadata, and records cleanup for replaced objects. Soft trash retains bytes for restore. The cleanup queue persists across reopen and `flushCleanup()` retries provider deletions. With the standalone blob port, call `publish` or `discard` for every completed stage you own.
+
+The `/testing` entry exports `testRevisionedStoreConformance`, `testOfficeBlobStoreConformance` and `testOfficeArtifactsConformance`. Pass your test runner's `{ describe, it, expect }` and a factory that returns fresh storage for each case.
 
 ## Styling
 
@@ -53,3 +82,50 @@ and falls back to shared Jini tokens.
 Import `@jini-ai/office/pdf` for PDF result types and editor ports. Select the browser PDF.js worker, Node engine, or standalone pdf-lib engine through the optional adapter subpaths. The browser receives worker creation and runtime assets from its host. Hosts may pass the file processor's `viewerPdfText` through the text-reader hook and provide `adaptPdfMerger(mergePdfs)` as the Node engine's merge port. For page images, pass the file processor's `openPdfRaster` into `createPdfPageReader`.
 
 The signing adapter accepts an injected draft repository and file library. The compatibility SQLite adapter reads the existing draft, appearance and audit tables. Use the same transaction for signed-copy metadata, chat links, the draft revision and its audit record. Use `bindPdfToolCommands` to publish agent-visible definitions through the existing Jini executor. The host transports user approvals and native renderer results. Theme the PDF page through `--jini-office-pdf-*` variables or provide your own stylesheet. The bundled defaults are available as the separate `@jini-ai/office/pdf/styles.css` import.
+
+### Document adapters
+
+- `@jini-ai/office/docs/docx` reads editable DOCX HTML and legacy Word text and writes DOCX bytes.
+- `@jini-ai/office/docs/print` produces PDF bytes and HTML or Markdown downloads.
+- `@jini-ai/office/docs/tiptap` exports the browser editor and its imperative mount adapter.
+- `@jini-ai/office/docs/styles.css` supplies optional document and editor styles.
+
+Provide the file processor to these adapters from the host.
+
+```ts
+import { bindDocx } from '@jini-ai/office/docs/docx';
+import { bindPrint } from '@jini-ai/office/docs/print';
+import { readDocxHtml, readWordText } from '@jini-ai/file-processor/read/docx';
+import { docxExporter } from '@jini-ai/file-processor/write/docx';
+import { pdfHtmlExporter } from '@jini-ai/file-processor/write/pdf/html';
+
+const { importWord, exportDocx } = bindDocx({ readDocxHtml, readWordText, docxExporter });
+const exportPrint = bindPrint({ pdfHtmlExporter });
+```
+
+DOCX import maps the final Word section's paper size, orientation and margin to
+the editor's document-wide page preset. It imports default repeating regions as
+paragraph text and keeps explicit page breaks in the editable body.
+
+## Spreadsheets
+
+Import `@jini-ai/office/spreadsheets` for the sparse workbook model, A1 range operations,
+and a workbook service backed by a host `RevisionedStore`. The browser grid, formula
+engine, file codec, and SQL engine are separate subpaths under `spreadsheets`.
+Install the optional peers required for the adapters selected by the host.
+
+- `spreadsheets/xlsx` provides `createNodeSheetCodec` and `encodeWorkbook` for CSV/XLSX. Pass the file processor’s `readXlsx`, `xlsxExporter.write`, and `detectCsvDelimiter` as host bindings.
+- `spreadsheets/univer-calc` provides headless formula calculation.
+- `spreadsheets/univer` mounts the selected workbook in a browser.
+- `spreadsheets/duckdb` adapts the existing Spreadsheets plugin's SQL engine. Pass the result of its `createDuckDbAnalysis()` as the query binding.
+- `spreadsheets/tools` provides frozen tool inputs, IDs, and host adapters.
+- `spreadsheets/styles.css` and `spreadsheets/univer.css` opt into the default chrome
+  and engine structural/palette styles, respectively. Use
+  `--jini-office-spreadsheets-grid-*` variables and the grid and portal data hooks
+  to control appearance.
+
+The Office plugin's spreadsheet fragment is available at
+`@jini-ai/agent-plugins/office/spreadsheets`. Mount it with the host's authenticated
+editor bridge and supply a lazy grid loader for editing. Library selection, file
+delivery, chart rendering, assistant focus, localization, and appearance are
+injected through the page's mount options.

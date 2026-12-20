@@ -16,6 +16,7 @@ import { ports } from '../../dist/lifecycle/__tests__/test-support.js';
 import { emptyCatalog, mountEmptyOffice } from './empty-host.mjs';
 import docTool from '../tools/list-docs.mjs';
 import sheetTool from '../tools/list-spreadsheets.mjs';
+import toolManifest from '../jini-agent-tools.json' with { type: 'json' };
 import manifest from '../plugin.json' with { type: 'json' };
 
 const page = manifest.extensions.jini.page;
@@ -80,13 +81,24 @@ test('mounts every declared route in a CSS-free host and calls the registered ca
   const definition = defineAgentPluginToolContribution({ filename: 'jini-agent-tools.json' });
   const { items, refusals } = await lifecycle.loadPluginContributions({ workspaceId, definition });
   assert.deepEqual(refusals, []);
-  assert.deepEqual(items.map(item => item.descriptor.name), ['doc_list', 'sheet_list']);
+  assert.deepEqual(items.map(item => item.descriptor.name), toolManifest.tools.map(tool => tool.name));
   const registry = createPluginContributionRegistry({});
   const projection = createAgentPluginToolProjection({
     registry, toolIdFor: pluginToolIdFor, issuedTokens: createIssuedTokenMemories(), capabilities: () => ({}),
   });
-  const loaded = items.map(item => ({ ...item, module: item.module.withWorkspace({ catalog: emptyCatalog }) }));
+  const documents = {
+    invoke({ id, input }) {
+      assert.equal(id, 'doc.read');
+      assert.deepEqual(input, {});
+      return { text: 'Stored document', revision: 3, savedRevision: 3, pending: 0 };
+    },
+  };
+  const loaded = items.map(item => ({ ...item, module: item.module.withWorkspace({ catalog: emptyCatalog, documents }) }));
   assert.deepEqual(projection.sync({ loaded, refusals }).refusals, []);
+  const docRead = registry.list({})[0].tools.find(tool => tool.name === 'doc_read');
+  assert.deepEqual(await docRead.handler({ pluginId, auth: { workspaceId }, input: {} }), {
+    text: 'Stored document', revision: 3, savedRevision: 3, pending: 0,
+  });
   const calls = [];
   const invoke = async (name, input) => {
     const tool = registry.list({})[0].tools.find(tool => tool.name === name);
@@ -172,7 +184,7 @@ test('retains the legacy catalog inputs alongside uncapped runtime schemas', asy
   const readJson = async path => JSON.parse(await readFile(new URL(path, import.meta.url), 'utf8'));
   const legacy = await readJson('./legacy-catalog-schemas.json');
   const { tools } = await readJson('../jini-agent-tools.json');
-  for (const { name, inputSchema } of tools) {
+  for (const { name, inputSchema } of tools.filter(tool => tool.name.endsWith('_list'))) {
     const original = legacy[name.replace('_', '.')];
     assert.equal(original.properties.search.maxLength, 240);
     assert.equal(original.properties.query.maxLength, 240);
