@@ -179,15 +179,20 @@ test('Chromium rulers stay screen-local and let card drags pass through', { time
   await canvas.finishTurn({ ...turn, status: 'completed' });
   assert.deepEqual(result.output, { revision: seed.revision + 1 });
   await browser.eval(`window.finishGuides(${JSON.stringify(await store.read({ boardId: seed.id }))})`);
+  await browser.eval('window.canvasSmoke.fit()');
+  await browser.waitFor("document.querySelector('[data-canvas-guide]').getBoundingClientRect().left > 200");
   await browser.eval('window.canvasSmoke.changeZoom(2)');
   await browser.waitFor('window.canvasSmoke.zoom() === 2');
   const point = await browser.eval(`(() => {
     const guide = document.querySelector('[data-canvas-guide]');
     const frame = guide.ownerSVGElement.getBoundingClientRect();
     const line = guide.getBoundingClientRect();
-    return { x: line.left, y: frame.top + frame.height / 2, offset: line.left - frame.left };
+    const x = line.left;
+    const y = frame.top + frame.height / 2;
+    return { x, y, offset: line.left - frame.left, hit: document.elementFromPoint(x, y)?.tagName };
   })()`);
   assert.equal(point.offset, 100);
+  assert.equal(point.hit, 'CANVAS', JSON.stringify(point));
   assert.equal(await browser.eval('document.querySelectorAll("[data-canvas-guide]").length'), 1);
   await drag(browser, { x: point.x, y: point.y }, { x: point.x + 30, y: point.y + 20 });
   await browser.waitFor('window.canvasSmoke.screen("event-list").x !== 0');

@@ -33,7 +33,7 @@ if (rulers) {
   const screens = board.screens.slice(0, 2).map((screen, index) => ({
     ...screen, width: 200, height: 260, viewportWidth: 400, x: 260 * index, y: 0,
   }));
-  board = { ...board, screens, hotspots: [] };
+  board = { ...board, screens, items: [], hotspots: [] };
 }
 let selection: readonly string[] = [];
 let liveDrawing: readonly CanvasDrawingElement[] = [];
