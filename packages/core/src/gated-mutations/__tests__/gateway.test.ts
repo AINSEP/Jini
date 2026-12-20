@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "vitest";
+import { test, vi } from "vitest";
 
 import {
   ForbiddenError,
@@ -711,4 +711,53 @@ test('revocation removes every pending card in the activation and invalidates a 
   await assert.rejects(execute({ ...ctx, confirmationToken: grant.confirmationToken }), /activation was revoked/);
   const fresh = scopes.activate(scope);
   await assert.rejects(confirm({ ...ctx, ...first, hooks: { ...hooks, approvalBinding: { inputDigest: 'reviewed', activation: fresh } } }), PlanStaleError);
+});
+
+
+test('pending card replies settle only the matching owner wait and leave confirmation available', async () => {
+  const store = createPendingApprovalStore<string>({ clock });
+  const tokens = counterIdGen();
+  const deps = { ...makeDeps(), issuedApprovals: store, generateToken: () => tokens.newId() };
+  const hooks = { ...makeHooks(), approvalBinding: { inputDigest: 'reviewed' } };
+  const ctx = { deps, hooks, principalId: 'owner', principalKind: 'user' as const };
+  const first = await plan(ctx);
+  const second = await plan(ctx);
+  const firstCard = { ownerPrincipalId: 'owner', planId: first.planId };
+  const secondCard = { ...firstCard, planId: second.planId };
+  const firstWait = store.waitForReply(firstCard);
+  assert.equal(store.reply({ ...firstCard, ownerPrincipalId: 'other', reply: 'wrong owner' }), false);
+  assert.equal(store.reply({ ...secondCard, reply: 'queued before waiting' }), true);
+  assert.deepEqual(await store.waitForReply(secondCard), { ok: true, reply: 'queued before waiting' });
+  assert.equal(store.reply({ ...firstCard, reply: 'approved' }), true);
+  assert.equal(store.reply({ ...firstCard, reply: 'duplicate' }), false);
+  assert.deepEqual(await firstWait, { ok: true, reply: 'approved' });
+  await confirm({ ...ctx, ...first });
+  await confirm({ ...ctx, ...second });
+});
+
+test('pending waits use their own deadlines and settle immediately on activation revocation', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(NOW));
+  try {
+    const liveClock = { nowMs: () => Date.now() };
+    const store = createPendingApprovalStore({ clock: liveClock });
+    const deps = { ...makeDeps(), clock: liveClock, issuedApprovals: store, ttlSeconds: 1 };
+    const scopes = createApprovalScopes({ ids: deps.idGen });
+    const scope = { workspaceId: 'workspace-1', pluginId: 'plugin-1' };
+    const hooks = { ...makeHooks(), approvalBinding: { inputDigest: 'reviewed', activation: scopes.activate(scope) } };
+    const ctx = { deps, hooks, principalId: 'owner', principalKind: 'user' as const };
+    const early = await plan(ctx);
+    const earlyWait = store.waitForReply({ ownerPrincipalId: 'owner', planId: early.planId });
+    await vi.advanceTimersByTimeAsync(500);
+    const later = await plan(ctx);
+    const laterWait = store.waitForReply({ ownerPrincipalId: 'owner', planId: later.planId });
+    await vi.advanceTimersByTimeAsync(501);
+    assert.deepEqual(await earlyWait, { ok: false, code: 'APPROVAL_CARD_EXPIRED', message: 'The approval card deadline passed before a reply arrived.' });
+    assert.deepEqual(store.list({ ownerPrincipalId: 'owner' }).map(card => card.planId), [later.planId]);
+    scopes.revoke(scope);
+    assert.deepEqual(await laterWait, { ok: false, code: 'APPROVAL_ACTIVATION_REVOKED', message: 'The approval card activation was revoked before a reply arrived.' });
+    assert.equal(vi.getTimerCount(), 0);
+  } finally {
+    vi.useRealTimers();
+  }
 });
