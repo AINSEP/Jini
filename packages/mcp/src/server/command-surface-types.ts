@@ -7,6 +7,7 @@ export interface ToolCatalogSearchResponse {
   readonly hits: ReadonlyArray<{
     readonly readOnly?: boolean;
     readonly sideEffects?: string;
+    readonly unavailableReason?: string;
     readonly id: string;
     readonly description: string;
     readonly source: string;
@@ -24,7 +25,7 @@ export type ToolCatalogDescriptor = Pick<ToolDescriptor, 'id' | 'description' | 
   readonly sideEffects?: NonNullable<ToolDescriptor['sideEffects']> | 'unknown';
 };
 
-/** Caller-scoped catalog reads shared by command hosts and discovery tools. */
+/** Catalog reads shared by command hosts and discovery tools. */
 export interface ToolCatalogBinding {
   readonly search: (required: { query: string }, options?: { limit?: number }) => CatalogRead<readonly ToolCatalogHit[]>;
   readonly describe: (required: { id: string }) => CatalogRead<ToolCatalogDescriptor>;
@@ -34,6 +35,7 @@ export interface CommandDefinition<Input = unknown> {
   readonly id: string;
   readonly description: string;
   readonly purpose?: string;
+  readonly unavailableReason?: string;
   readonly input: Input;
   readonly example?: NonNullable<ToolDescriptor['inputExample']>;
   readonly readOnly?: boolean;
@@ -53,7 +55,7 @@ export type LiveCommands = (() => CommandSnapshot) | {
   readonly list: (required: Record<string, never>) => readonly SurfaceCommand[];
 };
 
-export interface CommandAdmission<Ctx> {
+export interface CommandContext<Ctx> {
   readonly toolId: string;
   readonly command: SurfaceCommand;
   readonly context: Ctx;
@@ -61,7 +63,7 @@ export interface CommandAdmission<Ctx> {
 }
 
 /** Context and commands come from the host. With authenticated invocation identity, the host executor validates input. */
-export type CommandDispatch<Ctx> = Omit<BoundCommandCall, 'input'> & CommandAdmission<Ctx> & {
+export type CommandDispatch<Ctx> = Omit<BoundCommandCall, 'input'> & CommandContext<Ctx> & {
   readonly input: Record<string, unknown>;
   /** Supplied by the authenticated host context for both command gateways. */
   readonly invocation?: Omit<InvocationKey, 'tool'>;
@@ -93,11 +95,10 @@ export type CommandObservation<Ctx> = {
 };
 
 export interface CommandSurfaceHost<Ctx = undefined> {
-  /** The scoped view is the registry snapshot for this caller. App bindings validate examples before advertising tools.
+  /** The registry snapshot supplies commands to every caller. App bindings validate examples before advertising tools.
    * Commands do not need an example to be advertised. */
   readonly commands: readonly SurfaceCommand[] | LiveCommands;
-  /** Search and describe must be scoped to the same caller as dispatch.
-   * An optional ranked index never grants discovery or execution permission. */
+  /** Optional ranking adapter. The registry supplies the command contract. */
   readonly catalog?: ToolCatalogBinding;
   /** Scoring engine for the built-in command index (used when `catalog` is absent). The shared
    * ranker still owns tokenizing, stopwords, phrase bonus and tie order; defaults to BM25F. */
@@ -105,14 +106,12 @@ export interface CommandSurfaceHost<Ctx = undefined> {
   /** The same authorization/approval/audit/undo/idempotency path the host already uses.
    * The host also owns input-dependent authorization. */
   readonly dispatch: (call: CommandDispatch<Ctx>, context: Ctx) => unknown | Promise<unknown>;
-  /** Effect-free host normalization, after admission and before published input validation. */
-  readonly normalizeInput?: (call: CommandAdmission<Ctx> & { input: Readonly<Record<string, unknown>> }) => ReturnType<ToolInputNormalizer>;
+  /** Effect-free host normalization, before published input validation. */
+  readonly normalizeInput?: (call: CommandContext<Ctx> & { input: Readonly<Record<string, unknown>> }) => ReturnType<ToolInputNormalizer>;
   /** Resolve a stable invocation ID and actor from authenticated transport context.
    * Callers must reuse the ID across retries. The opted-in host dispatch validates and normalizes input. */
   readonly commandInvocation?: (context: Ctx) => Omit<InvocationKey, 'tool'> | undefined;
   /** Stable authenticated caller/run key for paging. Without it, only a stdioFor binding pages results. */
   readonly resultScope?: (context: Ctx) => string;
-  /** Per-caller command visibility and execution admission. This predicate is effect-free. */
-  readonly admit?: (call: CommandAdmission<Ctx>) => boolean | Promise<boolean>;
   readonly observe?: (event: CommandObservation<Ctx>) => void | Promise<void>;
 }

@@ -68,8 +68,7 @@ into a redacted public error rather than buffering an unbounded body.
 
 ### Standard app command surface
 
-One file supplies the four app-owned pieces: **commands** (schemas and examples), **admit**
-(who can see and run each command), **dispatch** (operation policy, approval, audit, and undo),
+One file supplies the three app-owned pieces: **commands** (schemas and examples), **dispatch** (operation policy, approval, audit, and undo),
 and **authenticated context** (resolved by your mount or provider loop). Jini owns the model-facing
 tool definitions, discovery, validation, repair, and outcome mapping.
 
@@ -77,7 +76,7 @@ tool definitions, discovery, validation, repair, and outcome mapping.
 
 ```ts
 import { createCommandSurface, createMcpHttpHandler } from '@jini-ai/mcp';
-import { app, authenticate, policy, operations, type Caller } from './host.js';
+import { app, authenticate, operations, type Caller } from './host.js';
 
 const surface = createCommandSurface<Caller>({
   commands: [{ id: 'articles.open', description: 'Read a published article', readOnly: true,
@@ -85,7 +84,6 @@ const surface = createCommandSurface<Caller>({
       required: ['articleId'], additionalProperties: false },
     example: { articleId: 'example-article' }, keywords: ['story'],
     usageNotes: 'Use an article ID from the current workspace.' }],
-  admit: ({ toolId, context }) => policy.canUse(context, toolId),
   dispatch: ({ toolId, input, signal }, context) => operations.run(context, toolId, input, signal),
 });
 app.post('/mcp', createMcpHttpHandler(surface, { resolveContext: authenticate }));
@@ -97,13 +95,12 @@ app.post('/mcp', createMcpHttpHandler(surface, { resolveContext: authenticate })
 import { z } from 'zod/v4';
 import { createMcpHttpHandler } from '@jini-ai/mcp';
 import { createCommandSurface } from '@jini-ai/mcp/zod';
-import { app, authenticate, policy, operations, type Caller } from './host.js';
+import { app, authenticate, operations, type Caller } from './host.js';
 
 const commands = [{ id: 'notes.search', description: 'Find notes by phrase', readOnly: true,
   input: z.object({ phrase: z.string().min(1) }).strict() }] as const;
 const surface = createCommandSurface<Caller, typeof commands[number]>({
   commands,
-  admit: ({ toolId, context }) => policy.canUse(context, toolId),
   dispatch: ({ toolId, input, signal }, context) => operations.run(context, toolId, input, signal),
 });
 app.post('/mcp', createMcpHttpHandler(surface, { resolveContext: authenticate }));
@@ -116,7 +113,7 @@ output typed by `toolId`.
 The optional peer accepts `^3.25.1 || ^4.0.0`. On Zod 3.25.x, import schemas from `zod/v4`, not
 the native Zod 3 API. Zod 3.25.0 lacks the built `zod/v4` entry in its npm tarball.
 `defineCommand` is an optional identity helper, not a required wrapper.
-Extra command fields remain on the original `command` object passed to `admit` and `dispatch`.
+Extra command fields remain on the original `command` object passed to `dispatch`.
 
 `surface.tools` is metadata only. For stdio, spread `surface.stdioFor({ context })` into
 `createMcpToolServer`'s first argument. It binds the authenticated context to the tools and registers
@@ -165,23 +162,17 @@ Build the surface once. For live commands pass `{ revision: () => revision, list
 or `() => ({ revision, commands })`. Increment or replace the revision after registration changes.
 Jini caches the compiled schemas and memory index by revision. For expensive lists use the
 two-method form or a lazy `get commands()` on each snapshot. Keep revision reads cheap.
-If lists differ by workspace or principal, bind a separate surface to each trusted scope.
-Change its revision when definitions change, including add-ons, integrations and remote tools.
-A revision is a metadata key. Recheck current grants in `admit` on each call, including after
-revocation when an old snapshot might still be active. Jini evaluates
-`admit` with the out-of-band context so hidden commands are absent from search and indistinguishable
-from unknown commands in describe and execute. `admit` checks command-level visibility. Keep
-input-dependent authorization inside `dispatch`, where the input has already been validated.
-To accept legacy host arguments, pass an effect-free `normalizeInput` to run after admission and
+Change the revision when definitions change, including add-ons, integrations and remote tools.
+Every caller uses the registered commands for search, describe and execute. The trusted context
+travels with dispatch. To accept legacy host arguments, pass an effect-free `normalizeInput` to run
 before Jini validates the published schema.
 If a later revision cannot be indexed, Jini logs each rejection once and serves the last good snapshot.
 
 Declared `keywords` are indexed but never shown to the model. The default catalog is in-memory
 JavaScript. An app may supply `catalog` to rank from its own store; the in-memory index and the registry's SQLite
 catalog both rank with `@jini-ai/core/tool-search-ranker`, and `searchEngine` swaps that ranker's
-scoring engine. Jini still
-filters results by admission and projects only the matching registered command fields. It reads
-ranked pages until it has enough visible results, without admitting commands beyond that point.
+scoring engine. Jini projects matching registered fields and uses the built-in index to fill
+gaps in adapter results.
 
 An authored `example` is shown only if it validates. Jini can generate examples for ordinary required
 fields, but never invents money, URLs, identifiers, or contact information. When no valid example is
@@ -192,14 +183,12 @@ example, when valid, can appear separately as `inputExample` in `describe_tool`.
 An invalid example is dropped. Jini logs `<id>: input example ignored — <reason>` to the host,
 without putting it in `surface.listUnavailableTools()`. Apps can assert that list is empty at
 startup or in CI. It returns `{ id, source, reason }` records for unavailable commands in the
-active snapshot and commands that caused the current live revision to be rejected, without
-caller admission checks.
+active snapshot and commands that caused the current live revision to be rejected.
 If the registry cannot be read or fails before a tool can be identified, the diagnostic uses
 `registry` as its ID. Pass `usageNotes` when an example value must be replaced with one from the workspace.
-A command registered with an `unavailableReason`, or disabled by its row in a legacy catalog, never runs
-and stays out of search. A caller that `admit` accepts gets that exact reason from `describe_tool`
-and as the text of the refusal from either gateway, so the model and the user can act on it. A caller
-`admit` rejects gets the generic refusal, as for an unknown command. A blank reason also gets the generic refusal.
+An authored `unavailableReason` appears in search and describe as status information. Valid calls
+still reach dispatch. A command with an invalid schema remains discoverable with its diagnostic,
+and its calls fail schema preparation.
 
 A correct first execute does not require describe. Invalid nested input returns
 `invalid_command_arguments` with plain-language field fixes, the schema, and an example if available. The outer
@@ -224,10 +213,8 @@ Use `scoreCommandSearch({ cases, search })` from the same entry to measure top-1
 
 #### Migrating from 0.7.9
 
-- **Admission is shared.** Replace the execute-only `admit(call)` taking model arguments with
-  `admit({ toolId, command, context, signal })`. A refusal hides the command from search and describe
-  as well as blocking execution. Move input-dependent checks to dispatch. Catalog-only entries not
-  registered as commands no longer appear in the standard surface.
+- **Remove the former command admission hook.** The registry supplies discovery and execution.
+  An optional catalog ranks commands using the registered contract for each hit.
 - **Dispatch takes trusted caller context.** Use `dispatch(call, context)`. `call` carries the original
   `command`, checked `input`, `toolId`, and read-only intent. Context also remains on `call.context`.
   Pass `{ context }` to `surface.call`, `executeTool`, or `toolsFor` when your host requires it.
@@ -262,15 +249,14 @@ Use `scoreCommandSearch({ cases, search })` from the same entry to measure top-1
 | Open-Marketing | Its `execute_tool` wrapper and the generic “Boundary validation failed” and “Invalid catalog arguments” mappings. Bind its dispatcher to the standard gateways alongside Jini search and describe. | Existing policy, approval cards, and internal receipts behind the dispatcher. |
 | Tovu | Copied BYOK descriptors and dispatcher in `apps/website/src/assistant/byok-tool-surface.ts`. Use the surface's provider bindings and shared outcome mapping. | Host execution wiring and per-item evidence, including images on failed batches. |
 | DoItForMe | `search_commands` / `describe_command` / `invoke` in `apps/desktop/src/main/commands/mcp.ts`. | Command IDs, Zod schemas, handlers, undo, and `find`/`get` where they perform resource lookup rather than command discovery. |
-| Jenzi | No tool rename. Its existing `toolCatalogRoutes` and delegated gateway can migrate to the same surface when useful. | Its caller-scoped catalog and dispatcher. |
+| Jenzi | No tool rename. Its existing `toolCatalogRoutes` and delegated gateway can migrate to the same surface when useful. | Its catalog and dispatcher. |
 
 ### Host-bound tool catalog only
 
 Pass `createToolCatalogTools({ search, describe }, { executeInstruction, unavailableReason, hints })`
-to your tool server as its two discovery definitions. Scope both reads to the authenticated caller
-before binding them. The bindings accept the registry builder's `search({ query }, { limit })`
-and `describe({ id })` shape. Return no descriptor for tools the caller cannot see. Missing
-and hidden entries use the same safe reason. Optional `hints.sources` and `hints.keywords` give
+to your tool server as its two discovery definitions. The bindings accept
+`search({ query }, { limit })` and `describe({ id })`.
+Optional `hints.sources` and `hints.keywords` give
 the model vocabulary to search with.
 
 Search returns schema-free hits. Describe returns one descriptor and uses

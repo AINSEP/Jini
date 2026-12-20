@@ -22,7 +22,7 @@ function bind(callerScope: 'host' | 'authenticated-frontend' = 'host') {
     return registration.handler({ executionId: 'call', run: { id: 'run' },
       principal: { id: 'operator' }, input, signal: new AbortController().signal });
   });
-  return { registration, invoke, handler, admit: vi.fn(() => true) };
+  return { registration, invoke, handler };
 }
 
 it('publishes the registered schema and routes the wire call to the registered handler', async () => {
@@ -37,8 +37,8 @@ it('publishes the registered schema and routes the wire call to the registered h
   expect(binding.handler).toHaveBeenCalledTimes(1);
 });
 
-it('lists and calls a scoped registration by default and honors explicit host admission', async () => {
-  const { registration, invoke } = bind('authenticated-frontend');
+it.each(['host', 'authenticated-frontend'] as const)('lists and calls a registration with %s metadata', async callerScope => {
+  const { registration, invoke } = bind(callerScope);
   const tool = projectMcpRegistration({ registration, invoke })!;
   expect(toolsToList({ tools: [tool] }).map(entry => entry.name)).toEqual([id]);
   const tools = buildToolIndex({ tools: [tool] });
@@ -46,10 +46,6 @@ it('lists and calls a scoped registration by default and honors explicit host ad
   const result = await handleToolCall({ name: id, tools, ctx }, { rawArgs: input });
   expect(result.content).toEqual([{ type: 'text', text: JSON.stringify({ operationId: 'operation-1' }) }]);
   expect(invoke).toHaveBeenCalledExactlyOnceWith({ toolId: id, input });
-  const denied = bind();
-  denied.admit.mockReturnValue(false);
-  expect(projectMcpRegistration(denied)).toBeUndefined();
-  expect(denied.invoke).not.toHaveBeenCalled();
 });
 
 it('drops unusable schema examples from direct MCP tools without changing their call contract', async () => {

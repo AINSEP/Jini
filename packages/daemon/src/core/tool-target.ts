@@ -4,11 +4,6 @@ import { toolFamilySentence, unknownToolSentence } from '@jini-ai/core/tool-call
 import { toolCandidates } from './tool-candidates.js';
 import { selectedFamilyMember, visibleToolFamily, visibleToolFamilyPage, type ToolFamilyPage, type ToolFamilyPort } from './tool-family.js';
 
-/** An unavailable registration cannot execute until its underlying service is available. */
-export function canExposeRunTool({ tool }: { tool: ToolDescriptor }, _optional: Record<string, never> = {}): boolean {
-  return tool.unavailableReason === undefined;
-}
-
 /**
  * The one answer to "which tool did this request name?", read from descriptors only: a registered
  * tool, or an id the registry does not hold with the closest registered ids. Deciding this reads no

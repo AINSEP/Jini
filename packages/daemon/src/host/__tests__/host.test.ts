@@ -98,7 +98,7 @@ it('mounts native command surfaces with bound dispatch, approval, audit and a pe
     expect(a.credential).not.toBe(b.credential);
     expect(a.resultScope()).toBe(JSON.stringify([f.required.identity.auditWorkspaceId, 'owner', first.runId]));
     expect(a.resultScope()).not.toBe(b.resultScope());
-    expect(a.admit({ toolId: 'scoped.write' })).toBe(true);
+    expect(a.commands.map(({ id }) => id)).toContain('scoped.write');
     await expect(a.dispatch({ toolId: 'unregistered', input: {} })).rejects.toThrow();
     await expect(a.dispatch({ toolId: 'scoped.write', input: {}, requireReadOnly: true })).rejects.toThrow();
     expect(handler).not.toHaveBeenCalled();
@@ -112,11 +112,11 @@ it('mounts native command surfaces with bound dispatch, approval, audit and a pe
       type: 'tool_use', toolOrigin: 'bridge', name: 'scoped.write',
     }) }));
     await running.get(first.runId)!();
-    expect(a.admit({ toolId: 'scoped.write' })).toBe(false);
+    expect(a.commands.map(({ id }) => id)).toContain('scoped.write');
     expect(() => a.resultScope()).toThrow('Run tool access has ended');
     await expect(a.dispatch({ toolId: 'scoped.write', input: {} })).rejects.toThrow('Run tool access has ended');
     expect(handler).toHaveBeenCalledTimes(1);
-    expect(b.admit({ toolId: 'scoped.write' })).toBe(true);
+    expect(b.commands.map(({ id }) => id)).toContain('scoped.write');
     await running.get(second.runId)!();
   } finally { await host.close({}); }
 });

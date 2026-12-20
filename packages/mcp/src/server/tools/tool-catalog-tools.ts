@@ -218,7 +218,7 @@ const daemonSearchTool: McpToolDef = {
     const params = new URLSearchParams({ q: query });
     if (typeof args.limit === 'number') params.set('limit', String(args.limit));
     const data = await getDaemonJson<ToolCatalogSearchResponse>({ baseUrl: ctx.baseUrl, route: `/api/tools/search?${params.toString()}` }, daemonCallOptions({ ctx }));
-    return searchResult({ query, hits: data.hits, previews: data.hits.map(hit => projectCatalogHit({ hit })) });
+    return searchResult({ query, hits: data.hits, previews: data.hits.map(hit => projectCatalogHit({ hit, ctx })) });
   },
 };
 
@@ -356,7 +356,8 @@ function createBoundSearch({ bindingFor, options }: { bindingFor: BindingFor; op
       const query = requireString({ value: args.query, name: 'query' });
       const hits = await binding.search({ query }, { limit: typeof args.limit === 'number' ? args.limit : DEFAULT_TOOL_SEARCH_LIMIT });
       if (hits == null) throw new ToolInputError({ message: options.unavailableReason ?? 'No tool catalog is configured.' });
-      return searchResult({ query, hits, previews: await Promise.all(hits.map(async hit => projectCatalogHit({ hit,
+      return searchResult({ query, hits, previews: await Promise.all(hits.map(async hit => projectCatalogHit({
+        hit, ctx,
         inputSchema: hit.inputSchema ?? (boundedSignature(hit) === undefined ? (await binding.describe({ id: hit.id }))?.inputSchema : undefined),
       }))) });
     },
@@ -389,8 +390,8 @@ function descriptionPreview(description: string): string {
     : `${prefix.replace(/[\uD800-\uDBFF]$/, '').trimEnd()}…${TRUNCATION_MARKER}`;
 }
 
-function projectCatalogHit({ hit, inputSchema }: { hit: ToolCatalogHit; inputSchema?: unknown }): ToolCatalogHit {
-  const { id, description, source, score, readOnly, sideEffects, signature, metadata } = hit;
+function projectCatalogHit({ hit, inputSchema, ctx }: { hit: ToolCatalogHit; inputSchema?: unknown; ctx: McpToolContext }): ToolCatalogHit {
+  const { id, description, source, score, readOnly, sideEffects, signature, metadata, unavailableReason } = hit;
   return {
     id, description: descriptionPreview(description), source, score,
     inputSignature: boundedSignature(hit) ?? discoveryInputSignature({ inputSchema: inputSchema ?? hit.inputSchema }),
@@ -398,6 +399,8 @@ function projectCatalogHit({ hit, inputSchema }: { hit: ToolCatalogHit; inputSch
     ...(sideEffects === undefined ? {} : { sideEffects }),
     ...(isBoundedSignature(signature) ? { signature } : {}),
     ...(metadata === undefined ? {} : { metadata }),
+    // Status may contain diagnostic URLs or host credentials, so use the shared boundary redactor.
+    ...(unavailableReason === undefined ? {} : { unavailableReason: safeDiagnostic({ text: unavailableReason }, daemonCallOptions({ ctx })) }),
   };
 }
 
@@ -409,11 +412,13 @@ function createBoundDescribe({ bindingFor, options }: { bindingFor: BindingFor; 
       const id = requireString({ value: args.id, name: 'id' });
       const data = await bindingFor(ctx).describe({ id });
       if (data?.id !== id) throw new ToolInputError({ message: options.unavailableReason ?? `Tool '${id}' was not found` });
-      if (data.unavailableReason !== undefined) return unavailableCommandDescription({ id, reason: data.unavailableReason, ctx });
-      if (data.inputSchema == null) return { ...describeFields(data, false), callAs: 'none' };
+      const status = data.unavailableReason === undefined ? {} : {
+        unavailableReason: safeDiagnostic({ text: data.unavailableReason }, daemonCallOptions({ ctx })),
+      };
+      if (data.inputSchema == null) return { ...describeFields({ ...data, ...status }, false), callAs: 'none' };
       const { sideEffects, ...descriptor } = data;
       const effect = sideEffects === undefined || sideEffects === 'unknown' ? {} : { sideEffects };
-      return { ...describeFields(data, true),
+      return { ...describeFields({ ...data, ...status }, true),
         callAs: 'gateway', call: options.executeInstruction({ descriptor: { ...descriptor, ...effect } }) };
     },
   };

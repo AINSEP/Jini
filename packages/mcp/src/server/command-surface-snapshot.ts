@@ -27,12 +27,24 @@ function descriptorOf(command: CommandDefinition, schema: CommandSchema): ToolDe
   return Object.defineProperty(descriptor, 'inputExample', { get: () => command.example, enumerable: true });
 }
 
+function withStatus(checked: ReturnType<typeof inspectCommand<ToolDescriptor>>, unavailableReason: string | undefined) {
+  // A schema diagnostic takes precedence when there is no safe contract to dispatch.
+  if (unavailableReason === undefined || 'reason' in checked) return checked;
+  return { ...checked, descriptor: { ...checked.descriptor, unavailableReason } };
+}
+
 function prepareCommand(original: SurfaceCommand, schema: CommandSchema) {
-  if (!isStructuralCommand(original)) return inspectCommand(original, { generateExample: false });
+  if (!isStructuralCommand(original)) {
+    // Preserve lazy example access while checking the schema independently of authored status.
+    const fields = Object.getOwnPropertyDescriptors(original);
+    Reflect.deleteProperty(fields, 'unavailableReason');
+    const descriptor = Object.defineProperties({}, fields) as ToolDescriptor;
+    return withStatus(inspectCommand(descriptor, { generateExample: false }), original.unavailableReason);
+  }
   const descriptor = orFallbackSync({
     work: () => descriptorOf(original, schema), fallback: undefined, step: 'Read command input schema',
   });
-  if (descriptor && descriptor.inputSchema != null) return inspectCommand(descriptor);
+  if (descriptor && descriptor.inputSchema != null) return withStatus(inspectCommand(descriptor), original.unavailableReason);
   const { id, description, readOnly } = original;
   return inspectCommand({ id, description, ...(readOnly === undefined ? {} : { readOnly }),
     unavailableReason: `Command "${id}" is unavailable because its input schema could not be read.` });
@@ -69,7 +81,6 @@ function prepareRow({ original, schema, byId, reservedId }: {
   try {
     const availability = prepareCommand(original, schema);
     byId.set(id, { original, availability });
-    if ('reason' in availability) return [];
     return [indexedRow({ original, descriptor: availability.descriptor })];
   } catch (cause) {
     throw new SnapshotCommandError(id, 'prepare', { cause });
@@ -132,7 +143,7 @@ function commandRejection(error: SnapshotCommandError, original: SurfaceCommand)
 
 export type PreparedSnapshot = ReturnType<typeof prepareSnapshot>;
 
-/** Capture one immutable index per registry revision, with no permissions cached across calls.
+/** Capture one immutable index per registry revision, used by both discovery and execution.
  * Only an accepted revision replaces the cached index; the snapshot records which one it is. */
 export function commandSnapshots(
   { source, schema, report, reservedId }: { source: Source; schema: CommandSchema; report: Report; reservedId: string },

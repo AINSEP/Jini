@@ -37,7 +37,6 @@ it('drops host result metadata from a raw tool handler', async () => {
 it('drops host result metadata from projectMcpRegistration', async () => {
   const tool = projectMcpRegistration({
     registration: { descriptor: { id: 'projected_host', inputSchema: { type: 'object' } } },
-    admit: () => true,
     invoke: async () => hostEnvelope,
   })!;
   expect(await handleToolCall({ name: tool.name, tools: buildToolIndex({ tools: [tool] }), ctx })).toEqual(expectedHostResult);

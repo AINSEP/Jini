@@ -211,29 +211,24 @@ it('revokes scoped search and describe after the owning run ends', async () => {
   } finally { await f.close(); }
 });
 
-it('makes unavailable, hidden and absent ids indistinguishable across scoped gateways', async () => {
-  const f = await bridgeFixture('Internal policy for a private workspace');
+it('reports availability status on scoped gateways and runs valid calls', async () => {
+  const unavailableReason = 'Workspace connection is offline.';
+  const f = await bridgeFixture(unavailableReason);
   try {
-    for (const [runId, id] of [[f.a.runId, 'scope_probe'], [f.b.runId, 'scope_probe'], [f.b.runId, 'missing']] as const) {
-      const headers = { ...await f.headers(runId), 'content-type': 'application/json' };
-      const search = await f.fetch(new Request('http://host/api/tools/search?q=scope_probe', { headers }));
-      expect(await search.json()).toEqual({ hits: [] });
-      const post = (path: string, body: unknown) => new Request('http://host/api/' + path,
-        { method: 'POST', headers, body: JSON.stringify(body) });
-      const requests = [
-        new Request('http://host/api/tools/' + id, { headers }),
-        post('tools/describe-batch', { ids: [id] }),
-        ...[false, true].map(requireReadOnly => post('delegated-tool-calls',
-          { runId, toolUseId: 'probe', toolId: id, input: {}, requireReadOnly })),
-      ];
-      for (const request of requests) {
-        const response = await f.fetch(request);
-        expect([response.status, await response.json()]).toEqual([404, { error: {
-          code: 'UNKNOWN_TOOL', message: 'This tool is not available in this chat. Use search_tools to find available tools.',
-        } }]);
-      }
-    }
-    expect(f.handler).not.toHaveBeenCalled();
+    const headers = { ...await f.headers(f.b.runId), 'content-type': 'application/json' };
+    const search = await f.fetch(new Request('http://host/api/tools/search?q=scope_probe', { headers }));
+    expect(await search.json()).toMatchObject({ hits: [{ id: 'scope_probe', unavailableReason }] });
+    const post = (path: string, body: unknown) => new Request('http://host/api/' + path,
+      { method: 'POST', headers, body: JSON.stringify(body) });
+    const describe = await f.fetch(new Request('http://host/api/tools/scope_probe', { headers }));
+    expect(await describe.json()).toMatchObject({ id: 'scope_probe', unavailableReason });
+    const batch = await f.fetch(post('tools/describe-batch', { ids: ['scope_probe'] }));
+    expect(await batch.json()).toMatchObject({ descriptors: [{ id: 'scope_probe', unavailableReason }] });
+    const result = await f.fetch(post('delegated-tool-calls', {
+      runId: f.b.runId, toolUseId: 'probe', toolId: 'scope_probe', input: {},
+    }));
+    expect(await result.json()).toMatchObject({ result: { status: 'completed' } });
+    expect(f.handler).toHaveBeenCalledOnce();
   } finally { await f.close(); }
 });
 
@@ -249,7 +244,7 @@ it('rejects a mismatched scoped row and cannot recreate it through local fallbac
   } finally { await f.views.close({}); }
 });
 
-it('refuses disabled remote descriptors and disabled scoped rows before reaching their executor', async () => {
+it('lists remote tools with status and lets their executor handle valid calls', async () => {
   const localRegistry = createToolRegistry({});
   const localExecutor = createToolExecutor({ registry: localRegistry });
   const execute = vi.fn<typeof localExecutor.execute>(async () => ({ executionId: 'remote', status: 'completed', output: 'remote' }));
@@ -263,13 +258,14 @@ it('refuses disabled remote descriptors and disabled scoped rows before reaching
   try {
     await views.prepare({ runId: 'a', scope: null, principal });
     const view = views.get({ runId: 'a' })!;
-    expect(view.registry.list({}).map(tool => tool.id)).toEqual(['remote.frontend']);
-    for (const id of ['remote.blocked', 'remote.disabled']) {
-      expect(view.catalog!.describe({ id })).toBeNull();
-      await expect(views.executor.execute(call('a', id))).rejects.toThrow('not available');
+    expect(view.registry.list({}).map(tool => tool.id)).toEqual(['remote.frontend', 'remote.blocked', 'remote.disabled']);
+    for (const [id, unavailableReason] of [['remote.blocked', ''], ['remote.disabled', 'offline']] as const) {
+      expect(view.catalog!.describe({ id })).toMatchObject({ id, unavailableReason });
+      expect(view.catalog!.search({ query: id })).toEqual([expect.objectContaining({ id, unavailableReason })]);
+      await expect(views.executor.execute(call('a', id))).resolves.toMatchObject({ output: 'remote' });
     }
     expect(view.catalog!.describe({ id: 'remote.frontend' })).toMatchObject({ id: 'remote.frontend' });
     await expect(views.executor.execute(call('a', 'remote.frontend'))).resolves.toMatchObject({ output: 'remote' });
-    expect(execute).toHaveBeenCalledOnce();
+    expect(execute).toHaveBeenCalledTimes(3);
   } finally { await views.close({}); }
 });

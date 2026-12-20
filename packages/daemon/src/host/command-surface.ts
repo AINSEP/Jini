@@ -20,7 +20,6 @@ export interface RunCommandSurfaceBinding {
   readonly credential: string;
   readonly commands: readonly ToolDescriptor[];
   resultScope(): string;
-  admit(call: { toolId: string }): boolean;
   dispatch(call: ScopedCommand): Promise<unknown>;
 }
 
@@ -93,7 +92,6 @@ export function prepareRunCommandSurface(deps: HostBindingDeps, _options = {}) {
     return deps.mount({
       runId, actor, credential, commands,
       resultScope: () => { requireLive(); return JSON.stringify([actor.scope, actor.principal, actor.run]); },
-      admit: ({ toolId }) => active() && commands.some(command => command.id === toolId),
       dispatch: async ({ signal, toolId, input, operationId, requireReadOnly, invocation }) => {
         requireLive();
         const commandInvocation = bindInvocation(actor, invocation);

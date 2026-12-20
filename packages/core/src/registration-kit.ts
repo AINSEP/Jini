@@ -26,7 +26,7 @@ export { isRecord, isNonArrayRecord } from "./records.js";
  * the handler — and that judgement stays recorded in the domain file next to the handler it
  * describes, where a reviewer reading the handler can see it.
  */
-import { ToolInputError, type ToolDescriptor, type ToolExecutionOptions, type ToolHandler, type ToolRegistration } from "./tool-registry.js";
+import { ToolInputError, type ToolExecutionOptions, type ToolHandler, type ToolRegistration } from "./tool-registry.js";
 import type { Result } from "./primitives/index.js";
 import type { AgentToolSideEffect, AgentToolDefinition } from "./agent-tools.js";
 import { toolMetadataFor, type ToolMetadata } from "./tool-metadata.js";
@@ -642,7 +642,6 @@ function registrationFor(
 /** Ports a host binds to its current caller. The dispatcher owns input validation, authorization and approval. */
 export interface ToolProjectionInput {
   readonly registration: Pick<ToolRegistration, 'descriptor'>;
-  readonly admit?: (required: { descriptor: ToolDescriptor }) => boolean;
   readonly invoke: NonNullable<ToolExecutionOptions['invokeTool']>;
 }
 
@@ -651,15 +650,14 @@ export interface ProjectedToolRegistration {
   readonly execute: (input: Record<string, unknown>) => Promise<unknown>;
 }
 
-/** Projects a registered tool through the host dispatcher, with optional host admission. */
+/** Projects a registered tool through the host dispatcher. */
 export function projectToolRegistration(
-  { registration, admit, invoke }: ToolProjectionInput,
+  { registration, invoke }: ToolProjectionInput,
   { authenticatedFrontend }: { authenticatedFrontend?: AbortSignal } = {},
 ): ProjectedToolRegistration | undefined {
   const { descriptor } = registration;
   const { id, inputSchema } = descriptor;
-  const hostAdmits = () => admit?.({ descriptor }) ?? true;
-  if (authenticatedFrontend?.aborted || !hostAdmits()) return undefined;
+  if (authenticatedFrontend?.aborted) return undefined;
   const schema = { value: inputSchema };
   if (!isNonArrayRecord(schema) || schema.value.type !== 'object') {
     throw new Error(`Cannot project '${id}' without an object input schema`);
@@ -669,7 +667,6 @@ export function projectToolRegistration(
     execute: async input => {
       // A frontend dispatch closure can outlive its authenticated session.
       if (authenticatedFrontend?.aborted) throw new ToolInputError({ message: 'The authenticated frontend session has ended' });
-      if (!hostAdmits()) throw new ToolInputError({ message: `The host denied tool '${id}'` });
       return invoke({ toolId: id, input });
     },
   };

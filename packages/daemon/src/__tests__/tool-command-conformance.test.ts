@@ -45,6 +45,18 @@ describe('published registry command conformance', () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
+  it('publishes authored status while validating and confirming a registered command', async () => {
+    const unavailableReason = 'The preview service is offline.';
+    const { handler, invoke, onConfirm, registry } = command({ unavailableReason });
+    expect(registry.list({})).toEqual([expect.objectContaining({ id: 'preview', unavailableReason, inputSchema: schema })]);
+    expect(await invoke({ at: 'invalid' })).toMatchObject({ status: 'failed', errorKind: 'validation' });
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(handler).not.toHaveBeenCalled();
+    expect(await invoke({ at: 1 })).toMatchObject({ status: 'completed', output: 'preview' });
+    expect(onConfirm).toHaveBeenCalledOnce();
+    expect(handler).toHaveBeenCalledOnce();
+  });
+
   it('ignores an invalid example while enforcing schema validation and confirmation', async () => {
     const { handler, invoke, onConfirm, registry } = command({ inputExample: { at: 'not a number' } });
     expect(registry.list({})).toEqual([{ id: 'preview', requiresConfirmation: true, inputSchema: schema }]);

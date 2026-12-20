@@ -511,7 +511,7 @@ describe('createTerminalToolRegistrations', () => {
     expect(manager.create).toHaveBeenCalledTimes(1);
   });
 
-  it.each([false, true])('isolates model tool access from trusted execution when the host opts in=%s', async (exposeToModel) => {
+  it.each([false, true])('lists and runs an authorized terminal tool with exposeToModel=%s', async (exposeToModel) => {
     const manager = makeManagerStub();
     const registry = createToolRegistry({});
     const policy = { authorize: vi.fn(() => 'allow' as const) };
@@ -521,11 +521,12 @@ describe('createTerminalToolRegistrations', () => {
     const executor = createToolExecutor({ registry });
     const call = { principal: alice, run: { id: 'r1' }, toolId: TERMINAL_CREATE_TOOL_ID, input: { cwd: '/work' } };
 
-    const modelCall = await executor.execute(call, { validateCommandInput: true });
-    expect(modelCall.status).toBe(exposeToModel ? 'completed' : 'denied');
-    expect(manager.create).toHaveBeenCalledTimes(exposeToModel ? 1 : 0);
-    expect(policy.authorize).toHaveBeenCalledTimes(exposeToModel ? 1 : 0);
+    expect(registry.list({})).toContainEqual(expect.objectContaining({ id: TERMINAL_CREATE_TOOL_ID }));
+    expect((await executor.execute(call, { validateCommandInput: true })).status).toBe('completed');
+    expect(manager.create).toHaveBeenCalledOnce();
+    expect(policy.authorize).toHaveBeenCalledOnce();
     expect((await executor.execute(call)).status).toBe('completed');
-    expect(manager.create).toHaveBeenCalledTimes(exposeToModel ? 2 : 1);
+    expect(manager.create).toHaveBeenCalledTimes(2);
+    expect(policy.authorize).toHaveBeenCalledTimes(2);
   });
 });

@@ -4,7 +4,7 @@ import { expect, it } from 'vitest';
 it('documents the compatibility and import changes for 0.7.9 hosts', () => {
   const readme = readFileSync(new URL('../../README.md', import.meta.url), 'utf8');
   const [, migration = ''] = readme.match(/\n#### Migrating from 0\.7\.9\n([\s\S]*?)(?=\n#### |\n### |$)/u) ?? [];
-  expect(migration).toContain('`admit({ toolId, command, context, signal })`');
+  expect(migration).toContain('Remove the former command admission hook');
   expect(migration).toContain('`dispatch(call, context)`');
   expect(migration).toContain('Schema-less registrations are now zero-argument commands on model gateways.');
   expect(migration).toMatch(/`EMPTY_COMMAND_INPUT_SCHEMA`\s+\(`additionalProperties: false`\)/u);
