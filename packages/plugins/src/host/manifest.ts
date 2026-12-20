@@ -416,7 +416,8 @@ function validateContributionList(
   _optional: Record<string, never> = {},
 ): PluginValidationError[] {
   if (!CONTRIBUTION_KEY_SET.has(key)) {
-    return [contributesInvalid(`unknown contributes key '${key}' (expected one of ${CONTRIBUTION_KEYS.join(", ")})`)];
+    // Future contribution types do not affect validation of contributions this host understands.
+    return [];
   }
   if (!Array.isArray(list) || list.some((entry) => typeof entry !== "string" || entry.trim() === "")) {
     return [contributesInvalid(`contributes.${key} must be a list of non-empty strings`)];

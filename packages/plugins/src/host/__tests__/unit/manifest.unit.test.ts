@@ -344,8 +344,8 @@ test("contributes: every malformed entry is CONTRIBUTES_INVALID, collected, not 
   assert.ok(result.errors.some((error) => error.message.includes("'word-count.*' must name one thing")));
 });
 
-test("contributes: an unknown list name and a non-object block are refused", () => {
-  assert.deepEqual(codesOf(validateManifest(required(validManifest({ contributes: { hooks: ["x"] } as unknown as NonNullable<PluginManifest["contributes"]> })))), ["CONTRIBUTES_INVALID"]);
+test("contributes: unknown keys are ignored and a non-object block is refused", () => {
+  assert.deepEqual(codesOf(validateManifest(required(validManifest({ contributes: { routes: ["GET /ok"], future: { format: 2 } } as unknown as NonNullable<PluginManifest["contributes"]> })))), []);
   assert.deepEqual(codesOf(validateManifest(required(validManifest({ contributes: ["routes"] as unknown as NonNullable<PluginManifest["contributes"]> })))), ["CONTRIBUTES_INVALID"]);
 });
 
