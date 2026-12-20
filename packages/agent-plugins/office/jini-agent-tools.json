@@ -3,7 +3,7 @@
   "tools": [
     {
       "name": "doc_list",
-      "description": "List workspace Office docs by title.\nUse when: Finding files and their saved revisions before opening or editing.\nDon't use when: You need spreadsheet rows or a document\u2019s content.\nArguments: Optional title substring (search or query) and trash filter.\nReturns: The workspace catalog rows.\nSide effects: Reads the current workspace catalog.\nFails when: No workspace catalog is connected (OFFICE_CATALOG_UNAVAILABLE), the request is cancelled (ABORTED), or the catalog read fails (OFFICE_CATALOG_READ_FAILED).",
+      "description": "List workspace Office docs by title.\nUse when: Finding files and their saved revisions before opening or editing.\nDon't use when: You need spreadsheet rows or a document’s content.\nArguments: Optional title substring (search or query) and trash filter.\nReturns: The workspace catalog rows.\nSide effects: Reads the current workspace catalog.\nFails when: No workspace catalog is connected (OFFICE_CATALOG_UNAVAILABLE), the request is cancelled (ABORTED), or the catalog read fails (OFFICE_CATALOG_READ_FAILED).",
       "effect": "read",
       "module": "tools/list-docs.mjs",
       "inputSchema": {
@@ -71,7 +71,7 @@
     },
     {
       "name": "doc_create",
-      "description": "Create an Office document with optional Markdown.",
+      "description": "Start a new Office document with a title and optional Markdown.\nUse when: You need a new editable document.\nDon't use when: You are importing Library files or editing an existing document.\nArguments: Title, optional Markdown and optional quick-note association.\nReturns: The created document ID, revision and route.\nSide effects: Creates a document and records catalog undo.\nFails when: The title is invalid or the workspace catalog is unavailable.",
       "effect": "write",
       "module": "tools/doc-create.mjs",
       "inputSchema": {
@@ -95,11 +95,23 @@
           "title"
         ],
         "additionalProperties": false
+      },
+      "purpose": "Start a new Office document with a title and optional Markdown.",
+      "metadata": {
+        "title": "Start a new Office document with a title and optional Markdown",
+        "search": {
+          "keywords": "create new blank document title markdown draft quick note",
+          "queries": [
+            "Create a blank Office document named Intake",
+            "Start a new titled document with Markdown",
+            "Create a new quick-note document"
+          ]
+        }
       }
     },
     {
       "name": "doc_open",
-      "description": "Open an Office document and make it active.",
+      "description": "Open an Office document and make it active.\nUse when: You want to navigate to a saved Office document.\nDon't use when: You only need its text or want to list documents.\nArguments: Optional document ID or officeId from the catalog.\nReturns: The active document ID, revision and editor route.\nSide effects: Activates the document and navigates to the editor.\nFails when: The document is unavailable or trashed.",
       "effect": "write",
       "module": "tools/doc-open.mjs",
       "inputSchema": {
@@ -117,11 +129,23 @@
           }
         },
         "additionalProperties": false
+      },
+      "purpose": "Open an Office document and make it active.",
+      "metadata": {
+        "title": "Open an Office document and make it active",
+        "search": {
+          "keywords": "open navigate activate existing document editor route recent",
+          "queries": [
+            "Open our saved Office document in the editor",
+            "Switch to the Proposal document editor",
+            "Navigate to and activate the existing document"
+          ]
+        }
       }
     },
     {
       "name": "doc_rename",
-      "description": "Rename an Office document at its catalog revision.",
+      "description": "Rename an Office document at its catalog revision.\nUse when: You want to change a saved document title.\nDon't use when: You want to change the text inside the document.\nArguments: Optional document ID or officeId, catalog revision and new title.\nReturns: The renamed catalog entry and its revision.\nSide effects: Changes the title and records an undo inverse.\nFails when: The title is invalid or the catalog revision has changed.",
       "effect": "write",
       "module": "tools/doc-rename.mjs",
       "inputSchema": {
@@ -153,11 +177,23 @@
           "title"
         ],
         "additionalProperties": false
+      },
+      "purpose": "Rename an Office document at its catalog revision.",
+      "metadata": {
+        "title": "Rename an Office document at its catalog revision",
+        "search": {
+          "keywords": "rename retitle change document title catalog revision heading name",
+          "queries": [
+            "Rename the Office document to Annual Plan",
+            "Change this document catalog title to Budget",
+            "Retitle an existing Office document"
+          ]
+        }
       }
     },
     {
       "name": "doc_duplicate",
-      "description": "Duplicate an Office document at its catalog revision.",
+      "description": "Duplicate an Office document at its catalog revision.\nUse when: You want a separate editable copy of an existing document.\nDon't use when: You want to create a blank document or export a download.\nArguments: Optional document ID or officeId and catalog revision.\nReturns: The duplicate document ID, route and catalog revision.\nSide effects: Creates a copy and records catalog undo.\nFails when: The source is unavailable or its revision has changed.",
       "effect": "write",
       "module": "tools/doc-duplicate.mjs",
       "inputSchema": {
@@ -183,11 +219,23 @@
           "revision"
         ],
         "additionalProperties": false
+      },
+      "purpose": "Duplicate an Office document at its catalog revision.",
+      "metadata": {
+        "title": "Duplicate an Office document at its catalog revision",
+        "search": {
+          "keywords": "duplicate clone copy existing editable office document catalog revision",
+          "queries": [
+            "Duplicate this Office document as an editable copy",
+            "Clone the existing document for a separate draft",
+            "Make a duplicate of the saved Office document"
+          ]
+        }
       }
     },
     {
       "name": "doc_trash",
-      "description": "Move a document to Trash or restore it.",
+      "description": "Move an Office document to Trash or restore it.\nUse when: You want to trash a document or restore a trashed document.\nDon't use when: You want to undo an edit to a document.\nArguments: Optional document ID or officeId, catalog revision and trashed flag.\nReturns: The updated catalog entry and trash state.\nSide effects: Moves the entry to or from Trash. Deletion uses the host delete action.\nFails when: The catalog revision has changed or the host delete action is unavailable.",
       "effect": "write",
       "module": "tools/doc-trash.mjs",
       "inputSchema": {
@@ -217,11 +265,23 @@
           "trashed"
         ],
         "additionalProperties": false
+      },
+      "purpose": "Move an Office document to Trash or restore it.",
+      "metadata": {
+        "title": "Move an Office document to Trash or restore it",
+        "search": {
+          "keywords": "trash restore remove deleted document recover recycle catalog",
+          "queries": [
+            "Move this Office document to Trash",
+            "Restore my Office document from Trash",
+            "Recover a deleted document from the Office catalog"
+          ]
+        }
       }
     },
     {
       "name": "doc_read",
-      "description": "Read document text, sections, selection and revision.",
+      "description": "Read Office document text, headings, selection and revision.\nUse when: You need the content or active selection before an edit.\nDon't use when: You want catalog results or spreadsheet cells.\nArguments: Optional id, officeId or node. Omit selectors to read the active document.\nReturns: Text, numbered sections, selection, revisions and pending count.\nSide effects: Reads the stored snapshot or active editor draft.\nFails when: The target is unavailable or the active draft has changed.",
       "effect": "read",
       "module": "tools/doc-read.mjs",
       "inputSchema": {
@@ -243,11 +303,23 @@
           }
         },
         "additionalProperties": false
+      },
+      "purpose": "Read Office document text, headings, selection and revision.",
+      "metadata": {
+        "title": "Read Office document text, headings, selection and revision",
+        "search": {
+          "keywords": "read inspect document text headings selection current saved revision",
+          "queries": [
+            "Read the active document and list its headings",
+            "Inspect my selected document text and revision",
+            "Read the contents of the saved Office document"
+          ]
+        }
       }
     },
     {
       "name": "doc_undo",
-      "description": "Undo the last edit at the current editor revision.",
+      "description": "Undo the last Office document edit.\nUse when: You want to reverse a document edit or suggestion.\nDon't use when: You want to restore a document from Trash.\nArguments: Optional id, officeId or node and the current editor revision.\nReturns: The updated revision, pending count and undo state.\nSide effects: Replays document history at the current revision.\nFails when: The revision changed or no undoable edit remains.",
       "effect": "write",
       "module": "tools/doc-undo.mjs",
       "inputSchema": {
@@ -277,11 +349,23 @@
           "revision"
         ],
         "additionalProperties": false
+      },
+      "purpose": "Undo the last Office document edit.",
+      "metadata": {
+        "title": "Undo the last Office document edit",
+        "search": {
+          "keywords": "undo reverse revert last office document edit suggestion history",
+          "queries": [
+            "Undo the last Office document edit",
+            "Revert the most recent document suggestion",
+            "Undo a saved revision change to this document"
+          ]
+        }
       }
     },
     {
       "name": "doc_insert",
-      "description": "Insert Markdown into a document at its current revision.",
+      "description": "Insert Markdown into an Office document.\nUse when: You want to append Markdown or insert it after a numbered section.\nDon't use when: You want to replace a section or literal phrase.\nArguments: Markdown, current revision, optional section index and document selectors.\nReturns: The new revision and suggestion or live draft state.\nSide effects: Adds document content at the supplied revision.\nFails when: The revision changed or the section index is invalid.",
       "effect": "write",
       "module": "tools/doc-insert.mjs",
       "inputSchema": {
@@ -322,11 +406,23 @@
           "revision"
         ],
         "additionalProperties": false
+      },
+      "purpose": "Insert Markdown into an Office document.",
+      "metadata": {
+        "title": "Insert Markdown into an Office document",
+        "search": {
+          "keywords": "insert append add markdown document after section prepend paragraph",
+          "queries": [
+            "Append a Markdown paragraph to my Office document",
+            "Insert Markdown after section two of the document",
+            "Add Markdown at the top of the Office document"
+          ]
+        }
       }
     },
     {
       "name": "doc_replace_section",
-      "description": "Replace a numbered document section with Markdown.",
+      "description": "Replace a numbered Office document section with Markdown.\nUse when: You want to rewrite a whole section under a heading.\nDon't use when: You want to edit an exact phrase or the active selection.\nArguments: Section number, replacement Markdown, current revision and optional document selectors.\nReturns: The updated revision and suggestion or live draft state.\nSide effects: Replaces the targeted section.\nFails when: The revision changed or the selected section is unavailable.",
       "effect": "write",
       "module": "tools/doc-replace-section.mjs",
       "inputSchema": {
@@ -368,11 +464,23 @@
           "revision"
         ],
         "additionalProperties": false
+      },
+      "purpose": "Replace a numbered Office document section with Markdown.",
+      "metadata": {
+        "title": "Replace a numbered Office document section with Markdown",
+        "search": {
+          "keywords": "replace rewrite numbered whole document section heading markdown",
+          "queries": [
+            "Replace section two of the document with Markdown",
+            "Rewrite the whole numbered section under the Budget heading",
+            "Replace a document section and preserve its heading"
+          ]
+        }
       }
     },
     {
       "name": "doc_rewrite_selection",
-      "description": "Replace the selected text with Markdown.",
+      "description": "Rewrite the active Office document selection.\nUse when: You want to rewrite text already highlighted in the editor.\nDon't use when: You want to replace a whole section or a literal phrase elsewhere.\nArguments: Exact selected text, replacement Markdown, revision and optional document selectors.\nReturns: The updated revision and suggestion or live draft state.\nSide effects: Replaces the text of the active selection.\nFails when: The selection no longer matches or the revision changed.",
       "effect": "write",
       "module": "tools/doc-rewrite-selection.mjs",
       "inputSchema": {
@@ -414,11 +522,23 @@
           "revision"
         ],
         "additionalProperties": false
+      },
+      "purpose": "Rewrite the active Office document selection.",
+      "metadata": {
+        "title": "Rewrite the active Office document selection",
+        "search": {
+          "keywords": "rewrite polish highlighted active selection selected document text",
+          "queries": [
+            "Rewrite the text I highlighted in the document",
+            "Polish the active selection in this Office document",
+            "Replace selected document text with Markdown"
+          ]
+        }
       }
     },
     {
       "name": "doc_replace_text",
-      "description": "Replace a literal phrase while preserving adjacent formatting.",
+      "description": "Replace literal text in an Office document.\nUse when: You want to fix an exact phrase or spelling while preserving adjacent formatting.\nDon't use when: You want to rewrite a section or the active selection.\nArguments: Exact find text, replacement text, revision, optional occurrence and optional document selectors.\nReturns: The updated revision and suggestion or live draft state.\nSide effects: Replaces the requested phrase occurrences.\nFails when: The revision changed or the phrase could not be found.",
       "effect": "write",
       "module": "tools/doc-replace-text.mjs",
       "inputSchema": {
@@ -472,11 +592,23 @@
           "revision"
         ],
         "additionalProperties": false
+      },
+      "purpose": "Replace literal text in an Office document.",
+      "metadata": {
+        "title": "Replace literal text in an Office document",
+        "search": {
+          "keywords": "replace literal find exact phrase document text spelling occurrences",
+          "queries": [
+            "Find and replace an exact phrase in the document",
+            "Fix all occurrences of a spelling in the Office document",
+            "Replace only the second match of a literal phrase"
+          ]
+        }
       }
     },
     {
       "name": "doc_format",
-      "description": "Apply typography or paragraph alignment to a document.",
+      "description": "Format typography and alignment in an Office document.\nUse when: You want bold, italic, underline, font or alignment for a section or document.\nDon't use when: You want to change the words in the document.\nArguments: Current revision, style options, optional section and optional document selectors.\nReturns: The updated revision and suggestion or live draft state.\nSide effects: Changes formatting while retaining the document text.\nFails when: The style or section is invalid or the revision has changed.",
       "effect": "write",
       "module": "tools/doc-format.mjs",
       "inputSchema": {
@@ -539,11 +671,23 @@
           "revision"
         ],
         "additionalProperties": false
+      },
+      "purpose": "Format typography and alignment in an Office document.",
+      "metadata": {
+        "title": "Format typography and alignment in an Office document",
+        "search": {
+          "keywords": "format style typography bold italic underline font align document",
+          "queries": [
+            "Bold a numbered section of my Office document",
+            "Change the document font and paragraph alignment",
+            "Italicize a document section without rewriting it"
+          ]
+        }
       }
     },
     {
       "name": "doc_save",
-      "description": "Save the current document revision.",
+      "description": "Save the current Office document revision.\nUse when: You want to persist the active or targeted document edits.\nDon't use when: You want a DOCX or PDF in the Library.\nArguments: Optional document selectors and current revision.\nReturns: The saved document ID, revision and pending count.\nSide effects: Persists a draft or accepts suggestions created during this turn.\nFails when: The document changed or the owner must review suggestions.",
       "effect": "write",
       "module": "tools/doc-save.mjs",
       "inputSchema": {
@@ -571,11 +715,23 @@
           }
         },
         "additionalProperties": false
+      },
+      "purpose": "Save the current Office document revision.",
+      "metadata": {
+        "title": "Save the current Office document revision",
+        "search": {
+          "keywords": "save persist store commit revision office document unsaved draft",
+          "queries": [
+            "Save the current Office document edits",
+            "Persist my unsaved document draft",
+            "Save the active document at its revision"
+          ]
+        }
       }
     },
     {
       "name": "doc_export",
-      "description": "Export the saved Office document to Library.",
+      "description": "Export an Office document to Library as DOCX or PDF.\nUse when: You want one or both file formats from a saved document revision.\nDon't use when: You want to import Library sources or just save editor changes.\nArguments: PDF or DOCX format, optional formats array, optional document selectors and saved revision.\nReturns: The export revision, Library files and pending suggestion count.\nSide effects: Writes export files with a source revision precondition.\nFails when: The document changed or requires owner review.",
       "effect": "write",
       "module": "tools/doc-export.mjs",
       "inputSchema": {
@@ -659,11 +815,23 @@
             "additionalProperties": false
           }
         ]
+      },
+      "purpose": "Export an Office document to Library as DOCX or PDF.",
+      "metadata": {
+        "title": "Export an Office document to Library as DOCX or PDF",
+        "search": {
+          "keywords": "export convert word docx pdf office document library saved artifact",
+          "queries": [
+            "Export the Office document as Word DOCX",
+            "Save PDF and DOCX copies of the document to Library",
+            "Export the saved document as a PDF"
+          ]
+        }
       }
     },
     {
       "name": "doc_import_files",
-      "description": "Create or append to a document from Library files.",
+      "description": "Import Library files into Office documents.\nUse when: You want new documents from Library sources or to append them to an existing document.\nDon't use when: You want to create a blank document or to export one.\nArguments: Create or append mode, Library source references and the revision when appending.\nReturns: The created documents or the updated document revision.\nSide effects: Converts Library sources and creates or updates the target document.\nFails when: A source is unavailable or the target revision changed.",
       "effect": "write",
       "module": "tools/doc-import-files.mjs",
       "inputSchema": {
@@ -745,6 +913,18 @@
             "additionalProperties": false
           }
         ]
+      },
+      "purpose": "Import Library files into Office documents.",
+      "metadata": {
+        "title": "Import Library files into Office documents",
+        "search": {
+          "keywords": "import library source files create append convert word document",
+          "queries": [
+            "Import a Library Word file into a new Office document",
+            "Append Library source files to an existing document",
+            "Convert Library files into Office documents"
+          ]
+        }
       }
     }
   ]

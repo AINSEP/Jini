@@ -13,6 +13,16 @@
     "kind": "library",
     "runtime": "universal",
     "entries": {
+      "./docs": "universal",
+      "./docs/styles.css": "browser",
+      "./slides": "universal",
+      "./spreadsheets": "universal",
+      "./pdf": "universal",
+      "./export": "universal",
+      "./notes": "universal",
+      "./stickies": "universal",
+      "./storage": "universal",
+      "./testing": "universal",
       "./docs/docx": "node",
       "./docs/print": "node",
       "./docs/tiptap": "browser"
@@ -50,16 +60,16 @@
       ]
     },
     "optionalPeers": {
-      "@tiptap/core": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install @tiptap/core to use this adapter.",
-      "@tiptap/pm": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install @tiptap/pm to use this adapter.",
-      "@tiptap/react": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install @tiptap/react to use this adapter.",
-      "@tiptap/starter-kit": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install @tiptap/starter-kit to use this adapter.",
-      "@tiptap/extension-table": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install @tiptap/extension-table to use this adapter.",
-      "@tiptap/extension-image": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install @tiptap/extension-image to use this adapter.",
-      "@tiptap/extension-list": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install @tiptap/extension-list to use this adapter.",
-      "react": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install react to use this adapter.",
-      "react-dom": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install react-dom to use this adapter.",
-      "jszip": "opt-in: import @jini-ai/office/docs/docx \u2014 Install jszip to use this adapter."
+      "@tiptap/core": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/core to use this adapter.",
+      "@tiptap/pm": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/pm to use this adapter.",
+      "@tiptap/react": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/react to use this adapter.",
+      "@tiptap/starter-kit": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/starter-kit to use this adapter.",
+      "@tiptap/extension-table": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-table to use this adapter.",
+      "@tiptap/extension-image": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-image to use this adapter.",
+      "@tiptap/extension-list": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-list to use this adapter.",
+      "react": "opt-in: import @jini-ai/office/docs/tiptap — Install react to use this adapter.",
+      "react-dom": "opt-in: import @jini-ai/office/docs/tiptap — Install react-dom to use this adapter.",
+      "jszip": "opt-in: import @jini-ai/office/docs/docx — Install jszip to use this adapter."
     }
   },
   "type": "module",
