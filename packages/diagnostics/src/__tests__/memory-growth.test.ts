@@ -26,8 +26,8 @@ test('aggregation deduplicates pids, rounds after summing, groups by kind, and o
     { ...row(1, 10.4, 'main'), heapUsedBytes: 2.6 * MB }, row(2, 20.4), row(3, 30.4), row(2, 999),
     row(4, 40, 'server'), row(5, 50, 'daemon'),
   ] })).toEqual([
-    { kind: 'main', count: 1, rssMb: 10, heapUsedMb: 3 }, { kind: 'renderer', count: 2, rssMb: 51 },
-    { kind: 'server', count: 1, rssMb: 40 }, { kind: 'daemon', count: 1, rssMb: 50 },
+    { kind: 'main', count: 1, rssBytes: 10_400_000, rssMb: 10, heapUsedBytes: 2_600_000, heapUsedMb: 3 }, { kind: 'renderer', count: 2, rssBytes: 50_800_000, rssMb: 51 },
+    { kind: 'server', count: 1, rssBytes: 40_000_000, rssMb: 40 }, { kind: 'daemon', count: 1, rssBytes: 50_000_000, rssMb: 50 },
   ]);
   expect(aggregateProcessMemory({ processes: [] })).toEqual([]);
 });
@@ -123,8 +123,8 @@ test('aggregates sampled heap across processes without treating missing readings
     row(12, 9.3), { ...row(45, 11.3), heapUsedBytes: 1.4 * MB }, { ...row(80, 13.3), heapUsedBytes: 1.4 * MB },
     row(99, 8, 'server'),
   ] })).toEqual([
-    { kind: 'renderer', count: 3, rssMb: 34, heapUsedMb: 3 },
-    { kind: 'server', count: 1, rssMb: 8 },
+    { kind: 'renderer', count: 3, rssBytes: 33_900_000, rssMb: 34, heapUsedBytes: 2_800_000, heapUsedMb: 3 },
+    { kind: 'server', count: 1, rssBytes: 8_000_000, rssMb: 8 },
   ]);
 });
 

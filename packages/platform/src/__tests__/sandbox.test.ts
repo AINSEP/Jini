@@ -159,6 +159,28 @@ test('the disk walk counts file sizes without following links and stops at the e
   expect(await folderBytes([job], 1)).toBe(Infinity);
 });
 
+test('passes the wrapped command and budget signal to the injected runner', async () => {
+  const wrapped = { command: '/sandbox', args: ['--', invocation.command, ...invocation.args] };
+  let watchSignal: AbortSignal | undefined;
+  const confinement = createConfinement({ root, overrides: {
+    sandbox: { ...unconfined(), wrap: async () => wrapped },
+    limits: { diskBytes: 64, diskEntries: 10, memoryBytes: 64, tickMs: 20 },
+    memory(pid, report, signal) {
+      expect(pid).toBe(12345);
+      watchSignal = signal;
+      report(65);
+    },
+    async runner(input) {
+      expect(input).toMatchObject(wrapped);
+      input.started!(12345);
+      input.signal.throwIfAborted();
+      throw new Error('The memory budget was not applied');
+    },
+  } });
+  await expect(runConfined(request(invocation), scope, confinement)).rejects.toThrow('memory budget');
+  expect(watchSignal?.aborted).toBe(true);
+});
+
 test('disk and memory budget breaches stop the confined launch and name the budget', async () => {
   await writeFile(join(root, 'large'), Buffer.alloc(512));
   const running = request({ command: process.execPath, args: ['-e', 'setInterval(() => {}, 100)'] });

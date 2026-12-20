@@ -34,4 +34,4 @@ export function createPluginArchiveReader(
 }
 
 export { openLazyZip, ZipLimitError, ZipSourceReadError } from "./lazy-zip-reader.js";
-export type { LazyZipArchive, LazyZipDecoder, LazyZipEntry, LazyZipLimits } from "./lazy-zip-reader.js";
+export type { LazyZipArchive, LazyZipDecoder, LazyZipEntry, LazyZipLimits, LazyZipOptions } from "./lazy-zip-reader.js";

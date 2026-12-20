@@ -19,6 +19,19 @@ describe('local access host options', () => {
     expect(check('mcp-bearer', bearer)).toEqual({ ok: true });
   });
 
+  it('issues and checks the configured shell cookie instead of the default name', () => {
+    const shellCookieName = 'host_session';
+    const secret = createLocalAccessSecretStore({ bearerToken: 'session', shellCookieName });
+    expect(secret.cookie({ origin })).toBe('host_session=session; Path=/; HttpOnly; SameSite=Strict');
+    const check = (cookie: string, name = shellCookieName) => decideLocalAccess({
+      method: 'GET', rawHeaders: ['Host', new URL(origin).host, 'Cookie', cookie],
+    }, { origin, secret, shellCookieName: name, credential: 'shell-cookie' });
+    expect(check('host_session=session')).toEqual({ ok: true });
+    expect(check('local_access_19385=session')).toMatchObject({ code: 'SECRET_INVALID' });
+    expect(check('host_session=session; host_session=session')).toMatchObject({ code: 'HEADER_DUPLICATE' });
+    expect(check('host_session=session', 'bad;name')).toMatchObject({ code: 'INVALID_POLICY' });
+  });
+
   it('refuses duplicate security headers in open mode and keeps the host-selected status', () => {
     const policy = { origin, secret: createLocalAccessSecretStore(), rejectDuplicateHeaders: true,
       refusalStatuses: { HEADER_DUPLICATE: 403, HOST_DUPLICATE: 403 } };
