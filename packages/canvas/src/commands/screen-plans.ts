@@ -86,7 +86,8 @@ export function planAddScreen({ board, input }: ScreenInput): (candidate: string
 export function planUpdateScreen({ board, input }: ScreenInput, bumpRevisionOnNoOpPatch = false): ScreenPlan {
   only(input, ['command', 'screenId', 'revision', 'patch']);
   const screen = selectScreen(board, input);
-  // Row 04: Callers guard referenced handles and linked content on host HTML patches before commit.
+  // Done (row 04): Guard referenced handles and linked content on host HTML patches.
+  // The host calls assertHostHtmlPatch on this plan before commit.
   const patch = patchFields(record(input.patch, 'patch'));
   const unchanged = Object.entries(patch).every(([key, value]) => record(screen)[key] === value);
   // Empty or identical patches leave both revision counters unchanged.

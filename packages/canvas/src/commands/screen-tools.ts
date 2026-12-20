@@ -3,7 +3,7 @@ import type { CanvasHtmlPort } from '../ports.js';
 import { copyCanvasValue } from '../store-records.js';
 import { positionBesideScreen } from './board.js';
 import { choice, diagnosticLabel, number, rejectInput, string, type Input } from './input.js';
-import { elementsFor } from './screen.js';
+import { assertComponentEdit, elementsFor } from './screen.js';
 import { appendScreen, frameFields, position, reserveCanvasId, screenRoom, selectScreen } from './screen-plans.js';
 
 type PlanInput = { board: CanvasSnapshot; input: Input; html: CanvasHtmlPort; newId: () => string };
@@ -42,12 +42,17 @@ function brokenReference(screenId: string, handle: string): never {
 }
 
 function sourceReferences(board: CanvasSnapshot, screen: CanvasScreen, html: CanvasHtmlPort) {
-  const handles = new Set(elementsFor({ screen, html }).map(element => element.handle));
+  const elements = elementsFor({ screen, html });
+  const handles = new Map(elements.map(element => [element.handle, element]));
+  const definitions = new Set(board.components.map(component => component.id));
   const instances = board.instances.filter(row => row.screenId === screen.id);
   const hotspots = board.hotspots.filter(row => row.screenId === screen.id);
   for (const row of instances) {
+    const element = handles.get(row.handle);
     // Both sides must still exist before copying the binding.
-    if (!handles.has(row.handle) || !board.components.some(component => component.id === row.componentId)) brokenReference(screen.id, row.handle);
+    if (!element || !definitions.has(row.componentId)) brokenReference(screen.id, row.handle);
+    // A legacy nested binding can be detached on the source before making a copy.
+    assertComponentEdit({ board, screen, elements, element, includeDescendants: false });
   }
   for (const link of hotspots) {
     // A broken source stays visible as a repairable error even if links are omitted.
