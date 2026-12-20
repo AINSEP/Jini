@@ -2,6 +2,10 @@
   "version": 1,
   "allow": [
     {
+      "id": "0ffe9e158fcf",
+      "reason": "Job 17 completes this TODO by running the optional audit inside the same authorized offline viewport and deadline as contrast."
+    },
+    {
       "id": "aa7b2171049c",
       "reason": "Job 16 implements the TODO by reusing the offline frame lifecycle for contrast."
     },

@@ -145,7 +145,7 @@ export interface BrowserLintOptions {
   readonly audit?: BrowserAuditPort;
 }
 
-/** Check visible direct text and optionally audit one authorized offline viewport. */
+/** Check visible, handled direct text in one authorized offline viewport. */
 export function createBrowserLint(environment: BrowserMeasureEnvironment, { timeoutMs, audit }: BrowserLintOptions = {}): CanvasLintPort {
   const timeout = offlineTimeout(timeoutMs);
   return {

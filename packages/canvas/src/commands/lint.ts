@@ -345,7 +345,7 @@ function auditFinding(value: unknown, counts: ReadonlyMap<string, number>): Find
 function validatedAudit(value: unknown, elements: readonly Element[]) {
   const auditByHandle = new Map<string, Finding[]>();
   const screenAudit: Finding[] = [];
-  // Older ports omit audit entirely. An empty array means the audit ran and passed.
+  // Older ports omit audit entirely. An empty array means the audit ran and found no violations.
   if (value === undefined) return { audit: false, auditByHandle, screenAudit };
   if (!Array.isArray(value) || value.length > maxAuditViolations) invalidLint('audit violations (expected at most 500)');
   const counts = handleCounts(elements);
