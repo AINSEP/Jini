@@ -50,8 +50,7 @@ export function createCommandScope<Ctx>({ snapshot, host, context, signal }: {
     const hits = new Map<string, Hits[number]>();
     // The built-in index fills gaps when a host ranking adapter omits a registered match.
     for (const candidate of [...ranked, ...indexed]) {
-      if (hits.has(candidate.id)) continue;
-      const hit = project(candidate);
+      const hit = hits.has(candidate.id) ? undefined : project(candidate);
       if (hit) hits.set(hit.id, hit);
       if (hits.size >= limit) break;
     }

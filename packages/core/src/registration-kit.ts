@@ -26,7 +26,7 @@ export { isRecord, isNonArrayRecord } from "./records.js";
  * the handler — and that judgement stays recorded in the domain file next to the handler it
  * describes, where a reviewer reading the handler can see it.
  */
-import { ToolInputError, type ToolDescriptor, type ToolExecutionOptions, type ToolHandler, type ToolRegistration } from "./tool-registry.js";
+import { ToolInputError, type ToolExecutionOptions, type ToolHandler, type ToolRegistration } from "./tool-registry.js";
 import type { Result } from "./primitives/index.js";
 import type { AgentToolSideEffect, AgentToolDefinition } from "./agent-tools.js";
 import { toolMetadataFor, type ToolMetadata } from "./tool-metadata.js";

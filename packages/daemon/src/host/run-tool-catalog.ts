@@ -96,16 +96,10 @@ function appendDescriptorMatches(
 ): void {
   const terms = query.toLocaleLowerCase().split(/\s+/).filter(Boolean);
   for (const { entry } of entries) {
-    const hitText = toolSearchHitText(entry);
     const text = `${entry.id} ${entry.purpose ?? ''} ${entry.description}`.toLocaleLowerCase();
     if (!found.has(entry.id) && terms.every(term => text.includes(term))) {
-      found.set(entry.id, { id: entry.id, description: hitText, source: entry.source, score: 0,
-        inputSignature: discoveryInputSignature({ inputSchema: entry.inputSchema }),
-        ...(entry.readOnly === undefined ? {} : { readOnly: entry.readOnly }),
-        ...(entry.sideEffects === undefined ? {} : { sideEffects: entry.sideEffects }),
-        ...(entry.unavailableReason === undefined ? {} : { unavailableReason: entry.unavailableReason }),
-        ...discoveryMetadata({ entry }),
-      });
+      const hit = { ...entry, score: 0 };
+      found.set(entry.id, rankedDiscoveryHit({ hit, entry }));
     }
   }
 }
