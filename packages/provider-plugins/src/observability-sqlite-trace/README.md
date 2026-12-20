@@ -10,8 +10,8 @@ write, runs `PRAGMA user_version` migrations, and closes it once on dispose.
 
 ## Open both trace ports from Node
 
-Supply the host's `loadPackagedProviderPlugin` from `@jini-ai/plugins/host/node` to load the installed
-trace artifact with integrity checks. The adapter opens a separate SQLite trace file using Node's built-in
+Supply the host's `loadPackagedProviderPlugins` from `@jini-ai/plugins/host/node` to check the installed
+trace artifact's integrity and set it up once for both contracts. The adapter opens a separate SQLite trace file using Node's built-in
 driver. The returned close function drains both providers and releases their handles.
 
 ```ts

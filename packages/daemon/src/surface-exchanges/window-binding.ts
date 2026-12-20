@@ -53,7 +53,7 @@ export function createWindowExchangeBinding<Request>(
     // A window claim can constrain the verified result, but cannot override it.
     if (typeof verifiedWindowId !== 'string' || (windowId !== undefined && windowId !== verifiedWindowId)) return null;
     const scope = typeof claims.appId === 'string' ? { appId: claims.appId } : {};
-    return { surface: { ownerId: session.ownerId, windowId: verifiedWindowId, ...scope }, expiresAt: claims.expires };
+    return { surface: { ownerId: session.ownerId, windowId: verifiedWindowId, ...scope }, expiresAt: claims.expires as number };
   }
 
   return {
