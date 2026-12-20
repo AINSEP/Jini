@@ -6,7 +6,7 @@ The root exposes design commands and compiles without DOM types. It loads withou
 |---|---|
 | Root | `createDesignCanvas`, `designCommandSchemas`, `stepFlow`, snapshot and checkpoint contracts, storage/source/render/artifact ports |
 | `/board` | `BoardCanvas`, `ScreenFrame`, scene projection/reconciliation, scene and document ports |
-| `/panels` | `InspectPanel`, `LayoutPanel`, `LintPanel` and their props types for host-controlled React panels |
+| `/panels` | `InspectPanel`, `GuidesPanel`, `LayoutPanel`, `LintPanel` and their props for host-controlled inspection, guide editing, layout editing, and lint findings |
 | `/sql` | `createSqlCanvasStore`, `createSqlBoardStore`, `canvasMigrations` over an injected SQLite or PostgreSQL kernel |
 | `/adapters/browser-capture` | `createBrowserMeasure` for offline geometry, `createBrowserLint` for contrast, `createBrowserSvg` for screen snapshot SVG, and `createBrowserCapture` and `createBrowserCaptureScreenshot` for isolated PNG capture |
 | `/sketch-editor` | `SketchEditor` with explicit `dependencies.engine`, scene contracts and save/export hooks |
@@ -32,10 +32,22 @@ your own ports. The Canvas root does not load any editor peers.
 | `CanvasHtmlPort` | Host-supplied handled scan ranges and optional `analyze({ html, contextTag? })` for parsed fragment inspection. Bind with `createCanvasHtmlPort({ scan, analyze })`. |
 | `/adapters/parse5` | Universal `createSourceAnalysis()` factory. The fragment context defaults to HTML `div`. |
 | `CanvasRenderPort` | Resolve a pinned screen or host-composed board to PNG or PDF without accepting a caller URL. Optional `renderSvg` receives the pinned board, principal, screen ID and signal for a screen snapshot SVG. |
+| `CanvasPathOpsPort` | Optional path normalization and boolean geometry contract. Returns a local path and its bounds before rebasing. Combine takes ordered operands in scaled board-space frames. |
 | `CanvasOutputPort` | Store authorized bytes by board and revision, returning only an opaque reference. |
 | `BoardStorePort` | Snapshot subscription, authorized revision-fenced layout and thumbnail persistence. |
 | `BoardScenePort`, `BoardDocumentPort` | Editor surface, non-undoable reconciliation and isolated host-owned screen/asset rendering. |
 | `CapturePageScreenshot` | Resolve an authorized offline page and verify its revision before returning bounded PNG bytes. |
+
+### Vector records
+
+`CanvasBoardItem` discriminates `kind: 'vector'` from existing items. A vector requires
+`path: { d, fillRule, viewWidth, viewHeight }`, `fill`, and `stroke`. Paint is six-digit hex
+or `none`. The path uses explicit absolute M/L/C/Z commands with finite coordinates and every
+contour closes with Z. The bounds are 16,000 characters and 512 segments, including closing segments.
+The fill rule is `nonzero` or `evenodd`. The canonical port result uses a zero local origin.
+Each board can hold 250 vectors independently of its 250 sketch marks. Vector IDs share the
+board's item, drawing, screen and Trash namespaces. Vector records use existing snapshot and
+checkpoint JSON storage.
 
 ## Design commands
 
@@ -108,6 +120,16 @@ and optional hex `color`. IDs are unique within each list. Duplicates and invali
 track geometry report `canvas.guides.duplicate` and `canvas.guides.fit`.
 The `CanvasScreen` fields `grids` and `guides` are optional JSON metadata. They
 leave screen HTML, CSS and thumbnail signatures intact.
+
+`/board` exports `GuidesOverlay` and `GuidesOverlayProps`. The overlay takes a screen's
+alignment metadata and its document-space width and height. `BoardCanvas` and `ScreenFrame`
+accept optional `showRulers`, defaulting to false. Built-in cards draw the overlay below
+marks, omit off-frame guides and suppress tracks that no longer fit. The scene driver
+applies board zoom and pan to the card.
+
+`GuidesPanel` accepts `selection` with `boardId`, `screenId`, `expectedRevision` and optional
+`guides`. On save it calls `setGuides` with the complete replacement list. Host-controlled
+`showRulers` and `onShowRulersChange` manage visibility independently of the command.
 
 The host injects audit and confirmation through the existing executor. The host owns board isolation,
 storage provisioning, run IDs, snapshot publication, offline asset resolution and artifact retention.

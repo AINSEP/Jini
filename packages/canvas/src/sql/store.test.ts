@@ -9,7 +9,10 @@ import type { KyselyKernel } from '@jini-ai/db/kernel';
 import { openPgliteKernel } from '@jini-ai/db/kernel/pglite';
 import { runMigrations } from '@jini-ai/db/migrate';
 import { PGlite } from '@electric-sql/pglite';
-import { createDesignCanvas, type CanvasStore } from '../index.js';
+import { createToolRegistry } from '@jini-ai/core';
+import { createToolExecutor } from '@jini-ai/daemon';
+import { createDesignCanvas, diffCheckpoint, type CanvasStore, type CanvasVectorItem } from '../index.js';
+import { appendVectorItem } from '../commands/board.js';
 import { createMemoryCanvasStore } from '../test-support/memory-store.js';
 import { designFixture } from '../__tests__/design-fixture.js';
 import { canvasMigrations, createSqlBoardStore, createSqlCanvasStore, type CanvasSqlSchema } from './index.js';
@@ -95,6 +98,43 @@ describe.each(Object.entries(factories))('%s canvas store', (_name, create) => {
     expect(await reopened.checkpoints({ boardId: seed.id })).toEqual([
       expect.objectContaining({ before: seed, after: current }),
     ]);
+  }, databaseTestTimeout);
+
+  it('round-trips compound vectors and restores their exact path after removal', async () => {
+    const { seed, dependencies } = designFixture();
+    const { store, reopen } = await create();
+    const vector: CanvasVectorItem = {
+      id: 'compound', kind: 'vector', x: 2, y: 4, width: 10, height: 10,
+      path: { d: 'M 0 0 L 10 0 L 10 10 L 0 10 Z M 2 2 L 8 2 L 8 8 L 2 8 Z',
+        fillRule: 'evenodd', viewWidth: 10, viewHeight: 10 },
+      fill: '#112233', stroke: 'none',
+    };
+    const { principal } = dependencies;
+    const turn = { boardId: seed.id, principal, run: { id: 'vector-seed' } };
+    expect(await store.read({ boardId: seed.id })).toEqual(seed);
+    const withVector = { ...appendVectorItem({ board: seed, item: vector }), revision: 1 };
+    expect(await store.commit({ ...turn, expectedRevision: 0, next: withVector })).toBe(true);
+    await store.finishTurn({ ...turn, status: 'completed' });
+    expect(await reopen().read({ boardId: seed.id })).toEqual(withVector);
+
+    const removal = { ...turn, run: { id: 'fixture-remove' } };
+    expect(await store.commit({ ...removal, expectedRevision: 1, next: { ...seed, revision: 2 } })).toBe(true);
+    await store.finishTurn({ ...removal, status: 'completed' });
+    const history = await reopen().checkpoints({ boardId: seed.id });
+    expect(history).toHaveLength(2);
+    expect(history[0]?.before.items).toEqual([]);
+    expect(history[1]?.before.items).toEqual([vector]);
+    expect(diffCheckpoint(history[1]!)).toEqual([{ id: vector.id, kind: 'item', change: 'removed' }]);
+
+    const registry = createToolRegistry({});
+    createDesignCanvas({ ...dependencies, store: reopen() }).register({ registry });
+    const executor = createToolExecutor({ registry }, { delegate: { onConfirm: () => 'confirm' } });
+    await expect(executor.execute({
+      principal, run: { id: 'restore-vector' }, toolId: 'design.checkpoint.restore',
+      input: { boardId: seed.id, checkpointId: history[1]!.id, expectedRevision: 2 },
+    }, {})).resolves.toMatchObject({ status: 'completed', output: { revision: 3 } });
+    expect(await reopen().read({ boardId: seed.id })).toEqual({ ...withVector, revision: 3 });
+    expect(await store.checkpoints({ boardId: seed.id })).toHaveLength(3);
   }, databaseTestTimeout);
 
   it('does not save an aborted write or advance the revision', async () => {
