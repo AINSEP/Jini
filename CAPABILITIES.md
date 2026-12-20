@@ -1615,7 +1615,8 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 
 | Entry point | Capability | Use |
 |---|---|---|
-| `@jini-ai/office/docs` | Document model name. | `Doc` |
+| `@jini-ai/office/docs` | Headless HTML and Markdown transforms, section and selection patches, and document host ports. | `Doc`, `DocPort`, `DocSnapshot`, `DocSelection`, `DocumentPatch`, `cleanDocument`, `fromMarkdown`, `toMarkdown`, `readDocument`, `patchDocument` |
+| `@jini-ai/office/docs/styles.css` | Optional token-based document surface and page defaults. | CSS |
 | `@jini-ai/office/export` | File and chart-image values, revision-checked artifact publication and host file delivery. | `OfficeFile`, `OfficeChartImage`, `ArtifactRef`, `ArtifactLinkRef`, `Artifact`, `ArtifactQuery`, `ArtifactPage`, `ArtifactPreconditions`, `ArtifactWrite`, `ArtifactRename`, `ArtifactShare`, `ArtifactTrash`, `OfficeArtifacts`, `FileDelivery` |
 | `@jini-ai/office/notes` | Note model name. | `Note` |
 | `@jini-ai/office/pdf` | PDF model name. | `Pdf` |
