@@ -127,9 +127,21 @@ describe('packed Canvas consumers', () => {
         assert.equal(canvas.createBrowserCapture, undefined);
         assert.equal(canvas.createBrowserMeasure, undefined);
         assert.equal(canvas.createBrowserLint, undefined);
+        assert.equal(canvas.PrototypePlayer, undefined);
       `);
       expect(root.status, root.stderr || root.stdout).toBe(0);
       expectDomFreeTypes(dir);
+      const playerWithoutReact = run(dir, "import '@jini-ai/canvas/prototype';");
+      expect(playerWithoutReact.status).not.toBe(0);
+      expect(playerWithoutReact.stderr).toContain("Cannot find package 'react'");
+      copyRuntimeTree(dir, 'react', join(packages, 'canvas', 'node_modules', 'react'));
+      const player = run(dir, `
+        import assert from 'node:assert/strict';
+        import { PrototypePlayer } from '@jini-ai/canvas/prototype';
+        assert.equal(typeof PrototypePlayer, 'function');
+      `);
+      expect(player.status, player.stderr || player.stdout).toBe(0);
+
       const missing = run(dir, "import '@jini-ai/canvas/adapters/browser-capture';");
       expect(missing.status).not.toBe(0);
       expect(missing.stderr).toContain("Cannot find package 'html2canvas-pro'");
@@ -211,7 +223,7 @@ describe('packed Canvas consumers', () => {
       const manifest = readManifest(installed);
       expect(Object.keys(manifest.exports).sort()).toEqual([
         '.', './adapters/browser-capture', './adapters/excalidraw', './adapters/grapesjs', './adapters/grida-snap', './adapters/parse5', './annotation-canvas',
-        './board', './document-editor', './document-editor/style.css', './html-editor', './panels', './sketch-editor', './sql', './views', './views/core',
+        './board', './document-editor', './document-editor/style.css', './html-editor', './panels', './prototype', './sketch-editor', './sql', './views', './views/core',
       ]);
       for (const target of Object.values(manifest.exports)) {
         // A stylesheet export points directly to an asset and has no type declaration.

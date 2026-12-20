@@ -80,3 +80,9 @@ Use `design.screen.setConstraints` with the current board revision for independe
 and vertical pins on an absolute element. Use relative positioning on the intended parent to
 establish its CSS containing block. When resetting constraints, send static or relative positioning
 without axes. Check anchors in `design.screen.layout` and use measured boxes when available.
+
+For interactive playback, the host can mount `@jini-ai/canvas/prototype` with
+its authorized snapshot, offline document resolver and handle measurement
+binding. Click and hover links use the measured handle boxes. Timed links use
+the first stored timer for the active screen. The player pauses, with a coded
+error, if automatic navigation revisits a screen.
