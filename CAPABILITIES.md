@@ -1616,3 +1616,4 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | List and dismiss pending approval cards by owner and clear cards on activation revocation | `@jini-ai/core/gated-mutations` | `createPendingApprovalStore`, `PendingApprovalCard`, `IssuedApproval`, `IssuedApprovalStore`. Set the issuedApprovals gateway option and supply a reviewed-input digest. |
 | Import pending approval cards and their gateway port from the core entry point | `@jini-ai/core` | `createPendingApprovalStore`, `PendingApprovalCard`, `IssuedApproval`, `IssuedApprovalStore` |
 | Configure the validated length for a borrowed ZIP handle from the Node host entry point | `@jini-ai/plugins/host/node` | `LazyZipOptions` |
+| Enforce an SSE deadline through HTTP response completion | `@jini-ai/http-kit` | Pass `{ deadlineMs, hardDeadline: true }` to `createSseChannel`. |
