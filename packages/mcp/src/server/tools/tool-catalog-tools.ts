@@ -210,7 +210,7 @@ const daemonSearchTool: McpToolDef = {
     const params = new URLSearchParams({ q: query });
     if (typeof args.limit === 'number') params.set('limit', String(args.limit));
     const data = await getDaemonJson<ToolCatalogSearchResponse>({ baseUrl: ctx.baseUrl, route: `/api/tools/search?${params.toString()}` }, daemonCallOptions({ ctx }));
-    return searchResult({ query, hits: data.hits, previews: data.hits.map(hit => projectCatalogHit({ hit })) });
+    return searchResult({ query, hits: data.hits, previews: data.hits.map(hit => projectCatalogHit({ hit, ctx })) });
   },
 };
 
@@ -349,7 +349,7 @@ function createBoundSearch({ bindingFor, options }: { bindingFor: BindingFor; op
       const hits = await binding.search({ query }, { limit: typeof args.limit === 'number' ? args.limit : DEFAULT_TOOL_SEARCH_LIMIT });
       if (hits == null) throw new ToolInputError({ message: options.unavailableReason ?? 'No tool catalog is configured.' });
       return searchResult({ query, hits, previews: await Promise.all(hits.map(async hit => projectCatalogHit({
-        hit: hit.unavailableReason === undefined ? hit : { ...hit, unavailableReason: safeDiagnostic({ text: hit.unavailableReason }, daemonCallOptions({ ctx })) },
+        hit, ctx,
         inputSchema: hit.inputSchema ?? (boundedSignature(hit) === undefined ? (await binding.describe({ id: hit.id }))?.inputSchema : undefined),
       }))) });
     },
@@ -382,7 +382,7 @@ function descriptionPreview(description: string): string {
     : `${prefix.replace(/[\uD800-\uDBFF]$/, '').trimEnd()}…${TRUNCATION_MARKER}`;
 }
 
-function projectCatalogHit({ hit, inputSchema }: { hit: ToolCatalogHit; inputSchema?: unknown }): ToolCatalogHit {
+function projectCatalogHit({ hit, inputSchema, ctx }: { hit: ToolCatalogHit; inputSchema?: unknown; ctx: McpToolContext }): ToolCatalogHit {
   const { id, description, source, score, readOnly, sideEffects, signature, metadata, unavailableReason } = hit;
   return {
     id, description: descriptionPreview(description), source, score,
@@ -391,7 +391,8 @@ function projectCatalogHit({ hit, inputSchema }: { hit: ToolCatalogHit; inputSch
     ...(sideEffects === undefined ? {} : { sideEffects }),
     ...(isBoundedSignature(signature) ? { signature } : {}),
     ...(metadata === undefined ? {} : { metadata }),
-    ...(unavailableReason === undefined ? {} : { unavailableReason }),
+    // Status may contain diagnostic URLs or host credentials, so use the shared boundary redactor.
+    ...(unavailableReason === undefined ? {} : { unavailableReason: safeDiagnostic({ text: unavailableReason }, daemonCallOptions({ ctx })) }),
   };
 }
 
