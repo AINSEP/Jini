@@ -355,6 +355,9 @@ describe('ChatPane', () => {
       }),
     ));
     expect(screen.getByText('reference.png')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+    await userEvent.type(screen.getByRole('textbox'), '  {Enter}');
+    expect(transport.calls).toHaveLength(0);
 
     await userEvent.type(screen.getByPlaceholderText('Send a message…'), 'Use this reference');
     await userEvent.click(screen.getByRole('button', { name: 'Send' }));

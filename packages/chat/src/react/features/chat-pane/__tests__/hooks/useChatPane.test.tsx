@@ -802,6 +802,7 @@ describe('useChatPane', () => {
       rerender({ conversationId: 'chat-2' });
       await waitFor(() => expect(result.current.composer.attachments).toEqual([]));
       await act(() => result.current.addAttachments([new File(['b'], 'b.png')]));
+      act(() => result.current.composer.setDraft('Review b.png'));
       await act(() => result.current.send());
       await waitFor(() => expect(transport.calls).toHaveLength(1));
 
@@ -853,6 +854,7 @@ describe('useChatPane', () => {
 
       const first = renderHook(() => useChatPane(options));
       await act(() => first.result.current.addAttachments([new File(['a'], 'a.png')]));
+      act(() => first.result.current.composer.setDraft('Review a.png'));
       await act(() => first.result.current.send());
       await waitFor(() => expect(transport.calls).toHaveLength(1));
       first.unmount();
