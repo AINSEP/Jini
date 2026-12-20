@@ -52,6 +52,7 @@ async function showPage({ panel, route, load, context, signal }) {
     const adapter = await load({ route, signal });
     // A host import can finish after navigation or teardown.
     if (signal.aborted) return;
+    panel.replaceChildren();
     return await adapter.mount({ ...context, root: panel, route, signal });
   } catch (error) {
     if (signal.aborted) return;
