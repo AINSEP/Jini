@@ -1598,3 +1598,4 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | Refresh inventory when an agent executable appears or changes | `@jini-ai/agent-runtime` | Both detection APIs invalidate cached inventory when the resolved executable path or file identity changes. |
 | Bound SSE setup and streaming with one response lifetime limit | `@jini-ai/http-kit` | Pass `{ totalDeadlineMs }` to `createSseChannel`. Before open, `preOpenSignal` aborts with `SSE_TOTAL_DEADLINE_EXCEEDED`. |
 | Let a SQLite trace provider validate its own schema | `@jini-ai/provider-plugins/observability-sqlite-trace/load` | Call `openSqliteTraceDatabase({ path }, { validateSchema: false })`. |
+| Migrate a legacy hosted MCP grant for a pre-registered OAuth client | `@jini-ai/integrations/api-connections` | Supply authenticated `LegacyStaticIssuance` to `migrateGrant` with guarded discovery. A successful cutover seals `{ kind: "legacy-verified", clientKind: "static" }`. |

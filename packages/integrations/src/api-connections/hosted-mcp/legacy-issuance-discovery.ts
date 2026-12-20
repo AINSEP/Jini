@@ -1,5 +1,5 @@
 import type { OAuthHttpPorts } from '@jini-ai/core/contracts/oauth';
-import type { IssuanceV2, LegacyDynamicIssuance } from '../issuance.js';
+import type { IssuanceV2, LegacyIssuance } from '../issuance.js';
 
 function discoveryUnavailable(): Error {
   return Object.assign(new Error('Hosted OAuth grant metadata discovery is unavailable. Retry migration.'), {
@@ -81,7 +81,7 @@ function advertisedIssuer(document: Record<string, unknown> | null, resource: st
   return typeof issuer === 'string' && !/[?#]/u.test(issuer) ? issuer : null;
 }
 
-export async function verifyLegacyIssuance(evidence: LegacyDynamicIssuance, ports: OAuthHttpPorts): Promise<IssuanceV2 | null> {
+export async function verifyLegacyIssuance(evidence: LegacyIssuance, ports: OAuthHttpPorts): Promise<IssuanceV2 | null> {
   const { key, client, tokenEndpoint, resource, scopes } = evidence;
   const protectedResource = await readMetadata(metadataUrl(resource, 'oauth-protected-resource', ports), ports);
   const issuer = advertisedIssuer(protectedResource, resource);
@@ -90,5 +90,9 @@ export async function verifyLegacyIssuance(evidence: LegacyDynamicIssuance, port
   const server = await readMetadata(metadataUrl(issuer, 'oauth-authorization-server', ports), ports);
   // Check both raw values before normalizing URLs or resealing the old client.
   if (server?.issuer !== issuer || server.token_endpoint !== tokenEndpoint) return null;
-  return { schema: 2, key, client, tokenEndpoint, resource, scopes, issuer, registration: { kind: 'legacy-verified' } };
+  // Mark pre-registered clients explicitly while preserving the existing dynamic marker.
+  const registration: IssuanceV2['registration'] = evidence.kind === 'legacy-static'
+    ? { kind: 'legacy-verified', clientKind: 'static' }
+    : { kind: 'legacy-verified' };
+  return { schema: 2, key, client, tokenEndpoint, resource, scopes, issuer, registration };
 }
