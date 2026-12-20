@@ -15,7 +15,7 @@ it.skipIf(process.platform === 'win32')('inventories by executable presence and 
       'printf "%s\\n" "$*" >> "${0%/*}/calls"',
       'case "$*" in',
       '  "auth list") printf "Accounts\\n"; printf "Work Account\\n" >&2; exit 3 ;;',
-      '  "auth overflow") head -c 1100000 /dev/zero; exit 3 ;;',
+      '  "auth overflow") printf "%01100000d" 0; exit 3 ;;',
       '  *) exit 127 ;;',
       'esac',
     ].join('\n'));
@@ -74,9 +74,9 @@ async function withAuthExecutable(script: string, test: (options: Parameters<typ
 it.skipIf(process.platform === 'win32')('applies the host capture limit independently to stdout and stderr', async () => {
   const script = [
     'case "$1" in',
-    '  stdout) head -c 64001 /dev/zero ;;',
-    '  stderr) head -c 64001 /dev/zero >&2 ;;',
-    '  both) head -c 64000 /dev/zero; head -c 64000 /dev/zero >&2 ;;',
+    '  stdout) printf "%064001d" 0 ;;',
+    '  stderr) printf "%064001d" 0 >&2 ;;',
+    '  both) printf "%064000d" 0; printf "%064000d" 0 >&2 ;;',
     'esac',
   ].join('\n');
   await withAuthExecutable(script, async options => {
@@ -91,7 +91,7 @@ it.skipIf(process.platform === 'win32')('applies the host capture limit independ
     expect(classify).not.toHaveBeenCalled();
     expect(await detectAgents(selection, scan('both'))).toMatchObject([{ authStatus: 'ok' }]);
     expect(classify).toHaveBeenCalledExactlyOnceWith({
-      agentId: 'opencode', stdout: '\0'.repeat(64_000), stderr: '\0'.repeat(64_000), exitCode: 0,
+      agentId: 'opencode', stdout: '0'.repeat(64_000), stderr: '0'.repeat(64_000), exitCode: 0,
     });
   });
 });
