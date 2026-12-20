@@ -319,7 +319,7 @@ async function assertPinned({ board, dependencies, context: { signal } }: Invoca
   assertRevision({ board: current, expected: board.revision });
 }
 
-const contrastInputCodes = new Set(['canvas.document.stale', 'canvas.document.timeout', 'canvas.document.unsafe', 'canvas.lint.limit']);
+const contrastInputCodes: ReadonlySet<string> = new Set(['canvas.document.stale', 'canvas.document.timeout', 'canvas.document.unsafe', 'canvas.lint.limit']);
 
 async function checkContrast(invocation: Invocation, screenId: string, source: Source) {
   const { board, dependencies: { lint }, turn, context: { signal } } = invocation;
