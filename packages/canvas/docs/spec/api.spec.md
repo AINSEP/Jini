@@ -48,6 +48,11 @@ The fill rule is `nonzero` or `evenodd`. The canonical port result uses a zero l
 Each board can hold 250 vectors independently of its 250 sketch marks. Vector IDs share the
 board's item, drawing, screen and Trash namespaces. Vector records use existing snapshot and
 checkpoint JSON storage.
+`projectBoard` emits `BoardSceneElement` rows with `kind: 'vector'` and the stored
+`path`, `fill` and `stroke`. Their width and height include the saved card scale.
+`BoardCanvas` maps the path view box independently to each frame dimension and applies
+the stored fill rule and a one-local-unit stroke. Layout saves update the frame while
+preserving the vector data.
 
 ## Design commands
 
