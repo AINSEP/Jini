@@ -26,7 +26,7 @@ it('reloads owner grants and withdraws disabled sources using current schemas an
     ];
   };
   const connect = async () => { connects++; return session; };
-  const deps = { errorCode: 'MCP', messages, permissionGate: async () => {} };
+  const deps = { errorCode: 'MCP', messages };
   await attachFederatedMcpTools({ registry, deps, connect }, { connections: [], extraConnections: connections,
     buildRegistrations: params => {
       const built = buildFederatedMcpRegistrations(params);
