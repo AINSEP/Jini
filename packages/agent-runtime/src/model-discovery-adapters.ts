@@ -287,6 +287,7 @@ function runProcess(input: Parameters<ModelDiscoveryDeps['process']['run']>[0]):
     const options: ExecFileOptions & Pick<SpawnOptions, 'detached'> = { cwd: input.context.cwd, env,
       timeout: input.timeoutMs, killSignal: 'SIGKILL', signal: input.signal, maxBuffer: 8 * 1024 * 1024,
       detached: Boolean(tree),
+      windowsHide: true,
       windowsVerbatimArguments: invocation.windowsVerbatimArguments,
     };
     const child = execFile(invocation.command, invocation.args, options, (error, stdout, stderr) => {

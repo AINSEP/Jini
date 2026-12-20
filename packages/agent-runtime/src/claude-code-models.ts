@@ -222,6 +222,7 @@ function runInitializeProbe(bin: string, env: RuntimeEnv): Promise<string | null
           cwd: os.tmpdir(),
           timeout: CLAUDE_CODE_INIT_TIMEOUT_MS,
           maxBuffer: 8 * 1024 * 1024,
+          windowsHide: true,
           windowsVerbatimArguments: invocation.windowsVerbatimArguments,
         },
         // A timeout or non-zero exit still hands back what was captured; the parser decides.
