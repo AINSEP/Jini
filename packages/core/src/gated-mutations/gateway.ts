@@ -13,6 +13,7 @@ import {
   type TokenStorePort,
   TokenAlreadyRedeemedError,
   TokenExpiredError,
+  approvalExpiry,
   isRedeemable,
   mintToken,
 } from "./token.js";
@@ -42,7 +43,7 @@ export interface GatedMutationHooks<TDetails, TResult> {
   resolveActorClassIdentity(params: { principalId: string; principalKind: PrincipalKind }): Promise<string | null>;
 }
 
-interface IssuedApproval {
+export interface IssuedApproval {
   planId: string;
   planHash: string;
   domain: string;
@@ -50,6 +51,18 @@ interface IssuedApproval {
   scopeKind: "workspace" | "instance";
   issuedAt: string;
   ownerPrincipalId: string;
+}
+
+export interface IssuedApprovalStore {
+  /** Pending stores require a digest of the exact validated input at every ceremony step. */
+  readonly requiresInputBinding?: true;
+  save(card: IssuedApproval, context?: {
+    details: unknown;
+    expiresAt: string;
+    activation?: ApprovalActivation;
+  }): Promise<void>;
+  find(planId: string): Promise<IssuedApproval | null>;
+  tryClaim(required: { planId: string; now: string; expiresAt: string }): Promise<boolean>;
 }
 
 export interface GatewayDeps {
@@ -64,11 +77,7 @@ export interface GatewayDeps {
   tokens: TokenStorePort;
   /** Opt in to issuance-relative TTL and direct owner settlement. Use a trusted store with expiry
    * and insert-only issuance. Atomic claim must refuse missing, expired and already claimed cards. */
-  issuedApprovals?: {
-    save(card: IssuedApproval): Promise<void>;
-    find(planId: string): Promise<IssuedApproval | null>;
-    tryClaim(required: { planId: string; now: string; expiresAt: string }): Promise<boolean>;
-  };
+  issuedApprovals?: IssuedApprovalStore;
 }
 
 export interface GatewayPlan {
@@ -153,12 +162,19 @@ async function loadRedeemableToken(
   return record;
 }
 
-function boundPlanHash(hooks: GatedMutationHooks<unknown, unknown>, planHash: string): string {
+function boundPlanHash(deps: GatewayDeps, hooks: GatedMutationHooks<unknown, unknown>, planHash: string): string {
   const binding = hooks.approvalBinding;
+  const pending = deps.issuedApprovals?.requiresInputBinding;
+  // A reviewed pending card must bind the validated input as well as the domain's plan.
+  if (pending && !binding?.inputDigest) {
+    throw new ForbiddenError({ message: 'Pending cards require an input digest.', reasonCode: 'INPUT_BINDING_REQUIRED' });
+  }
   // Legacy domains already carry their plan identity in the domain-specific hash.
   if (!binding) return planHash;
   binding.activation?.signal.throwIfAborted();
-  return canonicalJson({ value: [hooks.domain, binding.activation?.id ?? null, binding.inputDigest, planHash] });
+  const identity = [hooks.domain, binding.activation?.id ?? null, binding.inputDigest, planHash];
+  // Pending cards bind the authorization scope kind even when two scopes share the same ID.
+  return canonicalJson({ value: pending ? [...identity, hooks.scopeKind ?? 'workspace'] : identity });
 }
 
 // Planning is read-only: check read permission and derive details, never invoke executeMutation.
@@ -172,19 +188,35 @@ export async function plan(
 
   const { planHash, details } = await hooks.computePlan({});
   const planId = deps.idGen.newId();
-  const boundHash = boundPlanHash(hooks, planHash);
+  const boundHash = boundPlanHash(deps, hooks, planHash);
+  await saveIssuedCard(required, { planId, planHash: boundHash, details });
+  return { domain: hooks.domain, planId, planHash: boundHash, details };
+}
+
+async function saveIssuedCard(
+  { deps, hooks, principalId, principalKind }: Parameters<typeof plan>[0],
+  { planId, planHash, details }: Omit<GatewayPlan, 'domain'>,
+): Promise<void> {
+  const store = deps.issuedApprovals;
   // The card belongs to the current user/agent owner, not any other authorized principal.
-  if (deps.issuedApprovals) {
-    const ownerPrincipalId = await hooks.resolveActorClassIdentity({ principalId, principalKind: required.principalKind });
+  if (store) {
+    const ownerPrincipalId = await hooks.resolveActorClassIdentity({ principalId, principalKind });
     if (ownerPrincipalId === null) {
       throw new ForbiddenError({ message: "Cannot issue an approval card without an owner.", reasonCode: "OWNER_REQUIRED" });
     }
-    await deps.issuedApprovals.save({
-      planId, planHash: boundHash, domain: hooks.domain, scopeId: hooks.scopeId, ownerPrincipalId,
-      scopeKind: hooks.scopeKind ?? "workspace", issuedAt: nowIso({ clock: deps.clock }),
-    });
+    const issuedAt = nowIso({ clock: deps.clock });
+    const card = {
+      planId, planHash, domain: hooks.domain, scopeId: hooks.scopeId, ownerPrincipalId,
+      scopeKind: hooks.scopeKind ?? 'workspace', issuedAt,
+    } as const;
+    // Only pending stores need a display snapshot and activation lease.
+    if (store.requiresInputBinding) {
+      const activation = hooks.approvalBinding?.activation;
+      await store.save(card, { details, expiresAt: approvalExpiry(issuedAt, deps.ttlSeconds), ...(activation && { activation }) });
+    } else {
+      await store.save(card);
+    }
   }
-  return { domain: hooks.domain, planId, planHash: boundHash, details };
 }
 
 async function approvalIssuance({ deps, hooks, planId, planHash, principalId }: {
@@ -228,9 +260,9 @@ export async function confirm(
   await requireAuthorization({ deps, hooks, principalId, permission: hooks.mutatePermission });
 
   // The approval must correspond to the input that produced the reviewed plan.
-  if (hooks.approvalBinding) {
+  if (hooks.approvalBinding || deps.issuedApprovals?.requiresInputBinding) {
     const current = await hooks.computePlan({});
-    if (boundPlanHash(hooks, current.planHash) !== planHash) {
+    if (boundPlanHash(deps, hooks, current.planHash) !== planHash) {
       throw new PlanStaleError({ message: 'The approved input or plan has changed. Re-plan and re-confirm.' });
     }
   }
@@ -298,7 +330,7 @@ export async function execute<TResult>(
   }
   // Retain these verified details through redemption so application cannot choose a new plan.
   const { planHash, details } = await hooks.computePlan({});
-  if (boundPlanHash(hooks, planHash) !== record.planHash) {
+  if (boundPlanHash(deps, hooks, planHash) !== record.planHash) {
     throw new PlanStaleError({
       message: `the plan backing this confirmation has changed since it was confirmed; re-plan and re-confirm`
     });

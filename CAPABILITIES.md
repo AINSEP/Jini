@@ -1597,3 +1597,4 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | Bound command history in units of the host persistence format | `@jini-ai/core` | Set `createCommandHistoryRecorder` options `measureSize` and `byteLimit` together |
 | Identify malformed cue markup in plain caption files | `@jini-ai/file-processor/captions` | Catch `CaptionMarkupError` with code `INVALID_CUE_MARKUP` |
 | Read a ZIP within the already-checked byte length of a borrowed handle | `@jini-ai/plugins/host/node/archive-reader` | Pass `checkedByteLength` to `openLazyZip` |
+| List and dismiss pending approval cards by owner and clear cards on activation revocation | `@jini-ai/core/gated-mutations` | `createPendingApprovalStore` with the issuedApprovals gateway option and a reviewed-input digest |
