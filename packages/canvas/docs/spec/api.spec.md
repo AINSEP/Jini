@@ -423,6 +423,15 @@ resulting equal gap when the moving range lies between its neighbors.
 The universal `/adapters/grida-snap` entry offers `createGridaSnap()` using the optional
 `@grida/cmath` peer. These helpers calculate geometry without scene writes.
 
+The Node-only `/adapters/paper` entry exports `createPaperPathOps({ timeoutMs? })` using the
+optional `paper@1.0.0-rc.2` peer. It supplies `CanvasPathOpsPort` with closed absolute
+M/L/C/Z normalization and union, subtraction of the remaining operands from the first,
+intersection and XOR. Combine applies each operand's board frame independently on
+each axis. Results include actual geometric bounds and a rebased compound path.
+Each operation accepts an abort signal and terminates its worker before settling.
+The default deadline is 2,000 ms. Empty output raises `canvas.vector.empty` and
+a deadline raises `canvas.vector.timeout`.
+
 ## Browser prototype entry
 
 `@jini-ai/canvas/prototype` exports `PrototypePlayer` and the

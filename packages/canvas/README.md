@@ -231,6 +231,23 @@ Hosts with custom scene drivers can opt into snap math by installing `@grida/cma
 The helper uses a five-screen-pixel radius and returns a board-unit correction and paired anchor indices.
 The port also measures signed offsets and straight-line distances in board units.
 
+For headless vector geometry, install `paper@1.0.0-rc.2` on Node 22.22.0 or later
+and import the optional adapter.
+
+```ts
+import { createPaperPathOps } from '@jini-ai/canvas/adapters/paper';
+
+const pathOps = createPaperPathOps({ timeoutMs: 2_000 });
+const { path, bounds } = await pathOps.normalize({
+  d: 'M 10 10 L 30 10 L 30 30 L 10 30 Z',
+  fillRule: 'nonzero',
+});
+```
+
+Each operation runs without a DOM in a worker that is disposed on completion, cancellation or timeout.
+The returned path is local to its geometric bounds. The adapter can be bound as `pathOps`.
+Vector command registration is tracked in job 36.
+
 For a narrow editor, pass `createExcalidrawBoardScene({ UIOptions: { tools: { image: false } },
 minFitZoom: 0.5, overlayCards: true })`. Overlay cards use draggable rectangles without link badges.
 The factory accepts `initialAppState` and `detectScroll`. Set `autoFit={false}` to keep a supplied
