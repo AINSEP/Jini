@@ -123,3 +123,8 @@ The Office plugin's spreadsheet fragment is available at
 editor bridge and supply a lazy grid loader for editing. Library selection, file
 delivery, chart rendering, assistant focus, localization, and appearance are
 injected through the page's mount options.
+
+Agent document edits apply directly by default. Set
+`DocCommandHost.suggestAgentEdits` to `true` to record edits to saved documents
+as suggestions and review them in the editor. Save and export use the current
+document text and report `pending` and `pendingSuggestions`, respectively.
