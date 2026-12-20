@@ -101,8 +101,7 @@ const axes = ['x', 'y'] as const;
 const noCorrection = { x: 0, y: 0 };
 
 function isCard(row: BoardSceneElement): boolean {
-  // TODO(job 35): Include vector cards when the driver can project them as managed cards.
-  return row.kind === 'screen' || row.kind === 'note' || row.kind === 'image';
+  return row.kind === 'screen' || row.kind === 'note' || row.kind === 'image' || row.kind === 'vector';
 }
 
 function range(row: Bounds, axis: CanvasSnapAxis) {

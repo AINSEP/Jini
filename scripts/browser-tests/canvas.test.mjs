@@ -165,6 +165,50 @@ test('Chromium edits the real board, replays a persisted stroke, and captures be
   assert.deepEqual(capture, { width: 400, height: 1200, geometry, belowFoldPixel: [255, 0, 0, 255], signature: '137,80,78,71,13,10,26,10' });
 });
 
+async function vectorCard(browser) {
+  await browser.waitFor('document.querySelector("[data-vector-card]")?.getBoundingClientRect().width > 0');
+  return browser.eval(`(() => {
+    const svg = document.querySelector('[data-vector-card]');
+    const path = svg.querySelector('path');
+    const frame = svg.closest('.excalidraw__embeddable-container__inner') ?? svg;
+    const { x, y, width, height } = frame.getBoundingClientRect();
+    return { x, y, width, height, geometry: svg.getAttribute('preserveAspectRatio'),
+      painted: path.isPointInFill(new DOMPoint(10, 10)),
+      hole: !path.isPointInFill(new DOMPoint(50, 50)) };
+  })()`);
+}
+
+test('Chromium renders vector cards with a hole after a one-axis resize and reload', { timeout }, async t => {
+  const url = await serveCanvasFixture(t);
+  const browser = await launchChromium(t);
+  for (const mode of ['standard', 'overlay']) {
+    await browser.open(url + '?vector=' + mode);
+    await browser.waitFor('window.canvasSmoke?.zoom() > 0');
+    const before = await vectorCard(browser);
+    const initial = await browser.eval('window.canvasSmoke.vector()');
+    assert.equal(before.geometry, 'none');
+    assert.equal(before.painted, true);
+    assert.equal(before.hole, true);
+    await click(browser, { x: before.x + before.width / 2, y: before.y + before.height / 2 });
+    await browser.waitFor('window.canvasSmoke.selection().includes("vector-ring")');
+    // Desktop Excalidraw exposes corner handles. Drag the southeast handle horizontally.
+    const corner = { x: before.x + before.width + 4, y: before.y + before.height + 4 };
+    await drag(browser, corner, { ...corner, x: corner.x + 80 });
+    await browser.waitFor(`window.canvasSmoke.vector().width > ${initial.width}`);
+    const resized = await browser.eval('window.canvasSmoke.vector()');
+    assert.deepEqual(resized, { ...initial, width: resized.width });
+    const firstLoad = await browser.eval('performance.timeOrigin');
+    await browser.reload();
+    await browser.waitFor(`performance.timeOrigin !== ${firstLoad} && window.canvasSmoke?.zoom() > 0`);
+    const reloaded = await vectorCard(browser);
+    assert.equal(reloaded.painted, true);
+    assert.equal(reloaded.hole, true);
+    assert.ok(reloaded.width / reloaded.height > before.width / before.height);
+    assert.deepEqual(await browser.eval('window.canvasSmoke.vector()'), resized);
+    assert.deepEqual(await browser.eval('window.canvasSmoke.savedDrawing()'), []);
+  }
+});
+
 test('Chromium rulers stay screen-local and let card drags pass through', { timeout }, async t => {
   const url = await serveCanvasFixture(t);
   const browser = await launchChromium(t);
@@ -339,6 +383,34 @@ test('Chromium checks 100 handled nodes for contrast in one offline frame', { ti
   assert.ok(Math.abs(samples[1].ratio - 8.6227198802) < 1e-8);
   assert.deepEqual(samples[2], { handle: 'gradient', ratio: 'unknown' });
   assert.deepEqual(samples[3], { handle: 'text-0', ratio: 21, largeText: false });
+});
+
+test('Chromium opens a standalone offline screen snapshot SVG', { timeout }, async (t) => {
+  let requests = 0;
+  const assets = createServer((_request, response) => { requests++; response.writeHead(404).end(); });
+  await new Promise(resolve => assets.listen(0, '127.0.0.1', resolve));
+  t.after(() => assets.close());
+  const asset = `http://127.0.0.1:${assets.address().port}/blocked.png`;
+  const url = await serveCanvasFixture(t);
+  const browser = await launchChromium(t);
+  await browser.open(url);
+  await browser.waitFor('typeof window.canvasSmoke?.svg === "function"');
+  const render = (scenario) => browser.eval(`window.canvasSmoke.svg(${JSON.stringify(asset)}, ${JSON.stringify(scenario)})`);
+  const output = await render('static');
+  assert.equal(output.mime, 'image/svg+xml', output.error);
+  const svg = 'http://www.w3.org/2000/svg';
+  assert.deepEqual(output.namespaces, [svg, svg, 'http://www.w3.org/1999/xhtml']);
+  assert.deepEqual(output.size, ['200', '100']);
+  assert.deepEqual(output.samples.map(row => [row.label, row.fill]), [['A & B', 'rgb(255, 0, 0)'], ['Bottom', 'rgb(0, 0, 255)']]);
+  assert.deepEqual(output.samples, output.expected);
+  assert.equal(output.embeddedImageWidth, 1);
+  assert.doesNotMatch(output.serialized, /secret-|onclick|blocked\.png|<style[> ]/u);
+  assert.deepEqual(await render('active'), { error: 'Screen start contains blocked active content. Details: canvas.document.unsafe' });
+  for (const [scenario, feature] of [['forged', 'an image without bounded embedded PNG or JPEG data'],
+    ['escaped', 'background-image'], ['clipped', 'clipping']]) {
+    assert.deepEqual(await render(scenario), { error: `Cannot represent ${feature} in offline screen SVG. Use PNG. Details: canvas.export.unsupported` });
+  }
+  assert.equal(requests, 0);
 });
 
 test('Chromium lays out a 300px Canvas grid in three 90px tracks', { timeout }, async (t) => {

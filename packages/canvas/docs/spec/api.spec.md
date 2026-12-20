@@ -8,7 +8,7 @@ The root exposes design commands and compiles without DOM types. It loads withou
 | `/board` | `BoardCanvas`, `ScreenFrame`, scene projection/reconciliation, scene and document ports |
 | `/panels` | `InspectPanel`, `GuidesPanel`, `LayoutPanel`, `LintPanel` and their props for host-controlled inspection, guide editing, layout editing, and lint findings |
 | `/sql` | `createSqlCanvasStore`, `createSqlBoardStore`, `canvasMigrations` over an injected SQLite or PostgreSQL kernel |
-| `/adapters/browser-capture` | `createBrowserMeasure` for offline geometry, `createBrowserLint` for contrast, and `createBrowserCapture` and `createBrowserCaptureScreenshot` for isolated PNG capture |
+| `/adapters/browser-capture` | `createBrowserMeasure` for offline geometry, `createBrowserLint` for contrast, `createBrowserSvg` for screen snapshot SVG, and `createBrowserCapture` and `createBrowserCaptureScreenshot` for isolated PNG capture |
 | `/sketch-editor` | `SketchEditor` with explicit `dependencies.engine`, scene contracts and save/export hooks |
 | `/annotation-canvas` | `AnnotationCanvas`, mark/drawing contracts and host capture/submission port |
 | `/html-editor` | `InteractiveHtmlEditor` with explicit `dependencies`, the HTML lifecycle hook, parser-indexed source helpers and integrity errors |
@@ -49,6 +49,12 @@ Each board can hold 250 vectors independently of its 250 sketch marks. Vector ID
 board's item, drawing, screen and Trash namespaces. Vector records use existing snapshot and
 checkpoint JSON storage.
 
+`projectBoard` emits `BoardSceneElement` rows with `kind: 'vector'` and the stored
+`path`, `fill` and `stroke`. Their width and height include the saved card scale.
+`BoardCanvas` maps the path view box independently to each frame dimension and applies
+the stored fill rule and a one-local-unit stroke. Layout saves update the frame while
+preserving the vector data.
+
 ## Design commands
 
 | IDs under `design.` | Rules |
@@ -65,7 +71,7 @@ checkpoint JSON storage.
 | `screen.elements/patchElement/setViewport` | Source ranges come from the injected parser. Duplicate handles are rejected. Text is escaped and must be on a leaf. Layout edits use allowlisted keys and values. |
 | `screen.setGrid/setGuides` | Revision-fenced replacement of optional screen alignment metadata. An empty array clears the corresponding list. |
 | `component.create/update/bind/detach/list` | Board-local linked text definitions. Text instances may override their text. Detach preserves the current saved HTML. |
-| `component.setProps` | Components may also define HTML with typed `data-prop` slots. Each call updates only the supplied instance values. Text is escaped and boolean values toggle `hidden` (true shows). Definition updates must accept all stored values. Replacing inner HTML must preserve handles referenced by instances and hotspots and cannot introduce duplicate handles. |
+| `component.setProps` | Components may also define HTML with typed `data-prop` slots. Each call updates only the supplied instance values. Text is escaped and boolean values toggle `hidden` (true shows). Swap values are board-local component IDs. The selected variant supplies the slot and the target supplies its base defaults. Targets must be different definitions without handles or swaps. Target edits refresh all referencing screens atomically. Definition updates must accept all stored values. Replacing inner HTML must preserve handles referenced by instances and hotspots and cannot introduce duplicate handles. |
 | `component.resetProps` | Supply `screenId`, `handle` and 1–64 unique property `names` with the board revision. Clear only those overrides and render the corresponding defaults. |
 | `component.addVariant/removeVariant` | Supply a `componentId` and exact `key` with the board revision. Adding also requires `html` (up to 16,000 characters). An HTML definition can contain up to 32 rows. Each key maps 1–4 axes to choices. The keys are order-independent and all rows share the same axes and declared slots. Duplicate rows and removal of selected rows are rejected. |
 | `component.setVariant` | Supply a `screenId`, `handle` and exact `key` with the board revision. Use `null` for the base. The selected HTML is resolved before applying overrides. Variant writes are available with the HTML analyzer. List returns optional `variants` and `variant` fields. Checkpoint diff uses existing component and instance identities. |
@@ -315,6 +321,19 @@ the row. Invalid rows and stale completion fail the read.
 composes the current revision's HTML, CSS and tokens. The adapter verifies that identity, checks
 `assertCurrent` before and after layout, and uses one script-disabled, offline iframe per call.
 The default and maximum deadline is 15000 ms. It covers resolution, frame load, fonts and readback.
+
+### Offline screen snapshot SVG
+
+`createBrowserSvg({ document, resolveDocument }, { timeoutMs })` returns the optional
+`CanvasRenderPort.renderSvg` method. It uses the measurement resolver and deadline contract.
+Each result is UTF-8 XML with MIME `image/svg+xml` and the pinned viewport dimensions.
+The adapter reconstructs inert structural XHTML, text and computed layout, typography and solid
+paint inside an SVG `foreignObject`. It accepts bounded embedded PNG and JPEG images with verified
+signatures and dimensions. Clipping and scroll containers, embedded fonts, unsupported visible markup and artwork
+effects such as generated content, image backgrounds and transforms fail with
+`canvas.export.unsupported`. Blocked documents use `canvas.document.unsafe`.
+Serve the **Screen snapshot SVG** as a download for compatible browsers. The separate
+**Drawing SVG** export preserves sketch paths.
 
 ### Screen lint
 

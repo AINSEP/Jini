@@ -5,6 +5,13 @@ import { sceneLink } from './board-visual-links.js';
 import type { AppState, ExcalidrawImperativeAPI, OrderedExcalidrawElement } from './types.js';
 
 type Element = OrderedExcalidrawElement;
+// Only these managed elements have DOM content. Native marks and drawings stay on the engine canvas.
+const cardKinds: ReadonlySet<BoardSceneElement['kind']> = new Set(['screen', 'note', 'image', 'vector']);
+
+export function isBoardCard(row: BoardSceneElement): boolean {
+  return cardKinds.has(row.kind);
+}
+
 type Skeleton = NonNullable<Parameters<typeof convertToExcalidrawElements>[0]>[number];
 
 function skeleton({ kind, id, x, y, width, height }: BoardSceneElement): Skeleton {

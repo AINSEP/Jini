@@ -1,12 +1,11 @@
 import type { ComponentType, ReactNode, Ref } from 'react';
-import type { CanvasBoardItem, CanvasDrawingElement, CanvasScreen, CanvasSnapshot } from '../contracts.js';
+import type { CanvasBoardItem, CanvasDrawingElement, CanvasScreen, CanvasSnapshot, CanvasVectorItem } from '../contracts.js';
 import type { BoardStorePort } from '../ports.js';
 import type { CanvasSnapPort } from './snap.js';
 
 export type BoardMode = 'editable' | 'read-only' | 'ai-driven';
-export interface BoardSceneElement {
+interface BoardSceneFrame {
   readonly id: string;
-  readonly kind: 'screen' | CanvasBoardItem['kind'] | 'drawing';
   readonly x: number;
   readonly y: number;
   readonly width: number;
@@ -15,6 +14,11 @@ export interface BoardSceneElement {
   readonly assetRef?: string;
   readonly drawing?: CanvasDrawingElement;
 }
+
+export type BoardSceneElement = BoardSceneFrame & (
+  | { readonly kind: 'screen' | Exclude<CanvasBoardItem['kind'], 'vector'> | 'drawing' }
+  | Pick<CanvasVectorItem, 'kind' | 'path' | 'fill' | 'stroke'>
+);
 
 export interface BoardViewport {
   readonly x: number;

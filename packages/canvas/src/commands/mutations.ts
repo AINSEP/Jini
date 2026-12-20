@@ -77,8 +77,8 @@ function propertyTypes(value: unknown): Readonly<Record<string, CanvasComponentP
     if (!name || name.length > 300 || /[\u0000-\u001f\u007f]/u.test(name)) {
       rejectInput('canvas.component.property-name', 'Expected a stable component property name.');
     }
-    if (type !== 'text' && type !== 'boolean') {
-      rejectInput('canvas.component.property-type', `Expected text or boolean for the component property "${diagnosticLabel(name)}".`);
+    if (type !== 'text' && type !== 'boolean' && type !== 'swap') {
+      rejectInput('canvas.component.property-type', `Expected text, boolean, or swap for the component property "${diagnosticLabel(name)}".`);
     }
     // fromEntries retains literal own keys such as __proto__.
     return [name, type] as const;

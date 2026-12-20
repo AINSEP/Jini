@@ -12,7 +12,7 @@ Headless design commands and A2UI page documents with opt-in browser editing, ca
 | `/panels` | Read-only element inspection and screen lint findings | React |
 | `/sql` | Durable board and checkpoint store over a host database kernel | Kysely |
 | `/adapters/parse5` | Analyze HTML source and fragment context without a DOM | None |
-| `/adapters/browser-capture` | Offline screen measurement, PNG and the incoming `page.screenshot` port | html2canvas-pro |
+| `/adapters/browser-capture` | Offline screen measurement, screen snapshot SVG, PNG and the incoming `page.screenshot` port | html2canvas-pro |
 | `/sketch-editor` | Inject your own sketch engine | React, Jini UI |
 | `/annotation-canvas` | Draw marks over host content and inject capture/submission | React, React DOM, Jini UI |
 | `/html-editor` | Inject the editing engine and source-range parser | React, Jini UI |
@@ -170,6 +170,13 @@ must confirm an inner range before Canvas exposes it for an edit. Raw text and r
 boundaries may still appear in inspection. Scan-only hosts can keep their current binding for text
 tools, reads and snapshots.
 
+Declare `properties: { icon: 'swap' }` with an HTML slot such as
+`<span data-prop="icon">Default icon</span>`. Bind or call `design.component.setProps`
+with `props: { icon: 'checkmark' }` to insert the base defaults of the board-local
+`checkmark` component. The target must be a different definition without swap slots
+or element handles. Target updates refresh every referencing instance in the same
+revision. Reset the slot to restore its authored markup.
+
 Use `design.component.resetProps` with `names: ['title']` to restore the authored default for one slot.
 Binding and definition edits preserve handle references and fail atomically when a changed screen
 would exceed 256 KiB or the operation would exceed 2 MiB of UTF-8 HTML. Pass text overrides for
@@ -235,6 +242,10 @@ The board displays adjacent distances from the native drag; the engine retains i
 
 For a narrow editor, pass `createExcalidrawBoardScene({ UIOptions: { tools: { image: false } },
 minFitZoom: 0.5, overlayCards: true })`. Overlay cards use draggable rectangles without link badges.
+Saved vector items render as SVG cards in both board modes without a `renderImage` callback.
+Resizing a vector card changes its frame and preserves its path, fill rule and paint.
+Custom scene drivers should carry vector fields forward when reporting new geometry. For example,
+pass `{ ...projectedVector, width: nextWidth }` to `renderItem` and in the updated scene.
 The factory accepts `initialAppState` and `detectScroll`. Set `autoFit={false}` to keep a supplied
 viewport. The board refreshes on ancestor scroll and pointer entry. Use `fixedScreenSize` to keep
 host dimensions and `interactiveCards` to give custom cards pointer events. Leave the card body
@@ -248,6 +259,20 @@ Hosts can also bind `CanvasRenderPort.renderSvg` alongside `CanvasOutputPort` to
 `design.export.svg`. Pass the board ID, screen ID and exact board revision. The command
 returns an opaque **Screen snapshot SVG** reference. The renderer supplies offline SVG bytes
 and the host serves the result as a download. **Drawing SVG** is a separate sketch export.
+In a browser host, bind the adapter alongside the existing PNG/PDF method:
+
+```ts
+import { createBrowserSvg } from '@jini-ai/canvas/adapters/browser-capture';
+
+const render = { render: renderPngOrPdf, renderSvg: createBrowserSvg({ document, resolveDocument }) };
+// Pass render and the existing artifact output port to createDesignCanvas.
+```
+
+Use the same pinned resolver contract as `createBrowserMeasure`. The **Screen snapshot SVG**
+uses a viewport-sized XHTML `foreignObject` for text, basic layout, solid paint and bounded
+embedded PNG/JPEG images. It is intended for browsers that render XHTML inside SVG. Screens with
+unsupported content, effects or clipping return a coded diagnostic recommending PNG.
+
 Use `createBrowserCapture` for full-page markup and its revision geometry. CSS coordinates are
 relative to the upper-left document origin, with `scale` converting them to raster pixels.
 To enable the existing agentic page tool, pass

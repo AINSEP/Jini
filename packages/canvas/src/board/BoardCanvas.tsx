@@ -3,18 +3,24 @@ import { useBoardRuntime, useBoardSnapshot } from './board-hooks.js';
 import { useCanvasGuards } from './canvas-guards.js';
 import { DragGuidesOverlay } from './GuidesOverlay.js';
 import { ScreenFrame } from './ScreenFrame.js';
+import { VectorCard } from './VectorCard.js';
 import type { BoardCanvasProps, BoardLayoutHandle, BoardSceneElement } from './ports.js';
 
-function content({ element, props }: { element: BoardSceneElement; props: BoardCanvasProps }): ReactNode {
+function screenContent({ element, props }: { element: BoardSceneElement; props: BoardCanvasProps }): ReactNode {
   const { board, documents } = props;
-  if (element.kind === 'note') return <div style={{ whiteSpace: 'pre-wrap', padding: 8 }}>{element.text}</div>;
-  if (element.kind === 'image') return documents.renderImage?.({ element, board });
-  if (element.kind !== 'screen') return null;
   const screen = board.screens.find(row => row.id === element.id);
   if (!screen) return null;
   if (documents.renderScreen) return documents.renderScreen({ screen, element, board });
   const marks = documents.marks?.({ screenId: screen.id, board });
   return <ScreenFrame screen={screen} element={element} showRulers={props.showRulers ?? false} body={documents.resolveDocument({ screen, board })} {...(marks ? { marks } : {})} />;
+}
+
+function content({ element, props }: { element: BoardSceneElement; props: BoardCanvasProps }): ReactNode {
+  if (element.kind === 'note') return <div style={{ whiteSpace: 'pre-wrap', padding: 8 }}>{element.text}</div>;
+  // Vector geometry is already part of the board projection and requires no asset lookup.
+  if (element.kind === 'vector') return <VectorCard id={element.id} path={element.path} fill={element.fill} stroke={element.stroke} />;
+  if (element.kind === 'image') return props.documents.renderImage?.({ element, board: props.board });
+  return element.kind === 'screen' ? screenContent({ element, props }) : null;
 }
 
 function conflictNotice({ props, handle }: { props: BoardCanvasProps; handle: BoardLayoutHandle }): ReactNode {
