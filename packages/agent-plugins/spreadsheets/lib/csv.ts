@@ -91,17 +91,34 @@ function tooManyRows(maxRows: number) {
 }
 
 function parseChunk(state: RowState, emit: DelimitedInput["emit"], text: string, delimiter: string, maxColumns: number, lookahead: number): Result<string> {
+  const end = text.length - lookahead;
+  const separators = /["\r\n,;|\t]/g;
   let at = 0;
-  for (; at < text.length - lookahead; at++) {
+  while (at < end) {
     // A closing quote must end the field. Accepting other characters corrupts the cell.
     if (state.closed && ![delimiter, "\r", "\n"].includes(text[at]!)) {
       return fail({ code: "bad_csv", message: "A quoted field must end at a delimiter or record boundary." });
     }
-    at = advance(state, emit, text, at, delimiter);
+    const stop = plainRunEnd(state, text, at, end, separators);
+    if (stop > at) {
+      state.cell += text.slice(at, stop);
+      at = stop;
+      continue;
+    }
+    at = advance(state, emit, text, at, delimiter) + 1;
     // A delimiter starts another field. Reject excessive width before storing more cells.
     if (state.row.length >= maxColumns) {
       return fail({ code: "too_many_columns", message: "A CSV record has more than " + maxColumns + " columns." });
     }
   }
   return { ok: true, value: text.slice(at) };
+}
+
+function plainRunEnd(state: RowState, text: string, at: number, end: number, separators: RegExp): number {
+  if (state.quoted) {
+    const quote = text.indexOf('"', at);
+    return quote < 0 ? end : Math.min(quote, end);
+  }
+  separators.lastIndex = at;
+  return Math.min(separators.exec(text)?.index ?? end, end);
 }

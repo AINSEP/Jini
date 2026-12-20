@@ -8,7 +8,7 @@ import { fail } from "./types.js";
 /** One column: the name the user sees, the internal id used in generated expressions, and its type. */
 export interface ColumnInfo { name: string; id: string; type: ColumnType }
 export interface WorksheetSelection { sheet: string; sheets: string[] }
-export interface LoadedTable { name: string; columns: ColumnInfo[]; table: ColumnTable; rowCount: number; selection?: WorksheetSelection }
+export interface LoadedTable { name: string; columns: ColumnInfo[]; table: ColumnTable; data?: Record<string, Cell[]>; rowCount: number; selection?: WorksheetSelection }
 
 const numberPattern = /^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/;
 const leadingZeroId = /^[-+]?0\d/;
@@ -61,7 +61,7 @@ export function loadMatrix(required: { name: string; matrix: string[][]; limits:
     columns.push({ name, id, type });
     data[id] = columnValues({ values: raw, type });
   });
-  return { ok: true, value: { name: required.name, columns, table: aq.table(data), rowCount: body.length } };
+  return { ok: true, value: { name: required.name, columns, table: aq.table(data), data, rowCount: body.length } };
 }
 
 export async function loadTable(required: { name: string; bytes: Buffer; fileName: string; limits: Limits }): Promise<Result<LoadedTable>> {
@@ -92,5 +92,5 @@ export async function loadTable(required: { name: string; bytes: Buffer; fileNam
     // Let other tool calls run between column conversions.
     await setImmediate();
   }
-  return { ok: true, value: { name: required.name, columns, table: aq.table(data), rowCount: parsed.value - 1 } };
+  return { ok: true, value: { name: required.name, columns, table: aq.table(data), data, rowCount: parsed.value - 1 } };
 }

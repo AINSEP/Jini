@@ -100,7 +100,7 @@ async function parseInWorker(input: WorkerInput): Promise<Result<LoadedTable>> {
   });
   if (!parsed.ok) return parsed;
   const { data, columns, rowCount, selection } = parsed.value;
-  return { ok: true, value: { name: input.name, table: table(data), columns, rowCount, ...(selection ? { selection } : {}) } };
+  return { ok: true, value: { name: input.name, table: table(data), data, columns, rowCount, ...(selection ? { selection } : {}) } };
 }
 
 async function parseFile(input: AttachmentInput & { limits: Limits }): Promise<Result<LoadedTable>> {

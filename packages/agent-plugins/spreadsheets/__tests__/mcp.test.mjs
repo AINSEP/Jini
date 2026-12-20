@@ -64,6 +64,17 @@ async function load(client, name, bytes, table) {
   return call(client, 'spreadsheet_load', { ...file.args, table }, await file.meta('my-run'));
 }
 
+async function collectExport(client, first) {
+  const chunks = [];
+  let page = first;
+  for (;;) {
+    assert.equal(page.error, undefined);
+    chunks.push(page.data);
+    if (page.nextOffset === undefined) return chunks;
+    page = await call(client, 'spreadsheet_export', { exportId: page.exportId, offset: page.nextOffset });
+  }
+}
+
 test('the installed launcher advertises tools and requires the generic granted attachment metadata', async t => {
   const client = await connect(t);
   assert.deepEqual(client.getServerVersion(), { name: 'spreadsheets', version: '0.1.0' });
@@ -97,13 +108,20 @@ test('the installed launcher advertises tools and requires the generic granted a
   assert.deepEqual(await call(client, 'spreadsheet_tables'), { tables: [{ name: 'sales', rowCount: 2 }, { name: 'pipe', rowCount: 1 }] });
 });
 
-test('the installed spreadsheet tool reads a granted CSV larger than the previous 32 MiB limit', async t => {
+test('the installed spreadsheet tool accepts a granted 100 MiB CSV and refuses one byte over the limit', async t => {
   const client = await connect(t);
-  const value = 'a'.repeat(1024);
-  const csv = 'Value\n' + (value + '\n').repeat(34_000);
-  assert.ok(Buffer.byteLength(csv) > 32 * 1024 * 1024);
+  const limit = 100 * 1024 * 1024;
+  const csv = Buffer.allocUnsafe(limit);
+  const headerLength = csv.write('Value\n');
+  const record = 'a'.repeat(1023) + '\n';
+  csv.fill(record, headerLength);
+  const rowCount = Math.ceil((limit - headerLength) / record.length);
   assert.deepEqual(await load(client, 'large.csv', csv, 'large'), {
-    table: 'large', rowCount: 34_000, columns: [{ name: 'Value', type: 'text' }],
+    table: 'large', rowCount, columns: [{ name: 'Value', type: 'text' }],
+  });
+  const oversized = attachment('oversized.csv', Buffer.alloc(limit + 1));
+  await assert.rejects(oversized.meta('my-run'), {
+    message: '[PLUGIN_ATTACHMENT_TOO_LARGE] The requested chat attachment exceeds the 104857600-byte federation limit.',
   });
 });
 
@@ -132,6 +150,12 @@ test('a real XLSX and JSON join supports filters, derive, grouped rollup, pivot,
   assert.deepEqual(await call(client, 'spreadsheet_export', { ...sqlArgs, format: 'csv', fileName: 'monthly.csv' }, meta), {
     fileName: 'monthly.csv', mediaType: 'text/csv', data: 'Month,total\nFeb,9\nJan,3\n', rowCount: 2,
   });
+  const sequence = { table: 'sales', sql: 'SELECT i FROM range(203) t(i) ORDER BY i' };
+  const firstSqlPage = await call(client, 'spreadsheet_query', sequence);
+  const secondSqlPage = await call(client, 'spreadsheet_query', { ...sequence, offset: firstSqlPage.nextOffset });
+  const thirdSqlPage = await call(client, 'spreadsheet_query', { ...sequence, offset: secondSqlPage.nextOffset });
+  assert.deepEqual([firstSqlPage.nextOffset, secondSqlPage.nextOffset, thirdSqlPage.nextOffset], [100, 200, undefined]);
+  assert.deepEqual([...firstSqlPage.rows, ...secondSqlPage.rows, ...thirdSqlPage.rows], Array.from({ length: 203 }, (_, i) => ({ i })));
   assert.equal((await load(client, 'products.json', '[{"SKU":"A","Group":"Email"},{"SKU":"C","Group":"Search"}]', 'products')).rowCount, 2);
 
   const steps = [
@@ -182,7 +206,7 @@ test('row and export limits are explicit and CSV neutralizes text formulas', asy
   assert.deepEqual(preview.rows.at(-1), { key: 'shared', value: 4801 });
   const exported = await call(client, 'spreadsheet_export', { table: 'many', format: 'json' });
   assert.equal(exported.rowCount, rows.length);
-  assert.deepEqual(JSON.parse(exported.data), rows);
+  assert.deepEqual(JSON.parse((await collectExport(client, exported)).join('')), rows);
   const join = [{ join: { table: 'many', left: 'key', right: 'key' } }];
   assert.deepEqual((await call(client, 'spreadsheet_query', { table: 'many', steps: join })).error,
     { code: 'join_too_large', message: 'Step 1: The join exceeds the table limits. Filter or select first.' });
@@ -194,13 +218,7 @@ test('row and export limits are explicit and CSV neutralizes text formulas', asy
   assert.equal(first.fileName, 'wide.csv');
   assert.equal(first.mediaType, 'text/csv');
   assert.equal(first.rowCount, 1);
-  const chunks = [first.data];
-  let page = first;
-  while (page.nextOffset !== undefined) {
-    page = await call(client, 'spreadsheet_export', { exportId: page.exportId, offset: page.nextOffset });
-    assert.equal(page.error, undefined);
-    chunks.push(page.data);
-  }
+  const chunks = await collectExport(client, first);
   assert.ok(chunks.length > 1);
   assert.ok(chunks.every(chunk => Buffer.byteLength(JSON.stringify(JSON.stringify(chunk))) <= 48 * 1024));
   assert.equal(chunks.join(''), 'text\n' + longCell + '\n');
@@ -262,6 +280,7 @@ test('keeps quoted fields and multibyte text across CSV chunks', async t => {
   const padding = 'x'.repeat(65_536 - Buffer.byteLength('id,text\r\n001,"') - 1);
   const csv = 'id,text\r\n001,"' + padding + 'é""quoted\r\nfield"\r\n002,done';
   assert.equal((await load(client, 'chunks.csv', csv, 'chunks')).rowCount, 2);
-  const result = await call(client, 'spreadsheet_query', { table: 'chunks', steps: [] });
-  assert.deepEqual(result.rows, [{ id: '001', text: padding + 'é"quoted\r\nfield' }, { id: '002', text: 'done' }]);
+  const result = await call(client, 'spreadsheet_export', { table: 'chunks', format: 'json' });
+  const chunks = await collectExport(client, result);
+  assert.deepEqual(JSON.parse(chunks.join('')), [{ id: '001', text: padding + 'é"quoted\r\nfield' }, { id: '002', text: 'done' }]);
 });

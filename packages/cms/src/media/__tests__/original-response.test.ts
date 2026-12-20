@@ -136,7 +136,7 @@ test("document downloads refuse a known oversized object before reading its cont
   const sizeQueries: unknown[] = [];
   let reads = 0;
   const blobStore = Object.assign(deps.blobStore, {
-    sizeOf: async (input: { storageKey: string }) => { sizeQueries.push(input); return 50 * 1024 * 1024 + 1; },
+    sizeOf: async (input: { storageKey: string }) => { sizeQueries.push(input); return 100 * 1024 * 1024 + 1; },
     get: async () => { reads++; throw new Error("oversize bytes must not be read"); },
   });
   await assert.rejects(decideMediaOriginalForAsset({ deps: { blobStore, parseRangeHeader }, media: found.media, blob: found.blob, rangeHeader: undefined }),
@@ -166,7 +166,7 @@ test("document downloads refuse oversized bytes read from a store that cannot re
   const found = await lookupMediaOriginalBlob({ deps: { mediaRepo: deps.mediaRepo, assetBlobRepo: deps.blobRepo }, params: { workspaceId: "ws", mediaId: media.id } });
   assert.equal(found.outcome, "ok");
   if (found.outcome !== "ok") return;
-  const limit = 50 * 1024 * 1024;
+  const limit = 100 * 1024 * 1024;
   const reads: unknown[] = [];
   const unexpected = async (): Promise<never> => { throw new Error("unexpected blob store call"); };
   const sizeless = { put: unexpected, putIfAbsent: unexpected, exists: unexpected, remove: unexpected, findReferences: unexpected,

@@ -185,6 +185,18 @@ describe("mediaUploadRoute", () => {
         error: "document exceeds the 100 MiB limit", code: "MEDIA_UPLOAD_TOO_LARGE", fileBytes: huge.length / 4 * 3, limitBytes: 100 * 1024 * 1024 } });
     });
 
+    it("honors the host document limit even when padding gives both payloads the same encoded length", async () => {
+      const log: string[] = [];
+      const host = { ...deps(log), maxDocumentBytes: 4 };
+      const fields = { ...FIELDS, kind: "document" as const, filename: "a.txt" };
+      const allowed = await run({ ...fields, dataBase64: Buffer.from("four").toString("base64") }, host);
+      expect(allowed).toEqual({ ok: true, value: { media: { id: "m-9" } } });
+      expect(await refusalOf(() => run({ ...fields, dataBase64: Buffer.from("fives").toString("base64") }, host))).toMatchObject({
+        status: 400, body: { code: "MEDIA_UPLOAD_TOO_LARGE", fileBytes: 5, limitBytes: 4 },
+      });
+      expect(log.filter(entry => entry.startsWith("store:"))).toHaveLength(1);
+    });
+
     it("leaves forbidden-type, invalid-payload and arbitrary validation refusals unlabelled", async () => {
       expect(await refusalOf(() => run(FIELDS, realStore({ allowedMimeTypes: new Set(["image/gif"]) })))).toEqual({ status: 400, body: { error: "content type 'image/png' is not allowed for upload" } });
       expect(await refusalOf(() => run({ ...FIELDS, dataBase64: "@@@" }))).toEqual({ status: 400, body: { error: "dataBase64 is not valid base64" } });

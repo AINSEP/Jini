@@ -105,16 +105,21 @@ function decodeUploadPayload(
 ): { bytes: Uint8Array; contentType: string } {
   // Refuse document base64 inflation before allocation, then let the shared ingress owner
   // check actual bytes. Authorization precedes decoding, archive work, and storage I/O.
-  if (kind === "document" && dataBase64.length > 4 * Math.ceil(maxDocumentBytes / 3)) {
-    // The decoded size follows from the payload length alone, so it is reported without allocating.
-    const fileBytes = Math.floor(dataBase64.length / 4) * 3 - (dataBase64.endsWith("==") ? 2 : dataBase64.endsWith("=") ? 1 : 0);
-    throw new MediaUploadSizeError({ message: `document exceeds the ${maxDocumentBytes / (1024 * 1024)} MiB limit`, fileBytes, limitBytes: maxDocumentBytes });
-  }
+  if (kind === "document") assertDocumentPayloadSize(dataBase64, maxDocumentBytes);
   const bytes = decodeMediaUploadBase64({ value: dataBase64, limitBytes: maxJsonUploadBytes });
   // Trust sniffed bytes rather than the client label. HTML/unknown bytes are rejected;
   // uploadMedia sanitizes accepted SVG before hashing/storage.
   const verified = kind === "document" ? documentContentType({ filename }) : resolveUploadContentType({ bytes, declaredContentType: contentType });
   return { bytes, contentType: verified };
+}
+
+function assertDocumentPayloadSize(dataBase64: string, maxDocumentBytes: number): void {
+  // A padded payload can exceed the decoded budget while matching the maximum encoded length.
+  const padding = dataBase64.endsWith("==") ? 2 : Number(dataBase64.endsWith("="));
+  const fileBytes = Math.floor(dataBase64.length / 4) * 3 - padding;
+  if (fileBytes > maxDocumentBytes) {
+    throw new MediaUploadSizeError({ message: `document exceeds the ${maxDocumentBytes / (1024 * 1024)} MiB limit`, fileBytes, limitBytes: maxDocumentBytes });
+  }
 }
 
 /** Decodes and stores the upload, records the sniffed type of a media blob, reports it and describes it.

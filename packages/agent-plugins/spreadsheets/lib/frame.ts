@@ -9,8 +9,9 @@ export interface Frame extends SheetTable { nextId: number }
 
 export function frameOf(required: { loaded: LoadedTable }): Frame {
   const { loaded } = required;
-  const data: Record<string, Cell[]> = {};
-  for (const column of loaded.columns) data[column.id] = loaded.table.array(column.id) as Cell[];
+  // Loaded tables retain immutable vectors so paging never copies all cells just to read a page.
+  // A caller may also supply an Arquero table with its own ordering or filters.
+  const data = loaded.data ?? Object.fromEntries(loaded.columns.map(column => [column.id, loaded.table.array(column.id) as Cell[]]));
   return { columns: loaded.columns, data, rowCount: loaded.rowCount, nextId: loaded.columns.length };
 }
 
