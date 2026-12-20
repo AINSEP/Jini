@@ -36,7 +36,7 @@ function aheadNotices(rows, channel, groups, now, suspending) {
   const cutoff = !suspending && !channel.capabilities.remote && channel.capabilities.deliverNow ? now + windowMs : now;
   return rows.filter(row => row.at > cutoff && channelTargets(row.channels, groups).has(channel.id))
     .slice(0, aheadBudget(channel)).map(row => ({
-      key: keyOf(row.routineId, row.at), title: row.title, body: row.body, severity: row.severity,
+      key: keyOf(row.routineId, row.at), routineId: row.routineId, title: row.title, body: row.body, severity: row.severity,
       at: row.at, timezone: row.timezone,
     }));
 }
@@ -70,8 +70,15 @@ export function createNotificationRouter({ channels, scheduler, ledger, groups =
   async function plan(suspending) {
     stopTimer?.();
     const time = now();
-    const rows = await scheduler.upcoming({ horizonMs });
-    await Promise.all(channels.map(channel => reconcileChannel(channel, rows, { groups, now: time, suspending, ledger })));
+    const planned = await Promise.all(channels.map(async channel => {
+      if (!channel.capabilities.scheduleAhead) return [];
+      const handsBack = !suspending && !channel.capabilities.remote && channel.capabilities.deliverNow;
+      const rows = await scheduler.upcoming({ horizonMs, limit: aheadBudget(channel),
+        from: handsBack ? time + windowMs : time, matches: ids => channelTargets(ids, groups).has(channel.id) });
+      await reconcileChannel(channel, rows, { groups, now: time, suspending, ledger });
+      return rows;
+    }));
+    const rows = planned.flat().sort((a, b) => a.at - b.at);
     if (suspending || stopped || !timers) return;
     // Revisit at the first hand-back boundary and periodically refill after wake or a clock change.
     const next = rows.find(row => row.at > time + windowMs)?.at;

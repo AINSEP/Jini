@@ -11,6 +11,8 @@ import { decodeJobFields, decodeRoutineContext, encodeJobFields, encodeRoutineCo
 import { prepareHistoryRetention, type RoutineHistoryRetention } from './history-retention.js';
 import { nextRunAtForSchedule } from '../schedule.js';
 import { JINI_ROUTINES_LEDGER_TABLE, JINI_ROUTINES_MIGRATIONS } from './migrations/index.js';
+export { createSqliteRoutineAheadLedger } from './ahead-ledger.js';
+export { SQLITE_ROUTINE_AHEAD_SCHEMA } from './migrations/0004_jini_routine_ahead.js';
 export { SQLITE_ROUTINES_SCHEMA } from './migrations/0001_jini_routines_v1.js';
 export { SQLITE_ROUTINE_CREATOR_KIND_SCHEMA } from './migrations/0002_jini_routine_creator_kind.js';
 export { SQLITE_ROUTINE_JOBS_SCHEMA } from './migrations/0003_jini_routine_jobs.js';

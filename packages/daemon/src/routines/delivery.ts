@@ -1,5 +1,5 @@
 import type { SchedulerPort } from '../scheduler.js';
-import type { RoutineDeliveryPort, RoutineNotification } from './handlers.js';
+import type { RoutineDeliveryPort, RoutineDeliveryReceipt, RoutineNotification } from './handlers.js';
 import type { Routine, RoutinePersistence, RoutineRun, RoutineRunCompletion } from './types.js';
 
 const pendingKey = 'routineDeliveryPending';
@@ -82,12 +82,12 @@ export class RoutineDelivery {
     if (!this.isAvailable()) return;
     this.inFlight.add(run.id);
     try {
-      const ref = await this.send(run, state).catch(async error => {
+      const receipt = await this.send(run, state).catch(async error => {
         if (this.isAvailable()) await this.fail(run, state, error);
         return undefined;
       });
-      if (ref !== undefined && this.isAvailable()) {
-        await this.finish(run, state, { ...publicRoutineRefs(run.refs), delivery: ref });
+      if (receipt !== undefined && this.isAvailable()) {
+        await this.finish(run, state, { ...publicRoutineRefs(run.refs), delivery: receipt.ref, ...(receipt.deliveredBy ? { deliveredBy: receipt.deliveredBy } : {}) });
       }
     } catch (error) {
       // Persistence failures keep the durable checkpoint for the next ownership reconciliation.
@@ -100,7 +100,7 @@ export class RoutineDelivery {
     }
   }
 
-  private async send(run: RoutineRun, { routine, notify }: PendingDelivery): Promise<string> {
+  private async send(run: RoutineRun, { routine, notify }: PendingDelivery): Promise<RoutineDeliveryReceipt> {
     const { delivery } = this.input;
     if (!delivery) throw new Error('no routine delivery port is configured');
     const { channels = [], severity = 'normal', meta } = routine.delivery ?? {};
@@ -108,7 +108,7 @@ export class RoutineDelivery {
     const refs = publicRoutineRefs(run.refs);
     if (refs) sanitized.refs = refs;
     else delete sanitized.refs;
-    return (await delivery.deliver({ routine, run: sanitized, ...notify, channels, severity, ...(meta ? { meta } : {}) })).ref;
+    return delivery.deliver({ routine, run: sanitized, ...notify, channels, severity, ...(meta ? { meta } : {}) });
   }
 
   private async fail(run: RoutineRun, state: PendingDelivery, error: unknown): Promise<void> {

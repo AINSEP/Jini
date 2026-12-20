@@ -21,360 +21,408 @@
       "inputSchema": {
         "oneOf": [
           {
-            "type": "object",
-            "properties": {
-              "remind": {
-                "type": "object",
-                "properties": {
-                  "text": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "name": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "at": {
-                    "anyOf": [
-                      {
-                        "type": "integer",
-                        "minimum": 1
-                      },
-                      {
-                        "type": "string",
-                        "format": "date-time"
-                      }
-                    ]
-                  },
-                  "anchor": {
-                    "type": "object",
-                    "properties": {
-                      "source": {
-                        "type": "string",
-                        "minLength": 1
-                      },
-                      "id": {
-                        "type": "string",
-                        "minLength": 1
-                      },
-                      "offsetMs": {
-                        "type": "integer"
-                      }
-                    },
-                    "required": [
-                      "source",
-                      "id",
-                      "offsetMs"
-                    ],
-                    "additionalProperties": false
-                  },
-                  "severity": {
-                    "enum": [
-                      "low",
-                      "normal",
-                      "high",
-                      "critical"
-                    ]
-                  }
-                },
-                "required": [
-                  "text"
-                ],
-                "additionalProperties": false,
-                "oneOf": [
-                  {
-                    "required": [
-                      "at"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "anchor"
-                    ]
-                  }
-                ]
-              }
-            },
             "required": [
               "remind"
             ],
-            "additionalProperties": false
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "name"
+                  ]
+                },
+                {
+                  "required": [
+                    "schedule"
+                  ]
+                },
+                {
+                  "required": [
+                    "job"
+                  ]
+                },
+                {
+                  "required": [
+                    "missedRun"
+                  ]
+                },
+                {
+                  "required": [
+                    "limits"
+                  ]
+                },
+                {
+                  "required": [
+                    "delivery"
+                  ]
+                },
+                {
+                  "required": [
+                    "grants"
+                  ]
+                },
+                {
+                  "required": [
+                    "spend"
+                  ]
+                }
+              ]
+            }
           },
           {
-            "type": "object",
-            "properties": {
-              "name": {
-                "type": "string",
-                "minLength": 1
-              },
-              "schedule": {
-                "oneOf": [
-                  {
-                    "type": "object",
-                    "properties": {
-                      "kind": {
-                        "const": "once"
-                      },
-                      "timezone": {
-                        "type": "string",
-                        "minLength": 1
-                      },
-                      "at": {
-                        "type": "integer",
-                        "minimum": 1
-                      }
-                    },
-                    "required": [
-                      "kind",
-                      "timezone",
-                      "at"
-                    ],
-                    "additionalProperties": false
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "kind": {
-                        "const": "cron"
-                      },
-                      "timezone": {
-                        "type": "string",
-                        "minLength": 1
-                      },
-                      "expression": {
-                        "type": "string",
-                        "minLength": 1
-                      }
-                    },
-                    "required": [
-                      "kind",
-                      "timezone",
-                      "expression"
-                    ],
-                    "additionalProperties": false
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "kind": {
-                        "const": "hourly"
-                      },
-                      "minute": {
-                        "type": "integer",
-                        "minimum": 0,
-                        "maximum": 59
-                      }
-                    },
-                    "required": [
-                      "kind",
-                      "minute"
-                    ],
-                    "additionalProperties": false
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "kind": {
-                        "const": "daily"
-                      },
-                      "timezone": {
-                        "type": "string",
-                        "minLength": 1
-                      },
-                      "time": {
-                        "type": "string",
-                        "minLength": 1
-                      }
-                    },
-                    "required": [
-                      "kind",
-                      "timezone",
-                      "time"
-                    ],
-                    "additionalProperties": false
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "kind": {
-                        "const": "weekdays"
-                      },
-                      "timezone": {
-                        "type": "string",
-                        "minLength": 1
-                      },
-                      "time": {
-                        "type": "string",
-                        "minLength": 1
-                      }
-                    },
-                    "required": [
-                      "kind",
-                      "timezone",
-                      "time"
-                    ],
-                    "additionalProperties": false
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "kind": {
-                        "const": "weekly"
-                      },
-                      "timezone": {
-                        "type": "string",
-                        "minLength": 1
-                      },
-                      "time": {
-                        "type": "string",
-                        "minLength": 1
-                      },
-                      "weekday": {
-                        "type": "integer",
-                        "minimum": 0,
-                        "maximum": 6
-                      }
-                    },
-                    "required": [
-                      "kind",
-                      "timezone",
-                      "time",
-                      "weekday"
-                    ],
-                    "additionalProperties": false
-                  }
-                ]
-              },
-              "job": {
-                "type": "object",
-                "properties": {
-                  "kind": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "input": {}
-                },
-                "required": [
-                  "kind",
-                  "input"
-                ],
-                "additionalProperties": false
-              },
-              "missedRun": {
-                "enum": [
-                  "catch-up-one",
-                  "skip"
-                ]
-              },
-              "limits": {
-                "type": "object",
-                "properties": {
-                  "timeMs": {
-                    "type": "integer",
-                    "minimum": 1
-                  },
-                  "tokens": {
-                    "type": "integer",
-                    "minimum": 1
-                  },
-                  "costMicros": {
-                    "type": "integer",
-                    "minimum": 1
-                  }
-                },
-                "required": [],
-                "additionalProperties": false
-              },
-              "delivery": {
-                "type": "object",
-                "properties": {
-                  "channels": {
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "minLength": 1
-                    }
-                  },
-                  "severity": {
-                    "enum": [
-                      "low",
-                      "normal",
-                      "high",
-                      "critical"
-                    ]
-                  },
-                  "meta": {
-                    "type": "object",
-                    "additionalProperties": {
-                      "type": "string",
-                      "minLength": 1
-                    }
-                  }
-                },
-                "required": [
-                  "channels",
-                  "severity"
-                ],
-                "additionalProperties": false
-              },
-              "grants": {
-                "type": "object",
-                "properties": {
-                  "browser": {
-                    "enum": [
-                      "none",
-                      "read",
-                      "full"
-                    ]
-                  },
-                  "denyTools": {
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "minLength": 1
-                    }
-                  }
-                },
-                "required": [],
-                "additionalProperties": false
-              },
-              "spend": {
-                "type": "object",
-                "properties": {
-                  "autoPay": {
-                    "type": "boolean"
-                  },
-                  "capMicros": {
-                    "type": "integer",
-                    "minimum": 0
-                  },
-                  "currency": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "per": {
-                    "enum": [
-                      "run",
-                      "day",
-                      "week",
-                      "month"
-                    ]
-                  }
-                },
-                "required": [
-                  "autoPay"
-                ],
-                "additionalProperties": false
-              }
-            },
             "required": [
               "name",
               "schedule",
               "job"
             ],
+            "not": {
+              "required": [
+                "remind"
+              ]
+            }
+          }
+        ],
+        "type": "object",
+        "properties": {
+          "remind": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "at": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                ]
+              },
+              "anchor": {
+                "type": "object",
+                "properties": {
+                  "source": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "offsetMs": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "source",
+                  "id",
+                  "offsetMs"
+                ],
+                "additionalProperties": false
+              },
+              "severity": {
+                "enum": [
+                  "low",
+                  "normal",
+                  "high",
+                  "critical"
+                ]
+              }
+            },
+            "required": [
+              "text"
+            ],
+            "additionalProperties": false,
+            "oneOf": [
+              {
+                "required": [
+                  "at"
+                ]
+              },
+              {
+                "required": [
+                  "anchor"
+                ]
+              }
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "once"
+                  },
+                  "timezone": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "at": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "kind",
+                  "timezone",
+                  "at"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "cron"
+                  },
+                  "timezone": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "expression": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "dialect": {
+                    "const": "extended"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "timezone",
+                  "expression"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "hourly"
+                  },
+                  "minute": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 59
+                  }
+                },
+                "required": [
+                  "kind",
+                  "minute"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "daily"
+                  },
+                  "timezone": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "time": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "kind",
+                  "timezone",
+                  "time"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "weekdays"
+                  },
+                  "timezone": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "time": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "kind",
+                  "timezone",
+                  "time"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "weekly"
+                  },
+                  "timezone": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "time": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "weekday": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 6
+                  }
+                },
+                "required": [
+                  "kind",
+                  "timezone",
+                  "time",
+                  "weekday"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "job": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "minLength": 1
+              },
+              "input": {}
+            },
+            "required": [
+              "kind",
+              "input"
+            ],
+            "additionalProperties": false
+          },
+          "missedRun": {
+            "enum": [
+              "catch-up-one",
+              "skip"
+            ]
+          },
+          "limits": {
+            "type": "object",
+            "properties": {
+              "timeMs": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "tokens": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "costMicros": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          },
+          "delivery": {
+            "type": "object",
+            "properties": {
+              "channels": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "severity": {
+                "enum": [
+                  "low",
+                  "normal",
+                  "high",
+                  "critical"
+                ]
+              },
+              "meta": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "required": [
+              "channels",
+              "severity"
+            ],
+            "additionalProperties": false
+          },
+          "grants": {
+            "type": "object",
+            "properties": {
+              "browser": {
+                "enum": [
+                  "none",
+                  "read",
+                  "full"
+                ]
+              },
+              "denyTools": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          },
+          "spend": {
+            "type": "object",
+            "properties": {
+              "autoPay": {
+                "type": "boolean"
+              },
+              "capMicros": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "currency": {
+                "type": "string",
+                "minLength": 1
+              },
+              "per": {
+                "enum": [
+                  "run",
+                  "day",
+                  "week",
+                  "month"
+                ]
+              }
+            },
+            "required": [
+              "autoPay"
+            ],
             "additionalProperties": false
           }
-        ]
+        },
+        "additionalProperties": false
       }
     },
     {
@@ -479,6 +527,9 @@
                       "expression": {
                         "type": "string",
                         "minLength": 1
+                      },
+                      "dialect": {
+                        "const": "extended"
                       }
                     },
                     "required": [
@@ -494,10 +545,6 @@
                       "kind": {
                         "const": "hourly"
                       },
-                      "timezone": {
-                        "type": "string",
-                        "minLength": 1
-                      },
                       "minute": {
                         "type": "integer",
                         "minimum": 0,
@@ -506,7 +553,6 @@
                     },
                     "required": [
                       "kind",
-                      "timezone",
                       "minute"
                     ],
                     "additionalProperties": false

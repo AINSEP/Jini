@@ -1,3 +1,4 @@
+import { upcomingRoutineOccurrences } from './occurrences.js';
 import { DEFAULT_ROUTINE_GRACE_MS } from './missed-slots.js';
 /**
  * `RoutineService` — a multi-routine scheduler: a list of user-defined routines, each with its
@@ -187,6 +188,14 @@ export class RoutineService {
     const detail = `Routine ${routine.id} runs once, but RoutineService was created without \`store\`, so the routine stays `
       + 'enabled after it runs. Fix: pass the routine store, new RoutineService({ persistence, store }).';
     void orFallback({ work: () => this.report('ROUTINES_ONCE_WITHOUT_STORE', detail), step: 'Log routine setup warning', fallback: undefined });
+  }
+
+  upcoming({ horizonMs, limit = 256, matches = () => true, from = this.now() }: {
+    horizonMs: number; limit?: number; matches?: (channels: string[]) => boolean; from?: number;
+  }) {
+    return upcomingRoutineOccurrences(this.persistence.list(), {
+      now: from, horizonMs, limit, matches, getHandler: kind => this.jobHandler(kind),
+    });
   }
 
   listHandlers() { return this.jobs.registry.list(); }

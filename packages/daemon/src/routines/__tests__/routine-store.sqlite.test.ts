@@ -1,3 +1,4 @@
+import { SQLITE_ROUTINE_AHEAD_SCHEMA } from '../sql/migrations/0004_jini_routine_ahead.js';
 import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -21,6 +22,7 @@ function fixture(scope = 'a', file = ':memory:') {
     db.exec(SQLITE_ROUTINES_SCHEMA);
     db.exec(SQLITE_ROUTINE_CREATOR_KIND_SCHEMA);
     db.exec(SQLITE_ROUTINE_JOBS_SCHEMA);
+    db.exec(SQLITE_ROUTINE_AHEAD_SCHEMA);
   }
   db.exec(`CREATE TABLE IF NOT EXISTS ${JINI_ROUTINES_LEDGER_TABLE} (id TEXT PRIMARY KEY, checksum TEXT NOT NULL, applied_at TEXT NOT NULL)`);
   for (const step of JINI_ROUTINES_MIGRATIONS) {
@@ -128,6 +130,7 @@ describe('durable routine storage', () => {
     f.db.prepare(`UPDATE ${JINI_ROUTINES_LEDGER_TABLE} SET checksum=?`).run(pinnedChecksum({ id: '0001_jini_routines_v1' }));
     f.db.prepare(`INSERT INTO ${JINI_ROUTINES_LEDGER_TABLE} VALUES (?, ?, 'now')`).run('0002_jini_routine_creator_kind', pinnedChecksum({ id: '0002_jini_routine_creator_kind' }));
     f.db.prepare(`INSERT INTO ${JINI_ROUTINES_LEDGER_TABLE} VALUES (?, ?, 'now')`).run('0003_jini_routine_jobs', pinnedChecksum({ id: '0003_jini_routine_jobs' }));
+    f.db.prepare(`INSERT INTO ${JINI_ROUTINES_LEDGER_TABLE} VALUES (?, ?, 'now')`).run('0004_jini_routine_ahead', pinnedChecksum({ id: '0004_jini_routine_ahead' }));
     f.db.exec(`INSERT INTO ${JINI_ROUTINES_LEDGER_TABLE} VALUES ('9999_future', 'future', 'now')`);
     expect(() => createSqliteRoutineStore({ db: f.db, scope: 'a' })).toThrow();
   });
@@ -168,7 +171,7 @@ describe('routine sidecar migration through the real ADR-066 runner', () => {
     const db = new Database(':memory:'); handles.push(db); db.pragma('foreign_keys = ON');
     const kernel = sqliteKernel<unknown>({ source: db });
     const first = await migrateJiniRoutines({ kernel, runMigrations }, {});
-    expect(first.applied).toEqual(['0001_jini_routines_v1', '0002_jini_routine_creator_kind', '0003_jini_routine_jobs']);
+    expect(first.applied).toEqual(['0001_jini_routines_v1', '0002_jini_routine_creator_kind', '0003_jini_routine_jobs', '0004_jini_routine_ahead']);
     expect((await migrateJiniRoutines({ kernel, runMigrations }, {})).applied).toEqual([]);
     const { store } = createSqliteRoutineStore({ db, scope: 'a' }, { now: () => clock, holderId: 'a' });
     expect((await store.create(draft, { creatorId: 'owner' })).revision).toBe(1);
@@ -318,7 +321,7 @@ it('upgrades a pinned v1 database without rewriting its routines or history', as
     VALUES ('a','legacy-run','legacy','manual','succeeded',0,'old-host','p','c','run',1,2,'none')`);
   const before = db.prepare('SELECT * FROM jini_routines').get();
   const history = db.prepare('SELECT * FROM jini_routine_runs').all();
-  expect((await migrateJiniRoutines({ kernel, runMigrations })).applied).toEqual(['0002_jini_routine_creator_kind', '0003_jini_routine_jobs']);
+  expect((await migrateJiniRoutines({ kernel, runMigrations })).applied).toEqual(['0002_jini_routine_creator_kind', '0003_jini_routine_jobs', '0004_jini_routine_ahead']);
   expect(db.prepare('SELECT * FROM jini_routines').get()).toEqual({ ...(before as Record<string, unknown>), created_by_kind: 'person',
     ...ROUTINE_COLUMNS_0003 });
   expect(db.prepare('SELECT * FROM jini_routine_runs').all()).toEqual(history.map(row => ({ ...(row as Record<string, unknown>), ...RUN_COLUMNS_0003 })));
@@ -354,7 +357,7 @@ describe('0003_jini_routine_jobs', () => {
       started_at,completed_at,summary,approval_state,slot_at) VALUES ('a','old-run','old','scheduled','succeeded',1,'host','p','c','r',5,6,'Done','none',4)`);
     const routineBefore = db.prepare('SELECT * FROM jini_routines').get() as Record<string, unknown>;
     const runsBefore = db.prepare('SELECT * FROM jini_routine_runs').all() as Record<string, unknown>[];
-    expect((await migrate()).applied).toEqual(['0003_jini_routine_jobs']);
+    expect((await migrate()).applied).toEqual(['0003_jini_routine_jobs', '0004_jini_routine_ahead']);
     expect(db.prepare(`SELECT checksum FROM ${JINI_ROUTINES_LEDGER_TABLE} WHERE id=?`).get('0003_jini_routine_jobs'))
       .toEqual({ checksum: pinnedChecksum({ id: '0003_jini_routine_jobs' }) });
     expect(db.prepare('SELECT * FROM jini_routines').get()).toEqual({ ...routineBefore, ...ROUTINE_COLUMNS_0003 });

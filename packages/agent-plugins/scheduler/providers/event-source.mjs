@@ -9,7 +9,9 @@ function entry(row, start, allDay) {
 // Timing comes from the host's routine engine, including DST and persisted next slots.
 export function createSchedulerEventSource({ occurrences }) {
   return {
+    id: 'scheduler',
     async list(range) {
+      range.signal?.throwIfAborted();
       const rows = await occurrences(range);
       const date = new Intl.DateTimeFormat('sv-SE', { dateStyle: 'short', timeZone: range.timeZone ?? 'UTC' });
       const events = new Map();
@@ -24,6 +26,6 @@ export function createSchedulerEventSource({ occurrences }) {
   };
 }
 
-export default {
-  withWorkspace: workspace => createSchedulerEventSource({ occurrences: range => workspace.scheduler.occurrences(range) }),
-};
+export default function schedulerSource({ scheduler }) {
+  return createSchedulerEventSource({ occurrences: range => scheduler.occurrences(range) });
+}

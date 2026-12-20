@@ -27,8 +27,7 @@ function scheduleFrom(form, rules, previous) {
   }
   // Editing a name must keep an existing once instant, including a completed occurrence.
   if (previous?.kind === 'once' && kind === 'once' && previous.timezone === timezone &&
-      rules.onceWallFromState({ onceAt: previous.at, timezone }).date + 'T' +
-      rules.onceWallFromState({ onceAt: previous.at, timezone }).time === at) return previous;
+      draft.onceAt === previous.at) return previous;
   return rules.checkedScheduleValue(draft, new Date());
 }
 
@@ -123,6 +122,7 @@ export function mountScheduler({ root, invoke, rules }) {
       job: { kind: values.get('job'), input: JSON.parse(values.get('input')) } };
     // Avoid revalidating an unchanged completed once schedule on metadata updates.
     if (schedule !== editing?.schedule) patch.schedule = schedule;
+    if (editing && JSON.stringify(patch.job) === JSON.stringify(editing.job)) delete patch.job;
     if (editing) await call('update', { id: editing.id, expectedRevision: editing.revision, patch });
     else await call('create', patch);
     form.hidden = true;
@@ -133,7 +133,7 @@ export function mountScheduler({ root, invoke, rules }) {
     preview.textContent = '';
     if (form.elements.kind.value !== 'cron') return;
     const result = rules.cronPreview({ expression: form.elements.expression.value, timezone: form.elements.timezone.value, now: new Date() });
-    preview.textContent = result.ok ? result.runs.map(at => format(at, form.elements.timezone.value)).join(' · ') : result.error;
+    preview.textContent = !result.error ? result.runs.map(at => format(at, form.elements.timezone.value)).join(' · ') : result.error;
   }
 
   find('[data-new]').addEventListener('click', () => edit(), { signal: abort.signal });

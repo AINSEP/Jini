@@ -9,7 +9,7 @@ function result(response) {
  * Bind a workspace-scoped RoutineCommands instance. Agent callers must supply
  * the host's exact-draft approval callback in agentApprove.
  */
-export function createSchedulerPort({ commands, service, actor, agentApprove }) {
+export function createSchedulerPort({ commands, service, actor, agentApprove, listOccurrences }) {
   const actorFor = id => ({ actor, id });
   const options = expectedRevision => ({ expectedRevision, ...(agentApprove ? { agent: { approve: agentApprove } } : {}) });
   async function list({ offset = 0, limit } = {}) {
@@ -39,6 +39,11 @@ export function createSchedulerPort({ commands, service, actor, agentApprove }) 
   }
   return {
     handlers: () => service.listHandlers(),
+    async occurrences({ start, end, signal }) {
+      const { schedules } = await list();
+      signal?.throwIfAborted();
+      return listOccurrences(schedules, { from: Date.parse(start), to: Date.parse(end) });
+    },
     list,
     history,
     async create(draft) {
