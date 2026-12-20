@@ -1,0 +1,16 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "tables-arquero",
+  "version": "0.1.0",
+  "description": "Analyze CSV attachments and inline tables. Inspect column statistics, group rows and compute aggregates, derive columns from structured expressions, and filter records.",
+  "license": "Apache-2.0",
+  "extensions": {
+    "jini": {
+      "id": "jini/tables-arquero",
+      "displayName": "Table Analysis",
+      "summary": "Summarize spreadsheets, group rows, compute columns, and filter CSV or inline tables.",
+      "provides": ["table-analysis"]
+    }
+  },
+  "keywords": ["csv", "tsv", "table", "spreadsheet", "group by", "aggregate", "filter", "derive", "statistics"]
+}

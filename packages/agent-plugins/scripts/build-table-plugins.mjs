@@ -6,7 +6,6 @@ import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const plugin = new URL('../spreadsheets/', import.meta.url);
 const root = fileURLToPath(new URL('../', import.meta.url));
 
 async function packageOwner(input) {
@@ -29,7 +28,7 @@ async function licenseText({ directory, manifest }) {
   return [manifest.name + '@' + manifest.version + ' (' + manifest.license + ')', ...texts].join('\n\n');
 }
 
-async function writeLicenses(inputs) {
+async function writeLicenses(plugin, inputs) {
   const packages = new Map();
   for (const input of inputs) {
     if (!input.includes('node_modules/')) continue;
@@ -40,16 +39,21 @@ async function writeLicenses(inputs) {
   await writeFile(new URL('runtime/THIRD-PARTY.txt', plugin), texts.join('\n\n---\n\n') + '\n');
 }
 
-const result = await build({
-  absWorkingDir: root,
-  entryPoints: [fileURLToPath(new URL('lib/server.ts', plugin))],
-  outfile: fileURLToPath(new URL('runtime/server.cjs', plugin)),
-  platform: 'node',
-  target: 'node22',
-  format: 'cjs',
-  bundle: true,
-  minify: true,
-  metafile: true,
-  legalComments: 'inline',
-});
-await writeLicenses(Object.keys(result.metafile.inputs));
+async function bundle(name) {
+  const plugin = new URL('../' + name + '/', import.meta.url);
+  const result = await build({
+    absWorkingDir: root,
+    entryPoints: [fileURLToPath(new URL('lib/server.ts', plugin))],
+    outfile: fileURLToPath(new URL('runtime/server.cjs', plugin)),
+    platform: 'node',
+    target: 'node22',
+    format: 'cjs',
+    bundle: true,
+    minify: true,
+    metafile: true,
+    legalComments: 'inline',
+  });
+  await writeLicenses(plugin, Object.keys(result.metafile.inputs));
+}
+
+await Promise.all(['spreadsheets', 'tables-arquero'].map(bundle));
