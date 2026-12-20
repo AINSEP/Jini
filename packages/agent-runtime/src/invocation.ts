@@ -12,7 +12,7 @@
  */
 import { execFile } from 'node:child_process';
 import { scheduleProbeProcess } from './probe-scheduler.js';
-import { activeDiscoveryStage, discoverySignal, type DiscoveryProcessEvent } from './discovery-policy.js';
+import { activeDiscoveryStage, discoverySignal, observeDiscoveryProcess } from './discovery-policy.js';
 import os from 'node:os';
 import { promisify } from 'node:util';
 import { planCommandInvocation, type RuntimePlatform } from '@jini-ai/core/contracts/runtime';
@@ -61,7 +61,7 @@ export function execAgentFile({ command, args }: { command: string; args: string
       killSignal: 'SIGKILL', ...options, ...(signal && { signal }), cwd,
       windowsVerbatimArguments: invocation.windowsVerbatimArguments,
     } }, {});
-    const observedClose = observeProcess(pending.child, scope);
+    const observedClose = observeDiscoveryProcess(pending.child, scope);
     try { return await pending; }
     finally {
       // AbortError can precede close. Hold the shared slot until the child actually exits.
@@ -72,20 +72,4 @@ export function execAgentFile({ command, args }: { command: string; args: string
       }
     }
   } }, { priority: args.includes('--version') ? 'version' : 'metadata', signal });
-}
-
-function observeProcess(child: ReturnType<ProbeExecPort>['child'], scope: ReturnType<typeof activeDiscoveryStage>): Promise<void> | undefined {
-  const observe = scope?.policy.observeProcess;
-  if (!scope || !observe || !child) return undefined;
-  const base = () => ({ def: scope.def, stage: scope.stage, pid: child.pid });
-  const emit = (event: DiscoveryProcessEvent) => {
-    // Host diagnostics must not interfere with child cleanup or the result.
-    try { void Promise.resolve(observe(event)).catch(() => {}); }
-    catch { /* Keep observing the child. */ }
-  };
-  child.once('spawn', () => emit({ ...base(), kind: 'spawn' }));
-  return new Promise(resolve => child.once('close', (code, signal) => {
-    emit({ ...base(), kind: 'close', code, signal });
-    resolve();
-  }));
 }

@@ -1,3 +1,4 @@
+import type { ChildProcess } from 'node:child_process';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 
@@ -44,3 +45,19 @@ export function discoverySignal(signal?: AbortSignal): AbortSignal | undefined {
 }
 
 export class DiscoveryProbeDenied extends Error {}
+
+export function observeDiscoveryProcess(child: ChildProcess | undefined, scope = activeDiscoveryStage()): Promise<void> | undefined {
+  const observe = scope?.policy.observeProcess;
+  if (!scope || !observe || !child) return undefined;
+  const base = () => ({ def: scope.def, stage: scope.stage, pid: child.pid });
+  const emit = (event: DiscoveryProcessEvent) => {
+    // Host diagnostics must not interfere with child cleanup or the result.
+    try { void Promise.resolve(observe(event)).catch(() => {}); }
+    catch { /* Keep observing the child. */ }
+  };
+  child.once('spawn', () => emit({ ...base(), kind: 'spawn' }));
+  return new Promise(resolve => child.once('close', (code, signal) => {
+    emit({ ...base(), kind: 'close', code, signal });
+    resolve();
+  }));
+}
