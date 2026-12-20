@@ -167,3 +167,19 @@ it.each([{}, { allowWebVttHeaderArrow: true }])('keeps literal brackets with len
   expect(() => parseCaptions(track('<a<>'), options)).toThrow(CaptionMarkupError);
   expect(() => parseCaptions(track('<b>markup</b>'), options)).toThrow(TypeError);
 });
+
+it('discards WebVTT NOTE blocks before validating NULs in lenient mode', () => {
+  const options = { lenientCueMarkup: true };
+  const track = (text: string) => ({ format: 'vtt' as const, text });
+  const withNote = track('WEBVTT\n\nNOTE discarded\ncomment with \0\n\n00:00.000 --> 00:01.000\nA cue');
+  expect(parseCaptions(withNote, options)).toEqual([cue]);
+  expect(() => parseCaptions(withNote)).toThrow(new TypeError('Invalid plain SRT or WebVTT captions.'));
+  expect(() => parseCaptions(track('WEBVTT title\0'), options))
+    .toThrow(new TypeError('Invalid plain SRT or WebVTT captions.'));
+  expect(() => parseCaptions(track('WEBVTT\n\nid\0\n00:00.000 --> 00:01.000\nA cue'), options))
+    .toThrow(new TypeError('Invalid plain SRT or WebVTT captions.'));
+  expect(() => parseCaptions(track('WEBVTT\n\n00:00.000 --> 00:01.000\nA\0cue'), options))
+    .toThrow(new TypeError('Invalid plain SRT or WebVTT captions.'));
+  expect(() => parseCaptions({ format: 'srt', text: srtBody('A\0cue') }, options))
+    .toThrow(new TypeError('Invalid plain SRT or WebVTT captions.'));
+});

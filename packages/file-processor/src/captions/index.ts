@@ -99,15 +99,29 @@ function readCue(block: string, format: CaptionFormat, options: ParseCaptionsOpt
   return validateCue({ ...readTiming(timing, format), text });
 }
 
-function captionBlocks(text: string, format: CaptionFormat, options: ParseCaptionsOptions): string[] {
+function rejectNul(text: string): void {
   if (text.includes('\0')) throw invalidCaption();
-  const source = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim();
-  const blocks = source ? source.split(/\n(?:[ \t]*\n)+/) : [];
-  if (format === 'srt') return blocks;
+}
+
+function webVttCueBlocks(blocks: string[], options: ParseCaptionsOptions): string[] {
   const header = blocks.shift() ?? '';
   // Some producers use the timing delimiter in title text. The option applies only to the header.
   if (!/^WEBVTT(?:[ \t][^\n]*)?$/.test(header) || (!options.allowWebVttHeaderArrow && header.includes('-->'))) throw invalidCaption();
-  return blocks.filter(block => !/^NOTE(?:[ \t]|\n|$)/.test(block));
+  const cues = blocks.filter(block => !/^NOTE(?:[ \t]|\n|$)/.test(block));
+  // Lenient WebVTT only validates content that survives NOTE removal, including cue identifiers.
+  if (options.lenientCueMarkup) {
+    rejectNul(header);
+    cues.forEach(rejectNul);
+  }
+  return cues;
+}
+
+function captionBlocks(text: string, format: CaptionFormat, options: ParseCaptionsOptions): string[] {
+  // Keep validating the entire input up front in strict mode and for SRT, which has no NOTE blocks.
+  if (format !== 'vtt' || !options.lenientCueMarkup) rejectNul(text);
+  const source = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim();
+  const blocks = source ? source.split(/\n(?:[ \t]*\n)+/) : [];
+  return format === 'srt' ? blocks : webVttCueBlocks(blocks, options);
 }
 
 function byTime(a: CaptionCue, b: CaptionCue): number {
