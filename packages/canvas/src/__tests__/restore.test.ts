@@ -100,8 +100,9 @@ describe('screen removal through ToolExecutor', () => {
     const result = await remove();
     expect(result).toMatchObject({ status: 'completed', output: { revision: 1, screenId: 'start' } });
     expect(() => executor.resumeConfirmation({ executionId: result.executionId, decision: 'confirm' })).toThrow(/confirmation/i);
-    expect(await read()).toEqual({ ...before, revision: 1, screens: [before.screens[1]], hotspots: [], instances: [],
-      startScreenId: undefined, screenTrash: [{ id: 'start', deletedAt: 8, screen: { ...before.screens[0], revision: 5 } }],
+    const { startScreenId: _removedStart, ...remaining } = before;
+    expect(await read()).toStrictEqual({ ...remaining, revision: 1, screens: [before.screens[1]], hotspots: [], instances: [],
+      screenTrash: [{ id: 'start', deletedAt: 8, screen: { ...before.screens[0], revision: 5 } }],
     });
     await canvas.finishTurn({ ...turn, status: 'completed' });
     const checkpoints = await history();
@@ -155,10 +156,12 @@ describe('screen removal through ToolExecutor', () => {
     const controller = new AbortController();
     const onConfirm = vi.fn<NonNullable<ExecutionDelegate['onConfirm']>>(() => 'confirm');
     const fixture = preparedRemoval({ delegate: { onConfirm } });
-    const { before, remove, read, history, store, turn } = fixture;
+    const { canvas, before, remove, read, history, store, turn } = fixture;
+    expect(canvas.registrations.find(row => row.descriptor.id === 'design.screen.remove')?.descriptor)
+      .toMatchObject({ readOnly: false, requiresConfirmation: true, sideEffects: 'mutates-durable-state' });
     const unbound = createDesignCanvas(designFixture().dependencies);
     expect(unbound.registrations.map(row => row.descriptor.id)).not.toContain('design.screen.remove');
-    for (const patch of [{ extra: true }, { screenRevision: '4' }, { screenRevision: -1 }]) {
+    for (const patch of [{ extra: true }, { screenRevision: false }, { screenRevision: -1 }]) {
       expect(await remove({ ...removal, ...patch })).toMatchObject({ status: 'failed',
         error: expect.stringMatching(/must be .+ Details: canvas.input.field$/),
       });

@@ -3,7 +3,7 @@ import type { ToolExecutionContext, ToolPolicy, ToolRegistration, ToolRegistry }
 import type { CanvasTurnStatus } from './contracts.js';
 import { commands } from './command-dispatch.js';
 import { readBoard } from './commands/export.js';
-import { diagnosticLabel, id, invalid, only, record, rejectInput, revision, type Input } from './commands/input.js';
+import { diagnosticLabel, id, invalid, number, only, record, rejectInput, revision, type Input } from './commands/input.js';
 import type { CanvasTurn, DesignCanvasDependencies } from './ports.js';
 import { designCommandSchemas, type DesignCommandId } from './schemas.js';
 
@@ -83,6 +83,15 @@ function bindRestore({ policy, now, approvalMs }: { policy: ToolPolicy; now: () 
   };
 }
 
+function removalInput({ input }: { input: Input }) {
+  // Validate the normalized primitives before showing a confirmation prompt.
+  const validated = commandInput({ toolId: removeId, raw: input });
+  id(validated, 'screenId');
+  revision(validated);
+  number(validated, 'screenRevision', { min: 0, max: Number.MAX_SAFE_INTEGER, integer: true });
+  return { input: validated, notes: [] };
+}
+
 function bindRemoval({ policy, now, approvalMs }: { policy: ToolPolicy; now: () => number; approvalMs: number }) {
   // A separate map per registration scopes approval to this tool and canvas.
   const bindings = new WeakMap<object, { principalId: string; expiresAt: number }>();
@@ -101,9 +110,11 @@ function bindRemoval({ policy, now, approvalMs }: { policy: ToolPolicy; now: () 
       // Consume even a mismatched or expired binding so it cannot be retried.
       bindings.delete(input);
       const screenId = diagnosticLabel(id(input, 'screenId'));
+      // The executor carries the authorized principal across the human wait.
       if (binding?.principalId !== context.principal.id) {
         rejectInput('canvas.approval.target', `Removal approval does not cover screen ${screenId} for this principal.`);
       }
+      // The handler must still fence approval after waiting for the human response.
       if (now() >= binding.expiresAt) {
         rejectInput('canvas.approval.expired', `Removal approval for ${screenId} expired. Request it again.`);
       }
@@ -112,8 +123,9 @@ function bindRemoval({ policy, now, approvalMs }: { policy: ToolPolicy; now: () 
 }
 
 function confirmation(toolId: DesignCommandId, options: Parameters<typeof bindRestore>[0]) {
+  // Removal and restore have disjoint one-use bindings even on the same board.
   if (toolId === restoreId) return bindRestore(options);
-  if (toolId === removeId) return bindRemoval(options);
+  if (toolId === removeId) return { ...bindRemoval(options), normalizeInput: removalInput };
 }
 
 function registration({ toolId, dependencies, approvalMs, screenIds }: {
@@ -128,6 +140,8 @@ function registration({ toolId, dependencies, approvalMs, screenIds }: {
       ...(approval ? { requiresConfirmation: true } : {}),
     },
     policy: approval?.policy ?? dependencies.policy,
+    // Removal validates all confirmation fields before the executor enters policy.
+    ...(approval && 'normalizeInput' in approval ? { normalizeInput: approval.normalizeInput } : {}),
     handler: async context => {
       context.signal.throwIfAborted();
       approval?.verify(context);
