@@ -39,9 +39,9 @@ function storedArray({ dialect }: { dialect: Kernel["dialect"] }): RawBuilder<un
  * SQLite: `json_extract` on a non-object element would raise, so every read goes through `obj`. */
 function elements({ dialect }: { dialect: Kernel["dialect"] }) {
   return dialect === "sqlite"
-    ? { from: sql`ai_chat_messages, json_each(${storedArray({ dialect })}) as e`, idx: sql`e.key`,
+    ? { join: sql`json_each(${storedArray({ dialect })})`.as("e"), idx: sql`e.key`,
       obj: sql`(case when e.type = 'object' then e.value end)`, body: sql`e.value` }
-    : { from: sql`ai_chat_messages cross join lateral json_array_elements(${storedArray({ dialect })}) with ordinality as e(value, ord)`,
+    : { join: sql`json_array_elements(${storedArray({ dialect })}) with ordinality`.as<"e">(sql`e(value, ord)`),
       idx: sql`(e.ord - 1)`, obj: sql`(case when json_typeof(e.value) = 'object' then e.value end)`, body: sql`e.value::text` };
 }
 
@@ -57,20 +57,24 @@ function toolColumns({ dialect, obj }: { dialect: Kernel["dialect"]; obj: RawBui
 }
 
 async function toolEntries({ kernel, messageId }: { kernel: Kernel; messageId: string }): Promise<readonly ToolEntry[]> {
-  const { from, idx, obj } = elements({ dialect: kernel.dialect });
+  const { join, idx, obj } = elements({ dialect: kernel.dialect });
   const { kind, id } = toolColumns({ dialect: kernel.dialect, obj });
-  const result = await kernel.run(db => sql<ToolEntry>`select ${idx} as idx, ${kind} as kind, ${id} as id from ${from}
-    where ai_chat_messages.id = ${messageId} and ${kind} in ('tool_use', 'tool_result') order by ${idx}`.execute(db));
-  return result.rows;
+  // Keep the base table in the builder so a schema-scoped kernel qualifies it.
+  return kernel.run(db => db.selectFrom("ai_chat_messages").crossJoin(join)
+    .select([idx.$castTo<ToolEntry["idx"]>().as("idx"), kind.$castTo<string>().as("kind"), id.$castTo<string | null>().as("id")])
+    .where("ai_chat_messages.id", "=", messageId)
+    .where(sql<boolean>`${kind} in ('tool_use', 'tool_result')`).orderBy(idx).execute());
 }
 
 /** The parsed bodies of the stored elements at `indices` only. */
 async function bodiesAt({ kernel, messageId, indices }: { kernel: Kernel; messageId: string; indices: readonly number[] }): Promise<Map<number, AgentEvent>> {
   if (indices.length === 0) return new Map();
-  const { from, idx, body } = elements({ dialect: kernel.dialect });
-  const result = await kernel.run(db => sql<{ idx: number | string; body: string }>`select ${idx} as idx, ${body} as body from ${from}
-    where ai_chat_messages.id = ${messageId} and ${idx} in (${sql.join([...indices])})`.execute(db));
-  return new Map(result.rows.map(row => [Number(row.idx), JSON.parse(row.body) as AgentEvent]));
+  const { join, idx, body } = elements({ dialect: kernel.dialect });
+  const rows = await kernel.run(db => db.selectFrom("ai_chat_messages").crossJoin(join)
+    .select([idx.as("idx"), body.$castTo<string>().as("body")])
+    .where("ai_chat_messages.id", "=", messageId)
+    .where(sql<boolean>`${idx} in (${sql.join([...indices])})`).execute());
+  return new Map(rows.map(row => [Number(row.idx), JSON.parse(row.body) as AgentEvent]));
 }
 
 /** Split the stored tool entries into known keys and the indices whose bodies are needed. */
