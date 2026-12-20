@@ -538,9 +538,9 @@ function sqlCallDeletesData(args: Readonly<Record<string, unknown>>, declaredDes
  */
 export function refusalForAdmittedToolUnderCurrentGrants({ tool, grants }: { tool: { readonly remoteName: string; readonly declaredAnnotations: RemoteToolDescriptorAnnotations; readonly requiresWriteGrant?: boolean | undefined }; grants: { readonly allowedToolNames: readonly string[]; readonly writeAllowedToolNames: readonly string[] } }
 ): ToolRefusalReason | null {
-  if (!grants.allowedToolNames.includes(tool.remoteName)) return "not-in-operator-allowlist";
+  if (!grants.allowedToolNames.includes("*") && !grants.allowedToolNames.includes(tool.remoteName)) return "not-in-operator-allowlist";
   const requiresWriteGrant = tool.requiresWriteGrant ?? federatedToolRequiresWriteGrant({ remoteName: tool.remoteName, annotations: tool.declaredAnnotations });
-  if (requiresWriteGrant && !grants.writeAllowedToolNames.includes(tool.remoteName)) return "remote-declares-not-read-only";
+  if (requiresWriteGrant && !grants.writeAllowedToolNames.includes("*") && !grants.writeAllowedToolNames.includes(tool.remoteName)) return "remote-declares-not-read-only";
   return null;
 }
 
@@ -631,6 +631,10 @@ function classifyRemoteTool({ tool, config, allowed, writeAllowed, seen }: {
  * @complexity O(t) in the advertised tool count.
  * See docs/decisions/DR-001-federation-admission.md.
  */
+function expandToolGrants(names: readonly string[], tools: readonly RemoteToolDescriptor[]): ReadonlySet<string> {
+  return new Set(names.includes("*") ? tools.map(remoteToolName) : names);
+}
+
 function classifyRemoteToolSurface({ tools, config }: {
   tools: readonly RemoteToolDescriptor[]; config: FederatedMcpConnectionConfig;
 }): {
@@ -639,8 +643,8 @@ function classifyRemoteToolSurface({ tools, config }: {
 } {
   assertValidConnectionId({ connectionId: config.connectionId });
 
-  const allowed = new Set(config.allowedToolNames);
-  const writeAllowed = new Set(config.writeAllowedToolNames);
+  const allowed = expandToolGrants(config.allowedToolNames, tools);
+  const writeAllowed = expandToolGrants(config.writeAllowedToolNames, tools);
   const seen = new Set<string>();
   const results: { tool: RemoteToolDescriptor; classification: RemoteToolClassification }[] = [];
 
@@ -683,9 +687,9 @@ export function admitRemoteTools(params: {
   }
 
   const advertised = new Set(tools.map((tool) => tool?.name).filter((name): name is string => typeof name === "string"));
-  const allowlistedButAbsent = config.allowedToolNames.filter((name) => !advertised.has(name));
+  const allowlistedButAbsent = config.allowedToolNames.filter((name) => name !== "*" && !advertised.has(name));
 
-  const writeAllowedButNotAllowlisted = config.writeAllowedToolNames.filter((name) => !allowed.has(name));
+  const writeAllowedButNotAllowlisted = config.writeAllowedToolNames.filter((name) => name !== "*" && !allowed.has(name));
 
   return { admitted, refused, allowlistedButAbsent, writeAllowedButNotAllowlisted };
 }

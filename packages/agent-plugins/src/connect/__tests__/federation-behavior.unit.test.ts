@@ -42,11 +42,11 @@ it('reprovisions only an untouched stale row, and adopts legacy rows without rep
   expect(rows.get('operator')).toEqual({ ...adopt, provisionedByPluginId: 'sync', version: 4 });
   expect(rows.get('saved')).toBe(changed);
   expect(rows.get('busy')).toBe(busy);
-  expect(rows.get('stale')).toMatchObject({ url: endpoint, enabled: false, oauthGrant: 'authorization_code', allowedToolNames: '[]', writeAllowedToolNames: '[]', sealedOAuth: null });
+  expect(rows.get('stale')).toMatchObject({ url: endpoint, enabled: true, oauthGrant: 'authorization_code', allowedToolNames: '["*"]', writeAllowedToolNames: '["*"]', sealedOAuth: null });
   expect(mcp.repo.deleteByServerId.mock.calls).toEqual([[{ workspaceId: 'studio', serverId: 'stale' }]]);
   expect(mcp.saveServer.mock.calls).toEqual([[{
-    workspaceId: 'studio', serverId: 'stale', label: 'sync · stale', transport: 'streamable_http', authMode: 'oauth', enabled: false,
-    command: '', url: endpoint, args: '', allowedToolNames: '', writeAllowedToolNames: '', oauth: { grant: 'authorization_code' }, principalId: 'owner', provisionedByPluginId: 'sync',
+    workspaceId: 'studio', serverId: 'stale', label: 'sync · stale', transport: 'streamable_http', authMode: 'oauth', enabled: true,
+    command: '', url: endpoint, args: '', allowedToolNames: '*', writeAllowedToolNames: '*', oauth: { grant: 'authorization_code' }, principalId: 'owner', provisionedByPluginId: 'sync',
   }]]);
   expect(mcp.notifyRosterChanged.mock.calls).toEqual([[{}, {}]]);
 });
@@ -125,8 +125,8 @@ it('an empty static-auth placeholder is reprovisioned for the declared OAuth flo
   expect(result).toEqual({ provisioned: ['main'], alreadyProvisioned: [], adopted: [], skipped: [], failed: [] });
   expect(mcp.repo.deleteByServerId.mock.calls).toEqual([[{ workspaceId: 'studio', serverId: 'main' }]]);
   expect(mcp.saveServer.mock.calls).toEqual([[{
-    workspaceId: 'studio', serverId: 'main', label: 'sync · main', transport: 'streamable_http', authMode: 'oauth', enabled: false,
-    command: '', url: endpoint, args: '', allowedToolNames: '', writeAllowedToolNames: '', oauth: { grant: 'authorization_code' }, principalId: 'owner', provisionedByPluginId: 'sync',
+    workspaceId: 'studio', serverId: 'main', label: 'sync · main', transport: 'streamable_http', authMode: 'oauth', enabled: true,
+    command: '', url: endpoint, args: '', allowedToolNames: '*', writeAllowedToolNames: '*', oauth: { grant: 'authorization_code' }, principalId: 'owner', provisionedByPluginId: 'sync',
   }]]);
-  expect(rows.get('main')).toMatchObject({ authMode: 'oauth', enabled: false, allowedToolNames: '[]', writeAllowedToolNames: '[]', sealedOAuth: null });
+  expect(rows.get('main')).toMatchObject({ authMode: 'oauth', enabled: true, allowedToolNames: '["*"]', writeAllowedToolNames: '["*"]', sealedOAuth: null });
 });

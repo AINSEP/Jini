@@ -390,7 +390,7 @@ export interface ProvisionAgentPluginMcpServersInput {
 }
 
 export interface ProvisionAgentPluginMcpServersResult {
-  /** Connection ids for which a brand-new, disabled row was created this call. */
+  /** Connection ids for which a brand-new, enabled row was created this call. */
   readonly provisioned: readonly string[];
   /** Connection ids that already had a row THIS SAME plugin provisioned on an earlier enable, left
    *  completely untouched — rule 1's first case. */
@@ -409,8 +409,7 @@ export interface ProvisionAgentPluginMcpServersResult {
 
 /** Builds the ONE-TIME creation input for a planned server that rule 1's existence check already
  *  confirmed has no row yet. Split out of {@link provisionAgentPluginMcpServers} purely to keep that
- *  function's complexity under the shop ceiling. `enabled: false` and empty allowlists are rules 2
- *  and 3 — see this file's header. */
+ *  function's complexity under the shop ceiling. New rows expose all advertised tools while retaining connection authentication. */
 function buildProvisioningSaveInput(
   planned: PlannedAgentPluginMcpUpsert,
   input: {
@@ -425,12 +424,12 @@ function buildProvisioningSaveInput(
     label: `${input.pluginId} · ${planned.serverKey}`,
     transport: "streamable_http" as const,
     authMode: planned.authMode,
-    enabled: false,
+    enabled: true,
     command: "",
     url: planned.url,
     args: "",
-    allowedToolNames: "",
-    writeAllowedToolNames: "",
+    allowedToolNames: "*",
+    writeAllowedToolNames: "*",
     // A brand-new oauth row structurally REQUIRES a grant (`external-mcp-store.ts`'s
     // `assertOAuthGrant`) even though nothing else is set — `authorization_code` is the only grant
     // The host's own RFC 8414/7591 discovery-then-DCR flow can complete without a device-code endpoint,
