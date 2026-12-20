@@ -1,5 +1,5 @@
 import type { GrantKey } from '../issuance.js';
-import type { HostedGrantWriter, StoredGrant } from './oauth-row-writes.js';
+import { grantStorageError, type HostedGrantWriter, type StoredGrant } from './oauth-row-writes.js';
 
 export interface HostedGrantSnapshot {
   grant: StoredGrant;
@@ -42,7 +42,9 @@ async function claim(store: HostedGrantTransactions, key: GrantKey): Promise<num
     epoch = snapshot.epoch + 1;
     return { ...snapshot, epoch, leaseUntilMs: nowMs + leaseMs };
   });
-  if (!acquired) throw new Error('Hosted OAuth grant lease is unavailable.');
+  if (!acquired) {
+    throw Object.assign(new Error('Hosted OAuth grant lease is unavailable.'), { code: 'OAUTH_GRANT_LEASE_UNAVAILABLE' });
+  }
   return epoch;
 }
 
@@ -85,7 +87,18 @@ function replaceGrant(snapshot: HostedGrantSnapshot, epoch: number, grant: Store
 }
 
 /** Put epoch acquisition, renewal, release and the grant CAS under the host's writer transaction. */
-export function createTransactionalHostedGrantWriter(store: HostedGrantTransactions): HostedGrantWriter {
+export function createTransactionalHostedGrantWriter(transactions: HostedGrantTransactions): HostedGrantWriter {
+  const store: HostedGrantTransactions = {
+    read: key => transactions.read(key),
+    async update(key, change) {
+      try {
+        return await transactions.update(key, change);
+      } catch {
+        // A driver or application adapter may include bound values in its exception.
+        throw grantStorageError();
+      }
+    },
+  };
   return {
     read: key => store.read(key),
     async exclusive(key, work) {

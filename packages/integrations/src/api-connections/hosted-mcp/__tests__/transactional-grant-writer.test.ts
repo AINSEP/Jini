@@ -314,3 +314,33 @@ it('excludes migration during refresh and preserves an uncertain rotation after 
   });
   expect(redeem).toHaveBeenCalledTimes(1);
 });
+
+it('leaves the legacy grant usable for migration after an aborted SQLite write and restart', async () => {
+  const path = restartDatabasePath();
+  const legacy = { ...sealed, schema: 1 } as const;
+  const original = fixture({ path, grant: legacy });
+  const injector = new DatabaseSync(path);
+  try {
+    injector.exec(`CREATE TRIGGER fail_migration BEFORE UPDATE ON grants
+      WHEN json_extract(OLD.snapshot, '$.grant.schema') = 1
+       AND json_extract(NEW.snapshot, '$.grant.schema') = 2
+      BEGIN SELECT RAISE(ABORT, 'injected migration write failure'); END`);
+    await expect(migrateGrant(key, migrationFor(original.fence()))).rejects.toMatchObject({
+      code: 'OAUTH_GRANT_STORAGE_UNAVAILABLE', message: 'Hosted OAuth grant storage is unavailable.',
+    });
+    expect(original.read()?.grant).toEqual(legacy);
+    injector.exec('DROP TRIGGER fail_migration');
+  } finally {
+    injector.close();
+  }
+  original.close();
+
+  const restarted = fixture({ path });
+  const migration = migrationFor(restarted.fence());
+  await expect(migrateGrant(key, migration)).resolves.toBe('migrated');
+  await expect(migrateGrant(key, migration)).resolves.toBe('current');
+  expect(migration.source.verified).toHaveBeenCalledExactlyOnceWith(key, { ...revision, sealedOAuth: envelope });
+  expect(restarted.read()?.grant).toEqual({
+    ...sealed, envelope: replacement.sealedOAuth, revision: { ...revision, grantRevision: 1 },
+  });
+});

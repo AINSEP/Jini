@@ -91,9 +91,12 @@ it('returns a conflict when editing races resealing and preserves the concurrent
 
 it('fails closed on a transient read failure without blocking or resealing the grant', async () => {
   const deps = fixture();
-  const failure = new Error('store unavailable');
+  const failure = new Error('fixture-private-oauth-value');
   deps.read.mockRejectedValueOnce(failure);
-  await expect(migrateGrant(key, deps)).rejects.toMatchObject({ cause: failure });
+  const rejected = await migrateGrant(key, deps).catch((error: unknown) => error);
+  expect(rejected).toEqual(Object.assign(new Error('Hosted OAuth grant storage is unavailable.'), { code: 'OAUTH_GRANT_STORAGE_UNAVAILABLE' }));
+  expect(rejected).not.toHaveProperty('cause');
+  expect(String(rejected)).not.toContain(failure.message);
   expect(await deps.read()).toEqual(legacy);
   expect(deps.source.verified).not.toHaveBeenCalled();
   expect(deps.reseal).not.toHaveBeenCalled();

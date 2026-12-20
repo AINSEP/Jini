@@ -49,9 +49,15 @@ describe("hosted OAuth grant fence", () => {
 
   it("preserves the grant on a storage outage", async () => {
     const { fence, read, log } = fixture(sealed);
-    const cause = new Error("store I/O");
+    const cause = new Error("fixture-private-oauth-value");
     read.mockRejectedValueOnce(cause);
-    expect(await fence.read(key)).toEqual({ kind: "unavailable", cause, retryable: true });
+    const result = await fence.read(key);
+    expect(result).toEqual({
+      kind: "unavailable",
+      cause: Object.assign(new Error("Hosted OAuth grant storage is unavailable."), { code: "OAUTH_GRANT_STORAGE_UNAVAILABLE" }),
+      retryable: true,
+    });
+    expect(JSON.stringify(result)).not.toContain(cause.message);
     expect(await fence.read(key)).toEqual(sealed);
     expect(log).not.toHaveBeenCalled();
   });

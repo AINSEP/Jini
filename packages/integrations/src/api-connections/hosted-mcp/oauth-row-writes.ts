@@ -119,6 +119,12 @@ function applyGrantWrite(current: ReplaceableGrant, write: GrantWrite): StoredGr
   return { ...current, revision, state: "blocked" in write ? "blocked" : "in-flight" };
 }
 
+export function grantStorageError(): Error {
+  return Object.assign(new Error("Hosted OAuth grant storage is unavailable."), {
+    code: "OAUTH_GRANT_STORAGE_UNAVAILABLE",
+  });
+}
+
 /** Adapt the host writer transaction to the integrations grant fence. */
 export function createHostedGrantFence(writer: HostedGrantWriter, log: (diagnostic: GrantReadDiagnostic) => void): GrantFence {
   return {
@@ -127,9 +133,9 @@ export function createHostedGrantFence(writer: HostedGrantWriter, log: (diagnost
       let result: StoredGrant;
       try {
         result = await writer.read(key);
-      } catch (cause) {
-        // A storage error carries no evidence about whether a grant exists.
-        return { kind: "unavailable", cause, retryable: true };
+      } catch {
+        // A storage error proves no grant state and can contain host-supplied secret data.
+        return { kind: "unavailable", cause: grantStorageError(), retryable: true };
       }
       // Emit only the typed code, since diagnostics must never contain secret material.
       if (result.kind === "corrupt") log({ code: "OAUTH_GRANT_CORRUPT" });

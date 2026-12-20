@@ -1,4 +1,5 @@
 import type { SealedSecret } from '@jini-ai/core/contracts/vault';
+import { grantStorageError } from './oauth-row-writes.js';
 import {
   matchesIssuance, type GrantCutover, type GrantFence, type GrantKey, type GrantVersion,
   type IssuanceSource, type IssuanceV2,
@@ -19,7 +20,7 @@ export function migrateGrant(key: GrantKey, deps: GrantMigrationDeps): Promise<G
   return store.exclusive(key, async epoch => {
     const current = await store.read(key);
     // A transient failure cannot establish absence or justify an irreversible blocked state.
-    if (current.kind === 'unavailable') throw new Error('Hosted OAuth grant storage is unavailable.', { cause: current.cause });
+    if (current.kind === 'unavailable') throw grantStorageError();
     // In-flight, blocked, corrupt and empty grants require reconnection or host reconciliation.
     if (current.kind !== 'sealed' || current.state !== 'usable') return 'reauthorize';
     const prior = { ...current.revision, sealedOAuth: current.envelope };
