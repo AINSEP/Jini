@@ -1,0 +1,59 @@
+.jini-office-docs {
+  display: grid;
+  gap: var(--jini-office-docs-gap, var(--jini-space-2, 8px));
+  min-width: 0;
+  font-family: var(--jini-office-font-body, var(--jini-font-body, system-ui));
+}
+
+.jini-office-docs-surface {
+  box-sizing: border-box;
+  min-height: var(--jini-office-docs-surface-min-height, 15rem);
+  width: 100%;
+  padding: var(--jini-office-docs-surface-padding, 0.8rem 1rem);
+  border: var(--jini-office-border-width, 1px) solid var(--jini-office-border, var(--jini-border, GrayText));
+  border-radius: var(--jini-office-radius, var(--jini-radius-sm, 6px));
+  overflow-wrap: anywhere;
+  background: var(--jini-office-docs-surface, var(--jini-surface, Canvas));
+  color: var(--jini-office-docs-ink, var(--jini-fg, CanvasText));
+}
+
+.jini-office-docs-surface:focus-visible {
+  outline: var(--jini-office-focus-width, 2px) solid var(--jini-office-focus, var(--jini-focus-ring, Highlight));
+}
+
+.jini-office-docs[data-paged="true"] .jini-office-docs-surface {
+  width: min(100%, var(--jini-office-docs-paper-width, 794px));
+  min-height: var(--jini-office-docs-paper-min-height, 900px);
+  margin: var(--jini-office-docs-paper-margin, 16px) auto;
+  padding: var(--jini-office-docs-page-padding, clamp(20px, 7%, 72px));
+  background: var(--jini-office-docs-paper, var(--jini-surface, Canvas));
+  color: var(--jini-office-docs-paper-ink, var(--jini-fg, CanvasText));
+}
+
+.jini-office-docs[data-paged="true"][data-paper="legal"] .jini-office-docs-surface {
+  min-height: var(--jini-office-docs-paper-min-height, 940px);
+}
+
+.jini-office-docs[data-paged="true"][data-orientation="landscape"] .jini-office-docs-surface {
+  width: min(100%, var(--jini-office-docs-paper-width, 1056px));
+  min-height: var(--jini-office-docs-paper-min-height, 500px);
+}
+
+.jini-office-docs[data-paged="true"][data-margin="narrow"] .jini-office-docs-surface {
+  padding: var(--jini-office-docs-page-padding, clamp(12px, 3%, 35px));
+}
+
+.jini-office-docs[data-paged="true"][data-margin="wide"] .jini-office-docs-surface {
+  padding: var(--jini-office-docs-page-padding, clamp(22px, 9%, 92px));
+}
+
+.jini-office-docs-surface > :first-child { margin-block-start: 0; }
+.jini-office-docs-surface img { max-width: 100%; max-height: var(--jini-office-docs-image-max-height, 24rem); }
+.jini-office-docs-surface pre { overflow-x: auto; }
+.jini-office-docs-surface :is(pre, code) { font-family: var(--jini-office-font-mono, var(--jini-font-mono, monospace)); }
+.jini-office-docs-surface :is(h1, h2, h3, h4, h5, h6) { font-family: var(--jini-office-font-heading, var(--jini-font-heading, inherit)); }
+.jini-office-docs-surface table { border-collapse: collapse; width: 100%; table-layout: fixed; }
+.jini-office-docs-surface :is(td, th) {
+  padding: var(--jini-office-docs-cell-padding, 0 0.45rem);
+  border: var(--jini-office-border-width, 1px) solid var(--jini-office-border, var(--jini-border, GrayText));
+}
