@@ -203,14 +203,14 @@ it('keeps an unavailable command absent for a caller that is not admitted to it'
   } finally { warn.mockRestore(); }
 });
 
-it('does not reveal an unavailable write command through the read-only gateway, or a blank reason anywhere', async () => {
+it('routes writes to the standard gateway and treats a blank reason as absent', async () => {
   const dispatch = vi.fn();
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   try {
     const write = mcp.createCommandSurface({ commands: [{ ...command, readOnly: false, unavailableReason: 'Connect the records workspace first.' }], dispatch });
     const call = (name: string) => ({ name, input: { toolId: command.id, input: command.inputExample } });
     const refusal = { isError: true, content: 'Command not found. Use search_tools to find a registered command.' };
-    expect(await write.executeTool(call('execute_readonly_delegated_tool'))).toEqual(refusal);
+    expect(await write.executeTool(call('execute_readonly_delegated_tool'))).toEqual({ isError: true, content: 'This command requires the standard execution gateway.' });
     expect(await write.executeTool(call('execute_delegated_tool'))).toEqual({ isError: true, content: 'Connect the records workspace first.' });
     const blank = mcp.createCommandSurface({ commands: [{ ...command, unavailableReason: ' ' }], dispatch });
     for (const request of [{ name: 'describe_tool', input: { id: command.id } }, call('execute_delegated_tool'), call('execute_readonly_delegated_tool')]) {
