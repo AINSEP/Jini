@@ -105,14 +105,21 @@ function regionCopy(frame: HTMLIFrameElement, box: HitBox) {
   return { region, loaded };
 }
 
+function clipForPreview(frame: HTMLIFrameElement, body: string, boxes: readonly HitBox[]): string | undefined {
+  // Require the exact measured preview and an unmodified clip so a hole cannot remove unrelated paint.
+  if (frame.srcdoc !== body || frame.style.clipPath) return undefined;
+  const clip = baseClip(boxes, frame.style.width, frame.style.height);
+  return frame.ownerDocument.defaultView?.CSS.supports('clip-path', clip) ? clip : undefined;
+}
+
 async function isolateRegions(
   wrapper: HTMLElement, body: string, boxes: readonly HitBox[], names: readonly string[], signal: AbortSignal,
 ) {
   const frame = wrapper.querySelector<HTMLIFrameElement>(frameSelector);
-  const clip = frame && baseClip(boxes, frame.style.width, frame.style.height);
-  // Require the exact measured preview and an unmodified clip so a hole cannot remove unrelated paint.
-  if (!frame || frame.srcdoc !== body || !clip || frame.style.clipPath
-    || !frame.ownerDocument.defaultView?.CSS.supports('clip-path', clip) || signal.aborted) return;
+  // A wrapper without the inert preview cannot supply a shared snapshot.
+  if (!frame || signal.aborted) return undefined;
+  const clip = clipForPreview(frame, body, boxes);
+  if (!clip) return undefined;
   const copies = boxes.map(box => regionCopy(frame, box));
   const bounded = AbortSignal.any([signal, AbortSignal.timeout(250)]);
   let stop!: () => void;
@@ -124,7 +131,7 @@ async function isolateRegions(
     // A new screen or failed clone must leave the original preview intact.
     if (!ready || signal.aborted || !frame.isConnected || frame.srcdoc !== body) {
       removeCopies();
-      return;
+      return undefined;
     }
     frame.style.clipPath = clip;
     copies.forEach(({ region }, index) => {
@@ -146,7 +153,8 @@ async function animate(
 ): Promise<void> {
   const { from, to, signal } = request;
   const document = from.ownerDocument;
-  const name = `canvas-prototype-${++nextName}`;
+  nextName += 1;
+  const name = `canvas-prototype-${nextName}`;
   const names = shared?.matches.map((_, index) => `${name}-region-${index}`) ?? [];
   let sourceCleanup: (() => void) | undefined;
   let destinationCleanup: (() => void) | undefined;

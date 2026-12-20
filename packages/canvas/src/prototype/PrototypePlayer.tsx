@@ -111,18 +111,18 @@ function Overlay({ close, ...props }: ScreenProps & { close: () => void }) {
   </dialog>;
 }
 
-function awaitMatching(
+function matchNavigation(
   transition: NonNullable<CanvasHotspot['transition']>, element: HTMLElement,
   state: CanvasFlowState, next: CanvasFlowState, props: PrototypePlayerProps, signal: AbortSignal,
 ) {
   // Overlay surfaces are modal and cannot share a single clipped preview with their base screen.
-  if (transition.kind !== 'smart' || state.overlayId || next.overlayId || state.screenId === next.screenId) return;
+  if (transition.kind !== 'smart' || state.overlayId || next.overlayId || state.screenId === next.screenId) return undefined;
   const document = element.ownerDocument;
   // Skip geometry work when native support is absent and the host has no adapter.
-  if (!props.transition && !document.startViewTransition) return;
+  if (!props.transition && !document.startViewTransition) return undefined;
   const from = props.board.screens.find(screen => screen.id === state.screenId);
   const to = props.board.screens.find(screen => screen.id === next.screenId);
-  if (from && to) return prepareMatches(props, document, from, to, signal);
+  return from && to ? prepareMatches(props, document, from, to, signal) : undefined;
 }
 
 function usePlaybackTransition(
@@ -179,7 +179,7 @@ function usePlaybackTransition(
     controller: AbortController,
   ) {
     const { signal } = controller;
-    const shared = awaitMatching(transition, element, state, next, props, signal);
+    const shared = matchNavigation(transition, element, state, next, props, signal);
     // Keep the existing synchronous adapter invocation for ordinary transitions.
     const regions = shared && await shared;
     if (signal.aborted) return;

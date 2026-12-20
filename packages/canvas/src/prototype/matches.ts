@@ -69,7 +69,7 @@ async function measureRegions(
   const newBoxes = measuredBoxes(handles, newRows);
   // Clipped, invisible, overlapping or invalid geometry cannot be isolated reliably.
   if (signal.aborted || !oldBoxes || !newBoxes
-    || !canClip([...oldBoxes.values()], from.viewport) || !canClip([...newBoxes.values()], to.viewport)) return;
+    || !canClip([...oldBoxes.values()], from.viewport) || !canClip([...newBoxes.values()], to.viewport)) return undefined;
   return {
     matches: handles.map(handle => ({ from: oldBoxes.get(handle)!, to: newBoxes.get(handle)! })),
     sourceDocument: offlineScreenDocument({ body: from.body, viewportWidth: from.viewport.width }),
@@ -85,12 +85,12 @@ export async function prepareMatches(
   const cancelled = new Promise<undefined>(resolve => { stop = () => resolve(undefined); });
   bounded.addEventListener('abort', stop, { once: true });
   try {
-    if (bounded.aborted) return;
+    if (bounded.aborted) return undefined;
     const source = previewSource(props, from);
     const destination = previewSource(props, to);
     const handles = sharedHandles(document, source.body, destination.body);
     // Screens with no unambiguous shared handles still use the regular dissolve.
-    if (!handles.length) return;
+    if (!handles.length) return undefined;
     return await Promise.race([measureRegions(props, source, destination, handles, bounded), cancelled]);
   } catch {
     // Optional transition geometry must never prevent navigation.
