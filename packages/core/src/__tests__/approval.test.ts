@@ -146,6 +146,53 @@ it('defaults to owner decisions for awaiting proposals, freezes inputs and audit
   await expect(store.respond({ approvalId: 'human', approved: true }, { source: 'human' })).rejects.toThrow('missing');
 });
 
+it.each(['reply', 'expire'])('keeps a refused app-dialog proposal on its original deadline until %s', async outcome => {
+  const scheduler = fakeScheduler();
+  const store = createApprovalProposalStore<string>({
+    responseTool: 'reply', messages: { closed: 'closed', pending: 'pending', missing: 'missing' },
+    ids: fixedIds('owner'), scheduler,
+  });
+  const pending = store.request({ description: 'owner decision', signal: new AbortController().signal }, { timeoutMs: 100 });
+  const deadline = [...scheduler.pending.entries()];
+  expect(deadline).toHaveLength(1);
+  expect(deadline[0]?.[1].delayMs).toBe(100);
+
+  const reply = { approvalId: 'owner', approved: true };
+  await expect(store.respond(reply)).rejects.toMatchObject(selfResponseRefusal);
+  expect(store.getPendingProposals()).toEqual([{ approvalId: 'owner', description: 'owner decision' }]);
+  expect([...scheduler.pending.entries()]).toEqual(deadline);
+
+  if (outcome === 'reply') {
+    await expect(store.respond(reply, { source: 'human' })).resolves.toEqual({ status: 'approved' });
+    await expect(pending).resolves.toEqual({ confirmed: true, respondedBy: 'human' });
+  } else {
+    scheduler.fireAll();
+    await expect(pending).resolves.toEqual({ confirmed: false, reason: 'expired' });
+  }
+  expect(store.getPendingProposals()).toEqual([]);
+  expect(scheduler.pending.size).toBe(0);
+});
+
+it('keeps a directly proposed human-only action available after a refused agent reply', async () => {
+  const store = createApprovalProposalStore<string>({
+    responseTool: 'reply', messages: { closed: 'closed', pending: 'pending', missing: 'missing' },
+    ids: fixedIds('direct'), scheduler: fakeScheduler(),
+  });
+  const execute = vi.fn(async () => 'applied');
+  const decide = vi.fn();
+  store.propose({ description: 'direct action', signal: new AbortController().signal, execute }, { humanOnly: true, decide });
+  const reply = { approvalId: 'direct', approved: false };
+
+  await expect(store.respond(reply)).rejects.toMatchObject(selfResponseRefusal);
+  expect(store.getPendingProposals()).toEqual([{ approvalId: 'direct', description: 'direct action' }]);
+  expect(decide).not.toHaveBeenCalled();
+
+  await expect(store.respond({ ...reply, approved: true }, { source: 'human' })).resolves.toEqual({ status: 'approved' });
+  expect(decide).toHaveBeenCalledExactlyOnceWith({ confirmed: true, respondedBy: 'human' });
+  expect(execute).not.toHaveBeenCalled();
+  expect(store.getPendingProposals()).toEqual([]);
+});
+
 it('lets the agent answer its held card in test mode and audits the answer once', async () => {
   const auditResponse = vi.fn();
   const store = createApprovalProposalStore({
