@@ -1,6 +1,6 @@
 # DR-004: Human UI resources stay outside model-visible tool results
 
-Status: Accepted; documents existing constraints. Recorded 2026-10-02.
+Status: Accepted. Recorded 2026-10-02 and updated for the owner decision on 12-19.
 
 ## Context
 
@@ -8,18 +8,19 @@ A tool return value is read by the calling model. Flattening a structured resour
 
 ## Decision
 
-Preserve supported protocol content envelopes and do not serialize embedded UI resources into generic JSON text. A host delivers confidential human surfaces through its separate event channel. When a response must feed the agent, keep the original tool call open until the human response resolves it; a detached dialog response otherwise never reaches the model or transcript.
+Preserve protocol content envelopes and deliver confidential UI resources through the host's event channel. Raw credentials and secrets stay out of model-visible inputs, results and approval payloads.
+
+Spend, post, send and delete still present approval cards. In normal use, the tool waits for the owner's decision. Hosts can set `allowAgentSelfApproval: true` for isolated tests so an agent can discover a pending card and call the response path for its own action. The switch defaults to off. A valid agent reply to an owner approval with the switch off returns `ALLOW_AGENT_SELF_APPROVAL_DISABLED` and leaves the card pending. Each accepted decision records whether the agent or the human answered.
+
+Agents can read and change non-secret local-access, login and authentication settings through the same permission checks used for other settings. Hosts may configure an approval for a settings change. Credential entry and reveal continue through the host's secret-handling paths.
 
 ## Consequences
 
-Generic wrappers own safe envelope handling; a host owns surface delivery, authentication and exchange lifetime. Do not treat a wrapper fix as a working confirmation transport. Fail closed when no genuine human exchange exists.
-
-## Defect prevented
-
-A model self-approving its own confirmation, leaked resource secrets, and successful mutations whose result never reaches the conversation.
+The host owns surface delivery, authenticated response routing, audit storage and exchange lifetime. The agent-facing response path carries a card ID and decision. For held calls, the response resolves the original call so the result reaches the conversation. With no configured response transport, protected calls fail closed.
 
 ## Source and local evidence
 
-The originating rationale was reviewed and restated for any host. External provenance is maintained outside this repository. This record does not introduce a behavior change.
-
+- [Approval proposal store](../../packages/core/src/approval.ts)
+- [Agent Door approval registry](../../packages/agent-door/src/approvals.ts)
+- [Local-access settings tools](../../packages/http-kit/src/local-access-settings.ts)
 - [packages/mcp/src/server/tool-protocol.ts](../../packages/mcp/src/server/tool-protocol.ts).
