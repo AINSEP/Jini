@@ -1,8 +1,10 @@
 import { Validator } from '@cfworker/json-schema';
 import { createToolRegistry } from '@jini-ai/core';
 import { createToolExecutor } from '@jini-ai/daemon';
+import { scanHtmlRegions } from '@jini-ai/vibecoding/html/node';
+import { createSourceAnalysis } from '../adapters/parse5/index.js';
 import { describe, expect, it, vi } from 'vitest';
-import { createDesignCanvas, designCommandSchemas, stepFlow, type CanvasSnapshot, type DesignCommandInput } from '../index.js';
+import { createCanvasHtmlPort, createDesignCanvas, designCommandSchemas, stepFlow, type CanvasSnapshot, type DesignCommandInput } from '../index.js';
 import { createMemoryCanvasStore } from '../test-support/memory-store.js';
 import { designFixture } from './design-fixture.js';
 
@@ -599,6 +601,108 @@ describe('screen snapshot SVG artifacts', () => {
       code: 'canvas.revision.stale', message: expect.stringContaining('Board demo changed. Read its revision again.'),
     });
     expect(dependencies.output.put).toHaveBeenCalledTimes(port === 'render' ? 0 : 1);
+  });
+});
+
+describe('linked component variants', () => {
+  it('selects exact rows, preserves false and empty overrides, and restores both checkpoint identities', async () => {
+    const { canvas: scanOnly, store, dependencies } = designFixture();
+    const boardId = 'demo';
+    const registry = createToolRegistry({});
+    let allowed = true;
+    const canvas = createDesignCanvas({
+      ...dependencies,
+      html: createCanvasHtmlPort({ scan: scanHtmlRegions, analyze: createSourceAnalysis() }),
+      policy: { authorize: () => allowed ? 'allow' : 'deny' },
+    });
+    canvas.register({ registry });
+    const executor = createToolExecutor({ registry }, { delegate: { onConfirm: () => 'confirm' } });
+    const owner = { boardId, principal: dependencies.principal };
+    const run = (id: string) => ({ ...owner, run: { id } });
+    const execute = (turn: string, toolId: string, input: object) =>
+      executor.execute({ ...run(turn), toolId, input: { boardId, ...input } });
+    const finish = (turn: string) => canvas.finishTurn({ ...run(turn), status: 'completed' });
+    const target = { screenId: 'start', handle: 'title' };
+    const componentId = 'heading';
+    const props = { label: '', badge: false };
+    const markup = (kind: string) => `<span data-prop="label">${kind}</span><span data-prop="badge">${kind}</span>`;
+    const rendered = (kind: string) => `<h1 data-agent-element="title"><span data-prop="label"></span><span data-prop="badge" hidden>${kind}</span></h1><!-- keep -->`;
+    const key = { density: 'compact', tone: 'quiet' };
+    const reversed = { tone: 'quiet', density: 'compact' };
+    const add = {
+      boardId, componentId, key: reversed, html: markup('Variant'), expectedRevision: 1,
+    } satisfies DesignCommandInput<'design.component.addVariant'>;
+    const select = { boardId, ...target, key, expectedRevision: 2 } satisfies DesignCommandInput<'design.component.setVariant'>;
+
+    const tools = ['design.component.addVariant', 'design.component.removeVariant', 'design.component.setVariant'] as const;
+    for (const toolId of tools) {
+      expect(scanOnly.registrations.some(row => row.descriptor.id === toolId)).toBe(false);
+      expect(canvas.registrations.find(row => row.descriptor.id === toolId)?.descriptor).toMatchObject({
+        readOnly: false, sideEffects: 'mutates-durable-state', inputSchema: designCommandSchemas[toolId],
+      });
+    }
+
+    expect(await execute('create', 'design.component.create', {
+      ...target, componentId, html: markup('Base'), text: 'Heading',
+      properties: { label: 'text', badge: 'boolean' }, props, expectedRevision: 0,
+    })).toMatchObject({ status: 'completed', output: { revision: 1 } });
+    await finish('create');
+
+    allowed = false;
+    expect(await execute('add', 'design.component.addVariant', add)).toMatchObject({ status: 'denied' });
+    allowed = true;
+    expect(await execute('add', 'design.component.addVariant', add)).toMatchObject({ status: 'completed', output: { revision: 2 } });
+    await finish('add');
+
+    const before = await store.read({ boardId });
+    const other = { ...add, key: { density: 'roomy', tone: 'quiet' }, expectedRevision: 2 };
+    expect(await execute('choose', 'design.component.addVariant', { ...add, key, expectedRevision: 2 }))
+      .toMatchObject({ status: 'failed', error: expect.stringContaining('Details: canvas.component.variant') });
+    expect(await execute('choose', 'design.component.addVariant', { ...other, key: { density: 'roomy' } }))
+      .toMatchObject({ status: 'failed', error: expect.stringContaining('Choose the same axes') });
+    expect(await execute('choose', 'design.component.addVariant', { ...other, html: '<span data-prop="label">Only</span>' }))
+      .toMatchObject({ status: 'failed', error: expect.stringContaining('badge" but its HTML has no matching data-prop element. Details: canvas.component.unused-property') });
+    expect(await store.read({ boardId })).toEqual(before);
+
+    expect(await execute('choose', 'design.component.setVariant', select)).toMatchObject({ status: 'completed', output: { revision: 3 } });
+    expect((await store.read({ boardId }))?.screens[0]?.html).toBe(rendered('Variant'));
+    expect(await execute('choose', 'design.component.removeVariant', { componentId, key: reversed, expectedRevision: 3 }))
+      .toMatchObject({ status: 'failed', error: expect.stringContaining('Detach or reset title before removing this variant. Details: canvas.component.in-use') });
+    await finish('choose');
+
+    expect(await execute('base', 'design.component.setVariant', { ...select, key: null, expectedRevision: 3 }))
+      .toMatchObject({ status: 'completed', output: { revision: 4 } });
+    await finish('base');
+    const base = await store.read({ boardId });
+    expect(base?.screens[0]?.html).toBe(rendered('Base'));
+    expect(base?.instances).toEqual([{ ...target, componentId, props }]);
+
+    expect(await execute('remove', 'design.component.removeVariant', { componentId, key, expectedRevision: 4 }))
+      .toMatchObject({ status: 'completed', output: { revision: 5 } });
+    await finish('remove');
+    expect((await store.read({ boardId }))?.components[0]).not.toHaveProperty('variants');
+
+    const checkpoints = await store.checkpoints({ boardId });
+    expect(checkpoints.map(row => [row.before.revision, row.after.revision])).toEqual([[0, 1], [1, 2], [2, 3], [3, 4], [4, 5]]);
+    const added = checkpoints[1]!.id;
+    const reset = checkpoints[3]!.id;
+    expect(await execute('read', 'design.checkpoint.diff', { checkpointId: added }))
+      .toMatchObject({ status: 'completed', output: [{ kind: 'component', id: componentId, change: 'updated' }] });
+    expect(await execute('read', 'design.checkpoint.diff', { checkpointId: reset }))
+      .toMatchObject({ status: 'completed', output: [
+        { kind: 'screen', id: target.screenId, change: 'updated' },
+        { kind: 'instance', id: JSON.stringify([target.screenId, target.handle]), change: 'updated' },
+      ] });
+
+    expect(await execute('restore', 'design.checkpoint.restore', { checkpointId: reset, expectedRevision: 5 }))
+      .toMatchObject({ status: 'completed', output: { revision: 6 } });
+    await finish('restore');
+    expect(await execute('read', 'design.component.list', {})).toMatchObject({ status: 'completed', output: {
+      revision: 6,
+      components: [{ id: componentId, variants: [{ key, html: markup('Variant') }] }],
+      instances: [{ ...target, componentId, props, variant: key }],
+    } });
+    expect((await store.read({ boardId }))?.screens[0]?.html).toBe(rendered('Variant'));
   });
 });
 

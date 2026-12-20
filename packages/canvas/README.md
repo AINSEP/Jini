@@ -175,6 +175,12 @@ Binding and definition edits preserve handle references and fail atomically when
 would exceed 256 KiB or the operation would exceed 2 MiB of UTF-8 HTML. Pass text overrides for
 text definitions. Use `setProps` for HTML slots, or detach first to edit saved content directly.
 
+For alternate HTML on a linked instance, add rows with `design.component.addVariant`.
+For example, use `key: { size: 'compact', tone: 'quiet' }` and HTML with the same declared slots
+as the base. Select that exact key with `design.component.setVariant`, or pass `key: null` to
+restore the base. The instance stays linked and keeps its explicit property values. Use
+`design.component.list` to read the matrix and current selections.
+
 Invoke tools only through your existing `ToolExecutor`. Use the same authorized write path for
 the board UI and agents. The executor's `ExecutionDelegate.onConfirm` receives the exact restore
 target. Call `finishTurn` once all executions in a board turn have settled, including when the

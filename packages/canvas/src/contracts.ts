@@ -107,6 +107,14 @@ export interface CanvasFlowState {
 
 export type CanvasComponentPropertyType = 'text' | 'boolean';
 
+/** Exact choices for the axes of a component variant. */
+export type CanvasVariantKey = Readonly<Record<string, string>>;
+
+export interface CanvasComponentVariant {
+  readonly key: CanvasVariantKey;
+  readonly html: string;
+}
+
 export interface CanvasComponent {
   readonly id: string;
   readonly text: string;
@@ -114,6 +122,7 @@ export interface CanvasComponent {
   readonly html?: string;
   /** Declared type of each `data-prop` slot name in `html`. */
   readonly properties?: Readonly<Record<string, CanvasComponentPropertyType>>;
+  readonly variants?: readonly CanvasComponentVariant[];
 }
 
 export interface CanvasInstance {
@@ -121,6 +130,8 @@ export interface CanvasInstance {
   readonly handle: string;
   readonly componentId: string;
   readonly override?: string;
+  /** Omitted when the instance uses the base definition. */
+  readonly variant?: CanvasVariantKey;
   /** Per-instance values for the definition's declared properties. A boolean slot shows when true. */
   readonly props?: Readonly<Record<string, string | boolean>>;
 }

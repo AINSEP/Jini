@@ -3,6 +3,7 @@ import type { ToolExecutionContext } from '@jini-ai/core';
 import type { CanvasCheckpoint, CanvasSnapshot } from './contracts.js';
 import type { CanvasTurn, DesignCanvasDependencies } from './ports.js';
 import { arrangeBoard, saveBoardLayout } from './commands/board.js';
+import { addComponentVariant, removeComponentVariant, setComponentVariant } from './commands/component.js';
 import { setConstraints } from './commands/constraints.js';
 import { diffCheckpoint } from './commands/checkpoint.js';
 import { assertRevision, exportArtifact, exportSvg } from './commands/export.js';
@@ -146,6 +147,9 @@ export const commands: Record<DesignCommandId, Command> = {
   'design.component.detach': mutation(applyComponentDetach),
   'design.component.setProps': mutation(applyComponentSetProps),
   'design.component.resetProps': mutation(applyComponentResetProps),
+  'design.component.addVariant': mutation(addComponentVariant),
+  'design.component.removeVariant': mutation(removeComponentVariant),
+  'design.component.setVariant': mutation(setComponentVariant),
   'design.component.list': ({ board }) => ({ revision: board.revision, components: board.components, instances: board.instances }),
   'design.token.list': ({ board }) => ({ revision: board.revision, tokens: board.tokens }),
   'design.token.set': mutation(applyToken),
