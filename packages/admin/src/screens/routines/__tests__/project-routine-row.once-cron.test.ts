@@ -61,3 +61,9 @@ it("labels a skipped run Skipped", () => {
   const projected = projectRoutineRow({ row: { ...row, lastRun }, locale: "en", t });
   expect([projected.outcomeLabel, projected.conversationId]).toEqual(["Skipped", null]);
 });
+
+it("labels a limited generic run without requiring legacy conversation IDs", () => {
+  const lastRun = { runId: "run", trigger: "scheduled", status: "limited", startedAt: 5, completedAt: 10 } as const;
+  const projected = projectRoutineRow({ row: { ...row, lastRun }, locale: "en", t });
+  expect([projected.outcomeLabel, projected.conversationId]).toEqual(["Limited", null]);
+});
