@@ -245,6 +245,12 @@
    "createGridaSnap": "function:0bf003579c"
   }
  },
+ "./adapters/paper": {
+  "types": "./dist/adapters/paper/index.d.ts",
+  "symbols": {
+   "createPaperPathOps": "function:e0253e7400"
+  }
+ },
  "./adapters/parse5": {
   "types": "./dist/adapters/parse5/index.d.ts",
   "symbols": {
