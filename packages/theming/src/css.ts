@@ -1,6 +1,8 @@
-export const maxThemeCssBytes = 32_768;
+import { cssSizeError, resolveThemePackageLimits, type ThemePackageLimits } from './package-limits.js';
 
-export type ThemeCssOptions = { allowedFontImports?: readonly string[] };
+export { maxThemeCssBytes } from './package-limits.js';
+
+export type ThemeCssOptions = { allowedFontImports?: readonly string[]; packageLimits?: Partial<ThemePackageLimits> };
 export type Validation = { ok: true; tokens: number } | { ok: false; error: string };
 
 const fontImport = /^@import[ \t\r\n\f]+(?:url\([ \t\r\n\f]*(['"]?)(https:\/\/[a-zA-Z0-9_+%:;@&=,./?-]+)\1[ \t\r\n\f]*\)|(['"])(https:\/\/[a-zA-Z0-9_+%:;@&=,./?-]+)\3)[ \t\r\n\f]*;/;
@@ -89,8 +91,8 @@ export function utf8Bytes(text: string): number {
   return new TextEncoder().encode(text).byteLength;
 }
 
-function cssBytes(text: string): number {
-  return text.length > maxThemeCssBytes ? text.length : utf8Bytes(text);
+function cssBytes(text: string, maxBytes: number): number {
+  return text.length > maxBytes ? text.length : utf8Bytes(text);
 }
 
 export function decodeUtf8(bytes: Uint8Array): string | undefined {
@@ -105,8 +107,9 @@ export function themeCssText(input: string | Uint8Array): string | undefined {
 
 /** Every rule that could style an element, load an unapproved URL or end a style element is refused. */
 export function validateThemeCss(input: string | Uint8Array, options: ThemeCssOptions = {}): Validation {
-  const size = typeof input === 'string' ? cssBytes(input) : input.byteLength;
-  if (size > maxThemeCssBytes) return { ok: false, error: 'Theme CSS can be up to 32 KB.' };
+  const { maxThemeCssBytes } = resolveThemePackageLimits(options.packageLimits);
+  const size = typeof input === 'string' ? cssBytes(input, maxThemeCssBytes) : input.byteLength;
+  if (size > maxThemeCssBytes) return { ok: false, error: cssSizeError(maxThemeCssBytes) };
   const css = themeCssText(input);
   if (css === undefined) return { ok: false, error: 'Theme CSS must be valid UTF-8.' };
   if (!css.trim()) return { ok: false, error: 'Paste or upload a theme.css first.' };

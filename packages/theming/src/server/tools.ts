@@ -71,7 +71,7 @@ function definitions(appearance: AppearanceService): ToolDefinition[] {
         'Arguments: None. Pass {} or omit input.\n' +
         'Returns: ExportedTheme ({ manifest, css, fonts }), where fonts maps font file paths to base64 strings (empty object for built-in themes without custom fonts).\n' +
         'Side effects: None — read-only; reads and composes the active theme without changing stored settings.\n' +
-        'Fails when: Throws ToolInputError with code theme-not-found (no built-in base theme available) export-too-large (composed CSS exceeds 32 KB), or stored-font-invalid (a stored font is missing or is not valid WOFF2). Storage read errors propagate.',
+        'Fails when: Throws ToolInputError with code theme-not-found (no built-in base theme available) export-too-large (composed CSS exceeds the host byte limit), or stored-font-invalid (a stored font is missing or is not valid WOFF2). Storage read errors propagate.',
       metadata: {
         search: {
           keywords: 'export theme css manifest fonts download backup design system',

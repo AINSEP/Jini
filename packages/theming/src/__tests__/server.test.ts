@@ -1,6 +1,5 @@
 import { expect, it, vi } from 'vitest';
 import { createAppearance, createAppearanceToolRegistrations } from '../server/index.js';
-import { maxPackageFontBytes as maxFont } from '../index.js';
 import { css, fontBytes, memoryStore, themeOptions, uploadWithFont } from './fixtures.js';
 
 it.each(themeOptions.themes)('exports and reimports bundled $id', async (theme) => {
@@ -26,10 +25,11 @@ it('exports font bytes with owner picks and reimports the result into another st
   await expect(copy.fonts({ id: imported.theme })).resolves.toEqual(await appearance.fonts({ id: (await appearance.get()).theme }));
 });
 
-it('rejects a 300 KB + 1 font with fixed copy and accepts padding at the exact limit', async () => {
-  const appearance = createAppearance(memoryStore(), themeOptions);
+it('reports the host font limit and accepts padding at the exact byte boundary', async () => {
+  const maxFont = 300_000;
+  const appearance = createAppearance(memoryStore(), { ...themeOptions, packageLimits: { maxPackageFontBytes: maxFont } });
   await expect(appearance.importTheme({ package: uploadWithFont('Too large', fontBytes(maxFont + 1)) }))
-    .rejects.toThrow('Each font file can be up to 300 KB.');
+    .rejects.toMatchObject({ code: 'font-too-large', message: 'Each font file can be up to 300000 bytes.' });
   await expect(appearance.importTheme({ package: uploadWithFont('At limit', fontBytes(maxFont)) })).resolves.toMatchObject({ imported: [{ name: 'At limit' }] });
   const small = await appearance.importTheme({ package: uploadWithFont('Padded', fontBytes(52)) });
   expect((await appearance.fonts({ id: small.theme })).fonts[0]?.data.endsWith('==')).toBe(true);
@@ -59,9 +59,9 @@ it('deletes fonts before committing the removed theme', async () => {
 });
 
 it('caps the incoming manifest before projecting its preview to known fields', async () => {
-  const appearance = createAppearance(memoryStore(), themeOptions);
+  const appearance = createAppearance(memoryStore(), { ...themeOptions, packageLimits: { maxManifestBytes: 16_384 } });
   await expect(appearance.importTheme({ package: { manifest: { name: 'Oversize', extra: 'é'.repeat(8_200) }, css } }))
-    .rejects.toThrow('manifest.json can be up to 16 KB.');
+    .rejects.toThrow('manifest.json can be up to 16384 bytes.');
   const swatch = { bg: '#112233', surface: '#112233', text: '#112233', accent: '#112233', border: '#112233', extra: 'drop' };
   const manifest = { name: 'Preview', preview: { light: swatch, dark: swatch, extra: 'drop' } };
   const state = await appearance.importTheme({ package: { manifest, css } });
@@ -156,4 +156,16 @@ it('refuses empty font base64 before checking the font header', async () => {
   const upload = uploadWithFont();
   const fonts = Object.fromEntries(Object.keys(upload.fonts).map(key => [key, '']));
   await expect(service.importTheme({ package: { ...upload, fonts } })).rejects.toThrow('A font is not readable base64.');
+});
+
+it('accepts manifests above 16 KiB by default and honors each host manifest budget', async () => {
+  const input = { package: { manifest: { name: 'Large theme', extra: 'é'.repeat(10_000) }, css } };
+  await expect(createAppearance(memoryStore(), themeOptions).importTheme(input))
+    .resolves.toMatchObject({ imported: [{ name: 'Large theme' }] });
+  const limited = createAppearance(memoryStore(), { ...themeOptions, packageLimits: { maxManifestBytes: 18_000 } });
+  await expect(limited.importTheme(input))
+    .rejects.toMatchObject({ code: 'package-invalid', message: 'manifest.json can be up to 18000 bytes.' });
+  const expanded = createAppearance(memoryStore(), { ...themeOptions, packageLimits: { maxManifestBytes: 2_000_000 } });
+  const large = { package: { manifest: { name: 'Larger theme', extra: 'é'.repeat(600_000) }, css } };
+  await expect(expanded.importTheme(large)).resolves.toMatchObject({ imported: [{ name: 'Larger theme' }] });
 });
