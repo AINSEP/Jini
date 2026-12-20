@@ -49,6 +49,7 @@ describe('tool-call receipts bound by dialect', () => {
 
 it('binds first-event timing only for the opted-in parser dialect', () => {
   expect(forDialect('codex')).toEqual({
+    expectsTerminalFrame: true,
     filesystem: { supported: expect.any(Function) },
     firstEventTiming: { enabled: expect.any(Boolean), report: expect.any(Function) },
   });

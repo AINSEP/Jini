@@ -254,9 +254,6 @@
       ],
       "nodemailer": [
         "./email/*"
-      ],
-      "@jini-ai/platform": [
-        "./email/*"
       ]
     },
     "optionalPeers": {
@@ -823,6 +820,7 @@
     "@jini-ai/platform": "workspace:^",
     "@jini-ai/cms": "workspace:^",
     "@jini-ai/plugins": "workspace:^",
+    "@jini-ai/registry": "workspace:^",
     "@types/semver": "^7.5.8",
     "@jini-ai/oauth": "workspace:^",
     "fast-check": "4.3.0",
@@ -848,8 +846,7 @@
     "react": "^18.3.0 || ^19.0.0",
     "imapflow": "^1.2.0",
     "mailparser": "^3.9.0",
-    "nodemailer": "^10.6.2",
-    "@jini-ai/platform": "^0.7.31"
+    "nodemailer": "^10.6.2"
   },
   "peerDependenciesMeta": {
     "@duckdb/node-api": { "optional": true },
@@ -863,9 +860,6 @@
       "optional": true
     },
     "nodemailer": {
-      "optional": true
-    },
-    "@jini-ai/platform": {
       "optional": true
     }
   }

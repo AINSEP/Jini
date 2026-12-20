@@ -10,7 +10,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 |---|---|---|
 | Send a stored media operation to a strict legacy validator | `@jini-ai/integrations/media-providers` | `projectAsyncOperationRecord` keeps the original error shape for validation |
 | Close waiting plugin decisions when their activation is revoked | `@jini-ai/daemon/surface-exchanges` | `createSurfaceExchangeStore` with the approval activation passed to open |
-| Approval freshness revalidation for a reviewed command | `@jini-ai/core` | `applyApprovalPolicy` with `ApprovalPreconditionPort` or an explicit stateless declaration. Handle `ApprovalChangedError` (`CHANGED`). |
+| Approval freshness revalidation for a reviewed command | `@jini-ai/core` | `applyApprovalPolicy` with `ApprovalPreconditionPort` or an explicit stateless declaration. Handle `ApprovalChangedError` when the approval changed. |
 | Save bounded undo and redo history in a revision transaction | `@jini-ai/core` | `createCommandHistoryRecorder`, `commandHistorySizeBytes` |
 | Bind approvals to exact inputs and revoke plugin grants on uninstall | `@jini-ai/core/gated-mutations` and `@jini-ai/agent-plugins/lifecycle` | `createApprovalScopes`, `plan`, `confirm`, `execute` |
 | Bind approvals to exact inputs and revoke plugin grants on uninstall | `@jini-ai/core/gated-mutations` and `@jini-ai/agent-plugins/lifecycle` | `createApprovalScopes`, `plan`, `confirm`, `execute` |
@@ -31,7 +31,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Register DeepInfra image and video dispatch as a standalone provider contribution | `@jini-ai/integrations/media-providers/deepinfra` | `createDeepInfraMediaProviderContribution` |
 | List the coding CLIs installed on this machine (Claude Code, Codex, Gemini CLI…) | `@jini-ai/agent-runtime` | `createNativeAgentRuntime()`, then `.detectAgents()` or `detectAgentsStream` for live results |
 | List the models each installed CLI offers | `@jini-ai/agent-runtime` | `createNativeAgentRuntime()`, then `.probeAgentModels(…)` |
-| Verify OpenCode provider IDs and distinguish settings defaults from recent-model history | `@jini-ai/agent-runtime` | `probeAgentModels(…)` or `detectAgents()`. Read `configuredProviders`, `configuredDefaultModel` and `recentModel` from the returned catalog. |
+| Verify OpenCode provider IDs and distinguish settings defaults from recent-model history | `@jini-ai/agent-runtime` | `probeAgentModels(…)` or `detectAgents()`. Read the verified providers, configured default, and recent model from `VerifiedModelSettings`. |
 | Compare cold and warm OpenCode startup | `@jini-ai/daemon` + `@jini-ai/agent-runtime` | Run log `startup-timing` events, optional `startupSpanSink`, or `packages/agent-runtime/scripts/time-opencode.mjs` for bare CLI runs |
 | Stage private images for a CLI run | `@jini-ai/agent-runtime` | `stageCliImages`, `CliImage` |
 | Get the command, args and env to launch a CLI for a run | `@jini-ai/agent-runtime` | `resolveAgentLaunch`, `planRun` |
@@ -845,15 +845,15 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/canvas` | Authorize design commands, revision writes, restore, prototype triggers and transitions, screen alignment metadata, linked content, tokens and artifact output. | `createDesignCanvas`, `CanvasDesignCommands`, `stepFlow`, `createCanvasHtmlPort`, `CanvasGrid`, `CanvasGuide` |
-| `@jini-ai/canvas` | Lint authored markup, token drift and hotspot references with optional revision-bound text contrast and per-screen coverage. | `design.screen.lint`, `CanvasLintPort`, `CanvasScreenLint`, `CanvasLintFinding`, `CanvasLintCoverage` |
+| `@jini-ai/canvas` | Lint authored markup, token drift and hotspot references through `design.screen.lint` with optional revision-bound text contrast and per-screen coverage. | `CanvasLintPort`, `CanvasScreenLint`, `CanvasLintFinding`, `CanvasLintCoverage` |
 | `@jini-ai/canvas` | Protect linked component content and hotspot handles across atomic edits, reset selected overrides, and detach while preserving saved HTML. | `designCommandSchemas`, `bindCanvasDesignCommands` |
 | `@jini-ai/canvas` | Export a revision-pinned screen snapshot SVG through optional host rendering and artifact output. | `CanvasRenderPort`, `CanvasOutputPort`, `designCommandSchemas` |
 | `@jini-ai/canvas` | Create HTML screens and copy linked variations through the authorized executor, including atomic batches of up to six with optional outgoing hotspots. | `createDesignCanvas`, `designCommandSchemas` |
-| `@jini-ai/canvas` | Move a revisioned screen to Trash with human confirmation and recover its card, links and component bindings through a separately confirmed checkpoint restore. | `design.screen.remove`, `design.checkpoint.restore` |
+| `@jini-ai/canvas` | Move a revisioned screen to Trash with `design.screen.remove` and separately confirm `design.checkpoint.restore` to recover its card, links and component bindings. | `designCommandSchemas`, `bindCanvasDesignCommands` |
 | `@jini-ai/canvas` | Let hosts choose the duplicate title, starting screen revision, duplicate spacing and scale, and whether unchanged patches advance revisions. | `bindCanvasDesignCommands`, `CanvasDesignCommandPolicy` |
 | `@jini-ai/canvas` | Inspect authored CSS, token references, ancestry, props and optional revision-bound computed measurements through `design.screen.inspect`. | `CanvasScreenInspection`, `CanvasMeasurePort`, `CanvasMeasurement` |
 | `@jini-ai/canvas` | Read authored layout and apply bounded stack, grid and child sizing through revision-checked screen commands. | `CanvasScreenLayout`, `CanvasLayoutEntry`, `CanvasLayoutContainer`, `CanvasLayoutChild` |
-| `@jini-ai/canvas` | Apply responsive screen constraints and read back authored pins with optional revision-bound boxes. | `design.screen.setConstraints`, `design.screen.layout`, `CanvasConstraints`, `CanvasConstraintAxis` |
+| `@jini-ai/canvas` | Apply responsive screen constraints through `design.screen.setConstraints` and read back pins and optional revision-bound boxes through `design.screen.layout`. | `CanvasConstraints`, `CanvasConstraintAxis` |
 | `@jini-ai/canvas/panels` | Render element inspection and lint findings, and edit selected element layout through revision-fenced host commands. | `InspectPanel`, `InspectPanelProps`, `LayoutPanel`, `LayoutPanelProps`, `LintPanel`, `LintPanelProps` |
 | `@jini-ai/canvas/adapters/parse5` | Inspect parsed HTML fragments with source locations and recovery diagnostics. Bind this analyzer with the handled source scan for HTML component writes. | `createSourceAnalysis` |
 | `@jini-ai/canvas/document-editor` | Edit Markdown and paged rich text with formatting, source mode, host-resolved images and revision-checked HTML updates. | `RichTextEditor`, `RichTextEditorProps`, `EditorImage`, `EditorImageSource`, `EditorIcon`, `EditorTranslate`, `WordProcessor`, `WordProcessorHandle`, `ToolMenu`, `MenuAction` |
@@ -1364,7 +1364,7 @@ connector-catalog · [README](packages/connectors/README.md)
 | `@jini-ai/mcp/federation` | Lease a federated MCP session while in use and close it after idleness. | `createIdleMcpSession`, `IdleMcpSession` |
 | `@jini-ai/mcp` | Serve MCP tools and resources, discover browsers and delegate runs. Saved stdio servers support argv, sealed env, an optional working directory, and a host-enabled tool-list probe. Saved tool grants have no count limit. Delegated publication defaults to 64 tools and 256 KiB of schemas, is configurable via `delegatedTools`, and warns on startup omissions. | `createMcpToolServer`, `RUN_TOOLS`, `bindBrowserBridgeTools`, `readMcpConfig`, `planAgentInstall` |
 | `@jini-ai/mcp` | Bound JSON POST bodies at the Node listener and format typed malformed or oversized refusals. | `createNodeMcpHttpHandler`, `NodeMcpHttpHandlerOptions` |
-| `@jini-ai/mcp` | Page catalog results within the caller’s scope, including results beyond the in-memory page store. Saved reads use Unicode-safe UTF-16 cursors and return coded cursor errors. | `createMcpToolServer`, `createCommandSurface`, `read_tool_result` (MCP tool) |
+| `@jini-ai/mcp` | Page catalog results within the caller’s scope, including results beyond the in-memory page store. The read_tool_result MCP tool uses Unicode-safe UTF-16 cursors and returns coded cursor errors. | `createMcpToolServer`, `createCommandSurface` |
 
 | Prefix | Subpaths |
 |---|---|

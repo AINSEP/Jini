@@ -1,5 +1,5 @@
 ---
-name: channel-setup
+name: signal-channel-setup
 description: Connect a linked Signal account through a private signal-cli REST bridge.
 ---
 

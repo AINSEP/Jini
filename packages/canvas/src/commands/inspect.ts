@@ -144,7 +144,7 @@ async function assertPinned({ board, dependencies, context: { signal } }: Invoca
   assertRevision({ board: current, expected: board.revision });
 }
 
-const measurementInputCodes = new Set([
+const measurementInputCodes: ReadonlySet<string> = new Set([
   'canvas.document.stale', 'canvas.document.timeout', 'canvas.document.unsafe',
   'canvas.handle.missing', 'canvas.handle.duplicate', 'canvas.measure.limit',
 ]);

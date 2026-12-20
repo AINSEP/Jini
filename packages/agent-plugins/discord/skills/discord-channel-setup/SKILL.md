@@ -1,5 +1,5 @@
 ---
-name: channel-setup
+name: discord-channel-setup
 description: Connect a Discord bot to direct messages and explicitly selected server channels.
 ---
 

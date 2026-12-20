@@ -1,7 +1,7 @@
 import { redactSecrets } from '@jini-ai/core/redaction';
 import type { OperationAttributes } from '@jini-ai/core/contracts/observability';
 
-const ID_ATTRIBUTES = new Set(['agent.run.id', 'budget.run_id', 'gen_ai.conversation.id', 'guard.open_chat_id']);
+const ID_ATTRIBUTES: ReadonlySet<string> = new Set(['agent.run.id', 'budget.run_id', 'gen_ai.conversation.id', 'guard.open_chat_id']);
 const PSEUDONYM = /^~[A-Za-z0-9_-]{43}$/;
 
 export function isIdentityAttribute(name: string): boolean {

@@ -18,8 +18,8 @@ const offsets = { min: -100000, max: 100000 };
 const pixels = { min: 0, max: 9999, integer: true };
 const percentage = { min: 0, max: 100 };
 const ownership = '/*canvas-constraints*/';
-const translations = new Set(['-50% 0', '0 -50%', '-50% -50%']);
-const conflicts = new Set([
+const translations: ReadonlySet<string> = new Set(['-50% 0', '0 -50%', '-50% -50%']);
+const conflicts: ReadonlySet<string> = new Set([
   'all', 'inset', 'inset-inline', 'inset-block', 'inset-inline-start', 'inset-inline-end',
   'inset-block-start', 'inset-block-end',
 ]);

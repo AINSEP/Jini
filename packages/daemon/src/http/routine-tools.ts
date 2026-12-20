@@ -1,4 +1,4 @@
-import { ToolInputError, type ToolExecutionContext, type ToolPolicy, type ToolRegistration } from '@jini-ai/core';
+import { defineTool, ToolInputError, type ToolExecutionContext, type ToolPolicy, type ToolRegistration } from '@jini-ai/core';
 import type { Result, RouteInputContext } from '@jini-ai/core/contracts/server';
 import { isNonArrayRecord } from '@jini-ai/core/records';
 import type { RoutineProjectTarget } from '../routines/types.js';
@@ -57,13 +57,13 @@ const routineFields = {
 const idFields = { id: text, expectedRevision: { type: 'integer', minimum: 1 } };
 const scopeChanges = ({ name, prompt, schedule, enabled, missedRun }: Arguments) => ({ name, prompt, schedule, enabled, missedRun });
 
-function routineTool({ id, description, properties, required, readOnly, operation, binding }: {
-  id: string; description: string; properties: Arguments; required: readonly string[]; readOnly: boolean;
+function routineTool({ id, purpose, description, properties, required, readOnly, operation, binding }: {
+  id: string; purpose: string; description: string; properties: Arguments; required: readonly string[]; readOnly: boolean;
   operation: RoutineOperation; binding: RoutineToolBinding;
 }): ToolRegistration {
   return {
-    descriptor: { id, description, readOnly, requiresConfirmation: !readOnly,
-      inputSchema: { type: 'object', properties, required: [...required], additionalProperties: false } },
+    descriptor: defineTool({ id, purpose, description, readOnly, requiresConfirmation: !readOnly,
+      inputSchema: { type: 'object', properties, required: [...required], additionalProperties: false } }),
     policy: binding.policy,
     handler: async ctx => {
       const input = inputRecord(ctx.input);
@@ -91,21 +91,51 @@ const deleteRoute = createRoutineDeleteRoute({ path: '/api/routines/:id', copy: 
 /** Host registration for routine tools. All writes use the existing ToolExecutor confirmation gate. */
 export function createRoutineToolRegistrations(binding: RoutineToolBinding, _options = {}): readonly ToolRegistration[] {
   return [
-    routineTool({ binding, id: 'routines.list', description: 'List scheduled routines in this workspace.', readOnly: true,
+    routineTool({ binding, id: 'routines.list', purpose: 'List scheduled routines in this workspace.', description: `List scheduled routines in this workspace.
+Use when: You need routine IDs, current revisions, or schedules.
+Don't use when: You need to change a schedule or launch a run.
+Arguments: None.
+Returns: Workspace routines and their current configuration.
+Side effects: None.
+Fails when: The caller cannot read routines in this workspace.`, readOnly: true,
       properties: {}, required: [], operation: async (_input, deps) => valueOf(await routineListRoute.handle({ input: undefined, deps })) }),
-    routineTool({ binding, id: 'routines.create', description: 'Create a routine with a prompt and schedule.', readOnly: false,
+    routineTool({ binding, id: 'routines.create', purpose: 'Create a routine with a prompt and schedule.', description: `Create a routine with a prompt and schedule.
+Use when: The user wants a recurring assistant task.
+Don't use when: Use run now for an existing routine or update to change it.
+Arguments: Name, prompt, and schedule. Optionally set enabled and missed-run policy.
+Returns: The newly created routine.
+Side effects: Persists a routine and refreshes its schedule after confirmation.
+Fails when: The draft is invalid, permission is denied, or confirmation is not granted.`, readOnly: false,
       properties: routineFields, required: ['name', 'prompt', 'schedule'], operation: createRoutine }),
-    routineTool({ binding, id: 'routines.update', description: 'Update a routine, or pause or resume it using enabled.', readOnly: false,
+    routineTool({ binding, id: 'routines.update', purpose: 'Update a routine or change its enabled state.', description: `Update a routine or change its enabled state.
+Use when: You have its current revision and the user requests a change.
+Don't use when: Use create for a new routine and run now for a one-off start.
+Arguments: Routine ID and expected revision, plus the fields to change.
+Returns: The updated routine.
+Side effects: Persists changes and updates scheduling after confirmation.
+Fails when: The routine is missing, its revision changed, or the change is not permitted.`, readOnly: false,
       properties: { ...idFields, ...routineFields }, required: ['id', 'expectedRevision'], operation: async (input, deps) => {
         const parsed = valueOf(updateRoute.parse(routeInput({ id: input.id, body: { ...scopeChanges(input), expectedRevision: requiredRevision(input.expectedRevision) } })));
         return valueOf(await updateRoute.handle({ input: parsed, deps }));
       } }),
-    routineTool({ binding, id: 'routines.run_now', description: 'Ask the scheduler to start a routine now.', readOnly: false,
+    routineTool({ binding, id: 'routines.run_now', purpose: 'Ask the scheduler to start a routine now.', description: `Ask the scheduler to start a routine now.
+Use when: The user wants an existing routine to run immediately.
+Don't use when: Use update to change when future executions are scheduled.
+Arguments: Routine ID.
+Returns: The scheduler’s response to the immediate run request.
+Side effects: Requests an execution after confirmation.
+Fails when: The routine is unavailable, the scheduler refuses, or confirmation is not granted.`, readOnly: false,
       properties: { id: text }, required: ['id'], operation: async (input, deps) => {
         const id = valueOf(routineRunNowRoute.parse(routeInput({ id: input.id })));
         return valueOf(await routineRunNowRoute.handle({ input: id, deps }));
       } }),
-    routineTool({ binding, id: 'routines.delete', description: 'Remove a scheduled routine.', readOnly: false,
+    routineTool({ binding, id: 'routines.delete', purpose: 'Remove a scheduled routine.', description: `Remove a scheduled routine.
+Use when: The user wants future executions to stop permanently.
+Don't use when: Pause instead when the user may want to resume it later.
+Arguments: Routine ID and expected revision.
+Returns: The removal result.
+Side effects: Removes the routine after confirmation.
+Fails when: The routine is missing, its revision changed, or the deletion is not permitted.`, readOnly: false,
       properties: idFields, required: ['id', 'expectedRevision'], operation: async (input, deps) => {
         const parsed = valueOf(deleteRoute.parse(routeInput({ id: input.id, revision: requiredRevision(input.expectedRevision) })));
         return valueOf(await deleteRoute.handle({ input: parsed, deps }));

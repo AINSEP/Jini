@@ -10,9 +10,9 @@ import { tokenReadback } from './token.js';
 
 const maxFindings = 500;
 const htmlNamespace = 'http://www.w3.org/1999/xhtml';
-const inertTags = new Set(['template', 'script', 'style', 'noscript', 'head', 'title']);
-const controls = new Set(['input', 'select', 'textarea', 'button', 'meter', 'output', 'progress']);
-const nameRoles = new Set(['button', 'link', 'checkbox', 'radio', 'switch', 'textbox', 'combobox', 'slider']);
+const inertTags: ReadonlySet<string> = new Set(['template', 'script', 'style', 'noscript', 'head', 'title']);
+const controls: ReadonlySet<string> = new Set(['input', 'select', 'textarea', 'button', 'meter', 'output', 'progress']);
+const nameRoles: ReadonlySet<string> = new Set(['button', 'link', 'checkbox', 'radio', 'switch', 'textbox', 'combobox', 'slider']);
 
 type Finding = Omit<CanvasLintFinding, 'screenId'>;
 type Report = (finding: Finding) => void;
@@ -318,7 +318,7 @@ async function assertPinned({ board, dependencies, context: { signal } }: Invoca
   assertRevision({ board: current, expected: board.revision });
 }
 
-const contrastInputCodes = new Set(['canvas.document.stale', 'canvas.document.timeout', 'canvas.document.unsafe', 'canvas.lint.limit']);
+const contrastInputCodes: ReadonlySet<string> = new Set(['canvas.document.stale', 'canvas.document.timeout', 'canvas.document.unsafe', 'canvas.lint.limit']);
 
 async function checkContrast(invocation: Invocation, screenId: string, source: Source) {
   const { board, dependencies: { lint }, turn, context: { signal } } = invocation;

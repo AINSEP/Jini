@@ -83,7 +83,7 @@ const SUBPATHS: Record<string, { dirs: string[]; probe: string; kernel?: boolean
     probe: `m.sourceChecksum({ text: "" }) === "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" && typeof m.runMigrations === "function"`,
   },
   "secrets-vault": {
-    dirs: ["secrets-vault", "kernel"], kernel: true,
+    dirs: ["secrets-vault", "migrate/secrets-vault", "kernel", "kernel/sqlite"], kernel: true,
     probe: `await (async () => {
       const calls = [];
       const query = {
@@ -93,7 +93,8 @@ const SUBPATHS: Record<string, { dirs: string[]; probe: string; kernel?: boolean
       };
       const kernel = { run: fn => fn({ selectFrom: table => { calls.push(["selectFrom", table]); return query; } }) };
       const repo = new m.SqlSecretsVaultRepo({ kernel });
-      return await repo.find({ workspaceId: "workspace", id: "missing" }) === null
+      return m.secretsVaultMigrations.length === 1 && typeof m.createSecretsVaultMigrations === "function"
+        && await repo.find({ workspaceId: "workspace", id: "missing" }) === null
         && JSON.stringify(calls) === '[["selectFrom","secrets_vault"],["selectAll"],["where","workspace_id","=","workspace"],["where","id","=","missing"]]';
     })()`,
   },

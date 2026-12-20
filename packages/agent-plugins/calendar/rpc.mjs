@@ -1,11 +1,10 @@
-import { createRequire } from 'node:module';
-import { pathToFileURL } from 'node:url';
-
 import manifest from './plugin.json' with { type: 'json' };
 import { remoteCalendarTools } from './providers/remote/tools.mjs';
 
 // Resolve the MCP runtime installed by the host, including detached plugin archives.
-const { createMcpToolServer } = await import(pathToFileURL(createRequire(import.meta.url).resolve('@jini-ai/mcp')).href);
+const moduleUrl = process.env.JINI_PLUGIN_MCP_MODULE;
+if (!moduleUrl?.startsWith('file:')) throw new Error('The host must supply the MCP runtime file URL.');
+const { createMcpToolServer } = await import(moduleUrl);
 
 const token = process.env.JINI_CALENDAR_ACCESS_TOKEN;
 let approvedTool = process.env.JINI_CALENDAR_APPROVED_TOOL;

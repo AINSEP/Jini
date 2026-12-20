@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 async function stageDetachedPlugin(t) {
   const root = await mkdtemp(join(tmpdir(), 'channel-mcp-'));
@@ -21,17 +21,17 @@ async function stageDetachedPlugin(t) {
     recursive: true,
     filter: path => !path.endsWith('__tests__'),
   });
-  return { entry: join(directory, 'rpc.mjs'), nodeModules };
+  return { entry: join(directory, 'rpc.mjs'), moduleUrl: pathToFileURL(join(namespace, 'mcp', 'dist', 'index.js')).href };
 }
 
 async function openServer(t) {
-  const { entry, nodeModules } = await stageDetachedPlugin(t);
+  const { entry, moduleUrl } = await stageDetachedPlugin(t);
   const vault = JSON.stringify({
     phoneNumberId: '2468', accessToken: 'test-access-token-seeded',
     appSecret: 'a'.repeat(32), verifyToken: 'b'.repeat(32),
   });
   const child = spawn(process.execPath, [entry], {
-    env: { JINI_WHATSAPP_CREDENTIAL: vault, NODE_PATH: nodeModules },
+    env: { JINI_WHATSAPP_CREDENTIAL: vault, JINI_PLUGIN_MCP_MODULE: moduleUrl },
   });
   const closed = once(child, 'close');
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();

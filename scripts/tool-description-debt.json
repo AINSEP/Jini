@@ -5,23 +5,8 @@
   "packages/agent-plugins/src/connect/credential-save-tool.ts": [
     ["toolId",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
   ],
-  "packages/agent-plugins/src/lifecycle/host-tools/memory-tools.ts": [
-    ["id",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
-  "packages/agent-plugins/src/lifecycle/host-tools/plugin-ui-look-tool.ts": [
-    ["PLUGIN_UI_SET_LOOK",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
-  "packages/agent-plugins/src/lifecycle/host-tools/provider-status-tool.ts": [
-    ["PROVIDER_STATUS_TOOL_ID",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
-  "packages/agent-plugins/src/lifecycle/host-tools/search-tool.ts": [
-    ["SEARCH_AGENT_PLUGIN_LOCAL_TOOL_ID",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
   "packages/agent-plugins/src/lifecycle/host-tools/skill-tool.ts": [
     ["source.id",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
-  "packages/agent-plugins/src/lifecycle/host-tools/write-note-tool.ts": [
-    ["WRITE_PLUGIN_NOTE",["missing purpose","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
   ],
   "packages/agent-plugins/src/site/tool-catalog.ts": [
     ["load_agent_plugin",["missing purpose","missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],

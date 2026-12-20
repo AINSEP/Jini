@@ -56,8 +56,13 @@ it.each([['text', text], ['tool call', tool]] as const)('records ordered, once-o
     { name: 'model.discovery', phase: 'end', elapsedMs: 20 },
     { name: 'process.spawn', phase: 'start', elapsedMs: 20 },
     { name: 'process.spawn', phase: 'end', elapsedMs: 25 },
+    { name: 'stream.provider-wait', phase: 'start', elapsedMs: 25 },
     { name: 'stream.first-stdout', phase: 'point', elapsedMs: 40 },
     { name: 'stream.first-provider-output', phase: 'point', elapsedMs: 70 },
+    { name: firstOutput === text ? 'stream.first-text' : 'stream.first-tool', phase: 'point', elapsedMs: 70 },
+    { name: 'stream.provider-wait', phase: 'end', elapsedMs: 70 },
+    { name: firstOutput === text ? 'stream.first-tool' : 'stream.first-text', phase: 'point', elapsedMs: 75 },
+    { name: 'stream.terminal-missing', phase: 'point', elapsedMs: 75 },
   ]);
 });
 
@@ -80,6 +85,9 @@ it('records skipped discovery for CLI parity and no provider output for a sessio
     { name: 'model.discovery-skipped', phase: 'point', elapsedMs: 0 },
     { name: 'process.spawn', phase: 'start', elapsedMs: 0 },
     { name: 'process.spawn', phase: 'end', elapsedMs: 5 },
+    { name: 'stream.provider-wait', phase: 'start', elapsedMs: 5 },
     { name: 'stream.first-stdout', phase: 'point', elapsedMs: 20 },
+    { name: 'stream.provider-wait', phase: 'end', elapsedMs: 20 },
+    { name: 'stream.terminal-missing', phase: 'point', elapsedMs: 20 },
   ]);
 });

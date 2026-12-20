@@ -26,9 +26,10 @@
  * `response-parsers.ts`'s `createHexEnvelopeAudioParser` for the shared,
  * reusable piece.
  */
-import { fromThrown } from '@jini-ai/core/redaction';
+import { fromThrown, redactSecrets } from '@jini-ai/core/redaction';
 import { FETCH_TIMEOUT_MS } from '@jini-ai/core/net';
 import { errorMessageOf } from '@jini-ai/core/primitives';
+import { MediaProviderError } from './provider-error.js';
 import { fetchMediaOutbound, requireMediaGuardedFetch, requireMediaHttpClient } from './outbound.js';
 import type { ProviderCredentials, RenderContext, RenderResult, VendorAdapter, VendorCredentialGuard } from './types.js';
 export type { VendorRequest, VendorRequestBuilder, VendorResponseParser, VendorCredentialGuard, VendorAdapter } from './types.js';
@@ -68,7 +69,10 @@ export async function dispatchVendorRequest<Meta = undefined>({ adapter, ctx, cr
     const options = { exactSecrets: [credentials.apiKey] };
     const failure = fromThrown({ error }, options);
     const message = fromThrown({ error: error instanceof Error ? errorMessageOf({ error }) : error }, options).vendorMessage;
-    throw Object.assign(new Error(message ?? failure.code), { code: failure.code, failure });
+    // A paid job can remain active after failure. Keep its typed handle without exposing credentials.
+    const jobId = error instanceof MediaProviderError && error.jobId !== undefined
+      ? redactSecrets({ input: error.jobId }, options) : undefined;
+    throw Object.assign(new Error(message ?? failure.code), { code: failure.code, failure }, jobId === undefined ? {} : { jobId });
   }
 }
 

@@ -306,9 +306,13 @@ describe('renderSenseAudioImage response envelope (pinned before refactor)', () 
         vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>', { status: 200 })));
         await expect(renderSenseAudioImage({ ctx: imageCtx(), credentials: { apiKey: 'sa-test' } })).rejects.toThrow(/^senseaudio image non-JSON: <html>$/);
     });
-    it('throws a TypeError on a JSON null body instead of a tagged error (reported, not fixed)', async () => {
+    it('normalizes a JSON null image reply into structured failure evidence', async () => {
         vi.stubGlobal('fetch', vi.fn(async () => new Response('null', { status: 200 })));
-        await expect(renderSenseAudioImage({ ctx: imageCtx(), credentials: { apiKey: 'sa-test' } })).rejects.toThrow(TypeError);
+        await expect(renderSenseAudioImage({ ctx: imageCtx(), credentials: { apiKey: 'sa-test' } })).rejects.toMatchObject({
+            code: 'UNKNOWN_ERROR',
+            message: "Cannot read properties of null (reading 'base_resp')",
+            failure: { code: 'UNKNOWN_ERROR', vendorMessage: "Cannot read properties of null (reading 'base_resp')" },
+        });
     });
 });
 

@@ -55,8 +55,8 @@
     "./catalog": "./catalog.json",
     "./charts-recharts/*": "./plugins/charts-recharts/*",
     "./charts-recharts/runtime": {
-      "types": "./dist/charts-recharts-runtime/index.d.ts",
-      "import": "./dist/charts-recharts-runtime/index.js"
+      "types": "./dist/charts-recharts/runtime/index.d.ts",
+      "import": "./dist/charts-recharts/runtime/index.js"
     },
     "./diagram-dagre/*": "./plugins/diagram-dagre/*",
     "./plugins/*": "./plugins/*",
@@ -122,7 +122,7 @@
     "NOTICE",
     "README.md",
     "catalog.json",
-    "dist/charts-recharts-runtime",
+    "dist/charts-recharts/runtime",
     "dist/observability-opentelemetry",
     "dist/observability-sqlite-trace",
     "dist/xai",
