@@ -242,6 +242,15 @@ test('Chromium smart guides observe native snapping and preserve one-step undo',
     const labels = '[...document.querySelectorAll("[data-canvas-drag-gap]")].map(node => node.textContent)';
     await browser.waitFor(`JSON.stringify(${labels}) === '["40","40"]'`);
     assert.deepEqual(await browser.eval(labels), ['40', '40']);
+    assert.equal(await browser.eval(`(() => {
+      const overlay = document.querySelector('[data-canvas-drag-guides]');
+      const box = overlay.querySelector('text').getBoundingClientRect();
+      // Temporarily allow hit testing to verify that the label paints above the native canvas.
+      overlay.style.pointerEvents = 'auto';
+      const aboveScene = overlay.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+      overlay.style.pointerEvents = 'none';
+      return aboveScene;
+    })()`), true);
     await browser.mouse({ type: 'mouseReleased', ...end, button: 'left', buttons: 0, clickCount: 1 });
     await browser.waitFor(x + ' === 240 && !document.querySelector("[data-canvas-drag-guides]")');
   };

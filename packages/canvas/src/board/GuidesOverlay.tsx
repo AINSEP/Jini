@@ -87,8 +87,9 @@ export interface DragGuides {
 
 export function DragGuidesOverlay({ viewport, lines, gaps }: DragGuides) {
   const at = (axis: CanvasSnapAxis, position: number) => (position + viewport[axis]) * viewport.zoom;
+  // Paint over the scene driver's drawing canvases while letting pointer input reach them.
   return <svg data-canvas-drag-guides="" aria-hidden="true" width="100%" height="100%"
-    style={{ position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none' }}>
+    style={{ position: 'absolute', inset: 0, zIndex: 3, overflow: 'hidden', pointerEvents: 'none' }}>
     {lines.map(({ axis, position }) => {
       const coordinate = at(axis, position);
       return <line key={`${axis}:${position}`} stroke="#315bbc" {...(axis === 'x'
