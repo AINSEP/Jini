@@ -15,16 +15,22 @@ describe('live-chat capability for every registered def', () => {
     expect(Object.entries(modes).filter(([, mode]) => mode.endsWith('/gated'))).toEqual([['claude', 'claude-stream-json/gated']]);
     for (const def of AGENT_DEFS) {
       if (def.id === 'claude') continue;
+      if (def.id === 'pi') { expect(modes.pi).toBe('pi-rpc/record-only'); continue; }
       expect(modes[def.id]).toBe(def.resumesSessionViaCli ? 'resume/record-only' : 'none/record-only');
     }
   });
 
-  it('binds the live launch slot (and its one-release alias) only to the stream-json transport', () => {
+  it('binds the live launch slot (and its one-release alias) according to the declared transport', () => {
     for (const def of AGENT_DEFS) {
       const slots = strategiesForDef({ def });
       if (def.id === 'claude') {
         expect(slots.liveChatLaunch).toBe(warmClaudeLaunch);
         expect(slots.warmClaudeLaunch).toBe(warmClaudeLaunch);
+      } else if (def.id === 'pi') {
+        expect(slots.liveChatLaunch?.({ command: 'pi', argv: ['--mode', 'rpc'], name: 'chat', capabilities: undefined, runtimeTemp: undefined, mcpPath: undefined })?.args)
+          .toEqual(['--mode', 'rpc']);
+        expect(slots.liveChatWire?.accepts({ format: 'pi-rpc', prompt: undefined })).toBe(true);
+        expect(slots.warmClaudeLaunch).toBeUndefined();
       } else {
         expect(slots.liveChatLaunch).toBeUndefined();
         expect(slots.warmClaudeLaunch).toBeUndefined();

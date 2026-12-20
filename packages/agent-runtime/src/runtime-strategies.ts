@@ -1,3 +1,4 @@
+import { createRpcLiveSession, reuseRpcLaunch } from './agent-protocol/live-rpc-session.js';
 import { debuglog } from 'node:util';
 import { geminiToolCallReceipt } from './defs/gemini/tool-calls.js';
 /** @file The vendor behaviour a runtime hands the daemon for one definition, as `AgentRuntimePort['strategies']`.
@@ -189,15 +190,21 @@ const CLAUDE_LIVE_CHAT = {
   },
 };
 
-const LIVE_CHAT_BY_TRANSPORT: ReadonlyMap<NonNullable<RuntimeAgentDef['liveChat']>['transport'], {
+type LiveChatSlots = {
   liveChatLaunch: typeof warmClaudeLaunch;
   warmClaudeLaunch?: typeof warmClaudeLaunch;
   liveChatWire: { accepts: typeof acceptsLiveChatWire; createSession: typeof createClaudeLiveSession };
-}> = new Map([
+};
+
+const LIVE_CHAT_BY_TRANSPORT = new Map<NonNullable<RuntimeAgentDef['liveChat']>['transport'], LiveChatSlots>([
   ['claude-stream-json', CLAUDE_LIVE_CHAT],
+  ['pi-rpc', {
+    liveChatLaunch: reuseRpcLaunch,
+    liveChatWire: { accepts: ({ format }) => format === 'pi-rpc', createSession: createRpcLiveSession },
+  }],
 ]);
 
-function liveChatSlots({ def }: { def: StrategyDef }) {
+function liveChatSlots({ def }: { def: StrategyDef }): Partial<LiveChatSlots> {
   // Definitions without a process transport keep the normal per-turn launch.
   if (!def.liveChat) return {};
   return LIVE_CHAT_BY_TRANSPORT.get(def.liveChat.transport) ?? {};

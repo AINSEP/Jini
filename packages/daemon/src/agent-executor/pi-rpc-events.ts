@@ -13,7 +13,10 @@ import type { RunByteJournal } from '../continuation/journal.js';
 import type { TerminateChildTreeDeps, AgentCleanupFailureContext, ClassifyFailure,
   FailBeforeSpawn } from './contracts.js';
 
+type LiveRpc = NonNullable<import('./live-chat/session.js').LiveTurn['rpc']>;
+
 interface WirePiRpcLifecycleContext extends TerminateChildTreeDeps {
+  readonly live?: LiveRpc | undefined;
   readonly startupTrace?: StartupTrace | undefined;
   readonly runId: string;
   readonly agentId: string;
@@ -77,24 +80,32 @@ function wirePiRpcLifecycle(ctx: WirePiRpcLifecycleContext): void {
   const stderrLog = createRawChannelListener({ runId, lifecycle, journal, enqueueEmit, channel: 'stderr' });
   child.stdout?.on('data', stdoutLog);
   child.stderr?.on('data', stderrLog);
-  observeChildIo({ child, runId, reportIo: ctx.reportIo });
+  const unobserve = observeChildIo({ child, runId, reportIo: ctx.reportIo });
 
   let session: ReturnType<WirePiRpcLifecycleContext['attachPiRpcSession']> | null = null;
   const unsubscribeCancel = lifecycle.onCancelRequested({ runId: runId, listener: () => {
     state.cancelRequested = true;
     session?.abort();
-    void terminateChildTreeBestEffort({ deps: ctx, child, runId, phase: 'cancel', onCleanupFailure: ctx.onCleanupFailure });
+    // RPC abort ends a live turn without destroying its conversation.
+    if (!ctx.live) void terminateChildTreeBestEffort({ deps: ctx, child, runId, phase: 'cancel', onCleanupFailure: ctx.onCleanupFailure });
   } });
 
-  child.on('close', (code, signal) => {
-    // Release a held final line or stderr tail onto the queue before the run's end is written.
+  const finish = (code: number | null, signal: NodeJS.Signals | null) => {
     stdoutLog.flush(); stderrLog.flush();
-    void finishPiRpcOnClose({ ctx, state, getTail, unsubscribeCancel, output, code, signal,
+    child.stdout?.off('data', stdoutLog);
+    child.stderr?.off('data', stderrLog);
+    unobserve();
+    session?.detach?.();
+    return finishPiRpcOnClose({ ctx, state, getTail, unsubscribeCancel, output, code, signal,
       getSession: () => session });
-  });
+  };
+  const live = ctx.live;
+  // A live session owns the child close listener across all turns.
+  if (live) live.onExit(finish);
+  else child.once('close', (code, signal) => { void finish(code, signal); });
 
   session = ctx.attachPiRpcSession({ child: ctx.child, prompt: ctx.prompt,
-    send: createRpcAgentEventSender({ runId, lifecycle, state, modelReceipt, enqueueEmit, startupTrace }) }, { ...(ctx.model !== undefined ? { model: ctx.model } : {}), ...(ctx.imagePaths.length > 0 ? { imagePaths: [...ctx.imagePaths] } : {}), ...(ctx.uploadRoot !== undefined ? { uploadRoot: ctx.uploadRoot } : {}) });
+    send: createRpcAgentEventSender({ runId, lifecycle, state, modelReceipt, enqueueEmit, startupTrace }) }, { ...(live ? { live: { nextRequestId: live.nextRequestId, onTurnEnd: () => queueMicrotask(() => live.finish(() => finish(0, null))) } } : {}), ...(ctx.model !== undefined ? { model: ctx.model } : {}), ...(ctx.imagePaths.length > 0 ? { imagePaths: [...ctx.imagePaths] } : {}), ...(ctx.uploadRoot !== undefined ? { uploadRoot: ctx.uploadRoot } : {}) });
 }
 
 function piRpcCloseStatus({ cancelRequested, getSession }: {
@@ -118,7 +129,9 @@ async function finishPiRpcOnClose({ ctx, state, getTail, unsubscribeCancel, outp
   unsubscribeCancel();
   // Guarded for the same reasons as the child-driven handler above.
   await cleanupStagedFilesSafely(ctx);
-  const finalStatus = piRpcCloseStatus({ cancelRequested: state.cancelRequested, getSession });
+  // A child exit before a live protocol terminal frame fails the owner turn.
+  const finalStatus = ctx.live && code !== 0 && !state.cancelRequested
+    ? 'failed' : piRpcCloseStatus({ cancelRequested: state.cancelRequested, getSession });
   const status = await output.settle({ status: finalStatus });
   const resumable =
     status === 'failed' && classifyFailure !== undefined
@@ -135,7 +148,7 @@ async function finishPiRpcOnClose({ ctx, state, getTail, unsubscribeCancel, outp
 }
 
 type RunPiRpcDispatchInput = Pick<WirePiRpcLifecycleContext,
-  'runId' | 'agentId' | 'child' | 'prompt' | 'cwd' | 'model' | 'modelCatalog' | 'imagePaths' | 'uploadRoot'
+  'runId' | 'agentId' | 'child' | 'prompt' | 'cwd' | 'model' | 'modelCatalog' | 'imagePaths' | 'uploadRoot' | 'live'
 >;
 
 type RunPiRpcDispatchDeps = Pick<WirePiRpcLifecycleContext,

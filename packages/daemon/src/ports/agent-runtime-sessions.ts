@@ -116,11 +116,13 @@ export type PiRpcSessionOptions = {
   uploadRoot?: string;
   /** Explicit post-completion grace period before SIGTERM. Native hosts resolve env defaults. */
   gracefulShutdownMs?: number;
+  live?: { nextRequestId(): number; onTurnEnd(): void };
 };
 /** Handle returned by `attachPiRpcSession` for querying run state and requesting abort. */
 export type PiRpcSession = {
   hasFatalError(): boolean;
   abort(): void;
+  detach?(): void;
 };
 
 export type AcpAttachRequired = Pick<AttachAcpSessionOptions, 'child' | 'prompt' | 'send'>;
