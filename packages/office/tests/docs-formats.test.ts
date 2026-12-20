@@ -37,6 +37,7 @@ it('retains editable Word formatting, page setup, regions, tables and embedded i
   expect(reopened).toHaveProperty('html', expect.stringContaining('data-page-region="footer"><p>Repeating footer'));
   expect(reopened).toHaveProperty('html', expect.stringContaining('<td><p>Editable cell'));
   expect(reopened).toHaveProperty('html', expect.stringContaining(png));
+  expect(reopened).toHaveProperty('html', expect.stringContaining('<div data-page-break="true"></div>'));
 });
 
 it('imports a binary legacy Word document', async () => {

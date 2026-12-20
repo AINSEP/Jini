@@ -12,6 +12,7 @@ export interface DocCommandHost {
   docs: DocPort;
   resolve(input: WireTarget): EditorTarget | Promise<EditorTarget>;
   live?(target: EditorTarget): LiveDocRequest | undefined;
+  recordDraft?(target: EditorTarget, before: LiveDocSnapshot, after: LiveDocSnapshot): void;
   ownsDraft?(target: EditorTarget, snapshot: LiveDocSnapshot): boolean;
   publish(files: readonly OfficeFile[], source: { target: EditorTarget; expectedRevision: number }, signal: AbortSignal): Promise<WireFile[]>;
 }
@@ -58,7 +59,18 @@ function editResult(snapshot: DocSnapshot) {
   return { ...replyTarget(snapshot.target), revision: snapshot.revision, pending: snapshot.pending, undoable: snapshot.canUndo };
 }
 
+/** Bind this command set to one agent turn so ownership cannot cross turns. */
 export function createDocCommands(host: DocCommandHost) {
+  const pending = new Map<string, number>();
+  const key = ({ ref, node }: EditorTarget) => JSON.stringify([ref, node]);
+
+  function recordPending(before: DocSnapshot, after: DocSnapshot) {
+    const address = key(after.target);
+    // Only a batch started by this turn on a clean snapshot can be accepted by its save.
+    if (after.pending && (!before.pending || pending.get(address) === before.revision)) pending.set(address, after.revision);
+    else pending.delete(address);
+  }
+
   async function open(input: WireTarget) {
     if (input.officeId && input.node) throw new OfficeError('invalid-data', 'Choose either an Office ID or an embedded editor node.');
     if (input.officeId && input.id && input.officeId !== input.id) throw new OfficeError('invalid-data', 'Use matching id and officeId values.');
@@ -83,9 +95,12 @@ export function createDocCommands(host: DocCommandHost) {
     const active = await liveSnapshot(host, snapshot, signal);
     if (active) {
       const next = await updateLiveDocument({ request: active.live, address: target, revision, storedRevision: snapshot.revision, patch, signal });
+      host.recordDraft?.(target, active.draft, next);
       return { ...replyTarget(target), revision: next.revision, savedRevision: next.storedRevision, pending: 0, undoable: true, unsaved: next.dirty };
     }
-    return editResult(await host.docs.edit({ ...target, expectedRevision: revision, patch, suggestion: true }));
+    const next = await host.docs.edit({ ...target, expectedRevision: revision, patch, suggestion: true });
+    recordPending(snapshot, next);
+    return editResult(next);
   }
 
   async function undo(input: WireTarget & { revision: number }) {
@@ -104,11 +119,24 @@ export function createDocCommands(host: DocCommandHost) {
     return saveLive({ ...active, snapshot, signal });
   }
 
+  async function savePending(snapshot: DocSnapshot, input: WireTarget) {
+    checkRevision(input.revision, snapshot.revision);
+    const address = key(snapshot.target);
+    if (pending.get(address) !== snapshot.revision) throw pendingError();
+    const accepted = await host.docs.accept({ ...snapshot.target, expectedRevision: snapshot.revision });
+    pending.delete(address);
+    return accepted;
+  }
+
   async function save(input: WireTarget, signal: AbortSignal) {
     const snapshot = await open(input);
-    const revision = await savedRevision(snapshot, input, signal, false);
-    const saved = await host.docs.save({ ...snapshot.target, expectedRevision: revision });
+    const saved = snapshot.pending ? await savePending(snapshot, input) : await saveClean(snapshot, input, signal);
     return { ...replyTarget(saved.target), revision: saved.revision, saved: true, pending: 0, title: saved.title };
+  }
+
+  async function saveClean(snapshot: DocSnapshot, input: WireTarget, signal: AbortSignal) {
+    const expectedRevision = await savedRevision(snapshot, input, signal, false);
+    return host.docs.save({ ...snapshot.target, expectedRevision });
   }
 
   async function exportDocument(input: WireTarget & ({ format: DocExport['format'] } | { formats: DocExport['format'][] }), signal: AbortSignal) {

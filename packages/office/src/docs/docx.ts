@@ -15,8 +15,8 @@ export async function importWord(file: OfficeFile, signal?: AbortSignal): Promis
       const html = text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
       return { title, html: html.split(/\r\n|\n|\r/u).map(line => '<p>' + line + '</p>').join('') };
     }
-    const html = await readDocxHtml({ bytes: file.bytes }, { signal });
-    return { title, html: cleanDocument(await wordPage(file.bytes) + html) };
+    const html = await readDocxHtml({ bytes: file.bytes, html: { preservePageBreaks: true } }, { signal });
+    return { title, html: cleanDocument(await wordPage(file.bytes) + html.replaceAll('<hr data-page-break="true">', '<div data-page-break="true"></div>')) };
   });
 }
 

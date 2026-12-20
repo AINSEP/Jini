@@ -56,7 +56,7 @@ async function appendRegion(input: {
   container.setAttribute('data-page-region', region);
   for (const line of source.querySelectorAll('p, w\\:p')) {
     const paragraph = output.createElement('p');
-    paragraph.textContent = Array.from(line.querySelectorAll('t, w\\:t'), text => text.textContent).join('');
+    for (const text of line.querySelectorAll('t, w\\:t')) paragraph.append(text.textContent ?? '');
     container.append(paragraph);
   }
   output.body.append(container);

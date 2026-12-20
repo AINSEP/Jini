@@ -24,3 +24,26 @@ export function documentTool(id) {
   }
   return { ...withWorkspace(), withWorkspace };
 }
+
+/** Bind the reusable Office DocPort commands and host catalog commands to a workspace. */
+export function bindDocumentTools({ commands, catalog }) {
+  const handlers = {
+    'doc.read': commands.read,
+    'doc.undo': commands.undo,
+    'doc.save': commands.save,
+    'doc.export': commands.export,
+  };
+
+  return {
+    describeAffectedResources: catalog.describeAffectedResources,
+    invoke(context) {
+      const { id, input, signal = new AbortController().signal } = context;
+      const handler = handlers[id];
+      if (handler) return handler(input, signal);
+      if (editIds.has(id)) return commands.edit(id, input, signal);
+      return catalog.invoke(context);
+    },
+  };
+}
+
+const editIds = new Set(['doc.insert', 'doc.replace_section', 'doc.rewrite_selection', 'doc.replace_text', 'doc.format']);

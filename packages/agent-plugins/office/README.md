@@ -96,3 +96,11 @@ Bind document tool modules using `withWorkspace({ documents })`. The workspace
 binding accepts the authenticated invocation context and a dotted command ID.
 The plugin projection uses its standard snake-case names. Use the stored
 revision for persisted changes and the editor revision for active drafts.
+
+`createDocCommands` from `@jini-ai/office/docs` supplies read, edit, save, undo
+and export over the injected document port. Use `bindDocumentTools` from
+`@jini-ai/agent-plugins/office/tools/document.mjs` with those commands and a host
+catalog binding. The catalog binding handles creation, navigation, rename,
+duplication, trash and Library import. Its resource resolver can identify the
+specific document for a delete approval. Artifact publication receives the
+source revision precondition alongside the rendered files.
