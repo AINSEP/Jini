@@ -1,4 +1,4 @@
-import { AGENT_SELF_APPROVAL_DISABLED, type ApprovalResponseAudit } from '@jini-ai/core';
+import { AGENT_SELF_APPROVAL_DISABLED, APPROVAL_SELF_RESPONSE, type ApprovalResponseAudit } from '@jini-ai/core';
 import type { DisplayClaim } from './display-claim.js';
 import type { ApprovalAnswer, ApprovalSource, Card, PendingApproval, AnswerReceipt } from './contracts.js';
 
@@ -125,7 +125,7 @@ function admits(route: Route | undefined, input: ApprovalAnswer): route is Route
 interface Route { source: ProtectedSource; local: string; card: Card; claimed: boolean }
 
 /** Each channel has its own namespace. Re-list before claiming to reject changed or retired cards. */
-export function approvalRouter(sources: readonly ApprovalSource[], isolated: boolean) {
+export function approvalRouter(sources: readonly ApprovalSource[], isolated: boolean, { maskAgentRefusals = false } = {}) {
   const inputs = [...new Set(sources)];
   const routes = new Map<string, Route>();
   let serial = Promise.resolve();
@@ -170,12 +170,26 @@ export function approvalRouter(sources: readonly ApprovalSource[], isolated: boo
     serial = next.then(() => {}, () => {});
     return next;
   }
+  function findRoute(id: string) {
+    return [...routes.values()].find(entry => entry.card.id === id);
+  }
+  function masksRefusal(route: Route | undefined, allowHuman: boolean) {
+    return maskAgentRefusals && !allowHuman && (!route || route.card.humanOnly);
+  }
   async function answer(input: ApprovalAnswer, allowHuman = isolated): Promise<AnswerReceipt> {
+    const maskedRefusal = { accepted: false, ...APPROVAL_SELF_RESPONSE };
+    // Only previously issued IDs can name a route. Refuse unknown and protected IDs without consulting either source.
+    if (masksRefusal(findRoute(input.id), allowHuman)) return maskedRefusal;
     await list();
-    const route = [...routes.values()].find(entry => entry.card.id === input.id);
+    const route = findRoute(input.id);
+    // Refresh can retire or replace a route, so mask a stale ID just like an unknown one.
+    if (masksRefusal(route, allowHuman)) return maskedRefusal;
     if (!admits(route, input)) return { accepted: false };
     // The router also fences host sources that do not use the local registry.
     if (route.card.humanOnly && !allowHuman) return { ...selfApprovalRefusal };
+    return deliverRoute(route, input, allowHuman);
+  }
+  async function deliverRoute(route: Route, input: ApprovalAnswer, allowHuman: boolean): Promise<AnswerReceipt> {
     route.claimed = true;
     const claim = allowHuman && route.source[isolatedClaim];
     const answer = claim || route.source.answer.bind(route.source);

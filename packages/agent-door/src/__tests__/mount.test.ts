@@ -113,6 +113,8 @@ it.each([
   const respond = vi.fn(() => true);
   local.register({ choices: ['yes'], humanOnly: true, runId: 'one' }, respond);
   remote.register({ choices: ['yes'], agentMayConfirm: false, runId: 'two' }, respond);
+  local.register({ choices: ['yes'], runId: 'ordinary-local' }, respond);
+  remote.register({ choices: ['yes'], runId: 'ordinary-remote' }, respond);
   const target = createDoorChannel();
   const serving = serveDoorChat(target.binding, observeChatPanes(), [remote]);
   const door = await mountAgentDoor({ ...ports, appId, enabled: true, dev, testProfile, target,
@@ -124,10 +126,15 @@ it.each([
   }
   try {
     const cards = await invoke('approvals.list');
-    expect(cards.map((card: Card) => card.source)).toEqual(['local', 'remote']);
-    expect(await invoke('approvals.list', { runId: 'two' })).toEqual([cards[1]]);
+    expect(cards.map(({ source, humanOnly }: Card) => ({ source, humanOnly }))).toEqual([
+      { source: 'local', humanOnly: true }, { source: 'local', humanOnly: false },
+      { source: 'remote', humanOnly: true }, { source: 'remote', humanOnly: false },
+    ]);
+    expect(await invoke('approvals.list', { runId: 'two' })).toEqual([cards[2]]);
     const refusal = {
-      accepted: false, code: 'approval_self_response', message: expect.stringContaining('allowAgentSelfApproval'),
+      accepted: false,
+      code: 'approval_self_response',
+      message: 'The proposing agent cannot answer its own approval card unless the host enables allowAgentSelfApproval for testing.',
     };
     const localList = vi.spyOn(local, 'list');
     const remoteList = vi.spyOn(remote, 'list');
@@ -138,15 +145,15 @@ it.each([
     expect(remoteList).toHaveBeenCalledTimes(allowed ? 1 : 0);
     for (const card of cards) {
       const input = { id: card.id, decision: 'yes' };
-      const expected = allowed ? { accepted: true } : refusal;
-      expect(await invoke('approvals.answer', input)).toEqual(expected);
-      expect(await invoke('approvals.answer', input)).toEqual(allowed ? { accepted: false } : expected);
+      const accepted = allowed || !card.humanOnly;
+      expect(await invoke('approvals.answer', input)).toEqual(accepted ? { accepted: true } : refusal);
+      expect(await invoke('approvals.answer', input)).toEqual(allowed ? { accepted: false } : refusal);
     }
-    expect(respond).toHaveBeenCalledTimes(allowed ? 2 : 0);
-    expect(auditResponse.mock.calls).toEqual(allowed ? [
-      [{ approvalId: expect.any(String), respondedBy: 'agent', decision: 'yes' }],
-      [{ approvalId: expect.any(String), respondedBy: 'agent', decision: 'yes' }],
-    ] : []);
+    const acceptedCount = allowed ? 4 : 2;
+    expect(respond).toHaveBeenCalledTimes(acceptedCount);
+    expect(auditResponse.mock.calls).toEqual(Array.from({ length: acceptedCount }, () => [
+      { approvalId: expect.any(String), respondedBy: 'agent', decision: 'yes' },
+    ]));
   } finally { await door.close(); await serving; }
 });
 
