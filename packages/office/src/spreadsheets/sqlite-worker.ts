@@ -91,6 +91,8 @@ function resultRows(
 }
 
 function select(db: Database.Database, input: SqliteInput): SqliteReply {
+  // Keep temporary query data in the same worker's memory.
+  db.pragma('temp_store = MEMORY');
   loadSheet(db, input.table);
   db.pragma('query_only = ON');
   // SQLite marks some connection-level statements read-only, so keep the worksheet SELECT contract.

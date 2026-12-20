@@ -23,7 +23,8 @@ function resolvePeer(entry: URL | string) {
 
 function runWorker(entry: URL | string, input: SqliteInput, signal: AbortSignal): Promise<SheetResult> {
   return new Promise((resolve, reject) => {
-    const worker = new Worker(entry, { workerData: input });
+    // The packaged worker uses Node directly, including when the caller runs via CLI eval or a loader.
+    const worker = new Worker(entry, { workerData: input, execArgv: [] });
     // Terminating the worker can interrupt a synchronous SQLite call mid-query.
     const abort = () => {
       reject(codedError('cancelled', 'The spreadsheet query was cancelled.', signal.reason));
@@ -48,6 +49,7 @@ export function createWorkbookSqliteAnalysis(options: { responseBudget?: SqliteI
   return {
     async query({ signal, ...query }: WorkbookSqlQuery) {
       signal.throwIfAborted();
+      // The package resolves its own worker; the standalone bundle supplies its copied path.
       const entry = typeof WORKBOOK_SQLITE_WORKER === 'string'
         ? WORKBOOK_SQLITE_WORKER : new URL('./sqlite-worker.js', import.meta.url);
       const peer = resolvePeer(entry);

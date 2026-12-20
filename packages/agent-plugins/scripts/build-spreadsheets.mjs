@@ -57,12 +57,14 @@ function bundle(entry, output, format) {
     external: ['better-sqlite3', '@e965/xlsx'],
     define: {
       IMPORT_WORKER_PATH: 'spreadsheetImportWorker',
+      // Preserve module-relative URLs when the shared adapter is bundled as CommonJS.
+      ...(format === 'cjs' ? { 'import.meta.url': 'spreadsheetModuleUrl' } : {}),
       WORKBOOK_SQLITE_WORKER: 'spreadsheetSqliteWorker',
       SPREADSHEET_VERSION: JSON.stringify(version),
     },
     banner: { js: format === 'esm'
       ? "import { fileURLToPath } from 'node:url'; const spreadsheetImportWorker = fileURLToPath(new URL('../../spreadsheets/runtime/import-worker.cjs', import.meta.url)); const spreadsheetSqliteWorker = fileURLToPath(new URL('../../spreadsheets/runtime/sqlite-worker.cjs', import.meta.url));"
-      : "const spreadsheetImportWorker = __dirname + '/import-worker.cjs'; const spreadsheetSqliteWorker = __dirname + '/sqlite-worker.cjs';" },
+      : "const spreadsheetModuleUrl = require('node:url').pathToFileURL(__filename).href; const spreadsheetImportWorker = __dirname + '/import-worker.cjs'; const spreadsheetSqliteWorker = __dirname + '/sqlite-worker.cjs';" },
   });
 }
 
