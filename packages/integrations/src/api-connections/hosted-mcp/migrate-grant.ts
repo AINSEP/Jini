@@ -15,6 +15,8 @@ export interface GrantMigrationDeps {
    * Legacy static evidence requires the same transport.
    */
   discovery?: OAuthHttpPorts;
+  /** The MCP server URL for this grant, used for discovery only when issuance omitted resource. */
+  discoveryUrl?: string;
   /** Authenticate the v2 envelope with the exact grant identity. Return null for invalid data. */
   openCurrent(key: GrantKey, prior: GrantVersion): Promise<unknown>;
   /** Seal authenticated issuance with the existing grant payload and v2 purpose and identity. */
@@ -49,8 +51,7 @@ async function resolveIssuance(key: GrantKey, prior: GrantVersion, deps: GrantMi
   const evidence = await deps.source.verified(key, prior);
   // Complete issuance bypasses discovery. The legacy marker is reserved for the result of cutover.
   if (matchesIssuance(evidence, key) && evidence.registration.kind !== 'legacy-verified') return evidence;
-  // Only authenticated legacy dynamic evidence can justify a metadata lookup.
-  // For pre-registered clients, require authenticated legacy static evidence instead.
+  // Only authenticated legacy evidence can justify a metadata lookup.
   if (!matchesLegacyIssuance(evidence, key) || !deps.discovery) return null;
-  return verifyLegacyIssuance(evidence, deps.discovery);
+  return verifyLegacyIssuance(evidence, deps.discovery, deps.discoveryUrl);
 }
