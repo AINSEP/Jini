@@ -295,7 +295,7 @@ function createSurfaceExchangeOpener(context: SurfaceStoreContext, windowDecisio
         // The human can answer while the handler composes its next send. Queue rather than
         // drop: dropping would deadlock the exchange on an answer already given.
         else inbox.push(params);
-        return true;
+        return openExchanges.has(id);
       },
     });
     if (leased) {
@@ -326,7 +326,7 @@ function createSurfaceDelivery(context: SurfaceStoreContext, windowDecision = fa
       return { ok: false, reason: 'binding-mismatch' };
     }
     const accepted = entry.accept(spec.params, spec.respondedBy ?? 'human');
-    return accepted && openExchanges.has(spec.exchangeId) ? { ok: true } : { ok: false, reason: 'unknown-or-closed' };
+    return accepted ? { ok: true } : { ok: false, reason: 'unknown-or-closed' };
   };
 }
 

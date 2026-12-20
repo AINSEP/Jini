@@ -113,7 +113,7 @@ function openConfirmation({ ctx, surfaces, spec, emitSurface }: { ctx: ToolExecu
   const binding = { toolId, principalId: ctx.principal.id };
   // A late click must never reissue a cancelled write. Live cards can still reconnect.
   const emit = withoutRestore(emitSurface);
-  return surfaces.surfaceExchanges.open({ binding, emit }, { singleAnswer: true, ...receipts });
+  return surfaces.surfaceExchanges.open({ binding, emit }, { singleAnswer: true, ...(receipts && { onApprovalReceipt: receipts.onApprovalReceipt }) });
 }
 
 /**

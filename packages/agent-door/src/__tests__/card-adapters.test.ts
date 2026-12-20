@@ -84,20 +84,28 @@ it('lets the agent answer the daemon card for its own pending tool call', async 
   const approvalCards = createApprovalRegistry('tool', { auditResponse });
   const source = mergeApprovalSources([approvalCards], { allowAgentSelfApproval: true });
   const signal = new AbortController().signal;
+  const receipt = vi.fn();
   const rendered = vi.fn(async () => {});
+  const emitSurface = Object.assign(rendered, {
+    exchangeLifetime: { signal, runId: 'agent-run', toolId: 'delete', principalId: 'agent', retry: async () => {} },
+  });
   const pending = requireHumanConfirm({
     ctx: { principal: { id: 'agent' }, run: { id: 'agent-run' }, signal, executionId: 'call', input: {} },
-    surfaces: { surfaceExchanges, approvalCards },
+    surfaces: { surfaceExchanges, approvalCards, approvalReceiptsFor: () => ({ onApprovalReceipt: receipt }) },
     spec: { toolId: 'delete', errorCode: 'DELETE', title: 'Owner-facing title', details: [], confirmLabel: 'Confirm' },
     requireDeleteGrant: async () => {},
     render: () => ({ type: 'resource', resource: { uri: 'ui://approval', mimeType: 'text/html', text: 'owner-only form' } }),
-  }, { emitSurface: rendered });
+  }, { emitSurface });
   await vi.waitFor(() => expect(rendered).toHaveBeenCalledOnce());
   const [card] = await source.list();
   expect(card).toEqual({ id: expect.any(String), source: 'tool', runId: 'agent-run', title: 'delete', choices: ['confirm', 'cancel'], humanOnly: true });
   expect(await source.answer({ id: card!.id, decision: 'confirm' })).toEqual({ accepted: true });
   expect(await pending).toEqual({ confirmed: true });
   expect(await source.list()).toEqual([]);
+  expect(receipt.mock.calls).toEqual([
+    [{ receipt: { exchangeId: 'owner-exchange-id', kind: 'open' }, runId: 'agent-run', principalId: 'agent' }, {}],
+    [{ receipt: { exchangeId: 'owner-exchange-id', kind: 'answered', confirmed: true, respondedBy: 'agent' }, runId: 'agent-run', principalId: 'agent' }, {}],
+  ]);
   expect(auditResponse).toHaveBeenCalledExactlyOnceWith({
     approvalId: expect.not.stringMatching(/owner-exchange-id/), respondedBy: 'agent', decision: 'confirm',
   });
