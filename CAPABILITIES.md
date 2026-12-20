@@ -159,35 +159,13 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 
 Run `jini-first search "<words>"` before planning reusable app code. Install the
 guard from `@jini-ai/devops/jini-first` to catch duplicate capabilities in PRs
-and Claude Code. For a real gap, link it in the app allowlist and send the Jini
-steward a one-line spec.
-
-| I want to… | Entry point | Use | Guard keywords |
-|---|---|---|---|
-| Parse CSV lead imports and other delimited tables | `@jini-ai/file-processor` | `createFileReader` | csv parser, lead import |
-| Read spreadsheet tables from Excel workbooks | `@jini-ai/file-processor/read/xlsx` | `xlsxExtractor` | spreadsheets plugin, spreadsheet parser, arquero, duckdb |
-| Serve an MCP tool over stdio JSON-RPC | `@jini-ai/mcp` | `createMcpToolServer` | stdio jsonrpc, mcp tool server |
-| Schedule and persist cron routines | `@jini-ai/daemon` | `RoutineService` | scheduler, croner, node cron |
-| Persist and search agent notes and memory | `@jini-ai/memory` | `createNoteStore` | packages memory, agent memory, note store |
-| Capture push-to-talk microphone input | `@jini-ai/voice/react` | `usePushToTalk` | push to talk |
-| Stream job events using server-sent events (SSE) | `@jini-ai/http-kit` | `createSseChannel` | job events, server sent events, sse channel |
-| Record command execution history | `@jini-ai/core` | `CommandHistoryRecorder` | command history, history recorder, history actions, stored history |
-| Store and refresh OAuth tokens in a vault | `@jini-ai/integrations/api-connections` | `createVaultOAuthTokenStore` | oauth token store, oauth store |
-| Load Jini's Recharts chart provider | `@jini-ai/agent-plugins/charts-recharts` | | charts recharts, recharts source |
-| Load Jini's ECharts chart provider | `@jini-ai/agent-plugins/charts-echarts` | | charts echarts |
-| Check app changes for reusable Jini capabilities | `@jini-ai/devops/jini-first` | `loadCapabilities`, `createCapabilityMatcher` | jini first guard |
-
-## Jini first
-
-Run `jini-first search "<words>"` before planning reusable app code. Install the
-guard from `@jini-ai/devops/jini-first` to catch duplicate capabilities in PRs
 and Claude Code. Ask the Jini steward to register a genuine gap on the app base
 branch and approve the PR with the gap label.
 
 | I want to… | Entry point | Use | Guard keywords | Guard dependencies | Guard signals |
 |---|---|---|---|---|---|
 | Parse CSV lead imports and other delimited tables | `@jini-ai/file-processor` | `createFileReader` | csv parser, lead import | papaparse | |
-| Read spreadsheet tables from Excel workbooks | `@jini-ai/file-processor/read/xlsx` | `xlsxExtractor` | spreadsheets plugin, spreadsheet parser, arquero, duckdb |
+| Read spreadsheet tables from Excel workbooks | `@jini-ai/file-processor/read/xlsx` | `xlsxExtractor` | spreadsheets plugin, spreadsheet parser, arquero, duckdb | | |
 | Serve an MCP tool over stdio JSON-RPC | `@jini-ai/mcp` | `createMcpToolServer` | stdio jsonrpc, mcp tool server |
 | Schedule and persist cron routines | `@jini-ai/daemon` | `RoutineService` | scheduler, croner, node cron | node-cron, croner | setInterval |
 | Deliver webhooks through a stored destination | `@jini-ai/integrations/webhooks` | `startWebhookDeliveryWorker` | webhook delivery | @slack/webhook | https://hooks.slack.com/services/, https://discord.com/api/webhooks/, https://discordapp.com/api/webhooks/ |
@@ -201,28 +179,6 @@ branch and approve the PR with the gap label.
 | Check app changes for reusable Jini capabilities | `@jini-ai/devops/jini-first` | `loadCapabilities`, `createCapabilityMatcher` | jini first guard |
 | Check copied source for new generic exports and verify owner-approved gaps and import claims | `@jini-ai/devops/jini-first` | `jini-first check --base <ref>` |
 | Warn before an agent writes a file matching a shared capability | `@jini-ai/devops/jini-first` | `jini-first hook --warn` |
-
-## Jini first
-
-Run `jini-first search "<words>"` before planning reusable app code. Install the
-guard from `@jini-ai/devops/jini-first` to catch duplicate capabilities in PRs
-and Claude Code. For a real gap, link it in the app allowlist and send the Jini
-steward a one-line spec.
-
-| I want to… | Entry point | Use | Guard keywords |
-|---|---|---|---|
-| Parse CSV lead imports and other delimited tables | `@jini-ai/file-processor` | `createFileReader` | csv parser, lead import |
-| Read spreadsheet tables from Excel workbooks | `@jini-ai/file-processor/read/xlsx` | `xlsxExtractor` | spreadsheets plugin, spreadsheet parser, arquero, duckdb |
-| Serve an MCP tool over stdio JSON-RPC | `@jini-ai/mcp` | `createMcpToolServer` | stdio jsonrpc, mcp tool server |
-| Schedule and persist cron routines | `@jini-ai/daemon` | `RoutineService` | scheduler, croner, node cron |
-| Persist and search agent notes and memory | `@jini-ai/memory` | `createNoteStore` | packages memory, agent memory, note store |
-| Capture push-to-talk microphone input | `@jini-ai/voice/react` | `usePushToTalk` | push to talk |
-| Stream job events using server-sent events (SSE) | `@jini-ai/http-kit` | `createSseChannel` | job events, server sent events, sse channel |
-| Record command execution history | `@jini-ai/core` | `CommandHistoryRecorder` | command history, history recorder, history actions, stored history |
-| Store and refresh OAuth tokens in a vault | `@jini-ai/integrations/api-connections` | `createVaultOAuthTokenStore` | oauth token store, oauth store |
-| Load Jini's Recharts chart provider | `@jini-ai/agent-plugins/charts-recharts` | | charts recharts, recharts source |
-| Load Jini's ECharts chart provider | `@jini-ai/agent-plugins/charts-echarts` | | charts echarts |
-| Check app changes for reusable Jini capabilities | `@jini-ai/devops/jini-first` | `loadCapabilities`, `createCapabilityMatcher` | jini first guard |
 
 ## Looking for X?
 
@@ -1344,6 +1300,12 @@ connector-catalog · [README](packages/connectors/README.md)
 |---|---|---|
 | `@jini-ai/integrations/api-connections/hosted-mcp/sql` | Persist pending device sign-ins across processes with a sealed device code. | `createSqlDeviceAuthorizationStore`, `deviceAad`, `SqlDeviceAuthorizationStoreRequired` |
 | `@jini-ai/integrations/api-connections` | Vault-backed OAuth tokens with refresh leases and owner checks (vault-token-store) | `createVaultOAuthTokenStore`, `createApiConnectionService` |
+| `@jini-ai/integrations/api-connections` | Opt-in grant identity, authenticated OAuth issuance evidence and fenced cutover contracts | `GrantKey`, `IssuanceV2`, `GrantVersion`, `GrantCutover`, `IssuanceSource`, `GrantFence`, `GrantRevision`, `GrantState`, `GrantRead`, `GrantWrite`, `createHostedGrantFence`, `HostedGrantWriter`, `StoredGrant`, `GrantReadDiagnostic` |
+| `@jini-ai/integrations/api-connections` | Run hosted OAuth lease and grant writes in the host transaction once the host has excluded legacy writers | `createTransactionalHostedGrantWriter`, `HostedGrantSnapshot`, `HostedGrantTransactions` |
+| `@jini-ai/integrations/api-connections` | Migrate one OAuth grant from authenticated issuance evidence or block it for reconnection | `migrateGrant`, `GrantMigrationDeps` |
+| `@jini-ai/integrations/api-connections` | Refresh a sealed OAuth grant with its original issuing identity and record rotation before contacting the provider | `refreshSealedOAuthGrant`, `SealedGrantRefreshDeps` |
+| `@jini-ai/integrations/api-connections/hosted-mcp` | Route opted-in shared MCP credentials through the sealed grant fence | `SharedSignInOwner.fencedGrantForRefresh` |
+| `@jini-ai/integrations/api-connections/hosted-mcp/sqlite-vault` | Read existing sealed MCP OAuth credentials in a host SQLite table and save them with revision checks | `createSqliteMcpOAuthVault`, `McpOAuthCredentials`, `McpOAuthVault` |
 | `@jini-ai/integrations/api-connections/vault-stores` | Vault records and tokens for API connections | `createApiConnectionVaultRecordStore`, `createApiConnectionVaultTokenStore` |
 | `@jini-ai/integrations/credentialed-http` | Bind credentials to permitted origins, send audited guarded requests, and verify against an endpoint that requires authentication. | `makeCredentialedRequest`, `verifyCustomCredential`, `buildAuthorizationHeader`, `resolveRequestTarget` |
 | `@jini-ai/integrations/credentialed-http` | Bind credentials to permitted origins, send audited/redacted guarded requests and bounded signed uploads, and verify against an endpoint that requires authentication. | `makeCredentialedRequest`, `sendCredentialedOnce`, `verifyCustomCredential`, `buildAuthorizationHeader`, `resolveRequestTarget` |
@@ -1355,7 +1317,7 @@ connector-catalog · [README](packages/connectors/README.md)
 | Prefix | Subpaths |
 |---|---|
 |`.`|`saved-requests` `secrets`|
-|`api-connections`|`bundled-client-namespace` `contribution` `form-delivery-connection` `hosted-mcp` `shared-api` `shared-oauth-disconnect` `shared-owner`|
+|`api-connections`|`bundled-client-namespace` `contribution` `form-delivery-connection` `hosted-mcp` `hosted-mcp/sqlite-vault` `shared-api` `shared-oauth-disconnect` `shared-owner`|
 |`credentialed-http`|`sets` `tools`|
 |`custom-credentials`|`agent-tools` `card-token` `credential-ports` `credential-recovery` `credentialed-request` `custom-credential-create-ui` `custom-credential-set-token-ui` `delete-request-confirmation-ui` `provider-settings-card`|
 |`custom-credentials`|`write-files-validation`|

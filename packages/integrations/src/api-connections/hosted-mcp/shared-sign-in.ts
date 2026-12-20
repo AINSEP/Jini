@@ -4,7 +4,8 @@ import { ApiConnectionError, assertSharedOAuthCompatibility, createSharedOAuthCo
 import type { OAuthClient, OAuthProviderDescriptor, OAuthTokenSet } from '@jini-ai/core/contracts/oauth';
 import type { VaultRecord } from '@jini-ai/core/contracts/vault';
 import type { ExternalMcpConnectStart, ExternalMcpServerRecord } from '@jini-ai/core/contracts/hosted-mcp';
-import type { SharedOAuthIssuingContext } from '../shared-owner.js';
+import type { GrantKey } from '../issuance.js';
+import { refreshSealedOAuthGrant, type SealedGrantRefreshDeps, type SharedOAuthIssuingContext } from '../shared-owner.js';
 import { CONNECT_TIMEOUT_MS, resourceOption } from './sign-in-flow.js';
 import type { HostedMcpSignInPorts } from './contracts.js';
 import type { ExternalMcpOAuthDeps, ExternalMcpOAuthService } from '@jini-ai/core/contracts/site/api-connections-hosted-mcp';
@@ -20,6 +21,10 @@ export interface SharedSignInOwner {
   readonly records: Pick<ApiConnectionRecordStore, 'read' | 'compareAndSet'>;
   readContext(input: { credentialId: string }): Promise<SharedSignInIssuingContext | null>;
   saveContext(input: { credentialId: string; context: SharedSignInIssuingContext }): Promise<void>;
+  /** Return null only for legacy bindings. A migrated binding must never fall back on outage. */
+  fencedGrantForRefresh?(input: { credentialId: string; expectedGeneration: number }): Promise<{
+    key: GrantKey; deps: SealedGrantRefreshDeps;
+  } | null>;
   tokensFor(input: { context: SharedSignInIssuingContext }): ApiConnectionTokenStore;
   readConnection(input: { credentialId: string }): Promise<SharedOAuthConnection | null>;
 }
@@ -161,12 +166,23 @@ function createSharedMcpConsumer(access: ReturnType<typeof createSharedSignInAcc
     refreshers.set(credentialId, refresher);
     return refresher;
   }
+  async function sealedAccessToken(input: { credentialId: string; expectedGeneration: number }): Promise<{ token: string } | null> {
+    const binding = await owner.fencedGrantForRefresh?.(input);
+    // Explicitly legacy bindings may still use the original owner token refresher.
+    if (!binding) return null;
+    // Resolve the grant from the authenticated owner, never from the consuming site.
+    if (binding.key.owner !== access.shared.ownerWorkspaceId || binding.key.grant !== input.credentialId) throw unavailable();
+    return { token: (await refreshSealedOAuthGrant(binding.key, binding.deps)).accessToken };
+  }
   const consumer = createSharedOAuthConsumer({
     bindings: { read: ({ consumerId }) => bindings.read({ consumerId }) },
     grants: { isGranted: ({ siteId, credentialId }) => attachments.isAttached({ siteId, keyId: credentialId }) },
     connections: { read: input => owner.readConnection(input), getAccessToken: async ({ credentialId, expectedGeneration }) => {
       const record = await owner.records.read({ key: credentialId });
       if (record?.generation !== expectedGeneration || record.status !== 'connected') throw unavailable();
+      const sealedToken = await sealedAccessToken({ credentialId, expectedGeneration });
+      // A fenced refusal propagates. Only a legacy binding reaches the old refresher.
+      if (sealedToken !== null) return sealedToken.token;
       try { return await (await refreshFor(credentialId)).getAccessToken({ key: credentialId }); }
       catch (error) {
         if (ports.errors.isOAuthError(error) && error.code === 'OAUTH_INVALID_GRANT') {

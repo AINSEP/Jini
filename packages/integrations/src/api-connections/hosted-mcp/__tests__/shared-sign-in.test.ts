@@ -432,3 +432,37 @@ describe("shared sign-in: refusals while serving a bound credential", () => {
     await expect(rig.service.tokenResolver.resolveSharedAccessToken?.({ serverId: "srv" })).rejects.toThrow("shared-unavailable");
   });
 });
+
+it.each(['usable', 'in-flight'] as const)('uses only the grant fence for an opted-in shared binding in state %s', async state => {
+  const legacy = vi.fn(async () => 'legacy-token');
+  const { owner, rig } = sharedRig({ token: legacy });
+  const credentialId = await connectShared(rig, owner);
+  const key = { owner: 'owner-ws', server: 'srv', incarnation: 'first', grant: credentialId };
+  const envelope = { alg: 'fixture', ciphertext: 'sealed', keyId: 'key', nonce: 'nonce' };
+  const read = vi.fn(async () => ({ kind: 'sealed', schema: 2, state, envelope, revision: { editVersion: 1, grantRevision: 1 } } as const));
+  const redeem = vi.fn(async () => TOKENS);
+  const fencedGrantForRefresh = vi.fn(async () => ({
+    key,
+    deps: {
+      store: { exclusive: async <T>(_key: typeof key, work: (epoch: number) => Promise<T>) => work(1),
+        read, replace: async () => false },
+      open: async () => ({ issuance: {
+        schema: 2, key, registration: { kind: 'static', revision: 'approved' },
+        issuer: 'https://as.test', tokenEndpoint: 'https://as.test/token',
+        client: { clientId: 'c1', authMethod: 'none' }, resource: 'https://r.test', scopes: ['s1'],
+      }, tokens: TOKENS }),
+      isDue: () => false,
+      checkEgress: async () => {},
+      redeem,
+      reseal: async () => envelope,
+    },
+  }));
+  Object.assign(owner.shared.owner, { fencedGrantForRefresh });
+  const access = rig.service.tokenResolver.resolveSharedAccessToken!({ serverId: 'srv' });
+  if (state === 'usable') await expect(access).resolves.toBe(TOKENS.accessToken);
+  else await expect(access).rejects.toMatchObject({ code: 'reconnect-required' });
+  expect(fencedGrantForRefresh).toHaveBeenCalledWith({ credentialId, expectedGeneration: 1 });
+  expect(read).toHaveBeenCalledWith(key);
+  expect(legacy).not.toHaveBeenCalled();
+  expect(redeem).not.toHaveBeenCalled();
+});
