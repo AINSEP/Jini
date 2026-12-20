@@ -2,6 +2,7 @@ name: Scheduler macOS prebuilds
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - '.github/workflows/scheduler-macos.yml'
       - 'packages/agent-plugins/scheduler/notify/native/**'
@@ -10,8 +11,14 @@ on:
 permissions:
   contents: read
 
+# CI waste rules: drop replaced runs per branch (never on main) and skip draft PRs.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   prebuilds:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
