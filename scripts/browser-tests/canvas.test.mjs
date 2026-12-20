@@ -269,6 +269,48 @@ test('Chromium rulers stay screen-local and let card drags pass through', { time
   assert.deepEqual(await browser.eval('window.canvasSmoke.savedDrawing()'), []);
 });
 
+test('Chromium smart guides observe native snapping and preserve one-step undo', { timeout }, async t => {
+  const url = await serveCanvasFixture(t);
+  const browser = await launchChromium(t);
+  await browser.open(url + '?smart-guides');
+  await browser.waitFor('window.canvasSmoke?.cards().length === 3 && window.canvasSmoke.zoom() > 0');
+  const revision = await browser.eval('window.canvasSmoke.revision()');
+  const x = 'window.canvasSmoke.screen("session-detail").x';
+  const move = async () => {
+    const start = await visibleCard(browser, 'session-detail');
+    const zoom = await browser.eval('window.canvasSmoke.zoom()');
+    const end = { ...start, x: start.x + 7 * zoom };
+    await browser.mouse({ type: 'mouseMoved', ...start });
+    await browser.mouse({ type: 'mousePressed', ...start, button: 'left', buttons: 1, clickCount: 1 });
+    await browser.mouse({ type: 'mouseMoved', ...end, button: 'left', buttons: 1 });
+    const labels = '[...document.querySelectorAll("[data-canvas-drag-gap]")].map(node => node.textContent)';
+    await browser.waitFor(`JSON.stringify(${labels}) === '["40","40"]'`);
+    assert.deepEqual(await browser.eval(labels), ['40', '40']);
+    assert.equal(await browser.eval(`(() => {
+      const overlay = document.querySelector('[data-canvas-drag-guides]');
+      const box = overlay.querySelector('text').getBoundingClientRect();
+      // Temporarily allow hit testing to verify that the label paints above the native canvas.
+      overlay.style.pointerEvents = 'auto';
+      const aboveScene = overlay.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+      overlay.style.pointerEvents = 'none';
+      return aboveScene;
+    })()`), true);
+    await browser.mouse({ type: 'mouseReleased', ...end, button: 'left', buttons: 0, clickCount: 1 });
+    await browser.waitFor(x + ' === 240 && !document.querySelector("[data-canvas-drag-guides]")');
+  };
+  await move();
+  assert.equal(await browser.eval('window.canvasSmoke.revision()'), revision + 1);
+  await browser.eval('document.querySelector("[data-testid=button-undo]").click()');
+  await browser.waitFor(x + ' === 230');
+  assert.equal(await browser.eval('document.querySelector("[data-testid=button-undo]").disabled'), true);
+  await move();
+  const previousLoad = await browser.eval('performance.timeOrigin');
+  await browser.eval('location.reload()');
+  await browser.waitFor(`performance.timeOrigin !== ${previousLoad} && window.canvasSmoke?.cards().length === 3`);
+  assert.equal(await browser.eval(x), 240);
+  assert.deepEqual(await browser.eval('window.canvasSmoke.savedDrawing()'), []);
+});
+
 test('Chromium projects created screens and independently edited variations after reload, removal and restore', { timeout }, async (t) => {
   const url = await serveCanvasFixture(t);
   const browser = await launchChromium(t);

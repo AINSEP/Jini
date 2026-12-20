@@ -1,6 +1,6 @@
 import { canonicalJson } from '@jini-ai/core/records';
 import { CaptureUpdateAction, convertToExcalidrawElements, restoreElements } from '@excalidraw/excalidraw';
-import type { BoardSceneElement, BoardViewport } from '../../board/ports.js';
+import type { BoardCardDrag, BoardSceneElement, BoardViewport } from '../../board/ports.js';
 import { sceneLink } from './board-visual-links.js';
 import type { AppState, ExcalidrawImperativeAPI, OrderedExcalidrawElement } from './types.js';
 
@@ -110,4 +110,13 @@ export function replaceBoardElements({ api, scene, overlay = false }: {
 
 export function boardViewport(state: Pick<AppState, 'scrollX' | 'scrollY' | 'zoom'>): BoardViewport {
   return { x: state.scrollX, y: state.scrollY, zoom: state.zoom.value };
+}
+
+export function nativeCardDrag(scene: readonly BoardSceneElement[], state: AppState): BoardCardDrag | null {
+  // Excalidraw owns the drag and snapping. Ignore its other selection transforms.
+  if (!state.objectsSnapModeEnabled || !state.selectedElementsAreBeingDragged) return null;
+  if (state.isResizing || state.isRotating) return null;
+  // Managed IDs can share names with properties on the selection map's prototype.
+  const elements = scene.filter(({ id }) => Object.hasOwn(state.selectedElementIds, id) && state.selectedElementIds[id]);
+  return { kind: 'move', elements, viewport: boardViewport(state) };
 }
