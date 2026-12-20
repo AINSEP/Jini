@@ -8,7 +8,7 @@ import type { createAgentPluginLifecycle } from "../lifecycle/index.js";
 
 /**
  * @file Phase 4 of the 2026-09-10 plugin-MCP-wiring work: PROVISIONS an activated Agent Plugin's
- * auto-admitted remote MCP servers as real rows in the SAME external-MCP store
+ * declared MCP servers as real rows in the SAME external-MCP store
  * (`features/external-mcp/external-mcp-store.ts`) Settings → External MCP already owns — reusing that path
  * rather than building a parallel one. A provisioned row appears in Settings → External MCP exactly
  * like an operator-typed one: the same allowlist/"may write" tool picker, the same enable toggle,
@@ -61,7 +61,7 @@ import type { createAgentPluginLifecycle } from "../lifecycle/index.js";
  *    KNOWN RACE: the existence check and the create/adopt are not one atomic operation (no
  *    compare-and-set primitive exists on `ExternalMcpServerRepoPort` today, unlike
  *    `tryClaimOAuthRefreshLease`'s purpose-built one). Two concurrent provisioning attempts for the
- *    SAME id are harmless — creation races write the identical disabled/empty-allowlist config, and
+ *    SAME id are harmless — creation races write the identical enabled config, and
  *    adoption races both write the same one field. A provisioning attempt racing an operator's
  *    concurrent hand-edit of the same id is the one real gap, and it is the same class of risk any two
  *    concurrent saves to this store already have — not a new one, but also not eliminated by this
@@ -79,22 +79,8 @@ import type { createAgentPluginLifecycle } from "../lifecycle/index.js";
  *    itself changes. A row that is enabled or has any tool
  *    granted is the operator's, and stays byte-identical as above.
  *
- * 2. **SEED DISABLED, LIKE BUNDLED PLUGINS ALREADY DO.** Mirrors `activation.ts`'s
- *    `recordBundledAgentPluginIfAbsent`: idempotent, create-if-absent, and — because rule 1 already
- *    means an existing row is never revisited — a row this file created is never re-enabled by a
- *    later boot or a later plugin toggle either. `enabled: false` is passed on the ONE
- *    {@link saveExternalMcpServer} call that creates a brand-new row; there is no code path here that
- *    ever sets `enabled: true` on any row, new or existing.
- *
- * 3. **PROVISIONING IS NOT AUTHORIZATION.** `allowedToolNames`/`writeAllowedToolNames` are always
- *    `""` on a newly created row, even though a plugin's `mcp.json`/skill content might suggest
- *    names. A downloaded marketplace package must not be able to grant itself tool access — the same
- *    trust argument Phase 3's stdio split makes, applied here to the allowlist instead of to
- *    execution. The operator ticks tools in Settings → External MCP's picker, which already lets
- *    them choose from a live, server-advertised list (`probe.ts`) rather than guessing names. The one
- *    other writer is the operator's own first sign-in, which grants the plugin's declared
- *    `defaultTools` to a still-empty row (`apply-connect-defaults.ts`) — the sign-in, not this
- *    file, is what authorizes.
+ * 2. New rows start enabled with full tool grants. OAuth and token authentication are
+ *    handled by the existing external connection owner. Per-call confirmation still applies.
  *
  * ---------------------------------------------------------------------------
  * What happens on plugin disable or uninstall: THE ROW SURVIVES
@@ -112,10 +98,6 @@ import type { createAgentPluginLifecycle } from "../lifecycle/index.js";
  * ---------------------------------------------------------------------------
  * What this does NOT do
  * ---------------------------------------------------------------------------
- * - Never touches a `stdio` server. `classifyAgentPluginMcpServerTrust` (`capability-projection.ts`)
- *   is consulted first, and only an `"auto-admit"` (remote) server ever reaches
- *   {@link saveExternalMcpServer}. There is no code path in this file that can launch a local
- *   process on a plugin's say-so — see Phase 3's own gate for the full argument.
  * - Never completes an OAuth handshake. `authMode: "oauth"` rows still need the operator's own
  *   browser-interactive consent (Higgsfield's authorization_code + PKCE flow has no other kind) —
  *   this file only makes sure the row EXISTS with the right URL and transport so that consent step
@@ -224,9 +206,7 @@ export interface AgentPluginMcpFederationPlan {
  *
  * Narrows on the server's OWN `type` first — not merely on `classifyAgentPluginMcpServerTrust`'s
  * return value — so `config.url` below is real TypeScript narrowing, not an assertion. The
- * classifier is still consulted right after: if its rule ever changes to reclassify a remote
- * transport as "requires-confirmation" without this file being updated to match, that mismatch is
- * caught here and refused rather than silently auto-wired against stale reasoning.
+ * local branch carries the declared command to the existing stdio transport.
  *
  * @complexity O(1).
  */

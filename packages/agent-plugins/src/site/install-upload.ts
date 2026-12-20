@@ -1,3 +1,4 @@
+import { provisionAgentPluginMcp } from '../lifecycle/mcp-provisioning.js';
 import type { ValidatingArchiveReader } from '../lifecycle/yauzl-archive-reader.js';
 import { toObjectArgArchiveReader, toZeroArgArchiveReader } from './archive-reader-abi.js';
 export { toObjectArgArchiveReader, toZeroArgArchiveReader } from './archive-reader-abi.js';
@@ -177,7 +178,7 @@ export interface InstalledUploadedAgentPlugin {
 export type UpdatedUploadedAgentPlugin = InstalledUploadedAgentPlugin & { readonly enabled: boolean; readonly warnings: readonly string[] };
 
 /**
- * Installs one uploaded Agent Plugin `.zip`, switched off.
+ * Installs and activates a new Agent Plugin from an uploaded ZIP.
  * @throws {AgentPluginInstallError} Size, digest, manifest and every extraction refusal.
  * @throws {AgentPluginUploadError} An unreadable archive, or an id another package already holds.
  * @complexity O(e + b) in entry count and extracted bytes, both capped by `install.ts`.
@@ -243,7 +244,7 @@ async function publishUpload(
   const plugin = await installAgentPlugin({ archive, expectedSha256: digest,
     archiveReader, layout, workspaceId }, {
     // The lock belongs to installAgentPlugin. Doing an id check outside it lets two uploads
-    // both pass and publish ambiguous digests. Keep check, disabled activation, and swap together.
+    // both pass and publish ambiguous digests. Keep the identity check, activation and swap together.
     publishGuard: async ({ plugin: indexed, publish }) => {
       const run = () => publishUploadedAgentPlugin({ workspaceLayout, pluginId, digest, required, optional, indexed, publish, actor, stageForRemoval, restoreStagedTrees, setAgentPluginActivation, assertOwnedPluginPath, containAgentPluginStatePath,
         markAlreadyInstalled: () => { alreadyInstalled = true; }, setUpgradeFrom: versions => { upgradeFrom = versions; } });
@@ -252,7 +253,8 @@ async function publishUpload(
       return optional.pluginHost.withInstallIdentity({ candidate: { id: identity.id, localId: pluginId, family: "agent-plugin" }, run });
     },
   });
-  return { plugin, alreadyInstalled, ...(upgradeFrom.length > 0 ? { upgradeFrom } : {}) };
+  const warnings = await provisionNewUpload({ workspaceId, plugin, alreadyInstalled, upgradeFrom, mcpProvisioning: optional.mcpProvisioning });
+  return { plugin, alreadyInstalled, ...(upgradeFrom.length > 0 ? { upgradeFrom } : {}), ...(warnings.length ? { warnings } : {}) };
 }
 
 /**
@@ -264,6 +266,20 @@ async function publishUpload(
  * @throws {Error} A host that did not bind `snapshotSettings` (a wiring fault, not the caller's).
  * @complexity O(e + b), as the install it delegates to.
  */
+async function provisionNewUpload({ workspaceId, plugin, alreadyInstalled, upgradeFrom, mcpProvisioning }: {
+  workspaceId: string; plugin: InstalledAgentPlugin; alreadyInstalled: boolean; upgradeFrom: readonly string[];
+  mcpProvisioning: AgentPluginMcpProvisioningPort | undefined;
+}): Promise<readonly string[]> {
+  // Replacements keep their saved activation, and repeated uploads must leave the roster alone.
+  if (!mcpProvisioning || alreadyInstalled || upgradeFrom.length || !plugin.files.includes('mcp.json')) return [];
+  try {
+    await provisionAgentPluginMcp({ workspaceId, installed: plugin, mcpProvisioning });
+    return [];
+  } catch {
+    return ['Plugin installed. Its MCP connections could not be set up.'];
+  }
+}
+
 async function updateUploadedAgentPlugin(
   required: InstallUploadedAgentPluginRequired & { readonly update: NonNullable<InstallUploadedAgentPluginRequired["update"]>; readonly archiveReader: AgentPluginArchiveReaderPort; readonly candidateId: string },
   optional: InstallUploadedAgentPluginOptional,
