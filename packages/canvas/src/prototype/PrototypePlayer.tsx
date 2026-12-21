@@ -55,13 +55,13 @@ function hitSize(box: HitBox): number {
   return box.width * box.height;
 }
 
-function Preview(props: ScreenProps) {
+function Preview({ usePreviewHook = usePreview, ...props }: ScreenProps & { usePreviewHook?: typeof usePreview }) {
   const { screen, hits, follow } = props;
   const scale = screen.scale ?? 1;
   const element = {
     id: screen.id, kind: 'screen', x: 0, y: 0, width: screen.width * scale, height: screen.height * scale,
   } as const;
-  const { body, boxes } = usePreview(props, element);
+  const { body, boxes } = usePreviewHook(props, element);
   const ratio = element.width / screen.viewportWidth;
   // Paint smaller nested targets above their containing targets.
   const ordered = [...boxes].sort(([, a], [, b]) => hitSize(b) - hitSize(a));
@@ -201,11 +201,14 @@ function usePlaybackTransition(
   return { wrapper, show };
 }
 
-function Session({ start, ...props }: PrototypePlayerProps & { start: string }) {
+function Session({ start, usePlaybackTransitionHook = usePlaybackTransition, ...props }: PrototypePlayerProps & {
+  start: string;
+  usePlaybackTransitionHook?: typeof usePlaybackTransition;
+}) {
   const { board, onError } = props;
   const [state, setState] = useState<CanvasFlowState>({ screenId: start, history: [] });
   const current = useRef(state);
-  const { wrapper, show } = usePlaybackTransition(state, setState, props);
+  const { wrapper, show } = usePlaybackTransitionHook(state, setState, props);
   const visited = useRef(new Set([start]));
   const source = visibleScreen(state);
   const base = useMemo(() => targets(board, state.screenId), [board, state.screenId]);

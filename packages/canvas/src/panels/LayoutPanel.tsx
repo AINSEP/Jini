@@ -202,10 +202,23 @@ function LayoutReadStatus({ read, labels, retry }: { read: ReadState; labels: La
   return <><p role="alert">{labels.readFailure}</p><button type="button" onClick={retry}>{labels.retry}</button></>;
 }
 
-function LayoutEditor({ selection, labels, readLayout, setLayout, onSaved }: LayoutPanelProps & { selection: Selection }) {
+function ChildSizeFields({ sizing, labels }: { sizing: typeof sizes[number]; labels: Labels }) {
+  return sizing === 'fixed' && <>
+    <NumberInput name="width" labels={labels} required />
+    <NumberInput name="height" labels={labels} required />
+  </>;
+}
+
+function LayoutEditor({
+  selection, labels, readLayout, setLayout, onSaved, useLayoutReadHook = useLayoutRead, useLayoutWriteHook = useLayoutWrite,
+}: LayoutPanelProps & {
+  selection: Selection;
+  useLayoutReadHook?: typeof useLayoutRead;
+  useLayoutWriteHook?: typeof useLayoutWrite;
+}) {
   const { boardId, screenId, handle, revision } = selection;
-  const { read, retry } = useLayoutRead(selection, readLayout);
-  const { save, status, savedRevision } = useLayoutWrite(setLayout, onSaved);
+  const { read, retry } = useLayoutReadHook(selection, readLayout);
+  const { save, status, savedRevision } = useLayoutWriteHook(setLayout, onSaved);
   const [mode, setMode] = useState<typeof modes[number]>('');
   const [sizing, setSizing] = useState<typeof sizes[number]>('');
   const [formKey, setFormKey] = useState(0);
@@ -246,10 +259,7 @@ function LayoutEditor({ selection, labels, readLayout, setLayout, onSaved }: Lay
         {/* Mode-specific controls unmount while shared spacing stays in the draft. */}
         <ContainerFields mode={mode} labels={labels} />
         <Select name="sizing" label={labels.child} values={sizes} labels={labels} change={setSizing} />
-        {sizing === 'fixed' && <>
-          <NumberInput name="width" labels={labels} required />
-          <NumberInput name="height" labels={labels} required />
-        </>}
+        <ChildSizeFields sizing={sizing} labels={labels} />
         <button type="submit" disabled={!hasDraft}>{labels.apply}</button>
       </fieldset>
     </form>
