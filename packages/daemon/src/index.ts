@@ -113,6 +113,8 @@ export { createToolExecutor } from './tool-executor.js';
 export * from './delegated-tool-bridge.js';
 export { createDelegatedOperationHandler, type DelegatedOperationDispatcher, type DelegatedOperationOutcome } from './delegated-operation.js';
 export type { DelegatedOperationReceipt } from '@jini-ai/protocol';
+// Hosts that watch daemon runs need the protocol's terminal-state rule without a second import.
+export { isTerminalRunState } from '@jini-ai/protocol';
 export * from './remote-tool-bridge.js';
 export * from './remote-tool-executor.js';
 export * from './routing-tool-executor.js';

@@ -1,5 +1,5 @@
 import { OfficeError } from '../core/errors.js';
-import { type ICellData, type IWorkbookData, type IWorksheetData } from '@univerjs/core';
+import type { ICellData, IWorkbookData, IWorksheetData } from '@univerjs/core';
 import { checkCoordinates, checkSheetSize } from './limits.js';
 import type { SheetCell, SheetDocument, Worksheet } from './ports.js';
 

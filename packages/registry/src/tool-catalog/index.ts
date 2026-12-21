@@ -1,5 +1,7 @@
+import type { ToolCatalogProvenance } from '@jini-ai/core/tool-search-ranker';
+
 /** Searchable tool descriptors; no SQL, driver, or content-registry coupling. */
-export interface ToolCatalogEntry {
+export interface ToolCatalogEntry extends ToolCatalogProvenance {
   readonly id: string;
   readonly description: string;
   readonly purpose?: string;
@@ -12,7 +14,7 @@ export interface ToolCatalogEntry {
   readonly source: string;
 }
 
-export interface ToolCatalogSearchHit {
+export interface ToolCatalogSearchHit extends ToolCatalogProvenance {
   readonly id: string;
   readonly description: string;
   readonly source: string;

@@ -46,6 +46,11 @@ describe('@jini-ai/core — redact — characterization pins', () => {
   });
 
   it.each([
+    '"key":"abc123secret"',
+    'Missing "key":"abc123secret"',
+    'Missing key=demo',
+    'Missing config, using key: "demo"',
+    'Missing\nkey: "demo"',
     "Unrecognized key(s) in object: 'extra', 'other'",
     'Unrecognized key: "extra"',
     'Unrecognized keys: "extra", "other"',
@@ -59,11 +64,6 @@ describe('@jini-ai/core — redact — characterization pins', () => {
   it.each([
     ['key: "sk-live-demo"', 'key: "[REDACTED:labeled_secret]"'],
     ['api_key=demo', 'api_key=[REDACTED:labeled_secret]'],
-    ['"key":"abc123secret"', '"key":"[REDACTED:labeled_secret]"'],
-    ['Missing "key":"abc123secret"', 'Missing "key":"[REDACTED:labeled_secret]"'],
-    ['Missing key=demo', 'Missing key=[REDACTED:labeled_secret]'],
-    ['Missing config, using key: "demo"', 'Missing config, using key: "[REDACTED:labeled_secret]"'],
-    ['Missing\nkey: "demo"', 'Missing\nkey: "[REDACTED:labeled_secret]"'],
   ])('still masks the credential in %s', (input, redacted) => {
     expect(redactSecretsWithCounts({ input })).toEqual({ redacted, counts: { labeled_secret: 1 } });
   });

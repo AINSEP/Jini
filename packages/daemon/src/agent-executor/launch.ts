@@ -283,6 +283,33 @@ function isNativeChatOverlay({ id, overlay }: { id: string; overlay: string | un
   return (id === 'claude' || id === 'codex') && Boolean(overlay?.trim());
 }
 
+const runtimeAbilityTools = {
+  imageGeneration: ['image_gen'], webSearch: ['WebSearch'], webFetch: ['WebFetch'], fileWrite: ['Write', 'Edit'], shell: ['Bash'],
+} as const;
+
+function runtimeAbilityEnabled(ability: keyof typeof runtimeAbilityTools, input: MutableRunInput): boolean {
+  const capability = ability === 'webSearch' || ability === 'webFetch' || ability === 'imageGeneration' ? 'web' : ability;
+  // An explicit capability deny takes precedence over the runtime's supported feature list.
+  if (input.nativeCapabilities?.[capability] === false) return false;
+  // The host may deny individual tools even when the corresponding capability is enabled.
+  return runtimeAbilityTools[ability].some(tool => !input.disallowedTools?.includes(tool));
+}
+
+function runtimeAbilityGuidance(def: RuntimeAgentDef, input: MutableRunInput): string | undefined {
+  // A run that disables native tools should receive only the host's own tool guidance.
+  if (input.nativeToolAccess === false || input.disableNativeBuiltins) return undefined;
+  const abilities = def.runtimeCapabilities?.filter(ability => runtimeAbilityEnabled(ability, input));
+  return abilities?.length
+    ? `Built-in abilities of this runtime: ${abilities.join(', ')}. Prefer these before paid provider tools when they fit and the current permissions allow them.`
+    : undefined;
+}
+
+function overlayWithRuntimeGuidance(hostOverlay: string | null | undefined, def: RuntimeAgentDef, input: MutableRunInput) {
+  const hostInstructions = input.filesystemNotice ? `${hostOverlay ?? ''}\n${input.filesystemNotice}\n` : hostOverlay;
+  const abilities = runtimeAbilityGuidance(def, input);
+  return abilities ? [hostInstructions, abilities].filter(Boolean).join('\n\n') : hostInstructions;
+}
+
 function resolveRunOverlay({ scope, input, def, imageDelivery }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef; imageDelivery: ImagePromptDelivery }) {
   // Phase 8, hoisted deliberately above EVERY step that writes or sends the prompt. Four
   // different channels carry a prompt in this driver, and they do not all run at the same point:
@@ -293,7 +320,7 @@ function resolveRunOverlay({ scope, input, def, imageDelivery }: { scope: Execut
   // argument, plus grok-build's staged file, silently received no overlay at all.
   // The executor has no prior-turn counter; preserve the shared callback's existing zero.
   const hostOverlay = input.systemPromptOverlay ?? scope.options.promptAugmenter?.systemOverlay?.({ agentId: def.id, turnIndex: 0 });
-  const instructions = input.filesystemNotice ? `${hostOverlay ?? ''}\n${input.filesystemNotice}\n` : hostOverlay;
+  const instructions = overlayWithRuntimeGuidance(hostOverlay, def, input);
   // The host opts into chat guidance via its run overlay, not just by installing a prompt augmenter.
   const systemPromptOverlay = isNativeChatOverlay({ id: def.id, overlay: input.systemPromptOverlay })
     ? [instructions, replyLengthGuidance(input)].join('\n\n') : instructions;

@@ -28,7 +28,7 @@ test('seeds enriched entries and timestamp, derives sources, preserves schema an
   const query = buildToolCatalogQuery(f.required);
   expect(f.required.storeFactory.create).toHaveBeenCalledWith({ entries: f.entries(), builtAtIso: '2026-10-01T00:00:00.000Z' });
   expect(f.entries()[0]!.description).toBe(`Creates a human operator.${marker}invite staff account How do I create a password?`);
-  expect(query.describe({ id: 'users_create' })).toEqual({ id: 'users_create', source: 'users', description: 'Creates a human operator.', readOnly: false, sideEffects: 'unknown', inputSchema: { type: 'object' } });
+  expect(query.describe({ id: 'users_create' })).toEqual({ id: 'users_create', source: 'users', provenance: 'first-party', description: 'Creates a human operator.', readOnly: false, sideEffects: 'unknown', inputSchema: { type: 'object' } });
   expect(query.describe({ id: 'forms_update' })).not.toHaveProperty('inputSchema');
   expect(query.describe({ id: 'missing' })).toBeNull();
 });
@@ -51,7 +51,7 @@ test('passes purpose into the index and shows it on named and ranked hits, with 
   const query = buildToolCatalogQuery(f.required);
   expect(f.entries()[0]?.purpose).toBe(descriptor.purpose);
   expect(query.search({ query: 'find-note' })).toEqual([
-    { id: descriptor.id, description: descriptor.purpose, source: 'notes', score: 1,
+    { id: descriptor.id, description: descriptor.purpose, source: 'notes', provenance: 'first-party', score: 1,
       inputSignature: 'call describe_tool for the arguments', readOnly: false, sideEffects: 'unknown' },
   ]);
   expect(query.describe({ id: descriptor.id })?.description).toBe(descriptor.description);
@@ -84,10 +84,10 @@ test('live entries agree with describe, strip already-folded text and see later 
   const descriptors: ToolDescriptor[] = [{ id: 'items_read', description: `Reads items.${marker}assets` }];
   const f = fixture(descriptors);
   const query = buildToolCatalogQuery(f.required);
-  expect(listToolCatalogEntries(f.required)).toEqual([{ id: 'items_read', source: 'items', description: 'Reads items.' }]);
-  expect(query.describe({ id: 'items_read' })).toEqual({ id: 'items_read', source: 'items', description: 'Reads items.', readOnly: false, sideEffects: 'unknown' });
+  expect(listToolCatalogEntries(f.required)).toEqual([{ id: 'items_read', source: 'items', provenance: 'first-party', description: 'Reads items.' }]);
+  expect(query.describe({ id: 'items_read' })).toEqual({ id: 'items_read', source: 'items', provenance: 'first-party', description: 'Reads items.', readOnly: false, sideEffects: 'unknown' });
   descriptors.push({ id: 'media_list' });
-  expect(listToolCatalogEntries(f.required).at(-1)).toEqual({ id: 'media_list', source: 'media', description: '' });
+  expect(listToolCatalogEntries(f.required).at(-1)).toEqual({ id: 'media_list', source: 'media', provenance: 'first-party', description: '' });
   expect(query.describe({ id: 'media_list' })).toBeNull();
 });
 
