@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
-import { createFanOutAiTraceSink, type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
+import { createFanOutAiTraceSink, noopAiTraceSink, type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
 import { combineObservabilityPorts } from '@jini-ai/diagnostics/observability';
 import { createTracker } from '@jini-ai/diagnostics/observability/node';
@@ -89,7 +89,8 @@ export function createDefaultLocalObservability(
   const observability = combineObservabilityPorts({ ports });
   return {
     observability,
-    aiTraceSink: createFanOutAiTraceSink({ sinks: aiTraceSinks }),
+    // An unavailable driver with no other AI destination uses the existing noop sink.
+    aiTraceSink: aiTraceSinks.length === 0 ? noopAiTraceSink : createFanOutAiTraceSink({ sinks: aiTraceSinks }),
     tracker: createTracker({ observability }),
     close: async () => { await store?.close({}); },
   };
