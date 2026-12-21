@@ -28,7 +28,7 @@ export interface ConnectorListing {
   readonly requiredHeaders: readonly string[];
   /** Whether the host has verified this publisher. */
   readonly verifiedPublisher: boolean;
-  readonly source: 'registry' | 'curated' | 'url';
+  readonly source: 'registry' | 'curated' | 'url' | 'folder';
 }
 
 /** One connector already stored for the current workspace. */
@@ -123,4 +123,14 @@ export interface ConnectorCatalogResult {
 export interface ConnectorCatalogPort {
   list(input?: ConnectorCatalogQuery): Promise<ConnectorCatalogResult>;
   find(input: { readonly id: string }): Promise<ConnectorListing | undefined>;
+}
+
+export type ConnectorFolderRow =
+  | { readonly file: string; readonly listing: ConnectorListing }
+  | { readonly file: string; readonly code: string; readonly message: string };
+
+/** A live folder snapshot the host can pass through to browser consumers. */
+export interface ConnectorFolderPort {
+  list(): readonly ConnectorFolderRow[];
+  subscribe(notify: () => void): () => void;
 }

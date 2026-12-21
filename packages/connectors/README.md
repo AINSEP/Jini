@@ -74,3 +74,21 @@ listing id or URL it is about.
 `skills/connectors/SKILL.md` ships in the package `files`. It tells an agent when to
 use the two tools, to prefer verified remote connectors, and to point at the
 `google-workspace` and `composio` plugins when the registry has no verified entry.
+
+## Built-in connectors and the drop folder
+
+`curatedConnectors` from `./catalog` loads the verified definitions shipped in
+`connectors/*.json`. The JSON files use the MCP Registry server.json format.
+
+Import `createConnectorFolder` and `writeConnectorFile` from the Node-only
+`@jini-ai/connectors/folder` subpath. Pass an existing directory to
+`createConnectorFolder(path)`. Call `list()` for the current snapshot and
+`subscribe(listener)` for debounced updates. Unsubscribe and call `close()`
+when done. Each JSON file can be a server.json or an `mcpServers` block. Invalid
+files produce rows with `file`, `code` and `message`. The loader only lists
+configurations. Hosts control how they connect or launch servers.
+
+`writeConnectorFile(path, server)` creates the directory if needed and returns
+the path of the atomically published server.json. Client stdio commands use
+`_meta["ai.jini/stdio"]` to retain their command, arguments and environment.
+Treat the folder as private when imported configurations contain credentials.

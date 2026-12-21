@@ -12,5 +12,5 @@ export {
 export type { RegistryResponse, RegistryServerEntry } from './normalize.js';
 export { compareVersions, filterListings } from './policy.js';
 export type { ListingPolicy } from './policy.js';
-export { mergeCurated } from './curated.js';
+export { curatedConnectors, mergeCurated } from './curated.js';
 export { listingFromUrl } from './url.js';

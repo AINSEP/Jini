@@ -46,7 +46,7 @@ export interface ConnectorToolView {
   readonly auth: 'oauth' | 'headers' | 'none';
   readonly requiredHeaders: readonly string[];
   readonly verifiedPublisher: boolean;
-  readonly source: 'registry' | 'curated' | 'url';
+  readonly source: ConnectorListing['source'];
 }
 
 /**

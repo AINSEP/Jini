@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Ship verified connector JSON seeds and a live Node drop-folder loader with atomic saves.
+
 ## 0.1.0
 
 ### New

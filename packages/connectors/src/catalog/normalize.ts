@@ -25,6 +25,7 @@ const RegistryRemoteSchema = z.object({
 /** One `servers[].server` object, as documented by the registry. */
 export const RegistryServerEntrySchema = z.object({
   name: z.string().min(1),
+  title: z.string().optional(),
   description: z.string().optional(),
   version: z.string().min(1),
   remotes: z.array(RegistryRemoteSchema).optional(),
@@ -112,7 +113,7 @@ export function normalizeEntry({
     id: entry.name,
     name: entry.name,
     publisher,
-    title,
+    title: entry.title ?? title,
     description: entry.description ?? '',
     version: entry.version,
     transport: remote === undefined ? 'local' : 'remote',
