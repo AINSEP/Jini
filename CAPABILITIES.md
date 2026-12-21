@@ -113,6 +113,8 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Serve local plugin tool handlers through the MCP SDK | `@jini-ai/mcp/plugin-stdio` | `servePluginStdio` |
 | Read PDF, Word or Excel files for the agent | `@jini-ai/file-processor` | `createFileReader`, `buildFileReadTool` |
 | Export a PDF | `@jini-ai/file-processor/write/pdf` | `pdfExporter`, `mergePdfs` |
+| Inspect, edit and render PDFs with host-selected engines | `@jini-ai/office/pdf` | `createPdf`, `PdfDocumentPort`, `PdfSigningPort` |
+| Fill PDF drafts, capture signatures and open signed copies | `@jini-ai/office/pdf/signing`, `@jini-ai/office/pdf/tools`, Office PDF page | Signing service, PDF tool registrations and `mountPdf` |
 | Make filled PDF fields permanent on the page | `@jini-ai/file-processor/write/pdf` | `flattenPdf` |
 | Save every field of a credential set in one sealed write | `@jini-ai/platform/secrets/credential-sets` | `SecretsVaultService.put`, with one payload and an expected revision |
 | Keep agent notes and memory | `@jini-ai/memory` | `createNoteStore` |
@@ -1398,14 +1400,20 @@ connector-catalog · [README](packages/connectors/README.md)
 | `@jini-ai/agent-plugins/lifecycle/yauzl` | ZIP archive reader over a host-supplied optional yauzl module. | `createYauzlAgentPluginArchiveReader` |
 | `@jini-ai/agent-plugins/manifest` | Strict plugin/MCP manifest parsing and namespace metadata readers. | `parseAgentPluginManifest`, `parseAgentPluginMcpConfig`, `readAgentPluginExtension` |
 | `@jini-ai/agent-plugins/persistent-state` | Lock plugin data and migrate layouts. State survives uninstall by default. | `pluginStatePaths`, `createPluginMemory`, `migratePluginLayout` |
+| `@jini-ai/agent-plugins/office` | Office plugin manifest with piece routes and workspace tool groups. | Plugin manifest |
 | `@jini-ai/agent-plugins/office/*` | Office fragment, localized client and workspace catalog tool declarations. | `ui/office.mjs`, `jini-agent-tools.json` |
 | `@jini-ai/agent-plugins/office/docs` | Mount the Docs catalog and editor with host storage, live editor and delivery ports. | `default`, `createDocsPage` |
+| `@jini-ai/agent-plugins/office/export` | Export route and workspace publication tool. | `default`, `createExportPage` |
+| `@jini-ai/agent-plugins/office/notes` | Notes list and editor routes. | `default`, `createNotesPage` |
 | `@jini-ai/agent-plugins/office/export` | Export route. | `default` |
 | `@jini-ai/agent-plugins/office/notes` | Notes list and editor routes. | `default` |
+| `@jini-ai/agent-plugins/office/pdf` | PDF list, viewer and signing routes. | `default`, `loadPdfPage` |
 | `@jini-ai/agent-plugins/office/pdf` | PDF list, viewer and signing routes. | `default` |
+| `@jini-ai/agent-plugins/office/slides` | Lazy Slides editor, presenter, and audience pages in the Office shell. | `default`, `loadSlidesPage` |
+| `@jini-ai/agent-plugins/office/spreadsheets` | Spreadsheet list and editor routes. | `default` |
 | `@jini-ai/agent-plugins/office/slides` | Slides list, editor, presenter and audience routes. | `default` |
 | `@jini-ai/agent-plugins/office/spreadsheets` | Spreadsheet list and editor routes with injected grid, chart and delivery ports. | `default`, `createSpreadsheetPageAdapter`, `mountOfficeSpreadsheets` |
-| `@jini-ai/agent-plugins/office/stickies` | Stickies board and window routes. | `default` |
+| `@jini-ai/agent-plugins/office/stickies` | Stickies board and window routes. | `default`, `createStickiesPage` |
 | `@jini-ai/agent-plugins/office/styles.css` | Opt-in token-based Office shell stylesheet. | CSS |
 | `@jini-ai/agent-plugins/ui-ux-design/*` | Plugin manifests and skill files. | `plugin.json`, `mcp.json`, `skills/*/SKILL.md` |
 | `@jini-ai/agent-plugins/apply-to-jobs/*` | Bundled tool contributions and optional MCP embedding. | `jini-agent-tools.json`, `rpc.mjs` |
@@ -1642,11 +1650,40 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 |---|---|---|
 | `@jini-ai/office/docs` | Headless HTML and Markdown transforms, section and selection patches, and document host ports. | `Doc`, `DocRef`, `DocPort`, `DocSnapshot`, `DocSelection`, `DocumentPatch`, `cleanDocument`, `fromMarkdown`, `toMarkdown`, `readDocument`, `patchDocument`, `createDocCommands`, `updateLiveDocument`, `LiveDocOperation`, `LiveDocRequest`, `LiveDocSnapshot`, `DocCommandHost` |
 | `@jini-ai/office/docs/styles.css` | Optional token-based document surface and page defaults. | CSS |
+| `@jini-ai/office/export` | Saved-revision dispatch, file and chart-image values, revision-checked artifact publication and host file delivery. | `createSavedExporter`, `officeExportAction`, `OfficeFile`, `OfficeChartImage`, `ArtifactRef`, `ArtifactLinkRef`, `Artifact`, `ArtifactQuery`, `ArtifactPage`, `ArtifactPreconditions`, `ArtifactWrite`, `ArtifactRename`, `ArtifactShare`, `ArtifactTrash`, `OfficeArtifacts`, `FileDelivery` |
+| `@jini-ai/office/notes` | Revisioned Markdown notes, links, backlinks and search. | `Note`, `NoteStorage`, `createNotes` |
+| `@jini-ai/office/export/styles.css` | Opt-in export action and status chrome. | CSS |
+| `@jini-ai/office/notes/wire` | Frozen note command and host transport contracts. | `noteDraft`, `noteUpdate`, `noteQuery` |
+| `@jini-ai/office/notes/sqlite` | Adapter for existing note and link rows. | `createSqliteNotesStorage` |
+| `@jini-ai/office/notes/react` | Notes editor, backlinks and quick-note metadata. | `mountNotes`, `NotesPage`, `QuickNoteDetails`, `TaskArtifactDraft` |
+| `@jini-ai/office/notes/styles.css` | Opt-in note chrome. | CSS |
 | `@jini-ai/office/export` | File and chart-image values, revision-checked artifact publication and host file delivery. | `OfficeFile`, `OfficeChartImage`, `ArtifactRef`, `ArtifactLinkRef`, `Artifact`, `ArtifactQuery`, `ArtifactPage`, `ArtifactPreconditions`, `ArtifactWrite`, `ArtifactRename`, `ArtifactShare`, `ArtifactTrash`, `OfficeArtifacts`, `FileDelivery` |
 | `@jini-ai/office/notes` | Note model name. | `Note` |
+| `@jini-ai/office/pdf` | PDF inspection, form and signing types and codec composition. | `createPdf`, `PdfApi` |
+| `@jini-ai/office/pdf/pdfjs-browser` | Render interactive PDFs with a host-supplied PDF.js worker. | `createBrowserPdf` |
+| `@jini-ai/office/pdf/pdfjs-node` | Inspect, lay out, rasterize and edit PDFs on Node. | `createNodePdf`, `adaptPdfMerger`, `openPdfRaster` |
+| `@jini-ai/office/pdf/pdf-lib` | Edit pages, fill AcroForms and render signed copies. | `createPdfLibEdits` |
+| `@jini-ai/office/pdf/fonts` | Locate the licensed signature font files. | `pdfSignatureFontFiles` |
+| `@jini-ai/office/pdf/fonts/*` | Serve licensed signature typefaces and their licenses. | Assets |
+| `@jini-ai/office/pdf/worker` | Load the browser PDF.js worker. | Worker entry |
+| `@jini-ai/office/pdf/signing` | Manage PDF signing drafts and publish signed copies. | `createPdfSigning`, `createPdfLibrary` |
+| `@jini-ai/office/pdf/signing-sqlite` | Read and write existing SQLite signing records and audit rows. | `signingStore` |
+| `@jini-ai/office/pdf/tools` | Register PDF commands with a host tool transport. | `registerPdfCommands`, `registerPdfAgentCommands`, `runPdfCommand` |
+| `@jini-ai/office/pdf/styles.css` | Apply the opt-in PDF page and signing theme. | Stylesheet |
 | `@jini-ai/office/pdf` | PDF model name. | `Pdf` |
+| `@jini-ai/office/slides` | Slide models, saved revisions, history, chart range projection and navigation. | `Deck`, `createDeckStore`, `pointsFrom`, `slidesHash` |
+| `@jini-ai/office/slides/html` | Render designed HTML with embedded assets, Tailwind and shared chrome. | `createSlideDocuments`, `compileSlideCss` |
+| `@jini-ai/office/slides/capture` | Capture an isolated slide with Chromium using the shared screenshot contract. | `createBrowserSlideCapture` |
+| `@jini-ai/office/slides/capture-electron` | Capture an isolated slide with the host's Electron window factory. | `createElectronSlideCapture` |
+| `@jini-ai/office/slides/pptx` | Render the isolated slide to PNG, PDF or raster PPTX. | `createSlideRenderer` |
+| `@jini-ai/office/slides/sqlite` | Read and write legacy slide deck and markup rows. | `openSlideDecks`, `openSlideMarkups` |
+| `@jini-ai/office/slides/tools` | Register the deck tools with host navigation, chat surfaces and Library publication. | `registerDeckCommands`, `registerSlideReview`, `registerSlidesTools` |
+| `@jini-ai/office/slides/react` | Mount the editor, presenter and chat embed with host UI and transport. | `SlidesPage`, `Presenter`, `DeckEmbed`, `renderDeck` |
+| `@jini-ai/office/slides/styles.css` | Optional default Slides styling with Office custom properties. | CSS import |
+| `@jini-ai/office/slides/compatibility` | Legacy IPC and chat component identifiers at the host boundary. | `deckChannels`, `chatDeckComponentId` |
+| `@jini-ai/office/spreadsheets` | Workbook model name. | `Workbook` |
 | `@jini-ai/office/slides` | Slide deck model name. | `Deck` |
-| `@jini-ai/office/spreadsheets` | Headless sparse workbook model, A1 range edits, revision history and suggested edits. | `WorkbookPort`, `createWorkbookPort`, `patchWorkbook`, `readRange`, `bounds` |
+| `@jini-ai/office/spreadsheets` | Headless sparse workbook model, A1 range edits, revision history, suggested edits and host-configurable limits. | `WorkbookPort`, `createWorkbookPort`, `patchWorkbook`, `readRange`, `bounds`, `SheetLimits` |
 | `@jini-ai/office/spreadsheets/xlsx` | CSV and XLSX import, staged copy editing and export with original-workbook fidelity. | `createNodeSheetCodec`, `encodeWorkbook` |
 | `@jini-ai/office/spreadsheets/univer` | Optional browser spreadsheet grid with selection and capture. | `mountSheetGrid` |
 | `@jini-ai/office/spreadsheets/univer-calc` | Optional headless spreadsheet formula engine. | `calculateWorkbook` |
@@ -1655,7 +1692,11 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `@jini-ai/office/spreadsheets/sql` | Engine-neutral workbook SQL query contract with caller cancellation and result limits. | `WorkbookSqlEngine`, `WorkbookSqlQuery` |
 | `@jini-ai/office/spreadsheets/sqlite` | Default Node adapter for read-only workbook queries in an isolated in-memory SQLite database. | `createWorkbookSqliteAnalysis` |
 | `@jini-ai/office/spreadsheets/tools` | Spreadsheet tool schemas and saved-editor and Library tool bindings. | `buildSpreadsheetTools`, `registerSpreadsheetTools`, `sheetPatchSchema`, `sheetRequest` |
-| `@jini-ai/office/stickies` | Sticky model name. | `Sticky` |
+| `@jini-ai/office/stickies` | Sticky board order, text edits, pinning and task conversion. | `Sticky`, `StickyStorage`, `createStickies` |
+| `@jini-ai/office/stickies/wire` | Frozen sticky command and window transport contracts. | `stickyCreateInput`, `stickyPatch`, `stickyWindowBounds` |
+| `@jini-ai/office/stickies/sqlite` | Adapter for existing sticky JSON on note rows. | `createSqliteStickies` |
+| `@jini-ai/office/stickies/react` | Board and pinned-window components. | `mountStickies`, `StickiesBoard`, `StickyWindow` |
+| `@jini-ai/office/stickies/styles.css` | Opt-in board and window chrome. | CSS |
 | `@jini-ai/office/storage` | Revisioned storage, shared transactions, source writeback and staged blobs. | `OfficeRef`, `RevisionMatch`, `Versioned`, `PageQuery`, `RowQuery`, `Page`, `HistoryEntry`, `RevisionedStore`, `RevisionedTransaction`, `OfficeTransaction`, `OfficeUnitOfWork`, `SourceRef`, `SourceWriteback`, `SourceWritebackPort`, `BlobRef`, `StagedBlob`, `OfficeAbortSignal`, `OfficeBlobStore`, `OfficeErrorCode`, `OfficeError` |
 | `@jini-ai/office/storage/sqlite` | SQLite unit of work and object-store artifact publication with queued blob cleanup. | `createSqliteOffice`, `createSqliteUnitOfWork`, `OfficeSqliteKernel`, `SqliteUnitOfWork` |
 | `@jini-ai/office/testing` | In-memory fixtures and shared storage conformance suites. | `createMemoryBlobStore`, `createMemoryFileDelivery`, `MemoryFileDelivery`, `createMemoryUnitOfWork`, `MemoryUnitOfWork`, `bindMemorySourceWriteback`, `createMemoryOffice`, `testRevisionedStoreConformance`, `testOfficeBlobStoreConformance`, `testOfficeArtifactsConformance`, `OfficeConformanceRunner`, `RevisionedStoreConformanceFixture`, `OfficeArtifactsConformanceFixture` |

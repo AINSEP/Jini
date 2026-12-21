@@ -1,6 +1,6 @@
 import docs from '../docs/page.mjs';
 import spreadsheets from '../spreadsheets/page.mjs';
-import slides from '../slides/page.mjs';
+import slides, { loadSlidesPage } from '../slides/page.mjs';
 import pdf from '../pdf/page.mjs';
 import exportsPage from '../export/page.mjs';
 import notes from '../notes/page.mjs';
@@ -127,7 +127,8 @@ export function mountOffice({ root, invoke = unavailableTool }, {
   const available = pages.filter(({ piece }) => !disabledPieces.includes(piece));
   const content = element(root, 'div', 'jini-office-content');
   const { nav, tabs } = navigation(root, available, t, (piece) => host.open(piece));
-  const host = outlet({ root: content, tabs, available, loaders, context: { locale: resolvedLocale, t, invoke } });
+  const defaults = invoke === unavailableTool ? {} : { slides: loadSlidesPage };
+  const host = outlet({ root: content, tabs, available, loaders: { ...defaults, ...loaders }, context: { locale: resolvedLocale, t, invoke } });
   root.setAttribute('aria-label', t('Office'));
   root.replaceChildren(nav, content);
   return {

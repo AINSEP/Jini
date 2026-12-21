@@ -1733,7 +1733,25 @@ importers:
       turndown:
         specifier: ^7.2.5
         version: 7.2.5
+      zod:
+        specifier: ^4.6.6
+        version: 4.6.7
     devDependencies:
+      '@dnd-kit/core':
+        specifier: 6.3.1
+        version: 6.3.1(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      '@dnd-kit/sortable':
+        specifier: 10.0.0
+        version: 10.0.0(@dnd-kit/core@6.3.1(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(react@19.2.7)
+      '@dnd-kit/utilities':
+        specifier: 3.2.2
+        version: 3.2.2(react@19.2.7)
+      '@fontsource-variable/dm-sans':
+        specifier: ^5.2.8
+        version: 5.3.1
+      '@fontsource-variable/space-grotesk':
+        specifier: ^5.2.10
+        version: 5.3.1
       '@jini-ai/db':
         specifier: workspace:^
         version: link:../db
@@ -1743,6 +1761,15 @@ importers:
       '@jini-ai/platform':
         specifier: workspace:^
         version: link:../platform
+      '@jini-ai/protocol':
+        specifier: workspace:*
+        version: link:../protocol
+      '@napi-rs/canvas':
+        specifier: 1.2.1
+        version: 1.2.1
+      '@pdf-lib/fontkit':
+        specifier: 1.1.1
+        version: 1.1.1
       '@tiptap/core':
         specifier: 3.35.1
         version: 3.35.1(@tiptap/pm@3.35.1)
@@ -1809,6 +1836,12 @@ importers:
       csv-stringify:
         specifier: 6.9.0
         version: 6.9.0
+      dejavu-fonts-ttf:
+        specifier: 2.37.3
+        version: 2.37.3
+      electron:
+        specifier: ^43.0.0
+        version: 43.8.7
       exceljs:
         specifier: 4.4.0
         version: 4.4.0
@@ -1818,6 +1851,21 @@ importers:
       kysely:
         specifier: ^0.29.6
         version: 0.29.6
+      parse5:
+        specifier: ^8.0.0
+        version: 8.0.1
+      pdf-lib:
+        specifier: ^1.17.1
+        version: 1.17.1
+      pdfjs-dist:
+        specifier: 6.5.438
+        version: 6.5.438
+      playwright:
+        specifier: ^1.58.2
+        version: 1.65.2
+      pptxgenjs:
+        specifier: ^4.0.1
+        version: 4.0.1
       react:
         specifier: ^19.0.0
         version: 19.2.7
@@ -1827,12 +1875,12 @@ importers:
       rxjs:
         specifier: 7.8.2
         version: 7.8.2
+      tailwindcss:
+        specifier: ^4.1.0
+        version: 4.3.3
       yauzl:
         specifier: 3.4.0
         version: 3.4.0
-      zod:
-        specifier: ^4.3.6
-        version: 4.6.7
 
   packages/platform:
     dependencies:
@@ -2039,7 +2087,7 @@ importers:
         version: 1.260.2
       posthog-node:
         specifier: 5.55.1
-        version: 5.55.1
+        version: 5.55.1(rxjs@7.8.2)
       react:
         specifier: 19.2.7
         version: 19.2.7
@@ -3298,6 +3346,12 @@ packages:
 
   '@foliojs-fork/restructure@2.0.2':
     resolution: {integrity: sha512-59SgoZ3EXbkfSX7b63tsou/SDGzwUEK6MuB5sKqgVK1/XE0fxmpsOb9DQI8LXW3KfGnAjImCGhhEb7uPPAUVNA==}
+
+  '@fontsource-variable/dm-sans@5.3.1':
+    resolution: {integrity: sha512-0BcrkzE8zG/6tShi1iXIZ2HXRflTtgtKICxRGOOls/+oxrOhDRbDGdmHvRIe4DY6XcDVP6fukIQJGBSmNEygeg==}
+
+  '@fontsource-variable/space-grotesk@5.3.1':
+    resolution: {integrity: sha512-GhwnT6YFaclGwj/9pICM7l1TIXxlV1SH4m2hc0dFkkrmonervA/Hl88sMblYVYMFxfDVLaUQ7Hr4xw8lqM4+Dg==}
 
   '@grida/cmath@0.2.4':
     resolution: {integrity: sha512-ya/2j1UQcIs6GS/LPC847MTrOns2L4lxbkOtYQhjbnMnzvLj1t/Oe/i3tj+N0wPPbENLU9We6y/gFGS0HVzJ/Q==}
@@ -9228,6 +9282,10 @@ packages:
   pdf-lib@1.17.1:
     resolution: {integrity: sha512-V/mpyJAoTsN4cnP31vc0wfNA1+p20evqqnap0KLoRUN0Yk/p3wN52DOEsL4oBFcLdb76hlpKPtzJIgo67j/XLw==}
 
+  pdfjs-dist@6.5.438:
+    resolution: {integrity: sha512-vg8Pw1x+AFKy4AMDvhuWl5cOYV8d698UoEANoFFhc79hqXDnZQqnOXoxw3HG907WHOg1JYOvLhP756boddFxpA==}
+    engines: {node: '>=22.13.0 || >=24'}
+
   pdfmake@0.2.23:
     resolution: {integrity: sha512-A/IksoKb/ikOZH1edSDJ/2zBbqJKDghD4+fXn3rT7quvCJDlsZMs3NmIB3eajLMMFU9Bd3bZPVvlUMXhvFI+bQ==}
     engines: {node: '>=18'}
@@ -11420,6 +11478,10 @@ snapshots:
       png-js: 1.1.0
 
   '@foliojs-fork/restructure@2.0.2': {}
+
+  '@fontsource-variable/dm-sans@5.3.1': {}
+
+  '@fontsource-variable/space-grotesk@5.3.1': {}
 
   '@grida/cmath@0.2.4': {}
 
@@ -17830,6 +17892,10 @@ snapshots:
       pako: 1.0.11
       tslib: 1.14.1
 
+  pdfjs-dist@6.5.438:
+    optionalDependencies:
+      '@napi-rs/canvas': 1.2.1
+
   pdfmake@0.2.23:
     dependencies:
       '@foliojs-fork/linebreak': 1.1.2
@@ -17972,10 +18038,6 @@ snapshots:
       web-vitals: 4.2.4
     transitivePeerDependencies:
       - preact-render-to-string
-
-  posthog-node@5.55.1:
-    dependencies:
-      '@posthog/core': 1.60.1
 
   posthog-node@5.55.1(rxjs@7.8.2):
     dependencies:
