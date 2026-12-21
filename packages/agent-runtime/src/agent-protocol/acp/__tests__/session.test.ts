@@ -88,12 +88,13 @@ function handshakeToSessionNew(child: FakeAcpChild, sessionResult: Record<string
 it('uses one ACP handshake and session across prompts, including a cancelled turn', () => {
   const child = new FakeAcpChild();
   const onTurnEnd = vi.fn();
-  const first = attachAcpSession(baseOptions(child, { live: { onTurnEnd } }));
+  const live = { state: {}, onTurnEnd };
+  const first = attachAcpSession(baseOptions(child, { live }));
   handshakeToSessionNew(child);
   first.abort();
   emitResult(child, 3, { stopReason: 'cancelled' });
   first.detach?.();
-  const second = attachAcpSession(baseOptions(child, { prompt: 'second', live: { onTurnEnd } }));
+  const second = attachAcpSession(baseOptions(child, { prompt: 'second', live }));
   emitResult(child, 4, { stopReason: 'end_turn' });
   second.detach?.();
 

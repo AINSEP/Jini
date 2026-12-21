@@ -9,7 +9,8 @@ const ACP_CHAT_RUNTIMES = new Set([
   'hermes', 'kilo', 'kimi', 'kiro', 'mimo', 'opencode', 'qoder', 'qwen', 'reasonix', 'trae-cli', 'vibe',
 ]);
 
-// Only Claude can disable every tool for a peer turn.
+// Design 2026-12-14 §12/§13: only a transport that can disable every tool for one turn may answer peers.
+// S0 found Codex app-server, ACP and pi auto-approve tools, so every def but Claude is record-only.
 describe('live-chat capability for every registered def', () => {
   it('lists each def’s transport and peer mode, with only Claude gated', () => {
     const modes = Object.fromEntries(AGENT_DEFS.map(def => {

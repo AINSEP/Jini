@@ -459,7 +459,9 @@ function finishCleanPrompt(run: AcpRun, { usageSource }: { usageSource?: unknown
   clearStageTimer({ run });
   // The next turn uses the same ACP session and stdin.
   if (run.options.live) {
-    run.options.live.onTurnEnd(run.state.durableSessionId);
+    const { sessionId, durableSessionId, nextId, activeModel } = run.state;
+    run.options.live.state.resume = { sessionId, durableSessionId, nextId, activeModel };
+    run.options.live.onTurnEnd(durableSessionId);
     return;
   }
   releaseChild({ run, release: () => {

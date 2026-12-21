@@ -32,6 +32,7 @@ class LiveProcessSession implements Session {
   private child!: ChildProcess;
   private runId = '';
   private requestId = 0;
+  private readonly acpState: Rpc['acpState'] = {};
   private sessionId: string | null = null;
   private pending = true;
   private settling: Promise<void> | undefined;
@@ -91,6 +92,7 @@ class LiveProcessSession implements Session {
   private rpcTurn(format: Rpc['format']): Turn {
     const rpc: Rpc = {
       format,
+      acpState: this.acpState,
       onExit: listener => { this.onExit = listener; },
       finish: (settle, sessionId) => this.finish(settle, sessionId),
       nextRequestId: () => ++this.requestId,
@@ -177,12 +179,22 @@ class LiveProcessSession implements Session {
     if (!child) return;
     child.off('close', this.closed);
     this.detachStream?.();
-    // The daemon owns process-tree termination on delete and shutdown.
-    if (!exited) await this.ports.terminateChild({ child, runId });
+    try {
+      // The daemon owns process-tree termination on delete and shutdown.
+      if (!exited) await this.ports.terminateChild({ child, runId });
+    } finally {
+      await this.releaseTurnOnExit(child);
+    }
+  }
+
+  private async releaseTurnOnExit(child: ChildProcess) {
     this.unobserve?.();
-    await this.settleOnExit(child);
-    this.ports.clearRun({ runId });
-    if (this.scratch) await this.ports.cleanupScratch({ runId: this.scratch });
+    try { await this.settleOnExit(child); }
+    finally {
+      this.ports.clearRun({ runId: this.runId });
+      // The first run's scratch was adopted by this process and must outlive individual turns.
+      if (this.scratch) await this.ports.cleanupScratch({ runId: this.scratch });
+    }
   }
 
   private async settleOnExit(child: ChildProcess) {

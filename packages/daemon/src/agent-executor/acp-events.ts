@@ -156,7 +156,7 @@ function wireAcpLifecycle(ctx: WireAcpLifecycleContext): ReturnType<WireAcpLifec
   const options = acpSessionOptions({ ctx, state }, {});
   controller = ctx.attachAcpSession({ child, prompt: ctx.prompt,
     send: createAcpEventSender({ ctx, state, modelReceipt, enqueueEmit }) }, live ? {
-    ...options, live: { onTurnEnd: sessionId => queueMicrotask(() => live.finish(() => finish(0, null), sessionId)) },
+    ...options, live: { state: live.acpState, onTurnEnd: sessionId => queueMicrotask(() => live.finish(() => finish(0, null), sessionId)) },
   } : options);
   return controller;
 }

@@ -155,10 +155,8 @@ function resolveAcpSessionOptionDefaults(options: AttachAcpSessionOptions): Reso
  * @returns A controller with `hasFatalError`, `getDurableSessionId`,
  *   `completedSuccessfully`, and `abort` methods.
  */
-const liveAcpStates = new WeakMap<AttachAcpSessionOptions['child'], AcpSessionState>();
-
 function startAcpTurn(run: AcpRun): void {
-  const previous = run.options.live ? liveAcpStates.get(run.child) : undefined;
+  const previous = run.options.live?.state.resume;
   // The handshake and configuration belong to the process. Output and tool tracking belong to the turn.
   if (previous) {
     const { sessionId, durableSessionId, nextId, activeModel } = previous;
@@ -176,9 +174,7 @@ export function attachAcpSession(requiredArgs: Pick<AttachAcpSessionOptions, "ch
     onMessage: ({ message: raw, rawLine }) => handleAcpMessage({ run, effects, raw, rawLine }),
   }, { onError: error => failRun({ run, message: error.message }) });
   wireAcpProcessListeners({ run, parser });
-  // Store the current state under this child so request IDs and session identity survive turn completion.
   startAcpTurn(run);
-  if (options.live) liveAcpStates.set(run.child, run.state);
   return buildAcpController({ run });
 }
 

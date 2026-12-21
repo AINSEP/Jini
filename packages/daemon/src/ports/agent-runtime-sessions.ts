@@ -71,7 +71,12 @@ export interface AcpSessionController {
  * `send` are optional and carry sensible defaults.
  */
 export interface AttachAcpSessionOptions {
-  live?: { onTurnEnd(sessionId: string | null): void };
+  live?: {
+    state: {
+      resume?: { sessionId: string | null; durableSessionId: string | null; nextId: number; activeModel: string | null };
+    };
+    onTurnEnd(sessionId: string | null): void;
+  };
   /** Host-authorized parity: bypass native permission requests; disable silence watchdog. */
   cliParity?: boolean;
   child: ChildProcess;
