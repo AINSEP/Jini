@@ -92,7 +92,8 @@ it.each(targets.flatMap(target => (['app', 'inherit-user'] as const).map(cliIsol
         expect((await lifecycle.waitForTerminal({ runId: run.id })).state).toBe('succeeded');
       }
       expect(launches).toHaveLength(1);
-      expectIsolatedLaunch({ launch: launches[0]!, cliIsolation, envKey, home });
+      const launch = launches[0]!;
+      expectIsolatedLaunch({ launch, cliIsolation, envKey, home });
       if (agentId === 'amp') expect(launch.args).toContain('--stream-json-input');
       if (agentId === 'pi') expect(attachPiRpcSession.mock.calls.map(p => Boolean(p[1]?.live))).toEqual([true, true]);
       if (agentId === 'reasonix') expect(attachAcpSession.mock.calls.map(p => Boolean(p[1]?.live))).toEqual([true, true]);
