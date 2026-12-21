@@ -2,6 +2,14 @@
   "version": 1,
   "allow": [
     {
+      "id": "9347221c7061",
+      "reason": "Isolation is no longer the default: cliIsolation now defaults to inherit-user, so this test's no-staging expectation follows the new default rather than isolation being off."
+    },
+    {
+      "id": "44690669d118",
+      "reason": "Rewritten in place for the new afterTurn option: closeLiveChats now keeps peer addresses for both idleOnly and afterTurn, and the doc comment above the method states the current contract."
+    },
+    {
       "id": "916215b3a3a6",
       "reason": "Moved to assertProviderDistributionDependencies in scripts/testing/provider-plugin.ts and reworded for the added optional better-sqlite3 peer; HOST_SUPPLIED_PEERS keeps the payload-isolation half."
     },

@@ -94,7 +94,8 @@ it.each([
     const pathIndex = f.argv.indexOf('--mcp-config');
     if (vendor === 'claude') {
       claudePath = f.argv[pathIndex + 1];
-      // The HTTP bridge augments personal servers by default. App mode keeps strict MCP.
+      // owner decision 2026-11-30: the HTTP bridge augments personal servers by default.
+      // App mode keeps strict MCP.
       expect(f.argv.includes('--strict-mcp-config')).toBe(isolation === 'app');
       expect(await readFile(claudePath!, 'utf8')).toContain('Bearer endpoint-only');
     }
