@@ -6,9 +6,10 @@ import type { EditTarget } from '../core/target.js';
 import type { ProposedEdit } from '../core/apply.js';
 import type { ApplyOutcome, Snapshot } from '../core/types.js';
 import { ProjectError, type FileChange, type FileTreeProject, type ProjectCandidate, type ProjectDiagnostic,
-  type ProjectErrorCode, type ProjectLimits, type ProjectValidator, type RevisionToken, type TurnResult } from '../core/project.js';
+  type ProjectErrorCode, type ProjectLimits, type ProjectValidator, type RevisionBinary, type RevisionContents, type RevisionToken,
+  type TurnResult } from '../core/project.js';
 import { assertCandidatePaths, createProjectPaths, projectLimits, type FileTreePolicy, type ProjectPaths } from './paths.js';
-import { createProjectStore, prepareDirectories, revisionToken, type Current, type ProjectStore } from './store.js';
+import { createProjectStore, prepareDirectories, revisionToken, type Current, type Manifest, type ProjectStore } from './store.js';
 
 export interface OpenFileTreeProjectInput {
   /** Native effects are supplied by the host composition root. */
@@ -210,8 +211,13 @@ async function synchronize(context: ProjectContext): Promise<void> {
 }
 
 async function locked<T>(context: ProjectContext, work: () => Promise<T>): Promise<T> {
+  return storeLocked(context, async () => { await synchronize(context); return work(); });
+}
+
+/** Holds the shared lock, so no writer can collect a revision while it is being read. */
+async function storeLocked<T>(context: ProjectContext, work: () => Promise<T>): Promise<T> {
   const { store } = context;
-  try { return await store.locked(async () => { await synchronize(context); return work(); }); }
+  try { return await store.locked(work); }
   catch (cause) {
     // Only synchronize() clears history: another writer's generation makes the stacks unsound.
     // A stale caller token or a file written mid-scan leaves this handle's stacks coherent.
@@ -320,6 +326,33 @@ async function textSnapshot(context: ProjectContext): Promise<Snapshot> {
   }));
 }
 
+/** Saved revisions never change, so reads skip synchronize(): another writer's turn is no conflict here. */
+async function readRevision(context: ProjectContext, { revisionId }: { revisionId: string }): Promise<RevisionContents> {
+  const { store } = context;
+  return serial(context, () => storeLocked(context, async () => {
+    const parts: Record<string, string> = Object.create(null);
+    const binaries: RevisionBinary[] = [];
+    for (const file of (await retainedManifest({ store, revisionId })).files) {
+      const text = utf8Text({ bytes: await store.object({ file }) });
+      if (text === undefined) binaries.push({ path: file.path, sha256: file.hash, size: file.size });
+      else parts[file.path] = text;
+    }
+    return { revisionId, parts, binaries };
+  }));
+}
+
+async function readRevisionBytes(context: ProjectContext, { revisionId, relativePath }: {
+  revisionId: string; relativePath: string;
+}): Promise<Uint8Array> {
+  const { store } = context;
+  return serial(context, () => storeLocked(context, async () => {
+    const { files } = await retainedManifest({ store, revisionId });
+    const file = files.find(({ path }) => path === relativePath);
+    if (!file) fail('INVALID_PATH', `file not in revision ${revisionId}: ${relativePath}`);
+    return Uint8Array.from(await store.object({ file }));
+  }));
+}
+
 async function restoreText(context: ProjectContext, { snapshot }: { snapshot: Snapshot }): Promise<HistoryEntry | null> {
   const { rawHistory } = context;
   // Snapshot IDs name retained manifests. Replaying them preserves binary files and deletions.
@@ -386,19 +419,28 @@ function createProjectAdapters(context: ProjectContext): FileTreeProject {
     capture: () => serial(context, () => locked(context, async () => { await captureLocked(context); await collect(context); return revisionToken({ current: selected(context) }); })),
     snapshot: () => serial(context, () => locked(context, async () => { await captureLocked(context); return { revisionId: selected(context).revision }; })),
     restore: ({ snapshot }, options = {}) => restoreRevision(context, { revisionId: snapshot.revisionId, ...options }),
+    readRevision: input => readRevision(context, input), readBytes: input => readRevisionBytes(context, input),
     close: () => serial(context, () => locked(context, async () => { rawHistory.clear(); await collect(context); context.state.closed = true; })),
   };
   return project;
 }
 /** Keep a leading BOM in the text so a read-modify-replace round trip preserves the file's bytes. */
+function strictUtf8({ bytes }: { bytes: Uint8Array }): string {
+  return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+}
+/** Undefined means binary: the same rule that makes target.snapshot() refuse a file. */
+function utf8Text({ bytes }: { bytes: Uint8Array }): string | undefined {
+  try { return strictUtf8({ bytes }); }
+  catch { return undefined; }
+}
 function decodeText({ bytes }: { bytes: Uint8Array }): string {
-  try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); }
+  try { return strictUtf8({ bytes }); }
   catch (cause) { throw new ProjectError({ code: 'INVALID_CHANGE', message: 'binary asset cannot be read as UTF-8 text; use a candidate byte read', cause }); }
 }
-async function retainedManifest({ store, revisionId }: { store: ProjectStore; revisionId: string }): Promise<void> {
-  try { await store.manifest({ revisionId }); }
+async function retainedManifest({ store, revisionId }: { store: ProjectStore; revisionId: string }): Promise<Manifest> {
+  try { return await store.manifest({ revisionId }); }
   catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code === 'ENOENT') fail('SNAPSHOT_EXPIRED', 'snapshot revision is no longer retained');
+    if ((cause as NodeJS.ErrnoException).code === 'ENOENT') fail('SNAPSHOT_EXPIRED', `revision ${revisionId} is no longer retained`);
     throw cause;
   }
 }
