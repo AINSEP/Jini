@@ -28,6 +28,7 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
   private usage: Frame = {};
   private readonly streamedItems = new Set<unknown>();
   private cancelPending = false;
+  private cancelInterruptTimer: (() => void) | undefined;
   private bound = true;
   private id = 0;
   private waiters: (() => void)[] = [];
@@ -218,6 +219,8 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
 
   private async dispatch({ prompt, imagePaths, ownerMessageId }: { prompt: string; imagePaths: readonly string[]; ownerMessageId: string }) {
     if (this.closing || !this.sink) return;
+    // Cancellation can arrive after the lifecycle attaches but before the prompt dispatches.
+    if (this.cancelPending) return this.complete(1);
     this.owner = true;
     this.usage = {};
     this.streamedItems.clear();
@@ -237,11 +240,16 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
   private async interrupt() {
     this.cancelPending = true;
     // Cancellation can arrive before the turn ID. Recheck after the start reply.
-    if (!this.turnId) return;
-    this.owner = false;
-    try { await this.rpc('turn/interrupt', { threadId: this.threadId, turnId: this.turnId }); }
-    catch { this.ports.warn({ message: 'Codex did not acknowledge interrupt (CODEX_LIVE_INTERRUPT_FAILED).' }); }
-    finally { await this.stop(); }
+    if (!this.turnId || this.cancelInterruptTimer) return;
+    this.cancelInterruptTimer = this.ports.live.scheduler.schedule({ delayMs: 15_000, callback: () => {
+      this.fail('Codex did not finish the interrupted turn (CODEX_LIVE_INTERRUPT_TIMEOUT).');
+    } });
+    try {
+      await this.rpc('turn/interrupt', { threadId: this.threadId, turnId: this.turnId });
+    } catch {
+      // A cancelled turn may have finished while its interrupt response was in flight.
+      if (this.cancelInterruptTimer) this.fail('Codex did not acknowledge interrupt (CODEX_LIVE_INTERRUPT_FAILED).');
+    }
   }
 
   private fail(message: string) {
@@ -256,6 +264,8 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
     this.owner = false;
     this.turnId = undefined;
     this.cancelPending = false;
+    this.cancelInterruptTimer?.();
+    this.cancelInterruptTimer = undefined;
     this.ports.live.revoke?.({ runId: this.runId });
     this.ports.clearRun({ runId: this.runId });
     this.finishing = this.finishTurn(sink, code).catch(() => {
