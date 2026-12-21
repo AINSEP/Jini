@@ -200,7 +200,7 @@ function stagingSlotsForDef({ def }: { def: StrategyDef }, _optional: Record<str
   return {
     ...(def.liveChat?.transport === 'codex-app-server' ? {
       liveChatLaunch: launchCodexAppServer,
-      liveChatWire: { accepts: ({ format }: { format: string }) => format === 'json-event-stream', createSession: createCodexLiveSession },
+      liveChatWire: { launchStaging: 'run-home' as const, accepts: ({ format }: { format: string }) => format === 'json-event-stream', createSession: createCodexLiveSession },
     } : {}),
     ...liveChatSlots({ def }),
     ...(configDir ? { configDir } : {}),

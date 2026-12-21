@@ -25,8 +25,8 @@ function liveMcpPath(staged: StagedLaunch): { bridgeRequired: boolean; path: str
   };
 }
 
-/** App-server has its own run-home rotation and does not require Claude's marker directory. */
-function appServerLaunch({ scope, staged, chat }: { scope: ExecutorScope; staged: StagedLaunch; chat: LiveChatIdentity }): LiveLaunch | undefined {
+/** Run-home sessions rotate staged configuration without the owner-marker directory. */
+function runHomeLiveLaunch({ scope, staged, chat }: { scope: ExecutorScope; staged: StagedLaunch; chat: LiveChatIdentity }): LiveLaunch | undefined {
   const { prepared: { admitted: { input, def, overlay, streamFormat, imageDelivery }, resources, lock }, invocation, childEnv } = staged;
   const { liveChatLaunch, liveChatWire } = scope.agentRuntime.strategies.for({ def });
   // Keep launches with a separate lock or continuation driver on their established path.
@@ -36,7 +36,7 @@ function appServerLaunch({ scope, staged, chat }: { scope: ExecutorScope; staged
   const warm = liveChatLaunch?.({ command: invocation.command, argv: invocation.args, name,
     runtimeTemp: undefined, capabilities: undefined, mcpPath: undefined });
   if (!warm) {
-    scope.logger.warn({ message: 'Codex launch arguments could not be translated. Using per-turn exec (CODEX_LIVE_ARGUMENTS_UNSUPPORTED).' });
+    scope.logger.warn({ message: 'The runtime could not translate the launch arguments for a live session. Using its per-turn command (LIVE_CHAT_ARGUMENTS_UNSUPPORTED).' });
     return;
   }
   const home = resources.preparedRunHome?.path;
@@ -112,8 +112,12 @@ function sessionPorts({ scope, ...ports }: LiveSessionPorts): LiveWirePorts {
 }
 
 export const streamSessionAdapter: LiveChatAdapter = {
-  launch: input => input.staged.prepared.admitted.def.liveChat?.transport === 'codex-app-server'
-    ? Promise.resolve(appServerLaunch(input)) : streamLiveLaunch(input),
+  launch(input) {
+    const { def } = input.staged.prepared.admitted;
+    const wire = input.scope.agentRuntime.strategies.for({ def }).liveChatWire;
+    return wire?.launchStaging === 'run-home'
+      ? Promise.resolve(runHomeLiveLaunch(input)) : streamLiveLaunch(input);
+  },
   createSession(ports) {
     // Registry callers may supply a different adapter, but this adapter only admits launches with a factory.
     if (!ports.createSession) throw new Error('Live stream launch is missing a session factory.');

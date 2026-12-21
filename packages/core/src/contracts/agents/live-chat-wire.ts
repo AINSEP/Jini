@@ -110,6 +110,8 @@ export type RuntimeLiveSessionFactory<Platform extends LiveSessionPlatform> = (p
 
 /** A runtime-selected live session transport that can inspect the resolved launch format. */
 export interface RuntimeLiveChatWire<Platform extends LiveSessionPlatform> {
+  /** Use run-home staging and let the session rotate the next owner's staged configuration. */
+  readonly launchStaging?: 'run-home';
   readonly accepts: (input: { format: string; prompt: string | undefined }) => boolean;
   readonly createSession: RuntimeLiveSessionFactory<Platform>;
 }
