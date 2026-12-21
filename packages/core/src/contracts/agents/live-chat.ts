@@ -5,7 +5,7 @@
 
 /** How the process stays up between turns. `resume`: no process between turns, the CLI resumes its own session.
  * `none`: no process and no native resume. The other values name a live wire protocol. */
-export type LiveChatTransport = 'claude-stream-json' | 'codex-app-server' | 'acp' | 'pi-rpc' | 'resume' | 'none';
+export type LiveChatTransport = 'claude-stream-json' | 'stdio-stream-json' | 'codex-app-server' | 'acp' | 'pi-rpc' | 'resume' | 'none';
 
 /** `gated`: the agent answers a peer with every tool disabled for that turn.
  * `record-only`: the peer's message is saved and delivered into the owner's next turn; the agent never answers on its own. */
@@ -14,6 +14,10 @@ export type LiveChatPeerTurns = 'gated' | 'record-only';
 export interface LiveChatCapability {
   readonly transport: LiveChatTransport;
   readonly peerTurns: LiveChatPeerTurns;
+  /** Rebuilds argv when the live mode uses ACP and the one-shot CLI uses a different protocol. */
+  /** Flag selecting JSONL stdin when the one-shot CLI reads plain stdin. */
+  readonly streamInputFlag?: string;
+  readonly acpArgs?: (argv: readonly string[]) => string[];
 }
 
 /**

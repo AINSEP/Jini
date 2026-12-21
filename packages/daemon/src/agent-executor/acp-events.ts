@@ -14,7 +14,10 @@ import type { RunMessageRelay } from './message-relay.js';
 import type { TerminateChildTreeDeps, AgentCleanupFailureContext, ClassifyFailure,
   CreateAgentExecutorOptions, FailBeforeSpawn, McpBridgeDelivery } from './contracts.js';
 
+type LiveRpc = NonNullable<import('./live-chat/session.js').LiveTurn['rpc']>;
+
 interface WireAcpLifecycleContext extends TerminateChildTreeDeps {
+  readonly live?: LiveRpc | undefined;
   readonly registerMessageRelay?: (relay: RunMessageRelay) => void;
   readonly startupTrace?: StartupTrace | undefined;
   readonly runId: string;
@@ -124,24 +127,37 @@ function wireAcpLifecycle(ctx: WireAcpLifecycleContext): ReturnType<WireAcpLifec
   const stderrLog = createRawChannelListener({ runId, lifecycle, journal, enqueueEmit, channel: 'stderr' });
   child.stdout?.on('data', stdoutLog);
   child.stderr?.on('data', stderrLog);
-  observeChildIo({ child, runId, reportIo: ctx.reportIo });
+  const unobserve = observeChildIo({ child, runId, reportIo: ctx.reportIo });
 
   let controller: ReturnType<WireAcpLifecycleContext['attachAcpSession']> | null = null;
   const unsubscribeCancel = lifecycle.onCancelRequested({ runId: runId, listener: () => {
     state.cancelRequested = true;
+    if (ctx.live) { ctx.live.cancel(() => controller?.abort()); return; }
     controller?.abort();
+    // The live ACP driver waits for the prompt response after session/cancel.
     void terminateChildTreeBestEffort({ deps: ctx, child, runId, phase: 'cancel', onCleanupFailure: ctx.onCleanupFailure });
   } });
 
-  child.on('close', (code, signal) => {
+  const finish = (code: number | null, signal: NodeJS.Signals | null) => {
     // Release a held final line or stderr tail onto the queue before the run's end is written.
     stdoutLog.flush(); stderrLog.flush();
-    void finishAcpOnClose({ ctx, state, getTail, unsubscribeCancel, output, code, signal,
+    child.stdout?.off('data', stdoutLog);
+    child.stderr?.off('data', stderrLog);
+    unobserve();
+    // The one-shot parser still owns its final close event and may flush a last response.
+    if (ctx.live) controller?.detach?.();
+    return finishAcpOnClose({ ctx, state, getTail, unsubscribeCancel, output, code, signal,
       getController: () => controller });
-  });
+  };
+  const live = ctx.live;
+  if (live) live.onExit(finish);
+  else child.once('close', (code, signal) => { void finish(code, signal); });
 
+  const options = acpSessionOptions({ ctx, state }, {});
   controller = ctx.attachAcpSession({ child, prompt: ctx.prompt,
-    send: createAcpEventSender({ ctx, state, modelReceipt, enqueueEmit }) }, acpSessionOptions({ ctx, state }, {}));
+    send: createAcpEventSender({ ctx, state, modelReceipt, enqueueEmit }) }, live ? {
+    ...options, live: { state: live.acpState, onTurnEnd: sessionId => queueMicrotask(() => live.finish(() => finish(0, null), sessionId)) },
+  } : options);
   return controller;
 }
 
@@ -235,7 +251,7 @@ function createAcpEventSender({ ctx, state, modelReceipt, enqueueEmit }: {
 
 type RunAcpDispatchInput = Pick<WireAcpLifecycleContext,
   'runId' | 'agentId' | 'child' | 'prompt' | 'cwd' | 'permissionMode' | 'cliParity' | 'model' |
-  'resumeSessionId' | 'resumesViaAcpLoad' | 'coldStartContext' | 'effort' | 'modelCatalog' | 'imagePaths' | 'envFormat'
+  'resumeSessionId' | 'resumesViaAcpLoad' | 'coldStartContext' | 'effort' | 'modelCatalog' | 'imagePaths' | 'envFormat' | 'live'
 > & { readonly mcpBridge: McpBridgeDelivery | null };
 
 type RunAcpDispatchDeps = Pick<WireAcpLifecycleContext,
