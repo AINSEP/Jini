@@ -411,7 +411,7 @@ type LocalFullFixtureOptions = {
 function localFullFixture(site: string, { binary = 'claude', probe, override }: LocalFullFixtureOptions) {
   const executable = join(site, binary);
   writeFileSync(executable, 'fixture for CLI version metadata');
-  const env = { PATH: '/bin', HOME: site };
+  const env = { PATH: '/bin', HOME: join(site, 'owner-home') };
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
   const runtime = agentRuntimeFixture({
     resolveModelForLaunch: fixtureLaunchModel,
