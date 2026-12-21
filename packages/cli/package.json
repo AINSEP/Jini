@@ -34,7 +34,8 @@
     }
   },
   "bin": {
-    "jini": "./dist/main.js"
+    "jini": "./dist/main.js",
+    "jini-check-app-map": "./dist/check-app-map.js"
   },
   "files": [
     "dist",
@@ -53,7 +54,7 @@
     "registry": "https://registry.npmjs.org"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && chmod +x dist/main.js",
+    "build": "tsc -p tsconfig.json && chmod +x dist/main.js dist/check-app-map.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"
@@ -64,6 +65,7 @@
     "@jini-ai/sidecar": "workspace:*"
   },
   "dependencies": {
+    "@jini-ai/agentic": "workspace:^",
     "@jini-ai/core": "workspace:^",
     "@jini-ai/sidecar": "workspace:^"
   }
