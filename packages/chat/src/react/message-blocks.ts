@@ -45,8 +45,8 @@
  *
  * Artifacts are handled by the caller, not here — see `MessageRow.tsx`.
  */
-import { assistantContentFromEvents, isReplyBoundary, legacyAssistantContentFromEvents } from '../core/index.js';
-import { isAssistantStepBoundary } from '../core/assistant-content.js';
+import { assistantContentFromEvents, currentSlowRunNotice, isReplyBoundary, isSlowRunNotice, legacyAssistantContentFromEvents } from '../core/index.js';
+import { completeSentencesBeforeSteps, isAssistantStepBoundary } from '../core/assistant-content.js';
 import { MID_RUN_USER_MESSAGE_EVENT_NAME } from '../core/turn-usage.js';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
@@ -110,14 +110,17 @@ function hasSomethingToInterleave(
   { includeThinking }: { includeThinking: boolean },
 ): boolean {
   if (rows.length > 0) return true;
-  return events.some((ev) => isAssistantStepBoundary({ event: ev }) || (includeThinking && ev.kind === 'thinking' && ev.text.trim() !== ''));
+  return events.some((ev) => ev.kind === 'ext' || isAssistantStepBoundary({ event: ev }) || (includeThinking && ev.kind === 'thinking' && ev.text.trim() !== ''));
 }
 
-/** Whether `content` is demonstrably built from the text events. */
-function contentMatchesEvents({ events, content }: { events: readonly AgentEvent[]; content: string }): boolean {
-  // Both producers' shapes count: today's (a paragraph break between steps, see
-  // `assistantContentFromEvents`) and the old plain concatenation older saved rows carry.
-  return content === assistantContentFromEvents({ events }) || content === legacyAssistantContentFromEvents({ events });
+/** The events to lay out, or `null` when `content` is not demonstrably built from them.
+ * Today's shape keeps a sentence whole across a tool step, so its layout does too. Rows saved in an
+ * older shape (a break at every step, or plain concatenation) keep the layout they were saved with. */
+function layoutEvents({ events, content }: { events: readonly AgentEvent[]; content: string }): readonly AgentEvent[] | null {
+  if (content === assistantContentFromEvents({ events })) return completeSentencesBeforeSteps({ events });
+  const older = content === assistantContentFromEvents({ events }, { joinSentences: false })
+    || content === legacyAssistantContentFromEvents({ events });
+  return older ? events : null;
 }
 
 function flushText<Row>({ state }: { state: WalkState<Row> }): void {
@@ -189,6 +192,8 @@ function placeEvent<Row>(
   if ((ev.kind === 'usage' || ev.kind === 'status') && isAssistantStepBoundary({ event: ev })) flushText({ state });
   // Emitted per boundary, before any slot dedupe below, so every reply gets its own end marker.
   if (isReplyBoundary({ event: ev })) placeReplyEnd({ state });
+  // A slow-run notice describes the present, so it is placed once, after everything else.
+  if (isSlowRunNotice({ event: ev })) return;
   if (ev.kind === 'ext') { placeExt({ state, ev }, { slotOf }); return; }
   if (ev.kind === 'tool_use') placeToolUse({ state, id: ev.id });
 }
@@ -220,7 +225,8 @@ export function interleaveMessageBlocks<Row extends { id: string }>(
 
   // The reconstruction is only trustworthy if the text events are demonstrably the source `content`
   // was built from. Anything else and the offsets below are fiction.
-  if (!contentMatchesEvents({ events, content })) return null;
+  const ordered = layoutEvents({ events, content });
+  if (!ordered) return null;
 
   const state: WalkState<Row> = {
     rowById: new Map(rows.map((row) => [row.id, row])),
@@ -230,8 +236,10 @@ export function interleaveMessageBlocks<Row extends { id: string }>(
     buffer: '',
     replies: 0,
   };
-  for (const ev of events) placeEvent({ state, ev }, { slotOf, includeThinking });
+  for (const ev of ordered) placeEvent({ state, ev }, { slotOf, includeThinking });
   flushText({ state });
+  const slowRun = currentSlowRunNotice({ events });
+  if (slowRun) placeExt({ state, ev: slowRun }, { slotOf });
 
   // Every row must have found its place. If one did not, the message would render with a tool card
   // missing entirely — strictly worse than the flat layout it would have had.

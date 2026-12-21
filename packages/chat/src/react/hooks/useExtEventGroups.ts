@@ -6,9 +6,10 @@
  * them in the raw stream — `a2ui`, `a2ui`, `foo`, `a2ui` yields `[{name:'a2ui', events:[e1,e2,e3]},
  * {name:'foo', events:[e2]}]` (indices illustrative), since `ExtEventRenderer` needs the full
  * ordered sequence for a name, not just a contiguous run of it. Pure over `AgentEvent[]` — zero
- * I/O, no React state.
+ * I/O, no React state. A slow-run notice the agent has since answered with new output is left out.
  */
 import { useMemo } from 'react';
+import { currentSlowRunNotice, isSlowRunNotice } from '../../core/index.js';
 import type { ExtEventCall } from '../ext-event-renderer-registry.js';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
@@ -65,7 +66,9 @@ export function useExtEventGroups({ events }: { events: AgentEvent[] | undefined
     const bySlot = new Map<string, ExtEventGroup>();
     const openCalls = new Map<string, CallInfo>();
     const results = new Map<string, ToolResult>();
+    const showSlowRun = currentSlowRunNotice({ events }) !== undefined;
     for (const ev of events ?? []) {
+      if (!showSlowRun && isSlowRunNotice({ event: ev })) continue;
       if (ev.kind === 'tool_use') {
         openCalls.set(ev.id, { name: ev.name, input: ev.input });
       } else if (ev.kind === 'tool_result') {
