@@ -43,6 +43,16 @@ it.each([
   expect(handler).not.toHaveBeenCalled();
 });
 
+it.each([
+  ['the same call', 'post', approved.input, true],
+  ['another tool', 'remove', approved.input, false],
+  ['another input', 'post', { channel: 'private', amount: 5 }, false],
+])('answers a repeat claim by one execution for %s', (_case, toolId, input, covered) => {
+  const gate = createRoutineActionGate({ actions: [approved] });
+  expect(gate.claim({ executionId: 'call', ...approved })).toBe(true);
+  expect(gate.claim({ executionId: 'call', toolId, input })).toBe(covered);
+});
+
 it('still asks in an interactive run that carries the same approvals', async () => {
   const { call, onConfirm } = fixture();
   await call({ id: 'run', actionGate: createRoutineActionGate({ actions: [approved] }) }, 'post', approved.input);

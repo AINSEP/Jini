@@ -13,17 +13,19 @@ function canonicalInput(input: unknown): string | undefined {
  */
 export function createRoutineActionGate({ actions }: { actions: readonly RoutineApprovedAction[] }, _options = {}): ToolActionGate {
   const unused = actions.map(({ toolId, input }) => ({ toolId, input: canonicalInput(input) }));
-  const claimed = new Set<string>();
+  const claimed = new Map<string, { toolId: string; input: string | undefined }>();
   return {
     claim({ executionId, toolId, input }) {
-      // The executor and the tool's own confirmation can both ask about a single execution.
-      if (claimed.has(executionId)) return true;
       const called = canonicalInput(input);
+      // The executor and the tool's own confirmation can both ask about a single execution. That
+      // second ask is covered only for the same tool and input; anything else asks the person.
+      const earlier = claimed.get(executionId);
+      if (earlier) return earlier.toolId === toolId && earlier.input === called;
       if (called === undefined) return false;
       const index = unused.findIndex(action => action.toolId === toolId && action.input === called);
       if (index === -1) return false;
       unused.splice(index, 1);
-      claimed.add(executionId);
+      claimed.set(executionId, { toolId, input: called });
       return true;
     },
   };
