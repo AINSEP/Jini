@@ -1,4 +1,4 @@
-import { Suspense, useState } from 'react';
+import { Suspense, useState, type ReactNode } from 'react';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { defineAdminModule } from '@jini-ai/core/contracts/admin-module';
@@ -21,18 +21,23 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-function renderFailedTab(error: Error, useKit: boolean) {
+function HostBoundary({ children }: { children: ReactNode }): ReactNode {
+  return children;
+}
+
+function renderFailedTab(error: Error, boundaryKind: 'default' | 'kit' | 'host') {
   const module = defineAdminModule({
     id: 'library', requires: {}, pages: { items: { path: '/items', label: 'Items', tabs: { all: { label: 'All' } } } },
   });
   const load = vi.fn().mockRejectedValue(error);
   const { pages } = bindReact({ module, views: { items: { page: async () => ({ default: () => null }), tabs: { all: load } } } });
-  return render(<AdminRecoveryProvider appName="Sample Workspace" boundary={useKit ? KitErrorBoundary : undefined}>
+  const boundaries = { default: undefined, kit: KitErrorBoundary, host: HostBoundary };
+  return render(<AdminRecoveryProvider appName="Sample Workspace" boundary={boundaries[boundaryKind]}>
     <Suspense fallback="Loading"><pages.items.tabs.all params={{}} /></Suspense>
   </AdminRecoveryProvider>, { onCaughtError: () => undefined });
 }
 
-it.each([false, true])('reloads only once across fresh lazy boundaries (kit=%s)', async useKit => {
+it.each(['default', 'kit', 'host'] as const)('reloads only once across fresh lazy boundaries (%s)', async boundary => {
   const reload = vi.fn();
   const guard = vi.mocked(chunkRecovery.tryReloadStaleChunk);
   const actual = await vi.importActual<typeof chunkRecovery>('@jini-ai/core/stale-chunk');
@@ -41,13 +46,13 @@ it.each([false, true])('reloads only once across fresh lazy boundaries (kit=%s)'
   }));
   vi.mocked(chunkRecovery.reloadCurrentTab).mockImplementation(reload);
   const error = new TypeError('Failed to fetch dynamically imported module: /stale.js');
-  const first = renderFailedTab(error, useKit);
+  const first = renderFailedTab(error, boundary);
   await screen.findByRole('button', { name: 'Reload' });
   expect(reload).toHaveBeenCalledTimes(1);
   expect(guard).toHaveBeenCalledWith(window);
   first.unmount();
 
-  renderFailedTab(error, useKit);
+  renderFailedTab(error, boundary);
   const alert = await screen.findByRole('alert');
   expect(alert).toHaveTextContent('Sample Workspace was updated');
   expect(alert).toHaveTextContent('This tab is running an older version. Reload to get the new one.');
@@ -56,8 +61,8 @@ it.each([false, true])('reloads only once across fresh lazy boundaries (kit=%s)'
   expect(reload).toHaveBeenCalledTimes(2);
 });
 
-it.each([false, true])('shows actionable text for a non-chunk import error (kit=%s)', async useKit => {
-  renderFailedTab(new Error('Editor configuration is missing'), useKit);
+it.each(['default', 'kit'] as const)('shows actionable text for a non-chunk import error (%s)', async boundary => {
+  renderFailedTab(new Error('Editor configuration is missing'), boundary);
   const alert = await screen.findByRole('alert');
   expect(alert).toHaveTextContent('The All tab could not open.');
   expect(alert).toHaveTextContent('Editor configuration is missing');

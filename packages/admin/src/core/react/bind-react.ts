@@ -64,11 +64,6 @@ class DefaultRecoveryBoundary extends Component<RecoveryProps, RecoveryState> {
   }
 
   override componentDidCatch(error: unknown): void {
-    // A stale import can only recover with a fresh document. Keep the fallback when already guarded.
-    if (this.props.recoverLoad && isStaleChunkError(error)) {
-      tryReloadStaleChunk(typeof window === 'undefined' ? undefined : window);
-      return;
-    }
     const { operation, step, reporter } = this.props.incident;
     const reference = tryRecordFailureReference({ operation, step, error }, { reporter });
     if (reference) this.setState({ reference });
@@ -76,16 +71,12 @@ class DefaultRecoveryBoundary extends Component<RecoveryProps, RecoveryState> {
 
   override render(): ReactNode {
     if (!this.state.failed) return this.props.children;
-    const { appName, recoverLoad, title } = this.props;
+    const { recoverLoad, title } = this.props;
     const { error, reference } = this.state;
-    // Only lazy outlets opt into document reload and load-error disclosure.
-    const stale = recoverLoad && isStaleChunkError(error);
-    const branding = typeof document === 'undefined' ? undefined : document;
     return createElement('div', { className: 'jini-kit-error', role: 'alert' },
-      createElement('p', { className: 'jini-kit-error-text' }, stale ? staleChunkTitle(appName, branding) : title),
-      createElement(RecoveryDetails, { stale, recoverLoad, reference, error }),
-      createElement('button', { className: 'jini-kit-error-retry', type: 'button', onClick: stale ? () => reloadCurrentTab(window) : this.retry },
-        stale ? 'Reload' : 'Try again'),
+      createElement('p', { className: 'jini-kit-error-text' }, title),
+      createElement(RecoveryDetails, { recoverLoad, reference, error }),
+      createElement('button', { className: 'jini-kit-error-retry', type: 'button', onClick: this.retry }, 'Try again'),
     );
   }
 
@@ -95,11 +86,10 @@ class DefaultRecoveryBoundary extends Component<RecoveryProps, RecoveryState> {
   };
 }
 
-function RecoveryDetails({ stale, recoverLoad, reference, error }: {
-  stale: boolean | undefined; recoverLoad: boolean | undefined; reference: string | undefined; error: unknown;
+function RecoveryDetails({ recoverLoad, reference, error }: {
+  recoverLoad: boolean | undefined; reference: string | undefined; error: unknown;
 }): ReactNode {
   // A recorded reference replaces raw diagnostics, which may include private request data.
-  if (stale) return createElement('p', null, STALE_CHUNK_MESSAGE);
   const errorText = recoverLoad ? loadErrorText(error) : undefined;
   const detail = reference ? `Error reference: ${reference}` : errorText;
   return createElement('div', null,
@@ -114,15 +104,38 @@ export function AdminRecoveryBoundary({ incident, ...props }: RecoveryProps): Re
   return createElement(Boundary, { appName, ...props, incident: { ...incident, reporter: incident.reporter ?? reporter } });
 }
 
+function StaleChunkOutlet(): ReactNode {
+  const { appName } = useContext(RecoveryContext);
+  const branding = typeof document === 'undefined' ? undefined : document;
+  return createElement('div', { className: 'jini-kit-error', role: 'alert' },
+    createElement('p', { className: 'jini-kit-error-text' }, staleChunkTitle(appName, branding)),
+    createElement('p', null, STALE_CHUNK_MESSAGE),
+    createElement('button', { className: 'jini-kit-error-retry', type: 'button', onClick: () => reloadCurrentTab(window) }, 'Reload'),
+  );
+}
+
+function createLazyView<P extends object>(load: Loader<P>): LazyExoticComponent<ComponentType<P>> {
+  return lazy<ComponentType<P>>(async () => {
+    try {
+      return await load();
+    } catch (error) {
+      // Handle stale imports at the loader so injected boundaries keep their existing render-error contract.
+      if (!isStaleChunkError(error)) throw error;
+      tryReloadStaleChunk(typeof window === 'undefined' ? undefined : window);
+      return { default: StaleChunkOutlet };
+    }
+  });
+}
+
 export function lazyOutlet<P extends object>(
   { load, title, step, reporter }: { load: Loader<P>; title: string; step: string; reporter: Reporter | undefined },
 ): LazyExoticComponent<ComponentType<P>> {
-  let latest = lazy(load);
+  let latest = createLazyView(load);
   function Outlet(props: P): ReactNode {
     const [{ View, attempt }, setView] = useState(() => ({ View: latest, attempt: 0 }));
     // React caches a failed lazy loader, so retry must create a fresh lazy component.
     const retry = (): void => {
-      latest = lazy(load);
+      latest = createLazyView(load);
       setView({ View: latest, attempt: attempt + 1 });
     };
     return createElement(AdminRecoveryBoundary, {
