@@ -2,6 +2,14 @@
   "version": 1,
   "allow": [
     {
+      "id": "8c2450bdbea6",
+      "reason": "Doc commands no longer track per-turn suggestion ownership: agent edits apply directly by default and save/export never wait on pending suggestions, so there is no turn binding to explain."
+    },
+    {
+      "id": "47b597035f46",
+      "reason": "The per-turn pending-suggestion map and its accept-on-save path were removed with the no-gates change; save no longer accepts suggestions, so the batch-ownership rule is obsolete."
+    },
+    {
       "id": "1edad4d96d7b",
       "reason": "The replacement uses a private SQLite in-memory database and has no spill-directory setup."
     },

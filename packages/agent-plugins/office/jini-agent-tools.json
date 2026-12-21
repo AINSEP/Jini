@@ -365,7 +365,7 @@
     },
     {
       "name": "doc_insert",
-      "description": "Insert Markdown into an Office document.\nUse when: You want to append Markdown or insert it after a numbered section.\nDon't use when: You want to replace a section or literal phrase.\nArguments: Markdown, current revision, optional section index and document selectors.\nReturns: The new revision and suggestion or live draft state.\nSide effects: Adds document content at the supplied revision.\nFails when: The revision changed or the section index is invalid.",
+      "description": "Insert Markdown into an Office document.\nUse when: You want to append Markdown or insert it after a numbered section.\nDon't use when: You want to replace a section or literal phrase.\nArguments: Markdown, current revision, optional section index and document selectors.\nReturns: The new revision and the pending suggestion count or live draft state.\nSide effects: Adds document content at the supplied revision.\nFails when: The revision changed or the section index is invalid.",
       "effect": "write",
       "module": "tools/doc-insert.mjs",
       "inputSchema": {
@@ -422,7 +422,7 @@
     },
     {
       "name": "doc_replace_section",
-      "description": "Replace a numbered Office document section with Markdown.\nUse when: You want to rewrite a whole section under a heading.\nDon't use when: You want to edit an exact phrase or the active selection.\nArguments: Section number, replacement Markdown, current revision and optional document selectors.\nReturns: The updated revision and suggestion or live draft state.\nSide effects: Replaces the targeted section.\nFails when: The revision changed or the selected section is unavailable.",
+      "description": "Replace a numbered Office document section with Markdown.\nUse when: You want to rewrite a whole section under a heading.\nDon't use when: You want to edit an exact phrase or the active selection.\nArguments: Section number, replacement Markdown, current revision and optional document selectors.\nReturns: The updated revision and the pending suggestion count or live draft state.\nSide effects: Replaces the targeted section.\nFails when: The revision changed or the selected section is unavailable.",
       "effect": "write",
       "module": "tools/doc-replace-section.mjs",
       "inputSchema": {
@@ -480,7 +480,7 @@
     },
     {
       "name": "doc_rewrite_selection",
-      "description": "Rewrite the active Office document selection.\nUse when: You want to rewrite text already highlighted in the editor.\nDon't use when: You want to replace a whole section or a literal phrase elsewhere.\nArguments: Exact selected text, replacement Markdown, revision and optional document selectors.\nReturns: The updated revision and suggestion or live draft state.\nSide effects: Replaces the text of the active selection.\nFails when: The selection no longer matches or the revision changed.",
+      "description": "Rewrite the active Office document selection.\nUse when: You want to rewrite text already highlighted in the editor.\nDon't use when: You want to replace a whole section or a literal phrase elsewhere.\nArguments: Exact selected text, replacement Markdown, revision and optional document selectors.\nReturns: The updated revision and the pending suggestion count or live draft state.\nSide effects: Replaces the text of the active selection.\nFails when: The selection no longer matches or the revision changed.",
       "effect": "write",
       "module": "tools/doc-rewrite-selection.mjs",
       "inputSchema": {
@@ -538,7 +538,7 @@
     },
     {
       "name": "doc_replace_text",
-      "description": "Replace literal text in an Office document.\nUse when: You want to fix an exact phrase or spelling while preserving adjacent formatting.\nDon't use when: You want to rewrite a section or the active selection.\nArguments: Exact find text, replacement text, revision, optional occurrence and optional document selectors.\nReturns: The updated revision and suggestion or live draft state.\nSide effects: Replaces the requested phrase occurrences.\nFails when: The revision changed or the phrase could not be found.",
+      "description": "Replace literal text in an Office document.\nUse when: You want to fix an exact phrase or spelling while preserving adjacent formatting.\nDon't use when: You want to rewrite a section or the active selection.\nArguments: Exact find text, replacement text, revision, optional occurrence and optional document selectors.\nReturns: The updated revision and the pending suggestion count or live draft state.\nSide effects: Replaces the requested phrase occurrences.\nFails when: The revision changed or the phrase could not be found.",
       "effect": "write",
       "module": "tools/doc-replace-text.mjs",
       "inputSchema": {
@@ -608,7 +608,7 @@
     },
     {
       "name": "doc_format",
-      "description": "Format typography and alignment in an Office document.\nUse when: You want bold, italic, underline, font or alignment for a section or document.\nDon't use when: You want to change the words in the document.\nArguments: Current revision, style options, optional section and optional document selectors.\nReturns: The updated revision and suggestion or live draft state.\nSide effects: Changes formatting while retaining the document text.\nFails when: The style or section is invalid or the revision has changed.",
+      "description": "Format typography and alignment in an Office document.\nUse when: You want bold, italic, underline, font or alignment for a section or document.\nDon't use when: You want to change the words in the document.\nArguments: Current revision, style options, optional section and optional document selectors.\nReturns: The updated revision and the pending suggestion count or live draft state.\nSide effects: Changes formatting while retaining the document text.\nFails when: The style or section is invalid or the revision has changed.",
       "effect": "write",
       "module": "tools/doc-format.mjs",
       "inputSchema": {
@@ -687,7 +687,7 @@
     },
     {
       "name": "doc_save",
-      "description": "Save the current Office document revision.\nUse when: You want to persist the active or targeted document edits.\nDon't use when: You want a DOCX or PDF in the Library.\nArguments: Optional document selectors and current revision.\nReturns: The saved document ID, revision and pending count.\nSide effects: Persists a draft or accepts suggestions created during this turn.\nFails when: The document changed or the owner must review suggestions.",
+      "description": "Save the current Office document revision.\nUse when: You want to persist the active or targeted document edits.\nDon't use when: You want a DOCX or PDF in the Library.\nArguments: Optional document selectors and current revision.\nReturns: The saved document ID, revision and pending count.\nSide effects: Persists the current document text. Pending suggestions remain available for review.\nFails when: The revision changed or the document could not be saved.",
       "effect": "write",
       "module": "tools/doc-save.mjs",
       "inputSchema": {
@@ -731,7 +731,7 @@
     },
     {
       "name": "doc_export",
-      "description": "Export an Office document to Library as DOCX or PDF.\nUse when: You want one or both file formats from a saved document revision.\nDon't use when: You want to import Library sources or just save editor changes.\nArguments: PDF or DOCX format, optional formats array, optional document selectors and saved revision.\nReturns: The export revision, Library files and pending suggestion count.\nSide effects: Writes export files with a source revision precondition.\nFails when: The document changed or requires owner review.",
+      "description": "Export an Office document to Library as DOCX or PDF.\nUse when: You want one or both file formats from a saved document revision.\nDon't use when: You want to import Library sources or just save editor changes.\nArguments: PDF or DOCX format, optional formats array, optional document selectors and saved revision.\nReturns: The export revision, Library files and pending suggestion count.\nSide effects: Writes the current document text to export files with a source revision precondition.\nFails when: The revision changed or the export could not be written.",
       "effect": "write",
       "module": "tools/doc-export.mjs",
       "inputSchema": {
