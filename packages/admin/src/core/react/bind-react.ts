@@ -41,9 +41,10 @@ export function AdminRecoveryBrand({ appName, children }: { appName?: string | u
   return createElement(RecoveryContext.Provider, { value: { ...settings, appName: settings.appName ?? appName } }, children);
 }
 
-export function AdminRecoveryProvider({ children, ...settings }: RecoverySettings & { children: ReactNode }): ReactNode {
-  const parent = useContext(RecoveryContext);
-  return createElement(RecoveryContext.Provider, { value: { ...parent, ...settings } }, children);
+export function AdminRecoveryProvider({ boundary, reporter, appName, children }: RecoverySettings & { children: ReactNode }): ReactNode {
+  // Branding can cross nested scopes while each recovery provider owns its boundary and reporter.
+  const inheritedAppName = useContext(RecoveryContext).appName;
+  return createElement(RecoveryContext.Provider, { value: { boundary, reporter, appName: appName ?? inheritedAppName } }, children);
 }
 
 export function useAdminRecoveryReporter(): Reporter | undefined {
