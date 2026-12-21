@@ -1,6 +1,6 @@
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
 
-import { DEFAULT_MODEL_OPTION } from '../shared.js';
+import { DEFAULT_MODEL_OPTION, nonDefaultFlag } from '../shared.js';
 import type { RuntimeModelOption, RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import { PICKER_REASONING_LEVEL_IDS, PICKER_REASONING_OPTIONS } from '../../core/model-discovery-shared.js';
 
