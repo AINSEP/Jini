@@ -90,9 +90,9 @@ export async function applyCliIsolationEnv(scope: ExecutorScope, input: MutableR
   if (partial) warnPartial(scope, def, partial);
   // A runtime isolated by its own flags stays on the operator's config directory, which holds its
   // login and its saved sessions.
-  if (strategy?.settingsSources) return inheritCliConfig(scope, def, env);
-  if (!strategy?.env) return env;
-  return strategy.env({ root: await scope.cliIsolationRoot(), env, hostEnv: scope.hostEnv });
+  const base = strategy?.settingsSources ? inheritCliConfig(scope, def, env) : env;
+  if (!strategy?.env) return base;
+  return strategy.env({ root: await scope.cliIsolationRoot(), env: base, hostEnv: scope.hostEnv });
 }
 
 export function reportCliIsolationCapabilities(scope: ExecutorScope, input: MutableRunInput, def: RuntimeAgentDef): void {

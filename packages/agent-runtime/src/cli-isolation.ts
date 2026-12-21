@@ -63,8 +63,13 @@ function scopedConfigDirectory(id: string, key: string) {
 
 // Claude Code keys its macOS Keychain login and its saved sessions to the config directory, so a
 // private directory signs the person out and loses every resumable chat. Its own flags keep user
-// MCP servers and settings out instead, which is why there is no `env` here.
-const CLAUDE = { settingsSources: true, strictMcp: true };
+// MCP servers and settings out instead, so `env` must not move that directory. Personal auto memory
+// lives in it and no setting source covers it, so its own switch turns it off.
+async function claudeEnv({ env }: IsolationEnvInput): Promise<NodeJS.ProcessEnv> {
+  return { ...env, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' };
+}
+
+const CLAUDE = { env: claudeEnv, settingsSources: true, strictMcp: true };
 const OPENCODE = { env: openCodeEnv, partial: 'managed configuration can supply MCP servers' };
 type CliIsolationStrategy = Readonly<{
   env?: (input: IsolationEnvInput) => Promise<NodeJS.ProcessEnv>;

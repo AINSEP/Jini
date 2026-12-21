@@ -584,6 +584,7 @@ describe('CLI isolation at spawn', () => {
       }
       if (agentId === 'claude') {
         expect(spawn.options.env?.CLAUDE_CONFIG_DIR).toBe(path.join(home, '.claude'));
+        expect(spawn.options.env?.CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe(mode === 'app' ? '1' : undefined);
         expect(spawn.args.includes('--strict-mcp-config')).toBe(mode === 'app');
         if (mode === 'app') expect(spawn.args).toContain('project,local');
       }
