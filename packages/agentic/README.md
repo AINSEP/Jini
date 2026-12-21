@@ -73,7 +73,7 @@ Create the map from the same route table and public tool descriptors you serve t
 This host module can also be loaded by the drift checker.
 
 ```ts
-import { createAppMap, createSiteGuide } from '@jini-ai/agentic/core';
+import { checkAppMap, createAppMap, createSiteGuide } from '@jini-ai/agentic/core';
 import { listRoutes, toolRegistry, facts, authorize } from './host-ports.js';
 
 const ports = {
@@ -87,7 +87,7 @@ const options = {
   pageTools: { reports: ['reports.export'] },
 };
 export const guide = createSiteGuide({ facts, authorize, appMap: createAppMap(ports, options) });
-export default { ports, options };
+export default () => checkAppMap(ports, options);
 ```
 
 Use caller-visible registries and delegate the host's `site_guide` handler to

@@ -61,12 +61,10 @@
   },
   "devDependencies": {
     "commander": "^15.0.0",
-    "@jini-ai/agentic": "workspace:*",
     "@jini-ai/core": "workspace:*",
     "@jini-ai/sidecar": "workspace:*"
   },
   "dependencies": {
-    "@jini-ai/agentic": "workspace:^",
     "@jini-ai/core": "workspace:^",
     "@jini-ai/sidecar": "workspace:^"
   }

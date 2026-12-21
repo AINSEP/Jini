@@ -882,9 +882,6 @@ importers:
 
   packages/cli:
     dependencies:
-      '@jini-ai/agentic':
-        specifier: workspace:^
-        version: link:../agentic
       '@jini-ai/core':
         specifier: workspace:^
         version: link:../core

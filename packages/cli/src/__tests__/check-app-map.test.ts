@@ -5,14 +5,13 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 
-it('prints registry drift and makes its exit status opt-in', () => {
+it('prints host-reported registry drift and makes its exit status opt-in', () => {
   const dir = mkdtempSync(join(tmpdir(), 'jini-app-map-'));
   try {
     const host = join(dir, 'host.mjs');
-    writeFileSync(host, `export default { ports: {
-      nav: { list: () => [{ id: 'reports', path: '/reports', title: 'Reports' }] },
-      tools: { list: () => [] },
-    } };`);
+    writeFileSync(host, `export default () => ({
+      pagesWithoutProse: ['reports'], proseForMissingPages: [], toolsWithoutPage: [], staleNames: [],
+    });`);
     const bin = fileURLToPath(new URL('../check-app-map.ts', import.meta.url));
     const run = (...args: string[]) => spawnSync(process.execPath, [bin, ...args], { encoding: 'utf8' });
     const advisory = run(host);

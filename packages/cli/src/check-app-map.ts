@@ -2,20 +2,17 @@
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { checkAppMap, type AppMapOptions, type AppMapPorts } from '@jini-ai/agentic/core';
 
 const USAGE = 'Usage: jini-check-app-map <host-module.mjs> [--strict]';
 const args = process.argv.slice(2);
 
-async function loadHost(path: string): Promise<{ ports: AppMapPorts; options?: AppMapOptions }> {
-  const { default: host } = await import(pathToFileURL(resolve(path)).href) as {
-    default?: { ports: AppMapPorts; options?: AppMapOptions };
+async function readReport(path: string): Promise<Readonly<Record<string, readonly string[]>>> {
+  const { default: check } = await import(pathToFileURL(resolve(path)).href) as {
+    default?: () => Readonly<Record<string, readonly string[]>> | Promise<Readonly<Record<string, readonly string[]>>>;
   };
-  // A missing adapter would otherwise fail later with an opaque property-access error.
-  if (typeof host?.ports?.nav?.list !== 'function' || typeof host.ports.tools?.list !== 'function') {
-    throw new Error(`Host module "${path}" must default-export { ports: { nav, tools }, options? } with list methods.`);
-  }
-  return host;
+  // The host owns registry construction and calls the universal checker with its live adapters.
+  if (typeof check !== 'function') throw new Error(`Host module "${path}" must default-export a function returning checkAppMap(...).`);
+  return check();
 }
 
 async function run(): Promise<void> {
@@ -30,9 +27,7 @@ async function run(): Promise<void> {
   }
   // Load the host's actual adapters so the CI check observes the same registries as the guide.
   if (positionals.length !== 1) throw new Error(`Expected one host module. ${USAGE}`);
-  const path = positionals[0]!;
-  const host = await loadHost(path);
-  const report = checkAppMap(host.ports, host.options);
+  const report = await readReport(positionals[0]!);
   process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
   // Hosts choose whether drift blocks their own CI.
   if (values.strict && Object.values(report).some(names => names.length > 0)) process.exitCode = 1;
