@@ -139,7 +139,13 @@ export function createPersonalCliToolsRegistrations(settings: PersonalCliToolsSe
     descriptor: {
       id: 'get_personal_cli_tools',
       purpose: 'Read whether this app uses your personal CLI tools, MCP servers, settings and memory.',
-      description: 'Read the Use personal settings switch for this app.',
+      description: `Read the Use personal settings switch for this app.
+Use when: The user asks whether the chat can use their personal CLI tools, MCP servers, settings or memory.
+Don't use when: The user wants the capabilities of the already-running turn. Use chat_settings_get for that.
+Arguments: Pass an empty object or omit the input.
+Returns: { enabled }, the app preference for subsequent launches.
+Side effects: None.
+Fails when: The input contains arguments or the app setting cannot be read.`,
       keywords: 'personal tools, my MCP, my memory, isolate, CLI isolation',
       inputSchema: { type: 'object', properties: {}, additionalProperties: false },
       readOnly: true, sideEffects: 'none', requiresConfirmation: false,
@@ -156,7 +162,13 @@ export function createPersonalCliToolsRegistrations(settings: PersonalCliToolsSe
     descriptor: {
       id: 'set_personal_cli_tools',
       purpose: 'Turn your personal CLI tools, MCP servers, settings and memory on or off for this app.',
-      description: 'Set enabled to false when the user asks to stop using personal tools, isolate the CLI, or stop using my MCP or my memory. Set enabled to true to use personal settings again. Applies to subsequent CLI launches and replaces the live chat process before its next turn.',
+      description: `Change the Use personal settings switch for this app.
+Use when: The user asks to stop using personal tools, isolate the CLI, stop using my MCP or my memory, or restore their personal settings.
+Don't use when: The user wants to change the permissions of an individual tool or just check the current preference.
+Arguments: Pass { enabled }, with false for app-scoped CLI settings and true for personal settings.
+Returns: { enabled }, the stored preference for subsequent launches.
+Side effects: Persists the app preference. Live chats retire their current process after any active turn and launch with the updated setting on the next turn.
+Fails when: enabled is missing or is not a boolean, or the app setting cannot be saved.`,
       keywords: 'personal tools, my MCP, my memory, isolate, CLI isolation',
       inputSchema: { type: 'object', properties: { enabled: { type: 'boolean' } }, required: ['enabled'], additionalProperties: false },
       readOnly: false, sideEffects: 'mutates-durable-state', requiresConfirmation: false,
