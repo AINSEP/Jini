@@ -4,7 +4,7 @@ import { AGENT_DEFS } from '../registry.js';
 import { strategiesForDef } from '../runtime-strategies.js';
 import { warmClaudeLaunch } from '../defs/claude/warm-launch.js';
 
-const ACP_CHAT_RUNTIMES = new Set([
+const ACP_CHAT_RUNTIMES: ReadonlySet<string> = new Set([
   'amr', 'antigravity', 'auggie', 'cline', 'cursor-agent', 'deepseek', 'devin', 'droid', 'goose', 'grok-build',
   'hermes', 'kilo', 'kimi', 'kiro', 'mimo', 'opencode', 'qoder', 'qwen', 'reasonix', 'trae-cli', 'vibe',
 ]);

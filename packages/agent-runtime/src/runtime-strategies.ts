@@ -208,7 +208,8 @@ type LiveChatSlots = {
   liveChatWire: { accepts: typeof acceptsLiveChatWire; createSession: typeof createClaudeLiveSession };
 };
 
-const LIVE_CHAT_BY_TRANSPORT = new Map<NonNullable<RuntimeAgentDef['liveChat']>['transport'], LiveChatSlots>([
+type LiveChatTransport = NonNullable<RuntimeAgentDef['liveChat']>['transport'];
+const LIVE_CHAT_BY_TRANSPORT: ReadonlyMap<LiveChatTransport, LiveChatSlots> = new Map<LiveChatTransport, LiveChatSlots>([
   ['claude-stream-json', CLAUDE_LIVE_CHAT],
   ['stdio-stream-json', {
     liveChatLaunch: prepareStdioStreamLaunch,
