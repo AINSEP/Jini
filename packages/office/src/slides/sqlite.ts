@@ -62,9 +62,10 @@ export function sqliteDeckPersistence(db: SlidesSqlitePort, workspaceId = 'defau
 type OpenSlides = { port: SlidesSqlitePort; workspaceId: string } | { db: SlidesSqlitePort; workspaceId?: string };
 
 export function openSlideDecks(options: OpenSlides & { changed: () => void }): DeckStore {
-  const workspaceId = options.workspaceId ?? 'default';
-  // Injected ports use host-managed schema. The legacy factory initializes it on open.
-  const storage = 'port' in options ? bindDeckPersistence(options.port, workspaceId) : sqliteDeckPersistence(options.db, workspaceId);
+  // Only the legacy connection factory may omit workspace and initialize the schema on open.
+  const { workspaceId, storage } = 'port' in options
+    ? { workspaceId: options.workspaceId, storage: bindDeckPersistence(options.port, options.workspaceId) }
+    : { workspaceId: options.workspaceId ?? 'default', storage: sqliteDeckPersistence(options.db, options.workspaceId) };
   return createDeckStore({ storage, workspaceId, changed: options.changed, newId: randomUUID, sanitizer: { sanitizeSlide, sanitizeStyle } });
 }
 

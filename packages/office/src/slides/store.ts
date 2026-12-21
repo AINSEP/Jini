@@ -18,7 +18,7 @@ function reply(id: string, { id: canonicalId, slug, draft, history, revision }: 
 export interface DeckPersistence {
   read(input: { id: string }): DeckRecord | undefined;
   list(): DeckSummary[];
-  delete(target: DeckTarget): boolean;
+  delete?(target: DeckTarget): boolean;
   insert(id: string, draft: DeckDraft): void;
   update(target: DeckTarget, draft: DeckDraft, history: DeckDraft[]): boolean;
 }
@@ -144,6 +144,8 @@ export function createDeckStore({ storage, changed, newId, sanitizer, workspaceI
   function deleteDeck({ deckId, workspaceId: requestedWorkspace, expectedRevision }: DeckDeleteRequest) {
     // A store bound to one workspace must never resolve a deck for another.
     if (requestedWorkspace !== workspaceId) throw new OfficeError('not-found', 'This deck is unavailable.');
+    // Legacy persistence adapters can still open and edit decks without supporting deletion.
+    if (!storage.delete) throw new OfficeError('missing-capability', 'This deck store does not support deletion.');
     const record = read({ id: deckId });
     // Compare and delete atomically even if another writer edits the deck after the read.
     if (!storage.delete({ id: record.id ?? deckId, revision: expectedRevision })) {

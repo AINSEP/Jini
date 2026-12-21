@@ -1,3 +1,4 @@
+import BetterSqlite3 from 'better-sqlite3';
 import { createChatDeckSpec } from '../src/slides/react/chat-deck.js';
 import { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
@@ -135,6 +136,21 @@ describe('Slides SQLite workspace storage', () => {
     expect(store.list()).toEqual([summary]);
     expect(list).toHaveBeenCalledWith('editorial');
     expect(port.exec).not.toHaveBeenCalled();
+  });
+
+  it('opens a host-owned better-sqlite3 connection directly', () => {
+    const port = new BetterSqlite3(':memory:');
+    try {
+      const workspaceId = 'host';
+      ensureSchema(port);
+      const store = openSlideDecks({ port, workspaceId, changed: vi.fn() });
+      const deck = store.create({ title: 'Host deck' });
+      expect(store.get({ id: deck.id })).toEqual(deck);
+      store.deleteDeck({ deckId: deck.id, workspaceId, expectedRevision: deck.revision });
+      expect(store.list()).toEqual([]);
+    } finally {
+      port.close();
+    }
   });
 
   it('migrates legacy data to default and isolates slug, alias, list and edit queries', () => {

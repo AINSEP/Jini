@@ -22,6 +22,7 @@ export const slidesEs = {
   'Untitled slide': 'Diapositiva sin título',
   'Move up': 'Subir',
   'Move down': 'Bajar',
+  'Delete deck': 'Eliminar presentación',
   'Remove slide': 'Eliminar diapositiva',
   'The saved deck changed. Your draft is still visible. Copy any edits you want to keep before loading the latest slide.': 'La presentación guardada cambió. Tu borrador sigue visible. Copia los cambios que quieras conservar antes de cargar la última versión.',
   'Export is unavailable while you have unsaved edits. Choose Save slide to export your changes.': 'No puedes exportar mientras haya cambios sin guardar. Elige Guardar diapositiva para exportar los cambios.',
