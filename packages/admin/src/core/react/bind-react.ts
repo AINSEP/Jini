@@ -66,7 +66,7 @@ class DefaultRecoveryBoundary extends Component<RecoveryProps, RecoveryState> {
   override componentDidCatch(error: unknown): void {
     // A stale import can only recover with a fresh document. Keep the fallback when already guarded.
     if (this.props.recoverLoad && isStaleChunkError(error)) {
-      tryReloadStaleChunk();
+      tryReloadStaleChunk(typeof window === 'undefined' ? undefined : window);
       return;
     }
     const { operation, step, reporter } = this.props.incident;
@@ -81,9 +81,9 @@ class DefaultRecoveryBoundary extends Component<RecoveryProps, RecoveryState> {
     // Only lazy outlets opt into document reload and load-error disclosure.
     const stale = recoverLoad && isStaleChunkError(error);
     return createElement('div', { className: 'jini-kit-error', role: 'alert' },
-      createElement('p', { className: 'jini-kit-error-text' }, stale ? staleChunkTitle(appName) : title),
+      createElement('p', { className: 'jini-kit-error-text' }, stale ? staleChunkTitle(appName, typeof document === 'undefined' ? undefined : document) : title),
       createElement(RecoveryDetails, { stale, recoverLoad, reference, error }),
-      createElement('button', { className: 'jini-kit-error-retry', type: 'button', onClick: stale ? reloadCurrentTab : this.retry },
+      createElement('button', { className: 'jini-kit-error-retry', type: 'button', onClick: stale ? () => reloadCurrentTab(window) : this.retry },
         stale ? 'Reload' : 'Try again'),
     );
   }

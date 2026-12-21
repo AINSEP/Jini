@@ -50,7 +50,7 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
     const { incident, onError, recoverLoad } = this.props;
     // Only boundaries around lazy loaders may replace a local reset with a document reload.
     if (recoverLoad && isStaleChunkError(error)) {
-      tryReloadStaleChunk();
+      tryReloadStaleChunk(typeof window === 'undefined' ? undefined : window);
       return;
     }
     const reference = incident && tryRecordFailureReference({ ...incident, error }, { reporter: incident.reporter });
@@ -117,7 +117,7 @@ export function KitErrorBoundary({
         const reset = () => { onRetry?.(); retry(); };
         // Chunk failures need a fresh document even if the host supplied a local reset fallback.
         if (recoverLoad && isStaleChunkError(error)) {
-          return <RecoveryNotice title={staleChunkTitle(appName)} retryLabel="Reload" retry={reloadCurrentTab}>
+          return <RecoveryNotice title={staleChunkTitle(appName, typeof document === 'undefined' ? undefined : document)} retryLabel="Reload" retry={() => reloadCurrentTab(window)}>
             <p>{STALE_CHUNK_MESSAGE}</p>
           </RecoveryNotice>;
         }

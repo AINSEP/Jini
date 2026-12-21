@@ -35,9 +35,9 @@ export function PasskeySettings({ port, translate: t, ceremony = runPasskeyCerem
 function PasskeyError({ error, chunkFailed, t }: { error: string; chunkFailed: boolean; t: Translate }) {
   // A local ceremony retry cannot fetch a chunk removed by a deployment.
   if (chunkFailed) return <div className="jini-kit-error" role="alert">
-    <p className="jini-kit-error-text">{staleChunkTitle()}</p>
+    <p className="jini-kit-error-text">{staleChunkTitle(undefined, typeof document === 'undefined' ? undefined : document)}</p>
     <p>{t(STALE_CHUNK_MESSAGE)}</p>
-    <button type="button" className="jini-kit-error-retry" onClick={reloadCurrentTab}>{t('Reload')}</button>
+    <button type="button" className="jini-kit-error-retry" onClick={() => reloadCurrentTab(window)}>{t('Reload')}</button>
   </div>;
   return error ? <p role="alert">{error}</p> : null;
 }

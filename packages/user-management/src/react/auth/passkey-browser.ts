@@ -5,7 +5,7 @@ import type { PasskeyOptions } from '@jini-ai/core/contracts/site/user-managemen
  * @complexity O(b), bounded WebAuthn JSON; one browser ceremony, no network or polling.
  */
 export async function runPasskeyCeremony({ kind, options }: { kind: 'register' | 'authenticate'; options: PasskeyOptions }, _options: Record<string, never> = {}): Promise<unknown> {
-  const browser = await loadBrowserChunk(() => import('@simplewebauthn/browser'));
+  const browser = await loadBrowserChunk(() => import('@simplewebauthn/browser'), typeof window === 'undefined' ? undefined : window);
   if (!browser.browserSupportsWebAuthn()) throw new Error('Passkeys are unavailable in this browser. Use your authenticator app or recovery code.');
   try {
     if (kind === 'register') return await browser.startRegistration({ optionsJSON: options as unknown as Parameters<typeof browser.startRegistration>[0]['optionsJSON'] });

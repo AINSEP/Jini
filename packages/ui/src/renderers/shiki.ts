@@ -17,7 +17,7 @@ const CACHE_MAX = 128;
 // not ship grammars for those, so they're dropped here rather than typed
 // around with a cast that would fail at runtime. See `archived provenance ledger`.
 function loadHighlighter(): Promise<ShikiHighlighter> {
-  return loadOptionalPeer({ feature: 'Syntax highlighting', dependency: 'shiki', load: () => loadBrowserChunk(() => import('shiki/bundle/web')) }).then(({ createHighlighter }) =>
+  return loadOptionalPeer({ feature: 'Syntax highlighting', dependency: 'shiki', load: () => loadBrowserChunk(() => import('shiki/bundle/web'), typeof window === 'undefined' ? undefined : window) }).then(({ createHighlighter }) =>
     createHighlighter({
       themes: ['github-light-default', 'github-dark-default'],
       langs: [

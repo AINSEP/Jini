@@ -59,7 +59,7 @@
       "./operator-locale": "universal",
       "./plugin-directory": "universal",
       "./filesystem": "universal",
-      "./stale-chunk": "browser",
+      "./stale-chunk": "universal",
       "./optional-peer": "universal",
       "./contracts/cards": "universal",
       "./contracts/credentials": "universal",

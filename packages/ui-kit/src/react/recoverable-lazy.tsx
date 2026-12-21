@@ -12,7 +12,7 @@ export function recoverableLazy<P extends object>(load: () => Promise<{ default:
       } catch (error) {
         // Handle loader failures here so the host's render boundary still owns component crashes.
         const stale = isStaleChunkError(error);
-        if (stale) tryReloadStaleChunk();
+        if (stale) tryReloadStaleChunk(typeof window === 'undefined' ? undefined : window);
         return { default: ({ retry }: AttemptProps) => <LoadFailure title={title} error={error} stale={stale} retry={retry} /> };
       }
     });
@@ -33,12 +33,12 @@ function LoadFailure({ title, error, stale, retry }: {
   title: string; error: unknown; stale: boolean; retry: () => void;
 }) {
   return <div className="jini-kit-error" role="alert">
-    <p className="jini-kit-error-text">{stale ? staleChunkTitle() : title}</p>
+    <p className="jini-kit-error-text">{stale ? staleChunkTitle(undefined, typeof document === 'undefined' ? undefined : document) : title}</p>
     {stale ? <p>{STALE_CHUNK_MESSAGE}</p> : <>
       <p>Try again. If the problem continues, report the error below.</p>
       <p>{loadErrorText(error)}</p>
     </>}
-    <button type="button" className="jini-kit-error-retry" onClick={stale ? reloadCurrentTab : retry}>
+    <button type="button" className="jini-kit-error-retry" onClick={stale ? () => reloadCurrentTab(window) : retry}>
       {stale ? 'Reload' : 'Try again'}
     </button>
   </div>;
