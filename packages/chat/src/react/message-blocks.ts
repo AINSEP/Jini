@@ -113,7 +113,13 @@ function hasSomethingToInterleave(
   return events.some((ev) => ev.kind === 'ext' || isAssistantStepBoundary({ event: ev }) || (includeThinking && ev.kind === 'thinking' && ev.text.trim() !== ''));
 }
 
-/** The events to lay out, or `null` when `content` is not demonstrably built from them.
+/** The events to lay out, or `null` for content that must stay one block. What decides it:
+ * Whether `content` is demonstrably built from the text events.
+ *
+ * Both producers' shapes count: today's (a paragraph break between steps, see
+ * `assistantContentFromEvents`) and the old plain concatenation older saved rows carry. So does the
+ * shape in between, with a break at every step.
+ *
  * Today's shape keeps a sentence whole across a tool step, so its layout does too. Rows saved in an
  * older shape (a break at every step, or plain concatenation) keep the layout they were saved with. */
 function layoutEvents({ events, content }: { events: readonly AgentEvent[]; content: string }): readonly AgentEvent[] | null {

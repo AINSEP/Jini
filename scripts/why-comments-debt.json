@@ -2796,6 +2796,22 @@
     {
       "id": "114af6b0fb5d",
       "reason": "Document ingress now has a configurable payload limit and archive bounds that vary by extension. The replacement comment preserves extension and MIME validation."
+    },
+    {
+      "id": "7ed56be50a34",
+      "reason": "loadBrowserChunk no longer attempts a reload: a tab reloads only when the person confirms. The replacement comment says the failure reaches the caller."
+    },
+    {
+      "id": "5191ca062171",
+      "reason": "Pre-approved actions are now a third reason for approval, so \"only for a protected job or changed spending authority\" is no longer true. The replacement comment lists all three."
+    },
+    {
+      "id": "a796b1a7c9c9",
+      "reason": "A run listener now keeps one SDK session per connected client, not one in total. The replacement comment keeps the desktop default."
+    },
+    {
+      "id": "9209003f6981",
+      "reason": "Automatic reload and its window are gone from this path. The replacement comment says only the person may start the reload."
     }
   ]
 }

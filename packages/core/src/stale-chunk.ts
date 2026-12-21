@@ -13,6 +13,7 @@ export function isStaleChunkError(error: unknown): boolean {
 }
 
 /**
+ * Claim the reload before navigating, so sibling boundaries and the next document share the guard.
  * Reload at most once per URL, and never a hidden page. Jini calls this nowhere: a reload discards
  * unsaved work, so its views show a Reload button instead.
  * @deprecated Show a notice and call `reloadCurrentTab` when the person confirms.

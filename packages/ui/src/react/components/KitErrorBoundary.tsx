@@ -123,8 +123,11 @@ export function KitErrorBoundary({
       fallback={(retry, reference, error) => {
         const reset = () => { onRetry?.(); retry(); };
         const loadFailed = shouldRecoverLoad(recoverLoad);
-        // React.lazy keeps a rejected import, so a local reset can never load a missing chunk. Only a
-        // host fallback on a boundary that did not opt in to load recovery is kept.
+        // Chunk failures need a fresh document even if the host supplied a local reset fallback.
+        // React.lazy keeps a rejected import, so a local reset can never load a missing chunk.
+        //
+        // Only boundaries around lazy loaders may replace a local reset with a document reload.
+        // Elsewhere the host's own fallback stays.
         if (isStaleChunkError(error) && (loadFailed || !fallback)) {
           return <RecoveryNotice title={staleChunkTitle(appName, typeof document === 'undefined' ? undefined : document)} retryLabel="Reload" retry={() => reloadCurrentTab(window)}>
             <p>{STALE_CHUNK_MESSAGE}</p>
