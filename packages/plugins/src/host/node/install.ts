@@ -330,7 +330,7 @@ async function inspect(input: PluginInstallInput, deps: PluginInstallDeps) {
   return { files, manifest, preview };
 }
 
-async function inspectFolder(source: string, deps: PluginInstallDeps) {
+async function inspectFolder(source: string, deps: Pick<PluginInstallDeps, "installDir">) {
   const sourceDir = await realpath(source).catch(() => fail("PLUGIN_SOURCE_INVALID", "Source folder was not found."));
   if ((await lstat(source)).isSymbolicLink()) fail("PLUGIN_PACKAGE_UNSAFE", "Source folder must not be a link.");
   // Canonicalize existing ancestors too: lexical checks alone miss symlink aliases.
@@ -352,6 +352,103 @@ async function inspectFolder(source: string, deps: PluginInstallDeps) {
  */
 export function digestSitePluginSnapshot(required: { files: ReadonlyMap<string, Buffer> }, _optional = {}): string {
   return hash(Buffer.from(JSON.stringify([...required.files].map(([key, bytes]) => [key, hash(bytes)]).sort(([a], [b]) => a! < b! ? -1 : 1))));
+}
+
+const BUNDLED_LOAD_MAX_AGE_MS = 60 * 60 * 1000;
+const BUNDLED_LOAD_NAME = /^load-[A-Za-z0-9]{6}$/;
+
+/** Clear abandoned bundled copies only within the installer's staging root. */
+export async function sweepBundledSitePluginLoads({ installDir }: { installDir: string }, _optional = {}): Promise<void> {
+  const root = path.resolve(installDir);
+  const stagingRoot = root + "-staging";
+  if (!(await pathExists({ target: stagingRoot }))) return;
+  assertRealDirectory(await lstat(stagingRoot), "Bundled staging root must be a real directory.");
+  const cutoff = Date.now() - BUNDLED_LOAD_MAX_AGE_MS;
+  for (const name of await readdir(stagingRoot)) {
+    // A crashed install can leave its lock behind. Only aged copies with the staging prefix are swept.
+    if (!BUNDLED_LOAD_NAME.test(name)) continue;
+    const target = path.join(stagingRoot, name);
+    const info = await lstat(target).catch((error: NodeJS.ErrnoException) => {
+      // Another startup or the installer may have already cleaned up this entry.
+      if (error.code === "ENOENT") return undefined;
+      throw error;
+    });
+    // A failed rollback can leave the only previous copy in old. Preserve it for recovery.
+    if (info?.isDirectory() && info.mtimeMs < cutoff && !(await pathExists({ target: path.join(target, "old") }))) {
+      await rm(target, { recursive: true, force: true });
+    }
+  }
+}
+
+export interface BundledSitePluginSource {
+  readonly id: string;
+  readonly version: string;
+  readonly sourceDir: string;
+}
+
+/** Materialize one host-owned bundle before discovery. The host supplies the trusted source.
+ * Package loading still applies its regular manifest, SDK and integrity checks.
+ * @returns Whether an existing version was replaced.
+ */
+export async function syncBundledSitePlugin(
+  required: BundledSitePluginSource & { installDir: string },
+  _optional = {},
+): Promise<boolean> {
+  const { id, version, sourceDir, installDir } = required;
+  if (validatePluginIdFormat({ id }).length || semver.valid(version) !== version) {
+    fail("PLUGIN_BUNDLED_PATH_INVALID", "Bundled sync requires a valid plugin id and canonical version.");
+  }
+  const root = path.resolve(installDir);
+  const files = await inspectFolder(sourceDir, { installDir });
+  const manifest = parseManifestFile(files, {}) as Partial<PluginManifest> | null;
+  if (manifest?.id !== id || manifest.version !== version) {
+    fail("PLUGIN_BUNDLED_MANIFEST_MISMATCH", `Bundled manifest must identify ${id}@${version}.`);
+  }
+  const digest = digestSitePluginSnapshot({ files });
+  return withPluginInstallLock({ root, run: () => syncBundledVersion({ root, id, version, files, digest }) });
+}
+
+async function syncBundledVersion({ root, id, version, files, digest }: {
+  root: string; id: string; version: string; files: Map<string, Buffer>; digest: string;
+}): Promise<boolean> {
+  const slot = path.join(root, id);
+  const liveVersion = path.join(slot, version);
+  await ensureBundledDirectory(root);
+  await ensureBundledDirectory(slot);
+  const installed = await pathExists({ target: liveVersion });
+  // Compare actual files so a legacy copy without a receipt can be recognized or refreshed.
+  if (installed && digestSitePluginSnapshot({ files: await snapshotSitePluginPackage({ sourceDir: liveVersion }) }) === digest) return false;
+
+  const stagingRoot = root + "-staging";
+  await ensureBundledDirectory(stagingRoot);
+  const staging = await mkdtemp(path.join(stagingRoot, "load-"));
+  let needsRecovery = false;
+  try {
+    const versionDir = path.join(staging, "version");
+    await writeStagedVersion({ versionDir, files });
+    const receipt = path.join(staging, "digest");
+    await writeFile(receipt, digest + "\n", { flag: "wx" });
+    // Keep the receipt outside the version so it cannot affect plugin integrity or discovery.
+    await swapVersion({
+      versionDir, liveVersion, backup: path.join(staging, "old"),
+      commit: () => rename(receipt, path.join(slot, `.${version}.bundled-digest`)),
+    });
+    return installed;
+  } catch (error) {
+    // Keep the previous version available when the filesystem also refuses rollback.
+    needsRecovery = error instanceof PluginInstallError && error.code === "PLUGIN_INSTALL_RECOVERY_REQUIRED";
+    if (needsRecovery) throw error;
+    const failure = new PluginInstallError("PLUGIN_BUNDLED_PUBLISH_FAILED", `Could not publish the package or record the digest for ${id}@${version}.`);
+    failure.cause = error;
+    throw failure;
+  } finally {
+    if (!needsRecovery) await rm(staging, { recursive: true, force: true });
+  }
+}
+
+async function ensureBundledDirectory(target: string): Promise<void> {
+  await mkdir(target, { recursive: true });
+  assertRealDirectory(await lstat(target), "Bundled install directories must be real directories.");
 }
 
 export async function computePluginIntegrity(required: { sourceDir: string }, optional: PluginManifestReadOptions = {}): Promise<Record<string, string>> {
@@ -383,11 +480,18 @@ async function writeStagedVersion(required: { versionDir: string; files: Map<str
 }
 
 /** Swaps the staged version in; on failure the replaced copy is put back before rethrowing. */
-async function swapVersion(required: { versionDir: string; liveVersion: string; backup: string }): Promise<void> {
-  const { versionDir, liveVersion, backup } = required;
+async function swapVersion(required: { versionDir: string; liveVersion: string; backup: string; commit?: () => Promise<void> }): Promise<void> {
+  const { versionDir, liveVersion, backup, commit } = required;
   const replaced = await pathExists({ target: liveVersion });
   if (replaced) await rename(liveVersion, backup);
-  try { await rename(versionDir, liveVersion); }
+  try {
+    await rename(versionDir, liveVersion);
+    // A receipt failure is part of publication and must restore the previous version.
+    if (commit) await commit().catch(async (error: unknown) => {
+      await rename(liveVersion, versionDir);
+      throw error;
+    });
+  }
   catch (error) {
     if (replaced) await rename(backup, liveVersion).catch(() => fail("PLUGIN_INSTALL_RECOVERY_REQUIRED", `Restore the previous version from ${backup} before retrying.`));
     throw error;

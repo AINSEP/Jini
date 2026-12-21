@@ -10,7 +10,8 @@ import type { PluginManifest } from '../../manifest.js';
 import { PLUGIN_MANIFEST_FILENAME } from "../../plugin-format.js";
 import {
   assertPluginInstallIdle, computePluginIntegrity, digestSitePluginSnapshot, installSitePlugin, previewSitePluginInstall,
-  pruneSitePluginVersions, snapshotSitePluginPackage, type PluginInstallDeps, type PluginSnapshotLimits,
+  pruneSitePluginVersions, snapshotSitePluginPackage, sweepBundledSitePluginLoads, syncBundledSitePlugin,
+  type PluginInstallDeps, type PluginSnapshotLimits,
 } from '../../node/install.js';
 import { manifestHost } from '../support/fixture-bindings.js';
 
@@ -68,6 +69,41 @@ async function installFrom(sourceDir: string, deps: PluginInstallDeps, extra: { 
   return installSitePlugin({ sourceDir, expectedDigest: preview.digest, deps, ...extra });
 }
 const installedVersions = async (deps: PluginInstallDeps, id: string) => (await readdir(path.join(deps.installDir, id))).sort();
+
+it('removes bundled staging after a failed replacement and restores the previous package', async () => {
+  const root = await tempRoot();
+  const id = 'bundled-fixture';
+  const version = '1.0.0';
+  const installDir = path.join(root, 'plugins');
+  const live = path.join(installDir, id, version);
+  const sourceDir = path.join(root, 'bundle');
+  await writePackage(live, baseManifest(id), { 'provider.txt': 'before' });
+  await writePackage(sourceDir, baseManifest(id), { 'provider.txt': 'after' });
+  renameFaults.push((from, to) => path.basename(from) === 'version' && to === live);
+
+  await expect(syncBundledSitePlugin({ installDir, id, version, sourceDir })).rejects.toMatchObject({
+    code: 'PLUGIN_BUNDLED_PUBLISH_FAILED', cause: { code: 'EIO' },
+  });
+  expect(await readFile(path.join(live, 'provider.txt'), 'utf8')).toBe('before');
+  expect(await readdir(installDir + '-staging')).toEqual([]);
+});
+
+it('sweeps aged bundled staging entries while retaining other paths and recovery copies', async () => {
+  const root = await tempRoot();
+  const installDir = path.join(root, 'plugins');
+  const staging = installDir + '-staging';
+  const oldTime = new Date(Date.now() - 2 * 60 * 60 * 1000);
+  for (const name of ['load-old123', 'load-new123', 'load-bak123/old', 'install-old123']) {
+    await mkdir(path.join(staging, name), { recursive: true });
+  }
+  await symlink(root, path.join(staging, 'load-link12'));
+  for (const name of ['load-old123', 'load-bak123', 'install-old123']) {
+    await filesystem.utimes(path.join(staging, name), oldTime, oldTime);
+  }
+
+  await sweepBundledSitePluginLoads({ installDir });
+  expect((await readdir(staging)).sort()).toEqual(['install-old123', 'load-bak123', 'load-link12', 'load-new123']);
+});
 
 describe('install lock and helpers', () => {
   it('assertPluginInstallIdle refuses only while the lock folder exists', async () => {

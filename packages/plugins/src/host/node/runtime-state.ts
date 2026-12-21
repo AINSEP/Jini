@@ -24,6 +24,7 @@ export interface RuntimeState<TEvent, TOptions> {
   readonly installDir: string | undefined;
   readonly quarantineDeps: QuarantineDeps;
   readonly snapshots: ReturnType<typeof createPluginModuleSnapshotLifecycle> | undefined;
+  bundledSync?: Promise<void>;
   readonly pendingAttachments: Set<Promise<void>>;
   closing: boolean;
   readonly loadedVersions: Map<string, string>;
