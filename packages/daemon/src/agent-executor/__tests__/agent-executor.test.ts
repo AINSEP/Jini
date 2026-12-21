@@ -1,3 +1,5 @@
+import { createRecordingAiTraceSink } from '@jini-ai/core/contracts/ai-trace';
+import { withAiTracing } from '../../ai-trace-lifecycle.js';
 import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import type { RuntimeLock, RuntimeLockAcquireContext, RuntimeLockHandoffContext } from '@jini-ai/core/contracts/agents';
 import { replyLengthGuidance } from '@jini-ai/core/contracts/agents/reply-length';
@@ -447,9 +449,10 @@ interface Harness {
 }
 
 /** Builds a real in-memory `RunLifecycle` (matching run-lifecycle.test.ts's precedent) plus an `AgentExecutor` wired entirely to injected fakes — no real subprocess, filesystem, or PATH lookup. */
-function createHarness(options: HarnessOptions = {}): Harness {
+function createHarness(options: HarnessOptions = {}, traceSink?: ReturnType<typeof createRecordingAiTraceSink>): Harness {
   const eventLog = createInMemoryEventLog({});
-  const lifecycle = createRunLifecycle({ eventLog });
+  const runLifecycle = createRunLifecycle({ eventLog });
+  const lifecycle = traceSink ? withAiTracing({ lifecycle: runLifecycle, sink: traceSink }) : runLifecycle;
   const child = createFakeChild('childPid' in options ? options.childPid : 4242, {
     ...(options.omitStdin !== undefined ? { omitStdin: options.omitStdin } : {}),
   });
@@ -537,8 +540,9 @@ function agentPayloadTypes(events: RunProtocolEvent[]): string[] {
 
 describe('AgentExecutor — successful run end-to-end', () => {
   it('spawns the resolved binary, streams a realistic codex-shaped turn, and finishes succeeded', async () => {
-    const { lifecycle, executor, child, spawnCalls } = createHarness();
-    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
+    const trace = createRecordingAiTraceSink();
+    const { lifecycle, executor, child, spawnCalls } = createHarness({}, trace);
+    const { run } = await lifecycle.start({ contextRef: 'ctx-1' }, { agentId: 'fake-agent' });
 
     const runPromise = executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'do the thing', cwd: '/work' });
     await flushAsync();
@@ -595,6 +599,10 @@ describe('AgentExecutor — successful run end-to-end', () => {
 
     const toolUseEvent = events.find((e) => e.kind === 'agent' && (e.payload as RunAgentPayload).type === 'tool_use');
     expect(toolUseEvent?.payload).toMatchObject({ id: 'call-1', name: 'Bash', input: { command: 'echo hi' } });
+
+    expect(trace.events.filter(event => event.kind === 'tool_call')).toMatchObject([
+      { toolCallId: `${run.id}:turn:0:tool:call-1`, name: 'Bash', isError: false },
+    ]);
 
     const endEvent = events[events.length - 1];
     expect(endEvent).toMatchObject({ kind: 'end', payload: { status: 'succeeded', code: 0, signal: null } });

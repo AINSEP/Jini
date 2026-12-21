@@ -1,8 +1,8 @@
-import { getRecord, initializingStatus, optionalNumber, pickUsage } from '../../json-event-stream-shared.js';
+import { getRecord, initializingStatus, optionalNumber, pickUsage, stringifyContent } from '../../json-event-stream-shared.js';
 import type { JsonObject, ParserState, StreamEventHandler, UsageFields } from '../../json-event-stream-shared.js';
 
-export type CursorStreamState = { textSoFar: string; turnStart: number };
-export function createCursorStreamState(): CursorStreamState { return { textSoFar: '', turnStart: 0 }; }
+export type CursorStreamState = { textSoFar: string; turnStart: number; toolUses: Set<string>; toolResults: Set<string> };
+export function createCursorStreamState(): CursorStreamState { return { textSoFar: '', turnStart: 0, toolUses: new Set(), toolResults: new Set() }; }
 
 function extractCursorText(message: unknown): string {
   const content = getRecord({ value: message })?.content;
@@ -62,6 +62,40 @@ function handleCursorAssistant({ obj, onEvent, state }: { obj: JsonObject; onEve
   return true;
 }
 
+function emitCursorToolResult({ id, call, onEvent, state }: {
+  id: string; call: JsonObject; onEvent: StreamEventHandler; state: CursorStreamState;
+}): void {
+  // Cursor can replay completed calls, including in a resumed stream.
+  if (state.toolResults.has(id)) return;
+  state.toolResults.add(id);
+  const result = getRecord({ value: call.result });
+  onEvent({ type: 'tool_result', toolUseId: id, content: stringifyContent({ value: call.result ?? '' }),
+    isError: result?.error !== undefined || result?.failure !== undefined });
+}
+
+const CURSOR_TOOL_NAMES: Readonly<Record<string, string>> = {
+  shellToolCall: 'Bash', editToolCall: 'Edit', writeToolCall: 'Write', webFetchToolCall: 'WebFetch',
+};
+
+function handleCursorTool({ obj, onEvent, state }: { obj: JsonObject; onEvent: StreamEventHandler; state: CursorStreamState }): boolean {
+  const id = obj.call_id;
+  const completed = obj.subtype === 'completed';
+  // Keep unfamiliar frames available through the parser's raw-event fallback.
+  if (typeof id !== 'string' || (!completed && obj.subtype !== 'started')) return false;
+  const [entry] = Object.entries(getRecord({ value: obj.tool_call }) ?? {});
+  const call = getRecord({ value: entry?.[1] });
+  if (!entry || !call) return false;
+  // Agent CLI can report completion without a preceding start.
+  if (!state.toolUses.has(id)) {
+    state.toolUses.add(id);
+    const [key] = entry;
+    const args = getRecord({ value: call.args }) ?? {};
+    onEvent({ type: 'tool_use', id, name: Object.hasOwn(CURSOR_TOOL_NAMES, key) ? CURSOR_TOOL_NAMES[key]! : key, input: args });
+  }
+  if (completed) emitCursorToolResult({ id, call, onEvent, state });
+  return true;
+}
+
 const CURSOR_USAGE_FIELDS: UsageFields = [
   ['inputTokens', 'input_tokens'],
   ['outputTokens', 'output_tokens'],
@@ -82,6 +116,8 @@ export function handleCursorEvent(
   }
 
   if (obj.type === 'assistant' && obj.message) return handleCursorAssistant({ obj, onEvent, state });
+
+  if (obj.type === 'tool_call') return handleCursorTool({ obj, onEvent, state: state.cursor });
 
   if (obj.type === 'result') {
     const usage = getRecord({ value: obj.usage });
