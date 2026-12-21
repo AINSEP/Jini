@@ -1,5 +1,6 @@
 ## Unreleased
 
+- `AgentToolSideEffect` gained the member `'spends-money'` in 0.7.43 without a note here. An app with an exhaustive `Record<AgentToolSideEffect, …>` or `switch` over the union stops type-checking until it adds a `'spends-money'` entry. Treat it as the app's most guarded effect: the tool spends real money, so require an explicit approval before it runs (for example, `'spends-money': 'destructive'` in an effect-to-risk map).
 - Add a shared stale-chunk classifier and a per-tab, per-URL reload guard for browser lazy loaders.
 
 ## 0.7.29
