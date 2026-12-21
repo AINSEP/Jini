@@ -1,3 +1,4 @@
+import { isForkSeed } from '../fork-from-message.js';
 import { buildTranscript, latestUserPromptFromHistory } from "../transcript.js";
 import { transcriptOmissionMarker } from "../transcript-omission.js";
 import type { ChatMessage } from "../messages.js";
@@ -173,19 +174,29 @@ export function resolveLocalCliPrompt(
   if (!carriesOwnMemory) return runPrompt({ history: input.history });
   let lastOwnAnswer = -1;
   input.history.forEach((message, index) => {
-    if (message.role === 'assistant' && (!message.agentId || message.agentId === input.agentId) && isAnsweredAssistantTurn(message)) lastOwnAnswer = index;
+    if (isOwnAssistantAnswer(message, input.agentId)) lastOwnAnswer = index;
   });
   const unseen = input.history.slice(lastOwnAnswer + 1);
-  const crossedAgents = unseen.some(message => message.role === 'assistant' && message.agentId && message.agentId !== input.agentId);
+  const hasUnseenContext = unseen.some(message => needsTranscriptContext(message, input.agentId));
   // BEHAVIOR CHANGE (2026-09-11, Defect 2): the resume-capable branch was `latestUserPrompt` — the
   // single newest user turn, on the assumption that everything before it is already inside the
   // CLI's own session. That assumption holds only for turns the agent actually answered; a turn
   // whose run died before the CLI read its prompt is in neither place, and nothing ever sent it
   // again. `undeliveredUserPrompt` returns the identical single string in the ordinary case and
   // differs only when there is genuinely something unanswered to catch up on.
-  return crossedAgents ? runPrompt({ history: unseen }) : undeliveredUserPrompt({ history: input.history });
+  return hasUnseenContext ? runPrompt({ history: unseen }) : undeliveredUserPrompt({ history: input.history });
 }
 
+
+function isOwnAssistantAnswer(message: ChatMessage, agentId: string | undefined): boolean {
+  return message.role === 'assistant' && (!message.agentId || message.agentId === agentId)
+    && isAnsweredAssistantTurn(message) && !isForkSeed(message);
+}
+
+function needsTranscriptContext(message: ChatMessage, agentId: string | undefined): boolean {
+  // A new CLI thread also needs the seed even when its runtime normally carries its own history.
+  return isForkSeed(message) || (message.role === 'assistant' && !!message.agentId && message.agentId !== agentId);
+}
 
 /** The newest `role: "user"` message in a history, or `undefined` when it has none.
  * @complexity O(n) in history length. */

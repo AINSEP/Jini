@@ -487,3 +487,8 @@ The driver can use `createExternalDriverClient({ url, token }, { signal })` or c
 - `GET /turns/next` returns the pending request or HTTP 204 while idle. Polling leaves the request pending.
 - `POST /turns/{turnId}/reply` takes JSON with either `{ "text": "..." }` or `{ "toolCalls": [{ "name": "...", "input": {} }] }`. HTTP 204 confirms acceptance. HTTP 404 indicates the turn already settled or never existed.
 - Malformed replies receive HTTP 400 and fail the active step with `ExternalDriverError` code `malformed-reply`. An invalid token receives HTTP 401 with `bad-token` and leaves the active step pending. An unanswered step fails in the host with `timeout`.
+
+Codex supports Always on chats through its stdio app-server. The daemon sleeps
+idle processes after 15 minutes by default and resumes the saved CLI thread on
+the next turn. Peer mail is included in the next owner turn. Older CLIs use
+per-turn exec and report `CODEX_APP_SERVER_UNAVAILABLE`.

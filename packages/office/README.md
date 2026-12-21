@@ -77,6 +77,12 @@ editable or preview surface. The wrapper accepts data-paged, data-paper,
 data-orientation and data-margin. The CSS reads Office custom properties
 and falls back to shared Jini tokens.
 
+## PDF
+
+Import `@jini-ai/office/pdf` for PDF result types and editor ports. Select the browser PDF.js worker, Node engine, or standalone pdf-lib engine through the optional adapter subpaths. The browser receives worker creation and runtime assets from its host. Hosts may pass the file processor's `viewerPdfText` through the text-reader hook and provide `adaptPdfMerger(mergePdfs)` as the Node engine's merge port. For page images, pass the file processor's `openPdfRaster` into `createPdfPageReader`.
+
+The signing adapter accepts an injected draft repository and file library. The compatibility SQLite adapter reads the existing draft, appearance and audit tables. Use the same transaction for signed-copy metadata, chat links, the draft revision and its audit record. Use `bindPdfToolCommands` to publish agent-visible definitions through the existing Jini executor. The host transports user approvals and native renderer results. Theme the PDF page through `--jini-office-pdf-*` variables or provide your own stylesheet. The bundled defaults are available as the separate `@jini-ai/office/pdf/styles.css` import.
+
 ### Document adapters
 
 - `@jini-ai/office/docs/docx` reads editable DOCX HTML and legacy Word text and writes DOCX bytes.
@@ -101,6 +107,11 @@ DOCX import maps the final Word section's paper size, orientation and margin to
 the editor's document-wide page preset. It imports default repeating regions as
 paragraph text and keeps explicit page breaks in the editable body.
 
+Agent document edits apply directly by default. Set
+`DocCommandHost.suggestAgentEdits` to `true` to record edits to saved documents
+as suggestions and review them in the editor. Save and export use the current
+document text and report `pending` and `pendingSuggestions`, respectively.
+
 ## Spreadsheets
 
 Import `@jini-ai/office/spreadsheets` for the sparse workbook model, A1 range operations,
@@ -122,8 +133,8 @@ Install the optional peers required for the adapters selected by the host.
 SQLite queries run against an isolated in-memory table named `sheet`. Use the
 quoted column names from `sheet.inspect` and SQLite SQL. Boolean cells use SQLite
 integers and direct projections return booleans. The adapter honors the caller's
-row limit and abort signal. Hosts can set `limits.queryRows`, `limits.saveRows`,
-and `limits.sqlChars` on `createSheets`. Each limit defaults to unlimited.
+row limit and abort signal. Hosts can set `sheetLimits.queryRows`, `sheetLimits.saveRows`,
+and `sheetLimits.sqlChars` on `createSheets`. Each limit defaults to unlimited.
 A missing peer produces `missing-better-sqlite3` with installation instructions.
 
 The Office plugin's spreadsheet fragment is available at
@@ -131,3 +142,12 @@ The Office plugin's spreadsheet fragment is available at
 editor bridge and supply a lazy grid loader for editing. Library selection, file
 delivery, chart rendering, assistant focus, localization, and appearance are
 injected through the page's mount options.
+
+Spreadsheet hosts can pass `sheetLimits` to `createWorkbookPort` (editor
+workbooks), `createSheets` (file and query operations), and
+`SpreadsheetToolHost` (tool range reads). Defaults support
+1,048,576 rows and 16,384 columns. Optional settings include `cells`,
+`cellChars`, `formulaChars`, `queryRows`, `saveRows`, and `sqlChars`.
+Cell count, text and formula length, query and save result rows, and SQL
+length have no default Office limits.
+Limit errors use `invalid-range` and name the setting and its configured value.

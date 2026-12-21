@@ -1,0 +1,64 @@
+import { OfficeError } from '../core/errors.js';
+
+export type SlideCellValue = string | number | boolean | null;
+export interface SlideWorksheet {
+  rows: number;
+  columns: number;
+  cells: Iterable<{ row: number; column: number; value: SlideCellValue }>;
+}
+import type { ChartData, ChartSource } from './schema.js';
+
+function coordinate(value: string) {
+  const match = /^([A-Z]+)([1-9]\d*)$/u.exec(value);
+  if (!match) throw new OfficeError('invalid-range', 'Enter a range such as A1:B8.');
+  const column = [...match[1]!].reduce((total, letter) => total * 26 + letter.charCodeAt(0) - 64, 0);
+  return { row: Number(match[2]) - 1, column: column - 1 };
+}
+
+type Coordinate = ReturnType<typeof coordinate>;
+type Range = { start: Coordinate; end: Coordinate };
+type Pair = [SlideCellValue, SlideCellValue];
+
+function sheetRange(sheet: SlideWorksheet, range: string): Range {
+  const [first = '', last = ''] = range.split(':');
+  const start = coordinate(first);
+  const end = coordinate(last);
+  if (end.column !== start.column + 1 || end.row < start.row) {
+    throw new OfficeError('invalid-range', 'Choose two adjacent columns with rows in ascending order.');
+  }
+  if (end.column >= sheet.columns || end.row >= sheet.rows) throw new OfficeError('invalid-range', 'The range extends outside the worksheet.');
+  return { start, end };
+}
+
+function readPairs(sheet: SlideWorksheet, { start, end }: Range) {
+  const rows = new Map<number, Pair>();
+  for (const { row, column, value } of sheet.cells) {
+    if (row < start.row || row > end.row || column < start.column || column > end.column) continue;
+    const pair = rows.get(row) ?? [null, null];
+    pair[column - start.column] = value;
+    rows.set(row, pair);
+  }
+  return rows;
+}
+
+function chartPoint([label, raw]: Pair, row: number) {
+  if (raw === null || raw === '') return;
+  const value = typeof raw === 'string' && raw.trim() ? Number(raw) : raw;
+  if (typeof value !== 'number' || !Number.isFinite(value)) throw new OfficeError('invalid-range', `The value on row ${row + 1} must be a number.`);
+  return { label: String(label ?? '').trim().slice(0, 80) || `Row ${row + 1}`, value };
+}
+
+export function pointsFrom(sheet: SlideWorksheet, source: ChartSource): ChartData {
+  const range = sheetRange(sheet, source.range);
+  const { start, end } = range;
+  const rows = readPairs(sheet, range);
+  const points: ChartData['points'] = [];
+  for (let row = start.row + Number(source.headers); row <= end.row; row++) {
+    const pair = rows.get(row);
+    const point = pair && chartPoint(pair, row);
+    if (point) points.push(point);
+  }
+  if (!points.length) throw new OfficeError('invalid-range', 'The range contains no numeric values.');
+  const header = source.headers ? rows.get(start.row)?.[1] : null;
+  return { series: String(header ?? '').trim().slice(0, 80) || 'Value', points };
+}

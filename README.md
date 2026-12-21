@@ -49,6 +49,41 @@ HTTP status, CLI stderr and exit details alongside the run ID. Import `fromHttpR
 keep `run.failure` for programmatic use. The standard daemon retains a local failure trace
 by default.
 
+## Default-on observability recipe
+
+Call once at server boot. Install `better-sqlite3` in the host for local storage.
+
+```ts
+import { createDefaultLocalObservability } from '@jini-ai/server/observability';
+import { openDefaultLocalTrace } from '@jini-ai/provider-plugins/observability-sqlite-trace/default';
+import { registerBrowserObservabilityRoute } from '@jini-ai/http-kit';
+
+const telemetry = createDefaultLocalObservability({ appName, dataDir, openLocalTrace: openDefaultLocalTrace });
+registerBrowserObservabilityRoute({
+  app, path: '/api/observability', observability: telemetry.observability, adapter,
+});
+```
+
+Use `telemetry.tracker` in server code and pass `telemetry.aiTraceSink` to the
+run lifecycle or `createAiTraceRecorder`. Await `telemetry.close()` at shutdown.
+SQLite records to `<dataDir>/traces/<appName>.sqlite` with 7-day and 50 MiB retention.
+Without the native driver, the host logs `OBSERVABILITY_SQLITE_UNAVAILABLE` once
+and continues with any supplied sinks. The route uses your usual origin policy.
+
+```ts
+import { createBrowserObservabilityPort } from '@jini-ai/diagnostics/observability';
+
+const observability = createBrowserObservabilityPort({ path: '/api/observability' });
+// Use observability as the port supplied to instrumentStudioApi.
+```
+
+For plugin-backed destinations, register `defaultObservabilityProviderContracts`
+with your plugin host and call `bindDefaultObservabilityProviders` from
+`@jini-ai/server/observability` at boot, passing the same opener.
+Select installed OpenTelemetry, Sentry, or Langfuse providers with their host
+settings. PostHog requires the owner's analytics consent callback. The binding
+returns the same diagnostics ports and closes its selected leases on shutdown.
+
 ## Development
 
 Requirements: Node.js 24 and pnpm 10.

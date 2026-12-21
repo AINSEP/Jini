@@ -37,6 +37,12 @@ pending work. The route includes the piece, view and optional host-owned params.
 loader renders a coded status at the page boundary. Pass `disabledPieces`
 to omit pieces from the shell or supply the initial route used by the host.
 
+For PDFs, import `loadPdfPage` from the declared `pdf/page.js` asset and set
+`loaders.pdf` to `() => loadPdfPage({ transport, library, ui })`. The adapter lazily
+loads the PDF page and delegates links between the list, viewer and signing
+workspace to the shell. The host supplies custom controls and its viewer
+engine through `ui`. See [PDF mount and styling](pdf/README.md).
+
 Each group exposes its page descriptor under `@jini-ai/agent-plugins/office/`
 followed by `docs`, `spreadsheets`, `slides`, `pdf`, `export`, `notes` or
 `stickies`. The manifest lists the views and local tools for each group. Compose
@@ -131,3 +137,17 @@ Bind `open` and `patch` to the workspace editor service. Optionally supply
 `download`, `pick`, `ask`, `select`, and a numeric `mountChart` slot. Import
 `@jini-ai/office/spreadsheets/styles.css` for the editor chrome and
 `@jini-ai/office/spreadsheets/univer.css` for the default grid adapter styles.
+
+## Slides
+
+The Office shell loads Slides on demand through its existing page slot when the host provides `invoke`. Open an editor with `office.open('slides', 'editor', { ref })` or start its presenter or audience view with `office.open('slides', 'presenter', { ref, slideId })`. Use the host's authenticated user session so the editor receives full snapshots and native byte replies. The declared Slides stylesheet is optional.
+
+Use `registerSlidesTools` from `@jini-ai/office/slides/tools` with the existing executor, host session policy, storage, asset resolution, and capture ports. Agent calls retain the compact result projections. The host can supply Library file picking, an annotation canvas, a fullscreen binding, and `renderStructured` from the optional React renderer. Provide `renderDeck` as `renderStructured` to retain editable shapes and text in PowerPoint. The browser mount also accepts a host export handler that returns already rendered file bytes.
+
+Use `@jini-ai/office/slides/styles.css` in a direct React mount, or load the fragment's declared stylesheet through the plugin page loader. Override `--jini-office-slides-cover-bg`, `--jini-office-slides-cover-ink`, `--jini-office-slides-cover-accent`, and `--jini-office-slides-dialog-scrim` at the Slides root.
+
+The Slides request and change channels default to `office:slides:request` and
+`office:slides:changed`. Hosts can resolve custom transport IDs with
+`resolveSlideIds({ request, changed, component })`. To override the
+`OfficeSlideDeck` chat component ID, pass the same IDs to
+`registerSlidesTools({ ids, ...ports })` and `createChatDeckSpec(ids)`.

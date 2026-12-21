@@ -1,3 +1,4 @@
+import type { OfficeAbortSignal } from '../../storage.js';
 import type { Artifact, ArtifactRef, ArtifactWrite, OfficeArtifacts } from '../../export.js';
 import { checkCancellation, copyFile } from '../../core/files.js';
 import { matchRevision, requireRow, snapshot } from '../../core/rows.js';
@@ -47,7 +48,8 @@ export function bindSqliteArtifacts<Content>(
 ): OfficeArtifacts {
   const store = work.store('artifact');
 
-  async function saveBatch(inputs: readonly ArtifactWrite[]) {
+  async function saveBatch(inputs: readonly ArtifactWrite[], signal?: OfficeAbortSignal) {
+    checkCancellation(signal, 'artifact publication');
     // Snapshot every input before awaiting I/O so later items cannot be mutated during staging.
     const copies = inputs.map(({ file, ...input }) => ({ ...snapshot(input), file: copyFile(file) }));
     const staged: StagedWrite[] = [];
@@ -55,13 +57,14 @@ export function bindSqliteArtifacts<Content>(
     try {
       for (const { file, ...input } of copies) {
         const { name, mimeType, bytes } = file;
-        staged.push({ ...input, name, mimeType, staged: await blobs.blobs.stage(bytes) });
+        staged.push({ ...input, name, mimeType, staged: await blobs.blobs.stage(bytes, signal) });
       }
       saved = await work.transact(async tx => {
         const artifacts = tx.store('artifact');
         const sources = tx.store('source');
         const saved: Artifact[] = [];
         for (const input of staged) saved.push(await publish(artifacts, sources, blobs, input));
+        checkCancellation(signal, 'artifact publication');
         return saved;
       });
     } catch (error) {
@@ -100,8 +103,8 @@ export function bindSqliteArtifacts<Content>(
         return officeIo('artifact read', () => blobs.readPublished(current.row.blob, signal));
       });
     },
-    async save(input) {
-      const [saved] = await saveBatch([input]);
+    async save(input, signal) {
+      const [saved] = await saveBatch([input], signal);
       return saved!;
     },
     saveBatch,

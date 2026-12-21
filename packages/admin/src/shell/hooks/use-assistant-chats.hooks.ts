@@ -72,6 +72,8 @@ export interface UseAssistantChats {
    * message reaching no agent and no later prompt). Never rejects; a failed write releases the id
    * so the delta-driven `flush` can still pick it up.
    */
+  onForkFromMessage?: ((input: { sessionId: string; messageId: string }) => void) | undefined;
+  forkError?: { message: string; code: string } | undefined;
   persistUserTurn: (required: { conversationId: string; message: ChatMessage }) => Promise<void>;
 }
 
