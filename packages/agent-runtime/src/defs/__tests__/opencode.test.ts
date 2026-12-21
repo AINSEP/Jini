@@ -168,3 +168,14 @@ it('honors restricted OpenCode allow-lists while explicit capability denies win'
     edit: 'deny', write: 'deny', patch: 'deny', apply_patch: 'deny', webfetch: 'deny', websearch: 'deny',
   });
 });
+
+describe('opencode permission flag', () => {
+  const args = (capabilities: Record<string, boolean>, permissionMode?: 'restricted') =>
+    opencodeAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { options: { capabilities, ...(permissionMode ? { permissionMode } : {}) } }).slice(3);
+
+  it('passes whichever flag the build offers, and neither when restricted', () => {
+    expect(args({ autoApprove: true, skipPermissions: false })).toEqual(['--auto']);
+    expect(args({ autoApprove: false, skipPermissions: true })).toEqual(['--dangerously-skip-permissions']);
+    expect(args({ autoApprove: true, skipPermissions: true }, 'restricted')).toEqual([]);
+  });
+});
