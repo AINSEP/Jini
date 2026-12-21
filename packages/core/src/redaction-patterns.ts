@@ -182,6 +182,7 @@ export function looksLikeKeySecret(value: string): boolean {
   return /^[A-Za-z0-9_+/-]{32,}={0,2}$/.test(value) && new Set(value).size >= 16;
 }
 const RUNTIME_SECRET_LABELS = `${SERIALIZED_SECRET_LABELS}|(?<![?&])key`;
+// Structured fields contain the name alone, with no surrounding prose or URL separators.
 export const STRUCTURED_SECRET_FIELD_RE = new RegExp(`^(?:${SERIALIZED_SECRET_LABELS})$`, 'i');
 export const MASK_AWARE_LABELED_SECRET_RE = new RegExp(
   `(?<![\\w-])(["']?)(${RUNTIME_SECRET_LABELS})\\1\\s*[:=]\\s*`
