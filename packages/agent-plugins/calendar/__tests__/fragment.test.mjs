@@ -284,6 +284,10 @@ for (const view of ['month', 'week']) {
     assert.equal(styleFor('.jini-calendar__grid').getPropertyValue('grid-template-columns'), 'repeat(7, minmax(0, 1fr))');
     assert.equal(styleFor('.jini-calendar__weekdays').getPropertyValue('grid-template-columns'), 'subgrid');
     assert.equal(styleFor('.jini-calendar__weekdays').getPropertyValue('grid-column'), '1 / -1');
+    const nav = styleFor('.jini-calendar__toolbar button.jini-calendar__nav');
+    assert.equal(nav.getPropertyValue('inline-size'), '32px');
+    assert.equal(nav.getPropertyValue('block-size'), '32px');
+    assert.equal(nav.getPropertyValue('border'), '0');
     for (const [action, name] of [['prev', `Previous ${view}`], ['next', `Next ${view}`]]) {
       const button = fragment.querySelector(`button[data-action="${action}"]`);
       assert.equal(button.getAttribute('aria-label'), name);
