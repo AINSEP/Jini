@@ -31,17 +31,15 @@ import { acpRawEventShape, promotedAmrStderrPayload } from './updates.js';
 import { buildPromptBlocks } from './session-params.js';
 import { createAcpSessionState } from './session-state.js';
 import type { AcpSessionController, AcpSessionEffects, AcpSessionState, AttachAcpSessionOptions, ResolvedAcpSessionOptions } from './session-types.js';
-
-/** `source` tag on every diagnostic this session reports about the ACP JSON-RPC stream. */
-const ACP_JSON_RPC_SOURCE = 'acp-json-rpc';
-interface SuppressionSummary {
-  suppressedChars: number;
-  suppressedChunks: number;
-  openedBlocks: number;
-  closedBlocks: number;
-}
-
-type SuppressionStats = SuppressionSummary & { pendingCandidateChars: number; suppressing: boolean };
+import {
+  ACP_JSON_RPC_SOURCE,
+  emitArtifactTextSuppressionSummary,
+  emitToolCallTextSuppressionSummary,
+  emptySuppressionSummary,
+  noteArtifactTextSuppression,
+  noteToolCallTextSuppression,
+  type SuppressionSummary,
+} from './session-suppression.js';
 
 /** Mutable state of one attached ACP session, shared by the helpers below. */
 export interface AcpRun {
@@ -71,10 +69,6 @@ export interface AcpRun {
 }
 
 type FailOptions = { forceModelUnavailable?: boolean; details?: unknown; retryable?: boolean };
-
-function emptySuppressionSummary(): SuppressionSummary {
-  return { suppressedChars: 0, suppressedChunks: 0, openedBlocks: 0, closedBlocks: 0 };
-}
 
 /** Builds the run context, rejecting a child without piped stdin/stdout. */
 export function createAcpRun({ options, resolved }: {
@@ -295,108 +289,6 @@ function emitVisibleTextDelta(run: AcpRun, { delta }: { delta: string }): void {
     });
   }
   sendAgent({ run, payload: { type: 'text_delta', delta } });
-}
-
-function applySuppressionStats({ summary, stats, delta }: {
-  summary: SuppressionSummary;
-  stats: SuppressionStats;
-  delta: number;
-}): void {
-  summary.suppressedChars += delta;
-  summary.suppressedChunks = stats.suppressedChunks;
-  summary.openedBlocks = stats.openedBlocks;
-  summary.closedBlocks = stats.closedBlocks;
-}
-
-function sendSuppressionDiagnostic(run: AcpRun, diagnostic: {
-  name: string;
-  reason: string;
-  summary: SuppressionSummary;
-  stats: SuppressionStats;
-}): void {
-  if (run.artifactSuppressionDiagnosticCount >= ACP_RAW_EVENT_SHAPE_DIAGNOSTIC_LIMIT) return;
-  run.artifactSuppressionDiagnosticCount += 1;
-  const { summary, stats } = diagnostic;
-  sendAgent({ run,
-    payload: {
-    type: 'diagnostic',
-    name: diagnostic.name,
-    source: ACP_JSON_RPC_SOURCE,
-    elapsedMs: Date.now() - run.runStartedAt,
-    reason: diagnostic.reason,
-    suppressedChars: summary.suppressedChars,
-    suppressedChunks: summary.suppressedChunks,
-    openedBlocks: summary.openedBlocks,
-    closedBlocks: summary.closedBlocks,
-    pendingCandidateChars: stats.pendingCandidateChars,
-    suppressing: stats.suppressing,
-  },
-  });
-}
-
-function noteArtifactTextSuppression(run: AcpRun, { reason }: { reason: string }): void {
-  const { state } = run;
-  if (!state.dsmlArtifactSuppressor) return;
-  const stats = state.dsmlArtifactSuppressor.stats();
-  const suppressedDelta = stats.suppressedChars - state.dsmlArtifactSuppressorLastSuppressedChars;
-  if (suppressedDelta <= 0) return;
-  state.dsmlArtifactSuppressorLastSuppressedChars = stats.suppressedChars;
-  applySuppressionStats({ summary: run.artifactTextSuppressionSummary, stats, delta: suppressedDelta });
-  sendSuppressionDiagnostic(run, {
-    name: 'acp_artifact_text_suppression', reason, summary: run.artifactTextSuppressionSummary, stats,
-  });
-}
-
-function emitArtifactTextSuppressionSummary(run: AcpRun): void {
-  const summary = run.artifactTextSuppressionSummary;
-  if (summary.suppressedChars <= 0) return;
-  if (run.resolved.executionProfile === 'filesystem') {
-    sendAgent({ run,
-      payload: {
-      type: 'diagnostic',
-      name: 'unexpected_text_artifact_in_filesystem_run',
-      source: ACP_JSON_RPC_SOURCE,
-      elapsedMs: Date.now() - run.runStartedAt,
-      suppressedChars: summary.suppressedChars,
-      suppressedChunks: summary.suppressedChunks,
-      openedBlocks: summary.openedBlocks,
-      closedBlocks: summary.closedBlocks,
-    },
-    });
-  }
-  sendAgent({ run,
-    payload: {
-    type: 'diagnostic',
-    name: 'acp_artifact_text_suppression_summary',
-    source: ACP_JSON_RPC_SOURCE,
-    elapsedMs: Date.now() - run.runStartedAt,
-    ...summary,
-  },
-  });
-}
-
-function noteToolCallTextSuppression(run: AcpRun, { reason }: { reason: string }): void {
-  const stats = run.toolCallTextSuppressor.stats();
-  const suppressedDelta = stats.suppressedChars - run.toolCallTextSuppressorLastSuppressedChars;
-  if (suppressedDelta <= 0) return;
-  run.toolCallTextSuppressorLastSuppressedChars = stats.suppressedChars;
-  applySuppressionStats({ summary: run.toolCallTextSuppressionSummary, stats, delta: suppressedDelta });
-  sendSuppressionDiagnostic(run, {
-    name: 'acp_tool_call_text_suppression', reason, summary: run.toolCallTextSuppressionSummary, stats,
-  });
-}
-
-function emitToolCallTextSuppressionSummary(run: AcpRun): void {
-  if (run.toolCallTextSuppressionSummary.suppressedChars <= 0) return;
-  sendAgent({ run,
-    payload: {
-    type: 'diagnostic',
-    name: 'acp_tool_call_text_suppression_summary',
-    source: ACP_JSON_RPC_SOURCE,
-    elapsedMs: Date.now() - run.runStartedAt,
-    ...run.toolCallTextSuppressionSummary,
-  },
-  });
 }
 
 export function sendPrompt(run: AcpRun): void {
