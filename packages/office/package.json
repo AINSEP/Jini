@@ -133,7 +133,7 @@
       "csv-parse": "opt-in: import @jini-ai/office/spreadsheets/xlsx \u2014 Install csv-parse before enabling the corresponding spreadsheet adapter.",
       "csv-stringify": "opt-in: import @jini-ai/office/spreadsheets/xlsx \u2014 Install csv-stringify before enabling the corresponding spreadsheet adapter.",
       "rxjs": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc \u2014 Install rxjs before enabling the corresponding spreadsheet adapter.",
-      "kysely": "opt-in: SQLite storage \u2014 install kysely to import @jini-ai/office/storage/sqlite."
+      "kysely": "opt-in: import @jini-ai/office/storage/sqlite \u2014 SQLite storage. Install kysely to use this adapter."
     }
   },
   "type": "module",
