@@ -39,6 +39,13 @@ export async function prepareRunHomeIfNeeded({ input, deps }: { readonly input: 
   if (entry !== undefined && mcpJsonInjection !== undefined) {
     return stageRunHome({ input, mcpHome, mcpJsonInjection, deps, stage: required => mcpHome.stage({ ...required, entry }) }, optional);
   }
+  return stageRunHomeWithoutBridge({ input, mcpHome, mcpJsonInjection, deps }, optional);
+}
+
+/** Stages a home when no bridge entry applies, or skips or refuses when there is nothing to stage. */
+async function stageRunHomeWithoutBridge({ input, mcpHome, mcpJsonInjection, deps }: {
+  input: HomeRunInput; mcpHome: HomeSlot; mcpJsonInjection: McpJsonInjectionOptions | undefined; deps: HomeDeps;
+}, optional: RunHomeOptions): Promise<PreparedRunHome | null> {
   // An explicit restriction still needs staging, while inherit-user can use native state without a bridge.
   if (optional.isolateCli === false && !mcpHome.turnsOffPersonalConfig(input)) return null;
   // An app-mode run still needs its own home when no bridge or persistent store is configured.

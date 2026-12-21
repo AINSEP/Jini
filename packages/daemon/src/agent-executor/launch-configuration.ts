@@ -389,13 +389,14 @@ async function stageIsolatedLaunchConfiguration({ scope, prepared }: { scope: Ex
 }
 
 /** Give the local-full filesystem policy the config paths it must protect. */
-function withLocalFullConfigPaths({ runtimeContext, resources, sourceConfigDir, configDirPath }: {
+function withLocalFullConfigPaths({ runtimeContext, resources, sourceConfigDir, configDir, spawnEnv }: {
   runtimeContext: RuntimeContext | undefined;
   resources: Pick<PreparedLaunch['resources'], 'preparedConfigDir'>;
   sourceConfigDir: string | undefined;
-  configDirPath: string | undefined;
+  configDir: { readonly envKey: string } | undefined;
+  spawnEnv: Readonly<Record<string, string | undefined>>;
 }, _optional: NoOptions = {}): RuntimeContext {
-  const stagedConfigDir = resources.preparedConfigDir?.path ?? configDirPath;
+  const stagedConfigDir = resources.preparedConfigDir?.path ?? (configDir && spawnEnv[configDir.envKey]);
   return {
     ...runtimeContext,
     ...(stagedConfigDir ? { stagedConfigDir } : {}),
@@ -421,7 +422,7 @@ export async function stageLaunchConfiguration({ scope, prepared }: { scope: Exe
   const configDir = scope.agentRuntime.strategies.for({ def }).configDir;
   const sourceConfigDir = configDir && scope.hostEnv[configDir.envKey]?.trim();
   const policyRuntimeContext = localFull
-    ? withLocalFullConfigPaths({ runtimeContext, resources, sourceConfigDir, configDirPath: configDir && spawnEnv[configDir.envKey] })
+    ? withLocalFullConfigPaths({ runtimeContext, resources, sourceConfigDir, configDir, spawnEnv })
     : runtimeContext;
   const baseArgs = await buildRunArgs({ input: { runId: input.runId, def, imageDelivery, imagePaths: input.imagePaths, runInput: input, cliVersion: prepared.admitted.launch.cliVersion, systemPromptOverlay, overlayDelivery, runtimeContext: policyRuntimeContext }, deps: { releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn, subagentStart: scope.agentRuntime.strategies.for({ def }).subagentStart } });
 

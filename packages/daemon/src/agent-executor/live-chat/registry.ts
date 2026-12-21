@@ -78,15 +78,21 @@ function retireAfterTurn(state: RegistryState, entry: LiveSession): Promise<void
   return active ? Promise.resolve() : retired;
 }
 
-async function closeChats(state: RegistryState, { chatId, principalId, idleOnly, afterTurn, shutdown }: CloseInput) {
-  const { entries, crashes, relay } = state;
+/** Shutdown closes the relay and inbox; a full close releases the matching peer addresses. */
+async function releaseClosedChats({ relay, live }: RegistryState, { chatId, principalId, idleOnly, afterTurn, shutdown }: CloseInput) {
+  if (shutdown) {
+    try { await relay?.close(); } finally { live.closeInbox?.(); }
+  }
+  else if (!idleOnly && !afterTurn) await relay?.releaseWhere({ chatId, principalId });
+}
+
+async function closeChats(state: RegistryState, input: CloseInput) {
+  const { chatId, principalId, idleOnly, afterTurn, shutdown } = input;
+  const { entries, crashes } = state;
   if (shutdown) state.disposed = true;
   await Promise.all(Array.from(entries.values()).filter(entry => matches(entry.chat, { chatId, principalId })
     && (!idleOnly || !entry.active())).map(entry => afterTurn ? retireAfterTurn(state, entry) : entry.stop()));
-  if (shutdown) {
-    try { await relay?.close(); } finally { state.live.closeInbox?.(); }
-  }
-  else if (!idleOnly && !afterTurn) await relay?.releaseWhere({ chatId, principalId });
+  await releaseClosedChats(state, input);
   if (!idleOnly) for (const key of [...crashes.keys()]) if (!entries.has(key)) crashes.delete(key);
 }
 
