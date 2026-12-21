@@ -112,7 +112,7 @@ export function AdminRecoveryBoundary({ incident, ...props }: RecoveryProps): Re
   return createElement(Boundary, { appName, ...props, incident: { ...incident, reporter: incident.reporter ?? reporter } });
 }
 
-function lazyOutlet<P extends object>(
+export function lazyOutlet<P extends object>(
   { load, title, step, reporter }: { load: Loader<P>; title: string; step: string; reporter: Reporter | undefined },
 ): LazyExoticComponent<ComponentType<P>> {
   let latest = lazy(load);

@@ -1,3 +1,4 @@
+import { loadBrowserChunk } from '@jini-ai/core/stale-chunk';
 import type { DocumentsUi } from './ports.js';
 import { useRef, useState } from 'react';
 import type { WorkbookPickerPorts } from './ports.js';
@@ -45,7 +46,7 @@ function DeckToolbar({ ui, useEditorFullscreenHook = ui.useFullscreen ?? useEdit
   const { fullscreen, toggle } = useEditorFullscreenHook();
   const target = { id: deck.id, revision: deck.revision };
   const exportAs = (format: ExportFormat) => action.run(async () => {
-    const { downloadDeck } = await import('./delivery.js');
+    const { downloadDeck } = await loadBrowserChunk(() => import('./delivery.js'));
     await downloadDeck(ui, deck, format, format === 'png' ? slideId : undefined);
   });
   return <header className="jini-office-slide-toolbar" data-fullscreen={fullscreen ? 'true' : undefined}>

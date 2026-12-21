@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Apply the shared reload guard to the optional syntax highlighter import.
 - Support guarded stale-chunk reloads and actionable import errors in the standard kit error boundary.
 
 ## 0.7.23

@@ -4,7 +4,8 @@
 // safeguards on jini- classes, so no style string ships from this module.
 export { useGallerySelection, type GallerySelectionImage } from './hooks/GallerySelection.hooks.js';
 import type { ComponentType, ReactNode } from 'react';
-import { createElement } from 'react';
+import { createElement, Suspense } from 'react';
+import { lazyOutlet } from '../../core/react/bind-react.js';
 import type { AdminInstance, AdminModuleUi, UseAdminController } from '@jini-ai/core/contracts/admin-module';
 import type { OverlayPort } from '../../react/overlays.js';
 import { mediaModule } from '../media.module.js';
@@ -15,6 +16,12 @@ export type { MediaPageProps } from './hooks/MediaPage.hooks.js';
 export { useMediaPorts, MediaControllerContext } from './hooks/MediaPorts.hooks.js';
 /** The host injects the renderer helpers; this module states the contract and imports no implementation. */
 type ModuleUi<Page, Tab> = AdminModuleUi<Page, Tab, ComponentType<{ admin: AdminInstance; children: ReactNode }>>;
+const LazyMediaPicker = lazyOutlet({
+  load: async () => ({ default: (await import('./components/MediaPicker.js')).MediaPicker }),
+  title: 'The media picker could not open.',
+  step: 'Open media picker',
+  reporter: undefined,
+});
 /** The host's overlay renders the picker outside this module's Provider, so the picker carries the
  * injected controller hook itself. */
 function mediaPickerFactory({ overlays, useController }: { overlays: OverlayPort; useController: UseAdminController }) {
@@ -38,17 +45,17 @@ function mediaPickerFactory({ overlays, useController }: { overlays: OverlayPort
         signal?.addEventListener('abort', onAbort, { once: true });
         if (signal?.aborted) abort.abort();
         try {
-          const { MediaPicker } = await import('./components/MediaPicker.js');
-          if (abort.signal.aborted) return null;
           return await overlays.open(
             {
               render: ({ resolve, cancel }) =>
-                createElement(MediaControllerContext.Provider, { value: useController }, createElement(MediaPicker, {
+                createElement(MediaControllerContext.Provider, { value: useController }, createElement(Suspense, {
+                  fallback: createElement('p', { role: 'status' }, 'Loading media picker…'),
+                }, createElement(LazyMediaPicker, {
                   api: ports.mediaApi as MediaApiPort,
                   accept,
                   onChoose: resolve,
                   onClose: cancel,
-                })),
+                }))),
             },
             { signal: abort.signal },
           );
