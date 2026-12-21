@@ -53,7 +53,16 @@
       "./pdf/tools": "node",
       "./pdf/signing": "node",
       "./pdf/signing-sqlite": "node",
-      "./pdf/styles.css": "universal"
+      "./pdf/styles.css": "universal",
+      "./notes/sqlite": "node",
+      "./notes/wire": "universal",
+      "./stickies/sqlite": "node",
+      "./stickies/wire": "universal",
+      "./notes/react": "browser",
+      "./notes/styles.css": "browser",
+      "./stickies/react": "browser",
+      "./stickies/styles.css": "browser",
+      "./export/styles.css": "browser"
     },
     "optionalPeerEntries": {
       "@tiptap/core": [
@@ -78,10 +87,14 @@
         "./docs/tiptap"
       ],
       "react": [
-        "./docs/tiptap"
+        "./docs/tiptap",
+        "./notes/react",
+        "./stickies/react"
       ],
       "react-dom": [
-        "./docs/tiptap"
+        "./docs/tiptap",
+        "./notes/react",
+        "./stickies/react"
       ],
       "jszip": [
         "./docs/docx"
@@ -159,10 +172,10 @@
         "./pdf/pdfjs-node"
       ],
       "pdf-lib": [
+        "./slides/pptx",
         "./pdf/pdf-lib",
         "./pdf/pdfjs-browser",
-        "./pdf/pdfjs-node",
-        "./slides/pptx"
+        "./pdf/pdfjs-node"
       ],
       "playwright": [
         "./slides/capture"
@@ -174,6 +187,15 @@
         "./pdf/pdfjs-browser",
         "./pdf/pdfjs-node",
         "./pdf/worker"
+      ],
+      "@dnd-kit/core": [
+        "./stickies/react"
+      ],
+      "@dnd-kit/sortable": [
+        "./stickies/react"
+      ],
+      "@dnd-kit/utilities": [
+        "./stickies/react"
       ],
       "better-sqlite3": [
         "./spreadsheets/sqlite"
@@ -216,6 +238,9 @@
       "playwright": "opt-in: import @jini-ai/office/slides/capture — Install playwright to enable this Slides adapter.",
       "pptxgenjs": "opt-in: import @jini-ai/office/slides/pptx — Install pptxgenjs to enable this Slides adapter.",
       "pdfjs-dist": "opt-in: PDF codec; import @jini-ai/office/pdf/pdfjs-browser — Install pdfjs-dist to enable this PDF adapter.",
+      "@dnd-kit/core": "opt-in: import @jini-ai/office/stickies/react — Install @dnd-kit/core to mount the sortable sticky board.",
+      "@dnd-kit/sortable": "opt-in: import @jini-ai/office/stickies/react — Install @dnd-kit/sortable to mount the sortable sticky board.",
+      "@dnd-kit/utilities": "opt-in: import @jini-ai/office/stickies/react — Install @dnd-kit/utilities to mount the sortable sticky board.",
       "better-sqlite3": "opt-in: import @jini-ai/office/spreadsheets/sqlite — Install better-sqlite3 to run spreadsheet SQL."
     }
   },
@@ -396,7 +421,34 @@
       "types": "./dist/pdf/signing/signing-store.d.ts",
       "default": "./dist/pdf/signing/signing-store.js"
     },
-    "./pdf/styles.css": "./styles.css"
+    "./pdf/styles.css": "./styles.css",
+    "./notes/sqlite": {
+      "types": "./dist/notes/sqlite.d.ts",
+      "import": "./dist/notes/sqlite.js"
+    },
+    "./notes/wire": {
+      "types": "./dist/notes/wire.d.ts",
+      "import": "./dist/notes/wire.js"
+    },
+    "./stickies/sqlite": {
+      "types": "./dist/stickies/sqlite.d.ts",
+      "import": "./dist/stickies/sqlite.js"
+    },
+    "./stickies/wire": {
+      "types": "./dist/stickies/wire.d.ts",
+      "import": "./dist/stickies/wire.js"
+    },
+    "./notes/react": {
+      "types": "./dist/notes/react/index.d.ts",
+      "import": "./dist/notes/react/index.js"
+    },
+    "./notes/styles.css": "./styles/notes.css",
+    "./stickies/react": {
+      "types": "./dist/stickies/react/index.d.ts",
+      "import": "./dist/stickies/react/index.js"
+    },
+    "./stickies/styles.css": "./styles/stickies.css",
+    "./export/styles.css": "./styles/export.css"
   },
   "files": [
     "dist",
@@ -407,6 +459,9 @@
     "!dist/**/*.map",
     "TIPTAP-UI-LICENSE",
     "src/spreadsheets/*.css",
+    "styles/notes.css",
+    "styles/stickies.css",
+    "styles/export.css",
     "assets",
     "styles.css"
   ],
@@ -425,8 +480,8 @@
     "marked": "^17.0.6",
     "sanitize-html": "^2.18.2",
     "turndown": "^7.2.5",
-    "@jini-ai/core": "workspace:^",
-    "zod": "^4.6.6"
+    "zod": "^4.6.6",
+    "@jini-ai/core": "workspace:^"
   },
   "devDependencies": {
     "@types/sanitize-html": "^2.16.2",
@@ -449,7 +504,6 @@
     "@types/better-sqlite3": "7.6.13",
     "rxjs": "7.8.2",
     "@types/yauzl": "^3.4.0",
-    "zod": "^4.3.6",
     "@tiptap/core": "3.35.1",
     "@tiptap/pm": "3.35.1",
     "@tiptap/react": "3.35.1",
@@ -475,7 +529,10 @@
     "playwright": "^1.58.2",
     "pptxgenjs": "^4.0.1",
     "tailwindcss": "^4.1.0",
-    "pdfjs-dist": "6.5.438"
+    "pdfjs-dist": "6.5.438",
+    "@dnd-kit/core": "6.3.1",
+    "@dnd-kit/sortable": "10.0.0",
+    "@dnd-kit/utilities": "3.2.2"
   },
   "peerDependencies": {
     "@tiptap/core": "3.35.1",
@@ -514,6 +571,9 @@
     "pptxgenjs": "^4.0.1",
     "tailwindcss": "^4.1.0",
     "pdfjs-dist": "^6.5.438",
+    "@dnd-kit/core": "6.3.1",
+    "@dnd-kit/sortable": "10.0.0",
+    "@dnd-kit/utilities": "3.2.2",
     "better-sqlite3": "^13.0.0"
   },
   "peerDependenciesMeta": {
@@ -623,6 +683,15 @@
       "optional": true
     },
     "pdfjs-dist": {
+      "optional": true
+    },
+    "@dnd-kit/core": {
+      "optional": true
+    },
+    "@dnd-kit/sortable": {
+      "optional": true
+    },
+    "@dnd-kit/utilities": {
       "optional": true
     },
     "better-sqlite3": {

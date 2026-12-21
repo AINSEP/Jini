@@ -1398,6 +1398,8 @@ connector-catalog · [README](packages/connectors/README.md)
 | `@jini-ai/agent-plugins/office` | Office plugin manifest with piece routes and workspace tool groups. | Plugin manifest |
 | `@jini-ai/agent-plugins/office/*` | Office fragment, localized client and workspace catalog tool declarations. | `ui/office.mjs`, `jini-agent-tools.json` |
 | `@jini-ai/agent-plugins/office/docs` | Mount the Docs catalog and editor with host storage, live editor and delivery ports. | `default`, `createDocsPage` |
+| `@jini-ai/agent-plugins/office/export` | Export route and workspace publication tool. | `default`, `createExportPage` |
+| `@jini-ai/agent-plugins/office/notes` | Notes list and editor routes. | `default`, `createNotesPage` |
 | `@jini-ai/agent-plugins/office/export` | Export route. | `default` |
 | `@jini-ai/agent-plugins/office/notes` | Notes list and editor routes. | `default` |
 | `@jini-ai/agent-plugins/office/pdf` | PDF list, viewer and signing routes. | `default`, `loadPdfPage` |
@@ -1406,7 +1408,7 @@ connector-catalog · [README](packages/connectors/README.md)
 | `@jini-ai/agent-plugins/office/spreadsheets` | Spreadsheet list and editor routes. | `default` |
 | `@jini-ai/agent-plugins/office/slides` | Slides list, editor, presenter and audience routes. | `default` |
 | `@jini-ai/agent-plugins/office/spreadsheets` | Spreadsheet list and editor routes with injected grid, chart and delivery ports. | `default`, `createSpreadsheetPageAdapter`, `mountOfficeSpreadsheets` |
-| `@jini-ai/agent-plugins/office/stickies` | Stickies board and window routes. | `default` |
+| `@jini-ai/agent-plugins/office/stickies` | Stickies board and window routes. | `default`, `createStickiesPage` |
 | `@jini-ai/agent-plugins/office/styles.css` | Opt-in token-based Office shell stylesheet. | CSS |
 | `@jini-ai/agent-plugins/ui-ux-design/*` | Plugin manifests and skill files. | `plugin.json`, `mcp.json`, `skills/*/SKILL.md` |
 | `@jini-ai/agent-plugins/apply-to-jobs/*` | Bundled tool contributions and optional MCP embedding. | `jini-agent-tools.json`, `rpc.mjs` |
@@ -1643,6 +1645,13 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 |---|---|---|
 | `@jini-ai/office/docs` | Headless HTML and Markdown transforms, section and selection patches, and document host ports. | `Doc`, `DocRef`, `DocPort`, `DocSnapshot`, `DocSelection`, `DocumentPatch`, `cleanDocument`, `fromMarkdown`, `toMarkdown`, `readDocument`, `patchDocument`, `createDocCommands`, `updateLiveDocument`, `LiveDocOperation`, `LiveDocRequest`, `LiveDocSnapshot`, `DocCommandHost` |
 | `@jini-ai/office/docs/styles.css` | Optional token-based document surface and page defaults. | CSS |
+| `@jini-ai/office/export` | Saved-revision dispatch, file and chart-image values, revision-checked artifact publication and host file delivery. | `createSavedExporter`, `officeExportAction`, `OfficeFile`, `OfficeChartImage`, `ArtifactRef`, `ArtifactLinkRef`, `Artifact`, `ArtifactQuery`, `ArtifactPage`, `ArtifactPreconditions`, `ArtifactWrite`, `ArtifactRename`, `ArtifactShare`, `ArtifactTrash`, `OfficeArtifacts`, `FileDelivery` |
+| `@jini-ai/office/notes` | Revisioned Markdown notes, links, backlinks and search. | `Note`, `NoteStorage`, `createNotes` |
+| `@jini-ai/office/export/styles.css` | Opt-in export action and status chrome. | CSS |
+| `@jini-ai/office/notes/wire` | Frozen note command and host transport contracts. | `noteDraft`, `noteUpdate`, `noteQuery` |
+| `@jini-ai/office/notes/sqlite` | Adapter for existing note and link rows. | `createSqliteNotesStorage` |
+| `@jini-ai/office/notes/react` | Notes editor, backlinks and quick-note metadata. | `mountNotes`, `NotesPage`, `QuickNoteDetails`, `TaskArtifactDraft` |
+| `@jini-ai/office/notes/styles.css` | Opt-in note chrome. | CSS |
 | `@jini-ai/office/export` | File and chart-image values, revision-checked artifact publication and host file delivery. | `OfficeFile`, `OfficeChartImage`, `ArtifactRef`, `ArtifactLinkRef`, `Artifact`, `ArtifactQuery`, `ArtifactPage`, `ArtifactPreconditions`, `ArtifactWrite`, `ArtifactRename`, `ArtifactShare`, `ArtifactTrash`, `OfficeArtifacts`, `FileDelivery` |
 | `@jini-ai/office/notes` | Note model name. | `Note` |
 | `@jini-ai/office/pdf` | PDF inspection, form and signing types and codec composition. | `createPdf`, `PdfApi` |
@@ -1678,7 +1687,11 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `@jini-ai/office/spreadsheets/sql` | Engine-neutral workbook SQL query contract with caller cancellation and result limits. | `WorkbookSqlEngine`, `WorkbookSqlQuery` |
 | `@jini-ai/office/spreadsheets/sqlite` | Default Node adapter for read-only workbook queries in an isolated in-memory SQLite database. | `createWorkbookSqliteAnalysis` |
 | `@jini-ai/office/spreadsheets/tools` | Spreadsheet tool schemas and saved-editor and Library tool bindings. | `buildSpreadsheetTools`, `registerSpreadsheetTools`, `sheetPatchSchema`, `sheetRequest` |
-| `@jini-ai/office/stickies` | Sticky model name. | `Sticky` |
+| `@jini-ai/office/stickies` | Sticky board order, text edits, pinning and task conversion. | `Sticky`, `StickyStorage`, `createStickies` |
+| `@jini-ai/office/stickies/wire` | Frozen sticky command and window transport contracts. | `stickyCreateInput`, `stickyPatch`, `stickyWindowBounds` |
+| `@jini-ai/office/stickies/sqlite` | Adapter for existing sticky JSON on note rows. | `createSqliteStickies` |
+| `@jini-ai/office/stickies/react` | Board and pinned-window components. | `mountStickies`, `StickiesBoard`, `StickyWindow` |
+| `@jini-ai/office/stickies/styles.css` | Opt-in board and window chrome. | CSS |
 | `@jini-ai/office/storage` | Revisioned storage, shared transactions, source writeback and staged blobs. | `OfficeRef`, `RevisionMatch`, `Versioned`, `PageQuery`, `RowQuery`, `Page`, `HistoryEntry`, `RevisionedStore`, `RevisionedTransaction`, `OfficeTransaction`, `OfficeUnitOfWork`, `SourceRef`, `SourceWriteback`, `SourceWritebackPort`, `BlobRef`, `StagedBlob`, `OfficeAbortSignal`, `OfficeBlobStore`, `OfficeErrorCode`, `OfficeError` |
 | `@jini-ai/office/storage/sqlite` | SQLite unit of work and object-store artifact publication with queued blob cleanup. | `createSqliteOffice`, `createSqliteUnitOfWork`, `OfficeSqliteKernel`, `SqliteUnitOfWork` |
 | `@jini-ai/office/testing` | In-memory fixtures and shared storage conformance suites. | `createMemoryBlobStore`, `createMemoryFileDelivery`, `MemoryFileDelivery`, `createMemoryUnitOfWork`, `MemoryUnitOfWork`, `bindMemorySourceWriteback`, `createMemoryOffice`, `testRevisionedStoreConformance`, `testOfficeBlobStoreConformance`, `testOfficeArtifactsConformance`, `OfficeConformanceRunner`, `RevisionedStoreConformanceFixture`, `OfficeArtifactsConformanceFixture` |

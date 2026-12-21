@@ -295,3 +295,51 @@ Spreadsheet extraction baseline `3a25fae8f9ef227f9a6f079739b4bf3060a94f29`.
 Spreadsheet limits are host settings on the workbook and file services.
 Workbook dimensions default to 1,048,576 rows and 16,384 columns, and cell
 count, query and save result rows, and SQL length have no default cap.
+## Notes and stickies
+
+Source revision `3a25fae8f9ef227f9a6f079739b4bf3060a94f29`.
+
+- `packages/contracts/src/notes.ts` — Extracted frozen note wire validators.
+- `packages/contracts/src/stickies.ts` — Extracted frozen sticky wire validators and window port shape.
+- `features/notes-office/src/core/notes.ts` — Extracted note normalization, revisioned edits and FTS terms.
+- `features/notes-office/src/core/storage.ts` — Extracted the existing-row adapter contract.
+- `features/notes-office/src/core/stickies.ts` — Extracted board order, revisioned text updates, pin state and task conversion.
+- `features/notes-office/src/adapters/sqlite.ts` — Retained legacy note and links SQL with typed errors.
+- `features/notes-office/src/adapters/stickies.ts` — Retained the legacy sticky JSON projection and ordering.
+- `features/notes-office/src/tools/catalog.ts` — Ported command metadata and schemas, with workspace-bound transport and approval.
+- `features/notes-office/src/tools/edits.ts` — Ported command metadata and schemas, with workspace-bound transport and approval.
+- `features/notes-office/src/tools/search.ts` — Ported command metadata and schemas, with workspace-bound transport and approval.
+- `features/notes-office/src/tools/stickies.ts` — Ported command metadata and schemas, with workspace-bound transport and approval.
+- `features/notes-office/src/react/NotesPage.tsx` — Preserved UI behavior and styling hooks with host-injected ports and optional CSS.
+- `features/notes-office/src/react/NoteEditor.tsx` — Preserved UI behavior and styling hooks with host-injected ports and optional CSS.
+- `features/notes-office/src/react/NoteLinks.tsx` — Preserved UI behavior and styling hooks with host-injected ports and optional CSS.
+- `features/notes-office/src/react/Backlinks.tsx` — Preserved UI behavior and styling hooks with host-injected ports and optional CSS.
+- `features/notes-office/src/react/QuickNoteDetails.tsx` — Preserved UI behavior and styling hooks with host-injected ports and optional CSS.
+- `features/notes-office/src/react/ports.ts` — Preserved UI behavior and styling hooks with host-injected ports and optional CSS.
+- `features/notes-office/src/react/notes.css` — Preserved UI behavior and styling hooks with host-injected ports and optional CSS.
+- `features/notes-office/src/react/stickies/StickiesBoard.tsx` — Preserved UI behavior and styling hooks with host-injected ports and optional CSS.
+- `features/notes-office/src/react/stickies/StickyEditor.tsx` — Preserved UI behavior and styling hooks with host-injected ports and optional CSS.
+- `features/notes-office/src/react/stickies/StickyWindow.tsx` — Preserved UI behavior and styling hooks with host-injected ports and optional CSS.
+- `features/notes-office/src/react/stickies/ports.ts` — Preserved UI behavior and styling hooks with host-injected ports and optional CSS.
+- `features/notes-office/src/react/stickies/stickies.css` — Preserved UI behavior and styling hooks with host-injected ports and optional CSS.
+
+## Saved export
+
+Source revision `3a25fae8f9ef227f9a6f079739b4bf3060a94f29`.
+
+- `features/notes-office/src/tools/office-export.ts` — Extracted the user-byte and chat-publication workflow with explicit artifact preconditions and saved revision dispatch.
+- `packages/contracts/src/embedded-editors.ts` — Preserved the renderer request and byte reply.
+- `packages/contracts/src/editor-address.ts` — Preserved selectors and sheet name validation at the wire boundary.
+- `packages/contracts/src/office.ts` — Preserved the Library artifact metadata shape at the plugin boundary.
+- `features/library-media/src/adapters/office-exports.ts` — Adapted MIME validation and chat linkage to the shared artifact port.
+
+## Note row schema and document writeback
+
+Source revision `3a25fae8f9ef227f9a6f079739b4bf3060a94f29`.
+
+- `features/notes-office/src/adapters/notes-migration.ts` — Preserved legacy schema for new host setup and conformance fixtures.
+- `features/views-design/src/adapters/views/embedded.ts` — Preserved checked Markdown writeback and distinct editor and note revisions.
+
+- `features/notes-office/src/core/notes-i18n.ts` — Extracted the Spanish notes catalog for host locale composition.
+- `features/notes-office/src/core/stickies-i18n.ts` — Extracted the Spanish sticky catalog for host locale composition.
+- `features/notes-office/src/react/TaskArtifactDraft.tsx` — Retained the Markdown task draft editor with injected revision-bound task mutation and editor hooks.

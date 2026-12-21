@@ -96,7 +96,16 @@ test('mounts every declared route in a CSS-free host and calls the registered ca
       return { text: 'Stored document', revision: 3, savedRevision: 3, pending: 0 };
     },
   };
-  const loaded = items.map(item => ({ ...item, module: item.module.withWorkspace({ catalog: emptyCatalog, documents }) }));
+  const notes = { invoke: ({ id, input }) => {
+    assert.equal(id, 'note.list');
+    assert.deepEqual(input, { query: '' });
+    return { notes: [], truncated: false };
+  } };
+  const stickies = { invoke: ({ id }) => {
+    assert.equal(id, 'stickies.list');
+    return { items: [], total: 0, desktopAvailable: false };
+  } };
+  const loaded = items.map(item => ({ ...item, module: item.module.withWorkspace({ catalog: emptyCatalog, documents, notes, stickies }) }));
   assert.deepEqual(projection.sync({ loaded, refusals }).refusals, []);
   const docRead = registry.list({})[0].tools.find(tool => tool.name === 'doc_read');
   assert.deepEqual(await docRead.handler({ pluginId, auth: { workspaceId }, input: {} }), {
@@ -106,7 +115,8 @@ test('mounts every declared route in a CSS-free host and calls the registered ca
   const invoke = async (name, input) => {
     const tool = registry.list({})[0].tools.find(tool => tool.name === name);
     assert.equal(tool.effect, 'read');
-    const rows = await tool.handler({ pluginId, auth: { workspaceId }, input });
+    const reply = await tool.handler({ pluginId, auth: { workspaceId }, input });
+    const rows = reply.notes ?? reply.items ?? reply;
     assert.deepEqual(rows, []);
     calls.push(name);
     return rows;
@@ -125,7 +135,7 @@ test('mounts every declared route in a CSS-free host and calls the registered ca
       assert.equal(root.querySelector('.jini-office-page').dataset.view, view);
     }
   }
-  assert.deepEqual(calls, ['doc_list', 'doc_list', 'doc_list', 'sheet_list', 'sheet_list']);
+  assert.deepEqual(calls, ['doc_list', 'doc_list', 'doc_list', 'sheet_list', 'sheet_list', 'note_list', 'note_list', 'stickies_list', 'stickies_list']);
   assert.equal(root.ownerDocument.styleSheets.length, 0);
   assert.equal(root.querySelectorAll('[style]').length, 0);
 });
@@ -187,7 +197,7 @@ test('retains the legacy catalog inputs alongside uncapped runtime schemas', asy
   const readJson = async path => JSON.parse(await readFile(new URL(path, import.meta.url), 'utf8'));
   const legacy = await readJson('./legacy-catalog-schemas.json');
   const { tools } = await readJson('../jini-agent-tools.json');
-  for (const { name, inputSchema } of tools.filter(tool => tool.name.endsWith('_list'))) {
+  for (const { name, inputSchema } of tools.filter(tool => ['doc_list', 'sheet_list'].includes(tool.name))) {
     const original = legacy[name.replace('_', '.')];
     assert.equal(original.properties.search.maxLength, 240);
     assert.equal(original.properties.query.maxLength, 240);

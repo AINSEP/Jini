@@ -2,6 +2,14 @@
   "version": 1,
   "allow": [
     {
+      "id": "2017db304782",
+      "reason": "The reserved Note placeholder is obsolete now that the notes entry exports the implemented revisioned note model."
+    },
+    {
+      "id": "de12ffeecfed",
+      "reason": "The reserved Sticky placeholder is obsolete now that the stickies entry exports the implemented note-backed sticky model."
+    },
+    {
       "id": "8c2450bdbea6",
       "reason": "Doc commands no longer track per-turn suggestion ownership: agent edits apply directly by default and save/export never wait on pending suggestions, so there is no turn binding to explain."
     },
