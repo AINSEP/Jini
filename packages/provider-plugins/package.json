@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/provider-plugins",
-  "version": "0.7.42",
+  "version": "0.7.43",
   "description": "Provider runtime artifacts, independently addressable as subpaths of @jini-ai/provider-plugins. Agent-facing plugins live in @jini-ai/agent-plugins.",
   "type": "module",
   "license": "Apache-2.0",
@@ -174,7 +174,7 @@
     }
   },
   "peerDependencies": {
-    "@jini-ai/core": "^0.7.42",
+    "@jini-ai/core": "^0.7.43",
     "@jini-ai/protocol": "^0.7.31",
     "better-sqlite3": "^13.0.0"
   },
