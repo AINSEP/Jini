@@ -8,6 +8,8 @@ import {
 
 export type DeckRecord = { id?: string; slug?: string; draft: DeckDraft; history: DeckDraft[]; revision: number };
 type DeckEdit = DeckEditRequest;
+export type DeckDeleteRequest = { deckId: string; workspaceId: string; expectedRevision: number };
+
 
 function reply(id: string, { id: canonicalId, slug, draft, history, revision }: DeckRecord): SlideDeck {
   return { ...draft, id: canonicalId ?? id, ...(slug && { slug }), revision, canUndo: history.length > 0 };
@@ -16,6 +18,7 @@ function reply(id: string, { id: canonicalId, slug, draft, history, revision }: 
 export interface DeckPersistence {
   read(input: { id: string }): DeckRecord | undefined;
   list(): DeckSummary[];
+  delete(target: DeckTarget): boolean;
   insert(id: string, draft: DeckDraft): void;
   update(target: DeckTarget, draft: DeckDraft, history: DeckDraft[]): boolean;
 }
@@ -99,8 +102,8 @@ function deckDraftOperations(newId: () => string, { sanitizeSlide, sanitizeStyle
   };
 }
 
-export function createDeckStore({ storage, changed, newId, sanitizer }: {
-  storage: DeckPersistence; changed: () => void; newId: () => string; sanitizer: DeckSanitizer;
+export function createDeckStore({ storage, changed, newId, sanitizer, workspaceId = 'default' }: {
+  storage: DeckPersistence; changed: () => void; newId: () => string; sanitizer: DeckSanitizer; workspaceId?: string;
 }) {
   const { newSlide, applyStyle, nextDraft } = deckDraftOperations(newId, sanitizer);
   const read = (target: { id: string }) => {
@@ -138,7 +141,17 @@ export function createDeckStore({ storage, changed, newId, sanitizer }: {
     if (JSON.stringify(next) === JSON.stringify(draft)) return reply(change.id, record);
     return commit({ id: record.id ?? change.id, revision }, next, [...history, draft]);
   };
-  return { list: storage.list, get, create, edit };
+  function deleteDeck({ deckId, workspaceId: requestedWorkspace, expectedRevision }: DeckDeleteRequest) {
+    // A store bound to one workspace must never resolve a deck for another.
+    if (requestedWorkspace !== workspaceId) throw new OfficeError('not-found', 'This deck is unavailable.');
+    const record = read({ id: deckId });
+    // Compare and delete atomically even if another writer edits the deck after the read.
+    if (!storage.delete({ id: record.id ?? deckId, revision: expectedRevision })) {
+      throw new OfficeError('stale-delete-revision', 'This deck changed. Load the latest revision before deleting it.');
+    }
+    changed();
+  }
+  return { list: storage.list, get, create, edit, deleteDeck };
 }
 
 export type DeckStore = ReturnType<typeof createDeckStore>;
