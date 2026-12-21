@@ -49,7 +49,6 @@ function samePath(a: string, b: string): boolean {
 }
 
 export async function prepareCliWorkspace(scope: ExecutorScope, input: MutableRunInput): Promise<void> {
-  if (scope.options.cliIsolation === 'inherit-user') return;
   const cwd = canonical(input.cwd);
   const homes = [scope.hostEnv.HOME, input.env?.HOME, input.env?.USERPROFILE, homedir()];
   // Also check the child's explicit HOME override and symlink aliases.
@@ -63,7 +62,7 @@ export async function prepareCliWorkspace(scope: ExecutorScope, input: MutableRu
 }
 
 export function applyCliIsolationPolicy(scope: ExecutorScope, input: MutableRunInput, def: RuntimeAgentDef): void {
-  if (scope.options.cliIsolation === 'inherit-user') return;
+  if (input.cliIsolation !== 'app') return;
   const strategy = scope.agentRuntime.strategies.for({ def });
   // Apply the default after the explicit native policy check. It must not introduce a new consent gate.
   if (strategy.mcpHome || strategy.cliIsolation?.strictMcp) {
@@ -84,8 +83,8 @@ function inheritCliConfig(scope: ExecutorScope, def: RuntimeAgentDef, env: NodeJ
   return { ...env, [key]: scope.hostEnv[key] };
 }
 
-export async function applyCliIsolationEnv(scope: ExecutorScope, def: RuntimeAgentDef, env: NodeJS.ProcessEnv): Promise<NodeJS.ProcessEnv> {
-  if (scope.options.cliIsolation === 'inherit-user') return inheritCliConfig(scope, def, env);
+export async function applyCliIsolationEnv(scope: ExecutorScope, input: MutableRunInput, def: RuntimeAgentDef, env: NodeJS.ProcessEnv): Promise<NodeJS.ProcessEnv> {
+  if (input.cliIsolation !== 'app') return inheritCliConfig(scope, def, env);
   const strategy = scope.agentRuntime.strategies.for({ def }).cliIsolation;
   const partial = strategy ? strategy.partial : 'runtime binding does not report CLI isolation';
   if (partial) warnPartial(scope, def, partial);
@@ -93,8 +92,8 @@ export async function applyCliIsolationEnv(scope: ExecutorScope, def: RuntimeAge
   return strategy.env({ root: await scope.cliIsolationRoot(), env, hostEnv: scope.hostEnv });
 }
 
-export function reportCliIsolationCapabilities(scope: ExecutorScope, def: RuntimeAgentDef): void {
-  if (scope.options.cliIsolation === 'inherit-user') return;
+export function reportCliIsolationCapabilities(scope: ExecutorScope, input: MutableRunInput, def: RuntimeAgentDef): void {
+  if (input.cliIsolation !== 'app') return;
   if (!scope.agentRuntime.strategies.for({ def }).cliIsolation?.settingsSources) return;
   if (!scope.agentRuntime.defs.capabilities({ defId: def.id })?.settingSources) {
     warnPartial(scope, def, 'setting-sources flag unavailable; using the app config directory');

@@ -681,8 +681,8 @@ export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
    * `command`/`daemonUrl` this package could assume on a caller's behalf.
    */
   readonly mcpJsonInjection?: McpJsonInjectionOptions;
-  /** Defaults to app-scoped CLI config. Inherit user config only for owner-controlled local tools. */
-  readonly cliIsolation?: 'app' | 'inherit-user';
+  /** Inherit personal CLI config by default. A reader is sampled once per CLI launch. */
+  readonly cliIsolation?: 'app' | 'inherit-user' | (() => 'app' | 'inherit-user' | Promise<'app' | 'inherit-user'>);
   /** Receives payload-free launch and child-driven stream marks. Do not do blocking I/O here. */
   readonly startupSpanSink?: StartupSpanSink;
   /** Monotonic milliseconds for startup measurement. Defaults to the process monotonic clock. */

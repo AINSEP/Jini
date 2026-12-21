@@ -565,8 +565,8 @@ describe('CLI isolation at spawn', () => {
       def: def!,
       hostEnv: { HOME: home, CODEX_HOME: codexHome, CLAUDE_CONFIG_DIR: path.join(home, '.claude') },
       runtimeState,
-      // Omit the option in app mode so the test pins the production default.
-      ...(mode === 'inherit-user' ? { cliIsolation: mode } : {}),
+      // Omit the option in inherit mode to pin the production default.
+      ...(mode === 'app' ? { cliIsolation: mode } : {}),
     });
     const { run } = await lifecycle.start({ contextRef: 'isolation' }, { agentId });
     let appRoot: string | undefined;
@@ -574,13 +574,12 @@ describe('CLI isolation at spawn', () => {
       await executor.run({ runId: run.id, cwd: home, agentId, prompt: 'inspect the workspace' });
       expect(spawnCalls).toHaveLength(1);
       const spawn = spawnCalls[0]!;
-      if (mode === 'app') {
-        expect(spawn.options.cwd).toMatch(/jini-cli-app-.*workspace$/);
-        appRoot = path.dirname(spawn.options.cwd!);
-        if (envKey) expect(spawn.options.env?.[envKey]).toMatch(/jini-(?:cli-app|codex-home)-/);
-      } else {
-        expect(spawn.options.cwd).toBe(home);
-        if (envKey) expect(spawn.options.env?.[envKey] ?? '').not.toMatch(/jini-(?:cli-app|codex-home)-/);
+      expect(spawn.options.cwd).toMatch(/jini-cli-app-.*workspace$/);
+      appRoot = path.dirname(spawn.options.cwd!);
+      if (envKey) {
+        const config = spawn.options.env?.[envKey] ?? '';
+        const privatePath = /jini-(?:cli-app|codex-home)-/;
+        expect(privatePath.test(config)).toBe(mode === 'app');
       }
       if (agentId === 'claude') {
         expect(spawn.args.includes('--strict-mcp-config')).toBe(mode === 'app');

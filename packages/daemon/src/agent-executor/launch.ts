@@ -211,7 +211,7 @@ export async function stageLogFile({ input, deps }: { readonly input: { readonly
   }
 }
 
-export type MutableRunInput = { -readonly [K in keyof AgentExecutorRunInput]: AgentExecutorRunInput[K] } & { filesystemRuntimeReadPaths?: readonly string[]; filesystemTempDir?: string; filesystemSharedTempRoots?: readonly string[]; filesystemRuntimeTempBase?: string; filesystemNotice?: string };
+export type MutableRunInput = { -readonly [K in keyof AgentExecutorRunInput]: AgentExecutorRunInput[K] } & { cliIsolation?: 'app' | 'inherit-user'; filesystemRuntimeReadPaths?: readonly string[]; filesystemTempDir?: string; filesystemSharedTempRoots?: readonly string[]; filesystemRuntimeTempBase?: string; filesystemNotice?: string };
 
 /** Validates launch input and selects the definition synchronously before yielding. */
 async function prepareRunContext({ scope, requiredArgs, optionalArgs }: { scope: ExecutorScope;
@@ -326,7 +326,7 @@ async function resolveRunLaunch({ scope, input, def, isolatedConfigHome }: { sco
       env: { ...resolvedEnv }, launch, agentId: def.id, ...(configHome ? { configHome } : {}),
     });
     // A stricter host-managed configuration already provides the private launch environment.
-    return { launch, spawnEnv: configHome ? spawnEnv : await applyCliIsolationEnv(scope, def, spawnEnv) };
+    return { launch, spawnEnv: configHome ? spawnEnv : await applyCliIsolationEnv(scope, input, def, spawnEnv) };
   } catch {
     // Composing admitted config may fail on non-JSON host data. Release the scratch home before reporting.
     return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: 'CLI_ISOLATION_ENV_FAILED: Could not prepare the agent launch environment.' });
@@ -342,6 +342,16 @@ async function stageRunConfigHome({ scope, input, def }: { scope: ExecutorScope;
   } catch {
     return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED',
       message: `Could not isolate the ${def.name} configuration for this run.` });
+  }
+}
+
+async function resolveCliIsolation(scope: ExecutorScope, input: MutableRunInput): Promise<void> {
+  const setting = scope.options.cliIsolation;
+  try {
+    input.cliIsolation = typeof setting === 'function' ? await setting() : setting ?? 'inherit-user';
+  } catch {
+    // A failed read must not start a CLI with a different policy than the stored setting.
+    return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: 'CLI_ISOLATION_SETTING_READ_FAILED: Could not read personal CLI settings.' });
   }
 }
 
@@ -378,6 +388,7 @@ async function admitLaunch({ scope, context }: {
   } catch {
     return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: 'CLI_ISOLATION_WORKSPACE_FAILED: Could not prepare the app workspace.' });
   }
+  await resolveCliIsolation(scope, input);
   applyCliIsolationPolicy(scope, input, def);
   const { launch, spawnEnv } = await resolveRunLaunch({ scope, input, def, isolatedConfigHome }, {});
   await enforceFilesystemRuntime({ scope, input, def, launch, spawnEnv });
@@ -387,7 +398,7 @@ async function admitLaunch({ scope, context }: {
   // `claude` never got `--include-partial-messages` (no streamed text). Probes once per binary;
   // never rejects (a failed probe keeps the safe no-optional-flags baseline).
   await scope.agentRuntime.defs.ensureCapabilities({ def, launchPath: launch.launchPath, env: spawnEnv });
-  reportCliIsolationCapabilities(scope, def);
+  reportCliIsolationCapabilities(scope, input, def);
   const overlay = resolveRunOverlay({ scope, input, def, imageDelivery });
 
   return { input, def, streamFormat, imageDelivery, launch, spawnEnv, overlay, modelCatalog };
