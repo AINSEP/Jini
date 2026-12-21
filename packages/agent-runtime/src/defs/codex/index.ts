@@ -428,7 +428,8 @@ export const codexAgentDef = {
   ...createAgentModelDiscovery('codex', { fallbackModels: (): readonly import('@jini-ai/core/contracts/agents').RuntimeModelOption[] => codexAgentDef.fallbackModels, args: ['debug', 'models'], parse: parseCodexDebugModels }),
     id: 'codex',
     // Native developer instructions are read from config on both exec and exec resume.
-    runtimeCapabilities: ['webSearch', 'fileWrite', 'shell'],
+    // The CLI reports image_generation as stable and enabled in `codex features list`.
+    runtimeCapabilities: ['imageGeneration', 'webSearch', 'fileWrite', 'shell'],
     systemPromptDelivery: { strategy: 'config-override', flag: '-c', key: 'developer_instructions' },
     supportsNativeToolAccess: true,
     // Daemon launch also requires a staged CODEX_HOME to drop personal file-configured servers.
