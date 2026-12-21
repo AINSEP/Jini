@@ -6,9 +6,6 @@ export const sheetLimits = {
   cells: 200_000,
   cellChars: 32_767,
   formulaChars: 8_192,
-  queryRows: 10_000,
-  saveRows: 10_000,
-  sqlChars: 8_000,
 } as const;
 
 export function sheetFormat({ name, mime }: { name: string; mime: string }): SheetFormat | undefined {

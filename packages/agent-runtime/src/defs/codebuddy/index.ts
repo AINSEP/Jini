@@ -124,6 +124,7 @@ export const codebuddyAgentDef = {
     promptViaStdin: true,
     promptInputFormat: 'stream-json',
     streamFormat: 'claude-stream-json',
+    liveChat: { transport: 'stdio-stream-json', peerTurns: 'record-only' },
     // Codebuddy CLI auto-loads `.mcp.json` from the project cwd at spawn
     // (same behavior as Claude Code), so the daemon can write the user's
     // external MCP servers there before launching.

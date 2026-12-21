@@ -95,12 +95,14 @@ export function wireRunInput({ warm, scope, input, def, streamFormat, child, mod
   return stdinHandle;
 }
 
-async function dispatchAcpPrompt({ scope, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery }: { scope: ExecutorScope;
+async function dispatchAcpPrompt({ live, scope, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery }: { scope: ExecutorScope;
+  live?: import('./live-chat/session.js').LiveTurn['rpc'];
   input: AgentExecutorRunInput; def: RuntimeAgentDef; child: ChildProcess; modelCatalog: ModelCatalogSnapshot | undefined;
   cleanupStagedFiles: () => Promise<void>; releaseStagedResources: () => Promise<void>;
   mcpBridge: McpBridgeDelivery | null; overlayDelivery: SystemPromptOverlayDelivery;
 }, _options = {}) {
   await runAcpDispatch({ input: {
+      live,
       runId: input.runId,
       agentId: def.id,
       child,
@@ -134,12 +136,14 @@ async function dispatchAcpPrompt({ scope, input, def, child, modelCatalog, clean
   );
 }
 
-async function dispatchPiPrompt({ scope, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, overlayDelivery }: { scope: ExecutorScope;
+async function dispatchPiPrompt({ live, scope, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, overlayDelivery }: { scope: ExecutorScope;
+  live?: import('./live-chat/session.js').LiveTurn['rpc'];
   input: AgentExecutorRunInput; def: RuntimeAgentDef; child: ChildProcess; modelCatalog: ModelCatalogSnapshot | undefined;
   cleanupStagedFiles: () => Promise<void>; releaseStagedResources: () => Promise<void>;
   overlayDelivery: SystemPromptOverlayDelivery;
 }, _options = {}) {
   await runPiRpcDispatch({ input: {
+      live,
       runId: input.runId,
       agentId: def.id,
       child,
@@ -180,7 +184,8 @@ function dispatchStdinPrompt({ input, def, child, overlayDelivery, imageDelivery
 }
 
 /** Hand the prompt to the spawned child over its stream format's own channel. */
-export async function dispatchPrompt({ scope, streamFormat, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, imageDelivery, stdinHandle, liveTurn }: { scope: ExecutorScope;
+export async function dispatchPrompt({ live, scope, streamFormat, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, imageDelivery, stdinHandle, liveTurn }: { scope: ExecutorScope;
+  live?: import('./live-chat/session.js').LiveTurn['rpc'];
   streamFormat: SupportedStreamFormat; input: AgentExecutorRunInput; def: RuntimeAgentDef; child: ChildProcess;
   modelCatalog: ModelCatalogSnapshot | undefined; cleanupStagedFiles: () => Promise<void>; releaseStagedResources: () => Promise<void>;
   mcpBridge: McpBridgeDelivery | null; overlayDelivery: SystemPromptOverlayDelivery;
@@ -194,11 +199,11 @@ export async function dispatchPrompt({ scope, streamFormat, input, def, child, m
     return;
   }
   if (streamFormat === 'acp-json-rpc') {
-    await dispatchAcpPrompt({ scope, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery }, {});
+    await dispatchAcpPrompt({ live, scope, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery }, {});
     return;
   }
   if (streamFormat === 'pi-rpc') {
-    await dispatchPiPrompt({ scope, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, overlayDelivery }, {});
+    await dispatchPiPrompt({ live, scope, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, overlayDelivery }, {});
     return;
   }
   dispatchStdinPrompt({ input, def, child, overlayDelivery, imageDelivery, stdinHandle }, {});

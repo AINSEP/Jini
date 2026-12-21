@@ -269,6 +269,7 @@ export const antigravityAgentDef = {
   fullCliAccessOnly: true,
   fullCliAccessNote: "Gemini (Antigravity) always runs with full access to this computer, like running it in your own terminal. Pick Claude or Codex if you want the tool limits.",
   streamFormat: 'json-event-stream',
+  liveChat: { transport: 'acp', peerTurns: 'record-only', acpArgs: () => ['acp', '--process-per-session'] },
   eventParser: 'antigravity',
   supportsNativeToolAccess: false,
   // `buildArgs` above already consumes `runtimeContext.agentLogFilePath` when

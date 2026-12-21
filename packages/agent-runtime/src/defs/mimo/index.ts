@@ -15,6 +15,7 @@ export const mimoAgentDef = {
   },
   promptViaStdin: true,
   streamFormat: 'json-event-stream',
+  liveChat: { transport: 'acp', peerTurns: 'record-only', acpArgs: () => ['acp'] },
   eventParser: 'opencode',
   // MiMo reads MCP servers from its layered config using the same
   // JSON schema as OpenCode's `mcp` config, but under the MIMOCODE_

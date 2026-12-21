@@ -9,11 +9,11 @@ import { chatPeerIdentity, type LiveChatIdentity } from '../identity.js';
 import { policyDigest } from '../policy-digest.js';
 import type { Frame, LiveChatAdapter, LiveLaunch, LiveSessionPorts, LiveWirePorts } from '../session.js';
 
-function canReuseProcess({ scope, staged }: { scope: ExecutorScope; staged: StagedLaunch }) {
+function canReuseProcess({ scope, staged, needsToolGate }: { scope: ExecutorScope; staged: StagedLaunch; needsToolGate: boolean }) {
   const { prepared: { resources, admitted: { input }, lock, mcpBridge }, invocation } = staged;
   return !invocation.windowsVerbatimArguments && !resources.preparedConfigDir && !resources.preparedRunHome
     && !lock.hold && (!mcpBridge || 'mcpJsonPath' in mcpBridge) && !scope.options.continuation
-    && !!input.filesystemRuntimeTempBase;
+    && (!needsToolGate || !!input.filesystemRuntimeTempBase);
 }
 
 function liveMcpPath(staged: StagedLaunch): { bridgeRequired: boolean; path: string | undefined } {
@@ -55,7 +55,7 @@ async function streamLiveLaunch({ scope, staged, chat }: { scope: ExecutorScope;
   const prepare = strategies.liveChatLaunch ?? strategies[legacyWarmLaunchSlot];
   const wire = strategies.liveChatWire;
   // A definition can use a different resolved format for a particular run; the adapter must accept it.
-  if (!prepare || !wire?.accepts({ format: streamFormat, prompt: def.promptInputFormat }) || !canReuseProcess({ scope, staged })) return;
+  if (!prepare || !wire?.accepts({ format: streamFormat, prompt: def.promptInputFormat }) || !canReuseProcess({ scope, staged, needsToolGate: def.liveChat?.peerTurns !== 'record-only' })) return;
   const { bridgeRequired, path } = liveMcpPath(staged);
   if (bridgeRequired && !path) return;
   const { key, name } = chatPeerIdentity({ cwd: input.cwd, chat, agentId: def.id });

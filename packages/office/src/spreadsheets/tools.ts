@@ -70,7 +70,7 @@ const source = z.strictObject({
   reference: z.string().regex(/^LIB:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u),
   sheet: z.string().min(1).max(31).optional(),
 });
-const query = source.extend({ sql: z.string().trim().min(1).max(sheetLimits.sqlChars) });
+const query = source.extend({ sql: z.string().trim().min(1) });
 const save = query.extend({ name: z.string().trim().min(1).max(220) });
 
 export interface SpreadsheetCaller {

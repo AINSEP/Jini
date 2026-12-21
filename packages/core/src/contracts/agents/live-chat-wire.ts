@@ -19,6 +19,18 @@ export type LiveTurnSink<Platform extends LiveSessionPlatform> = {
 
 /** One owner turn bound to a live process. */
 export interface LiveTurn<Platform extends LiveSessionPlatform> {
+  /** Native RPC drivers finish on a protocol response instead of a child close. */
+  rpc?: {
+    readonly format: 'acp-json-rpc' | 'pi-rpc';
+    readonly acpState: {
+      resume?: { sessionId: string | null; durableSessionId: string | null; nextId: number; activeModel: string | null };
+    };
+    onExit(listener: (code: number | null, signal: Platform['signal'] | null) => Promise<void>): void;
+    finish(settle: () => Promise<void>, sessionId?: string | null): void;
+    nextRequestId(): number;
+    cancel(interrupt: () => void): void;
+  };
+  readonly promptInputFormat?: 'stream-json';
   ownerMessageId: string;
   sessionId: string | undefined;
   dispatch?(input: { prompt: string; imagePaths: readonly string[] }): void;
