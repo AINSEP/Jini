@@ -177,6 +177,9 @@ describe('Slides SQLite workspace storage', () => {
     const overlays = openSlideMarkups({ port, workspaceId });
     const markup = { id: deckId, slideId, revision: updated.revision, note: 'Keep until deleted', dataUrl: 'data:image/png;base64,AAAA' };
     overlays.save(markup);
+    const otherOverlays = openSlideMarkups({ port, workspaceId: 'other' });
+    expect(otherOverlays.get(markup)).toBeUndefined();
+    otherOverlays.save({ ...markup, note: 'Other workspace' });
 
     expect(() => store.deleteDeck({ deckId, workspaceId: 'other', expectedRevision: updated.revision }))
       .toThrow(expect.objectContaining({ code: 'not-found' }));
@@ -190,6 +193,7 @@ describe('Slides SQLite workspace storage', () => {
     expect(store.list()).toEqual([]);
     expect(() => store.get({ id: deckId })).toThrow(expect.objectContaining({ code: 'not-found' }));
     expect(overlays.get(markup)).toBeUndefined();
+    expect(otherOverlays.get(markup)?.note).toBe('Other workspace');
     expect(changed).toHaveBeenCalledTimes(3);
   });
 });

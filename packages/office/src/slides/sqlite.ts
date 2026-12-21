@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { allocateRecordSlug, type DeckDraft, type DeckSummary, type DeckTarget } from '../slides.js';
-import { createDeckStore, type DeckPersistence } from './store.js';
+import { createDeckStore, type DeckPersistence, type DeckStore } from './store.js';
 import { sanitizeSlide, sanitizeStyle } from './static-html.js';
 import { ensureSchema, hasSlideColumn, type SlidesSqlitePort } from './sqlite-schema.js';
 
