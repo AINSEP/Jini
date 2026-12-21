@@ -2,6 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { ConnectorServerFile } from '../../catalog/connector-file.js';
 import { createConnectorFolder, writeConnectorFile } from '../index.js';
 
 const server = {
@@ -10,7 +11,7 @@ const server = {
   description: 'Linear issues',
   version: '1.0.0',
   remotes: [{ type: 'streamable-http', url: 'https://mcp.linear.app/mcp' }],
-};
+} satisfies ConnectorServerFile;
 
 let folder: string;
 let watcher: ReturnType<typeof createConnectorFolder> | undefined;

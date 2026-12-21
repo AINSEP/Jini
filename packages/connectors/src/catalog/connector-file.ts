@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ConnectorError } from '../core/errors.js';
+import { assertConnectorHttpsUrl } from '../core/url.js';
 import type { ConnectorListing } from '../ports/index.js';
 import { normalizeEntry, RegistryServerEntrySchema } from './normalize.js';
 import { listingFromUrl } from './url.js';
@@ -28,6 +29,11 @@ const fileServer = z.looseObject({
   ...RegistryServerEntrySchema.shape,
   $schema: z.string().optional(),
   description: z.string().trim().min(1),
+  remotes: z.array(z.looseObject({
+    type: z.enum(['streamable-http', 'sse']),
+    url: z.string().min(1),
+    headers: z.array(z.union([z.string().min(1), z.looseObject({ name: z.string().min(1) })])).optional(),
+  })).optional(),
   packages: z.array(packageEntry).optional(),
   _meta: z.looseObject({ 'ai.jini/stdio': localConfig.optional() }).optional(),
 }).refine(
@@ -57,13 +63,10 @@ function parseShape<T>(schema: z.ZodType<T>, value: unknown): T {
 
 export function previewServerFile(value: unknown): ConnectorFilePreview {
   const validated = parseShape(fileServer, value);
+  // A file can offer fallback remotes even though a listing displays its first endpoint.
+  validated.remotes?.forEach(({ url }) => assertConnectorHttpsUrl({ url }));
   const server = { ...validated, $schema: validated.$schema ?? SERVER_SCHEMA };
-  // Preserve registry extensions and header definitions for writing the original configuration.
-  const original = value as ConnectorServerFile;
-  return {
-    server: { ...original, ...server, ...(original.remotes === undefined ? {} : { remotes: original.remotes }) },
-    listing: { ...normalizeEntry({ entry: server }), source: 'folder' },
-  };
+  return { server, listing: { ...normalizeEntry({ entry: server }), source: 'folder' } };
 }
 
 function clientServer(name: string, config: z.infer<typeof remoteConfig> | z.infer<typeof localConfig>): ConnectorServerFile {
@@ -102,7 +105,7 @@ export function parseConnectorFile(text: string): ConnectorFilePreview[] {
 export function parseConnectorInput(text: string): ConnectorFilePreview[] {
   const input = text.trim();
   // JSON-looking input should report JSON syntax errors rather than URL errors.
-  if (/^[{[]/.test(input)) return parseConnectorFile(input);
+  if (/^[{\[]/.test(input)) return parseConnectorFile(input);
   const listing = listingFromUrl({ url: input });
   const endpoint = new URL(listing.remoteUrl ?? input);
   const path = endpoint.pathname.replace(/[^a-z0-9._-]+/gi, '-').replace(/^-|-$/g, '');
