@@ -171,3 +171,7 @@ export function createNoopObservabilityPort(_required: Record<string, never>): O
 export function isNoopObservabilityPort(port: ObservabilityPort): boolean {
  return port === NOOP_PORT;
 }
+
+/** Shared limits for the browser-to-host observability transport. */
+export const browserObservabilityBatchSize = 16;
+export const browserObservabilityBatchBytes = 64 * 1024;

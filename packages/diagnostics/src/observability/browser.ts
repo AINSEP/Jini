@@ -4,8 +4,9 @@ import { describeReportedError } from './errors.js';
 import { errorType, redactLabel, redactOperationAttributes } from './otel.js';
 import { redactedError } from './redacted-error.js';
 
-export const browserObservabilityBatchSize = 16;
-export const browserObservabilityBatchBytes = 64 * 1024;
+import { browserObservabilityBatchBytes, browserObservabilityBatchSize } from '@jini-ai/core/contracts/observability';
+
+export { browserObservabilityBatchBytes, browserObservabilityBatchSize };
 const queueCapacity = browserObservabilityBatchSize * 4;
 type QueuedEvent = { json: string; bytes: number };
 

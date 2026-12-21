@@ -1,13 +1,14 @@
 import express, { type Express } from 'express';
 import { z } from 'zod';
-import type { AgentRunTrackingOptions, AgentRunTrackingOutcome, ObservabilityPort } from '@jini-ai/core/contracts/observability';
+import { browserObservabilityBatchBytes, browserObservabilityBatchSize, type AgentRunTrackingOptions, type AgentRunTrackingOutcome, type ObservabilityPort } from '@jini-ai/core/contracts/observability';
 import { ok, type RouteHostContext } from '@jini-ai/core/contracts/server';
-import { browserObservabilityBatchBytes, browserObservabilityBatchSize, combineObservabilityPorts, redactLabel, redactOperationAttributes } from '@jini-ai/diagnostics/observability';
+import { redactSecrets } from '@jini-ai/core/redaction';
 import { mountJsonRoute } from './adapter.js';
 
-const label = z.string().max(256).transform(text => redactLabel({ text }));
-const attributes = z.record(z.string(), z.union([z.string(), z.number()]))
-  .transform(value => redactOperationAttributes({ attributes: value }));
+const redact = (input: string) => redactSecrets({ input });
+const label = z.string().max(256).transform(redact);
+const attributes = z.record(z.string().regex(/^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$/), z.union([label, z.number()]))
+  .transform(value => Object.fromEntries(Object.entries(value).filter(([key]) => redact(key) === key)));
 const number = z.number().optional();
 const optionalLabel = label.optional();
 const events = z.array(z.discriminatedUnion('type', [
@@ -45,8 +46,8 @@ const events = z.array(z.discriminatedUnion('type', [
   z.object({
     type: z.literal('error'),
     error: z.object({
-      message: z.string().max(1024).transform(text => redactLabel({ text })),
-      stack: z.string().max(2048).transform(text => redactLabel({ text })).optional(),
+      message: z.string().max(1024).transform(redact),
+      stack: z.string().max(2048).transform(redact).optional(),
     }),
     context: z.object({ operation: label, attributes, level: z.enum(['warning', 'error']).optional() }),
   }),
@@ -81,18 +82,18 @@ function deliverAgent(port: ObservabilityPort, event: EventOf<'agent'>): void {
   port.trackAgentRun(event.input, options).end(outcome);
 }
 
-function deliverError(port: ObservabilityPort, event: EventOf<'error'>): void {
+function deliverError(port: ObservabilityPort, event: EventOf<'error'>) {
   const error = new Error(event.error.message);
   // The server-generated stack describes the relay. Only retain a supplied, redacted browser stack.
   if (event.error.stack === undefined) delete error.stack;
   else error.stack = event.error.stack;
   const { operation, attributes, level } = event.context;
-  void port.reportError({ error, context: { operation, attributes, ...(level === undefined ? {} : { level }) } });
+  return port.reportError({ error, context: { operation, attributes, ...(level === undefined ? {} : { level }) } });
 }
 
-function deliverMetric(port: ObservabilityPort, event: EventOf<'metric'>): void {
+function deliverMetric(port: ObservabilityPort, event: EventOf<'metric'>) {
   const { kind, unit, attributes } = event.options;
-  void port.metric(event.input, { attributes, ...(kind === undefined ? {} : { kind }), ...(unit === undefined ? {} : { unit }) });
+  return port.metric(event.input, { attributes, ...(kind === undefined ? {} : { kind }), ...(unit === undefined ? {} : { unit }) });
 }
 
 function deliverOperation(port: ObservabilityPort, event: EventOf<'operation'>): void {
@@ -104,7 +105,7 @@ function deliverRequest(port: ObservabilityPort, event: EventOf<'request'>): voi
   port.trackRequest(event.input, event.requestId === undefined ? {} : { requestId: event.requestId }).end(event.outcome);
 }
 
-function deliver(port: ObservabilityPort, event: Event): void {
+function deliver(port: ObservabilityPort, event: Event) {
   switch (event.type) {
     case 'operation': deliverOperation(port, event); break;
     case 'request': deliverRequest(port, event); break;
@@ -119,8 +120,8 @@ function deliver(port: ObservabilityPort, event: Event): void {
       break;
     }
     case 'agent': deliverAgent(port, event); break;
-    case 'error': deliverError(port, event); break;
-    case 'metric': deliverMetric(port, event); break;
+    case 'error': return deliverError(port, event);
+    case 'metric': return deliverMetric(port, event);
   }
 }
 
@@ -128,7 +129,6 @@ function deliver(port: ObservabilityPort, event: Event): void {
 export function registerBrowserObservabilityRoute(
   { app, path, observability, adapter }: { app: Express; path: string; observability: ObservabilityPort; adapter: RouteHostContext },
 ): void {
-  const port = combineObservabilityPorts({ ports: [observability] });
   mountJsonRoute({
     app, deps: {}, adapter,
     spec: {
@@ -139,8 +139,8 @@ export function registerBrowserObservabilityRoute(
         if (!batch.success) return { ok: false, error: { code: 'OBSERVABILITY_INVALID_BATCH', message: 'Expected a bounded batch of browser observability events.' } };
         return ok({ value: batch.data });
       },
-      handle: ({ input }) => {
-        for (const event of input) deliver(port, event);
+      handle: async ({ input }) => {
+        for (const event of input) await deliver(observability, event);
         return ok({ value: { accepted: input.length } });
       },
     },
