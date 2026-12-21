@@ -1,5 +1,4 @@
 import { upcomingRoutineOccurrences } from './occurrences.js';
-import { DEFAULT_ROUTINE_GRACE_MS } from './missed-slots.js';
 /**
  * `RoutineService` — a multi-routine scheduler: a list of user-defined routines, each with its
  * own schedule, that fires a host-registered run handler. Schedule kinds covered: hourly (every
@@ -24,12 +23,11 @@ import { DEFAULT_ROUTINE_GRACE_MS } from './missed-slots.js';
  * the race-safe scheduled-slot claim below.
  */
 import { observed, orFallback } from '@jini-ai/core/errors/idioms';
-import { createConsoleLogger } from '@jini-ai/core/primitives';
-import { recordFailureCopy, type ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { recordFailureCopy } from '@jini-ai/core/errors/reporter';
 import { ClientFacingError } from '@jini-ai/core/contracts/server';
 import { describeErrorForLog } from '@jini-ai/core';
-import { randomUUID } from 'node:crypto';
-import { createTimeoutScheduler, type SchedulerPort } from '../scheduler.js';
+import type { SchedulerPort } from '../scheduler.js';
+import { resolveServiceOptions, type ResolvedServiceOptions, type RoutineServiceOptions } from './scheduler-options.js';
 import { RoutineActiveError, RoutinePausedError, RoutineSlotPendingError, ScheduledRunPersistenceError } from './routine-errors.js';
 import { DurableScheduler, claimStrategy, type RoutineRunAttempt } from './durable-scheduler.js';
 import type { DurableRoutine, ReconcileReason, RoutineDurablePersistence, RoutineAgentPauseGate } from './types.js';
@@ -48,6 +46,8 @@ import type {
   RoutineRunTrigger,
 } from './types.js';
 
+export type { RoutineServiceOptions } from './scheduler-options.js';
+
 interface ScheduledTimer {
   timer: () => void;
   fireAt: Date;
@@ -55,52 +55,6 @@ interface ScheduledTimer {
 
 function clearRoutinePlaceholderId(value?: string): string {
   return value?.startsWith('routine-pending-') ? '' : value ?? '';
-}
-
-export interface RoutineServiceOptions {
-  maxConcurrentRuns?: number;
-  maxConcurrentRunsByKind?: Readonly<Record<string, number>>;
-  now?: () => number; monotonicNow?: () => number; newId?: () => string; timers?: SchedulerPort; holderId?: string;
-  holderVersion?: number;
-  graceMs?: number; maxArmMs?: number; leaseTtlMs?: number;
-  policy?: { activeSlotVisibility?: 'diagnostic-only'; catchUpOnAssistantEnable?: boolean };
-  log?: (code: string, detail: unknown) => void;
-  reporter?: Pick<ErrorReporter, 'record'>;
-  onInterrupted?: (required: { runs: RoutineRun[] }, optional: Record<string, never>) => Promise<void>;
-}
-
-type ResolvedServiceOptions = Required<Omit<RoutineServiceOptions, 'holderId' | 'holderVersion' | 'reporter' | 'maxConcurrentRuns' | 'maxConcurrentRunsByKind'>> & {
-  holderId: string | undefined;
-};
-
-/** The scheduler supplies safe copy and a class label. Keep the reference intact: a second
- * redaction pass can mistake its digits for a payment card.
- *
- * The scheduler used to redact again in its default `log` sink. Even when callers pass a constant
- * code and an already-described detail, both would still go through the shared redactor, since an
- * injected caller may pass anything. */
-function defaultRoutineLog(): NonNullable<RoutineServiceOptions['log']> {
-  const { error: writeError } = createConsoleLogger({ prefix: '[@jini-ai/daemon]' });
-  return (message, detail) => {
-    const meta = typeof detail === 'string' ? { label: detail } : { detail };
-    writeError({ message }, { meta });
-  };
-}
-
-/** Destructuring-default semantics: `undefined` falls back, everything else (including `null`) passes through; the fallback is only evaluated when used. */
-function resolveClockOptions({
-  now = Date.now, monotonicNow = () => performance.now(), newId = randomUUID,
-  timers = createTimeoutScheduler({}, {}),
-}: RoutineServiceOptions) {
-  return { now, monotonicNow, newId, timers };
-}
-
-function resolveServiceOptions(options: RoutineServiceOptions): ResolvedServiceOptions {
-  const {
-    holderId, graceMs = DEFAULT_ROUTINE_GRACE_MS, maxArmMs = 300_000, leaseTtlMs = 90_000,
-    policy = {}, log = defaultRoutineLog(), onInterrupted = async () => {},
-  } = options;
-  return { ...resolveClockOptions(options), holderId, graceMs, maxArmMs, leaseTtlMs, policy, log, onInterrupted };
 }
 
 export class RoutineService {
