@@ -6976,7 +6976,9 @@ describe('isAgentExecutorSupported / assessAgentExecutorCompatibility', () => {
 // ---------------------------------------------------------------------------
 
 const OVERLAY_TEXT = 'HOUSE-RULES-OVERLAY: always call the credential tool before curl.';
-const NATIVE_OVERLAY_TEXT = `${OVERLAY_TEXT}\n\n${replyLengthGuidance()}`;
+const abilityPreference = 'Prefer these before paid provider tools when they fit and the current permissions allow them.';
+const claudeAbilities = `Built-in abilities of this runtime: webSearch, webFetch, fileWrite, shell. ${abilityPreference}`;
+const codexAbilities = `Built-in abilities of this runtime: imageGeneration, webSearch, fileWrite, shell. ${abilityPreference}`;
 const OVERLAY_USER_PROMPT = 'summarize the repo';
 
 /** A `PromptAugmenter` whose only job is to return `OVERLAY_TEXT` from `systemOverlay()`. */
@@ -7178,7 +7180,8 @@ describe('AgentExecutor — system-prompt overlay reaches the bytes each transpo
 
   it.each(['claude', 'codex'])('does not add reply guidance to a bare native %s kernel launch even with a preference', async (id) => {
     const probe = await probeOverlayDelivery(registryDef(id), { overlay: null, replyLength: 'detailed' });
-    expect(probe.argv.join(' ')).not.toMatch(/Give a detailed reply|developer_instructions|--append-system-prompt/);
+    expect(probe.argv.join(' ')).not.toMatch(/Give a detailed reply|Keep replies short/);
+    expect(probe.argv.join(' ')).toContain(id === 'claude' ? claudeAbilities : codexAbilities);
     expect(probe.stdin).not.toContain('Keep replies short');
     expect(probe.stdin).not.toContain('Give a detailed reply.');
   });
@@ -7287,11 +7290,11 @@ describe('AgentExecutor — system-prompt overlay reaches the bytes each transpo
     expect(totalOverlayDeliveries(probe)).toBe(1);
   });
 
-  it('no double delivery (claude): the append flag carries the prompt augmenter alone without reply guidance', async () => {
+  it('no double delivery (claude): the append flag carries the prompt augmenter and native abilities without reply guidance', async () => {
     const probe = await probeOverlayDelivery(registryDef('claude'));
 
     expect(probe.argv).toContain('--append-system-prompt');
-    expect(probe.argv[probe.argv.indexOf('--append-system-prompt') + 1]).toBe(OVERLAY_TEXT);
+    expect(probe.argv[probe.argv.indexOf('--append-system-prompt') + 1]).toBe(`${OVERLAY_TEXT}\n\n${claudeAbilities}`);
     expect(probe.stdin).not.toContain(OVERLAY_TEXT);
     expect(probe.stdin).toContain(OVERLAY_USER_PROMPT);
     expect(totalOverlayDeliveries(probe)).toBe(1);
@@ -7343,7 +7346,7 @@ describe('AgentExecutor — system-prompt overlay reaches the bytes each transpo
 
   it.each([undefined, 'prior-thread'])('Codex native config keeps instructions out of user text (session %s)', async resumeSessionId => {
     const probe = await probeOverlayDelivery(registryDef('codex'), { systemPromptOverlay: OVERLAY_TEXT, ...(resumeSessionId ? { resumeSessionId } : {}) });
-    const setting = `developer_instructions=${JSON.stringify(NATIVE_OVERLAY_TEXT)}`;
+    const setting = `developer_instructions=${JSON.stringify(`${OVERLAY_TEXT}\n\n${codexAbilities}\n\n${replyLengthGuidance()}`)}`;
     const index = probe.argv.indexOf(setting);
     expect(index).toBeGreaterThan(0);
     expect(probe.argv[index - 1]).toBe('-c');
@@ -7362,7 +7365,7 @@ describe('AgentExecutor — system-prompt overlay reaches the bytes each transpo
       });
       expect(probe.argv).not.toContain('--append-system-prompt');
       const input = JSON.parse(probe.stdin.trim()) as { message: { content: Array<{ type: 'text'; text: string }> } };
-      expect(input.message.content).toEqual([{ type: 'text', text: `<system-instructions>\n${NATIVE_OVERLAY_TEXT}\n</system-instructions>\n\n${OVERLAY_USER_PROMPT}` }]);
+      expect(input.message.content).toEqual([{ type: 'text', text: `<system-instructions>\n${OVERLAY_TEXT}\n\n${claudeAbilities}\n\n${replyLengthGuidance()}\n</system-instructions>\n\n${OVERLAY_USER_PROMPT}` }]);
       expect(totalOverlayDeliveries(probe)).toBe(1);
       expect(warn.mock.calls).toEqual([['[agent-executor] The agent cannot accept its system prompt flag; sending system instructions before the user message instead.']]);
     } finally {
