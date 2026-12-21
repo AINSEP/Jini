@@ -22,6 +22,7 @@ export const clineAgentDef = {
     fallbackModels: [DEFAULT_MODEL_OPTION],
     buildArgs: () => ['--acp'],
     streamFormat: 'acp-json-rpc',
+    liveChat: { transport: 'acp', peerTurns: 'record-only' },
     externalMcpInjection: 'acp-merge',
     // ACP's `resource_link` prompt blocks carry images natively for every
     // `acp-json-rpc` def — see `types.ts#RuntimeAgentDef.imageDelivery`'s doc.

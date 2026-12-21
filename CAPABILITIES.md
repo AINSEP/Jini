@@ -42,6 +42,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Get the command, args and env to launch a CLI for a run | `@jini-ai/agent-runtime` | `resolveAgentLaunch`, `planRun` |
 | Check whether a CLI is signed in | `@jini-ai/agent-runtime` | `probeAgentAuthStatus` |
 | Plug agent detection and launch into the daemon's ports | `@jini-ai/agent-runtime` | `createAgentRuntimeBindings` |
+| Reuse an agent CLI process across conversation turns | `@jini-ai/daemon` + `@jini-ai/agent-runtime` | `createAgentExecutor` with the default-on `liveChats` option, a 15-minute idle timeout, and [runtime-selected transports](packages/agent-runtime/source-map.md#live-chat-transports) |
 | Resolve host-supplied native runtime policies before binding the executor | `@jini-ai/agent-runtime` | `createHostedAgentRuntime`, `HostedAgentRuntimeOptions` |
 | Show a model picker with reasoning levels | `@jini-ai/agent-runtime/model-selection` | `concreteModelOptions`, `pickerReasoningLevels`, `defaultReasoningFor`, `validateRuntimeModelSelection` |
 | Fetch the live model list from a vendor API | `@jini-ai/agent-runtime/model-catalog/live-discovery` | `createLiveModelDiscovery`, `fetchLiveClaudeModels` |
@@ -170,7 +171,7 @@ branch and approve the PR with the gap label.
 | I want to… | Entry point | Use | Guard keywords | Guard dependencies | Guard signals |
 |---|---|---|---|---|---|
 | Parse CSV lead imports and other delimited tables | `@jini-ai/file-processor` | `createFileReader` | csv parser, lead import | papaparse | |
-| Read spreadsheet tables from Excel workbooks | `@jini-ai/file-processor/read/xlsx` | `xlsxExtractor` | spreadsheets plugin, spreadsheet parser, arquero, duckdb | | |
+| Read spreadsheet tables from Excel workbooks | `@jini-ai/file-processor/read/xlsx` | `xlsxExtractor` | spreadsheets plugin, spreadsheet parser, arquero | | |
 | Serve an MCP tool over stdio JSON-RPC | `@jini-ai/mcp` | `createMcpToolServer` | stdio jsonrpc, mcp tool server |
 | Schedule and persist cron routines | `@jini-ai/daemon` | `RoutineService` | scheduler, croner, node cron | node-cron, croner | setInterval |
 | Deliver webhooks through a stored destination | `@jini-ai/integrations/webhooks` | `startWebhookDeliveryWorker` | webhook delivery | @slack/webhook | https://hooks.slack.com/services/, https://discord.com/api/webhooks/, https://discordapp.com/api/webhooks/ |
@@ -1385,7 +1386,7 @@ connector-catalog · [README](packages/connectors/README.md)
 | `@jini-ai/agent-plugins` | Validate portable Agent Plugins manifests and expose standard path/schema constants. | `isMcpManifest`, `isPluginManifest`, `validatePluginManifest` |
 | `@jini-ai/agent-plugins/ffmpeg-transcode/adapter` | Run the local FFmpeg adapter | `createFfmpegMediaTranscoder` |
 | `@jini-ai/agent-plugins/spreadsheets/analysis` | Inspect worksheets and analyze granted spreadsheet attachments with the default Arquero recipe adapter. | `SheetAnalysis`, `createSpreadsheetEngine`, `createArqueroAnalysis` | node | Jini: Spreadsheets agent plugin |
-| `@jini-ai/agent-plugins/spreadsheets/duckdb` | Optional bounded read-only SQL adapter for a selected worksheet. | `createDuckDbAnalysis` | node | Jini: Spreadsheets agent plugin |
+| `@jini-ai/agent-plugins/spreadsheets/sqlite` | Optional read-only SQLite SQL adapter for a selected worksheet with MCP result paging. | `createSqliteAnalysis` | node | Jini: Spreadsheets agent plugin |
 | `@jini-ai/agent-plugins/lifecycle` | Install, activate and remove plugins. Register contributed providers. | `createAgentPluginLifecycle`, `createAgentPluginActivations`, `createAgentPluginLayout`, `defineProviderContribution`, `contributeProviders` |
 | `@jini-ai/agent-plugins/lifecycle/yauzl` | Read ZIP archives over a host-supplied yauzl module. Opt into original-name admission and bounded manifest reads. | `createYauzlAgentPluginArchiveReader`, `ArchiveBudget`, `ValidatedPluginArchive`, `AgentPluginArchiveAdmissionError` |
 | `@jini-ai/agent-plugins/site/install-upload` | Preview and publish uploaded agent plugins with optional strict archive admission. | `installUploadedAgentPlugin`, `previewUploadedAgentPlugin` |
@@ -1657,7 +1658,8 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `@jini-ai/office/spreadsheets/univer-calc` | Optional headless spreadsheet formula engine. | `calculateWorkbook` |
 | `@jini-ai/office/spreadsheets/styles.css` | Optional stylesheet for spreadsheet editor chrome and preview. | — |
 | `@jini-ai/office/spreadsheets/univer.css` | Optional structural engine stylesheet and theme aliases. | — |
-| `@jini-ai/office/spreadsheets/duckdb` | Workbook SQL queries through the existing Spreadsheets plugin adapter. | `createWorkbookDuckDbAnalysis` |
+| `@jini-ai/office/spreadsheets/sql` | Engine-neutral workbook SQL query contract with caller cancellation and result limits. | `WorkbookSqlEngine`, `WorkbookSqlQuery` |
+| `@jini-ai/office/spreadsheets/sqlite` | Default Node adapter for read-only workbook queries in an isolated in-memory SQLite database. | `createWorkbookSqliteAnalysis` |
 | `@jini-ai/office/spreadsheets/tools` | Spreadsheet tool schemas and saved-editor and Library tool bindings. | `buildSpreadsheetTools`, `registerSpreadsheetTools`, `sheetPatchSchema`, `sheetRequest` |
 | `@jini-ai/office/stickies` | Sticky model name. | `Sticky` |
 | `@jini-ai/office/storage` | Revisioned storage, shared transactions, source writeback and staged blobs. | `OfficeRef`, `RevisionMatch`, `Versioned`, `PageQuery`, `RowQuery`, `Page`, `HistoryEntry`, `RevisionedStore`, `RevisionedTransaction`, `OfficeTransaction`, `OfficeUnitOfWork`, `SourceRef`, `SourceWriteback`, `SourceWritebackPort`, `BlobRef`, `StagedBlob`, `OfficeAbortSignal`, `OfficeBlobStore`, `OfficeErrorCode`, `OfficeError` |

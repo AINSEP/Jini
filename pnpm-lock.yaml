@@ -482,9 +482,6 @@ importers:
         specifier: ^3.4.0
         version: 3.4.0
     devDependencies:
-      '@duckdb/node-api':
-        specifier: 2.0.1-r.1
-        version: 2.0.1-r.1
       '@e965/xlsx':
         specifier: 0.20.3
         version: 0.20.3
@@ -503,6 +500,9 @@ importers:
       '@jini-ai/oauth':
         specifier: workspace:^
         version: link:../oauth
+      '@jini-ai/office':
+        specifier: workspace:^
+        version: link:../office
       '@jini-ai/platform':
         specifier: workspace:^
         version: link:../platform
@@ -539,6 +539,9 @@ importers:
       arquero:
         specifier: 8.0.3
         version: 8.0.3
+      better-sqlite3:
+        specifier: 13.0.3
+        version: 13.0.3
       esbuild:
         specifier: ^0.28.1
         version: 0.28.1
@@ -1734,9 +1737,6 @@ importers:
         specifier: ^4.6.6
         version: 4.6.7
     devDependencies:
-      '@jini-ai/agent-plugins':
-        specifier: workspace:*
-        version: link:../agent-plugins
       '@jini-ai/db':
         specifier: workspace:^
         version: link:../db
@@ -1773,6 +1773,9 @@ importers:
       '@tiptap/starter-kit':
         specifier: 3.35.1
         version: 3.35.1
+      '@types/better-sqlite3':
+        specifier: 7.6.13
+        version: 7.6.13
       '@types/react':
         specifier: ^19.2.0
         version: 19.2.17
@@ -1806,6 +1809,9 @@ importers:
       '@univerjs/sheets-formula':
         specifier: 1.6.2
         version: 1.6.2(react@19.2.7)(rxjs@7.8.2)
+      better-sqlite3:
+        specifier: 13.0.3
+        version: 13.0.3
       csv-parse:
         specifier: 7.0.3
         version: 7.0.3
@@ -2844,56 +2850,6 @@ packages:
     resolution: {integrity: sha512-+MKAJEOfaBe5SmV6t34p80MMKhjvUz0vRrvVJbPT0WElzaOJ/1xs+D+KDv+tD/NE5ujfrChEcshd4fLn0wpiqg==}
     peerDependencies:
       react: '>=16.8.0'
-
-  '@duckdb/node-api@2.0.1-r.1':
-    resolution: {integrity: sha512-YAuAEZOgd511AZkXl0i3c7WFlTdIE6hEa5avih+fwJ+FYgkhgyis9IU7b++IEadT2+9tGRh8QZK9qALOtLwdXw==}
-
-  '@duckdb/node-bindings-darwin-arm64@2.0.1-r.1':
-    resolution: {integrity: sha512-QifZjrl3fev63wEIDpSNVdvClA0TdZ/4KAlBwmfdymdG57xPZihGak5PbHmT4IC4V7bgV6nzembJkz6qf/2gXQ==}
-    cpu: [arm64]
-    os: [darwin]
-
-  '@duckdb/node-bindings-darwin-x64@2.0.1-r.1':
-    resolution: {integrity: sha512-aEHIDa/isgQLUzkxAbgOhsu4oE8IunLzBS+/90Jnxab892FQ1HJa+AcXTaoWrDZLPfhOA+HKniN68QK6ioZ1wA==}
-    cpu: [x64]
-    os: [darwin]
-
-  '@duckdb/node-bindings-linux-arm64-musl@2.0.1-r.1':
-    resolution: {integrity: sha512-b4Lo5+ioDQDq+SghRTusUzAZh8FP1yM60Boe61Re0ffibhFGsh7tuIWiTuoARTDAH7uof3Yy4NYD1GCw/dpjPw==}
-    cpu: [arm64]
-    os: [linux]
-    libc: [musl]
-
-  '@duckdb/node-bindings-linux-arm64@2.0.1-r.1':
-    resolution: {integrity: sha512-nJv2mDZo3BsGhEo/q+F4gh5Icc6ch3tYo8DvgNJNLPEiwiK8qvMds23uZG7i78uUV3n5VUxch1I0VqYsa/8ezQ==}
-    cpu: [arm64]
-    os: [linux]
-    libc: [glibc]
-
-  '@duckdb/node-bindings-linux-x64-musl@2.0.1-r.1':
-    resolution: {integrity: sha512-PiEMFB3c3cH7Y1SwkTF749M/bOlzhBP/xlc/QwaHgKJPstNEfSWe8S3Q0XQrlbcYxokJJG83g3Q8EQVjnmbtkg==}
-    cpu: [x64]
-    os: [linux]
-    libc: [musl]
-
-  '@duckdb/node-bindings-linux-x64@2.0.1-r.1':
-    resolution: {integrity: sha512-BTVwKGQ1Np/CkOhNq5VNDJRJHKC6+XgVJ23wqjxviHDGdkeFmnfdCs6OzUADQ42BTKhnBzh+5bKQX1lB0gbo9A==}
-    cpu: [x64]
-    os: [linux]
-    libc: [glibc]
-
-  '@duckdb/node-bindings-win32-arm64@2.0.1-r.1':
-    resolution: {integrity: sha512-v22ziq/h3+mYkqY29EU5ej56wEh3I/wyEBFbDne0L0NmX+JF2y+1NTeZfJP23uT/CmrMqj0ehb4rBjMH+DSo/Q==}
-    cpu: [arm64]
-    os: [win32]
-
-  '@duckdb/node-bindings-win32-x64@2.0.1-r.1':
-    resolution: {integrity: sha512-tIyo4NP52GhxRz5ReL9wy6JqcMNfsRr2mVOO40lsx9GB8jE1SRyXZEVFoIskQST8jTiSZV+ezLOPIof62Va/SA==}
-    cpu: [x64]
-    os: [win32]
-
-  '@duckdb/node-bindings@2.0.1-r.1':
-    resolution: {integrity: sha512-Na56IXKC/Rz7wE41VtTyPyX5Q+MtjYWPKcqOdK3kB2TcirUHVRHJUivmspiBP2ImWCnkX5Ko/rp+j5hw+ohdng==}
 
   '@e2b/code-interpreter@2.9.1':
     resolution: {integrity: sha512-8/OpeMFf4irGssVN27KAczH0eE/RLzES1TgjKx0Fa1Jy8LVu/kO8ssE5Oby5vvYIxJF4rSvDAVBI+PD05siwzQ==}
@@ -11097,47 +11053,6 @@ snapshots:
     dependencies:
       react: 19.2.7
       tslib: 2.8.1
-
-  '@duckdb/node-api@2.0.1-r.1':
-    dependencies:
-      '@duckdb/node-bindings': 2.0.1-r.1
-
-  '@duckdb/node-bindings-darwin-arm64@2.0.1-r.1':
-    optional: true
-
-  '@duckdb/node-bindings-darwin-x64@2.0.1-r.1':
-    optional: true
-
-  '@duckdb/node-bindings-linux-arm64-musl@2.0.1-r.1':
-    optional: true
-
-  '@duckdb/node-bindings-linux-arm64@2.0.1-r.1':
-    optional: true
-
-  '@duckdb/node-bindings-linux-x64-musl@2.0.1-r.1':
-    optional: true
-
-  '@duckdb/node-bindings-linux-x64@2.0.1-r.1':
-    optional: true
-
-  '@duckdb/node-bindings-win32-arm64@2.0.1-r.1':
-    optional: true
-
-  '@duckdb/node-bindings-win32-x64@2.0.1-r.1':
-    optional: true
-
-  '@duckdb/node-bindings@2.0.1-r.1':
-    dependencies:
-      detect-libc: 2.1.2
-    optionalDependencies:
-      '@duckdb/node-bindings-darwin-arm64': 2.0.1-r.1
-      '@duckdb/node-bindings-darwin-x64': 2.0.1-r.1
-      '@duckdb/node-bindings-linux-arm64': 2.0.1-r.1
-      '@duckdb/node-bindings-linux-arm64-musl': 2.0.1-r.1
-      '@duckdb/node-bindings-linux-x64': 2.0.1-r.1
-      '@duckdb/node-bindings-linux-x64-musl': 2.0.1-r.1
-      '@duckdb/node-bindings-win32-arm64': 2.0.1-r.1
-      '@duckdb/node-bindings-win32-x64': 2.0.1-r.1
 
   '@e2b/code-interpreter@2.9.1':
     dependencies:

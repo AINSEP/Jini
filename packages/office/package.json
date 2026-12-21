@@ -33,7 +33,8 @@
       "./spreadsheets/univer.css": "browser",
       "./spreadsheets/styles.css": "browser",
       "./spreadsheets/xlsx": "node",
-      "./spreadsheets/duckdb": "node",
+      "./spreadsheets/sql": "universal",
+      "./spreadsheets/sqlite": "node",
       "./pdf/pdfjs-browser": "browser",
       "./pdf/pdfjs-node": "node",
       "./pdf/pdf-lib": "universal",
@@ -136,36 +137,40 @@
         "./pdf/pdfjs-browser",
         "./pdf/pdfjs-node",
         "./pdf/worker"
+      ],
+      "better-sqlite3": [
+        "./spreadsheets/sqlite"
       ]
     },
     "optionalPeers": {
-      "@tiptap/core": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install @tiptap/core to use this adapter.",
-      "@tiptap/pm": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install @tiptap/pm to use this adapter.",
-      "@tiptap/react": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install @tiptap/react to use this adapter.",
-      "@tiptap/starter-kit": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install @tiptap/starter-kit to use this adapter.",
-      "@tiptap/extension-table": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install @tiptap/extension-table to use this adapter.",
-      "@tiptap/extension-image": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install @tiptap/extension-image to use this adapter.",
-      "@tiptap/extension-list": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install @tiptap/extension-list to use this adapter.",
-      "react": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install react to use this adapter.",
-      "react-dom": "opt-in: import @jini-ai/office/docs/tiptap \u2014 Install react-dom to use this adapter.",
-      "jszip": "opt-in: import @jini-ai/office/docs/docx \u2014 Install jszip to use this adapter.",
-      "@univerjs/core": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc \u2014 Install @univerjs/core before enabling the corresponding spreadsheet adapter.",
-      "@univerjs/engine-formula": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc \u2014 Install @univerjs/engine-formula before enabling the corresponding spreadsheet adapter.",
-      "@univerjs/sheets": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc \u2014 Install @univerjs/sheets before enabling the corresponding spreadsheet adapter.",
-      "@univerjs/sheets-formula": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc \u2014 Install @univerjs/sheets-formula before enabling the corresponding spreadsheet adapter.",
-      "@univerjs/preset-sheets-core": "opt-in: import @jini-ai/office/spreadsheets/univer \u2014 Install @univerjs/preset-sheets-core before enabling the corresponding spreadsheet adapter.",
-      "@univerjs/presets": "opt-in: import @jini-ai/office/spreadsheets/univer \u2014 Install @univerjs/presets before enabling the corresponding spreadsheet adapter.",
-      "exceljs": "opt-in: import @jini-ai/office/spreadsheets/xlsx \u2014 Install exceljs before enabling the corresponding spreadsheet adapter.",
-      "yauzl": "opt-in: import @jini-ai/office/spreadsheets/xlsx \u2014 Install yauzl before enabling the corresponding spreadsheet adapter.",
-      "csv-parse": "opt-in: import @jini-ai/office/spreadsheets/xlsx \u2014 Install csv-parse before enabling the corresponding spreadsheet adapter.",
-      "csv-stringify": "opt-in: import @jini-ai/office/spreadsheets/xlsx \u2014 Install csv-stringify before enabling the corresponding spreadsheet adapter.",
-      "rxjs": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc \u2014 Install rxjs before enabling the corresponding spreadsheet adapter.",
-      "kysely": "opt-in: import @jini-ai/office/storage/sqlite \u2014 SQLite storage. Install kysely to use this adapter.",
-      "@napi-rs/canvas": "opt-in: PDF codec; import @jini-ai/office/pdf/pdfjs-node \u2014 Install @napi-rs/canvas to enable this PDF adapter.",
-      "@pdf-lib/fontkit": "opt-in: PDF codec; import @jini-ai/office/pdf/pdf-lib \u2014 Install @pdf-lib/fontkit to enable this PDF adapter.",
-      "dejavu-fonts-ttf": "opt-in: PDF codec; import @jini-ai/office/pdf/pdfjs-node \u2014 Install dejavu-fonts-ttf to enable this PDF adapter.",
-      "pdf-lib": "opt-in: PDF codec; import @jini-ai/office/pdf/pdf-lib \u2014 Install pdf-lib to enable this PDF adapter.",
-      "pdfjs-dist": "opt-in: PDF codec; import @jini-ai/office/pdf/pdfjs-browser \u2014 Install pdfjs-dist to enable this PDF adapter."
+      "@tiptap/core": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/core to use this adapter.",
+      "@tiptap/pm": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/pm to use this adapter.",
+      "@tiptap/react": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/react to use this adapter.",
+      "@tiptap/starter-kit": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/starter-kit to use this adapter.",
+      "@tiptap/extension-table": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-table to use this adapter.",
+      "@tiptap/extension-image": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-image to use this adapter.",
+      "@tiptap/extension-list": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-list to use this adapter.",
+      "react": "opt-in: import @jini-ai/office/docs/tiptap — Install react to use this adapter.",
+      "react-dom": "opt-in: import @jini-ai/office/docs/tiptap — Install react-dom to use this adapter.",
+      "jszip": "opt-in: import @jini-ai/office/docs/docx — Install jszip to use this adapter.",
+      "@univerjs/core": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc — Install @univerjs/core before enabling the corresponding spreadsheet adapter.",
+      "@univerjs/engine-formula": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc — Install @univerjs/engine-formula before enabling the corresponding spreadsheet adapter.",
+      "@univerjs/sheets": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc — Install @univerjs/sheets before enabling the corresponding spreadsheet adapter.",
+      "@univerjs/sheets-formula": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc — Install @univerjs/sheets-formula before enabling the corresponding spreadsheet adapter.",
+      "@univerjs/preset-sheets-core": "opt-in: import @jini-ai/office/spreadsheets/univer — Install @univerjs/preset-sheets-core before enabling the corresponding spreadsheet adapter.",
+      "@univerjs/presets": "opt-in: import @jini-ai/office/spreadsheets/univer — Install @univerjs/presets before enabling the corresponding spreadsheet adapter.",
+      "exceljs": "opt-in: import @jini-ai/office/spreadsheets/xlsx — Install exceljs before enabling the corresponding spreadsheet adapter.",
+      "yauzl": "opt-in: import @jini-ai/office/spreadsheets/xlsx — Install yauzl before enabling the corresponding spreadsheet adapter.",
+      "csv-parse": "opt-in: import @jini-ai/office/spreadsheets/xlsx — Install csv-parse before enabling the corresponding spreadsheet adapter.",
+      "csv-stringify": "opt-in: import @jini-ai/office/spreadsheets/xlsx — Install csv-stringify before enabling the corresponding spreadsheet adapter.",
+      "rxjs": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc — Install rxjs before enabling the corresponding spreadsheet adapter.",
+      "kysely": "opt-in: import @jini-ai/office/storage/sqlite — SQLite storage. Install kysely to use this adapter.",
+      "@napi-rs/canvas": "opt-in: PDF codec; import @jini-ai/office/pdf/pdfjs-node — Install @napi-rs/canvas to enable this PDF adapter.",
+      "@pdf-lib/fontkit": "opt-in: PDF codec; import @jini-ai/office/pdf/pdf-lib — Install @pdf-lib/fontkit to enable this PDF adapter.",
+      "dejavu-fonts-ttf": "opt-in: PDF codec; import @jini-ai/office/pdf/pdfjs-node — Install dejavu-fonts-ttf to enable this PDF adapter.",
+      "pdf-lib": "opt-in: PDF codec; import @jini-ai/office/pdf/pdf-lib — Install pdf-lib to enable this PDF adapter.",
+      "pdfjs-dist": "opt-in: PDF codec; import @jini-ai/office/pdf/pdfjs-browser — Install pdfjs-dist to enable this PDF adapter.",
+      "better-sqlite3": "opt-in: import @jini-ai/office/spreadsheets/sqlite — Install better-sqlite3 to run spreadsheet SQL."
     }
   },
   "type": "module",
@@ -246,9 +251,13 @@
       "import": "./dist/spreadsheets/tools.js",
       "default": "./dist/spreadsheets/tools.js"
     },
-    "./spreadsheets/duckdb": {
-      "types": "./dist/spreadsheets/duckdb.d.ts",
-      "import": "./dist/spreadsheets/duckdb.js"
+    "./spreadsheets/sql": {
+      "types": "./dist/spreadsheets/sql.d.ts",
+      "import": "./dist/spreadsheets/sql.js"
+    },
+    "./spreadsheets/sqlite": {
+      "types": "./dist/spreadsheets/sqlite.d.ts",
+      "import": "./dist/spreadsheets/sqlite.js"
     },
     "./spreadsheets/styles.css": "./src/spreadsheets/styles.css",
     "./spreadsheets/univer.css": "./src/spreadsheets/univer.css",
@@ -349,7 +358,8 @@
     "csv-parse": "7.0.3",
     "csv-stringify": "6.9.0",
     "@jini-ai/file-processor": "workspace:*",
-    "@jini-ai/agent-plugins": "workspace:*",
+    "better-sqlite3": "13.0.3",
+    "@types/better-sqlite3": "7.6.13",
     "rxjs": "7.8.2",
     "@types/yauzl": "^3.4.0",
     "zod": "^4.3.6",
@@ -398,7 +408,8 @@
     "@pdf-lib/fontkit": "^1.1.1",
     "dejavu-fonts-ttf": "^2.37.3",
     "pdf-lib": "^1.17.1",
-    "pdfjs-dist": "^6.5.438"
+    "pdfjs-dist": "^6.5.438",
+    "better-sqlite3": "^13.0.0"
   },
   "peerDependenciesMeta": {
     "@tiptap/core": {
@@ -480,6 +491,9 @@
       "optional": true
     },
     "pdfjs-dist": {
+      "optional": true
+    },
+    "better-sqlite3": {
       "optional": true
     }
   }

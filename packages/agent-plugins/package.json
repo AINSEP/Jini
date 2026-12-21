@@ -57,7 +57,7 @@
       "./spreadsheets": "universal",
       "./spreadsheets/*": "universal",
       "./spreadsheets/analysis": "node",
-      "./spreadsheets/duckdb": "node",
+      "./spreadsheets/sqlite": "node",
       "./ffmpeg-transcode": "universal",
       "./ffmpeg-transcode/adapter": "node",
       "./ffmpeg-transcode/*": "universal",
@@ -261,8 +261,8 @@
       "@e965/xlsx": [
         "./spreadsheets/analysis"
       ],
-      "@duckdb/node-api": [
-        "./spreadsheets/duckdb"
+      "better-sqlite3": [
+        "./spreadsheets/sqlite"
       ],
       "react": [
         "./react/*",
@@ -280,7 +280,7 @@
     },
     "optionalPeers": {
       "@e965/xlsx": "opt-in: import @jini-ai/agent-plugins/spreadsheets/analysis — Legacy XLS parsing requires @e965/xlsx; import @jini-ai/agent-plugins/spreadsheets/runtime/server.cjs, import @jini-ai/agent-plugins/spreadsheets/runtime/import-worker.cjs — the workbook worker loads it lazily for XLS imports.",
-      "@duckdb/node-api": "opt-in: import @jini-ai/agent-plugins/spreadsheets/duckdb — DuckDB SQL analysis requires @duckdb/node-api; import @jini-ai/agent-plugins/spreadsheets/runtime/server.cjs — the bundled spreadsheets plugin's server runtime loads it lazily for its SQL tools.",
+      "better-sqlite3": "opt-in: import @jini-ai/agent-plugins/spreadsheets/sqlite — SQLite SQL analysis requires better-sqlite3; import @jini-ai/agent-plugins/spreadsheets/runtime/server.cjs — the bundled spreadsheets plugin's server runtime loads it lazily for its SQL tools.",
       "react": "opt-in: react browser bindings; import @jini-ai/agent-plugins/react/*, import @jini-ai/agent-plugins/react/use-agent-plugins.hooks — React browser bindings could not load react. Install react to enable this feature, or check its installed version.",
       "imapflow": "opt-in: import @jini-ai/agent-plugins/email/* — The email connector could not load imapflow. Install it to enable standard mail.",
       "mailparser": "opt-in: import @jini-ai/agent-plugins/email/* — The email connector could not load mailparser. Install it to enable standard mail.",
@@ -448,9 +448,9 @@
       "types": "./dist/spreadsheets/types/engine.d.ts",
       "import": "./dist/spreadsheets/analysis.mjs"
     },
-    "./spreadsheets/duckdb": {
-      "types": "./dist/spreadsheets/types/duckdb.d.ts",
-      "import": "./dist/spreadsheets/duckdb.mjs"
+    "./spreadsheets/sqlite": {
+      "types": "./dist/spreadsheets/types/sqlite.d.ts",
+      "import": "./dist/spreadsheets/sqlite.mjs"
     },
     "./ffmpeg-transcode": "./ffmpeg-transcode/plugin.json",
     "./ffmpeg-transcode/adapter": {
@@ -849,7 +849,6 @@
     "@cfworker/json-schema": "^4.1.1"
   },
   "devDependencies": {
-    "@duckdb/node-api": "2.0.1-r.1",
     "@jini-ai/http-kit": "workspace:^",
     "@jini-ai/file-processor": "workspace:^",
     "express": "^4.21.0",
@@ -878,11 +877,13 @@
     "@modelcontextprotocol/sdk": "1.32.2",
     "imapflow": "^1.2.0",
     "mailparser": "^3.9.0",
-    "nodemailer": "^10.6.2"
+    "nodemailer": "^10.6.2",
+    "better-sqlite3": "13.0.3",
+    "@jini-ai/office": "workspace:^"
   },
   "peerDependencies": {
     "@e965/xlsx": "^0.20.3",
-    "@duckdb/node-api": "^2.0.1-r.1",
+    "better-sqlite3": "^13.0.0",
     "@jini-ai/core": "^0.7.12",
     "react": "^18.3.0 || ^19.0.0",
     "imapflow": "^1.2.0",
@@ -893,7 +894,7 @@
     "@e965/xlsx": {
       "optional": true
     },
-    "@duckdb/node-api": {
+    "better-sqlite3": {
       "optional": true
     },
     "react": {

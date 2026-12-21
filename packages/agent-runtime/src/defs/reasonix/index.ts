@@ -28,6 +28,7 @@ export const reasonixAgentDef = {
     versionArgs: ['--version'],
     buildArgs: () => ['acp'],
     streamFormat: 'acp-json-rpc',
+    liveChat: { transport: 'acp', peerTurns: 'record-only' },
     ...ACP_NATIVE_DELIVERY,
     acpMcpEnvFormat: 'map',
     env: {
