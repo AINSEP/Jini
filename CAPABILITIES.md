@@ -1378,6 +1378,7 @@ connector-catalog · [README](packages/connectors/README.md)
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/oauth` | OAuth discovery/registration, code+PKCE/device grants, refresh and token/cache orchestration. | `createPkcePair`, `beginAuthorizationCode`, `refreshAccessToken`, `discoverAuthorizationServer` |
+| `@jini-ai/oauth/discovery-policy` | Validate the issuer and guarded OAuth endpoints, with optional same-origin or same-site enforcement. | `createIssuerBoundDiscoveryPolicy` |
 
 | Prefix | Subpaths |
 |---|---|

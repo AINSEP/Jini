@@ -1,9 +1,13 @@
+import { isIP } from 'node:net';
 import type { OAuthDiscoveryPolicy, OAuthEmptyArgs, OAuthUrlGuard } from '@jini-ai/core/contracts/oauth';
 export type { OAuthDiscoveryPolicy } from '@jini-ai/core/contracts/oauth';
 import { isLoopbackHost } from './endpoint-safety.js';
 import { OAuthError } from './errors.js';
 
-type DiscoveryPolicyOptions = { readonly guard?: OAuthUrlGuard };
+type DiscoveryPolicyOptions = {
+  readonly guard?: OAuthUrlGuard;
+  readonly endpointOrigin?: 'same-origin' | 'same-site' | 'any';
+};
 
 function rejectMetadata({ message }: { message: string }, options: { cause?: unknown } = {}): never {
   throw new OAuthError({
@@ -12,28 +16,37 @@ function rejectMetadata({ message }: { message: string }, options: { cause?: unk
   }, options);
 }
 
-function parseMetadataEndpoint({ endpoint, label, guardLabel = label }: {
-  endpoint: unknown; label: string; guardLabel?: string;
-}, { guard }: DiscoveryPolicyOptions): URL {
-  const invalid = `${label} is not an absolute ${guard ? 'URL' : 'HTTPS URL'}`;
+function parseAbsoluteUrl({ endpoint, invalid }: { endpoint: unknown; invalid: string }): { url: URL; raw: string } {
   if (typeof endpoint !== 'string') rejectMetadata({ message: invalid });
-  try {
-    guard?.assertSafeUrl({ raw: endpoint, label: guardLabel });
-  } catch (cause) {
-    // Preserve the host’s typed diagnostic and operator action.
-    if (cause instanceof OAuthError) {
-      if (guardLabel === label) throw cause;
-      throw new OAuthError({
-        code: 'OAUTH_UNSAFE_ENDPOINT', message: `${label}: ${cause.message}`, operatorAction: cause.operatorAction,
-      }, { cause });
-    }
-    rejectMetadata({ message: `${label} was rejected by the URL guard` }, { cause });
-  }
   // Discovery uses the advertised string, so a guard cannot substitute a safer URL.
   try {
-    return new URL(endpoint);
+    return { url: new URL(endpoint), raw: endpoint };
   } catch {
     rejectMetadata({ message: invalid });
+  }
+}
+
+function assertGuardedUrl({ guard, raw, label }: { guard: OAuthUrlGuard; raw: string; label: string },
+  metadata?: { key: string; origins: string },
+): void {
+  try {
+    guard.assertSafeUrl({ raw, label });
+  } catch (cause) {
+    // Issuer diagnostics already identify the rejected input, so preserve the host's error.
+    if (!metadata) {
+      if (cause instanceof OAuthError) throw cause;
+      rejectMetadata({ message: `${label} was rejected by the URL guard` }, { cause });
+    }
+    const { key, origins } = metadata;
+    // Preserve the host’s typed diagnostic and operator action.
+    if (cause instanceof OAuthError) {
+      throw new OAuthError({
+        code: 'OAUTH_UNSAFE_ENDPOINT',
+        message: `OAuth metadata ${key} failed the URL guard: ${cause.message} ${origins}`,
+        operatorAction: cause.operatorAction,
+      }, { cause });
+    }
+    rejectMetadata({ message: `OAuth metadata ${key} was rejected by the URL guard ${origins}` }, { cause });
   }
 }
 
@@ -45,31 +58,54 @@ function allowsMetadataScheme({ protocol, hostname }: {
   return isLoopbackHost({ hostname });
 }
 
-function assertMetadataEndpoint({ endpoint, key, origin }: {
-  endpoint: unknown; key: string; origin: string;
-}, options: DiscoveryPolicyOptions): void {
-  if (endpoint === undefined || endpoint === null) return;
-  const label = `OAuth metadata ${key}`;
-  const url = parseMetadataEndpoint({ endpoint, label, guardLabel: `discovered ${key.replaceAll('_', ' ')}` }, options);
-  const httpsOriginError = `${label} does not share the issuer's HTTPS origin`;
-  if (!allowsMetadataScheme(url, options)) {
-    rejectMetadata({ message: options.guard ? `${label} must use HTTPS or loopback HTTP` : httpsOriginError });
+function siteHostname(hostname: string): string {
+  const host = hostname.replace(/\.$/, '');
+  // IP literals have no registrable domain and must match as whole addresses.
+  if (isIP(host.replace(/^\[|\]$/g, ''))) return host;
+  // The repo has no public-suffix helper. Last-two-label matching cannot distinguish
+  // registrants under multi-label public suffixes (for example, co.uk).
+  return host.split('.').slice(-2).join('.');
+}
+
+function assertEndpointOrigin({ url, issuer, label, origins }: {
+  url: URL; issuer: URL; label: string; origins: string;
+}, { endpointOrigin = 'any' }: DiscoveryPolicyOptions): void {
+  // The strict modes are opt-in because RFC 8414 allows endpoints on other origins.
+  if (endpointOrigin === 'same-origin' && url.origin !== issuer.origin) {
+    rejectMetadata({ message: `${label} failed endpointOrigin "same-origin" ${origins}` });
   }
-  if (url.origin !== origin || url.username || url.password) {
-    rejectMetadata({ message: options.guard
-      ? `${label} does not share the issuer's origin`
-      : httpsOriginError });
+  // Same-site permits different subdomains and ports within the same domain.
+  if (endpointOrigin === 'same-site' && siteHostname(url.hostname) !== siteHostname(issuer.hostname)) {
+    rejectMetadata({ message: `${label} failed endpointOrigin "same-site" ${origins}` });
   }
 }
 
+function assertMetadataEndpoint({ endpoint, key, issuer }: {
+  endpoint: unknown; key: string; issuer: URL;
+}, options: DiscoveryPolicyOptions): void {
+  if (endpoint === undefined || endpoint === null) return;
+  const label = `OAuth metadata ${key}`;
+  const { url, raw } = parseAbsoluteUrl({ endpoint, invalid:
+    `${label} is not an absolute HTTPS URL (endpoint origin unavailable, issuer origin ${issuer.origin})` });
+  const origins = `(endpoint origin ${url.origin}, issuer origin ${issuer.origin})`;
+  // Check the advertised URL itself because discovery keeps its original spelling.
+  if (!allowsMetadataScheme(url, options)) {
+    rejectMetadata({ message: `${label} must use HTTPS${options.guard ? ' or loopback HTTP' : ''} ${origins}` });
+  }
+  // Report only origins so embedded credentials cannot appear in the diagnostic.
+  if (url.username || url.password) {
+    rejectMetadata({ message: `${label} must not contain URL userinfo ${origins}` });
+  }
+  if (options.guard) {
+    assertGuardedUrl({ guard: options.guard, raw, label: `discovered ${key.replaceAll('_', ' ')}` }, { key, origins });
+  }
+  assertEndpointOrigin({ url, issuer, label, origins }, options);
+}
+
 /**
- * Preserve exact issuer equality and HTTPS endpoint-origin consistency: require an exact issuer
- * match and same-origin endpoints without userinfo. Endpoints require HTTPS. Only an explicit
- * guard can permit loopback HTTP.
+ * Require exact issuer equality and absolute HTTPS endpoints without userinfo. A supplied URL
+ * guard validates destinations and can permit loopback HTTP. Endpoint origin restrictions are opt-in.
  */
-// A hostile discovery document must not send registration/token credentials to an unrelated
-// origin. URL safety alone cannot establish issuer binding; hosts select this metadata policy
-// separately. Discovery enables this binding by default and accepts an injected host policy.
 // openid-client's direct-document discovery does not compare issuers. Keep that comparison here
 // against the original document: URL canonicalization would weaken this policy's exact equality,
 // and a compatibility fallback for an omitted issuer must never hide a supplied hostile value.
@@ -83,12 +119,13 @@ export function createIssuerBoundDiscoveryPolicy(
       if (document.issuer !== undefined && document.issuer !== issuer)
         rejectMetadata({ message: 'OAuth metadata issuer does not equal the requested issuer' });
       // Validate the requested issuer even when the metadata advertises no endpoints.
+      const label = 'authorization server issuer';
+      if (options.guard) assertGuardedUrl({ guard: options.guard, raw: issuer, label });
       const issuerUrl = options.guard
-        ? parseMetadataEndpoint({ endpoint: issuer, label: 'authorization server issuer' }, options)
+        ? parseAbsoluteUrl({ endpoint: issuer, invalid: `${label} is not an absolute URL` }).url
         : new URL(issuer);
-      const { origin } = issuerUrl;
       for (const key of ['authorization_endpoint', 'token_endpoint', 'registration_endpoint', 'device_authorization_endpoint']) {
-        assertMetadataEndpoint({ endpoint: document[key], key, origin }, options);
+        assertMetadataEndpoint({ endpoint: document[key], key, issuer: issuerUrl }, options);
       }
     },
   };
