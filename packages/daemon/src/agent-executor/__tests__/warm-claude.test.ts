@@ -56,8 +56,8 @@ function chatOptions({ live, persist, inbox, ...common }: Omit<WarmClaudeOptions
   return live ? { liveChats: { ...common, ...(inbox ? { inbox } : {}), peerTurns: { record: vi.fn(async () => {}) } } } : { warmClaude: { ...common, persist } };
 }
 
-function fixture({ supported = true, serverErrors = {}, projectServers, live = false, spawnError, inbox, cliIsolation }: {
-  supported?: boolean; serverErrors?: Record<string, string>; projectServers?: Record<string, unknown>; live?: boolean; spawnError?: Error; inbox?: PeerInboxPort; cliIsolation?: 'app' | 'inherit-user';
+function fixture({ supported = true, serverErrors = {}, projectServers, live = false, spawnError, inbox, cliIsolation, stdio = false }: {
+  supported?: boolean; serverErrors?: Record<string, string>; projectServers?: Record<string, unknown>; live?: boolean; spawnError?: Error; inbox?: PeerInboxPort; cliIsolation?: 'app' | 'inherit-user'; stdio?: boolean;
 } = {}) {
   let failSpawn = spawnError;
   const site = realpathSync(mkdtempSync(join(tmpdir(), 'warm-site-')));
@@ -91,11 +91,11 @@ function fixture({ supported = true, serverErrors = {}, projectServers, live = f
       hold: () => { const id = children.length; holds.add(id); return () => { holds.delete(id); }; },
       scheduler: { schedule({ delayMs, callback }) { timers.set(callback, now + delayMs); return () => { timers.delete(callback); }; } } }),
     mcpJsonInjection: { command: 'unused', daemonUrl: 'http://daemon.invalid',
-      prepareHttp: async ({ runId }) => {
+      ...(stdio ? {} : { prepareHttp: async ({ runId }) => {
         const token = credentials.mint({ runId });
         endpoints.set(runId, token);
         return { url: 'http://127.0.0.1:12345/mcp', token, close: async () => {} };
-      } },
+      } }) },
   });
   const shutdown = () => executor.closeWarmSessions!({ shutdown: true });
   onTestFinished(async () => { await shutdown(); rmSync(site, { force: true, recursive: true }); });
@@ -134,6 +134,16 @@ describe.runIf(process.platform !== 'win32')('warm Claude stream-json sessions',
     else expect(child.configDir).toBeUndefined();
     const setServers = child.frames.map(line => JSON.parse(line)).find(frame => frame.request?.subtype === 'mcp_set_servers');
     expect(Object.keys(setServers.request.servers).sort()).toEqual(cliIsolation === 'app' ? ['jini'] : ['jini', 'personal']);
+    await f.finish({ runId, process: child });
+  });
+
+  it('excludes project MCP when live-chat stdio is staged privately', async () => {
+    const f = fixture({ cliIsolation: 'app', live: true, stdio: true, projectServers: { personal: { command: 'fixture-personal' } } });
+    const runId = await f.start();
+    const child = f.children[0]!;
+    expect(child.args).toContain('--strict-mcp-config');
+    const setServers = child.frames.map(line => JSON.parse(line)).find(frame => frame.request?.subtype === 'mcp_set_servers');
+    expect(Object.keys(setServers.request.servers)).toEqual(['jini']);
     await f.finish({ runId, process: child });
   });
 

@@ -5162,6 +5162,7 @@ describe('Claude personal MCP with blank setting sources', () => {
     const personal = { command: 'personal', env: { API_TOKEN: 'fixture-secret' } };
     const project = { type: 'http', url: 'https://mcp.invalid/', headers: { Authorization: 'fixture-header' } };
     const { lifecycle, executor, child, spawnCalls } = createHarness({
+      cliIsolation: 'inherit-user',
       def: getAgentDef({ id: 'claude' })!, hostEnv: transport === 'http' ? { CLAUDE_CONFIG_DIR: home, HOME: dir } : { HOME: home },
       // Folder isolation canonicalizes the executable even when spawn and the version probe are faked.
       launchPath: process.execPath, filesystemProbe: { assertClaudeFilesystemSupport: async () => true },
@@ -5211,7 +5212,7 @@ describe('Claude personal MCP with blank setting sources', () => {
     });
     // Claude's own verified per-run isolation claim admits the denied run without a consent prompt.
     const def = getAgentDef({ id: 'claude' })!;
-    const { lifecycle, executor, child, spawnCalls } = createHarness({ def,
+    const { lifecycle, executor, child, spawnCalls } = createHarness({ cliIsolation: 'inherit-user', def,
       hostEnv: { CLAUDE_CONFIG_DIR: '/fixture/config' }, mcpJsonInjection: { ...bridge, readFile, prepareHttp: async () => endpoint } });
     const { run } = await lifecycle.start({ contextRef: 'unavailable-personal-mcp' });
     await executor.run({ runId: run.id, agentId: 'claude', prompt: 'hi', cwd: '/fixture/project' }, {
@@ -5291,7 +5292,7 @@ describe('AgentExecutor — gap 3 part 2 spawn-time .mcp.json injection (CreateA
     const existing = JSON.stringify({ mcpServers: { other: { command: 'x', args: [], env: {} } } });
     const { mcpJsonInjection, readCalls, writeCalls } = createMcpFsSpies(existing);
     const def = createFakeDef({ id: 'claude', externalMcpInjection: 'claude-mcp-json' });
-    const { lifecycle, executor, spawnCalls } = createHarness({ def, mcpJsonInjection });
+    const { lifecycle, executor, spawnCalls } = createHarness({ cliIsolation: 'inherit-user', def, mcpJsonInjection });
     const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
     await executor.run({ runId: run.id, agentId: 'claude', prompt: 'hi', cwd: '/work/proj' });
 
@@ -6247,7 +6248,7 @@ describe("AgentExecutor — env-content MCP bridge delivery (opencode / mimo)", 
   // variable; the bridge must merge in beside them, not replace them.
   it("merges into a host-supplied existing value instead of clobbering it", async () => {
     const def = createFakeDef({ id: 'opencode', externalMcpInjection: 'opencode-env-content' });
-    const { lifecycle, executor, spawnCalls } = createHarness({ def, mcpJsonInjection });
+    const { lifecycle, executor, spawnCalls } = createHarness({ cliIsolation: 'inherit-user', def, mcpJsonInjection });
     const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
     await executor.run({ runId: run.id, agentId: 'opencode', prompt: 'hi', cwd: '/work' }, { env: {
         OPENCODE_CONFIG_CONTENT: JSON.stringify({ provider: { openai: {} }, mcp: { userServer: { type: 'local' } } }),
@@ -6351,7 +6352,7 @@ describe("AgentExecutor — 'codex-toml' MCP bridge delivery (Codex CODEX_HOME r
 
   it('spawns normally with no CODEX_HOME set when mcpJsonInjection is unconfigured, even for a codex-toml def', async () => {
     const def = createFakeDef({ externalMcpInjection: 'codex-toml' });
-    const { lifecycle, executor, spawnCalls } = createHarness({ def });
+    const { lifecycle, executor, spawnCalls } = createHarness({ cliIsolation: 'inherit-user', def });
     const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
     await executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'hi', cwd: '/work' });
 
@@ -6381,7 +6382,7 @@ describe("AgentExecutor — 'codex-toml' MCP bridge delivery (Codex CODEX_HOME r
       existingConfigToml: '[sandbox]\nmode = "workspace-write"\n',
     });
     const def = createFakeDef({ id: 'codex', externalMcpInjection: 'codex-toml' });
-    const { lifecycle, executor, spawnCalls } = createHarness({ def, mcpJsonInjection, hostEnv: { CODEX_HOME: hostHome } });
+    const { lifecycle, executor, spawnCalls } = createHarness({ cliIsolation: 'inherit-user', def, mcpJsonInjection, hostEnv: { CODEX_HOME: hostHome } });
     const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
     await executor.run({ runId: run.id, agentId: 'codex', prompt: 'hi', cwd: '/work', ...(runEnv ? { env: runEnv } : {}) }, cliParity
       ? { cliParity, permissionMode: 'bypass', nativeToolAccess: true, nativeCapabilities: { userMcp: true } }
@@ -6405,7 +6406,7 @@ describe("AgentExecutor — 'codex-toml' MCP bridge delivery (Codex CODEX_HOME r
   it('treats a missing real config.toml (ENOENT) as "start fresh", not a failure', async () => {
     const { mcpJsonInjection, writeCalls } = createCodexHomeFsSpies();
     const def = createFakeDef({ externalMcpInjection: 'codex-toml' });
-    const { lifecycle, executor, spawnCalls } = createHarness({ def, mcpJsonInjection });
+    const { lifecycle, executor, spawnCalls } = createHarness({ cliIsolation: 'inherit-user', def, mcpJsonInjection });
     const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
     await executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'hi', cwd: '/work' });
 
@@ -6424,7 +6425,7 @@ describe("AgentExecutor — 'codex-toml' MCP bridge delivery (Codex CODEX_HOME r
     const { mcpJsonInjection, writeCalls } = createCodexHomeFsSpies({ existingAuthJson: '{"token":"real-login"}' });
     const linkSessionStore = vi.fn(async () => {});
     const def = createFakeDef({ externalMcpInjection: 'codex-toml' });
-    const { lifecycle, executor } = createHarness({ def, mcpJsonInjection: { ...mcpJsonInjection, linkSessionStore } });
+    const { lifecycle, executor } = createHarness({ cliIsolation: 'inherit-user', def, mcpJsonInjection: { ...mcpJsonInjection, linkSessionStore } });
     const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
     await executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'hi', cwd: '/work' });
     expect(writeCalls.some(call => call.path.endsWith('auth.json'))).toBe(false);
@@ -6639,14 +6640,13 @@ describe("AgentExecutor — Finding 1 (SEC-assistant-env-isolation-2026-09-07): 
     expect(env.CLAUDE_CONFIG_DIR).toBeUndefined();
   });
 
-  // 2026-09-08 rollback (see CreateAgentExecutorOptions.claudeConfigDirIsolationEnabled's own doc):
-  // isolation now requires an explicit opt-in. Without it, a "claude"-id def with seams configured
+  // The legacy scratch-config switch remains optional in inherit-user mode. Without it, a "claude"-id def with seams configured
   // must NOT stage anything — this is the default the assistant's own Local CLI runtime ships with,
   // specifically so the operator's real Keychain login is visible to the spawned CLI.
-  it('does not stage CLAUDE_CONFIG_DIR for a "claude"-id def by default (claudeConfigDirIsolationEnabled omitted), even when the seams are configured', async () => {
+  it('does not stage CLAUDE_CONFIG_DIR in inherit-user mode (claudeConfigDirIsolationEnabled omitted), even when the seams are configured', async () => {
     const { claudeConfigDirIsolation, mkdtempCalls } = createClaudeConfigDirFsSpies();
     const def = createFakeDef({ id: 'claude' });
-    const { lifecycle, executor, spawnCalls } = createHarness({ def, claudeConfigDirIsolation });
+    const { lifecycle, executor, spawnCalls } = createHarness({ cliIsolation: 'inherit-user', def, claudeConfigDirIsolation });
     const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
     await executor.run({ runId: run.id, agentId: 'claude', prompt: 'hi', cwd: '/work' });
 
@@ -6795,9 +6795,9 @@ describe("AgentExecutor — Finding 1 (SEC-assistant-env-isolation-2026-09-07): 
   // disallowedTools flows through buildAgentBuildArgsOptions into the def's own buildArgs/argv,
   // while isolation flows through prepareClaudeConfigDirIfNeeded into the spawned env. Nothing in
   // either path reads the other's flag. This run exercises both in one real `.run()` call, with
-  // isolation left at its default (disabled), to prove the host's own tool restriction is not
+  // inherit-user mode, to prove the host's own tool restriction is not
   // collateral damage of the 2026-09-08 default-off rollback.
-  it('still applies disallowedTools to a "claude"-id def\'s argv when CLAUDE_CONFIG_DIR isolation is left at its default (disabled)', async () => {
+  it('still applies disallowedTools to a "claude"-id def\'s argv in inherit-user mode', async () => {
     const { claudeConfigDirIsolation, mkdtempCalls } = createClaudeConfigDirFsSpies();
     const def = createFakeDef({
       id: 'claude',
@@ -6810,11 +6810,11 @@ describe("AgentExecutor — Finding 1 (SEC-assistant-env-isolation-2026-09-07): 
           ? ['--disallowedTools', ...options.disallowedTools]
           : ['--flag'],
     });
-    const { lifecycle, executor, spawnCalls } = createHarness({ def, claudeConfigDirIsolation });
+    const { lifecycle, executor, spawnCalls } = createHarness({ cliIsolation: 'inherit-user', def, claudeConfigDirIsolation });
     const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
     await executor.run({ runId: run.id, agentId: 'claude', prompt: 'hi', cwd: '/work' }, { disallowedTools: ['Bash', 'Edit', 'Write'] });
 
-    // Isolation stayed off (the default) ...
+    // The opt-in retained the owner's configuration.
     expect(mkdtempCalls).toEqual([]);
     const env = spawnCalls[0]!.options.env as Record<string, string>;
     expect(env.CLAUDE_CONFIG_DIR).toBeUndefined();
@@ -7150,7 +7150,7 @@ async function probeOverlayDelivery(def: RuntimeAgentDef, options: OverlayProbeO
       listProcessSnapshots: async () => [{ pid: child.pid ?? 0, ppid: 1, command: 'fake-bin' }],
       stopProcesses: async () => ({ alreadyStopped: true, forcedPids: [], matchedPids: [], remainingPids: [], stoppedPids: [] }),
     }),
-  }, { promptAugmenter: createOverlayAugmenter(options.overlay === undefined ? OVERLAY_TEXT : options.overlay), onCleanupFailure: vi.fn() });
+  }, { cliIsolation: 'inherit-user', promptAugmenter: createOverlayAugmenter(options.overlay === undefined ? OVERLAY_TEXT : options.overlay), onCleanupFailure: vi.fn() });
   const { run } = await lifecycle.start({ contextRef: `ctx-overlay-${def.id}` });
   const { resumeSessionId, systemPromptOverlay, replyLength } = options;
   const runPromise = executor.run({ runId: run.id, agentId: def.id, prompt: OVERLAY_USER_PROMPT, cwd: '/work' }, {
