@@ -3,6 +3,7 @@ import { ToolInputError, type AccessApprovalDescription, type SurfaceExchange, t
 import type { ChatDeleteSurfaceDeps, HumanConfirmSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import type { HumanConfirmSpec, HumanConfirmAlternative } from "@jini-ai/core/contracts/site/human-confirm";
 import type { UIResource } from "@jini-ai/core/contracts/site/protocol-mcp-ui";
+import { approvedWithSchedule } from "../routines/action-gate.js";
 import { askOnce, classifyConfirmationAnswer, type ConfirmationOutcome } from "../surface-exchanges.js";
 
 /** Keep the lease (signal, run, principal) but make its retry a no-op, so a late answer restores nothing. */
@@ -36,6 +37,9 @@ export async function requireHumanConfirm(
 ): Promise<HumanConfirmOutcome> {
   await requireDeleteGrant({ surfaces, toolId: spec.toolId, principalId: ctx.principal.id });
   await requireAccessApprover({ surfaces, principalId: ctx.principal.id, toolId: spec.toolId, access: spec.access });
+  // An access grant or a card that offers a choice needs the person's own answer every time.
+  if (!ctx.signal.aborted && !spec.access && !spec.alternatives?.length
+    && approvedWithSchedule({ run: ctx.run, executionId: ctx.executionId, toolId: spec.toolId, input: ctx.input })) return { confirmed: true };
   if (!emitSurface) {
     throw new ToolInputError({ message: `${spec.errorCode}_NO_CONFIRMATION_CHANNEL: ${spec.toolId}: this execution context has no interactive ` +
         "confirmation channel (no emitSurface), so a human cannot approve this action here. Nothing was changed." });

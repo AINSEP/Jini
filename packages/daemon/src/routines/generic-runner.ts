@@ -6,6 +6,7 @@ import { RoutineExecution } from './execution.js';
 import { effectiveRoutineLimits, missingRoutineHandler, RoutineJobError, routineJobKind } from './handlers.js';
 import type { RoutineHandlerRegistry, RoutineJobContext, RoutineJobHandler, RoutineJobOutcome } from './handlers.js';
 import { RoutineActiveError, RoutineSlotPendingError } from './routine-errors.js';
+import { createRoutineActionGate } from './action-gate.js';
 import { createMemoryRoutineSpendLedger, createRoutineSpendGate } from './spending.js';
 import type { Routine, RoutinePersistence, RoutineRun, RoutineRunCompletion, RoutineRunHandlerStart, RoutineRunTrigger } from './types.js';
 
@@ -183,11 +184,13 @@ export class GenericRoutineRunner {
       },
       entry: line => this.entry(runId, line),
     }, { approve: this.input.approveSpend });
+    // The person approved the schedule's own runs. Somebody starting it by hand is there to answer a card.
+    const actions = trigger === 'scheduled' ? routine.grants?.actions : undefined;
     return {
       routine, input: routine.job?.input, runId, trigger, catchUp: options.catchUp ?? false,
       slotAt: options.scheduledSlotAt ?? null, signal, scheduled: true, grants: routine.grants ?? null,
       record: usage => execution.record(usage), entry,
-      spendGate,
+      spendGate, ...(actions?.length ? { actionGate: createRoutineActionGate({ actions }) } : {}),
     };
   }
 
