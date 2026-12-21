@@ -15,6 +15,8 @@ Otherwise stay quiet: no per-commit, per-CI-run or per-heartbeat updates, no "st
 - Root-cause every AI-test failure, repeat bug or cross-app bug with 5 Whys (`ADS-memory/shared-lessons/ai-app-template.md` §12b). Fix commits carry a `Root: …` line.
 - Log new bugs at the end of `ADS-memory/shared-lessons/inbox.md`, and workarounds or silenced errors in `ADS-memory/shared-lessons/ignored-errors.md`.
 
+- Put throwaway clones in the session scratchpad or a gitignored scratch folder. Delete them when the job ends and run the shared cleanup script weekly. Preview the cleanup and import relevant notes into the bug catalog before applying it. See [the cleanup commands](scripts/README.md#local-artifact-cleanup).
+
 > **MANDATORY STARTUP — do this before anything else (blocking):**
 > 1. Read **`AI-Dev-Shop/AGENTS.md`** and activate the AI Dev Shop multi-agent pipeline. It defines the agents, skills, and delivery workflow used to build this repo — do not proceed without loading it.
 > 2. Then read **`ADS-memory/reports/jini-port/START-HERE.md`** and **`ADS-memory/reports/jini-port/extraction-plan.md`** for the locked architecture and the task list.
