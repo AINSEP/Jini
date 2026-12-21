@@ -1,4 +1,3 @@
-import type { SqliteClient } from '@jini-ai/core/contracts/storage';
 import type { ServerRoute } from '@jini-ai/core/contracts/server';
 import { createSqliteOwnerSettings } from '@jini-ai/core/settings/sqlite';
 import type { AgentExecutor } from '@jini-ai/daemon';
@@ -11,8 +10,10 @@ export function createPersonalCliToolsSetting({ sqlite, initial, closeLiveChats 
   initial?: 'app' | 'inherit-user' | undefined;
   closeLiveChats: NonNullable<AgentExecutor['closeLiveChats']>;
 }): PersonalCliToolsSettings {
-  const db: SqliteClient | undefined = sqlite?.connection;
-  const storage = db ? createSqliteOwnerSettings({ db }, { table: 'jini_daemon_settings' }) : undefined;
+  const connection = sqlite?.connection;
+  const storage = connection ? createSqliteOwnerSettings({
+    db: { exec: sql => connection.exec(sql), prepare: sql => connection.prepare<string[]>(sql) },
+  }, { table: 'jini_daemon_settings' }) : undefined;
   const key = { ownerId: 'local', workspaceId: 'app', key: 'cliIsolation' };
   let memoryValue: boolean | undefined;
   const get = () => {

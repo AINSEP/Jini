@@ -1,6 +1,6 @@
 ## Unreleased
 
-- Default CLI launches and live chats to app isolation. Hosts can opt in to user configuration for owner-only local tools.
+- Default CLI launches and live chats to personal CLI settings. Turn off Use personal settings to opt into app-scoped CLI configuration.
 
 ## 0.7.28
 
