@@ -26,7 +26,7 @@
  * change can use it as a candidate pre-filter for very large catalogs; see `searchToolCatalog`.
  */
 import { DEFAULT_TOOL_SEARCH_LIMIT, discoveryInputSignature, toolSearchHitText } from '@jini-ai/core/tool-call-text';
-import { catalogProvenance, bm25fToolSearchEngine, createToolSearchIndex, type ToolSearchEngine, type ToolSearchIndex } from '@jini-ai/core/tool-search-ranker';
+import { bm25fToolSearchEngine, createToolSearchIndex, type ToolSearchEngine, type ToolSearchIndex } from '@jini-ai/core/tool-search-ranker';
 
 import type { ToolCatalogEntry, ToolCatalogSearchHit } from './index.js';
 export type { ToolCatalogEntry, ToolCatalogSearchHit } from './index.js';
@@ -200,7 +200,7 @@ export function getToolCatalogEntry({ db, id }: { db: ToolCatalogSqliteDb; id: s
 }
 
 function storedProvenance(row: RankedRow) {
-  const provenance = row.provenance ?? catalogProvenance(row.source).provenance;
+  const provenance = row.provenance ?? undefined;
   return { ...(provenance === undefined ? {} : { provenance }),
     ...(provenance === 'external-mcp' ? { sendsDataOffBox: true as const } : {}),
     ...(row.serverName === null ? {} : { serverName: row.serverName }) };
