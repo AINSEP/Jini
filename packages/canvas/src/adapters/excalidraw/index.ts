@@ -1,3 +1,4 @@
+import './local-assets.js';
 import '@excalidraw/excalidraw/index.css';
 
 export * from '../../sketch-editor/index.js';

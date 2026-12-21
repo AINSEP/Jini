@@ -50,3 +50,6 @@ The two reused subpaths gain missing exact `typesVersions` mappings to match the
 ## Dock host composition
 
 `src/shell/components/AssistantDock/AssistantDock.binding.tsx` owns the reusable composition of the existing dock state, chat pane, cleanup header, and admin defaults. Hosts inject external chat components and all product IO, policy, translations, and identity. Existing component props and binding options can replace hooks. The state/effects extraction rationale is preserved in `src/shell/components/AssistantDock/execution-config-extraction-notes.md`.
+
+AssistantDock forwards the shared assistant chat client's fork action and
+displays its coded errors. A host-supplied fork handler takes precedence.

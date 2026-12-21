@@ -7082,7 +7082,12 @@ async function probeOverlayDelivery(def: RuntimeAgentDef, options: OverlayProbeO
       listProcessSnapshots: async () => [{ pid: child.pid ?? 0, ppid: 1, command: 'fake-bin' }],
       stopProcesses: async () => ({ alreadyStopped: true, forcedPids: [], matchedPids: [], remainingPids: [], stoppedPids: [] }),
     }),
-  }, { promptAugmenter: createOverlayAugmenter(options.overlay === undefined ? OVERLAY_TEXT : options.overlay), onCleanupFailure: vi.fn() });
+  }, {
+    // This probe characterizes one-shot transport bytes and the overlay warning in isolation.
+    liveChats: { allow: false },
+    promptAugmenter: createOverlayAugmenter(options.overlay === undefined ? OVERLAY_TEXT : options.overlay),
+    onCleanupFailure: vi.fn(),
+  });
   const { run } = await lifecycle.start({ contextRef: `ctx-overlay-${def.id}` });
   const { resumeSessionId, systemPromptOverlay, replyLength } = options;
   const runPromise = executor.run({ runId: run.id, agentId: def.id, prompt: OVERLAY_USER_PROMPT, cwd: '/work' }, {

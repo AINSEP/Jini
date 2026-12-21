@@ -10,6 +10,7 @@ type EditId = 'doc.insert' | 'doc.replace_section' | 'doc.rewrite_selection' | '
 
 export interface DocCommandHost {
   docs: DocPort;
+  suggestAgentEdits?: boolean;
   resolve(input: WireTarget): EditorTarget | Promise<EditorTarget>;
   live?(target: EditorTarget): LiveDocRequest | undefined;
   selection?(target: EditorTarget, revision: number): DocSelection | undefined;
@@ -19,8 +20,6 @@ export interface DocCommandHost {
   ownsDraft?(target: EditorTarget, snapshot: LiveDocSnapshot): boolean;
   publish(files: readonly OfficeFile[], source: { target: EditorTarget; expectedRevision: number }, signal: AbortSignal): Promise<WireFile[]>;
 }
-
-const pendingError = () => new OfficeError('invalid-data', 'The owner must review pending suggestions in the editor.');
 
 function changed() {
   return new OfficeError('stale-revision', 'The document changed. Read the current revision and retry.');
@@ -60,25 +59,14 @@ function checkRevision(expected: number | undefined, stored: number, live = stor
 
 function suggestionStatus(pending: number) {
   // The wire message is present only for saved suggestions awaiting review.
-  return pending ? { pending, message: 'Suggestions are pending owner approval. Export is blocked until the owner reviews them.' } : { pending };
+  return pending ? { pending, message: 'Suggestions are available to review in the editor.' } : { pending };
 }
 
 function editResult(snapshot: DocSnapshot) {
   return { ...replyTarget(snapshot.target), revision: snapshot.revision, ...suggestionStatus(snapshot.pending), undoable: snapshot.canUndo };
 }
 
-/** Bind this command set to one agent turn so ownership cannot cross turns. */
 export function createDocCommands(host: DocCommandHost) {
-  const pending = new Map<string, number>();
-  const key = ({ ref, node }: EditorTarget) => JSON.stringify([ref, node]);
-
-  function recordPending(before: DocSnapshot, after: DocSnapshot) {
-    const address = key(after.target);
-    // Only a batch started by this turn on a clean snapshot can be accepted by its save.
-    if (after.pending && (!before.pending || pending.get(address) === before.revision)) pending.set(address, after.revision);
-    else pending.delete(address);
-  }
-
   async function open(input: WireTarget) {
     if (input.officeId && input.node) throw new OfficeError('invalid-data', 'Choose either an Office ID or an embedded editor node.');
     if (input.officeId && input.id && input.officeId !== input.id) throw new OfficeError('invalid-data', 'Use matching id and officeId values.');
@@ -108,8 +96,7 @@ export function createDocCommands(host: DocCommandHost) {
       host.recordDraft?.(target, active.draft, next);
       return { ...replyTarget(target), revision: next.revision, savedRevision: next.storedRevision, pending: 0, undoable: true, unsaved: next.dirty };
     }
-    const next = await host.docs.edit({ ...target, expectedRevision: revision, patch, suggestion: true });
-    recordPending(snapshot, next);
+    const next = await host.docs.edit({ ...target, expectedRevision: revision, patch, suggestion: host.suggestAgentEdits === true });
     // The command registry inverse is separate from the editor's undo control.
     if (next.revision !== revision) host.recordInverse?.(() => host.docs.undo({ ...target, expectedRevision: next.revision }));
     return editResult(next);
@@ -120,46 +107,30 @@ export function createDocCommands(host: DocCommandHost) {
     return editResult(await host.docs.undo({ ...snapshot.target, expectedRevision: input.revision }));
   }
 
-  async function savedRevision(snapshot: DocSnapshot, input: WireTarget, signal: AbortSignal, exporting: boolean) {
-    if (snapshot.pending) throw pendingError();
+  async function savedRevision(snapshot: DocSnapshot, input: WireTarget, signal: AbortSignal) {
     const active = await liveSnapshot(host, snapshot, signal);
     checkRevision(input.revision, snapshot.revision, active?.draft.revision);
     if (!active?.draft.dirty) return snapshot.revision;
-    if (exporting && !host.ownsDraft?.(snapshot.target, active.draft)) {
-      throw new OfficeError('invalid-data', 'Save the document in the editor before exporting.');
-    }
     return saveLive({ ...active, snapshot, signal });
-  }
-
-  async function savePending(snapshot: DocSnapshot, input: WireTarget) {
-    checkRevision(input.revision, snapshot.revision);
-    const address = key(snapshot.target);
-    if (pending.get(address) !== snapshot.revision) throw pendingError();
-    const accepted = await host.docs.accept({ ...snapshot.target, expectedRevision: snapshot.revision });
-    pending.delete(address);
-    return accepted;
   }
 
   async function save(input: WireTarget, signal: AbortSignal) {
     const snapshot = await open(input);
-    const saved = snapshot.pending ? await savePending(snapshot, input) : await saveClean(snapshot, input, signal);
-    return { ...replyTarget(saved.target), revision: saved.revision, saved: true, pending: 0, title: saved.title, ...host.describe?.(saved.target) };
-  }
-
-  async function saveClean(snapshot: DocSnapshot, input: WireTarget, signal: AbortSignal) {
-    const expectedRevision = await savedRevision(snapshot, input, signal, false);
-    return host.docs.save({ ...snapshot.target, expectedRevision });
+    const expectedRevision = await savedRevision(snapshot, input, signal);
+    const saved = await host.docs.save({ ...snapshot.target, expectedRevision });
+    return { ...replyTarget(saved.target), revision: saved.revision, saved: true, pending: saved.pending,
+      title: saved.title, ...host.describe?.(saved.target) };
   }
 
   async function exportDocument(input: WireTarget & ({ format: DocExport['format'] } | { formats: DocExport['format'][] }), signal: AbortSignal) {
     const snapshot = await open(input);
-    const expectedRevision = await savedRevision(snapshot, input, signal, true);
+    const expectedRevision = await savedRevision(snapshot, input, signal);
     const target = snapshot.target;
     const formats = 'format' in input ? [input.format] : [...new Set(input.formats)];
     const output = await Promise.all(formats.map(format => host.docs.export({ ...target, expectedRevision, format })));
     signal.throwIfAborted();
     const files = await host.publish(output, { target, expectedRevision }, signal);
-    return { revision: expectedRevision, files, pendingSuggestions: 0 };
+    return { revision: expectedRevision, files, pendingSuggestions: snapshot.pending };
   }
 
   return { read, edit, undo, save, export: exportDocument };

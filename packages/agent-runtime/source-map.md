@@ -208,3 +208,14 @@ not known until the staging step directly above actually runs `mkdtemp` (see
 here ever read `childEnv`, so moving the call cost nothing.
 
 - Legacy daemon option rationale: Reply length for a native Claude or Codex run with an explicit systemPromptOverlay. Defaults to Short.
+
+### Codex live chats
+
+`defs/codex/live-chat-session.ts` owns the stdio app-server handshake, thread
+resume, owner-turn dispatch and interruption. `live-stream.ts` translates
+notifications for the existing Codex event parser. The daemon owns the
+conversation, idle timer configuration and peer mailbox. Codex peer mail is
+record-only because app-server can run some tools without requesting approval.
+Staged homes belong to the live process, and the daemon's next staged
+configuration is reloaded before its owner prompt. An unavailable app-server
+handshake falls back to the original exec invocation before sending a prompt.

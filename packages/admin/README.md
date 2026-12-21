@@ -522,3 +522,6 @@ The runtime popover itself is still styled by ChatPane. Electron uses the same r
 - `AssistantDock/AgentFailureCard.hooks` — `useAgentFailureSurface`, `FailureSurfaceContext`,
   `hasAgentFailureNotice`, and `useAgentFailureCard({ events, runStreaming, runSucceeded, useTHook })`
   (the translator hook is a required arg). Kit type mirror added: `ChatPaneRuntimeAccess`.
+
+AssistantDock uses the fork action from the shared assistant chat client by
+default. Hosts may override it with `onForkFromMessage`.
