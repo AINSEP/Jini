@@ -358,7 +358,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/cli` | Flag parsing, daemon discovery, bounded HTTP calls and command registration. | `CommandRegistry`, `parseFlags`, `resolveDaemonUrl` |
-| `@jini-ai/cli` bin | Print app map drift from a host adapter module with opt-in strict CI exit status. | `jini-check-app-map` |
+| `jini-check-app-map` | Print app map drift from a host adapter module with opt-in strict CI exit status. | |
 
 | Prefix | Subpaths |
 |---|---|
