@@ -20,6 +20,10 @@ function appearanceInput(input: unknown): Record<string, unknown> {
 }
 
 function definitions(appearance: AppearanceService): ToolDefinition[] {
+  return [...appearanceSettingsTools(appearance), ...themeTransferTools(appearance)];
+}
+
+function appearanceSettingsTools(appearance: AppearanceService): ToolDefinition[] {
   return [
     { descriptor: {
       id: 'appearance.get',
@@ -61,6 +65,11 @@ function definitions(appearance: AppearanceService): ToolDefinition[] {
       readOnly: false, sideEffects: 'mutates-durable-state', inputSchema: settings,
     },
       handler: ctx => appearance.set(appearanceInput(ctx.input), { signal: ctx.signal }) },
+  ];
+}
+
+function themeTransferTools(appearance: AppearanceService): ToolDefinition[] {
+  return [
     { descriptor: {
       id: 'appearance.export',
       purpose: 'Export the active design system manifest, composed CSS and base64 fonts.',
