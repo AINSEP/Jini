@@ -25,6 +25,7 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
   private finishing?: Promise<void>;
   private sink: LiveTurnSink<Platform> | undefined;
   private owner = false;
+  private ownerApprovalPolicy: unknown;
   private usage: Frame = {};
   private readonly streamedItems = new Set<unknown>();
   private cancelPending = false;
@@ -156,6 +157,9 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
     const thread = result?.thread as Frame | undefined;
     if (typeof thread?.id !== 'string') throw new Error('Codex app-server returned no thread ID (CODEX_LIVE_THREAD_ID_MISSING).');
     this.threadId = thread.id;
+    // Reassert the owner approval policy on every turn. Keep the thread's sandbox profile,
+    // since app-server's legacy sandbox response cannot describe every permission profile.
+    this.ownerApprovalPolicy = result.approvalPolicy;
     return true;
   }
 
@@ -226,7 +230,8 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
     this.streamedItems.clear();
     this.emit({ type: 'thread.started', thread_id: this.threadId });
     try {
-      const result = await this.rpc('turn/start', { threadId: this.threadId, clientUserMessageId: ownerMessageId, input: [
+      const result = await this.rpc('turn/start', { threadId: this.threadId, clientUserMessageId: ownerMessageId,
+        approvalPolicy: this.ownerApprovalPolicy, input: [
         { type: 'text', text: prompt, text_elements: [] },
         ...imagePaths.map(path => ({ type: 'localImage', path })),
       ] });

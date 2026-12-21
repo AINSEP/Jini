@@ -13,7 +13,7 @@ it('reuses one app-server through a completed turn and an interrupted turn befor
     const request: Frame = JSON.parse(String(data));
     requests.push(request);
     if (request.id === undefined) return;
-    const result = request.method === 'thread/start' ? { thread: { id: 'thread' } }
+    const result = request.method === 'thread/start' ? { thread: { id: 'thread' }, approvalPolicy: 'untrusted' }
       : request.method === 'turn/start' ? { turn: { id: 'turn' } } : {};
     queueMicrotask(() => notify({ id: request.id, result }));
   });
@@ -56,6 +56,8 @@ it('reuses one app-server through a completed turn and an interrupted turn befor
     expect(finish).toHaveBeenCalledExactlyOnceWith(status === 'completed' ? 0 : 1, null);
   }
   expect(requests.map(frame => frame.method)).toEqual(['initialize', 'initialized', 'thread/start', 'turn/start', 'turn/start', 'turn/interrupt']);
+  expect(requests.filter(frame => frame.method === 'turn/start').map(frame => (frame.params as Frame).approvalPolicy))
+    .toEqual(['untrusted', 'untrusted']);
   expect(requests.at(-1)?.params).toEqual({ threadId: 'thread', turnId: 'turn' });
   sleep!();
   await session.stop();
