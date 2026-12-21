@@ -82,6 +82,7 @@ const MCP_HOME_BY_STRATEGY: ReadonlyMap<string, McpHomeSlot> = new Map([
     withStagedHome: ({ env, homeDir }) => withStagedCodexHome({ env, codexHomeDir: homeDir }),
     turnsOffPersonalConfig: codexTurnsOffPersonalConfig,
     stage: stageCodexHome,
+    stageWithoutBridge: stageCodexHome,
   }],
 ]);
 

@@ -130,9 +130,7 @@ function bindStrategies({ store }: { store: CodexSessionStore | undefined }): { 
     // Vendor behaviour chosen by what the definition declares, never by its id (see runtime-strategies.ts).
     const slots = strategiesForDef(required);
     const { mcpHome } = slots;
-    if (!mcpHome || required.def.id !== 'codex') return slots;
-    // App isolation needs a staged home even when the host has no bridge or session store.
-    if (!store) return { ...slots, mcpHome: { ...mcpHome, stageWithoutBridge: mcpHome.stage } };
+    if (!store || required.def.id !== 'codex' || !mcpHome) return slots;
     const stage = store.wrapStage({ stage: mcpHome.stage });
     return { ...slots, mcpHome: { ...mcpHome, stage, stageWithoutBridge: stage } };
   } };

@@ -77,20 +77,28 @@ const CURSOR_TOOL_NAMES: Readonly<Record<string, string>> = {
   shellToolCall: 'Bash', editToolCall: 'Edit', writeToolCall: 'Write', webFetchToolCall: 'WebFetch',
 };
 
-function handleCursorTool({ obj, onEvent, state }: { obj: JsonObject; onEvent: StreamEventHandler; state: CursorStreamState }): boolean {
+function parseCursorTool(obj: JsonObject) {
   const id = obj.call_id;
   const completed = obj.subtype === 'completed';
   // Keep unfamiliar frames available through the parser's raw-event fallback.
-  if (typeof id !== 'string' || (!completed && obj.subtype !== 'started')) return false;
+  if (typeof id !== 'string' || (!completed && obj.subtype !== 'started')) return null;
   const [entry] = Object.entries(getRecord({ value: obj.tool_call }) ?? {});
-  const call = getRecord({ value: entry?.[1] });
-  if (!entry || !call) return false;
+  if (!entry) return null;
+  const [key, value] = entry;
+  const call = getRecord({ value });
+  return call ? { id, key, call, completed } : null;
+}
+
+function handleCursorTool({ obj, onEvent, state }: { obj: JsonObject; onEvent: StreamEventHandler; state: CursorStreamState }): boolean {
+  const tool = parseCursorTool(obj);
+  if (!tool) return false;
+  const { id, key, call, completed } = tool;
   // Agent CLI can report completion without a preceding start.
   if (!state.toolUses.has(id)) {
     state.toolUses.add(id);
-    const [key] = entry;
-    const args = getRecord({ value: call.args }) ?? {};
-    onEvent({ type: 'tool_use', id, name: Object.hasOwn(CURSOR_TOOL_NAMES, key) ? CURSOR_TOOL_NAMES[key]! : key, input: args });
+    const input = getRecord({ value: call.args }) ?? {};
+    const name = Object.hasOwn(CURSOR_TOOL_NAMES, key) ? CURSOR_TOOL_NAMES[key]! : key;
+    onEvent({ type: 'tool_use', id, name, input });
   }
   if (completed) emitCursorToolResult({ id, call, onEvent, state });
   return true;

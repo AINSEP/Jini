@@ -1,18 +1,23 @@
-import { mkdtemp, mkdir, realpath } from 'node:fs/promises';
+import { realpathSync } from 'node:fs';
+import { mkdtemp, mkdir } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import type { ExecutorScope, MutableRunInput } from './launch.js';
 
-const warned = new Set<string>();
-
-function warnPartial(scope: ExecutorScope, def: RuntimeAgentDef, reason: string): void {
-  const message = `CLI_ISOLATION_PARTIAL:${def.id}:${reason}`;
-  // Emit just once per process even when several executors use this binary.
-  if (warned.has(message)) return;
-  warned.add(message);
-  scope.logger.warn({ message });
+/** The warning sink is shared by executors in this process, while workspace state belongs to each executor. */
+function createPartialIsolationReporter() {
+  const warned = new Set<string>();
+  return (scope: ExecutorScope, def: RuntimeAgentDef, reason: string): void => {
+    const message = `CLI_ISOLATION_PARTIAL:${def.id}:${reason}`;
+    // A warm reconnect or a second executor must not repeat a reported limitation.
+    if (warned.has(message)) return;
+    warned.add(message);
+    scope.logger.warn({ message });
+  };
 }
+
+const warnPartial = createPartialIsolationReporter();
 
 export function createCliIsolationRoot(): () => Promise<string> {
   let root: Promise<string> | undefined;
@@ -23,8 +28,13 @@ export function createCliIsolationRoot(): () => Promise<string> {
   });
 }
 
-async function canonical(path: string): Promise<string> {
-  return realpath(path).catch(() => resolve(path));
+function canonical(path: string): string {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    // Spawn still owns validation for missing or inaccessible host workspaces.
+    return resolve(path);
+  }
 }
 
 function samePath(a: string, b: string): boolean {
@@ -33,9 +43,9 @@ function samePath(a: string, b: string): boolean {
 
 export async function prepareCliWorkspace(scope: ExecutorScope, input: MutableRunInput): Promise<void> {
   if (scope.options.cliIsolation === 'inherit-user') return;
-  const cwd = await canonical(input.cwd);
-  const home = await canonical(scope.hostEnv.HOME || homedir());
-  const osHome = await canonical(homedir());
+  const cwd = canonical(input.cwd);
+  const home = canonical(scope.hostEnv.HOME || homedir());
+  const osHome = canonical(homedir());
   // Preserve host-supplied project paths, while rejecting symlink aliases of the operator's home.
   if (!samePath(home, cwd) && !samePath(osHome, cwd)) return;
   const workspace = join(await scope.cliIsolationRoot(), 'workspace');
