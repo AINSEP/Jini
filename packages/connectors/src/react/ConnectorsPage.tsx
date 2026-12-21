@@ -253,6 +253,44 @@ function InstallerAlert({ installer, copy }: { installer: UseConnectorInstallerR
   );
 }
 
+const pageTabs = [
+  { id: 'connectors', label: 'Connectors' },
+  { id: 'marketplace', label: 'Marketplace' },
+] as const;
+type PageTab = (typeof pageTabs)[number]['id'];
+
+function ConnectorTabs({ panelId, tab, setTab }: {
+  panelId: string;
+  tab: PageTab;
+  setTab: (tab: PageTab) => void;
+}) {
+  return (
+    <div role="tablist" aria-label="Connector views">
+      {pageTabs.map(({ id, label }, index) => (
+        <button
+          key={id}
+          id={`${panelId}-${id}`}
+          type="button"
+          role="tab"
+          aria-selected={id === tab}
+          tabIndex={id === tab ? 0 : -1}
+          aria-controls={panelId}
+          onClick={() => setTab(id)}
+          onKeyDown={(event) => {
+            const destinations = { ArrowLeft: 1 - index, ArrowRight: 1 - index, Home: 0, End: 1 };
+            const target = pageTabs[destinations[event.key as keyof typeof destinations]];
+            // Only tab navigation keys should move focus and activate a different panel.
+            if (target === undefined) return;
+            event.preventDefault();
+            setTab(target.id);
+            event.currentTarget.ownerDocument.getElementById(`${panelId}-${target.id}`)?.focus();
+          }}
+        >{label}</button>
+      ))}
+    </div>
+  );
+}
+
 function requirePageCopy(copy: ConnectorsCopy | undefined): ConnectorsCopy {
   // Standalone consumers must supply the same required copy as provider consumers.
   if (copy === undefined) throw new Error('ConnectorsPage: pass copy or render inside ConnectorUiProvider.');
@@ -274,7 +312,7 @@ export function ConnectorsPage({
   const catalog = useCatalogHook({ catalog: props.catalog });
   const installer = useInstallerHook({ installer: props.installer });
   const [url, setUrl] = useState('');
-  const [tab, setTab] = useState<'connectors' | 'marketplace'>('connectors');
+  const [tab, setTab] = useState<PageTab>('connectors');
   const panelId = useId();
 
   const submitUrl = (event: FormEvent<HTMLFormElement>): void => {
@@ -290,13 +328,10 @@ export function ConnectorsPage({
   return (
     <section className="jini-connectors-page">
       <ConnectorsHeader copy={copy} />
-      <nav aria-label="Connector views">
-        <button type="button" aria-pressed={tab === 'connectors'} aria-controls={panelId} onClick={() => setTab('connectors')}>Connectors</button>
-        <button type="button" aria-pressed={tab === 'marketplace'} aria-controls={panelId} onClick={() => setTab('marketplace')}>Marketplace</button>
-      </nav>
+      <ConnectorTabs panelId={panelId} tab={tab} setTab={setTab} />
       {props.saveConnectorFiles === undefined ? null : <AddConnectorDialog save={props.saveConnectorFiles} />}
       <InstallerAlert installer={installer} copy={copy} />
-      <div id={panelId}>
+      <div id={panelId} role="tabpanel" aria-labelledby={`${panelId}-${tab}`}>
         {tab === 'marketplace' ? (
           <Marketplace {...props.marketplace} copy={copy} renderListings={(listings) => (
             <ConnectorsGrid catalog={{ status: 'ready', listings }} installer={installer} copy={copy} showSource />

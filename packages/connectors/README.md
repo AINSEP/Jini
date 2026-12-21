@@ -22,9 +22,9 @@ TypeScript `moduleResolution: "node"` consumers, which ignore `exports`.
 
 ## Ports first
 
-Nothing here opens a connection, calls the network or renders copy on its own. The
-host binds the ports in `./ports`; the adapters (`./mcp` for installation, `./react`
-for the browser) consume them.
+The host binds the ports in `./ports`. The adapters consume them for installation
+and browsing. The Marketplace requests registry pages when opened and accepts
+an injected registry client or fetch implementation.
 
 ```ts
 import type { ConnectorInstaller, ConnectorCatalogPort, ConnectorsCopy } from '@jini-ai/connectors/ports';
@@ -98,8 +98,8 @@ Treat the folder as private when imported configurations contain credentials.
 Pass `saveConnectorFiles` to `ConnectorsPage` to enable the Add connector
 dialog. It previews HTTPS URLs, server.json and Claude Desktop or Cursor
 `mcpServers` blocks. Bind the port to your host's file writer. For a Node host,
-call `writeConnectorFile(folderPath, server)` for each submitted server.
-The Marketplace reads the folder snapshot after the watcher sees the save.
+call `writeConnectorFile(folderPath, server)` for each submitted server. The
+Marketplace reads the folder snapshot after the watcher sees the save.
 
 Pass `marketplace={{ folder, registry }}` to connect a folder and optionally
 override the default public MCP Registry client. Custom registry clients can

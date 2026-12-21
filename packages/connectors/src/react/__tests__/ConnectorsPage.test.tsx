@@ -423,7 +423,8 @@ it('opens Marketplace, ranks Notion first, and reads live folder rows', async ()
     },
   };
   render(<ConnectorsPage catalog={fakeCatalog()} installer={fakeInstaller()} copy={copy} marketplace={{ registry, folder }} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Marketplace' }));
+  fireEvent.keyDown(screen.getByRole('tab', { name: 'Connectors' }), { key: 'ArrowRight' });
+  expect(screen.getByRole('tab', { name: 'Marketplace', selected: true })).toBe(document.activeElement);
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'notion' } });
   await screen.findByRole('heading', { name: 'Notion wrapper' });
   const cards = screen.getAllByRole('article');
