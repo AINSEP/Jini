@@ -1,3 +1,4 @@
+import type { PersonalCliToolsSettings } from '../chat-settings.js';
 import type { Principal, ToolRegistration, ToolRegistry } from '@jini-ai/core';
 import type { ServerRoute } from '@jini-ai/core/contracts/server';
 import type { ErrorReporter, ErrorReporterPorts } from '@jini-ai/core/errors/reporter';
@@ -79,6 +80,8 @@ export interface AssistantHostRequired<Scope, Signals, Message> {
     runtime: AgentExecutorRuntimePorts;
     agentRuntime: AgentRuntimePort;
     executorOptions: Omit<ExecutorOptions, 'mcpJsonInjection'>;
+    /** App-owned persisted preference. When supplied, it also provides the launch mode. */
+    personalCliTools?: PersonalCliToolsSettings;
   };
   tools: {
     /** Semantic feature ids for capability queries, intersected with each run's authoritative view. */
@@ -129,6 +132,8 @@ export interface AssistantHostRequired<Scope, Signals, Message> {
 }
 
 export interface AssistantHost<Scope> {
+  /** Exposes the supplied app preference with live-process retirement on change. */
+  readonly personalCliTools?: PersonalCliToolsSettings;
   readonly daemonUrl: string;
   readonly lifecycle: Pick<RunLifecycle, 'get' | 'stream' | 'cancel' | 'waitForTerminal'>;
   scopeOf: ScopeLookup<Scope>;

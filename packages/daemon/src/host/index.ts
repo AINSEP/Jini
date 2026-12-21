@@ -1,3 +1,4 @@
+import { createPersonalCliToolsRegistrations } from '../chat-settings.js';
 import { prepareRunCommandSurface } from './command-surface.js';
 import type { PeerTurnStore } from '../agent-executor/live-chat/ports.js';
 import { applicationPeerTurns } from '../agent-executor/live-chat/storage.js';
@@ -45,9 +46,10 @@ function bindExecutor(
   },
   _optional: Pad = {},
 ): AgentExecutor {
-  const { hostEnv, runtime, agentRuntime, executorOptions } = run;
+  const { hostEnv, runtime, agentRuntime, executorOptions, personalCliTools } = run;
   return services.bindAgentExecutor({ hostEnv, runtime, agentRuntime }, {
     ...executorOptions,
+    ...(personalCliTools ? { cliIsolation: () => personalCliTools.get().enabled ? 'inherit-user' as const : 'app' as const } : {}),
     ...liveChatBinding(executorOptions, input => credentials.revoke(input), peerTurns),
     mcpJsonInjection: {
       ...launch,
@@ -59,6 +61,27 @@ function bindExecutor(
       credential: ({ runId }) => credentials.mint({ runId }),
     },
   });
+}
+
+function bindPersonalCliTools({ settings, services, getExecutor }: {
+  settings: AssistantHostRequired<unknown, unknown, unknown>['run']['personalCliTools'];
+  services: DaemonRunServices;
+  getExecutor: () => AgentExecutor | undefined;
+}): Pick<AssistantHost<unknown>, 'personalCliTools'> {
+  // Embedded hosts own persistence and can expose the same service through their settings UI.
+  if (!settings) return {};
+  const personalCliTools: NonNullable<AssistantHost<unknown>['personalCliTools']> = {
+    get: () => settings.get(),
+    async set(input) {
+      const before = settings.get().enabled;
+      const saved = await settings.set(input);
+      // A no-op write must not interrupt an existing chat.
+      if (before !== saved.enabled) await getExecutor()?.closeLiveChats?.({ afterTurn: true });
+      return saved;
+    },
+  };
+  for (const registration of createPersonalCliToolsRegistrations(personalCliTools)) services.registry.register(registration);
+  return { personalCliTools };
 }
 
 function bindBridgeHelpers<Scope>({ app, state, getExecutor }: {
@@ -155,6 +178,7 @@ export async function createAssistantHost<Scope, Signals, Message>(
   const { services, scopeOf, toolViews, catalogFor } = prepareToolServices({ state, required },
     makeAgentExecutor === undefined ? {} : { makeAgentExecutor });
   let executor: AgentExecutor | undefined;
+  const hostSettings = bindPersonalCliTools({ settings: run.personalCliTools, services, getExecutor: () => executor });
   const helpers = bindBridgeHelpers({ app, state, getExecutor: () => executor });
   const listener = await listenForBridge({ app, reporter, principal: identity.principal, lifecycle, services, credentials, catalogFor, toolViews,
     correlation: run.executorOptions.delegatedResultCorrelation, helpers,
@@ -185,7 +209,7 @@ export async function createAssistantHost<Scope, Signals, Message>(
     };
     unsubscribe = required.conversations.onRemoved?.(closeConversation);
     return {
-      daemonUrl, scopeOf,
+      daemonUrl, scopeOf, ...hostSettings,
       async deleteConversation(input) {
         await required.conversations.remove(input);
         if (!unsubscribe) await closeConversation(input);

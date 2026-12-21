@@ -488,7 +488,10 @@ live-chat processes immediately and active ones when their current turn ends.
 The next turn starts a process with the updated setting.
 
 Embedded executors can pass `cliIsolation: 'app'` or supply a settings reader
-through the same option. Both modes use the supplied app workspace. If the caller
+through the same option. Apps using `createAssistantHost` can pass their persisted
+app settings port as `run.personalCliTools`. The returned `host.personalCliTools`
+port updates the same preference as the agent tools and retires live processes
+after a change. Both modes use the supplied app workspace. If the caller
 passes the operator's home, the executor substitutes a private workspace, so
 memory keyed to the previous working directory may be absent. CLI-reported native
 and MCP tool calls appear as observed events in the transcript and configured AI
