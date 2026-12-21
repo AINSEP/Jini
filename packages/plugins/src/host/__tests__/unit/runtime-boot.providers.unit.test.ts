@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { withFileLock } from '@jini-ai/platform/fs/file-lock';
 import { createRecordingReporter } from '@jini-ai/core/errors/testing';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createPluginInvocationBinding, createPluginRuntimeCore, type PluginRuntimeCoreOptional, type PluginRuntimeSource } from '../../node/index.js';
@@ -62,6 +62,47 @@ afterEach(() => { warn?.mockRestore(); });
 /** A recording reporter handing out real incident ids, ERR-1111-1111-1111-0001 upward. */
 const recording = () => createRecordingReporter({ ids: ['ERR-1111-1111-1111-0001', 'ERR-1111-1111-1111-0002', 'ERR-1111-1111-1111-0003', 'ERR-1111-1111-1111-0004'], iso: '2026-01-01T00:00:00.000Z' });
 const quietWarn = () => { warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined); return warn; };
+
+it('refreshes a changed same-version bundle once and preserves plugin settings and data', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'bundled-boot-'));
+  const id = 'charts-fixture';
+  const version = '1.0.0';
+  const installDir = path.join(root, 'addons', 'plugins');
+  const slot = path.join(installDir, id);
+  const live = path.join(slot, version);
+  const sourceDir = path.join(root, 'bundle');
+  const logger = { warn: vi.fn() };
+  const runtimeOptions = { installDir, bundledSitePlugins: [{ id, version, sourceDir }], logger };
+  const { runtime, repo } = host([{ id, provides: false, enabled: false }], { runtime: runtimeOptions });
+  try {
+    const manifest = JSON.stringify(manifestFor(id, false));
+    await mkdir(sourceDir);
+    await mkdir(live, { recursive: true });
+    await Promise.all([
+      writeFile(path.join(sourceDir, 'jini.plugin.json'), manifest),
+      writeFile(path.join(live, 'jini.plugin.json'), manifest),
+      writeFile(path.join(sourceDir, 'provider.js'), 'new'),
+      writeFile(path.join(live, 'provider.js'), 'old'),
+      writeFile(path.join(slot, '.settings.json'), '{"theme":"dark"}'),
+    ]);
+    const activations = await repo.listAll();
+    await runtime.listProviderPlugins({});
+    expect(await readFile(path.join(live, 'provider.js'), 'utf8')).toBe('new');
+    expect(await readFile(path.join(slot, '.settings.json'), 'utf8')).toBe('{"theme":"dark"}');
+    expect(await readFile(path.join(slot, '.1.0.0.bundled-digest'), 'utf8')).toMatch(/^sha256-[0-9a-f]{64}\n$/);
+    expect(await repo.listAll()).toEqual(activations);
+    expect(await readdir(installDir + '-staging')).toEqual([]);
+    const installed = await stat(live);
+    const { runtime: restarted } = host([{ id, provides: false, enabled: false }], { runtime: runtimeOptions });
+    try { await restarted.attachEnabledPluginsAtBoot(); }
+    finally { await restarted.dispose({}); }
+    expect((await stat(live)).ino).toBe(installed.ino);
+    expect(logger.warn.mock.calls).toEqual([[{ message: 'PLUGIN_RESYNCED:charts-fixture@1.0.0' }]]);
+  } finally {
+    await runtime.dispose({});
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 describe('provider plugin admission', () => {
   it('loads nothing and reads nothing for an empty request', async () => {

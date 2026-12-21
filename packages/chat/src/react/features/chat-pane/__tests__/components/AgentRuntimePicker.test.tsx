@@ -565,25 +565,12 @@ describe('AgentRuntimePicker', () => {
       expect(onByokModelChange.mock.calls).toEqual([['gemini-3.1-pro-preview']]);
     });
 
-    /**
-     * Theming here works by INHERITANCE, not by attribute-copying, and the difference is why this
-     * broke live.
-     *
-     * `settings-dialog.css` declares its dark tokens on a bare
-     * `@media (prefers-color-scheme: dark) { :root { … } }` and its light ones on
-     * `[data-theme='light']`. `SearchableModelSelect` does not ask `CustomSelect` to portal, so
-     * both the trigger and the menu stay inside this popover's subtree and simply inherit whatever
-     * `--jini-*` values are in scope. Measured in a host admin on a dark-mode machine: the dock had
-     * no `[data-theme]` ancestor at all, so the whole control resolved against the dark `:root`
-     * block and rendered dark inside an all-light admin. The host fix is `data-theme` on the dock
-     * element; what THIS package owns is keeping the control inside the subtree that carries it.
-     *
-     * Asserted structurally because jsdom applies no stylesheet — a computed-colour assertion here
-     * would pass against any CSS whatsoever, including none.
-     */
-    it('keeps the model control inside the themed subtree rather than portaling out of it', async () => {
+    it.each([
+      ['data-theme', 'light'],
+      ['data-color-scheme', 'dark'],
+    ] as const)('carries the origin %s through the runtime and model portals', async (attribute, scheme) => {
       render(
-        <div data-theme="light">
+        <div {...{ [attribute]: scheme }}>
           <AgentRuntimePicker
             agents={agents}
             value={{ agentId: 'claude' }}
@@ -603,19 +590,19 @@ describe('AgentRuntimePicker', () => {
       await userEvent.click(document.querySelector('.jini-runtime-byok-model .jini-select-trigger')!);
 
       // The POPOVER is what has to carry the theme: it portals to `document.body`, so the host's
-      // own `data-theme` element is not an ancestor of anything inside it.
+      // theme boundary is not an ancestor of anything inside it.
       const popover = document.querySelector('.jini-runtime-popover');
-      expect(popover?.getAttribute('data-theme')).toBe('light');
+      expect(popover?.getAttribute('data-theme')).toBe(scheme);
 
       // The trigger rides inside the popover and inherits. The MENU portals again — `CustomSelect`
       // defaults `portal` to true — so it is a sibling of the popover in `document.body` and has to
       // carry the theme itself. Two hops, and both must hold: the popover copies from the host, and
-      // the menu copies from the popover. Break either and the control goes dark again.
+      // the menu copies from the popover. Both portals need the same scheme as the trigger.
       const menu = document.querySelector('.jini-select-menu');
       const trigger = document.querySelector('.jini-select-trigger');
       expect(popover?.contains(trigger)).toBe(true);
       expect(menu).not.toBeNull();
-      expect(menu?.getAttribute('data-theme')).toBe('light');
+      expect(menu?.getAttribute('data-theme')).toBe(scheme);
     });
 
     /** Opening that portaled menu is a mousedown on a node that is a descendant of neither the

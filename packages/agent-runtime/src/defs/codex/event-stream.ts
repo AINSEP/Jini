@@ -193,6 +193,19 @@ function emitCodexCollabToolCall(item: CodexItem, completed: boolean, onEvent: S
   return true;
 }
 
+function emitCodexWebSearch(item: CodexItem, completed: boolean, onEvent: StreamEventHandler, state: ParserState): boolean {
+  resetCodexAgentMessageBoundary(state);
+  if (claimCodexToolUse(state, item.id)) {
+    onEvent({ type: 'tool_use', id: item.id, name: 'WebSearch',
+      input: typeof item.query === 'string' ? { query: item.query } : {} });
+  }
+  // Codex may emit only a completion frame for a native search.
+  if (completed && claimCodexToolUse(state, `${item.id}:completed`)) {
+    onEvent({ type: 'tool_result', toolUseId: item.id, content: 'Web search reported by Codex.', isError: item.status === 'failed' });
+  }
+  return true;
+}
+
 function handleCodexItemStarted(item: JsonObject, onEvent: StreamEventHandler, state: ParserState): boolean {
   if (emitCodexTodoList({ item, onEvent, state })) return true;
   if (item.type === 'command_execution' && hasStringId(item)) {
@@ -316,6 +329,10 @@ function codexItemFrame(
     if (!item) return false;
     if (item.type === 'collab_tool_call' && hasStringId(item)) {
       return emitCodexCollabToolCall(item, obj.type === 'item.completed', onEvent, state);
+    }
+    // Web search has the same identity on both start and completion.
+    if (item.type === 'web_search' && hasStringId(item)) {
+      return emitCodexWebSearch(item, obj.type === 'item.completed', onEvent, state);
     }
     return handleItem(item, onEvent, state);
   };

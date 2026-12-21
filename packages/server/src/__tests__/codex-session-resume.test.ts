@@ -63,7 +63,7 @@ it('resumes from the emitted sessionRef after closing the first staged home, eve
       const child = spawn(process.execPath, ['-e', fixtureCli, '--', ...args], options);
       child.stderr?.on('data', data => fixtureStderr.push(data.toString()));
       return child;
-    } }) }, agentExecutor: { hostEnv: { CODEX_HOME: native }, bindAgentRuntime: decorateLegacyBinding } });
+    } }) }, agentExecutor: { cliIsolation: 'app', hostEnv: { CODEX_HOME: native }, bindAgentRuntime: decorateLegacyBinding } });
   try {
     const turn = async (resumeSessionId?: string) => {
       const { run } = await base.lifecycle.start({ contextRef: 'codex' });

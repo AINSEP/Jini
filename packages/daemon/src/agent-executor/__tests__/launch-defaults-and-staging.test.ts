@@ -104,7 +104,7 @@ it.each([false, true])('applies OpenCode housekeeping on the child launch (isola
     lifecycle, hostEnv: {}, runtime: runtimeFixture({ spawn: recordingSpawn(child, calls) }),
     agentRuntime: agentRuntimeFixture({ getAgentDef: () => def, ensureAgentCapabilities: async () => {},
       resolveAgentLaunch: fixedLaunch, resolveModelForLaunch: select }),
-  }, { mcpJsonInjection: { command: 'jini-mcp', daemonUrl: 'http://daemon.invalid', credential: () => 'scoped-token' } });
+  }, { cliIsolation: isolated ? 'app' : 'inherit-user', mcpJsonInjection: { command: 'jini-mcp', daemonUrl: 'http://daemon.invalid', credential: () => 'scoped-token' } });
   const { run } = await lifecycle.start({ contextRef: 'opencode-housekeeping' });
   const providers = { admitted: { name: 'Admitted provider' } };
   await executor.run({ runId: run.id, agentId: def.id, prompt: 'hi', cwd: scratch }, {

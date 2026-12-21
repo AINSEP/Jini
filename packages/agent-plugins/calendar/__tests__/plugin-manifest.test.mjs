@@ -24,6 +24,18 @@ test('portable calendar identity and neutral extensions survive manifest parsing
   assert.deepEqual(Object.keys(value.extensions), ['jini']);
 });
 
+test('the calendar page declares an optional week start from Sunday through Saturday', () => {
+  const { options } = value.extensions.jini.page;
+  assert.deepEqual(options.properties.weekStart, {
+    type: 'integer',
+    minimum: 0,
+    maximum: 6,
+    description: 'First day of the week, Sunday (0) through Saturday (6). Defaults to the display locale.',
+  });
+  assert.equal(options.required, undefined);
+  assert.equal(options.properties.weekStart.default, undefined);
+});
+
 test('hosts may supply their own navigation extension', () => {
   const namespace = 'com.example.host';
   const calendar = {

@@ -5,7 +5,7 @@ import { defaultReadMcpJsonFile, defaultWriteMcpJsonFile } from './mcp-json-file
 import { errorMessageOf } from '@jini-ai/core/primitives';
 import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
 
-type RunHomeOptions = { readonly cliParityEnv?: NodeJS.ProcessEnv; readonly startupTrace?: StartupTrace | undefined };
+type RunHomeOptions = { readonly cliParityEnv?: NodeJS.ProcessEnv; readonly isolateCli?: boolean; readonly startupTrace?: StartupTrace | undefined };
 type HomeRunInput = {
   readonly runId: string; readonly nativeToolAccess?: boolean | undefined; readonly nativeCapabilities?: Partial<NativeCapabilities>;
   readonly def: RuntimeAgentDef; readonly resumeSessionId?: string | null | undefined;
@@ -39,7 +39,17 @@ export async function prepareRunHomeIfNeeded({ input, deps }: { readonly input: 
   if (entry !== undefined && mcpJsonInjection !== undefined) {
     return stageRunHome({ input, mcpHome, mcpJsonInjection, deps, stage: required => mcpHome.stage({ ...required, entry }) }, optional);
   }
-  const stageWithoutBridge = mcpHome.stageWithoutBridge?.bind(mcpHome);
+  return stageRunHomeWithoutBridge({ input, mcpHome, mcpJsonInjection, deps }, optional);
+}
+
+/** Stages a home when no bridge entry applies, or skips or refuses when there is nothing to stage. */
+async function stageRunHomeWithoutBridge({ input, mcpHome, mcpJsonInjection, deps }: {
+  input: HomeRunInput; mcpHome: HomeSlot; mcpJsonInjection: McpJsonInjectionOptions | undefined; deps: HomeDeps;
+}, optional: RunHomeOptions): Promise<PreparedRunHome | null> {
+  // An explicit restriction still needs staging, while inherit-user can use native state without a bridge.
+  if (optional.isolateCli === false && !mcpHome.turnsOffPersonalConfig(input)) return null;
+  // An app-mode run still needs its own home when no bridge or persistent store is configured.
+  const stageWithoutBridge = (mcpHome.stageWithoutBridge ?? (optional.isolateCli ? mcpHome.stage : undefined))?.bind(mcpHome);
   if (stageWithoutBridge === undefined) return refuseUnstageableOrSkip({ input, mcpHome, deps });
   return stageRunHome({ input, mcpHome, mcpJsonInjection, deps, stage: stageWithoutBridge }, optional);
 }

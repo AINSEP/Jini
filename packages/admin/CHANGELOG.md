@@ -2,6 +2,7 @@
 
 - Apply lazy outlet recovery to the media picker overlay.
 - Recover stale lazy pages and tabs with one guarded reload and a branded Reload action. Show actionable details for other load failures.
+- Restore dark-theme contrast for checked chat settings, checkmarks, and menu controls.
 
 ## 0.7.28
 

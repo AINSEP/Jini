@@ -212,6 +212,8 @@ export interface PluginRuntimeCoreOptional<TEvent = unknown, TOptions = unknown>
   readonly lookup?: () => PluginRuntimeLookup | undefined;
   readonly browserProviderApprovals?: readonly BundledBrowserProviderApproval[];
   readonly bundledEnabledIds?: readonly string[];
+  /** Host-owned packaged sources to materialize before boot discovery. */
+  readonly bundledSitePlugins?: readonly import("./install.js").BundledSitePluginSource[];
   readonly failureThreshold?: number;
   readonly installDir?: string;
   readonly coreClaims?: readonly ExtensionClaim[];

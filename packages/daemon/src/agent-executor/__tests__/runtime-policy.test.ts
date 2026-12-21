@@ -25,7 +25,7 @@ afterEach(() => { vi.useRealTimers(); });
 /** Run through real launch composition and native protocol attachment with only OS effects replaced. */
 async function startFixture(
   { agentId, hostEnv }: { agentId: 'codex' | 'pi' | 'claude' | 'antigravity' | 'opencode'; hostEnv: NodeJS.ProcessEnv },
-  policies: { codexDisablePlugins?: boolean; piGracefulShutdownMs?: number; mcpJsonInjection?: McpJsonInjectionOptions; bufferedStdoutMaxBytes?: number } = {},
+  policies: { cliIsolation?: 'app' | 'inherit-user'; codexDisablePlugins?: boolean; piGracefulShutdownMs?: number; mcpJsonInjection?: McpJsonInjectionOptions; bufferedStdoutMaxBytes?: number } = {},
   runPolicy: { nativeToolAccess?: boolean; nativeCapabilities?: Partial<import('@jini-ai/core/contracts/agents').NativeCapabilities>; cliParity?: boolean; permissionMode?: 'bypass' | 'restricted' } = {},
 ) {
   const { codexDisablePlugins, piGracefulShutdownMs, ...executorPolicies } = policies;
@@ -70,8 +70,8 @@ it('runs an unsupported native adapter once the requested switches are allowed',
 });
 
 it('threads individual permissions through the real executor to CLI argv', async () => {
-  const baseline = await startFixture({ agentId: 'claude', hostEnv: {} }, {}, { nativeToolAccess: true, cliParity: true, permissionMode: 'bypass', nativeCapabilities: { userMcp: true } });
-  const restricted = await startFixture({ agentId: 'claude', hostEnv: {} }, {}, { nativeToolAccess: true, cliParity: true, permissionMode: 'bypass',
+  const baseline = await startFixture({ agentId: 'claude', hostEnv: {} }, { cliIsolation: 'inherit-user' }, { nativeToolAccess: true, cliParity: true, permissionMode: 'bypass', nativeCapabilities: { userMcp: true } });
+  const restricted = await startFixture({ agentId: 'claude', hostEnv: {} }, { cliIsolation: 'inherit-user' }, { nativeToolAccess: true, cliParity: true, permissionMode: 'bypass',
     nativeCapabilities: { shell: false, subagents: false, userMcp: false } });
   try {
     for (const flag of ['Bash', 'Agent', '--strict-mcp-config']) {
@@ -197,8 +197,8 @@ it('fails closed when buffered structured audit output is truncated', async () =
 
 it('passes explicit plugin policy through the executor instead of consulting ambient env in buildArgs', async () => {
   const hostEnv = { PATH: '/fake/bin', CODEX_DISABLE_PLUGINS: '1' };
-  const baseline = await startFixture({ agentId: 'codex', hostEnv });
-  const treatment = await startFixture({ agentId: 'codex', hostEnv }, { codexDisablePlugins: false });
+  const baseline = await startFixture({ agentId: 'codex', hostEnv }, { cliIsolation: 'inherit-user' });
+  const treatment = await startFixture({ agentId: 'codex', hostEnv }, { codexDisablePlugins: false, cliIsolation: 'inherit-user' });
   try {
     const args = baseline.calls[0]!.args;
     const i = args.indexOf('--disable');
@@ -213,8 +213,8 @@ it('passes explicit plugin policy through the executor instead of consulting amb
 it('carries host shutdown timing into the native pi session and keeps two executors independent', async () => {
   vi.useFakeTimers();
   const hostEnv = { PATH: '/fake/bin', PI_GRACEFUL_SHUTDOWN_MS: '100' };
-  const baseline = await startFixture({ agentId: 'pi', hostEnv });
-  const treatment = await startFixture({ agentId: 'pi', hostEnv }, { piGracefulShutdownMs: 700 });
+  const baseline = await startFixture({ agentId: 'pi', hostEnv }, { cliIsolation: 'inherit-user' });
+  const treatment = await startFixture({ agentId: 'pi', hostEnv }, { piGracefulShutdownMs: 700, cliIsolation: 'inherit-user' });
   try {
     baseline.child.stdout.emit('data', '{"type":"agent_end"}\n');
     treatment.child.stdout.emit('data', '{"type":"agent_end"}\n');
