@@ -202,6 +202,13 @@ function LayoutReadStatus({ read, labels, retry }: { read: ReadState; labels: La
   return <><p role="alert">{labels.readFailure}</p><button type="button" onClick={retry}>{labels.retry}</button></>;
 }
 
+function ChildSizeFields({ sizing, labels }: { sizing: typeof sizes[number]; labels: Labels }) {
+  return sizing === 'fixed' && <>
+    <NumberInput name="width" labels={labels} required />
+    <NumberInput name="height" labels={labels} required />
+  </>;
+}
+
 function LayoutEditor({
   selection, labels, readLayout, setLayout, onSaved, useLayoutReadHook = useLayoutRead, useLayoutWriteHook = useLayoutWrite,
 }: LayoutPanelProps & {
@@ -252,10 +259,7 @@ function LayoutEditor({
         {/* Mode-specific controls unmount while shared spacing stays in the draft. */}
         <ContainerFields mode={mode} labels={labels} />
         <Select name="sizing" label={labels.child} values={sizes} labels={labels} change={setSizing} />
-        {sizing === 'fixed' && <>
-          <NumberInput name="width" labels={labels} required />
-          <NumberInput name="height" labels={labels} required />
-        </>}
+        <ChildSizeFields sizing={sizing} labels={labels} />
         <button type="submit" disabled={!hasDraft}>{labels.apply}</button>
       </fieldset>
     </form>
