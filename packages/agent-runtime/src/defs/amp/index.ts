@@ -65,6 +65,7 @@ export const ampAgentDef = {
   },
   promptViaStdin: true,
   streamFormat: 'claude-stream-json',
+  liveChat: { transport: 'stdio-stream-json', peerTurns: 'record-only', streamInputFlag: '--stream-json-input' },
   // No `externalMcpInjection` yet, though Amp does have real native MCP support:
   // `.amp/settings.json`'s `amp.mcpServers` key (workspace- or global-scoped),
   // plus an `amp mcp add [--workspace]` CLI mutator. It doesn't fit any of the

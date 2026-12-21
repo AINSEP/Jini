@@ -10,6 +10,14 @@
       "reason": "The reserved Sticky placeholder is obsolete now that the stickies entry exports the implemented note-backed sticky model."
     },
     {
+      "id": "1edad4d96d7b",
+      "reason": "The replacement uses a private SQLite in-memory database and has no spill-directory setup."
+    },
+    {
+      "id": "98223e337a5f",
+      "reason": "SQLite loads worksheets in a child process that can be terminated on cancellation instead of yielding between row inserts."
+    },
+    {
       "id": "4ebbd3058f07",
       "reason": "Transcript projection now parses encoded gateway arguments, so its old constant-time guarantee is obsolete."
     },
