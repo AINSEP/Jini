@@ -88,6 +88,12 @@ export type LiveChatLaunchStrategy = (required: {
 /** Vendor behaviour for one definition. Every slot is optional: a definition that needs none gets `{}`, and the launcher
  * then does nothing vendor-specific for it. The binding picks each slot from what the definition declares. */
 export interface AgentRuntimeStrategies {
+  readonly cliIsolation?: {
+    readonly env?: (input: { root: string; env: NodeJS.ProcessEnv; hostEnv: NodeJS.ProcessEnv }) => Promise<NodeJS.ProcessEnv>;
+    readonly settingsSources?: boolean;
+    readonly partial?: string;
+  };
+
   /** Rewrites a one-shot launch into a live-chat process for the def's `liveChat.transport`, or returns undefined
    * when this launch can not stay up. `setOwner` opens and closes the tool gate around owner turns. */
   liveChatLaunch?: LiveChatLaunchStrategy;

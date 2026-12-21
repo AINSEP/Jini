@@ -5,7 +5,7 @@ import { defaultReadMcpJsonFile, defaultWriteMcpJsonFile } from './mcp-json-file
 import { errorMessageOf } from '@jini-ai/core/primitives';
 import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
 
-type RunHomeOptions = { readonly cliParityEnv?: NodeJS.ProcessEnv; readonly startupTrace?: StartupTrace | undefined };
+type RunHomeOptions = { readonly cliParityEnv?: NodeJS.ProcessEnv; readonly isolateCli?: boolean; readonly startupTrace?: StartupTrace | undefined };
 type HomeRunInput = {
   readonly runId: string; readonly nativeToolAccess?: boolean | undefined; readonly nativeCapabilities?: Partial<NativeCapabilities>;
   readonly def: RuntimeAgentDef; readonly resumeSessionId?: string | null | undefined;
@@ -39,6 +39,8 @@ export async function prepareRunHomeIfNeeded({ input, deps }: { readonly input: 
   if (entry !== undefined && mcpJsonInjection !== undefined) {
     return stageRunHome({ input, mcpHome, mcpJsonInjection, deps, stage: required => mcpHome.stage({ ...required, entry }) }, optional);
   }
+  // An explicit restriction still needs staging, while inherit-user can use native state without a bridge.
+  if (!optional.isolateCli && !mcpHome.turnsOffPersonalConfig(input)) return null;
   const stageWithoutBridge = mcpHome.stageWithoutBridge?.bind(mcpHome);
   if (stageWithoutBridge === undefined) return refuseUnstageableOrSkip({ input, mcpHome, deps });
   return stageRunHome({ input, mcpHome, mcpJsonInjection, deps, stage: stageWithoutBridge }, optional);

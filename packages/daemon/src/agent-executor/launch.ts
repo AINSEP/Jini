@@ -1,3 +1,4 @@
+import { applyCliIsolationEnv, applyCliIsolationPolicy, createCliIsolationRoot, prepareCliWorkspace, reportCliIsolationCapabilities } from './cli-isolation.js';
 import { legacyWarmOption } from '@jini-ai/core/contracts/agents/live-chat-session';
 import { replyLengthGuidance } from '@jini-ai/core/contracts/agents/reply-length';
 import { redactSecrets } from '@jini-ai/core';
@@ -150,6 +151,7 @@ export interface ExecutorScope {
   readonly createCommandInvocation: ReturnType<typeof createCommandPlanner>;
   readonly onCleanupFailure: ReturnType<typeof resolveMiscExecutorDeps>['onCleanupFailure'];
   readonly bufferedStdoutMaxBytes: ReturnType<typeof resolveMiscExecutorDeps>['bufferedStdoutMaxBytes'];
+  readonly cliIsolationRoot: () => Promise<string>;
   readonly configDirIsolationEnabled: boolean;
   readonly configDirIsolation: CreateAgentExecutorOptions['claudeConfigDirIsolation'];
 }
@@ -323,7 +325,7 @@ async function resolveRunLaunch({ scope, input, def, isolatedConfigHome }: { sco
     const spawnEnv = scope.agentRuntime.launch.applyEnv({
       env: { ...resolvedEnv }, launch, agentId: def.id, ...(configHome ? { configHome } : {}),
     });
-    return { launch, spawnEnv };
+    return { launch, spawnEnv: await applyCliIsolationEnv(scope, def, spawnEnv) };
   } catch {
     // Composing admitted config may fail on non-JSON host data. Release the scratch home before reporting.
     return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: 'Could not prepare the agent launch environment.' });
@@ -370,6 +372,12 @@ async function admitLaunch({ scope, context }: {
     await dispatchExternalDriver({ scope, input, system: systemPromptOverlay });
     return;
   }
+  try {
+    await prepareCliWorkspace(scope, input);
+  } catch {
+    return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: 'CLI_ISOLATION_WORKSPACE_FAILED: Could not prepare the app workspace.' });
+  }
+  applyCliIsolationPolicy(scope, input, def);
   const { launch, spawnEnv } = await resolveRunLaunch({ scope, input, def, isolatedConfigHome }, {});
   await enforceFilesystemRuntime({ scope, input, def, launch, spawnEnv });
   const modelCatalog = await selectRunModel({ scope, input, def, launch, spawnEnv }, {});
@@ -378,6 +386,7 @@ async function admitLaunch({ scope, context }: {
   // `claude` never got `--include-partial-messages` (no streamed text). Probes once per binary;
   // never rejects (a failed probe keeps the safe no-optional-flags baseline).
   await scope.agentRuntime.defs.ensureCapabilities({ def, launchPath: launch.launchPath, env: spawnEnv });
+  reportCliIsolationCapabilities(scope, def);
   const overlay = resolveRunOverlay({ scope, input, def, imageDelivery });
 
   return { input, def, streamFormat, imageDelivery, launch, spawnEnv, overlay, modelCatalog };
@@ -584,6 +593,7 @@ function createExecutorScope({ options }: { options: CreateAgentExecutorOptions 
     },
     processTree, createCommandInvocation,
     onCleanupFailure, bufferedStdoutMaxBytes,
+    cliIsolationRoot: createCliIsolationRoot(),
     configDirIsolationEnabled,
     configDirIsolation: options.claudeConfigDirIsolation,
   };
@@ -618,7 +628,7 @@ function createExecutorMessaging({ scope }: { scope: ExecutorScope }, _optional 
  * @complexity `run()`'s own setup is O(1); steady-state cost is the chosen stream parser's.
  * @overallScore 100/100
  */
-export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOptions, "lifecycle" | "runtime" | "hostEnv" | "agentRuntime">, optionalArgs: Pick<CreateAgentExecutorOptions, "liveChats" | typeof legacyWarmOption | "probeMcpBridge" | "acpPermissionHandler" | "onCleanupFailure" | "logger" | "reporter" | "journal" | "delegatedResultCorrelation" | "stdoutJournalBlobs" | "continuation" | "classifyFailure" | "mcpJsonInjection" | "processSupervisor" | "claudeConfigDirIsolation" | "claudeConfigDirIsolationEnabled" | "bufferedStdoutMaxBytes" | "promptAugmenter" | "startupSpanSink" | "startupNowMs"> = {}): AgentExecutor {
+export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOptions, "lifecycle" | "runtime" | "hostEnv" | "agentRuntime">, optionalArgs: Pick<CreateAgentExecutorOptions, "liveChats" | typeof legacyWarmOption | "probeMcpBridge" | "acpPermissionHandler" | "onCleanupFailure" | "logger" | "reporter" | "journal" | "delegatedResultCorrelation" | "stdoutJournalBlobs" | "continuation" | "classifyFailure" | "mcpJsonInjection" | "cliIsolation" | "processSupervisor" | "claudeConfigDirIsolation" | "claudeConfigDirIsolationEnabled" | "bufferedStdoutMaxBytes" | "promptAugmenter" | "startupSpanSink" | "startupNowMs"> = {}): AgentExecutor {
   const options: CreateAgentExecutorOptions = { ...requiredArgs, ...optionalArgs };
   const scope = createExecutorScope({ options });
   const messaging = createExecutorMessaging({ scope });

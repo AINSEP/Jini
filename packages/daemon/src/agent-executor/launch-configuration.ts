@@ -430,7 +430,7 @@ export async function stageLaunchConfiguration({ scope, prepared }: { scope: Exe
   // parity, since the filtered spawn env can omit the native login location.
   const { mcpHome } = scope.agentRuntime.strategies.for({ def });
   resources.preparedRunHome = await prepareRunHomeIfNeeded({ input: { runId: input.runId, nativeToolAccess: input.nativeToolAccess, resumeSessionId: input.resumeSessionId, ...nativeCapabilityInput({ input }, {}), def, mcpBridge, ...homeHttpMcpInput({ mcpHome, preparedHttpMcp: resources.preparedHttpMcp }) }, deps: { mcpHome, mcpJsonInjection: scope.options.mcpJsonInjection, hostEnv: scope.hostEnv, releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn } },
-    { ...(input.cliParity ? { cliParityEnv: spawnEnv } : {}), startupTrace: scope.startupTrace });
+    { ...(input.cliParity ? { cliParityEnv: spawnEnv } : {}), startupTrace: scope.startupTrace, isolateCli: scope.options.cliIsolation !== 'inherit-user' });
   if (!localFull) await stageIsolatedLaunchConfiguration({ scope, prepared });
   // Wait for home staging before merging the environment because the directory path is generated.
   const boundStrategies = scope.agentRuntime.strategies.for({ def });
