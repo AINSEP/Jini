@@ -1450,6 +1450,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `jini/discord` | Read direct and allowed server-channel messages over a persistent gateway and send approved replies | `@jini-ai/agent-plugins/discord` |
 | `jini/telegram` | Poll private bot messages, read voice notes, and send approved protected text or attachments | `@jini-ai/agent-plugins/telegram` |
 | `jini/gmail` | Search and read mail threads, list unread messages, and prepare, revise or send approved drafts | `@jini-ai/agent-plugins/gmail` |
+| Calendar month grid | Navigate with labeled controls, inspect full event titles, and theme adjacent-month dates with `--jini-calendar-outside-bg` | `@jini-ai/agent-plugins/calendar/ui/calendar.css` |
 | Calendar week start | Mount week and month views with a locale default or a Sunday-through-Saturday override | `@jini-ai/agent-plugins/calendar/ui/calendar.mjs` |
 | Remote calendar | List remote events, find common free time, and draft, create or update events with host approval | `@jini-ai/agent-plugins/calendar/mcp.json` |
 | `jini/signal` | Read private messages and send approved replies through a linked bridge | `@jini-ai/agent-plugins/signal` |

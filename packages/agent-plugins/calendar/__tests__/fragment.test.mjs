@@ -305,6 +305,18 @@ test('an event chip exposes the full title and keeps its resize handle with the 
   assert.equal(handle.draggable, true);
 });
 
+test('the month grid marks both adjacent months as outside, including today', () => {
+  const fragment = JSDOM.fragment(renderCalendarFragment({
+    today: '2026-12-01', date: '2026-11-21', timeZone, locale: 'en-GB',
+  }));
+  const outside = [...fragment.querySelectorAll('[data-outside="true"]')];
+  assert.deepEqual(outside.map(cell => cell.dataset.day), [
+    '2026-10-26', '2026-10-27', '2026-10-28', '2026-10-29', '2026-10-30', '2026-10-31',
+    '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06',
+  ]);
+  assert.equal(fragment.querySelector('[data-today="true"]').dataset.outside, 'true');
+});
+
 test('week start defaults to the display locale or navigator language', (t) => {
   for (const [locale, first] of [
     ['en-US', '2026-03-08'],

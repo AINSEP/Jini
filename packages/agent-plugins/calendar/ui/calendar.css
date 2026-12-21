@@ -134,15 +134,16 @@
 }
 .jini-calendar__day > button {
   color: var(--jini-calendar-muted);
+  background: transparent;
   padding: 0;
   border-color: transparent;
 }
 .jini-calendar__day[data-outside="true"] {
-  background: var(--jini-bg-subtle, color-mix(in srgb, var(--jini-calendar-line) 25%, var(--jini-calendar-base)));
+  background: var(--jini-calendar-outside-bg, color-mix(in srgb, var(--jini-calendar-muted) 10%, var(--jini-calendar-base)));
   color: var(--jini-calendar-muted);
 }
-.jini-calendar__day[data-today="true"] { background: var(--jini-calendar-soft); }
-.jini-calendar__day[data-today="true"] > button { color: var(--jini-calendar-ink); }
+.jini-calendar__day[data-today="true"]:not([data-outside="true"]) { background: var(--jini-calendar-soft); }
+.jini-calendar__day[data-today="true"]:not([data-outside="true"]) > button { color: var(--jini-calendar-ink); }
 .jini-calendar__entry {
   display: flex;
   margin-top: var(--jini-space-1, .25rem);
