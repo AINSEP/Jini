@@ -335,6 +335,8 @@ export type RuntimeLock = {
 
 // Static host definitions predate native model discovery; both ports remain opt-in.
 export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
+  /** Built-ins the adapter's CLI supports, subject to the run's permissions. */
+  readonly runtimeCapabilities?: readonly ('webSearch' | 'webFetch' | 'fileWrite' | 'shell')[];
   /** This adapter enforces nativeToolAccess and emits normalized shell/edit tool_use events.
    * A host requesting the policy must fail closed when this capability is absent. */
   supportsNativeToolAccess?: boolean;
