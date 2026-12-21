@@ -2,7 +2,6 @@ import { createToolRegistry } from '@jini-ai/core';
 import { readXlsx } from '@jini-ai/file-processor/read/xlsx';
 import { xlsxExporter } from '@jini-ai/file-processor/write/xlsx';
 import { detectCsvDelimiter } from '@jini-ai/file-processor/csv-dialect';
-import { createDuckDbAnalysis } from '@jini-ai/agent-plugins/spreadsheets/duckdb';
 import ExcelJS from 'exceljs';
 import { describe, expect, it } from 'vitest';
 import { bounds, createSheets, createSpreadsheetLibrary, createWorkbookPort, type WorkbookRef, type WorkbookRow } from '../src/spreadsheets.js';
@@ -11,14 +10,14 @@ import type { SourceRef } from '../src/storage.js';
 import { createMemoryOffice, createMemoryUnitOfWork } from '../src/testing.js';
 import { createNodeSheetCodec, encodeWorkbook } from '../src/spreadsheets/node.js';
 import { calculateWorkbook } from '../src/spreadsheets/calculate.js';
-import { createWorkbookDuckDbAnalysis } from '../src/spreadsheets/duckdb.js';
+import { createWorkbookSqliteAnalysis } from '@jini-ai/office/spreadsheets/sqlite';
 import { buildSpreadsheetTools, registerSpreadsheetTools, type SpreadsheetToolHost } from '../src/spreadsheets/tools.js';
 import { captureWorkbook, numberFormats } from '../src/spreadsheets/workbook.js';
 
 const ref = 'spreadsheet-one' as WorkbookRef;
 const processor = { readXlsx, writeXlsx: xlsxExporter.write, detectCsvDelimiter };
 const codec = createNodeSheetCodec(processor);
-const sheets = createSheets({ codec, analysis: createWorkbookDuckDbAnalysis(createDuckDbAnalysis()) });
+const sheets = createSheets({ codec, analysis: createWorkbookSqliteAnalysis() });
 const csv = (text: string) => new TextEncoder().encode(text);
 
 function fixture() {

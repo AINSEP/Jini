@@ -1266,10 +1266,10 @@
    "createSpreadsheetEngine": "function:6a8a9316ba"
   }
  },
- "./spreadsheets/duckdb": {
-  "types": "./dist/spreadsheets/types/duckdb.d.ts",
+ "./spreadsheets/sqlite": {
+  "types": "./dist/spreadsheets/types/sqlite.d.ts",
   "symbols": {
-   "createDuckDbAnalysis": "function:d1bd3234e1"
+   "createSqliteAnalysis": "function:0e1df8ae1d"
   }
  },
  "./stripe": {
