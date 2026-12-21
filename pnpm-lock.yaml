@@ -1937,6 +1937,13 @@ importers:
         version: 3.2.7(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(jiti@2.7.0)(jsdom@29.1.1(@noble/hashes@2.4.0))(lightningcss@1.33.0)(sass@1.51.0)(tsx@4.23.1)(yaml@2.9.1))
 
   packages/provider-plugins:
+    dependencies:
+      '@jini-ai/diagnostics':
+        specifier: workspace:^
+        version: link:../diagnostics
+      better-sqlite3:
+        specifier: ^13.0.0
+        version: 13.0.3
     devDependencies:
       '@jini-ai/agent-runtime':
         specifier: workspace:^
@@ -1959,9 +1966,6 @@ importers:
       '@jini-ai/core':
         specifier: ^0.7.29
         version: link:../core
-      '@jini-ai/diagnostics':
-        specifier: workspace:^
-        version: link:../diagnostics
       '@jini-ai/integrations':
         specifier: workspace:^
         version: link:../integrations
@@ -2033,7 +2037,7 @@ importers:
         version: 1.260.2
       posthog-node:
         specifier: 5.55.1
-        version: 5.55.1
+        version: 5.55.1(rxjs@7.8.2)
       react:
         specifier: 19.2.7
         version: 19.2.7
@@ -18057,10 +18061,6 @@ snapshots:
       web-vitals: 4.2.4
     transitivePeerDependencies:
       - preact-render-to-string
-
-  posthog-node@5.55.1:
-    dependencies:
-      '@posthog/core': 1.60.1
 
   posthog-node@5.55.1(rxjs@7.8.2):
     dependencies:

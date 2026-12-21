@@ -35,6 +35,7 @@
       "./observability-sqlite-trace/reader": "node",
       "./observability-sqlite-trace/server": "node",
       "./observability-sqlite-trace/load": "node",
+      "./observability-sqlite-trace/default": "node",
       "./observability-sqlite-trace/*": "node",
       "./payments-stripe": "node",
       "./payments-stripe/*": "node",
@@ -48,6 +49,12 @@
       "./xai": "node",
       "./xai/preset": "node",
       "./xai/*": "node"
+    },
+    "optionalPeerEntries": {
+      "better-sqlite3": ["./observability-sqlite-trace/default"]
+    },
+    "optionalPeers": {
+      "better-sqlite3": "opt-in: local trace storage; import @jini-ai/provider-plugins/observability-sqlite-trace/default — OBSERVABILITY_SQLITE_UNAVAILABLE: Install better-sqlite3 or check its native binaries."
     }
   },
   "exports": {
@@ -92,6 +99,10 @@
     "./observability-sqlite-trace/load": {
       "types": "./dist/observability-sqlite-trace/load.d.ts",
       "import": "./dist/observability-sqlite-trace/load.js"
+    },
+    "./observability-sqlite-trace/default": {
+      "types": "./dist/observability-sqlite-trace/default.d.ts",
+      "import": "./dist/observability-sqlite-trace/default.js"
     },
     "./observability-sqlite-trace/*": "./plugins/observability-sqlite-trace/*",
     "./payments-stripe": "./plugins/payments-stripe/0.7.32/jini.plugin.json",
@@ -155,9 +166,16 @@
     "access": "public",
     "registry": "https://registry.npmjs.org"
   },
+  "dependencies": {
+    "@jini-ai/diagnostics": "workspace:^"
+  },
+  "peerDependenciesMeta": {
+    "better-sqlite3": { "optional": true }
+  },
   "peerDependencies": {
     "@jini-ai/core": "^0.7.41",
-    "@jini-ai/protocol": "^0.7.31"
+    "@jini-ai/protocol": "^0.7.31",
+    "better-sqlite3": "^13.0.0"
   },
   "devDependencies": {
     "@jini-ai/agent-runtime": "workspace:^",
@@ -167,7 +185,6 @@
     "@jini-ai/commerce": "workspace:^",
     "@jini-ai/cookie-consent": "workspace:^",
     "@jini-ai/core": "^0.7.29",
-    "@jini-ai/diagnostics": "workspace:^",
     "@jini-ai/integrations": "workspace:^",
     "@jini-ai/plugins": "workspace:^",
     "@jini-ai/protocol": "^0.7.20",

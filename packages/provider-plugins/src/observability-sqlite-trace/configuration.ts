@@ -46,12 +46,17 @@ function positiveSetting(value: unknown, name: string, fallback: number): number
   return number;
 }
 
+export const defaultTraceRetention = {
+  maxAgeMs: 7 * 24 * 60 * 60 * 1_000,
+  maxBytes: 50 * 1024 * 1024,
+} satisfies TraceRetention;
+
 function readRetention(settings: Readonly<Record<string, unknown>>): TraceRetention | undefined {
   const { maxAgeMs, maxBytes } = settings;
   if ([maxAgeMs, maxBytes].every(value => value === undefined || value === '')) return;
   return {
-    maxAgeMs: positiveSetting(maxAgeMs, 'maxAgeMs', 7 * 24 * 60 * 60 * 1_000),
-    maxBytes: positiveSetting(maxBytes, 'maxBytes', 50 * 1024 * 1024),
+    maxAgeMs: positiveSetting(maxAgeMs, 'maxAgeMs', defaultTraceRetention.maxAgeMs),
+    maxBytes: positiveSetting(maxBytes, 'maxBytes', defaultTraceRetention.maxBytes),
   };
 }
 
