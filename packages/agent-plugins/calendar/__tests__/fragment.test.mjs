@@ -263,6 +263,35 @@ test('weekday headers follow the first column in the month and week grids', () =
   }
 });
 
+for (const view of ['month', 'week']) {
+  test(`${view} shares a seven-column template with its weekday row and names its navigation`, async () => {
+    const fragment = JSDOM.fragment(renderCalendarFragment({ today, timeZone, locale: 'en-US', view, weekStart: 1 }));
+    const grid = fragment.querySelector('.jini-calendar__grid');
+    const header = grid.firstElementChild;
+    assert.ok(header.matches('.jini-calendar__weekdays'));
+    assert.equal(header.children.length, 7);
+    const cells = [...grid.querySelectorAll(':scope > [data-day]')];
+    assert.ok(cells.length >= 7);
+    assert.equal(cells.length % header.children.length, 0);
+    for (const [index, cell] of cells.entries()) {
+      assert.equal(cell.querySelector('.jini-calendar__dow-long').textContent,
+        header.children[index % 7].querySelector('.jini-calendar__dow-long').textContent);
+    }
+    const css = (await read('ui/calendar.css')).split('@container')[0];
+    const { document } = new JSDOM(`<style>${css}</style>`).window;
+    const rules = [...document.styleSheets[0].cssRules];
+    const styleFor = selector => rules.find(rule => rule.selectorText === selector).style;
+    assert.equal(styleFor('.jini-calendar__grid').getPropertyValue('grid-template-columns'), 'repeat(7, minmax(0, 1fr))');
+    assert.equal(styleFor('.jini-calendar__weekdays').getPropertyValue('grid-template-columns'), 'subgrid');
+    assert.equal(styleFor('.jini-calendar__weekdays').getPropertyValue('grid-column'), '1 / -1');
+    for (const [action, name] of [['prev', `Previous ${view}`], ['next', `Next ${view}`]]) {
+      const button = fragment.querySelector(`button[data-action="${action}"]`);
+      assert.equal(button.getAttribute('aria-label'), name);
+      assert.equal(button.title, name);
+    }
+  });
+}
+
 test('week start defaults to the display locale or navigator language', (t) => {
   for (const [locale, first] of [
     ['en-US', '2026-03-08'],
