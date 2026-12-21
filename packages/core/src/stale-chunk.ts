@@ -3,7 +3,7 @@ interface ReloadBrowser {
   sessionStorage: { getItem(key: string): string | null; setItem(key: string, value: string): void };
 }
 
-const browserGlobals = globalThis as typeof globalThis & {
+const browserGlobals = globalThis as {
   window?: ReloadBrowser;
   document?: { querySelector(selector: string): { content: string } | null };
 };
@@ -17,7 +17,7 @@ export function isStaleChunkError(error: unknown): boolean {
 }
 
 /** Claim the reload before navigating, so sibling boundaries and the next document share the guard. */
-export function tryReloadStaleChunk(browser = browserGlobals.window): boolean {
+export function tryReloadStaleChunk(browser: ReloadBrowser | undefined = browserGlobals.window): boolean {
   // Server-side rendering has no browser session.
   if (!browser) return false;
   const key = `jini:stale-chunk:${browser.location.href}`;
@@ -58,5 +58,6 @@ export async function loadBrowserChunk<T>(load: () => Promise<T>): Promise<T> {
 
 export function loadErrorText(error: unknown): string {
   if (error instanceof Error) return error.message || error.name;
-  return String(error);
+  // Some thrown objects cannot be coerced to text. Keep the recovery UI available.
+  return typeof error === 'string' ? error : 'No error message was provided.';
 }
