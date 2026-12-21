@@ -142,11 +142,12 @@ function renderPermissions(vm: ReturnType<typeof useChatSettingsView>, open: boo
   </>;
 }
 
-function PersonalCliToolsSwitch({ open, vm, fetch }: {
+function PersonalCliToolsSwitch({ open, vm, fetch, usePersonalCliToolsSettingHook = usePersonalCliToolsSetting }: {
   open: boolean; vm: ReturnType<typeof useChatSettingsView>; fetch: typeof globalThis.fetch | undefined;
+  usePersonalCliToolsSettingHook?: typeof usePersonalCliToolsSetting;
 }) {
   const descriptionId = useId();
-  const setting = usePersonalCliToolsSetting({ open, port: vm.permissions.personalCliTools, fetch });
+  const setting = usePersonalCliToolsSettingHook({ open, port: vm.permissions.personalCliTools, fetch });
   // Some embedded hosts do not expose this preference.
   if (!setting) return null;
   return <div className="jini-chat-settings-always-on">

@@ -1,11 +1,10 @@
 import { existsSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname } from 'node:path';
-import type { DatabaseSync } from 'node:sqlite';
 import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
 import type { PluginProviderResource } from '@jini-ai/core/contracts/plugin-sdk';
-import { checkTraceSchema, enableTraceWal } from './node-database.js';
+import { adaptTraceDriver, checkTraceSchema, enableTraceWal } from './node-database.js';
 import type { OpenSqliteTraceDatabase } from './contract.js';
 import type { SqliteTraceDiagnostic, SqliteTraceFailureObservability } from './failures.js';
 
@@ -68,27 +67,6 @@ export interface SqliteTraceHandle {
   close(): Promise<void>;
 }
 
-async function transaction<T>(db: DatabaseSync, work: () => T | Promise<T>): Promise<T> {
-  // Take the write lock before starting work so another process can wait on busy_timeout.
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    const value = await work();
-    db.exec('COMMIT');
-    return value;
-  } catch (error) {
-    // Some SQLite errors already roll back the transaction.
-    if (db.isTransaction) {
-      try { db.exec('ROLLBACK'); }
-      catch (rollback) {
-        // Preserve the caller's diagnostic while retaining both failures for inspection.
-        const message = error instanceof AggregateError ? error.message : 'Could not roll back SQLite tracing.';
-        throw new AggregateError([error, rollback], message);
-      }
-    }
-    throw error;
-  }
-}
-
 /** Open the same synchronous SQLite adapter used by the packaged trace loader. */
 export const openSqliteTraceDatabase = (({ path }, { validateSchema = true } = {}) => {
   const { DatabaseSync } = require('node:sqlite') as typeof import('node:sqlite');
@@ -104,13 +82,12 @@ export const openSqliteTraceDatabase = (({ path }, { validateSchema = true } = {
   }
   const db = new DatabaseSync(path, { timeout: 5000 });
   enableTraceWal(db, { validateSchema });
-  return {
-    exec: ({ sql }) => db.exec(sql),
-    run: ({ sql, params = [] }) => Number(db.prepare(sql).run(...params).changes),
-    query: ({ sql, params = [] }) => db.prepare(sql).all(...params),
-    transaction: ({ work }) => transaction(db, work),
+  return adaptTraceDriver({
+    exec: sql => db.exec(sql),
+    prepare: sql => db.prepare(sql),
+    inTransaction: () => db.isTransaction,
     close: () => { if (db.isOpen) db.close(); },
-  };
+  });
 }) satisfies OpenSqliteTraceDatabase;
 
 function hasMethods(required: { provider: unknown }, methods: readonly string[]): string | undefined {

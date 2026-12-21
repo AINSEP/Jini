@@ -77,6 +77,12 @@ editable or preview surface. The wrapper accepts data-paged, data-paper,
 data-orientation and data-margin. The CSS reads Office custom properties
 and falls back to shared Jini tokens.
 
+## PDF
+
+Import `@jini-ai/office/pdf` for PDF result types and editor ports. Select the browser PDF.js worker, Node engine, or standalone pdf-lib engine through the optional adapter subpaths. The browser receives worker creation and runtime assets from its host. Hosts may pass the file processor's `viewerPdfText` through the text-reader hook and provide `adaptPdfMerger(mergePdfs)` as the Node engine's merge port. For page images, pass the file processor's `openPdfRaster` into `createPdfPageReader`.
+
+The signing adapter accepts an injected draft repository and file library. The compatibility SQLite adapter reads the existing draft, appearance and audit tables. Use the same transaction for signed-copy metadata, chat links, the draft revision and its audit record. Use `bindPdfToolCommands` to publish agent-visible definitions through the existing Jini executor. The host transports user approvals and native renderer results. Theme the PDF page through `--jini-office-pdf-*` variables or provide your own stylesheet. The bundled defaults are available as the separate `@jini-ai/office/pdf/styles.css` import.
+
 ### Document adapters
 
 - `@jini-ai/office/docs/docx` reads editable DOCX HTML and legacy Word text and writes DOCX bytes.

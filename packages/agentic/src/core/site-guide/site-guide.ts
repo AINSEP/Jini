@@ -3,6 +3,7 @@ import type { GuideTopic } from '@jini-ai/core/contracts/site/agentic-core';
 import type { GuideCaller, GuideContribution, GuideFact, GuideResult, GuideTopicView, SiteGuide, SiteGuidePorts } from './types.js';
 
 export class SiteGuideInputError extends Error {
+  readonly code = 'invalid_input';
   constructor({ message }: { readonly message: string }, _options: Record<string, never> = {}) { super(message); this.name = 'SiteGuideInputError'; }
 }
 
@@ -53,9 +54,10 @@ export function createSiteGuide(ports: SiteGuidePorts, options: { readonly readT
   const builtIns = ports.builtInTopics ?? MINIMAL_TOPICS;
   if (builtIns.length > 256 || new Set(builtIns.map(topic => topic.id)).size !== builtIns.length) throw new SiteGuideInputError({ message: 'Built-in topics must have unique ids and contain at most 256 cards' });
   return { async run(input, _options = {}): Promise<GuideResult> {
-    assertGuideInput(input);
+    assertGuideInput(input, ports.appMap !== undefined);
     const loaded = await loadContributions({ ports, caller: input.caller, timeoutMs });
-    const combined = combineTopics({ builtIns, contributions: loaded.contributions });
+    const liveTopics = ports.appMap?.readTopics() ?? [];
+    const combined = combineTopics({ builtIns: [...liveTopics, ...builtIns], contributions: loaded.contributions });
     const enrichment = combined.conflicts ? 'partial' : loaded.enrichment;
     const permitted = createPermissionGate({ ports, caller: input.caller, timeoutMs });
     const views = await buildViews({ topics: combined.topics, input, permitted });
@@ -69,11 +71,16 @@ export function createSiteGuide(ports: SiteGuidePorts, options: { readonly readT
 type GuideInput = Parameters<SiteGuide['run']>[0];
 type Permitted = (permissions: readonly string[]) => Promise<boolean>;
 
+function validTopicId(topic: unknown, hasAppMap: boolean): boolean {
+  // Opaque host route ids can need more space than the legacy plugin topic id limit.
+  return isGuideTopicId({ value: topic }) || (hasAppMap && typeof topic === 'string' && /^app-route-x-(?:[0-9a-f]{6})*$/.test(topic));
+}
+
 /** Refuses unknown operations, a topic on overview, and explain without a well-formed topic id. */
-function assertGuideInput(input: GuideInput): void {
+function assertGuideInput(input: GuideInput, hasAppMap: boolean): void {
   if (input.operation !== 'overview' && input.operation !== 'explain') throw new SiteGuideInputError({ message: 'operation must be overview or explain' });
   if (input.operation === 'overview' && input.topic !== undefined) throw new SiteGuideInputError({ message: 'topic is only accepted with operation explain' });
-  if (input.operation === 'explain' && !isGuideTopicId({ value: input.topic })) {
+  if (input.operation === 'explain' && !validTopicId(input.topic, hasAppMap)) {
     throw new SiteGuideInputError({ message: 'explain requires a topic id from overview' });
   }
 }

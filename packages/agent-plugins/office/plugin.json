@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "office",
-  "version": "0.1.1",
-  "description": "Mount Office pages and connect workspace document and spreadsheet catalogs.",
+  "version": "0.1.4",
+  "description": "Mount Office pages, edit slides, and connect workspace document and spreadsheet catalogs.",
   "author": {
     "name": "Jini"
   },
@@ -21,7 +21,7 @@
     "jini": {
       "id": "jini/office",
       "displayName": "Office",
-      "summary": "Mount Office pages and connect workspace document and spreadsheet catalogs.",
+      "summary": "Mount Office pages, edit slides, and connect workspace document and spreadsheet catalogs.",
       "provides": [
         "office",
         "office.docs",
@@ -33,7 +33,7 @@
         "office.stickies"
       ],
       "page": {
-        "html": "ui/office.html",
+        "html": "ui/office-built.html",
         "subpages": {
           "docs": {
             "asset": "docs/page.mjs",
@@ -87,14 +87,48 @@
               "viewer",
               "signing"
             ],
-            "tools": []
+            "tools": [
+              "pdf.add_field",
+              "pdf.add_fields",
+              "pdf.apply_saved_signature",
+              "pdf.ask_field_value",
+              "pdf.create_signature",
+              "pdf.detect_sign_fields",
+              "pdf.extract",
+              "pdf.fill",
+              "pdf.fill_and_sign",
+              "pdf.fill_fields",
+              "pdf.find_text",
+              "pdf.finish_signing",
+              "pdf.import",
+              "pdf.inspect",
+              "pdf.list",
+              "pdf.merge",
+              "pdf.new_signing_draft",
+              "pdf.open",
+              "pdf.page_image",
+              "pdf.remove_field",
+              "pdf.rename",
+              "pdf.reorder_pages",
+              "pdf.rotate_pages",
+              "pdf.set_signer",
+              "pdf.set_view",
+              "pdf.signing_state",
+              "pdf.split",
+              "pdf.start_signing",
+              "pdf.undo_remove_field",
+              "pdf.update_field",
+              "pdf.view_state"
+            ]
           },
           "export": {
             "asset": "export/page.mjs",
             "views": [
               "export"
             ],
-            "tools": []
+            "tools": [
+              "office_export"
+            ]
           },
           "notes": {
             "asset": "notes/page.mjs",
@@ -102,7 +136,18 @@
               "list",
               "editor"
             ],
-            "tools": []
+            "tools": [
+              "note_list",
+              "note_get",
+              "note_links",
+              "note_backlinks",
+              "note_update",
+              "note_append",
+              "note_create",
+              "note_remove",
+              "note_search",
+              "note_rename"
+            ]
           },
           "stickies": {
             "asset": "stickies/page.mjs",
@@ -110,7 +155,16 @@
               "board",
               "window"
             ],
-            "tools": []
+            "tools": [
+              "stickies_list",
+              "stickies_create",
+              "stickies_update",
+              "stickies_move",
+              "stickies_pin",
+              "stickies_unpin",
+              "stickies_delete",
+              "stickies_to_todo"
+            ]
           }
         }
       }

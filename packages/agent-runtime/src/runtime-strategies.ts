@@ -11,6 +11,8 @@ import { ensureAntigravityMcpPermission, prepareAntigravityBridge } from './defs
 import { buildCodexMcpDelivery } from './defs/codex/mcp-delivery.js';
 import { CODEX_HOME_ENV, codexTurnsOffPersonalConfig, stageCodexHome, withStagedCodexHome } from './defs/codex/home-staging.js';
 import { CLAUDE_CONFIG_DIR_ENV, stageClaudeConfigDir } from './defs/claude/config-dir.js';
+import { launchCodexAppServer } from './defs/codex/live-launch.js';
+import { createCodexLiveSession } from './defs/codex/live-chat-session.js';
 import { warmClaudeLaunch } from './defs/claude/warm-launch.js';
 import { createClaudeLiveSession } from './defs/claude/live-chat-session.js';
 import { claudeFilesystemAdapter } from './defs/claude/filesystem.js';
@@ -251,6 +253,10 @@ function stagingSlotsForDef({ def }: { def: StrategyDef }, _optional: Record<str
   const subagentStart = def.subagentStartHook === true ? SUBAGENT_START : undefined;
   const mcpConfigFile = mcpConfigFileForDef({ def });
   return {
+    ...(def.liveChat?.transport === 'codex-app-server' ? {
+      liveChatLaunch: launchCodexAppServer,
+      liveChatWire: { launchStaging: 'run-home' as const, accepts: ({ format }: { format: string }) => format === 'json-event-stream', createSession: createCodexLiveSession },
+    } : {}),
     ...liveChatSlots({ def }),
     ...(configDir ? { configDir } : {}),
     ...(subagentStart ? { subagentStart } : {}),

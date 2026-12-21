@@ -121,9 +121,10 @@ function withLivePromptInput(def: Parameters<typeof wireRunInput>[0]['def'], tur
   return turn?.promptInputFormat ? { ...def, promptInputFormat: turn.promptInputFormat } : def;
 }
 
-function wireSpawnedInput({ scope, staged, child, warm }: {
+function wireSpawnedInput({ scope, staged, child, warm, scratchSession }: {
   scope: ExecutorScope; staged: StagedLaunch; child: ChildProcess;
   warm: LiveTurn | undefined;
+  scratchSession: boolean;
 }) {
   const { admitted: { input, def, streamFormat, modelCatalog }, resources, cleanupStagedFiles, mcpBridge } = staged.prepared;
   return wireRunInput({
@@ -131,7 +132,7 @@ function wireSpawnedInput({ scope, staged, child, warm }: {
     writtenMcpJsonPath: resources.writtenMcpJsonPath ?? privateBridgeConfigPath({ resources, mcpBridge }),
     mcpBridge, httpMcp: resources.preparedHttpMcp !== null, newMessageId: randomUUID,
     resolveBridgeProbeEntry: () => bridgeProbeEntryForRun({ scope, mcpBridge }, {}),
-    scratchSession: resources.preparedRunHome?.sessionPersistence === 'scratch',
+    scratchSession,
   }, {});
 }
 
@@ -145,6 +146,8 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
   const spawn = (command: CommandInvocation) => measureChildSpawn({ trace: scope.startupTrace,
     spawn: () => spawnAgentChildProcess({ input: { cwd: input.cwd, childEnv, invocation: command }, deps: { spawn: scope.runtime.spawn, processSupervisor: scope.options.processSupervisor } }),
   });
+  // A live session can take ownership of the staged home during acquire.
+  const scratchSession = staged.prepared.resources.preparedRunHome?.sessionPersistence === 'scratch';
   let warm;
   if (scope.warm && (input.liveChat || input.warmChat)) {
     try {
@@ -157,7 +160,7 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
       return failWarmLaunch({ scope, staged, error });
     }
   }
-  return dispatchChild({ scope, staged, warm, spawn });
+  return dispatchChild({ scope, staged, warm, spawn, scratchSession });
 }
 
 function dispatchStagedPrompt({ scope, staged, child, turn, stdinHandle }: {
@@ -168,12 +171,13 @@ function dispatchStagedPrompt({ scope, staged, child, turn, stdinHandle }: {
     cleanupStagedFiles, lock: { releaseStagedResources }, mcpBridge } = staged.prepared;
   return dispatchPrompt({ live: turn?.rpc, scope, streamFormat: turn?.rpc?.format ?? streamFormat, input,
     def: withLivePromptInput(def, turn), child, modelCatalog, cleanupStagedFiles, releaseStagedResources,
-    mcpBridge, overlayDelivery, imageDelivery, stdinHandle });
+    mcpBridge, overlayDelivery, imageDelivery, stdinHandle, liveTurn: turn });
 }
 
-async function dispatchChild({ scope, staged, warm, spawn }: {
+async function dispatchChild({ scope, staged, warm, spawn, scratchSession }: {
   scope: ExecutorScope; staged: StagedLaunch;
   warm: { child: ChildProcess; turn: LiveTurn } | undefined;
+  scratchSession: boolean;
   spawn: (command: CommandInvocation) => SpawnAgentChildProcessResult;
 }): Promise<void> {
   const { prepared, invocation } = staged;
@@ -198,7 +202,8 @@ async function dispatchChild({ scope, staged, warm, spawn }: {
   if (warm) releaseRuntimeLock();
   else child.once('exit', releaseRuntimeLock);
 
-  const stdinHandle = wireSpawnedInput({ scope, staged, child, warm: warm?.turn });
+  const liveTurn = warm?.turn;
+  const stdinHandle = wireSpawnedInput({ scope, staged, child, warm: liveTurn, scratchSession });
   const runId = input.runId;
 
   try {
@@ -217,6 +222,6 @@ async function dispatchChild({ scope, staged, warm, spawn }: {
   armHandoffWatcher({ runtimeLockHold: lock.hold, handoffInput: { logFilePath: resources.preparedLogFile?.path, model: selectedModel, processExited: lock.processExited }, release: releaseRuntimeLock }
   );
 
-  await dispatchStagedPrompt({ scope, staged, child, turn: warm?.turn, stdinHandle });
+  await dispatchStagedPrompt({ scope, staged, child, turn: liveTurn, stdinHandle });
   scope.warm?.settlePrompt({ runId, delivered: true });
 }
