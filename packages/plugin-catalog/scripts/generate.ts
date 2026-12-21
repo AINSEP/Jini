@@ -175,9 +175,9 @@ function providerEntryFiles(required: { plugin: PluginManifest }): string[] {
 }
 
 /** An agent payload is its source folder, read in place: drop files the tarball never carries (tests). */
-function publishedDigests(required: { kind: CatalogKind; digests: Record<string, string> }): Record<string, string> {
+function publishedDigests(required: { kind: CatalogKind; id: string; digests: Record<string, string> }): Record<string, string> {
   if (required.kind === 'provider') return required.digests;
-  return Object.fromEntries(Object.entries(required.digests).filter(([file]) => isPublishedAgentPluginFile({ path: file })));
+  return Object.fromEntries(Object.entries(required.digests).filter(([file]) => isPublishedAgentPluginFile({ path: file, pluginId: required.id })));
 }
 
 /** Bind display metadata to completed payload files; reject stale manifests before publishing.
@@ -190,7 +190,7 @@ async function sealEntry(required: {
   const expected = { ...plugin, version: entry.pluginVersion,
     ...(entry.kind === 'provider' ? { integrity: artifact.integrity } : {}) };
   if (!isDeepStrictEqual(artifact, expected)) throw new TypeError(`Stale plugin metadata: ${entry.id}`);
-  const digests = publishedDigests({ kind: entry.kind, digests: await ports.integrity({ sourceDir: artifactRoot }) });
+  const digests = publishedDigests({ kind: entry.kind, id: entry.id, digests: await ports.integrity({ sourceDir: artifactRoot }) });
   entry.expectedDigests = digests;
   if (entry.kind === 'provider' && !isDeepStrictEqual(artifact.integrity, digests)) {
     throw new TypeError(`Plugin integrity mismatch: ${entry.id}`);

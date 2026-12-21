@@ -832,7 +832,6 @@
     "email",
     "!**/__tests__/**",
     "office/ui/office-built.html",
-    "office/slides/*.mjs",
     "office/slides/styles.css"
   ],
   "publishConfig": {

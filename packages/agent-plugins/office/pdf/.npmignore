@@ -1,0 +1,1 @@
+# Publish ui/pdf.bundle.mjs, which Git ignores because the build generates it.
