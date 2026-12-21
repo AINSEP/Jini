@@ -40,8 +40,9 @@ export async function prepareRunHomeIfNeeded({ input, deps }: { readonly input: 
     return stageRunHome({ input, mcpHome, mcpJsonInjection, deps, stage: required => mcpHome.stage({ ...required, entry }) }, optional);
   }
   // An explicit restriction still needs staging, while inherit-user can use native state without a bridge.
-  if (!optional.isolateCli && !mcpHome.turnsOffPersonalConfig(input)) return null;
-  const stageWithoutBridge = mcpHome.stageWithoutBridge?.bind(mcpHome);
+  if (optional.isolateCli === false && !mcpHome.turnsOffPersonalConfig(input)) return null;
+  // An app-mode run still needs its own home when no bridge or persistent store is configured.
+  const stageWithoutBridge = (mcpHome.stageWithoutBridge ?? (optional.isolateCli ? mcpHome.stage : undefined))?.bind(mcpHome);
   if (stageWithoutBridge === undefined) return refuseUnstageableOrSkip({ input, mcpHome, deps });
   return stageRunHome({ input, mcpHome, mcpJsonInjection, deps, stage: stageWithoutBridge }, optional);
 }

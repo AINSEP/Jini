@@ -4,17 +4,11 @@ import { boundMcpHome, prepareBoundRunHome } from './runtime-fixture.js';
 import { JINI_MCP_SERVER_KEY } from '../mcp-json-file.js';
 import { prepareRunHomeIfNeeded } from '../run-home.js';
 
-function prepareWithoutBridgeStaging({ input, deps }: Parameters<typeof prepareBoundRunHome>[0]) {
-  // A custom binding can expose the bridge strategy without implementing standalone staging.
-  const { stageWithoutBridge: _unsupported, ...mcpHome } = boundMcpHome(input.def).mcpHome!;
-  return prepareRunHomeIfNeeded({ input, deps: { ...deps, mcpHome } });
-}
-
 it.each([
   { nativeToolAccess: true, nativeCapabilities: { userMcp: false } },
   { nativeToolAccess: false },
 ])('requires Codex home staging when personal MCP is disabled (%j)', async policy => {
-  await expect(prepareWithoutBridgeStaging({ input: { runId: 'run', def: getAgentDef({ id: 'codex' })!,
+  await expect(prepareBoundRunHome({ input: { runId: 'run', def: getAgentDef({ id: 'codex' })!,
     mcpBridge: null, ...policy,
   }, deps: { hostEnv: {}, mcpJsonInjection: undefined, releaseStagedResources: async () => {},
     failBeforeSpawn: async error => { throw error; },
@@ -50,7 +44,7 @@ it.each([
 
 it('refuses to ignore a personal-settings restriction when Codex home staging is unavailable', async () => {
   let released = 0;
-  await expect(prepareWithoutBridgeStaging({ input: { runId: 'run', def: codexDef, mcpBridge: null, nativeCapabilities: { userSettings: false } },
+  await expect(prepareBoundRunHome({ input: { runId: 'run', def: codexDef, mcpBridge: null, nativeCapabilities: { userSettings: false } },
     deps: { hostEnv: {}, mcpJsonInjection: undefined, releaseStagedResources: async () => { released++; }, failBeforeSpawn: refuse } }))
     .rejects.toEqual({ runId: 'run', code: 'NATIVE_TOOL_POLICY_UNSUPPORTED', message: 'AgentExecutor: disabling personal configuration requires run-scoped CODEX_HOME staging.' });
   expect(released).toBe(1);

@@ -51,10 +51,9 @@ function samePath(a: string, b: string): boolean {
 export async function prepareCliWorkspace(scope: ExecutorScope, input: MutableRunInput): Promise<void> {
   if (scope.options.cliIsolation === 'inherit-user') return;
   const cwd = canonical(input.cwd);
-  const home = canonical(scope.hostEnv.HOME || homedir());
-  const osHome = canonical(homedir());
-  // Preserve host-supplied project paths, while rejecting symlink aliases of the operator's home.
-  if (!samePath(home, cwd) && !samePath(osHome, cwd)) return;
+  const homes = [scope.hostEnv.HOME, input.env?.HOME, input.env?.USERPROFILE, homedir()];
+  // Also check the child's explicit HOME override and symlink aliases.
+  if (!homes.some(home => home && samePath(canonical(home), cwd))) return;
   // A folder-limited run still has to launch inside its validated root.
   const workspace = join(await scope.cliIsolationRoot(input.filesystemRoot), 'workspace');
   await mkdir(workspace, { recursive: true, mode: 0o700 });
