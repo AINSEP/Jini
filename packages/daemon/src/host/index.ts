@@ -1,4 +1,4 @@
-import { createPersonalCliToolsRegistrations } from '../chat-settings.js';
+import { createPersonalCliToolsRegistrations } from '../core/personal-cli-tools.js';
 import { prepareRunCommandSurface } from './command-surface.js';
 import type { PeerTurnStore } from '../agent-executor/live-chat/ports.js';
 import { applicationPeerTurns } from '../agent-executor/live-chat/storage.js';

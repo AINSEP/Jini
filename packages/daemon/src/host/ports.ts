@@ -1,4 +1,4 @@
-import type { PersonalCliToolsSettings } from '../chat-settings.js';
+import type { PersonalCliToolsSettings } from '../core/personal-cli-tools.js';
 import type { Principal, ToolRegistration, ToolRegistry } from '@jini-ai/core';
 import type { ServerRoute } from '@jini-ai/core/contracts/server';
 import type { ErrorReporter, ErrorReporterPorts } from '@jini-ai/core/errors/reporter';
