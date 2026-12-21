@@ -2,6 +2,38 @@
   "version": 1,
   "allow": [
     {
+      "id": "42acc6f401d4",
+      "reason": "Endpoints no longer have to share the issuer's origin by default (RFC 8414 allows other origins); the rewritten doc comment states the remaining issuer, HTTPS, userinfo and guard rules and that origin restrictions are opt-in."
+    },
+    {
+      "id": "8d3ae5f6a929",
+      "reason": "The default policy no longer binds endpoints to the issuer origin, so the same-origin credential rationale is obsolete; same-origin and same-site binding remain available through endpointOrigin."
+    },
+    {
+      "id": "2017db304782",
+      "reason": "The reserved Note placeholder is obsolete now that the notes entry exports the implemented revisioned note model."
+    },
+    {
+      "id": "de12ffeecfed",
+      "reason": "The reserved Sticky placeholder is obsolete now that the stickies entry exports the implemented note-backed sticky model."
+    },
+    {
+      "id": "8c2450bdbea6",
+      "reason": "Doc commands no longer track per-turn suggestion ownership: agent edits apply directly by default and save/export never wait on pending suggestions, so there is no turn binding to explain."
+    },
+    {
+      "id": "47b597035f46",
+      "reason": "The per-turn pending-suggestion map and its accept-on-save path were removed with the no-gates change; save no longer accepts suggestions, so the batch-ownership rule is obsolete."
+    },
+    {
+      "id": "1edad4d96d7b",
+      "reason": "The replacement uses a private SQLite in-memory database and has no spill-directory setup."
+    },
+    {
+      "id": "98223e337a5f",
+      "reason": "SQLite loads worksheets in a child process that can be terminated on cancellation instead of yielding between row inserts."
+    },
+    {
       "id": "4ebbd3058f07",
       "reason": "Transcript projection now parses encoded gateway arguments, so its old constant-time guarantee is obsolete."
     },

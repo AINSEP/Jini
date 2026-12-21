@@ -28,6 +28,7 @@ export async function dispatchExternalDriver({ scope, input, system }: {
   const { lifecycle, agentRuntime: { externalDriver } } = scope;
   if (!externalDriver) return scope.failBeforeSpawn({ runId, code: 'EXTERNAL_DRIVER_DISABLED', message: 'External driver is disabled.' });
 
+  scope.warm?.reportExternalDriver(input);
   const controller = new AbortController();
   const { signal } = controller;
   const cancel = lifecycle.onCancelRequested({ runId, listener: () => controller.abort() });

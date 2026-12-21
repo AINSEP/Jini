@@ -18,6 +18,7 @@ function rejectMetadata({ message }: { message: string }, options: { cause?: unk
 
 function parseAbsoluteUrl({ endpoint, invalid }: { endpoint: unknown; invalid: string }): { url: URL; raw: string } {
   if (typeof endpoint !== 'string') rejectMetadata({ message: invalid });
+  // Discovery uses the advertised string, so a guard cannot substitute a safer URL.
   try {
     return { url: new URL(endpoint), raw: endpoint };
   } catch {
@@ -37,7 +38,7 @@ function assertGuardedUrl({ guard, raw, label }: { guard: OAuthUrlGuard; raw: st
       rejectMetadata({ message: `${label} was rejected by the URL guard` }, { cause });
     }
     const { key, origins } = metadata;
-    // Keep the host's diagnostic and operator action while identifying the metadata field.
+    // Preserve the host’s typed diagnostic and operator action.
     if (cause instanceof OAuthError) {
       throw new OAuthError({
         code: 'OAUTH_UNSAFE_ENDPOINT',

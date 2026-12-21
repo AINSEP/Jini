@@ -2,6 +2,13 @@ import { createAgentModelDiscovery } from '../../model-discovery-native.js';
 import { DEFAULT_MODEL_OPTION, absolutePaths, nonDefaultFlag } from '../shared.js';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 
+function qoderAcpArgs(argv: readonly string[]): string[] {
+  // The one-shot prefix selects print mode. ACP owns prompt and attachment delivery per turn.
+  const args = argv.slice(3);
+  const attachment = args.indexOf('--attachment');
+  return ['--acp', ...args.slice(0, attachment < 0 ? undefined : attachment)];
+}
+
 export const qoderAgentDef = {
   // UNVERIFIED live integration locally; source/category and limits are documented in model-discovery-adapters.ts.
   ...createAgentModelDiscovery('qoder', { fallbackModels: (): readonly import('@jini-ai/core/contracts/agents').RuntimeModelOption[] => qoderAgentDef.fallbackModels }),
@@ -39,6 +46,7 @@ export const qoderAgentDef = {
     ],
     promptViaStdin: true,
     streamFormat: 'qoder-stream-json',
+    liveChat: { transport: 'acp', peerTurns: 'record-only', acpArgs: qoderAcpArgs },
     // Own dedicated `--attachment <path>` argv flag, built above — a real
     // native CLI mechanism, not a workaround. See
     // `types.ts#RuntimeAgentDef.imageDelivery`'s doc.

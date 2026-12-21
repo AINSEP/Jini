@@ -72,7 +72,8 @@ function respondToPermission(reply: PermissionReply, decision: AcpPermissionDeci
   if (run.aborted || run.finished) return;
   // Anything but an offered option (including an invalid handler result) cancels.
   const choice = asObject({ value: decision });
-  const selected = choice?.outcome === 'selected'
+  // A host approval can arrive after session/cancel was sent.
+  const selected = !run.cancelRequested && choice?.outcome === 'selected'
     ? optionRecords.find((option) => option.optionId === choice.optionId)
     : undefined;
   resetStageTimer({ run, label: 'session/request_permission' });
