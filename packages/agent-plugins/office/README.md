@@ -40,7 +40,7 @@ to omit pieces from the shell or supply the initial route used by the host.
 Each group exposes its page descriptor under `@jini-ai/agent-plugins/office/`
 followed by `docs`, `spreadsheets`, `slides`, `pdf`, `export`, `notes` or
 `stickies`. The manifest lists the views and local tools for each group. Compose
-the existing Spreadsheets analysis and DuckDB modules and Slide Design guidance
+the Office SQLite adapter, the Spreadsheets analysis module and Slide Design guidance
 at the host boundary when those features are enabled.
 
 ## Bind the catalog tools
