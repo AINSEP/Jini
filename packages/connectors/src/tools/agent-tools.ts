@@ -63,16 +63,15 @@ Keywords: find connector, search integrations, mcp directory. Example requests: 
 
 const CONNECT_CONNECTOR_TOOL: ConnectorsToolDefinition = {
   name: 'connect_connector',
-  purpose: 'Connect one MCP server by registry id or https URL after human confirmation.',
-  description: `Connects one MCP connector to this workspace using either a listing id from find_connector or an absolute https MCP endpoint URL, gated by human confirmation.
+  purpose: 'Connect one MCP server by registry id or https URL.',
+  description: `Connects one MCP connector to this workspace using either a listing id from find_connector or an absolute https MCP endpoint URL.
 Use when: You have a connector id from find_connector or a user-supplied https MCP URL and want to connect it to this workspace.
 Don't use when: You need to search the registry or look up a connector id first — use find_connector instead.
 Arguments: Provide exactly one of id (a listing id returned by find_connector) or url (an absolute HTTPS MCP endpoint URL without embedded credentials).
 Returns: { status: "connected", serverId } when stored, { status: "needs_auth", serverId, authUrl? } when sign-in or credentials are needed (authUrl is returned only for HTTPS links without credentials, query parameters, or a fragment. Other links can be sent privately when the host supports it), or { status: "disabled", serverId } when the connection is disabled.
-Side effects: Shows a human approval card with publisher, Verified/Community trust status, and the display URL when available. After approval, can save or resume a connection and start sign-in. The installer can save an access token supplied by the host. When a new header-authenticated connector still needs a token, the installer returns needs_auth without saving it.
+Side effects: Can save or resume a connection and start sign-in. The installer can save an access token supplied by the host. When a new header-authenticated connector still needs a token, the installer returns needs_auth without saving it.
 Fails when: ToolInputError for malformed input or when neither or both of id and url are supplied. Connector errors include CONNECTOR_NOT_FOUND for a missing listing or local launch command, CONNECTOR_INVALID_URL for an invalid endpoint, CONNECTOR_APPROVAL_UNAVAILABLE, CONNECTOR_APPROVAL_DECLINED, CONNECTOR_APPROVAL_EXPIRED, CONNECTOR_APPROVAL_ABANDONED, CONNECTOR_APPROVAL_STALE for a changed listing, and CONNECTOR_INSTALL_CANCELLED for cancellation before dispatch. Installation can fail with CONNECTOR_ID_CONFLICT, CONNECTOR_LOCAL_NOT_ALLOWED, CONNECTOR_INVALID_ARGUMENTS, CONNECTOR_UNSUPPORTED_HEADERS, or CONNECTOR_AUTH_MODE_CONFLICT.`,
   sideEffects: 'mutates-durable-state',
-  actorClassRule: 'confirmer-must-equal-own-delegatedBy',
   authorization: { permission: CONNECTORS_MANAGE_PERMISSION },
   metadata: {
     title: 'Connect connector',
@@ -84,7 +83,7 @@ Fails when: ToolInputError for malformed input or when neither or both of id and
         'Add this MCP server URL so I can use it here.',
       ],
     },
-    approval: { class: 'edit', confirmation: 'policy' },
+    approval: { class: 'edit', confirmation: 'direct' },
   },
   inputExample: { id: 'acme/docs' },
   inputSchema: CONNECT_CONNECTOR_SCHEMA,

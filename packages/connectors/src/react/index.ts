@@ -13,3 +13,6 @@ export { ConnectorCard } from './ConnectorCard.js';
 export type { ConnectorCardProps, ConnectorCardState } from './ConnectorCard.js';
 export { ConnectorsPage } from './ConnectorsPage.js';
 export type { ConnectorsPageHookInjection, ConnectorsPageProps } from './ConnectorsPage.js';
+export { AddConnectorDialog } from './AddConnectorDialog.js';
+export type { AddConnectorDialogProps } from './AddConnectorDialog.js';
+export type { MarketplaceProps } from './Marketplace.js';

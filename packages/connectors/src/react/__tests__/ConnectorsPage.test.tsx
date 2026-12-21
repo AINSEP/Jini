@@ -2,7 +2,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConnectorError } from '../../core/errors.js';
-import type { ConnectorListing, InstalledConnector } from '../../ports/index.js';
+import type { ConnectorServerFile } from '../../catalog/connector-file.js';
+import type { ConnectorFolderPort, ConnectorFolderRow, ConnectorListing, InstalledConnector } from '../../ports/index.js';
 import { connectorAuthCard, ConnectorsPage, settledConnectorCard } from '../ConnectorsPage.js';
 import { ConnectorUiProvider } from '../context.js';
 import { copy, fakeCatalog, fakeInstaller, listing } from './fixtures.js';
@@ -407,4 +408,58 @@ describe('connector sign-in resume', () => {
     expect(screen.queryByRole('article')).toBeNull();
     expect(vi.mocked(installer.connect).mock.calls).toEqual(Array.from({ length: 3 }, () => [{ url: endpoint }]));
   });
+});
+
+it('opens Marketplace, ranks Notion first, and reads live folder rows', async () => {
+  const notion = listing({ id: 'io.smithery/notion', name: 'io.smithery/notion', title: 'Notion wrapper', verifiedPublisher: false });
+  const registry = { list: vi.fn(async () => ({ listings: [notion], nextCursor: null, stale: false, dropped: 0 })) };
+  let rows: readonly ConnectorFolderRow[] = [];
+  let notify = () => {};
+  const folder: ConnectorFolderPort = {
+    list: () => rows,
+    subscribe(listener) {
+      notify = listener;
+      return () => { notify = () => {}; };
+    },
+  };
+  render(<ConnectorsPage catalog={fakeCatalog()} installer={fakeInstaller()} copy={copy} marketplace={{ registry, folder }} />);
+  fireEvent.keyDown(screen.getByRole('tab', { name: 'Connectors' }), { key: 'ArrowRight' });
+  expect(screen.getByRole('tab', { name: 'Marketplace', selected: true })).toBe(document.activeElement);
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'notion' } });
+  await screen.findByRole('heading', { name: 'Notion wrapper' });
+  const cards = screen.getAllByRole('article');
+  expect(cards.map((card) => within(card).getByRole('heading').textContent)).toEqual(['Notion', 'Notion wrapper']);
+  expect(within(cards[0]!).getByText(copy.verifiedBadge)).toBeTruthy();
+  expect(within(cards[0]!).getByText('Curated')).toBeTruthy();
+  expect(registry.list).toHaveBeenCalledWith({ search: 'notion' });
+  act(() => {
+    rows = [{ file: 'mine.json', listing: { ...notion, id: 'local.jini/notion', name: 'local.jini/notion', title: 'My Notion', source: 'folder' } }];
+    notify();
+  });
+  const local = await screen.findByRole('heading', { name: 'My Notion' });
+  expect(within(local.closest('article')!).getByText('Your folder')).toBeTruthy();
+});
+
+it('previews a pasted URL and saves the server file through the host', async () => {
+  const save = vi.fn(async (_servers: readonly ConnectorServerFile[]) => {});
+  const { container } = render(
+    <ConnectorsPage catalog={fakeCatalog()} installer={fakeInstaller()} copy={copy} saveConnectorFiles={save} />,
+  );
+  const dialog = container.querySelector('dialog')!;
+  // jsdom does not implement the dialog methods.
+  Object.defineProperties(dialog, {
+    showModal: { value: () => dialog.setAttribute('open', '') },
+    close: { value: () => dialog.removeAttribute('open') },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Add connector' }));
+  fireEvent.change(screen.getByLabelText('MCP URL or JSON configuration'), { target: { value: 'https://example.com/mcp' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+  expect(screen.getByText('example.com · https://example.com/mcp')).toBeTruthy();
+  expect(save).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Save to your folder' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(save).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({
+    name: 'example.com/mcp',
+    remotes: [{ type: 'streamable-http', url: 'https://example.com/mcp' }],
+  })]);
 });

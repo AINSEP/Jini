@@ -6,8 +6,19 @@
  * preserved so a page does not reshuffle when curated entries are added.
  */
 
+import composio from '../../connectors/composio.json' with { type: 'json' };
+import linear from '../../connectors/linear.json' with { type: 'json' };
+import notion from '../../connectors/notion.json' with { type: 'json' };
+import { normalizeEntry } from './normalize.js';
 import { normalizeConnectorEndpoint } from '../core/url.js';
 import type { ConnectorListing } from '../ports/index.js';
+
+export const curatedConnectors: readonly ConnectorListing[] = [notion, linear, composio].map((entry) => ({
+  ...normalizeEntry({ entry }),
+  auth: 'oauth',
+  source: 'curated',
+  verifiedPublisher: true,
+}));
 
 /**
  * @param registry - Registry-sourced listings, in registry order.

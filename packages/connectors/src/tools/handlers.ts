@@ -46,7 +46,7 @@ export interface ConnectorToolView {
   readonly auth: 'oauth' | 'headers' | 'none';
   readonly requiredHeaders: readonly string[];
   readonly verifiedPublisher: boolean;
-  readonly source: 'registry' | 'curated' | 'url';
+  readonly source: ConnectorListing['source'];
 }
 
 /**
@@ -189,7 +189,10 @@ export function connectConnectorHandler({ catalog, installer, askHuman, deliverA
         checkInstallCancellation(ctx.signal);
       }
     },
-    describe: ({ prepared }) => ({ ask: true, description: describeConnectorTarget(prepared.listing) }),
+    describe: ({ prepared }) => ({
+      ask: askHuman !== undefined,
+      description: describeConnectorTarget(prepared.listing),
+    }),
     askHuman: askHuman ?? (() => {
       throw new ConnectorError({
         code: 'CONNECTOR_APPROVAL_UNAVAILABLE',

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ConnectorListing } from '../../ports/index.js';
-import { mergeCurated } from '../curated.js';
+import { curatedConnectors, mergeCurated } from '../curated.js';
 
 function listing(overrides: Partial<ConnectorListing> = {}): ConnectorListing {
   return {
@@ -40,4 +40,12 @@ describe('mergeCurated', () => {
     expect(merged.map((item) => item.id)).toEqual(['com.acme/docs', 'host/one', 'host/two']);
     expect(merged.every((item, index) => index === 0 || item.source === 'curated')).toBe(true);
   });
+});
+
+it('loads the shipped verified connector definitions', () => {
+  expect(curatedConnectors.map(({ title, remoteUrl, verifiedPublisher, source }) => [title, remoteUrl, verifiedPublisher, source])).toEqual([
+    ['Notion', 'https://mcp.notion.com/mcp', true, 'curated'],
+    ['Linear', 'https://mcp.linear.app/mcp', true, 'curated'],
+    ['Composio', 'https://connect.composio.dev/mcp', true, 'curated'],
+  ]);
 });

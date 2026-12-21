@@ -2500,10 +2500,11 @@ The board entry projects and renders saved vectors in both standard and overlay 
 
 | Entry point | Key exports / assets | Runtime | Static imports |
 |---|---|---|---|
-| `@jini-ai/connectors/catalog` | `RegistryClient`, `RegistryClientDeps`, `RegistryListInput`, `RegistryPage`, `isReverseDnsNamespace`, `isVerifiedPublisher`, `RegistryResponseSchema`, `RegistryServerEntrySchema`, `RegistryServerRowSchema`, `RegistryResponse`, `RegistryServerEntry`, `compareVersions`, `ListingPolicy` | universal | — |
+| `@jini-ai/connectors/catalog` | `RegistryClient`, `RegistryClientDeps`, `RegistryListInput`, `RegistryPage`, `isReverseDnsNamespace`, `isVerifiedPublisher`, `RegistryResponseSchema`, `RegistryServerEntrySchema`, `RegistryServerRowSchema`, `RegistryResponse`, `RegistryServerEntry`, `compareVersions`, `ListingPolicy`, `ConnectorFilePreview`, `ConnectorServerFile`, `SaveConnectorFiles` | universal | — |
+| `@jini-ai/connectors/folder` | `createConnectorFolder`, `writeConnectorFile` | node | — |
 | `@jini-ai/connectors/mcp` | `McpFederationInstallerDeps` | node | — |
-| `@jini-ai/connectors/ports` | `InstalledConnector`, `ConnectResult`, `RegistryFetchResponse`, `ConnectorCatalogQuery`, `ConnectorCatalogResult` | universal | — |
-| `@jini-ai/connectors/react` | `useConnectorUiPorts`, `useOptionalConnectorUiPorts`, `ConnectorUiPorts`, `LastConnect`, `UseConnectorCatalogProps`, `UseConnectorCatalogResult`, `UseConnectorInstallerProps`, `UseConnectorInstallerResult`, `ConnectorCardProps`, `ConnectorCardState`, `ConnectorsPageHookInjection`, `ConnectorsPageProps` | browser | — |
+| `@jini-ai/connectors/ports` | `InstalledConnector`, `ConnectResult`, `RegistryFetchResponse`, `ConnectorCatalogQuery`, `ConnectorCatalogResult`, `ConnectorFolderRow`, `ConnectorFolderPort` | universal | — |
+| `@jini-ai/connectors/react` | `useConnectorUiPorts`, `useOptionalConnectorUiPorts`, `ConnectorUiPorts`, `LastConnect`, `UseConnectorCatalogProps`, `UseConnectorCatalogResult`, `UseConnectorInstallerProps`, `UseConnectorInstallerResult`, `ConnectorCardProps`, `ConnectorCardState`, `ConnectorsPageHookInjection`, `ConnectorsPageProps`, `AddConnectorDialogProps`, `MarketplaceProps` | browser | — |
 | `@jini-ai/connectors/tools` | `CONNECTORS_MANAGE_PERMISSION`, `ConnectorsToolDefinition`, `connectConnectorHandler`, `findConnectorHandler`, `toConnectorToolView`, `ConnectorToolDeps`, `ConnectorToolView`, `summarizeConnectorConnect`, `ConnectorApprovalPreview` | universal | — |
 
 </details>
