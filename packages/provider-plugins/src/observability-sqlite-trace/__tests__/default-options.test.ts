@@ -19,3 +19,19 @@ it('tags records with the scenario and commit it is given', () => {
   expect(open({ scenario: 'smoke', commit: 'abc123' })[0].tags).toEqual({ app: 'test', scenario: 'smoke', commit: 'abc123' });
   expect(open({})[0].tags).toEqual({ app: 'test', scenario: 'default', commit: 'unknown' });
 });
+
+it('passes no retention to the store when retention is false', () => {
+  expect(open({ retention: false })[0]).not.toHaveProperty('retention');
+  expect(open({})[0]).toHaveProperty('retention');
+});
+
+it('hands store failures to onFailure and contains a throwing reporter', () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    const onFailure = vi.fn(() => { throw new Error('reporter broke'); });
+    const failures = open({ onFailure })[1]!.onFailure!;
+    const error = new Error('write failed: SQLITE_FULL');
+    expect(() => { failures({ error } as never); failures({ error } as never); }).not.toThrow();
+    expect(onFailure.mock.calls).toEqual([[{ error }], [{ error }]]);
+  } finally { warn.mockRestore(); }
+});
