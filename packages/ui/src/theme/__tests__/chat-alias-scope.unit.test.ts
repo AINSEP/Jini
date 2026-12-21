@@ -10,9 +10,9 @@ const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
 const chatAliases = (body: string) =>
   [...body.matchAll(/(--jini-chat-[\w-]+)\s*:/g)].map(([, token]) => token);
 const scopes = (selector: string) => selector.split(',').map((scope) => scope.trim());
-const aliasesAt = (scope: string) => new Set(rules
+const aliasesAt = (scope: string) => rules
   .filter(([, selector = '']) => scopes(selector).includes(scope))
-  .flatMap(([, , body = '']) => chatAliases(body)));
+  .flatMap(([, , body = '']) => chatAliases(body));
 
 it('keeps chat aliases at root so nested scheme scopes inherit component-local tokens', () => {
   for (const [, selector = '', body = ''] of rules) {
@@ -23,11 +23,11 @@ it('keeps chat aliases at root so nested scheme scopes inherit component-local t
     }
   }
 
-  expect(aliasesAt(':root').size).toBe(20);
+  expect(aliasesAt(':root')).toHaveLength(20);
 });
 
 it.each(['data-color-scheme', 'data-theme'])('defines every root chat alias for dark %s', (attribute) => {
-  expect(aliasesAt(`:where(:root)[${attribute}="dark"]`)).toEqual(aliasesAt(':root'));
+  expect(aliasesAt(`:where(:root)[${attribute}="dark"]`).sort()).toEqual(aliasesAt(':root').sort());
 });
 
 it('prefers inherited host material inputs over scoped admin defaults', () => {
