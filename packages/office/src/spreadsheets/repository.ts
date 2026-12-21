@@ -1,7 +1,7 @@
 import { OfficeError } from '../core/errors.js';
 import type { OfficeFile } from '../export.js';
 import type { OfficeRef, RevisionedStore, RevisionedTransaction, RevisionMatch, Versioned } from '../storage.js';
-import { sheetFormat } from './limits.js';
+import { checkWorksheet, sheetFormat, sheetLimits, type SheetLimits } from './limits.js';
 import type { SheetPatch, WorkbookContent, WorkbookReveal } from './model.js';
 import type { SheetDocument, SheetFormat } from './ports.js';
 import { emptyWorksheet, patchWorkbook, readRange, worksheet } from './ranges.js';
@@ -59,6 +59,7 @@ type Version = Versioned<WorkbookRow, WorkbookRef>;
 type Tx = RevisionedTransaction<WorkbookRow, WorkbookRef>;
 
 export interface WorkbookAdapters {
+  sheetLimits?: SheetLimits;
   sheets?: Sheets;
   calculate?: (document: SheetDocument) => Promise<SheetDocument>;
   encode?: (input: { content: WorkbookContent; format: SheetFormat; sheet?: string | undefined; original?: Uint8Array | undefined }) =>
@@ -115,6 +116,7 @@ async function applyEdit(tx: Tx, current: Version, input: WorkbookEdit, adapters
   // Native edits must not overwrite a pending owner review.
   if (row.pending && !input.suggestion) throw new OfficeError('invalid-data', 'Accept or undo spreadsheet suggestions before editing.');
   const draft = await patchWorkbook(row.draft, input.patch, adapters.calculate);
+  for (const sheet of draft.workbook.worksheets) checkWorksheet({ ...sheetLimits, ...adapters.sheetLimits }, sheet);
   // Calculation can intentionally advance the revision even when cached values match.
   if (input.patch.op !== 'sheet.recalc' && JSON.stringify(draft) === JSON.stringify(row.draft)) return snapshot(current);
   const pending = input.suggestion ? row.pending + 1 : row.pending;
@@ -127,6 +129,7 @@ export function createWorkbookPort(store: RevisionedStore<WorkbookRow, WorkbookR
   const create = async ({ ref, title, workbook }: WorkbookCreate, original?: OfficeFile | undefined) => {
     const content: WorkbookContent = { kind: 'Spreadsheet', charts: [],
       workbook: workbook ?? { format: 'xlsx', worksheets: [emptyWorksheet('Sheet1')] } };
+    for (const sheet of content.workbook.worksheets) checkWorksheet({ ...sheetLimits, ...adapters.sheetLimits }, sheet);
     return store.transact(async tx => snapshot(await tx.create(ref, {
       title, accepted: content, draft: content, pending: 0, canUndo: false, original,
     })));
@@ -140,7 +143,7 @@ export function createWorkbookPort(store: RevisionedStore<WorkbookRow, WorkbookR
   return {
     create,
     open: async target => snapshot(await load(target)),
-    readRange: async input => readRange((await load(input)).row.draft, input.sheet, input.range),
+    readRange: async input => readRange((await load(input)).row.draft, input.sheet, input.range, adapters.sheetLimits),
     edit: input => mutate(input, (tx, current) => applyEdit(tx, current, input, adapters)),
     accept: input => mutate(input, async (tx, current) => {
       if (!current.row.pending) throw new OfficeError('invalid-data', 'There are no spreadsheet suggestions to accept.');

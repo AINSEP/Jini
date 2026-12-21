@@ -1504,7 +1504,7 @@
   {
     "kind": "agent",
     "path": "office",
-    "pluginVersion": "0.1.2",
+    "pluginVersion": "0.1.4",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -1513,16 +1513,19 @@
     "publisherIdentity": "jini/office",
     "packageName": "@jini-ai/agent-plugins",
     "version": "0.7.41",
-    "description": "Mount Office pages and connect workspace document and spreadsheet catalogs.",
+    "description": "Mount Office pages, edit slides, and connect workspace document and spreadsheet catalogs.",
     "expectedDigests": {
-      "README.md": "sha256-03d79aa14dfd4c75a49668d1c012c23a2f16437949940d5bae9d3ded3e474a18",
+      "README.md": "sha256-2351343df1bb21913918d67c03a8e6e0212030d279c5e39dab953ceded7dc0b3",
       "docs/page.mjs": "sha256-95d746bd98521841f701da93704e6d87c8cb8e8b48faad0c0e79ff2106534628",
       "export/page.mjs": "sha256-9051eafc054d1aa89ed3d5759cac6ccae45a8c96d33a02342b6df5bdbd218c91",
-      "jini-agent-tools.json": "sha256-726f095657feffe5451cba9ea9a1e4eeb8dfd698a9b4557cc2dd4d47279e1026",
+      "jini-agent-tools.json": "sha256-26911bf2275b86f0613373c040969e60c58b20fc77bec9194d3515c557709753",
       "notes/page.mjs": "sha256-a54dd06877efa8e9f0fee0d46e668ee0b2c18948263ebbed005406e14f370171",
       "pdf/page.mjs": "sha256-f59a135309a57ac5b18bf7efb72b25c25feb52ca8fb342c43bf09222c38a9e59",
-      "plugin.json": "sha256-c4f80833be3a1cb6e6fe8b95b8d5e1b61f950604fc40ceb106c3a1491843aded",
-      "slides/page.mjs": "sha256-b6edf8ba2611641397b768786008779ebf4790f0420e66c1ef487b871097af6d",
+      "plugin.json": "sha256-eda2296deefed2a0ed8632e91240d1d4b4841cd4b52033d10efe8ee4361eb585",
+      "slides/.gitignore": "sha256-1443a1c4a7a4bd37b58527ab4de065a4ad2150a6c931e0b55c12df1e499264e1",
+      "slides/.npmignore": "sha256-367f15ad84e10cea1f5146b8044930998ec7376608f5f09f3cb51b404b99920b",
+      "slides/mount.tsx": "sha256-430134d711db491389727fd3ccfc264f6a5fef94fda1626d86980bbbc5c1e07c",
+      "slides/page.mjs": "sha256-2343f9122e45a9b5f53cbd6e4a0ab153a757813ea8dac66ed35a38ba853ab2b6",
       "spreadsheets/copy.mjs": "sha256-f1da68d25f614b753c52d1bb524b7895f626e0bc58e1df73c1c1b73efa3236b0",
       "spreadsheets/fragment.mjs": "sha256-f38fcfc7325a5c771ed8fdfeffe3838cdf43fa1e28628a08145e48efd5d3dbb7",
       "spreadsheets/grid.mjs": "sha256-b99ed6b2e40fb43d45e666d45166dd92252c148c0c9d553112f94070cad0570a",
@@ -1569,9 +1572,11 @@
       "tools/stickies-to-todo.mjs": "sha256-363ab6f39fbc0b13ac5706ce5b2c9d0a7237598b459b846ba0e16a24a54ddaec",
       "tools/stickies-unpin.mjs": "sha256-8ecb1e03ad55b2b05c94bc8d2082bd33da631040caaa0075c9edb3d7e7b1b581",
       "tools/stickies-update.mjs": "sha256-588bd6c09f47fa9f1f7accb98bfaa6e16c6fba3047fbf65c18ba18fea4619510",
+      "ui/.gitignore": "sha256-a536e659cfebaa7a9f0b5a08b47a1b7350eb0715fc6e24cd83ba6596f3262dec",
+      "ui/.npmignore": "sha256-e6892fd7db200800cdeaf20586c5205db2651a5f5b4a8406c6b9bff29e62698a",
       "ui/copy.mjs": "sha256-3ace7ef18a87c131b8d3f1be41821a4793d420eb27009f473dfab4cd2351232c",
       "ui/office.html": "sha256-b2c472da66c46d98816143e13d38a61c7a9afa898f2a43bde0f98860272f6ab5",
-      "ui/office.mjs": "sha256-c4a5e5aa2f74df96ee0fc8eb9a5008a377a49765b92cfce629ac33bc05c2a67b",
+      "ui/office.mjs": "sha256-2407d52babd28e9755db064f700204a0fcf701e659e191c93117408efb5485fc",
       "ui/styles.css": "sha256-42d3680cdbc6e872a81e05d9bbbaf97d69dd45269519cd8852b095abfd077ba1"
     }
   },

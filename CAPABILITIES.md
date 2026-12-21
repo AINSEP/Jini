@@ -377,6 +377,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/daemon` | Launch claimed routine runs as durable owner chat turns and record their outcomes. | `createRoutineRunHandler`, `RoutineRunStarter`, `RoutineRunHandlerRequired`, `collapseSummary` |
 | `@jini-ai/daemon` | Authorize routine commands, project public results and adjust schedules after a committed change. | `createRoutineCommands`, `toRunSummary`, `RoutineCommands`, `RoutineActor`, `RoutineCommandAvailability`, `RoutineRefusal`, `RoutineCommandsRequired`, `RoutineCommandsOptions` |
 | `@jini-ai/daemon` | Run lifecycle, tool execution and event replay | `createRunLifecycle`, `createToolExecutor`, `createInMemoryEventLog` |
+| `@jini-ai/daemon` | Reuse one eligible local agent CLI per conversation by default using the working directory and host session ID. | `createAgentExecutor`, `AgentExecutorRunInput` |
 | `@jini-ai/daemon` | Launch agent CLI processes with a configurable supervisor path or an explicit guard opt-out for bundled hosts. | `createAgentExecutor` |
 | `@jini-ai/daemon` | Retention, timeouts and slow-run alerts (run-lifecycle-timers) | `computeRetentionDelayMs`, `armWatchdogIfConfigured`, `armSlowRunWatchdogIfConfigured` |
 | `@jini-ai/daemon/http` | Discover visible tool-family members and selector mappings in bounded delegated-call responses. Repeat the request with the family's `nextCursor` as `familyCursor`. | `delegatedToolExecuteRoute`, `DelegatedToolExecuteRequest` |
@@ -1392,11 +1393,14 @@ connector-catalog · [README](packages/connectors/README.md)
 | `@jini-ai/agent-plugins/lifecycle/yauzl` | ZIP archive reader over a host-supplied optional yauzl module. | `createYauzlAgentPluginArchiveReader` |
 | `@jini-ai/agent-plugins/manifest` | Strict plugin/MCP manifest parsing and namespace metadata readers. | `parseAgentPluginManifest`, `parseAgentPluginMcpConfig`, `readAgentPluginExtension` |
 | `@jini-ai/agent-plugins/persistent-state` | Lock plugin data and migrate layouts. State survives uninstall by default. | `pluginStatePaths`, `createPluginMemory`, `migratePluginLayout` |
+| `@jini-ai/agent-plugins/office` | Office plugin manifest with piece routes and workspace tool groups. | Plugin manifest |
 | `@jini-ai/agent-plugins/office/*` | Office fragment, localized client and workspace catalog tool declarations. | `ui/office.mjs`, `jini-agent-tools.json` |
 | `@jini-ai/agent-plugins/office/docs` | Mount the Docs catalog and editor with host storage, live editor and delivery ports. | `default`, `createDocsPage` |
 | `@jini-ai/agent-plugins/office/export` | Export route and workspace publication tool. | `default`, `createExportPage` |
 | `@jini-ai/agent-plugins/office/notes` | Notes list and editor routes. | `default`, `createNotesPage` |
 | `@jini-ai/agent-plugins/office/pdf` | PDF list, viewer and signing routes. | `default` |
+| `@jini-ai/agent-plugins/office/slides` | Lazy Slides editor, presenter, and audience pages in the Office shell. | `default`, `loadSlidesPage` |
+| `@jini-ai/agent-plugins/office/spreadsheets` | Spreadsheet list and editor routes. | `default` |
 | `@jini-ai/agent-plugins/office/slides` | Slides list, editor, presenter and audience routes. | `default` |
 | `@jini-ai/agent-plugins/office/spreadsheets` | Spreadsheet list and editor routes with injected grid, chart and delivery ports. | `default`, `createSpreadsheetPageAdapter`, `mountOfficeSpreadsheets` |
 | `@jini-ai/agent-plugins/office/stickies` | Stickies board and window routes. | `default`, `createStickiesPage` |
@@ -1644,8 +1648,19 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `@jini-ai/office/notes/react` | Notes editor, backlinks and quick-note metadata. | `mountNotes`, `NotesPage`, `QuickNoteDetails`, `TaskArtifactDraft` |
 | `@jini-ai/office/notes/styles.css` | Opt-in note chrome. | CSS |
 | `@jini-ai/office/pdf` | PDF model name. | `Pdf` |
+| `@jini-ai/office/slides` | Slide models, saved revisions, history, chart range projection and navigation. | `Deck`, `createDeckStore`, `pointsFrom`, `slidesHash` |
+| `@jini-ai/office/slides/html` | Render designed HTML with embedded assets, Tailwind and shared chrome. | `createSlideDocuments`, `compileSlideCss` |
+| `@jini-ai/office/slides/capture` | Capture an isolated slide with Chromium using the shared screenshot contract. | `createBrowserSlideCapture` |
+| `@jini-ai/office/slides/capture-electron` | Capture an isolated slide with the host's Electron window factory. | `createElectronSlideCapture` |
+| `@jini-ai/office/slides/pptx` | Render the isolated slide to PNG, PDF or raster PPTX. | `createSlideRenderer` |
+| `@jini-ai/office/slides/sqlite` | Read and write legacy slide deck and markup rows. | `openSlideDecks`, `openSlideMarkups` |
+| `@jini-ai/office/slides/tools` | Register the deck tools with host navigation, chat surfaces and Library publication. | `registerDeckCommands`, `registerSlideReview`, `registerSlidesTools` |
+| `@jini-ai/office/slides/react` | Mount the editor, presenter and chat embed with host UI and transport. | `SlidesPage`, `Presenter`, `DeckEmbed`, `renderDeck` |
+| `@jini-ai/office/slides/styles.css` | Optional default Slides styling with Office custom properties. | CSS import |
+| `@jini-ai/office/slides/compatibility` | Legacy IPC and chat component identifiers at the host boundary. | `deckChannels`, `chatDeckComponentId` |
+| `@jini-ai/office/spreadsheets` | Workbook model name. | `Workbook` |
 | `@jini-ai/office/slides` | Slide deck model name. | `Deck` |
-| `@jini-ai/office/spreadsheets` | Headless sparse workbook model, A1 range edits, revision history and suggested edits. | `WorkbookPort`, `createWorkbookPort`, `patchWorkbook`, `readRange`, `bounds` |
+| `@jini-ai/office/spreadsheets` | Headless sparse workbook model, A1 range edits, revision history, suggested edits and host-configurable limits. | `WorkbookPort`, `createWorkbookPort`, `patchWorkbook`, `readRange`, `bounds`, `SheetLimits` |
 | `@jini-ai/office/spreadsheets/xlsx` | CSV and XLSX import, staged copy editing and export with original-workbook fidelity. | `createNodeSheetCodec`, `encodeWorkbook` |
 | `@jini-ai/office/spreadsheets/univer` | Optional browser spreadsheet grid with selection and capture. | `mountSheetGrid` |
 | `@jini-ai/office/spreadsheets/univer-calc` | Optional headless spreadsheet formula engine. | `calculateWorkbook` |

@@ -35,6 +35,15 @@
       "./spreadsheets/xlsx": "node",
       "./spreadsheets/sql": "universal",
       "./spreadsheets/sqlite": "node",
+      "./slides/html": "node",
+      "./slides/sqlite": "node",
+      "./slides/pptx": "node",
+      "./slides/capture": "node",
+      "./slides/capture-electron": "node",
+      "./slides/tools": "node",
+      "./slides/compatibility": "universal",
+      "./slides/styles.css": "universal",
+      "./slides/react": "universal",
       "./notes/sqlite": "node",
       "./notes/wire": "universal",
       "./stickies/sqlite": "node",
@@ -121,6 +130,36 @@
       "kysely": [
         "./storage/sqlite"
       ],
+      "@jini-ai/core": [
+        "./slides/tools"
+      ],
+      "@jini-ai/protocol": [
+        "./slides/tools"
+      ],
+      "@fontsource-variable/dm-sans": [
+        "./slides/html"
+      ],
+      "@fontsource-variable/space-grotesk": [
+        "./slides/html"
+      ],
+      "electron": [
+        "./slides/capture-electron"
+      ],
+      "parse5": [
+        "./slides/html"
+      ],
+      "tailwindcss": [
+        "./slides/html"
+      ],
+      "pdf-lib": [
+        "./slides/pptx"
+      ],
+      "playwright": [
+        "./slides/capture"
+      ],
+      "pptxgenjs": [
+        "./slides/pptx"
+      ],
       "@dnd-kit/core": [
         "./stickies/react"
       ],
@@ -142,8 +181,8 @@
       "@tiptap/extension-table": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-table to use this adapter.",
       "@tiptap/extension-image": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-image to use this adapter.",
       "@tiptap/extension-list": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-list to use this adapter.",
-      "react": "opt-in: import @jini-ai/office/docs/tiptap — Install react to use this adapter.",
-      "react-dom": "opt-in: import @jini-ai/office/docs/tiptap — Install react-dom to use this adapter.",
+      "react": "opt-in: import @jini-ai/office/docs/tiptap, import @jini-ai/office/slides/react — Install react to use these editor adapters.",
+      "react-dom": "opt-in: import @jini-ai/office/docs/tiptap, import @jini-ai/office/slides/react — Install react-dom to use these editor adapters.",
       "jszip": "opt-in: import @jini-ai/office/docs/docx — Install jszip to use this adapter.",
       "@univerjs/core": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc — Install @univerjs/core before enabling the corresponding spreadsheet adapter.",
       "@univerjs/engine-formula": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc — Install @univerjs/engine-formula before enabling the corresponding spreadsheet adapter.",
@@ -157,6 +196,16 @@
       "csv-stringify": "opt-in: import @jini-ai/office/spreadsheets/xlsx — Install csv-stringify before enabling the corresponding spreadsheet adapter.",
       "rxjs": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc — Install rxjs before enabling the corresponding spreadsheet adapter.",
       "kysely": "opt-in: import @jini-ai/office/storage/sqlite — SQLite storage. Install kysely to use this adapter.",
+      "@jini-ai/core": "opt-in: import @jini-ai/office/slides/tools — Install @jini-ai/core to enable this Slides adapter.",
+      "@jini-ai/protocol": "opt-in: import @jini-ai/office/slides/tools — Install @jini-ai/protocol to enable this Slides adapter.",
+      "@fontsource-variable/dm-sans": "opt-in: import @jini-ai/office/slides/html — Install @fontsource-variable/dm-sans to enable this Slides adapter.",
+      "@fontsource-variable/space-grotesk": "opt-in: import @jini-ai/office/slides/html — Install @fontsource-variable/space-grotesk to enable this Slides adapter.",
+      "electron": "opt-in: import @jini-ai/office/slides/capture-electron — Install electron to enable this Slides adapter.",
+      "parse5": "opt-in: import @jini-ai/office/slides/html — Install parse5 to enable this Slides adapter.",
+      "tailwindcss": "opt-in: import @jini-ai/office/slides/html — Install tailwindcss to enable this Slides adapter.",
+      "pdf-lib": "opt-in: import @jini-ai/office/slides/pptx — Install pdf-lib to enable this Slides adapter.",
+      "playwright": "opt-in: import @jini-ai/office/slides/capture — Install playwright to enable this Slides adapter.",
+      "pptxgenjs": "opt-in: import @jini-ai/office/slides/pptx — Install pptxgenjs to enable this Slides adapter.",
       "@dnd-kit/core": "opt-in: import @jini-ai/office/stickies/react — Install @dnd-kit/core to mount the sortable sticky board.",
       "@dnd-kit/sortable": "opt-in: import @jini-ai/office/stickies/react — Install @dnd-kit/sortable to mount the sortable sticky board.",
       "@dnd-kit/utilities": "opt-in: import @jini-ai/office/stickies/react — Install @dnd-kit/utilities to mount the sortable sticky board.",
@@ -264,6 +313,47 @@
       "import": "./dist/docs/tiptap.js",
       "default": "./dist/docs/tiptap.js"
     },
+    "./slides/html": {
+      "types": "./dist/slides/html.d.ts",
+      "import": "./dist/slides/html.js",
+      "default": "./dist/slides/html.js"
+    },
+    "./slides/sqlite": {
+      "types": "./dist/slides/sqlite.d.ts",
+      "import": "./dist/slides/sqlite.js",
+      "default": "./dist/slides/sqlite.js"
+    },
+    "./slides/pptx": {
+      "types": "./dist/slides/pptx.d.ts",
+      "import": "./dist/slides/pptx.js",
+      "default": "./dist/slides/pptx.js"
+    },
+    "./slides/capture": {
+      "types": "./dist/slides/capture.d.ts",
+      "import": "./dist/slides/capture.js",
+      "default": "./dist/slides/capture.js"
+    },
+    "./slides/capture-electron": {
+      "types": "./dist/slides/capture-electron.d.ts",
+      "import": "./dist/slides/capture-electron.js",
+      "default": "./dist/slides/capture-electron.js"
+    },
+    "./slides/tools": {
+      "types": "./dist/slides/tools.d.ts",
+      "import": "./dist/slides/tools.js",
+      "default": "./dist/slides/tools.js"
+    },
+    "./slides/compatibility": {
+      "types": "./dist/slides/compatibility.d.ts",
+      "import": "./dist/slides/compatibility.js",
+      "default": "./dist/slides/compatibility.js"
+    },
+    "./slides/styles.css": "./dist/slides/styles.css",
+    "./slides/react": {
+      "types": "./dist/slides/react/index.d.ts",
+      "import": "./dist/slides/react/index.js",
+      "default": "./dist/slides/react/index.js"
+    },
     "./notes/sqlite": {
       "types": "./dist/notes/sqlite.d.ts",
       "import": "./dist/notes/sqlite.js"
@@ -310,7 +400,7 @@
     "registry": "https://registry.npmjs.org"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && cp src/slides/styles.css dist/slides/styles.css",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },
@@ -319,7 +409,7 @@
     "marked": "^17.0.6",
     "sanitize-html": "^2.18.2",
     "turndown": "^7.2.5",
-    "zod": "^4.3.6",
+    "zod": "^4.6.6",
     "@jini-ai/core": "workspace:^"
   },
   "devDependencies": {
@@ -355,6 +445,16 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "jszip": "3.10.2",
+    "@jini-ai/core": "workspace:*",
+    "@jini-ai/protocol": "workspace:*",
+    "@fontsource-variable/dm-sans": "^5.2.8",
+    "@fontsource-variable/space-grotesk": "^5.2.10",
+    "electron": "^43.0.0",
+    "parse5": "^8.0.0",
+    "pdf-lib": "^1.17.1",
+    "playwright": "^1.58.2",
+    "pptxgenjs": "^4.0.1",
+    "tailwindcss": "^4.1.0",
     "@dnd-kit/core": "6.3.1",
     "@dnd-kit/sortable": "10.0.0",
     "@dnd-kit/utilities": "3.2.2"
@@ -382,6 +482,16 @@
     "csv-stringify": "6.9.0",
     "rxjs": "7.8.2",
     "kysely": "^0.29.6",
+    "@jini-ai/core": "workspace:*",
+    "@jini-ai/protocol": "workspace:*",
+    "@fontsource-variable/dm-sans": "^5.2.8",
+    "@fontsource-variable/space-grotesk": "^5.2.10",
+    "electron": "^43.0.0",
+    "parse5": "^8.0.0",
+    "pdf-lib": "^1.17.1",
+    "playwright": "^1.58.2",
+    "pptxgenjs": "^4.0.1",
+    "tailwindcss": "^4.1.0",
     "@dnd-kit/core": "6.3.1",
     "@dnd-kit/sortable": "10.0.0",
     "@dnd-kit/utilities": "3.2.2",
@@ -452,6 +562,36 @@
       "optional": true
     },
     "kysely": {
+      "optional": true
+    },
+    "@jini-ai/core": {
+      "optional": true
+    },
+    "@jini-ai/protocol": {
+      "optional": true
+    },
+    "@fontsource-variable/dm-sans": {
+      "optional": true
+    },
+    "@fontsource-variable/space-grotesk": {
+      "optional": true
+    },
+    "electron": {
+      "optional": true
+    },
+    "parse5": {
+      "optional": true
+    },
+    "pdf-lib": {
+      "optional": true
+    },
+    "playwright": {
+      "optional": true
+    },
+    "pptxgenjs": {
+      "optional": true
+    },
+    "tailwindcss": {
       "optional": true
     },
     "@dnd-kit/core": {

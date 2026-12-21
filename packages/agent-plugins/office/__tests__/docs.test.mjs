@@ -25,7 +25,10 @@ test('mounts an editor, synchronizes live edits and reviews saved suggestions', 
       return snapshot;
     },
     save: async input => { saves.push(input); return snapshot; },
-    export: async input => ({ name: `report.${input.format}`, mimeType: 'application/pdf', bytes: new Uint8Array() }),
+    export: async input => {
+      assert.deepEqual(input, { ...target, expectedRevision: 3, format: 'html' });
+      return { name: 'Report.html', mimeType: 'text/html', bytes: new TextEncoder().encode(snapshot.html) };
+    },
     accept: async input => {
       assert.equal(input.expectedRevision, snapshot.revision);
       snapshot = { ...snapshot, pending: 0, revision: snapshot.revision + 1 };
@@ -34,7 +37,7 @@ test('mounts an editor, synchronizes live edits and reviews saved suggestions', 
   };
   const loader = async () => createDocsPage({
     docs,
-    delivery: { async download(file) { downloads.push(file.name); } },
+    delivery: { download: file => downloads.push(new TextDecoder().decode(file.bytes)) },
     connectLive(address, callback) {
       assert.deepEqual(address, target);
       request = callback;
@@ -82,10 +85,10 @@ test('mounts an editor, synchronizes live edits and reviews saved suggestions', 
   assert.equal(await request({ address: target, type: 'read' }, signal), undefined);
   action('Save document').click();
   await new Promise(resolve => setImmediate(resolve));
-  action('Export PDF').click();
-  await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(saves, [{ ...target, expectedRevision: 3 }]);
-  assert.deepEqual(downloads, ['report.pdf']);
+  action('Export HTML').click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(downloads, ['<p>Suggested</p>']);
   assert.equal(snapshot.pending, 1);
   action('Accept suggestions').click();
   await new Promise(resolve => setImmediate(resolve));
