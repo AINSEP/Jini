@@ -53,10 +53,11 @@ describe('executor filesystem policy (owner 2026-10-23)', () => {
       const temp = env?.TMPDIR;
       if (temp === undefined) throw new Error('fixture expected private scratch');
       const cwd = spawnChild.mock.calls[0]?.[1]?.cwd;
+      if (typeof cwd !== 'string') throw new Error('fixture expected a working directory');
       // A home-root launch is narrowed to the app workspace before its runtime temp is allocated.
       if (homeCwd) expect(cwd).toMatch(/jini-cli-app-.*workspace$/);
       else expect(cwd).toBe(realpathSync(site));
-      expect(temp.startsWith(join(cwd!, '.agent-runtime', 'tmp-'))).toBe(true);
+      expect(temp.startsWith(join(cwd, '.agent-runtime', 'tmp-'))).toBe(true);
       expect(env?.TMP).toBe(temp);
       expect(env?.TEMP).toBe(temp);
       expect(scratchExistedAtSpawn).toBe(true);
