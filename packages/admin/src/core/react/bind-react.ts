@@ -150,6 +150,7 @@ function createLazyView<P extends object>({ load, title, step, reporter, tabFail
       const { default: Loaded } = await load();
       return { default: ({ viewProps }: AttemptProps) => createElement(Loaded, viewProps) };
     } catch (error) {
+      // Handle stale imports at the loader so injected boundaries keep their existing render-error contract.
       const stale = isStaleChunkError(error);
       if (stale) tryReloadStaleChunk(typeof window === 'undefined' ? undefined : window);
       // Bound tabs own their import fallback, independently of the host's render-error boundary.
@@ -159,6 +160,7 @@ function createLazyView<P extends object>({ load, title, step, reporter, tabFail
       }
       // Ordinary page and standalone outlet failures retain their existing recovery boundary.
       if (stale) return { default: StaleChunkOutlet };
+      // Only loader rejections may disclose import details. A mounted view can throw separately.
       loadFailed = true;
       throw error;
     }
