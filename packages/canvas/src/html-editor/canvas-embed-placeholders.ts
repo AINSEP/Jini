@@ -313,15 +313,21 @@ function applyRuntimeFootprint(el: Element, card: HTMLElement, descriptor: Canva
 function measureAuthoredHeight({ el }: { el: Element }, _options: object = {}): string | undefined {
   // Re-measure the authored shell after theme links settle, without our selection overlay's
   // !important auto-height masking its declarations. No component/model styles are changed.
-  const overlay = el.ownerDocument.head.querySelector<HTMLStyleElement>(`style[${OVERLAY_STYLE_MARKER}]`);
-  const sheet = overlay?.sheet;
-  const wasDisabled = sheet?.disabled;
-  let resolved: string | undefined;
+  // The overlay <style> is detached for the read and put back in the same place, rather than
+  // toggling `sheet.disabled`: detaching is a DOM mutation every engine re-cascades on, while
+  // jsdom 29 keeps applying a disabled sheet to computed style. Re-attaching creates a fresh
+  // sheet, so its prior disabled state is carried over.
+  const head = el.ownerDocument.head;
+  const overlay = head.querySelector<HTMLStyleElement>(`style[${OVERLAY_STYLE_MARKER}]`);
+  const wasDisabled = overlay ? overlay.sheet!.disabled : false;
+  const next = overlay ? overlay.nextSibling : null;
+  overlay?.remove();
   try {
-    if (sheet) sheet.disabled = true;
-    resolved = el.ownerDocument.defaultView?.getComputedStyle(el).height;
+    return el.ownerDocument.defaultView?.getComputedStyle(el).height;
   } finally {
-    if (sheet) sheet.disabled = wasDisabled ?? false;
+    if (overlay) {
+      head.insertBefore(overlay, next);
+      overlay.sheet!.disabled = wasDisabled;
+    }
   }
-  return resolved;
 }
