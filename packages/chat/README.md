@@ -523,3 +523,8 @@ For one release, `{ transport: 'gen-ui' }` in `AssistantTransportOptions` explic
 **deprecated** legacy daemon stream. It remains available so hosts can migrate stream endpoints.
 `getAgUiEnabled: () => false` also preserves the old host switch during that window; the explicit
 `transport` option takes precedence. Remove the legacy option once your AG-UI endpoint is mounted.
+
+`planMessageFork` prepares a transcript prefix through the selected message.
+`useForkFromMessage` creates a conversation, saves its seed, and then selects it
+through host ports. Supply `summarize` to use a host model. AssistantDock uses the
+shared client's default fork handler when the host does not provide an override.

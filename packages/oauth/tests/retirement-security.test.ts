@@ -13,6 +13,16 @@ const metadata = {
   token_endpoint: 'https://auth.example.com/token',
   registration_endpoint: 'https://auth.example.com/register',
 };
+const composioMetadata = {
+  issuer: 'https://connect.composio.dev',
+  token_endpoint: 'https://connect.composio.dev/oauth2/token',
+  registration_endpoint: 'https://login.composio.dev/oauth2/register',
+};
+const googleMetadata = {
+  issuer: 'https://accounts.google.com',
+  authorization_endpoint: 'https://accounts.google.com/o/oauth2/v2/auth',
+  token_endpoint: 'https://oauth2.googleapis.com/token',
+};
 const guard = createOAuthUrlGuard({ assertAllowed: () => {} });
 const policy = createIssuerBoundDiscoveryPolicy({});
 
@@ -23,10 +33,8 @@ describe('issuer and endpoint policy retained from retired discovery', () => {
   it.each([
     [{ issuer: `${issuer}/` }, 'OAuth metadata issuer does not equal the requested issuer'],
     [{ issuer: 'https://other.example.com' }, 'OAuth metadata issuer does not equal the requested issuer'],
-    [{ authorization_endpoint: 'https://other.example.com/authorize' }, "OAuth metadata authorization_endpoint does not share the issuer's HTTPS origin"],
-    [{ token_endpoint: 'http://auth.example.com/token' }, "OAuth metadata token_endpoint does not share the issuer's HTTPS origin"],
-    [{ registration_endpoint: '/register' }, 'OAuth metadata registration_endpoint is not an absolute HTTPS URL'],
-    [{ device_authorization_endpoint: 'https://other.example.com/device' }, "OAuth metadata device_authorization_endpoint does not share the issuer's HTTPS origin"],
+    [{ token_endpoint: 'http://auth.example.com/token' }, 'OAuth metadata token_endpoint must use HTTPS (endpoint origin http://auth.example.com, issuer origin https://auth.example.com)'],
+    [{ registration_endpoint: '/register' }, 'OAuth metadata registration_endpoint is not an absolute HTTPS URL (endpoint origin unavailable, issuer origin https://auth.example.com)'],
   ] as const)('rejects metadata %j', (override, message) => {
     expect(() => policy.assertMetadata({ issuer, document: { ...metadata, ...override } })).toThrow(message);
   });
@@ -38,8 +46,8 @@ describe('issuer and endpoint policy retained from retired discovery', () => {
   });
   it.each([
     { issuer: 'https://other.example.com' },
-    { token_endpoint: 'https://other.example.com/token' },
-  ])('binds issuer metadata by default and stops after the first hostile document: %j', async override => {
+    { token_endpoint: 'http://other.example.com/token' },
+  ])('rejects unsafe metadata by default and stops after the first invalid document: %j', async override => {
     const fetchFn = vi.fn(async () => Response.json({ ...metadata, ...override }));
     await expect(fetchAuthorizationServerMetadata({ issuer, fetchFn, guard }))
       .rejects.toMatchObject({ code: 'OAUTH_UNSAFE_ENDPOINT' });
@@ -59,14 +67,49 @@ describe('issuer and endpoint policy retained from retired discovery', () => {
     await expect(result).rejects.toMatchObject({ code: 'OAUTH_UNSAFE_ENDPOINT' });
     expect(fetchFn).toHaveBeenCalledTimes(2);
   });
-  it('threads the policy through protected-resource discovery', async () => {
+  it('discovers Composio registration on a different origin through protected-resource discovery', async () => {
     const { discoverAuthorizationServer } = await import('../src/index.js');
+    const resourceUrl = 'https://connect.composio.dev/mcp';
     const fetchFn = vi.fn(async ({ url }: { url: string | URL | Request }) =>
       String(url).includes('oauth-protected-resource')
-        ? Response.json({ resource: 'https://resource.example.com/api', authorization_servers: [issuer] })
-        : Response.json({ ...metadata, registration_endpoint: 'https://other.example.com/register' }));
-    await expect(discoverAuthorizationServer({ resourceUrl: 'https://resource.example.com/api', fetchFn, guard }, { metadataPolicy: policy }))
-      .rejects.toMatchObject({ code: 'OAUTH_UNSAFE_ENDPOINT' });
+        ? Response.json({ resource: resourceUrl, authorization_servers: [composioMetadata.issuer] })
+        : Response.json(composioMetadata));
+    await expect(discoverAuthorizationServer({ resourceUrl, fetchFn, guard }))
+      .resolves.toMatchObject({ server: { issuer: composioMetadata.issuer, registrationEndpoint: composioMetadata.registration_endpoint } });
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+  });
+
+  it('discovers the Google token endpoint on a different origin', async () => {
+    const fetchFn = vi.fn(async () => Response.json(googleMetadata));
+    await expect(fetchAuthorizationServerMetadata({ issuer: googleMetadata.issuer, fetchFn, guard }))
+      .resolves.toMatchObject({ issuer: googleMetadata.issuer, tokenEndpoint: googleMetadata.token_endpoint });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects a cross-origin registration endpoint in same-origin mode through resource discovery', async () => {
+    const { discoverAuthorizationServer } = await import('../src/index.js');
+    const resourceUrl = 'https://connect.composio.dev/mcp';
+    const fetchFn = vi.fn(async ({ url }: { url: string | URL | Request }) =>
+      String(url).includes('oauth-protected-resource')
+        ? Response.json({ resource: resourceUrl, authorization_servers: [composioMetadata.issuer] })
+        : Response.json(composioMetadata));
+    const metadataPolicy = createIssuerBoundDiscoveryPolicy({}, { guard, endpointOrigin: 'same-origin' });
+    expect(metadataPolicy.assertMetadata({ issuer, document: metadata })).toBeUndefined();
+    await expect(discoverAuthorizationServer({ resourceUrl, fetchFn, guard }, { metadataPolicy }))
+      .rejects.toMatchObject({
+        code: 'OAUTH_UNSAFE_ENDPOINT',
+        message: 'OAuth metadata registration_endpoint failed endpointOrigin "same-origin" (endpoint origin https://login.composio.dev, issuer origin https://connect.composio.dev)',
+      });
+  });
+
+  it('allows Composio subdomains and rejects Google’s different domain in same-site mode', () => {
+    const metadataPolicy = createIssuerBoundDiscoveryPolicy({}, { guard, endpointOrigin: 'same-site' });
+    expect(metadataPolicy.assertMetadata({ issuer: composioMetadata.issuer, document: composioMetadata })).toBeUndefined();
+    expect(() => metadataPolicy.assertMetadata({ issuer: googleMetadata.issuer, document: googleMetadata }))
+      .toThrow(expect.objectContaining({
+        code: 'OAUTH_UNSAFE_ENDPOINT',
+        message: 'OAuth metadata token_endpoint failed endpointOrigin "same-site" (endpoint origin https://oauth2.googleapis.com, issuer origin https://accounts.google.com)',
+      }));
   });
 });
 
@@ -90,7 +133,7 @@ describe('issuer-bound discovery with a URL guard', () => {
     expect(() => permissivePolicy.assertMetadata({
       issuer: origin, document: { issuer: origin, [key]: `${origin}/endpoint` },
     })).toThrow(expect.objectContaining({
-      code: 'OAUTH_UNSAFE_ENDPOINT', message: `OAuth metadata ${key} must use HTTPS or loopback HTTP`,
+      code: 'OAUTH_UNSAFE_ENDPOINT', message: `OAuth metadata ${key} must use HTTPS or loopback HTTP (endpoint origin ${origin}, issuer origin ${origin})`,
     }));
   });
 
@@ -112,13 +155,13 @@ describe('issuer-bound discovery with a URL guard', () => {
     expect(() => rewritingPolicy.assertMetadata({
       issuer, document: { issuer, token_endpoint: 'http://auth.example.com/token' },
     })).toThrow(expect.objectContaining({
-      code: 'OAUTH_UNSAFE_ENDPOINT', message: 'OAuth metadata token_endpoint must use HTTPS or loopback HTTP',
+      code: 'OAUTH_UNSAFE_ENDPOINT', message: 'OAuth metadata token_endpoint must use HTTPS or loopback HTTP (endpoint origin http://auth.example.com, issuer origin https://auth.example.com)',
     }));
   });
 
   it('keeps same-origin loopback HTTP disabled by default', () => {
     expect(() => policy.assertMetadata({ issuer: local, document })).toThrow(expect.objectContaining({
-      code: 'OAUTH_UNSAFE_ENDPOINT', message: "OAuth metadata authorization_endpoint does not share the issuer's HTTPS origin",
+      code: 'OAUTH_UNSAFE_ENDPOINT', message: 'OAuth metadata authorization_endpoint must use HTTPS (endpoint origin http://127.0.0.1:8080, issuer origin http://127.0.0.1:8080)',
     }));
   });
 
@@ -156,21 +199,27 @@ describe('issuer-bound discovery with a URL guard', () => {
       .toThrow(expect.objectContaining({ code: 'OAUTH_UNSAFE_ENDPOINT', message: 'OAuth metadata issuer does not equal the requested issuer' }));
   });
 
-  it.each(['http://127.0.0.1:8081/token', 'http://user@127.0.0.1:8080/token', 'http://:secret@127.0.0.1:8080/token'])
-    ('rejects a different origin or userinfo even when the guard accepts %s', endpoint => {
+  it('allows a different loopback port when the guard permits it', () => {
+    const token_endpoint = 'http://127.0.0.1:8081/token';
+    expect(localPolicy.assertMetadata({ issuer: local, document: { ...document, token_endpoint } })).toBeUndefined();
+  });
+
+  it.each(['http://user@127.0.0.1:8080/token', 'http://:secret@127.0.0.1:8080/token'])
+    ('rejects userinfo even when the guard accepts %s', endpoint => {
       expect(localGuard.assertSafeUrl({ raw: endpoint, label: 'token_endpoint' }).href).toBe(endpoint);
       expect(() => localPolicy.assertMetadata({ issuer: local, document: { ...document, token_endpoint: endpoint } }))
         .toThrow(expect.objectContaining({ code: 'OAUTH_UNSAFE_ENDPOINT', message: expect.stringContaining('token_endpoint') }));
     });
 
-  it('identifies the metadata key when the host rejects a same-origin HTTPS endpoint', () => {
+  it('retains the host veto for a cross-origin HTTPS endpoint', () => {
     const denial = new OAuthError({ code: 'OAUTH_UNSAFE_ENDPOINT', message: 'blocked', operatorAction: 'Check host policy.' });
     const restricted = createOAuthUrlGuard({ assertAllowed({ url }) {
-      if (url.pathname === '/register') throw denial;
+      if (url.origin === 'https://login.composio.dev') throw denial;
     } });
-    expect(() => createIssuerBoundDiscoveryPolicy({}, { guard: restricted }).assertMetadata({ issuer, document: metadata }))
+    expect(() => createIssuerBoundDiscoveryPolicy({}, { guard: restricted }).assertMetadata({ issuer: composioMetadata.issuer, document: composioMetadata }))
       .toThrow(expect.objectContaining({
-        code: 'OAUTH_UNSAFE_ENDPOINT', message: expect.stringContaining('registration_endpoint'), cause: denial,
+        code: 'OAUTH_UNSAFE_ENDPOINT', message: 'OAuth metadata registration_endpoint failed the URL guard: blocked (endpoint origin https://login.composio.dev, issuer origin https://connect.composio.dev)',
+        operatorAction: 'Check host policy.', cause: denial,
       }));
   });
 });
