@@ -9,12 +9,18 @@ function appServerFlag(flag: string, value: string) {
   return key ? ['-c', `${key}=${JSON.stringify(value)}`] : undefined;
 }
 
-function translateExecFlags(argv: readonly string[]) {
+function isResumeOperand(flag: string, awaitingResume: boolean) {
+  return awaitingResume && !flag.startsWith('-');
+}
+
+function translateExecFlags(argv: readonly string[], awaitingResume: boolean) {
   const args = ['app-server'];
   const writable: string[] = [];
   for (let index = 0; index < argv.length; index++) {
     const flag = argv[index]!;
     if (EXEC_ONLY_FLAGS.has(flag)) continue;
+    // The daemon appends developer-instruction config after the positional resume ID.
+    if (isResumeOperand(flag, awaitingResume)) { awaitingResume = false; continue; }
     const value = argv[++index]!;
     // Attachments and cwd travel through RPC and the spawn cwd.
     if (TURN_FLAGS.has(flag)) continue;
@@ -24,15 +30,16 @@ function translateExecFlags(argv: readonly string[]) {
     if (!translated) return;
     args.push(...translated);
   }
-  // Exec's added roots become app-server workspace-write config.
-  if (writable.length) args.push('-c', `sandbox_workspace_write.writable_roots=${JSON.stringify(writable)}`);
-  return args;
+  // The registry compares the effective writable roots separately because exec resume
+  // omits the create-only flag. Keep the first thread's roots for the reused process.
+  const roots = writable.length ? ['-c', `sandbox_workspace_write.writable_roots=${JSON.stringify(writable)}`] : [];
+  return { args: [...args, ...roots], comparable: args };
 }
 
 /** Translate the exec invocation while retaining its policy and feature overrides. */
 export function launchCodexAppServer({ argv }: { argv: readonly string[] }) {
   if (argv[0] !== 'exec') return;
-  const execFlags = argv[1] === 'resume' ? argv.slice(2, -1) : argv.slice(1);
-  const args = translateExecFlags(execFlags);
-  if (args) return { args, comparable: args, setOwner() {} };
+  const resume = argv[1] === 'resume';
+  const launch = translateExecFlags(argv.slice(resume ? 2 : 1), resume);
+  if (launch) return { ...launch, setOwner() {} };
 }

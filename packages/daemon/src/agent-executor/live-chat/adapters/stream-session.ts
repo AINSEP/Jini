@@ -27,7 +27,7 @@ function liveMcpPath(staged: StagedLaunch): { bridgeRequired: boolean; path: str
 
 /** App-server has its own run-home rotation and does not require Claude's marker directory. */
 function appServerLaunch({ scope, staged, chat }: { scope: ExecutorScope; staged: StagedLaunch; chat: LiveChatIdentity }): LiveLaunch | undefined {
-  const { prepared: { admitted: { input, def, overlay, streamFormat }, resources, lock }, invocation, childEnv } = staged;
+  const { prepared: { admitted: { input, def, overlay, streamFormat, imageDelivery }, resources, lock }, invocation, childEnv } = staged;
   const { liveChatLaunch, liveChatWire } = scope.agentRuntime.strategies.for({ def });
   // Keep launches with a separate lock or continuation driver on their established path.
   if (lock.hold || scope.options.continuation || invocation.windowsVerbatimArguments) return;
@@ -41,7 +41,7 @@ function appServerLaunch({ scope, staged, chat }: { scope: ExecutorScope; staged
   }
   const home = resources.preparedRunHome?.path;
   const config = JSON.stringify([invocation.command, warm.comparable, childEnv, input.cwd, input.nativeCapabilities,
-    input.model, input.reasoning, input.extraAllowedDirs, input.readOnlyExtraDirs, input.permissionMode,
+    input.model, input.reasoning, imageDelivery.extraAllowedDirs, input.readOnlyExtraDirs, input.permissionMode,
     input.filesystemAccess, overlay.systemPromptOverlay, Boolean(home)]);
   return { key, name, config: policyDigest({ config, paths: [home, input.filesystemRuntimeTempBase, input.filesystemTempDir] }),
     invocation: { ...invocation, args: warm.args }, servers: {}, createSession: liveChatWire.createSession, setOwner: warm.setOwner };

@@ -3,9 +3,15 @@ import { PassThrough } from 'node:stream';
 import type { ChildProcess } from 'node:child_process';
 import { expect, it, vi } from 'vitest';
 import { LiveChatLaunchError, type Frame } from '@jini-ai/core/contracts/agents/live-chat-session';
+import { launchCodexAppServer } from '../codex/live-launch.js';
 import { createCodexLiveSession } from '../codex/live-chat-session.js';
 
 it('reuses one app-server through a completed turn and an interrupted turn before idle sleep', async () => {
+  const overlay = ['-c', 'developer_instructions="Use the workspace."'];
+  const launch = launchCodexAppServer({ argv: ['exec', '--json', '--sandbox', 'workspace-write', '--add-dir', '/workspace', ...overlay] })!;
+  const resume = launchCodexAppServer({ argv: ['exec', 'resume', '--json', '-c', 'sandbox_mode="workspace-write"', 'thread', ...overlay] })!;
+  expect(resume.args).toEqual(['app-server', '-c', 'sandbox_mode="workspace-write"', ...overlay]);
+  expect(launch.comparable).toEqual(resume.comparable);
   const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough() });
   const requests: Frame[] = [];
   const notify = (frame: Frame) => child.stdout.write(JSON.stringify(frame) + '\n');
