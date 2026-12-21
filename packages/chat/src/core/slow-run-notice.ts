@@ -17,11 +17,12 @@ export function isSlowRunNotice({ event }: { event: AgentEvent }, _options = {})
   return event.kind === 'ext' && event.name === SLOW_RUN_EVENT_NAME;
 }
 
-/** Output shows the run moved on; heartbeats, usage and a message the person sent do not. */
+/** Output shows the agent moved on. Heartbeats, usage, a message the person sent and a tool's result
+ * do not: after a result (often the person's own answer to a card) the agent may still be quiet. */
 function isAgentOutput(event: AgentEvent): boolean {
   if (event.kind === 'text' || event.kind === 'thinking') return event.text.length > 0;
   if (event.kind === 'ext') return !isSlowRunNotice({ event }) && event.name !== 'user_message';
-  return event.kind === 'tool_use' || event.kind === 'tool_result';
+  return event.kind === 'tool_use';
 }
 
 /** The slow-run notice that is still true: the newest one, unless output arrived after it.
