@@ -56,7 +56,8 @@ export function createSiteGuide(ports: SiteGuidePorts, options: { readonly readT
   return { async run(input, _options = {}): Promise<GuideResult> {
     assertGuideInput(input, ports.appMap !== undefined);
     const loaded = await loadContributions({ ports, caller: input.caller, timeoutMs });
-    const combined = combineTopics({ builtIns, contributions: loaded.contributions });
+    const liveTopics = ports.appMap?.readTopics() ?? [];
+    const combined = combineTopics({ builtIns: [...liveTopics, ...builtIns], contributions: loaded.contributions });
     const enrichment = combined.conflicts ? 'partial' : loaded.enrichment;
     const permitted = createPermissionGate({ ports, caller: input.caller, timeoutMs });
     const views = await buildViews({ topics: combined.topics, input, permitted });
@@ -70,17 +71,16 @@ export function createSiteGuide(ports: SiteGuidePorts, options: { readonly readT
 type GuideInput = Parameters<SiteGuide['run']>[0];
 type Permitted = (permissions: readonly string[]) => Promise<boolean>;
 
-/** Refuses unknown operations, a topic on overview, and explain without a well-formed topic id. */
 function validTopicId(topic: unknown, hasAppMap: boolean): boolean {
-  if (typeof topic !== 'string') return false;
   // Opaque host route ids can need more space than the legacy plugin topic id limit.
-  return /^[a-z][a-z0-9-]{0,63}$/.test(topic) || (hasAppMap && /^app-route-x-(?:[0-9a-f]{6})*$/.test(topic));
+  return isGuideTopicId({ value: topic }) || (hasAppMap && typeof topic === 'string' && /^app-route-x-(?:[0-9a-f]{6})*$/.test(topic));
 }
 
+/** Refuses unknown operations, a topic on overview, and explain without a well-formed topic id. */
 function assertGuideInput(input: GuideInput, hasAppMap: boolean): void {
   if (input.operation !== 'overview' && input.operation !== 'explain') throw new SiteGuideInputError({ message: 'operation must be overview or explain' });
   if (input.operation === 'overview' && input.topic !== undefined) throw new SiteGuideInputError({ message: 'topic is only accepted with operation explain' });
-  if (input.operation === 'explain' && !isGuideTopicId({ value: input.topic })) {
+  if (input.operation === 'explain' && !validTopicId(input.topic, hasAppMap)) {
     throw new SiteGuideInputError({ message: 'explain requires a topic id from overview' });
   }
 }
