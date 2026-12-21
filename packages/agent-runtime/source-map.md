@@ -1,3 +1,49 @@
+## Live chat transports
+
+The daemon's `liveChats` setting uses the following launch modes. Its registry keeps
+one compatible CLI process per conversation and sleeps it after 15 minutes of
+inactivity by default. Claude answers gated peer turns. The other live transports
+record peer messages for delivery with the owner's next turn.
+
+| Runtime | Live transport | Upstream protocol, launch flag, or per-turn reason |
+| --- | --- | --- |
+| aider | Per turn | [Aider scripting](https://aider.chat/docs/scripting.html) exposes a one-shot `--message` CLI and a Python API. The TUI and browser GUI have no supported headless turn wire in Jini. |
+| amp | Duplex stream JSON | `amp -x --stream-json --stream-json-input`. [Amp SDK multi-turn conversations](https://www.npmjs.com/package/@ampcode/sdk#multi-turn-conversations) |
+| amr | ACP | `amr agent run --runtime opencode`. [Jini ACP runtime guide](../../docs/new-agent-runtime-acp.md) |
+| antigravity | ACP | `acp --process-per-session`. [Antigravity ACP registry manifest](https://github.com/agentclientprotocol/registry/blob/main/antigravity-acp/agent.json) |
+| auggie | ACP | `auggie --acp`. [Auggie ACP](https://docs.augmentcode.com/cli/acp) |
+| claude | Claude stream JSON | `--input-format stream-json --output-format stream-json --replay-user-messages`, SDK controls and owner-only tools. [Claude Code CLI reference](https://code.claude.com/docs/en/cli-reference) |
+| cline | ACP | `cline --acp`. [Cline CLI](https://github.com/cline/cline) |
+| codebuddy | Duplex stream JSON | `codebuddy -p --input-format stream-json --output-format stream-json --verbose`. [Codebuddy CLI package](https://www.npmjs.com/package/@tencent-ai/codebuddy-code) |
+| codex | Parallel app-server change | `codex app-server`. [Codex app-server](https://developers.openai.com/codex/app-server/) |
+| crush | Per turn | `crush run`. [Crush server](https://github.com/charmbracelet/crush/blob/main/docs/server/api/index.md) uses its own HTTP protocol, which needs a separate transport. |
+| cursor-agent | ACP | `cursor-agent acp`. [Cursor ACP registry manifest](https://github.com/agentclientprotocol/registry/blob/main/cursor/agent.json) |
+| deepseek | ACP | `codewhale serve --acp` on the CodeWhale dispatcher. [CodeWhale ACP](https://github.com/codewhale-hq/Codewhale/blob/main/docs/ACP.md) |
+| devin | ACP | `devin acp`. [Devin CLI](https://docs.devin.ai/work-with-devin/devin-cli) |
+| droid | ACP | `droid exec --output-format acp-daemon`. [Factory Droid ACP registry manifest](https://github.com/agentclientprotocol/registry/blob/main/factory-droid/agent.json) |
+| external-driver | Per turn | The [external driver port](src/defs/external-driver/index.ts) issues separate HTTP turns and supplies no CLI process. |
+| gemini | Retired definition | Gemini CLI supports ACP, but Jini removed its registry entry. Antigravity is the current Google CLI definition. |
+| goose | ACP | `goose acp`. [Goose CLI commands](https://block.github.io/goose/docs/guides/goose-cli-commands/) |
+| grok-build | ACP | `grok agent --no-leader stdio`. [Grok Build agent mode](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/15-agent-mode.md) |
+| hermes | ACP | `hermes acp --accept-hooks`. [Hermes Agent](https://github.com/NousResearch/hermes-agent) |
+| kilo | ACP | `kilo acp`. [Kilo CLI](https://github.com/Kilo-Org/kilocode) |
+| kimi | ACP | `kimi acp`. [Kimi CLI](https://github.com/MoonshotAI/kimi-cli) |
+| kiro | ACP | `kiro-cli acp`. [Kiro CLI](https://kiro.dev/docs/cli/) |
+| mimo | ACP | `mimo acp`. [MiMo Code ACP command](https://github.com/XiaomiMiMo/MiMo-Code/blob/main/packages/cli/src/cli/cmd/acp.ts) |
+| opencode | ACP | `opencode acp`. [OpenCode ACP](https://opencode.ai/docs/acp/) |
+| opencode-acp | ACP | `opencode acp`. [Exported definition](src/defs/opencode-acp/index.ts), outside the picker registry. |
+| pi | Pi RPC | `pi --mode rpc`. [Pi RPC protocol](https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/rpc.md) |
+| qoder | ACP | `qodercli --acp`. [Qoder integration guide](https://github.com/QoderAI/qoder-acp-demos/blob/main/typescript/docs/integration-guide.md) |
+| qwen | ACP | `qwen --acp`. [Qwen Code ACP configuration](https://github.com/QwenLM/qwen-code/blob/main/docs/users/integration-zed.md#manual-configuration) |
+| reasonix | ACP | `reasonix acp`. [Definition and up-to-date launch flags](src/defs/reasonix/index.ts) |
+| trae-cli | ACP | `traecli acp serve`. [Definition and permission-specific flags](src/defs/trae-cli/index.ts) |
+| vibe | ACP | `vibe-acp`. [Mistral Vibe](https://github.com/mistralai/mistral-vibe) |
+
+The launch policy falls back to a new process for run-scoped tool configurations
+that cannot be replaced on the live wire. This includes ACP's static MCP bridge
+configuration and Codebuddy's staged MCP file. For runtimes without a bound
+adapter, the daemon logs `LIVE_CHAT_UNSUPPORTED:<runtime>` once per executor.
+
 # Codex skill isolation
 
 When `nativeCapabilities.userSettings` is false, `src/defs/codex/home-staging.ts`

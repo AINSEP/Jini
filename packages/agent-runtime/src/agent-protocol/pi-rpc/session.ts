@@ -34,11 +34,13 @@ export type PiRpcSessionOptions = {
   parentSession?: string;
   /** Explicit post-completion grace period before SIGTERM. Native hosts resolve env defaults. */
   gracefulShutdownMs?: number;
+  live?: { nextRequestId(): number; onTurnEnd(): void };
 };
 /** Handle returned by `attachPiRpcSession` for querying run state and requesting abort. */
 export type PiRpcSession = {
   hasFatalError(): boolean;
   abort(): void;
+  detach?(): void;
   getLastSessionPath(): string | null;
 };
 // Image forwarding budgets to prevent large synchronous base64 work.
@@ -313,7 +315,7 @@ export function attachPiRpcSession(requiredArgs: Pick<PiRpcSessionOptions, "chil
     options, stdin, runStartedAt: Date.now(), sessionFilesBeforePrompt: snapshotPiSessionFiles({ cwd }),
     finished: false, fatal: false, sentFirstToken: { value: false }, capturedSessionPath: null,
     nextRpcId: 1, stdinOpen: true, parentSessionRpcId: null, promptRpcId: null,
-    images: [],
+    images: [], detach: [],
   };
   // Emit initial status with model name immediately — before pi even
   // responds — so the UI header shows the model name at session start.
@@ -361,12 +363,12 @@ interface PiRun {
   parentSessionRpcId: number | null;
   promptRpcId: number | null;
   images: PiImagePayload[];
+  detach: Array<() => void>;
 }
 
 function sendPiCommand({ run, type }: { run: PiRun; type: string }, { params = {} }: { params?: PiRpcParams } = {}): number | null {
   if (!run.stdinOpen) return null;
-  const id = run.nextRpcId;
-  run.nextRpcId += 1;
+  const id = run.options.live?.nextRequestId() ?? run.nextRpcId++;
   run.stdin.write(`${JSON.stringify({ id, type, ...params })}\n`);
   return id;
 }
@@ -385,17 +387,23 @@ function failPi({ run, message }: { run: PiRun; message: string }, { code }: { c
   run.finished = true;
   run.fatal = true;
   run.options.send({ event: 'error', payload: { message, ...(code ? { code } : {}) } });
-  if (!run.options.child.killed) run.options.child.kill('SIGTERM');
+  // A rejected prompt ends only the current live turn.
+  if (run.options.live) run.options.live.onTurnEnd();
+  else if (!run.options.child.killed) run.options.child.kill('SIGTERM');
 }
 
 function wirePiStdin(run: PiRun): void {
-  run.stdin.on('error', (err: unknown) => {
+  const onError = (err: unknown) => {
     if (errorCode({ err }) !== 'EPIPE') {
       failPi({ run, message: `stdin: ${errorMessageOf({ error: err })}` });
     }
-  });
-  run.stdin.on('close', () => {
-    run.stdinOpen = false;
+  };
+  const onClose = () => { run.stdinOpen = false; };
+  run.stdin.on('error', onError);
+  run.stdin.on('close', onClose);
+  run.detach.push(() => {
+    run.stdin.off('error', onError);
+    run.stdin.off('close', onClose);
   });
 }
 
@@ -406,6 +414,11 @@ function handlePiAgentEnd(run: PiRun): void {
   // process wrote to the shared session directory concurrently, the
   // resolver returns null instead of risking cross-conversation resume.
   run.capturedSessionPath = resolveSessionPathChangedSince({ cwd, before: run.sessionFilesBeforePrompt });
+  // The live registry owns process release; agent_end only settles this run.
+  if (run.options.live) {
+    run.options.live.onTurnEnd();
+    return;
+  }
   // pi's RPC process stays alive after agent_end (designed for
   // multi-prompt sessions). The daemon's /api/chat is single-shot,
   // so close stdin and let the process exit naturally, or kill it
@@ -464,19 +477,28 @@ function wirePiOutput({ run, child, stdout }: {
   const parser = createJsonLineStream({
     onMessage: ({ message: raw }: { message: unknown }) => handlePiMessage({ run, raw }),
   }, { onError: error => failPi({ run, message: `parser: ${error.message}` }) });
-  stdout.on('data', (chunk: Buffer | string) => {
+  const onData = (chunk: Buffer | string) => {
     try {
       parser.feed({ chunk: typeof chunk === 'string' ? chunk : chunk.toString('utf8') });
     } catch (err) {
       failPi({ run, message: `parser: ${errorMessageOf({ error: err })}` });
     }
+  };
+  const onClose = () => parser.flush();
+  const onError = (err: unknown) => failPi({ run, message: errorMessageOf({ error: err }) });
+  stdout.on('data', onData);
+  stdout.on('close', onClose);
+  child.on('error', onError);
+  run.detach.push(() => {
+    stdout.off('data', onData);
+    stdout.off('close', onClose);
+    child.off('error', onError);
   });
-  stdout.on('close', () => parser.flush());
-  child.on('error', (err: unknown) => failPi({ run, message: errorMessageOf({ error: err }) }));
 }
 
 function buildPiRpcSession(run: PiRun): PiRpcSession {
   return {
+    detach() { for (const remove of run.detach.splice(0)) remove(); },
     hasFatalError() {
       return run.fatal;
     },
@@ -489,7 +511,8 @@ function buildPiRpcSession(run: PiRun): PiRpcSession {
       // (SIGTERM fallback) is owned by the caller (runs.cancel()),
       // not by this method.
       if (run.finished || run.options.child.killed) return;
-      run.finished = true;
+      // Keep listening for agent_end so a subsequent prompt cannot overlap the abort.
+      if (!run.options.live) run.finished = true;
       sendPiCommand({ run, type: 'abort' });
     },
   };

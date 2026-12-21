@@ -32,6 +32,15 @@ Read [How Jini works](CAPABILITIES.md#how-jini-works-read-this-before-you-build-
   document extractors and exporters. See [the file processor](packages/file-processor/README.md)
   and the [full capability list](CAPABILITIES.md).
 
+## Live agent chats
+
+The daemon's default-on `liveChats` option reuses one compatible CLI process
+per conversation on Claude, ACP, Pi RPC and supported duplex stream-JSON CLIs.
+Processes sleep after 15 minutes of inactivity by default and close on chat
+delete or daemon shutdown. Existing apps use the same option and chat identity.
+See the [runtime table](packages/agent-runtime/source-map.md#live-chat-transports)
+for launch flags and per-turn fallbacks.
+
 ## Failure reports
 
 Use [Jini’s shared failure record](docs/failure-record.md) to show the vendor’s message,
