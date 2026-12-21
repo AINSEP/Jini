@@ -346,6 +346,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/agentic` | Describe agent-addressable controls, page capabilities and WebMCP/AG-UI projections. | `PAGE_CAPABILITIES`, `createNavigationTools`, `executePageCapability`, `toWebMcpTools` |
+| [Live app map](packages/agentic/README.md#give-the-agent-a-live-app-map) | Generate live site-guide page topics and exact tool schemas from host registries, and report prose and binding drift. | `createAppMap`, `checkAppMap`, `createSiteGuide` |
 
 | Prefix | Subpaths |
 |---|---|
@@ -361,6 +362,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/cli` | Flag parsing, daemon discovery, bounded HTTP calls and command registration. | `CommandRegistry`, `parseFlags`, `resolveDaemonUrl` |
+| `jini-check-app-map` | Print app map drift from a host adapter module with opt-in strict CI exit status. | |
 
 | Prefix | Subpaths |
 |---|---|

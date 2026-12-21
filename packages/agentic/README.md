@@ -67,6 +67,35 @@ requires `clock.nowMs()` and `ids.next({})` ports. WebMCP projection receives an
 returns an argument-object adapter to the first installed native WebMCP surface. A browser host
 can return `[document.modelContext, navigator.modelContext]` from that port.
 
+## Give the agent a live app map
+
+Create the map from the same route table and public tool descriptors you serve to the run.
+This host module can also be loaded by the drift checker.
+
+```ts
+import { checkAppMap, createAppMap, createSiteGuide } from '@jini-ai/agentic/core';
+import { listRoutes, toolRegistry, facts, authorize } from './host-ports.js';
+
+const ports = {
+  nav: { list: listRoutes }, // { id, path, title, parentId? }
+  tools: { list: () => toolRegistry.list({}).map(descriptor => ({
+    name: descriptor.id, description: descriptor.description, inputSchema: descriptor.inputSchema,
+  })) },
+};
+const options = {
+  prose: { pages: { reports: 'Review and export activity reports.' } },
+  pageTools: { reports: ['reports.export'] },
+};
+export const guide = createSiteGuide({ facts, authorize, appMap: createAppMap(ports, options) });
+export default () => checkAppMap(ports, options);
+```
+
+Use caller-visible registries and delegate the host's `site_guide` handler to
+`guide.run({ ...input, caller })`. Agents call `overview` before acting, then `explain`
+with the relevant topic ID to get tool schemas. Set `prose.tools` by tool name when a tool
+needs extra guidance. Descriptors can supply `routeIds` directly alongside any `pageTools` bindings.
+Run `jini-check-app-map ./dist/guide.js` from `@jini-ai/cli`. Add `--strict` to fail CI on drift.
+
 ## Skill installation
 
 Remote preparation uses `githubUrl` and the injected `fetch` transport, with pinned GitHub
