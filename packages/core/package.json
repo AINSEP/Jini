@@ -59,6 +59,7 @@
       "./operator-locale": "universal",
       "./plugin-directory": "universal",
       "./filesystem": "universal",
+      "./stale-chunk": "browser",
       "./optional-peer": "universal",
       "./contracts/cards": "universal",
       "./contracts/credentials": "universal",
@@ -650,6 +651,11 @@
       "types": "./dist/config/env-schema.d.ts",
       "import": "./dist/config/env-schema.js",
       "default": "./dist/config/env-schema.js"
+    },
+    "./stale-chunk": {
+      "types": "./dist/stale-chunk.d.ts",
+      "import": "./dist/stale-chunk.js",
+      "default": "./dist/stale-chunk.js"
     },
     "./optional-peer": {
       "types": "./dist/optional-peer.d.ts",
