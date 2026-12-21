@@ -74,7 +74,7 @@ async function stagePrivatePersonalMcp({ input, mcpBridge, personal, personalSer
 }, io: Parameters<PersonalMcpSlot['stage']>[1] = {}): Promise<PreparedPersonalMcp> {
   const bridge = mcpBridge && 'mcpJsonPath' in mcpBridge ? { serverName: JINI_MCP_SERVER_KEY, serverEntry: mcpBridge.serverEntry } : undefined;
   try {
-    return await personal.stage({ cwd: input.cwd, personalServers, ...(bridge ? { bridge } : {}) }, io);
+    return await personal.stage({ cwd: input.cwd, personalServers, ...(bridge ? { bridge } : {}) }, { ...io, inheritUserMcp: !personalMcpExplicitlyOff(input) });
   } catch {
     await deps.cleanupStagedFiles();
     return deps.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: 'AgentExecutor: could not create a private MCP file for the selected personal servers.' });

@@ -158,7 +158,7 @@ export interface AgentRuntimeStrategies {
     /** Only runtimes whose launch flags can hide an explicit personal MCP grant need this fallback. */
     readonly personal?: {
       read(required: { cwd: string; hostEnv: NodeJS.ProcessEnv; options: RuntimeBuildOptions }, optional?: { readFile?: ReadMcpConfig; logger?: Pick<Logger, 'warn'> }): Promise<McpServerDocument | undefined>;
-      stage(required: { cwd: string; personalServers: McpServerDocument; bridge?: { serverName: string; serverEntry: { readonly command: string; readonly args: string[]; readonly env: Readonly<Record<string, string>> } } }, optional?: { readFile?: ReadMcpConfig }): Promise<StagedMcpConfig>;
+      stage(required: { cwd: string; personalServers: McpServerDocument; bridge?: { serverName: string; serverEntry: { readonly command: string; readonly args: string[]; readonly env: Readonly<Record<string, string>> } } }, optional?: { inheritUserMcp?: boolean; readFile?: ReadMcpConfig }): Promise<StagedMcpConfig>;
     };
   };
   /** Settings JSON that registers the CLI's own subagent-start hook so each child loads the parent's plugins. */

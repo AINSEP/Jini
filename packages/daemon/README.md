@@ -474,3 +474,15 @@ Federated attachments can use the daemon's attachment lookup followed by
 `readResolvedAttachmentBytes` from `@jini-ai/daemon/http`. The reader accepts a
 path already resolved by the run's attachment store and reads at most one byte
 beyond the federation size limit so the caller can detect an oversized file.
+
+## CLI isolation
+
+`createAgentExecutor(dependencies, { cliIsolation: 'app' })` is the default and applies to
+one-shot and live-chat CLI launches. Pass an app workspace as `cwd`. The executor supplies a
+private working directory when the caller passes the operator's home. Built-in and MCP events
+reported by the CLI appear as observed tool events in the transcript and configured AI trace.
+
+Use `cliIsolation: 'inherit-user'` only for owner-only local tools. The agent can use the
+operator's MCP servers, settings and memory, and those calls bypass the app's approval cards
+and its app-tool trace. See [CLI isolation](../agent-runtime/README.md#cli-isolation) for
+runtime support and the `CLI_ISOLATION_PARTIAL` diagnostic.

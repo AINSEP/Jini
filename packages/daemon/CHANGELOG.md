@@ -1,3 +1,7 @@
+## Unreleased
+
+- Default CLI launches and live chats to app isolation. Hosts can opt in to user configuration for owner-only local tools.
+
 ## 0.7.28
 
 - Release 0.7.28. No functional change in this package; versions move together.

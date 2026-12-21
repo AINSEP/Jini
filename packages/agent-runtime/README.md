@@ -487,3 +487,28 @@ The driver can use `createExternalDriverClient({ url, token }, { signal })` or c
 - `GET /turns/next` returns the pending request or HTTP 204 while idle. Polling leaves the request pending.
 - `POST /turns/{turnId}/reply` takes JSON with either `{ "text": "..." }` or `{ "toolCalls": [{ "name": "...", "input": {} }] }`. HTTP 204 confirms acceptance. HTTP 404 indicates the turn already settled or never existed.
 - Malformed replies receive HTTP 400 and fail the active step with `ExternalDriverError` code `malformed-reply`. An invalid token receives HTTP 401 with `bad-token` and leaves the active step pending. An unanswered step fails in the host with `timeout`.
+
+## CLI isolation
+
+The daemon executor defaults to `cliIsolation: 'app'` for one-shot runs and live chats. It runs
+in the app-supplied workspace and substitutes a private workspace when the supplied directory
+resolves to the operator's home. Each executor owns its temporary CLI configuration directories.
+Claude uses strict MCP configuration with the app's generated servers. When the installed CLI
+supports `--setting-sources`, it limits discovery to project and local settings. Warm Claude
+receives the app's MCP server set through its live control channel. Codex uses a staged
+`CODEX_HOME` with only the app's MCP servers, a link to existing file-based login, and the
+app's session store when configured. Claude file-based login is also linked. A Claude login tied
+to the macOS Keychain's original config directory needs a host-supplied credential in app mode.
+
+OpenCode uses app-scoped XDG directories and disables project config. Amp and Pi use scoped
+settings paths. The optional Gemini strategy remains available to custom runtime definitions.
+Machine-managed configuration and runtimes without a supported override can still load ambient
+configuration. The executor logs `CLI_ISOLATION_PARTIAL:<runtime>:<what leaks>` once per process
+for each reported limitation and continues. CLI isolation scopes launch configuration. It does
+not grant or revoke filesystem access.
+
+Use `createAgentExecutor(dependencies, { cliIsolation: 'inherit-user' })` only for owner-only
+local tools. This mode lets the agent use the person's own MCP servers, settings and memory.
+Those tool calls bypass the app's approval cards and its app-tool execution trace. Tool calls
+the CLI reports on its stream are recorded as observed events in the run transcript and any
+configured AI trace. Observation does not intercept or block the CLI's native actions.

@@ -403,7 +403,7 @@ interface HarnessOptions {
   /** The host env the executor is given (it never reads the ambient process env). Default: empty. */
   hostEnv?: NodeJS.ProcessEnv;
   cliIsolation?: 'app' | 'inherit-user';
-  capabilities?: AgentRuntimeScript['capabilities'];
+  runtimeState?: AgentRuntimeScript['runtimeState'];
   delegatedResultCorrelation?: DelegatedResultCorrelation;
   stdoutJournalBlobs?: StdoutJournalBlobPort;
   probeMcpBridge?: McpBridgeProbe;
@@ -492,7 +492,7 @@ function createHarness(options: HarnessOptions = {}, traceSink?: ReturnType<type
       const numericPids = pids.filter((pid): pid is number => typeof pid === 'number');
       const remainingPids = options.stopProcessesRemainingPids ?? [];
       return { alreadyStopped: false, forcedPids: [...remainingPids], matchedPids: numericPids, remainingPids, stoppedPids: numericPids.filter((pid) => !remainingPids.includes(pid)) };
-    } }), agentRuntime: agentRuntimeFixture({ ...options.filesystemProbe, ...(options.capabilities ? { capabilities: options.capabilities, ensureAgentCapabilities: async () => {} } : {}), ...(options.preparePromptFileForAgent !== undefined ? { preparePromptFileForAgent: options.preparePromptFileForAgent } : {}), ...(options.prepareAgentLogFile !== undefined ? { prepareAgentLogFile: options.prepareAgentLogFile } : {}), resolveModelForLaunch: fixtureLaunchModel, getAgentDef: ({ id }) => (def && def.id === id ? def : null), resolveAgentLaunch: () =>
+    } }), agentRuntime: agentRuntimeFixture({ ...options.filesystemProbe, ...(options.runtimeState ? { runtimeState: options.runtimeState, ensureAgentCapabilities: async () => {} } : {}), ...(options.preparePromptFileForAgent !== undefined ? { preparePromptFileForAgent: options.preparePromptFileForAgent } : {}), ...(options.prepareAgentLogFile !== undefined ? { prepareAgentLogFile: options.prepareAgentLogFile } : {}), resolveModelForLaunch: fixtureLaunchModel, getAgentDef: ({ id }) => (def && def.id === id ? def : null), resolveAgentLaunch: () =>
       ({
         selectedPath: launchPath,
         pathResolvedPath: launchPath,
@@ -556,16 +556,19 @@ describe('CLI isolation at spawn', () => {
     const codexHome = path.join(home, 'codex');
     await fs.mkdir(codexHome);
     await fs.writeFile(path.join(codexHome, 'config.toml'), '[mcp_servers.personal]\ncommand = "fixture-personal"\n');
-    const def = getAgentDef({ id: agentId });
+    // Gemini is retired from the built-in registry. Exercise the retained custom-definition slot.
+    const def = agentId === 'gemini' ? createFakeDef({ id: agentId }) : getAgentDef({ id: agentId });
     expect(def).toBeTruthy();
+    const runtimeState = createAgentRuntimeState({});
+    runtimeState.capabilities.set(agentId, { settingSources: true });
     const { executor, lifecycle, child, spawnCalls } = createHarness({
       def: def!,
       hostEnv: { HOME: home, CODEX_HOME: codexHome, CLAUDE_CONFIG_DIR: path.join(home, '.claude') },
-      capabilities: () => ({ settingSources: true }),
+      runtimeState,
       // Omit the option in app mode so the test pins the production default.
       ...(mode === 'inherit-user' ? { cliIsolation: mode } : {}),
     });
-    const { run } = await lifecycle.start({ contextRef: 'isolation', }, { agentId });
+    const { run } = await lifecycle.start({ contextRef: 'isolation' }, { agentId });
     let appRoot: string | undefined;
     try {
       await executor.run({ runId: run.id, cwd: home, agentId, prompt: 'inspect the workspace' });
