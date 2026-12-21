@@ -68,9 +68,10 @@ export async function prepareClaudeHttpMcpConfig({ cwd, endpoint, serverName }: 
 /** Stdio's usual staged path is in the project, so replace it when personal credentials are included. */
 export async function prepareClaudePersonalMcpConfig({ cwd, personalServers, bridge }: {
   cwd: string; personalServers: PersonalServers; bridge?: { serverName: string; serverEntry: McpServerEntryLike };
-}, { readFile = defaultReadMcpJsonFile }: { readFile?: ReadConfig } = {}): Promise<StagedMcpConfig> {
+}, { inheritUserMcp = true, readFile = defaultReadMcpJsonFile }: { inheritUserMcp?: boolean; readFile?: ReadConfig } = {}): Promise<StagedMcpConfig> {
   if (!bridge) return stagePrivateMcpConfig({ content: `${JSON.stringify({ mcpServers: personalServers }, null, 2)}\n` });
-  const existingRaw = await readFile({ path: join(cwd, '.mcp.json') }).catch(() => undefined);
+  // A live stdio bridge stages privately even in strict mode. Project servers must stay out of its SDK set.
+  const existingRaw = inheritUserMcp ? await readFile({ path: join(cwd, '.mcp.json') }).catch(() => undefined) : undefined;
   return stagePrivateMcpConfig({ content: mergeMcpJsonContent({ existingRaw, ...bridge }, { personalServers }) });
 }
 

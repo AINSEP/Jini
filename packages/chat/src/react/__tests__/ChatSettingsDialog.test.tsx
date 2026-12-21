@@ -46,6 +46,37 @@ describe('advanced chat settings', () => {
     expect(change).toHaveBeenCalledWith({ key: 'shell', enabled: false });
     expect(within(dialog).getByText('Permission changes apply to the next run.')).toBeTruthy();
   });
+  it('shows personal CLI settings and sends changes to the app settings owner', async () => {
+    const user = userEvent.setup(), onChange = vi.fn();
+    render(<ChatSettingsDialog open onClose={vi.fn()} displaySections={[]} permissions={{
+      enabled: true, canEdit: true, capabilities: [], onChange: vi.fn(),
+      personalCliTools: { enabled: true, onChange },
+    }} />);
+    await user.click(screen.getByRole('tab', { name: 'Agent permissions' }));
+    const toggle = screen.getByRole('switch', { name: 'Use personal settings' });
+    expect(toggle).toBeChecked();
+    expect(toggle).toHaveAccessibleDescription(/Claude\/Codex tools, settings and memory.*outside the app’s approval cards/);
+    await user.click(toggle);
+    expect(onChange).toHaveBeenCalledWith({ enabled: false });
+  });
+
+  it('reads and writes the local daemon preference when no host port is supplied', async () => {
+    const user = userEvent.setup();
+    const fetchSetting = vi.fn()
+      .mockResolvedValueOnce(Response.json({ enabled: true }))
+      .mockResolvedValueOnce(Response.json({ enabled: false }));
+    render(<ChatSettingsDialog open onClose={vi.fn()} displaySections={[]} personalCliToolsFetch={fetchSetting} permissions={{
+      enabled: true, canEdit: true, capabilities: [], onChange: vi.fn(),
+    }} />);
+    await user.click(screen.getByRole('tab', { name: 'Agent permissions' }));
+    const toggle = await screen.findByRole('switch', { name: 'Use personal settings' });
+    expect(toggle).toBeChecked();
+    await user.click(toggle);
+    expect(fetchSetting).toHaveBeenLastCalledWith('/api/settings/personal-cli-tools',
+      expect.objectContaining({ method: 'PUT', body: '{"enabled":false}' }));
+    expect(toggle).not.toBeChecked();
+  });
+
   it('shows hosted permissions disabled', async () => {
     render(<ChatSettingsDialog open onClose={vi.fn()} displaySections={[]} permissions={{
       enabled: false, canEdit: false, unavailableReason: 'Not available on hosted sites',
