@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Standardize calendar arrow sizes, keep resize handles inside event chips, and apply a uniform themeable fill to adjacent-month cells.
 - Align the calendar weekday row and day columns, stabilize month rows, and give navigation controls view-specific labels.
 - Calendar week and month views now follow the display locale’s first weekday by default and accept a `weekStart` override from Sunday (0) through Saturday (6).
 

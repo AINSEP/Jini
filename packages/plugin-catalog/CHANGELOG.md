@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Refresh Calendar integrity for the navigation, event chip, and adjacent-month styling changes.
 - Refresh the bundled Calendar entry for the updated grid and toolbar assets.
 
 ## 0.7.30

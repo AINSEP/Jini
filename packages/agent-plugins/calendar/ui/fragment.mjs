@@ -39,10 +39,11 @@ function details(event, deleting, scope) {
 function entry(event, index, active) {
   const movable = !event.originalStart && !event.recurrence;
   const time = event.allDay ? 'All day' : event.start.slice(11, 16);
+  const title = escape(event.title);
   return `<div class="jini-calendar__entry">
     <button type="button" class="jini-calendar__event" data-action="select" data-index="${index}"
-      draggable="${movable}" aria-pressed="${active}">
-      <strong>${escape(time)}</strong> ${escape(event.title)}
+      draggable="${movable}" aria-pressed="${active}" title="${title}">
+      <strong>${escape(time)}</strong> ${title}
     </button>
     ${movable ? `<span class="jini-calendar__resize" title="Drag to change end day" draggable="true" data-resize="${index}">↔</span>` : ''}
   </div>`;
