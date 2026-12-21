@@ -2756,6 +2756,14 @@
     {
       "id": "114af6b0fb5d",
       "reason": "Document ingress now has a configurable payload limit and archive bounds that vary by extension. The replacement comment preserves extension and MIME validation."
+    },
+    {
+      "id": "42acc6f401d4",
+      "reason": "The owner retired the same-origin requirement for OAuth metadata endpoints. The replacement documents exact issuer matching, userinfo rejection, and the guarded loopback HTTP exception."
+    },
+    {
+      "id": "8d3ae5f6a929",
+      "reason": "The origin-restriction rationale is obsolete because RFC 8414 metadata may name endpoints on other origins. Exact issuer matching and the endpoint URL guard still apply."
     }
   ]
 }
