@@ -1,6 +1,5 @@
-import type { AppMap } from './app-map.js';
-
-import type { GuidePointer, GuideWorkflow, GuideTopic } from '@jini-ai/core/contracts/site/agentic-core';
+import type { GuideWorkflow, GuideTopic } from '@jini-ai/core/contracts/site/agentic-core';
+import type { AppMap, AppMapPointer } from './app-map.js';
 
 /** Read-only learning contracts. Hosts supply facts; plugins supply prose, never read effects. */
 export interface GuideCaller { readonly principalId: string }
@@ -30,7 +29,7 @@ export interface GuideTopicView {
   readonly title: string;
   readonly summary: string;
   readonly explanation?: string;
-  readonly pointers?: readonly Omit<GuidePointer, 'permissions'>[];
+  readonly pointers?: readonly Omit<AppMapPointer, 'permissions'>[];
   readonly workflows?: readonly Omit<GuideWorkflow, 'permissions'>[];
   readonly source: string;
 }

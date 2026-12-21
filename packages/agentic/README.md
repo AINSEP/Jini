@@ -91,7 +91,7 @@ export default { ports, options };
 ```
 
 Use caller-visible registries and delegate the host's `site_guide` handler to
-`guide.run({ caller, ...input })`. Agents call `overview` before acting, then `explain`
+`guide.run({ ...input, caller })`. Agents call `overview` before acting, then `explain`
 with the relevant topic ID to get tool schemas. Set `prose.tools` by tool name when a tool
 needs extra guidance. Descriptors can supply `routeIds` directly alongside any `pageTools` bindings.
 Run `jini-check-app-map ./dist/guide.js` from `@jini-ai/cli`. Add `--strict` to fail CI on drift.

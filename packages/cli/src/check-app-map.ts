@@ -7,6 +7,17 @@ import { checkAppMap, type AppMapOptions, type AppMapPorts } from '@jini-ai/agen
 const USAGE = 'Usage: jini-check-app-map <host-module.mjs> [--strict]';
 const args = process.argv.slice(2);
 
+async function loadHost(path: string): Promise<{ ports: AppMapPorts; options?: AppMapOptions }> {
+  const { default: host } = await import(pathToFileURL(resolve(path)).href) as {
+    default?: { ports: AppMapPorts; options?: AppMapOptions };
+  };
+  // A missing adapter would otherwise fail later with an opaque property-access error.
+  if (typeof host?.ports?.nav?.list !== 'function' || typeof host.ports.tools?.list !== 'function') {
+    throw new Error(`Host module "${path}" must default-export { ports: { nav, tools }, options? } with list methods.`);
+  }
+  return host;
+}
+
 async function run(): Promise<void> {
   const { values, positionals } = parseArgs({
     args,
@@ -20,13 +31,7 @@ async function run(): Promise<void> {
   // Load the host's actual adapters so the CI check observes the same registries as the guide.
   if (positionals.length !== 1) throw new Error(`Expected one host module. ${USAGE}`);
   const path = positionals[0]!;
-  const { default: host } = await import(pathToFileURL(resolve(path)).href) as {
-    default?: { ports: AppMapPorts; options?: AppMapOptions };
-  };
-  // A missing adapter would otherwise fail later with an opaque property-access error.
-  if (typeof host?.ports?.nav?.list !== 'function' || typeof host.ports.tools?.list !== 'function') {
-    throw new Error(`Host module "${path}" must default-export { ports: { nav, tools }, options? } with list methods.`);
-  }
+  const host = await loadHost(path);
   const report = checkAppMap(host.ports, host.options);
   process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
   // Hosts choose whether drift blocks their own CI.

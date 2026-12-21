@@ -1,4 +1,4 @@
-import type { GuidePointer, GuideTopic } from './types.js';
+import type { GuidePointer, GuideTopic } from '@jini-ai/core/contracts/site/agentic-core';
 
 export interface AppMapRoute {
   readonly id: string;
@@ -29,8 +29,17 @@ export interface AppMapOptions {
   readonly pageTools?: Readonly<Record<string, readonly string[]>>;
 }
 
+export interface AppMapPointer extends GuidePointer {
+  readonly inputSchema?: unknown;
+  readonly explanation?: string;
+}
+
+export interface AppMapTopic extends GuideTopic {
+  readonly pointers: readonly AppMapPointer[];
+}
+
 export interface AppMap {
-  readonly readTopics: () => readonly GuideTopic[];
+  readonly readTopics: () => readonly AppMapTopic[];
 }
 
 export interface AppMapDrift {
@@ -73,7 +82,7 @@ function pageList(routes: readonly AppMapRoute[]): string {
   return routes.map(route => `- ${route.title} (${route.path}) — topic ${pageTopicId(route.id)}`).join('\n') || '(none)';
 }
 
-function pageTopic(route: AppMapRoute, routes: readonly AppMapRoute[], pointers: readonly GuidePointer[], options: AppMapOptions): GuideTopic {
+function pageTopic(route: AppMapRoute, routes: readonly AppMapRoute[], pointers: readonly AppMapPointer[], options: AppMapOptions): AppMapTopic {
   const purpose = lookup(options.prose?.pages, route.id)?.trim() || NO_DESCRIPTION;
   const children = routes.filter(child => child.parentId === route.id);
   return {
@@ -88,10 +97,10 @@ function pageTopic(route: AppMapRoute, routes: readonly AppMapRoute[], pointers:
 }
 
 function pagePointers(registry: readonly AppMapTool[], bindings: ReadonlyMap<string, ReadonlySet<string>>, options: AppMapOptions) {
-  const pointers = new Map<string, GuidePointer[]>();
+  const pointers = new Map<string, AppMapPointer[]>();
   for (const tool of registry) {
     const prose = lookup(options.prose?.tools, tool.name)?.trim();
-    const pointer: GuidePointer = {
+    const pointer: AppMapPointer = {
       label: tool.description,
       tool: tool.name,
       inputSchema: tool.inputSchema,
