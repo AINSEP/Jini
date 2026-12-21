@@ -101,7 +101,8 @@ Spreadsheet extraction baseline `3a25fae8f9ef227f9a6f079739b4bf3060a94f29`.
 | Source path | Adaptation |
 | --- | --- |
 | `packages/sheets/src/ports.ts` | Retained worksheet, cell, file codec, and SQL result contracts. |
-| `packages/sheets/src/limits.ts` | Retained frozen wire constraints and separated model bounds. |
+| `packages/sheets/src/limits.ts` | Separated worksheet model bounds from optional host SQL length and result limits. |
+| `src/spreadsheets/sql.ts` and `src/spreadsheets/sqlite.ts` | Engine-neutral query port and default optional Node adapter with isolated in-memory SQLite and caller cancellation. |
 | `packages/sheets/src/service.ts` | Retained shared file inspection and query projections. |
 | `packages/sheets/src/table.ts` | Retained header inference and type coercion. |
 | `packages/sheets/src/adapters/workbook.ts` | Retained grid serialization and number formats with a headless model. |

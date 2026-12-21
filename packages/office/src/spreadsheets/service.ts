@@ -1,6 +1,7 @@
 import { OfficeError } from '../core/errors.js';
 import { checkCellText, checkLimit, checkWorksheet, sheetLimits as defaults, type SheetLimits } from './limits.js';
-import type { SheetAnalysis, SheetCodec, SheetFormat, SheetValue, Worksheet } from './ports.js';
+import type { WorkbookSqlEngine } from './sql.js';
+import type { SheetCodec, SheetFormat, SheetValue, Worksheet } from './ports.js';
 import { sheetTable } from './table.js';
 
 type Source = { format: SheetFormat; bytes: Uint8Array };
@@ -27,7 +28,7 @@ function checkCancellation(signal: AbortSignal) {
 }
 
 export function createSheets({ codec, analysis, sheetLimits }: {
-  codec: SheetCodec; analysis: SheetAnalysis; sheetLimits?: SheetLimits;
+  codec: SheetCodec; analysis: WorkbookSqlEngine; sheetLimits?: SheetLimits;
 }) {
   const limits = { ...defaults, ...sheetLimits };
   const open: SheetCodec['open'] = async input => {
@@ -59,6 +60,7 @@ export function createSheets({ codec, analysis, sheetLimits }: {
     },
     query: async (input: Selection & { sql: string; signal: AbortSignal }, { save = false }: { save?: boolean } = {}) => {
       checkCancellation(input.signal);
+      // A host can bound SQL before opening and decoding the worksheet.
       checkLimit(limits, 'sqlChars', input.sql.length);
       const key = save ? 'saveRows' : 'queryRows';
       const max = limits[key];

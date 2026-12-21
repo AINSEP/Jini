@@ -1074,7 +1074,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/agent-plugins/office` | asset | universal | unscanned |
 | `@jini-ai/agent-plugins/spreadsheets/*` | files under this path | universal | — |
 | `@jini-ai/agent-plugins/spreadsheets/analysis` | `createSpreadsheetEngine`, `createArqueroAnalysis`, `SheetAnalysis`, `SheetResult`, `SheetRow`, `SheetTable`, `SheetValue` | node | — |
-| `@jini-ai/agent-plugins/spreadsheets/duckdb` | `createDuckDbAnalysis` | node | — |
+| `@jini-ai/agent-plugins/spreadsheets/sqlite` | `createSqliteAnalysis` | node | `better-sqlite3` |
 | `@jini-ai/agent-plugins/stripe` | asset | universal | — |
 | `@jini-ai/agent-plugins/stripe/*` | files under this path | universal | — |
 | `@jini-ai/agent-plugins/supabase` | asset | universal | — |
@@ -3604,7 +3604,8 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/office/spreadsheets` | `createWorkbookPort`, `readRange`, `createSheets`, `Matrix`, `SheetChart`, `SheetPatch`, `WorkbookContent`, `WorkbookReveal`, `SheetFormat`, `SheetValue`, `SheetCell`, `Worksheet`, `SheetDocument`, `SheetEdit`, `SheetCodec`, `ColumnType`, `SheetTable`, `SheetResult`, `SheetAnalysis`, `WorkbookRef`, `EditorTarget`, `RevisionTarget`, `WorkbookRow`, `WorkbookSnapshot`, `WorkbookCreate`, `WorkbookRange`, `WorkbookEdit`, `WorkbookExport`, `WorkbookImport`, `SheetInspect`, `SheetQuery`, `RangeResult`, `SheetDescription`, `SheetQueryResult`, `WorkbookPort`, `WorkbookAdapters`, `bounds`, `emptyWorksheet`, `patchWorkbook`, `sheetFormat`, `sheetLimits`, `SheetLimits`, `Workbook`, `createSpreadsheetLibrary`, `SpreadsheetLibraryHost`, `SpreadsheetLibrarySource` | universal | unscanned |
 | `@jini-ai/office/spreadsheets/univer.css` | asset | browser | unscanned |
 | `@jini-ai/office/spreadsheets/styles.css` | asset | browser | unscanned |
-| `@jini-ai/office/spreadsheets/duckdb` | `createWorkbookDuckDbAnalysis`, `WorkbookDuckDb` | node | unscanned |
+| `@jini-ai/office/spreadsheets/sql` | `WorkbookSqlEngine`, `WorkbookSqlQuery` | universal | — |
+| `@jini-ai/office/spreadsheets/sqlite` | `createWorkbookSqliteAnalysis` | node | `better-sqlite3` |
 | `@jini-ai/office/spreadsheets/tools` | `buildSpreadsheetTools`, `registerSpreadsheetTools`, `editorAddress`, `sheetName`, `a1Range`, `chartInput`, `rangeInput`, `sheetPatchSchema`, `sheetRequest`, `SpreadsheetCaller`, `SpreadsheetToolHost`, `SpreadsheetTool` | universal | unscanned |
 | `@jini-ai/office/spreadsheets/univer-calc` | `calculateWorkbook` | node | unscanned |
 | `@jini-ai/office/spreadsheets/univer` | `mountSheetGrid` | browser | unscanned |

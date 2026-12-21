@@ -32,10 +32,10 @@ export async function exportResult(engine: Engine, input: ExportOptions & { step
 }
 
 export async function exportSqlResult(engine: Engine, input: ExportOptions & { sql: string; signal: AbortSignal }) {
-  const result = await engine.querySql({ ...input, limit: maxRows });
+  const result = await engine.querySql({ ...input, limit: Infinity });
   if (!result.ok) return result;
   // A truncated SQL result cannot be downloaded as though it were the complete result.
-  if (result.value.truncated) return fail({ code: "export_too_large", message: "SQL export is limited to 1,000,000 rows and 100 MiB. Refine the SQL query." });
+  if (result.value.truncated) return fail({ code: "export_too_large", message: "SQL export is limited to 100 MiB. Refine the SQL query." });
   return encodeRows({ ...result.value, name: input.fileName ?? result.value.table, format: input.format, signal: input.signal });
 }
 

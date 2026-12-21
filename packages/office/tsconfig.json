@@ -10,6 +10,7 @@
       "DOM.Iterable"
     ],
     "outDir": "dist",
+    "rootDir": ".",
     "jsx": "react-jsx"
   },
   "include": [

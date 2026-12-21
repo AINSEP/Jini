@@ -39,6 +39,4 @@ export interface SheetResult {
   truncated: boolean;
 }
 
-export interface SheetAnalysis {
-  query(input: { table: SheetTable; sql: string; limit: number; signal: AbortSignal }): Promise<SheetResult>;
-}
+export type { WorkbookSqlEngine as SheetAnalysis } from './sql.js';
