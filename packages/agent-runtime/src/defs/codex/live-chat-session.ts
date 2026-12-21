@@ -201,20 +201,22 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
     } finally { unsubscribe(); }
   }
 
-  private async prepare(home: LiveBinding['staged']['home'], resume: string | null | undefined) {
-    if (this.threadId) {
-      try {
-        if (home) await this.updateHome(home);
-        if (this.closing) throw this.closedError();
-        return true;
-      } catch (error) {
-        if (this.closeRequested) throw error;
-        // The registry can start a fresh server with the current run's home before dispatch.
-        this.ports.warn({ message: 'Codex could not reload the current tool configuration. Reconnecting (CODEX_LIVE_MCP_RELOAD_FAILED).' });
-        await this.stop();
-        return false;
-      }
+  private async refreshExisting(home: LiveBinding['staged']['home']) {
+    try {
+      if (home) await this.updateHome(home);
+      if (this.closing) throw this.closedError();
+      return true;
+    } catch (error) {
+      if (this.closeRequested) throw error;
+      // The registry can start a fresh server with the current run's home before dispatch.
+      this.ports.warn({ message: 'Codex could not reload the current tool configuration. Reconnecting (CODEX_LIVE_MCP_RELOAD_FAILED).' });
+      await this.stop();
+      return false;
     }
+  }
+
+  private async prepare(home: LiveBinding['staged']['home'], resume: string | null | undefined) {
+    if (this.threadId) return this.refreshExisting(home);
     if (!await this.initialize(resume)) {
       await this.stop();
       return false;
