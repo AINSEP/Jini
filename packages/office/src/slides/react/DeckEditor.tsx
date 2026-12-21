@@ -2,6 +2,7 @@ import type { DocumentsUi } from './ports.js';
 import { useRef, useState } from 'react';
 import type { WorkbookPickerPorts } from './ports.js';
 import { blankSlide, deckTheme, isHtmlDeck, slideContent, type DecksBridge, type DeckEditRequest, type SlideContent, type SlideDeck } from '../../slides.js';
+import { DeckDeleteControl, type DeckDeleteControls } from './DeckDeleteControl.js';
 import { DeckTitleDialog } from './DeckTitleDialog.js';
 import type { ExportFormat } from './export.js';
 import { useEditorFullscreen } from './fullscreen.js';
@@ -14,7 +15,7 @@ import { layoutLabels, themes } from './slide-design.js';
 import { SlideInspector } from './SlideInspector.js';
 import { SlidePreview } from './SlidePreview.js';
 
-export type OfficeBridge = WorkbookPickerPorts & { decks: DecksBridge };
+export type OfficeBridge = WorkbookPickerPorts & { decks: DecksBridge } & Pick<DeckDeleteControls, 'deleteDeck'>;
 type Mutation = DeckEditRequest;
 type Draft = { revision: number; id: string; base: SlideContent; content: SlideContent };
 type Write = (request: Mutation) => Promise<SlideDeck>;
@@ -36,9 +37,9 @@ function useDeckAction() {
   return { pending, error, run, clear: () => setError('') };
 }
 
-function DeckToolbar({ ui, useEditorFullscreenHook = ui.useFullscreen ?? useEditorFullscreen, deck, slideId, disabled, bridge, write, present, action }: {
+function DeckToolbar({ ui, useEditorFullscreenHook = ui.useFullscreen ?? useEditorFullscreen, deck, slideId, disabled, bridge, write, present, action, deleteDeck, onRequestDelete }: {
   deck: SlideDeck; slideId: string; disabled: boolean; bridge: DecksBridge; write: Write; present: () => void; action: ReturnType<typeof useDeckAction>;
-} & { ui: DocumentsUi; useEditorFullscreenHook?: typeof useEditorFullscreen }) {
+} & { ui: DocumentsUi; useEditorFullscreenHook?: typeof useEditorFullscreen } & DeckDeleteControls) {
   const { useT, IconButton, Glyph } = ui;
   const t = useT();
   const [renaming, setRenaming] = useState<number>();
@@ -67,6 +68,7 @@ function DeckToolbar({ ui, useEditorFullscreenHook = ui.useFullscreen ?? useEdit
       <IconButton label={t('Export PDF')} icon="file-pdf-2-line" disabled={disabled} onClick={() => void exportAs('pdf')} />
       <IconButton label={t('Export slide PNG')} icon="image-line" disabled={disabled} onClick={() => void exportAs('png')} />
       <IconButton label={t('Present')} icon="play-line" disabled={disabled} onClick={present} />
+      <DeckDeleteControl ui={ui} deck={deck} disabled={disabled} run={action.run} deleteDeck={deleteDeck} onRequestDelete={onRequestDelete} />
     </div>
     {renaming !== undefined && <DeckTitleDialog ui={ui} title={deck.title} onClose={() => setRenaming(undefined)}
       onSave={async (title) => { await write({ type: 'rename', id: deck.id, revision: renaming, title }); }} />}
@@ -204,7 +206,7 @@ function visibleSlideContent({ draft, slide }: ReturnType<typeof useSlideDraft>)
   return draft?.content ?? slide.content;
 }
 
-function DeckWorkspace({ ui, useSlideDropHook = useSlideDrop, useEditControlsHook = useEditControls, deck, bridge, write, presentation }: { deck: SlideDeck; bridge: OfficeBridge; write: Write; presentation: Presentation } & { ui: DocumentsUi; useEditControlsHook?: typeof useEditControls; useSlideDropHook?: typeof useSlideDrop }) {
+function DeckWorkspace({ ui, useSlideDropHook = useSlideDrop, useEditControlsHook = useEditControls, deck, bridge, write, presentation, onRequestDelete }: { deck: SlideDeck; bridge: OfficeBridge; write: Write; presentation: Presentation } & { ui: DocumentsUi; useEditControlsHook?: typeof useEditControls; useSlideDropHook?: typeof useSlideDrop } & Pick<DeckDeleteControls, 'onRequestDelete'>) {
   const { useT, invoke, FileDropHint, pageEntity } = ui;
   const t = useT();
   const { state, action, editSlides, save } = useEditControlsHook(deck, write);
@@ -218,7 +220,7 @@ function DeckWorkspace({ ui, useSlideDropHook = useSlideDrop, useEditControlsHoo
   const drop = useSlideDropHook({ ui, state, action, deck, library, write });
   return <section className="jini-office-slides-editor" {...drop.handlers}>
     <DeckToolbar ui={ui} deck={deck} slideId={state.slide.id} disabled={disabled} bridge={bridge.decks} action={action} write={write}
-      present={() => void present(state.slide.id, 'presenter')} />
+      deleteDeck={bridge.deleteDeck} onRequestDelete={onRequestDelete} present={() => void present(state.slide.id, 'presenter')} />
     {library && <FileDropHint label={t('Drop an image to add a slide')} over={drop.over} busy={action.pending && drop.over} />}
     {action.error && <p className="jini-office-slide-error" role="alert">{t(action.error)}</p>}
     {action.pending && <p className="jini-office-slide-error" role="status">{t('Working…')}</p>}
@@ -242,7 +244,7 @@ function DeckWorkspace({ ui, useSlideDropHook = useSlideDrop, useEditControlsHoo
   </section>;
 }
 
-export function DeckEditor({ ui, useDeckHook = useDeck, id, bridge, presentation }: { id: string; bridge: OfficeBridge; presentation: Presentation } & { ui: DocumentsUi; useDeckHook?: typeof useDeck }) {
+export function DeckEditor({ ui, useDeckHook = useDeck, id, bridge, presentation, onRequestDelete }: { id: string; bridge: OfficeBridge; presentation: Presentation } & { ui: DocumentsUi; useDeckHook?: typeof useDeck } & Pick<DeckDeleteControls, 'onRequestDelete'>) {
   const { useT } = ui;
   const t = useT();
   const { deck, error, setWritten } = useDeckHook(ui, bridge.decks, id, 'open');
@@ -253,7 +255,7 @@ export function DeckEditor({ ui, useDeckHook = useDeck, id, bridge, presentation
   };
   return <>
     {error && <p role="alert">{error} <a href={slidesHash()}>{t('All decks')}</a></p>}
-    {deck ? <DeckWorkspace ui={ui} deck={deck} bridge={bridge} write={write} presentation={presentation} />
+    {deck ? <DeckWorkspace ui={ui} deck={deck} bridge={bridge} write={write} presentation={presentation} onRequestDelete={onRequestDelete} />
       : !error && <p role="status">{t('Opening deck…')}</p>}
   </>;
 }
