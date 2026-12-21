@@ -151,7 +151,7 @@ export interface ExecutorScope {
   readonly createCommandInvocation: ReturnType<typeof createCommandPlanner>;
   readonly onCleanupFailure: ReturnType<typeof resolveMiscExecutorDeps>['onCleanupFailure'];
   readonly bufferedStdoutMaxBytes: ReturnType<typeof resolveMiscExecutorDeps>['bufferedStdoutMaxBytes'];
-  readonly cliIsolationRoot: () => Promise<string>;
+  readonly cliIsolationRoot: (parent?: string) => Promise<string>;
   readonly configDirIsolationEnabled: boolean;
   readonly configDirIsolation: CreateAgentExecutorOptions['claudeConfigDirIsolation'];
 }

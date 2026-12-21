@@ -25,7 +25,7 @@ const claudeAgentDef = getAgentDef({ id: 'claude' })!;
 // Only the simulated Claude adapter attests per-run MCP isolation; no real CLI capability is claimed.
 // Codex grants personal MCP independently because this filesystem fixture stages no isolated home.
 describe('executor filesystem policy (owner 2026-10-23)', () => {
-  it('stages private Codex scratch when the host supplies no temp variables', async () => {
+  it.each([false, true])('stages private Codex scratch without host temp variables (home cwd: %s)', async homeCwd => {
     const site = mkdtempSync(join(tmpdir(), 'executor-codex-scratch-'));
     const executable = join(site, 'codex');
     writeFileSync(executable, 'fixture, never executed');
@@ -38,7 +38,7 @@ describe('executor filesystem policy (owner 2026-10-23)', () => {
     } });
     const spawnChild = vi.spyOn(runtime, 'spawn');
     try {
-      const executor = createAgentExecutor({ lifecycle, runtime, hostEnv: { PATH: '/bin', HOME: site },
+      const executor = createAgentExecutor({ lifecycle, runtime, hostEnv: { PATH: '/bin', HOME: homeCwd ? site : join(site, 'owner-home') },
         agentRuntime: agentRuntimeFixture({ resolveModelForLaunch: fixtureLaunchModel,
           resolveAgentLaunch: () => ({ selectedPath: executable, pathResolvedPath: executable, configuredOverridePath: null,
             launchPath: executable, launchKind: 'selected', childPathPrepend: [], diagnostic: null }),
@@ -52,7 +52,11 @@ describe('executor filesystem policy (owner 2026-10-23)', () => {
       const env = spawnChild.mock.calls[0]?.[1]?.env;
       const temp = env?.TMPDIR;
       if (temp === undefined) throw new Error('fixture expected private scratch');
-      expect(temp.startsWith(join(realpathSync(site), '.agent-runtime', 'tmp-'))).toBe(true);
+      const cwd = spawnChild.mock.calls[0]?.[1]?.cwd;
+      // A home-root launch is narrowed to the app workspace before its runtime temp is allocated.
+      if (homeCwd) expect(cwd).toMatch(/jini-cli-app-.*workspace$/);
+      else expect(cwd).toBe(realpathSync(site));
+      expect(temp.startsWith(join(cwd!, '.agent-runtime', 'tmp-'))).toBe(true);
       expect(env?.TMP).toBe(temp);
       expect(env?.TEMP).toBe(temp);
       expect(scratchExistedAtSpawn).toBe(true);

@@ -19,13 +19,20 @@ function createPartialIsolationReporter() {
 
 const warnPartial = createPartialIsolationReporter();
 
-export function createCliIsolationRoot(): () => Promise<string> {
-  let root: Promise<string> | undefined;
-  return () => root ??= mkdtemp(join(tmpdir(), 'jini-cli-app-')).catch(error => {
-    // A transient filesystem failure should not poison subsequent runs.
-    root = undefined;
-    throw error;
-  });
+export function createCliIsolationRoot(): (parent?: string) => Promise<string> {
+  const roots = new Map<string, Promise<string>>();
+  return (parent = tmpdir()) => {
+    const existing = roots.get(parent);
+    // Concurrent starts must agree on the app's workspace and memory paths.
+    if (existing) return existing;
+    const root = mkdtemp(join(parent, 'jini-cli-app-')).catch(error => {
+      // A transient filesystem failure should not poison subsequent runs.
+      roots.delete(parent);
+      throw error;
+    });
+    roots.set(parent, root);
+    return root;
+  };
 }
 
 function canonical(path: string): string {
@@ -48,9 +55,12 @@ export async function prepareCliWorkspace(scope: ExecutorScope, input: MutableRu
   const osHome = canonical(homedir());
   // Preserve host-supplied project paths, while rejecting symlink aliases of the operator's home.
   if (!samePath(home, cwd) && !samePath(osHome, cwd)) return;
-  const workspace = join(await scope.cliIsolationRoot(), 'workspace');
+  // A folder-limited run still has to launch inside its validated root.
+  const workspace = join(await scope.cliIsolationRoot(input.filesystemRoot), 'workspace');
   await mkdir(workspace, { recursive: true, mode: 0o700 });
   input.cwd = workspace;
+  // Folder-limited launches require the root and cwd to match. Narrow the grant with the fallback.
+  if (input.filesystemRoot !== undefined) input.filesystemRoot = workspace;
 }
 
 export function applyCliIsolationPolicy(scope: ExecutorScope, input: MutableRunInput, def: RuntimeAgentDef): void {
