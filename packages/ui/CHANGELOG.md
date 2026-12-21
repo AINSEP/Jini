@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Document and test KitErrorBoundary retries with a fresh lazy import and document reload for stale chunks.
 - Apply the shared reload guard to the optional syntax highlighter import.
 - Support guarded stale-chunk reloads and actionable import errors in the standard kit error boundary.
 
