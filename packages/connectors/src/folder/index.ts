@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync, watch } from 'node:fs';
-import { link, mkdir, rm, writeFile } from 'node:fs/promises';
+import { link, mkdir, open, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseConnectorFile, previewServerFile, type ConnectorServerFile } from '../catalog/connector-file.js';
 import { ConnectorError } from '../core/errors.js';
@@ -87,12 +87,18 @@ export async function writeConnectorFile(folder: string, input: ConnectorServerF
   const temporary = `${file}.tmp`;
   try {
     await mkdir(folder, { recursive: true });
-    await writeFile(temporary, JSON.stringify(server, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
+    const handle = await open(temporary, 'wx', 0o600);
     try {
+      try {
+        await handle.writeFile(JSON.stringify(server, null, 2) + '\n');
+      } finally {
+        await handle.close();
+      }
       // A hard link publishes atomically and cannot overwrite an existing connector.
       await link(temporary, file);
     } finally {
-      await rm(temporary, { force: true });
+      // Cleanup must not turn a published connector into a failed save that can be retried.
+      await rm(temporary, { force: true }).catch(() => undefined);
     }
     return file;
   } catch (cause) {

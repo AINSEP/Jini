@@ -253,6 +253,12 @@ function InstallerAlert({ installer, copy }: { installer: UseConnectorInstallerR
   );
 }
 
+function requirePageCopy(copy: ConnectorsCopy | undefined): ConnectorsCopy {
+  // Standalone consumers must supply the same required copy as provider consumers.
+  if (copy === undefined) throw new Error('ConnectorsPage: pass copy or render inside ConnectorUiProvider.');
+  return copy;
+}
+
 /**
  * @throws {Error} When `copy` is neither passed nor provided by context.
  * @complexity O(listings × installed) per render.
@@ -264,10 +270,7 @@ export function ConnectorsPage({
   ...props
 }: ConnectorsPageProps & ConnectorsPageHookInjection = {}) {
   const context = usePortsHook();
-  const copy = props.copy ?? context?.copy;
-  if (copy === undefined) {
-    throw new Error('ConnectorsPage: pass copy or render inside ConnectorUiProvider.');
-  }
+  const copy = requirePageCopy(props.copy ?? context?.copy);
   const catalog = useCatalogHook({ catalog: props.catalog });
   const installer = useInstallerHook({ installer: props.installer });
   const [url, setUrl] = useState('');

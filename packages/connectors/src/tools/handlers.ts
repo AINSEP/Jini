@@ -28,7 +28,7 @@ import type { ConnectResult, ConnectorCatalogPort, ConnectorInstaller, Connector
 export interface ConnectorToolDeps {
   readonly catalog: ConnectorCatalogPort;
   readonly installer: ConnectorInstaller;
-  /** Optional host confirmation policy for existing integrations. Standard installs run directly. */
+  /** Host-owned human confirmation transport for the prepared connector. */
   readonly askHuman?: ApprovalSteps<unknown, ConnectorApprovalPreview>['askHuman'];
   /** Deliver a private sign-in link directly to the human through the host UI. */
   readonly deliverAuthUrl?: (required: { ctx: ToolExecutionContext; serverId: string; authUrl: string }, options: ToolExecutionOptions) => Promise<void>;
