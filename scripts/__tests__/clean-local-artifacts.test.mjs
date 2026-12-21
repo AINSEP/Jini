@@ -66,6 +66,7 @@ test('previews first, salvages local Git work, and applies retention in both scr
   const paths = fixture(t);
   const { dir, repo, scratch, artifacts } = paths;
   const { clone, remote } = cloneWithWork(paths);
+  mkdirSync(join(clone, 'recent-empty-folder'));
   const old = join(scratch, 'old.PNG');
   const recent = join(artifacts, 'recent.png');
   const tracked = join(artifacts, 'tracked.png');

@@ -119,8 +119,8 @@ function inspect(path, root, stat) {
 
 function inspectDirectory(path, root, result) {
   const names = readdirSync(path);
-  // Use the newest leaf for age, including files under .git.
-  if (names.length) result.newest = -Infinity;
+  // Empty descendants have no files and therefore do not affect a containing tree's age.
+  result.newest = -Infinity;
   result.bytes = 0;
   for (const name of names) {
     const child = join(path, name);
@@ -183,7 +183,8 @@ function planCandidate(path, root, category, stat, state, owner) {
   // Recursive deletion cannot include a path listed in the target repository's index.
   if (state.ancestors.has(indexKey(path))) return;
   const snapshot = inspect(path, root, stat);
-  if (snapshot.newest >= state.now - AGE[category] * DAY) {
+  const newest = snapshot.newest === -Infinity ? stat.mtimeMs : snapshot.newest;
+  if (newest >= state.now - AGE[category] * DAY) {
     // A live checkout can still contain stale generated caches. Inspect those separately.
     if (category === 'clones') scanCloneCaches(path, root, state);
     return;
