@@ -1,12 +1,13 @@
 import { StrictMode } from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatAttachment } from '../../../core/index.js';
 import {
   __resetAttachmentPreviewCacheForTests,
   cacheAttachmentPreviewSource,
 } from '../../hooks/attachment-preview-cache.js';
-import { AttachmentPreviewModal } from '../AttachmentPreviewModal.js';
+import { AttachmentPreviewModal, defaultAttachmentPreviewModalHooks } from '../AttachmentPreviewModal.js';
+import { useAttachmentPreviewModal } from '../AttachmentPreviewModal.hooks.js';
 
 describe('AttachmentPreviewModal', () => {
   afterEach(() => __resetAttachmentPreviewCacheForTests());
@@ -23,8 +24,8 @@ describe('AttachmentPreviewModal', () => {
   });
 
   it('shows the file contents in a scrollable monospace pane for a cached text-ish attachment', async () => {
-    cacheAttachmentPreviewSource({ path: 'attachment:2', file: new File(['a,b,c\n1,2,3'], 'rows.csv') });
-    const attachment: ChatAttachment = { path: 'attachment:2', name: 'rows.csv', kind: 'file' };
+    cacheAttachmentPreviewSource({ path: 'attachment:2', file: new File(['a,b,c\n1,2,3'], 'rows.txt') });
+    const attachment: ChatAttachment = { path: 'attachment:2', name: 'rows.txt', kind: 'file' };
     render(<AttachmentPreviewModal attachment={attachment} onClose={vi.fn()} />);
 
     // A custom matcher, not a plain string: testing-library's default text matcher normalizes
@@ -40,7 +41,88 @@ describe('AttachmentPreviewModal', () => {
 
     const pre = await screen.findByText((_, el) => el?.tagName === 'PRE' && (el.textContent?.length ?? 0) === 200_000);
     expect(pre).toBeInTheDocument();
+    const note = screen.getByText('Preview truncated — this file is larger than the preview limit.');
+    expect(pre.nextElementSibling).toBe(note);
+  });
+
+  function openText(name: string, content: string) {
+    const attachment: ChatAttachment = { name, path: 'attachment:table', kind: 'file' };
+    cacheAttachmentPreviewSource({ path: attachment.path, file: new File([content], name) });
+    render(<AttachmentPreviewModal attachment={attachment} onClose={vi.fn()} />);
+  }
+
+  it('renders CSV column headers and preserves quoted commas, newlines, and escaped quotes', async () => {
+    openText('Rows.CSV', 'Name,Notes\r\n"Ada, Jr.","line 1\r\nline ""2"""\r\n');
+    const table = await screen.findByRole('table', { name: 'Rows.CSV' });
+    const headers = within(table).getAllByRole('columnheader');
+    expect(headers.map((header) => header.textContent)).toEqual(['Name', 'Notes']);
+    expect(headers[0]).toHaveAttribute('scope', 'col');
+    expect(within(table).getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['Ada, Jr.', 'line 1\r\nline "2"']);
+    expect(screen.getByRole('region', { name: 'Scrollable table preview' })).toContainElement(table);
+    expect(screen.queryByText(/Preview truncated/)).not.toBeInTheDocument();
+  });
+
+  it('uses tabs as delimiters and leaves commas in TSV cells', async () => {
+    openText('rows.tsv', 'Name\tTags\nAda\tred,blue\n');
+    const table = await screen.findByRole('table', { name: 'rows.tsv' });
+    expect(within(table).getAllByRole('columnheader').map((header) => header.textContent)).toEqual(['Name', 'Tags']);
+    expect(within(table).getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['Ada', 'red,blue']);
+  });
+
+  it('caps the table at 200 data rows and puts the truncation note below the scroll region', async () => {
+    const records = Array.from({ length: 201 }, (_, index) => `entry-${index + 1},value`);
+    openText('rows.csv', ['Name,Value', ...records].join('\n'));
+    const table = await screen.findByRole('table', { name: 'rows.csv' });
+    expect(within(table).getAllByRole('row')).toHaveLength(201);
+    expect(within(table).getByRole('cell', { name: 'entry-200' })).toBeInTheDocument();
+    expect(within(table).queryByRole('cell', { name: 'entry-201' })).not.toBeInTheDocument();
+    expect(table.parentElement?.nextElementSibling).toBe(screen.getByText('Preview truncated — showing the first 200 data rows.'));
+  });
+
+  it('leaves off the truncation note when exactly 200 rows are available', async () => {
+    const records = Array.from({ length: 200 }, (_, index) => `entry-${index + 1},value`);
+    openText('rows.csv', ['Name,Value', ...records, ''].join('\n'));
+    const table = await screen.findByRole('table', { name: 'rows.csv' });
+    expect(within(table).getAllByRole('row')).toHaveLength(201);
+    expect(screen.queryByText(/Preview truncated/)).not.toBeInTheDocument();
+  });
+
+  it('omits the incomplete record when the text cap cuts through a quoted cell', async () => {
+    openText('rows.csv', `Name,Value\nretained,yes\npartial,"${'x'.repeat(200_000)}"\n`);
+    const table = await screen.findByRole('table', { name: 'rows.csv' });
+    expect(within(table).getAllByRole('row')).toHaveLength(2);
+    expect(within(table).getByRole('cell', { name: 'retained' })).toBeInTheDocument();
+    expect(within(table).queryByRole('cell', { name: 'partial' })).not.toBeInTheDocument();
     expect(screen.getByText('Preview truncated — this file is larger than the preview limit.')).toBeInTheDocument();
+  });
+
+  it('preserves the original plain text when CSV contains malformed quoted fields', async () => {
+    const content = 'Name,Value\nAda,"unterminated';
+    openText('broken.csv', content);
+    expect(await screen.findByText('The table contains malformed quoted fields. Showing plain text.')).toBeInTheDocument();
+    expect(screen.getByText((_, el) => el?.tagName === 'PRE' && el.textContent === content)).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+
+  it('keeps an excessively wide header in the plain-text pane', async () => {
+    const content = ','.repeat(10_000);
+    openText('wide.csv', content);
+    expect(await screen.findByText('The table header has too many columns to preview. Showing plain text.')).toBeInTheDocument();
+    expect(screen.getByText((_, el) => el?.tagName === 'PRE' && el.textContent === content)).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+
+  it('reports that a cached attachment could not be read as text', async () => {
+    const attachment: ChatAttachment = { name: 'notes.txt', path: 'attachment:failed', kind: 'file' };
+    cacheAttachmentPreviewSource({ path: attachment.path, file: new File(['text'], attachment.name) });
+    const readText = vi.fn().mockRejectedValue(new Error('FileReader error'));
+    render(<AttachmentPreviewModal attachment={attachment} onClose={vi.fn()} hooks={{
+      ...defaultAttachmentPreviewModalHooks,
+      useAttachmentPreviewModal: (props) => useAttachmentPreviewModal(props, { readText }),
+    }} />);
+    const status = await screen.findByRole('status');
+    expect(status).toHaveTextContent('The attachment could not be read as text.');
+    expect(readText).toHaveBeenCalledTimes(1);
   });
 
   describe('with Blob-URL support (jsdom does not implement it - stubbed here; real support is proven in the browser verification pass)', () => {

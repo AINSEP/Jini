@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "computer-use",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Inspect and operate one authorized desktop window with explicit approval for input.",
   "license": "Apache-2.0",
   "extensions": {

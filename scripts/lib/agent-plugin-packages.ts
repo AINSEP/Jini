@@ -23,7 +23,9 @@ const sourceRoot = `${AGENT_PLUGINS_ROOT}/`;
 // Plugin folders share the package root with the library, so its own folders can never be plugin names.
 const reservedNames = new Set(['plugins', 'node_modules', 'src', 'dist', 'core', 'docs', 'coverage']);
 // Never published: the package's `files` carries `!**/__tests__/**`; the rest mirror npm's own ignores.
-const unpublishedSegments = new Set(['__tests__', 'node_modules', '.git', '.DS_Store', 'coverage', 'dist', '.cache']);
+const unpublishedSegments = new Set(['__tests__', 'node_modules', '.git', '.DS_Store', 'coverage', 'dist', '.cache', '.gitignore', '.npmignore']);
+// Keep this in sync with office/slides/.npmignore, which excludes local build inputs and outputs.
+const officeBuildOnly = new Set(['slides/mount.tsx', 'slides/react.bundle.mjs']);
 
 /** Import name of a row: `@jini-ai/agent-plugins/<name>`. */
 export function agentPluginSubpath(row: AgentPluginPackageRow, _optional: Record<string, never> = {}): string {
@@ -40,9 +42,11 @@ export function agentPluginExports(row: AgentPluginPackageRow, _optional: Record
 /** Whether a file path relative to a plugin folder is part of the published payload.
  * Tests, dependency trees, build caches and compiled-test artefacts stay in the checkout.
  * @complexity O(d) for d path segments. */
-export function isPublishedAgentPluginFile(required: { path: string }, _optional: Record<string, never> = {}): boolean {
+export function isPublishedAgentPluginFile(required: { path: string; pluginId?: string }, _optional: Record<string, never> = {}): boolean {
   const path = required.path.replaceAll('\\', '/');
   if (path.split('/').some(segment => unpublishedSegments.has(segment))) return false;
+  // The Slides builder publishes only assets reachable from the page.
+  if (required.pluginId === 'office' && officeBuildOnly.has(path)) return false;
   return !/\.(?:test|spec)\.[^/]*$/.test(path) && !path.endsWith('.tsbuildinfo');
 }
 

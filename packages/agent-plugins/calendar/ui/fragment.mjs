@@ -39,10 +39,11 @@ function details(event, deleting, scope) {
 function entry(event, index, active) {
   const movable = !event.originalStart && !event.recurrence;
   const time = event.allDay ? 'All day' : event.start.slice(11, 16);
+  const title = escape(event.title);
   return `<div class="jini-calendar__entry">
     <button type="button" class="jini-calendar__event" data-action="select" data-index="${index}"
-      draggable="${movable}" aria-pressed="${active}">
-      <strong>${escape(time)}</strong> ${escape(event.title)}
+      draggable="${movable}" aria-pressed="${active}" title="${title}">
+      <strong>${escape(time)}</strong> ${title}
     </button>
     ${movable ? `<span class="jini-calendar__resize" title="Drag to change end day" draggable="true" data-resize="${index}">↔</span>` : ''}
   </div>`;
@@ -80,6 +81,37 @@ function calendarHeading({ locale, view, days, date }) {
     ? caption.formatRange(new Date(days[0]), new Date(days.at(-1))) : caption.format(new Date(date));
 }
 
+function weekdayLabel(day, weekday, weekdayNarrow) {
+  const date = new Date(day);
+  const label = escape(weekday.format(date));
+  return `<span class="jini-calendar__dow" title="${label}"><span class="jini-calendar__dow-long">${label}</span><span class="jini-calendar__dow-narrow" aria-hidden="true">${escape(weekdayNarrow.format(date))}</span></span>`;
+}
+
+function weekdayHeader(view, days, weekday, weekdayNarrow) {
+  // The day view and list already identify their dates without a seven-column header.
+  if (view !== 'month' && view !== 'week') return '';
+  return `<div class="jini-calendar__weekdays">${days.slice(0, 7).map(day => weekdayLabel(day, weekday, weekdayNarrow)).join('')}</div>`;
+}
+
+function navigationButton(action, label, icon) {
+  return `<button class="jini-calendar__nav" type="button" data-action="${action}" aria-label="${label}" title="${label}"><span aria-hidden="true">${icon}</span></button>`;
+}
+
+function calendarToolbar(view, heading, pending) {
+  // The list navigates by civil month, just like the month grid.
+  const period = view === 'list' ? 'month' : view;
+  return `<div class="jini-calendar__toolbar">
+      ${navigationButton('prev', `Previous ${period}`, '‹')}
+      ${navigationButton('next', `Next ${period}`, '›')}
+      <button type="button" data-action="today">Today</button>
+      <h2>${escape(heading)}</h2>
+      <select aria-label="View" data-view="${escape(view)}">
+        ${['day', 'week', 'month', 'list'].map((key) => `<option value="${key}" ${view === key ? 'selected' : ''}>${key}</option>`).join('')}
+      </select>
+      <button type="button" data-action="new" ${pending ? 'disabled' : ''} class="jini-calendar__primary">+ New event</button>
+    </div>`;
+}
+
 /**
  * @param {import('../lib/types.js').CalendarDisplayOptions & {
  *   today: string, selected?: string, view?: import('../lib/types.js').CalendarView,
@@ -110,25 +142,16 @@ export function renderCalendarFragment({
     return `<div class="jini-calendar__day" data-day="${escape(day)}" data-today="${today === day}"
       data-outside="${view === 'month' && day.slice(0, 7) !== date.slice(0, 7)}">
       <button type="button" data-action="new" ${pending ? 'disabled' : ''} data-date="${escape(day)}" aria-label="Add event on ${escape(day)}">
-        <span class="jini-calendar__dow" title="${escape(weekday.format(new Date(day)))}"><span class="jini-calendar__dow-long">${escape(weekday.format(new Date(day)))}</span><span class="jini-calendar__dow-narrow" aria-hidden="true">${escape(weekdayNarrow.format(new Date(day)))}</span></span> <strong>${Number(day.slice(8))}</strong>
+        ${weekdayLabel(day, weekday, weekdayNarrow)} <strong>${Number(day.slice(8))}</strong>
       </button>${content}</div>`;
   }).join('');
   const panel = panelContent({ mode, draftDate, date, scope,
     current: master && mode === 'edit' ? displayEvent(master, wall) : current });
-  return `<div class="jini-calendar__toolbar">
-      <button type="button" data-action="prev" aria-label="Previous">‹</button>
-      <button type="button" data-action="next" aria-label="Next">›</button>
-      <button type="button" data-action="today">Today</button>
-      <h2>${escape(heading)}</h2>
-      <select aria-label="View" data-view="${escape(view)}">
-        ${['day', 'week', 'month', 'list'].map((key) => `<option value="${key}" ${view === key ? 'selected' : ''}>${key}</option>`).join('')}
-      </select>
-      <button type="button" data-action="new" ${pending ? 'disabled' : ''} class="jini-calendar__primary">+ New event</button>
-    </div>
+  return `${calendarToolbar(view, heading, pending)}
     <div class="jini-calendar__legend">Workspace calendar · ${escape(timeZone)}</div>
     <div role="status">${statusText(pending, events.length)}</div>
     <div class="jini-calendar__layout">
       ${view === 'list' ? `<ul class="jini-calendar__list">${cells}</ul>`
-        : `<div class="jini-calendar__grid" data-view="${escape(view)}">${cells}</div>`}${panel}
+        : `<div class="jini-calendar__grid" data-view="${escape(view)}">${weekdayHeader(view, days, weekday, weekdayNarrow)}${cells}</div>`}${panel}
     </div>`;
 }

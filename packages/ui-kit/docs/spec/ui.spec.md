@@ -27,7 +27,7 @@ Opaque attrs must reach the documented target, not a decorative wrapper. They ca
 
 ## Parts and styling
 
-`kitSpec[name].parts` is the canonical inventory for each component. Native CSS is opt-in through `@jini-ai/ui-kit/react/native/styles.css`, scoped under `@layer jini.kit`, and keyed on data-jini-part. It does not reset the host page. Variables include --jini-kit-fg, --jini-kit-bg, --jini-kit-danger, --jini-kit-warning, and --jini-kit-focus. Native buttons emit data-jini-variant and data-jini-state; tones select message variants. Spinner motion respects prefers-reduced-motion.
+`kitSpec[name].parts` is the canonical inventory for each component. Native CSS is opt-in through `@jini-ai/ui-kit/react/native/styles.css`. Hidden states are scoped to `data-jini-part`. Button variants use their kit classes and host tokens such as `--jini-accent`, `--jini-border-strong`, and `--jini-bg-subtle`, with fallbacks. Native buttons emit data-jini-variant and data-jini-state; tones select message variants. Spinner motion respects prefers-reduced-motion.
 
 Confirmation parts are confirm.dialog, confirm.title, confirm.body, confirm.actions, confirm.cancel, confirm.confirm. Both actions must remain visible and operable when ready; both must expose disabled state while pending. Cancel comes first. A human-only confirm target publishes no agent metadata. Overrides receive guarded controller bags and must preserve their labels/attrs/ref/handlers. Every component, including ConfirmDialog, is replaceable.
 

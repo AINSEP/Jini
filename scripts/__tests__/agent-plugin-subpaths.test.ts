@@ -42,8 +42,17 @@ test('the layout table refuses malformed and duplicate rows', () => {
 test('published payload files exclude tests, dependency trees, caches and compiled-test artefacts', () => {
   for (const path of ['plugin.json', 'lib/helper.mjs', 'skills/a/SKILL.md', 'docs/spec-notes.md']) expect(isPublishedAgentPluginFile({ path })).toBe(true);
   for (const path of ['__tests__/a.test.mjs', 'lib/__tests__/fixture.json', 'lib/helper.test.mjs', 'skills/x.spec.ts',
-    'node_modules/v/index.js', 'skills/.cache/blob', 'coverage/lcov.info', 'dist/old.js', 'build.tsbuildinfo', 'a\\__tests__\\b.mjs']) {
+    'pdf/.gitignore', 'slides/.npmignore', 'node_modules/v/index.js', 'skills/.cache/blob', 'coverage/lcov.info', 'dist/old.js', 'build.tsbuildinfo', 'a\\__tests__\\b.mjs']) {
     expect(isPublishedAgentPluginFile({ path })).toBe(false);
   }
 });
 
+
+test('includes the generated Office assets and excludes local Slides build files', () => {
+  for (const path of ['pdf/ui/pdf.bundle.mjs', 'slides/slides.bundle.mjs', 'ui/office-built.html']) {
+    expect(isPublishedAgentPluginFile({ path, pluginId: 'office' })).toBe(true);
+  }
+  for (const path of ['slides/mount.tsx', 'slides/react.bundle.mjs']) {
+    expect(isPublishedAgentPluginFile({ path, pluginId: 'office' })).toBe(false);
+  }
+});
