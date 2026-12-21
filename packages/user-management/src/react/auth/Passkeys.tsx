@@ -6,11 +6,14 @@ import { type Translate } from '@jini-ai/core/text';
 import type { PasskeySettingsPort, PasskeySignInPort } from '@jini-ai/core/contracts/site/user-management-react';
 export type { PasskeySettingsPort, PasskeySignInPort } from '@jini-ai/core/contracts/site/user-management-react';
 type Ceremony = typeof runPasskeyCeremony;
+// Existing injected hooks may only expose ordinary ceremony errors.
+type PasskeyHook<T extends (...args: never[]) => { chunkFailed: boolean }> =
+  (...args: Parameters<T>) => Omit<ReturnType<T>, 'chunkFailed'> & { chunkFailed?: boolean };
 
 /** Explicit alternative to a TOTP code; password proof remains required. O(1), two single-send calls. */
 export function PasskeySignIn({ port, pendingToken, onComplete, translate: t, ceremony = runPasskeyCeremony, usePasskeySignInHook = usePasskeySignIn }: {
   port: PasskeySignInPort; pendingToken: string; onComplete: () => void | Promise<void>; translate: Translate; ceremony?: Ceremony;
-} & { usePasskeySignInHook?: typeof usePasskeySignIn }) {
+} & { usePasskeySignInHook?: PasskeyHook<typeof usePasskeySignIn> }) {
   const { busy, error, chunkFailed, signIn } = usePasskeySignInHook({ port, pendingToken, onComplete, t, ceremony });
   return <div><button type="button" disabled={busy} onClick={signIn}>{t(busy ? 'Waiting for passkey…' : 'Use a passkey')}</button>
     <PasskeyError error={error} chunkFailed={chunkFailed} t={t} /></div>;
@@ -19,7 +22,7 @@ export function PasskeySignIn({ port, pendingToken, onComplete, translate: t, ce
 /** Settings use the same owner password/TOTP management policy, with public credential ids only.
  * @complexity O(n), n <= 5 credentials; one mount read and explicit single-send actions, no polling.
  */
-export function PasskeySettings({ port, translate: t, ceremony = runPasskeyCeremony, usePasskeySettingsHook = usePasskeySettings }: { port: PasskeySettingsPort; translate: Translate; ceremony?: Ceremony } & { usePasskeySettingsHook?: typeof usePasskeySettings }) {
+export function PasskeySettings({ port, translate: t, ceremony = runPasskeyCeremony, usePasskeySettingsHook = usePasskeySettings }: { port: PasskeySettingsPort; translate: Translate; ceremony?: Ceremony } & { usePasskeySettingsHook?: PasskeyHook<typeof usePasskeySettings> }) {
   const { status, error, chunkFailed, busy, password, setPassword, code, setCode, action } = usePasskeySettingsHook({ port, t, ceremony });
   if (!status?.isOwner) return error ? <p role="alert">{error}</p> : null;
   return <section className="card"><h3>{t('Passkeys')}</h3>
@@ -32,7 +35,7 @@ export function PasskeySettings({ port, translate: t, ceremony = runPasskeyCerem
   </section>;
 }
 
-function PasskeyError({ error, chunkFailed, t }: { error: string; chunkFailed: boolean; t: Translate }) {
+function PasskeyError({ error, chunkFailed, t }: { error: string; chunkFailed: boolean | undefined; t: Translate }) {
   // A local ceremony retry cannot fetch a chunk removed by a deployment.
   if (chunkFailed) return <div className="jini-kit-error" role="alert">
     <p className="jini-kit-error-text">{staleChunkTitle(undefined, typeof document === 'undefined' ? undefined : document)}</p>
