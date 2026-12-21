@@ -4,12 +4,14 @@ import { bindDrag } from './drag.mjs';
 import { renderCalendarFragment } from './fragment.mjs';
 import { calendarLocale, localeWeekStart, visibleRange, wallClock } from './pickers.mjs';
 
-/** @param {import('../lib/types.js').CalendarDisplayOptions} [options] */
-export function mountCalendar({ root, invoke, page }, {
-  timeZone = page?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
-  locale = calendarLocale(),
-  weekStart = page?.weekStart ?? localeWeekStart(locale),
-} = {}) {
+export function mountCalendar(
+  { root, invoke, page },
+  /** @type {import('../lib/types.js').CalendarDisplayOptions} */ {
+    timeZone = page?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+    locale = calendarLocale(),
+    weekStart = localeWeekStart(locale),
+  } = {},
+) {
   const today = root.dataset.today || wallClock({ timeZone })(Date.now()).slice(0, 10);
   const view = ['day', 'week', 'month', 'list'].includes(root.dataset.view) ? root.dataset.view : 'month';
   const state = { timeZone, locale, weekStart, today, date: today, selected: root.dataset.selected, view, events: [] };

@@ -38,7 +38,8 @@ export function localeWeekStart(locale = calendarLocale()) {
   const week = info.getWeekInfo?.() ?? info.weekInfo;
   // Intl numbers Sunday as 7, while Date numbers it as 0.
   if (week) return week.firstDay % 7;
-  return Number(info.region !== 'US');
+  // Older engines without locale week data only distinguish the US regional default.
+  return info.region === 'US' ? 0 : 1;
 }
 
 export function visibleRange({ date, view, timeZone, locale, weekStart = localeWeekStart(locale) }) {

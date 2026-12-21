@@ -275,9 +275,14 @@ test('week start defaults to the display locale or navigator language', (t) => {
   assert.equal(visibleRange({ date: today, view: 'week', timeZone }).days[0], '2026-03-02');
 });
 
+function replaceLocale(t, Locale) {
+  const descriptor = Object.getOwnPropertyDescriptor(Intl, 'Locale');
+  Object.defineProperty(Intl, 'Locale', { ...descriptor, value: Locale });
+  t.after(() => Object.defineProperty(Intl, 'Locale', descriptor));
+}
+
 test('week start reads the legacy Intl.Locale weekInfo getter', (t) => {
-  const Locale = Intl.Locale;
-  t.mock.method(Intl, 'Locale', class extends Locale {
+  replaceLocale(t, class extends Intl.Locale {
     getWeekInfo = undefined;
     get weekInfo() { return { firstDay: 6 }; }
   });
@@ -285,8 +290,7 @@ test('week start reads the legacy Intl.Locale weekInfo getter', (t) => {
 });
 
 test('week start falls back to Sunday in the US and Monday elsewhere without Intl week data', (t) => {
-  const Locale = Intl.Locale;
-  t.mock.method(Intl, 'Locale', class extends Locale {
+  replaceLocale(t, class extends Intl.Locale {
     getWeekInfo = undefined;
     weekInfo = undefined;
   });
