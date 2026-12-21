@@ -5,6 +5,7 @@ import { expect, it, vi } from 'vitest';
 import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
 import { createAiTraceRecorder } from '@jini-ai/core/contracts/ai-trace';
 import type { PluginProviderHost } from '@jini-ai/plugins/host';
+import { openDefaultLocalTrace } from '@jini-ai/provider-plugins/observability-sqlite-trace/default';
 import { bindDefaultObservabilityProviders } from '../observability/providers.js';
 
 it('composes selected diagnostics providers and checks analytics consent at delivery', async () => {
@@ -23,7 +24,7 @@ it('composes selected diagnostics providers and checks analytics consent at deli
   }));
   let allowed = false;
   const bound = await bindDefaultObservabilityProviders({
-    appName: 'test', dataDir, host: { initialize, dispose },
+    appName: 'test', dataDir, openLocalTrace: openDefaultLocalTrace, host: { initialize, dispose },
   }, {
     opentelemetry: { input: {} }, langfuse: { input: {} }, posthog: { input: {}, consent: () => allowed },
   });

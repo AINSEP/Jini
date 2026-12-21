@@ -1,20 +1,19 @@
 import { createFanOutAiTraceSink, noopAiTraceSink, type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
-import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
+import type { LocalTraceOpenOptions, LocalTraceOpener, ObservabilityPort } from '@jini-ai/core/contracts/observability';
 import { combineObservabilityPorts } from '@jini-ai/diagnostics/observability';
 import { createTracker } from '@jini-ai/diagnostics/observability/node';
-import { openDefaultLocalTrace, type DefaultSqliteTraceOptions } from '@jini-ai/provider-plugins/observability-sqlite-trace/default';
 
-export interface DefaultLocalObservabilityOptions extends DefaultSqliteTraceOptions {
+export interface DefaultLocalObservabilityOptions extends LocalTraceOpenOptions {
   extraSinks?: readonly ObservabilityPort[];
   aiTraceSinks?: readonly AiTraceSink[];
 }
 
 /** Composes local diagnostics and host-supplied destinations. Close drains the local store. */
 export function createDefaultLocalObservability(
-  required: { appName: string; dataDir: string },
+  { appName, dataDir, openLocalTrace }: { appName: string; dataDir: string; openLocalTrace: LocalTraceOpener },
   options: DefaultLocalObservabilityOptions = {},
 ) {
-  const local = openDefaultLocalTrace(required, options);
+  const local = openLocalTrace({ appName, dataDir }, options);
   const ports = [...(options.extraSinks ?? [])];
   const aiTraceSinks = [...(options.aiTraceSinks ?? [])];
   // Keep independent exporters active even when the optional local driver cannot load.

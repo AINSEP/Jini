@@ -5,7 +5,7 @@ import { createSqliteAiTraceSink } from './ai-trace-sink.js';
 import { defaultTraceRetention, readSqliteTraceConfiguration } from './configuration.js';
 import { adaptTraceDriver, enableTraceWal } from './node-database.js';
 import { createSqliteTraceObservabilityPort } from './observability-port.js';
-import type { TraceRetention } from './retention.js';
+import type { LocalTraceOpenOptions } from '@jini-ai/core/contracts/observability';
 import { createSqliteTraceStore } from './store.js';
 
 type BetterSqliteConnection = Omit<Parameters<typeof adaptTraceDriver>[0], 'inTransaction' | 'prepare'> & {
@@ -17,10 +17,7 @@ type BetterSqliteConnection = Omit<Parameters<typeof adaptTraceDriver>[0], 'inTr
 type BetterSqlite = new (path: string, options: { timeout: number }) => BetterSqliteConnection;
 const require = createRequire(import.meta.url);
 
-export interface DefaultSqliteTraceOptions {
-  path?: string;
-  retention?: Partial<TraceRetention>;
-}
+export type DefaultSqliteTraceOptions = LocalTraceOpenOptions;
 
 /** Open the optional driver and compose both local trace ports over one store. */
 export function openDefaultLocalTrace(

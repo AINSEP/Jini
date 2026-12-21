@@ -1,3 +1,5 @@
+import type { AiTraceSink } from './ai-trace/types.js';
+
 /** Vendor-neutral inbound request lifecycle. Route patterns, rather than raw paths, label metrics. */
 /**
  * Consumers speak in request lifecycle terms rather than Span/Tracer SDK types. That permits
@@ -175,3 +177,14 @@ export function isNoopObservabilityPort(port: ObservabilityPort): boolean {
 /** Shared limits for the browser-to-host observability transport. */
 export const browserObservabilityBatchSize = 16;
 export const browserObservabilityBatchBytes = 64 * 1024;
+
+/** Host boundary for an optional local diagnostics store. */
+export interface LocalTraceOpenOptions {
+ path?: string;
+ retention?: { maxAgeMs?: number; maxBytes?: number };
+}
+
+export type LocalTraceOpener = (
+ required: { appName: string; dataDir: string },
+ options?: LocalTraceOpenOptions,
+) => { observability: ObservabilityPort; aiTraceSink: AiTraceSink; close(): Promise<void> } | undefined;

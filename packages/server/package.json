@@ -106,6 +106,7 @@
     "test:coverage": "vitest run --coverage"
   },
   "devDependencies": {
+    "@jini-ai/provider-plugins": "workspace:^",
     "@jini-ai/chat": "workspace:^",
     "node-pty": "^1.1.0",
     "@types/better-sqlite3": "^7.6.11",
@@ -128,7 +129,6 @@
     "@jini-ai/analytics": "workspace:^",
     "@jini-ai/diagnostics": "workspace:^",
     "@jini-ai/plugins": "workspace:^",
-    "@jini-ai/provider-plugins": "workspace:^",
     "@jini-ai/core": "workspace:^",
     "@jini-ai/agent-runtime": "workspace:^",
     "@jini-ai/daemon": "workspace:^",

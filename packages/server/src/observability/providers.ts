@@ -1,6 +1,6 @@
 import { createNoopProductAnalytics, withProductAnalyticsGuards } from '@jini-ai/analytics/product';
 import { noopAiTraceSink, type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
-import { createNoopObservabilityPort, type ObservabilityPort, type ProductAnalyticsPort } from '@jini-ai/core/contracts/observability';
+import { createNoopObservabilityPort, type LocalTraceOpener, type ObservabilityPort, type ProductAnalyticsPort } from '@jini-ai/core/contracts/observability';
 import { describeTelemetryFailure, observabilityProviderContract } from '@jini-ai/diagnostics/observability';
 import { createAsyncLocalSpanScope, createTracker, observabilityNodeProviderContext } from '@jini-ai/diagnostics/observability/node';
 import type { PluginProviderHost, PluginProviderLease } from '@jini-ai/plugins/host';
@@ -77,7 +77,7 @@ function guardedAnalytics(lease: PluginProviderLease | undefined, selection: Obs
 
 /** Bind selected plugin leases and the default local trace at host startup. */
 export async function bindDefaultObservabilityProviders(
-  { appName, dataDir, host }: { appName: string; dataDir: string; host: PluginProviderHost },
+  { appName, dataDir, host, openLocalTrace }: { appName: string; dataDir: string; host: PluginProviderHost; openLocalTrace: LocalTraceOpener },
   selections: ObservabilityProviderSelections = {},
   options: DefaultLocalObservabilityOptions = {},
 ) {
@@ -89,7 +89,7 @@ export async function bindDefaultObservabilityProviders(
   ]);
   const extraSinks = [otel, sentry].flatMap(lease => lease ? [activePort<ObservabilityPort>(lease, { ...createNoopObservabilityPort({}) })] : []);
   const aiTraceSinks = langfuse ? [activePort<AiTraceSink>(langfuse, { ...noopAiTraceSink })] : [];
-  const local = createDefaultLocalObservability({ appName, dataDir }, {
+  const local = createDefaultLocalObservability({ appName, dataDir, openLocalTrace }, {
     ...options, extraSinks: [...extraSinks, ...(options.extraSinks ?? [])], aiTraceSinks: [...aiTraceSinks, ...(options.aiTraceSinks ?? [])],
   });
   const productAnalytics = guardedAnalytics(posthog, selections.posthog);

@@ -46,9 +46,10 @@ Call once at server boot. Install `better-sqlite3` in the host for local storage
 
 ```ts
 import { createDefaultLocalObservability } from '@jini-ai/server/observability';
+import { openDefaultLocalTrace } from '@jini-ai/provider-plugins/observability-sqlite-trace/default';
 import { registerBrowserObservabilityRoute } from '@jini-ai/http-kit';
 
-const telemetry = createDefaultLocalObservability({ appName, dataDir });
+const telemetry = createDefaultLocalObservability({ appName, dataDir, openLocalTrace: openDefaultLocalTrace });
 registerBrowserObservabilityRoute({
   app, path: '/api/observability', observability: telemetry.observability, adapter,
 });
@@ -69,7 +70,7 @@ const observability = createBrowserObservabilityPort({ path: '/api/observability
 
 For plugin-backed destinations, register `defaultObservabilityProviderContracts`
 with your plugin host and call `bindDefaultObservabilityProviders` from
-`@jini-ai/server/observability` at boot.
+`@jini-ai/server/observability` at boot, passing the same opener.
 Select installed OpenTelemetry, Sentry, or Langfuse providers with their host
 settings. PostHog requires the owner's analytics consent callback. The binding
 returns the same diagnostics ports and closes its selected leases on shutdown.
