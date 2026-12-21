@@ -7395,11 +7395,12 @@ describe('AgentExecutor — system-prompt overlay reaches the bytes each transpo
   it.each(AGENT_DEFS.map(def => [def.id, def] as const))('launches %s in both modes through its registered transport', async (_id, def) => {
     const app = await probeOverlayDelivery(def, { cliIsolation: 'app', overlay: null });
     const owner = await probeOverlayDelivery(def, { cliIsolation: 'inherit-user', overlay: null });
-    const configKey = {
+    const configKeys: Readonly<Partial<Record<string, string>>> = {
       claude: 'CLAUDE_CONFIG_DIR', codex: 'CODEX_HOME', opencode: 'XDG_CONFIG_HOME',
       'opencode-acp': 'XDG_CONFIG_HOME', amp: 'AMP_SETTINGS_FILE', pi: 'PI_CODING_AGENT_DIR',
       qoder: 'QODER_CONFIG_DIR', reasonix: 'REASONIX_HOME',
-    }[def.id];
+    };
+    const configKey = configKeys[def.id];
     if (configKey) {
       expect(app.env[configKey]).toMatch(/jini-(?:cli-app|codex-home)-/);
       expect(owner.env[configKey] ?? '').not.toMatch(/jini-(?:cli-app|codex-home)-/);
