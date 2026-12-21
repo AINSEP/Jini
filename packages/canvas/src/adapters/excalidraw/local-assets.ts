@@ -10,7 +10,9 @@ const cdnFallback = /,\s*url\(["']?https:\/\/esm\.sh\/@excalidraw\/[^)]*\)(?:\s*
 function configureLocalExcalidrawAssets() {
   // SSR and test DOMs may not provide either browser global.
   if (typeof window === 'undefined') return;
-  window.EXCALIDRAW_ASSET_PATH ??= new URL('./excalidraw/', document.baseURI).href;
+  // Web routes share the public root, while packaged file URLs resolve beside the document.
+  window.EXCALIDRAW_ASSET_PATH ??= window.location.protocol === 'file:'
+    ? new URL('./excalidraw/', document.baseURI).href : '/excalidraw/';
   const NativeFontFace = window.FontFace;
   if (typeof NativeFontFace !== 'function') return;
   window.FontFace = class extends NativeFontFace {
