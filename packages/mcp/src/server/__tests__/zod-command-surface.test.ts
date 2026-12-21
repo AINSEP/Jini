@@ -62,15 +62,18 @@ it('reports precise field pointers when a Zod pipeline narrows an open input val
     name: 'execute_delegated_tool', input: { toolId: command.id, input: { payload } },
   });
   expect(await execute([{}])).toMatchObject({ isError: true, structuredContent: {
-    issues: [{ path: '/payload/0/count', kind: 'missing', schema: {} }],
+    issues: [{ path: '/payload/0/count', kind: 'missing', schema: {}, expectedType: 'number', receivedType: 'undefined' }],
   } });
-  expect(await execute([{ count: 'many', 'other/key': true }])).toMatchObject({ isError: true, structuredContent: {
+  const wrong = await execute([{ count: 'many', 'other/key': true }]);
+  expect(wrong).toMatchObject({ isError: true, structuredContent: {
     issues: expect.arrayContaining([
-      { path: '/payload/0/count', kind: 'wrong_type', schema: {} },
-      { path: '/payload/0/other~1key', kind: 'unknown', schema: { additionalProperties: false } },
+      { path: '/payload/0/count', kind: 'wrong_type', schema: {}, expectedType: 'number', receivedType: 'string' },
+      { path: '/payload/0/other~1key', kind: 'unknown', schema: { additionalProperties: false }, receivedType: 'boolean' },
     ]),
   } });
   expect(dispatch).not.toHaveBeenCalled();
+  expect(JSON.stringify(wrong.content)).toContain('[jini:invalid_command_arguments]');
+  expect(JSON.stringify(wrong)).not.toContain('many');
   expect(await execute([{ count: 1 }])).not.toHaveProperty('isError');
   expect(dispatch).toHaveBeenCalledOnce();
 });

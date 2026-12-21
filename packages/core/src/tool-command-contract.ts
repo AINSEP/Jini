@@ -75,8 +75,9 @@ function safeIssue(issue: CommandInputIssue, input: unknown): CommandInputIssue 
   const expected = childAt(issue.schema, 'type');
   return {
     ...issue,
-    path: redactSecrets({ input: issue.path, policy: 'aggressive', redactPii: false }).slice(0, 256),
-    ...(typeof expected === 'string' ? { expectedType: expected } : {}),
+    // Unknown field names can be caller-supplied values. Mask opaque values in those paths.
+    path: redactSecrets({ input: issue.path }, { policy: issue.kind === 'unknown' ? 'aggressive' : 'conservative', redactPii: false }).slice(0, 256),
+    ...(typeof expected === 'string' ? { expectedType: issue.expectedType ?? expected } : {}),
     receivedType: inputType(commandValueAt({ value: input, path })),
   };
 }
