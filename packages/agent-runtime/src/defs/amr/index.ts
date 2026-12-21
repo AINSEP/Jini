@@ -270,6 +270,7 @@ export const amrAgentDef = {
   fallbackModels: [] as RuntimeModelOption[],
   buildArgs: () => ['agent', 'run', '--runtime', 'opencode'],
   streamFormat: 'acp-json-rpc',
+  liveChat: { transport: 'acp', peerTurns: 'record-only' },
   // AMR is a genuine ACP-native def (same `acp-json-rpc` transport as devin/hermes/kilo/kimi/
   // kiro/reasonix/trae-cli/vibe), so it gets the caller's external MCP servers the same way those
   // 8 do: merged into the `session/new` `mcpServers` array. `buildMcpBridgeDelivery` dispatches on
