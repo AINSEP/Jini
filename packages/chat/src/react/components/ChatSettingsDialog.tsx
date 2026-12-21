@@ -39,6 +39,8 @@ export function ChatSettingsDialog({ useChatSettingsViewHook = useChatSettingsVi
   useChatSettingsViewHook?: typeof useChatSettingsView;
   open: boolean; onClose: () => void; displaySections: readonly ChatSettingsSection[];
   permissions: ChatPermissionsPort; t?: (key: string) => string;
+  /** Request port for the local daemon preference if the host does not supply a settings port. */
+  personalCliToolsFetch?: typeof globalThis.fetch;
   /** The chat's Always on setting; absent hides the switch (hosts without live chats). */
   alwaysOn?: ChatAlwaysOnPort;
   /** The host's history compaction setting; absent hides the switch. Its info tip carries `HISTORY_COMPACTION_INFO`. */
@@ -79,7 +81,7 @@ export function ChatSettingsDialog({ useChatSettingsViewHook = useChatSettingsVi
       const verticalOutside = y < box.top || y > box.bottom;
       if ((x === 0 && y === 0) || horizontalOutside || verticalOutside) required.onClose();
     }}>
-    <ChatSettingsBody open={required.open} vm={vm} titleId={titleId} closeRef={closeRef} onClose={required.onClose} displayExtra={required.displayExtra} />
+    <ChatSettingsBody open={required.open} personalCliToolsFetch={required.personalCliToolsFetch} vm={vm} titleId={titleId} closeRef={closeRef} onClose={required.onClose} displayExtra={required.displayExtra} />
   </dialog>;
 }
 
@@ -116,7 +118,7 @@ function renderHistoryCompaction(view: NonNullable<ReturnType<typeof useChatSett
   </fieldset>;
 }
 
-function renderPermissions(vm: ReturnType<typeof useChatSettingsView>, open: boolean) {
+function renderPermissions(vm: ReturnType<typeof useChatSettingsView>, open: boolean, personalCliToolsFetch: typeof globalThis.fetch | undefined) {
   return <>
     <p className="jini-chat-settings-note">{vm.t('Permission changes apply to the next run.')}</p>
     {vm.permissions.unavailableReason && <p className="jini-chat-settings-note">{vm.t(vm.permissions.unavailableReason)}</p>}
@@ -130,7 +132,7 @@ function renderPermissions(vm: ReturnType<typeof useChatSettingsView>, open: boo
     </div>
     {vm.permissions.busy && <p role="status" className="jini-chat-settings-note">{vm.t('Saving…')}</p>}
     {vm.permissions.error && <p role="alert" className="jini-chat-settings-error">{vm.permissions.error}</p>}
-    <PersonalCliToolsSwitch open={open} vm={vm} />
+    <PersonalCliToolsSwitch open={open} vm={vm} fetch={personalCliToolsFetch} />
     {vm.alwaysOn && <div className="jini-chat-settings-always-on">
       <SettingSwitch label={vm.alwaysOn.label} checked={vm.alwaysOn.checked} disabled={vm.alwaysOn.disabled}
         onChange={checked => vm.alwaysOn?.onCheckedChange({ checked })}
@@ -140,9 +142,11 @@ function renderPermissions(vm: ReturnType<typeof useChatSettingsView>, open: boo
   </>;
 }
 
-function PersonalCliToolsSwitch({ open, vm }: { open: boolean; vm: ReturnType<typeof useChatSettingsView> }) {
+function PersonalCliToolsSwitch({ open, vm, fetch }: {
+  open: boolean; vm: ReturnType<typeof useChatSettingsView>; fetch: typeof globalThis.fetch | undefined;
+}) {
   const descriptionId = useId();
-  const setting = usePersonalCliToolsSetting({ open, port: vm.permissions.personalCliTools });
+  const setting = usePersonalCliToolsSetting({ open, port: vm.permissions.personalCliTools, fetch });
   // Some embedded hosts do not expose this preference.
   if (!setting) return null;
   return <div className="jini-chat-settings-always-on">
@@ -154,8 +158,9 @@ function PersonalCliToolsSwitch({ open, vm }: { open: boolean; vm: ReturnType<ty
   </div>;
 }
 
-function ChatSettingsBody({ open, vm, titleId, closeRef, onClose, displayExtra }: {
-  open: boolean; vm: ReturnType<typeof useChatSettingsView>; titleId: string; closeRef: React.RefObject<HTMLButtonElement | null>; onClose: () => void;
+function ChatSettingsBody({ open, personalCliToolsFetch, vm, titleId, closeRef, onClose, displayExtra }: {
+  open: boolean; personalCliToolsFetch: typeof globalThis.fetch | undefined;
+  vm: ReturnType<typeof useChatSettingsView>; titleId: string; closeRef: React.RefObject<HTMLButtonElement | null>; onClose: () => void;
   displayExtra: ReactNode;
 }) {
   return <>
@@ -169,6 +174,6 @@ function ChatSettingsBody({ open, vm, titleId, closeRef, onClose, displayExtra }
       aria-label={vm.tab === 'display' ? vm.t('Display') : vm.t('Agent permissions')}>
       {vm.tab === 'display' ? <>{vm.display.map(renderDisplaySection)}
         {vm.historyCompaction && renderHistoryCompaction(vm.historyCompaction)}{displayExtra}</>
-      : renderPermissions(vm, open)}
+      : renderPermissions(vm, open, personalCliToolsFetch)}
     </div>  </>;
 }

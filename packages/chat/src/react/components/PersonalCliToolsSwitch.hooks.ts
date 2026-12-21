@@ -20,7 +20,11 @@ async function readEnabled(response: Response): Promise<boolean> {
 }
 
 /** Read fresh state whenever the dialog opens. A host can supply its own authenticated settings port. */
-export function usePersonalCliToolsSetting({ open, port }: { open: boolean; port?: ChatPersonalCliToolsPort | undefined }) {
+export function usePersonalCliToolsSetting({ open, port, fetch = globalThis.fetch }: {
+  open: boolean;
+  port?: ChatPersonalCliToolsPort | undefined;
+  fetch?: typeof globalThis.fetch | undefined;
+}) {
   const [enabled, setEnabled] = useState<boolean>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -32,7 +36,7 @@ export function usePersonalCliToolsSetting({ open, port }: { open: boolean; port
       // Other chat hosts may omit the local daemon route. Only show an actionable switch after a read.
     });
     return () => controller.abort();
-  }, [open, port]);
+  }, [open, port, fetch]);
 
   async function save({ enabled: next }: { enabled: boolean }) {
     setBusy(true);

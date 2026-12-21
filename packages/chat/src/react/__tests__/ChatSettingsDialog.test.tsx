@@ -65,21 +65,16 @@ describe('advanced chat settings', () => {
     const fetchSetting = vi.fn()
       .mockResolvedValueOnce(Response.json({ enabled: true }))
       .mockResolvedValueOnce(Response.json({ enabled: false }));
-    vi.stubGlobal('fetch', fetchSetting);
-    try {
-      render(<ChatSettingsDialog open onClose={vi.fn()} displaySections={[]} permissions={{
-        enabled: true, canEdit: true, capabilities: [], onChange: vi.fn(),
-      }} />);
-      await user.click(screen.getByRole('tab', { name: 'Agent permissions' }));
-      const toggle = await screen.findByRole('switch', { name: 'Use personal settings' });
-      expect(toggle).toBeChecked();
-      await user.click(toggle);
-      expect(fetchSetting).toHaveBeenLastCalledWith('/api/settings/personal-cli-tools',
-        expect.objectContaining({ method: 'PUT', body: '{"enabled":false}' }));
-      expect(toggle).not.toBeChecked();
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    render(<ChatSettingsDialog open onClose={vi.fn()} displaySections={[]} personalCliToolsFetch={fetchSetting} permissions={{
+      enabled: true, canEdit: true, capabilities: [], onChange: vi.fn(),
+    }} />);
+    await user.click(screen.getByRole('tab', { name: 'Agent permissions' }));
+    const toggle = await screen.findByRole('switch', { name: 'Use personal settings' });
+    expect(toggle).toBeChecked();
+    await user.click(toggle);
+    expect(fetchSetting).toHaveBeenLastCalledWith('/api/settings/personal-cli-tools',
+      expect.objectContaining({ method: 'PUT', body: '{"enabled":false}' }));
+    expect(toggle).not.toBeChecked();
   });
 
   it('shows hosted permissions disabled', async () => {
