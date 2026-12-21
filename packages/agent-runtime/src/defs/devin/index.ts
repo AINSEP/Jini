@@ -42,5 +42,6 @@ export const devinAgentDef = {
         ? ['acp']
         : ['--permission-mode', 'dangerous', '--respect-workspace-trust', 'false', 'acp'],
     streamFormat: 'acp-json-rpc',
+    liveChat: { transport: 'acp', peerTurns: 'record-only' },
     ...ACP_NATIVE_DELIVERY,
 } satisfies RuntimeAgentDef;

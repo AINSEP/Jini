@@ -111,12 +111,20 @@ Install the optional peers required for the adapters selected by the host.
 - `spreadsheets/xlsx` provides `createNodeSheetCodec` and `encodeWorkbook` for CSV/XLSX. Pass the file processor’s `readXlsx`, `xlsxExporter.write`, and `detectCsvDelimiter` as host bindings.
 - `spreadsheets/univer-calc` provides headless formula calculation.
 - `spreadsheets/univer` mounts the selected workbook in a browser.
-- `spreadsheets/duckdb` adapts the existing Spreadsheets plugin's SQL engine. Pass the result of its `createDuckDbAnalysis()` as the query binding.
+- `spreadsheets/sql` defines the engine-neutral `WorkbookSqlEngine` port.
+- `spreadsheets/sqlite` is the default Node adapter. Install the optional `better-sqlite3` peer and pass `createWorkbookSqliteAnalysis()` as `analysis` when calling `createSheets`.
 - `spreadsheets/tools` provides frozen tool inputs, IDs, and host adapters.
 - `spreadsheets/styles.css` and `spreadsheets/univer.css` opt into the default chrome
   and engine structural/palette styles, respectively. Use
   `--jini-office-spreadsheets-grid-*` variables and the grid and portal data hooks
   to control appearance.
+
+SQLite queries run against an isolated in-memory table named `sheet`. Use the
+quoted column names from `sheet.inspect` and SQLite SQL. Boolean cells use SQLite
+integers and direct projections return booleans. The adapter honors the caller's
+row limit and abort signal. Hosts can set `limits.queryRows`, `limits.saveRows`,
+and `limits.sqlChars` on `createSheets`. Each limit defaults to unlimited.
+A missing peer produces `missing-better-sqlite3` with installation instructions.
 
 The Office plugin's spreadsheet fragment is available at
 `@jini-ai/agent-plugins/office/spreadsheets`. Mount it with the host's authenticated
