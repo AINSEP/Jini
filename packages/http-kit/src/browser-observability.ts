@@ -1,7 +1,9 @@
+import { randomBytes, randomUUID } from 'node:crypto';
 import express, { type Express } from 'express';
 import { z } from 'zod';
 import { browserObservabilityBatchBytes, browserObservabilityBatchSize, type AgentRunTrackingOptions, type AgentRunTrackingOutcome, type ObservabilityPort } from '@jini-ai/core/contracts/observability';
 import { ok, type RouteHostContext } from '@jini-ai/core/contracts/server';
+import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
 import { redactSecrets } from '@jini-ai/core/redaction';
 import { mountJsonRoute } from './adapter.js';
 
@@ -82,13 +84,19 @@ function deliverAgent(port: ObservabilityPort, event: EventOf<'agent'>): void {
   port.trackAgentRun(event.input, options).end(outcome);
 }
 
-function deliverError(port: ObservabilityPort, event: EventOf<'error'>) {
+/** The IDs of one stored browser error. `errorId` is the incident ID the port was given. */
+export type BrowserErrorReceipt = { ingressId: string; errorId: string };
+
+async function deliverError(port: ObservabilityPort, event: EventOf<'error'>): Promise<BrowserErrorReceipt | undefined> {
   const error = new Error(event.error.message);
   // The server-generated stack describes the relay. Only retain a supplied, redacted browser stack.
   if (event.error.stack === undefined) delete error.stack;
   else error.stack = event.error.stack;
   const { operation, attributes, level } = event.context;
-  return port.reportError({ error, context: { operation, attributes, ...(level === undefined ? {} : { level }) } });
+  const errorId = mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString('hex') });
+  const admitted = await port.reportError({ error, context: { operation, attributes, incidentId: errorId, ...(level === undefined ? {} : { level }) } });
+  // A refused report was not stored, so there is no incident to hand back.
+  return admitted === false ? undefined : { ingressId: randomUUID(), errorId };
 }
 
 function deliverMetric(port: ObservabilityPort, event: EventOf<'metric'>) {
@@ -105,7 +113,7 @@ function deliverRequest(port: ObservabilityPort, event: EventOf<'request'>): voi
   port.trackRequest(event.input, event.requestId === undefined ? {} : { requestId: event.requestId }).end(event.outcome);
 }
 
-function deliver(port: ObservabilityPort, event: Event) {
+function deliver(port: ObservabilityPort, event: Exclude<Event, { type: 'error' }>) {
   switch (event.type) {
     case 'operation': deliverOperation(port, event); break;
     case 'request': deliverRequest(port, event); break;
@@ -120,7 +128,6 @@ function deliver(port: ObservabilityPort, event: Event) {
       break;
     }
     case 'agent': deliverAgent(port, event); break;
-    case 'error': return deliverError(port, event);
     case 'metric': return deliverMetric(port, event);
   }
 }
@@ -140,8 +147,16 @@ export function registerBrowserObservabilityRoute(
         return ok({ value: batch.data });
       },
       handle: async ({ input }) => {
-        for (const event of input) await deliver(observability, event);
-        return ok({ value: { accepted: input.length } });
+        const receipts: BrowserErrorReceipt[] = [];
+        for (const event of input) {
+          if (event.type !== 'error') await deliver(observability, event);
+          else {
+            const receipt = await deliverError(observability, event);
+            if (receipt) receipts.push(receipt);
+          }
+        }
+        // Receipts follow the order of the batch's error events.
+        return ok({ value: { accepted: input.length, receipts } });
       },
     },
   }, { bodyParsers: [express.json({ limit: browserObservabilityBatchBytes })] });
