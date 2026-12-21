@@ -1,3 +1,4 @@
+import { usePersonalCliToolsSetting } from './PersonalCliToolsSwitch.hooks.js';
 import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { TabBar } from '@jini-ai/ui/tab-strip';
 import { closeLightboxDialog, InfoTip, openLightboxDialog } from '@jini-ai/ui/admin-widgets';
@@ -78,7 +79,7 @@ export function ChatSettingsDialog({ useChatSettingsViewHook = useChatSettingsVi
       const verticalOutside = y < box.top || y > box.bottom;
       if ((x === 0 && y === 0) || horizontalOutside || verticalOutside) required.onClose();
     }}>
-    <ChatSettingsBody vm={vm} titleId={titleId} closeRef={closeRef} onClose={required.onClose} displayExtra={required.displayExtra} />
+    <ChatSettingsBody open={required.open} vm={vm} titleId={titleId} closeRef={closeRef} onClose={required.onClose} displayExtra={required.displayExtra} />
   </dialog>;
 }
 
@@ -115,7 +116,7 @@ function renderHistoryCompaction(view: NonNullable<ReturnType<typeof useChatSett
   </fieldset>;
 }
 
-function renderPermissions(vm: ReturnType<typeof useChatSettingsView>) {
+function renderPermissions(vm: ReturnType<typeof useChatSettingsView>, open: boolean) {
   return <>
     <p className="jini-chat-settings-note">{vm.t('Permission changes apply to the next run.')}</p>
     {vm.permissions.unavailableReason && <p className="jini-chat-settings-note">{vm.t(vm.permissions.unavailableReason)}</p>}
@@ -129,6 +130,7 @@ function renderPermissions(vm: ReturnType<typeof useChatSettingsView>) {
     </div>
     {vm.permissions.busy && <p role="status" className="jini-chat-settings-note">{vm.t('Saving…')}</p>}
     {vm.permissions.error && <p role="alert" className="jini-chat-settings-error">{vm.permissions.error}</p>}
+    <PersonalCliToolsSwitch open={open} vm={vm} />
     {vm.alwaysOn && <div className="jini-chat-settings-always-on">
       <SettingSwitch label={vm.alwaysOn.label} checked={vm.alwaysOn.checked} disabled={vm.alwaysOn.disabled}
         onChange={checked => vm.alwaysOn?.onCheckedChange({ checked })}
@@ -138,8 +140,22 @@ function renderPermissions(vm: ReturnType<typeof useChatSettingsView>) {
   </>;
 }
 
-function ChatSettingsBody({ vm, titleId, closeRef, onClose, displayExtra }: {
-  vm: ReturnType<typeof useChatSettingsView>; titleId: string; closeRef: React.RefObject<HTMLButtonElement | null>; onClose: () => void;
+function PersonalCliToolsSwitch({ open, vm }: { open: boolean; vm: ReturnType<typeof useChatSettingsView> }) {
+  const descriptionId = useId();
+  const setting = usePersonalCliToolsSetting({ open, port: vm.permissions.personalCliTools });
+  // Some embedded hosts do not expose this preference.
+  if (!setting) return null;
+  return <div className="jini-chat-settings-always-on">
+    <SettingSwitch label={vm.t('Use personal settings')} checked={setting.enabled}
+      disabled={!vm.permissions.canEdit || setting.busy} descriptionId={descriptionId}
+      tooltip={vm.t('Lets the AI use your own Claude/Codex tools, settings and memory, including tools outside the app’s approval cards.')}
+      onChange={enabled => setting.onChange({ enabled })} />
+    {setting.error && <p role="alert" className="jini-chat-settings-error">{setting.error}</p>}
+  </div>;
+}
+
+function ChatSettingsBody({ open, vm, titleId, closeRef, onClose, displayExtra }: {
+  open: boolean; vm: ReturnType<typeof useChatSettingsView>; titleId: string; closeRef: React.RefObject<HTMLButtonElement | null>; onClose: () => void;
   displayExtra: ReactNode;
 }) {
   return <>
@@ -153,6 +169,6 @@ function ChatSettingsBody({ vm, titleId, closeRef, onClose, displayExtra }: {
       aria-label={vm.tab === 'display' ? vm.t('Display') : vm.t('Agent permissions')}>
       {vm.tab === 'display' ? <>{vm.display.map(renderDisplaySection)}
         {vm.historyCompaction && renderHistoryCompaction(vm.historyCompaction)}{displayExtra}</>
-      : renderPermissions(vm)}
+      : renderPermissions(vm, open)}
     </div>  </>;
 }

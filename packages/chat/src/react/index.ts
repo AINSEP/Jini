@@ -426,3 +426,4 @@ export { createAssistantTransportClient } from '../core/assistant-client/transpo
 export type { AssistantTransportOptions, AssistantTransportPorts } from '../core/assistant-client/transport.js';
 export { useChatPaneTransport } from './features/chat-pane/hooks/useChatPaneTransport.hooks.js';
 export type { ChatPaneTransportInput } from './features/chat-pane/hooks/useChatPaneTransport.hooks.js';
+export type { ChatPersonalCliToolsPort } from './components/PersonalCliToolsSwitch.hooks.js';

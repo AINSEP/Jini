@@ -46,6 +46,20 @@ describe('advanced chat settings', () => {
     expect(change).toHaveBeenCalledWith({ key: 'shell', enabled: false });
     expect(within(dialog).getByText('Permission changes apply to the next run.')).toBeTruthy();
   });
+  it('shows personal CLI settings and sends changes to the app settings owner', async () => {
+    const user = userEvent.setup(), onChange = vi.fn();
+    render(<ChatSettingsDialog open onClose={vi.fn()} displaySections={[]} permissions={{
+      enabled: true, canEdit: true, capabilities: [], onChange: vi.fn(),
+      personalCliTools: { enabled: true, onChange },
+    }} />);
+    await user.click(screen.getByRole('tab', { name: 'Agent permissions' }));
+    const toggle = screen.getByRole('switch', { name: 'Use personal settings' });
+    expect(toggle).toBeChecked();
+    expect(toggle).toHaveAccessibleDescription(/Claude\/Codex tools, settings and memory.*outside the app’s approval cards/);
+    await user.click(toggle);
+    expect(onChange).toHaveBeenCalledWith({ enabled: false });
+  });
+
   it('shows hosted permissions disabled', async () => {
     render(<ChatSettingsDialog open onClose={vi.fn()} displaySections={[]} permissions={{
       enabled: false, canEdit: false, unavailableReason: 'Not available on hosted sites',
