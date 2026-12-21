@@ -1,0 +1,32 @@
+import { createFanOutAiTraceSink, noopAiTraceSink, type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
+import type { LocalTraceOpenOptions, LocalTraceOpener, ObservabilityPort } from '@jini-ai/core/contracts/observability';
+import { combineObservabilityPorts } from '@jini-ai/diagnostics/observability';
+import { createTracker } from '@jini-ai/diagnostics/observability/node';
+
+export interface DefaultLocalObservabilityOptions extends LocalTraceOpenOptions {
+  extraSinks?: readonly ObservabilityPort[];
+  aiTraceSinks?: readonly AiTraceSink[];
+}
+
+/** Composes local diagnostics and host-supplied destinations. Close drains the local store. */
+export function createDefaultLocalObservability(
+  { appName, dataDir, openLocalTrace }: { appName: string; dataDir: string; openLocalTrace: LocalTraceOpener },
+  options: DefaultLocalObservabilityOptions = {},
+) {
+  const local = openLocalTrace({ appName, dataDir }, options);
+  const ports = [...(options.extraSinks ?? [])];
+  const aiTraceSinks = [...(options.aiTraceSinks ?? [])];
+  // Keep independent exporters active even when the optional local driver cannot load.
+  if (local) {
+    ports.unshift(local.observability);
+    aiTraceSinks.unshift(local.aiTraceSink);
+  }
+  const observability = combineObservabilityPorts({ ports });
+  return {
+    observability,
+    // An unavailable driver with no other AI destination uses the existing noop sink.
+    aiTraceSink: aiTraceSinks.length === 0 ? noopAiTraceSink : createFanOutAiTraceSink({ sinks: aiTraceSinks }),
+    tracker: createTracker({ observability }),
+    close: async () => { await local?.close(); },
+  };
+}

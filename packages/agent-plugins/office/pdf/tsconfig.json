@@ -1,0 +1,20 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "../../..",
+    "noEmit": true,
+    "lib": [
+      "ES2023",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "paths": {
+      "@jini-ai/office/pdf": [
+        "../../../office/src/pdf.ts"
+      ]
+    }
+  },
+  "include": [
+    "src"
+  ]
+}

@@ -19,8 +19,21 @@ export type LiveTurnSink<Platform extends LiveSessionPlatform> = {
 
 /** One owner turn bound to a live process. */
 export interface LiveTurn<Platform extends LiveSessionPlatform> {
+  /** Native RPC drivers finish on a protocol response instead of a child close. */
+  rpc?: {
+    readonly format: 'acp-json-rpc' | 'pi-rpc';
+    readonly acpState: {
+      resume?: { sessionId: string | null; durableSessionId: string | null; nextId: number; activeModel: string | null };
+    };
+    onExit(listener: (code: number | null, signal: Platform['signal'] | null) => Promise<void>): void;
+    finish(settle: () => Promise<void>, sessionId?: string | null): void;
+    nextRequestId(): number;
+    cancel(interrupt: () => void): void;
+  };
+  readonly promptInputFormat?: 'stream-json';
   ownerMessageId: string;
   sessionId: string | undefined;
+  dispatch?(input: { prompt: string; imagePaths: readonly string[] }): void;
   attach(sink: LiveTurnSink<Platform>): void;
   complete(): void;
   peer(event: Frame): void;
@@ -56,7 +69,8 @@ type Run = { runId: string };
 export type LiveBinding = {
   input: { runId: string; newSessionId?: string | null | undefined; resumeSessionId?: string | null | undefined };
   launch: { config: string; servers: Frame };
-  staged: { closeToolConnection: (() => Promise<void>) | undefined };
+  staged: { closeToolConnection: (() => Promise<void>) | undefined;
+    home?: { path: string; retain(): () => Promise<void> } };
 };
 
 /** Process and persistence effects delegated back to the daemon that owns them. */
@@ -108,6 +122,8 @@ export type RuntimeLiveSessionFactory<Platform extends LiveSessionPlatform> = (p
 
 /** A runtime-selected live session transport that can inspect the resolved launch format. */
 export interface RuntimeLiveChatWire<Platform extends LiveSessionPlatform> {
+  /** Use run-home staging and let the session rotate the next owner's staged configuration. */
+  readonly launchStaging?: 'run-home';
   readonly accepts: (input: { format: string; prompt: string | undefined }) => boolean;
   readonly createSession: RuntimeLiveSessionFactory<Platform>;
 }

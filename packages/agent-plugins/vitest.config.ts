@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 export default defineConfig({
   // The tools subpath projects into @jini-ai/plugins/host; test against its source, not a stale dist.
   resolve: { alias: [
+    { find: /^@jini-ai\/office\/pdf$/u, replacement: fileURLToPath(new URL('../office/src/pdf.ts', import.meta.url)) },
     { find: /^@jini-ai\/plugins\/host\/node\/archive-reader$/, replacement: fileURLToPath(new URL('../plugins/src/host/node/archive-reader.ts', import.meta.url)) },
     { find: /^@jini-ai\/plugins\/host\/node$/, replacement: fileURLToPath(new URL('../plugins/src/host/node/index.ts', import.meta.url)) },
     { find: /^@jini-ai\/plugins\/host$/, replacement: fileURLToPath(new URL('../plugins/src/host/index.ts', import.meta.url)) },

@@ -73,9 +73,9 @@ The names in the argument columns are fields of their respective objects. `http`
 
 ## Discovery policy and pinned transport
 
-`createIssuerBoundDiscoveryPolicy({})` returns a policy with `assertMetadata({ issuer, document })`. Discovery uses this HTTPS-only policy by default. A supplied `issuer` must equal the requested string exactly. An omitted issuer retains the requested issuer fallback. Supplied authorization, token, registration and device endpoints must be absolute URLs on the requested issuer's origin without userinfo. Policy rejection is terminal across fallback documents and advertised issuers.
+`createIssuerBoundDiscoveryPolicy({})` returns a policy with `assertMetadata({ issuer, document })`. Discovery uses this HTTPS-only policy by default. A supplied `issuer` must equal the requested string exactly. An omitted issuer retains the requested issuer fallback. Supplied authorization, token, registration and device endpoints must be absolute URLs without userinfo. The optional `endpointOrigin` defaults to `'any'`, which permits endpoints on different origins. Set `'same-origin'` to require identical origins, including scheme and port, or `'same-site'` to compare registrable domains. The latter uses the last two hostname labels (or the whole IP address), so it cannot distinguish registrants under multi-label public suffixes such as `co.uk`. Policy rejection is terminal across fallback documents and advertised issuers.
 
-Pass an `OAuthUrlGuard` explicitly to add host restrictions or allow local development over HTTP. The policy accepts HTTP only when the guard permits it and the endpoint host is `localhost`, an IPv4 address in `127.0.0.0/8`, or `[::1]`. All other hosts require HTTPS.
+Pass an `OAuthUrlGuard` in the optional second object to validate each endpoint against host restrictions or allow local development over HTTP. The discovery flow continues to apply its own guard to projected endpoints. The policy accepts HTTP only when the guard permits it and the endpoint host is `localhost`, an IPv4 address in `127.0.0.0/8`, or `[::1]`. All other hosts require HTTPS.
 
 ```ts
 import { fetchAuthorizationServerMetadata } from '@jini-ai/oauth';

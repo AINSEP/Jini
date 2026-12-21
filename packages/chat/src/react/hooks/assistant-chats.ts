@@ -4,6 +4,7 @@ import type { LastConversationStore } from "./last-conversation-store.js";
 import { activeRunStub, messageWriteKey, persistableMessages } from "../../core/assistant-client/messages.js";
 import type { AssistantConversation } from "../../core/assistant-client/messages.js";
 import type { AssistantChatsPort, AssistantChatsClientPorts, AssistantChatsClient, UseAssistantChats, SaveOutcome } from "./assistant-chats-contracts.js";
+import { useForkFromMessage } from "./fork-from-message.js";
 import { createAssistantSaveAttempts, type SaveWithRetry } from './assistant-chat-save-attempts.js';
 
 /** Bind effects once; the returned hook captures its conversation port at mount.
@@ -912,17 +913,28 @@ function useAssistantChats(
   const persistRunStub = usePersistAssistantStub({ ...state, ports });
   const ensureConversationId = useAdoptAssistantChat({ ...state, markListMutated: list.markListMutated });
   const onMessagesChange = useAssistantMessageChanges({ ...state, flush, ensureConversationId, persistRunStub });
+  const fork = useForkFromMessage({ source: state, summarize: ports.summarizeFork, port: {
+    create: firstMessage => port.createConversation({ firstMessage }, {}),
+    save: input => port.saveMessage(input, {}),
+    remove: id => port.deleteConversation({ id }, {}),
+    select: conversation => {
+      list.markListMutated();
+      state.setConversations(prependConversation({ ...conversation, messageCount: 1 }));
+      select(conversation.id);
+    },
+  } });
   // Boundary adapters keep the hook's stable action identities and lexical race guards intact.
   const actions = useMemo(() => ({
     select: ({ id }: { id: string }, _options: Record<string, never> = {}) => select(id),
     create: (_required: Record<string, never>, _options: Record<string, never> = {}) => create(),
     remove: ({ id }: { id: string }, _options: Record<string, never> = {}) => remove(id),
     rename: ({ id, title }: { id: string; title: string }, _options: Record<string, never> = {}) => rename(id, title),
-    onMessagesChange: ({ messages }: { messages: ChatMessage[] }, _options: Record<string, never> = {}) => onMessagesChange(messages),
+    onMessagesChange: ({ messages }: { messages: ChatMessage[] }, _options: Record<string, never> = {}) => { fork.observeMessages(messages); onMessagesChange(messages); },
     ensureConversationId: (_required: Record<string, never>, _options: Record<string, never> = {}) => ensureConversationId(),
     persistUserTurn: ({ conversationId, message }: { conversationId: string; message: ChatMessage }, _options: Record<string, never> = {}) => persistUserTurn(conversationId, message),
-  }), [select, create, remove, rename, onMessagesChange, ensureConversationId, persistUserTurn]);
-  return { conversations, activeId, paneKey, initialMessages, ...actions };
+  }), [select, create, remove, rename, onMessagesChange, ensureConversationId, persistUserTurn, fork.observeMessages]);
+  return { conversations, activeId, paneKey, initialMessages, ...actions,
+    onForkFromMessage: fork.onForkFromMessage, forkError: fork.error };
 }
 
 

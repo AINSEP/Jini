@@ -15,6 +15,7 @@
     "src/observability-sqlite-trace/reader.ts",
     "src/observability-sqlite-trace/index.ts",
     "src/observability-sqlite-trace/load.ts",
+    "src/observability-sqlite-trace/default.ts",
     "src/xai/media/index.ts",
     "src/xai/routes.ts",
     "src/xai/oauth-port.ts",

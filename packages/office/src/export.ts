@@ -60,8 +60,8 @@ export interface OfficeArtifacts {
   get(ref: ArtifactRef): Promise<Artifact | undefined>;
   read(ref: ArtifactRef, signal?: OfficeAbortSignal): Promise<Uint8Array>;
   /** Check preconditions during atomic publication of bytes, metadata and links. */
-  save(input: ArtifactWrite): Promise<Artifact>;
-  saveBatch(inputs: readonly ArtifactWrite[]): Promise<Artifact[]>;
+  save(input: ArtifactWrite, signal?: OfficeAbortSignal): Promise<Artifact>;
+  saveBatch(inputs: readonly ArtifactWrite[], signal?: OfficeAbortSignal): Promise<Artifact[]>;
   rename(input: ArtifactRename): Promise<Artifact>;
   setShared(input: ArtifactShare): Promise<void>;
   setTrash(input: ArtifactTrash): Promise<Artifact>;
@@ -70,3 +70,6 @@ export interface OfficeArtifacts {
 export interface FileDelivery {
   download(file: OfficeFile, signal?: OfficeAbortSignal): Promise<void>;
 }
+
+export { createSavedExporter, editorExportInput, officeExportAction } from './export/saved.js';
+export type { ArtifactDestination, ExportArtifact, ExportFormat, SavedExportAdapter, SavedExportHost, SavedExportRequest, SavedExportSource } from './export/saved.js';
