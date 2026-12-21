@@ -4,7 +4,7 @@ import { claimStrategy, type RoutineRunAttempt } from './durable-scheduler.js';
 import { publicRoutineRefs, type RoutineDelivery } from './delivery.js';
 import { RoutineExecution } from './execution.js';
 import { effectiveRoutineLimits, missingRoutineHandler, RoutineJobError, routineJobKind } from './handlers.js';
-import type { RoutineHandlerRegistry, RoutineJobContext, RoutineJobHandler, RoutineJobOutcome } from './handlers.js';
+import type { RoutineHandlerSet, RoutineJobContext, RoutineJobHandler, RoutineJobOutcome } from './handlers.js';
 import { RoutineActiveError, RoutineSlotPendingError } from './routine-errors.js';
 import { createMemoryRoutineSpendLedger, createRoutineSpendGate } from './spending.js';
 import type { Routine, RoutinePersistence, RoutineRun, RoutineRunCompletion, RoutineRunHandlerStart, RoutineRunTrigger } from './types.js';
@@ -31,7 +31,7 @@ interface RunAdmission {
 }
 
 interface RunnerInput {
-  registry: RoutineHandlerRegistry;
+  registry: RoutineHandlerSet;
   persistence: RoutinePersistence;
   delivery: RoutineDelivery;
   now: () => number;

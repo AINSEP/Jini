@@ -94,7 +94,7 @@ export function routineJobKind(routine: Routine): string {
   return routine.job?.kind ?? 'agent-prompt';
 }
 
-export class RoutineHandlerRegistry {
+export class RoutineHandlerSet {
   private readonly handlers = new Map<string, RoutineJobHandler>();
   private readonly validators = new Map<string, Validator>();
 
@@ -136,6 +136,9 @@ export class RoutineHandlerRegistry {
     return engineWarnings(this.get(job.kind)!, job.input, grants);
   }
 }
+
+/** @deprecated Use {@link RoutineHandlerSet}. Kept so existing hosts keep compiling. */
+export { RoutineHandlerSet as RoutineHandlerRegistry };
 
 export function effectiveRoutineLimits(handler: RoutineJobHandler, overrides?: RoutineLimits | null): RoutineLimits {
   const defaults = handler.kind === 'agent-run' ? { costMicros: 1_000_000, timeMs: 15 * 60_000 } : {};
