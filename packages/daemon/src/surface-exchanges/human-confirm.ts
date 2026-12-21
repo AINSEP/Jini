@@ -22,6 +22,12 @@ export const HUMAN_CONFIRM_CHOICE_PARAM = "choice";
  */
 export type HumanConfirmOutcome = { confirmed: true; choice?: string; respondedBy?: "agent" | "human" } | Extract<ConfirmationOutcome, { confirmed: false }>;
 
+/** An access grant or a card that offers a choice needs the person's own answer every time. */
+function answeredBySchedule({ ctx, spec }: { ctx: ToolExecutionContext; spec: HumanConfirmSpec }): boolean {
+  if (ctx.signal.aborted || spec.access || spec.alternatives?.length) return false;
+  return approvedWithSchedule({ run: ctx.run, executionId: ctx.executionId, toolId: spec.toolId, input: ctx.input });
+}
+
 /**
  * Shows the confirmation dialog and waits for the human's answer.
  *
@@ -37,9 +43,7 @@ export async function requireHumanConfirm(
 ): Promise<HumanConfirmOutcome> {
   await requireDeleteGrant({ surfaces, toolId: spec.toolId, principalId: ctx.principal.id });
   await requireAccessApprover({ surfaces, principalId: ctx.principal.id, toolId: spec.toolId, access: spec.access });
-  // An access grant or a card that offers a choice needs the person's own answer every time.
-  if (!ctx.signal.aborted && !spec.access && !spec.alternatives?.length
-    && approvedWithSchedule({ run: ctx.run, executionId: ctx.executionId, toolId: spec.toolId, input: ctx.input })) return { confirmed: true };
+  if (answeredBySchedule({ ctx, spec })) return { confirmed: true };
   if (!emitSurface) {
     throw new ToolInputError({ message: `${spec.errorCode}_NO_CONFIRMATION_CHANNEL: ${spec.toolId}: this execution context has no interactive ` +
         "confirmation channel (no emitSurface), so a human cannot approve this action here. Nothing was changed." });

@@ -51,6 +51,12 @@ function isNotification(outcome: RoutineRunCompletion | RoutineJobOutcome): outc
   return 'notify' in outcome && outcome.notify !== undefined;
 }
 
+/** The person approved the schedule's own runs. Somebody starting it by hand is there to answer a card. */
+function approvedActions({ routine, trigger }: Pick<GenericRunInput, 'routine' | 'trigger'>): Pick<RoutineJobContext, 'actionGate'> {
+  const actions = trigger === 'scheduled' ? routine.grants?.actions : undefined;
+  return actions?.length ? { actionGate: createRoutineActionGate({ actions }) } : {};
+}
+
 export class GenericRoutineRunner {
   private readonly active = new Map<string, ActiveJob>();
   private readonly memoryLedger = createMemoryRoutineSpendLedger();
@@ -184,13 +190,11 @@ export class GenericRoutineRunner {
       },
       entry: line => this.entry(runId, line),
     }, { approve: this.input.approveSpend });
-    // The person approved the schedule's own runs. Somebody starting it by hand is there to answer a card.
-    const actions = trigger === 'scheduled' ? routine.grants?.actions : undefined;
     return {
       routine, input: routine.job?.input, runId, trigger, catchUp: options.catchUp ?? false,
       slotAt: options.scheduledSlotAt ?? null, signal, scheduled: true, grants: routine.grants ?? null,
       record: usage => execution.record(usage), entry,
-      spendGate, ...(actions?.length ? { actionGate: createRoutineActionGate({ actions }) } : {}),
+      spendGate, ...approvedActions({ routine, trigger }),
     };
   }
 

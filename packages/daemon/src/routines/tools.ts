@@ -142,6 +142,13 @@ function describeSchedule(schedule: unknown): string {
 type CardFields = Pick<HumanConfirmSpec, "errorCode" | "title" | "description" | "details" | "confirmLabel" | "danger">;
 type ApprovalCardRow = { name?: string; prompt?: string; job?: unknown; spend?: unknown; grants?: RoutineGrants | null; schedule?: unknown; agentId?: string | null | undefined; model?: string | null | undefined };
 
+function grantDetails(grants: RoutineGrants | null | undefined): CardFields["details"] {
+  return [
+    ...(grants?.browser === "full" ? [{ label: "Browser access", value: "This job can act on web pages, including checkout pages. The spending cap does not cover purchases made in the browser." }] : []),
+    ...(grants?.actions ?? []).map(({ toolId, input }) => ({ label: "Runs once per scheduled run without asking", value: `${toolId} ${JSON.stringify(input)}` })),
+  ];
+}
+
 /** Card body: the facts the owner is approving, in their language through `copy`. */
 function cardFields({ copy, title, row, danger = false }: { copy: RoutineCopy; title: RoutineCopyKey; row: ApprovalCardRow; danger?: boolean }): CardFields {
   const label = (key: RoutineCopyKey) => copy({ key }, {});
@@ -152,8 +159,7 @@ function cardFields({ copy, title, row, danger = false }: { copy: RoutineCopy; t
       { label: label("Schedule"), value: describeSchedule(row.schedule) }, { label: label("Prompt"), value: row.prompt ?? "" },
       ...(row.job ? [{ label: "Job", value: JSON.stringify(row.job) }] : []),
       ...(row.spend ? [{ label: "Spending", value: JSON.stringify(row.spend) }] : []),
-      ...(row.grants?.browser === "full" ? [{ label: "Browser access", value: "This job can act on web pages, including checkout pages. The spending cap does not cover purchases made in the browser." }] : []),
-      ...(row.grants?.actions ?? []).map(({ toolId, input }) => ({ label: "Runs once per scheduled run without asking", value: `${toolId} ${JSON.stringify(input)}` })),
+      ...grantDetails(row.grants),
       { label: label("Agent"), value: row.agentId ?? "Default" }, { label: label("Model"), value: row.model ?? "Default" },
     ],
   };

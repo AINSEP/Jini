@@ -175,6 +175,12 @@ function placeToolUse<Row>({ state, id }: { state: WalkState<Row>; id: string })
   }
 }
 
+/** Usage and step-start markers separate paragraphs even when no tool/card renders there.
+ * Tool and card events keep their own placement rules (a folded card or repeated tool id never splits). */
+function endsParagraph({ ev }: { ev: AgentEvent }): boolean {
+  return (ev.kind === 'usage' || ev.kind === 'status') && isAssistantStepBoundary({ event: ev });
+}
+
 function placeEvent<Row>(
   { state, ev }: { state: WalkState<Row>; ev: AgentEvent },
   { slotOf, includeThinking }: { slotOf: SlotOf; includeThinking: boolean },
@@ -187,15 +193,22 @@ function placeEvent<Row>(
     if (includeThinking) placeThinking({ state, text: ev.text });
     return;
   }
-  // Usage and step-start markers separate paragraphs even when no tool/card renders there.
-  // Tool and card events keep their own placement rules (a folded card or repeated tool id never splits).
-  if ((ev.kind === 'usage' || ev.kind === 'status') && isAssistantStepBoundary({ event: ev })) flushText({ state });
+  if (endsParagraph({ ev })) flushText({ state });
   // Emitted per boundary, before any slot dedupe below, so every reply gets its own end marker.
   if (isReplyBoundary({ event: ev })) placeReplyEnd({ state });
   // A slow-run notice describes the present, so it is placed once, after everything else.
   if (isSlowRunNotice({ event: ev })) return;
   if (ev.kind === 'ext') { placeExt({ state, ev }, { slotOf }); return; }
   if (ev.kind === 'tool_use') placeToolUse({ state, id: ev.id });
+}
+
+/** The run's present state goes last, below everything it has already said or done. */
+function placeSlowRunNotice<Row>(
+  { state, events }: { state: WalkState<Row>; events: readonly AgentEvent[] },
+  { slotOf }: { slotOf: SlotOf },
+): void {
+  const slowRun = currentSlowRunNotice({ events });
+  if (slowRun) placeExt({ state, ev: slowRun }, { slotOf });
 }
 
 /**
@@ -238,8 +251,7 @@ export function interleaveMessageBlocks<Row extends { id: string }>(
   };
   for (const ev of ordered) placeEvent({ state, ev }, { slotOf, includeThinking });
   flushText({ state });
-  const slowRun = currentSlowRunNotice({ events });
-  if (slowRun) placeExt({ state, ev: slowRun }, { slotOf });
+  placeSlowRunNotice({ state, events }, { slotOf });
 
   // Every row must have found its place. If one did not, the message would render with a tool card
   // missing entirely — strictly worse than the flat layout it would have had.
