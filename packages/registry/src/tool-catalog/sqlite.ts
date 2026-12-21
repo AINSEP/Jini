@@ -26,7 +26,7 @@
  * change can use it as a candidate pre-filter for very large catalogs; see `searchToolCatalog`.
  */
 import { DEFAULT_TOOL_SEARCH_LIMIT, discoveryInputSignature, toolSearchHitText } from '@jini-ai/core/tool-call-text';
-import { bm25fToolSearchEngine, createToolSearchIndex, type ToolSearchEngine, type ToolSearchIndex } from '@jini-ai/core/tool-search-ranker';
+import { catalogProvenance, bm25fToolSearchEngine, createToolSearchIndex, type ToolSearchEngine, type ToolSearchIndex } from '@jini-ai/core/tool-search-ranker';
 
 import type { ToolCatalogEntry, ToolCatalogSearchHit } from './index.js';
 export type { ToolCatalogEntry, ToolCatalogSearchHit } from './index.js';
@@ -45,6 +45,8 @@ export interface ToolCatalogSqliteDb {
 interface RankedRow {
   readonly rowid: number; readonly id: string; readonly description: string; readonly source: string;
   readonly purpose: string | null;
+  readonly provenance: ToolCatalogEntry['provenance'] | null;
+  readonly serverName: string | null;
 }
 
 /**
@@ -92,13 +94,19 @@ export function ensureToolCatalogTables({ db }: { db: ToolCatalogSqliteDb }, _op
         updated_at        INTEGER NOT NULL,
         keywords          TEXT,
         usage_notes       TEXT,
-        purpose           TEXT
+        purpose           TEXT,
+        provenance        TEXT,
+        server_name       TEXT
       );
     `);
     const columns = columnNames(db, 'PRAGMA table_info(tool_catalog)');
     if (!columns.has('keywords')) db.exec('ALTER TABLE tool_catalog ADD COLUMN keywords TEXT');
     if (!columns.has('usage_notes')) db.exec('ALTER TABLE tool_catalog ADD COLUMN usage_notes TEXT');
     if (!columns.has('purpose')) db.exec('ALTER TABLE tool_catalog ADD COLUMN purpose TEXT');
+
+    // Existing catalogs can be read before they are reseeded with provenance.
+    if (!columns.has('provenance')) db.exec('ALTER TABLE tool_catalog ADD COLUMN provenance TEXT');
+    if (!columns.has('server_name')) db.exec('ALTER TABLE tool_catalog ADD COLUMN server_name TEXT');
 
     const ftsColumns = columnNames(db, 'PRAGMA table_info(tool_catalog_fts)');
     if (ftsColumns.has('keywords') && ftsColumns.has('usage_notes')) return;
@@ -145,8 +153,8 @@ function writeCatalogRows({ db, entries, now, snapshotToken }: {
   withCatalogSavepoint(db, () => {
     db.prepare('DELETE FROM tool_catalog').run();
     const insert = db.prepare(`
-      INSERT INTO tool_catalog (id, description, input_schema_json, source, updated_at, keywords, usage_notes, purpose)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO tool_catalog (id, description, input_schema_json, source, updated_at, keywords, usage_notes, purpose, provenance, server_name)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     for (const entry of entries) {
       insert.run(
@@ -158,6 +166,8 @@ function writeCatalogRows({ db, entries, now, snapshotToken }: {
         entry.keywords ?? null,
         entry.usageNotes ?? null,
         entry.purpose ?? null,
+        entry.provenance ?? null,
+        entry.serverName ?? null,
       );
     }
     db.exec(REBUILD_FTS);
@@ -175,8 +185,8 @@ function writeCatalogRows({ db, entries, now, snapshotToken }: {
 }
 
 export function getToolCatalogEntry({ db, id }: { db: ToolCatalogSqliteDb; id: string }, _optional: Record<string, never> = {}): ToolCatalogEntry | null {
-  const row = db.prepare('SELECT id, description, purpose, input_schema_json, source FROM tool_catalog WHERE id = ?').get(id) as
-    | { id: string; description: string; purpose: string | null; input_schema_json: string | null; source: string }
+  const row = db.prepare('SELECT id, description, purpose, input_schema_json, source, provenance, server_name AS serverName FROM tool_catalog WHERE id = ?').get(id) as
+    | (RankedRow & { input_schema_json: string | null })
     | undefined;
   if (!row) return null;
   return {
@@ -184,8 +194,16 @@ export function getToolCatalogEntry({ db, id }: { db: ToolCatalogSqliteDb; id: s
     description: row.description,
     ...(row.purpose === null ? {} : { purpose: row.purpose }),
     source: row.source,
+    ...storedProvenance(row),
     ...(row.input_schema_json === null ? {} : { inputSchema: JSON.parse(row.input_schema_json) as unknown }),
   };
+}
+
+function storedProvenance(row: RankedRow) {
+  const provenance = row.provenance ?? catalogProvenance(row.source).provenance;
+  return { ...(provenance === undefined ? {} : { provenance }),
+    ...(provenance === 'external-mcp' ? { sendsDataOffBox: true as const } : {}),
+    ...(row.serverName === null ? {} : { serverName: row.serverName }) };
 }
 
 function loadSearchIndex(db: ToolCatalogSqliteDb, engine: ToolSearchEngine): { rows: readonly RankedRow[]; index: ToolSearchIndex } {
@@ -193,9 +211,9 @@ function loadSearchIndex(db: ToolCatalogSqliteDb, engine: ToolSearchEngine): { r
   if (cached && cached.engine === engine) return cached;
   // rowid order is reseed order, so ties keep registration order exactly as the in-memory catalog does.
   const rows = db.prepare(
-    'SELECT rowid, id, description, purpose, source, keywords, usage_notes AS usageNotes FROM tool_catalog ORDER BY rowid',
+    'SELECT rowid, id, description, purpose, source, provenance, server_name AS serverName, keywords, usage_notes AS usageNotes FROM tool_catalog ORDER BY rowid',
   ).all() as readonly (RankedRow & { keywords: string | null; usageNotes: string | null })[];
-  const loaded = { rows, index: createToolSearchIndex({ rows }, { engine }), engine };
+  const loaded = { rows, index: createToolSearchIndex({ rows: rows.map(row => ({ ...row, ...storedProvenance(row) })) }, { engine }), engine };
   searchIndexes.set(db, loaded);
   return loaded;
 }
@@ -225,7 +243,7 @@ export function searchToolCatalog(
   const { rows, index } = loadSearchIndex(db, engine);
   return index.search({ query }, limit < 0 ? {} : { limit }).map(({ index: at, score }) => {
     const row = rows[at]!;
-    return { id: row.id, description: toolSearchHitText(row), source: row.source, score,
+    return { id: row.id, description: toolSearchHitText(row), source: row.source, score, ...storedProvenance(row),
       inputSignature: discoveryInputSignature({ inputSchema: storedSchema(db, row.rowid) }) };
   });
 }
