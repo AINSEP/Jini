@@ -15,6 +15,12 @@ function hasExistingGrants({ current }: { current: AgentPluginToolGrant }, _opti
   return current.allow.length > 0 || current.write.length > 0;
 }
 
+/** Union of two grant lists. "*" already covers every tool and is only valid on its own. O(n). */
+function mergeGrants({ current, declared }: { current: readonly string[]; declared: readonly string[] }): string[] {
+  const names = [...new Set([...current, ...declared])];
+  return names.includes('*') ? ['*'] : names;
+}
+
 /** Plan the existing sign-in grant or an explicit owner-approved enable without changing inputs.
  * Sign-in preserves every edited list. Owner enable retains existing grants and adds only declared
  * tools; the host must bind this plan to its approval card before applying it.
@@ -30,10 +36,10 @@ export function planAgentPluginToolGrant(
 ): AgentPluginToolGrant | null {
   if (!declared.allow) return null;
   const declaredAllow = new Set(declared.allow);
-  if (declared.write.some(name => !declaredAllow.has(name))) throw new RangeError('Plugin write grants must be in its declared allow list');
+  if (!declaredAllow.has('*') && declared.write.some(name => !declaredAllow.has(name))) throw new RangeError('Plugin write grants must be in its declared allow list');
   if (reason === 'sign-in' && hasExistingGrants({ current })) return null;
-  const allow = [...new Set([...current.allow, ...declared.allow])];
-  const write = [...new Set([...current.write, ...declared.write])];
+  const allow = mergeGrants({ current: current.allow, declared: declared.allow });
+  const write = mergeGrants({ current: current.write, declared: declared.write });
   if (current.enabled && JSON.stringify(current.allow) === JSON.stringify(allow) && JSON.stringify(current.write) === JSON.stringify(write)) return null;
   return { enabled: true, allow, write };
 }
