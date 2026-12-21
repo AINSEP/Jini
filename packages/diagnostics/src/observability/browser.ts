@@ -1,7 +1,7 @@
-import type { ObservabilityPort, OperationAttributes, OperationTrackingInput, OperationTrackingOutcome, ErrorReport, MetricInput, MetricOptions, RequestTrackingInput, RequestTrackingOutcome } from '@jini-ai/core/contracts/observability';
+import type { ObservabilityPort, OperationAttributes, OperationTrackingInput, OperationTrackingOutcome, ErrorReport, MetricInput, MetricOptions, RequestTrackingInput, RequestTrackingOutcome, RequestTrackingOptions, AgentRunTrackingInput, AgentRunTrackingOptions, AgentRunTrackingOutcome, DbQueryTrackingInput, DbQueryTrackingOutcome, OutboundCallTrackingInput, OutboundCallTrackingOutcome } from '@jini-ai/core/contracts/observability';
 import { redactSecrets } from '@jini-ai/core/redaction';
 import { describeReportedError } from './errors.js';
-import { redactLabel, redactOperationAttributes } from './otel.js';
+import { errorType, redactLabel, redactOperationAttributes } from './otel.js';
 import { redactedError } from './redacted-error.js';
 
 export const browserObservabilityBatchSize = 16;
@@ -12,6 +12,9 @@ const eventBytes = browserObservabilityBatchBytes / browserObservabilityBatchSiz
 export type BrowserObservabilityEvent =
   | { type: 'operation'; input: OperationTrackingInput; outcome: OperationTrackingOutcome }
   | { type: 'request'; input: RequestTrackingInput; outcome: RequestTrackingOutcome; requestId?: string }
+  | { type: 'db'; input: DbQueryTrackingInput; outcome: Omit<DbQueryTrackingOutcome, 'error'> & { error?: string } }
+  | { type: 'outbound'; input: OutboundCallTrackingInput; outcome: Omit<OutboundCallTrackingOutcome, 'error'> & { error?: string } }
+  | { type: 'agent'; input: AgentRunTrackingInput; options: AgentRunTrackingOptions; outcome: Omit<AgentRunTrackingOutcome, 'error'> & { error?: string } }
   | { type: 'error'; error: { message: string; stack?: string }; context: Omit<ErrorReport['context'], 'exactSecrets'> }
   | { type: 'metric'; input: MetricInput; options: MetricOptions };
 
@@ -38,7 +41,7 @@ function createBrowserDelivery(path: string, send: typeof fetch) {
     }).catch(() => {
       // Diagnostics are best effort. Retrying could duplicate events after a lost reply.
     }).finally(() => { inFlight = undefined; schedule(); });
-    return inFlight;
+    return inFlight.then(flush);
   }
   function enqueue(event: BrowserObservabilityEvent): boolean {
     // Drop the newest event when capacity is exhausted, preserving queued events in order.
@@ -55,6 +58,11 @@ function createBrowserDelivery(path: string, send: typeof fetch) {
 
 function safeLabel(text: string, exactSecrets: readonly string[]): string {
   return redactLabel({ text: redactSecrets({ input: text }, { exactSecrets }) }).slice(0, 256);
+}
+
+function browserOutboundOrigin(url: string): string {
+  try { return new URL(url, globalThis.location?.href).origin; }
+  catch { return 'unknown'; /* Malformed input must never cross the wire as raw text. */ }
 }
 
 function browserError({ error, context }: ErrorReport, secrets: readonly string[]): BrowserObservabilityEvent {
@@ -79,6 +87,8 @@ export function createBrowserObservabilityPort(
   const { enqueue, flush } = createBrowserDelivery(path, send);
   const label = (text: string) => safeLabel(text, exactSecrets);
   const attrs = (attributes: OperationAttributes = {}) => redactOperationAttributes({ attributes }, { exactSecrets });
+  // Lifecycle outcomes need a safe error class for grouping. Detailed incidents use reportError.
+  const errorOutcome = (error: unknown) => error === undefined ? {} : { error: label(errorType({ error })) };
   const run = <T>(work: () => T) => work();
   const trackOperation: ObservabilityPort['trackOperation'] = ({ name, attributes, traceparent }) => ({
     run,
@@ -91,7 +101,7 @@ export function createBrowserObservabilityPort(
   });
   return {
     flush, supportsMetric: true, trackOperation,
-    trackRequest: ({ method }, { requestId } = {}) => ({
+    trackRequest: ({ method }, { requestId }: RequestTrackingOptions = {}) => ({
       ...(requestId ? { requestId } : {}),
       end: ({ statusCode, routePattern }) => {
         // Retain the route pattern and omit the original URL, which can contain user data.
@@ -101,18 +111,42 @@ export function createBrowserObservabilityPort(
     }),
     trackDbQuery: ({ system }) => ({
       run,
-      end: ({ operation, error }) => trackOperation({ name: 'browser.db', attributes: { system } }).end({ outcome: operation, failed: error !== undefined }),
+      end: ({ operation, table, error }) => {
+        enqueue({ type: 'db', input: { system: label(system) }, outcome: {
+          operation: label(operation), ...(table === undefined ? {} : { table: label(table) }), ...errorOutcome(error),
+        } });
+      },
     }),
-    trackOutboundCall: ({ method }) => ({
+    trackOutboundCall: ({ method, url }) => ({
       run,
-      end: ({ statusCode, error }) => trackOperation({ name: 'browser.outbound', attributes: { method } }).end({ outcome: String(statusCode ?? 'error'), failed: error !== undefined || (statusCode ?? 0) >= 400 }),
+      end: ({ statusCode, error }) => {
+        enqueue({ type: 'outbound', input: { method: label(method), url: label(browserOutboundOrigin(url)) }, outcome: {
+          ...(statusCode === undefined ? {} : { statusCode }), ...errorOutcome(error),
+        } });
+      },
     }),
-    trackAgentRun: ({ runId }, { traceparent } = {}) => ({
+    trackAgentRun: ({ runId }, { traceparent, conversationId, agentName }: AgentRunTrackingOptions = {}) => ({
       run,
-      end: ({ status }) => trackOperation({ name: 'browser.agent', attributes: { runId }, ...(traceparent ? { traceparent } : {}) }).end({ outcome: status, failed: status === 'failed' }),
+      end: ({ status, usage, error }) => {
+        enqueue({
+          type: 'agent', input: { runId: label(runId) },
+          options: {
+            ...(traceparent === undefined ? {} : { traceparent: label(traceparent) }),
+            ...(conversationId === undefined ? {} : { conversationId: label(conversationId) }),
+            ...(agentName === undefined ? {} : { agentName: label(agentName) }),
+          },
+          outcome: { status, ...(usage === undefined ? {} : {
+            usage: {
+              ...(usage.inputTokens === undefined ? {} : { inputTokens: usage.inputTokens }),
+              ...(usage.outputTokens === undefined ? {} : { outputTokens: usage.outputTokens }),
+              ...(usage.costUsd === undefined ? {} : { costUsd: usage.costUsd }),
+            },
+          }), ...errorOutcome(error) },
+        });
+      },
     }),
     reportError: report => enqueue(browserError(report, exactSecrets)),
-    metric: ({ name, value }, { kind, unit, attributes } = {}) => {
+    metric: ({ name, value }, { kind, unit, attributes }: MetricOptions = {}) => {
       enqueue({ type: 'metric', input: { name: label(name), value }, options: { ...(kind ? { kind } : {}), ...(unit ? { unit: label(unit) } : {}), attributes: attrs(attributes) } });
     },
   };

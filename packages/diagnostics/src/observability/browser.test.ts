@@ -9,7 +9,7 @@ it('drops the newest events at capacity and drains queued events in bounded batc
   expect(outcomes.filter(Boolean)).toHaveLength(browserObservabilityBatchSize * 4);
   expect(outcomes.slice(-browserObservabilityBatchSize)).toEqual(Array(browserObservabilityBatchSize).fill(false));
 
-  for (let i = 0; i < 4; i++) await browser.flush();
+  await browser.flush();
   expect(send).toHaveBeenCalledTimes(4);
   for (const [, request] of send.mock.calls) {
     expect(JSON.parse(String(request?.body))).toHaveLength(browserObservabilityBatchSize);
