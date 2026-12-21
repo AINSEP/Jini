@@ -26,9 +26,24 @@ function dayStart(date, wall) {
   return new Date(upper).toISOString();
 }
 
-export function visibleRange({ date, view, timeZone }) {
+export function calendarLocale() {
+  return globalThis.navigator?.language;
+}
+
+export function localeWeekStart(locale = calendarLocale()) {
+  // Headless hosts may have no navigator. Keep Monday when there is no locale to resolve.
+  if (!locale) return 1;
+  const info = new Intl.Locale(locale);
+  // Engines have shipped both a method and a getter for the same locale data.
+  const week = info.getWeekInfo?.() ?? info.weekInfo;
+  // Intl numbers Sunday as 7, while Date numbers it as 0.
+  if (week) return week.firstDay % 7;
+  return Number(info.region !== 'US');
+}
+
+export function visibleRange({ date, view, timeZone, locale, weekStart = localeWeekStart(locale) }) {
   const anchor = view === 'month' || view === 'list' ? date.slice(0, 8) + '01' : date;
-  const daysBefore = view === 'day' || view === 'list' ? 0 : (new Date(anchor).getUTCDay() + 6) % 7;
+  const daysBefore = view === 'day' || view === 'list' ? 0 : (new Date(anchor).getUTCDay() + 7 - weekStart) % 7;
   const first = shiftDate({ date: anchor, days: -daysBefore });
   const nextMonth = shiftDate({ date: anchor, months: 1 });
   const weeks = Math.ceil((Date.parse(nextMonth) - Date.parse(first)) / 604_800_000);
