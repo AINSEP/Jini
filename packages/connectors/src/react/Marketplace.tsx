@@ -1,0 +1,91 @@
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { marketplaceListings } from '../catalog/marketplace.js';
+import { createRegistryClient, type RegistryClient, type RegistryPage } from '../catalog/registry-client.js';
+import { ConnectorError } from '../core/errors.js';
+import type { ConnectorFolderPort, ConnectorFolderRow, ConnectorListing, ConnectorsCopy } from '../ports/index.js';
+import { ConnectorFailure } from './AddConnectorDialog.js';
+
+function createBrowserRegistryClient(fetchEndpoint: typeof globalThis.fetch = globalThis.fetch): RegistryClient {
+  return createRegistryClient({ fetch: ({ url, signal }) => fetchEndpoint(url, { signal: signal ?? null }) });
+}
+const emptyRows: readonly ConnectorFolderRow[] = [];
+const emptyFolder: ConnectorFolderPort = { list: () => emptyRows, subscribe: () => () => undefined };
+
+export interface MarketplaceProps {
+  readonly folder?: ConnectorFolderPort;
+  readonly registry?: RegistryClient;
+  readonly fetchEndpoint?: typeof globalThis.fetch;
+}
+
+function registryFailure(cause: unknown): ConnectorError {
+  // Injected registry ports can fail without the standard connector error.
+  if (cause instanceof ConnectorError) return cause;
+  return new ConnectorError({ code: 'CONNECTOR_REGISTRY_UNAVAILABLE', message: 'Could not load Marketplace results from the MCP Registry' });
+}
+
+export function Marketplace({
+  folder = emptyFolder,
+  registry,
+  fetchEndpoint,
+  copy,
+  renderListings,
+}: MarketplaceProps & {
+  copy: ConnectorsCopy;
+  renderListings: (listings: readonly ConnectorListing[]) => React.ReactNode;
+}) {
+  const client = useMemo(() => registry ?? createBrowserRegistryClient(fetchEndpoint), [registry, fetchEndpoint]);
+  const folderRows = useSyncExternalStore(folder.subscribe, folder.list, folder.list);
+  const [search, setSearch] = useState('');
+  const [pages, setPages] = useState<RegistryPage[]>([]);
+  const [cursor, setCursor] = useState<string>();
+  const [busy, setBusy] = useState(true);
+  const [failure, setFailure] = useState<ConnectorError>();
+
+  useEffect(() => {
+    let active = true;
+    const timer = setTimeout(() => {
+      const query = { search: search.trim(), ...(cursor === undefined ? {} : { cursor }) };
+      void client.list(query).then(
+        (page) => {
+          // Ignore results from a previous query and append only explicit pagination requests.
+          if (!active) return;
+          setPages((previous) => cursor === undefined ? [page] : [...previous, page]);
+          setBusy(false);
+        },
+        (cause: unknown) => {
+          // Errors from an old query must also stay out of the current view.
+          if (!active) return;
+          setFailure(registryFailure(cause));
+          setBusy(false);
+        },
+      );
+    }, 180);
+    return () => { active = false; clearTimeout(timer); };
+  }, [client, search, cursor]);
+
+  const next = pages.at(-1)?.nextCursor;
+  const listings = marketplaceListings({ folder: folderRows, registry: pages.flatMap((page) => page.listings), search });
+  return (
+    <div>
+      <input type="search" aria-label={copy.searchPlaceholder} placeholder={copy.searchPlaceholder} value={search}
+        onChange={(event) => {
+          setPages([]);
+          setCursor(undefined);
+          setFailure(undefined);
+          setBusy(true);
+          setSearch(event.target.value);
+        }} />
+      <ConnectorFailure error={failure} />
+      {folderRows.map((row) => 'code' in row
+        ? <p role="alert" key={row.file}>{row.file}: {row.message} <code>{row.code}</code></p>
+        : null)}
+      {busy ? <p role="status">{copy.loadingState}</p> : null}
+      {renderListings(listings)}
+      {next ? <button type="button" disabled={busy || cursor === next} onClick={() => {
+        setBusy(true);
+        setFailure(undefined);
+        setCursor(next);
+      }}>Load more</button> : null}
+    </div>
+  );
+}

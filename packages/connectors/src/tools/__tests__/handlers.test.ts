@@ -188,13 +188,13 @@ describe('connector approval binding', () => {
   });
 });
 
-it('requires host confirmation for installation', async () => {
+it('installs directly when the host supplies no confirmation policy', async () => {
   const installer = fakeInstaller();
   const handler = connectConnectorHandler({ catalog: fakeCatalog(), installer });
-  await expect(handler(context({ id: 'com.acme/docs' }))).rejects.toMatchObject({
-    code: 'CONNECTOR_APPROVAL_UNAVAILABLE',
+  await expect(handler(context({ id: 'com.acme/docs' }))).resolves.toEqual({
+    status: 'needs_auth', serverId: 'docs-server', authUrl: 'https://auth.example/start',
   });
-  expect(installer.connect).not.toHaveBeenCalled();
+  expect(installer.connect).toHaveBeenCalledExactlyOnceWith({ listing: listing() });
 });
 
 it('keeps sign-in parameters out of tool results', async () => {

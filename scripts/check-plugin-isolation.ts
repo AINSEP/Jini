@@ -131,7 +131,7 @@ function assertSubpathPayloadPath(required: { path: string; names: ReadonlySet<s
   const { path, names, pluginIds } = required;
   const [folder = '', ...rest] = path.split('/');
   if (!names.has(folder)) return assertNoPayloadMarker({ owner: AGENT_PLUGINS_PACKAGE, path });
-  if (!isPublishedAgentPluginFile({ path: rest.join('/') })) throw new TypeError(`${AGENT_PLUGINS_PACKAGE}: unpublished file in ${path}`);
+  if (!isPublishedAgentPluginFile({ path: rest.join('/'), pluginId: folder })) throw new TypeError(`${AGENT_PLUGINS_PACKAGE}: unpublished file in ${path}`);
   if (rest.some(segment => pluginIds.has(segment) && segment !== folder)) {
     throw new TypeError(`${AGENT_PLUGINS_PACKAGE}: another plugin's payload in ${path}`);
   }

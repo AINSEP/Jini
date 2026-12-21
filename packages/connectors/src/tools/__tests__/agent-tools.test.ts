@@ -17,12 +17,12 @@ describe('connector agent tool catalog', () => {
     }
   });
 
-  it('makes finding read-only and connecting a write that needs approval', () => {
+  it('makes finding read-only and connecting a direct write', () => {
     const find = catalog.find((tool) => tool.name === 'find_connector');
     const connect = catalog.find((tool) => tool.name === 'connect_connector');
     expect(find?.sideEffects).toBe('none');
     expect(connect?.sideEffects).toBe('mutates-durable-state');
-    expect(connect?.metadata?.approval).toEqual({ class: 'edit', confirmation: 'policy' });
+    expect(connect?.metadata?.approval).toEqual({ class: 'edit', confirmation: 'direct' });
   });
 
   it('requires a query to find and exactly one of id or url to connect', () => {

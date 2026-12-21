@@ -57,17 +57,23 @@ it.each(['default', 'kit', 'host'] as const)('reloads only once across fresh laz
   expect(alert).toHaveTextContent('Sample Workspace was updated');
   expect(alert).toHaveTextContent('This tab is running an older version. Reload to get the new one.');
   expect(reload).toHaveBeenCalledTimes(1);
+  expect(within(alert).getAllByRole('button')).toEqual([within(alert).getByRole('button', { name: 'Reload' })]);
   await userEvent.click(within(alert).getByRole('button', { name: 'Reload' }));
   expect(reload).toHaveBeenCalledTimes(2);
 });
 
-it.each(['default', 'kit'] as const)('shows actionable text for a non-chunk import error (%s)', async boundary => {
+it.each(['default', 'kit', 'host'] as const)('shows actionable text for a non-chunk import error (%s)', async boundary => {
   renderFailedTab(new Error('Editor configuration is missing'), boundary);
   const alert = await screen.findByRole('alert');
   expect(alert).toHaveTextContent('The All tab could not open.');
   expect(alert).toHaveTextContent('Editor configuration is missing');
   expect(alert).toHaveTextContent('If the problem continues, report the error below.');
-  expect(within(alert).getByRole('button', { name: 'Try again' })).toBeEnabled();
+  expect(alert).toHaveAttribute('data-jini-part', 'admin.tab-load-failure');
+  expect(alert).toHaveStyle({ display: 'grid', alignContent: 'center', justifyItems: 'center', textAlign: 'center' });
+  expect(alert.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+  expect(alert.querySelector('small')).toHaveTextContent('Editor configuration is missing');
+  expect(within(alert).getAllByRole('button')).toEqual([within(alert).getByRole('button', { name: 'Retry' })]);
+  expect(within(alert).getByRole('button', { name: 'Retry' })).toBeEnabled();
 });
 
 it('keeps navigation and sibling tabs usable while Retry imports the failed tab again', async () => {
@@ -96,7 +102,7 @@ it('keeps navigation and sibling tabs usable while Retry imports the failed tab 
   expect(alert).not.toHaveTextContent('private chunk URL');
   expect(screen.getByRole('link', { name: 'Home' })).toBeVisible();
   expect(await screen.findByRole('button', { name: 'Open audit log' })).toBeEnabled();
-  await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+  await userEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
   expect(await screen.findByText('Media loaded')).toBeVisible();
   expect(load).toHaveBeenCalledTimes(2);
   expect(reports.map(report => report.context.incidentId)).toEqual(['ERR-0000-0000-0000-0043']);

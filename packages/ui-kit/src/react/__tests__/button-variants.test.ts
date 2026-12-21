@@ -1,0 +1,38 @@
+import { readFileSync } from 'node:fs';
+import { createElement as h } from 'react';
+import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, expect, it } from 'vitest';
+import { Button } from '../index.js';
+
+afterEach(cleanup);
+
+it('pairs each native Button variant with distinct rules in the published stylesheet', () => {
+  render(h('div', null,
+    h(Button, { variant: 'primary', children: 'Save' }),
+    h(Button, { variant: 'secondary', children: 'Cancel' }),
+    h(Button, { variant: 'ghost', children: 'More' }),
+  ));
+
+  const style = document.createElement('style');
+  style.textContent = readFileSync('src/react/native/styles.css', 'utf8');
+  document.head.append(style);
+  try {
+    const rules = Array.from(style.sheet!.cssRules) as CSSStyleRule[];
+    const save = screen.getByRole('button', { name: 'Save' });
+    const cancel = screen.getByRole('button', { name: 'Cancel' });
+    const more = screen.getByRole('button', { name: 'More' });
+    const ruleFor = (button: HTMLElement) => rules.find((rule) => button.matches(rule.selectorText))?.style;
+
+    expect(save.className).toBe('jini-btn jini-btn-primary');
+    expect(cancel.className).toBe('jini-btn jini-btn-secondary');
+    expect(more.className).toBe('jini-btn jini-btn-ghost');
+    expect(ruleFor(save)?.getPropertyValue('background')).toBe('var(--jini-accent, #363636)');
+    expect(ruleFor(cancel)?.getPropertyValue('border')).toBe('1px solid var(--jini-border-strong, currentColor)');
+    expect(ruleFor(more)?.getPropertyValue('background')).toBe('transparent');
+    expect(ruleFor(more)?.getPropertyValue('border')).toBe('1px solid transparent');
+    expect(rules.find((rule) => rule.selectorText === '.jini-btn.jini-btn-ghost:hover:not(:disabled)')
+      ?.style.getPropertyValue('background')).toContain('var(--jini-bg-subtle,');
+  } finally {
+    style.remove();
+  }
+});

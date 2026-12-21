@@ -1,3 +1,8 @@
+## Unreleased
+
+- Refresh Calendar integrity for the navigation, event chip, and adjacent-month styling changes.
+- Refresh the bundled Calendar entry for the updated grid and toolbar assets.
+
 ## 0.7.30
 
 - Catalog Higgsfield Media 1.2.1 and its bundled OAuth proxy files and digests. Point agent entries to @jini-ai/agent-plugins 0.7.31.

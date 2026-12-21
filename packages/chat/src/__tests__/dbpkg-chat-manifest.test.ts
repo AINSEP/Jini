@@ -44,6 +44,8 @@ it('publishes every isolated extraction entry with its browser or universal clas
     // Wave B: core's run-activity reads A2UI surface ids from protocol, so it is required (7b601411).
     '@jini-ai/protocol': 'workspace:^',
     'kysely': '^0.29.6',
+    // The default React attachment preview loads the CSV and TSV parser at runtime.
+    'papaparse': '5.7.1',
     'zod': '^4.6.6',
   });
 });

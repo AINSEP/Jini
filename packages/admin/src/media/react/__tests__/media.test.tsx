@@ -1,3 +1,4 @@
+import { MediaPage } from '../pages/MediaPage.js';
 import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { UploadButton } from '../components/UploadButton.js';
 import { reactModuleUi } from '../../../core/react/module-ui.js';
@@ -70,6 +71,35 @@ describe('media React slice', () => {
     await screen.findByRole('heading', { name: 'clip.webm' });
     expect(screen.queryByRole('heading', { name: 'photo.png' })).toBeNull();
   }, 15000);
+  it('hides the Media page toolbar while a tab import has failed and restores it on Retry', async () => {
+    const { module, admin } = await fixture();
+    const { tabs } = module.react.pages.library;
+    const descriptor = defineAdminModule({
+      id: 'test-media', requires: {},
+      pages: { library: { path: '/media', label: 'Media', tabs: { all: { label: 'All' } } } },
+    });
+    const loadAll = vi.fn().mockRejectedValueOnce(new Error('Media configuration is missing'))
+      .mockResolvedValueOnce({ default: () => <p>Media tab recovered</p> });
+    const binding = bindReact({ module: descriptor, views: {
+      library: { page: async () => ({ default: () => null }), tabs: { all: loadAll } },
+    } });
+    render(
+      <module.react.Provider admin={admin}>
+        <MediaPage tabs={{ ...tabs, all: binding.pages.library.tabs.all }}
+          description={admin.describe().pages[0]!}
+          headerActions={<div role="toolbar" aria-label="Media actions"><button type="button">Upload</button></div>} />
+      </module.react.Provider>,
+    );
+    expect(screen.getByRole('toolbar', { name: 'Media actions' })).toBeVisible();
+    const retry = await screen.findByRole('button', { name: 'Retry' });
+    expect(screen.queryByRole('toolbar', { name: 'Media actions' })).toBeNull();
+    expect(screen.getByRole('tablist', { name: 'Media' })).toBeVisible();
+    fireEvent.click(retry);
+    expect(await screen.findByText('Media tab recovered')).toBeVisible();
+    expect(screen.getByRole('toolbar', { name: 'Media actions' })).toBeVisible();
+    expect(loadAll).toHaveBeenCalledTimes(2);
+  });
+
   it('provides a picker to an unrelated consumer through DI and an inherited overlay host', async () => {
     const { api, overlays, module } = await fixture();
     const consumer = defineAdminModule({

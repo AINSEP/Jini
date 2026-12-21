@@ -16,8 +16,12 @@
       "./ports": "universal",
       "./catalog": "universal",
       "./mcp": "node",
+      "./folder": "node",
       "./tools": "universal",
       "./react": "browser"
+    },
+    "isolation": {
+      "shared": ["src/catalog"]
     },
     "optionalPeerEntries": {
       "@jini-ai/mcp": ["./mcp"],
@@ -46,6 +50,11 @@
       "import": "./dist/mcp/index.js",
       "default": "./dist/mcp/index.js"
     },
+    "./folder": {
+      "types": "./dist/folder/index.d.ts",
+      "import": "./dist/folder/index.js",
+      "default": "./dist/folder/index.js"
+    },
     "./tools": {
       "types": "./dist/tools/index.d.ts",
       "import": "./dist/tools/index.js",
@@ -68,6 +77,9 @@
       "mcp": [
         "./dist/mcp/index.d.ts"
       ],
+      "folder": [
+        "./dist/folder/index.d.ts"
+      ],
       "tools": [
         "./dist/tools/index.d.ts"
       ],
@@ -79,6 +91,7 @@
   "files": [
     "dist",
     "skills",
+    "connectors",
     "README.md",
     "CHANGELOG.md",
     "LICENSE",

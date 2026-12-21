@@ -17,14 +17,14 @@ TypeScript `moduleResolution: "node"` consumers, which ignore `exports`.
 | `./ports` | universal | The interfaces a host binds: `ConnectorInstaller`, `RegistryFetch`, `ListingCache`, `Clock`, `ConnectorCatalogPort`, `ConnectorsCopy`, and the listing/result data types. Types only. |
 | `./catalog` | universal | `createRegistryClient` over the MCP registry, zod-validated pages with cache fallback, `normalizeEntry`, `filterListings`, `mergeCurated`, `listingFromUrl`. |
 | `./mcp` | node | `createMcpFederationInstaller`: `ConnectorInstaller` over `@jini-ai/mcp`'s hosted federation store and the host's OAuth sign-in service. |
-| `./tools` | universal | `find_connector` / `connect_connector` catalog, handlers, risk map and target-bound approval. Wire the host confirmation transport through `askHuman` when creating the handlers. Use `deliverAuthUrl` to send private OAuth links directly to the person. |
+| `./tools` | universal | `find_connector` / `connect_connector` catalog, handlers, risk map and target-bound approval. Installs run directly by default. Hosts with an explicit confirmation policy can supply `askHuman`. Use `deliverAuthUrl` to send private OAuth links directly to the person. |
 | `./react` | browser | `ConnectorsPage`, `ConnectorCard`, `useConnectorCatalog`, `useConnectorInstaller` and the optional `ConnectorUiProvider`. |
 
 ## Ports first
 
-Nothing here opens a connection, calls the network or renders copy on its own. The
-host binds the ports in `./ports`; the adapters (`./mcp` for installation, `./react`
-for the browser) consume them.
+The host binds the ports in `./ports`. The adapters consume them for installation
+and browsing. The Marketplace requests registry pages when opened and accepts
+an injected registry client or fetch implementation.
 
 ```ts
 import type { ConnectorInstaller, ConnectorCatalogPort, ConnectorsCopy } from '@jini-ai/connectors/ports';
@@ -74,3 +74,35 @@ listing id or URL it is about.
 `skills/connectors/SKILL.md` ships in the package `files`. It tells an agent when to
 use the two tools, to prefer verified remote connectors, and to point at the
 `google-workspace` and `composio` plugins when the registry has no verified entry.
+
+## Built-in connectors and the drop folder
+
+`curatedConnectors` from `./catalog` loads the verified definitions shipped in
+`connectors/*.json`. The JSON files use the MCP Registry server.json format.
+
+Import `createConnectorFolder` and `writeConnectorFile` from the Node-only
+`@jini-ai/connectors/folder` subpath. Pass an existing directory to
+`createConnectorFolder(path)`. Call `list()` for the current snapshot and
+`subscribe(listener)` for debounced updates. Unsubscribe and call `close()`
+when done. Each JSON file can be a server.json or an `mcpServers` block. Invalid
+files produce rows with `file`, `code` and `message`. The loader only lists
+configurations. Hosts control how they connect or launch servers.
+
+`writeConnectorFile(path, server)` creates the directory if needed and returns
+the path of the atomically published server.json. Client stdio commands use
+`_meta["ai.jini/stdio"]` to retain their command, arguments and environment.
+Treat the folder as private when imported configurations contain credentials.
+
+## Add connector and Marketplace
+
+Pass `saveConnectorFiles` to `ConnectorsPage` to enable the Add connector
+dialog. It previews HTTPS URLs, server.json and Claude Desktop or Cursor
+`mcpServers` blocks. Bind the port to your host's file writer. For a Node host,
+call `writeConnectorFile(folderPath, server)` for each submitted server. The
+Marketplace reads the folder snapshot after the watcher sees the save.
+
+Pass `marketplace={{ folder, registry }}` to connect a folder and optionally
+override the default public MCP Registry client. Custom registry clients can
+set `verifiedNamespaces` for publishers the host has independently verified.
+Marketplace includes community and local entries, takes the newest version
+per server, labels each source and puts verified entries first.

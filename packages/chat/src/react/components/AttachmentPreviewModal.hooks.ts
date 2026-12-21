@@ -231,7 +231,8 @@ export function useAttachmentPreviewModal(
   const [failedImagePath, setFailedImagePath] = useState<string | null>(null);
   const imageFailed = failedImagePath === attachment.path;
   const [text, setText] = useState<AttachmentTextPreview | undefined>(undefined);
-  const [textLoading, setTextLoading] = useState(false);
+  // A cached text file starts loading before the read effect runs.
+  const [textLoading, setTextLoading] = useState(true);
 
   const cachedFile = getAttachmentPreviewSource({ path: attachment.path });
   const objectUrls = platformObjectUrls();
@@ -249,7 +250,7 @@ export function useAttachmentPreviewModal(
     status,
     imageUrl,
     onImageError: () => setFailedImagePath(attachment.path),
-    textLoading,
+    textLoading: attemptText && textLoading,
     text,
     sizeLabel: formatAttachmentSize({ size: attachment.size }),
     handleNativeCancel,
