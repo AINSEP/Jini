@@ -61,11 +61,15 @@
 .jini-calendar__toolbar button.jini-calendar__nav {
   display: inline-grid;
   place-items: center;
+  flex: 0 0 32px;
+  inline-size: 32px;
+  min-inline-size: 32px;
+  block-size: 32px;
   background: transparent;
   border: 0;
   padding: 0;
 }
-.jini-calendar__nav span { font-size: 1.5em; line-height: 1; }
+.jini-calendar__nav span { font-size: 1.5rem; line-height: 1; }
 .jini-calendar__nav:dir(rtl) span { transform: scaleX(-1); }
 .jini-calendar__toolbar button.jini-calendar__nav:hover { background: var(--jini-calendar-soft); }
 .jini-calendar__toolbar select {
