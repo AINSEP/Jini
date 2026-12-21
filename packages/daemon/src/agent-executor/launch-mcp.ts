@@ -73,8 +73,10 @@ async function stagePrivatePersonalMcp({ input, mcpBridge, personal, personalSer
   personalServers: Readonly<Record<string, unknown>>; deps: Pick<LaunchMcpDeps, 'cleanupStagedFiles' | 'failBeforeSpawn'>;
 }, io: Parameters<PersonalMcpSlot['stage']>[1] = {}): Promise<PreparedPersonalMcp> {
   const bridge = mcpBridge && 'mcpJsonPath' in mcpBridge ? { serverName: JINI_MCP_SERVER_KEY, serverEntry: mcpBridge.serverEntry } : undefined;
+  // Preserve the runtime slot's default for inherited config. Strict launches must positively opt out.
+  const staging = personalMcpExplicitlyOff(input) ? { ...io, inheritUserMcp: false } : io;
   try {
-    return await personal.stage({ cwd: input.cwd, personalServers, ...(bridge ? { bridge } : {}) }, { ...io, inheritUserMcp: !personalMcpExplicitlyOff(input) });
+    return await personal.stage({ cwd: input.cwd, personalServers, ...(bridge ? { bridge } : {}) }, staging);
   } catch {
     await deps.cleanupStagedFiles();
     return deps.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: 'AgentExecutor: could not create a private MCP file for the selected personal servers.' });
