@@ -14,6 +14,14 @@
       "reason": "The five distribution tests now call assertProviderDistributionDependencies; its doc comment carries this rationale, updated for the optional better-sqlite3 peer."
     },
     {
+      "id": "42acc6f401d4",
+      "reason": "Endpoints no longer have to share the issuer's origin by default (RFC 8414 allows other origins); the rewritten doc comment states the remaining issuer, HTTPS, userinfo and guard rules and that origin restrictions are opt-in."
+    },
+    {
+      "id": "8d3ae5f6a929",
+      "reason": "The default policy no longer binds endpoints to the issuer origin, so the same-origin credential rationale is obsolete; same-origin and same-site binding remain available through endpointOrigin."
+    },
+    {
       "id": "2017db304782",
       "reason": "The reserved Note placeholder is obsolete now that the notes entry exports the implemented revisioned note model."
     },

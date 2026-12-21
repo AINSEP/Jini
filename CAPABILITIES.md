@@ -337,6 +337,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/agent-runtime/providers/sse-decode` | Re-exports core framing and parses provider JSON objects | `parseSseJsonRecord`, `decodeSseStream` |
 | `@jini-ai/agent-runtime/providers/tool-turn` | Run provider-neutral tool turns and normalize vendor schemas. | `providerTurnAdapters`, `runProviderToolTurn`, `googleParametersOf` |
 | `@jini-ai/agent-runtime/stream-line-limit` | Split a byte stream into lines with a hard per-line cap. | `createBoundedLineStream`, `MAX_STREAM_LINE_CHARS` |
+| `@jini-ai/agent-runtime` | Keep a Codex app-server process for live chats and fall back to exec when app-server is unavailable. | `createNativeAgentRuntime` |
 
 ## agent · `@jini-ai/agentic`
 
@@ -387,6 +388,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/daemon/store/agent-sessions` | Fence native resume by launch identity over host-locked storage. | `createFencedAgentSessionStore`, `ResumeBindingPort` |
 | `@jini-ai/daemon/surface-exchanges/window-binding` | Register a window for a same-origin owner session and verify its expiring credential before routing an exchange. | `createWindowExchangeBinding` |
 | `@jini-ai/daemon/surface-exchanges` | Bind one decision through the store’s openWindowDecision method and deliver it across authorized owner windows. | `createWindowExchangeDelivery`, `createSurfaceExchangeStore`, `SurfaceWindowDecision`, `OwnerSurface` |
+| `@jini-ai/daemon` | Configure default-on live chats, idle sleep and peer delivery for Codex app-server owner turns. | `LiveChatsOptions`, `DEFAULT_LIVE_CHAT_IDLE_MS` |
 
 | Prefix | Subpaths |
 |---|---|
@@ -659,6 +661,8 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/chat/transports/fetch-sse` | Stream a chat POST. **Known bug** — `onDone` can fire after `onError` because the pump always finishes in `finally`. | `createFetchSseTransport`, `buildJsonChatRequest`, `mapJsonChatSseFrame`, `resolveChatEndError` |
 | `@jini-ai/admin/screens/storage/storage-screen-bindings` | Report storage failures with an incident reference and a safe diagnostic class in the log. | `createStorageReporter` |
 | `@jini-ai/admin/shell/components/AssistantDock/hooks/use-chat-display-preferences.hooks` | Chat display preferences in AssistantDock | `useChatDisplayPreferences` |
+| `@jini-ai/chat/core` | Summarize a transcript through a selected message and build a quoted seed for a new conversation. | `planMessageFork`, `buildForkSeed` |
+| `@jini-ai/chat/react` | Fork a conversation from a message through host persistence and optional summarizer ports. | `useForkFromMessage` |
 
 | Prefix | Subpaths |
 |---|---|
@@ -850,6 +854,7 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 | `@jini-ai/canvas/sketch-editor`, `@jini-ai/canvas/adapters/excalidraw` | Save editable drawing SVG through an optional engine and host callback. | `SketchEditor`, `SketchEditorEnginePort`, `SketchExportToSvgOptions`, `SketchSvgExport` |
 | `@jini-ai/canvas/prototype` | Play click, hover and timed prototype links over inert previews with overlay focus and Back. | `PrototypePlayer`, `PrototypePlayerProps`, `PrototypeMeasureRequest`, `PrototypePlayerError` |
 | `@jini-ai/canvas/prototype` | Animate prototype links with dissolve, slide, push and smart motion for shared handles, with instant playback for reduced motion or unavailable native support. | `PrototypePlayer`, `CanvasTransitionPort` |
+| `@jini-ai/canvas/adapters/excalidraw/fonts` | Copy Excalidraw webfonts into host public assets for offline whiteboards. | `copyExcalidrawFonts` |
 
 | Prefix | Subpaths |
 |---|---|
@@ -1375,6 +1380,7 @@ connector-catalog · [README](packages/connectors/README.md)
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/oauth` | OAuth discovery/registration, code+PKCE/device grants, refresh and token/cache orchestration. | `createPkcePair`, `beginAuthorizationCode`, `refreshAccessToken`, `discoverAuthorizationServer` |
+| `@jini-ai/oauth/discovery-policy` | Validate the issuer and guarded OAuth endpoints, with optional same-origin or same-site enforcement. | `createIssuerBoundDiscoveryPolicy` |
 
 | Prefix | Subpaths |
 |---|---|

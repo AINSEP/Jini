@@ -23,11 +23,12 @@ describe('live-chat capability for every registered def', () => {
     expect(Object.keys(modes).filter(id => modes[id] === 'pi-rpc/record-only')).toEqual(['pi']);
     for (const def of AGENT_DEFS) {
       if (ACP_CHAT_RUNTIMES.has(def.id) || ['amp', 'claude', 'codebuddy', 'pi'].includes(def.id)) continue;
-      expect(modes[def.id]).toBe(def.resumesSessionViaCli ? 'resume/record-only' : 'none/record-only');
+      if (def.id === 'codex') expect(modes[def.id]).toBe('codex-app-server/record-only');
+      else expect(modes[def.id]).toBe(def.resumesSessionViaCli ? 'resume/record-only' : 'none/record-only');
     }
   });
 
-  it('binds live launchers for supported definitions and only Claude retains its historical alias', () => {
+  it('binds live launchers for supported definitions (stream-json, ACP, pi and Codex app-server) and only Claude retains its historical alias', () => {
     for (const def of AGENT_DEFS) {
       const slots = strategiesForDef({ def });
       expect(slots.warmClaudeLaunch).toBe(def.id === 'claude' ? warmClaudeLaunch : undefined);
@@ -35,7 +36,7 @@ describe('live-chat capability for every registered def', () => {
         expect(slots.liveChatLaunch).toBe(warmClaudeLaunch);
         continue;
       }
-      const supported = ACP_CHAT_RUNTIMES.has(def.id) || ['amp', 'codebuddy', 'pi'].includes(def.id);
+      const supported = ACP_CHAT_RUNTIMES.has(def.id) || ['amp', 'codebuddy', 'codex', 'pi'].includes(def.id);
       if (supported) {
         expect(typeof slots.liveChatLaunch).toBe('function');
         expect(slots.liveChatWire?.accepts({ format: def.streamFormat, prompt: def.promptInputFormat })).toBe(true);

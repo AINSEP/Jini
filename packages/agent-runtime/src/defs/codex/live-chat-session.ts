@@ -1,0 +1,351 @@
+import type { ChildProcess } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { copyFile, rename } from 'node:fs/promises';
+import { join } from 'node:path';
+import { StringDecoder } from 'node:string_decoder';
+import type { Frame, LiveBinding, LiveTurnSink, RuntimeLiveSession, RuntimeLiveSessionPorts } from '@jini-ai/core/contracts/agents/live-chat-session';
+import { codexLiveFrames } from './live-stream.js';
+
+type Platform = { child: ChildProcess; stderr: Buffer; signal: NodeJS.Signals };
+type Ports = RuntimeLiveSessionPorts<Platform>;
+
+export function createCodexLiveSession(ports: Ports): RuntimeLiveSession<Platform> {
+  return new CodexLiveSession(ports);
+}
+
+class CodexLiveSession implements RuntimeLiveSession<Platform> {
+  private child!: ChildProcess;
+  private threadId?: string;
+  private turnId: string | undefined;
+  private runId = '';
+  private release?: () => void;
+  private releaseIo?: () => void;
+  private idleTimer?: () => void;
+  private closing?: Promise<void>;
+  private closeRequested = false;
+  private finishing?: Promise<void>;
+  private sink: LiveTurnSink<Platform> | undefined;
+  private owner = false;
+  private ownerApprovalPolicy: unknown;
+  private usage: Frame = {};
+  private readonly streamedItems = new Set<unknown>();
+  private cancelPending = false;
+  private cancelInterruptTimer: (() => void) | undefined;
+  private bound = true;
+  private id = 0;
+  private waiters: (() => void)[] = [];
+  private pending = new Map<number, (frame: Frame) => void>();
+  private scratchKey?: string;
+  private home?: { path: string; cleanup(): Promise<void> };
+  private closeTools: (() => Promise<void>) | undefined;
+  private readonly decoder = new StringDecoder('utf8');
+  private readonly scanner;
+
+  constructor(private readonly ports: Ports) {
+    this.scanner = ports.scanControl({ feed: line => this.receive(JSON.parse(line) as Frame) });
+  }
+
+  get chat() { return this.ports.chat; }
+  active() { return this.bound; }
+  idle() { return !this.bound && !this.closing; }
+  whenIdle() {
+    return this.bound ? new Promise<void>(resolve => this.waiters.push(resolve)) : Promise.resolve();
+  }
+
+  compatible({ input, launch }: Pick<LiveBinding, 'input' | 'launch'>) {
+    return !this.closing && launch.config === this.ports.config && !input.newSessionId
+      && (!input.resumeSessionId || input.resumeSessionId === this.threadId);
+  }
+
+  start({ child, runId, release }: { child: ChildProcess; runId: string; release(): void }) {
+    this.child = child;
+    this.runId = runId;
+    this.release = release;
+    this.releaseIo = this.ports.observeChild({ child, runId });
+    child.stdout?.on('data', this.stdout);
+    child.stderr?.on('data', this.stderr);
+    child.once('close', this.exited);
+  }
+
+  private stdout = (data: Buffer | string) => {
+    try { this.scanner.scanControlLines(typeof data === 'string' ? data : this.decoder.write(data)); }
+    catch { this.fail('Codex app-server sent invalid JSON (CODEX_LIVE_INVALID_FRAME).'); }
+  };
+  private stderr = (data: Buffer) => this.sink?.stderr(data);
+  private exited = () => { void this.stop(true); };
+
+  private send(frame: Frame) {
+    this.child.stdin?.write(JSON.stringify(frame) + '\n');
+  }
+
+  private rpc(method: string, params?: Frame) {
+    const id = ++this.id;
+    return new Promise<Frame>((resolve, reject) => {
+      const settle = (frame: Frame) => {
+        cancel();
+        this.pending.delete(id);
+        // Refusals keep credentials and raw CLI configuration out of chat logs.
+        if (frame.error) reject(new Error(`Codex app-server refused ${method}.`));
+        else resolve(frame.result as Frame);
+      };
+      const cancel = this.ports.live.scheduler.schedule({ delayMs: 15_000, callback: () => settle({ error: true }) });
+      this.pending.set(id, settle);
+      this.send({ id, method, params });
+    });
+  }
+
+  private respond(frame: Frame) {
+    const params = frame.params as Frame | undefined;
+    // Only the currently dispatched owner's turn can receive a one-time approval.
+    const ownerTurn = this.owner && params?.threadId === this.threadId && params?.turnId === this.turnId && !!this.turnId;
+    // As with exec, interactive escalation is declined. Configured owner permissions apply directly.
+    const message = ownerTurn ? 'Interactive approval is unavailable (CODEX_LIVE_APPROVAL_DECLINED).'
+      : 'No owner turn can authorize this request (CODEX_LIVE_OWNER_REQUIRED).';
+    switch (frame.method) {
+      case 'item/commandExecution/requestApproval':
+      case 'item/fileChange/requestApproval':
+        return this.send({ id: frame.id, result: { decision: 'decline' } });
+      case 'item/permissions/requestApproval':
+        return this.send({ id: frame.id, result: { permissions: {}, scope: 'turn' } });
+      default:
+        return this.send({ id: frame.id, error: { code: -32601, message } });
+    }
+  }
+
+  private receive(frame: Frame) {
+    if (frame.method && frame.id !== undefined) return this.respond(frame);
+    if (typeof frame.id === 'number') return this.pending.get(frame.id)?.(frame);
+    this.receiveNotification(frame.method, frame.params as Frame | undefined);
+  }
+
+  private receiveNotification(method: unknown, params: Frame | undefined) {
+    // Thread status, sibling tasks and notifications after a turn ends are not run output.
+    if (!this.owner || !params || params.threadId !== this.threadId) return;
+    if (!this.matchesTurn(method, params)) return;
+    this.routeNotification(method, params);
+  }
+
+  private matchesTurn(method: unknown, params: Frame) {
+    const turn = params.turn as Frame | undefined;
+    const turnId = turn?.id ?? params.turnId;
+    // The start notification can precede the response to our turn/start request.
+    if (method === 'turn/started' && typeof turnId === 'string') this.turnId ??= turnId;
+    return !!this.turnId && turnId === this.turnId;
+  }
+
+  private routeNotification(method: unknown, params: Frame) {
+    if (method === 'thread/tokenUsage/updated') this.captureUsage(params);
+    for (const event of codexLiveFrames(method, params, this.usage, this.streamedItems)) this.emit(event);
+    if (method === 'turn/completed') this.complete((params.turn as Frame).status === 'completed' ? 0 : 1);
+  }
+
+  private captureUsage(params: Frame) {
+    this.usage = (params.tokenUsage as Frame | undefined)?.last as Frame ?? {};
+  }
+
+  private emit(frame: Frame) { this.sink?.stdout(JSON.stringify(frame) + '\n'); }
+
+  private async initialize(resume: string | null | undefined) {
+    try {
+      await this.rpc('initialize', { clientInfo: { name: 'jini', version: '1' } });
+    } catch {
+      if (this.closeRequested) throw this.closedError();
+      // No prompt was submitted, so the daemon can still safely run the original exec invocation.
+      this.ports.warn({ message: 'Codex app-server did not initialize. Using per-turn Codex exec (CODEX_APP_SERVER_UNAVAILABLE).' });
+      return false;
+    }
+    this.send({ method: 'initialized' });
+    const result = await (resume ? this.rpc('thread/resume', { threadId: resume }) : this.rpc('thread/start', {}));
+    const thread = result?.thread as Frame | undefined;
+    if (typeof thread?.id !== 'string') throw new Error('Codex app-server returned no thread ID (CODEX_LIVE_THREAD_ID_MISSING).');
+    this.threadId = thread.id;
+    // Reassert the owner approval policy on every turn. Keep the thread's sandbox profile,
+    // since app-server's legacy sandbox response cannot describe every permission profile.
+    this.ownerApprovalPolicy = result.approvalPolicy;
+    return true;
+  }
+
+  private async updateHome(home: NonNullable<LiveBinding['staged']['home']>) {
+    const target = join(this.home!.path, 'config.toml');
+    // Replace the config atomically before asking the server to reload its MCP credentials.
+    await copyFile(join(home.path, 'config.toml'), target + '.next');
+    await rename(target + '.next', target);
+    await this.rpc('config/mcpServer/reload');
+  }
+
+  async bind({ input, staged }: LiveBinding) {
+    this.idleTimer?.();
+    this.runId = input.runId;
+    this.bound = true;
+    let cancelled = false;
+    const unsubscribe = this.ports.onCancelRequested({ runId: input.runId, listener: () => {
+      cancelled = true;
+      void this.stop();
+    } });
+    try {
+      const ready = !cancelled && await this.prepare(staged.home, input.resumeSessionId);
+      // A cancelled handshake must never hand the prompt to a replacement child.
+      if (cancelled) throw this.ports.launchError('The Codex message was cancelled before dispatch.', 'LIVE_CHAT_CANCELLED');
+      if (!ready) return;
+      this.closeTools = staged.closeToolConnection;
+      const ownerMessageId = randomUUID();
+      return { child: this.child, turn: {
+        ownerMessageId, sessionId: this.threadId,
+        attach: (sink: LiveTurnSink<Platform>) => this.attach(sink),
+        dispatch: (prompt: { prompt: string; imagePaths: readonly string[] }) => { void this.dispatch({ ...prompt, ownerMessageId }); },
+        complete: () => this.complete(0), peer() {}, stop: () => this.interrupt(),
+      } };
+    } catch (error) {
+      await this.stop();
+      throw error;
+    } finally { unsubscribe(); }
+  }
+
+  private async refreshExisting(home: LiveBinding['staged']['home']) {
+    try {
+      if (home) await this.updateHome(home);
+      if (this.closing) throw this.closedError();
+      return true;
+    } catch (error) {
+      if (this.closeRequested) throw error;
+      // The registry can start a fresh server with the current run's home before dispatch.
+      this.ports.warn({ message: 'Codex could not reload the current tool configuration. Reconnecting (CODEX_LIVE_MCP_RELOAD_FAILED).' });
+      await this.stop();
+      return false;
+    }
+  }
+
+  private async prepare(home: LiveBinding['staged']['home'], resume: string | null | undefined) {
+    if (this.threadId) return this.refreshExisting(home);
+    if (!await this.initialize(resume)) {
+      await this.stop();
+      return false;
+    }
+    if (this.closing) throw this.closedError();
+    if (home) this.home = { path: home.path, cleanup: home.retain() };
+    const scratchKey = this.ports.adoptScratch({ runId: this.runId });
+    if (scratchKey) this.scratchKey = scratchKey;
+    return true;
+  }
+
+  private closedError() {
+    return this.ports.launchError('The Codex chat closed before dispatch. Reopen it to continue.', 'LIVE_CHAT_CLOSED');
+  }
+
+  private attach(sink: LiveTurnSink<Platform>) {
+    this.sink = sink;
+    // The registry can close a chat while the daemon is publishing its awake status.
+    // Defer finishing until the daemon has registered the run's input handle.
+    if (this.closing) queueMicrotask(() => {
+      if (this.sink !== sink) return;
+      sink.fail(`${this.closedError().message} (LIVE_CHAT_CLOSED)`);
+      this.complete(1);
+    });
+  }
+
+  private async dispatch({ prompt, imagePaths, ownerMessageId }: { prompt: string; imagePaths: readonly string[]; ownerMessageId: string }) {
+    if (this.closing || !this.sink) return;
+    // Cancellation can arrive after the lifecycle attaches but before the prompt dispatches.
+    if (this.cancelPending) return this.complete(1);
+    this.owner = true;
+    this.usage = {};
+    this.streamedItems.clear();
+    this.emit({ type: 'thread.started', thread_id: this.threadId });
+    try {
+      const result = await this.rpc('turn/start', { threadId: this.threadId, clientUserMessageId: ownerMessageId,
+        approvalPolicy: this.ownerApprovalPolicy, input: [
+        { type: 'text', text: prompt, text_elements: [] },
+        ...imagePaths.map(path => ({ type: 'localImage', path })),
+      ] });
+      // An immediately completed turn may have settled before the RPC reply is delivered.
+      if (!this.owner) return;
+      this.turnId = (result.turn as Frame).id as string;
+      if (this.cancelPending) await this.interrupt();
+    } catch { this.fail('Codex app-server could not start the owner turn (CODEX_LIVE_TURN_START_FAILED).'); }
+  }
+
+  private async interrupt() {
+    this.cancelPending = true;
+    // Cancellation can arrive before the turn ID. Recheck after the start reply.
+    if (!this.turnId || this.cancelInterruptTimer) return;
+    const cancelTimer = this.ports.live.scheduler.schedule({ delayMs: 15_000, callback: () => {
+      this.fail('Codex did not finish the interrupted turn (CODEX_LIVE_INTERRUPT_TIMEOUT).');
+    } });
+    this.cancelInterruptTimer = cancelTimer;
+    try {
+      await this.rpc('turn/interrupt', { threadId: this.threadId, turnId: this.turnId });
+    } catch {
+      // A cancelled turn may have finished while its interrupt response was in flight.
+      if (this.cancelInterruptTimer === cancelTimer) this.fail('Codex did not acknowledge interrupt (CODEX_LIVE_INTERRUPT_FAILED).');
+    }
+  }
+
+  private fail(message: string) {
+    this.sink?.fail(message);
+    void this.stop();
+  }
+
+  private complete(code: number) {
+    const sink = this.sink;
+    if (!sink) return;
+    this.sink = undefined;
+    this.owner = false;
+    this.turnId = undefined;
+    this.cancelPending = false;
+    this.cancelInterruptTimer?.();
+    this.cancelInterruptTimer = undefined;
+    this.ports.live.revoke?.({ runId: this.runId });
+    this.ports.clearRun({ runId: this.runId });
+    this.finishing = this.finishTurn(sink, code).catch(() => {
+      this.ports.warn({ message: 'Codex turn could not finish cleanly (CODEX_LIVE_FINISH_FAILED).' });
+      void this.stop();
+    }).finally(() => this.releaseTurn());
+  }
+
+  private async finishTurn(sink: LiveTurnSink<Platform>, code: number) {
+    await this.closeTools?.().catch(() => this.ports.warn({ message: 'Codex tool connection did not close cleanly (CODEX_LIVE_TOOL_CLOSE_FAILED).' }));
+    await sink.finish(code, null);
+  }
+
+  private releaseTurn() {
+    this.bound = false;
+    for (const resolve of this.waiters.splice(0)) resolve();
+    if (this.closing) return;
+    this.ports.live.pool.touch(this);
+    this.idleTimer = this.ports.live.scheduler.schedule({ delayMs: this.ports.live.idleMs, callback: () => { void this.stop(); } });
+  }
+
+  stop(exited = false): Promise<void> {
+    if (!this.closing) this.closeRequested = !exited;
+    this.closing ??= Promise.resolve().then(() => this.dispose(exited)).finally(() => {
+      // A CLI without app-server may exit during initialize. Count only established sessions.
+      this.ports.forget({ crashed: exited && this.threadId !== undefined });
+      this.release?.();
+      this.releaseTurn();
+    });
+    return this.closing;
+  }
+
+  private async dispose(exited: boolean) {
+    this.idleTimer?.();
+    for (const settle of this.pending.values()) settle({ error: true });
+    if (exited) this.sink?.fail('Codex app-server exited before finishing the turn (CODEX_LIVE_EXITED).');
+    this.complete(1);
+    try {
+      await this.detachChild(exited);
+      await this.finishing;
+    } finally {
+      this.releaseIo?.();
+      await this.home?.cleanup();
+      if (this.scratchKey) await this.ports.cleanupScratch({ runId: this.scratchKey });
+    }
+  }
+
+  private async detachChild(exited: boolean) {
+    if (!this.child) return;
+    this.child.stdout?.off('data', this.stdout);
+    this.child.stderr?.off('data', this.stderr);
+    this.child.off('close', this.exited);
+    if (!exited) await this.ports.terminateChild({ child: this.child, runId: this.runId });
+  }
+}
