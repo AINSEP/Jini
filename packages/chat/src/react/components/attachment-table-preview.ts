@@ -10,8 +10,9 @@ type AttachmentTablePreview =
   | { kind: 'malformed' | 'wide-header' };
 
 export function readAttachmentTable(name: string, preview: AttachmentTextPreview): AttachmentTablePreview | undefined {
-  const delimiter = /\.csv$/i.test(name) ? ',' : /\.tsv$/i.test(name) ? '\t' : undefined;
-  if (delimiter === undefined) return undefined;
+  const extension = /\.(csv|tsv)$/i.exec(name)?.[0].toLowerCase();
+  if (extension === undefined) return undefined;
+  const delimiter = extension === '.csv' ? ',' : '\t';
 
   const content = preview.content.replace(/^\uFEFF/, '');
   const records: string[][] = [];
