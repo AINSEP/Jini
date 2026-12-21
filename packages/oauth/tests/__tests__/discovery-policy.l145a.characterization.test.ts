@@ -22,14 +22,20 @@ describe('issuer-bound metadata characterization', () => {
         .toThrow(expect.objectContaining({ code: 'OAUTH_UNSAFE_ENDPOINT', message: 'OAuth metadata issuer does not equal the requested issuer' }));
     });
 
-  it.each(keys)('checks the HTTPS origin of %s and allows different endpoint paths', key => {
+  it.each(keys)('allows HTTPS on any origin for %s and rejects HTTP and userinfo', key => {
     const policy = createIssuerBoundDiscoveryPolicy({});
-    expect(policy.assertMetadata({ issuer, document: { [key]: 'https://auth.example/other/path?query=1' } })).toBeUndefined();
-    for (const endpoint of ['http://auth.example/token', 'https://other.example/token', 'https://auth.example:444/token',
-      'https://user@auth.example/token', 'https://:secret@auth.example/token']) {
+    for (const endpoint of ['https://auth.example/other/path?query=1',
+      'https://other.example/token', 'https://auth.example:444/token']) {
+      expect(policy.assertMetadata({ issuer, document: { [key]: endpoint } })).toBeUndefined();
+    }
+    for (const [endpoint, rule, origin] of [
+      ['http://auth.example/token', 'must use HTTPS', 'http://auth.example'],
+      ['https://user@auth.example/token', 'must not contain URL userinfo', 'https://auth.example'],
+      ['https://:secret@auth.example/token', 'must not contain URL userinfo', 'https://auth.example'],
+    ]) {
       expect(() => policy.assertMetadata({ issuer, document: { [key]: endpoint } }))
         .toThrow(expect.objectContaining({ code: 'OAUTH_UNSAFE_ENDPOINT',
-          message: `OAuth metadata ${key} does not share the issuer's HTTPS origin`,
+          message: `OAuth metadata ${key} ${rule} (endpoint origin ${origin}, issuer origin https://auth.example)`,
           operatorAction: 'Check the authorization server issuer and discovery endpoints before connecting.' }));
     }
   });
@@ -38,7 +44,7 @@ describe('issuer-bound metadata characterization', () => {
     const policy = createIssuerBoundDiscoveryPolicy({});
     for (const endpoint of ['', '/relative', 'https://[invalid', 3, false, {}, []]) {
       expect(() => policy.assertMetadata({ issuer, document: { [key]: endpoint } }))
-        .toThrow(expect.objectContaining({ code: 'OAUTH_UNSAFE_ENDPOINT', message: `OAuth metadata ${key} is not an absolute HTTPS URL` }));
+        .toThrow(expect.objectContaining({ code: 'OAUTH_UNSAFE_ENDPOINT', message: `OAuth metadata ${key} is not an absolute HTTPS URL (endpoint origin unavailable, issuer origin https://auth.example)` }));
     }
   });
 

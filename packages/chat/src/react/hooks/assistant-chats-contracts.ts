@@ -1,3 +1,4 @@
+import type { ForkSummaryPort } from '../../core/fork-from-message.js';
 import type { ChatMessage } from "../../core/messages.js";
 import type { AssistantConversation } from "../../core/assistant-client/messages.js";
 /**
@@ -65,6 +66,8 @@ export interface UseAssistantChats {
   create: (required: Record<string, never>, optional?: Record<string, never>) => Promise<void>;
   remove: (required: { id: string }, optional?: Record<string, never>) => Promise<void>;
   rename: (required: { id: string; title: string }, optional?: Record<string, never>) => Promise<void>;
+  onForkFromMessage?: ((input: { sessionId: string; messageId: string }) => void) | undefined;
+  forkError?: { message: string; code: string } | undefined;
   onMessagesChange: (required: { messages: ChatMessage[] }, optional?: Record<string, never>) => void;
   /**
    * This pane's conversation id, adopting one if none is active yet. Awaited by
@@ -84,6 +87,7 @@ export interface UseAssistantChats {
 
 
 export interface AssistantChatsClientPorts {
+  readonly summarizeFork?: ForkSummaryPort;
   readonly statusOf: (required: { error: unknown }, optional: Record<string, never>) => number | undefined;
   readonly sleep: (required: { delayMs: number }, optional: Record<string, never>) => Promise<void>;
   readonly reportPermanent: (required: { conversationId: string; messageId: string; error: unknown }, optional: Record<string, never>) => void;

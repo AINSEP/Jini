@@ -29,6 +29,7 @@ export const qwenAgentDef = {
     },
     promptViaStdin: true,
     streamFormat: 'plain',
+    liveChat: { transport: 'acp', peerTurns: 'record-only', acpArgs: argv => ['--acp', ...argv] },
     // No `externalMcpInjection`: Qwen Code (a Gemini CLI fork) does support
     // native MCP via `mcpServers` in `.qwen/settings.json` (project) /
     // `~/.qwen/settings.json` (user) — one key alongside unrelated settings,

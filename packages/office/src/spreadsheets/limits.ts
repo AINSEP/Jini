@@ -1,15 +1,39 @@
-import type { SheetFormat } from './ports.js';
+import type { SheetCell, SheetFormat, Worksheet } from './ports.js';
 import { OfficeError } from '../core/errors.js';
+export interface SheetLimits {
+  rows?: number;
+  columns?: number;
+  cells?: number;
+  cellChars?: number;
+  formulaChars?: number;
+  queryRows?: number;
+  saveRows?: number;
+  sqlChars?: number;
+}
+
 export const sheetLimits = {
-  rows: 50_000,
-  columns: 256,
-  cells: 200_000,
-  cellChars: 32_767,
-  formulaChars: 8_192,
-  queryRows: 10_000,
-  saveRows: 10_000,
-  sqlChars: 8_000,
-} as const;
+  rows: 1_048_576,
+  columns: 16_384,
+} as const satisfies SheetLimits;
+
+export function checkLimit(limits: SheetLimits, key: keyof SheetLimits, actual: number) {
+  const max = limits[key];
+  if (max !== undefined && actual > max) {
+    throw new OfficeError('invalid-range', `Spreadsheet limit ${key} (${max}) exceeded. Raise sheetLimits.${key} in the host settings.`);
+  }
+}
+
+export function checkCellText(limits: SheetLimits, cell: Pick<SheetCell, 'value' | 'formula'>) {
+  if (typeof cell.value === 'string') checkLimit(limits, 'cellChars', cell.value.length);
+  checkLimit(limits, 'formulaChars', cell.formula?.length ?? 0);
+}
+
+export function checkWorksheet(limits: SheetLimits, sheet: Worksheet) {
+  checkLimit(limits, 'rows', sheet.rows);
+  checkLimit(limits, 'columns', sheet.columns);
+  checkLimit(limits, 'cells', sheet.cells.length);
+  for (const cell of sheet.cells) checkCellText(limits, cell);
+}
 
 export function sheetFormat({ name, mime }: { name: string; mime: string }): SheetFormat | undefined {
   if (mime === 'text/csv' || (mime === 'text/plain' && /\.csv$/iu.test(name))) return 'csv';

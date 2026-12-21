@@ -54,7 +54,7 @@ function renderChrome(root, state, t, bindings) {
 function enabledActions({ snapshot, dirty, loading }, bindings) {
   const editable = Boolean(snapshot) && !dirty && !loading;
   const { pending, canUndo } = snapshot ?? {};
-  const exportable = editable && !pending && bindings.download;
+  const exportable = editable && bindings.download;
   return {
     ask: bindings.ask,
     pick: bindings.pick,

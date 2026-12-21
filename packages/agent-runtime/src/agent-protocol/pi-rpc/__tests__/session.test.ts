@@ -49,6 +49,34 @@ function emitLine(child: FakeChild, obj: unknown) {
   child.stdout!.emit('data', `${JSON.stringify(obj)}\n`);
 }
 
+it('keeps a Pi child open for another prompt after a live turn is aborted', () => {
+  const child = new FakeChild();
+  let id = 0;
+  const end = vi.fn();
+  const live = { nextRequestId: () => ++id, onTurnEnd: end };
+  const attach = (prompt: string) => attachPiRpcSession({
+    child: child as unknown as import('node:child_process').ChildProcess, prompt, send: vi.fn(),
+  }, { live });
+  const first = attach('first');
+  first.abort();
+  emitLine(child, { type: 'agent_end', messages: [] });
+  first.detach?.();
+  expect(end).toHaveBeenCalledOnce();
+  expect(child.stdout!.listenerCount('data')).toBe(0);
+
+  const second = attach('second');
+  emitLine(child, { type: 'agent_end', messages: [] });
+  second.detach?.();
+  expect(end).toHaveBeenCalledTimes(2);
+  expect(child.stdin!.writes.map(line => JSON.parse(line))).toEqual([
+    { id: 1, type: 'prompt', message: 'first' },
+    { id: 2, type: 'abort' },
+    { id: 3, type: 'prompt', message: 'second' },
+  ]);
+  expect(child.stdin!.ended).toBe(false);
+  expect(child.killed).toBe(false);
+});
+
 describe('replyExtensionUi', () => {
   function fakeWritable() {
     const writes: string[] = [];

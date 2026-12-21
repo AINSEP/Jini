@@ -87,6 +87,7 @@ export const piAgentDef = {
     // Prompt is sent via RPC `prompt` command on stdin, not as a CLI arg.
     promptViaStdin: true,
     streamFormat: 'pi-rpc',
+    liveChat: { transport: 'pi-rpc', peerTurns: 'record-only' },
     // pi's RPC `prompt` command supports an `images` field for multimodal
     // input (base64-encoded). The daemon attaches image paths to the
     // session so attachPiRpcSession can read and forward them.

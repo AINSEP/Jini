@@ -9,7 +9,7 @@ running process: a `RunLifecycle` you can `start`/`emit`/`cancel`/`resume`/`stre
 `ToolExecutor` that is the *only* thing allowed to invoke a registered tool's handler, and an
 `AgentExecutor` that spawns and streams a real agent CLI into that lifecycle.
 
-## Always on for local owner chats
+## Live chats: what an app must pass
 
 Keep one `AssistantHost` for the lifetime of the app. Pass the conversation ID you already use for the transcript.
 
@@ -18,6 +18,8 @@ await host.startTurn({ agentId: 'claude', prompt }, { conversationId });
 ```
 
 The host combines that ID with the trusted workspace and principal. Eligible Claude processes sleep after 15 idle minutes. A sleeping chat keeps its local mailbox address for seven days after the last owner turn. Incompatible launches use the ordinary one-shot path. Calls without a conversation ID remain one-shot.
+
+Apps that call `createAgentExecutor` directly get the same default on a local single-principal executor. On the first turn, pass the host's persisted session ID as `newSessionId`. On later turns, pass it as `resumeSessionId` and keep the same `cwd`. The executor uses the working directory as the workspace and `local-owner` as the principal. An explicit `liveChat` takes precedence. When neither session ID nor a chat identity is available, the executor launches a fresh CLI and logs `LIVE_CHAT_NO_CONVERSATION_ID` once per executor. At shutdown, call `await executor.closeLiveChats?.({ shutdown: true })` to close both kinds of live chat.
 
 In kernel security mode `host`, process reuse stays on by default while the shared mailbox stays off. Only set `security: { mode: "host", singlePrincipal: true }` when the app serves one principal and trusts other processes on the OS account.
 
@@ -474,3 +476,7 @@ Federated attachments can use the daemon's attachment lookup followed by
 `readResolvedAttachmentBytes` from `@jini-ai/daemon/http`. The reader accepts a
 path already resolved by the run's attachment store and reads at most one byte
 beyond the federation size limit so the caller can detect an oversized file.
+
+Always on chats are enabled by default for runtimes with a live transport.
+Codex uses app-server and releases its process after the configured
+`liveChats.idleMs` interval, 15 minutes by default.

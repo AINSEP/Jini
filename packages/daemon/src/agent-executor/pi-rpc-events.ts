@@ -13,7 +13,10 @@ import type { RunByteJournal } from '../continuation/journal.js';
 import type { TerminateChildTreeDeps, AgentCleanupFailureContext, ClassifyFailure,
   FailBeforeSpawn } from './contracts.js';
 
+type LiveRpc = NonNullable<import('./live-chat/session.js').LiveTurn['rpc']>;
+
 interface WirePiRpcLifecycleContext extends TerminateChildTreeDeps {
+  readonly live?: LiveRpc | undefined;
   readonly startupTrace?: StartupTrace | undefined;
   readonly runId: string;
   readonly agentId: string;
@@ -56,6 +59,14 @@ interface WirePiRpcLifecycleContext extends TerminateChildTreeDeps {
  * established "explicitly out of scope" discipline for other follow-ups:
  * multi-turn tool continuation, resumable session ids, etc.).
  */
+function piSessionOptions(ctx: WirePiRpcLifecycleContext): NonNullable<Parameters<WirePiRpcLifecycleContext['attachPiRpcSession']>[1]> {
+  return {
+    ...(ctx.model !== undefined ? { model: ctx.model } : {}),
+    ...(ctx.imagePaths.length > 0 ? { imagePaths: [...ctx.imagePaths] } : {}),
+    ...(ctx.uploadRoot !== undefined ? { uploadRoot: ctx.uploadRoot } : {}),
+  };
+}
+
 function wirePiRpcLifecycle(ctx: WirePiRpcLifecycleContext): void {
   const modelReceipt = createModelReceiptTracker({ identityKind: ctx.identityKind, startingModel: ctx.model }, { models: ctx.modelCatalog?.models });
   const { runId, agentId, child, lifecycle, journal, startupTrace } = ctx;
@@ -77,24 +88,41 @@ function wirePiRpcLifecycle(ctx: WirePiRpcLifecycleContext): void {
   const stderrLog = createRawChannelListener({ runId, lifecycle, journal, enqueueEmit, channel: 'stderr' });
   child.stdout?.on('data', stdoutLog);
   child.stderr?.on('data', stderrLog);
-  observeChildIo({ child, runId, reportIo: ctx.reportIo });
+  const unobserve = observeChildIo({ child, runId, reportIo: ctx.reportIo });
 
   let session: ReturnType<WirePiRpcLifecycleContext['attachPiRpcSession']> | null = null;
   const unsubscribeCancel = lifecycle.onCancelRequested({ runId: runId, listener: () => {
     state.cancelRequested = true;
+    if (ctx.live) { ctx.live.cancel(() => session?.abort()); return; }
     session?.abort();
+    // RPC abort ends a live turn without destroying its conversation.
     void terminateChildTreeBestEffort({ deps: ctx, child, runId, phase: 'cancel', onCleanupFailure: ctx.onCleanupFailure });
   } });
 
-  child.on('close', (code, signal) => {
+  const finish = (code: number | null, signal: NodeJS.Signals | null) => {
     // Release a held final line or stderr tail onto the queue before the run's end is written.
     stdoutLog.flush(); stderrLog.flush();
-    void finishPiRpcOnClose({ ctx, state, getTail, unsubscribeCancel, output, code, signal,
+    child.stdout?.off('data', stdoutLog);
+    child.stderr?.off('data', stderrLog);
+    unobserve();
+    // Let the one-shot parser flush its final frame on stdout close.
+    if (ctx.live) session?.detach?.();
+    return finishPiRpcOnClose({ ctx, state, getTail, unsubscribeCancel, output, code, signal,
       getSession: () => session });
-  });
+  };
+  const live = ctx.live;
+  // A live session owns the child close listener across all turns.
+  if (live) live.onExit(finish);
+  else child.once('close', (code, signal) => { void finish(code, signal); });
 
-  session = ctx.attachPiRpcSession({ child: ctx.child, prompt: ctx.prompt,
-    send: createRpcAgentEventSender({ runId, lifecycle, state, modelReceipt, enqueueEmit, startupTrace }) }, { ...(ctx.model !== undefined ? { model: ctx.model } : {}), ...(ctx.imagePaths.length > 0 ? { imagePaths: [...ctx.imagePaths] } : {}), ...(ctx.uploadRoot !== undefined ? { uploadRoot: ctx.uploadRoot } : {}) });
+  const options = piSessionOptions(ctx);
+  // Finish outside the parser callback so the controller and raw event queue are settled first.
+  if (live) options.live = {
+    nextRequestId: live.nextRequestId,
+    onTurnEnd: () => queueMicrotask(() => live.finish(() => finish(0, null))),
+  };
+  session = ctx.attachPiRpcSession({ child, prompt: ctx.prompt,
+    send: createRpcAgentEventSender({ runId, lifecycle, state, modelReceipt, enqueueEmit, startupTrace }) }, options);
 }
 
 function piRpcCloseStatus({ cancelRequested, getSession }: {
@@ -118,7 +146,9 @@ async function finishPiRpcOnClose({ ctx, state, getTail, unsubscribeCancel, outp
   unsubscribeCancel();
   // Guarded for the same reasons as the child-driven handler above.
   await cleanupStagedFilesSafely(ctx);
-  const finalStatus = piRpcCloseStatus({ cancelRequested: state.cancelRequested, getSession });
+  // A child exit before a live protocol terminal frame fails the owner turn.
+  const finalStatus = ctx.live && code !== 0 && !state.cancelRequested
+    ? 'failed' : piRpcCloseStatus({ cancelRequested: state.cancelRequested, getSession });
   const status = await output.settle({ status: finalStatus });
   const resumable =
     status === 'failed' && classifyFailure !== undefined
@@ -135,7 +165,7 @@ async function finishPiRpcOnClose({ ctx, state, getTail, unsubscribeCancel, outp
 }
 
 type RunPiRpcDispatchInput = Pick<WirePiRpcLifecycleContext,
-  'runId' | 'agentId' | 'child' | 'prompt' | 'cwd' | 'model' | 'modelCatalog' | 'imagePaths' | 'uploadRoot'
+  'runId' | 'agentId' | 'child' | 'prompt' | 'cwd' | 'model' | 'modelCatalog' | 'imagePaths' | 'uploadRoot' | 'live'
 >;
 
 type RunPiRpcDispatchDeps = Pick<WirePiRpcLifecycleContext,

@@ -15,6 +15,7 @@ export const opencodeAcpAgentDef = {
   fallbackModelsAssertedAt: opencodeAgentDef.fallbackModelsAssertedAt,
   buildArgs: () => ['acp'],
   streamFormat: 'acp-json-rpc',
+  liveChat: { transport: 'acp', peerTurns: 'record-only' },
   resumesSessionViaAcpLoad: true,
   mcpHttp: true,
   externalMcpInjection: 'opencode-env-content',

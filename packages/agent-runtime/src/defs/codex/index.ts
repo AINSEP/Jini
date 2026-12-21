@@ -513,6 +513,7 @@ export const codexAgentDef = {
     capturesSessionIdFromStream: true,
     streamFormat: 'json-event-stream',
     eventParser: 'codex',
+    liveChat: { transport: 'codex-app-server', peerTurns: 'record-only' },
     // Native -i/--image <FILE> arguments carry the paths; see RuntimeAgentDef.imageDelivery.
     imageDelivery: 'native',
     // Codex uses [mcp_servers.<name>] TOML under CODEX_HOME. Use a run-scoped home: even read-only

@@ -2,7 +2,8 @@ import { expect, it } from 'vitest';
 import { createDocCommands, OfficeError, patchDocument } from '../src/docs.js';
 import type { DocCommandHost, DocPort, DocRef, DocSnapshot } from '../src/docs.js';
 
-it('scopes pending suggestions to a turn and publishes with the saved revision', async () => {
+it.each([false, true])('saves and exports current text with suggestions enabled: %s', async (suggestAgentEdits) => {
+  const pending = Number(suggestAgentEdits);
   const ref = 'document' as DocRef;
   const file = { name: 'Report.docx', mimeType: 'application/word', bytes: Uint8Array.of(1) };
   let current: DocSnapshot = {
@@ -11,22 +12,23 @@ it('scopes pending suggestions to a turn and publishes with the saved revision',
   };
   const unexpected = () => { throw new Error('Unexpected document operation'); };
   const docs: DocPort = {
-    create: unexpected, read: unexpected, undo: unexpected, importFile: unexpected, save: unexpected,
+    create: unexpected, read: unexpected, undo: unexpected, importFile: unexpected, accept: unexpected,
+    save: async ({ expectedRevision }) => {
+      expect(expectedRevision).toBe(2);
+      expect(current.html).toContain('Additional paragraph');
+      return current;
+    },
     open: async () => current,
     edit: async ({ expectedRevision, patch, suggestion }) => {
       if (expectedRevision !== current.revision) throw new OfficeError('stale-revision', 'The document changed.');
-      expect(suggestion).toBe(true);
-      current = { ...current, ...patchDocument(current, patch), revision: current.revision + 1, pending: current.pending + 1, canUndo: true };
-      return current;
-    },
-    accept: async ({ expectedRevision }) => {
-      expect(expectedRevision).toBe(current.revision);
-      current = { ...current, revision: current.revision + 1, acceptedRevision: current.revision + 1, pending: 0 };
+      expect(suggestion).toBe(suggestAgentEdits);
+      current = { ...current, ...patchDocument(current, patch), revision: current.revision + 1, acceptedRevision: suggestAgentEdits ? 1 : 2, pending, canUndo: true };
       return current;
     },
     export: async ({ expectedRevision, format }) => {
-      expect(expectedRevision).toBe(3);
+      expect(expectedRevision).toBe(2);
       expect(format).toBe('docx');
+      expect(current.html).toContain('Additional paragraph');
       return file;
     },
   };
@@ -36,21 +38,20 @@ it('scopes pending suggestions to a turn and publishes with the saved revision',
     resolve: () => ({ ref }),
     publish: async (files, precondition) => {
       expect(files).toEqual([file]);
-      expect(precondition).toEqual({ target: { ref }, expectedRevision: 3 });
+      expect(precondition).toEqual({ target: { ref }, expectedRevision: 2 });
       return [published];
     },
   };
-  const turn = createDocCommands(host);
+  const turn = createDocCommands(suggestAgentEdits ? { ...host, suggestAgentEdits } : host);
   const signal = new AbortController().signal;
   await expect(turn.edit('doc.insert', { revision: 1, markdown: 'Additional paragraph' }, signal))
-    .resolves.toMatchObject({ id: ref, officeId: ref, revision: 2, pending: 1, undoable: true });
-  await expect(createDocCommands(host).save({ revision: 2 }, signal)).rejects.toMatchObject({ code: 'invalid-data' });
-  await expect(turn.export({ format: 'docx' }, signal)).rejects.toMatchObject({ code: 'invalid-data' });
-  await expect(turn.save({ revision: 2 }, signal)).resolves.toMatchObject({ saved: true, revision: 3, pending: 0 });
-  await expect(turn.read({}, signal)).resolves.toEqual({
-    id: ref, officeId: ref, revision: 3, savedRevision: 3, pending: 0,
+    .resolves.toMatchObject({ id: ref, officeId: ref, revision: 2, pending, undoable: true });
+  await expect(createDocCommands(host).save({ revision: 2 }, signal))
+    .resolves.toMatchObject({ saved: true, revision: 2, pending });
+  await expect(turn.read({}, signal)).resolves.toMatchObject({
+    id: ref, officeId: ref, revision: 2, savedRevision: 2, pending,
     text: 'Report\n\nAdditional paragraph', sections: [], selection: undefined, truncated: false,
   });
   await expect(turn.export({ formats: ['docx', 'docx'] }, signal))
-    .resolves.toEqual({ files: [published], revision: 3, pendingSuggestions: 0 });
+    .resolves.toEqual({ files: [published], revision: 2, pendingSuggestions: pending });
 });

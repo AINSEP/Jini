@@ -1,0 +1,43 @@
+import type { AddressInfo } from 'node:net';
+import express from 'express';
+import { expect, it, vi } from 'vitest';
+import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
+import { createBrowserObservabilityPort } from '@jini-ai/diagnostics/observability';
+import { registerBrowserObservabilityRoute } from '../browser-observability.js';
+
+it('batches browser signals, redacts exact secrets and refuses malformed batches', async () => {
+  const app = express();
+  const end = vi.fn();
+  const reportError = vi.fn();
+  registerBrowserObservabilityRoute({
+    app, path: '/telemetry', adapter: { originPolicy: { isSameOrigin: () => true } },
+    observability: {
+      ...createNoopObservabilityPort({}),
+      trackOperation: () => ({ end, run: work => work() }),
+      reportError,
+    },
+  });
+  const server = app.listen(0, '127.0.0.1');
+  try {
+    await new Promise<void>(resolve => server.once('listening', resolve));
+    const path = `http://127.0.0.1:${(server.address() as AddressInfo).port}/telemetry`;
+    const send = vi.fn(fetch);
+    const browser = createBrowserObservabilityPort({ path }, { fetch: send, exactSecrets: ['host-secret'] });
+    browser.trackOperation({ name: 'studio.save' }).end({ outcome: 'completed', failed: false });
+    browser.reportError({ error: new Error('contains host-secret'), context: { operation: 'studio.save', exactSecrets: ['request-secret'] } });
+    await browser.flush();
+
+    expect(send).toHaveBeenCalledTimes(1);
+    const body = send.mock.calls[0]?.[1]?.body;
+    expect(body).not.toContain('host-secret');
+    expect(body).not.toContain('request-secret');
+    expect(end).toHaveBeenCalledWith({ outcome: 'completed', failed: false, attributes: {} });
+    expect(reportError).toHaveBeenCalledWith(expect.objectContaining({ error: expect.objectContaining({ message: expect.stringContaining('contains ') }) }));
+
+    const invalid = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '[{"type":"metric"}]' });
+    expect(invalid.status).toBe(400);
+    expect(await invalid.json()).toMatchObject({ error: { code: 'OBSERVABILITY_INVALID_BATCH' } });
+  } finally {
+    await new Promise<void>(resolve => { server.close(() => resolve()); });
+  }
+});
