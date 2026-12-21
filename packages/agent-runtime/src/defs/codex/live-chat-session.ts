@@ -22,6 +22,7 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
   private releaseIo?: () => void;
   private idleTimer?: () => void;
   private closing?: Promise<void>;
+  private closeRequested = false;
   private finishing?: Promise<void>;
   private sink: LiveTurnSink<Platform> | undefined;
   private owner = false;
@@ -148,6 +149,7 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
     try {
       await this.rpc('initialize', { clientInfo: { name: 'jini', version: '1' } });
     } catch {
+      if (this.closeRequested) throw this.closedError();
       // No prompt was submitted, so the daemon can still safely run the original exec invocation.
       this.ports.warn({ message: 'Codex app-server did not initialize. Using per-turn Codex exec (CODEX_APP_SERVER_UNAVAILABLE).' });
       return false;
@@ -189,7 +191,7 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
       const ownerMessageId = randomUUID();
       return { child: this.child, turn: {
         ownerMessageId, sessionId: this.threadId,
-        attach: (sink: LiveTurnSink<Platform>) => { this.sink = sink; },
+        attach: (sink: LiveTurnSink<Platform>) => this.attach(sink),
         dispatch: (prompt: { prompt: string; imagePaths: readonly string[] }) => { void this.dispatch({ ...prompt, ownerMessageId }); },
         complete: () => this.complete(0), peer() {}, stop: () => this.interrupt(),
       } };
@@ -203,22 +205,40 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
     if (this.threadId) {
       try {
         if (home) await this.updateHome(home);
-        return !this.closing;
-      } catch {
+        if (this.closing) throw this.closedError();
+        return true;
+      } catch (error) {
+        if (this.closeRequested) throw error;
         // The registry can start a fresh server with the current run's home before dispatch.
         this.ports.warn({ message: 'Codex could not reload the current tool configuration. Reconnecting (CODEX_LIVE_MCP_RELOAD_FAILED).' });
         await this.stop();
         return false;
       }
     }
-    if (!await this.initialize(resume) || this.closing) {
+    if (!await this.initialize(resume)) {
       await this.stop();
       return false;
     }
+    if (this.closing) throw this.closedError();
     if (home) this.home = { path: home.path, cleanup: home.retain() };
     const scratchKey = this.ports.adoptScratch({ runId: this.runId });
     if (scratchKey) this.scratchKey = scratchKey;
     return true;
+  }
+
+  private closedError() {
+    return this.ports.launchError('The Codex chat closed before dispatch. Reopen it to continue.', 'LIVE_CHAT_CLOSED');
+  }
+
+  private attach(sink: LiveTurnSink<Platform>) {
+    this.sink = sink;
+    // The registry can close a chat while the daemon is publishing its awake status.
+    // Defer finishing until the daemon has registered the run's input handle.
+    if (this.closing) queueMicrotask(() => {
+      if (this.sink !== sink) return;
+      sink.fail(`${this.closedError().message} (LIVE_CHAT_CLOSED)`);
+      this.complete(1);
+    });
   }
 
   private async dispatch({ prompt, imagePaths, ownerMessageId }: { prompt: string; imagePaths: readonly string[]; ownerMessageId: string }) {
@@ -294,6 +314,7 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
   }
 
   stop(exited = false): Promise<void> {
+    if (!this.closing) this.closeRequested = !exited;
     this.closing ??= Promise.resolve().then(() => this.dispose(exited)).finally(() => {
       // A CLI without app-server may exit during initialize. Count only established sessions.
       this.ports.forget({ crashed: exited && this.threadId !== undefined });
