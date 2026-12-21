@@ -187,24 +187,15 @@ export interface UseAgentRuntimePickerResult {
    *  in `'api'`. A separate field because the trigger must NOT fall back to `selectedAgent.name`
    *  while an API turn is what would actually run. */
   triggerTitle: string;
-  /**
-   * The `data-theme` of the place the popover was opened FROM, or `null` when the host pins none.
-   *
-   * The popover renders through `createPortal` into `document.body`, so it escapes any `data-theme`
-   * on an ancestor of the trigger — and `@jini-ai/ui` themes entirely through `[data-theme]` token
-   * blocks, with its DARK values on a bare `@media (prefers-color-scheme: dark) { :root { … } }`.
-   * The consequence is not hypothetical: measured in a host admin on a dark-mode machine, the
-   * popover itself looked right (the chat package's own `--jini-chat-*` tokens default light) while
-   * the `@jini-ai/ui` control inside it — the BYOK model select — resolved against that dark `:root`
-   * block and rendered dark-on-dark inside an all-light admin.
-   *
-   * So the popover carries its origin's theme with it, the same compensation `CustomSelect` already
-   * makes for its own portaled menu. `null` leaves document-level theming untouched, so a host that
-   * pins nothing is byte-identical to before.
-   */
+  /** The nearest explicit scheme follows the runtime popover and nested select across their portals. */
   originTheme: string | null;
   toggleOpen: () => void;
   handlePopoverKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => void;
+}
+
+function runtimeOriginTheme(trigger: HTMLElement | null): string | null {
+  const scope = trigger?.closest('[data-theme], [data-color-scheme]');
+  return scope?.getAttribute('data-color-scheme') ?? scope?.getAttribute('data-theme') ?? null;
 }
 
 /**
@@ -238,7 +229,7 @@ export function useAgentRuntimePicker({
   // Read during render rather than in an effect: the popover only mounts once `open` is true, which
   // is itself a re-render, and `triggerRef` is populated at the first commit — so by the time this
   // value is used it is always resolved. See `originTheme` on the result type for why it exists.
-  const originTheme = triggerRef.current?.closest('[data-theme]')?.getAttribute('data-theme') ?? null;
+  const originTheme = runtimeOriginTheme(triggerRef.current);
 
   const focusTrigger = useCallback(() => {
     triggerRef.current?.focus();

@@ -1428,6 +1428,27 @@ export const CHAT_PANE_STYLES = `
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
+/* Both inline and portaled menus need local defaults because their light defaults
+   take precedence over inherited variables. Keep the selector weight at one class. */
+:where([data-color-scheme="dark"], [data-theme="dark"]) .jini-chat-pane,
+:where([data-color-scheme="dark"], [data-theme="dark"]) .jini-runtime-popover,
+.jini-chat-pane:where([data-color-scheme="dark"], [data-theme="dark"]),
+.jini-runtime-popover:where([data-color-scheme="dark"], [data-theme="dark"]) {
+  color-scheme: dark;
+  --jini-chat-bg: var(--jini-theme-dark-bg, #171717);
+  --jini-chat-panel: var(--jini-theme-dark-surface, #242424);
+  --jini-chat-text: var(--jini-theme-dark-text, #f0f0f0);
+  --jini-chat-text-strong: var(--jini-chat-text);
+  --jini-chat-muted: var(--jini-theme-dark-muted, #b3b3b3);
+  --jini-chat-faint: var(--jini-chat-muted);
+  --jini-chat-border: var(--jini-theme-dark-border, #454545);
+  --jini-chat-border-strong: color-mix(in srgb, var(--jini-chat-border) 75%, var(--jini-chat-text));
+  --jini-chat-border-soft: var(--jini-chat-border);
+  --jini-chat-subtle: color-mix(in srgb, var(--jini-chat-panel) 90%, var(--jini-chat-text));
+  --jini-chat-accent: var(--jini-theme-dark-primary, #e0e0e0);
+  --jini-chat-accent-soft: var(--jini-chat-subtle);
+  --jini-chat-danger: var(--jini-theme-dark-danger, #ff8b80);
+}
 .jini-runtime-popover__head {
   display: flex;
   flex-direction: column;
@@ -1494,7 +1515,7 @@ export const CHAT_PANE_STYLES = `
 }
 .jini-runtime-section-label {
   padding: 12px 11px 5px;
-  color: var(--jini-chat-faint);
+  color: var(--jini-chat-muted);
   font-size: 11px;
   font-weight: 650;
   letter-spacing: .08em;
