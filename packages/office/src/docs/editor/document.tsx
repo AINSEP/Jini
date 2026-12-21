@@ -161,7 +161,13 @@ function useWordEditor({ html, label, imageSource, allowLocalLink, onChange, onS
   return editor;
 }
 
-export function WordProcessor({ html, label, readOnly, imageSource, Glyph, handle, allowLocalLink, onChange, onSelection, translate = text => text, useWordEditorHook = useWordEditor,
+function toolbarImageProps(source: Props['imageSource']) {
+  return { images: source?.images ?? [], fetchImage: source?.fetch };
+}
+
+export function WordProcessor({
+  html, label, readOnly, imageSource, Glyph, handle, allowLocalLink, onChange, onSelection,
+  translate = text => text, useWordEditorHook = useWordEditor,
   useDocumentHandleHook = useDocumentHandle, useEditorStateHook = useEditorState,
 }: Props) {
   const [paged, setPaged] = useState(true);
@@ -194,7 +200,7 @@ export function WordProcessor({ html, label, readOnly, imageSource, Glyph, handl
   return <EditorCopy.Provider value={translate}><div className="jini-office-docs jini-office-docs-editor jini-office-docs-word-processor" data-paged={paged}
     data-paper={setup.size} data-orientation={setup.orientation} data-margin={setup.margin}>
     {editor && !readOnly && <>
-      <SimpleToolbar editor={editor} images={imageSource?.images ?? []} fetchImage={imageSource?.fetch} upload={() => upload.current?.click()} Glyph={Glyph}
+      <SimpleToolbar editor={editor} {...toolbarImageProps(imageSource)} upload={() => upload.current?.click()} Glyph={Glyph}
         extras={<><FindReplace editor={editor} Glyph={Glyph} />
           <PageTools editor={editor} Glyph={Glyph} zoom={zoom} setZoom={setZoom} spellcheck={spellcheck} setSpellcheck={setSpellcheck} />
         </>} />
