@@ -402,6 +402,8 @@ interface HarnessOptions {
   reporter?: Pick<ErrorReporter, 'record'>;
   /** The host env the executor is given (it never reads the ambient process env). Default: empty. */
   hostEnv?: NodeJS.ProcessEnv;
+  cliIsolation?: 'app' | 'inherit-user';
+  capabilities?: AgentRuntimeScript['capabilities'];
   delegatedResultCorrelation?: DelegatedResultCorrelation;
   stdoutJournalBlobs?: StdoutJournalBlobPort;
   probeMcpBridge?: McpBridgeProbe;
@@ -490,7 +492,7 @@ function createHarness(options: HarnessOptions = {}, traceSink?: ReturnType<type
       const numericPids = pids.filter((pid): pid is number => typeof pid === 'number');
       const remainingPids = options.stopProcessesRemainingPids ?? [];
       return { alreadyStopped: false, forcedPids: [...remainingPids], matchedPids: numericPids, remainingPids, stoppedPids: numericPids.filter((pid) => !remainingPids.includes(pid)) };
-    } }), agentRuntime: agentRuntimeFixture({ ...options.filesystemProbe, ...(options.preparePromptFileForAgent !== undefined ? { preparePromptFileForAgent: options.preparePromptFileForAgent } : {}), ...(options.prepareAgentLogFile !== undefined ? { prepareAgentLogFile: options.prepareAgentLogFile } : {}), resolveModelForLaunch: fixtureLaunchModel, getAgentDef: ({ id }) => (def && def.id === id ? def : null), resolveAgentLaunch: () =>
+    } }), agentRuntime: agentRuntimeFixture({ ...options.filesystemProbe, ...(options.capabilities ? { capabilities: options.capabilities, ensureAgentCapabilities: async () => {} } : {}), ...(options.preparePromptFileForAgent !== undefined ? { preparePromptFileForAgent: options.preparePromptFileForAgent } : {}), ...(options.prepareAgentLogFile !== undefined ? { prepareAgentLogFile: options.prepareAgentLogFile } : {}), resolveModelForLaunch: fixtureLaunchModel, getAgentDef: ({ id }) => (def && def.id === id ? def : null), resolveAgentLaunch: () =>
       ({
         selectedPath: launchPath,
         pathResolvedPath: launchPath,
@@ -499,7 +501,7 @@ function createHarness(options: HarnessOptions = {}, traceSink?: ReturnType<type
         launchKind: 'selected',
         childPathPrepend: [],
         diagnostic: null,
-      }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env }) }, { ...(options.delegatedResultCorrelation ? { delegatedResultCorrelation: options.delegatedResultCorrelation } : {}), ...(options.stdoutJournalBlobs ? { stdoutJournalBlobs: options.stdoutJournalBlobs } : {}), ...(options.probeMcpBridge ? { probeMcpBridge: options.probeMcpBridge } : {}), onCleanupFailure, ...(options.reporter ? { reporter: options.reporter } : {}), ...(options.journal !== undefined ? { journal: options.journal } : {}), ...(options.continuation !== undefined ? { continuation: options.continuation } : {}), ...(options.classifyFailure !== undefined ? { classifyFailure: options.classifyFailure } : {}), ...(options.mcpJsonInjection !== undefined ? { mcpJsonInjection: options.mcpJsonInjection } : {}), ...(options.claudeConfigDirIsolation !== undefined
+      }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env }) }, { ...(options.cliIsolation ? { cliIsolation: options.cliIsolation } : {}), ...(options.delegatedResultCorrelation ? { delegatedResultCorrelation: options.delegatedResultCorrelation } : {}), ...(options.stdoutJournalBlobs ? { stdoutJournalBlobs: options.stdoutJournalBlobs } : {}), ...(options.probeMcpBridge ? { probeMcpBridge: options.probeMcpBridge } : {}), onCleanupFailure, ...(options.reporter ? { reporter: options.reporter } : {}), ...(options.journal !== undefined ? { journal: options.journal } : {}), ...(options.continuation !== undefined ? { continuation: options.continuation } : {}), ...(options.classifyFailure !== undefined ? { classifyFailure: options.classifyFailure } : {}), ...(options.mcpJsonInjection !== undefined ? { mcpJsonInjection: options.mcpJsonInjection } : {}), ...(options.claudeConfigDirIsolation !== undefined
       ? { claudeConfigDirIsolation: options.claudeConfigDirIsolation }
       : {}), ...(options.claudeConfigDirIsolationEnabled !== undefined
       ? { claudeConfigDirIsolationEnabled: options.claudeConfigDirIsolationEnabled }
@@ -537,6 +539,63 @@ async function collectEvents(lifecycle: RunLifecycle, runId: string): Promise<Ru
 function agentPayloadTypes(events: RunProtocolEvent[]): string[] {
   return events.filter((event) => event.kind === 'agent').map((event) => (event.payload as RunAgentPayload).type);
 }
+
+describe('CLI isolation at spawn', () => {
+  const runtimeEnvKey = [
+    ['claude', 'CLAUDE_CONFIG_DIR'],
+    ['codex', 'CODEX_HOME'],
+    ['gemini', 'GEMINI_CLI_HOME'],
+    ['opencode', 'XDG_CONFIG_HOME'],
+    ['amp', 'AMP_SETTINGS_FILE'],
+    ['cursor-agent', undefined],
+    ['qoder', undefined],
+  ] as const;
+  const cases = runtimeEnvKey.flatMap(([agentId, envKey]) => (['app', 'inherit-user'] as const).map(mode => ({ agentId, envKey, mode })));
+  it.each(cases)('launches $agentId with $mode settings and cwd', async ({ agentId, envKey, mode }) => {
+    const home = await fs.mkdtemp(path.join(os.tmpdir(), 'jini-isolation-test-'));
+    const codexHome = path.join(home, 'codex');
+    await fs.mkdir(codexHome);
+    await fs.writeFile(path.join(codexHome, 'config.toml'), '[mcp_servers.personal]\ncommand = "fixture-personal"\n');
+    const def = getAgentDef({ id: agentId });
+    expect(def).toBeTruthy();
+    const { executor, lifecycle, child, spawnCalls } = createHarness({
+      def: def!,
+      hostEnv: { HOME: home, CODEX_HOME: codexHome, CLAUDE_CONFIG_DIR: path.join(home, '.claude') },
+      capabilities: () => ({ settingSources: true }),
+      // Omit the option in app mode so the test pins the production default.
+      ...(mode === 'inherit-user' ? { cliIsolation: mode } : {}),
+    });
+    const { run } = await lifecycle.start({ contextRef: 'isolation', }, { agentId });
+    let appRoot: string | undefined;
+    try {
+      await executor.run({ runId: run.id, cwd: home, agentId, prompt: 'inspect the workspace' });
+      expect(spawnCalls).toHaveLength(1);
+      const spawn = spawnCalls[0]!;
+      if (mode === 'app') {
+        expect(spawn.options.cwd).toMatch(/jini-cli-app-.*workspace$/);
+        appRoot = path.dirname(spawn.options.cwd!);
+        if (envKey) expect(spawn.options.env?.[envKey]).toMatch(/jini-(?:cli-app|codex-home)-/);
+      } else {
+        expect(spawn.options.cwd).toBe(home);
+        if (envKey) expect(spawn.options.env?.[envKey] ?? '').not.toMatch(/jini-(?:cli-app|codex-home)-/);
+      }
+      if (agentId === 'claude') {
+        expect(spawn.args.includes('--strict-mcp-config')).toBe(mode === 'app');
+        if (mode === 'app') expect(spawn.args).toContain('project,local');
+      }
+      if (agentId === 'codex' && mode === 'app') {
+        const staged = spawn.options.env!.CODEX_HOME!;
+        expect(await fs.readFile(path.join(staged, 'config.toml'), 'utf8')).not.toContain('mcp_servers.personal');
+        expect(await fs.readlink(path.join(staged, 'auth.json'))).toBe(path.join(codexHome, 'auth.json'));
+      }
+    } finally {
+      child.emit('close', 0, null);
+      if (spawnCalls.length) await lifecycle.waitForTerminal({ runId: run.id });
+      await fs.rm(home, { force: true, recursive: true });
+      if (appRoot) await fs.rm(appRoot, { force: true, recursive: true });
+    }
+  });
+});
 
 describe('AgentExecutor — successful run end-to-end', () => {
   it('spawns the resolved binary, streams a realistic codex-shaped turn, and finishes succeeded', async () => {

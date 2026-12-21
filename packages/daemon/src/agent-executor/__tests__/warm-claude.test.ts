@@ -48,7 +48,7 @@ function processFixture({ args, env, pid, serverErrors = {} }: { args: readonly 
   const result = () => send({ type: 'result', stop_reason: 'end_turn', usage: { input_tokens: 5 }, total_cost_usd: 0.01 });
   queueMicrotask(() => child.emit('spawn'));
   return { child, send, replay, hook, answer, result, frames, args, refuse: () => { refuseReplacement = true; }, name: args[args.indexOf('--name') + 1],
-    temp: env.TMPDIR!, scratch: env.CLAUDE_CODE_TMPDIR!, marker: join(env.CLAUDE_CODE_TMPDIR!, 'owner-turn') };
+    configDir: env.CLAUDE_CONFIG_DIR, temp: env.TMPDIR!, scratch: env.CLAUDE_CODE_TMPDIR!, marker: join(env.CLAUDE_CODE_TMPDIR!, 'owner-turn') };
 }
 
 /** The 0.7.19 `warmClaude` alias, or the `liveChats` option that queues overlapping owner turns. */
@@ -56,8 +56,8 @@ function chatOptions({ live, persist, inbox, ...common }: Omit<WarmClaudeOptions
   return live ? { liveChats: { ...common, ...(inbox ? { inbox } : {}), peerTurns: { record: vi.fn(async () => {}) } } } : { warmClaude: { ...common, persist } };
 }
 
-function fixture({ supported = true, serverErrors = {}, projectServers, live = false, spawnError, inbox }: {
-  supported?: boolean; serverErrors?: Record<string, string>; projectServers?: Record<string, unknown>; live?: boolean; spawnError?: Error; inbox?: PeerInboxPort;
+function fixture({ supported = true, serverErrors = {}, projectServers, live = false, spawnError, inbox, cliIsolation }: {
+  supported?: boolean; serverErrors?: Record<string, string>; projectServers?: Record<string, unknown>; live?: boolean; spawnError?: Error; inbox?: PeerInboxPort; cliIsolation?: 'app' | 'inherit-user';
 } = {}) {
   let failSpawn = spawnError;
   const site = realpathSync(mkdtempSync(join(tmpdir(), 'warm-site-')));
@@ -79,13 +79,14 @@ function fixture({ supported = true, serverErrors = {}, projectServers, live = f
     return f.child as unknown as ChildProcess;
   } });
   const stop = vi.spyOn(runtime.processes, 'stopProcesses');
-  const executor = createAgentExecutor({ lifecycle, runtime, hostEnv: { PATH: '/bin', HOME: site },
+  const executor = createAgentExecutor({ lifecycle, runtime, hostEnv: { PATH: '/bin', HOME: join(site, 'owner') },
     agentRuntime: agentRuntimeFixture({ getAgentDef: () => getAgentDef({ id: 'claude' }), resolveModelForLaunch: fixtureLaunchModel,
       resolveAgentLaunch: () => ({ selectedPath: executable, pathResolvedPath: executable, configuredOverridePath: null,
         launchPath: executable, launchKind: 'selected', childPathPrepend: [], diagnostic: null }),
       applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {},
       capabilities: () => ({ sessionName: supported, replayUserMessages: supported }), assertClaudeFilesystemSupport: async () => true }),
   }, {
+    cliIsolation: cliIsolation ?? (projectServers ? 'inherit-user' : 'app'),
     ...chatOptions({ live, inbox, persist, revoke: ({ runId }) => credentials.revoke({ runId }),
       hold: () => { const id = children.length; holds.add(id); return () => { holds.delete(id); }; },
       scheduler: { schedule({ delayMs, callback }) { timers.set(callback, now + delayMs); return () => { timers.delete(callback); }; } } }),
@@ -124,6 +125,18 @@ function fixture({ supported = true, serverErrors = {}, projectServers, live = f
 const peer = { type: 'user', uuid: 'external', isReplay: true, origin: { kind: 'peer', name: 'terminal', body: 'hello' }, message: { content: 'envelope' } };
 
 describe.runIf(process.platform !== 'win32')('warm Claude stream-json sessions', () => {
+  it.each(['app', 'inherit-user'] as const)('applies %s CLI isolation to the live child and its SDK MCP set', async cliIsolation => {
+    const f = fixture({ cliIsolation, live: true, projectServers: { personal: { command: 'fixture-personal' } } });
+    const runId = await f.start();
+    const child = f.children[0]!;
+    expect(child.args.includes('--strict-mcp-config')).toBe(cliIsolation === 'app');
+    if (cliIsolation === 'app') expect(child.configDir).toMatch(/jini-cli-app-.*claude/);
+    else expect(child.configDir).toBeUndefined();
+    const setServers = child.frames.map(line => JSON.parse(line)).find(frame => frame.request?.subtype === 'mcp_set_servers');
+    expect(Object.keys(setServers.request.servers).sort()).toEqual(cliIsolation === 'app' ? ['jini'] : ['jini', 'personal']);
+    await f.finish({ runId, process: child });
+  });
+
   it('keeps one child through repeated final results, replaces credentials and releases every run listener', async () => {
     const f = fixture();
     const first = await f.start();

@@ -47,12 +47,13 @@ export function applyCliIsolationPolicy(scope: ExecutorScope, input: MutableRunI
   if (scope.options.cliIsolation === 'inherit-user') return;
   const strategy = scope.agentRuntime.strategies.for({ def });
   // Apply the default after the explicit native policy check. It must not introduce a new consent gate.
-  if (strategy.mcpHome || typeof def.mcpIsolation === 'object') {
+  if (strategy.mcpHome || strategy.cliIsolation?.strictMcp) {
     input.nativeCapabilities = { ...input.nativeCapabilities, userMcp: false };
   }
   if (strategy.mcpHome) input.nativeCapabilities = { ...input.nativeCapabilities, userSettings: false };
   if (strategy.cliIsolation?.settingsSources) {
     input.settingSources = input.settingSources?.filter(source => source === 'project' || source === 'local') ?? ['project', 'local'];
+    input.chromeIntegration = false;
   }
 }
 

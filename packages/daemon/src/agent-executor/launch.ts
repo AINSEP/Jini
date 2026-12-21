@@ -325,10 +325,11 @@ async function resolveRunLaunch({ scope, input, def, isolatedConfigHome }: { sco
     const spawnEnv = scope.agentRuntime.launch.applyEnv({
       env: { ...resolvedEnv }, launch, agentId: def.id, ...(configHome ? { configHome } : {}),
     });
-    return { launch, spawnEnv: await applyCliIsolationEnv(scope, def, spawnEnv) };
+    // A stricter host-managed configuration already provides the private launch environment.
+    return { launch, spawnEnv: configHome ? spawnEnv : await applyCliIsolationEnv(scope, def, spawnEnv) };
   } catch {
     // Composing admitted config may fail on non-JSON host data. Release the scratch home before reporting.
-    return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: 'Could not prepare the agent launch environment.' });
+    return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: 'CLI_ISOLATION_ENV_FAILED: Could not prepare the agent launch environment.' });
   }
 }
 

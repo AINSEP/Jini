@@ -135,7 +135,7 @@ const MCP_BRIDGE_MECHANISM_BY_STRATEGY: Record<Exclude<RuntimeAgentDef['external
 
 /** Env names the launcher must copy from the host env besides the runtime state's own (`launch.hostEnvNames`).
  * `CLAUDE_CONFIG_DIR` is not in the child baseline env, but the staging step reads the operator's real value from the host env. */
-export const RUNTIME_STRATEGY_HOST_ENV_NAMES: readonly string[] = [AMR_OPENCODE_BIN_ENV, CLAUDE_CONFIG_DIR_ENV, CODEX_HOME_ENV, 'GEMINI_CLI_HOME', 'XDG_DATA_HOME'];
+export const RUNTIME_STRATEGY_HOST_ENV_NAMES: readonly string[] = [AMR_OPENCODE_BIN_ENV, CLAUDE_CONFIG_DIR_ENV, CODEX_HOME_ENV, 'GEMINI_CLI_HOME', 'XDG_DATA_HOME', 'PI_CODING_AGENT_DIR'];
 
 type StrategyDef = Pick<RuntimeAgentDef, 'id' | 'eventParser' | 'externalMcpInjection' | 'systemPromptDelivery' | 'subagentStartHook' | 'liveChat' | 'localAccessProtection'>;
 
@@ -217,7 +217,7 @@ function idSlots({ def }: { def: Pick<RuntimeAgentDef, 'id'> }, _optional: Recor
 export function strategiesForDef({ def }: { def: StrategyDef }, _optional: Record<string, never> = {}) {
   const { localAccessProtection } = def;
   return {
-    cliIsolation: cliIsolationFor(def.id),
+    ...(def.id ? { cliIsolation: cliIsolationFor(def.id) } : {}),
     ...declaredSlots({ def }),
     ...stagingSlotsForDef({ def }),
     ...idSlots({ def }),

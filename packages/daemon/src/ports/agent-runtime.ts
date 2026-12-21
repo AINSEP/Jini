@@ -91,6 +91,7 @@ export interface AgentRuntimeStrategies {
   readonly cliIsolation?: {
     readonly env?: (input: { root: string; env: NodeJS.ProcessEnv; hostEnv: NodeJS.ProcessEnv }) => Promise<NodeJS.ProcessEnv>;
     readonly settingsSources?: boolean;
+    readonly strictMcp?: boolean;
     readonly partial?: string;
   };
 
