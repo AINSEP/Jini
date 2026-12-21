@@ -75,7 +75,7 @@ class DefaultRecoveryBoundary extends Component<RecoveryProps, RecoveryState> {
     const { recoverLoad, title } = this.props;
     const { error, reference } = this.state;
     return createElement('div', { className: 'jini-kit-error', role: 'alert' },
-      createElement('p', { className: 'jini-kit-error-text' }, title),
+      createElement('p', { className: 'jini-kit-error-text', role: 'heading', 'aria-level': 2 }, title),
       createElement(RecoveryDetails, { recoverLoad, reference, error }),
       createElement('button', { className: 'jini-kit-error-retry', type: 'button', onClick: this.retry }, 'Try again'),
     );
