@@ -52,6 +52,20 @@ function liveTransportFixture(home: string, cliIsolation: 'app' | 'inherit-user'
   return { lifecycle, executor, child, launches, attachAcpSession, attachPiRpcSession };
 }
 
+function expectIsolatedLaunch({ launch, cliIsolation, envKey, home }: {
+  launch: ReturnType<typeof liveTransportFixture>['launches'][number];
+  cliIsolation: 'app' | 'inherit-user'; envKey: string; home: string;
+}) {
+  const config = launch.env?.[envKey] ?? '';
+  if (cliIsolation === 'app') {
+    expect(launch.cwd).toMatch(/jini-cli-app-.*workspace$/);
+    expect(config).toMatch(/jini-cli-app-/);
+  } else {
+    expect(launch.cwd).toBe(home);
+    expect(config).not.toMatch(/jini-cli-app-/);
+  }
+}
+
 function cleanupAppWorkspace(cwd: string | URL | undefined) {
   // A failed assertion must never turn the unisolated HOME into a cleanup target.
   if (typeof cwd !== 'string' || basename(cwd) !== 'workspace') return;
@@ -78,14 +92,7 @@ it.each(targets.flatMap(target => (['app', 'inherit-user'] as const).map(cliIsol
         expect((await lifecycle.waitForTerminal({ runId: run.id })).state).toBe('succeeded');
       }
       expect(launches).toHaveLength(1);
-      const launch = launches[0]!;
-      if (cliIsolation === 'app') {
-        expect(launch.cwd).toMatch(/jini-cli-app-.*workspace$/);
-        expect(launch.env?.[envKey]).toMatch(/jini-cli-app-/);
-      } else {
-        expect(launch.cwd).toBe(home);
-        expect(launch.env?.[envKey] ?? '').not.toMatch(/jini-cli-app-/);
-      }
+      expectIsolatedLaunch({ launch: launches[0]!, cliIsolation, envKey, home });
       if (agentId === 'amp') expect(launch.args).toContain('--stream-json-input');
       if (agentId === 'pi') expect(attachPiRpcSession.mock.calls.map(p => Boolean(p[1]?.live))).toEqual([true, true]);
       if (agentId === 'reasonix') expect(attachAcpSession.mock.calls.map(p => Boolean(p[1]?.live))).toEqual([true, true]);
