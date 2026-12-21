@@ -123,6 +123,20 @@ function isUnchangedSnapshot(observed: SnapshotStat, current: SnapshotStat | und
   return current !== undefined && current.ino === observed.ino && current.dev === observed.dev && current.mtimeMs === observed.mtimeMs;
 }
 
+const LEGACY_LOAD_NAME = /^load-[A-Za-z0-9]{6}$/;
+const LEGACY_LOAD_MAX_AGE_MS = 60 * 60 * 1000;
+
+/** The old installer used a bare mkdtemp suffix inside this dedicated runtime root. */
+async function reapLegacySnapshot({ snapshotRoot, fs, cutoff }: {
+  snapshotRoot: string; fs: PluginSnapshotFilesystem; cutoff: number;
+}): Promise<void> {
+  const observed = await inspectSnapshot({ snapshotRoot, fs });
+  if (!isOlderSnapshot(observed, cutoff)) return;
+  // A concurrent boot can have reaped or replaced this entry during inspection.
+  const current = await inspectSnapshot({ snapshotRoot, fs });
+  if (isUnchangedSnapshot(observed, current)) await fs.rm(snapshotRoot, { recursive: true, force: true });
+}
+
 /** Recheck identity and liveness immediately before removal. Legacy/foreign names are unowned.
  * @complexity O(1) metadata/probe work plus the removed snapshot's filesystem tree.
  */
@@ -146,7 +160,13 @@ async function reapSnapshot({ snapshotRoot, name, ownerPrefix, fs, proc }: {
 async function reapRuntimeSnapshots(required: { runtimeRoot: string; ownerPrefix: string; fs: PluginSnapshotFilesystem; proc: PluginSnapshotProcess }): Promise<void> {
   await prepareRuntimeRoot(required);
   for (const name of await required.fs.readdir(required.runtimeRoot)) {
-    await reapSnapshot({ ...required, name, snapshotRoot: path.join(required.runtimeRoot, name) });
+    const snapshotRoot = path.join(required.runtimeRoot, name);
+    // Legacy copies have no PID to probe. Apply the age threshold only to their exact name format.
+    if (LEGACY_LOAD_NAME.test(name)) {
+      await reapLegacySnapshot({ ...required, snapshotRoot, cutoff: required.proc.startedAtMs - LEGACY_LOAD_MAX_AGE_MS });
+    } else {
+      await reapSnapshot({ ...required, name, snapshotRoot });
+    }
   }
 }
 
@@ -171,8 +191,8 @@ async function disposeRuntimeSnapshots({ runtimeRoot, ready, pending, owned, fs 
 
 /** Owns runtime copies for one host. Await `ready` at boot and `dispose` after plugin/provider
  * teardown. Names record host/PID ownership atomically with directory creation, including crashes
- * during a copy. Only older, definitely dead local owners are reaped. Unknown legacy ownership,
- * foreign hosts and recycled/live PIDs are retained because late imports may still need the files.
+ * during a copy. Startup reaps dead local owners and legacy copies older than an hour.
+ * Foreign hosts and recycled/live PIDs are retained for late imports.
  * @throws Filesystem errors during boot/copy; PluginSnapshotLifecycleError after closure or failed cleanup.
  * @complexity Startup O(runtime entries); disposal O(owned snapshot bytes); state O(host loads).
  * @example const snapshots = createPluginModuleSnapshotLifecycle({ runtimeRoot }); await snapshots.ready;
