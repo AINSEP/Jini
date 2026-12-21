@@ -1,6 +1,6 @@
 import { mkdtemp, mkdir, realpath } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
-import { join, resolve, sep } from 'node:path';
+import { join, resolve } from 'node:path';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import type { ExecutorScope, MutableRunInput } from './launch.js';
 
@@ -36,8 +36,8 @@ export async function prepareCliWorkspace(scope: ExecutorScope, input: MutableRu
   const cwd = await canonical(input.cwd);
   const home = await canonical(scope.hostEnv.HOME || homedir());
   const osHome = await canonical(homedir());
-  // Preserve a host-supplied project. Replace home and its ancestor directories, including aliases.
-  if (![home, osHome].some(path => samePath(path, cwd) || path.startsWith(cwd.endsWith(sep) ? cwd : cwd + sep))) return;
+  // Preserve host-supplied project paths, while rejecting symlink aliases of the operator's home.
+  if (!samePath(home, cwd) && !samePath(osHome, cwd)) return;
   const workspace = join(await scope.cliIsolationRoot(), 'workspace');
   await mkdir(workspace, { recursive: true, mode: 0o700 });
   input.cwd = workspace;
@@ -57,8 +57,16 @@ export function applyCliIsolationPolicy(scope: ExecutorScope, input: MutableRunI
   }
 }
 
+function inheritCliConfig(scope: ExecutorScope, def: RuntimeAgentDef, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const { configDir, mcpHome, cliIsolation } = scope.agentRuntime.strategies.for({ def });
+  const key = configDir?.envKey ?? mcpHome?.envVar ?? cliIsolation?.personalEnvKey;
+  // The CLI lookup still needs the owner's relocated profile when its path was filtered from the child env.
+  if (!key || env[key] !== undefined || scope.hostEnv[key] === undefined) return env;
+  return { ...env, [key]: scope.hostEnv[key] };
+}
+
 export async function applyCliIsolationEnv(scope: ExecutorScope, def: RuntimeAgentDef, env: NodeJS.ProcessEnv): Promise<NodeJS.ProcessEnv> {
-  if (scope.options.cliIsolation === 'inherit-user') return env;
+  if (scope.options.cliIsolation === 'inherit-user') return inheritCliConfig(scope, def, env);
   const strategy = scope.agentRuntime.strategies.for({ def }).cliIsolation;
   const partial = strategy ? strategy.partial : 'runtime binding does not report CLI isolation';
   if (partial) warnPartial(scope, def, partial);

@@ -46,9 +46,9 @@ it('binds the Codex plugin policy of its runtime onto a raw registry definition,
 it('names the host env variables of the bound state', () => {
   const { port, state } = bound();
   // The state's own names, then the env keys the bound CLI strategies read (K01/K02: the daemon no longer lists them).
-  expect(port.launch.hostEnvNames()).toEqual(['AGENT_RUNTIME_HOME', 'AGENT_RUNTIME_RESOURCE_ROOT', 'VELA_OPENCODE_BIN', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME']);
+  expect(port.launch.hostEnvNames()).toEqual(['AGENT_RUNTIME_HOME', 'AGENT_RUNTIME_RESOURCE_ROOT', 'VELA_OPENCODE_BIN', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'GEMINI_CLI_HOME', 'XDG_DATA_HOME', 'PI_CODING_AGENT_DIR']);
   state.executable.envNames.agentHomeEnvVar = 'HOST_HOME';
-  expect(port.launch.hostEnvNames()).toEqual(['HOST_HOME', 'AGENT_RUNTIME_RESOURCE_ROOT', 'VELA_OPENCODE_BIN', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME']);
+  expect(port.launch.hostEnvNames()).toEqual(['HOST_HOME', 'AGENT_RUNTIME_RESOURCE_ROOT', 'VELA_OPENCODE_BIN', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'GEMINI_CLI_HOME', 'XDG_DATA_HOME', 'PI_CODING_AGENT_DIR']);
 });
 
 it('applies the launch env with the given path dirs, object arguments intact', () => {
@@ -246,7 +246,7 @@ describe('forwarders bound to the one runtime', () => {
 
   it('selects strategies from what a definition declares', () => {
     const { port } = bound();
-    expect(Object.keys(port.strategies.for({ def: fixtureDef() }))).toEqual(['filesystem']);
+    expect(Object.keys(port.strategies.for({ def: fixtureDef() }))).toEqual(['cliIsolation', 'filesystem']);
     expect(port.strategies.for({ def: port.defs.get({ id: 'claude' })! })).toHaveProperty('configDir');
   });
 

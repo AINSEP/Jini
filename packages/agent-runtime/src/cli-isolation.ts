@@ -64,25 +64,29 @@ async function ampEnv({ root, env }: IsolationEnvInput): Promise<NodeJS.ProcessE
 
 const CLAUDE = { env: claudeEnv, settingsSources: true, strictMcp: true };
 const OPENCODE = { env: openCodeEnv, partial: 'managed configuration can supply MCP servers' };
-const ISOLATION = new Map<string, {
+type CliIsolationStrategy = Readonly<{
   env?: (input: IsolationEnvInput) => Promise<NodeJS.ProcessEnv>;
   settingsSources?: boolean;
   strictMcp?: boolean;
+  personalEnvKey?: string;
   partial?: string;
-}>([
-  ['claude', CLAUDE],
-  ['codebuddy', { strictMcp: true, partial: 'user settings and memory' }],
-  ['codex', { partial: 'system and managed configuration remain in effect' }],
-  ['gemini', { env: geminiEnv, partial: 'workspace settings and extensions can supply MCP servers' }],
-  ['opencode', OPENCODE],
-  ['opencode-acp', OPENCODE],
-  ['amp', { env: ampEnv, partial: 'workspace settings can supply MCP servers' }],
-  ['pi', { env: piEnv }],
-  ['aider', { partial: 'user settings and history' }],
-  ['cursor-agent', { partial: 'user and workspace MCP, settings and memory' }],
-  ['qoder', { partial: 'user and project MCP, settings and memory' }],
-]);
+}>;
 
-export function cliIsolationFor(id: string) {
-  return ISOLATION.get(id) ?? { partial: 'user MCP, settings and memory' };
+const ISOLATION: Readonly<Partial<Record<string, CliIsolationStrategy>>> = Object.freeze({
+  claude: CLAUDE,
+  codebuddy: { strictMcp: true, partial: 'user settings and memory' },
+  codex: { partial: 'system and managed configuration remain in effect' },
+  gemini: { env: geminiEnv, personalEnvKey: 'GEMINI_CLI_HOME', partial: 'workspace settings and extensions can supply MCP servers' },
+  opencode: OPENCODE,
+  'opencode-acp': OPENCODE,
+  amp: { env: ampEnv, partial: 'workspace settings can supply MCP servers' },
+  pi: { env: piEnv, personalEnvKey: 'PI_CODING_AGENT_DIR' },
+  aider: { partial: 'user settings and history' },
+  'cursor-agent': { partial: 'user and workspace MCP, settings and memory' },
+  qoder: { partial: 'user and project MCP, settings and memory' },
+});
+
+export function cliIsolationFor(id: string): CliIsolationStrategy {
+  // Host-registered runtime IDs can collide with inherited object keys.
+  return (Object.hasOwn(ISOLATION, id) ? ISOLATION[id] : undefined) ?? { partial: 'user MCP, settings and memory' };
 }
