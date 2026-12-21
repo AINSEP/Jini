@@ -16,7 +16,7 @@ import { runtimeFixture, agentRuntimeFixture } from './runtime-fixture.js';
 
 /** Runs the real executor and vendor argv/config writers with only process launch replaced.
  * Packaged CLI consumption remains a cloud gate; this fixture makes no version claim. */
-async function launch(vendor: 'claude' | 'codex' | 'opencode', failHttp = false, failure?: 'sync-spawn' | 'async-spawn' | 'invocation', locked?: { resume: boolean }) {
+async function launch(vendor: 'claude' | 'codex' | 'opencode', failHttp = false, failure?: 'sync-spawn' | 'async-spawn' | 'invocation', locked?: { resume: boolean }, cliIsolation?: 'app') {
   const root = locked ? await mkdtemp(join(tmpdir(), 'jini-codex-http-test-')) : undefined;
   if (root) onTestFinished(() => rm(root, { recursive: true, force: true }));
   const hostEnv = root ? { CODEX_HOME: join(root, 'native') } : {};
@@ -42,7 +42,7 @@ async function launch(vendor: 'claude' | 'codex' | 'opencode', failHttp = false,
     return child as unknown as ChildProcess;
   });
   const executor = createAgentExecutor({ lifecycle, hostEnv, runtime: runtimeFixture({ ...(failure === 'invocation' ? { platform: 'win32' as const } : {}), spawn: spawn as unknown as typeof nodeSpawn, listProcessSnapshots: async () => [], stopProcesses: async () => ({ alreadyStopped: false, forcedPids: [], matchedPids: [], remainingPids: [], stoppedPids: [] }) }), agentRuntime: agentRuntimeFixture({ getAgentDef: () => definition, resolveAgentLaunch: () => ({ selectedPath: '/fixture', pathResolvedPath: '/fixture', configuredOverridePath: null,
-      launchPath: failure === 'invocation' ? 'C:\\fixture\\agent.cmd' : '/fixture', launchKind: 'selected', childPathPrepend: [], diagnostic: null }), applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {}, resolveModelForLaunch: fixtureLaunchModel }, { env: hostEnv, codexSessionStoreDir }) }, { probeMcpBridge: probe, mcpJsonInjection: { command: 'node', args: ['serve.js'], daemonUrl: 'http://daemon.invalid', credential: mint, prepareHttp,
+      launchPath: failure === 'invocation' ? 'C:\\fixture\\agent.cmd' : '/fixture', launchKind: 'selected', childPathPrepend: [], diagnostic: null }), applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {}, resolveModelForLaunch: fixtureLaunchModel }, { env: hostEnv, codexSessionStoreDir }) }, { ...(cliIsolation ? { cliIsolation } : {}), probeMcpBridge: probe, mcpJsonInjection: { command: 'node', args: ['serve.js'], daemonUrl: 'http://daemon.invalid', credential: mint, prepareHttp,
       ...(locked ? { toolApprovalOwner: 'host' as const } : {}),
       readFile: async () => '', writeFile: async ({ content }) => { config = content; },
       mkdtemp: async () => '/fixture-codex-home', removeDir: async () => {}, linkSessionStore: async () => {},
@@ -84,15 +84,18 @@ it.each([
   } finally { await f.finish(); }
 });
 
-it.each(['claude', 'codex', 'opencode'] as const)('HTTP %s launch contains no serve child configuration', async vendor => {
-  const f = await launch(vendor);
+it.each([
+  { vendor: 'claude', isolation: undefined }, { vendor: 'claude', isolation: 'app' },
+  { vendor: 'codex', isolation: undefined }, { vendor: 'opencode', isolation: undefined },
+] as const)('HTTP $vendor launch ($isolation) contains no serve child configuration', async ({ vendor, isolation }) => {
+  const f = await launch(vendor, false, undefined, undefined, isolation);
   let claudePath: string | undefined;
   try {
     const pathIndex = f.argv.indexOf('--mcp-config');
     if (vendor === 'claude') {
       claudePath = f.argv[pathIndex + 1];
-      // owner decision 2026-11-30: the HTTP bridge augments personal servers by default.
-      expect(f.argv).toContain('--strict-mcp-config');
+      // The HTTP bridge augments personal servers by default. App mode keeps strict MCP.
+      expect(f.argv.includes('--strict-mcp-config')).toBe(isolation === 'app');
       expect(await readFile(claudePath!, 'utf8')).toContain('Bearer endpoint-only');
     }
     if (vendor === 'codex') {
