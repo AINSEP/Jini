@@ -10,17 +10,17 @@
 :where([data-color-scheme="dark"], [data-theme="dark"]) :is(.jini-chat-settings-dialog, .jini-chat-settings-segmented),
 :is(.jini-chat-settings-dialog, .jini-chat-settings-segmented):where([data-color-scheme="dark"], [data-theme="dark"]) {
   color-scheme: dark;
-  --jini-chat-settings-default-bg: var(--jini-theme-dark-surface, #242424);
-  --jini-chat-settings-default-fg: var(--jini-theme-dark-text, #f0f0f0);
-  --jini-chat-settings-default-muted: var(--jini-theme-dark-muted, #b3b3b3);
-  --jini-chat-settings-default-border: var(--jini-theme-dark-border, #454545);
+  --jini-chat-settings-default-bg: var(--jini-bg-panel, #242424);
+  --jini-chat-settings-default-fg: var(--jini-text, #f0f0f0);
+  --jini-chat-settings-default-muted: var(--jini-text-muted, #b3b3b3);
+  --jini-chat-settings-default-border: var(--jini-border, #454545);
   --jini-chat-settings-default-subtle: color-mix(in srgb, var(--jini-chat-settings-default-bg) 90%, var(--jini-chat-settings-default-fg));
-  --jini-chat-settings-default-accent: var(--jini-theme-dark-primary, #e0e0e0);
-  --jini-chat-settings-default-danger: var(--jini-theme-dark-danger, #ff8b80);
+  --jini-chat-settings-default-accent: var(--jini-accent, #e0e0e0);
+  --jini-chat-settings-default-danger: var(--jini-danger, #ff8b80);
   --jini-chat-settings-default-selected-bg: var(--jini-chat-settings-default-bg);
   --jini-chat-settings-default-track: var(--jini-chat-settings-default-muted);
   /* Dark tracks use light ink, so use the paired dark ink for the thumb. */
-  --jini-chat-settings-default-thumb: var(--jini-theme-dark-primary-ink, #202020);
+  --jini-chat-settings-default-thumb: var(--jini-primary-ink, #202020);
 }
 .jini-chat-settings-dialog {
   box-sizing: border-box;
