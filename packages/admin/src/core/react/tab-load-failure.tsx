@@ -22,9 +22,11 @@ function useFailureDetail({ error, stale, incident, reporter }: TabLoadFailurePr
   return reference ? `Error reference: ${reference}` : loadErrorText(error);
 }
 
-export function TabLoadFailure(props: TabLoadFailureProps) {
+export function TabLoadFailure({ useFailureDetailHook = useFailureDetail, ...props }: TabLoadFailureProps & {
+  useFailureDetailHook?: typeof useFailureDetail;
+}) {
   const { viewProps: { onLoadFailureChange }, stale, title, retry, appName } = props;
-  const detail = useFailureDetail(props);
+  const detail = useFailureDetailHook(props);
   useLayoutEffect(() => {
     onLoadFailureChange?.(true);
     return () => onLoadFailureChange?.(false);
