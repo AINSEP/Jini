@@ -36,6 +36,11 @@
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
+    "./observability": {
+      "types": "./dist/observability/index.d.ts",
+      "import": "./dist/observability/index.js",
+      "default": "./dist/observability/index.js"
+    },
     "./storage": {
       "types": "./dist/storage/index.d.ts",
       "import": "./dist/storage/index.js",
@@ -120,6 +125,10 @@
     "kysely": "^0.29.6"
   },
   "dependencies": {
+    "@jini-ai/analytics": "workspace:^",
+    "@jini-ai/diagnostics": "workspace:^",
+    "@jini-ai/plugins": "workspace:^",
+    "@jini-ai/provider-plugins": "workspace:^",
     "@jini-ai/core": "workspace:^",
     "@jini-ai/agent-runtime": "workspace:^",
     "@jini-ai/daemon": "workspace:^",

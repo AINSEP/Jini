@@ -1,10 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
-import { createFanOutAiTraceSink, noopAiTraceSink, type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
-import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
-import { combineObservabilityPorts } from '@jini-ai/diagnostics/observability';
-import { createTracker } from '@jini-ai/diagnostics/observability/node';
 import { createSqliteAiTraceSink } from './ai-trace-sink.js';
 import { defaultTraceRetention } from './configuration.js';
 import { adaptTraceDriver, enableTraceWal } from './node-database.js';
@@ -21,16 +17,15 @@ type BetterSqliteConnection = Omit<Parameters<typeof adaptTraceDriver>[0], 'inTr
 type BetterSqlite = new (path: string, options: { timeout: number }) => BetterSqliteConnection;
 const require = createRequire(import.meta.url);
 
-export interface DefaultLocalObservabilityOptions {
+export interface DefaultSqliteTraceOptions {
   path?: string;
   retention?: Partial<TraceRetention>;
-  extraSinks?: readonly ObservabilityPort[];
-  aiTraceSinks?: readonly AiTraceSink[];
 }
 
-function openLocalTrace(
+/** Open the optional driver and compose both local trace ports over one store. */
+export function openDefaultLocalTrace(
   { appName, dataDir }: { appName: string; dataDir: string },
-  { path, retention }: DefaultLocalObservabilityOptions,
+  { path, retention }: DefaultSqliteTraceOptions = {},
 ) {
   let warned = false;
   const warn = (reason: string) => {
@@ -50,7 +45,7 @@ function openLocalTrace(
     return;
   }
   try {
-    return createSqliteTraceStore({
+    const store = createSqliteTraceStore({
       path: path ?? join(dataDir, 'traces', `${encodeURIComponent(appName)}.sqlite`),
       tags: { app: appName, scenario: 'default', commit: 'unknown' },
       retention: { ...defaultTraceRetention, ...retention },
@@ -66,32 +61,14 @@ function openLocalTrace(
         });
       },
     }, { onFailure: ({ error }) => { if (error instanceof Error) warn(error.message); } });
+    return {
+      observability: createSqliteTraceObservabilityPort({ store }),
+      aiTraceSink: createSqliteAiTraceSink({ store }),
+      close: () => store.close({}),
+    };
   } catch (error) {
     // Storage configuration can fail before the lazy database open.
     warn(error instanceof Error ? error.message : 'Unable to configure trace storage.');
     return;
   }
-}
-
-/** Composes local diagnostics and host-supplied destinations. Close drains the local store. */
-export function createDefaultLocalObservability(
-  required: { appName: string; dataDir: string },
-  options: DefaultLocalObservabilityOptions = {},
-) {
-  const store = openLocalTrace(required, options);
-  const ports = [...(options.extraSinks ?? [])];
-  const aiTraceSinks = [...(options.aiTraceSinks ?? [])];
-  // Keep independent exporters active even when the optional local driver cannot load.
-  if (store) {
-    ports.unshift(createSqliteTraceObservabilityPort({ store }));
-    aiTraceSinks.unshift(createSqliteAiTraceSink({ store }));
-  }
-  const observability = combineObservabilityPorts({ ports });
-  return {
-    observability,
-    // An unavailable driver with no other AI destination uses the existing noop sink.
-    aiTraceSink: aiTraceSinks.length === 0 ? noopAiTraceSink : createFanOutAiTraceSink({ sinks: aiTraceSinks }),
-    tracker: createTracker({ observability }),
-    close: async () => { await store?.close({}); },
-  };
 }

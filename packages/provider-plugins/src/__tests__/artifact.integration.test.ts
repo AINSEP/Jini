@@ -199,7 +199,7 @@ it('packs the provider NOTICE and integrity-pins its retained copy in the Stripe
 });
 
 /** Host libraries and the optional driver must be unreachable from an isolated sealed payload. */
-const HOST_SUPPLIED_PEERS = ['@jini-ai/analytics', '@jini-ai/core', '@jini-ai/diagnostics', '@jini-ai/plugins', '@jini-ai/protocol', 'better-sqlite3'];
+const HOST_SUPPLIED_PEERS = ['@jini-ai/core', '@jini-ai/protocol', 'better-sqlite3'];
 
 /** The isolated unpack contains only the package and its selected payload. */
 async function assertPackedAlone(required: { pluginId: string; installedPackage: string; packedPaths: string[] }): Promise<{ readonly version: string }> {

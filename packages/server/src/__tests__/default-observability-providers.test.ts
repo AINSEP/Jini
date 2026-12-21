@@ -5,7 +5,7 @@ import { expect, it, vi } from 'vitest';
 import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
 import { createAiTraceRecorder } from '@jini-ai/core/contracts/ai-trace';
 import type { PluginProviderHost } from '@jini-ai/plugins/host';
-import { bindDefaultObservabilityProviders } from '../providers.js';
+import { bindDefaultObservabilityProviders } from '../observability/providers.js';
 
 it('composes selected diagnostics providers and checks analytics consent at delivery', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'jini-observability-providers-'));

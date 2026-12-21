@@ -15,11 +15,7 @@ export function assertProviderDistributionDependencies(pkg: {
     const manifest = new URL(`../../packages/${name}/package.json`, import.meta.url);
     return (JSON.parse(readFileSync(manifest, 'utf8')) as { version: string }).version;
   };
-  expect(pkg.dependencies).toEqual({
-    '@jini-ai/analytics': 'workspace:^',
-    '@jini-ai/diagnostics': 'workspace:^',
-    '@jini-ai/plugins': 'workspace:^',
-  });
+  expect(pkg.dependencies ?? {}).toEqual({});
   expect(pkg.optionalDependencies ?? {}).toEqual({});
   expect(pkg.peerDependencies).toEqual({
     '@jini-ai/core': `^${peerVersion('core')}`,

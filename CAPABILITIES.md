@@ -455,6 +455,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/server` | Compose a local daemon/listener with explicit security and memory or injected SQLite storage. | `createLocalNodeDaemon`, `composeJiniKernel` |
+| `@jini-ai/server/observability` | Start default local diagnostics and fan out to selected plugin-host exporters with product analytics consent. | `createDefaultLocalObservability`, `bindDefaultObservabilityProviders`, `defaultObservabilityProviderContracts` |
 
 | Prefix | Subpaths |
 |---|---|
@@ -1510,8 +1511,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `@jini-ai/provider-plugins/package.json` | Package metadata | JSON asset |
 | `@jini-ai/provider-plugins/observability-sqlite-trace/reader` | Page through a conversation timeline or memory evidence by incident, run, or trace ID, including resumed segments. | `readTraceTimeline`, `readTraceMemory` |
 | `@jini-ai/provider-plugins/observability-sqlite-trace/load` | Open AI tracing and operational telemetry together in a SQLite file from a packaged provider. | `openSqliteTrace` |
-| `@jini-ai/provider-plugins/observability-sqlite-trace/default` | Start local SQLite observability and AI tracing with default retention and optional fan-out. | `createDefaultLocalObservability` |
-| `@jini-ai/provider-plugins/observability-sqlite-trace/providers` | Bind selected plugin-host exporters alongside local tracing and apply product analytics consent. | `bindDefaultObservabilityProviders`, `defaultObservabilityProviderContracts` |
+| `@jini-ai/provider-plugins/observability-sqlite-trace/default` | Open the optional SQLite driver and share a retained trace store across operational and AI traces. | `openDefaultLocalTrace` |
 | `@jini-ai/provider-plugins/observability-sqlite-trace/server` and `/load` | Report SQLite trace writer failures as safe diagnostic events and host incident and shutdown spans. | `SqliteTraceFailureKind`, `SqliteTraceDiagnostic`, `failureObservability` |
 | `@jini-ai/provider-plugins/observability-sqlite-trace/reader` | Read a run's memory evidence, including explicitly attributed event-log cuts. | `readTraceMemory` |
 | `@jini-ai/provider-plugins/observability-sqlite-trace/reader` | Read a stored incident cause from an archived trace database through a read-only connection. | `readTraceTimeline` |
