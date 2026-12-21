@@ -16,7 +16,7 @@ export function createCodexLiveSession(ports: Ports): RuntimeLiveSession<Platfor
 class CodexLiveSession implements RuntimeLiveSession<Platform> {
   private child!: ChildProcess;
   private threadId?: string;
-  private turnId?: string;
+  private turnId: string | undefined;
   private runId = '';
   private release?: () => void;
   private releaseIo?: () => void;
@@ -26,11 +26,13 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
   private sink: LiveTurnSink<Platform> | undefined;
   private owner = false;
   private usage: Frame = {};
+  private readonly streamedItems = new Set<unknown>();
   private cancelPending = false;
   private bound = true;
   private id = 0;
   private waiters: (() => void)[] = [];
   private pending = new Map<number, (frame: Frame) => void>();
+  private scratchKey?: string;
   private home?: { path: string; cleanup(): Promise<void> };
   private closeTools: (() => Promise<void>) | undefined;
   private readonly decoder = new StringDecoder('utf8');
@@ -73,7 +75,7 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
     this.child.stdin?.write(JSON.stringify(frame) + '\n');
   }
 
-  private rpc(method: string, params: Frame = {}) {
+  private rpc(method: string, params?: Frame) {
     const id = ++this.id;
     return new Promise<Frame>((resolve, reject) => {
       const settle = (frame: Frame) => {
@@ -110,15 +112,32 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
   private receive(frame: Frame) {
     if (frame.method && frame.id !== undefined) return this.respond(frame);
     if (typeof frame.id === 'number') return this.pending.get(frame.id)?.(frame);
-    const params = frame.params as Frame | undefined;
+    this.receiveNotification(frame.method, frame.params as Frame | undefined);
+  }
+
+  private receiveNotification(method: unknown, params: Frame | undefined) {
     // Thread status, sibling tasks and notifications after a turn ends are not run output.
-    if (!this.owner || params?.threadId !== this.threadId) return;
-    const turn = params?.turn as Frame | undefined;
-    if (frame.method === 'turn/started' && !this.turnId) this.turnId = turn?.id as string;
-    if ((turn?.id ?? params?.turnId) !== this.turnId || !this.turnId) return;
-    if (frame.method === 'thread/tokenUsage/updated') this.usage = (params?.tokenUsage as Frame)?.last as Frame ?? {};
-    for (const event of codexLiveFrames(frame.method, params!, this.usage)) this.emit(event);
-    if (frame.method === 'turn/completed') this.complete(turn?.status === 'completed' ? 0 : 1);
+    if (!this.owner || !params || params.threadId !== this.threadId) return;
+    if (!this.matchesTurn(method, params)) return;
+    this.routeNotification(method, params);
+  }
+
+  private matchesTurn(method: unknown, params: Frame) {
+    const turn = params.turn as Frame | undefined;
+    const turnId = turn?.id ?? params.turnId;
+    // The start notification can precede the response to our turn/start request.
+    if (method === 'turn/started' && typeof turnId === 'string') this.turnId ??= turnId;
+    return !!this.turnId && turnId === this.turnId;
+  }
+
+  private routeNotification(method: unknown, params: Frame) {
+    if (method === 'thread/tokenUsage/updated') this.captureUsage(params);
+    for (const event of codexLiveFrames(method, params, this.usage, this.streamedItems)) this.emit(event);
+    if (method === 'turn/completed') this.complete((params.turn as Frame).status === 'completed' ? 0 : 1);
+  }
+
+  private captureUsage(params: Frame) {
+    this.usage = (params.tokenUsage as Frame | undefined)?.last as Frame ?? {};
   }
 
   private emit(frame: Frame) { this.sink?.stdout(JSON.stringify(frame) + '\n'); }
@@ -132,7 +151,7 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
       return false;
     }
     this.send({ method: 'initialized' });
-    const result = await (resume ? this.rpc('thread/resume', { threadId: resume }) : this.rpc('thread/start'));
+    const result = await (resume ? this.rpc('thread/resume', { threadId: resume }) : this.rpc('thread/start', {}));
     const thread = result?.thread as Frame | undefined;
     if (typeof thread?.id !== 'string') throw new Error('Codex app-server returned no thread ID (CODEX_LIVE_THREAD_ID_MISSING).');
     this.threadId = thread.id;
@@ -151,40 +170,60 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
     this.idleTimer?.();
     this.runId = input.runId;
     this.bound = true;
-    const unsubscribe = this.ports.onCancelRequested({ runId: input.runId, listener: () => { void this.stop(); } });
+    let cancelled = false;
+    const unsubscribe = this.ports.onCancelRequested({ runId: input.runId, listener: () => {
+      cancelled = true;
+      void this.stop();
+    } });
     try {
-      if (!await this.prepare(staged.home, input.resumeSessionId)) return;
+      const ready = !cancelled && await this.prepare(staged.home, input.resumeSessionId);
+      // A cancelled handshake must never hand the prompt to a replacement child.
+      if (cancelled) throw this.ports.launchError('The Codex message was cancelled before dispatch.', 'LIVE_CHAT_CANCELLED');
+      if (!ready) return;
       this.closeTools = staged.closeToolConnection;
       const ownerMessageId = randomUUID();
       return { child: this.child, turn: {
         ownerMessageId, sessionId: this.threadId,
         attach: (sink: LiveTurnSink<Platform>) => { this.sink = sink; },
-        dispatch: (prompt: { prompt: string; imagePaths: readonly string[] }) => { void this.dispatch(prompt); },
+        dispatch: (prompt: { prompt: string; imagePaths: readonly string[] }) => { void this.dispatch({ ...prompt, ownerMessageId }); },
         complete: () => this.complete(0), peer() {}, stop: () => this.interrupt(),
       } };
+    } catch (error) {
+      await this.stop();
+      throw error;
     } finally { unsubscribe(); }
   }
 
   private async prepare(home: LiveBinding['staged']['home'], resume: string | null | undefined) {
     if (this.threadId) {
-      if (home) await this.updateHome(home);
-      return !this.closing;
+      try {
+        if (home) await this.updateHome(home);
+        return !this.closing;
+      } catch {
+        // The registry can start a fresh server with the current run's home before dispatch.
+        this.ports.warn({ message: 'Codex could not reload the current tool configuration. Reconnecting (CODEX_LIVE_MCP_RELOAD_FAILED).' });
+        await this.stop();
+        return false;
+      }
     }
     if (!await this.initialize(resume) || this.closing) {
       await this.stop();
       return false;
     }
     if (home) this.home = { path: home.path, cleanup: home.retain() };
+    const scratchKey = this.ports.adoptScratch({ runId: this.runId });
+    if (scratchKey) this.scratchKey = scratchKey;
     return true;
   }
 
-  private async dispatch({ prompt, imagePaths }: { prompt: string; imagePaths: readonly string[] }) {
+  private async dispatch({ prompt, imagePaths, ownerMessageId }: { prompt: string; imagePaths: readonly string[]; ownerMessageId: string }) {
     if (this.closing || !this.sink) return;
     this.owner = true;
     this.usage = {};
+    this.streamedItems.clear();
     this.emit({ type: 'thread.started', thread_id: this.threadId });
     try {
-      const result = await this.rpc('turn/start', { threadId: this.threadId, input: [
+      const result = await this.rpc('turn/start', { threadId: this.threadId, clientUserMessageId: ownerMessageId, input: [
         { type: 'text', text: prompt, text_elements: [] },
         ...imagePaths.map(path => ({ type: 'localImage', path })),
       ] });
@@ -219,7 +258,10 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
     this.cancelPending = false;
     this.ports.live.revoke?.({ runId: this.runId });
     this.ports.clearRun({ runId: this.runId });
-    this.finishing = this.finishTurn(sink, code).finally(() => this.releaseTurn());
+    this.finishing = this.finishTurn(sink, code).catch(() => {
+      this.ports.warn({ message: 'Codex turn could not finish cleanly (CODEX_LIVE_FINISH_FAILED).' });
+      void this.stop();
+    }).finally(() => this.releaseTurn());
   }
 
   private async finishTurn(sink: LiveTurnSink<Platform>, code: number) {
@@ -237,7 +279,8 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
 
   stop(exited = false): Promise<void> {
     this.closing ??= Promise.resolve().then(() => this.dispose(exited)).finally(() => {
-      this.ports.forget({ crashed: exited });
+      // A CLI without app-server may exit during initialize. Count only established sessions.
+      this.ports.forget({ crashed: exited && this.threadId !== undefined });
       this.release?.();
       this.releaseTurn();
     });
@@ -249,15 +292,21 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
     for (const settle of this.pending.values()) settle({ error: true });
     if (exited) this.sink?.fail('Codex app-server exited before finishing the turn (CODEX_LIVE_EXITED).');
     this.complete(1);
-    this.child?.stdout?.off('data', this.stdout);
-    this.child?.stderr?.off('data', this.stderr);
-    this.child?.off('close', this.exited);
     try {
-      if (this.child && !exited) await this.ports.terminateChild({ child: this.child, runId: this.runId });
+      await this.detachChild(exited);
       await this.finishing;
     } finally {
       this.releaseIo?.();
       await this.home?.cleanup();
+      if (this.scratchKey) await this.ports.cleanupScratch({ runId: this.scratchKey });
     }
+  }
+
+  private async detachChild(exited: boolean) {
+    if (!this.child) return;
+    this.child.stdout?.off('data', this.stdout);
+    this.child.stderr?.off('data', this.stderr);
+    this.child.off('close', this.exited);
+    if (!exited) await this.ports.terminateChild({ child: this.child, runId: this.runId });
   }
 }

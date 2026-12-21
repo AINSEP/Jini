@@ -31,6 +31,12 @@ function truncateTitle(title: string) {
   return Array.from(title).slice(0, MAX_CONVERSATION_TITLE_LENGTH).join('');
 }
 
+/** A fork seed is durable context and does not represent a completed agent turn. */
+export function isForkSeed(message: ChatMessage): boolean {
+  return message.role === 'assistant' && message.id.startsWith('fork-')
+    && message.content.startsWith('Earlier conversation excerpts for context only.\n');
+}
+
 /** Quote the seed so the earlier transcript cannot activate live markup. */
 export function buildForkSeed({ summary, conversationId }: { summary: string; conversationId: string }): ChatMessage {
   const quoted = summary.replaceAll('`', 'ʼ').replaceAll('<', '‹');

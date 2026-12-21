@@ -913,7 +913,7 @@ function useAssistantChats(
   const persistRunStub = usePersistAssistantStub({ ...state, ports });
   const ensureConversationId = useAdoptAssistantChat({ ...state, markListMutated: list.markListMutated });
   const onMessagesChange = useAssistantMessageChanges({ ...state, flush, ensureConversationId, persistRunStub });
-  const fork = useForkFromMessage({ source: state, port: {
+  const fork = useForkFromMessage({ source: state, summarize: ports.summarizeFork, port: {
     create: firstMessage => port.createConversation({ firstMessage }, {}),
     save: input => port.saveMessage(input, {}),
     remove: id => port.deleteConversation({ id }, {}),

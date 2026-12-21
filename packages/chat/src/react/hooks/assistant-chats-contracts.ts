@@ -1,3 +1,4 @@
+import type { ForkSummaryPort } from '../../core/fork-from-message.js';
 import type { ChatMessage } from "../../core/messages.js";
 import type { AssistantConversation } from "../../core/assistant-client/messages.js";
 /**
@@ -86,6 +87,7 @@ export interface UseAssistantChats {
 
 
 export interface AssistantChatsClientPorts {
+  readonly summarizeFork?: ForkSummaryPort;
   readonly statusOf: (required: { error: unknown }, optional: Record<string, never>) => number | undefined;
   readonly sleep: (required: { delayMs: number }, optional: Record<string, never>) => Promise<void>;
   readonly reportPermanent: (required: { conversationId: string; messageId: string; error: unknown }, optional: Record<string, never>) => void;

@@ -180,12 +180,18 @@ function dispatchStdinPrompt({ input, def, child, overlayDelivery, imageDelivery
 }
 
 /** Hand the prompt to the spawned child over its stream format's own channel. */
-export async function dispatchPrompt({ scope, streamFormat, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, imageDelivery, stdinHandle }: { scope: ExecutorScope;
+export async function dispatchPrompt({ scope, streamFormat, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, imageDelivery, stdinHandle, liveTurn }: { scope: ExecutorScope;
   streamFormat: SupportedStreamFormat; input: AgentExecutorRunInput; def: RuntimeAgentDef; child: ChildProcess;
   modelCatalog: ModelCatalogSnapshot | undefined; cleanupStagedFiles: () => Promise<void>; releaseStagedResources: () => Promise<void>;
   mcpBridge: McpBridgeDelivery | null; overlayDelivery: SystemPromptOverlayDelivery;
   imageDelivery: ImagePromptDelivery; stdinHandle: StdinCloseHandle | null;
+  liveTurn?: import('./live-chat/session.js').LiveTurn | undefined;
 }, _options = {}): Promise<void> {
+  // App-server owns stdin until the chat closes.
+  if (liveTurn?.dispatch) {
+    liveTurn.dispatch({ prompt: overlayDelivery.prompt, imagePaths: input.imagePaths ?? [] });
+    return;
+  }
   if (streamFormat === 'acp-json-rpc') {
     await dispatchAcpPrompt({ scope, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery }, {});
     return;

@@ -474,3 +474,7 @@ Federated attachments can use the daemon's attachment lookup followed by
 `readResolvedAttachmentBytes` from `@jini-ai/daemon/http`. The reader accepts a
 path already resolved by the run's attachment store and reads at most one byte
 beyond the federation size limit so the caller can detect an oversized file.
+
+Always on chats are enabled by default for runtimes with a live transport.
+Codex uses app-server and releases its process after the configured
+`liveChats.idleMs` interval, 15 minutes by default.

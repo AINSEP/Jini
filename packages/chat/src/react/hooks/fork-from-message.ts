@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { buildForkSeed, ForkMessageError, planMessageFork, type ForkSummaryPort } from '../../core/fork-from-message.js';
 import type { ChatMessage } from '../../core/messages.js';
 
@@ -60,6 +60,8 @@ export function useForkFromMessage<Conversation extends { id: string }>({ source
     }
   }
 
-  return { error: failure?.paneKey === paneKey ? failure.error : undefined, onForkFromMessage,
-    observeMessages: (messages: readonly ChatMessage[]) => { live.current = { paneKey, messages }; } };
+  const observeMessages = useCallback((messages: readonly ChatMessage[]) => {
+    live.current = { paneKey, messages };
+  }, [paneKey]);
+  return { error: failure?.paneKey === paneKey ? failure.error : undefined, onForkFromMessage, observeMessages };
 }
