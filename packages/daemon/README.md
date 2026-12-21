@@ -477,12 +477,18 @@ beyond the federation size limit so the caller can detect an oversized file.
 
 ## CLI isolation
 
-`createAgentExecutor(dependencies, { cliIsolation: 'app' })` is the default and applies to
-one-shot and live-chat CLI launches. Pass an app workspace as `cwd`. The executor supplies a
-private working directory when the caller passes the operator's home. Built-in and MCP events
-reported by the CLI appear as observed tool events in the transcript and configured AI trace.
+One-shot and live-chat CLI launches default to `cliIsolation: 'inherit-user'`.
+The local daemon stores the **Use personal settings** switch under `cliIsolation` in
+the app's data directory and reads it at launch. Use `get_personal_cli_tools` and
+`set_personal_cli_tools({ enabled })` from an agent, or GET/PUT
+`/api/settings/personal-cli-tools` from the local app. A change retires idle
+live-chat processes immediately and active ones when their current turn ends.
+The next turn starts a process with the updated setting.
 
-Use `cliIsolation: 'inherit-user'` only for owner-only local tools. The agent can use the
-operator's MCP servers, settings and memory, and those calls bypass the app's approval cards
-and its app-tool trace. See [CLI isolation](../agent-runtime/README.md#cli-isolation) for
-runtime support and the `CLI_ISOLATION_PARTIAL` diagnostic.
+Embedded executors can pass `cliIsolation: 'app'` or supply a settings reader
+through the same option. Both modes use the supplied app workspace. If the caller
+passes the operator's home, the executor substitutes a private workspace, so
+memory keyed to the previous working directory may be absent. CLI-reported native
+and MCP tool calls appear as observed events in the transcript and configured AI
+trace. Personal tools run outside app approval cards. See
+[CLI isolation](../agent-runtime/README.md#cli-isolation) for runtime details.

@@ -490,9 +490,13 @@ The driver can use `createExternalDriverClient({ url, token }, { signal })` or c
 
 ## CLI isolation
 
-The daemon executor defaults to `cliIsolation: 'app'` for one-shot runs and live chats. It runs
-in the app-supplied workspace and substitutes a private workspace when the supplied directory
-resolves to the operator's home. Each executor owns its temporary CLI configuration directories.
+The daemon executor defaults to `cliIsolation: 'inherit-user'` for one-shot runs and live chats,
+so the CLI can load personal tools, settings and memory. Both modes use the app workspace.
+When the supplied directory resolves to the operator's home, the executor substitutes a private
+workspace. This can hide project memory keyed to the home directory.
+
+Turn off **Use personal settings** to opt into `cliIsolation: 'app'`. Each executor owns its
+temporary CLI configuration directories.
 Claude uses strict MCP configuration with the app's generated servers. When the installed CLI
 supports `--setting-sources`, it limits discovery to project and local settings. Warm Claude
 receives the app's MCP server set through its live control channel. Codex uses a staged
@@ -506,8 +510,5 @@ configuration. The executor logs `CLI_ISOLATION_PARTIAL:<runtime>:<what leaks>` 
 for each reported limitation and continues. CLI isolation scopes launch configuration. It does
 not grant or revoke filesystem access.
 
-Use `createAgentExecutor(dependencies, { cliIsolation: 'inherit-user' })` only for owner-only
-local tools. This mode lets the agent use the person's own MCP servers, settings and memory.
-Those tool calls bypass the app's approval cards and its app-tool execution trace. Tool calls
-the CLI reports on its stream are recorded as observed events in the run transcript and any
-configured AI trace. Observation does not intercept or block the CLI's native actions.
+Personal tools run outside the app's approval cards. In both modes, the transcript and any
+configured AI trace include observed native and MCP tool calls that the CLI reports on its stream.
