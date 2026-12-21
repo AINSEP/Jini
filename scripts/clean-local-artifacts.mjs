@@ -12,6 +12,7 @@ const CACHES = new Set(['node_modules', 'dist', '.turbo']);
 const MEDIA = new Set(['.png', '.jpg', '.gif', '.webp', '.webm', '.mp4', '.mov']);
 const NOTES = new Set(['.md', '.json', '.jsonl', '.log', '.txt']);
 const AGE = { clones: 3, caches: 3, media: 14, notes: 30 };
+const PATCH_LIMIT = 64 * 1024 * 1024;
 
 // A caller's Git overrides can make a scratch copy appear to have the parent repo's history.
 const gitEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
@@ -19,7 +20,7 @@ gitEnv.GIT_OPTIONAL_LOCKS = '0';
 
 function git(cwd, args, statuses = [0]) {
   const result = spawnSync('git', ['-c', 'core.fsmonitor=false', '-c', 'core.quotePath=true', ...args], {
-    cwd, env: gitEnv, maxBuffer: 64 * 1024 * 1024,
+    cwd, env: gitEnv, maxBuffer: PATCH_LIMIT,
   });
   // Git diff --no-index returns 1 for a normal difference.
   if (!statuses.includes(result.status)) {
@@ -67,10 +68,10 @@ function scratchRoot(repo, name) {
   return plainDirectory(path) ? path : undefined;
 }
 
-function protectTracked(repo) {
+function protectTracked(repo, paths = ROOTS) {
   const tracked = new Set();
   const ancestors = new Set();
-  for (const name of nulPaths(git(repo, ['ls-files', '--cached', '-z', '--', ...ROOTS]))) {
+  for (const name of nulPaths(git(repo, ['ls-files', '--cached', '-z', '--', ...paths]))) {
     const path = join(repo, name);
     tracked.add(path);
     for (let parent = dirname(path); parent !== repo; parent = dirname(parent)) ancestors.add(parent);
@@ -170,16 +171,49 @@ function scan(path, root, state) {
   if (stat.isDirectory()) scanDirectory(path, root, state);
 }
 
-function planCandidate(path, root, category, stat, state) {
+function planCandidate(path, root, category, stat, state, owner) {
   // Recursive deletion cannot include a path listed in the target repository's index.
   if (state.ancestors.has(path)) return;
   const snapshot = inspect(path, root, stat);
-  if (snapshot.newest >= state.now - AGE[category] * DAY) return;
+  if (snapshot.newest >= state.now - AGE[category] * DAY) {
+    // A live checkout can still contain stale generated caches. Inspect those separately.
+    if (category === 'clones') scanCloneCaches(path, root, state);
+    return;
+  }
   // Removing a containing directory would bypass its nested repository's own salvage.
   if (snapshot.gitEntries > Number(category === 'clones')) {
     throw fail('E_SALVAGE_FAILED', path, 'Contains a nested repository. Move or save it before cleanup');
   }
-  state.candidates.push({ path, root, category, ...snapshot });
+  state.candidates.push({ path, root, category, owner, ...snapshot });
+}
+
+function scanCloneCaches(clone, root, state) {
+  // A linked worktree may have its index and working tree directed elsewhere.
+  if (!lstatSync(join(clone, '.git')).isDirectory()) return;
+  verifyClone(clone);
+  const index = protectTracked(clone, ['.']);
+  walkCloneCaches(clone, root, state, clone, index);
+}
+
+function walkCloneCaches(path, root, state, clone, index) {
+  for (const entry of readdirSync(path, { withFileTypes: true })) {
+    const child = join(path, entry.name);
+    // Preserve Git metadata, tracked gitlinks, and nested repositories in a retained clone.
+    if (!entry.isDirectory() || entry.name === '.git') continue;
+    if (index.tracked.has(child) || state.tracked.has(child)) continue;
+    try {
+      const category = directoryCategory(child);
+      if (category === 'clones') continue;
+      if (category === 'caches') {
+        // Tracked cache contents must survive while their checkout survives.
+        if (!index.ancestors.has(child)) planCandidate(child, root, category, lstatSync(child), state, clone);
+      } else {
+        walkCloneCaches(child, root, state, clone, index);
+      }
+    } catch (error) {
+      recordError(state, error, child);
+    }
+  }
 }
 
 function verifyClone(path) {
@@ -187,7 +221,7 @@ function verifyClone(path) {
   if (!lstatSync(join(path, '.git')).isDirectory()) {
     throw new Error('Linked worktree or redirected Git directory');
   }
-  const worktree = git(path, ['rev-parse', '--show-toplevel']).toString().trimEnd();
+  const worktree = git(path, ['rev-parse', '--show-toplevel']).toString().replace(/\r?\n$/, '');
   // A core.worktree override must never cause salvage to read another checkout.
   if (worktree !== path) throw new Error('Git worktree differs from the scratch copy');
   for (const name of ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply', 'shallow']) {
@@ -197,12 +231,12 @@ function verifyClone(path) {
 }
 
 function commitPatch(path) {
-  const history = ['HEAD', '--all', '--not', '--remotes'];
+  const history = ['HEAD', '--all', '--reflog', '--not', '--remotes'];
   // Format-patch omits merge commits and would lose their merge resolutions or stash state.
   if (git(path, ['rev-list', '--merges', '--max-count=1', ...history]).length) {
     throw new Error('Local merge commits or stashes require manual backup');
   }
-  return git(path, ['format-patch', '--stdout', '--binary', '--no-ext-diff', '--no-textconv', '--root', ...history]);
+  return git(path, ['format-patch', '--stdout', '--always', '--binary', '--no-ext-diff', '--no-textconv', '--root', ...history]);
 }
 
 const DIFF_OPTIONS = ['--binary', '--no-ext-diff', '--no-textconv', '--src-prefix=a/', '--dst-prefix=b/'];
@@ -213,6 +247,11 @@ function section(label, patch) {
 
 function salvage(path, repo, now) {
   verifyClone(path);
+  const indexEntries = nulPaths(git(path, ['ls-files', '-v', '-z']));
+  // Git diff can hide changes to paths marked assume-unchanged or skip-worktree.
+  if (indexEntries.some((entry) => /^[a-zS] /.test(entry))) {
+    throw new Error('Git index hides worktree changes. Clear assume-unchanged or skip-worktree before cleanup');
+  }
   const commits = commitPatch(path);
   const worktree = git(path, ['diff', ...DIFF_OPTIONS, 'HEAD', '--']);
   const staged = git(path, ['diff', ...DIFF_OPTIONS, '--cached', 'HEAD', '--']);
@@ -220,12 +259,22 @@ function salvage(path, repo, now) {
   const parts = [commits, ...section('WORKTREE (relative to HEAD)', worktree)];
   // The index may contain a different version of a file than the worktree does.
   if (!staged.equals(worktree)) parts.push(...section('INDEX (relative to HEAD)', staged));
-  for (const name of untracked) {
-    const patch = git(path, ['diff', '--no-index', ...DIFF_OPTIONS, '--', '/dev/null', './' + name], [0, 1]);
-    parts.push(...section('UNTRACKED', patch));
-  }
+  appendUntracked(path, untracked, parts);
   if (!parts.some((part) => part.length)) return undefined;
   return writeSalvage(path, repo, now, parts);
+}
+
+function appendUntracked(path, names, parts) {
+  let bytes = parts.reduce((total, part) => total + part.length, 0);
+  for (const name of names) {
+    // Git interprets a lone hyphen as stdin. Preserve such a clone for manual backup.
+    if (name === '-') throw new Error('Untracked file named "-" requires manual backup');
+    const patch = git(path, ['diff', '--no-index', ...DIFF_OPTIONS, '--', '/dev/null', name], [0, 1]);
+    // Bound memory for clones with many untracked files. An oversized clone stays in place.
+    bytes += patch.length;
+    if (bytes > PATCH_LIMIT) throw new Error('Combined salvage patch exceeds 64 MiB');
+    parts.push(...section('UNTRACKED', patch));
+  }
 }
 
 function writeSalvage(path, repo, now, parts) {
@@ -281,12 +330,19 @@ function applyCandidate(item, state) {
     }
     confirmUnchanged(item);
   }
-  const { tracked, ancestors } = protectTracked(state.repo);
-  // The parent index may have changed since the initial scan.
-  if (tracked.has(item.path) || ancestors.has(item.path)) {
-    throw fail('E_OUTSIDE_SCOPE', item.path, 'The target repository tracks this path');
-  }
+  confirmUntracked(state.repo, item.path, ROOTS);
+  // A retained clone's index also protects its generated directories.
+  if (item.owner) confirmUntracked(item.owner, item.path, ['.']);
   rmSync(item.path, { recursive: true });
+}
+
+function confirmUntracked(repo, path, paths) {
+  // The index may have changed since the initial scan.
+  const { tracked, ancestors } = protectTracked(repo, paths);
+  for (let entry = path; entry !== repo; entry = dirname(entry)) {
+    if (tracked.has(entry)) throw fail('E_OUTSIDE_SCOPE', path, 'A Git index tracks this path');
+  }
+  if (ancestors.has(path)) throw fail('E_OUTSIDE_SCOPE', path, 'A Git index tracks contents of this directory');
 }
 
 function processCandidates(state, apply) {
@@ -349,7 +405,7 @@ function run() {
     throw fail('E_USAGE', values.repo ?? '.', 'Usage: node scripts/clean-local-artifacts.mjs --repo <path> [--dry-run | --apply] [--json]');
   }
   const repo = realpathSync(values.repo);
-  const top = git(repo, ['rev-parse', '--show-toplevel']).toString().trimEnd();
+  const top = git(repo, ['rev-parse', '--show-toplevel']).toString().replace(/\r?\n$/, '');
   // The Git index must belong to the supplied repo rather than an enclosing checkout.
   if (repo !== top) throw fail('E_OUTSIDE_SCOPE', repo, '--repo must be a Git worktree root');
   const state = {

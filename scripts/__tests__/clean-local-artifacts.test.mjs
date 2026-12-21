@@ -141,3 +141,42 @@ test('refuses an external symlink and keeps a clone when its backup destination 
   assert.equal(readFileSync(join(clone, 'source.txt'), 'utf8'), 'worktree content\n');
   assert.deepEqual(readdirSync(artifacts), []);
 });
+
+test('cleans old untracked caches in a recent clone and keeps tracked caches and notes', (t) => {
+  const paths = fixture(t);
+  const { repo } = paths;
+  const { clone } = cloneWithWork(paths);
+  const cache = join(clone, 'node_modules');
+  const trackedCache = join(clone, 'dist');
+  mkdirSync(cache);
+  mkdirSync(trackedCache);
+  writeFileSync(join(cache, 'cache.bin'), 'cache');
+  writeFileSync(join(trackedCache, 'tracked.bin'), 'tracked');
+  writeFileSync(join(clone, 'old.md'), 'work in an active checkout');
+  git(clone, 'add', '-f', join(trackedCache, 'tracked.bin'));
+  age(cache, 4);
+  age(trackedCache, 4);
+  age(join(clone, 'old.md'), 31);
+
+  const applied = cleanup(repo, '--apply');
+  assert.equal(applied.status, 0, JSON.stringify(applied.report.errors));
+  assert.equal(applied.report.bytesByCategory.clones, 0);
+  assert.equal(applied.report.bytesByCategory.caches, 5);
+  assert.ok(!existsSync(cache));
+  assert.ok(existsSync(join(trackedCache, 'tracked.bin')));
+  assert.ok(existsSync(join(clone, 'old.md')));
+});
+
+test('preserves a stale clone when its index hides an edit from Git diff', (t) => {
+  const paths = fixture(t);
+  const { clone } = cloneWithWork(paths);
+  git(clone, 'update-index', '--assume-unchanged', 'source.txt');
+  age(clone, 4);
+
+  const applied = cleanup(paths.repo, '--apply');
+  assert.equal(applied.status, 1);
+  assert.deepEqual(applied.report.errors.map(({ code, path }) => [code, path]), [
+    ['E_SALVAGE_FAILED', clone],
+  ]);
+  assert.equal(readFileSync(join(clone, 'source.txt'), 'utf8'), 'worktree content\n');
+});
