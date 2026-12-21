@@ -1,3 +1,4 @@
+import { markOwnedRouteAnswer } from '@jini-ai/core/contracts/server';
 import type { Principal } from '@jini-ai/core';
 import {
   ClientFacingError, guardSameOrigin, jsonResponse, readJsonBody, readQuery, statusForError,
@@ -54,7 +55,8 @@ function authenticated(
       const apiError = error instanceof ClientFacingError ? error.apiError : deps.host.reportInternalError({
         report: { source: 'host-tool-session', error }, logSource: 'host-tool-session', message: 'The tool session request could not be completed.',
       });
-      return jsonResponse({ status: statusForError({ error: apiError }), body: { error: apiError } }, { headers: { 'cache-control': 'no-store' } });
+      const answer = jsonResponse({ status: statusForError({ error: apiError }), body: { error: apiError } }, { headers: { 'cache-control': 'no-store' } });
+      return markOwnedRouteAnswer({ answer, outcome: error instanceof ClientFacingError ? 'refused' : 'incident' });
     }
   };
 }
