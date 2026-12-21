@@ -79,6 +79,63 @@ const UPDATE_WORKSPACE_SCHEMA = {
   },
 } as const;
 
+function unwiredWorkspaceTools(): AgentToolDefinition[] {
+  return [
+    {
+      // EXCLUDED BY DESIGN, never wired: see this file's header. Inserts a row no other route can
+      // ever address (every workspace route resolves strictly against the boot-wired
+      // `workspaceId`), so wiring this would only let an agent mint permanently orphaned rows.
+      name: "workspace_create",
+      purpose: "Catalog-only placeholder for creating a workspace row; excluded from agent wiring in v1.",
+      description: `Declares the workspace creation operation in the catalog; deliberately excluded and never wired for agent invocation in v1 because hosts address a single boot-wired workspace.
+Use when: Never callable by an agent in v1; only present as an explicitly excluded catalog entry.
+Don't use when: Reading or renaming the existing workspace (use workspace_get, workspace_list, or workspace_update).
+Arguments: None; this entry declares no inputSchema and is never registered as a callable tool.
+Returns: Never executes in v1 (listed in UNWIRED_WORKSPACE_TOOL_IDS).
+Side effects: None; unwired and cannot mutate state through the agent runtime.
+Fails when: Any attempt to wire or invoke it is refused because it is excluded in UNWIRED_WORKSPACE_TOOL_IDS and has no derived risk or handler.`,
+      metadata: {
+        search: {
+          keywords: "create workspace new workspace add workspace",
+          queries: [
+            "Can I create a second workspace?",
+            "Add a new workspace to this installation.",
+          ],
+        },
+      },
+      sideEffects: "mutates-durable-state",
+      authorization: { permission: "workspace.manage" },
+    },
+    {
+      // EXCLUDED BY DESIGN, never wired: see this file's header. -guarded to always refuse. See docs/decisions/DR-007-workspace-and-owner-floors.md.
+      // today (v1 has exactly one workspace row), but the lever itself removes the only addressable
+      // workspace scope the moment that guard's precondition ever changes — whole-scope,
+      // irreversible, no per-domain undo. Same exclusion class as a forward database migration or a
+      // backup restore.
+      name: "workspace_delete",
+      purpose: "Catalog-only placeholder for deleting a workspace row; excluded from agent wiring in v1.",
+      description: `Declares the workspace deletion operation in the catalog; deliberately excluded and never wired for agent invocation in v1 because deleting the sole addressable workspace is irreversible.
+Use when: Never callable by an agent in v1; only present as an explicitly excluded catalog entry.
+Don't use when: Reading or renaming the existing workspace (use workspace_get, workspace_list, or workspace_update).
+Arguments: None; this entry declares no inputSchema and is never registered as a callable tool.
+Returns: Never executes in v1 (listed in UNWIRED_WORKSPACE_TOOL_IDS).
+Side effects: None; unwired and cannot delete state through the agent runtime.
+Fails when: Any attempt to wire or invoke it is refused because it is excluded in UNWIRED_WORKSPACE_TOOL_IDS and has no derived risk or handler.`,
+      metadata: {
+        search: {
+          keywords: "delete workspace remove workspace destroy workspace",
+          queries: [
+            "Can I delete this workspace?",
+            "Remove the current workspace permanently.",
+          ],
+        },
+      },
+      sideEffects: "mutates-durable-state",
+      authorization: { permission: "workspace.manage" },
+    },
+  ];
+}
+
 /**
  * The Workspace domain's fixed agent-tool catalog, including the list of boot-addressable
  * workspaces (one in v1).
@@ -137,58 +194,7 @@ Fails when: Caller lacks workspace.manage (ForbiddenError), expectedVersion is m
       authorization: { permission: "workspace.manage" },
       inputSchema: UPDATE_WORKSPACE_SCHEMA,
     }),
-    {
-      // EXCLUDED BY DESIGN, never wired: see this file's header. Inserts a row no other route can
-      // ever address (every workspace route resolves strictly against the boot-wired
-      // `workspaceId`), so wiring this would only let an agent mint permanently orphaned rows.
-      name: "workspace_create",
-      purpose: "Catalog-only placeholder for creating a workspace row; excluded from agent wiring in v1.",
-      description: `Declares the workspace creation operation in the catalog; deliberately excluded and never wired for agent invocation in v1 because hosts address a single boot-wired workspace.
-Use when: Never callable by an agent in v1; only present as an explicitly excluded catalog entry.
-Don't use when: Reading or renaming the existing workspace (use workspace_get, workspace_list, or workspace_update).
-Arguments: None; this entry declares no inputSchema and is never registered as a callable tool.
-Returns: Never executes in v1 (listed in UNWIRED_WORKSPACE_TOOL_IDS).
-Side effects: None; unwired and cannot mutate state through the agent runtime.
-Fails when: Any attempt to wire or invoke it is refused because it is excluded in UNWIRED_WORKSPACE_TOOL_IDS and has no derived risk or handler.`,
-      metadata: {
-        search: {
-          keywords: "create workspace new workspace add workspace",
-          queries: [
-            "Can I create a second workspace?",
-            "Add a new workspace to this installation.",
-          ],
-        },
-      },
-      sideEffects: "mutates-durable-state",
-      authorization: { permission: "workspace.manage" },
-    },
-    {
-      // EXCLUDED BY DESIGN, never wired: see this file's header. -guarded to always refuse. See docs/decisions/DR-007-workspace-and-owner-floors.md.
-      // today (v1 has exactly one workspace row), but the lever itself removes the only addressable
-      // workspace scope the moment that guard's precondition ever changes — whole-scope,
-      // irreversible, no per-domain undo. Same exclusion class as a forward database migration or a
-      // backup restore.
-      name: "workspace_delete",
-      purpose: "Catalog-only placeholder for deleting a workspace row; excluded from agent wiring in v1.",
-      description: `Declares the workspace deletion operation in the catalog; deliberately excluded and never wired for agent invocation in v1 because deleting the sole addressable workspace is irreversible.
-Use when: Never callable by an agent in v1; only present as an explicitly excluded catalog entry.
-Don't use when: Reading or renaming the existing workspace (use workspace_get, workspace_list, or workspace_update).
-Arguments: None; this entry declares no inputSchema and is never registered as a callable tool.
-Returns: Never executes in v1 (listed in UNWIRED_WORKSPACE_TOOL_IDS).
-Side effects: None; unwired and cannot delete state through the agent runtime.
-Fails when: Any attempt to wire or invoke it is refused because it is excluded in UNWIRED_WORKSPACE_TOOL_IDS and has no derived risk or handler.`,
-      metadata: {
-        search: {
-          keywords: "delete workspace remove workspace destroy workspace",
-          queries: [
-            "Can I delete this workspace?",
-            "Remove the current workspace permanently.",
-          ],
-        },
-      },
-      sideEffects: "mutates-durable-state",
-      authorization: { permission: "workspace.manage" },
-    },
+    ...unwiredWorkspaceTools(),
     defineTool({
       name: "workspace_list",
       inputExample: {},
