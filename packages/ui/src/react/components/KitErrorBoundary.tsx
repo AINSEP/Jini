@@ -93,6 +93,7 @@ export type KitErrorBoundaryProps = {
   /** Host-owned recovery UI, called again if an incident reference becomes available. */
   fallback?: RecoveryFallback | undefined;
   /**
+   * Use when the owner needs to recreate resources or reload the page.
    * Called before the boundary clears its error. Lazy owners must create a new lazy component
    * here because React caches a rejected import on the old component.
    */
