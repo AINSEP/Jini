@@ -7,9 +7,9 @@ export interface CodeWithLinesProps {
   /** Wrap long lines. Default false: two `white-space: pre` blocks (gutter + code). */
   wrap?: boolean;
   /** Grammar name such as `tsx`. Highlighting needs both this and `highlighter`. */
-  language?: string;
+  language?: string | undefined;
   /** Usually `createCodeHighlighter()` from `@jini-ai/ui/renderers`, which needs the optional `shiki` peer. */
-  highlighter?: CodeHighlighter;
+  highlighter?: CodeHighlighter | undefined;
 }
 
 /** One HTML string per source line, taken from the highlighter's `<code>` block. */
@@ -30,7 +30,7 @@ function useHighlightedLines({ text, language, highlighter }: CodeWithLinesProps
       html => { if (!stale) setResult({ text, language, html }); },
       (error: unknown) => {
         createConsoleLogger({ prefix: '[@jini-ai/ui] CodeWithLines:' })
-          .warn({ message: `syntax highlighting failed for language ${language}; showing plain text`, error });
+          .warn({ message: `syntax highlighting failed for language ${language}; showing plain text` }, { error });
       },
     );
     return () => { stale = true; };
