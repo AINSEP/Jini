@@ -190,6 +190,7 @@ export async function dispatchPrompt({ scope, streamFormat, input, def, child, m
   // App-server owns stdin until the chat closes.
   if (liveTurn?.dispatch) {
     liveTurn.dispatch({ prompt: overlayDelivery.prompt, imagePaths: input.imagePaths ?? [] });
+    stdinHandle?.recordSentBytes(overlayDelivery.prompt);
     return;
   }
   if (streamFormat === 'acp-json-rpc') {
