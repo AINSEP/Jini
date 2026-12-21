@@ -30,18 +30,21 @@ export function collectLabeledSecrets({ text, add, hints, earlier }: SpanPass & 
       continue;
     }
     const value = extentOf(start);
-    if (covered(start, value) || isMaskedValue({ value: text.slice(start, value.end) })) {
-      regex.lastIndex = start;
-      continue;
-    }
-    if (!shouldMaskLabel(match, text, start, value)) {
-      // A non-credential key can introduce a record with its own credential labels.
+    if (skipLabelValue({ match, text, start, value, covered })) {
       regex.lastIndex = start;
       continue;
     }
     addLabelValue({ text, add, start, value });
     regex.lastIndex = value.end;
   }
+}
+
+function skipLabelValue({ match, text, start, value, covered }: {
+  match: RegExpExecArray; text: string; start: number; value: LabelValue;
+  covered: (start: number, value: LabelValue) => boolean;
+}): boolean {
+  // Resume inside ordinary keys so nested credential labels remain discoverable.
+  return covered(start, value) || isMaskedValue({ value: text.slice(start, value.end) }) || !shouldMaskLabel(match, text, start, value);
 }
 
 function shouldMaskLabel(match: RegExpExecArray, text: string, start: number, value: LabelValue): boolean {
