@@ -193,6 +193,19 @@ function emitCodexCollabToolCall(item: CodexItem, completed: boolean, onEvent: S
   return true;
 }
 
+function emitCodexWebSearch(item: CodexItem, completed: boolean, onEvent: StreamEventHandler, state: ParserState): boolean {
+  resetCodexAgentMessageBoundary(state);
+  if (claimCodexToolUse(state, item.id)) {
+    onEvent({ type: 'tool_use', id: item.id, name: 'WebSearch',
+      input: typeof item.query === 'string' ? { query: item.query } : {} });
+  }
+  // Codex may emit only a completion frame for a native search.
+  if (completed && claimCodexToolUse(state, `${item.id}:completed`)) {
+    onEvent({ type: 'tool_result', toolUseId: item.id, content: 'Web search reported by Codex.', isError: item.status === 'failed' });
+  }
+  return true;
+}
+
 function handleCodexItemStarted(item: JsonObject, onEvent: StreamEventHandler, state: ParserState): boolean {
   if (emitCodexTodoList({ item, onEvent, state })) return true;
   if (item.type === 'command_execution' && hasStringId(item)) {
@@ -317,6 +330,10 @@ function codexItemFrame(
     if (item.type === 'collab_tool_call' && hasStringId(item)) {
       return emitCodexCollabToolCall(item, obj.type === 'item.completed', onEvent, state);
     }
+    // Web search has the same identity on both start and completion.
+    if (item.type === 'web_search' && hasStringId(item)) {
+      return emitCodexWebSearch(item, obj.type === 'item.completed', onEvent, state);
+    }
     return handleItem(item, onEvent, state);
   };
 }
@@ -372,11 +389,18 @@ function handleCodexTurnCompleted(obj: JsonObject, onEvent: StreamEventHandler):
   return true;
 }
 
+function handleCodexAppServerDelta(obj: JsonObject, onEvent: StreamEventHandler): boolean {
+  if (typeof obj.delta !== 'string') return false;
+  onEvent({ type: 'text_delta', delta: obj.delta });
+  return true;
+}
+
 const CODEX_FRAME_HANDLERS: ReadonlyMap<unknown, FrameHandler> = new Map<unknown, FrameHandler>([
   ['error', handleCodexError],
   ['turn.failed', handleCodexTurnFailed],
   ['thread.started', handleCodexThreadStarted],
   ['turn.started', handleCodexTurnStarted],
+  ['agent_message.delta', handleCodexAppServerDelta],
   ['item.started', codexItemFrame(handleCodexItemStarted)],
   // An update is a still-running item: the same tool_use claim as `item.started` (deduped), never a
   // result. Falling through to `raw` would keep the whole frame, arguments included, as an

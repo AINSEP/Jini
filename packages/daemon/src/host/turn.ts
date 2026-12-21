@@ -61,7 +61,9 @@ async function preflight<Scope, Signals, Message>(
   assertOpen(state);
   const plan = await turn.plan({ input, scope, signals, workDir: run.workDir, runId });
   assertOpen(state);
-  await mcp.prepare({ agentId: input.agentId, allowed: plan.allowPersonalMcpSetup });
+  // An app preference can disable personal MCP preparation while preserving the host's plan.
+  const allowed = plan.allowPersonalMcpSetup && run.personalCliTools?.get().enabled !== false;
+  await mcp.prepare({ agentId: input.agentId, allowed });
   assertOpen(state);
   return plan;
 }

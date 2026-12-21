@@ -7,18 +7,27 @@ const css = readFileSync(path.resolve(__dirname, '../../styles/variables.css'), 
 // This token stylesheet has flat rules; inspect each alias's own selector, not an ancestor.
 const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
 
-it('keeps chat aliases at root so nested scheme scopes inherit component-local tokens', () => {
-  let aliasCount = 0;
+const chatAliases = (body: string) =>
+  [...body.matchAll(/(--jini-chat-[\w-]+)\s*:/g)].map(([, token]) => token);
+const scopes = (selector: string) => selector.split(',').map((scope) => scope.trim());
+const aliasesAt = (scope: string) => rules
+  .filter(([, selector = '']) => scopes(selector).includes(scope))
+  .flatMap(([, , body = '']) => chatAliases(body));
 
+it('keeps chat aliases at root so nested scheme scopes inherit component-local tokens', () => {
   for (const [, selector = '', body = ''] of rules) {
-    const aliases = [...body.matchAll(/--jini-chat-[\w-]+\s*:/g)];
-    if (aliases.length === 0) continue;
-    aliasCount += aliases.length;
-    expect(selector.trim()).toMatch(/^(?::root|:where\(:root\))$/);
+    // Check every selector in a list because one unscoped selector would shadow nested chat defaults.
+    if (chatAliases(body).length === 0) continue;
+    for (const scope of scopes(selector)) {
+      expect(scope).toMatch(/^(?::root|:where\(:root\)(?:\[data-(?:color-scheme|theme)="dark"\])?)$/);
+    }
   }
 
-  // 17 palette aliases + chat font-body, font-mono and popover-shadow (G1 material wiring).
-  expect(aliasCount).toBe(20);
+  expect(aliasesAt(':root')).toHaveLength(20);
+});
+
+it.each(['data-color-scheme', 'data-theme'])('defines every root chat alias for dark %s', (attribute) => {
+  expect(aliasesAt(`:where(:root)[${attribute}="dark"]`).sort()).toEqual(aliasesAt(':root').sort());
 });
 
 it('prefers inherited host material inputs over scoped admin defaults', () => {

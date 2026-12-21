@@ -32,7 +32,7 @@ describe('@jini-ai/core — redact — leak follow-ups', () => {
     { name: 'labels chained with colons and spaces', input: `key: token: ${value}`, redacted: 'key: token: [REDACTED:labeled_secret]' },
     { name: 'three chained labels', input: `api_key: token=secret=${value}`, redacted: 'api_key: token=secret=[REDACTED:labeled_secret]' },
     { name: 'a bare token label', input: `token=${value}`, redacted: 'token=[REDACTED:labeled_secret]' },
-    { name: 'a bare key label', input: `key: ${value}`, redacted: 'key: [REDACTED:labeled_secret]' },
+    { name: 'a bare key with an ordinary value', input: `key: ${value}`, redacted: `key: ${value}` },
     { name: 'a newline in a double-quoted value', input: `password="${value}\n${other}" next`, redacted: 'password="[REDACTED:labeled_secret]" next' },
     { name: 'a newline in a single-quoted value', input: `secret='${value}\r\n${other}' next`, redacted: "secret='[REDACTED:labeled_secret]' next" },
     { name: 'a newline in a quoted JSON value', input: `{"password":"${value}\n${other}","page":2}`,

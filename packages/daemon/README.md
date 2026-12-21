@@ -476,3 +476,28 @@ Federated attachments can use the daemon's attachment lookup followed by
 `readResolvedAttachmentBytes` from `@jini-ai/daemon/http`. The reader accepts a
 path already resolved by the run's attachment store and reads at most one byte
 beyond the federation size limit so the caller can detect an oversized file.
+
+Always on chats are enabled by default for runtimes with a live transport.
+Codex uses app-server and releases its process after the configured
+`liveChats.idleMs` interval, 15 minutes by default.
+
+## CLI isolation
+
+One-shot and live-chat CLI launches default to `cliIsolation: 'inherit-user'`.
+The local daemon stores the **Use personal settings** switch under `cliIsolation` in
+the app's data directory and reads it at launch. Use `get_personal_cli_tools` and
+`set_personal_cli_tools({ enabled })` from an agent, or GET/PUT
+`/api/settings/personal-cli-tools` from the local app. A change retires idle
+live-chat processes immediately and active ones when their current turn ends.
+The next turn starts a process with the updated setting.
+
+Embedded executors can pass `cliIsolation: 'app'` or supply a settings reader
+through the same option. Apps using `createAssistantHost` can pass their persisted
+app settings port as `run.personalCliTools`. The returned `host.personalCliTools`
+port updates the same preference as the agent tools and retires live processes
+after a change. Both modes use the supplied app workspace. If the caller
+passes the operator's home, the executor substitutes a private workspace, so
+memory keyed to the previous working directory may be absent. CLI-reported native
+and MCP tool calls appear as observed events in the transcript and configured AI
+trace. Personal tools run outside app approval cards. See
+[CLI isolation](../agent-runtime/README.md#cli-isolation) for runtime details.

@@ -1,5 +1,5 @@
 import { empty, limit, loading } from './copy.mjs';
-import { shiftDate, visibleRange, wallClock } from './pickers.mjs';
+import { calendarLocale, shiftDate, visibleRange, wallClock } from './pickers.mjs';
 
 const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '=': '&#61;' };
 function escape(value = '') {
@@ -80,9 +80,18 @@ function calendarHeading({ locale, view, days, date }) {
     ? caption.formatRange(new Date(days[0]), new Date(days.at(-1))) : caption.format(new Date(date));
 }
 
+/**
+ * @param {import('../lib/types.js').CalendarDisplayOptions & {
+ *   today: string, selected?: string, view?: import('../lib/types.js').CalendarView,
+ *   events?: import('../lib/types.js').CalendarOccurrence[], date?: string, pending?: boolean,
+ *   mode?: string, scope?: string, master?: import('../lib/types.js').CalendarEvent,
+ *   originalStart?: string, draftDate?: string, days?: string[],
+ * }} config
+ */
 export function renderCalendarFragment({
-  today, selected, view = 'month', events = [], timeZone, date = today, locale,
-  pending, mode, scope, master, originalStart, draftDate, days = visibleRange({ date, view, timeZone }).days,
+  today, selected, view = 'month', events = [], timeZone, date = today, locale = calendarLocale(),
+  weekStart, pending, mode, scope, master, originalStart, draftDate,
+  days = visibleRange({ date, view, timeZone, locale, weekStart }).days,
 }) {
   const wall = wallClock({ timeZone });
   const entries = events.map((event) => displayEvent(event, wall));

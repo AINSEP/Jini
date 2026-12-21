@@ -487,3 +487,33 @@ The driver can use `createExternalDriverClient({ url, token }, { signal })` or c
 - `GET /turns/next` returns the pending request or HTTP 204 while idle. Polling leaves the request pending.
 - `POST /turns/{turnId}/reply` takes JSON with either `{ "text": "..." }` or `{ "toolCalls": [{ "name": "...", "input": {} }] }`. HTTP 204 confirms acceptance. HTTP 404 indicates the turn already settled or never existed.
 - Malformed replies receive HTTP 400 and fail the active step with `ExternalDriverError` code `malformed-reply`. An invalid token receives HTTP 401 with `bad-token` and leaves the active step pending. An unanswered step fails in the host with `timeout`.
+
+Codex supports Always on chats through its stdio app-server. The daemon sleeps
+idle processes after 15 minutes by default and resumes the saved CLI thread on
+the next turn. Peer mail is included in the next owner turn. Older CLIs use
+per-turn exec and report `CODEX_APP_SERVER_UNAVAILABLE`.
+
+## CLI isolation
+
+The daemon executor defaults to `cliIsolation: 'inherit-user'` for one-shot runs and live chats,
+so the CLI can load personal tools, settings and memory. Both modes use the app workspace.
+When the supplied directory resolves to the operator's home, the executor substitutes a private
+workspace. This can hide project memory keyed to the home directory.
+
+Turn off **Use personal settings** to opt into `cliIsolation: 'app'`. Each executor owns its
+temporary CLI configuration directories.
+Claude uses strict MCP configuration with the app's generated servers. When the installed CLI
+supports `--setting-sources`, it limits discovery to project and local settings. Warm Claude
+receives the app's MCP server set through its live control channel. Codex uses a staged
+`CODEX_HOME` with only the app's MCP servers, a link to existing file-based login, and the
+app's session store when configured. Claude file-based login is also linked. A Claude login tied
+to the macOS Keychain's original config directory needs a host-supplied credential in app mode.
+
+OpenCode uses app-scoped XDG directories and disables project config. Amp, Pi, Qoder and Reasonix use scoped settings paths. The optional Gemini strategy remains available to custom runtime definitions.
+Machine-managed configuration and runtimes without a supported override can still load ambient
+configuration. The executor logs `CLI_ISOLATION_PARTIAL:<runtime>:<what leaks>` once per process
+for each reported limitation and continues. CLI isolation scopes launch configuration. It does
+not grant or revoke filesystem access.
+
+Personal tools run outside the app's approval cards. In both modes, the transcript and any
+configured AI trace include observed native and MCP tool calls that the CLI reports on its stream.

@@ -1,3 +1,7 @@
+## Unreleased
+
+- Calendar week and month views now follow the display locale’s first weekday by default and accept a `weekStart` override from Sunday (0) through Saturday (6).
+
 ## 0.7.31
 
 - Publish Higgsfield Media 1.2.1 with the OAuth host contribution, async media guidance, and a standalone stdio proxy for hosted tool discovery and calls.

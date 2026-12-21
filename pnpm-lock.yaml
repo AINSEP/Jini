@@ -1511,6 +1511,9 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      '@jini-ai/diagnostics':
+        specifier: workspace:^
+        version: link:../diagnostics
       '@types/express':
         specifier: ^4.17.21
         version: 4.17.25
@@ -1737,6 +1740,15 @@ importers:
         specifier: ^4.6.6
         version: 4.6.7
     devDependencies:
+      '@dnd-kit/core':
+        specifier: 6.3.1
+        version: 6.3.1(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      '@dnd-kit/sortable':
+        specifier: 10.0.0
+        version: 10.0.0(@dnd-kit/core@6.3.1(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(react@19.2.7)
+      '@dnd-kit/utilities':
+        specifier: 3.2.2
+        version: 3.2.2(react@19.2.7)
       '@fontsource-variable/dm-sans':
         specifier: ^5.2.8
         version: 5.3.1
@@ -1982,6 +1994,10 @@ importers:
         version: 3.2.7(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(jiti@2.7.0)(jsdom@29.1.1(@noble/hashes@2.4.0))(lightningcss@1.33.0)(sass@1.51.0)(tsx@4.23.1)(yaml@2.9.1))
 
   packages/provider-plugins:
+    dependencies:
+      better-sqlite3:
+        specifier: ^13.0.0
+        version: 13.0.3
     devDependencies:
       '@jini-ai/agent-runtime':
         specifier: workspace:^
@@ -2196,6 +2212,9 @@ importers:
       '@jini-ai/agent-runtime':
         specifier: workspace:^
         version: link:../agent-runtime
+      '@jini-ai/analytics':
+        specifier: workspace:^
+        version: link:../analytics
       '@jini-ai/core':
         specifier: workspace:^
         version: link:../core
@@ -2205,6 +2224,9 @@ importers:
       '@jini-ai/db':
         specifier: workspace:^
         version: link:../db
+      '@jini-ai/diagnostics':
+        specifier: workspace:^
+        version: link:../diagnostics
       '@jini-ai/http-kit':
         specifier: workspace:^
         version: link:../http-kit
@@ -2214,6 +2236,9 @@ importers:
       '@jini-ai/platform':
         specifier: workspace:^
         version: link:../platform
+      '@jini-ai/plugins':
+        specifier: workspace:^
+        version: link:../plugins
       '@jini-ai/registry':
         specifier: workspace:^
         version: link:../registry
@@ -2230,6 +2255,9 @@ importers:
       '@jini-ai/protocol':
         specifier: workspace:*
         version: link:../protocol
+      '@jini-ai/provider-plugins':
+        specifier: workspace:^
+        version: link:../provider-plugins
       '@types/better-sqlite3':
         specifier: ^7.6.11
         version: 7.6.13

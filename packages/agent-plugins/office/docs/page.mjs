@@ -116,7 +116,7 @@ function refreshControls(controls, state, status, t) {
   const pending = snapshot.pending > 0;
   const blocked = busy || Boolean(incoming);
   controls.review.disabled = blocked || pending;
-  controls.save.disabled = blocked || pending || !dirty;
+  controls.save.disabled = blocked || (!dirty && !pending);
   controls.accept.hidden = !pending;
   controls.accept.disabled = blocked || dirty;
   controls.undo.hidden = !snapshot.canUndo;
@@ -169,6 +169,11 @@ function mountDocument(context, hooks, target, snapshot, adapter) {
   }
 
   async function save(html, review) {
+    // A saved suggestion can be persisted without creating a new editor edit or accepting it.
+    if (state.snapshot.pending && !state.dirty) {
+      replace(await hooks.docs.save(revision()));
+      return;
+    }
     const next = await hooks.docs.edit({ ...target, expectedRevision: state.snapshot.revision, suggestion: review, patch: { op: 'doc.edit', html, review } });
     if (!signal.aborted) replace(next);
   }

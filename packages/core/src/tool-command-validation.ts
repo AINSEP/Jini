@@ -329,9 +329,9 @@ function commandIssues(issues: readonly OutputUnit[], schema: unknown): CommandI
   return issues.flatMap(issue => fieldIssue({ issue, schema }) ?? []);
 }
 
-export function buildCommandRecovery({ command, issues }: { command: CommandValidator; issues: readonly OutputUnit[] }) {
+export function buildCommandRecovery({ command, issues, input }: { command: CommandValidator; issues: readonly OutputUnit[]; input?: unknown }) {
   const { descriptor } = command;
   const fixes = commandIssues(issues, descriptor.inputSchema);
-  return commandInputRecovery({ descriptor, inputExample: descriptor.inputExample,
+  return commandInputRecovery({ descriptor, inputExample: descriptor.inputExample, input,
     issues: fixes.length ? fixes : [commandInputIssue({ path: [], kind: 'invalid', schema: descriptor.inputSchema })] });
 }

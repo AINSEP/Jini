@@ -1,4 +1,5 @@
 import { createAcpLiveSession, createPiLiveSession, createStdioLiveSession, reuseRpcLaunch } from './agent-protocol/live-process-session.js';
+import { cliIsolationFor } from './cli-isolation.js';
 import { debuglog } from 'node:util';
 import { geminiToolCallReceipt } from './defs/gemini/tool-calls.js';
 /** @file The vendor behaviour a runtime hands the daemon for one definition, as `AgentRuntimePort['strategies']`.
@@ -10,6 +11,8 @@ import { ensureAntigravityMcpPermission, prepareAntigravityBridge } from './defs
 import { buildCodexMcpDelivery } from './defs/codex/mcp-delivery.js';
 import { CODEX_HOME_ENV, codexTurnsOffPersonalConfig, stageCodexHome, withStagedCodexHome } from './defs/codex/home-staging.js';
 import { CLAUDE_CONFIG_DIR_ENV, stageClaudeConfigDir } from './defs/claude/config-dir.js';
+import { launchCodexAppServer } from './defs/codex/live-launch.js';
+import { createCodexLiveSession } from './defs/codex/live-chat-session.js';
 import { warmClaudeLaunch } from './defs/claude/warm-launch.js';
 import { createClaudeLiveSession } from './defs/claude/live-chat-session.js';
 import { claudeFilesystemAdapter } from './defs/claude/filesystem.js';
@@ -135,7 +138,7 @@ const MCP_BRIDGE_MECHANISM_BY_STRATEGY: Record<Exclude<RuntimeAgentDef['external
 
 /** Env names the launcher must copy from the host env besides the runtime state's own (`launch.hostEnvNames`).
  * `CLAUDE_CONFIG_DIR` is not in the child baseline env, but the staging step reads the operator's real value from the host env. */
-export const RUNTIME_STRATEGY_HOST_ENV_NAMES: readonly string[] = [AMR_OPENCODE_BIN_ENV, CLAUDE_CONFIG_DIR_ENV, CODEX_HOME_ENV];
+export const RUNTIME_STRATEGY_HOST_ENV_NAMES: readonly string[] = [AMR_OPENCODE_BIN_ENV, CLAUDE_CONFIG_DIR_ENV, CODEX_HOME_ENV, 'GEMINI_CLI_HOME', 'XDG_DATA_HOME', 'PI_CODING_AGENT_DIR', 'QODER_CONFIG_DIR', 'REASONIX_HOME'];
 
 type StrategyDef = Pick<RuntimeAgentDef, 'id' | 'eventParser' | 'externalMcpInjection' | 'systemPromptDelivery' | 'subagentStartHook' | 'liveChat' | 'localAccessProtection'> & Partial<Pick<RuntimeAgentDef, 'streamFormat'>>;
 
@@ -250,6 +253,10 @@ function stagingSlotsForDef({ def }: { def: StrategyDef }, _optional: Record<str
   const subagentStart = def.subagentStartHook === true ? SUBAGENT_START : undefined;
   const mcpConfigFile = mcpConfigFileForDef({ def });
   return {
+    ...(def.liveChat?.transport === 'codex-app-server' ? {
+      liveChatLaunch: launchCodexAppServer,
+      liveChatWire: { launchStaging: 'run-home' as const, accepts: ({ format }: { format: string }) => format === 'json-event-stream', createSession: createCodexLiveSession },
+    } : {}),
     ...liveChatSlots({ def }),
     ...(configDir ? { configDir } : {}),
     ...(subagentStart ? { subagentStart } : {}),
@@ -270,6 +277,7 @@ function idSlots({ def }: { def: Pick<RuntimeAgentDef, 'id'> }, _optional: Recor
 export function strategiesForDef({ def }: { def: StrategyDef }, _optional: Record<string, never> = {}) {
   const { localAccessProtection } = def;
   return {
+    ...(def.id ? { cliIsolation: cliIsolationFor(def.id) } : {}),
     ...declaredSlots({ def }),
     ...stagingSlotsForDef({ def }),
     ...idSlots({ def }),

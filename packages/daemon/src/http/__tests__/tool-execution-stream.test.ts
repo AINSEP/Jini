@@ -134,7 +134,7 @@ describe('writeToolExecution terminal line', () => {
     expect(reportFailure).not.toHaveBeenCalled();
   });
 
-  it('uses the generic message for a bare validation failure', async () => {
+  it('supplies a stable validation code when the executor supplies no details', async () => {
     const stream = new FakeLineStream();
     const reportFailure = failureSpy();
     const bareResult: ToolExecutionResult = { executionId: 'exec-bare', status: 'failed', errorKind: 'validation' };
@@ -146,7 +146,7 @@ describe('writeToolExecution terminal line', () => {
 
     expect(stream.lines).toStrictEqual([{
       type: 'result',
-      result: { executionId: 'exec-bare', status: 'failed', errorKind: 'validation', error: 'Check the tool input.' },
+      result: { executionId: 'exec-bare', status: 'failed', errorKind: 'validation', error: '[jini:invalid_command_arguments] The tool rejected its input without supplying field details.' },
     }]);
     expect(stream.endCount).toBe(1);
     expect(reportFailure).not.toHaveBeenCalled();

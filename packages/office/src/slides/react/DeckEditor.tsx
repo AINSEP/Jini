@@ -1,3 +1,4 @@
+import { isStaleChunkError, loadBrowserChunk, reloadCurrentTab, staleChunkTitle, STALE_CHUNK_MESSAGE } from '@jini-ai/core/stale-chunk';
 import type { DocumentsUi } from './ports.js';
 import { useRef, useState } from 'react';
 import type { WorkbookPickerPorts } from './ports.js';
@@ -25,16 +26,25 @@ function useDeckAction() {
   const lock = useRef(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const [chunkFailed, setChunkFailed] = useState(false);
   const run = async (work: () => Promise<unknown>) => {
     if (lock.current) return;
     lock.current = true;
     setPending(true);
-    setError('');
+    clear();
     try { await work(); }
-    catch (problem) { setError(slideError(problem, 'Could not complete this deck action.')); }
+    catch (problem) {
+      // Retain the chunk classification after the async export action catches the rejection.
+      setChunkFailed(isStaleChunkError(problem));
+      setError(slideError(problem, 'Could not complete this deck action.'));
+    }
     finally { lock.current = false; setPending(false); }
   };
-  return { pending, error, run, clear: () => setError('') };
+  function clear() {
+    setError('');
+    setChunkFailed(false);
+  }
+  return { pending, error, chunkFailed, run, clear };
 }
 
 function DeckToolbar({ ui, useEditorFullscreenHook = ui.useFullscreen ?? useEditorFullscreen, deck, slideId, disabled, bridge, write, present, action, deleteDeck, onRequestDelete }: {
@@ -46,7 +56,7 @@ function DeckToolbar({ ui, useEditorFullscreenHook = ui.useFullscreen ?? useEdit
   const { fullscreen, toggle } = useEditorFullscreenHook();
   const target = { id: deck.id, revision: deck.revision };
   const exportAs = (format: ExportFormat) => action.run(async () => {
-    const { downloadDeck } = await import('./delivery.js');
+    const { downloadDeck } = await loadBrowserChunk(() => import('./delivery.js'), window);
     await downloadDeck(ui, deck, format, format === 'png' ? slideId : undefined);
   });
   return <header className="jini-office-slide-toolbar" data-fullscreen={fullscreen ? 'true' : undefined}>
@@ -206,6 +216,16 @@ function visibleSlideContent({ draft, slide }: ReturnType<typeof useSlideDraft>)
   return draft?.content ?? slide.content;
 }
 
+function DeckActionError({ action, t }: { action: ReturnType<typeof useDeckAction>; t: ReturnType<DocumentsUi['useT']> }) {
+  // An expired export chunk needs a fresh page even after the auto-reload window was claimed.
+  if (action.chunkFailed) return <div className="jini-kit-error" role="alert">
+    <p className="jini-kit-error-text">{staleChunkTitle(undefined, typeof document === 'undefined' ? undefined : document)}</p>
+    <p>{t(STALE_CHUNK_MESSAGE)}</p>
+    <button type="button" className="jini-kit-error-retry" onClick={() => reloadCurrentTab(window)}>{t('Reload')}</button>
+  </div>;
+  return action.error && <p className="jini-office-slide-error" role="alert">{t(action.error)}</p>;
+}
+
 function DeckWorkspace({ ui, useSlideDropHook = useSlideDrop, useEditControlsHook = useEditControls, deck, bridge, write, presentation, onRequestDelete }: { deck: SlideDeck; bridge: OfficeBridge; write: Write; presentation: Presentation } & { ui: DocumentsUi; useEditControlsHook?: typeof useEditControls; useSlideDropHook?: typeof useSlideDrop } & Pick<DeckDeleteControls, 'onRequestDelete'>) {
   const { useT, invoke, FileDropHint, pageEntity } = ui;
   const t = useT();
@@ -222,7 +242,7 @@ function DeckWorkspace({ ui, useSlideDropHook = useSlideDrop, useEditControlsHoo
     <DeckToolbar ui={ui} deck={deck} slideId={state.slide.id} disabled={disabled} bridge={bridge.decks} action={action} write={write}
       deleteDeck={bridge.deleteDeck} onRequestDelete={onRequestDelete} present={() => void present(state.slide.id, 'presenter')} />
     {library && <FileDropHint label={t('Drop an image to add a slide')} over={drop.over} busy={action.pending && drop.over} />}
-    {action.error && <p className="jini-office-slide-error" role="alert">{t(action.error)}</p>}
+    <DeckActionError action={action} t={t} />
     {action.pending && <p className="jini-office-slide-error" role="status">{t('Working…')}</p>}
     <div className="jini-office-slide-workspace">
       <Filmstrip ui={ui} deck={deck} bridge={bridge.decks} index={state.index} select={state.select} edit={(operation) => void editSlides(operation)} disabled={disabled} />

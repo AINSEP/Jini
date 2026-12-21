@@ -343,7 +343,8 @@ export function useAssistantDockState({ props, hooks, deps, kit }: DockProps, _o
   const run = useDockRun({ props, t: chrome.t, execution, agent, transportState: transport, composer, hooks, deps });
   useDockDeepLink({ props, deps, chats: transport.chats, principalId });
   return { ChatPaneView, agentBridge, principalId, ...chrome, ...preferences, ...execution, ...transport, ...agent, ...composer, ...run,
-    ...(onForkFromMessage === undefined ? {} : { onForkFromMessage }) };
+    onForkFromMessage: onForkFromMessage ?? transport.chats.onForkFromMessage,
+    forkError: onForkFromMessage ? undefined : transport.chats.forkError };
 }
 
 function useDockDeepLink({ props, deps, chats, principalId }: {

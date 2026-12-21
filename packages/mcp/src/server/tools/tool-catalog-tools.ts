@@ -390,10 +390,18 @@ function descriptionPreview(description: string): string {
     : `${prefix.replace(/[\uD800-\uDBFF]$/, '').trimEnd()}…${TRUNCATION_MARKER}`;
 }
 
+function hitProvenance({ provenance, serverName, sendsDataOffBox }: ToolCatalogHit) {
+  return {
+    ...(provenance === undefined ? {} : { provenance }),
+    ...(typeof serverName === 'string' ? { serverName } : {}),
+    ...(sendsDataOffBox === true ? { sendsDataOffBox } : {}),
+  };
+}
+
 function projectCatalogHit({ hit, inputSchema, ctx }: { hit: ToolCatalogHit; inputSchema?: unknown; ctx: McpToolContext }): ToolCatalogHit {
   const { id, description, source, score, readOnly, sideEffects, signature, metadata, unavailableReason } = hit;
   return {
-    id, description: descriptionPreview(description), source, score,
+    id, description: descriptionPreview(description), source, score, ...hitProvenance(hit),
     inputSignature: boundedSignature(hit) ?? discoveryInputSignature({ inputSchema: inputSchema ?? hit.inputSchema }),
     ...(readOnly === undefined ? {} : { readOnly }),
     ...(sideEffects === undefined ? {} : { sideEffects }),

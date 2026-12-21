@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Index the shared browser stale-chunk recovery helpers for capability lookup.
 - The Node static-export adapter gets `parse5` from DevOps dependencies. Hosts do not install the parser separately.
 
 # @jini-ai/devops

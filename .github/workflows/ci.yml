@@ -128,8 +128,10 @@ jobs:
       - name: api surface (removed exports need a major/minor changeset)
         run: pnpm api:check
 
-      - name: capability guard fixtures
-        run: pnpm exec vitest run scripts/__tests__/check-capabilities.test.ts
+      - name: capability guard and local cleanup fixtures
+        run: |
+          pnpm exec vitest run scripts/__tests__/check-capabilities.test.ts
+          node --test scripts/__tests__/clean-local-artifacts.test.mjs
 
       - name: guard (strict)
         id: guard

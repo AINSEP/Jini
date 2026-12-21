@@ -12,6 +12,7 @@ test('mounts an editor, synchronizes live edits and reviews saved suggestions', 
   let snapshot = { target, html: '<p>Opening</p>', revision: 1, title: 'Report', canUndo: false, pending: 0 };
   const writes = [];
   const downloads = [];
+  const saves = [];
   let request;
   let disconnected = false;
   let destroyed = false;
@@ -23,6 +24,7 @@ test('mounts an editor, synchronizes live edits and reviews saved suggestions', 
       snapshot = { ...snapshot, html: input.patch.html, revision: snapshot.revision + 1, pending: Number(input.suggestion), canUndo: true };
       return snapshot;
     },
+    save: async input => { saves.push(input); return snapshot; },
     export: async input => {
       assert.deepEqual(input, { ...target, expectedRevision: 3, format: 'html' });
       return { name: 'Report.html', mimeType: 'text/html', bytes: new TextEncoder().encode(snapshot.html) };
@@ -81,6 +83,9 @@ test('mounts an editor, synchronizes live edits and reviews saved suggestions', 
   assert.equal(writes[1].suggestion, true);
   assert.equal(root.querySelector('[data-suggested]').dataset.suggested, 'true');
   assert.equal(await request({ address: target, type: 'read' }, signal), undefined);
+  action('Save document').click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(saves, [{ ...target, expectedRevision: 3 }]);
   action('Export HTML').click();
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(downloads, ['<p>Suggested</p>']);

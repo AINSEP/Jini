@@ -59,6 +59,8 @@
  * checks demonstrably still catch what they're supposed to. This is what makes "silently
  * regress to a no-op again" a self-test failure instead of a silent false "ok."
  */
+import { lstatSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { checkAgenticDomPurity } from './check-agentic-dom-purity.js';
 import { checkCapabilities } from './check-capabilities.js';
 import { checkCapabilityManifest } from './generate-capabilities.js';
@@ -87,7 +89,35 @@ import { runPublishHygieneSelfTest } from './lib/publish-hygiene-self-test.js';
 import { runRuntimeCycleSelfTest } from './lib/runtime-cycles-self-test.js';
 import { runGuardSelfTest } from './lib/self-test.js';
 
+function localArtifactBytes(path: string): number {
+  const stat = lstatSync(path);
+  // Symlinks can point to data outside scratch, which should not count toward its size.
+  if (stat.isSymbolicLink()) return 0;
+  if (stat.isFile()) return stat.size;
+  if (!stat.isDirectory()) return 0;
+  return readdirSync(path).reduce((total, name) => total + localArtifactBytes(join(path, name)), 0);
+}
+
+function warnLocalArtifactSize(): void {
+  const memory = join(REPO_ROOT, 'ADS-memory');
+  const path = join(memory, '.local-artifacts');
+  try {
+    // Avoid traversing a symlink at either level of the scratch root.
+    if (!lstatSync(memory).isDirectory()) return;
+    const bytes = localArtifactBytes(path);
+    if (bytes > 1_000_000_000) {
+      console.warn(
+        `[guard] warning: ADS-memory/.local-artifacts uses ${(bytes / 1_000_000_000).toFixed(2)} GB (${bytes} bytes). `
+        + 'Preview cleanup from the repo root with node scripts/clean-local-artifacts.mjs --repo .',
+      );
+    }
+  } catch {
+    // Missing, inaccessible, or concurrently removed scratch files must never fail guard.
+  }
+}
+
 async function main() {
+  warnLocalArtifactSize();
   const selfTestFailures = await runGuardSelfTest();
   for (const expectation of runPublishHygieneSelfTest()) selfTestFailures.push({ expectation, detail: 'publish hygiene fixture' });
   for (const expectation of runRuntimeCycleSelfTest()) selfTestFailures.push({ expectation, detail: 'runtime cycle fixture' });

@@ -25,6 +25,28 @@ function liveMcpPath(staged: StagedLaunch): { bridgeRequired: boolean; path: str
   };
 }
 
+/** Run-home sessions rotate staged configuration without the owner-marker directory. */
+function runHomeLiveLaunch({ scope, staged, chat }: { scope: ExecutorScope; staged: StagedLaunch; chat: LiveChatIdentity }): LiveLaunch | undefined {
+  const { prepared: { admitted: { input, def, overlay, streamFormat, imageDelivery }, resources, lock }, invocation, childEnv } = staged;
+  const { liveChatLaunch, liveChatWire } = scope.agentRuntime.strategies.for({ def });
+  // Keep launches with a separate lock or continuation driver on their established path.
+  if (lock.hold || scope.options.continuation || invocation.windowsVerbatimArguments) return;
+  if (!liveChatWire?.accepts({ format: streamFormat, prompt: def.promptInputFormat })) return;
+  const { key, name } = chatPeerIdentity({ cwd: input.cwd, chat, agentId: def.id });
+  const warm = liveChatLaunch?.({ command: invocation.command, argv: invocation.args, name,
+    runtimeTemp: undefined, capabilities: undefined, mcpPath: undefined });
+  if (!warm) {
+    scope.logger.warn({ message: 'The runtime could not translate the launch arguments for a live session. Using its per-turn command (LIVE_CHAT_ARGUMENTS_UNSUPPORTED).' });
+    return;
+  }
+  const home = resources.preparedRunHome?.path;
+  const config = JSON.stringify([invocation.command, warm.comparable, childEnv, input.cwd, input.nativeCapabilities,
+    input.model, input.reasoning, imageDelivery.extraAllowedDirs, input.readOnlyExtraDirs, input.permissionMode,
+    input.filesystemAccess, overlay.systemPromptOverlay, Boolean(home)]);
+  return { key, name, config: policyDigest({ config, paths: [home, input.filesystemRuntimeTempBase, input.filesystemTempDir] }),
+    invocation: { ...invocation, args: warm.args }, servers: {}, createSession: liveChatWire.createSession, setOwner: warm.setOwner };
+}
+
 /** Compare the actual command and policy, replacing only daemon-owned ephemeral paths.
  * Credentials stay out of both the registry and argv. */
 async function streamLiveLaunch({ scope, staged, chat }: { scope: ExecutorScope; staged: StagedLaunch; chat: LiveChatIdentity }): Promise<LiveLaunch | undefined> {
@@ -41,7 +63,8 @@ async function streamLiveLaunch({ scope, staged, chat }: { scope: ExecutorScope;
     runtimeTemp: input.filesystemRuntimeTempBase, capabilities: scope.agentRuntime.defs.capabilities({ defId: def.id }), mcpPath: path });
   if (!warm) return;
   const { servers, bridge, personal } = await readLiveServers({ path, required: bridgeRequired });
-  const config = JSON.stringify([invocation.command, warm.comparable, childEnv, input.cwd, input.nativeCapabilities,
+  // Bind the isolation mode even when a partial adapter has identical argv in both modes.
+  const config = JSON.stringify([input.cliIsolation, invocation.command, warm.comparable, childEnv, input.cwd, input.nativeCapabilities,
     input.model, input.reasoning, input.extraAllowedDirs, input.readOnlyExtraDirs, input.permissionMode,
     input.filesystemAccess, input.subagentStartContext, overlay.systemPromptOverlay, Boolean(bridge), personal]);
   const paths = [input.filesystemTempDir, input.filesystemRuntimeTempBase, path];
@@ -90,7 +113,12 @@ function sessionPorts({ scope, ...ports }: LiveSessionPorts): LiveWirePorts {
 }
 
 export const streamSessionAdapter: LiveChatAdapter = {
-  launch: streamLiveLaunch,
+  launch(input) {
+    const { def } = input.staged.prepared.admitted;
+    const wire = input.scope.agentRuntime.strategies.for({ def }).liveChatWire;
+    return wire?.launchStaging === 'run-home'
+      ? Promise.resolve(runHomeLiveLaunch(input)) : streamLiveLaunch(input);
+  },
   createSession(ports) {
     // Registry callers may supply a different adapter, but this adapter only admits launches with a factory.
     if (!ports.createSession) throw new Error('Live stream launch is missing a session factory.');
