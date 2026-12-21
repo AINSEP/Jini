@@ -68,13 +68,21 @@ function scratchRoot(repo, name) {
   return plainDirectory(path) ? path : undefined;
 }
 
+function indexKey(path) {
+  // Protect paths even when Git and a case-insensitive or Unicode-normalizing filesystem disagree.
+  return path.normalize('NFC').toLowerCase();
+}
+
 function protectTracked(repo, paths = ROOTS) {
   const tracked = new Set();
   const ancestors = new Set();
-  for (const name of nulPaths(git(repo, ['ls-files', '--cached', '-z', '--', ...paths]))) {
+  const specs = paths.map((path) => ':(icase,literal)' + path);
+  for (const name of nulPaths(git(repo, ['ls-files', '--cached', '-z', '--', ...specs]))) {
     const path = join(repo, name);
-    tracked.add(path);
-    for (let parent = dirname(path); parent !== repo; parent = dirname(parent)) ancestors.add(parent);
+    tracked.add(indexKey(path));
+    for (let parent = dirname(path); parent !== repo; parent = dirname(parent)) {
+      ancestors.add(indexKey(parent));
+    }
   }
   return { tracked, ancestors };
 }
@@ -162,7 +170,7 @@ function scanDirectory(path, root, state) {
 
 function scan(path, root, state) {
   // Staged files and tracked gitlinks belong to the target repository.
-  if (state.tracked.has(path)) return;
+  if (state.tracked.has(indexKey(path))) return;
   const stat = lstatSync(path);
   const category = candidateCategory(path, stat);
   // Treat clones as units so retention rules cannot delete individual files from a live clone.
@@ -173,7 +181,7 @@ function scan(path, root, state) {
 
 function planCandidate(path, root, category, stat, state, owner) {
   // Recursive deletion cannot include a path listed in the target repository's index.
-  if (state.ancestors.has(path)) return;
+  if (state.ancestors.has(indexKey(path))) return;
   const snapshot = inspect(path, root, stat);
   if (snapshot.newest >= state.now - AGE[category] * DAY) {
     // A live checkout can still contain stale generated caches. Inspect those separately.
@@ -197,23 +205,27 @@ function scanCloneCaches(clone, root, state) {
 
 function walkCloneCaches(path, root, state, clone, index) {
   for (const entry of readdirSync(path, { withFileTypes: true })) {
-    const child = join(path, entry.name);
-    // Preserve Git metadata, tracked gitlinks, and nested repositories in a retained clone.
+    // Git metadata and symlinks are leaves for cache discovery.
     if (!entry.isDirectory() || entry.name === '.git') continue;
-    if (index.tracked.has(child) || state.tracked.has(child)) continue;
+    const child = join(path, entry.name);
     try {
-      const category = directoryCategory(child);
-      if (category === 'clones') continue;
-      if (category === 'caches') {
-        // Tracked cache contents must survive while their checkout survives.
-        if (!index.ancestors.has(child)) planCandidate(child, root, category, lstatSync(child), state, clone);
-      } else {
-        walkCloneCaches(child, root, state, clone, index);
-      }
+      visitCloneDirectory(child, root, state, clone, index);
     } catch (error) {
       recordError(state, error, child);
     }
   }
+}
+
+function visitCloneDirectory(path, root, state, clone, index) {
+  const key = indexKey(path);
+  // A tracked gitlink can have an initialized worktree or no local .git entry.
+  if (index.tracked.has(key) || state.tracked.has(key)) return;
+  const category = directoryCategory(path);
+  // Nested repositories remain separate checkout units.
+  if (category === 'clones') return;
+  if (category !== 'caches') return walkCloneCaches(path, root, state, clone, index);
+  // Tracked cache contents must survive while their checkout survives.
+  if (!index.ancestors.has(key)) planCandidate(path, root, category, lstatSync(path), state, clone);
 }
 
 function verifyClone(path) {
@@ -340,9 +352,9 @@ function confirmUntracked(repo, path, paths) {
   // The index may have changed since the initial scan.
   const { tracked, ancestors } = protectTracked(repo, paths);
   for (let entry = path; entry !== repo; entry = dirname(entry)) {
-    if (tracked.has(entry)) throw fail('E_OUTSIDE_SCOPE', path, 'A Git index tracks this path');
+    if (tracked.has(indexKey(entry))) throw fail('E_OUTSIDE_SCOPE', path, 'A Git index tracks this path');
   }
-  if (ancestors.has(path)) throw fail('E_OUTSIDE_SCOPE', path, 'A Git index tracks contents of this directory');
+  if (ancestors.has(indexKey(path))) throw fail('E_OUTSIDE_SCOPE', path, 'A Git index tracks contents of this directory');
 }
 
 function processCandidates(state, apply) {
@@ -363,7 +375,7 @@ function scanRoots(state) {
     try {
       const root = scratchRoot(state.repo, name);
       // A scratch root must never itself be a second repository or a tracked gitlink.
-      if (!root || state.tracked.has(root)) continue;
+      if (!root || state.tracked.has(indexKey(root))) continue;
       if (statIfPresent(join(root, '.git'))) throw fail('E_OUTSIDE_SCOPE', root, 'Scratch root is a Git checkout');
       scanDirectory(root, root, state);
     } catch (error) {
