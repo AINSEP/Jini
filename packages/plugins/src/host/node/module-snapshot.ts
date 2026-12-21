@@ -61,6 +61,11 @@ function nativeSnapshotProcess(): PluginSnapshotProcess {
     } };
 }
 
+function snapshotHostPrefix(host: string): string {
+  const hostId = createHash("sha256").update(host).digest("hex").slice(0, 16);
+  return `load-${hostId}-`;
+}
+
 /** Inspect only Node's stable error code; opaque errors never authorize removal. */
 function errorCode(error: unknown): unknown {
   return typeof error === "object" && error !== null && "code" in error ? error.code : undefined;
@@ -177,7 +182,7 @@ async function disposeRuntimeSnapshots({ runtimeRoot, ready, pending, owned, fs 
   runtimeRoot: string; ready: Promise<void>; pending: Set<Promise<string>>; owned: Set<string>; fs: PluginSnapshotFilesystem;
 }): Promise<void> {
   await ready;
-  await Promise.allSettled([...pending]);
+  await Promise.allSettled(pending);
   await prepareRuntimeRoot({ runtimeRoot, fs });
   let failure: { cause: unknown } | undefined;
   // Shutdown should not fan out one recursive filesystem operation per historical load.
@@ -202,8 +207,7 @@ export function createPluginModuleSnapshotLifecycle(
   { fs = nativeFs, process: proc = nativeSnapshotProcess() }: { fs?: PluginSnapshotFilesystem; process?: PluginSnapshotProcess } = {},
 ): PluginModuleSnapshotLifecycle {
   const root = path.resolve(runtimeRoot);
-  const hostId = createHash("sha256").update(proc.hostname).digest("hex").slice(0, 16);
-  const ownerPrefix = `load-${hostId}-`;
+  const ownerPrefix = snapshotHostPrefix(proc.hostname);
   const owned = new Set<string>();
   const pending = new Set<Promise<string>>();
   const ready = reapRuntimeSnapshots({ runtimeRoot: root, ownerPrefix, fs, proc });
@@ -263,7 +267,8 @@ export async function snapshotPluginModuleGraph(
     return optional.lifecycle.createSnapshot({ files }, optional);
   }
   await prepareRuntimeRoot({ runtimeRoot: cacheRoot, fs: nativeFs });
-  const snapshotRoot = await nativeFs.mkdtemp(path.join(cacheRoot, "load-"));
+  // Standalone callers also need owner names so a boot sweep cannot evict a live module graph.
+  const snapshotRoot = await nativeFs.mkdtemp(path.join(cacheRoot, `${snapshotHostPrefix(hostname())}${process.pid}-`));
   return writeRuntimeSnapshot({ snapshotRoot, files, fs: nativeFs }, optional);
 }
 
