@@ -218,9 +218,9 @@ function nextScheduledCron(schedule: Extract<RoutineSchedule, { kind: 'cron' }>,
     // With no callback the parser only calculates dates and owns no timer.
     return new Cron(schedule.expression, { timezone: schedule.timezone }).nextRun(now);
   } catch (error) {
-    throw new RoutineScheduleError({
-      code: 'ROUTINE_CRON_INVALID', detail: error instanceof Error ? error.message : String(error),
-    });
+    // The parser's text quotes only the caller's own expression, and names what is wrong with it.
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new RoutineScheduleError({ code: 'ROUTINE_CRON_INVALID', detail });
   }
 }
 

@@ -41,7 +41,11 @@ interface RunnerInput {
 }
 
 function failureOutcome(error: unknown): RoutineJobOutcome {
-  if (error instanceof RoutineJobError) return { status: 'failed', error: error.message, errorCode: error.code };
+  if (error instanceof RoutineJobError) {
+    // RoutineJobError text is written for the run history.
+    const { message, code } = error;
+    return { status: 'failed', error: message, errorCode: code };
+  }
   // Custom handlers return an outcome for user-facing domain failures.
   return { status: 'failed', error: 'ROUTINE_JOB_FAILED: the routine handler failed; check the run history and try again', errorCode: 'ROUTINE_JOB_FAILED' };
 }
@@ -115,8 +119,9 @@ export class GenericRoutineRunner {
         ...input, options: {}, handlerStart: this.handle(input.runId, Promise.resolve(outcome)),
       }, { holderId: admission.holderId });
       this.clearLegacyIds(attempt.run);
+      const { message, code } = error;
       Object.assign(attempt.run, {
-        status: 'failed', completedAt: this.input.now(), error: error.message, errorCode: error.code,
+        status: 'failed', completedAt: this.input.now(), error: message, errorCode: code,
         refs: { missingSlot: String(input.options.scheduledSlotAt) },
       });
       if (input.options.current?.() !== false) admission.claim(attempt);

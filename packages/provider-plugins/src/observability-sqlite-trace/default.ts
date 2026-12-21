@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
+import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { createSqliteAiTraceSink } from './ai-trace-sink.js';
 import { defaultTraceRetention, readSqliteTraceConfiguration } from './configuration.js';
 import { adaptTraceDriver, enableTraceWal } from './node-database.js';
@@ -25,11 +26,11 @@ export function openDefaultLocalTrace(
   { path, retention }: DefaultSqliteTraceOptions = {},
 ) {
   let warned = false;
-  const warn = (reason: string) => {
+  const warn = (detail: string) => {
     // Several writes can encounter the same storage problem. Report it once per helper.
     if (warned) return;
     warned = true;
-    try { console.warn(`OBSERVABILITY_SQLITE_UNAVAILABLE: ${reason}`); }
+    try { createConsoleLogger({ prefix: '' }).warn({ message: `OBSERVABILITY_SQLITE_UNAVAILABLE: ${detail}` }); }
     catch { /* Logging must never fail application startup. */ }
   };
   let Database: BetterSqlite;
@@ -62,15 +63,21 @@ export function openDefaultLocalTrace(
           close: () => db.close(),
         });
       },
-    }, { onFailure: ({ error }) => { if (error instanceof Error) warn(error.message); } });
+    }, { onFailure: ({ error }) => {
+      // Store failures carry safe text: the operation and SQLite result code, no SQL or driver message.
+      if (!(error instanceof Error)) return;
+      const { message } = error;
+      warn(message);
+    } });
     return {
       observability: createSqliteTraceObservabilityPort({ store }),
       aiTraceSink: createSqliteAiTraceSink({ store }),
       close: () => store.close({}),
     };
   } catch (error) {
-    // Storage configuration can fail before the lazy database open.
-    warn(error instanceof Error ? error.message : 'Unable to configure trace storage.');
+    // Storage configuration can fail before the lazy database open; its text names the bad setting.
+    const detail = error instanceof Error ? error.message : 'Unable to configure trace storage.';
+    warn(detail);
     return;
   }
 }
