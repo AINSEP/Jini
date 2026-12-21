@@ -789,6 +789,13 @@
   --jini-chat-border: var(--jini-theme-chat-border, var(--jini-border));
   --jini-chat-accent: var(--jini-theme-chat-accent, var(--jini-accent));
   --jini-chat-danger: var(--jini-theme-chat-danger, var(--jini-danger));
+  /* The segmented controls share the menu palette with the checkable rows. */
+  --jini-chat-settings-border: var(--jini-chat-border);
+  --jini-chat-settings-subtle: var(--jini-chat-subtle);
+  --jini-chat-settings-selected-bg: var(--jini-chat-panel);
+  --jini-chat-settings-fg: var(--jini-chat-text);
+  --jini-chat-settings-muted: var(--jini-chat-muted);
+  --jini-chat-settings-accent: var(--jini-chat-accent);
   min-width: 11rem;
   max-width: calc(100vw - var(--jini-space-2));
   box-sizing: border-box;

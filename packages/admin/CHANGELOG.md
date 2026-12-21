@@ -1,3 +1,7 @@
+## Unreleased
+
+- Restore dark-theme contrast for checked chat settings, checkmarks, and menu controls.
+
 ## 0.7.28
 
 - Release 0.7.28. No functional change in this package; versions move together.
