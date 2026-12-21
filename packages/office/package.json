@@ -106,6 +106,9 @@
       ],
       "kysely": [
         "./storage/sqlite"
+      ],
+      "zod": [
+        "./spreadsheets/tools"
       ]
     },
     "optionalPeers": {
@@ -130,7 +133,8 @@
       "csv-parse": "opt-in: import @jini-ai/office/spreadsheets/xlsx \u2014 Install csv-parse before enabling the corresponding spreadsheet adapter.",
       "csv-stringify": "opt-in: import @jini-ai/office/spreadsheets/xlsx \u2014 Install csv-stringify before enabling the corresponding spreadsheet adapter.",
       "rxjs": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc \u2014 Install rxjs before enabling the corresponding spreadsheet adapter.",
-      "kysely": "opt-in: import @jini-ai/office/storage/sqlite \u2014 SQLite storage. Install kysely to use this adapter."
+      "kysely": "opt-in: import @jini-ai/office/storage/sqlite \u2014 SQLite storage. Install kysely to use this adapter.",
+      "zod": "opt-in: import @jini-ai/office/spreadsheets/tools \u2014 Install zod to use the spreadsheet agent tools."
     }
   },
   "type": "module",
@@ -313,7 +317,8 @@
     "csv-parse": "7.0.3",
     "csv-stringify": "6.9.0",
     "rxjs": "7.8.2",
-    "kysely": "^0.29.6"
+    "kysely": "^0.29.6",
+    "zod": "^4.0.0"
   },
   "peerDependenciesMeta": {
     "@tiptap/core": {
@@ -380,6 +385,9 @@
       "optional": true
     },
     "kysely": {
+      "optional": true
+    },
+    "zod": {
       "optional": true
     }
   }
