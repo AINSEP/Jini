@@ -288,7 +288,7 @@ function runtimeAbilityEnabled(ability: keyof typeof runtimeAbilityTools, input:
   const capability = ability === 'webSearch' || ability === 'webFetch' || ability === 'imageGeneration' ? 'web' : ability;
   // An explicit capability deny takes precedence over the runtime's supported feature list.
   if (input.nativeCapabilities?.[capability] === false) return false;
-  // Claude may deny individual tools even when the corresponding capability is enabled.
+  // The host may deny individual tools even when the corresponding capability is enabled.
   return runtimeAbilityTools[ability].some(tool => !input.disallowedTools?.includes(tool));
 }
 
