@@ -93,42 +93,50 @@ export function ComposerDiscoveryMenu(props: ComposerDiscoveryMenuProps) {
               </button>
             </div>
           ) : null}
-          {props.groups.map((group) =>
-            group.items.length > 0 ? (
-              <div key={group.id} className="jini-composer-discovery-group" role="group" aria-label={props.t(group.label)}>
-                <span className="jini-composer-discovery-group-label">{props.t(group.label)}</span>
-                {group.items.map((item) => {
-                  const description = item.description ? props.t(item.description) : undefined;
-                  const descriptionId = description ? `jini-composer-discovery-desc-${item.id}` : undefined;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      role="menuitem"
-                      {...agentHandleProps({}, { base: props.base, action: `discover-${agentHandleSegment({ value: group.id })}-${agentHandleSegment({ value: item.id })}`, role: 'button', label: props.t(item.label) })}
-                      className="jini-composer-discovery-item"
-                      aria-describedby={descriptionId}
-                      onClick={() => props.onSelect(item)}
-                    >
-                      <span>{props.t(item.label)}</span>
-                      {/* Kept compact by design (label only) — the full description is a real
-                          hover/focus tooltip (`.jini-composer-discovery-description`, styled to
-                          match the popover itself — see its own doc in styles.ts for why NOT a bare
-                          `title` attribute), reachable for assistive tech via `aria-describedby`
-                          whether or not anything is hovering. */}
-                      {description ? (
-                        <small id={descriptionId} className="jini-composer-discovery-description">
-                          {description}
-                        </small>
-                      ) : null}
-                    </button>
-                  );
-                })}
-              </div>
-            ) : null,
-          )}
+          {props.groups.map((group) => (
+            <ComposerDiscoveryGroupItems key={group.id} group={group} base={props.base} onSelect={props.onSelect} t={props.t} />
+          ))}
         </div>
       ) : null}
+    </div>
+  );
+}
+
+function ComposerDiscoveryGroupItems({ group, ...props }: {
+  group: ComposerDiscoveryGroup;
+} & Pick<ComposerDiscoveryMenuProps, 'base' | 'onSelect' | 't'>) {
+  if (group.items.length === 0) return null;
+
+  return (
+    <div className="jini-composer-discovery-group" role="group" aria-label={props.t(group.label)}>
+      <span className="jini-composer-discovery-group-label">{props.t(group.label)}</span>
+      {group.items.map((item) => {
+        const description = item.description ? props.t(item.description) : undefined;
+        const descriptionId = description ? `jini-composer-discovery-desc-${item.id}` : undefined;
+        return (
+          <button
+            key={item.id}
+            type="button"
+            role="menuitem"
+            {...agentHandleProps({}, { base: props.base, action: `discover-${agentHandleSegment({ value: group.id })}-${agentHandleSegment({ value: item.id })}`, role: 'button', label: props.t(item.label) })}
+            className="jini-composer-discovery-item"
+            aria-describedby={descriptionId}
+            onClick={() => props.onSelect(item)}
+          >
+            <span>{props.t(item.label)}</span>
+            {/* Kept compact by design (label only) — the full description is a real
+                hover/focus tooltip (`.jini-composer-discovery-description`, styled to
+                match the popover itself — see its own doc in styles.ts for why NOT a bare
+                `title` attribute), reachable for assistive tech via `aria-describedby`
+                whether or not anything is hovering. */}
+            {description ? (
+              <small id={descriptionId} className="jini-composer-discovery-description">
+                {description}
+              </small>
+            ) : null}
+          </button>
+        );
+      })}
     </div>
   );
 }
