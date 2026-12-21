@@ -1992,3 +1992,24 @@ describe('pinned behaviour before the complexity refactor', () => {
     expect(feed('legacy-google-stream-json', geminiFrames)).toEqual(geminiFrames.map(frame => ({ type: 'raw', line: JSON.stringify(frame) })));
   });
 });
+
+it('observes a Codex web search once across started and completed frames', () => {
+  const item = { type: 'web_search', id: 'web-1', query: 'weather' };
+  expect(feed('codex', [
+    { type: 'item.started', item }, { type: 'item.completed', item }, { type: 'item.completed', item },
+  ])).toEqual([
+    { type: 'tool_use', id: 'web-1', name: 'WebSearch', input: { query: 'weather' } },
+    { type: 'tool_result', toolUseId: 'web-1', content: 'Web search reported by Codex.', isError: false },
+  ]);
+});
+
+it('observes a Cursor shell call once, including completed-only frames', () => {
+  const event = {
+    type: 'tool_call', subtype: 'completed', call_id: 'shell-1',
+    tool_call: { shellToolCall: { args: { command: 'echo hi' }, result: { success: { stdout: 'hi' } } } },
+  };
+  expect(feed('cursor-agent', [event, event])).toEqual([
+    { type: 'tool_use', id: 'shell-1', name: 'Bash', input: { command: 'echo hi' } },
+    { type: 'tool_result', toolUseId: 'shell-1', content: JSON.stringify(event.tool_call.shellToolCall.result), isError: false },
+  ]);
+});

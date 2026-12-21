@@ -88,6 +88,14 @@ export type LiveChatLaunchStrategy = (required: {
 /** Vendor behaviour for one definition. Every slot is optional: a definition that needs none gets `{}`, and the launcher
  * then does nothing vendor-specific for it. The binding picks each slot from what the definition declares. */
 export interface AgentRuntimeStrategies {
+  readonly cliIsolation?: {
+    readonly env?: (input: { root: string; env: NodeJS.ProcessEnv; hostEnv: NodeJS.ProcessEnv }) => Promise<NodeJS.ProcessEnv>;
+    readonly settingsSources?: boolean;
+    readonly strictMcp?: boolean;
+    readonly personalEnvKey?: string;
+    readonly partial?: string;
+  };
+
   /** Rewrites a one-shot launch into a live-chat process for the def's `liveChat.transport`, or returns undefined
    * when this launch can not stay up. `setOwner` opens and closes the tool gate around owner turns. */
   liveChatLaunch?: LiveChatLaunchStrategy;
@@ -151,7 +159,7 @@ export interface AgentRuntimeStrategies {
     /** Only runtimes whose launch flags can hide an explicit personal MCP grant need this fallback. */
     readonly personal?: {
       read(required: { cwd: string; hostEnv: NodeJS.ProcessEnv; options: RuntimeBuildOptions }, optional?: { readFile?: ReadMcpConfig; logger?: Pick<Logger, 'warn'> }): Promise<McpServerDocument | undefined>;
-      stage(required: { cwd: string; personalServers: McpServerDocument; bridge?: { serverName: string; serverEntry: { readonly command: string; readonly args: string[]; readonly env: Readonly<Record<string, string>> } } }, optional?: { readFile?: ReadMcpConfig }): Promise<StagedMcpConfig>;
+      stage(required: { cwd: string; personalServers: McpServerDocument; bridge?: { serverName: string; serverEntry: { readonly command: string; readonly args: string[]; readonly env: Readonly<Record<string, string>> } } }, optional?: { inheritUserMcp?: boolean; readFile?: ReadMcpConfig }): Promise<StagedMcpConfig>;
     };
   };
   /** Settings JSON that registers the CLI's own subagent-start hook so each child loads the parent's plugins. */

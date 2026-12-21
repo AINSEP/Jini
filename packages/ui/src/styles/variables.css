@@ -1,5 +1,5 @@
 /** The sole variable contract. Products override it through AdminTheme data. */
-:root, [data-admin-theme], [data-color-scheme="light"] {
+:root, [data-admin-theme], [data-color-scheme="light"], [data-theme="light"] {
   color-scheme: light;
   --jini-bg: var(--jini-theme-light-bg, #ffffff);
   --jini-surface: var(--jini-theme-light-surface, #f5f5f5);
@@ -13,7 +13,7 @@
   --jini-warning: var(--jini-theme-light-warning, #845800);
 }
 
-[data-color-scheme="dark"] {
+[data-color-scheme="dark"], [data-theme="dark"] {
   color-scheme: dark;
   --jini-bg: var(--jini-theme-dark-bg, #171717);
   --jini-surface: var(--jini-theme-dark-surface, #242424);
@@ -66,7 +66,7 @@
   --jini-density: 1;
 }
 
-:root, [data-admin-theme], [data-color-scheme] {
+:root, [data-admin-theme], [data-color-scheme], [data-theme] {
   --jini-bg-panel: var(--jini-surface);
   --jini-bg-subtle: color-mix(in srgb, var(--jini-surface) 75%, var(--jini-bg));
   --jini-bg-elevated: var(--jini-surface);
@@ -249,14 +249,18 @@
   --jini-panel-shadow-flat: var(--jini-theme-panel-shadow-flat, none);
 }
 
-/* Chat uses its own stylesheet so hosts can load it independently of the admin palette.
-   Aliases live on :root only so nested theme/scheme scopes inherit ChatPane's component-local
-   values. Moving that component wiring is a later step. Classic retains its existing scoped
-   host application bridge. */
-:root {
+/* Keep chat aliases on the document root so nested scopes can inherit component defaults. */
+:root, :where(:root)[data-color-scheme="dark"], :where(:root)[data-theme="dark"] {
   --jini-chat-font-body: var(--jini-theme-chat-font-body, -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", "Noto Sans", Roboto, "Helvetica Neue", Arial, sans-serif);
   --jini-chat-font-mono: var(--jini-theme-chat-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   --jini-chat-popover-shadow: var(--jini-theme-chat-popover-shadow, 0 18px 46px rgba(13, 12, 10, .15), 0 2px 8px rgba(13, 12, 10, .06));
+  --jini-chat-radius: var(--jini-theme-chat-radius);
+  --jini-chat-radius-lg: var(--jini-theme-chat-radius-lg);
+  --jini-chat-user-bubble: var(--jini-theme-chat-user-bubble);
+  --jini-chat-user-bubble-ink: var(--jini-theme-chat-user-bubble-ink);
+}
+
+:root {
   --jini-chat-bg: var(--jini-theme-chat-bg);
   --jini-chat-panel: var(--jini-theme-chat-panel);
   --jini-chat-text: var(--jini-theme-chat-text);
@@ -270,8 +274,20 @@
   --jini-chat-accent: var(--jini-theme-chat-accent);
   --jini-chat-accent-soft: var(--jini-theme-chat-accent-soft);
   --jini-chat-danger: var(--jini-theme-chat-danger);
-  --jini-chat-radius: var(--jini-theme-chat-radius);
-  --jini-chat-radius-lg: var(--jini-theme-chat-radius-lg);
-  --jini-chat-user-bubble: var(--jini-theme-chat-user-bubble);
-  --jini-chat-user-bubble-ink: var(--jini-theme-chat-user-bubble-ink);
+}
+
+:where(:root)[data-color-scheme="dark"], :where(:root)[data-theme="dark"] {
+  --jini-chat-bg: var(--jini-theme-chat-bg, var(--jini-bg));
+  --jini-chat-panel: var(--jini-theme-chat-panel, var(--jini-bg-panel));
+  --jini-chat-text: var(--jini-theme-chat-text, var(--jini-text));
+  --jini-chat-text-strong: var(--jini-theme-chat-text-strong, var(--jini-text));
+  --jini-chat-muted: var(--jini-theme-chat-muted, var(--jini-text-muted));
+  --jini-chat-faint: var(--jini-theme-chat-faint, var(--jini-text-muted));
+  --jini-chat-border: var(--jini-theme-chat-border, var(--jini-border));
+  --jini-chat-border-strong: var(--jini-theme-chat-border-strong, var(--jini-border-strong));
+  --jini-chat-border-soft: var(--jini-theme-chat-border-soft, var(--jini-border));
+  --jini-chat-subtle: var(--jini-theme-chat-subtle, var(--jini-bg-subtle));
+  --jini-chat-accent: var(--jini-theme-chat-accent, var(--jini-accent));
+  --jini-chat-accent-soft: var(--jini-theme-chat-accent-soft, var(--jini-bg-subtle));
+  --jini-chat-danger: var(--jini-theme-chat-danger, var(--jini-danger));
 }

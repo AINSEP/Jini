@@ -1,3 +1,7 @@
+## Unreleased
+
+- Recover stale admin page and tab imports with a guarded reload, and apply the guard to the browser passkey adapter.
+
 ## 0.7.20
 
 - Align the package version with the 0.7.20 release. No API changes.

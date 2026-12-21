@@ -1,12 +1,74 @@
-import { Suspense, useState } from 'react';
+import { Suspense, useState, type ReactNode } from 'react';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { defineAdminModule } from '@jini-ai/core/contracts/admin-module';
 import { createRecordingReporter } from '@jini-ai/core/errors/testing';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { KitErrorBoundary } from '@jini-ai/ui';
 import { createReactRootErrorHandlers } from '../../../browser/react-root-errors.js';
 import { AdminRecoveryBoundary, AdminRecoveryProvider, bindReact } from '../bind-react.js';
+
+import * as chunkRecovery from '@jini-ai/core/stale-chunk';
+
+vi.mock('@jini-ai/core/stale-chunk', async importOriginal => ({
+  ...await importOriginal<typeof import('@jini-ai/core/stale-chunk')>(),
+  tryReloadStaleChunk: vi.fn(),
+  reloadCurrentTab: vi.fn(),
+}));
+
+afterEach(() => {
+  sessionStorage.clear();
+  vi.resetAllMocks();
+});
+
+function HostBoundary({ children }: { children: ReactNode }): ReactNode {
+  return children;
+}
+
+function renderFailedTab(error: Error, boundaryKind: 'default' | 'kit' | 'host') {
+  const module = defineAdminModule({
+    id: 'library', requires: {}, pages: { items: { path: '/items', label: 'Items', tabs: { all: { label: 'All' } } } },
+  });
+  const load = vi.fn().mockRejectedValue(error);
+  const { pages } = bindReact({ module, views: { items: { page: async () => ({ default: () => null }), tabs: { all: load } } } });
+  const boundaries = { default: undefined, kit: KitErrorBoundary, host: HostBoundary };
+  return render(<AdminRecoveryProvider appName="Sample Workspace" boundary={boundaries[boundaryKind]}>
+    <Suspense fallback="Loading"><pages.items.tabs.all params={{}} /></Suspense>
+  </AdminRecoveryProvider>, { onCaughtError: () => undefined });
+}
+
+it.each(['default', 'kit', 'host'] as const)('reloads only once across fresh lazy boundaries (%s)', async boundary => {
+  const reload = vi.fn();
+  const guard = vi.mocked(chunkRecovery.tryReloadStaleChunk);
+  const actual = await vi.importActual<typeof chunkRecovery>('@jini-ai/core/stale-chunk');
+  guard.mockImplementation(() => actual.tryReloadStaleChunk({
+    location: { href: location.href, reload }, sessionStorage,
+  }));
+  vi.mocked(chunkRecovery.reloadCurrentTab).mockImplementation(reload);
+  const error = new TypeError('Failed to fetch dynamically imported module: /stale.js');
+  const first = renderFailedTab(error, boundary);
+  await screen.findByRole('button', { name: 'Reload' });
+  expect(reload).toHaveBeenCalledTimes(1);
+  expect(guard).toHaveBeenCalledWith(window);
+  first.unmount();
+
+  renderFailedTab(error, boundary);
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent('Sample Workspace was updated');
+  expect(alert).toHaveTextContent('This tab is running an older version. Reload to get the new one.');
+  expect(reload).toHaveBeenCalledTimes(1);
+  await userEvent.click(within(alert).getByRole('button', { name: 'Reload' }));
+  expect(reload).toHaveBeenCalledTimes(2);
+});
+
+it.each(['default', 'kit'] as const)('shows actionable text for a non-chunk import error (%s)', async boundary => {
+  renderFailedTab(new Error('Editor configuration is missing'), boundary);
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent('The All tab could not open.');
+  expect(alert).toHaveTextContent('Editor configuration is missing');
+  expect(alert).toHaveTextContent('If the problem continues, report the error below.');
+  expect(within(alert).getByRole('button', { name: 'Try again' })).toBeEnabled();
+});
 
 it('keeps navigation and sibling tabs usable while Retry imports the failed tab again', async () => {
   const { reporter, reports } = createRecordingReporter({

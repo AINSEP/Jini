@@ -90,6 +90,15 @@ export type CalendarEventPatch = Partial<Omit<CalendarEventInput, 'recurrence'>>
 export type CalendarSpan = Pick<CalendarEventFields, 'start' | 'end'>;
 export type CalendarBounds = CalendarSpan & { timeZone?: string };
 export type CalendarView = 'day' | 'week' | 'month' | 'list';
+
+export type CalendarWeekStart = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+
+export interface CalendarDisplayOptions {
+  timeZone?: string;
+  locale?: string;
+  /** First column of the calendar week, from Sunday (0) to Saturday (6). Defaults to the locale. */
+  weekStart?: CalendarWeekStart;
+}
 export type CalendarVisibleRange = CalendarBounds & { view: CalendarView };
 export type CalendarPanelTab = 'details' | 'sources';
 export type CalendarRead = Pick<CalendarStore, 'get' | 'listByRange'>;

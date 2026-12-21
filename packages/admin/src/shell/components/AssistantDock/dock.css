@@ -552,7 +552,7 @@
 .admin-chat-dock .jini-conv-item-meta {
   flex: none;
   font-size: var(--jini-font-size-2xs);
-  color: var(--jini-chat-faint);
+  color: var(--jini-chat-muted);
   font-variant-numeric: tabular-nums;
 }
 
@@ -627,6 +627,11 @@
   border-radius: var(--jini-radius-xs);
   background: transparent;
   cursor: pointer;
+}
+
+/* An unchecked checkbox's outline is the only visible state indicator. */
+:where([data-color-scheme="dark"], [data-theme="dark"]) .admin-chat-dock .jini-conv-item-check {
+  border-color: var(--jini-chat-muted);
 }
 
 .admin-chat-dock .jini-conv-item-check:hover {
@@ -719,7 +724,7 @@
   padding: calc(var(--jini-space-4) + var(--jini-space-1) / 2) var(--jini-space-3);
   text-align: center;
   font-size: var(--jini-font-size-xs);
-  color: var(--jini-chat-faint);
+  color: var(--jini-chat-muted);
 }
 
 /* The switcher and the gear read as one header row. Only the title should give way. */
@@ -789,6 +794,13 @@
   --jini-chat-border: var(--jini-theme-chat-border, var(--jini-border));
   --jini-chat-accent: var(--jini-theme-chat-accent, var(--jini-accent));
   --jini-chat-danger: var(--jini-theme-chat-danger, var(--jini-danger));
+  /* The segmented controls share the menu palette with the checkable rows. */
+  --jini-chat-settings-border: var(--jini-chat-border);
+  --jini-chat-settings-subtle: var(--jini-chat-subtle);
+  --jini-chat-settings-selected-bg: var(--jini-chat-panel);
+  --jini-chat-settings-fg: var(--jini-chat-text);
+  --jini-chat-settings-muted: var(--jini-chat-muted);
+  --jini-chat-settings-accent: var(--jini-chat-accent);
   min-width: 11rem;
   max-width: calc(100vw - var(--jini-space-2));
   box-sizing: border-box;
@@ -807,6 +819,18 @@
   backdrop-filter: var(--jini-panel-backdrop, none);
   overflow: hidden auto;
   overscroll-behavior: contain;
+}
+
+/* Keep the portal's paint roles on the same scheme as its surface. Hosts can
+   supply chat inputs on the root even when those inputs are light-only. */
+:where([data-color-scheme="dark"], [data-theme="dark"]) .jini-dock-settings-menu {
+  --jini-chat-panel: var(--jini-bg-panel);
+  --jini-chat-subtle: color-mix(in srgb, var(--jini-chat-panel) 90%, var(--jini-chat-text));
+  --jini-chat-text: var(--jini-text);
+  --jini-chat-muted: var(--jini-text-muted);
+  --jini-chat-border: var(--jini-border);
+  --jini-chat-accent: var(--jini-accent);
+  --jini-chat-danger: var(--jini-danger);
 }
 
 .jini-dock-settings-menu.jini-row-menu-popup-above {
