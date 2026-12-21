@@ -2,14 +2,13 @@
 import { parseNpmPackJson } from '../../../../../scripts/lib/npm-pack-json.js';
 import { afterEach, expect, it } from 'vitest';
 import { execFile } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { promisify } from 'node:util';
 import { copyFile, cp, mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { computePluginIntegrity } from '@jini-ai/plugins/host/node';
-import { buildProviderPlugin } from '../../../../../scripts/testing/provider-plugin.js';
+import { assertProviderDistributionDependencies, buildProviderPlugin } from '../../../../../scripts/testing/provider-plugin.js';
 
 const id = 'payments-stripe';
 const packageRoot = fileURLToPath(new URL('../../../', import.meta.url));
@@ -28,14 +27,7 @@ it('exports its provider subpaths from the shared distribution with build-only v
   expect(pkg.files).toContain(`plugins/${id}`);
   expect(pkg.scripts.build).toContain(`node --import tsx scripts/build.ts ${id} .`);
   expect(pkg.scripts.prepack).toBe('pnpm run build');
-  expect(pkg.devDependencies['@jini-ai/plugins']).toBe('workspace:^');
-  for (const field of ['dependencies', 'optionalDependencies']) expect(pkg[field] ?? {}).toEqual({});
-  // The shared distribution's tsc-emitted host subpaths (dist/xai/routes.js, dist/model-proxy-*) import core and protocol at
-  // runtime, so the package declares exactly those two as host-supplied peers (8cff6fb196, 73ab131069); the sealed payload
-  // itself still resolves neither (see artifact.integration.test.ts HOST_SUPPLIED_PEERS).
-  // Packages version independently, so each peer range follows that peer's own release, not this distribution's.
-  const peerVersion = (name: string): string => (JSON.parse(readFileSync(fileURLToPath(new URL(`../../../../${name}/package.json`, import.meta.url)), 'utf8')) as { version: string }).version;
-  expect(pkg.peerDependencies).toEqual({ '@jini-ai/core': `^${peerVersion('core')}`, '@jini-ai/protocol': `^${peerVersion('protocol')}` });
+  assertProviderDistributionDependencies(pkg);
   expect(pkg.bundledDependencies ?? []).toEqual([]);
   expect(pkg.bundleDependencies ?? []).toEqual([]);
 });
