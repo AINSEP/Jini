@@ -8,6 +8,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 
 | I want to… | Entry point | Use |
 |---|---|---|
+| Recover a browser tab after a deployment removes a lazy chunk | `@jini-ai/core/stale-chunk`, `@jini-ai/ui` | Classify dynamic-import errors with `isStaleChunkError` and use `tryReloadStaleChunk` for the per-URL session guard. Set `recoverLoad` on `KitErrorBoundary` to show the Reload action after the guard. Admin page and tab bindings opt in automatically. For standalone React loaders, use `recoverableLazy` from `@jini-ai/ui-kit/react`. |
 | Send a stored media operation to a strict legacy validator | `@jini-ai/integrations/media-providers` | `projectAsyncOperationRecord` keeps the original error shape for validation |
 | Close waiting plugin decisions when their activation is revoked | `@jini-ai/daemon/surface-exchanges` | `createSurfaceExchangeStore` with the approval activation passed to open |
 | Approval freshness revalidation for a reviewed command | `@jini-ai/core` | `applyApprovalPolicy` with `ApprovalPreconditionPort` or an explicit stateless declaration. Handle `ApprovalChangedError` when the approval changed. |
@@ -257,6 +258,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/core/primitives` | Canonical clocks, IDs, JSON, HTTP, inbound SSE framing, logging, Result and lexical path containment. | `Clock`, `IdGenerator`, `JsonValue`, `HttpClientPort`, `decodeSseFrames`, `parseSseRecord`, `pathContains` |
 | `@jini-ai/core/primitives` | Compare semantic-version prerelease identifiers. | `comparePrerelease` | universal | registry, connectors |
 | `@jini-ai/core/primitives` | Read PNG and JPEG dimensions from bounded header bytes. | `readPngDimensions`, `readJpegDimensions` | universal | none yet |
+| `@jini-ai/core/stale-chunk` | Classify dynamic import failures and guard browser reloads per URL. | `isStaleChunkError`, `tryReloadStaleChunk`, `loadBrowserChunk` |
 | `@jini-ai/core/text` | Fill template tokens from optional variables and preserve unresolved placeholders. | `interpolate` |
 | `@jini-ai/core/text` | Escape HTML and XML with text or double-quoted attribute context and named or decimal entities. | `escapeHtml`, `escapeXml`, `EscapeMarkupOptions` |
 | `@jini-ai/core` | Preview the captured revision, revalidate it after approval and pass it to the host's atomic apply check. | `applyApprovalPolicy`, `ApprovalPreconditionPort` |
