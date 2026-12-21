@@ -41,7 +41,8 @@ async function streamLiveLaunch({ scope, staged, chat }: { scope: ExecutorScope;
     runtimeTemp: input.filesystemRuntimeTempBase, capabilities: scope.agentRuntime.defs.capabilities({ defId: def.id }), mcpPath: path });
   if (!warm) return;
   const { servers, bridge, personal } = await readLiveServers({ path, required: bridgeRequired });
-  const config = JSON.stringify([invocation.command, warm.comparable, childEnv, input.cwd, input.nativeCapabilities,
+  // Bind the isolation mode even when a partial adapter has identical argv in both modes.
+  const config = JSON.stringify([scope.options.cliIsolation ?? 'app', invocation.command, warm.comparable, childEnv, input.cwd, input.nativeCapabilities,
     input.model, input.reasoning, input.extraAllowedDirs, input.readOnlyExtraDirs, input.permissionMode,
     input.filesystemAccess, input.subagentStartContext, overlay.systemPromptOverlay, Boolean(bridge), personal]);
   const paths = [input.filesystemTempDir, input.filesystemRuntimeTempBase, path];

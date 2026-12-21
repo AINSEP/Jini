@@ -138,6 +138,7 @@ function wireSpawnedInput({ scope, staged, child, warm }: {
 export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; staged: StagedLaunch }, _optional: NoOptions = {}): Promise<void> {
   const { prepared: { admitted: { input } }, childEnv } = staged;
 
+  // Both live and one-shot transports spawn with the already-isolated cwd and environment.
   // Kept a synchronous call (no `await`) on purpose — see `spawnAgentChildProcess`'s own doc for
   // the microtask-timing race this avoids. The error branch's own cleanup/failBeforeSpawn calls are
   // async, which is fine: no child exists yet on that path, so nothing is racing a listener.
