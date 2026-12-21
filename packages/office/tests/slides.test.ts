@@ -1,12 +1,12 @@
 import { createChatDeckSpec } from '../src/slides/react/chat-deck.js';
 import { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { blankSlide, createDeckStore, createDeckPort, createMemoryDeckPersistence, pointsFrom, slidesHash, deckIdFromHash, presentationFromHash } from '../src/slides.js';
 import { deckChannels, chatDeckComponentId } from '../src/slides/compatibility.js';
 import { createSlideDocuments, compileSlideCss, sanitizeSlide, sanitizeStyle } from '../src/slides/html.js';
 import { registerDeckCommands, registerSlideReview, type SlideToolRegistry } from '../src/slides/tools.js';
-import { openSlideDecks, openSlideMarkups } from '../src/slides/sqlite.js';
+import { ensureSchema, openSlideDecks, openSlideMarkups, slidesMigrations, type SlidesSqlitePort } from '../src/slides/sqlite.js';
 
 describe('Slides compatibility', () => {
   it('reopens legacy rows and commits each edit and history entry once', () => {
@@ -116,5 +116,80 @@ describe('Slides compatibility', () => {
       { row: 2, column: 0, value: 'South' }, { row: 2, column: 1, value: '-9' },
     ] }, { reference: 'LIB:00000000-0000-4000-8000-000000000001', worksheet: 'Regions', range: 'A1:B3', headers: true });
     expect(chart).toEqual({ series: 'Revenue', points: [{ label: 'North', value: 14 }, { label: 'South', value: -9 }] });
+  });
+});
+
+describe('Slides SQLite workspace storage', () => {
+  it('binds an injected port without running migrations', () => {
+    const summary = { id: 'deck', revision: 2, title: 'Injected', theme: 'paper', slideCount: 1 };
+    const list = vi.fn(() => [summary]);
+    const port: SlidesSqlitePort = {
+      exec: vi.fn(),
+      prepare: vi.fn((sql) => ({
+        all: sql.includes('ORDER BY rowid') ? list : () => [],
+        get: () => undefined,
+        run: () => ({ changes: 0, lastInsertRowid: 0 }),
+      })),
+    };
+    const store = openSlideDecks({ port, workspaceId: 'editorial', changed: vi.fn() });
+    expect(store.list()).toEqual([summary]);
+    expect(list).toHaveBeenCalledWith('editorial');
+    expect(port.exec).not.toHaveBeenCalled();
+  });
+
+  it('migrates legacy data to default and isolates slug, alias, list and edit queries', () => {
+    using db = new DatabaseSync(':memory:');
+    db.exec(slidesMigrations[0].sql);
+    db.exec('ALTER TABLE office_slide_decks ADD COLUMN slug TEXT');
+    const history = JSON.stringify([]);
+    const draft = JSON.stringify({ title: 'Shared title', theme: 'paper', slides: [] });
+    db.prepare('INSERT INTO office_slide_decks VALUES (?, 1, ?, ?, ?)').run('legacy', draft, history, 'shared-title');
+    db.prepare('INSERT INTO office_slide_deck_aliases VALUES (?, ?)').run('legacy-alias', 'legacy');
+    db.exec(slidesMigrations[1].sql);
+    ensureSchema(db);
+
+    const shared = { port: db, changed: vi.fn() };
+    const legacy = openSlideDecks({ ...shared, workspaceId: 'default' });
+    const other = openSlideDecks({ ...shared, workspaceId: 'other' });
+    expect(legacy.get({ id: 'legacy-alias' })).toMatchObject({ id: 'legacy', revision: 1 });
+    expect(other.list()).toEqual([]);
+    expect(() => other.get({ id: 'legacy-alias' })).toThrow(expect.objectContaining({ code: 'not-found' }));
+    expect(() => other.edit({ type: 'rename', id: 'legacy', revision: 1, title: 'Wrong workspace' }))
+      .toThrow(expect.objectContaining({ code: 'not-found' }));
+    const newDeck = other.create({ title: 'Shared title' });
+    expect(newDeck.slug).toBe('shared-title');
+    expect(other.get({ id: 'shared-title' }).id).toBe(newDeck.id);
+    expect(legacy.get({ id: 'shared-title' }).id).toBe('legacy');
+    expect(legacy.list().map(({ id }) => id)).toEqual(['legacy']);
+    expect(other.list().map(({ id }) => id)).toEqual([newDeck.id]);
+  });
+
+  it('checks workspace and revision before deleting the deck and its markup', () => {
+    using port = new DatabaseSync(':memory:');
+    ensureSchema(port);
+    const workspaceId = 'editorial';
+    const changed = vi.fn();
+    const store = openSlideDecks({ port, workspaceId, changed });
+    const deck = store.create({ title: 'Initial' });
+    const deckId = deck.id;
+    const slideId = deck.slides[0]!.id;
+    const updated = store.edit({ type: 'rename', id: deckId, revision: 1, title: 'Current' });
+    const overlays = openSlideMarkups({ port, workspaceId });
+    const markup = { id: deckId, slideId, revision: updated.revision, note: 'Keep until deleted', dataUrl: 'data:image/png;base64,AAAA' };
+    overlays.save(markup);
+
+    expect(() => store.deleteDeck({ deckId, workspaceId: 'other', expectedRevision: updated.revision }))
+      .toThrow(expect.objectContaining({ code: 'not-found' }));
+    expect(() => store.deleteDeck({ deckId, workspaceId, expectedRevision: 1 }))
+      .toThrow(expect.objectContaining({ code: 'stale-delete-revision', message: 'This deck changed. Load the latest revision before deleting it.' }));
+    expect(store.get({ id: deckId })).toEqual(updated);
+    expect(overlays.get(markup)).toEqual({ revision: updated.revision, data: markup.dataUrl, note: markup.note });
+    expect(changed).toHaveBeenCalledTimes(2);
+
+    store.deleteDeck({ deckId, workspaceId, expectedRevision: updated.revision });
+    expect(store.list()).toEqual([]);
+    expect(() => store.get({ id: deckId })).toThrow(expect.objectContaining({ code: 'not-found' }));
+    expect(overlays.get(markup)).toBeUndefined();
+    expect(changed).toHaveBeenCalledTimes(3);
   });
 });
