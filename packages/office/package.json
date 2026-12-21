@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/office",
-  "version": "0.7.41",
+  "version": "0.7.42",
   "description": "Host-neutral Office contracts, in-memory fixtures and opt-in SQLite storage.",
   "license": "Apache-2.0",
   "repository": {
@@ -89,7 +89,8 @@
       "react": [
         "./docs/tiptap",
         "./notes/react",
-        "./stickies/react"
+        "./stickies/react",
+        "./slides/react"
       ],
       "react-dom": [
         "./docs/tiptap",
@@ -140,9 +141,6 @@
       "kysely": [
         "./storage/sqlite"
       ],
-      "@jini-ai/core": [
-        "./slides/tools"
-      ],
       "@jini-ai/protocol": [
         "./slides/tools"
       ],
@@ -156,7 +154,8 @@
         "./slides/capture-electron"
       ],
       "parse5": [
-        "./slides/html"
+        "./slides/html",
+        "./slides/sqlite"
       ],
       "tailwindcss": [
         "./slides/html"
@@ -175,13 +174,15 @@
         "./slides/pptx",
         "./pdf/pdf-lib",
         "./pdf/pdfjs-browser",
-        "./pdf/pdfjs-node"
+        "./pdf/pdfjs-node",
+        "./slides/react"
       ],
       "playwright": [
         "./slides/capture"
       ],
       "pptxgenjs": [
-        "./slides/pptx"
+        "./slides/pptx",
+        "./slides/react"
       ],
       "pdfjs-dist": [
         "./pdf/pdfjs-browser",
@@ -209,8 +210,8 @@
       "@tiptap/extension-table": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-table to use this adapter.",
       "@tiptap/extension-image": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-image to use this adapter.",
       "@tiptap/extension-list": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-list to use this adapter.",
-      "react": "opt-in: import @jini-ai/office/docs/tiptap, import @jini-ai/office/slides/react — Install react to use these editor adapters.",
-      "react-dom": "opt-in: import @jini-ai/office/docs/tiptap, import @jini-ai/office/slides/react — Install react-dom to use these editor adapters.",
+      "react": "opt-in: import @jini-ai/office/docs/tiptap, import @jini-ai/office/notes/react, import @jini-ai/office/stickies/react, import @jini-ai/office/slides/react — Install react to use these editor adapters.",
+      "react-dom": "opt-in: import @jini-ai/office/slides/react, import @jini-ai/office/notes/react, import @jini-ai/office/stickies/react, import @jini-ai/office/docs/tiptap — Install react-dom to use these editor adapters.",
       "jszip": "opt-in: import @jini-ai/office/docs/docx — Install jszip to use this adapter.",
       "@univerjs/core": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc — Install @univerjs/core before enabling the corresponding spreadsheet adapter.",
       "@univerjs/engine-formula": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc — Install @univerjs/engine-formula before enabling the corresponding spreadsheet adapter.",
@@ -224,19 +225,18 @@
       "csv-stringify": "opt-in: import @jini-ai/office/spreadsheets/xlsx — Install csv-stringify before enabling the corresponding spreadsheet adapter.",
       "rxjs": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc — Install rxjs before enabling the corresponding spreadsheet adapter.",
       "kysely": "opt-in: import @jini-ai/office/storage/sqlite — SQLite storage. Install kysely to use this adapter.",
-      "@jini-ai/core": "opt-in: import @jini-ai/office/slides/tools — Install @jini-ai/core to enable this Slides adapter.",
       "@jini-ai/protocol": "opt-in: import @jini-ai/office/slides/tools — Install @jini-ai/protocol to enable this Slides adapter.",
       "@fontsource-variable/dm-sans": "opt-in: import @jini-ai/office/slides/html — Install @fontsource-variable/dm-sans to enable this Slides adapter.",
       "@fontsource-variable/space-grotesk": "opt-in: import @jini-ai/office/slides/html — Install @fontsource-variable/space-grotesk to enable this Slides adapter.",
       "electron": "opt-in: import @jini-ai/office/slides/capture-electron — Install electron to enable this Slides adapter.",
-      "parse5": "opt-in: import @jini-ai/office/slides/html — Install parse5 to enable this Slides adapter.",
+      "parse5": "opt-in: import @jini-ai/office/slides/sqlite, import @jini-ai/office/slides/html — Install parse5 to enable these Slides adapters.",
       "tailwindcss": "opt-in: import @jini-ai/office/slides/html — Install tailwindcss to enable this Slides adapter.",
       "@napi-rs/canvas": "opt-in: PDF codec; import @jini-ai/office/pdf/pdfjs-node — Install @napi-rs/canvas to enable this PDF adapter.",
       "@pdf-lib/fontkit": "opt-in: PDF codec; import @jini-ai/office/pdf/pdf-lib — Install @pdf-lib/fontkit to enable this PDF adapter.",
       "dejavu-fonts-ttf": "opt-in: PDF codec; import @jini-ai/office/pdf/pdfjs-node — Install dejavu-fonts-ttf to enable this PDF adapter.",
-      "pdf-lib": "opt-in: PDF codec and Slides export; import @jini-ai/office/pdf/pdf-lib or @jini-ai/office/slides/pptx — Install pdf-lib to enable these adapters.",
+      "pdf-lib": "opt-in: PDF codec and Slides export; import @jini-ai/office/pdf/pdfjs-browser, import @jini-ai/office/pdf/pdfjs-node, import @jini-ai/office/slides/react, import @jini-ai/office/slides/pptx, import @jini-ai/office/pdf/pdf-lib — Install pdf-lib to enable these adapters.",
       "playwright": "opt-in: import @jini-ai/office/slides/capture — Install playwright to enable this Slides adapter.",
-      "pptxgenjs": "opt-in: import @jini-ai/office/slides/pptx — Install pptxgenjs to enable this Slides adapter.",
+      "pptxgenjs": "opt-in: import @jini-ai/office/slides/react, import @jini-ai/office/slides/pptx — Install pptxgenjs to enable these Slides adapters.",
       "pdfjs-dist": "opt-in: PDF codec; import @jini-ai/office/pdf/pdfjs-browser — Install pdfjs-dist to enable this PDF adapter.",
       "@dnd-kit/core": "opt-in: import @jini-ai/office/stickies/react — Install @dnd-kit/core to mount the sortable sticky board.",
       "@dnd-kit/sortable": "opt-in: import @jini-ai/office/stickies/react — Install @dnd-kit/sortable to mount the sortable sticky board.",
@@ -557,7 +557,6 @@
     "csv-stringify": "6.9.0",
     "rxjs": "7.8.2",
     "kysely": "^0.29.6",
-    "@jini-ai/core": "workspace:*",
     "@jini-ai/protocol": "workspace:*",
     "@fontsource-variable/dm-sans": "^5.2.8",
     "@fontsource-variable/space-grotesk": "^5.2.10",
@@ -641,9 +640,6 @@
       "optional": true
     },
     "kysely": {
-      "optional": true
-    },
-    "@jini-ai/core": {
       "optional": true
     },
     "@jini-ai/protocol": {

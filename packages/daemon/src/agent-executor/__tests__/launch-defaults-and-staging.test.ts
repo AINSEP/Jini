@@ -104,7 +104,7 @@ it.each([false, true])('applies OpenCode housekeeping on the child launch (isola
     lifecycle, hostEnv: {}, runtime: runtimeFixture({ spawn: recordingSpawn(child, calls) }),
     agentRuntime: agentRuntimeFixture({ getAgentDef: () => def, ensureAgentCapabilities: async () => {},
       resolveAgentLaunch: fixedLaunch, resolveModelForLaunch: select }),
-  }, { mcpJsonInjection: { command: 'jini-mcp', daemonUrl: 'http://daemon.invalid', credential: () => 'scoped-token' } });
+  }, { cliIsolation: isolated ? 'app' : 'inherit-user', mcpJsonInjection: { command: 'jini-mcp', daemonUrl: 'http://daemon.invalid', credential: () => 'scoped-token' } });
   const { run } = await lifecycle.start({ contextRef: 'opencode-housekeeping' });
   const providers = { admitted: { name: 'Admitted provider' } };
   await executor.run({ runId: run.id, agentId: def.id, prompt: 'hi', cwd: scratch }, {
@@ -187,10 +187,12 @@ it('removes the staged system-prompt overlay file when the spawn itself throws',
 
 function overlayLaunchFixture(required: {
   children: readonly FakeChild[];
+  runtimeCapabilities?: RuntimeAgentDef['runtimeCapabilities'];
 }, { resolveModelForLaunch = fixtureLaunchModel }: { resolveModelForLaunch?: typeof fixtureLaunchModel } = {}) {
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
   const calls: SpawnRecord[] = [];
-  const def = createDef({ systemPromptDelivery: { strategy: 'env-var', varName: 'FAKE_SYSTEM_OVERLAY' } });
+  const def = createDef({ systemPromptDelivery: { strategy: 'env-var', varName: 'FAKE_SYSTEM_OVERLAY' },
+    ...(required.runtimeCapabilities === undefined ? {} : { runtimeCapabilities: required.runtimeCapabilities }) });
   const spawn = ((command: string, args: readonly string[], options: { env: NodeJS.ProcessEnv }) => {
     const child = required.children[calls.length];
     if (!child) throw new Error('Unexpected spawn');
@@ -257,6 +259,22 @@ it.each([
   expect(calls).toHaveLength(1);
   expect(calls[0]!.env.FAKE_SYSTEM_OVERLAY).toBe(expected);
   expect(systemOverlay).toHaveBeenCalledTimes(fallbackCalls);
+});
+
+it('advertises supported built-ins alongside the host system overlay', async () => {
+  const child = createFakeChild(4313);
+  const { lifecycle, executor, calls, agentId } = overlayLaunchFixture({
+    children: [child], runtimeCapabilities: ['imageGeneration', 'webSearch', 'shell'],
+  });
+  const { run } = await lifecycle.start({ contextRef: 'runtime-abilities' });
+  await executor.run({ runId: run.id, agentId, prompt: 'hello', cwd: scratch }, {
+    systemPromptOverlay: 'Host instructions', disallowedTools: ['Bash'],
+  });
+  child.emit('close', 0, null);
+  await lifecycle.waitForTerminal({ runId: run.id });
+  expect(calls[0]?.env.FAKE_SYSTEM_OVERLAY).toBe(
+    'Host instructions\n\nBuilt-in abilities of this runtime: imageGeneration, webSearch. Prefer these before paid provider tools when they fit and the current permissions allow them.',
+  );
 });
 
 describe('prepareSystemPromptOverlayFileIfNeeded', () => {

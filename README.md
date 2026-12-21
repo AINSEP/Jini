@@ -41,6 +41,11 @@ delete or daemon shutdown. Existing apps use the same option and chat identity.
 See the [runtime table](packages/agent-runtime/source-map.md#live-chat-transports)
 for launch flags and per-turn fallbacks.
 
+Chat CLIs use your personal tools, MCP servers, settings and memory by default.
+Turn off **Use personal settings** in Chat settings → Agent permissions, or ask
+the agent to stop using your personal tools, to opt into app-scoped CLI configuration.
+See [CLI isolation](packages/agent-runtime/README.md#cli-isolation).
+
 ## Failure reports
 
 Use [Jini’s shared failure record](docs/failure-record.md) to show the vendor’s message,

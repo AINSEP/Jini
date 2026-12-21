@@ -1,3 +1,7 @@
+## Unreleased
+
+- Offer a recoverable React lazy loader with deployment reload and import retry states.
+
 ## 0.7.6
 
 ### Changes

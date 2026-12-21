@@ -1,3 +1,4 @@
+import type { ChatPersonalCliToolsPort } from './PersonalCliToolsSwitch.hooks.js';
 import { useId, useState } from 'react';
 import { HISTORY_COMPACTION_INFO } from '../../core/history-compaction.js';
 
@@ -18,6 +19,7 @@ export interface ChatPermissionsPort {
   enabled: boolean; canEdit: boolean; busy?: boolean; error?: string | null; unavailableReason?: string;
   capabilities: readonly { key: string; label: string; description: string; enabled: boolean }[];
   onChange(input: { key?: string; enabled: boolean }): void;
+  personalCliTools?: ChatPersonalCliToolsPort;
 }
 /**
  * The chat's "Always on" setting: the agent stays up between messages, keeps its folder and peer

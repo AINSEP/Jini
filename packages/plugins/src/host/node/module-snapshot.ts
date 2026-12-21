@@ -61,6 +61,11 @@ function nativeSnapshotProcess(): PluginSnapshotProcess {
     } };
 }
 
+function snapshotHostPrefix(host: string): string {
+  const hostId = createHash("sha256").update(host).digest("hex").slice(0, 16);
+  return `load-${hostId}-`;
+}
+
 /** Inspect only Node's stable error code; opaque errors never authorize removal. */
 function errorCode(error: unknown): unknown {
   return typeof error === "object" && error !== null && "code" in error ? error.code : undefined;
@@ -123,6 +128,20 @@ function isUnchangedSnapshot(observed: SnapshotStat, current: SnapshotStat | und
   return current !== undefined && current.ino === observed.ino && current.dev === observed.dev && current.mtimeMs === observed.mtimeMs;
 }
 
+const LEGACY_LOAD_NAME = /^load-[A-Za-z0-9]{6}$/;
+const LEGACY_LOAD_MAX_AGE_MS = 60 * 60 * 1000;
+
+/** The old installer used a bare mkdtemp suffix inside this dedicated runtime root. */
+async function reapLegacySnapshot({ snapshotRoot, fs, cutoff }: {
+  snapshotRoot: string; fs: PluginSnapshotFilesystem; cutoff: number;
+}): Promise<void> {
+  const observed = await inspectSnapshot({ snapshotRoot, fs });
+  if (!isOlderSnapshot(observed, cutoff)) return;
+  // A concurrent boot can have reaped or replaced this entry during inspection.
+  const current = await inspectSnapshot({ snapshotRoot, fs });
+  if (isUnchangedSnapshot(observed, current)) await fs.rm(snapshotRoot, { recursive: true, force: true });
+}
+
 /** Recheck identity and liveness immediately before removal. Legacy/foreign names are unowned.
  * @complexity O(1) metadata/probe work plus the removed snapshot's filesystem tree.
  */
@@ -146,7 +165,13 @@ async function reapSnapshot({ snapshotRoot, name, ownerPrefix, fs, proc }: {
 async function reapRuntimeSnapshots(required: { runtimeRoot: string; ownerPrefix: string; fs: PluginSnapshotFilesystem; proc: PluginSnapshotProcess }): Promise<void> {
   await prepareRuntimeRoot(required);
   for (const name of await required.fs.readdir(required.runtimeRoot)) {
-    await reapSnapshot({ ...required, name, snapshotRoot: path.join(required.runtimeRoot, name) });
+    const snapshotRoot = path.join(required.runtimeRoot, name);
+    // Legacy copies have no PID to probe. Apply the age threshold only to their exact name format.
+    if (LEGACY_LOAD_NAME.test(name)) {
+      await reapLegacySnapshot({ ...required, snapshotRoot, cutoff: required.proc.startedAtMs - LEGACY_LOAD_MAX_AGE_MS });
+    } else {
+      await reapSnapshot({ ...required, name, snapshotRoot });
+    }
   }
 }
 
@@ -157,7 +182,7 @@ async function disposeRuntimeSnapshots({ runtimeRoot, ready, pending, owned, fs 
   runtimeRoot: string; ready: Promise<void>; pending: Set<Promise<string>>; owned: Set<string>; fs: PluginSnapshotFilesystem;
 }): Promise<void> {
   await ready;
-  await Promise.allSettled([...pending]);
+  await Promise.allSettled(pending);
   await prepareRuntimeRoot({ runtimeRoot, fs });
   let failure: { cause: unknown } | undefined;
   // Shutdown should not fan out one recursive filesystem operation per historical load.
@@ -171,8 +196,8 @@ async function disposeRuntimeSnapshots({ runtimeRoot, ready, pending, owned, fs 
 
 /** Owns runtime copies for one host. Await `ready` at boot and `dispose` after plugin/provider
  * teardown. Names record host/PID ownership atomically with directory creation, including crashes
- * during a copy. Only older, definitely dead local owners are reaped. Unknown legacy ownership,
- * foreign hosts and recycled/live PIDs are retained because late imports may still need the files.
+ * during a copy. Startup reaps dead local owners and legacy copies older than an hour.
+ * Foreign hosts and recycled/live PIDs are retained for late imports.
  * @throws Filesystem errors during boot/copy; PluginSnapshotLifecycleError after closure or failed cleanup.
  * @complexity Startup O(runtime entries); disposal O(owned snapshot bytes); state O(host loads).
  * @example const snapshots = createPluginModuleSnapshotLifecycle({ runtimeRoot }); await snapshots.ready;
@@ -182,8 +207,7 @@ export function createPluginModuleSnapshotLifecycle(
   { fs = nativeFs, process: proc = nativeSnapshotProcess() }: { fs?: PluginSnapshotFilesystem; process?: PluginSnapshotProcess } = {},
 ): PluginModuleSnapshotLifecycle {
   const root = path.resolve(runtimeRoot);
-  const hostId = createHash("sha256").update(proc.hostname).digest("hex").slice(0, 16);
-  const ownerPrefix = `load-${hostId}-`;
+  const ownerPrefix = snapshotHostPrefix(proc.hostname);
   const owned = new Set<string>();
   const pending = new Set<Promise<string>>();
   const ready = reapRuntimeSnapshots({ runtimeRoot: root, ownerPrefix, fs, proc });
@@ -243,7 +267,8 @@ export async function snapshotPluginModuleGraph(
     return optional.lifecycle.createSnapshot({ files }, optional);
   }
   await prepareRuntimeRoot({ runtimeRoot: cacheRoot, fs: nativeFs });
-  const snapshotRoot = await nativeFs.mkdtemp(path.join(cacheRoot, "load-"));
+  // Standalone callers also need owner names so a boot sweep cannot evict a live module graph.
+  const snapshotRoot = await nativeFs.mkdtemp(path.join(cacheRoot, `${snapshotHostPrefix(hostname())}${process.pid}-`));
   return writeRuntimeSnapshot({ snapshotRoot, files, fs: nativeFs }, optional);
 }
 

@@ -9,11 +9,15 @@ The owner does not want progress narration. Send a message to the owner only whe
 
 Otherwise stay quiet: no per-commit, per-CI-run or per-heartbeat updates, no "still running", no relaying routine peer reports. Keep the ledger, commit messages and handoff files as the record instead. When something does need them, lead with what you need from them, in a line or two.
 
-## Shared bugs, gotchas and 5 Whys (`ADS-memory/shared-lessons/`, local only)
-`ADS-memory/shared-lessons/` is a private, local-only folder (the rest of ADS-memory is tracked; this folder is not) excluded from git via `.git/info/exclude`: never `git add -f` it or copy its contents into tracked files. It holds the bug pool every app built on Jini reports into, and this repo's agents own triage and Jini-layer fixes. Read `ADS-memory/shared-lessons/README.md` for the format and the steward role.
-- Before debugging a CI, Codex, Jini-package, packaging or database problem, search for the symptom (don't read the files whole): `rg -n "<error text>" ADS-memory/shared-lessons/`.
+## Shared bugs, mistakes, learnings and 5 Whys (`ADS-memory/shared-lessons/`, private)
+`ADS-memory/shared-lessons/` is excluded from this repo's git via `.git/info/exclude` and is its own **private** repo (`agent-lessons-private`): never `git add -f` it or copy its contents into tracked or public files. It holds the tracker every app built on Jini reports into, and this repo's agents own triage and Jini-layer fixes. Read `ADS-memory/shared-lessons/README.md` for the format and the steward role.
+- **The tracker is the only store.** The old markdown files (`inbox.md`, `gotchas.md`, `agent-mistakes.md`, `ignored-errors.md`, `bugs.md`, `todos.md`, `notes.md`) are retired; don't recreate them. Tables: `bug`, `todo`, `note`, `agent_mistake`, `learning` (owner rules, safeguards, gotchas, workarounds). CLI: `ADS-memory/shared-lessons/tools/tracker` (`tools/tracker` with no arguments prints help; `columns <type>` lists the fields).
+- Before debugging a CI, Codex, Jini-package, packaging or database problem, search first: `tools/tracker search "<error text>"` (add `--type learning` for gotchas and workarounds).
+- Log a new bug with `tools/tracker add bug --app <app> --title … --summary … --actual … --check_in_other_apps '[…]'`; a workaround or silenced error as `add learning --kind workaround --lesson "…"`; an agent mistake as `add agent_mistake --agent <session> --asked "…" --did "…"`. Apps: `tovu`, `open-marketing`, `sanaa`, `jenzi`, `difm`, `jini`. Per-app work owed: `tools/tracker pending --app <app>`; record a check with `tools/tracker check bug#N --app <app> --state <unchecked|affected|not_affected|unverified|fixed>`.
 - Root-cause every AI-test failure, repeat bug or cross-app bug with 5 Whys (`ADS-memory/shared-lessons/ai-app-template.md` §12b). Fix commits carry a `Root: …` line.
-- Log new bugs at the end of `ADS-memory/shared-lessons/inbox.md`, and workarounds or silenced errors in `ADS-memory/shared-lessons/ignored-errors.md`.
+- The database is stored as per-table SQL in `db/`; `bugs.sqlite` is a local build: run `tools/tracker rebuild` after a fresh clone (otherwise the CLI opens an empty database). Writes sync to the private repo automatically; `tools/tracker sync` forces it. Never put a secret in a row: store where it is kept.
+
+- Put throwaway clones in the session scratchpad or a gitignored scratch folder. Delete them when the job ends and run the shared cleanup script weekly. Preview the cleanup and import relevant notes into the bug catalog before applying it. See [the cleanup commands](scripts/README.md#local-artifact-cleanup).
 
 > **MANDATORY STARTUP — do this before anything else (blocking):**
 > 1. Read **`AI-Dev-Shop/AGENTS.md`** and activate the AI Dev Shop multi-agent pipeline. It defines the agents, skills, and delivery workflow used to build this repo — do not proceed without loading it.

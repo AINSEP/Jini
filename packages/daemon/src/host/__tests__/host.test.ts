@@ -518,3 +518,28 @@ it.each([false, true])('retires and flushes a run whose audit unsubscribe throws
     audit.mockRestore();
   }
 });
+
+it('uses the injected app preference for embedded CLI launches and tool discovery', async () => {
+  const { required, prepareMcp } = fixture();
+  let enabled = true;
+  required.run.personalCliTools = {
+    get: () => ({ enabled }),
+    set: async input => { enabled = input.enabled; return { enabled }; },
+  };
+  const closeLiveChats = vi.fn(async () => {});
+  const make = stubExecutor(async ({ runId }, _options, lifecycle) => { await finish(lifecycle, runId); });
+  const makeAgentExecutor: typeof make = vi.fn((...args) => ({ ...make(...args), closeLiveChats }));
+  const host = await boot(required, { makeAgentExecutor });
+  try {
+    const read = make.mock.calls[0]?.[1]?.cliIsolation;
+    expect(typeof read === 'function' && await read()).toBe('inherit-user');
+    expect(host.toolIds({})).toEqual(expect.arrayContaining(['get_personal_cli_tools', 'set_personal_cli_tools']));
+    expect(await host.personalCliTools?.set({ enabled: false })).toEqual({ enabled: false });
+    expect(closeLiveChats).toHaveBeenCalledWith({ afterTurn: true });
+    expect(typeof read === 'function' && await read()).toBe('app');
+    await host.startTurn({ prompt: 'embedded settings', agentId: 'agent-b' });
+    expect(prepareMcp).toHaveBeenLastCalledWith({ agentId: 'agent-b', allowed: false });
+  } finally {
+    await host.close({});
+  }
+});

@@ -84,6 +84,7 @@ export { createAnnotatedActionsScript } from './annotated-actions-script.js';
 export * from './site-guide/types.js';
 export { parseGuideTopics } from './site-guide/topic-schema.js';
 export { createSiteGuide, SiteGuideInputError } from './site-guide/site-guide.js';
+export * from './site-guide/app-map.js';
 export type { GuidePointer, GuideWorkflow, GuideTopic, PublishedPageAction, PublishedPageElement, PagePublication } from '@jini-ai/core/contracts/site/agentic-core';
 
 export { resolvePageNavigation, validatePageLink } from './page-navigation.js';

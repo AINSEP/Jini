@@ -72,6 +72,7 @@ export interface KitChatPermissionsPort {
   enabled: boolean; canEdit: boolean; busy?: boolean; error?: string | null; unavailableReason?: string;
   capabilities: readonly { key: string; label: string; description: string; enabled: boolean }[];
   onChange(input: { key?: string; enabled: boolean }): void;
+  personalCliTools?: { enabled: boolean; busy?: boolean; error?: string | null; onChange(input: { enabled: boolean }): void };
 }
 export interface KitChatSettingsDialogProps {
   open: boolean; onClose: () => void; displaySections: readonly KitChatSettingsSection[]; permissions: KitChatPermissionsPort; t?: (key: string) => string;

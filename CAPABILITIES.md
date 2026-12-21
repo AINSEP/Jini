@@ -8,6 +8,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 
 | I want to… | Entry point | Use |
 |---|---|---|
+| Recover a browser tab after a deployment removes a lazy chunk | `@jini-ai/core/stale-chunk`, `@jini-ai/ui` | Classify dynamic-import errors with `isStaleChunkError` and use `tryReloadStaleChunk` for the per-URL session guard. Set `recoverLoad` on `KitErrorBoundary` to show the Reload action after the guard. Admin page and tab bindings opt in automatically. For standalone React loaders, use `recoverableLazy` from `@jini-ai/ui-kit/react`. |
 | Send a stored media operation to a strict legacy validator | `@jini-ai/integrations/media-providers` | `projectAsyncOperationRecord` keeps the original error shape for validation |
 | Close waiting plugin decisions when their activation is revoked | `@jini-ai/daemon/surface-exchanges` | `createSurfaceExchangeStore` with the approval activation passed to open |
 | Approval freshness revalidation for a reviewed command | `@jini-ai/core` | `applyApprovalPolicy` with `ApprovalPreconditionPort` or an explicit stateless declaration. Handle `ApprovalChangedError` when the approval changed. |
@@ -40,6 +41,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Compare cold and warm OpenCode startup | `@jini-ai/daemon` + `@jini-ai/agent-runtime` | Run log `startup-timing` events, optional `startupSpanSink`, or `packages/agent-runtime/scripts/time-opencode.mjs` for bare CLI runs |
 | Stage private images for a CLI run | `@jini-ai/agent-runtime` | `stageCliImages`, `CliImage` |
 | Get the command, args and env to launch a CLI for a run | `@jini-ai/agent-runtime` | `resolveAgentLaunch`, `planRun` |
+| Surface built-in runtime abilities in the run system prompt | `@jini-ai/agent-runtime` + `@jini-ai/daemon` | `RuntimeAgentDef.runtimeCapabilities` and the executor overlay |
 | Check whether a CLI is signed in | `@jini-ai/agent-runtime` | `probeAgentAuthStatus` |
 | Plug agent detection and launch into the daemon's ports | `@jini-ai/agent-runtime` | `createAgentRuntimeBindings` |
 | Reuse an agent CLI process across conversation turns | `@jini-ai/daemon` + `@jini-ai/agent-runtime` | `createAgentExecutor` with the default-on `liveChats` option, a 15-minute idle timeout, and [runtime-selected transports](packages/agent-runtime/source-map.md#live-chat-transports) |
@@ -198,6 +200,7 @@ branch and approve the PR with the gap label.
 | Give an authorized plugin page its workspace timezone | `@jini-ai/http-kit/agent-plugin-pages` | `createAgentPluginPageHandler`, `registerAgentPluginPageRoutes` |
 | Read a plugin ZIP with an injected yauzl module | `@jini-ai/agent-plugins/lifecycle/yauzl` | `createYauzlAgentPluginArchiveReader` |
 | Read a bounded plugin archive and reject special entries | `@jini-ai/plugins/host/node/archive-reader` | `createPluginArchiveReader` |
+| Sync host-owned bundled site-plugin versions by package digest before activation through the bundledSitePlugins runtime option | `@jini-ai/plugins/host/node` | `createPluginRuntimeCore`, `syncBundledSitePlugin` |
 | Read a document ZIP | `@jini-ai/cms/media/site/document-archive` | `createDocumentArchiveReader` |
 | Exit a child process on parent death or reparenting | `@jini-ai/sidecar` | `startOwnParentWatchdog` |
 | Run graceful child shutdown on parent death, reparenting or lifetime-pipe EOF | `@jini-ai/sidecar` | `watchParentDeath` |
@@ -248,13 +251,14 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/core/errors/error-id` | Mint a portable ERR incident ID | `mintToolErrorId` |
 | `@jini-ai/core/contracts/diagrams` | Diagram provider resource port and indexed referential validation shared across hosts. | `diagramPort`, `validateDiagramSpec`, `DiagramSpec`, `DiagramProvider` |
 | `@jini-ai/core/contracts/server` | Read bounded raw or JSON request bodies, with typed 413 replies and optional stream cancellation. | `readBodyBytes`, `readJsonBody`, `payloadTooLargeError` |
-| `@jini-ai/core/tool-search-ranker` | Shared BM25F tool search with a swappable scoring engine. | `createToolSearchIndex`, `bm25fToolSearchEngine`, `ToolSearchEngine` |
+| `@jini-ai/core/tool-search-ranker` | Shared BM25F tool search with a swappable scoring engine and a small first-party ranking preference. | `createToolSearchIndex`, `bm25fToolSearchEngine`, `ToolSearchEngine` |
 | `@jini-ai/core` | Author typed tool descriptions and argument help. | `defineTool`, `checkToolDescription`, `arg` |
 | `@jini-ai/core/sortable` | Persist, merge, and reorder grouped items without React, React DOM, or Radix. | `parseSortableOrder`, `mergeSortableOrder`, `applySortableCommand` |
 | `@jini-ai/core/object-store` | Storage contract and registry, default ID local. See `@jini-ai/platform/object-store` for the provider. | `createObjectStoreRegistry`, `DEFAULT_OBJECT_STORE_PROVIDER_ID` |
 | `@jini-ai/core/primitives` | Canonical clocks, IDs, JSON, HTTP, inbound SSE framing, logging, Result and lexical path containment. | `Clock`, `IdGenerator`, `JsonValue`, `HttpClientPort`, `decodeSseFrames`, `parseSseRecord`, `pathContains` |
 | `@jini-ai/core/primitives` | Compare semantic-version prerelease identifiers. | `comparePrerelease` | universal | registry, connectors |
 | `@jini-ai/core/primitives` | Read PNG and JPEG dimensions from bounded header bytes. | `readPngDimensions`, `readJpegDimensions` | universal | none yet |
+| `@jini-ai/core/stale-chunk` | Classify dynamic import failures and guard browser reloads per URL. | `isStaleChunkError`, `tryReloadStaleChunk`, `loadBrowserChunk` |
 | `@jini-ai/core/text` | Fill template tokens from optional variables and preserve unresolved placeholders. | `interpolate` |
 | `@jini-ai/core/text` | Escape HTML and XML with text or double-quoted attribute context and named or decimal entities. | `escapeHtml`, `escapeXml`, `EscapeMarkupOptions` |
 | `@jini-ai/core` | Preview the captured revision, revalidate it after approval and pass it to the host's atomic apply check. | `applyApprovalPolicy`, `ApprovalPreconditionPort` |
@@ -346,6 +350,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/agentic` | Describe agent-addressable controls, page capabilities and WebMCP/AG-UI projections. | `PAGE_CAPABILITIES`, `createNavigationTools`, `executePageCapability`, `toWebMcpTools` |
+| [Live app map](packages/agentic/README.md#give-the-agent-a-live-app-map) | Generate live site-guide page topics and exact tool schemas from host registries, and report prose and binding drift. | `createAppMap`, `checkAppMap`, `createSiteGuide` |
 
 | Prefix | Subpaths |
 |---|---|
@@ -361,6 +366,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/cli` | Flag parsing, daemon discovery, bounded HTTP calls and command registration. | `CommandRegistry`, `parseFlags`, `resolveDaemonUrl` |
+| `jini-check-app-map` | Print app map drift from a host adapter module with opt-in strict CI exit status. | |
 
 | Prefix | Subpaths |
 |---|---|
@@ -1162,7 +1168,7 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 | `@jini-ai/registry/tool-catalog-builder` | Build/search catalog snapshots with host sources, storage and enrichment. Refresh on registry or host revision changes. Rank separate action entries under one tool while keeping existing action names callable. Verify declared queries rank their tool in the top three. | `buildToolCatalogQuery`, `createRefreshingToolCatalogQuery`, `listToolCatalogEntries`, `assertToolCatalogFindability`, `checkToolCatalogFindability` |
 | `@jini-ai/registry/tool-catalog-builder` | Build/search catalog snapshots with host sources, storage and enrichment. Refresh on registry or host revision changes. Verify declared queries rank their tool in the top three. | `buildToolCatalogQuery`, `createRefreshingToolCatalogQuery`, `listToolCatalogEntries`, `assertToolCatalogFindability`, `checkToolCatalogFindability` |
 | `@jini-ai/registry/tool-catalog-builder/sqlite` | SQLite catalog snapshots that reactivate on search and describe using a shared connection. | `createSqliteCatalogStoreFactory` |
-| `@jini-ai/registry/tool-catalog/sqlite` | Atomic reseeding on a borrowed handle and search through the shared ranker. | `ensureToolCatalogTables`, `reseedToolCatalog`, `getToolCatalogEntry`, `searchToolCatalog` |
+| `@jini-ai/registry/tool-catalog/sqlite` | Atomic reseeding on a borrowed handle with provenance-aware search and external server disclosure. | `ensureToolCatalogTables`, `reseedToolCatalog`, `getToolCatalogEntry`, `searchToolCatalog` |
 | `@jini-ai/registry/tool-search-engines/minisearch` | MiniSearch scoring adapter. | `createMiniSearchToolSearchEngine` |
 | `@jini-ai/registry/tool-search-engines/fuse` | Fuse.js scoring adapter. | `createFuseToolSearchEngine` |
 | `@jini-ai/registry/tool-search-engines/orama` | Orama scoring adapter. | `createOramaToolSearchEngine` |
@@ -1445,6 +1451,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `jini/discord` | Read direct and allowed server-channel messages over a persistent gateway and send approved replies | `@jini-ai/agent-plugins/discord` |
 | `jini/telegram` | Poll private bot messages, read voice notes, and send approved protected text or attachments | `@jini-ai/agent-plugins/telegram` |
 | `jini/gmail` | Search and read mail threads, list unread messages, and prepare, revise or send approved drafts | `@jini-ai/agent-plugins/gmail` |
+| Calendar week start | Mount week and month views with a locale default or a Sunday-through-Saturday override | `@jini-ai/agent-plugins/calendar/ui/calendar.mjs` |
 | Remote calendar | List remote events, find common free time, and draft, create or update events with host approval | `@jini-ai/agent-plugins/calendar/mcp.json` |
 | `jini/signal` | Read private messages and send approved replies through a linked bridge | `@jini-ai/agent-plugins/signal` |
 | `jini/calendly` | Embed Calendly booking | `@jini-ai/agent-plugins/calendly` |
@@ -1712,3 +1719,12 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `@jini-ai/office/docs/tiptap` | Optional TipTap document editor with page setup, formatting controls and live selection and revision hooks. | `WordProcessor`, `mountEditor`, `WordProcessorHandle`, `EditorImageSource`, `EditorIcon` |
 | Require authenticated human replies on pending approval cards | `@jini-ai/core/gated-mutations` | Set `humanOnly: true` in the second argument to `createPendingApprovalStore`. Pass `source: 'human'` to `reply` from the authenticated host dialog. Agent replies throw `approval_self_response` and replayed replies return false. |
 | Parse captions in an app without installing document engines or fonts | `@jini-ai/file-processor/captions` | Import `parseCaptions`. Document adapters load their optional peers on use and report `MISSING_OPTIONAL_PEER:<package>` when a required peer is absent. |
+| Use personal CLI settings or opt into app-scoped CLI configuration | `@jini-ai/daemon`, `@jini-ai/server`, `@jini-ai/chat` | `createAgentExecutor` defaults to `inherit-user`. The local daemon persists `cliIsolation` for the app and exposes `get_personal_cli_tools`, `set_personal_cli_tools`, and the **Use personal settings** switch. |
+| Observe Codex web search and Cursor native tool calls in run events | `@jini-ai/agent-runtime` | Stream normalized `tool_use` and `tool_result` events through the daemon lifecycle to transcripts and configured AI tracing. |
+
+
+## Local maintenance
+
+| Capability | Entry point | Use |
+| --- | --- | --- |
+| Clean stale local artifacts across Jini apps | `scripts/clean-local-artifacts.mjs` | Pass `--repo <path>` to preview and `--apply` after reviewing notes. See [per-app usage](scripts/README.md#local-artifact-cleanup). |

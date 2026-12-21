@@ -43,7 +43,7 @@ async function setup(multiPrincipal = false, agentId = 'claude', mailbox = true)
   });
   await required.conversations.create({});
   required.run.workDir = dir;
-  required.run.hostEnv = { PATH: '/bin', HOME: dir };
+  required.run.hostEnv = { PATH: '/bin', HOME: join(dir, 'owner-home') };
   required.run.runtime = runtimeFixture({ spawn: (_command, args, options) => {
     const script = agentId === 'aider' ? "console.log('done')" : fakeAgent;
     const child = spawn(process.execPath, ['-e', script, '--', ...args], options);

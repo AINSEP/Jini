@@ -1,10 +1,11 @@
+import { redactSecrets } from './redact.js';
 import type { JsonValue } from './primitives/json.js';
 import type { ToolDescriptor } from './tool-registry.js';
 
 type Path = readonly (string | number)[];
 type IssueKind = 'missing' | 'unknown' | 'wrong_type' | 'invalid';
 
-export type CommandInputIssue = { path: string; kind: IssueKind; schema: JsonValue };
+export type CommandInputIssue = { path: string; kind: IssueKind; schema: JsonValue; expectedType?: string; receivedType?: string };
 export type CommandInputRecovery = {
   stage: 'invalid_command_arguments';
   command: CommandInputDescription;
@@ -63,18 +64,37 @@ export function commandInputIssue({ path, kind, schema, fragment }: { path: Path
   return { path: pointer, kind, schema: relevant as JsonValue };
 }
 
-export function commandInputRecovery({ descriptor, inputExample, issues }: {
-  descriptor: CommandDescriptor; inputExample?: CommandDescriptor['inputExample']; issues: CommandInputIssue[];
-}): CommandInputRecovery {
-  return { stage: 'invalid_command_arguments', command: describeCommandInput({ descriptor, inputExample }), issues };
+function inputType(value: unknown): string {
+  if (value === null) return 'null';
+  if (Array.isArray(value)) return 'array';
+  return typeof value;
 }
 
-function issueText({ path, kind }: CommandInputIssue): string {
+function safeIssue(issue: CommandInputIssue, input: unknown): CommandInputIssue {
+  const path = issue.path.split('/').slice(1).map(key => key.replace(/~1/gu, '/').replace(/~0/gu, '~'));
+  const expected = childAt(issue.schema, 'type');
+  return {
+    ...issue,
+    // Unknown field names can be caller-supplied values. Mask opaque values in those paths.
+    path: redactSecrets({ input: issue.path }, { policy: issue.kind === 'unknown' ? 'aggressive' : 'conservative', redactPii: false }).slice(0, 256),
+    ...(typeof expected === 'string' ? { expectedType: issue.expectedType ?? expected } : {}),
+    receivedType: inputType(commandValueAt({ value: input, path })),
+  };
+}
+
+export function commandInputRecovery({ descriptor, inputExample, issues, input }: {
+  descriptor: CommandDescriptor; inputExample?: CommandDescriptor['inputExample']; input?: unknown; issues: CommandInputIssue[];
+}): CommandInputRecovery {
+  return { stage: 'invalid_command_arguments', command: describeCommandInput({ descriptor, inputExample }),
+    issues: issues.map(issue => safeIssue(issue, input)) };
+}
+
+function issueText({ path, kind, expectedType, receivedType }: CommandInputIssue): string {
   const name = path === '' ? 'The input' : `Field ${JSON.stringify(path)}`;
   switch (kind) {
     case 'missing': return `Missing required field ${JSON.stringify(path)}.`;
     case 'unknown': return `${name} is not accepted.`;
-    case 'wrong_type': return `${name} has the wrong type.`;
+    case 'wrong_type': return `${name} has the wrong type. Expected ${expectedType ?? 'the type declared in the schema'} and received ${receivedType ?? 'an unknown type'}.`;
     case 'invalid': return `${name} does not meet the input requirements.`;
   }
 }

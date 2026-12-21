@@ -1,3 +1,7 @@
+## Unreleased
+
+- Provide app-scoped CLI configuration strategies and normalize Codex web searches and Cursor tool calls into observed tool events.
+
 ## 0.7.28
 
 - Release 0.7.28. No functional change in this package; versions move together.
