@@ -78,7 +78,10 @@ export function paymentsToolCatalog(
 ): AgentToolDefinition[] {
   const read = { permission: permissions.read };
   const manage = { permission: permissions.manage };
-  const human = "confirmer-must-equal-own-delegatedBy" as const;
+  return [...paymentReadTools(read), ...paymentManagementTools(manage)];
+}
+
+function paymentReadTools(read: { permission: string }): AgentToolDefinition[] {
   return [
     {
       name: PAYMENTS_TOOL_IDS.get,
@@ -108,6 +111,12 @@ Keywords: payment providers, gateway capabilities, refund support. Examples: "Wh
       sideEffects: "none", authorization: read, inputSchema: strict({}, []),
       inputExample: {},
     },
+  ];
+}
+
+function paymentManagementTools(manage: { permission: string }): AgentToolDefinition[] {
+  const human = "confirmer-must-equal-own-delegatedBy" as const;
+  return [
     {
       name: PAYMENTS_TOOL_IDS.refund,
       purpose: "Refund money from funds already captured for a payment back to the payer after human confirmation.",
