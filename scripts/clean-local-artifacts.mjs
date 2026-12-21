@@ -409,18 +409,35 @@ function report(state, notes, apply, json) {
   for (const [category, bytes] of Object.entries(state.summary)) console.log('  ' + category + ' ' + bytes);
 }
 
-function run() {
-  const { values } = parseArgs({
-    options: { repo: { type: 'string' }, 'dry-run': { type: 'boolean' }, apply: { type: 'boolean' }, json: { type: 'boolean' } },
-  });
+function options() {
+  try {
+    return parseArgs({
+      options: { repo: { type: 'string' }, 'dry-run': { type: 'boolean' }, apply: { type: 'boolean' }, json: { type: 'boolean' } },
+    }).values;
+  } catch (error) {
+    throw fail('E_USAGE', '.', error.message);
+  }
+}
+
+function repository(path) {
+  const repo = realpathSync(resolve(path));
+  let top;
+  try {
+    top = git(repo, ['rev-parse', '--show-toplevel']).toString().replace(/\r?\n$/, '');
+  } catch (error) {
+    throw fail('E_OUTSIDE_SCOPE', repo, error.message);
+  }
+  // The Git index must belong to the supplied repo rather than an enclosing checkout.
+  if (repo !== top) throw fail('E_OUTSIDE_SCOPE', repo, '--repo must be a Git worktree root');
+  return repo;
+}
+
+function run(values) {
   // Require explicit intent and reject contradictory modes.
   if (!values.repo || (values.apply && values['dry-run'])) {
     throw fail('E_USAGE', values.repo ?? '.', 'Usage: node scripts/clean-local-artifacts.mjs --repo <path> [--dry-run | --apply] [--json]');
   }
-  const repo = realpathSync(values.repo);
-  const top = git(repo, ['rev-parse', '--show-toplevel']).toString().replace(/\r?\n$/, '');
-  // The Git index must belong to the supplied repo rather than an enclosing checkout.
-  if (repo !== top) throw fail('E_OUTSIDE_SCOPE', repo, '--repo must be a Git worktree root');
+  const repo = repository(values.repo);
   const state = {
     repo, now: Date.now(), ...protectTracked(repo), candidates: [], errors: [], processed: [],
     summary: { clones: 0, caches: 0, media: 0, notes: 0 },
@@ -433,10 +450,13 @@ function run() {
   if (state.errors.length) process.exitCode = 1;
 }
 
+let values;
 try {
-  run();
+  values = options();
+  run(values);
 } catch (error) {
-  const code = error.code?.startsWith('E_') ? error.code : 'E_SCAN_FAILED';
-  console.error(code + ' ' + JSON.stringify(error.path ?? '.') + ' ' + error.message);
+  const state = { errors: [], processed: [], summary: { clones: 0, caches: 0, media: 0, notes: 0 } };
+  recordError(state, error, values?.repo ?? '.');
+  report(state, [], values?.apply, values?.json ?? process.argv.includes('--json'));
   process.exitCode = 1;
 }

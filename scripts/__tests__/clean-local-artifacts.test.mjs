@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
-  existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync,
+  existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
@@ -25,7 +25,7 @@ function age(path, days) {
 }
 
 function fixture(t) {
-  const dir = mkdtempSync(join(tmpdir(), 'local-artifacts-'));
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'local-artifacts-')));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const repo = join(dir, 'repo');
   const scratch = join(repo, 'ADS-memory', '.local-artifacts', 'handoff');
@@ -180,4 +180,13 @@ test('preserves a stale clone when its index hides an edit from Git diff', (t) =
     ['E_SALVAGE_FAILED', clone],
   ]);
   assert.equal(readFileSync(join(clone, 'source.txt'), 'utf8'), 'worktree content\n');
+});
+
+test('reports an invalid repository path as a structured scope error', (t) => {
+  const { dir } = fixture(t);
+  const result = cleanup(dir, '--apply');
+  assert.equal(result.status, 1);
+  assert.deepEqual(result.report.errors.map(({ code, path }) => [code, path]), [
+    ['E_OUTSIDE_SCOPE', dir],
+  ]);
 });
