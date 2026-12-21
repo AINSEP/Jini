@@ -13,6 +13,14 @@ function tap({ text, x, y }: { text?: string; x?: number; y?: number }): PhoneAc
   throw new PhoneError('invalid_input', 'Supply either text or both x and y.');
 }
 
+type RegisterPhoneTool = <T>(
+  name: string,
+  copy: Pick<McpToolDef, 'purpose' | 'description'>,
+  properties: Record<string, object>,
+  required: string[],
+  action?: (input: T) => PhoneAction,
+) => void;
+
 export function phoneTools(session: ReturnType<typeof createPhoneSession>, audit: NonNullable<McpToolDef['observeCall']>) {
   const tools: McpToolDef[] = [];
   function register<T>(name: string, copy: Pick<McpToolDef, 'purpose' | 'description'>, properties: Record<string, object>,
@@ -37,6 +45,13 @@ export function phoneTools(session: ReturnType<typeof createPhoneSession>, audit
       },
     });
   }
+  registerDeviceTools(register);
+  registerInteractionTools(register);
+  registerInspectionTools(register);
+  return tools;
+}
+
+function registerDeviceTools(register: RegisterPhoneTool) {
   register(
     'list',
     {
@@ -92,6 +107,9 @@ export function phoneTools(session: ReturnType<typeof createPhoneSession>, audit
     },
     {}, [], () => ({ kind: 'screenshot' }),
   );
+}
+
+function registerInteractionTools(register: RegisterPhoneTool) {
   register(
     'tap',
     {
@@ -150,6 +168,9 @@ export function phoneTools(session: ReturnType<typeof createPhoneSession>, audit
     ({ from, to, durationMs = 300 }: { from: Point; to: Point; durationMs?: number }) =>
       ({ kind: 'swipe', from, to, durationMs }),
   );
+}
+
+function registerInspectionTools(register: RegisterPhoneTool) {
   register(
     'read',
     {
@@ -188,5 +209,4 @@ export function phoneTools(session: ReturnType<typeof createPhoneSession>, audit
     ({ lines = 200, sinceMs }: { lines?: number; sinceMs?: number }) =>
       ({ kind: 'logs', lines, ...(sinceMs === undefined ? {} : { sinceMs }) }),
   );
-  return tools;
 }
