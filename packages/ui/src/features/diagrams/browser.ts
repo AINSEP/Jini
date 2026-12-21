@@ -242,23 +242,9 @@ function createDiagramFrames(
   };
 }
 
-function createDiagramLifecycle(
-  { element, fallback, renderer, registry }: {
-    element: HTMLElement; fallback: HTMLElement; renderer: HTMLElement; registry: DiagramProviderRegistry;
-  },
-  options: MountDiagramOptions,
-) {
+function createDiagramFailures(registry: DiagramProviderRegistry, options: MountDiagramOptions) {
   const failed = new Set<string>();
   let failure: DiagramFailure | undefined;
-  let destroyed = false;
-  let revision = 0;
-  let processedSpec: DiagramSpec | undefined;
-  let latest: DiagramRenderInput;
-  let queue = Promise.resolve();
-  const frames = createDiagramFrames({
-    element, fallback, renderer, recordFailure, onFrameError,
-    report: error => reportDiagramFailure(options, error),
-  });
 
   function recordFailure(entry: RegisteredDiagramProvider, cause: unknown, code: string): void {
     failed.add(entry.id);
@@ -273,10 +259,39 @@ function createDiagramLifecycle(
     });
   }
 
+  return {
+    get last() { return failure; },
+    has: (id: string) => failed.has(id),
+    recordFailure,
+    candidates,
+    reset() {
+      failed.clear();
+      failure = undefined;
+    },
+  };
+}
+
+function createDiagramLifecycle(
+  { element, fallback, renderer, registry }: {
+    element: HTMLElement; fallback: HTMLElement; renderer: HTMLElement; registry: DiagramProviderRegistry;
+  },
+  options: MountDiagramOptions,
+) {
+  const failures = createDiagramFailures(registry, options);
+  let destroyed = false;
+  let revision = 0;
+  let processedSpec: DiagramSpec | undefined;
+  let latest: DiagramRenderInput;
+  let queue = Promise.resolve();
+  const frames = createDiagramFrames({
+    element, fallback, renderer, recordFailure: failures.recordFailure, onFrameError,
+    report: error => reportDiagramFailure(options, error),
+  });
+
   function present(token: number): void {
     // Only the latest live request may hide the list or update its diagnostic.
     if (destroyed || token !== revision) return;
-    presentDiagramFrame({ element, fallback, frame: frames.current, failure });
+    presentDiagramFrame({ element, fallback, frame: frames.current, failure: failures.last });
   }
 
   function onFrameError(current: DiagramFrame, cause: unknown): void {
@@ -295,10 +310,9 @@ function createDiagramLifecycle(
     // Re-evaluate transient failures when the host supplies a different spec.
     if (processedSpec !== input.spec) {
       processedSpec = input.spec;
-      failed.clear();
-      failure = undefined;
+      failures.reset();
     }
-    const eligible = candidates(input.spec);
+    const eligible = failures.candidates(input.spec);
     const current = frames.current;
     if (isPreferredDiagram(current, eligible[0]) && await frames.useFrame(current, () => current.instance!.update(input))) {
       present(token);
@@ -308,7 +322,7 @@ function createDiagramLifecycle(
     for (const entry of eligible) {
       // An update failure already excluded this entry, and teardown stops the fallback chain.
       if (destroyed) return;
-      if (!failed.has(entry.id) && await frames.attempt(entry, input)) break;
+      if (!failures.has(entry.id) && await frames.attempt(entry, input)) break;
     }
     present(token);
   }
