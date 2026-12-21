@@ -41,10 +41,16 @@ The host closes the database.
 4. Mount the returned html in the host DOM under the host CSP. Load ui/calendar.css
    and import ui/calendar.js. Set data-today, data-selected or data-view on the
    `.jini-calendar` section as needed.
-   Call `mountCalendar({root,invoke},{timeZone,locale})` with the section (not the
+   Call `mountCalendar({root,invoke},{timeZone,locale,weekStart})` with the section (not the
    wrapper) and an
    authorized bridge taking a local tool name and input. Await ready and call
-   destroy on unmount. Choose this occurrence or the whole series
+   destroy on unmount. Set `weekStart` to an integer from Sunday (0) through
+   Saturday (6) to override the first column in the week and month views. By
+   default, the calendar uses the supplied locale or `navigator.language`. Where
+   locale week data is unavailable, it uses Sunday for US locales and Monday
+   elsewhere. Direct callers of `renderCalendarFragment` can pass the same
+   `locale` and `weekStart` options.
+   Choose this occurrence or the whole series
    before confirming a recurring edit or deletion.
 5. Styling. Load `@jini-ai/ui/styles/plugin-layers.css` before any other stylesheet
    and put the host's bare element rules (`button { … }`, `input { … }`) in
@@ -72,7 +78,8 @@ The first-party display uses no scripts, cookies or tracking (`necessary`).
 At publish time, select only public expanded occurrences. Import
 `renderCalendarExportHtml` from `@jini-ai/agent-plugins/calendar/lib/export.mjs`
 and pass `{ events, view, rangeStart, rangeEnd, timeZone, locale }`. Use an
-exclusive instant range up to 50 days, starting on Monday for a full month grid.
+exclusive instant range up to 50 days. For full weeks in the month grid, align
+the first and exclusive last dates to the chosen first weekday in that zone.
 Choose `month` or `list`. Omit locale for ISO dates. Replace the fallback with
 the returned HTML and include `exports/events-calendar.css` in the published page.
 Only dates, start times and titles are published.

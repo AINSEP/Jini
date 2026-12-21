@@ -11,7 +11,7 @@ const item = {
   start: '2026-03-03T09:00:00Z', end: '2026-03-03T10:00:00Z', allDay: false, etag: '42',
 };
 
-async function mount(t, reply = () => ({ events: [item] }), timeZone = 'UTC') {
+async function mount(t, reply = () => ({ events: [item] }), timeZone = 'UTC', options = {}) {
   const { window } = new JSDOM(html);
   const root = window.document.querySelector('.jini-calendar');
   Object.assign(root.dataset, { today: '2026-03-03', view: 'week' });
@@ -22,7 +22,7 @@ async function mount(t, reply = () => ({ events: [item] }), timeZone = 'UTC') {
       calls.push({ name, input });
       return reply(name, input);
     },
-  }, { timeZone });
+  }, { timeZone, locale: 'en-GB', ...options });
   t.after(() => { app.destroy(); window.close(); });
   await app.ready;
   const find = (selector) => root.querySelector(selector);
@@ -47,6 +47,26 @@ test('delegated clicks and keyboard commands navigate once each, unknown actions
   app.destroy();
   action('next').click();
   assert.equal(calls.length, 3);
+});
+
+test('Sunday week navigation and Today pass matching ranges to the list tool', async (t) => {
+  const { action, calls, find } = await mount(t, () => ({ events: [] }), 'UTC', { weekStart: 0 });
+  assert.equal(find('.jini-calendar__dow-long').textContent, 'Sun');
+  const current = {
+    name: 'calendar_list_events',
+    input: { range: {
+      start: '2026-03-01T00:00:00.000Z', end: '2026-03-08T00:00:00.000Z', timeZone: 'UTC',
+    }, limit: 200 },
+  };
+  assert.deepEqual(calls[0], current);
+  action('next').click();
+  await setImmediate();
+  assert.deepEqual(calls[1].input.range, {
+    start: '2026-03-08T00:00:00.000Z', end: '2026-03-15T00:00:00.000Z', timeZone: 'UTC',
+  });
+  action('today').click();
+  await setImmediate();
+  assert.deepEqual(calls[2], current);
 });
 
 test('drag cancellation leaves position unchanged and a drop updates by etag', async (t) => {
