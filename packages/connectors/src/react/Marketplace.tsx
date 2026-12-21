@@ -5,7 +5,7 @@ import { ConnectorError } from '../core/errors.js';
 import type { ConnectorFolderPort, ConnectorFolderRow, ConnectorListing, ConnectorsCopy } from '../ports/index.js';
 import { ConnectorFailure } from './AddConnectorDialog.js';
 
-function createBrowserRegistry(fetchEndpoint: typeof globalThis.fetch = globalThis.fetch): RegistryClient {
+function createBrowserRegistryClient(fetchEndpoint: typeof globalThis.fetch = globalThis.fetch): RegistryClient {
   return createRegistryClient({ fetch: ({ url, signal }) => fetchEndpoint(url, { signal: signal ?? null }) });
 }
 const emptyRows: readonly ConnectorFolderRow[] = [];
@@ -33,7 +33,7 @@ export function Marketplace({
   copy: ConnectorsCopy;
   renderListings: (listings: readonly ConnectorListing[]) => React.ReactNode;
 }) {
-  const client = useMemo(() => registry ?? createBrowserRegistry(fetchEndpoint), [registry, fetchEndpoint]);
+  const client = useMemo(() => registry ?? createBrowserRegistryClient(fetchEndpoint), [registry, fetchEndpoint]);
   const folderRows = useSyncExternalStore(folder.subscribe, folder.list, folder.list);
   const [search, setSearch] = useState('');
   const [pages, setPages] = useState<RegistryPage[]>([]);
