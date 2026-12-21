@@ -6,6 +6,7 @@ import { expect } from 'vitest';
 
 /** Only host subpaths use these libraries. Sealed plugin payloads are tested with all of them absent. */
 export function assertProviderDistributionDependencies(pkg: {
+  devDependencies?: Record<string, string>;
   dependencies?: Record<string, string>;
   optionalDependencies?: Record<string, string>;
   peerDependencies?: Record<string, string>;
@@ -15,6 +16,7 @@ export function assertProviderDistributionDependencies(pkg: {
     const manifest = new URL(`../../packages/${name}/package.json`, import.meta.url);
     return (JSON.parse(readFileSync(manifest, 'utf8')) as { version: string }).version;
   };
+  expect(pkg.devDependencies?.['@jini-ai/plugins']).toBe('workspace:^');
   expect(pkg.dependencies ?? {}).toEqual({});
   expect(pkg.optionalDependencies ?? {}).toEqual({});
   expect(pkg.peerDependencies).toEqual({
