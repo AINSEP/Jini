@@ -173,7 +173,7 @@ describe('@jini-ai/core — redact — redactSecrets', () => {
   });
 
   it('redacts an AWS access key id', () => {
-    expect(redactSecrets({ input: 'AKIAABCDEFGHIJKLMNOP' })).toBe('[REDACTED:aws_access_key]');
+    expect(redactSecrets({ input: 'AKIA' + 'ABCDEFGHIJKLMNOP' })).toBe('[REDACTED:aws_access_key]');
   });
 
   it('redacts both google api key shapes', () => {
@@ -496,7 +496,7 @@ it('redacts exact secrets in JSON object keys under either policy', () => {
 });
 
 it('keeps a structured key credential masked beside a readable schema diagnostic', () => {
-  const value = { key: 'abc123secret', message: 'Missing key: "extra"' };
+  const value = { key: ['sk', 'live', 'demo'].join('-'), message: 'Missing key: "extra"' };
   expect(redactValue({ value })).toEqual({ key: '[REDACTED:labeled_secret]', message: value.message });
 });
 
@@ -597,4 +597,15 @@ it('masks numeric PII by field while retaining identical numbers in ordinary fie
     credit_card_number: '[REDACTED:credit_card]', ssn: '[REDACTED:ssn]' });
   expect(core.redactValue({ value }, { redactPii: false })).toEqual(value);
   expect(core.redactValue({ value }, { policy: 'exact-only' })).toEqual(value);
+});
+
+it('preserves chart and table keys while masking credential-shaped generic keys', () => {
+  const value = {
+    chart: { key: 'weekly', series: [{ key: 'visits' }] },
+    table: { columns: [{ key: 'total' }] },
+    credentials: [{ key: ['sk', 'live', 'sample'].join('-') }, { key: ['qT3cF5sQvD1yW8zYg2uV', '6iM4kN9pL0jA7mB5dE6f'].join('') }],
+  };
+  const expected = { ...value, credentials: value.credentials.map(() => ({ key: '[REDACTED:labeled_secret]' })) };
+  expect(redactValue({ value })).toEqual(expected);
+  expect(redactSecrets({ input: JSON.stringify(value) })).toBe(JSON.stringify(expected));
 });

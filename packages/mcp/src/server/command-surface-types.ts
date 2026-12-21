@@ -1,10 +1,10 @@
 import type { InvocationKey, CommandInputIssue, ToolDescriptor, ToolInputNormalizer, ToolMetadata } from '@jini-ai/core';
-import type { ToolSearchEngine } from '@jini-ai/core/tool-search-ranker';
+import type { ToolCatalogProvenance, ToolSearchEngine } from '@jini-ai/core/tool-search-ranker';
 import type { CallToolResult } from './adapters/sdk-wire.js';
 import type { BoundCommandCall } from './tools/delegated-tool.js';
 
 export interface ToolCatalogSearchResponse {
-  readonly hits: ReadonlyArray<{
+  readonly hits: ReadonlyArray<ToolCatalogProvenance & {
     readonly readOnly?: boolean;
     readonly sideEffects?: string;
     readonly unavailableReason?: string;
@@ -21,7 +21,7 @@ export interface ToolCatalogSearchResponse {
 
 export type ToolCatalogHit = ToolCatalogSearchResponse['hits'][number];
 type CatalogRead<T> = T | null | undefined | Promise<T | null | undefined>;
-export type ToolCatalogDescriptor = Pick<ToolDescriptor, 'id' | 'description' | 'purpose' | 'readOnly' | 'inputSchema' | 'inputExample' | 'usageNotes' | 'keywords' | 'unavailableReason'> & {
+export type ToolCatalogDescriptor = Pick<ToolDescriptor, 'id' | 'description' | 'purpose' | 'readOnly' | 'inputSchema' | 'inputExample' | 'usageNotes' | 'keywords' | 'unavailableReason'> & ToolCatalogProvenance & {
   readonly sideEffects?: NonNullable<ToolDescriptor['sideEffects']> | 'unknown';
 };
 

@@ -1,3 +1,4 @@
+import { catalogProvenance } from '@jini-ai/core/tool-search-ranker';
 import { createRemoteToolEventRecorder } from '@jini-ai/daemon';
 import { routineRoutes, remoteRunEventRoutes, type RoutineHttpDeps, type RemoteToolBridgeTokenConfig } from '@jini-ai/daemon/http';
 /**
@@ -469,8 +470,8 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
         afterTools: () => {
           ensureToolCatalogTables({ db: sqlite.connection });
           reseedToolCatalog({ db: sqlite.connection, entries: context.kernel.registry.list({}).map(descriptor => ({
-              id: descriptor.id, source: 'first-party',
-              description: descriptor.description ?? descriptor.id,
+              id: descriptor.id, source: descriptor.metadata?.mcpSource ? 'external-mcp' : 'first-party',
+              description: descriptor.description ?? descriptor.id, ...catalogProvenance('first-party', descriptor.metadata),
               ...(descriptor.purpose === undefined ? {} : { purpose: descriptor.purpose }),
               ...(descriptor.inputSchema === undefined ? {} : { inputSchema: descriptor.inputSchema }),
             })) });
