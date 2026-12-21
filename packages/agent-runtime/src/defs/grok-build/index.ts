@@ -103,7 +103,11 @@ export const grokBuildAgentDef = {
   promptViaFile: true,
   promptViaStdin: false,
   streamFormat: 'plain',
-  liveChat: { transport: 'acp', peerTurns: 'record-only', acpArgs: () => ['agent', 'stdio'] },
+  liveChat: { transport: 'acp', peerTurns: 'record-only', acpArgs: argv => {
+    const model = argv.indexOf('--model');
+    // A live chat owns its process and must not attach to a shared leader.
+    return ['agent', '--no-leader', ...nonDefaultFlag({ flag: '--model', value: model < 0 ? undefined : argv[model + 1] }), 'stdio'];
+  } },
   installUrl: 'https://x.ai/cli',
   docsUrl: 'https://x.ai/cli',
   // No `externalMcpInjection`: Grok Build does ship native MCP support and

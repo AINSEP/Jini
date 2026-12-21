@@ -24,7 +24,7 @@ record peer messages for delivery with the owner's next turn.
 | external-driver | Per turn | The [external driver port](src/defs/external-driver/index.ts) issues separate HTTP turns and supplies no CLI process. |
 | gemini | Retired definition | Gemini CLI supports ACP, but Jini removed its registry entry. Antigravity is the current Google CLI definition. |
 | goose | ACP | `goose acp`. [Goose CLI commands](https://block.github.io/goose/docs/guides/goose-cli-commands/) |
-| grok-build | ACP | `grok agent stdio`. [Grok Build agent mode](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/15-agent-mode.md) |
+| grok-build | ACP | `grok agent --no-leader stdio`. [Grok Build agent mode](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/15-agent-mode.md) |
 | hermes | ACP | `hermes acp --accept-hooks`. [Hermes Agent](https://github.com/NousResearch/hermes-agent) |
 | kilo | ACP | `kilo acp`. [Kilo CLI](https://github.com/Kilo-Org/kilocode) |
 | kimi | ACP | `kimi acp`. [Kimi CLI](https://github.com/MoonshotAI/kimi-cli) |

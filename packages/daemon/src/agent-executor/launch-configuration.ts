@@ -95,6 +95,7 @@ async function prepareOwnerScratch({ scope, input, def, spawnEnv }: { scope: Exe
 }): Promise<void> {
   // Only a gated peer transport uses the owner marker in private scratch.
   if (def.liveChat?.peerTurns === 'record-only') return;
+  // The owner gate needs private scratch even for a host without a folder policy.
   if (!(input.liveChat && scope.warm?.enabled(input.liveChat) && scope.agentRuntime.strategies.for({ def }).liveChatLaunch)) return;
   const runtimeTemps: string[] = [];
   scope.filesystemTemps.set(input.runId, runtimeTemps);

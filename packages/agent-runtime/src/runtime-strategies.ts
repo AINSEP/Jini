@@ -137,7 +137,7 @@ const MCP_BRIDGE_MECHANISM_BY_STRATEGY: Record<Exclude<RuntimeAgentDef['external
  * `CLAUDE_CONFIG_DIR` is not in the child baseline env, but the staging step reads the operator's real value from the host env. */
 export const RUNTIME_STRATEGY_HOST_ENV_NAMES: readonly string[] = [AMR_OPENCODE_BIN_ENV, CLAUDE_CONFIG_DIR_ENV, CODEX_HOME_ENV];
 
-type StrategyDef = Pick<RuntimeAgentDef, 'id' | 'eventParser' | 'externalMcpInjection' | 'systemPromptDelivery' | 'subagentStartHook' | 'liveChat' | 'localAccessProtection'>;
+type StrategyDef = Pick<RuntimeAgentDef, 'id' | 'eventParser' | 'externalMcpInjection' | 'systemPromptDelivery' | 'subagentStartHook' | 'liveChat' | 'localAccessProtection' | 'streamFormat'>;
 
 /** The slots the declared `externalMcpInjection` strategy selects: how the MCP bridge reaches the CLI (an env-carried document, or a staged home). */
 function mcpStrategySlots({ def }: { def: StrategyDef }, _optional: Record<string, never> = {}) {
@@ -181,7 +181,9 @@ function acceptsLiveChatWire({ format, prompt }: { format: string; prompt: strin
   return format === 'claude-stream-json' && prompt === 'stream-json';
 }
 
+/** The live-chat launch slot (and its one-release `warmClaudeLaunch` alias) for a stream-json live transport. */
 const CLAUDE_LIVE_CHAT = {
+  // Only definitions declaring this wire protocol can complete the owner-turn permission handshake.
   liveChatLaunch: warmClaudeLaunch,
   warmClaudeLaunch,
   liveChatWire: {
@@ -195,6 +197,7 @@ function prepareStdioStreamLaunch({ argv, mcpPath }: Parameters<typeof warmClaud
   if (mcpPath) return undefined;
   const launch = reuseRpcLaunch({ argv });
   const sessionArg = launch.comparable.findIndex(arg => arg === '--resume' || arg === '--session-id');
+  // Session identity is compared separately so a resume arg does not force a restart.
   if (sessionArg >= 0) launch.comparable.splice(sessionArg, 2);
   return launch;
 }
@@ -229,9 +232,10 @@ function liveChatSlots({ def }: { def: StrategyDef }): Partial<LiveChatSlots> {
   // Some CLIs retain their existing one-shot protocol but launch a different mode for live turns.
   if (slots && acpArgs && def.liveChat.transport === 'acp') return {
     liveChatLaunch: ({ argv }) => reuseRpcLaunch({ argv: acpArgs(argv) }),
-    liveChatWire: { ...slots.liveChatWire, accepts: () => true },
+    liveChatWire: { ...slots.liveChatWire, accepts: ({ format }) => format === (def.streamFormat ?? 'plain') },
   };
   const { streamInputFlag } = def.liveChat;
+  // The one-shot form keeps its plain stdin behavior.
   if (slots && streamInputFlag) return {
     ...slots,
     liveChatLaunch: input => slots.liveChatLaunch({ ...input, argv: [...input.argv, streamInputFlag] }),

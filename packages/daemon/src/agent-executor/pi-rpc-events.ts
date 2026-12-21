@@ -100,6 +100,7 @@ function wirePiRpcLifecycle(ctx: WirePiRpcLifecycleContext): void {
   } });
 
   const finish = (code: number | null, signal: NodeJS.Signals | null) => {
+    // Release a held final line or stderr tail onto the queue before the run's end is written.
     stdoutLog.flush(); stderrLog.flush();
     child.stdout?.off('data', stdoutLog);
     child.stderr?.off('data', stderrLog);
