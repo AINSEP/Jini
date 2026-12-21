@@ -331,3 +331,19 @@ test('the overlay receives ordinary plugin reads without a host file or an undec
     expect(f.readInstalledSkillFile.mock.calls).toEqual([[{ packageRoot: f.installed.packageRoot, skillPath: f.primary }, { file: 'references/brief.md' }]]);
   } finally { await f.close(); }
 });
+
+test('the "Use when" line comes from the plugin, on one limited line', async () => {
+  const f = await fixture();
+  try {
+    const useWhen = async (description?: string) => {
+      const { description: _ignored, ...plugin } = f.installed;
+      f.setIndexed([description === undefined ? plugin : { ...plugin, description }]);
+      const [source] = await loadInstalledAgentPluginToolSources({ workspaceId, ports: f.ports });
+      return source!.description.split('\n').find(line => line.startsWith('Use when: '))!;
+    };
+    expect(await useWhen('Draft release notes.')).toBe('Use when: Draft release notes.');
+    expect(await useWhen('Audit\nbillable hours.')).toBe('Use when: Audit billable hours.');
+    expect((await useWhen('word '.repeat(100))).length).toBeLessThanOrEqual('Use when: '.length + 160);
+    expect(await useWhen()).toMatch(/^Use when: (?!Planning\.).+/);
+  } finally { await f.close(); }
+});
