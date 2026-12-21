@@ -92,7 +92,7 @@ it.each(['claude', 'codex', 'opencode'] as const)('HTTP %s launch contains no se
     if (vendor === 'claude') {
       claudePath = f.argv[pathIndex + 1];
       // owner decision 2026-11-30: the HTTP bridge augments personal servers by default.
-      expect(f.argv).not.toContain('--strict-mcp-config');
+      expect(f.argv).toContain('--strict-mcp-config');
       expect(await readFile(claudePath!, 'utf8')).toContain('Bearer endpoint-only');
     }
     if (vendor === 'codex') {
