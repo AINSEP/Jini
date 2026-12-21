@@ -97,6 +97,7 @@ export const cursorAgentDef = {
     ],
     promptViaStdin: true,
     streamFormat: 'json-event-stream',
+    liveChat: { transport: 'acp', peerTurns: 'record-only', acpArgs: () => ['acp'] },
     eventParser: CURSOR_AGENT_ID,
     // `cursor-agent status` is a cheap, side-effect-free auth check. Declaring
     // it here is what makes detection surface an "auth required" badge for

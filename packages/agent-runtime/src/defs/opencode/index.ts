@@ -78,6 +78,8 @@ export const opencodeAgentDef = {
     resumesSessionViaCli: true,
     capturesSessionIdFromStream: true,
     streamFormat: 'json-event-stream',
+    liveChat: { transport: 'acp', peerTurns: 'record-only', acpArgs: () => ['acp'] },
+    resumesSessionViaAcpLoad: true,
     eventParser: 'opencode',
     recordStartupTimings: true,
     // OpenCode reads MCP servers from its layered config (global ~/.config

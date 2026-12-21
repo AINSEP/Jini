@@ -7,5 +7,5 @@
     "rootDir": "lib",
     "outDir": "../dist/spreadsheets/types"
   },
-  "include": ["lib/engine.ts", "lib/duckdb.ts", "lib/*.d.ts"]
+  "include": ["lib/engine.ts", "lib/sqlite.ts", "lib/*.d.ts"]
 }

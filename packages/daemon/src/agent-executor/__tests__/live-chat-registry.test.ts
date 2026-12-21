@@ -81,6 +81,19 @@ const chatA: LiveChatRunInput = { workspaceId: 'w', principalId: 'ana', chatId: 
 const chatB: LiveChatRunInput = { workspaceId: 'w', principalId: 'ana', chatId: 'b' };
 
 describe('live chat registry', () => {
+  it('falls back to the per-turn launcher and reports missing live support once per runtime', async () => {
+    const h = harness();
+    const def = { id: 'aider' };
+    expect(await h.acquire('r1', chatA, def)).toBeUndefined();
+    expect(await h.acquire('r2', chatB, def)).toBeUndefined();
+    expect(await h.acquire('r3', chatA, { id: 'pi' })).toBeUndefined();
+    expect(h.spawn).not.toHaveBeenCalled();
+    expect(h.warnings).toEqual([
+      'LIVE_CHAT_UNSUPPORTED:aider No live chat adapter is available for aider. Each turn starts its own CLI process.',
+      'LIVE_CHAT_UNSUPPORTED:pi No live chat adapter is available for pi. Each turn starts its own CLI process.',
+    ]);
+  });
+
   it('queues an owner message behind the answer in progress and reuses the same process', async () => {
     const h = harness();
     expect(await h.acquire('r1', chatA)).toBeDefined();

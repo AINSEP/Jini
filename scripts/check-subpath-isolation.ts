@@ -79,6 +79,11 @@ function sourceFile(base: string): string | undefined {
   return candidates.find(file => existsSync(file) && statSync(file).isFile());
 }
 function targetSource(pkg: SourcePackage, target: string): string {
+  // The standalone spreadsheet package bundles its public library entries from the connector's lib directory.
+  if (pkg.manifest.name === '@jini-ai/agent-plugins') {
+    if (target === './dist/spreadsheets/analysis.mjs') return resolve(pkg.directory, 'spreadsheets/lib/engine.ts');
+    if (target === './dist/spreadsheets/sqlite.mjs') return resolve(pkg.directory, 'spreadsheets/lib/sqlite.ts');
+  }
   // The provider build seals this source entry into a versioned server bundle.
   const unbundled = pkg.manifest.name === '@jini-ai/provider-plugins'
     ? target.replace(/^\.\/plugins\/([a-z0-9-]+)\/[^/]+\/server\/index\.mjs$/, './src/$1/index.ts')

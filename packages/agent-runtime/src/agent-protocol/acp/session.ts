@@ -21,7 +21,7 @@ import { asObject } from './json.js';
 import { rpcErrorMessage, isJsonRpcId, sendRpcError } from './rpc.js';
 import { promotedAmrRetryStatusPayload } from './updates.js';
 import { currentModelFromSessionResult } from './models.js';
-import { buildAcpEffects, buildAcpController, createAcpRun, failRun, resetStageTimer, sendInitialize, wireAcpProcessListeners, type AcpRun } from './session-run.js';
+import { buildAcpEffects, buildAcpController, createAcpRun, failRun, resetStageTimer, sendInitialize, sendPrompt, wireAcpProcessListeners, type AcpRun } from './session-run.js';
 import { replyPermission } from './session-permission.js';
 import { noopAccountFailureClassifier } from './account-failure.js';
 import { type AcpSessionEffects, type AcpSessionState, type AttachAcpSessionOptions, type ResolvedAcpSessionOptions, type AcpSessionController } from './session-types.js';
@@ -155,6 +155,17 @@ function resolveAcpSessionOptionDefaults(options: AttachAcpSessionOptions): Reso
  * @returns A controller with `hasFatalError`, `getDurableSessionId`,
  *   `completedSuccessfully`, and `abort` methods.
  */
+function startAcpTurn(run: AcpRun): void {
+  const previous = run.options.live?.state.resume;
+  // The handshake and configuration belong to the process. Output and tool tracking belong to the turn.
+  if (previous) {
+    const { sessionId, durableSessionId, nextId, activeModel } = previous;
+    Object.assign(run.state, { sessionId, durableSessionId, nextId, activeModel });
+    if (durableSessionId) run.options.send({ event: 'agent', payload: { type: 'status', label: 'session', sessionId: durableSessionId } });
+    sendPrompt(run);
+  } else sendInitialize({ run });
+}
+
 export function attachAcpSession(requiredArgs: Pick<AttachAcpSessionOptions, "child" | "prompt" | "send">, optionalArgs: Omit<AttachAcpSessionOptions, "child" | "prompt" | "send"> = {}): AcpSessionController {
   const options: AttachAcpSessionOptions = { ...optionalArgs, ...requiredArgs };
   const run = createAcpRun({ options, resolved: resolveAcpSessionOptionDefaults(options) });
@@ -163,7 +174,7 @@ export function attachAcpSession(requiredArgs: Pick<AttachAcpSessionOptions, "ch
     onMessage: ({ message: raw, rawLine }) => handleAcpMessage({ run, effects, raw, rawLine }),
   }, { onError: error => failRun({ run, message: error.message }) });
   wireAcpProcessListeners({ run, parser });
-  sendInitialize({ run });
+  startAcpTurn(run);
   return buildAcpController({ run });
 }
 
