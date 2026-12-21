@@ -1,3 +1,4 @@
+import { createPersonalCliToolsRegistrations } from '@jini-ai/daemon/chat-settings';
 /**
  * @module compose-jini-kernel
  *
@@ -280,6 +281,15 @@ function composeFeatures(
   }
 }
 
+function compositionRegistrations({ config, base, security }: {
+  config: ComposeJiniKernelConfig; base: JiniKernelBase; security: JiniKernelSecurity;
+}) {
+  const registrations = config.toolRegistrations ?? [];
+  // Embedded hosts own their tool surface. The authenticated standalone daemon owns the app setting.
+  if (security.mode === 'host' || !base.sqlite || !base.personalCliTools) return registrations;
+  return [...createPersonalCliToolsRegistrations(base.personalCliTools), ...registrations];
+}
+
 function registerCompositionTools(
   { base, featurePacks, featureDaemon, callerPacks, callerDaemon, registrations, composed }: {
     base: JiniKernelBase;
@@ -429,7 +439,7 @@ export async function composeJiniKernel(config: ComposeJiniKernelConfig): Promis
     featureDaemon = createDaemon({ packs: featurePacks, bindings: bindings({}) });
 
     registerCompositionTools({ base, featurePacks, featureDaemon, callerPacks, callerDaemon,
-      registrations: config.toolRegistrations ?? [], composed });
+      registrations: compositionRegistrations({ config, base, security }), composed });
 
     mountAppPhases({ config, base, security, env, composed, featureDaemon, callerDaemon });
   } catch (error) {

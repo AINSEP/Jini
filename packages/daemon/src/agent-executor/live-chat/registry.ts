@@ -63,19 +63,36 @@ interface RegistryState {
   disposed: boolean;
 }
 
-type CloseInput = { chatId?: string; principalId?: string; idleOnly?: boolean; shutdown?: boolean };
+type CloseInput = { chatId?: string; principalId?: string; idleOnly?: boolean; afterTurn?: boolean; shutdown?: boolean };
 
 const isOn = (state: RegistryState, chat: LiveChatRunInput) => !state.locked && !state.live.multiPrincipal && state.live.allow && chat.alwaysOn !== false;
 
-async function closeChats(state: RegistryState, { chatId, principalId, idleOnly, shutdown }: CloseInput) {
-  const { entries, crashes, relay } = state;
+function retireAfterTurn(state: RegistryState, entry: LiveSession): Promise<void> {
+  const active = entry.active();
+  const ready = active ? entry.whenIdle() : Promise.resolve();
+  const retired = ready.then(() => entry.stop()).catch(() => {
+    // The setting is already stored. A later launch still compares its policy before reuse.
+    state.logger.warn({ message: 'CLI_ISOLATION_LIVE_RETIRE_FAILED: Could not retire the previous live chat process.' });
+  });
+  // A settings tool must be able to reply on an active session before retirement.
+  return active ? Promise.resolve() : retired;
+}
+
+/** Shutdown closes the relay and inbox; a full close releases the matching peer addresses. */
+async function releaseClosedChats({ relay, live }: RegistryState, { chatId, principalId, idleOnly, afterTurn, shutdown }: CloseInput) {
+  if (shutdown) {
+    try { await relay?.close(); } finally { live.closeInbox?.(); }
+  }
+  else if (!idleOnly && !afterTurn) await relay?.releaseWhere({ chatId, principalId });
+}
+
+async function closeChats(state: RegistryState, input: CloseInput) {
+  const { chatId, principalId, idleOnly, afterTurn, shutdown } = input;
+  const { entries, crashes } = state;
   if (shutdown) state.disposed = true;
   await Promise.all(Array.from(entries.values()).filter(entry => matches(entry.chat, { chatId, principalId })
-    && (!idleOnly || !entry.active())).map(entry => entry.stop()));
-  if (shutdown) {
-    try { await relay?.close(); } finally { state.live.closeInbox?.(); }
-  }
-  else if (!idleOnly) await relay?.releaseWhere({ chatId, principalId });
+    && (!idleOnly || !entry.active())).map(entry => afterTurn ? retireAfterTurn(state, entry) : entry.stop()));
+  await releaseClosedChats(state, input);
   if (!idleOnly) for (const key of [...crashes.keys()]) if (!entries.has(key)) crashes.delete(key);
 }
 

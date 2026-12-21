@@ -209,6 +209,14 @@ here ever read `childEnv`, so moving the call cost nothing.
 
 - Legacy daemon option rationale: Reply length for a native Claude or Codex run with an explicit systemPromptOverlay. Defaults to Short.
 
+## CLI isolation
+
+`src/cli-isolation.ts` binds runtime-specific launch configuration through `runtime-strategies.ts`.
+The daemon consumes the same binding before dispatching a one-shot or live-chat run. Codex
+reuses the staged home and app-owned session-store binding. Native CLI tool frames enter the
+existing stream-event channel through `defs/codex/event-stream.ts` and
+`defs/cursor-agent/event-stream.ts`.
+
 ### Codex live chats
 
 `defs/codex/live-chat-session.ts` owns the stdio app-server handshake, thread

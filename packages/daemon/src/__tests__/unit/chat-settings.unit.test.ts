@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createChatSettingsSnapshot, createChatSettingsGetRegistration } from '../../chat-settings.js';
+import { createChatSettingsSnapshot, createChatSettingsGetRegistration, createPersonalCliToolsRegistrations } from '../../chat-settings.js';
 
 const permissions = { enabled: true, capabilities: { shell: true, fileWrite: true, userMcp: false, subagents: true, userSettings: true, web: true, workflows: true, loginEnvironment: true } };
 const input = { agentId: 'claude', model: 'sonnet', effort: 'high', permissions, plan: { verdict: 'RUN' as const, loadsOwn: false }, isolation: 'perRun' as const,
@@ -112,4 +112,21 @@ it('authorizes the read only if the actor has a live snapshot for that run', asy
   expect(queries).toEqual([
     { runId: 'run-a', principalId: 'ana' }, { runId: 'run-a', principalId: 'bea' }, { runId: 'run-b', principalId: 'ana' },
   ]);
+});
+
+it('reads and changes the app-wide personal CLI preference as ordinary catalog tools', async () => {
+  let enabled = true;
+  const [read, write] = createPersonalCliToolsRegistrations({
+    get: () => ({ enabled }),
+    set: async input => { enabled = input.enabled; return { enabled }; },
+  });
+  const ctx = { executionId: 'call', principal: { id: 'owner' }, run: { id: 'own' }, input: {},
+    signal: new AbortController().signal } as Parameters<NonNullable<typeof read>['handler']>[0];
+  expect(read!.descriptor.id).toBe('get_personal_cli_tools');
+  expect(write!.descriptor).toMatchObject({ id: 'set_personal_cli_tools', requiresConfirmation: false,
+    keywords: expect.stringContaining('my MCP') });
+  expect(await read!.handler(ctx)).toEqual({ enabled: true });
+  await expect(write!.handler({ ...ctx, input: { enabled: 'false' } })).rejects.toThrow('PERSONAL_CLI_TOOLS_INVALID_INPUT');
+  expect(await write!.handler({ ...ctx, input: { enabled: false } })).toEqual({ enabled: false });
+  expect(await read!.handler(ctx)).toEqual({ enabled: false });
 });

@@ -106,6 +106,22 @@ test("a PID that becomes live at the second probe and an entry replaced during i
   assert.deepEqual(f.removed, []);
 });
 
+test("reaps only legacy mkdtemp directories older than an hour in the runtime root", async () => {
+  const f = fixture();
+  const old = path.join(ROOT, "load-Ab12Cd");
+  const cutoff = 10_000;
+  for (const [name, info] of [
+    ["load-Ab12Cd", stat({ mtimeMs: cutoff - 1 })],
+    ["load-Ab12Ef", stat({ mtimeMs: cutoff })],
+    ["load-Ab12Gh", stat({ mtimeMs: 1, link: true })],
+    ["load-Ab12Ij", stat({ mtimeMs: 1, directory: false })],
+    ["load-other-dir", stat({ mtimeMs: 1 })],
+  ] as const) f.entries.set(path.join(ROOT, name), info);
+  const process = { ...f.proc, startedAtMs: cutoff + 60 * 60 * 1000 };
+  await createPluginModuleSnapshotLifecycle({ runtimeRoot: ROOT }, { ...f.options, process }).ready;
+  assert.deepEqual(f.removed, [old]);
+});
+
 test("a concurrent reap may remove an entry, while an unreadable entry fails boot visibly", async () => {
   const f = fixture();
   const candidate = path.join(ROOT, `${PREFIX}10-raced`);
