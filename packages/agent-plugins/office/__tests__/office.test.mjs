@@ -63,6 +63,9 @@ test('serves the active Office fragment and assets through the shared page handl
     return [assetPath, await asset.text()];
   })));
   assert.match(assets.get('ui/styles.css'), /@layer jini-plugin/);
+  assert.match(assets.get('slides/styles.css'), /--jini-office-slides-cover-bg/);
+  assert.match(assets.get('slides/page.js'), /import\('\.\/slides\.bundle\.js'\)/);
+  assert.ok(assets.get('slides/slides.bundle.js').includes('mountSlides'));
   for (const { asset } of Object.values(page.subpages)) {
     const served = asset.replace(/\.mjs$/, '.js');
     assert.ok(assets.has(served), served);

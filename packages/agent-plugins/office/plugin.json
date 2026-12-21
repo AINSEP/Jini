@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "office",
-  "version": "0.1.1",
-  "description": "Mount Office pages and connect workspace document and spreadsheet catalogs.",
+  "version": "0.1.2",
+  "description": "Mount Office pages, edit slides, and connect workspace document and spreadsheet catalogs.",
   "author": {
     "name": "Jini"
   },
@@ -21,7 +21,7 @@
     "jini": {
       "id": "jini/office",
       "displayName": "Office",
-      "summary": "Mount Office pages and connect workspace document and spreadsheet catalogs.",
+      "summary": "Mount Office pages, edit slides, and connect workspace document and spreadsheet catalogs.",
       "provides": [
         "office",
         "office.docs",
@@ -33,7 +33,7 @@
         "office.stickies"
       ],
       "page": {
-        "html": "ui/office.html",
+        "html": "ui/office-built.html",
         "subpages": {
           "docs": {
             "asset": "docs/page.mjs",
