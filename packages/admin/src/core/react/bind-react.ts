@@ -3,6 +3,7 @@ import type { ComponentType, ReactNode, LazyExoticComponent, Context as ReactCon
 import type { AdminInstance, AdminModule, ModulePageProps, ScopedPorts, TabViewProps } from '@jini-ai/core/contracts/admin-module';
 import { AdminConfigError } from '@jini-ai/core/admin-runtime';
 import { tryRecordFailureReference, type ActionFailureReporter } from '@jini-ai/core/errors/reporter';
+import { isStaleChunkError, loadErrorText, reloadCurrentTab, staleChunkTitle, STALE_CHUNK_MESSAGE, tryReloadStaleChunk } from '@jini-ai/core/stale-chunk';
 import { ADMIN_RECOVERY_OWNER } from './recovery-owner.js';
 
 export { describeActionFailureCopy as describeAdminActionFailure } from '@jini-ai/core/errors/reporter';
@@ -22,33 +23,52 @@ interface RecoveryProps {
   children: ReactNode;
   title: string;
   onRetry?: (() => void) | undefined;
+  recoverLoad?: boolean | undefined;
+  appName?: string | undefined;
   incident: { step: string; operation: string; reporter?: Reporter | undefined };
 }
 
-const RecoveryContext = createContext<{ boundary?: ComponentType<RecoveryProps> | undefined; reporter?: Reporter | undefined }>({});
+interface RecoverySettings {
+  boundary?: ComponentType<RecoveryProps> | undefined;
+  reporter?: Reporter | undefined;
+  appName?: string | undefined;
+}
 
-export function AdminRecoveryProvider({ boundary, reporter, children }: {
-  boundary?: ComponentType<RecoveryProps> | undefined; reporter?: Reporter | undefined; children: ReactNode;
-}): ReactNode {
-  return createElement(RecoveryContext.Provider, { value: { boundary, reporter } }, children);
+const RecoveryContext = createContext<RecoverySettings>({});
+
+export function AdminRecoveryBrand({ appName, children }: { appName?: string | undefined; children: ReactNode }): ReactNode {
+  const settings = useContext(RecoveryContext);
+  return createElement(RecoveryContext.Provider, { value: { ...settings, appName: settings.appName ?? appName } }, children);
+}
+
+export function AdminRecoveryProvider({ children, ...settings }: RecoverySettings & { children: ReactNode }): ReactNode {
+  const parent = useContext(RecoveryContext);
+  return createElement(RecoveryContext.Provider, { value: { ...parent, ...settings } }, children);
 }
 
 export function useAdminRecoveryReporter(): Reporter | undefined {
   return useContext(RecoveryContext).reporter;
 }
 
-class DefaultRecoveryBoundary extends Component<RecoveryProps, { failed: boolean; reference: string | undefined }> {
-  override state = { failed: false, reference: undefined as string | undefined };
+type RecoveryState = { failed: boolean; error: unknown; reference: string | undefined };
+
+class DefaultRecoveryBoundary extends Component<RecoveryProps, RecoveryState> {
+  override state: RecoveryState = { failed: false, error: undefined, reference: undefined };
 
   get [ADMIN_RECOVERY_OWNER](): boolean {
     return this.props.incident.reporter !== undefined;
   }
 
-  static getDerivedStateFromError(): { failed: boolean; reference: undefined } {
-    return { failed: true, reference: undefined };
+  static getDerivedStateFromError(error: unknown): RecoveryState {
+    return { failed: true, error, reference: undefined };
   }
 
   override componentDidCatch(error: unknown): void {
+    // A stale import can only recover with a fresh document. Keep the fallback when already guarded.
+    if (this.props.recoverLoad && isStaleChunkError(error)) {
+      tryReloadStaleChunk();
+      return;
+    }
     const { operation, step, reporter } = this.props.incident;
     const reference = tryRecordFailureReference({ operation, step, error }, { reporter });
     if (reference) this.setState({ reference });
@@ -56,23 +76,40 @@ class DefaultRecoveryBoundary extends Component<RecoveryProps, { failed: boolean
 
   override render(): ReactNode {
     if (!this.state.failed) return this.props.children;
-    return createElement('div', { role: 'alert' },
-      createElement('h2', null, this.props.title),
-      this.state.reference && createElement('p', null, `Error reference: ${this.state.reference}`),
-      createElement('button', { type: 'button', onClick: this.retry }, 'Try again'),
+    const { appName, recoverLoad, title } = this.props;
+    const { error, reference } = this.state;
+    // Only lazy outlets opt into document reload and load-error disclosure.
+    const stale = recoverLoad && isStaleChunkError(error);
+    return createElement('div', { className: 'jini-kit-error', role: 'alert' },
+      createElement('p', { className: 'jini-kit-error-text' }, stale ? staleChunkTitle(appName) : title),
+      createElement(RecoveryDetails, { stale, recoverLoad, reference, error }),
+      createElement('button', { className: 'jini-kit-error-retry', type: 'button', onClick: stale ? reloadCurrentTab : this.retry },
+        stale ? 'Reload' : 'Try again'),
     );
   }
 
   private retry = (): void => {
     this.props.onRetry?.();
-    this.setState({ failed: false, reference: undefined });
+    this.setState({ failed: false, error: undefined, reference: undefined });
   };
+}
+
+function RecoveryDetails({ stale, recoverLoad, reference, error }: {
+  stale: boolean | undefined; recoverLoad: boolean | undefined; reference: string | undefined; error: unknown;
+}): ReactNode {
+  // A recorded reference replaces raw diagnostics, which may include private request data.
+  if (stale) return createElement('p', null, STALE_CHUNK_MESSAGE);
+  const detail = reference ? `Error reference: ${reference}` : recoverLoad ? loadErrorText(error) : undefined;
+  return createElement('div', null,
+    recoverLoad && createElement('p', null, 'Try again. If the problem continues, report the error below.'),
+    detail && createElement('p', null, detail),
+  );
 }
 
 /** Admin engines without a UI kit still contain faults. Composed hosts can supply KitErrorBoundary. */
 export function AdminRecoveryBoundary({ incident, ...props }: RecoveryProps): ReactNode {
-  const { boundary: Boundary = DefaultRecoveryBoundary, reporter } = useContext(RecoveryContext);
-  return createElement(Boundary, { ...props, incident: { ...incident, reporter: incident.reporter ?? reporter } });
+  const { boundary: Boundary = DefaultRecoveryBoundary, reporter, appName } = useContext(RecoveryContext);
+  return createElement(Boundary, { appName, ...props, incident: { ...incident, reporter: incident.reporter ?? reporter } });
 }
 
 function lazyOutlet<P extends object>(
@@ -87,7 +124,7 @@ function lazyOutlet<P extends object>(
       setView({ View: latest, attempt: attempt + 1 });
     };
     return createElement(AdminRecoveryBoundary, {
-      key: attempt, title, onRetry: retry, incident: { step, operation: 'admin.outlet.render', reporter },
+      key: attempt, title, recoverLoad: true, onRetry: retry, incident: { step, operation: 'admin.outlet.render', reporter },
       children: createElement(View as ComponentType<P>, props),
     });
   }

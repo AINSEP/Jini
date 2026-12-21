@@ -43,7 +43,7 @@ it('reloads at most once per URL within 30 seconds', () => {
 it('leaves manual recovery available if session storage is unavailable', () => {
   const browser = {
     location: { href: 'https://example.test/a', reload: vi.fn() },
-    get sessionStorage(): Storage { throw new Error('Storage blocked'); },
+    get sessionStorage(): never { throw new Error('Storage blocked'); },
   };
   expect(tryReloadStaleChunk(browser)).toBe(false);
   expect(browser.location.reload).not.toHaveBeenCalled();

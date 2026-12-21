@@ -1,3 +1,13 @@
+interface ReloadBrowser {
+  location: { href: string; reload(): void };
+  sessionStorage: { getItem(key: string): string | null; setItem(key: string, value: string): void };
+}
+
+const browserGlobals = globalThis as typeof globalThis & {
+  window?: ReloadBrowser;
+  document?: { querySelector(selector: string): { content: string } | null };
+};
+
 const RELOAD_WINDOW_MS = 30_000;
 const CHUNK_MESSAGE = /^(?:Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module)\b|^Loading (?:CSS )?chunk .+ failed\b/i;
 
@@ -7,7 +17,9 @@ export function isStaleChunkError(error: unknown): boolean {
 }
 
 /** Claim the reload before navigating, so sibling boundaries and the next document share the guard. */
-export function tryReloadStaleChunk(browser: { location: Pick<Location, 'href' | 'reload'>; sessionStorage: Pick<Storage, 'getItem' | 'setItem'> } = window): boolean {
+export function tryReloadStaleChunk(browser = browserGlobals.window): boolean {
+  // Server-side rendering has no browser session.
+  if (!browser) return false;
   const key = `jini:stale-chunk:${browser.location.href}`;
   const now = Date.now();
   try {
@@ -23,9 +35,28 @@ export function tryReloadStaleChunk(browser: { location: Pick<Location, 'href' |
   return true;
 }
 
+export function reloadCurrentTab(): void {
+  browserGlobals.window?.location.reload();
+}
+
 export function staleChunkTitle(appName?: string): string {
-  const name = appName?.trim() || document.querySelector<HTMLMetaElement>('meta[name="application-name"]')?.content.trim();
+  const name = appName?.trim() || browserGlobals.document?.querySelector('meta[name="application-name"]')?.content.trim();
   return `${name || 'This app'} was updated`;
 }
 
 export const STALE_CHUNK_MESSAGE = 'This tab is running an older version. Reload to get the new one.';
+
+/** Keep asynchronous browser actions on their existing error path after attempting recovery. */
+export async function loadBrowserChunk<T>(load: () => Promise<T>): Promise<T> {
+  try {
+    return await load();
+  } catch (error) {
+    if (isStaleChunkError(error)) tryReloadStaleChunk();
+    throw error;
+  }
+}
+
+export function loadErrorText(error: unknown): string {
+  if (error instanceof Error) return error.message || error.name;
+  return String(error);
+}

@@ -7,6 +7,7 @@
 // catch lives in `ErrorBoundary` and the translated fallback is supplied by
 // the functional `KitErrorBoundary` wrapper.
 import { Component, createContext, useContext, type ReactElement, type ReactNode } from 'react';
+import { isStaleChunkError, loadErrorText, reloadCurrentTab, staleChunkTitle, STALE_CHUNK_MESSAGE, tryReloadStaleChunk } from '@jini-ai/core/stale-chunk';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { tryRecordFailureReference, type ActionFailureReporter } from '@jini-ai/core/errors/reporter';
 
@@ -26,34 +27,41 @@ export function useUiFailureReporter(): UiReporter | undefined {
 
 interface ErrorBoundaryProps {
   children: ReactNode;
-  fallback: (retry: () => void, reference: string | undefined) => ReactNode;
+  fallback: (retry: () => void, reference: string | undefined, error: unknown) => ReactNode;
+  recoverLoad: boolean;
   onError?: ((error: unknown) => void) | undefined;
   incident?: UiIncident | undefined;
 }
 
 interface ErrorBoundaryState {
   hasError: boolean;
+  error: unknown;
   reference: string | undefined;
 }
 
 class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
-  override state: ErrorBoundaryState = { hasError: false, reference: undefined };
+  override state: ErrorBoundaryState = { hasError: false, error: undefined, reference: undefined };
 
-  static getDerivedStateFromError(): ErrorBoundaryState {
-    return { hasError: true, reference: undefined };
+  static getDerivedStateFromError(error: unknown): ErrorBoundaryState {
+    return { hasError: true, error, reference: undefined };
   }
 
   override componentDidCatch(error: unknown): void {
-    const { incident, onError } = this.props;
+    const { incident, onError, recoverLoad } = this.props;
+    // Only boundaries around lazy loaders may replace a local reset with a document reload.
+    if (recoverLoad && isStaleChunkError(error)) {
+      tryReloadStaleChunk();
+      return;
+    }
     const reference = incident && tryRecordFailureReference({ ...incident, error }, { reporter: incident.reporter });
     if (reference) this.setState({ reference });
     orFallbackSync({ work: () => onError?.(error), step: 'Notify UI render observer', fallback: undefined });
   }
 
-  private retry = (): void => this.setState({ hasError: false, reference: undefined });
+  private retry = (): void => this.setState({ hasError: false, error: undefined, reference: undefined });
 
   override render(): ReactNode {
-    if (this.state.hasError) return this.props.fallback(this.retry, this.state.reference);
+    if (this.state.hasError) return this.props.fallback(this.retry, this.state.reference, this.state.error);
     return this.props.children;
   }
 }
@@ -74,6 +82,8 @@ export type KitErrorBoundaryProps = {
    */
   onError?: (error: unknown) => void;
   retryLabel?: string;
+  recoverLoad?: boolean | undefined;
+  appName?: string | undefined;
   /** Host-owned recovery UI, called again if an incident reference becomes available. */
   fallback?: RecoveryFallback | undefined;
   /** Use when the owner needs to recreate resources or reload the page. */
@@ -90,6 +100,8 @@ export function KitErrorBoundary({
   onError,
   incident,
   title = 'Something went wrong loading this view.',
+  recoverLoad = false,
+  appName,
   retryLabel = 'Try again',
   fallback,
   onRetry,
@@ -100,22 +112,45 @@ export function KitErrorBoundary({
     <ErrorBoundary
       onError={onError}
       incident={incident && { ...incident, reporter: incident.reporter ?? reporter }}
-      fallback={(retry, reference) => {
+      recoverLoad={recoverLoad}
+      fallback={(retry, reference, error) => {
         const reset = () => { onRetry?.(); retry(); };
+        // Chunk failures need a fresh document even if the host supplied a local reset fallback.
+        if (recoverLoad && isStaleChunkError(error)) {
+          return <RecoveryNotice title={staleChunkTitle(appName)} retryLabel="Reload" retry={reloadCurrentTab}>
+            <p>{STALE_CHUNK_MESSAGE}</p>
+          </RecoveryNotice>;
+        }
         // A host fallback may intentionally return null for a failed optional subtree.
         if (fallback) return fallback(reference, reset);
-        return (
-          <div className="jini-kit-error" role="alert" data-testid="kit-error-boundary" data-kit-render-recovery="">
-            <p className="jini-kit-error-text">{title}</p>
-            {reference && <p>Error reference: {reference}</p>}
-            <button type="button" className="jini-kit-error-retry" onClick={reset}>
-              {retryLabel}
-            </button>
-          </div>
-        );
+        return <RecoveryNotice title={title} retryLabel={retryLabel} retry={reset}>
+          <RecoveryDetails recoverLoad={recoverLoad} reference={reference} error={error} />
+        </RecoveryNotice>;
       }}
     >
       {children}
     </ErrorBoundary>
   );
+}
+
+function RecoveryNotice({ title, retryLabel, retry, children }: {
+  title: string; retryLabel: string; retry: () => void; children: ReactNode;
+}): ReactElement {
+  return (
+    <div className="jini-kit-error" role="alert" data-testid="kit-error-boundary" data-kit-render-recovery="">
+      <p className="jini-kit-error-text">{title}</p>
+      {children}
+      <button type="button" className="jini-kit-error-retry" onClick={retry}>{retryLabel}</button>
+    </div>
+  );
+}
+
+function RecoveryDetails({ recoverLoad, reference, error }: {
+  recoverLoad: boolean; reference: string | undefined; error: unknown;
+}): ReactNode {
+  return <>
+    {recoverLoad && <p>Try again. If the problem continues, report the error below.</p>}
+    {/* The reference lets a reporter look up diagnostics without exposing private input. */}
+    {reference ? <p>Error reference: {reference}</p> : recoverLoad && <p>{loadErrorText(error)}</p>}
+  </>;
 }

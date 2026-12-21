@@ -1,3 +1,4 @@
+import { AdminRecoveryBrand } from '../../core/react/bind-react.js';
 import { useId, useMemo, type ReactNode } from 'react';
 import { Sidebar } from '../components/Sidebar.js';
 import { identifySidebarGroups, translateIdentifiedSidebarGroups } from '../components/sidebar-group-ids.js';
@@ -123,7 +124,9 @@ function ShellMainColumn({ props, view, drawer, ids }: {
         {props.slots.topbarEnd == null ? props.slots.topbar : <div className="jini-admin-topbar-end">{props.slots.topbarEnd}</div>}
       </div>
       <main ref={props.mainRef} id={ids.main} className="jini-admin-content" tabIndex={-1} data-agent-page={model.agentPageId ?? undefined}>
-        {renderRoutedPanel({ model, slots: props.slots, slotArgs })}
+        <AdminRecoveryBrand appName={typeof props.title === 'string' ? props.title : undefined}>
+          {renderRoutedPanel({ model, slots: props.slots, slotArgs })}
+        </AdminRecoveryBrand>
       </main>
       {props.slots.afterMain}
     </div>
