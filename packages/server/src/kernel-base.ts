@@ -375,21 +375,20 @@ function bindPersonalCliTools({ options, hostedRuntime, services, journal, sqlit
   sqlite: KernelSqliteAccess | null;
 }) {
   const configured = options.agentExecutor?.cliIsolation;
-  // An explicitly provided reader belongs to the host. Its launch policy remains authoritative.
-  const personalCliTools = createPersonalCliToolsSetting({
+  // An explicitly provided reader belongs to the host, along with its settings surface.
+  const personalCliTools = typeof configured === 'function' ? undefined : createPersonalCliToolsSetting({
     sqlite,
-    initial: typeof configured === 'string' ? configured : undefined,
+    initial: configured,
     closeLiveChats: async input => { await executor.closeLiveChats?.(input); },
   });
   const executor = bindKernelExecutor({
     osPorts: options.osPorts, hostedRuntime, services, journal,
-    cliIsolation: typeof configured === 'function' ? configured : () => personalCliTools.get().enabled ? 'inherit-user' : 'app',
+    cliIsolation: personalCliTools ? () => personalCliTools.get().enabled ? 'inherit-user' : 'app' : configured,
   });
-  // External readers supply their own settings registration so tools never report a stale policy.
-  if (typeof configured !== 'function') {
+  if (personalCliTools) {
     for (const registration of createPersonalCliToolsRegistrations(personalCliTools)) services.registry.register(registration);
   }
-  return { executor, personalCliTools: typeof configured === 'function' ? undefined : personalCliTools };
+  return { executor, personalCliTools };
 }
 
 /**

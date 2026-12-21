@@ -17,7 +17,7 @@ import { dispatchExternalDriver } from './external-driver.js';
 import { traceAgentLaunch } from './startup-timing.js';
 import { requestsAgentConfigHome } from '@jini-ai/core/contracts/agents';
 import { selectRunModel } from './launch-model.js';
-import type { ImagePromptDelivery } from '../image-prompt-delivery.js';
+import { applyImagePromptDelivery, type ImagePromptDelivery } from '../image-prompt-delivery.js';
 import {
   type SupportedStreamFormat,
   type AgentExecutorErrorCode,
@@ -267,8 +267,10 @@ async function enforcePlan({ scope, input, def, isolatedConfigHome }: { scope: E
 /** Validate every directory after image augmentation, before model probes or resource staging.
  * Unknown containment fails this run; O(n) filesystem checks for n attachment directories.
  */
-async function enforceFilesystemPaths({ scope, input, imageDelivery }: { scope: ExecutorScope; input: MutableRunInput; imageDelivery: ImagePromptDelivery }, _options = {}) {
+async function enforceFilesystemPaths({ scope, input, def }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef }, _options = {}) {
   if (input.filesystemRoot === undefined) return;
+  // Path grants depend on the attachment paths, regardless of any pending peer mail.
+  const imageDelivery = applyImagePromptDelivery({ imageDelivery: def.imageDelivery, prompt: '', imagePaths: input.imagePaths, extraAllowedDirs: input.extraAllowedDirs });
   try {
     input.filesystemRoot = scope.agentRuntime.filesystem.validateLaunch({ filesystemRoot: input.filesystemRoot, cwd: input.cwd,
       ...(imageDelivery.extraAllowedDirs ? { extraAllowedDirs: imageDelivery.extraAllowedDirs } : {}),
@@ -358,12 +360,26 @@ async function resolveCliIsolation(scope: ExecutorScope, input: MutableRunInput)
   }
 }
 
+async function prepareLaunchWorkspace(scope: ExecutorScope, input: MutableRunInput, def: RuntimeAgentDef): Promise<void> {
+  await enforceFilesystemPaths({ scope, input, def });
+  // External drivers have no local CLI working directory.
+  if (def.externalMcpInjection === 'external-driver') return;
+  try {
+    await prepareCliWorkspace(scope, input);
+  } catch {
+    return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: 'CLI_ISOLATION_WORKSPACE_FAILED: Could not prepare the app workspace.' });
+  }
+}
+
 async function admitLaunch({ scope, context }: {
   scope: ExecutorScope;
   context: Awaited<ReturnType<typeof prepareRunContext>>;
 }, _optional: NoOptions = {}): Promise<AdmittedLaunch | undefined> {
   const { input, def, streamFormat } = context;
 
+  const isolatedConfigHome = await enforceNativeToolPolicy({ scope, input, def }, {});
+  await prepareLaunchWorkspace(scope, input, def);
+  // Resolve peer mail with the same workspace that will identify the live process.
   if (scope.warm) input.prompt = await scope.warm.preparePrompt({ input, def });
 
   // Computed once, before anything downstream ever looks at "the prompt" or "the allowed
@@ -376,20 +392,12 @@ async function admitLaunch({ scope, context }: {
   // calls further down deliberately keep reading `input.prompt` verbatim, since those two
   // defs' own native protocol already delivers the image and must never also get this
   // treatment (the double-delivery hazard this mechanism exists to avoid).
-  const isolatedConfigHome = await enforceNativeToolPolicy({ scope, input, def }, {});
   const imageDelivery = await resolveImageDeliveryAndArgvBudget({ input: { runId: input.runId, def, prompt: input.prompt, imagePaths: input.imagePaths, extraAllowedDirs: input.extraAllowedDirs }, deps: { promptArgvBudget: (required, optional) => scope.agentRuntime.launch.promptArgvBudget(required, optional), failBeforeSpawn: scope.failBeforeSpawn } }
   );
-  await enforceFilesystemPaths({ scope, input, imageDelivery }, {});
-
   if (def.externalMcpInjection === 'external-driver') {
     const { systemPromptOverlay } = resolveRunOverlay({ scope, input, def, imageDelivery });
     await dispatchExternalDriver({ scope, input, system: systemPromptOverlay });
     return;
-  }
-  try {
-    await prepareCliWorkspace(scope, input);
-  } catch {
-    return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: 'CLI_ISOLATION_WORKSPACE_FAILED: Could not prepare the app workspace.' });
   }
   await resolveCliIsolation(scope, input);
   applyCliIsolationPolicy(scope, input, def);
