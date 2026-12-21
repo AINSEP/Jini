@@ -552,7 +552,7 @@
 .admin-chat-dock .jini-conv-item-meta {
   flex: none;
   font-size: var(--jini-font-size-2xs);
-  color: var(--jini-chat-faint);
+  color: var(--jini-chat-muted);
   font-variant-numeric: tabular-nums;
 }
 
@@ -724,7 +724,7 @@
   padding: calc(var(--jini-space-4) + var(--jini-space-1) / 2) var(--jini-space-3);
   text-align: center;
   font-size: var(--jini-font-size-xs);
-  color: var(--jini-chat-faint);
+  color: var(--jini-chat-muted);
 }
 
 /* The switcher and the gear read as one header row. Only the title should give way. */

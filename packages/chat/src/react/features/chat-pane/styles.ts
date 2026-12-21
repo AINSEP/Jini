@@ -1428,6 +1428,11 @@ export const CHAT_PANE_STYLES = `
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
+/* Keep secondary folder text at full contrast on the dark hover surface. */
+:where([data-color-scheme="dark"], [data-theme="dark"]) .jini-chat-pane
+  :is(.jini-working-dir-recent-path, .jini-working-dir-empty) {
+  opacity: 1;
+}
 /* Both inline and portaled menus need local defaults because their light defaults
    take precedence over inherited variables. Keep the selector weight at one class. */
 :where([data-color-scheme="dark"], [data-theme="dark"]) .jini-chat-pane,
