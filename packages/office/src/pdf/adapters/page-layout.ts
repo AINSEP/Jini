@@ -1,0 +1,142 @@
+import { StandardFontEmbedder, StandardFonts } from 'pdf-lib';
+import type { PDFPageProxy } from 'pdfjs-dist';
+import type { PdfLayoutLine, PdfLayoutText, PdfPageLayout, PdfSigningRect } from '../index.js';
+
+/** Operator codes needed to follow the transform stack and find painted paths. */
+export interface PdfPathOperators {
+  readonly save: number; readonly restore: number; readonly transform: number;
+  readonly constructPath: number; readonly endPath: number;
+}
+
+type Matrix = [number, number, number, number, number, number];
+const identity: Matrix = [1, 0, 0, 1, 0, 0];
+const multiply = (m: Matrix, n: Matrix): Matrix => [
+  m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1],
+  m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3],
+  m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5],
+];
+const apply = (m: Matrix, x: number, y: number) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]] as const;
+const round = (value: number) => Math.round(value * 10_000) / 10_000;
+const maxText = 400;
+const maxLines = 120;
+
+type TextRun = PdfLayoutText & { fontFamily?: string | undefined };
+
+// pdf-lib's StandardFonts enum and @pdf-lib/standard-fonts' FontNames enum hold the same strings,
+// but TypeScript treats them as unrelated enums, so the conversion goes through unknown.
+type FontName = Parameters<typeof StandardFontEmbedder.for>[0];
+const standardFaces = [StandardFonts.Helvetica, StandardFonts.TimesRoman, StandardFonts.Courier]
+  .map((face) => StandardFontEmbedder.for(face as unknown as FontName));
+
+function advanceByIndex(run: TextRun, index: number) {
+  const fallback = () => run.width * index / Math.max(1, run.text.length);
+  const face = run.fontFamily === 'monospace' ? standardFaces[2]! : run.fontFamily === 'serif' ? standardFaces[1]! : standardFaces[0]!;
+  try {
+    const total = face.widthOfTextAtSize(run.text, 1);
+    return total ? run.width * face.widthOfTextAtSize(run.text.slice(0, index), 1) / total : fallback();
+  } catch (error) {
+    if (error instanceof Error) return fallback();
+    throw error;
+  }
+}
+
+function printedBoxes(run: TextRun): PdfSigningRect[] {
+  // A run can contain both the label and its writing line. Only the underscores
+  // are a guide, not the text immediately before or after them.
+  const segments = [...run.text.matchAll(/_{3,}/gu)];
+  if (!segments.length || run.width < run.height / 2) return [run];
+  const boxes = [];
+  let start = 0;
+  for (const segment of [...segments, { index: run.text.length, 0: '' }]) {
+    const content = run.text.slice(start, segment.index);
+    if (content.trim()) {
+      const left = advanceByIndex(run, start + content.search(/\S/u));
+      const right = advanceByIndex(run, start + content.trimEnd().length);
+      boxes.push({ x: run.x + left, y: run.y, width: right - left, height: run.height });
+    }
+    start = segment.index + segment[0].length;
+  }
+  return boxes;
+}
+
+/** Text runs on one page, in reading order, as fractions of the rotated page from the top-left. */
+async function pageText(page: PDFPageProxy, limit: number): Promise<TextRun[]> {
+  const viewport = page.getViewport({ scale: 1 });
+  const { items, styles } = await page.getTextContent();
+  const runs: TextRun[] = [];
+  for (const item of items) {
+    if (!('str' in item) || !item.str.trim() || runs.length >= limit) continue;
+    const [a, b, , , tx, ty] = item.transform as Matrix;
+    const scale = Math.hypot(a, b);
+    if (!scale) continue;
+    const [x, y] = viewport.convertToViewportPoint(tx, ty) as [number, number];
+    const [endX, endY] = viewport.convertToViewportPoint(tx + a * item.width / scale, ty + b * item.width / scale) as [number, number];
+    const size = item.height * page.userUnit;
+    // Text that runs down the rotated page gets its box from the vertical extent instead.
+    const box = Math.abs(endX - x) >= Math.abs(endY - y)
+      ? { x: Math.min(x, endX), y: y - size, width: Math.abs(endX - x), height: size }
+      : { x: x - size, y: Math.min(y, endY), width: size, height: Math.abs(endY - y) };
+    runs.push({ text: item.str.trim(), fontFamily: styles[item.fontName]?.fontFamily, x: round(Math.max(0, box.x) / viewport.width), y: round(Math.max(0, box.y) / viewport.height),
+      width: round(box.width / viewport.width), height: round(box.height / viewport.height) });
+  }
+  return runs;
+}
+
+/** Underscore blanks like "Signature: ________", located inside their text run. */
+function underscoreLines(runs: readonly TextRun[]): PdfLayoutLine[] {
+  const lines: PdfLayoutLine[] = [];
+  for (const run of runs) {
+    for (const match of run.text.matchAll(/_{3,}/gu)) {
+      const start = advanceByIndex(run, match.index ?? 0);
+      const end = advanceByIndex(run, (match.index ?? 0) + match[0].length);
+      lines.push({ source: 'underscore', x: round(run.x + start), y: round(run.y + run.height),
+        width: round(end - start), blank: match[0], near: run.text.slice(0, 80) });
+    }
+  }
+  return lines;
+}
+
+type Viewport = ReturnType<PDFPageProxy['getViewport']>;
+
+/** A painted path's box as a rule line when it is thin, horizontal and at least 6% of the page wide. */
+function ruleLine({ viewport, ctm, minMax }: { viewport: Viewport; ctm: Matrix; minMax: ArrayLike<number> }): PdfLayoutLine | undefined {
+  const [minX = 0, minY = 0, maxX = 0, maxY = 0] = Array.from(minMax);
+  const [[x1, y1], [x2, y2]] = [apply(ctm, minX, minY), apply(ctm, maxX, maxY)]
+    .map(([x, y]) => viewport.convertToViewportPoint(x, y) as [number, number]) as [[number, number], [number, number]];
+  const width = Math.abs(x2 - x1) / viewport.width;
+  if (width < 0.06 || Math.abs(y2 - y1) / viewport.height > 0.006) return undefined;
+  return { source: 'rule', x: round(Math.min(x1, x2) / viewport.width), y: round(Math.max(y1, y2) / viewport.height), width: round(width) };
+}
+
+function paintedRule({ viewport, ctm, args, endPath }: { viewport: Viewport; ctm: Matrix; args: unknown[]; endPath: number }) {
+  if (args[0] === endPath || !args[2]) return [];
+  const line = ruleLine({ viewport, ctm, minMax: args[2] as ArrayLike<number> });
+  return line ? [line] : [];
+}
+
+/** Thin horizontal painted paths (rule lines and thin filled boxes) at least 6% of the page wide. */
+async function ruleLines({ page, ops }: { page: PDFPageProxy; ops: PdfPathOperators }): Promise<PdfLayoutLine[]> {
+  const viewport = page.getViewport({ scale: 1 });
+  const { fnArray, argsArray } = await page.getOperatorList();
+  const stack: Matrix[] = [];
+  let ctm = identity;
+  const lines: PdfLayoutLine[] = [];
+  for (let index = 0; index < fnArray.length && lines.length < maxLines; index++) {
+    const fn = fnArray[index];
+    const args = argsArray[index] as unknown[];
+    if (fn === ops.save) stack.push(ctm);
+    else if (fn === ops.restore) ctm = stack.pop() ?? identity;
+    else if (fn === ops.transform) ctm = multiply(ctm, args as Matrix);
+    else if (fn === ops.constructPath) lines.push(...paintedRule({ viewport, ctm, args, endPath: ops.endPath }));
+  }
+  return lines;
+}
+
+export async function readPageLayout({ page, ops, forSigning }: { page: PDFPageProxy; ops?: PdfPathOperators | undefined; forSigning?: boolean | undefined }): Promise<PdfPageLayout> {
+  const runs = await pageText(page, forSigning ? Infinity : maxText);
+  const text = runs.slice(0, maxText);
+  const rules = ops ? await ruleLines({ page, ops }) : [];
+  return { page: page.pageNumber, height: page.getViewport({ scale: 1 }).height, text: text.map(({ fontFamily: _family, ...run }) => run),
+    lines: [...underscoreLines(text), ...rules].sort((a, b) => a.y - b.y || a.x - b.x),
+    ...(forSigning && { placementText: runs.flatMap(printedBoxes) }) };
+}

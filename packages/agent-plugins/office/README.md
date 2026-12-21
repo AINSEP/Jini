@@ -37,6 +37,12 @@ pending work. The route includes the piece, view and optional host-owned params.
 loader renders a coded status at the page boundary. Pass `disabledPieces`
 to omit pieces from the shell or supply the initial route used by the host.
 
+For PDFs, import `loadPdfPage` from the declared `pdf/page.js` asset and set
+`loaders.pdf` to `() => loadPdfPage({ transport, library, ui })`. The adapter lazily
+loads the PDF page and delegates links between the list, viewer and signing
+workspace to the shell. The host supplies custom controls and its viewer
+engine through `ui`. See [PDF mount and styling](pdf/README.md).
+
 Each group exposes its page descriptor under `@jini-ai/agent-plugins/office/`
 followed by `docs`, `spreadsheets`, `slides`, `pdf`, `export`, `notes` or
 `stickies`. The manifest lists the views and local tools for each group. Compose
