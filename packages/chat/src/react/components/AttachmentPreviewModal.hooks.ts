@@ -49,7 +49,7 @@ export type AttachmentPreviewStatus = 'image' | 'text' | 'unsupported';
 /** Extensions attempted as an `<img>` even when `attachment.kind` says otherwise — see module doc. */
 const IMAGE_PREVIEW_EXTENSIONS: ReadonlySet<string> = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'bmp', 'ico', 'svg']);
 
-/** Extensions shown in a scrollable table or monospace pane. Deliberately narrow — see task scope: "txt, md, json, csv, and similar", not every source-code language. */
+/** Extensions shown in a scrollable monospace pane. Deliberately narrow — see task scope: "txt, md, json, csv, and similar", not every source-code language. */
 const TEXT_PREVIEW_EXTENSIONS: ReadonlySet<string> = new Set(['txt', 'md', 'markdown', 'json', 'csv', 'tsv', 'log', 'yaml', 'yml', 'xml']);
 
 /** Hard cap on rendered text-preview characters, so a large attached log/CSV cannot hang the tab painting one giant `<pre>`. */
@@ -164,7 +164,8 @@ function useAttachmentTextPreviewEffect({ attemptText, cachedFile, readText, set
         setText({ content: truncated ? full.slice(0, MAX_TEXT_PREVIEW_CHARS) : full, truncated });
       })
       .catch(() => {
-        // Leave text undefined so the view can report a failed read without displaying stale content.
+        // A file this extension-list called "text-ish" that fails to decode as text falls back to
+        // the honest unsupported view via `text` staying `undefined`, rather than showing garbage.
         if (!canceled) setText(undefined);
       })
       .finally(() => {

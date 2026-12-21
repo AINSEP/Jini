@@ -2,16 +2,17 @@
  * @module AttachmentPreviewModal
  *
  * The "can we see it again" modal `MessageRow.tsx`'s attachment chip opens: an image scaled to fit,
- * a scrollable table or monospace pane for a text-ish file, or the
+ * a scrollable monospace pane for a text-ish file, or - honestly, never a faked preview - the
  * filename/type/size for anything else. All state/effects live in `useAttachmentPreviewModal`; this
  * is the presentational shell, native-`<dialog>`-based like `Markdown.tsx`'s `TableBlock` pop-out.
  * With `navigation` (more than one image in the message or the composer's staged set) a footer adds
  * previous/next side by side in the bottom-right corner, plus ←/→ on the dialog.
+ * Delimited attachments open as tables when their cached text contains complete records.
  */
 import { useT } from '../hooks/context.js';
 import { Icon } from './Icon.js';
 import type { ChatAttachment } from '../../core/index.js';
-import { looksLikeImageAttachment, useAttachmentPreviewModal, type AttachmentPreviewController } from './AttachmentPreviewModal.hooks.js';
+import { looksLikeImageAttachment, useAttachmentPreviewModal, type AttachmentPreviewController, type AttachmentTextPreview } from './AttachmentPreviewModal.hooks.js';
 import { readAttachmentTable } from './attachment-table-preview.js';
 import type { AttachmentPreviewNavigation } from './AttachmentGallery.hooks.js';
 
@@ -66,10 +67,12 @@ export function AttachmentPreviewModal({ attachment, onClose, navigation, hooks 
 interface AttachmentPreviewBodyProps {
   attachment: ChatAttachment;
   preview: AttachmentPreviewController;
+  useTHook?: typeof useT;
 }
 
 /** The image, the text pane, or - for anything else - the filename/type/size card. */
-function AttachmentPreviewBody({ attachment, preview }: AttachmentPreviewBodyProps) {
+function AttachmentPreviewBody({ attachment, preview, useTHook = useT }: AttachmentPreviewBodyProps) {
+  const t = useTHook();
   if (preview.status === 'image' && preview.imageUrl) {
     return (
       <img
@@ -80,25 +83,27 @@ function AttachmentPreviewBody({ attachment, preview }: AttachmentPreviewBodyPro
       />
     );
   }
-  if (preview.status === 'text') return <AttachmentTextPane name={attachment.name} preview={preview} />;
-  return <AttachmentMetaCard attachment={attachment} sizeLabel={preview.sizeLabel} />;
+  // The text status means a cached file was eligible for reading, even if the read failed.
+  if (preview.status === 'text' && preview.textLoading) {
+    return <div className="jini-attachment-preview-loading">{t('Loading…')}</div>;
+  }
+  if (preview.status === 'text' && preview.text) {
+    return <AttachmentTextPane name={attachment.name} text={preview.text} />;
+  }
+  return <AttachmentMetaCard attachment={attachment} sizeLabel={preview.sizeLabel} readFailed={preview.status === 'text'} />;
 }
 
-function AttachmentTextPane({ name, preview, useTHook = useT }: {
-  name: string; preview: AttachmentPreviewController; useTHook?: typeof useT;
+function AttachmentTextPane({ name, text, useTHook = useT }: {
+  name: string; text: AttachmentTextPreview; useTHook?: typeof useT;
 }) {
   const t = useTHook();
-  if (preview.textLoading) return <div className="jini-attachment-preview-loading">{t('Loading…')}</div>;
-  // A rejected file read leaves no content. An empty but readable file still has a text preview.
-  if (!preview.text) return <div className="jini-attachment-preview-error" role="status">{t('The attachment could not be read as text.')}</div>;
-
-  const table = readAttachmentTable(name, preview.text);
-  const note = attachmentTruncationNote(t, preview.text.truncated, table);
+  const table = readAttachmentTable(name, text);
+  const note = attachmentTruncationNote(t, text.truncated, table);
   return (
     <div className="jini-attachment-preview-text-pane">
       {table?.kind === 'table'
         ? <AttachmentTable name={name} label={t('Scrollable table preview')} header={table.header} rows={table.rows} />
-        : <pre className="jini-attachment-preview-text">{preview.text.content}</pre>}
+        : <pre className="jini-attachment-preview-text">{text.content}</pre>}
       {table?.kind === 'malformed' && (
         <div className="jini-attachment-preview-error">{t('The table contains malformed quoted fields. Showing plain text.')}</div>
       )}
@@ -137,7 +142,12 @@ function AttachmentTable({ name, label, header, rows }: { name: string; label: s
   );
 }
 
-function AttachmentMetaCard({ attachment, sizeLabel, useTHook = useT }: { attachment: ChatAttachment; sizeLabel: AttachmentPreviewController['sizeLabel'] } & { useTHook?: typeof useT }) {
+function AttachmentMetaCard({ attachment, sizeLabel, readFailed, useTHook = useT }: {
+  attachment: ChatAttachment;
+  sizeLabel: AttachmentPreviewController['sizeLabel'];
+  readFailed: boolean;
+  useTHook?: typeof useT;
+}) {
   const t = useTHook();
   return (
     <div className="jini-attachment-preview-meta">
@@ -155,7 +165,9 @@ function AttachmentMetaCard({ attachment, sizeLabel, useTHook = useT }: { attach
           <span>{sizeLabel}</span>
         </div>
       ) : null}
-      <div className="jini-attachment-preview-meta-note">{t('A preview is not available for this file.')}</div>
+      <div className="jini-attachment-preview-meta-note" role={readFailed ? 'status' : undefined}>
+        {readFailed ? t('The attachment could not be read as text.') : t('A preview is not available for this file.')}
+      </div>
     </div>
   );
 }
