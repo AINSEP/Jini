@@ -202,10 +202,16 @@ function LayoutReadStatus({ read, labels, retry }: { read: ReadState; labels: La
   return <><p role="alert">{labels.readFailure}</p><button type="button" onClick={retry}>{labels.retry}</button></>;
 }
 
-function LayoutEditor({ selection, labels, readLayout, setLayout, onSaved }: LayoutPanelProps & { selection: Selection }) {
+function LayoutEditor({
+  selection, labels, readLayout, setLayout, onSaved, useLayoutReadHook = useLayoutRead, useLayoutWriteHook = useLayoutWrite,
+}: LayoutPanelProps & {
+  selection: Selection;
+  useLayoutReadHook?: typeof useLayoutRead;
+  useLayoutWriteHook?: typeof useLayoutWrite;
+}) {
   const { boardId, screenId, handle, revision } = selection;
-  const { read, retry } = useLayoutRead(selection, readLayout);
-  const { save, status, savedRevision } = useLayoutWrite(setLayout, onSaved);
+  const { read, retry } = useLayoutReadHook(selection, readLayout);
+  const { save, status, savedRevision } = useLayoutWriteHook(setLayout, onSaved);
   const [mode, setMode] = useState<typeof modes[number]>('');
   const [sizing, setSizing] = useState<typeof sizes[number]>('');
   const [formKey, setFormKey] = useState(0);
