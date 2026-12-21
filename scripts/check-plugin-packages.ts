@@ -110,10 +110,10 @@ async function publishedPluginPackage(required: { name: string; version: string;
   return join(destination, 'package');
 }
 
-async function pluginDigests(required: { root: string; kind: CatalogEntry['kind'] }): Promise<Record<string, string>> {
+async function pluginDigests(required: { root: string; kind: CatalogEntry['kind']; id: string }): Promise<Record<string, string>> {
   const digests = await computePluginIntegrity({ sourceDir: required.root });
   return required.kind === 'provider' ? digests : Object.fromEntries(Object.entries(digests)
-    .filter(([path]) => isPublishedAgentPluginFile({ path })));
+    .filter(([path]) => isPublishedAgentPluginFile({ path, pluginId: required.id })));
 }
 
 /** Compare catalog metadata and hashes with the bytes the chosen release will actually serve. */
@@ -122,7 +122,7 @@ async function assertCatalogArtifact(required: { entry: CatalogEntry; packageRoo
   const artifactRoot = join(packageRoot, entry.path);
   const pkg = JSON.parse(readFileSync(join(packageRoot, 'package.json'), 'utf8')) as Parameters<typeof catalogEntry>[0]['packageManifest'];
   const plugin = JSON.parse(readFileSync(join(artifactRoot, entry.kind === 'agent' ? 'plugin.json' : 'jini.plugin.json'), 'utf8')) as PluginManifest;
-  const digests = await pluginDigests({ root: artifactRoot, kind: entry.kind });
+  const digests = await pluginDigests({ root: artifactRoot, kind: entry.kind, id: entry.id });
   const sources = await readCatalogI18nSources({
     entry: { ...entry, expectedDigests: digests },
     artifactRoot,
@@ -144,7 +144,7 @@ async function assertAgentVersion(required: { entry: CatalogEntry; previousRoot:
   const manifest = join(artifactRoot, 'plugin.json');
   if (!existsSync(manifest)) return;
   const previous = JSON.parse(readFileSync(manifest, 'utf8')) as PluginManifest;
-  const digests = await pluginDigests({ root: artifactRoot, kind: 'agent' });
+  const digests = await pluginDigests({ root: artifactRoot, kind: 'agent', id: entry.id });
   if (isDeepStrictEqual(digests, entry.expectedDigests)) return;
   if (!semver.valid(entry.pluginVersion) || !semver.valid(previous.version) || !semver.gt(entry.pluginVersion, previous.version)) {
     throw new TypeError(`Agent plugin ${entry.id} changed without advancing ${previous.version}`);
