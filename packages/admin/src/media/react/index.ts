@@ -45,6 +45,8 @@ function mediaPickerFactory({ overlays, useController }: { overlays: OverlayPort
         signal?.addEventListener('abort', onAbort, { once: true });
         if (signal?.aborted) abort.abort();
         try {
+          // Callers can supply an already-aborted signal to an injected overlay port.
+          if (abort.signal.aborted) return null;
           return await overlays.open(
             {
               render: ({ resolve, cancel }) =>
