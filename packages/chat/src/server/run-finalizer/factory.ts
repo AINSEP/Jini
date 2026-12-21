@@ -100,14 +100,14 @@ const unrefTimers: RunTimerPort = {
 };
 
 /** Default diagnostic sink; cleanup errors are reduced to their class and code. */
-const consoleDiagnostics = createConsoleLogger({ prefix: "[assistant-run-finalizer]" });
+const consoleLogger = createConsoleLogger({ prefix: "[assistant-run-finalizer]" });
 const consoleRunLog: RunLogPort = {
   error({ operation, runId, error }) {
     // A checkpoint is retried; a watch failure ends observation of this attempt.
     const action = operation === "checkpoint" ? "checkpoint of" : "watching";
-    consoleDiagnostics.error({ message: `${action} run ${runId} failed` }, { error });
+    consoleLogger.error({ message: `${action} run ${runId} failed` }, { error });
   },
-  warn: ({ error }) => consoleDiagnostics.warn({ message: "attempt resource cleanup unavailable" }, { error }),
+  warn: ({ error }) => consoleLogger.warn({ message: "attempt resource cleanup unavailable" }, { error }),
 };
 
 /** What a terminal write needs. `ledger` is the host's own object, called as `ledger.settle(...)`. */
