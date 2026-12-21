@@ -629,6 +629,11 @@
   cursor: pointer;
 }
 
+/* An unchecked checkbox's outline is the only visible state indicator. */
+:where([data-color-scheme="dark"], [data-theme="dark"]) .admin-chat-dock .jini-conv-item-check {
+  border-color: var(--jini-chat-muted);
+}
+
 .admin-chat-dock .jini-conv-item-check:hover {
   border-color: var(--jini-chat-muted);
   opacity: 1;

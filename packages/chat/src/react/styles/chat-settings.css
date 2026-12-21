@@ -19,7 +19,8 @@
   --jini-chat-settings-default-danger: var(--jini-theme-dark-danger, #ff8b80);
   --jini-chat-settings-default-selected-bg: var(--jini-chat-settings-default-bg);
   --jini-chat-settings-default-track: var(--jini-chat-settings-default-muted);
-  --jini-chat-settings-default-thumb: var(--jini-chat-settings-default-bg);
+  /* Dark tracks use light ink, so use the paired dark ink for the thumb. */
+  --jini-chat-settings-default-thumb: var(--jini-theme-dark-primary-ink, #202020);
 }
 .jini-chat-settings-dialog {
   box-sizing: border-box;
@@ -121,7 +122,7 @@ button.jini-chat-settings-segment:hover { opacity: 1; }
 }
 .jini-chat-settings-dialog input[type="checkbox"][role="switch"]::after {
   content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
-  background: var(--jini-control-thumb-bg, var(--jini-chat-settings-default-thumb, #fff)); box-shadow: var(--jini-control-thumb-shadow, 0 1px 2px #0003); transition: transform 120ms ease;
+  background: var(--jini-chat-settings-switch-thumb, var(--jini-chat-settings-default-thumb, var(--jini-control-thumb-bg, #fff))); box-shadow: var(--jini-control-thumb-shadow, 0 1px 2px #0003); transition: transform 120ms ease;
 }
 .jini-chat-settings-dialog input[type="checkbox"][role="switch"]:checked { background: var(--jini-chat-settings-accent, var(--jini-chat-settings-default-accent, #3b66c4)); border-color: var(--jini-chat-settings-accent, var(--jini-chat-settings-default-accent, #3b66c4)); }
 .jini-chat-settings-dialog input[type="checkbox"][role="switch"]:checked::after { transform: translateX(16px); }
