@@ -1,5 +1,5 @@
 import type { ToolDescriptor } from '@jini-ai/core';
-import { catalogProvenance } from '@jini-ai/core/tool-search-ranker';
+import { catalogProvenance, type ToolCatalogProvenance } from '@jini-ai/core/tool-search-ranker';
 import { commandSource } from './tools/tool-catalog-tools.js';
 import { DEFAULT_TOOL_SEARCH_LIMIT, toolSearchHitText } from '@jini-ai/core/tool-call-text';
 import type { ToolCatalogBinding, ToolCatalogDescriptor } from './command-surface-types.js';
@@ -27,7 +27,7 @@ export function createCommandScope<Ctx>({ snapshot, host, context, signal }: {
   function commandContext({ original }: Entry): CommandContext<Ctx> {
     return { toolId: original.id, command: original, context, ...(signal === undefined ? {} : { signal }) };
   }
-  function describe({ id }: { id: string }): ToolCatalogDescriptor | null {
+  function describe({ id }: { id: string }): (ToolDescriptor & ToolCatalogProvenance) | null {
     const entry = snapshot.byId.get(id);
     if (!entry) return null;
     const registered = entry.availability.descriptor;

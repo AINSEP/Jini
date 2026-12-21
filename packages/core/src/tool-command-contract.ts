@@ -94,7 +94,7 @@ function issueText({ path, kind, expectedType, receivedType }: CommandInputIssue
   switch (kind) {
     case 'missing': return `Missing required field ${JSON.stringify(path)}.`;
     case 'unknown': return `${name} is not accepted.`;
-    case 'wrong_type': return `${name} expected ${expectedType ?? 'the type declared in the schema'} and received ${receivedType ?? 'an unknown type'}.`;
+    case 'wrong_type': return `${name} has the wrong type. Expected ${expectedType ?? 'the type declared in the schema'} and received ${receivedType ?? 'an unknown type'}.`;
     case 'invalid': return `${name} does not meet the input requirements.`;
   }
 }
