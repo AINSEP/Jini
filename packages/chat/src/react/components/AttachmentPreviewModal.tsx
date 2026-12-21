@@ -84,8 +84,10 @@ function AttachmentPreviewBody({ attachment, preview }: AttachmentPreviewBodyPro
   return <AttachmentMetaCard attachment={attachment} sizeLabel={preview.sizeLabel} />;
 }
 
-function AttachmentTextPane({ name, preview }: { name: string; preview: AttachmentPreviewController }) {
-  const t = useT();
+function AttachmentTextPane({ name, preview, useTHook = useT }: {
+  name: string; preview: AttachmentPreviewController; useTHook?: typeof useT;
+}) {
+  const t = useTHook();
   if (preview.textLoading) return <div className="jini-attachment-preview-loading">{t('Loading…')}</div>;
   // A rejected file read leaves no content. An empty but readable file still has a text preview.
   if (!preview.text) return <div className="jini-attachment-preview-error" role="status">{t('The attachment could not be read as text.')}</div>;
@@ -95,7 +97,7 @@ function AttachmentTextPane({ name, preview }: { name: string; preview: Attachme
   return (
     <div className="jini-attachment-preview-text-pane">
       {table?.kind === 'table'
-        ? <AttachmentTable name={name} header={table.header} rows={table.rows} />
+        ? <AttachmentTable name={name} label={t('Scrollable table preview')} header={table.header} rows={table.rows} />
         : <pre className="jini-attachment-preview-text">{preview.text.content}</pre>}
       {table?.kind === 'malformed' && (
         <div className="jini-attachment-preview-error">{t('The table contains malformed quoted fields. Showing plain text.')}</div>
@@ -120,10 +122,9 @@ function attachmentTruncationNote(
   return textTruncated ? t('Preview truncated — this file is larger than the preview limit.') : undefined;
 }
 
-function AttachmentTable({ name, header, rows }: { name: string; header: string[]; rows: string[][] }) {
-  const t = useT();
+function AttachmentTable({ name, label, header, rows }: { name: string; label: string; header: string[]; rows: string[][] }) {
   return (
-    <div className="jini-attachment-preview-table-scroll" role="region" aria-label={t('Scrollable table preview')} tabIndex={0}>
+    <div className="jini-attachment-preview-table-scroll" role="region" aria-label={label} tabIndex={0}>
       <table aria-label={name}>
         <thead><tr>{header.map((cell, index) => <th key={index} scope="col">{cell}</th>)}</tr></thead>
         <tbody>
