@@ -158,14 +158,8 @@ export function createCommandHistory({ store, replay }: CommandHistoryPorts, { l
 
 export type CommandHistory = ReturnType<typeof createCommandHistory>;
 
-/** Register scoped history through the host policy and executor. */
-export function createHistoryToolRegistrations({ history, policy }: {
-  history: CommandHistory;
-  policy: ToolPolicy;
-}): ToolRegistration[] {
-  const string = { type: 'string', minLength: 1 };
-  const direction = { enum: ['undo', 'redo'] };
-  const registration = (id: string, copy: Pick<ToolRegistration['descriptor'], 'purpose' | 'description' | 'metadata'>, readOnly: boolean, properties: Record<string, unknown>,
+function bindHistoryRegistration(policy: ToolPolicy) {
+  return (id: string, copy: Pick<ToolRegistration['descriptor'], 'purpose' | 'description' | 'metadata'>, readOnly: boolean, properties: Record<string, unknown>,
     required: string[], invoke: (input: Record<string, unknown>, scope: string) => Promise<unknown>): ToolRegistration => ({
     descriptor: { id, ...copy, readOnly, sideEffects: readOnly ? 'none' : 'mutates-durable-state',
       inputSchema: { type: 'object', properties, required, additionalProperties: false } },
@@ -176,10 +170,22 @@ export function createHistoryToolRegistrations({ history, policy }: {
       return invoke(record, principal.id);
     },
   });
-  const readDirection = ({ direction }: Record<string, unknown>) => {
-    if (direction === 'undo' || direction === 'redo') return direction;
-    throw new ToolInputError({ message: 'Choose undo or redo.' });
-  };
+}
+
+function readHistoryDirection({ direction }: Record<string, unknown>) {
+  // Tool handlers validate direction even when invoked without the descriptor's schema.
+  if (direction === 'undo' || direction === 'redo') return direction;
+  throw new ToolInputError({ message: 'Choose undo or redo.' });
+}
+
+/** Register scoped history through the host policy and executor. */
+export function createHistoryToolRegistrations({ history, policy }: {
+  history: CommandHistory;
+  policy: ToolPolicy;
+}): ToolRegistration[] {
+  const string = { type: 'string', minLength: 1 };
+  const direction = { enum: ['undo', 'redo'] };
+  const registration = bindHistoryRegistration(policy);
   return [
     registration('history.list', {
       purpose: 'List the calling principal’s committed checkpoints.',
@@ -224,7 +230,7 @@ export function createHistoryToolRegistrations({ history, policy }: {
       } },
     }, true,
       { direction, checkpointId: string }, ['direction'], (input, scope) => history.preview({
-        scope, direction: readDirection(input), ...(typeof input.checkpointId === 'string' ? { checkpointId: input.checkpointId } : {}),
+        scope, direction: readHistoryDirection(input), ...(typeof input.checkpointId === 'string' ? { checkpointId: input.checkpointId } : {}),
       })),
     registration('history.apply', {
       purpose: 'Apply a reviewed undo or redo for the calling principal.',
@@ -246,7 +252,7 @@ export function createHistoryToolRegistrations({ history, policy }: {
       } },
     }, false,
       { direction, checkpointId: string, expectedRevision: string }, ['direction', 'checkpointId', 'expectedRevision'], (input, scope) => history.apply({
-        scope, direction: readDirection(input), checkpointId: requireString({ input, key: 'checkpointId' }),
+        scope, direction: readHistoryDirection(input), checkpointId: requireString({ input, key: 'checkpointId' }),
         expectedRevision: requireString({ input, key: 'expectedRevision' }),
       })),
   ];
