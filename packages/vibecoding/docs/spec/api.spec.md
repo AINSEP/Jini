@@ -236,6 +236,8 @@ always take precedence. First open captures allowed existing files, including bi
 | `history.undo()` / `redo()` | Select complete revisions, including exact creates/deletes, after capturing drift |
 | `history.entries()` / `retainedEntries()` | Private pointer changes; the latter includes undo and redo pins |
 | `snapshot()` / `restore({snapshot}, {label?} = {})` | Retained-manifest snapshot; restore is undoable, an expired snapshot throws |
+| `readRevision({revisionId})` | Saved revision as `{revisionId, parts, binaries}`: UTF-8 text by path, plus `{path, sha256, size}` for every other file; no capture, no generation check |
+| `readBytes({revisionId, relativePath})` | Copy of one saved file's exact bytes, text or binary; `INVALID_PATH` when the revision has no such file |
 | `target` | Existing-file UTF-8 `EditTarget`; direct replacements use the same whole-turn service |
 | `applyEdits({edits}, {label?} = {})` | Session adapter for replacements; aligned outcomes, no extra history transaction |
 | `close()` | Clear local history and collect unreferenced revisions/objects; later operations throw `CLOSED` |
@@ -278,7 +280,8 @@ token alone throws `CONFLICT` and keeps history. The same handle may retry after
 refresh/capture; reopening is not required. The private pointer write is the only and last write in
 a history transaction. Public `history.transaction` is refused; use `applyTurn`. `target.snapshot()`
 requires UTF-8 files and returns a retained-manifest ID; its restore uses that ID, not an arbitrary
-parts map. Binary-safe snapshots use `project.snapshot()`.
+parts map. Binary-safe snapshots use `project.snapshot()`; read their files with `readRevision` and
+`readBytes`. Neither pins the revision, and both throw `SNAPSHOT_EXPIRED` once it is collected.
 
 Garbage collection pins current plus both local history stacks. Snapshots do not independently pin
 storage and can expire. Undo and redo are session-local. The current pointer retains up to `historyLimit` distinct prior revisions across close and reopen (default 50, durable maximum 10,000). In a live session the undo and redo stacks can also pin revisions. Another writer's generation

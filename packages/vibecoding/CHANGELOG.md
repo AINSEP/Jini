@@ -7,6 +7,7 @@
 ## Unreleased
 
 - Record per-turn text changes and verify conditional Undo through host ports. Identified edit-history turns support conflict-safe Undo/Redo.
+- Read saved binary files back: `FileTreeProject.readRevision` lists a revision's text and binary files, and `readBytes` returns any file's exact bytes.
 
 ## 0.7.6
 
