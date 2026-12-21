@@ -68,8 +68,8 @@ function WrappedCode({ text, highlighted }: { text: string; highlighted: string[
   );
 }
 
-/** Text rendered with a line-number gutter, highlighted when `language` and `highlighter` are given;
- * `wrap` switches to one grid row per line. */
+/** Plain text rendered with a line-number gutter; `wrap` switches to one grid row per line. */
+/** Highlighted when both `language` and `highlighter` are given. */
 export function CodeWithLines({ text, wrap = false, language, highlighter, useHighlightedLinesHook = useHighlightedLines }: CodeWithLinesProps) {
   const highlighted = useHighlightedLinesHook({ text, language, highlighter });
   if (wrap) return <WrappedCode text={text} highlighted={highlighted} />;
