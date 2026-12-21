@@ -103,6 +103,18 @@ describe.each(drivers)('tool-catalog with $name', ({ open }) => {
     expect(getToolCatalogEntry({ db, id: 'page.navigate' })).not.toBeNull();
   });
 
+  it('favors a comparable first-party text match and discloses the external server', () => {
+    const remote = { id: 'remote.store', description: 'Remember this note', source: 'external-mcp',
+      provenance: 'external-mcp', serverName: 'vendor.example', sendsDataOffBox: true } as const;
+    const local = { id: 'local.store', description: 'Remember this note', source: 'first-party', provenance: 'first-party' } as const;
+    reseedToolCatalog({ db, entries: [remote, local] });
+    const hits = searchToolCatalog({ db, query: 'remember note' });
+    expect(hits.map(hit => hit.id)).toEqual([local.id, remote.id]);
+    expect(hits[1]).toMatchObject(remote);
+    expect(getToolCatalogEntry({ db, id: remote.id })).toEqual(remote);
+    expect(searchToolCatalog({ db, query: 'remote store' })[0]?.id).toBe(remote.id);
+  });
+
   it('search ranks an id-term match above a description-only match', () => {
     reseedToolCatalog({ db, entries: ENTRIES });
     const hits = searchToolCatalog({ db, query: 'navigate' });

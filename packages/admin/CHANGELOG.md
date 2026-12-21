@@ -1,3 +1,8 @@
+## Unreleased
+
+- Apply lazy outlet recovery to the media picker overlay.
+- Recover stale lazy pages and tabs with one guarded reload and a branded Reload action. Show actionable details for other load failures.
+
 ## 0.7.28
 
 - Release 0.7.28. No functional change in this package; versions move together.

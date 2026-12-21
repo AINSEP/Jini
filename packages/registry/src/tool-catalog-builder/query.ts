@@ -1,4 +1,4 @@
-import { toolSearchDescriptionLead } from '@jini-ai/core/tool-search-ranker';
+import { catalogProvenance, toolSearchDescriptionLead } from '@jini-ai/core/tool-search-ranker';
 import { toolDiscoveryMetadata, toolRegistryRevision } from '@jini-ai/core';
 import { nowIso } from '@jini-ai/core/primitives';
 import type { CatalogBuilderArgs, CatalogStoreFactory, ToolCatalogEntry, ToolCatalogQuery, ToolDescriptor } from './ports.js';
@@ -67,9 +67,16 @@ export function listToolCatalogEntries(
   const aliases = toolSearchAliasTargets(descriptors);
   return descriptors.filter(({ id }) => !aliases.has(id)).map(descriptor => ({
     id: descriptor.id,
-    source: required.classifier.classify({ id: descriptor.id }),
+    ...sourceFields(required, descriptor),
     description: required.enricher.authoredDescription({ description: descriptor.description ?? '' }),
   }));
+}
+
+function sourceFields({ classifier }: Pick<CatalogBuilderArgs, 'classifier'>, descriptor: ToolDescriptor) {
+  const source = classifier.classify({ id: descriptor.id });
+  const provenance = catalogProvenance(source, descriptor.metadata);
+  // A legacy first-party label must not contradict trusted external federation metadata.
+  return { source: source === 'first-party' && provenance.provenance === 'external-mcp' ? 'external-mcp' : source, ...provenance };
 }
 
 function indexedCopy({ descriptor, enricher, includeSearchKeywords, includeDoc2query }: {
@@ -133,7 +140,7 @@ export function buildToolCatalogQuery(
       id: descriptor.id,
       ...(descriptor.purpose === undefined ? {} : { purpose: descriptor.purpose }),
       ...(descriptor.usageNotes === undefined ? {} : { usageNotes: descriptor.usageNotes }),
-      source: required.classifier.classify({ id: descriptor.id }),
+      ...sourceFields(required, descriptor),
       ...indexedCopy({ descriptor, enricher: required.enricher, includeSearchKeywords, includeDoc2query }),
       ...(descriptor.inputSchema === undefined ? {} : { inputSchema: descriptor.inputSchema }),
     };

@@ -33,7 +33,7 @@
  */
 
 import type { JsonValue } from './primitives/json.js';
-import { CATEGORY, STRUCTURED_SECRET_FIELD_RE, type SecretRedactionOptions } from './redaction-patterns.js';
+import { CATEGORY, STRUCTURED_SECRET_FIELD_RE, looksLikeKeySecret, type SecretRedactionOptions } from './redaction-patterns.js';
 import { collectSpans } from './redaction-collectors.js';
 import { mergeSpans } from './redaction-spans.js';
 import { EXACT_SECRET_MARKER } from './redaction-exact-secrets.js';
@@ -117,7 +117,10 @@ function redactJsonObject(input: Record<string, JsonValue>, options: SecretRedac
 }
 
 function isLabeledValue(key: string, value: JsonValue, options: SecretRedactionOptions): boolean {
-  return options.policy !== 'exact-only' && STRUCTURED_SECRET_FIELD_RE.test(key) && !isCredentialSettings(key, value);
+  if (options.policy === 'exact-only') return false;
+  // Ordinary data keys use value shapes to distinguish credentials from identifiers.
+  if (key.toLowerCase() === 'key') return typeof value === 'string' && looksLikeKeySecret(value);
+  return STRUCTURED_SECRET_FIELD_RE.test(key) && !isCredentialSettings(key, value);
 }
 
 function isCredentialSettings(key: string, value: JsonValue): boolean {

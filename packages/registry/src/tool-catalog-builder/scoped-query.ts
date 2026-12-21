@@ -107,7 +107,11 @@ function offerEntry({ entry, view }: { entry: ToolCatalogEntry; view: ViewArgs }
 /** Adapter hits are structural and can carry extra keys. Never spread a full schema into search. */
 function searchHitView({ hit, inputSignature: signature, legacy }: { hit: ToolCatalogHit; inputSignature: string; legacy?: string | undefined }): ToolCatalogHit {
   const { id, source, description, score, readOnly, sideEffects } = hit;
-  return { id, source, description, score, inputSignature: signature, ...(legacy === undefined ? {} : { signature: legacy }),
+  const { provenance, serverName, sendsDataOffBox } = hit;
+  return { id, source, description, score, inputSignature: signature,
+    ...(provenance === undefined ? {} : { provenance }),
+    ...(serverName === undefined ? {} : { serverName }),
+    ...(sendsDataOffBox === undefined ? {} : { sendsDataOffBox }), ...(legacy === undefined ? {} : { signature: legacy }),
     ...(readOnly === undefined ? {} : { readOnly }), ...(sideEffects === undefined ? {} : { sideEffects }) };
 }
 

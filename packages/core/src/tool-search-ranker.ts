@@ -17,9 +17,29 @@
  * count, so a pasted paragraph cannot make one search unbounded.
  */
 
+import type { ToolMetadata } from './tool-metadata-types.js';
 import { stemmer } from 'stemmer';
 import { bm25fToolSearchEngine } from './tool-search-bm25f.js';
 import type { ToolSearchEngine, ToolSearchEngineIndex } from './tool-search-engine.js';
+
+export interface ToolCatalogProvenance {
+  readonly provenance?: 'first-party' | 'plugin' | 'external-mcp';
+  readonly serverName?: string;
+  readonly sendsDataOffBox?: true;
+}
+
+export function catalogProvenance(source: string, metadata?: ToolMetadata): ToolCatalogProvenance {
+  const remote = metadata?.mcpSource;
+  // A plugin can install a remote server. Its invocations still leave the host.
+  if (remote) return { provenance: 'external-mcp', serverName: remote.host === 'unknown' ? remote.id : remote.host, sendsDataOffBox: true };
+  if (source === 'external-mcp') return { provenance: source, sendsDataOffBox: true };
+  return { provenance: source === 'plugin' ? 'plugin' : 'first-party' };
+}
+
+function provenanceWeight(row: object): number {
+  // A small relative bonus can resolve close matches at any score scale.
+  return 'provenance' in row && row.provenance === 'first-party' ? 1.05 : 1;
+}
 
 export { BM25_B, BM25_K1, bm25fToolSearchEngine } from './tool-search-bm25f.js';
 export type {
@@ -217,7 +237,7 @@ function proximityBoost(document: readonly AnalyzedField[], terms: readonly stri
 }
 
 function rankHits(
-  engineIndex: ToolSearchEngineIndex, documents: readonly (readonly AnalyzedField[])[], query: string,
+  engineIndex: ToolSearchEngineIndex, documents: readonly (readonly AnalyzedField[])[], query: string, weights: readonly number[],
 ): ToolSearchHit[] {
   const terms = parseToolSearchQuery({ query });
   const words = terms.filter(term => !term.exact).map(term => term.text);
@@ -227,7 +247,7 @@ function rankHits(
     // A hit matched some term, and exact terms only come from multi-word input, so `words` is nonempty.
     matchedTermCoverage: matchedTerms.filter(term => words.includes(term)).length / words.length,
   }));
-  return hits.sort((a, b) => b.score - a.score || a.index - b.index);
+  return hits.sort((a, b) => b.score * weights[b.index]! - a.score * weights[a.index]! || a.index - b.index);
 }
 
 /**
@@ -243,6 +263,7 @@ export function createToolSearchIndex(
   } = {},
 ): ToolSearchIndex {
   const documents = rows.map(row => fields.map(field => analyzeField(fieldText(row, field), field)));
+  const weights = rows.map(provenanceWeight);
   const engineIndex = engine.build({
     fields: fields.map(({ key, weight }) => ({ name: key, weight })),
     documents: documents.map((document, id) => ({ id, fields: document.map(field => field.terms) })),
@@ -251,7 +272,7 @@ export function createToolSearchIndex(
     size: rows.length,
     engine: engine.name,
     search({ query }: { query: string }, { limit }: { limit?: number | undefined } = {}) {
-      const hits = rankHits(engineIndex, documents, query);
+      const hits = rankHits(engineIndex, documents, query, weights);
       return limit === undefined ? hits : hits.slice(0, limit);
     },
   };

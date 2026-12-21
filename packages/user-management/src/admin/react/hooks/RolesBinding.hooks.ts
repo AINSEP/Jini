@@ -1,7 +1,8 @@
 import { ScopeContext, type RolesScope } from './RolesScope.hooks.js';
 export { useRolesScope } from './RolesScope.hooks.js';
 export type { RolesScope, RolesTabProps, RolesPageProps } from './RolesScope.hooks.js';
-import { createElement, lazy } from 'react';
+import { createElement } from 'react';
+import { recoverableLazy } from '@jini-ai/ui-kit/react';
 import type { ReactNode } from 'react';
 import type { AdminInstance } from '@jini-ai/core/contracts/admin-module';
 import { rolesModule } from '../../roles.module.js';
@@ -9,8 +10,8 @@ import { rolesModule } from '../../roles.module.js';
 export function createRolesBinding({ module }: {
     module: typeof rolesModule;
 }, _optional: Record<string, never> = {}) {
-    const pages = { roles: { Page: lazy(() => import('../pages/RolesPage.js')), tabs: {
-                roles: lazy(() => import('../tabs/RolesTab.js')), policies: lazy(() => import('../tabs/PoliciesTab.js')),
+    const pages = { roles: { Page: recoverableLazy(() => import('../pages/RolesPage.js'), 'The Roles page could not open.'), tabs: {
+                roles: recoverableLazy(() => import('../tabs/RolesTab.js'), 'The Roles tab could not open.'), policies: recoverableLazy(() => import('../tabs/PoliciesTab.js'), 'The Policies tab could not open.'),
             } } };
     function Provider({ admin, children }: {
         admin: AdminInstance;
