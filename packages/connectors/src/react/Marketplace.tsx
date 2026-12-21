@@ -1,19 +1,20 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { marketplaceListings } from '../catalog/marketplace.js';
 import { createRegistryClient, type RegistryClient, type RegistryPage } from '../catalog/registry-client.js';
 import { ConnectorError } from '../core/errors.js';
 import type { ConnectorFolderPort, ConnectorFolderRow, ConnectorListing, ConnectorsCopy } from '../ports/index.js';
 import { ConnectorFailure } from './AddConnectorDialog.js';
 
-const publicRegistry = createRegistryClient({
-  fetch: ({ url, signal }) => fetch(url, { signal: signal ?? null }),
-});
+function createBrowserRegistry(fetchEndpoint: typeof globalThis.fetch = globalThis.fetch): RegistryClient {
+  return createRegistryClient({ fetch: ({ url, signal }) => fetchEndpoint(url, { signal: signal ?? null }) });
+}
 const emptyRows: readonly ConnectorFolderRow[] = [];
 const emptyFolder: ConnectorFolderPort = { list: () => emptyRows, subscribe: () => () => undefined };
 
 export interface MarketplaceProps {
   readonly folder?: ConnectorFolderPort;
   readonly registry?: RegistryClient;
+  readonly fetchEndpoint?: typeof globalThis.fetch;
 }
 
 function registryFailure(cause: unknown): ConnectorError {
@@ -24,13 +25,15 @@ function registryFailure(cause: unknown): ConnectorError {
 
 export function Marketplace({
   folder = emptyFolder,
-  registry = publicRegistry,
+  registry,
+  fetchEndpoint,
   copy,
   renderListings,
 }: MarketplaceProps & {
   copy: ConnectorsCopy;
   renderListings: (listings: readonly ConnectorListing[]) => React.ReactNode;
 }) {
+  const client = useMemo(() => registry ?? createBrowserRegistry(fetchEndpoint), [registry, fetchEndpoint]);
   const folderRows = useSyncExternalStore(folder.subscribe, folder.list, folder.list);
   const [search, setSearch] = useState('');
   const [pages, setPages] = useState<RegistryPage[]>([]);
@@ -42,7 +45,7 @@ export function Marketplace({
     let active = true;
     const timer = setTimeout(() => {
       const query = { search: search.trim(), ...(cursor === undefined ? {} : { cursor }) };
-      void registry.list(query).then(
+      void client.list(query).then(
         (page) => {
           // Ignore results from a previous query and append only explicit pagination requests.
           if (!active) return;
@@ -58,7 +61,7 @@ export function Marketplace({
       );
     }, 180);
     return () => { active = false; clearTimeout(timer); };
-  }, [registry, search, cursor]);
+  }, [client, search, cursor]);
 
   const next = pages.at(-1)?.nextCursor;
   const listings = marketplaceListings({ folder: folderRows, registry: pages.flatMap((page) => page.listings), search });
