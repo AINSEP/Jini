@@ -470,7 +470,7 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
         afterTools: () => {
           ensureToolCatalogTables({ db: sqlite.connection });
           reseedToolCatalog({ db: sqlite.connection, entries: context.kernel.registry.list({}).map(descriptor => ({
-              id: descriptor.id, source: 'first-party',
+              id: descriptor.id, source: descriptor.metadata?.mcpSource ? 'external-mcp' : 'first-party',
               ...catalogProvenance('first-party', descriptor.metadata),
               description: descriptor.description ?? descriptor.id,
               ...(descriptor.purpose === undefined ? {} : { purpose: descriptor.purpose }),

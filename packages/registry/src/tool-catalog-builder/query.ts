@@ -74,7 +74,9 @@ export function listToolCatalogEntries(
 
 function sourceFields({ classifier }: Pick<CatalogBuilderArgs, 'classifier'>, descriptor: ToolDescriptor) {
   const source = classifier.classify({ id: descriptor.id });
-  return { source, ...catalogProvenance(source, descriptor.metadata) };
+  const provenance = catalogProvenance(source, descriptor.metadata);
+  // A legacy first-party label must not contradict trusted external federation metadata.
+  return { source: source === 'first-party' && provenance.provenance === 'external-mcp' ? 'external-mcp' : source, ...provenance };
 }
 
 function indexedCopy({ descriptor, enricher, includeSearchKeywords, includeDoc2query }: {
