@@ -103,6 +103,7 @@ export const grokBuildAgentDef = {
   promptViaFile: true,
   promptViaStdin: false,
   streamFormat: 'plain',
+  liveChat: { transport: 'acp', peerTurns: 'record-only', acpArgs: () => ['agent', 'stdio'] },
   installUrl: 'https://x.ai/cli',
   docsUrl: 'https://x.ai/cli',
   // No `externalMcpInjection`: Grok Build does ship native MCP support and
