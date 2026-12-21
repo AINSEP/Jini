@@ -292,6 +292,19 @@ for (const view of ['month', 'week']) {
   });
 }
 
+test('an event chip exposes the full title and keeps its resize handle with the event', () => {
+  const title = 'Check "launch" & review the complete campaign schedule';
+  const events = [{ id: 'launch', title, allDay: true, start: today, end: '2026-03-09' }];
+  const fragment = JSDOM.fragment(renderCalendarFragment({ today, timeZone, events }));
+  const chip = fragment.querySelector('.jini-calendar__entry');
+  const button = chip.querySelector('button[data-action="select"]');
+  assert.equal(button.title, title);
+  assert.equal(button.textContent.trim(), 'All day ' + title);
+  const handle = chip.querySelector(':scope > [data-resize]');
+  assert.equal(handle.dataset.resize, button.dataset.index);
+  assert.equal(handle.draggable, true);
+});
+
 test('week start defaults to the display locale or navigator language', (t) => {
   for (const [locale, first] of [
     ['en-US', '2026-03-08'],

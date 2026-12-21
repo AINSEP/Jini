@@ -143,10 +143,17 @@
 }
 .jini-calendar__day[data-today="true"] { background: var(--jini-calendar-soft); }
 .jini-calendar__day[data-today="true"] > button { color: var(--jini-calendar-ink); }
-.jini-calendar__entry { display: flex; margin-top: var(--jini-space-1, .25rem); }
-.jini-calendar button.jini-calendar__event {
+.jini-calendar__entry {
+  display: flex;
+  margin-top: var(--jini-space-1, .25rem);
   background: var(--jini-calendar-soft);
   color: var(--jini-calendar-accent);
+  border-radius: var(--jini-radius-sm, .25rem);
+  border-inline-start: .2em solid var(--jini-calendar-accent);
+}
+.jini-calendar button.jini-calendar__event {
+  background: transparent;
+  color: inherit;
   text-align: start;
   flex: 1;
   overflow: hidden;
@@ -154,16 +161,22 @@
   text-overflow: ellipsis;
   min-inline-size: 0;
   border: 0;
-  border-inline-start: .2em solid;
   padding: var(--jini-space-1, .25rem);
 }
 .jini-calendar .jini-calendar__primary,
-.jini-calendar button.jini-calendar__event[aria-pressed="true"] {
+.jini-calendar__entry:has(> [aria-pressed="true"]) {
   color: var(--jini-calendar-on-accent);
   background: var(--jini-calendar-accent);
 }
 .jini-calendar__entry [draggable="true"] { cursor: grab; }
-.jini-calendar__entry .jini-calendar__resize { cursor: ew-resize; align-self: center; color: var(--jini-calendar-muted); }
+.jini-calendar__entry .jini-calendar__resize {
+  display: none;
+  cursor: ew-resize;
+  align-items: center;
+  padding-inline: var(--jini-space-1, .25rem);
+}
+/* Give the title the full chip until the user interacts with the resize affordance. */
+.jini-calendar__entry:is(:hover, :focus-within) > .jini-calendar__resize { display: grid; }
 .jini-calendar__panel {
   display: grid;
   gap: var(--jini-space-3, .75rem);
@@ -194,7 +207,7 @@
   .jini-calendar__weekdays .jini-calendar__dow-long { display: none; }
   .jini-calendar__weekdays .jini-calendar__dow-narrow { display: inline; }
   .jini-calendar__grid:not([data-view="day"]) button.jini-calendar__event strong { display: none; }
-  .jini-calendar__grid:not([data-view="day"]) .jini-calendar__resize { display: none; }
+  .jini-calendar__grid:not([data-view="day"]) .jini-calendar__entry > .jini-calendar__resize { display: none; }
 }
 @container (max-width: 24rem) {
   .jini-calendar__grid:not([data-view="day"]) { grid-template-columns: 1fr; }
@@ -208,6 +221,6 @@
   .jini-calendar__grid:not([data-view="day"]) .jini-calendar__day .jini-calendar__dow { display: inline; }
   .jini-calendar__grid:not([data-view="day"]) .jini-calendar__day[data-outside="true"]:not(:has(.jini-calendar__entry)) { display: none; }
   .jini-calendar__grid:not([data-view="day"]) button.jini-calendar__event strong { display: inline; }
-  .jini-calendar__grid:not([data-view="day"]) .jini-calendar__resize { display: inline; }
+  .jini-calendar__grid:not([data-view="day"]) .jini-calendar__entry:is(:hover, :focus-within) > .jini-calendar__resize { display: grid; }
 }
 .jini-calendar__list { flex: 1; list-style: none; padding: 0; }
