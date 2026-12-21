@@ -153,6 +153,7 @@
   "dependencies": {
     "@jini-ai/protocol": "workspace:^",
     "zod": "^4.6.7",
+    "@jini-ai/diagnostics": "workspace:^",
     "@jini-ai/core": "workspace:^"
   }
 }
