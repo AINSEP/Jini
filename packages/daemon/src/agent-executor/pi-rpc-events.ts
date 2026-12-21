@@ -59,6 +59,14 @@ interface WirePiRpcLifecycleContext extends TerminateChildTreeDeps {
  * established "explicitly out of scope" discipline for other follow-ups:
  * multi-turn tool continuation, resumable session ids, etc.).
  */
+function piSessionOptions(ctx: WirePiRpcLifecycleContext): NonNullable<Parameters<WirePiRpcLifecycleContext['attachPiRpcSession']>[1]> {
+  return {
+    ...(ctx.model !== undefined ? { model: ctx.model } : {}),
+    ...(ctx.imagePaths.length > 0 ? { imagePaths: [...ctx.imagePaths] } : {}),
+    ...(ctx.uploadRoot !== undefined ? { uploadRoot: ctx.uploadRoot } : {}),
+  };
+}
+
 function wirePiRpcLifecycle(ctx: WirePiRpcLifecycleContext): void {
   const modelReceipt = createModelReceiptTracker({ identityKind: ctx.identityKind, startingModel: ctx.model }, { models: ctx.modelCatalog?.models });
   const { runId, agentId, child, lifecycle, journal, startupTrace } = ctx;
@@ -85,9 +93,10 @@ function wirePiRpcLifecycle(ctx: WirePiRpcLifecycleContext): void {
   let session: ReturnType<WirePiRpcLifecycleContext['attachPiRpcSession']> | null = null;
   const unsubscribeCancel = lifecycle.onCancelRequested({ runId: runId, listener: () => {
     state.cancelRequested = true;
+    if (ctx.live) { ctx.live.cancel(() => session?.abort()); return; }
     session?.abort();
     // RPC abort ends a live turn without destroying its conversation.
-    if (!ctx.live) void terminateChildTreeBestEffort({ deps: ctx, child, runId, phase: 'cancel', onCleanupFailure: ctx.onCleanupFailure });
+    void terminateChildTreeBestEffort({ deps: ctx, child, runId, phase: 'cancel', onCleanupFailure: ctx.onCleanupFailure });
   } });
 
   const finish = (code: number | null, signal: NodeJS.Signals | null) => {
@@ -105,8 +114,14 @@ function wirePiRpcLifecycle(ctx: WirePiRpcLifecycleContext): void {
   if (live) live.onExit(finish);
   else child.once('close', (code, signal) => { void finish(code, signal); });
 
-  session = ctx.attachPiRpcSession({ child: ctx.child, prompt: ctx.prompt,
-    send: createRpcAgentEventSender({ runId, lifecycle, state, modelReceipt, enqueueEmit, startupTrace }) }, { ...(live ? { live: { nextRequestId: live.nextRequestId, onTurnEnd: () => queueMicrotask(() => live.finish(() => finish(0, null))) } } : {}), ...(ctx.model !== undefined ? { model: ctx.model } : {}), ...(ctx.imagePaths.length > 0 ? { imagePaths: [...ctx.imagePaths] } : {}), ...(ctx.uploadRoot !== undefined ? { uploadRoot: ctx.uploadRoot } : {}) });
+  const options = piSessionOptions(ctx);
+  // Finish outside the parser callback so the controller and raw event queue are settled first.
+  if (live) options.live = {
+    nextRequestId: live.nextRequestId,
+    onTurnEnd: () => queueMicrotask(() => live.finish(() => finish(0, null))),
+  };
+  session = ctx.attachPiRpcSession({ child, prompt: ctx.prompt,
+    send: createRpcAgentEventSender({ runId, lifecycle, state, modelReceipt, enqueueEmit, startupTrace }) }, options);
 }
 
 function piRpcCloseStatus({ cancelRequested, getSession }: {

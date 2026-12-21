@@ -159,13 +159,24 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
   return dispatchChild({ scope, staged, warm, spawn });
 }
 
+function dispatchStagedPrompt({ scope, staged, child, turn, stdinHandle }: {
+  scope: ExecutorScope; staged: StagedLaunch; child: ChildProcess; turn: LiveTurn | undefined;
+  stdinHandle: ReturnType<typeof wireSpawnedInput>;
+}) {
+  const { admitted: { streamFormat, input, def, modelCatalog, imageDelivery, overlay: { overlayDelivery } },
+    cleanupStagedFiles, lock: { releaseStagedResources }, mcpBridge } = staged.prepared;
+  return dispatchPrompt({ live: turn?.rpc, scope, streamFormat: turn?.rpc?.format ?? streamFormat, input,
+    def: withLivePromptInput(def, turn), child, modelCatalog, cleanupStagedFiles, releaseStagedResources,
+    mcpBridge, overlayDelivery, imageDelivery, stdinHandle });
+}
+
 async function dispatchChild({ scope, staged, warm, spawn }: {
   scope: ExecutorScope; staged: StagedLaunch;
   warm: { child: ChildProcess; turn: LiveTurn } | undefined;
   spawn: (command: CommandInvocation) => SpawnAgentChildProcessResult;
 }): Promise<void> {
   const { prepared, invocation } = staged;
-  const { admitted: { input, def, streamFormat, modelCatalog, imageDelivery, overlay: { overlayDelivery } }, resources, cleanupStagedFiles, mcpBridge, lock } = prepared;
+  const { admitted: { input, def }, resources, lock } = prepared;
   const { releaseRuntimeLock, releaseStagedResources, selectedModel } = lock;
   const spawnResult = warm ? { kind: 'ok' as const, child: warm.child } : spawn(invocation);
   if (spawnResult.kind === 'error') {
@@ -205,6 +216,6 @@ async function dispatchChild({ scope, staged, warm, spawn }: {
   armHandoffWatcher({ runtimeLockHold: lock.hold, handoffInput: { logFilePath: resources.preparedLogFile?.path, model: selectedModel, processExited: lock.processExited }, release: releaseRuntimeLock }
   );
 
-  await dispatchPrompt({ live: warm?.turn.rpc, scope, streamFormat: warm?.turn.rpc?.format ?? streamFormat, input, def: withLivePromptInput(def, warm?.turn), child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, imageDelivery, stdinHandle }, {});
+  await dispatchStagedPrompt({ scope, staged, child, turn: warm?.turn, stdinHandle });
   scope.warm?.settlePrompt({ runId, delivered: true });
 }

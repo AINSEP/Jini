@@ -25,6 +25,7 @@ export interface LiveTurn<Platform extends LiveSessionPlatform> {
     onExit(listener: (code: number | null, signal: Platform['signal'] | null) => Promise<void>): void;
     finish(settle: () => Promise<void>, sessionId?: string | null): void;
     nextRequestId(): number;
+    cancel(interrupt: () => void): void;
   };
   readonly promptInputFormat?: 'stream-json';
   ownerMessageId: string;

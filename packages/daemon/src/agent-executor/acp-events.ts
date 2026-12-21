@@ -132,9 +132,10 @@ function wireAcpLifecycle(ctx: WireAcpLifecycleContext): ReturnType<WireAcpLifec
   let controller: ReturnType<WireAcpLifecycleContext['attachAcpSession']> | null = null;
   const unsubscribeCancel = lifecycle.onCancelRequested({ runId: runId, listener: () => {
     state.cancelRequested = true;
+    if (ctx.live) { ctx.live.cancel(() => controller?.abort()); return; }
     controller?.abort();
     // The live ACP driver waits for the prompt response after session/cancel.
-    if (!ctx.live) void terminateChildTreeBestEffort({ deps: ctx, child, runId, phase: 'cancel', onCleanupFailure: ctx.onCleanupFailure });
+    void terminateChildTreeBestEffort({ deps: ctx, child, runId, phase: 'cancel', onCleanupFailure: ctx.onCleanupFailure });
   } });
 
   const finish = (code: number | null, signal: NodeJS.Signals | null) => {

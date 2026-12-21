@@ -3,6 +3,8 @@ import { StringDecoder } from 'node:string_decoder';
 import { randomUUID } from 'node:crypto';
 import type { LiveBinding, RuntimeLiveSession, RuntimeLiveSessionPorts } from '@jini-ai/core/contracts/agents/live-chat-session';
 
+const INTERRUPT_GRACE_MS = 5_000;
+
 type Platform = { child: ChildProcess; stderr: Buffer; signal: NodeJS.Signals };
 type Session = RuntimeLiveSession<Platform>;
 type Ports = RuntimeLiveSessionPorts<Platform>;
@@ -35,6 +37,7 @@ class LiveProcessSession implements Session {
   private settling: Promise<void> | undefined;
   private closing: Promise<void> | undefined;
   private release: (() => void) | undefined;
+  private cancelInterrupt: (() => void) | undefined;
   private cancelIdle: (() => void) | undefined;
   private unobserve: (() => void) | undefined;
   private scratch: string | undefined;
@@ -91,9 +94,20 @@ class LiveProcessSession implements Session {
       onExit: listener => { this.onExit = listener; },
       finish: (settle, sessionId) => this.finish(settle, sessionId),
       nextRequestId: () => ++this.requestId,
+      cancel: interrupt => this.interrupt(interrupt),
     };
     return { rpc, ownerMessageId: randomUUID(), sessionId: undefined, attach() {}, complete() {}, peer() {},
       stop: () => this.stop() };
+  }
+
+  private interrupt(interrupt: () => void) {
+    // Release the chat if the agent ignores cancellation. A prompt must never overlap the cancelled turn.
+    if (this.cancelInterrupt || this.closing) return;
+    this.cancelInterrupt = this.ports.live.scheduler.schedule({
+      delayMs: INTERRUPT_GRACE_MS, callback: () => { void this.stop(); },
+    });
+    try { interrupt(); }
+    catch { void this.stop(); } // A failed write requires process termination.
   }
 
   private streamTurn(): Turn {
@@ -139,6 +153,8 @@ class LiveProcessSession implements Session {
   }
 
   private finish(settle: () => Promise<void>, sessionId?: string | null) {
+    this.cancelInterrupt?.();
+    this.cancelInterrupt = undefined;
     if (sessionId !== undefined) this.sessionId = sessionId;
     this.onExit = undefined;
     this.settling = settle().finally(() => {
@@ -155,16 +171,23 @@ class LiveProcessSession implements Session {
 
   private async dispose(exited: boolean) {
     this.cancelIdle?.();
+    this.cancelInterrupt?.();
     const { child, runId } = this;
+    // Shutdown can win while the registry is still reserving a slot.
+    if (!child) return;
     child.off('close', this.closed);
     this.detachStream?.();
     // The daemon owns process-tree termination on delete and shutdown.
     if (!exited) await this.ports.terminateChild({ child, runId });
     this.unobserve?.();
-    await this.onExit?.(child.exitCode || 1, child.signalCode);
-    await this.settling?.catch(() => {});
+    await this.settleOnExit(child);
     this.ports.clearRun({ runId });
     if (this.scratch) await this.ports.cleanupScratch({ runId: this.scratch });
+  }
+
+  private async settleOnExit(child: ChildProcess) {
+    await this.onExit?.(child.exitCode || 1, child.signalCode);
+    await this.settling?.catch(() => {});
   }
 
   stop(exited = false): Promise<void> {

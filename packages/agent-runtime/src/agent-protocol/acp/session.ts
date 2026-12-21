@@ -163,7 +163,7 @@ function startAcpTurn(run: AcpRun): void {
   if (previous) {
     const { sessionId, durableSessionId, nextId, activeModel } = previous;
     Object.assign(run.state, { sessionId, durableSessionId, nextId, activeModel });
-    if (durableSessionId) run.options.send({ event: 'agent', payload: { type: 'session', sessionId: durableSessionId } });
+    if (durableSessionId) run.options.send({ event: 'agent', payload: { type: 'status', label: 'session', sessionId: durableSessionId } });
     sendPrompt(run);
   } else sendInitialize({ run });
 }
