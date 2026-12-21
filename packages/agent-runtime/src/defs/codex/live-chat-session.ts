@@ -241,14 +241,15 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
     this.cancelPending = true;
     // Cancellation can arrive before the turn ID. Recheck after the start reply.
     if (!this.turnId || this.cancelInterruptTimer) return;
-    this.cancelInterruptTimer = this.ports.live.scheduler.schedule({ delayMs: 15_000, callback: () => {
+    const cancelTimer = this.ports.live.scheduler.schedule({ delayMs: 15_000, callback: () => {
       this.fail('Codex did not finish the interrupted turn (CODEX_LIVE_INTERRUPT_TIMEOUT).');
     } });
+    this.cancelInterruptTimer = cancelTimer;
     try {
       await this.rpc('turn/interrupt', { threadId: this.threadId, turnId: this.turnId });
     } catch {
       // A cancelled turn may have finished while its interrupt response was in flight.
-      if (this.cancelInterruptTimer) this.fail('Codex did not acknowledge interrupt (CODEX_LIVE_INTERRUPT_FAILED).');
+      if (this.cancelInterruptTimer === cancelTimer) this.fail('Codex did not acknowledge interrupt (CODEX_LIVE_INTERRUPT_FAILED).');
     }
   }
 

@@ -5,7 +5,7 @@ import { expect, it, vi } from 'vitest';
 import { LiveChatLaunchError, type Frame } from '@jini-ai/core/contracts/agents/live-chat-session';
 import { createCodexLiveSession } from '../codex/live-chat-session.js';
 
-it('starts one app-server thread for two owner turns and sleeps it after the configured idle time', async () => {
+it('reuses one app-server through a completed turn and an interrupted turn before idle sleep', async () => {
   const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough() });
   const requests: Frame[] = [];
   const notify = (frame: Frame) => child.stdout.write(JSON.stringify(frame) + '\n');
@@ -45,14 +45,18 @@ it('starts one app-server thread for two owner turns and sleeps it after the con
     await Promise.resolve();
     await Promise.resolve();
     notify({ method: 'item/agentMessage/delta', params: { threadId: 'thread', turnId: 'turn', delta: runId } });
-    notify({ method: 'turn/completed', params: { threadId: 'thread', turn: { id: 'turn', status: 'completed' } } });
+    // The app server acknowledges cancellation before it emits the terminal turn event.
+    if (runId === 'two') await binding!.turn.stop();
+    const status = runId === 'two' ? 'interrupted' : 'completed';
+    notify({ method: 'turn/completed', params: { threadId: 'thread', turn: { id: 'turn', status } } });
     await session.whenIdle();
     expect(stdout.mock.calls.map(([line]) => JSON.parse(line))).toEqual([
       { type: 'thread.started', thread_id: 'thread' }, { type: 'agent_message.delta', delta: runId }, { type: 'turn.completed', usage: {} },
     ]);
-    expect(finish).toHaveBeenCalledExactlyOnceWith(0, null);
+    expect(finish).toHaveBeenCalledExactlyOnceWith(status === 'completed' ? 0 : 1, null);
   }
-  expect(requests.map(frame => frame.method)).toEqual(['initialize', 'initialized', 'thread/start', 'turn/start', 'turn/start']);
+  expect(requests.map(frame => frame.method)).toEqual(['initialize', 'initialized', 'thread/start', 'turn/start', 'turn/start', 'turn/interrupt']);
+  expect(requests.at(-1)?.params).toEqual({ threadId: 'thread', turnId: 'turn' });
   sleep!();
   await session.stop();
   expect(terminate).toHaveBeenCalledExactlyOnceWith({ child, runId: 'two' });
