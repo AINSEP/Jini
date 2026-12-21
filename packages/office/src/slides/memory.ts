@@ -22,6 +22,16 @@ export function createMemoryDeckPersistence(): DeckPersistence {
       records.set(id, { id, slug, draft: structuredClone(draft), history: [], revision: 1 });
       aliases.set(slug, id);
     },
+    delete: ({ id, revision }) => {
+      // A stale delete leaves both the record and its saved addresses intact.
+      if (records.get(id)?.revision !== revision) return false;
+      records.delete(id);
+      for (const [alias, owner] of aliases) {
+        // Only release addresses belonging to the deleted deck.
+        if (owner === id) aliases.delete(alias);
+      }
+      return true;
+    },
     update: ({ id, revision }, draft, history) => {
       const before = records.get(id);
       // A stale edit must leave both the draft and the undo stack intact.

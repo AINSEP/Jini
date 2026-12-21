@@ -2,6 +2,7 @@ export type OfficeErrorCode =
   | 'not-found'
   | 'already-exists'
   | 'stale-revision'
+  | 'stale-delete-revision'
   | 'trashed'
   | 'cancelled'
   | 'bad-format'

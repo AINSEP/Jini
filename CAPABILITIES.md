@@ -1687,14 +1687,14 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `@jini-ai/office/pdf/tools` | Register PDF commands with a host tool transport. | `registerPdfCommands`, `registerPdfAgentCommands`, `runPdfCommand` |
 | `@jini-ai/office/pdf/styles.css` | Apply the opt-in PDF page and signing theme. | Stylesheet |
 | `@jini-ai/office/pdf` | PDF model name. | `Pdf` |
-| `@jini-ai/office/slides` | Slide models, saved revisions, history, chart range projection and navigation. | `Deck`, `createDeckStore`, `pointsFrom`, `slidesHash` |
+| `@jini-ai/office/slides` | Slide models, saved revisions, history, revision-checked deck deletion, chart range projection and navigation. | `Deck`, `createDeckStore`, `pointsFrom`, `slidesHash` |
 | `@jini-ai/office/slides/html` | Render designed HTML with embedded assets, Tailwind and shared chrome. | `createSlideDocuments`, `compileSlideCss` |
 | `@jini-ai/office/slides/capture` | Capture an isolated slide with Chromium using the shared screenshot contract. | `createBrowserSlideCapture` |
 | `@jini-ai/office/slides/capture-electron` | Capture an isolated slide with the host's Electron window factory. | `createElectronSlideCapture` |
 | `@jini-ai/office/slides/pptx` | Render the isolated slide to PNG, PDF or raster PPTX. | `createSlideRenderer` |
-| `@jini-ai/office/slides/sqlite` | Read and write legacy slide deck and markup rows. | `openSlideDecks`, `openSlideMarkups` |
+| `@jini-ai/office/slides/sqlite` | Persist workspace-scoped slide decks and review markups through an injected SQLite port. | `openSlideDecks`, `openSlideMarkups`, `slidesMigrations`, `ensureSchema` |
 | `@jini-ai/office/slides/tools` | Register the deck tools with host navigation, chat surfaces and Library publication. | `registerDeckCommands`, `registerSlideReview`, `registerSlidesTools` |
-| `@jini-ai/office/slides/react` | Mount the editor, presenter and chat embed with host UI and transport. | `SlidesPage`, `Presenter`, `DeckEmbed`, `renderDeck` |
+| `@jini-ai/office/slides/react` | Mount the editor, presenter and chat embed with host UI, transport and optional deck delete approval. | `SlidesPage`, `Presenter`, `DeckEmbed`, `renderDeck` |
 | `@jini-ai/office/slides/styles.css` | Optional default Slides styling with Office custom properties. | CSS import |
 | `@jini-ai/office/slides/compatibility` | Legacy IPC and chat component identifiers at the host boundary. | `deckChannels`, `chatDeckComponentId` |
 | `@jini-ai/office/spreadsheets` | Workbook model name. | `Workbook` |
