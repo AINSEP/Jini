@@ -169,6 +169,55 @@ Source revision for the paths below is `a99665d7cc3d8a2948a44565bf9f16ea93b008e2
 | `apps/desktop/src/main/composition/transport/pdf.ts` | Mapped the same command IDs and projections onto the host page transport. |
 | `features/documents/src/testing/PdfSigningPage.test.tsx` | Preserved viewer and signing interaction assertions in the plugin test runner. |
 | `features/documents/src/testing/PdfViewer.test.tsx` | Preserved viewer and signing interaction assertions in the plugin test runner. |
+## Slides
+
+Source revision `3a25fae8f9ef227f9a6f079739b4bf3060a94f29`.
+
+- `packages/contracts/src/document-style.ts` → `src/slides/document-style.ts`. Adapted imports to Office; rendering and persistence are separate optional adapters.
+- `packages/contracts/src/record-slug.ts` → `src/slides/record-slug.ts`. Adapted imports to Office; rendering and persistence are separate optional adapters.
+- `packages/contracts/src/slide-html.ts` → `src/slides/slide-html.ts`. Adapted imports to Office; rendering and persistence are separate optional adapters.
+- `packages/contracts/src/slides.ts` → `src/slides/schema.ts`. Adapted imports to Office; rendering and persistence are separate optional adapters.
+- `features/documents/src/core/deck-store.ts` → `src/slides/store.ts`. Adapted imports to Office; rendering and persistence are separate optional adapters.
+- `features/documents/src/core/slide-ports.ts` → `src/slides/slide-ports.ts`. Adapted imports to Office; rendering and persistence are separate optional adapters.
+- `features/documents/src/core/slide-markups.ts` → `src/slides/slide-markups.ts`. Adapted imports to Office; rendering and persistence are separate optional adapters.
+- `features/documents/src/adapters/slides/html.ts` → `src/slides/html.ts`. Adapted imports to Office; rendering and persistence are separate optional adapters.
+- `features/documents/src/adapters/slides/static-html.ts` → `src/slides/static-html.ts`. Adapted imports to Office; rendering and persistence are separate optional adapters.
+- `features/documents/src/adapters/slides/tailwind.ts` → `src/slides/tailwind.ts`. Adapted imports to Office; rendering and persistence are separate optional adapters.
+- `features/documents/src/adapters/slides/markups.ts` → `src/slides/markups.ts`. Adapted imports to Office; rendering and persistence are separate optional adapters.
+- `features/documents/src/adapters/slides/store.ts` → `src/slides/sqlite.ts`. Adapted imports to Office; rendering and persistence are separate optional adapters.
+- `features/documents/src/adapters/slides/render.ts` → `src/slides/pptx.ts`. Adapted imports to Office; rendering and persistence are separate optional adapters.
+- `apps/desktop/src/main/slides/screenshot-port.ts` → `src/slides/screenshot-port.ts`. Adapted imports to Office; rendering and persistence are separate optional adapters.
+- `apps/desktop/src/main/slides/electron-capture.ts` → `src/slides/capture-electron.ts`. Adapted imports to Office; rendering and persistence are separate optional adapters.
+- `apps/desktop/src/main/slides/render.ts` → `src/slides/adapters/browser.ts`. Adapted imports to Office; rendering and persistence are separate optional adapters.
+- `packages/contracts/src/slides.ts` → `src/slides/compatibility.ts`. Keep legacy wire IDs at the host boundary.
+- `packages/contracts/src/office.ts` and `features/documents/src/tools/command.ts` → `src/slides/tool-contract.ts`. Keep the Library response schema and inject the host registry.
+- `features/documents/src/tools/slides/tools.ts` → `src/slides/tools.ts`. Preserve tool names and schemas with host navigation, chat surfaces and export.
+- `features/documents/src/tools/slides/review.ts` → `src/slides/review.ts`. Preserve capture and markup responses with injected render and persistence.
+- `features/documents/src/tools/slides/guidance.ts` → `src/slides/guidance.ts`. Point to the existing design skill.
+- `features/documents/src/react/slides/AssetPicker.tsx` → `src/slides/react/AssetPicker.tsx`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
+- `features/documents/src/react/slides/DeckEditor.tsx` → `src/slides/react/DeckEditor.tsx`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
+- `features/documents/src/react/slides/DeckEmbed.tsx` → `src/slides/react/DeckEmbed.tsx`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
+- `features/documents/src/react/slides/DeckTitleDialog.tsx` → `src/slides/react/DeckTitleDialog.tsx`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
+- `features/documents/src/react/slides/HtmlDeckTools.tsx` → `src/slides/react/HtmlDeckTools.tsx`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
+- `features/documents/src/react/slides/HtmlSlide.tsx` → `src/slides/react/HtmlSlide.tsx`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
+- `features/documents/src/react/slides/Presenter.tsx` → `src/slides/react/Presenter.tsx`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
+- `features/documents/src/react/slides/SlideInspector.tsx` → `src/slides/react/SlideInspector.tsx`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
+- `features/documents/src/react/slides/SlideModal.tsx` → `src/slides/react/SlideModal.tsx`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
+- `features/documents/src/react/slides/SlidePreview.tsx` → `src/slides/react/SlidePreview.tsx`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
+- `features/documents/src/react/slides/SlidesPage.tsx` → `src/slides/react/SlidesPage.tsx`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
+- `features/documents/src/react/slides/chat-deck.ts` → `src/slides/react/chat-deck.ts`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
+- `features/documents/src/react/slides/export.ts` → `src/slides/react/export.ts`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
+- `features/documents/src/react/slides/fullscreen.ts` → `src/slides/react/fullscreen.ts`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
+- `features/documents/src/react/slides/live-decks.ts` → `src/slides/react/live-decks.ts`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
+- `features/documents/src/react/slides/slide-assets.ts` → `src/slides/react/slide-assets.ts`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
+- `features/documents/src/react/slides/slide-design.ts` → `src/slides/react/slide-design.ts`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
+- `features/documents/src/react/slides/slide-dialogs.css` → `src/slides/styles.css`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
+- `features/documents/src/react/slides/slides-i18n.ts` → `src/slides/react/slides-i18n.ts`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
+- `features/documents/src/react/slides/slides.css` → `src/slides/styles.css`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
+- `features/documents/src/react/slides/style-fields.tsx` → `src/slides/react/style-fields.tsx`. Keep Slides behavior and generalize renderer hooks, theme styling, or host bindings.
+- `packages/contracts/src/nav/slides.ts` → `src/slides/routes.ts`. Preserve Slides hash routes and presentation selectors.
+- `features/documents/src/core/slide-chart.ts` → `src/slides/chart.ts`. Extract spreadsheet range projection against a structural worksheet port.
+- `features/documents/src/react/slides/export.ts` → `src/slides/react/delivery.ts`. Keep download delivery on the host, with the editable structured codec injected separately.
 
 ## Docs format adapters
 
@@ -205,7 +254,11 @@ Source revision for the paths below is `a99665d7cc3d8a2948a44565bf9f16ea93b008e2
 | `apps/desktop/src/main/notes/adapters/fixtures/legacy-word/bilingual.doc` and `LICENSE` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Retain the binary Word compatibility fixture and its license. |
 | `features/views-design/src/react/views/embedded-editors.css` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Preserve embedded file-action placement and suggestion state hooks in the page chrome. |
 | `packages/contracts/src/library.ts` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Reuse the Library reference pattern at the wire boundary. |
-| `features/views-design/src/tools/views/embedded-tools.ts` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Project document reads and edits, keep run-owned suggestion saves, and pass source revision preconditions to export publication. |
+| `features/views-design/src/tools/views/embedded-tools.ts` | `3a25fae8f9ef227f9a6f079739b4bf3060a94f29` | Project document reads and edits, make suggestion mode optional, and pass source revision preconditions to export publication. |
+
+Document agent commands apply saved edits directly unless the host opts into
+`DocCommandHost.suggestAgentEdits`. Save and export work with the current text
+and report pending suggestions without accepting them.
 
 ## Spreadsheets
 
@@ -238,3 +291,7 @@ Spreadsheet extraction baseline `3a25fae8f9ef227f9a6f079739b4bf3060a94f29`.
 | `apps/desktop/src/renderer/styles/difm-theme.css` | Mapped engine palette aliases to host Office variables at the grid and portal scopes. |
 | `features/documents/src/react/sheets/sheets-i18n.ts` | Extracted user-visible Spanish spreadsheet and export labels for host-overridable copy. |
 | `features/views-design/src/core/views-i18n.ts` | Extracted Spanish chart, suggestion, and native save labels. |
+
+Spreadsheet limits are host settings on the workbook and file services.
+Workbook dimensions default to 1,048,576 rows and 16,384 columns, and cell
+count, query and save result rows, and SQL length have no default cap.

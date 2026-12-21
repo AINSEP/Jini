@@ -122,10 +122,10 @@ function refreshControls(controls, state, status, t) {
   controls.undo.hidden = !snapshot.canUndo;
   controls.undo.disabled = blocked || dirty;
   controls.reload.hidden = !incoming;
-  const fileActionsBlocked = blocked || pending || dirty;
+  const fileActionsBlocked = blocked || dirty;
   for (const download of controls.downloads) download.disabled = fileActionsBlocked;
   controls.print.disabled = fileActionsBlocked;
-  controls.importWord.disabled = fileActionsBlocked;
+  controls.importWord.disabled = fileActionsBlocked || pending;
   status.textContent = editorStatus(state, t);
 }
 
