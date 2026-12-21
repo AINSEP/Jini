@@ -849,7 +849,7 @@ export const CHAT_PANE_STYLES = `
 .jini-chat-pane .jini-composer-discovery-group { display: flex; flex-direction: column; gap: 2px; }
 .jini-chat-pane .jini-composer-discovery-group-label {
   padding: 6px 8px 2px;
-  color: var(--jini-chat-faint);
+  color: var(--jini-chat-muted);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: .08em;

@@ -23,7 +23,7 @@ it('keeps chat aliases at root so nested scheme scopes inherit component-local t
     }
   }
 
-  expect(aliasesAt(':root').size).toBeGreaterThanOrEqual(20);
+  expect(aliasesAt(':root').size).toBe(20);
 });
 
 it.each(['data-color-scheme', 'data-theme'])('defines every root chat alias for dark %s', (attribute) => {
