@@ -80,8 +80,9 @@ class DefaultRecoveryBoundary extends Component<RecoveryProps, RecoveryState> {
     const { error, reference } = this.state;
     // Only lazy outlets opt into document reload and load-error disclosure.
     const stale = recoverLoad && isStaleChunkError(error);
+    const branding = typeof document === 'undefined' ? undefined : document;
     return createElement('div', { className: 'jini-kit-error', role: 'alert' },
-      createElement('p', { className: 'jini-kit-error-text' }, stale ? staleChunkTitle(appName, typeof document === 'undefined' ? undefined : document) : title),
+      createElement('p', { className: 'jini-kit-error-text' }, stale ? staleChunkTitle(appName, branding) : title),
       createElement(RecoveryDetails, { stale, recoverLoad, reference, error }),
       createElement('button', { className: 'jini-kit-error-retry', type: 'button', onClick: stale ? () => reloadCurrentTab(window) : this.retry },
         stale ? 'Reload' : 'Try again'),

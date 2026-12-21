@@ -32,8 +32,9 @@ export function recoverableLazy<P extends object>(load: () => Promise<{ default:
 function LoadFailure({ title, error, stale, retry }: {
   title: string; error: unknown; stale: boolean; retry: () => void;
 }) {
+  const branding = typeof document === 'undefined' ? undefined : document;
   return <div className="jini-kit-error" role="alert">
-    <p className="jini-kit-error-text">{stale ? staleChunkTitle(undefined, typeof document === 'undefined' ? undefined : document) : title}</p>
+    <p className="jini-kit-error-text">{stale ? staleChunkTitle(undefined, branding) : title}</p>
     {stale ? <p>{STALE_CHUNK_MESSAGE}</p> : <>
       <p>Try again. If the problem continues, report the error below.</p>
       <p>{loadErrorText(error)}</p>
