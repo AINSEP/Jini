@@ -37,7 +37,7 @@ it('offers manual reload after the guard denies another automatic reload', async
   const alert = await screen.findByRole('alert');
   expect(alert.textContent).toContain('This app was updated');
   expect(alert.textContent).toContain('This tab is running an older version.');
-  expect(recovery.tryReloadStaleChunk).toHaveBeenCalledTimes(1);
+  expect(recovery.tryReloadStaleChunk).toHaveBeenCalledExactlyOnceWith(window);
   expect(reload).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
   expect(reload).toHaveBeenCalledTimes(1);

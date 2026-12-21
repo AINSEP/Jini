@@ -44,6 +44,7 @@ it.each([false, true])('reloads only once across fresh lazy boundaries (kit=%s)'
   const first = renderFailedTab(error, useKit);
   await screen.findByRole('button', { name: 'Reload' });
   expect(reload).toHaveBeenCalledTimes(1);
+  expect(guard).toHaveBeenCalledWith(window);
   first.unmount();
 
   renderFailedTab(error, useKit);
