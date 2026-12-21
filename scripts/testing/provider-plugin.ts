@@ -17,8 +17,8 @@ export function assertProviderDistributionDependencies(pkg: {
     return (JSON.parse(readFileSync(manifest, 'utf8')) as { version: string }).version;
   };
   expect(pkg.devDependencies?.['@jini-ai/plugins']).toBe('workspace:^');
-  expect(pkg.dependencies ?? {}).toEqual({});
-  expect(pkg.optionalDependencies ?? {}).toEqual({});
+  expect(pkg.dependencies).toBeUndefined();
+  expect(pkg.optionalDependencies).toBeUndefined();
   expect(pkg.peerDependencies).toEqual({
     '@jini-ai/core': `^${peerVersion('core')}`,
     '@jini-ai/protocol': `^${peerVersion('protocol')}`,
