@@ -372,11 +372,18 @@ function handleCodexTurnCompleted(obj: JsonObject, onEvent: StreamEventHandler):
   return true;
 }
 
+function handleCodexAppServerDelta(obj: JsonObject, onEvent: StreamEventHandler): boolean {
+  if (typeof obj.delta !== 'string') return false;
+  onEvent({ type: 'text_delta', delta: obj.delta });
+  return true;
+}
+
 const CODEX_FRAME_HANDLERS: ReadonlyMap<unknown, FrameHandler> = new Map<unknown, FrameHandler>([
   ['error', handleCodexError],
   ['turn.failed', handleCodexTurnFailed],
   ['thread.started', handleCodexThreadStarted],
   ['turn.started', handleCodexTurnStarted],
+  ['agent_message.delta', handleCodexAppServerDelta],
   ['item.started', codexItemFrame(handleCodexItemStarted)],
   // An update is a still-running item: the same tool_use claim as `item.started` (deduped), never a
   // result. Falling through to `raw` would keep the whole frame, arguments included, as an
