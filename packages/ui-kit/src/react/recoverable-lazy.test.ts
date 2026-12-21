@@ -4,11 +4,15 @@ import { afterEach, expect, it, vi } from 'vitest';
 import * as recovery from '@jini-ai/core/stale-chunk';
 import { recoverableLazy } from './recoverable-lazy.js';
 
-vi.mock('@jini-ai/core/stale-chunk', { spy: true });
+vi.mock('@jini-ai/core/stale-chunk', async importOriginal => ({
+  ...await importOriginal<typeof import('@jini-ai/core/stale-chunk')>(),
+  tryReloadStaleChunk: vi.fn(),
+  reloadCurrentTab: vi.fn(),
+}));
 
 afterEach(() => {
   cleanup();
-  vi.restoreAllMocks();
+  vi.resetAllMocks();
 });
 
 it('resets the lazy loader after an ordinary import failure', async () => {

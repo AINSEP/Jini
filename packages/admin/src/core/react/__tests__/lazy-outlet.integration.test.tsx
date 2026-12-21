@@ -10,11 +10,15 @@ import { AdminRecoveryBoundary, AdminRecoveryProvider, bindReact } from '../bind
 
 import * as chunkRecovery from '@jini-ai/core/stale-chunk';
 
-vi.mock('@jini-ai/core/stale-chunk', { spy: true });
+vi.mock('@jini-ai/core/stale-chunk', async importOriginal => ({
+  ...await importOriginal<typeof import('@jini-ai/core/stale-chunk')>(),
+  tryReloadStaleChunk: vi.fn(),
+  reloadCurrentTab: vi.fn(),
+}));
 
 afterEach(() => {
   sessionStorage.clear();
-  vi.restoreAllMocks();
+  vi.resetAllMocks();
 });
 
 function renderFailedTab(error: Error, useKit: boolean) {
