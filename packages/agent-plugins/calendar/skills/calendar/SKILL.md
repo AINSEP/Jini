@@ -5,6 +5,9 @@ description: Find, create, reschedule and delete workspace calendar events, incl
 
 Use calendar_list_events to check the requested interval. Omit the range for today.
 Supply the user's time zone and explicit offsets for both range boundaries.
+For a request like “this week,” use the calendar's configured first weekday if
+available, or the user's locale. Use the start of that local day and the start of
+the same weekday one week later as the exclusive end.
 The all-day end date is exclusive. For Friday alone, use Friday through Saturday.
 
 Use calendar_get_event to check which event the user means. Compare title, date and
