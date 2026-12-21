@@ -998,7 +998,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/agent-plugins/office/export` | `default` | universal | — |
 | `@jini-ai/agent-plugins/office/notes` | `default` | universal | — |
 | `@jini-ai/agent-plugins/office/pdf` | `default` | universal | — |
-| `@jini-ai/agent-plugins/office/slides` | `loadSlidesPage` | universal | — |
+| `@jini-ai/agent-plugins/office/slides` | `default` | universal | — |
 | `@jini-ai/agent-plugins/office/spreadsheets` | `mountOfficeSpreadsheets`, `createSpreadsheetPageAdapter`, `default` | universal | unscanned |
 | `@jini-ai/agent-plugins/office/stickies` | `default` | universal | — |
 | `@jini-ai/agent-plugins/office/styles.css` | asset | universal | — |
@@ -3600,20 +3600,8 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/office/export` | `OfficeFile`, `OfficeChartImage`, `ArtifactRef`, `ArtifactLinkRef`, `Artifact`, `ArtifactQuery`, `ArtifactPage`, `ArtifactPreconditions`, `ArtifactWrite`, `ArtifactRename`, `ArtifactShare`, `ArtifactTrash`, `OfficeArtifacts`, `FileDelivery` | universal | — |
 | `@jini-ai/office/notes` | `Note` | universal | — |
 | `@jini-ai/office/pdf` | `Pdf` | universal | — |
-| `@jini-ai/office/slides` | `createDeckStore`, `createMemoryDeckPersistence`, `createDeckPort`, `deckTheme`, `slideLayout`, `libraryAsset`, `deckTitle`, `chartSource`, `slideSize`, `maxSlideHtml`, `maxChromeHtml`, `htmlSlide`, `deckStyle`, `deckStylePatch`, `DeckStyle`, `defaultDeckStyle`, `slideContent`, `slidePatch`, `SlideContent`, `SlidePatch`, `SlideLayout`, `DeckTheme`, `ChartSource`, `ChartData`, `blankSlide`, `DeckSlide`, `DeckDraft`, `DeckTarget`, `SlideDeck`, `DeckSummary`, `deckCreate`, `deckAddSlide`, `deckUpdateSlide`, `deckApplyTheme`, `deckAddress`, `deckGet`, `deckUndo`, `DeckExportFormat`, `deckSaved`, `deckExport`, `deckPresent`, `deckExportMime`, `deckExportName`, `deckRename`, `deckMoveSlide`, `deckRemoveSlide`, `deckDuplicateSlide`, `deckMoveTo`, `deckSetStyle`, `deckPreview`, `deckCapture`, `deckMarkupSave`, `deckRequest`, `DeckRequest`, `DeckEditRequest`, `DeckDownload`, `SlideScreenshot`, `isHtmlDeck`, `DecksBridge`, `designFonts`, `styleColors`, `styleGuide`, `StyleGuide`, `defaultStyleGuide`, `stylePatch`, `recordSlugBase`, `allocateRecordSlug`, `DeckRecord`, `DeckPersistence`, `DeckSanitizer`, `DeckStore`, `SlideAssets`, `SlideDocuments`, `SlideCapture`, `OpenSlideCapture`, `PdfMerger`, `SlideRenderer`, `SlideFailure`, `SlideMarkups`, `escapeHtml`, `libraryRefs`, `slideDocument`, `slidesHash`, `deckIdFromHash`, `presentationFromHash`, `SlideCellValue`, `SlideWorksheet`, `pointsFrom`, `Deck`, `DeckRef`, `DeckSnapshot`, `DeckSelector`, `DeckSlideSelector`, `DeckPresentation`, `DeckPresenterState`, `DeckPort` | universal | unscanned |
-| `@jini-ai/office/spreadsheets` | `createWorkbookPort`, `readRange`, `createSheets`, `Matrix`, `SheetChart`, `SheetPatch`, `WorkbookContent`, `WorkbookReveal`, `SheetFormat`, `SheetValue`, `SheetCell`, `Worksheet`, `SheetDocument`, `SheetEdit`, `SheetCodec`, `ColumnType`, `SheetTable`, `SheetResult`, `SheetAnalysis`, `WorkbookRef`, `EditorTarget`, `RevisionTarget`, `WorkbookRow`, `WorkbookSnapshot`, `WorkbookCreate`, `WorkbookRange`, `WorkbookEdit`, `WorkbookExport`, `WorkbookImport`, `SheetInspect`, `SheetQuery`, `RangeResult`, `SheetDescription`, `SheetQueryResult`, `WorkbookPort`, `WorkbookAdapters`, `bounds`, `emptyWorksheet`, `patchWorkbook`, `sheetFormat`, `Workbook`, `createSpreadsheetLibrary`, `SpreadsheetLibraryHost`, `SpreadsheetLibrarySource` | universal | unscanned |
-| `@jini-ai/office/stickies` | `Sticky` | universal | — |
-| `@jini-ai/office/storage` | `OfficeRef`, `RevisionMatch`, `Versioned`, `PageQuery`, `RowQuery`, `Page`, `HistoryEntry`, `RevisionedStore`, `RevisionedTransaction`, `OfficeTransaction`, `OfficeUnitOfWork`, `SourceRef`, `SourceWriteback`, `SourceWritebackPort`, `BlobRef`, `StagedBlob`, `OfficeAbortSignal`, `OfficeBlobStore`, `OfficeErrorCode`, `OfficeError` | universal | — |
-| `@jini-ai/office/testing` | `createMemoryBlobStore`, `createMemoryFileDelivery`, `MemoryFileDelivery`, `createMemoryUnitOfWork`, `MemoryUnitOfWork`, `bindMemorySourceWriteback`, `createMemoryOffice`, `testRevisionedStoreConformance`, `testOfficeBlobStoreConformance`, `testOfficeArtifactsConformance`, `OfficeConformanceRunner`, `RevisionedStoreConformanceFixture`, `OfficeArtifactsConformanceFixture` | universal | — |
-| `@jini-ai/office/slides/html` | `createSlideDocuments`, `sanitizeSlide`, `sanitizeStyle`, `SlideDocuments`, `sanitizeSlideHtml`, `compileSlideCss` | node | unscanned |
-| `@jini-ai/office/slides/sqlite` | `openSlideDecks`, `openSlideMarkups`, `sqliteDeckPersistence` | node | unscanned |
-| `@jini-ai/office/slides/pptx` | `createSlideRenderer` | node | unscanned |
-| `@jini-ai/office/slides/capture` | `createBrowserSlideCapture` | node | unscanned |
-| `@jini-ai/office/slides/capture-electron` | `createElectronSlideCapture` | node | unscanned |
-| `@jini-ai/office/slides/tools` | `registerDeckCommands`, `registerSlideReview`, `registerSlidesTools`, `deckGuidance`, `SlideToolRegistry`, `SlideTool`, `CommandCaller` | node | unscanned |
-| `@jini-ai/office/slides/compatibility` | `deckChannels`, `chatDeckComponentId`, `SlideIds`, `resolveSlideIds` | universal | unscanned |
-| `@jini-ai/office/slides/styles.css` | asset | universal | unscanned |
-| `@jini-ai/office/slides/react` | `renderDeck`, `slidesEs`, `chatDeckSpec`, `createChatDeckSpec`, `SlidesPage`, `DeckEditor`, `DeckEmbed`, `Presenter`, `DocumentsUi`, `SlideAssetReader`, `SlideExportControls`, `OfficeBridge` | universal | unscanned |
+| `@jini-ai/office/slides` | `Deck` | universal | — |
+| `@jini-ai/office/spreadsheets` | `createWorkbookPort`, `readRange`, `createSheets`, `Matrix`, `SheetChart`, `SheetPatch`, `WorkbookContent`, `WorkbookReveal`, `SheetFormat`, `SheetValue`, `SheetCell`, `Worksheet`, `SheetDocument`, `SheetEdit`, `SheetCodec`, `ColumnType`, `SheetTable`, `SheetResult`, `SheetAnalysis`, `WorkbookRef`, `EditorTarget`, `RevisionTarget`, `WorkbookRow`, `WorkbookSnapshot`, `WorkbookCreate`, `WorkbookRange`, `WorkbookEdit`, `WorkbookExport`, `WorkbookImport`, `SheetInspect`, `SheetQuery`, `RangeResult`, `SheetDescription`, `SheetQueryResult`, `WorkbookPort`, `WorkbookAdapters`, `bounds`, `emptyWorksheet`, `patchWorkbook`, `sheetFormat`, `sheetLimits`, `SheetLimits`, `Workbook`, `createSpreadsheetLibrary`, `SpreadsheetLibraryHost`, `SpreadsheetLibrarySource` | universal | unscanned |
 | `@jini-ai/office/spreadsheets/univer.css` | asset | browser | unscanned |
 | `@jini-ai/office/spreadsheets/styles.css` | asset | browser | unscanned |
 | `@jini-ai/office/spreadsheets/sql` | `WorkbookSqlEngine`, `WorkbookSqlQuery` | universal | — |
@@ -3622,7 +3610,10 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/office/spreadsheets/univer-calc` | `calculateWorkbook` | node | unscanned |
 | `@jini-ai/office/spreadsheets/univer` | `mountSheetGrid` | browser | unscanned |
 | `@jini-ai/office/spreadsheets/xlsx` | `createNodeSheetCodec`, `encodeWorkbook`, `WorkbookFileProcessor` | node | unscanned |
+| `@jini-ai/office/stickies` | `Sticky` | universal | — |
+| `@jini-ai/office/storage` | `OfficeRef`, `RevisionMatch`, `Versioned`, `PageQuery`, `RowQuery`, `Page`, `HistoryEntry`, `RevisionedStore`, `RevisionedTransaction`, `OfficeTransaction`, `OfficeUnitOfWork`, `SourceRef`, `SourceWriteback`, `SourceWritebackPort`, `BlobRef`, `StagedBlob`, `OfficeAbortSignal`, `OfficeBlobStore`, `OfficeErrorCode`, `OfficeError` | universal | — |
 | `@jini-ai/office/storage/sqlite` | `createSqliteOffice`, `createSqliteUnitOfWork`, `OfficeSqliteKernel`, `SqliteUnitOfWork` | node | `kysely` |
+| `@jini-ai/office/testing` | `createMemoryBlobStore`, `createMemoryFileDelivery`, `MemoryFileDelivery`, `createMemoryUnitOfWork`, `MemoryUnitOfWork`, `bindMemorySourceWriteback`, `createMemoryOffice`, `testRevisionedStoreConformance`, `testOfficeBlobStoreConformance`, `testOfficeArtifactsConformance`, `OfficeConformanceRunner`, `RevisionedStoreConformanceFixture`, `OfficeArtifactsConformanceFixture` | universal | — |
 
 </details>
 

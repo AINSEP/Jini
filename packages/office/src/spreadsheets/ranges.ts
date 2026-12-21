@@ -1,5 +1,5 @@
 import { OfficeError } from '../core/errors.js';
-import { checkCoordinates, checkSheetSize } from './limits.js';
+import { checkCoordinates, checkLimit, checkSheetSize, type SheetLimits } from './limits.js';
 import type { SheetCell, SheetDocument, SheetEdit, Worksheet } from './ports.js';
 import { applyNumberFormat, captureWorkbook } from './workbook.js';
 import type { WorkbookContent, SheetPatch, Matrix } from './model.js';
@@ -35,9 +35,12 @@ export function worksheet({ workbook }: WorkbookContent, name?: string) {
 
 const cellKey = ({ row, column }: Pick<SheetCell, 'row' | 'column'>) => row * 16_384 + column;
 
-export function readRange(content: WorkbookContent, name: string | undefined, range: string) {
+export function readRange(content: WorkbookContent, name: string | undefined, range: string, limits: SheetLimits = {}) {
   const tab = worksheet(content, name);
-  const { start, end } = bounds(range);
+  const { start, end, size } = bounds(range);
+  checkLimit(limits, 'rows', end.row + 1);
+  checkLimit(limits, 'columns', end.column + 1);
+  checkLimit(limits, 'cells', size);
   const cells = new Map(tab.cells.map((cell) => [cellKey(cell), cell]));
   const values = Array.from({ length: end.row - start.row + 1 }, (_, row) =>
     Array.from({ length: end.column - start.column + 1 }, (_, column) => {

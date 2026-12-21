@@ -377,6 +377,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/daemon` | Launch claimed routine runs as durable owner chat turns and record their outcomes. | `createRoutineRunHandler`, `RoutineRunStarter`, `RoutineRunHandlerRequired`, `collapseSummary` |
 | `@jini-ai/daemon` | Authorize routine commands, project public results and adjust schedules after a committed change. | `createRoutineCommands`, `toRunSummary`, `RoutineCommands`, `RoutineActor`, `RoutineCommandAvailability`, `RoutineRefusal`, `RoutineCommandsRequired`, `RoutineCommandsOptions` |
 | `@jini-ai/daemon` | Run lifecycle, tool execution and event replay | `createRunLifecycle`, `createToolExecutor`, `createInMemoryEventLog` |
+| `@jini-ai/daemon` | Reuse one eligible local agent CLI per conversation by default using the working directory and host session ID. | `createAgentExecutor`, `AgentExecutorRunInput` |
 | `@jini-ai/daemon` | Launch agent CLI processes with a configurable supervisor path or an explicit guard opt-out for bundled hosts. | `createAgentExecutor` |
 | `@jini-ai/daemon` | Retention, timeouts and slow-run alerts (run-lifecycle-timers) | `computeRetentionDelayMs`, `armWatchdogIfConfigured`, `armSlowRunWatchdogIfConfigured` |
 | `@jini-ai/daemon/http` | Discover visible tool-family members and selector mappings in bounded delegated-call responses. Repeat the request with the family's `nextCursor` as `familyCursor`. | `delegatedToolExecuteRoute`, `DelegatedToolExecuteRequest` |
@@ -1654,7 +1655,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `@jini-ai/office/slides/compatibility` | Legacy IPC and chat component identifiers at the host boundary. | `deckChannels`, `chatDeckComponentId` |
 | `@jini-ai/office/spreadsheets` | Workbook model name. | `Workbook` |
 | `@jini-ai/office/slides` | Slide deck model name. | `Deck` |
-| `@jini-ai/office/spreadsheets` | Headless sparse workbook model, A1 range edits, revision history and suggested edits. | `WorkbookPort`, `createWorkbookPort`, `patchWorkbook`, `readRange`, `bounds` |
+| `@jini-ai/office/spreadsheets` | Headless sparse workbook model, A1 range edits, revision history, suggested edits and host-configurable limits. | `WorkbookPort`, `createWorkbookPort`, `patchWorkbook`, `readRange`, `bounds`, `SheetLimits` |
 | `@jini-ai/office/spreadsheets/xlsx` | CSV and XLSX import, staged copy editing and export with original-workbook fidelity. | `createNodeSheetCodec`, `encodeWorkbook` |
 | `@jini-ai/office/spreadsheets/univer` | Optional browser spreadsheet grid with selection and capture. | `mountSheetGrid` |
 | `@jini-ai/office/spreadsheets/univer-calc` | Optional headless spreadsheet formula engine. | `calculateWorkbook` |

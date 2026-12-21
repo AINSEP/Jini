@@ -102,11 +102,11 @@ function fixture({ supported = true, serverErrors = {}, projectServers, live = f
     now += ms;
     for (const [callback, when] of timers) if (when <= now) { timers.delete(callback); callback(); }
   }
-  async function start({ chatId = 'first', model = 'model-a', resume = false } = {}) {
+  async function start({ chatId = 'first', model = 'model-a', resume = false, derived = false } = {}) {
     const { run } = await lifecycle.start({ contextRef: chatId });
     const session = 'native-' + chatId;
     await executor.run({ runId: run.id, agentId: 'claude', cwd: site, prompt: 'hello' }, {
-      warmChat: { workspaceId: 'site', principalId: 'owner', siteName: 'My Site', chatId },
+      ...(derived ? {} : { warmChat: { workspaceId: 'site', principalId: 'owner', siteName: 'My Site', chatId } }),
       filesystemRoot: site, permissionMode: 'bypass', nativeToolAccess: true, nativeCapabilities: { userMcp: !!projectServers },
       model, ...(resume ? { resumeSessionId: session } : { newSessionId: session }),
     });
@@ -372,6 +372,21 @@ describe.runIf(process.platform !== 'win32')('warm Claude stream-json sessions',
     const third = await f.start({ resume: true });
     await f.finish({ runId: third, process: p });
     expect(f.children).toHaveLength(1);
+  });
+
+  it('reuses and closes a local CLI when only the host session id identifies the conversation', async () => {
+    const f = fixture({ live: true });
+    const first = await f.start({ derived: true });
+    const process = f.children[0]!;
+    await f.finish({ runId: first, process });
+
+    const second = await f.start({ derived: true, resume: true });
+    expect(f.children).toHaveLength(1);
+    await f.finish({ runId: second, process });
+
+    await f.executor.closeLiveChats!({ shutdown: true });
+    expect(f.stop).toHaveBeenCalledTimes(1);
+    expect(f.holds.size).toBe(0);
   });
 
   it('binds owner turns queued behind an answer one at a time with Always on, each on the same child', async () => {

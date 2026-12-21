@@ -1516,9 +1516,9 @@
     "description": "Mount Office pages, edit slides, and connect workspace document and spreadsheet catalogs.",
     "expectedDigests": {
       "README.md": "sha256-2351343df1bb21913918d67c03a8e6e0212030d279c5e39dab953ceded7dc0b3",
-      "docs/page.mjs": "sha256-9a4f00bbd8929b74b009b45526bea28cf460bcb7e5dfd7647643722e2201b0e0",
+      "docs/page.mjs": "sha256-571d3f1c9b7be293f361d8a37d32c6fce3a5b6fc926697ed5cfca7260dfe9df9",
       "export/page.mjs": "sha256-fd1ae5e40d28d85e4827d18e1a132b88395b683cc4148f4e7fac892030f2262a",
-      "jini-agent-tools.json": "sha256-02d00f642f1cf4b9624add3090f554b3e48d5a2988c2e4bd1479fb91a873ed27",
+      "jini-agent-tools.json": "sha256-02b386a9ed4d48e8e7201cbdadbf9e0efce641bb9973f0b8b230404c8058ec93",
       "notes/page.mjs": "sha256-9ea7ecc3a86939e1a3bad3e5a447bf87cad7b546f5671da2c0543bad096bfd64",
       "pdf/page.mjs": "sha256-f59a135309a57ac5b18bf7efb72b25c25feb52ca8fb342c43bf09222c38a9e59",
       "plugin.json": "sha256-d44099320d78810d9ba89e41aeaf178ed86699199987c487a081e201f515f37e",
