@@ -441,13 +441,15 @@ it('opens Marketplace, ranks Notion first, and reads live folder rows', async ()
 
 it('previews a pasted URL and saves the server file through the host', async () => {
   const save = vi.fn(async (_servers: readonly ConnectorServerFile[]) => {});
-  vi.spyOn(HTMLDialogElement.prototype, 'showModal').mockImplementation(function (this: HTMLDialogElement) {
-    this.setAttribute('open', '');
+  const { container } = render(
+    <ConnectorsPage catalog={fakeCatalog()} installer={fakeInstaller()} copy={copy} saveConnectorFiles={save} />,
+  );
+  const dialog = container.querySelector('dialog')!;
+  // jsdom does not implement the dialog methods.
+  Object.defineProperties(dialog, {
+    showModal: { value: () => dialog.setAttribute('open', '') },
+    close: { value: () => dialog.removeAttribute('open') },
   });
-  vi.spyOn(HTMLDialogElement.prototype, 'close').mockImplementation(function (this: HTMLDialogElement) {
-    this.removeAttribute('open');
-  });
-  render(<ConnectorsPage catalog={fakeCatalog()} installer={fakeInstaller()} copy={copy} saveConnectorFiles={save} />);
   fireEvent.click(screen.getByRole('button', { name: 'Add connector' }));
   fireEvent.change(screen.getByLabelText('MCP URL or JSON configuration'), { target: { value: 'https://example.com/mcp' } });
   fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
