@@ -46,7 +46,7 @@ export function collectLabeledSecrets({ text, add, hints, earlier }: SpanPass & 
 
 function shouldMaskLabel(match: RegExpExecArray, text: string, start: number, value: LabelValue): boolean {
   // Generic keys must carry a recognizable credential shape even in inspect/JSON text.
-  if (match[2].toLowerCase() !== 'key') return true;
+  if (match[2]?.toLowerCase() !== 'key') return true;
   const end = value.closingQuote === -1 ? value.end : value.closingQuote;
   const candidate = text.slice(start + Number(value.quoted), end).replace(/[,}\]]+$/, '');
   // Schema diagnostics can echo a credential as a rejected field name.
