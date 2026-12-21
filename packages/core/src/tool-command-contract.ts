@@ -83,7 +83,7 @@ function safeIssue(issue: CommandInputIssue, input: unknown): CommandInputIssue 
 }
 
 export function commandInputRecovery({ descriptor, inputExample, issues, input }: {
-  descriptor: CommandDescriptor; inputExample?: CommandDescriptor['inputExample']; issues: CommandInputIssue[];
+  descriptor: CommandDescriptor; inputExample?: CommandDescriptor['inputExample']; input?: unknown; issues: CommandInputIssue[];
 }): CommandInputRecovery {
   return { stage: 'invalid_command_arguments', command: describeCommandInput({ descriptor, inputExample }),
     issues: issues.map(issue => safeIssue(issue, input)) };
