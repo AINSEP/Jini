@@ -55,12 +55,12 @@ async function transaction<T>(db: TraceDriver, work: () => T | Promise<T>): Prom
   }
 }
 
-export function adaptTraceDriver(db: TraceDriver): SqliteTraceDatabase {
+export function adaptTraceDriver(db: TraceDriver) {
   return {
     exec: ({ sql }) => { db.exec(sql); },
     run: ({ sql, params = [] }) => Number(db.prepare(sql).run(...params).changes),
     query: ({ sql, params = [] }) => db.prepare(sql).all(...params),
     transaction: ({ work }) => transaction(db, work),
     close: () => db.close(),
-  };
+  } satisfies SqliteTraceDatabase;
 }

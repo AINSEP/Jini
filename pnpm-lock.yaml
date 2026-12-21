@@ -1941,9 +1941,15 @@ importers:
 
   packages/provider-plugins:
     dependencies:
+      '@jini-ai/analytics':
+        specifier: workspace:^
+        version: link:../analytics
       '@jini-ai/diagnostics':
         specifier: workspace:^
         version: link:../diagnostics
+      '@jini-ai/plugins':
+        specifier: workspace:^
+        version: link:../plugins
       better-sqlite3:
         specifier: ^13.0.0
         version: 13.0.3
@@ -1951,9 +1957,6 @@ importers:
       '@jini-ai/agent-runtime':
         specifier: workspace:^
         version: link:../agent-runtime
-      '@jini-ai/analytics':
-        specifier: workspace:^
-        version: link:../analytics
       '@jini-ai/capability-providers':
         specifier: workspace:^
         version: link:../capability-providers
@@ -1972,9 +1975,6 @@ importers:
       '@jini-ai/integrations':
         specifier: workspace:^
         version: link:../integrations
-      '@jini-ai/plugins':
-        specifier: workspace:^
-        version: link:../plugins
       '@jini-ai/protocol':
         specifier: ^0.7.20
         version: link:../protocol
