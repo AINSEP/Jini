@@ -899,6 +899,7 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 |---|---|---|
 | `@jini-ai/ui-kit` | Framework-free component contract, agent attrs, guarded confirmation controller. | `KIT_CONTRACT`, `createConfirmController`, `needs` |
 | `@jini-ai/ui-kit/react` | Injectable component facades, icon buttons with native tooltips, action-port presses and optional click events, provider, overlays, guarded confirmation. | `KitProvider`, `Button`, `IconButton`, `Select`, `ConfirmDialog`, `Tabs`, `Menu` |
+| `@jini-ai/ui-kit/react/native/styles.css` | Style native primary, secondary, and ghost buttons with host theme tokens and built-in fallbacks. | `jini-btn-primary`, `jini-btn-secondary`, `jini-btn-ghost` |
 
 | Prefix | Subpaths |
 |---|---|
