@@ -49,7 +49,7 @@ export type AttachmentPreviewStatus = 'image' | 'text' | 'unsupported';
 /** Extensions attempted as an `<img>` even when `attachment.kind` says otherwise — see module doc. */
 const IMAGE_PREVIEW_EXTENSIONS: ReadonlySet<string> = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'bmp', 'ico', 'svg']);
 
-/** Extensions shown in a scrollable monospace pane. Deliberately narrow — see task scope: "txt, md, json, csv, and similar", not every source-code language. */
+/** Extensions shown in a scrollable table or monospace pane. Deliberately narrow — see task scope: "txt, md, json, csv, and similar", not every source-code language. */
 const TEXT_PREVIEW_EXTENSIONS: ReadonlySet<string> = new Set(['txt', 'md', 'markdown', 'json', 'csv', 'tsv', 'log', 'yaml', 'yml', 'xml']);
 
 /** Hard cap on rendered text-preview characters, so a large attached log/CSV cannot hang the tab painting one giant `<pre>`. */
@@ -164,8 +164,7 @@ function useAttachmentTextPreviewEffect({ attemptText, cachedFile, readText, set
         setText({ content: truncated ? full.slice(0, MAX_TEXT_PREVIEW_CHARS) : full, truncated });
       })
       .catch(() => {
-        // A file this extension-list called "text-ish" that fails to decode as text falls back to
-        // the honest unsupported view via `text` staying `undefined`, rather than showing garbage.
+        // Leave text undefined so the view can report a failed read without displaying stale content.
         if (!canceled) setText(undefined);
       })
       .finally(() => {
@@ -231,7 +230,8 @@ export function useAttachmentPreviewModal(
   const [failedImagePath, setFailedImagePath] = useState<string | null>(null);
   const imageFailed = failedImagePath === attachment.path;
   const [text, setText] = useState<AttachmentTextPreview | undefined>(undefined);
-  const [textLoading, setTextLoading] = useState(false);
+  // A cached text file starts loading before the read effect runs.
+  const [textLoading, setTextLoading] = useState(true);
 
   const cachedFile = getAttachmentPreviewSource({ path: attachment.path });
   const objectUrls = platformObjectUrls();
@@ -249,7 +249,7 @@ export function useAttachmentPreviewModal(
     status,
     imageUrl,
     onImageError: () => setFailedImagePath(attachment.path),
-    textLoading,
+    textLoading: attemptText && textLoading,
     text,
     sizeLabel: formatAttachmentSize({ size: attachment.size }),
     handleNativeCancel,

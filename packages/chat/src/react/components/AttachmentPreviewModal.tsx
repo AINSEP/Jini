@@ -2,7 +2,7 @@
  * @module AttachmentPreviewModal
  *
  * The "can we see it again" modal `MessageRow.tsx`'s attachment chip opens: an image scaled to fit,
- * a scrollable monospace pane for a text-ish file, or - honestly, never a faked preview - the
+ * a scrollable table or monospace pane for a text-ish file, or the
  * filename/type/size for anything else. All state/effects live in `useAttachmentPreviewModal`; this
  * is the presentational shell, native-`<dialog>`-based like `Markdown.tsx`'s `TableBlock` pop-out.
  * With `navigation` (more than one image in the message or the composer's staged set) a footer adds
@@ -12,6 +12,7 @@ import { useT } from '../hooks/context.js';
 import { Icon } from './Icon.js';
 import type { ChatAttachment } from '../../core/index.js';
 import { looksLikeImageAttachment, useAttachmentPreviewModal, type AttachmentPreviewController } from './AttachmentPreviewModal.hooks.js';
+import { readAttachmentTable } from './attachment-table-preview.js';
 import type { AttachmentPreviewNavigation } from './AttachmentGallery.hooks.js';
 
 interface AttachmentPreviewModalProps {
@@ -79,22 +80,59 @@ function AttachmentPreviewBody({ attachment, preview }: AttachmentPreviewBodyPro
       />
     );
   }
-  if (preview.status === 'text') return <AttachmentTextPane preview={preview} />;
+  if (preview.status === 'text') return <AttachmentTextPane name={attachment.name} preview={preview} />;
   return <AttachmentMetaCard attachment={attachment} sizeLabel={preview.sizeLabel} />;
 }
 
-function AttachmentTextPane({ preview, useTHook = useT }: { preview: AttachmentPreviewController } & { useTHook?: typeof useT }) {
-  const t = useTHook();
+function AttachmentTextPane({ name, preview }: { name: string; preview: AttachmentPreviewController }) {
+  const t = useT();
   if (preview.textLoading) return <div className="jini-attachment-preview-loading">{t('Loading…')}</div>;
+  // A rejected file read leaves no content. An empty but readable file still has a text preview.
+  if (!preview.text) return <div className="jini-attachment-preview-error" role="status">{t('The attachment could not be read as text.')}</div>;
+
+  const table = readAttachmentTable(name, preview.text);
+  const note = attachmentTruncationNote(t, preview.text.truncated, table);
   return (
-    <>
-      <pre className="jini-attachment-preview-text">{preview.text?.content ?? ''}</pre>
-      {preview.text?.truncated ? (
-        <div className="jini-attachment-preview-truncated">
-          {t('Preview truncated — this file is larger than the preview limit.')}
-        </div>
-      ) : null}
-    </>
+    <div className="jini-attachment-preview-text-pane">
+      {table?.kind === 'table'
+        ? <AttachmentTable name={name} header={table.header} rows={table.rows} />
+        : <pre className="jini-attachment-preview-text">{preview.text.content}</pre>}
+      {table?.kind === 'malformed' && (
+        <div className="jini-attachment-preview-error">{t('The table contains malformed quoted fields. Showing plain text.')}</div>
+      )}
+      {table?.kind === 'wide-header' && (
+        <div className="jini-attachment-preview-error">{t('The table header has too many columns to preview. Showing plain text.')}</div>
+      )}
+      {note && <div className="jini-attachment-preview-truncated">{note}</div>}
+    </div>
+  );
+}
+
+function attachmentTruncationNote(
+  t: ReturnType<typeof useT>,
+  textTruncated: boolean,
+  table: ReturnType<typeof readAttachmentTable>,
+): string | undefined {
+  // Prefer the displayed row count when a table hit its row or cell limit before the text cap.
+  if (table?.kind === 'table' && table.limited) {
+    return t('Preview truncated — showing the first {count} data rows.', { count: table.rows.length });
+  }
+  return textTruncated ? t('Preview truncated — this file is larger than the preview limit.') : undefined;
+}
+
+function AttachmentTable({ name, header, rows }: { name: string; header: string[]; rows: string[][] }) {
+  const t = useT();
+  return (
+    <div className="jini-attachment-preview-table-scroll" role="region" aria-label={t('Scrollable table preview')} tabIndex={0}>
+      <table aria-label={name}>
+        <thead><tr>{header.map((cell, index) => <th key={index} scope="col">{cell}</th>)}</tr></thead>
+        <tbody>
+          {rows.map((row, index) => (
+            <tr key={index}>{row.map((cell, column) => <td key={column}>{cell}</td>)}</tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
