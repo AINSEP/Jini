@@ -113,6 +113,8 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Serve local plugin tool handlers through the MCP SDK | `@jini-ai/mcp/plugin-stdio` | `servePluginStdio` |
 | Read PDF, Word or Excel files for the agent | `@jini-ai/file-processor` | `createFileReader`, `buildFileReadTool` |
 | Export a PDF | `@jini-ai/file-processor/write/pdf` | `pdfExporter`, `mergePdfs` |
+| Inspect, edit and render PDFs with host-selected engines | `@jini-ai/office/pdf` | `createPdf`, `PdfDocumentPort`, `PdfSigningPort` |
+| Fill PDF drafts, capture signatures and open signed copies | `@jini-ai/office/pdf/signing`, `@jini-ai/office/pdf/tools`, Office PDF page | Signing service, PDF tool registrations and `mountPdf` |
 | Make filled PDF fields permanent on the page | `@jini-ai/file-processor/write/pdf` | `flattenPdf` |
 | Save every field of a credential set in one sealed write | `@jini-ai/platform/secrets/credential-sets` | `SecretsVaultService.put`, with one payload and an expected revision |
 | Keep agent notes and memory | `@jini-ai/memory` | `createNoteStore` |
@@ -1398,6 +1400,9 @@ connector-catalog · [README](packages/connectors/README.md)
 | `@jini-ai/agent-plugins/office/docs` | Mount the Docs catalog and editor with host storage, live editor and delivery ports. | `default`, `createDocsPage` |
 | `@jini-ai/agent-plugins/office/export` | Export route and workspace publication tool. | `default`, `createExportPage` |
 | `@jini-ai/agent-plugins/office/notes` | Notes list and editor routes. | `default`, `createNotesPage` |
+| `@jini-ai/agent-plugins/office/export` | Export route. | `default` |
+| `@jini-ai/agent-plugins/office/notes` | Notes list and editor routes. | `default` |
+| `@jini-ai/agent-plugins/office/pdf` | PDF list, viewer and signing routes. | `default`, `loadPdfPage` |
 | `@jini-ai/agent-plugins/office/pdf` | PDF list, viewer and signing routes. | `default` |
 | `@jini-ai/agent-plugins/office/slides` | Lazy Slides editor, presenter, and audience pages in the Office shell. | `default`, `loadSlidesPage` |
 | `@jini-ai/agent-plugins/office/spreadsheets` | Spreadsheet list and editor routes. | `default` |
@@ -1647,6 +1652,19 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `@jini-ai/office/notes/sqlite` | Adapter for existing note and link rows. | `createSqliteNotesStorage` |
 | `@jini-ai/office/notes/react` | Notes editor, backlinks and quick-note metadata. | `mountNotes`, `NotesPage`, `QuickNoteDetails`, `TaskArtifactDraft` |
 | `@jini-ai/office/notes/styles.css` | Opt-in note chrome. | CSS |
+| `@jini-ai/office/export` | File and chart-image values, revision-checked artifact publication and host file delivery. | `OfficeFile`, `OfficeChartImage`, `ArtifactRef`, `ArtifactLinkRef`, `Artifact`, `ArtifactQuery`, `ArtifactPage`, `ArtifactPreconditions`, `ArtifactWrite`, `ArtifactRename`, `ArtifactShare`, `ArtifactTrash`, `OfficeArtifacts`, `FileDelivery` |
+| `@jini-ai/office/notes` | Note model name. | `Note` |
+| `@jini-ai/office/pdf` | PDF inspection, form and signing types and codec composition. | `createPdf`, `PdfApi` |
+| `@jini-ai/office/pdf/pdfjs-browser` | Render interactive PDFs with a host-supplied PDF.js worker. | `createBrowserPdf` |
+| `@jini-ai/office/pdf/pdfjs-node` | Inspect, lay out, rasterize and edit PDFs on Node. | `createNodePdf`, `adaptPdfMerger`, `openPdfRaster` |
+| `@jini-ai/office/pdf/pdf-lib` | Edit pages, fill AcroForms and render signed copies. | `createPdfLibEdits` |
+| `@jini-ai/office/pdf/fonts` | Locate the licensed signature font files. | `pdfSignatureFontFiles` |
+| `@jini-ai/office/pdf/fonts/*` | Serve licensed signature typefaces and their licenses. | Assets |
+| `@jini-ai/office/pdf/worker` | Load the browser PDF.js worker. | Worker entry |
+| `@jini-ai/office/pdf/signing` | Manage PDF signing drafts and publish signed copies. | `createPdfSigning`, `createPdfLibrary` |
+| `@jini-ai/office/pdf/signing-sqlite` | Read and write existing SQLite signing records and audit rows. | `signingStore` |
+| `@jini-ai/office/pdf/tools` | Register PDF commands with a host tool transport. | `registerPdfCommands`, `registerPdfAgentCommands`, `runPdfCommand` |
+| `@jini-ai/office/pdf/styles.css` | Apply the opt-in PDF page and signing theme. | Stylesheet |
 | `@jini-ai/office/pdf` | PDF model name. | `Pdf` |
 | `@jini-ai/office/slides` | Slide models, saved revisions, history, chart range projection and navigation. | `Deck`, `createDeckStore`, `pointsFrom`, `slidesHash` |
 | `@jini-ai/office/slides/html` | Render designed HTML with embedded assets, Tailwind and shared chrome. | `createSlideDocuments`, `compileSlideCss` |
