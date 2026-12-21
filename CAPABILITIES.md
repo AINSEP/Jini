@@ -246,7 +246,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/core/errors/error-id` | Mint a portable ERR incident ID | `mintToolErrorId` |
 | `@jini-ai/core/contracts/diagrams` | Diagram provider resource port and indexed referential validation shared across hosts. | `diagramPort`, `validateDiagramSpec`, `DiagramSpec`, `DiagramProvider` |
 | `@jini-ai/core/contracts/server` | Read bounded raw or JSON request bodies, with typed 413 replies and optional stream cancellation. | `readBodyBytes`, `readJsonBody`, `payloadTooLargeError` |
-| `@jini-ai/core/tool-search-ranker` | Shared BM25F tool search with a swappable scoring engine. | `createToolSearchIndex`, `bm25fToolSearchEngine`, `ToolSearchEngine` |
+| `@jini-ai/core/tool-search-ranker` | Shared BM25F tool search with a swappable scoring engine and a small first-party ranking preference. | `createToolSearchIndex`, `bm25fToolSearchEngine`, `ToolSearchEngine` |
 | `@jini-ai/core` | Author typed tool descriptions and argument help. | `defineTool`, `checkToolDescription`, `arg` |
 | `@jini-ai/core/sortable` | Persist, merge, and reorder grouped items without React, React DOM, or Radix. | `parseSortableOrder`, `mergeSortableOrder`, `applySortableCommand` |
 | `@jini-ai/core/object-store` | Storage contract and registry, default ID local. See `@jini-ai/platform/object-store` for the provider. | `createObjectStoreRegistry`, `DEFAULT_OBJECT_STORE_PROVIDER_ID` |
@@ -1152,7 +1152,7 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 | `@jini-ai/registry/tool-catalog-builder` | Build/search catalog snapshots with host sources, storage and enrichment. Refresh on registry or host revision changes. Rank separate action entries under one tool while keeping existing action names callable. Verify declared queries rank their tool in the top three. | `buildToolCatalogQuery`, `createRefreshingToolCatalogQuery`, `listToolCatalogEntries`, `assertToolCatalogFindability`, `checkToolCatalogFindability` |
 | `@jini-ai/registry/tool-catalog-builder` | Build/search catalog snapshots with host sources, storage and enrichment. Refresh on registry or host revision changes. Verify declared queries rank their tool in the top three. | `buildToolCatalogQuery`, `createRefreshingToolCatalogQuery`, `listToolCatalogEntries`, `assertToolCatalogFindability`, `checkToolCatalogFindability` |
 | `@jini-ai/registry/tool-catalog-builder/sqlite` | SQLite catalog snapshots that reactivate on search and describe using a shared connection. | `createSqliteCatalogStoreFactory` |
-| `@jini-ai/registry/tool-catalog/sqlite` | Atomic reseeding on a borrowed handle and search through the shared ranker. | `ensureToolCatalogTables`, `reseedToolCatalog`, `getToolCatalogEntry`, `searchToolCatalog` |
+| `@jini-ai/registry/tool-catalog/sqlite` | Atomic reseeding on a borrowed handle with provenance-aware search and external server disclosure. | `ensureToolCatalogTables`, `reseedToolCatalog`, `getToolCatalogEntry`, `searchToolCatalog` |
 | `@jini-ai/registry/tool-search-engines/minisearch` | MiniSearch scoring adapter. | `createMiniSearchToolSearchEngine` |
 | `@jini-ai/registry/tool-search-engines/fuse` | Fuse.js scoring adapter. | `createFuseToolSearchEngine` |
 | `@jini-ai/registry/tool-search-engines/orama` | Orama scoring adapter. | `createOramaToolSearchEngine` |

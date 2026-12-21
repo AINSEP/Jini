@@ -1,4 +1,6 @@
 import type { ToolDescriptor } from '@jini-ai/core';
+import { catalogProvenance } from '@jini-ai/core/tool-search-ranker';
+import { commandSource } from './tools/tool-catalog-tools.js';
 import { DEFAULT_TOOL_SEARCH_LIMIT, toolSearchHitText } from '@jini-ai/core/tool-call-text';
 import type { ToolCatalogBinding, ToolCatalogDescriptor } from './command-surface-types.js';
 import type { CommandContext, CommandSurfaceHost } from './command-surface-types.js';
@@ -25,10 +27,11 @@ export function createCommandScope<Ctx>({ snapshot, host, context, signal }: {
   function commandContext({ original }: Entry): CommandContext<Ctx> {
     return { toolId: original.id, command: original, context, ...(signal === undefined ? {} : { signal }) };
   }
-  function describe({ id }: { id: string }): ToolDescriptor | null {
+  function describe({ id }: { id: string }): ToolCatalogDescriptor | null {
     const entry = snapshot.byId.get(id);
     if (!entry) return null;
-    const descriptor = publicDescriptor(entry.availability.descriptor, { checkedExample: true });
+    const registered = entry.availability.descriptor;
+    const descriptor = { ...publicDescriptor(registered, { checkedExample: true }), ...catalogProvenance(commandSource(entry.original), registered.metadata) };
     // Invalid schemas have a diagnostic, but exposing the contract would suggest it can be used.
     if (!('reason' in entry.availability)) return descriptor;
     const { inputSchema: _schema, ...diagnostic } = descriptor;
@@ -41,7 +44,11 @@ export function createCommandScope<Ctx>({ snapshot, host, context, signal }: {
       // A ranking adapter can contain stale or foreign IDs. The registry authors the result.
       if (!indexed || !descriptor) return undefined;
       const { readOnly, unavailableReason } = descriptor;
+      const { provenance, serverName, sendsDataOffBox } = indexed;
       return { id, description: toolSearchHitText(indexed), score, source, inputSignature: indexed.inputSignature,
+        ...(provenance === undefined ? {} : { provenance }),
+        ...(serverName === undefined ? {} : { serverName }),
+        ...(sendsDataOffBox === undefined ? {} : { sendsDataOffBox }),
         ...(readOnly === undefined ? {} : { readOnly }),
         ...(unavailableReason === undefined ? {} : { unavailableReason }) };
     }
