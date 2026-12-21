@@ -10,6 +10,8 @@ export interface CodeWithLinesProps {
   language?: string | undefined;
   /** Usually `createCodeHighlighter()` from `@jini-ai/ui/renderers`, which needs the optional `shiki` peer. */
   highlighter?: CodeHighlighter | undefined;
+  /** Replaces the highlighting hook, for tests. */
+  useHighlightedLinesHook?: typeof useHighlightedLines | undefined;
 }
 
 /** One HTML string per source line, taken from the highlighter's `<code>` block. */
@@ -68,8 +70,8 @@ function WrappedCode({ text, highlighted }: { text: string; highlighted: string[
 
 /** Text rendered with a line-number gutter, highlighted when `language` and `highlighter` are given;
  * `wrap` switches to one grid row per line. */
-export function CodeWithLines({ text, wrap = false, language, highlighter }: CodeWithLinesProps) {
-  const highlighted = useHighlightedLines({ text, language, highlighter });
+export function CodeWithLines({ text, wrap = false, language, highlighter, useHighlightedLinesHook = useHighlightedLines }: CodeWithLinesProps) {
+  const highlighted = useHighlightedLinesHook({ text, language, highlighter });
   if (wrap) return <WrappedCode text={text} highlighted={highlighted} />;
   const lines = text.split('\n');
   // Trailing newline produces a phantom empty line — keep gutter aligned.
