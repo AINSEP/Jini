@@ -40,7 +40,6 @@ import { nextRunAtForSchedule } from './schedule.js';
 import type {
   Routine,
   RoutinePersistence,
-  RoutineRun,
   RoutineRunHandler,
   RoutineRunHandlerStart,
   RoutineRunTrigger,
