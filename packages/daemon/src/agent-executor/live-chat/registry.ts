@@ -62,19 +62,28 @@ interface RegistryState {
   disposed: boolean;
 }
 
-type CloseInput = { chatId?: string; principalId?: string; idleOnly?: boolean; shutdown?: boolean };
+type CloseInput = { chatId?: string; principalId?: string; idleOnly?: boolean; afterTurn?: boolean; shutdown?: boolean };
 
 const isOn = (state: RegistryState, chat: LiveChatRunInput) => !state.locked && !state.live.multiPrincipal && state.live.allow && chat.alwaysOn !== false;
 
-async function closeChats(state: RegistryState, { chatId, principalId, idleOnly, shutdown }: CloseInput) {
+function retireAfterTurn(state: RegistryState, entry: LiveSession): Promise<void> {
+  // Stop idle sessions immediately. A settings tool must be able to reply on an active session.
+  if (!entry.active()) return entry.stop();
+  void entry.whenIdle().then(() => entry.stop()).catch(() => {
+    state.logger.warn({ message: 'CLI_ISOLATION_LIVE_RETIRE_FAILED: Could not retire the previous live chat process.' });
+  });
+  return Promise.resolve();
+}
+
+async function closeChats(state: RegistryState, { chatId, principalId, idleOnly, afterTurn, shutdown }: CloseInput) {
   const { entries, crashes, relay } = state;
   if (shutdown) state.disposed = true;
   await Promise.all(Array.from(entries.values()).filter(entry => matches(entry.chat, { chatId, principalId })
-    && (!idleOnly || !entry.active())).map(entry => entry.stop()));
+    && (!idleOnly || !entry.active())).map(entry => afterTurn ? retireAfterTurn(state, entry) : entry.stop()));
   if (shutdown) {
     try { await relay?.close(); } finally { state.live.closeInbox?.(); }
   }
-  else if (!idleOnly) await relay?.releaseWhere({ chatId, principalId });
+  else if (!idleOnly && !afterTurn) await relay?.releaseWhere({ chatId, principalId });
   if (!idleOnly) for (const key of [...crashes.keys()]) if (!entries.has(key)) crashes.delete(key);
 }
 

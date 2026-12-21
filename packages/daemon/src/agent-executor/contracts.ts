@@ -293,9 +293,9 @@ export interface AgentExecutor {
    * chats with no owner turn running and keeps their peer addresses; otherwise the addresses are released.
    * `shutdown` also refuses new live chats. Provided by the default executor.
    */
-  closeLiveChats?(input: { chatId?: string; principalId?: string; idleOnly?: boolean; shutdown?: boolean }): Promise<void>;
+  closeLiveChats?(input: { chatId?: string; principalId?: string; idleOnly?: boolean; afterTurn?: boolean; shutdown?: boolean }): Promise<void>;
   /** @deprecated One-release alias of `closeLiveChats`. */
-  closeWarmSessions?(input: { chatId?: string; principalId?: string; idleOnly?: boolean; shutdown?: boolean }): Promise<void>;
+  closeWarmSessions?(input: { chatId?: string; principalId?: string; idleOnly?: boolean; afterTurn?: boolean; shutdown?: boolean }): Promise<void>;
   /**
    * Spawns `agentId`'s CLI for `runId`, wires its stdout/stderr into
    * `lifecycle.emit()`, and resolves once the child process is confirmed
