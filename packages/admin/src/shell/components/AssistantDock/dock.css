@@ -821,6 +821,18 @@
   overscroll-behavior: contain;
 }
 
+/* Keep the portal's paint roles on the same scheme as its surface. Hosts can
+   supply chat inputs on the root even when those inputs are light-only. */
+:where([data-color-scheme="dark"], [data-theme="dark"]) .jini-dock-settings-menu {
+  --jini-chat-panel: var(--jini-bg-panel);
+  --jini-chat-subtle: color-mix(in srgb, var(--jini-chat-panel) 90%, var(--jini-chat-text));
+  --jini-chat-text: var(--jini-text);
+  --jini-chat-muted: var(--jini-text-muted);
+  --jini-chat-border: var(--jini-border);
+  --jini-chat-accent: var(--jini-accent);
+  --jini-chat-danger: var(--jini-danger);
+}
+
 .jini-dock-settings-menu.jini-row-menu-popup-above {
   box-shadow: var(--jini-overlay-menu-shadow-above);
 }
