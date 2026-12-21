@@ -18,12 +18,16 @@ type BetterSqliteConnection = Omit<Parameters<typeof adaptTraceDriver>[0], 'inTr
 type BetterSqlite = new (path: string, options: { timeout: number }) => BetterSqliteConnection;
 const require = createRequire(import.meta.url);
 
-export type DefaultSqliteTraceOptions = LocalTraceOpenOptions;
+/** The tags are redeclared so the type also holds with an older `@jini-ai/core` peer. */
+export interface DefaultSqliteTraceOptions extends LocalTraceOpenOptions {
+  scenario?: string;
+  commit?: string;
+}
 
 /** Open the optional driver and compose both local trace ports over one store. */
 export function openDefaultLocalTrace(
   { appName, dataDir }: { appName: string; dataDir: string },
-  { path, retention }: DefaultSqliteTraceOptions = {},
+  { path, retention, scenario, commit }: DefaultSqliteTraceOptions = {},
 ) {
   let warned = false;
   const warn = (detail: string) => {
@@ -46,7 +50,7 @@ export function openDefaultLocalTrace(
     // Validate overrides before retention can delete rows in an existing trace file.
     const settings = readSqliteTraceConfiguration({ settings: {
       path: path ?? join(dataDir, 'traces', `${encodeURIComponent(appName)}.sqlite`),
-      app: appName, ...defaultTraceRetention, ...retention,
+      app: appName, scenario, commit, ...defaultTraceRetention, ...retention,
     } });
     const store = createSqliteTraceStore({
       path: settings.path,

@@ -182,6 +182,9 @@ export const browserObservabilityBatchBytes = 64 * 1024;
 export interface LocalTraceOpenOptions {
  path?: string;
  retention?: { maxAgeMs?: number; maxBytes?: number };
+ /** Tags stored with every record; the store defaults them to `default` and `unknown`. */
+ scenario?: string;
+ commit?: string;
 }
 
 export type LocalTraceOpener = (
