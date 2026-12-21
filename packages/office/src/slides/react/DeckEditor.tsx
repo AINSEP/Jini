@@ -217,7 +217,7 @@ function visibleSlideContent({ draft, slide }: ReturnType<typeof useSlideDraft>)
 }
 
 function DeckActionError({ action, t }: { action: ReturnType<typeof useDeckAction>; t: ReturnType<DocumentsUi['useT']> }) {
-  // An expired export chunk needs a fresh page even after the auto-reload window was claimed.
+  // An expired export chunk needs a fresh page, which only the person may start.
   if (action.chunkFailed) return <div className="jini-kit-error" role="alert">
     <p className="jini-kit-error-text">{staleChunkTitle(undefined, typeof document === 'undefined' ? undefined : document)}</p>
     <p>{t(STALE_CHUNK_MESSAGE)}</p>

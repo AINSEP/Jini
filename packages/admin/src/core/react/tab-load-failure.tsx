@@ -18,7 +18,7 @@ function useFailureDetail({ error, stale, incident, reporter }: TabLoadFailurePr
     setReference(tryRecordFailureReference({ ...incident, error }, { reporter }) ?? null);
   }, [error, incident, reporter, stale]);
   // Keep loader diagnostics private while the reporter is assigning an incident reference.
-  if (stale || (reporter && reference === undefined)) return undefined;
+  if (!stale && reporter && reference === undefined) return undefined;
   return reference ? `Error reference: ${reference}` : loadErrorText(error);
 }
 
