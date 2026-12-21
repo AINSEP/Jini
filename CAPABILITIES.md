@@ -1715,3 +1715,10 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | Parse captions in an app without installing document engines or fonts | `@jini-ai/file-processor/captions` | Import `parseCaptions`. Document adapters load their optional peers on use and report `MISSING_OPTIONAL_PEER:<package>` when a required peer is absent. |
 | Use personal CLI settings or opt into app-scoped CLI configuration | `@jini-ai/daemon`, `@jini-ai/server`, `@jini-ai/chat` | `createAgentExecutor` defaults to `inherit-user`. The local daemon persists `cliIsolation` for the app and exposes `get_personal_cli_tools`, `set_personal_cli_tools`, and the **Use personal settings** switch. |
 | Observe Codex web search and Cursor native tool calls in run events | `@jini-ai/agent-runtime` | Stream normalized `tool_use` and `tool_result` events through the daemon lifecycle to transcripts and configured AI tracing. |
+
+
+## Local maintenance
+
+| Capability | Entry point | Use |
+| --- | --- | --- |
+| Clean stale local artifacts across Jini apps | `scripts/clean-local-artifacts.mjs` | Pass `--repo <path>` to preview and `--apply` after reviewing notes. See [per-app usage](scripts/README.md#local-artifact-cleanup). |
