@@ -23,7 +23,7 @@ interface RecoveryProps {
   children: ReactNode;
   title: string;
   onRetry?: (() => void) | undefined;
-  recoverLoad?: boolean | undefined;
+  recoverLoad?: (() => boolean) | undefined;
   appName?: string | undefined;
   incident: { step: string; operation: string; reporter?: Reporter | undefined };
 }
@@ -76,7 +76,7 @@ class DefaultRecoveryBoundary extends Component<RecoveryProps, RecoveryState> {
     const { error, reference } = this.state;
     return createElement('div', { className: 'jini-kit-error', role: 'alert' },
       createElement('p', { className: 'jini-kit-error-text', role: 'heading', 'aria-level': 2 }, title),
-      createElement(RecoveryDetails, { recoverLoad, reference, error }),
+      createElement(RecoveryDetails, { recoverLoad: recoverLoad?.(), reference, error }),
       createElement('button', { className: 'jini-kit-error-retry', type: 'button', onClick: this.retry }, 'Try again'),
     );
   }
@@ -115,17 +115,23 @@ function StaleChunkOutlet(): ReactNode {
   );
 }
 
-function createLazyView<P extends object>(load: Loader<P>): LazyExoticComponent<ComponentType<P>> {
-  return lazy<ComponentType<P>>(async () => {
+function createLazyView<P extends object>(load: Loader<P>) {
+  let loadFailed = false;
+  const View = lazy<ComponentType<P>>(async () => {
     try {
       return await load();
     } catch (error) {
       // Handle stale imports at the loader so injected boundaries keep their existing render-error contract.
-      if (!isStaleChunkError(error)) throw error;
+      if (!isStaleChunkError(error)) {
+        // Only loader rejections may disclose import details. A mounted view can throw separately.
+        loadFailed = true;
+        throw error;
+      }
       tryReloadStaleChunk(typeof window === 'undefined' ? undefined : window);
       return { default: StaleChunkOutlet };
     }
   });
+  return { View, didLoadFail: () => loadFailed };
 }
 
 export function lazyOutlet<P extends object>(
@@ -133,15 +139,15 @@ export function lazyOutlet<P extends object>(
 ): LazyExoticComponent<ComponentType<P>> {
   let latest = createLazyView(load);
   function Outlet(props: P): ReactNode {
-    const [{ View, attempt }, setView] = useState(() => ({ View: latest, attempt: 0 }));
+    const [{ view, attempt }, setView] = useState(() => ({ view: latest, attempt: 0 }));
     // React caches a failed lazy loader, so retry must create a fresh lazy component.
     const retry = (): void => {
       latest = createLazyView(load);
-      setView({ View: latest, attempt: attempt + 1 });
+      setView({ view: latest, attempt: attempt + 1 });
     };
     return createElement(AdminRecoveryBoundary, {
-      key: attempt, title, recoverLoad: true, onRetry: retry, incident: { step, operation: 'admin.outlet.render', reporter },
-      children: createElement(View as ComponentType<P>, props),
+      key: attempt, title, recoverLoad: view.didLoadFail, onRetry: retry, incident: { step, operation: 'admin.outlet.render', reporter },
+      children: createElement(view.View as ComponentType<P>, props),
     });
   }
   // Retain the public LazyExoticComponent shape while placing the boundary above the actual load.

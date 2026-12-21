@@ -25,10 +25,16 @@ export function useUiFailureReporter(): UiReporter | undefined {
   return useContext(UiReporterContext);
 }
 
+type LoadRecovery = boolean | (() => boolean);
+
+function shouldRecoverLoad(recoverLoad: LoadRecovery): boolean {
+  return typeof recoverLoad === 'function' ? recoverLoad() : recoverLoad;
+}
+
 interface ErrorBoundaryProps {
   children: ReactNode;
   fallback: (retry: () => void, reference: string | undefined, error: unknown) => ReactNode;
-  recoverLoad: boolean;
+  recoverLoad: LoadRecovery;
   onError?: ((error: unknown) => void) | undefined;
   incident?: UiIncident | undefined;
 }
@@ -49,7 +55,7 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   override componentDidCatch(error: unknown): void {
     const { incident, onError, recoverLoad } = this.props;
     // Only boundaries around lazy loaders may replace a local reset with a document reload.
-    if (recoverLoad && isStaleChunkError(error)) {
+    if (shouldRecoverLoad(recoverLoad) && isStaleChunkError(error)) {
       tryReloadStaleChunk(typeof window === 'undefined' ? undefined : window);
       return;
     }
@@ -82,7 +88,7 @@ export type KitErrorBoundaryProps = {
    */
   onError?: (error: unknown) => void;
   retryLabel?: string;
-  recoverLoad?: boolean | undefined;
+  recoverLoad?: LoadRecovery | undefined;
   appName?: string | undefined;
   /** Host-owned recovery UI, called again if an incident reference becomes available. */
   fallback?: RecoveryFallback | undefined;
@@ -115,8 +121,9 @@ export function KitErrorBoundary({
       recoverLoad={recoverLoad}
       fallback={(retry, reference, error) => {
         const reset = () => { onRetry?.(); retry(); };
+        const loadFailed = shouldRecoverLoad(recoverLoad);
         // Chunk failures need a fresh document even if the host supplied a local reset fallback.
-        if (recoverLoad && isStaleChunkError(error)) {
+        if (loadFailed && isStaleChunkError(error)) {
           return <RecoveryNotice title={staleChunkTitle(appName, typeof document === 'undefined' ? undefined : document)} retryLabel="Reload" retry={() => reloadCurrentTab(window)}>
             <p>{STALE_CHUNK_MESSAGE}</p>
           </RecoveryNotice>;
@@ -124,7 +131,7 @@ export function KitErrorBoundary({
         // A host fallback may intentionally return null for a failed optional subtree.
         if (fallback) return fallback(reference, reset);
         return <RecoveryNotice title={title} retryLabel={retryLabel} retry={reset}>
-          <RecoveryDetails recoverLoad={recoverLoad} reference={reference} error={error} />
+          <RecoveryDetails recoverLoad={loadFailed} reference={reference} error={error} />
         </RecoveryNotice>;
       }}
     >
