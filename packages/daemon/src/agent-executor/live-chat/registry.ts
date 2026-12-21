@@ -68,12 +68,14 @@ type CloseInput = { chatId?: string; principalId?: string; idleOnly?: boolean; a
 const isOn = (state: RegistryState, chat: LiveChatRunInput) => !state.locked && !state.live.multiPrincipal && state.live.allow && chat.alwaysOn !== false;
 
 function retireAfterTurn(state: RegistryState, entry: LiveSession): Promise<void> {
-  // Stop idle sessions immediately. A settings tool must be able to reply on an active session.
-  if (!entry.active()) return entry.stop();
-  void entry.whenIdle().then(() => entry.stop()).catch(() => {
+  const active = entry.active();
+  const ready = active ? entry.whenIdle() : Promise.resolve();
+  const retired = ready.then(() => entry.stop()).catch(() => {
+    // The setting is already stored. A later launch still compares its policy before reuse.
     state.logger.warn({ message: 'CLI_ISOLATION_LIVE_RETIRE_FAILED: Could not retire the previous live chat process.' });
   });
-  return Promise.resolve();
+  // A settings tool must be able to reply on an active session before retirement.
+  return active ? Promise.resolve() : retired;
 }
 
 async function closeChats(state: RegistryState, { chatId, principalId, idleOnly, afterTurn, shutdown }: CloseInput) {
