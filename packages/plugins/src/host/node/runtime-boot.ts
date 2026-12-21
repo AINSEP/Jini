@@ -9,7 +9,7 @@ import { initializeBundledPlugins } from "../bundled-initialization.js";
 import type { PluginDiscoveryRecord } from "../discovery-types.js";
 import { quarantinePlugin } from "../quarantine.js";
 import { describeBootConflictQuarantine, type PluginConflict } from "../plugin-claims.js";
-import { assertPluginInstallIdle } from "./install.js";
+import { assertPluginInstallIdle, sweepBundledSitePluginLoads, syncBundledSitePlugin } from "./install.js";
 import { PluginLoadError } from "./loader.js";
 import { declaresProviders } from "./runtime-load-target.js";
 import { attachPlugin, onPluginDisabled, onPluginEnabled } from "./runtime-activation.js";
@@ -93,6 +93,7 @@ async function runBootConflictPass<E, O>(
 
 export async function attachEnabledPluginsAtBoot<E, O>({ state }: RuntimeArgs<E, O>, _options = {}): Promise<void> {
   await state.snapshots?.ready;
+  await prepareBootBundles({ state });
   const reportedDiscovery = new Set<string>();
   const initialized = await initializeBootDefaults({ state, reportedDiscovery }, {});
   const records = await state.required.activationRepo.listAll();
@@ -106,6 +107,29 @@ export async function attachEnabledPluginsAtBoot<E, O>({ state }: RuntimeArgs<E,
     // The initializer already attached it.
     if (pass.quarantined.has(record.pluginId) || initialized.enabled.includes(record.pluginId)) continue;
     await reattachBootPlugin({ state, pluginId: record.pluginId, discovery: pass.discovery });
+  }
+}
+
+function prepareBootBundles<E, O>({ state }: RuntimeArgs<E, O>): Promise<void> {
+  // Provider preloading and normal startup can run together. Share one refresh for both.
+  return state.bundledSync ??= syncBootBundles({ state });
+}
+
+/** Sync host-owned packages before activation reads any installed version. */
+async function syncBootBundles<E, O>({ state }: RuntimeArgs<E, O>): Promise<void> {
+  const { installDir } = state;
+  if (installDir === undefined) return;
+  await sweepBundledSitePluginLoads({ installDir }).catch((failure: unknown) => {
+    warnPluginRuntimeFailure({ state, failure, step: "Clean bundled plugin staging", message: "PLUGIN_BUNDLED_CLEANUP_FAILED: Could not clean bundled plugin staging." });
+  });
+  for (const source of state.optional.bundledSitePlugins ?? []) {
+    try {
+      const replaced = await syncBundledSitePlugin({ ...source, installDir });
+      // First installation and an unchanged digest are not resync events.
+      if (replaced) state.logger.warn({ message: `PLUGIN_RESYNCED:${source.id}@${source.version}` });
+    } catch (failure) {
+      warnPluginRuntimeFailure({ state, failure, step: "Sync bundled plugin", message: `PLUGIN_BUNDLED_SYNC_FAILED: Could not sync '${source.id}@${source.version}'.` });
+    }
   }
 }
 
@@ -152,6 +176,7 @@ async function enabledPluginIds<E, O>({ state }: RuntimeArgs<E, O>, _options = {
 }
 
 export async function listProviderPlugins<E, O>({ state }: RuntimeArgs<E, O>, _options = {}) {
+  await prepareBootBundles({ state });
   const enabled = await enabledPluginIds({ state });
   return (await discoverActivePlugins({ state }))
     .filter((record) => enabled.has(record.id) && declaresProviders({ manifest: record.manifest }))
@@ -161,6 +186,7 @@ export async function listProviderPlugins<E, O>({ state }: RuntimeArgs<E, O>, _o
 export async function loadProviderPlugins<E, O>({ state, pluginIds }: RuntimeArgs<E, O> & { pluginIds: readonly string[] }, options: { timeoutMs?: number } = {}): Promise<readonly string[]> {
   const wanted = new Set(pluginIds);
   if (wanted.size === 0) return [];
+  await prepareBootBundles({ state });
   const enabled = await enabledPluginIds({ state });
   const loaded: string[] = [];
   for (const record of await discoverActivePlugins({ state })) {

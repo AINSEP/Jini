@@ -201,6 +201,7 @@ branch and approve the PR with the gap label.
 | Give an authorized plugin page its workspace timezone | `@jini-ai/http-kit/agent-plugin-pages` | `createAgentPluginPageHandler`, `registerAgentPluginPageRoutes` |
 | Read a plugin ZIP with an injected yauzl module | `@jini-ai/agent-plugins/lifecycle/yauzl` | `createYauzlAgentPluginArchiveReader` |
 | Read a bounded plugin archive and reject special entries | `@jini-ai/plugins/host/node/archive-reader` | `createPluginArchiveReader` |
+| Sync host-owned bundled site-plugin versions by package digest before activation through the bundledSitePlugins runtime option | `@jini-ai/plugins/host/node` | `createPluginRuntimeCore`, `syncBundledSitePlugin` |
 | Read a document ZIP | `@jini-ai/cms/media/site/document-archive` | `createDocumentArchiveReader` |
 | Exit a child process on parent death or reparenting | `@jini-ai/sidecar` | `startOwnParentWatchdog` |
 | Run graceful child shutdown on parent death, reparenting or lifetime-pipe EOF | `@jini-ai/sidecar` | `watchParentDeath` |
@@ -1719,6 +1720,8 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `@jini-ai/office/docs/tiptap` | Optional TipTap document editor with page setup, formatting controls and live selection and revision hooks. | `WordProcessor`, `mountEditor`, `WordProcessorHandle`, `EditorImageSource`, `EditorIcon` |
 | Require authenticated human replies on pending approval cards | `@jini-ai/core/gated-mutations` | Set `humanOnly: true` in the second argument to `createPendingApprovalStore`. Pass `source: 'human'` to `reply` from the authenticated host dialog. Agent replies throw `approval_self_response` and replayed replies return false. |
 | Parse captions in an app without installing document engines or fonts | `@jini-ai/file-processor/captions` | Import `parseCaptions`. Document adapters load their optional peers on use and report `MISSING_OPTIONAL_PEER:<package>` when a required peer is absent. |
+| Use personal CLI settings or opt into app-scoped CLI configuration | `@jini-ai/daemon`, `@jini-ai/server`, `@jini-ai/chat` | `createAgentExecutor` defaults to `inherit-user`. The local daemon persists `cliIsolation` for the app and exposes `get_personal_cli_tools`, `set_personal_cli_tools`, and the **Use personal settings** switch. |
+| Observe Codex web search and Cursor native tool calls in run events | `@jini-ai/agent-runtime` | Stream normalized `tool_use` and `tool_result` events through the daemon lifecycle to transcripts and configured AI tracing. |
 
 
 ## Local maintenance

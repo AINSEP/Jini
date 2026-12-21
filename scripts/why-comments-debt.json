@@ -2,6 +2,14 @@
   "version": 1,
   "allow": [
     {
+      "id": "9347221c7061",
+      "reason": "Isolation is no longer the default: cliIsolation now defaults to inherit-user, so this test's no-staging expectation follows the new default rather than isolation being off."
+    },
+    {
+      "id": "44690669d118",
+      "reason": "Rewritten in place for the new afterTurn option: closeLiveChats now keeps peer addresses for both idleOnly and afterTurn, and the doc comment above the method states the current contract."
+    },
+    {
       "id": "12bdc8a96edf",
       "reason": "The schema-diagnostic guard (SCHEMA_KEY_DIAGNOSTIC) was replaced by looksLikeKeySecret, which masks a bare key only for credential-shaped values, so the schema-field rationale is obsolete; the runtime-marker, forward-only and URL-parameter lines of this block are unchanged."
     },

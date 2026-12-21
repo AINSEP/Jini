@@ -1,3 +1,7 @@
+## Unreleased
+
+- Default CLI launches and live chats to personal CLI settings. Turn off Use personal settings to opt into app-scoped CLI configuration.
+
 ## 0.7.28
 
 - Release 0.7.28. No functional change in this package; versions move together.

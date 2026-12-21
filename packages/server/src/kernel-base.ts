@@ -13,6 +13,8 @@
  * simplify, because a readiness probe that stops probing still answers `200`. Ownership by the base,
  * borrowing by features, is what makes the feature set genuinely independent.
  */
+import type { PersonalCliToolsSettings } from '@jini-ai/daemon/chat-settings';
+import { createPersonalCliToolsSetting } from './personal-cli-tools.js';
 import { createSqlitePeerTurnStore } from '@jini-ai/daemon/live-chat/node';
 import { openSqliteConnection } from '@jini-ai/db/sqlite';
 import { observeNativeSqlite, type NativeSqliteObservability, type SqliteClient, type SqliteDb, type SqliteSyncOpener } from '@jini-ai/core/contracts/storage';
@@ -81,6 +83,7 @@ export interface JiniKernelBase {
   /** The single registry every active feature's tools land in, and the only one `toolExecutor` reads. */
   readonly registry: ToolRegistry;
   readonly toolExecutor: ToolExecutor;
+  readonly personalCliTools?: PersonalCliToolsSettings;
   /** The store `options.lifecycle.toolResultMedia` saves screenshots to, so the runs feature serves the same objects. */
   readonly toolResultMedia?: ToolResultMediaStoreOptions;
   /** `null` under memory storage. Owned here; features borrow and must never close it. */
@@ -267,9 +270,10 @@ async function openKernelStorage({ options }: { options: CreateJiniKernelBaseOpt
 }
 
 function bindKernelExecutor(
-  { osPorts, hostedRuntime, services, journal }: {
+  { osPorts, hostedRuntime, services, journal, cliIsolation }: {
     osPorts: KernelOsPorts; hostedRuntime: ReturnType<typeof createKernelAgentRuntime>;
     services: DaemonRunServices; journal: KernelStorageHandles['journal'];
+    cliIsolation: NonNullable<Parameters<typeof createAgentExecutor>[1]>['cliIsolation'];
   },
   _optional: Record<string, never> = {},
 ): AgentExecutor {
@@ -282,7 +286,7 @@ function bindKernelExecutor(
   const binding: AgentRuntimePort = createAgentRuntimeBindings({ runtime: agentRuntime });
   const decorated = bindAgentRuntime?.({ runtime: agentRuntime, binding }, bindingOptions);
   return services.bindAgentExecutor({ runtime, hostEnv: agentRuntime.hostEnv, agentRuntime: decorated ?? binding }, {
-    ...executorOptions, journal, classifyFailure: classifyRunFailureForRetry,
+    ...executorOptions, ...(cliIsolation === undefined ? {} : { cliIsolation }), journal, classifyFailure: classifyRunFailureForRetry,
   });
 }
 
@@ -363,6 +367,27 @@ function kernelRunServiceOptions({ options, sqlite }: {
   return { ...(reporter ? { toolFailureReporter: reporter } : {}), ...kernelPeerTurns({ options, sqlite }) };
 }
 
+function bindPersonalCliTools({ options, hostedRuntime, services, journal, sqlite }: {
+  options: CreateJiniKernelBaseOptions;
+  hostedRuntime: ReturnType<typeof createKernelAgentRuntime>;
+  services: DaemonRunServices;
+  journal: KernelStorageHandles['journal'];
+  sqlite: KernelSqliteAccess | null;
+}) {
+  const configured = options.agentExecutor?.cliIsolation;
+  // An explicitly provided reader belongs to the host, along with its settings surface.
+  const personalCliTools = typeof configured === 'function' ? undefined : createPersonalCliToolsSetting({
+    sqlite,
+    initial: configured,
+    closeLiveChats: async input => { await executor.closeLiveChats?.(input); },
+  });
+  const executor = bindKernelExecutor({
+    osPorts: options.osPorts, hostedRuntime, services, journal,
+    cliIsolation: personalCliTools ? () => personalCliTools.get().enabled ? 'inherit-user' : 'app' : configured,
+  });
+  return { executor, personalCliTools };
+}
+
 /**
  * Opens every kernel-owned resource and rehydrates durable run history.
  *
@@ -376,7 +401,7 @@ export async function createJiniKernelBase(options: CreateJiniKernelBaseOptions)
     const hostedRuntime = createKernelAgentRuntime({ options });
     agentRuntime = hostedRuntime.runtime;
     const services = createDaemonRunServices({ lifecycle }, kernelRunServiceOptions({ options, sqlite }));
-    const executor = bindKernelExecutor({ osPorts: options.osPorts, hostedRuntime, services, journal });
+    const { executor, personalCliTools } = bindPersonalCliTools({ options, hostedRuntime, services, journal, sqlite });
     const tracking = new AbortController();
     const observability = options.errors?.observability;
     const agentExecutor = instrumentAgentExecutor({ executor, lifecycle, signal: tracking.signal }, {
@@ -385,6 +410,7 @@ export async function createJiniKernelBase(options: CreateJiniKernelBaseOptions)
     const toolResultMedia = options.lifecycle?.toolResultMedia;
     return {
       eventLog, lifecycle, agentExecutor, agentRuntime, sqlite,
+      ...(personalCliTools ? { personalCliTools } : {}),
       registry: services.registry,
       toolExecutor: services.toolExecutor,
       ...(toolResultMedia === undefined ? {} : { toolResultMedia }),
