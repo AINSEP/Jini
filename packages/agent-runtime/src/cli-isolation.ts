@@ -62,6 +62,14 @@ async function ampEnv({ root, env }: IsolationEnvInput): Promise<NodeJS.ProcessE
   return { ...env, XDG_CONFIG_HOME: join(root, 'amp', 'config'), AMP_SETTINGS_FILE: join(root, 'amp', 'settings.json') };
 }
 
+function scopedConfigDirectory(id: string, key: string) {
+  return async ({ root, env }: IsolationEnvInput): Promise<NodeJS.ProcessEnv> => {
+    const config = join(root, id);
+    await mkdir(config, { recursive: true, mode: 0o700 });
+    return { ...env, [key]: config };
+  };
+}
+
 const CLAUDE = { env: claudeEnv, settingsSources: true, strictMcp: true };
 const OPENCODE = { env: openCodeEnv, partial: 'managed configuration can supply MCP servers' };
 type CliIsolationStrategy = Readonly<{
@@ -83,7 +91,8 @@ const ISOLATION: Readonly<Partial<Record<string, CliIsolationStrategy>>> = Objec
   pi: { env: piEnv, personalEnvKey: 'PI_CODING_AGENT_DIR' },
   aider: { partial: 'user settings and history' },
   'cursor-agent': { partial: 'user and workspace MCP, settings and memory' },
-  qoder: { partial: 'user and project MCP, settings and memory' },
+  qoder: { env: scopedConfigDirectory('qoder', 'QODER_CONFIG_DIR'), personalEnvKey: 'QODER_CONFIG_DIR', partial: 'project MCP and settings' },
+  reasonix: { env: scopedConfigDirectory('reasonix', 'REASONIX_HOME'), personalEnvKey: 'REASONIX_HOME' },
 });
 
 export function cliIsolationFor(id: string): CliIsolationStrategy {

@@ -548,7 +548,7 @@ describe('CLI isolation at spawn', () => {
     ['opencode', 'XDG_CONFIG_HOME'],
     ['amp', 'AMP_SETTINGS_FILE'],
     ['cursor-agent', undefined],
-    ['qoder', undefined],
+    ['qoder', 'QODER_CONFIG_DIR'],
   ] as const;
   const cases = runtimeEnvKey.flatMap(([agentId, envKey]) => (['app', 'inherit-user'] as const).map(mode => ({ agentId, envKey, mode })));
   it.each(cases)('launches $agentId with $mode settings and cwd', async ({ agentId, envKey, mode }) => {
@@ -7084,6 +7084,7 @@ interface OverlayDeliveryProbe {
 
 interface OverlayProbeOptions {
   readonly overlay?: string | null;
+  readonly cliIsolation?: 'app' | 'inherit-user';
   readonly resumeSessionId?: string;
   readonly systemPromptOverlay?: string;
   readonly replyLength?: 'short' | 'normal' | 'detailed';
@@ -7150,7 +7151,7 @@ async function probeOverlayDelivery(def: RuntimeAgentDef, options: OverlayProbeO
       listProcessSnapshots: async () => [{ pid: child.pid ?? 0, ppid: 1, command: 'fake-bin' }],
       stopProcesses: async () => ({ alreadyStopped: true, forcedPids: [], matchedPids: [], remainingPids: [], stoppedPids: [] }),
     }),
-  }, { cliIsolation: 'inherit-user', promptAugmenter: createOverlayAugmenter(options.overlay === undefined ? OVERLAY_TEXT : options.overlay), onCleanupFailure: vi.fn() });
+  }, { cliIsolation: options.cliIsolation ?? 'inherit-user', promptAugmenter: createOverlayAugmenter(options.overlay === undefined ? OVERLAY_TEXT : options.overlay), onCleanupFailure: vi.fn() });
   const { run } = await lifecycle.start({ contextRef: `ctx-overlay-${def.id}` });
   const { resumeSessionId, systemPromptOverlay, replyLength } = options;
   const runPromise = executor.run({ runId: run.id, agentId: def.id, prompt: OVERLAY_USER_PROMPT, cwd: '/work' }, {
@@ -7389,6 +7390,28 @@ describe('AgentExecutor — system-prompt overlay reaches the bytes each transpo
 
     expect(probe.stdin).toBe(OVERLAY_USER_PROMPT);
     expect(totalOverlayDeliveries(probe)).toBe(0);
+  });
+
+  it.each(AGENT_DEFS.map(def => [def.id, def] as const))('launches %s in both modes through its registered transport', async (_id, def) => {
+    const app = await probeOverlayDelivery(def, { cliIsolation: 'app', overlay: null });
+    const owner = await probeOverlayDelivery(def, { cliIsolation: 'inherit-user', overlay: null });
+    const configKey = {
+      claude: 'CLAUDE_CONFIG_DIR', codex: 'CODEX_HOME', opencode: 'XDG_CONFIG_HOME',
+      'opencode-acp': 'XDG_CONFIG_HOME', amp: 'AMP_SETTINGS_FILE', pi: 'PI_CODING_AGENT_DIR',
+      qoder: 'QODER_CONFIG_DIR', reasonix: 'REASONIX_HOME',
+    }[def.id];
+    if (configKey) {
+      expect(app.env[configKey]).toMatch(/jini-(?:cli-app|codex-home)-/);
+      expect(owner.env[configKey] ?? '').not.toMatch(/jini-(?:cli-app|codex-home)-/);
+    }
+    if (def.id === 'claude' || def.id === 'codebuddy') {
+      expect(app.argv).toContain('--strict-mcp-config');
+      expect(owner.argv).not.toContain('--strict-mcp-config');
+    } else if (def.id !== 'codex') {
+      expect(app.argv).toEqual(owner.argv);
+    }
+    expect(totalOverlayDeliveries(app)).toBe(0);
+    expect(totalOverlayDeliveries(owner)).toBe(0);
   });
 
   // THE registry-wide delivery guard, and the one this task exists to establish. Unlike the pure

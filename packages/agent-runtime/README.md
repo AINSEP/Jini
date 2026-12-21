@@ -500,8 +500,7 @@ receives the app's MCP server set through its live control channel. Codex uses a
 app's session store when configured. Claude file-based login is also linked. A Claude login tied
 to the macOS Keychain's original config directory needs a host-supplied credential in app mode.
 
-OpenCode uses app-scoped XDG directories and disables project config. Amp and Pi use scoped
-settings paths. The optional Gemini strategy remains available to custom runtime definitions.
+OpenCode uses app-scoped XDG directories and disables project config. Amp, Pi, Qoder and Reasonix use scoped settings paths. The optional Gemini strategy remains available to custom runtime definitions.
 Machine-managed configuration and runtimes without a supported override can still load ambient
 configuration. The executor logs `CLI_ISOLATION_PARTIAL:<runtime>:<what leaks>` once per process
 for each reported limitation and continues. CLI isolation scopes launch configuration. It does
