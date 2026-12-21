@@ -1,5 +1,9 @@
 # @jini-ai/oauth
 
+## Unreleased
+
+- Allow OAuth metadata endpoints on different origins while retaining exact issuer and endpoint safety validation.
+
 ## 0.7.6
 
 ### Changes

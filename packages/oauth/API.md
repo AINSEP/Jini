@@ -73,7 +73,7 @@ The names in the argument columns are fields of their respective objects. `http`
 
 ## Discovery policy and pinned transport
 
-`createIssuerBoundDiscoveryPolicy({})` returns a policy with `assertMetadata({ issuer, document })`. Discovery uses this HTTPS-only policy by default. A supplied `issuer` must equal the requested string exactly. An omitted issuer retains the requested issuer fallback. Supplied authorization, token, registration and device endpoints must be absolute URLs on the requested issuer's origin without userinfo. Policy rejection is terminal across fallback documents and advertised issuers.
+`createIssuerBoundDiscoveryPolicy({})` returns a policy with `assertMetadata({ issuer, document })`. Discovery uses this HTTPS-only policy by default. A supplied `issuer` must equal the requested string exactly. An omitted issuer retains the requested issuer fallback. Supplied authorization, token, registration and device endpoints must be absolute URLs without userinfo and may use a different origin. Policy rejection is terminal across fallback documents and advertised issuers.
 
 Pass an `OAuthUrlGuard` explicitly to add host restrictions or allow local development over HTTP. The policy accepts HTTP only when the guard permits it and the endpoint host is `localhost`, an IPv4 address in `127.0.0.0/8`, or `[::1]`. All other hosts require HTTPS.
 

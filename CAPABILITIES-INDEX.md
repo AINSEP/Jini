@@ -3582,7 +3582,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | Entry point | Capability |
 |---|---|
 | `@jini-ai/oauth` | OAuth discovery/registration, code+PKCE/device grants, refresh and token/cache orchestration. |
-| `@jini-ai/oauth/discovery-policy` | Validate the requested issuer through the host guard and bind advertised OAuth endpoints to its origin. |
+| `@jini-ai/oauth/discovery-policy` | Match the advertised OAuth issuer exactly and check endpoint schemes, userinfo, and host URL policy. |
 | `@jini-ai/oauth/dns-pinned-transport` | Pin guarded OAuth connections through host dispatcher ports or adapt a DNS-pinned HTTP client with redirect refusal and bounded responses. |
 | `@jini-ai/oauth/testing` | Single-process memory token, registration, and pending-authorization stores. |
 

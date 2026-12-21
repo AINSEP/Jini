@@ -14,7 +14,7 @@ spec_mode: reverse_spec
 - WHEN device links embed userinfo, `assertSafeUserFacingUrl` shall reject them before display.
 - The high-level fetch operations shall request `redirect: 'error'` and an abort deadline; they shall make one grant/registration attempt. Discovery alone tries multiple candidate documents. Fetch adapters must honor these settings.
 - WHERE DNS-pinned transport is used, socket lookup shall snapshot and validate every resolved address before returning any of them. Empty/mixed forbidden answers shall fail; the validated addresses shall be used without a second resolution. Each fetch shall use the instance dispatcher and reject visible 3xx/opaque redirects, cancelling the body.
-- Discovery uses the issuer-bound policy by default. A present metadata issuer shall equal the requested string exactly. An absent issuer is accepted. Present non-null endpoints shall share the issuer origin and contain no userinfo. The policy requires HTTPS. It may accept HTTP only for `localhost`, `127.0.0.0/8` or `[::1]` when an explicit URL guard accepts the endpoint. A guard rejection shall produce `OAUTH_UNSAFE_ENDPOINT` naming the endpoint key.
+- Discovery uses the issuer-bound policy by default. A present metadata issuer shall equal the requested string exactly. An absent issuer is accepted. Present non-null endpoints shall contain no userinfo. The policy requires HTTPS. It may accept HTTP only for `localhost`, `127.0.0.0/8` or `[::1]` when an explicit URL guard accepts the endpoint. A guard rejection shall produce `OAUTH_UNSAFE_ENDPOINT` naming the endpoint key.
 
 ## Discovery precedence
 

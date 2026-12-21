@@ -162,7 +162,7 @@ The DNS-pinned transport requires `OAuthDispatcherPort.dispatcher` to match Node
 
 `startLoopbackAuthorizationReceiver`, its receiver/result/options/timer types and field limits are root exports.
 
-Discovery defaults to `createIssuerBoundDiscoveryPolicy({})`, which requires HTTPS endpoints. For local development, pass `metadataPolicy: createIssuerBoundDiscoveryPolicy({}, { guard })` with the same guard used for discovery. The policy allows HTTP only for `localhost`, `127.0.0.0/8` or `[::1]` and only when the guard permits it. The built-in guard requires `allowLoopbackHttp: true` for this exception. In both modes, an advertised issuer must match exactly and endpoints must share its origin and contain no userinfo. Policy failures terminate discovery.
+Discovery defaults to `createIssuerBoundDiscoveryPolicy({})`, which requires HTTPS endpoints. For local development, pass `metadataPolicy: createIssuerBoundDiscoveryPolicy({}, { guard })` with the same guard used for discovery. The policy allows HTTP only for `localhost`, `127.0.0.0/8` or `[::1]` and only when the guard permits it. The built-in guard requires `allowLoopbackHttp: true` for this exception. In both modes, an advertised issuer must match exactly and endpoints may use other origins and must contain no userinfo. Policy failures terminate discovery.
 
 Supply DNS, address policy, dispatcher construction, HTTP and URL guard ports to `createDnsPinnedOAuthTransport`, and call `close({})` at shutdown. Request inputs retain method/body/headers/cancellation; the adapter checks IP literals before fetch (Node skips DNS lookup for them) and forces its dispatcher and redirect refusal. Hosts own their native DNS and Undici dependencies.
 
