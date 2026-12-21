@@ -161,6 +161,8 @@ describe('Slides SQLite workspace storage', () => {
     const draft = JSON.stringify({ title: 'Shared title', theme: 'paper', slides: [] });
     db.prepare('INSERT INTO office_slide_decks VALUES (?, 1, ?, ?, ?)').run('legacy', draft, history, 'shared-title');
     db.prepare('INSERT INTO office_slide_deck_aliases VALUES (?, ?)').run('legacy-alias', 'legacy');
+    db.prepare('INSERT INTO office_slide_review_markups VALUES (?, ?, ?, ?, ?)')
+      .run('legacy', 'legacy-slide', 1, 'data:image/png;base64,AAAA', 'Legacy markup');
     db.exec(slidesMigrations[1].sql);
     ensureSchema(db);
 
@@ -178,6 +180,14 @@ describe('Slides SQLite workspace storage', () => {
     expect(legacy.get({ id: 'shared-title' }).id).toBe('legacy');
     expect(legacy.list().map(({ id }) => id)).toEqual(['legacy']);
     expect(other.list().map(({ id }) => id)).toEqual([newDeck.id]);
+    const target = { id: 'legacy', slideId: 'legacy-slide', revision: 1 };
+    expect(openSlideMarkups(db).get(target)?.note).toBe('Legacy markup');
+    expect(openSlideMarkups({ port: db, workspaceId: 'other' }).get(target)).toBeUndefined();
+
+    legacy.deleteDeck({ deckId: 'legacy-alias', workspaceId: 'default', expectedRevision: 1 });
+    expect(db.prepare('SELECT * FROM office_slide_deck_aliases').all()).toEqual([]);
+    expect(openSlideMarkups(db).get(target)).toBeUndefined();
+    expect(other.get({ id: 'shared-title' })).toEqual(newDeck);
   });
 
   it('checks workspace and revision before deleting the deck and its markup', () => {

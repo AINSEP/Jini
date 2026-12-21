@@ -6,7 +6,8 @@ import { ensureSchema, hasSlideColumn, type SlidesSqlitePort } from './sqlite-sc
 
 function deckStatements(db: SlidesSqlitePort) {
   const slugged = hasSlideColumn(db, 'office_slide_decks', 'slug');
-  // Use plain ? placeholders for compatibility with older SQLite bindings in Electron.
+  // Plain `?` only: node:sqlite in the app's runtime (Node 24.2, Electron 43) rejects a reused `?1` with
+  // "column index out of range", so every slugged deck read failed while newer CI Node passed.
   const select = db.prepare(slugged ? `SELECT id, revision, draft, history, slug FROM office_slide_decks
     WHERE workspace_id = ? AND (id = ? OR slug = ? OR id = (
       SELECT deck_id FROM office_slide_deck_aliases WHERE workspace_id = ? AND slug = ?
