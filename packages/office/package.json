@@ -160,7 +160,7 @@
       "csv-parse": "opt-in: import @jini-ai/office/spreadsheets/xlsx \u2014 Install csv-parse before enabling the corresponding spreadsheet adapter.",
       "csv-stringify": "opt-in: import @jini-ai/office/spreadsheets/xlsx \u2014 Install csv-stringify before enabling the corresponding spreadsheet adapter.",
       "rxjs": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc \u2014 Install rxjs before enabling the corresponding spreadsheet adapter.",
-      "kysely": "opt-in: SQLite storage \u2014 install kysely to import @jini-ai/office/storage/sqlite.",
+      "kysely": "opt-in: import @jini-ai/office/storage/sqlite \u2014 SQLite storage. Install kysely to use this adapter.",
       "@napi-rs/canvas": "opt-in: PDF codec; import @jini-ai/office/pdf/pdfjs-node \u2014 Install @napi-rs/canvas to enable this PDF adapter.",
       "@pdf-lib/fontkit": "opt-in: PDF codec; import @jini-ai/office/pdf/pdf-lib \u2014 Install @pdf-lib/fontkit to enable this PDF adapter.",
       "dejavu-fonts-ttf": "opt-in: PDF codec; import @jini-ai/office/pdf/pdfjs-node \u2014 Install dejavu-fonts-ttf to enable this PDF adapter.",
