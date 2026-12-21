@@ -3,6 +3,7 @@ import type { MessageRelayVia, RelayedUserMessage } from '@jini-ai/protocol';
 import { postDaemonJson } from './daemon-client.js';
 import { daemonCallOptions, defineMcpTool, type McpToolContext, type McpToolDef } from './tool-protocol.js';
 
+export const CHECK_MESSAGES_TOOL = 'check_messages';
 export interface McpMessageRelay { readonly runId: string; readonly nonce: string }
 
 /** Spawn-only guidance: the exact nonce distinguishes run-user messages from ordinary content. */
@@ -65,7 +66,7 @@ export async function prependRunUserMessages({ result, relay, ctx }: { result: C
 export function createCheckMessagesTool(relay: McpMessageRelay, _options = {}): McpToolDef {
   const purpose = 'Check for new messages the user sent while the current run was working.';
   return defineMcpTool({
-    name: 'check_messages',
+    name: CHECK_MESSAGES_TOOL,
     purpose,
     description: [
       purpose,
