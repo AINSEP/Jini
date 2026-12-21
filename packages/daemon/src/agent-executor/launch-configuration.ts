@@ -93,7 +93,8 @@ function localFullRefusalMessage({ refusal, displayName }: { refusal: LocalFullR
 async function prepareOwnerScratch({ scope, input, def, spawnEnv }: { scope: ExecutorScope;
   input: MutableRunInput; def: RuntimeAgentDef; spawnEnv: NodeJS.ProcessEnv;
 }): Promise<void> {
-  // The owner gate needs private scratch even for a host without a folder policy.
+  // Only a gated peer transport uses the owner marker in private scratch.
+  if (def.liveChat?.peerTurns === 'record-only') return;
   if (!(input.liveChat && scope.warm?.enabled(input.liveChat) && scope.agentRuntime.strategies.for({ def }).liveChatLaunch)) return;
   const runtimeTemps: string[] = [];
   scope.filesystemTemps.set(input.runId, runtimeTemps);

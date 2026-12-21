@@ -1,21 +1,32 @@
 import type { ChildProcess } from 'node:child_process';
+import { StringDecoder } from 'node:string_decoder';
 import { randomUUID } from 'node:crypto';
 import type { LiveBinding, RuntimeLiveSession, RuntimeLiveSessionPorts } from '@jini-ai/core/contracts/agents/live-chat-session';
 
 type Platform = { child: ChildProcess; stderr: Buffer; signal: NodeJS.Signals };
 type Session = RuntimeLiveSession<Platform>;
 type Ports = RuntimeLiveSessionPorts<Platform>;
+type Turn = NonNullable<Awaited<ReturnType<Session['bind']>>>['turn'];
+type Sink = Parameters<Turn['attach']>[0];
 type Rpc = NonNullable<NonNullable<Awaited<ReturnType<Session['bind']>>>['turn']['rpc']>;
 
 export function reuseRpcLaunch({ argv }: { argv: readonly string[] }) {
   return { args: [...argv], comparable: [...argv], setOwner() {} };
 }
 
-export function createRpcLiveSession(ports: Ports): Session {
-  return new RpcLiveSession(ports);
+export function createPiLiveSession(ports: Ports): Session {
+  return new LiveProcessSession(ports, 'pi-rpc');
 }
 
-class RpcLiveSession implements Session {
+export function createAcpLiveSession(ports: Ports): Session {
+  return new LiveProcessSession(ports, 'acp-json-rpc');
+}
+
+export function createStdioLiveSession(ports: Ports): Session {
+  return new LiveProcessSession(ports, 'stream-json');
+}
+
+class LiveProcessSession implements Session {
   private child!: ChildProcess;
   private runId = '';
   private requestId = 0;
@@ -28,9 +39,10 @@ class RpcLiveSession implements Session {
   private unobserve: (() => void) | undefined;
   private scratch: string | undefined;
   private onExit: Parameters<Rpc['onExit']>[0] | undefined;
+  private detachStream: (() => void) | undefined;
   private waiters: Array<() => void> = [];
 
-  constructor(private readonly ports: Ports) {}
+  constructor(private readonly ports: Ports, private readonly format: Rpc['format'] | 'stream-json') {}
   get chat() { return this.ports.chat; }
   active() { return this.pending || this.settling !== undefined; }
   idle() { return !this.closing && !this.active(); }
@@ -69,15 +81,61 @@ class RpcLiveSession implements Session {
     this.pending = true;
     this.runId = input.runId;
     this.ports.live.pool.touch(this);
+    const turn = this.format === 'stream-json' ? this.streamTurn() : this.rpcTurn(this.format);
+    return { child: this.child, turn };
+  }
+
+  private rpcTurn(format: Rpc['format']): Turn {
     const rpc: Rpc = {
+      format,
       onExit: listener => { this.onExit = listener; },
       finish: (settle, sessionId) => this.finish(settle, sessionId),
       nextRequestId: () => ++this.requestId,
     };
-    return { child: this.child, turn: {
-      rpc, ownerMessageId: randomUUID(), sessionId: undefined, attach() {}, complete() {}, peer() {},
+    return { rpc, ownerMessageId: randomUUID(), sessionId: undefined, attach() {}, complete() {}, peer() {},
+      stop: () => this.stop() };
+  }
+
+  private streamTurn(): Turn {
+    return {
+      promptInputFormat: 'stream-json',
+      ownerMessageId: randomUUID(),
+      sessionId: this.sessionId ?? undefined,
+      attach: sink => this.attachStream(sink),
+      complete() {},
+      peer() {},
       stop: () => this.stop(),
-    } };
+    };
+  }
+
+  private attachStream(sink: Sink) {
+    const { child } = this;
+    const decoder = new StringDecoder('utf8');
+    const scanner = this.ports.scanControl({ feed: line => this.streamFrame({ line, sink }) });
+    const stdout = (chunk: Buffer) => scanner.scanControlLines(decoder.write(chunk));
+    const stderr = (chunk: Buffer) => sink.stderr(chunk);
+    child.stdout?.on('data', stdout);
+    child.stderr?.on('data', stderr);
+    this.detachStream = () => {
+      child.stdout?.off('data', stdout);
+      child.stderr?.off('data', stderr);
+    };
+    this.onExit = sink.finish;
+  }
+
+  private streamFrame({ line, sink }: { line: string; sink: Sink }) {
+    // A result may be followed by control frames in the same chunk. Only the active turn consumes them.
+    if (!this.detachStream) return;
+    sink.stdout(line + '\n');
+    let frame: Record<string, unknown>;
+    try { frame = JSON.parse(line); }
+    catch { return; } // The run parser already received the diagnostic line.
+    if (frame && typeof frame.session_id === 'string') this.sessionId = frame.session_id;
+    if (frame?.type === 'result') {
+      this.detachStream();
+      this.detachStream = undefined;
+      this.finish(() => sink.finish(frame.is_error === true ? 1 : 0, null));
+    }
   }
 
   private finish(settle: () => Promise<void>, sessionId?: string | null) {
@@ -99,10 +157,11 @@ class RpcLiveSession implements Session {
     this.cancelIdle?.();
     const { child, runId } = this;
     child.off('close', this.closed);
-    this.unobserve?.();
+    this.detachStream?.();
     // The daemon owns process-tree termination on delete and shutdown.
     if (!exited) await this.ports.terminateChild({ child, runId });
-    await this.onExit?.(child.exitCode ?? 1, child.signalCode);
+    this.unobserve?.();
+    await this.onExit?.(child.exitCode || 1, child.signalCode);
     await this.settling?.catch(() => {});
     this.ports.clearRun({ runId });
     if (this.scratch) await this.ports.cleanupScratch({ runId: this.scratch });

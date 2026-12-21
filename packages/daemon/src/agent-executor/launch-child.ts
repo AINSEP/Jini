@@ -116,13 +116,18 @@ async function failWarmLaunch({ scope, staged, error }: {
       : `The agent could not keep this chat open with the requested tool permissions: ${error instanceof Error ? error.message : String(error)}. Check the agent CLI and send your message again. (LIVE_CHAT_LAUNCH_FAILED)` });
 }
 
+function withLivePromptInput(def: Parameters<typeof wireRunInput>[0]['def'], turn: LiveTurn | undefined) {
+  // Amp retains plain stdin when its one-shot argv omits the stream input flag.
+  return turn?.promptInputFormat ? { ...def, promptInputFormat: turn.promptInputFormat } : def;
+}
+
 function wireSpawnedInput({ scope, staged, child, warm }: {
   scope: ExecutorScope; staged: StagedLaunch; child: ChildProcess;
   warm: LiveTurn | undefined;
 }) {
   const { admitted: { input, def, streamFormat, modelCatalog }, resources, cleanupStagedFiles, mcpBridge } = staged.prepared;
   return wireRunInput({
-    ...(warm ? { warm } : {}), scope, input, def, streamFormat, child, modelCatalog, cleanupStagedFiles,
+    ...(warm ? { warm } : {}), scope, input, def: withLivePromptInput(def, warm), streamFormat: warm?.rpc?.format ?? streamFormat, child, modelCatalog, cleanupStagedFiles,
     writtenMcpJsonPath: resources.writtenMcpJsonPath ?? privateBridgeConfigPath({ resources, mcpBridge }),
     mcpBridge, httpMcp: resources.preparedHttpMcp !== null, newMessageId: randomUUID,
     resolveBridgeProbeEntry: () => bridgeProbeEntryForRun({ scope, mcpBridge }, {}),
@@ -200,6 +205,6 @@ async function dispatchChild({ scope, staged, warm, spawn }: {
   armHandoffWatcher({ runtimeLockHold: lock.hold, handoffInput: { logFilePath: resources.preparedLogFile?.path, model: selectedModel, processExited: lock.processExited }, release: releaseRuntimeLock }
   );
 
-  await dispatchPrompt({ live: warm?.turn.rpc, scope, streamFormat, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, imageDelivery, stdinHandle }, {});
+  await dispatchPrompt({ live: warm?.turn.rpc, scope, streamFormat: warm?.turn.rpc?.format ?? streamFormat, input, def: withLivePromptInput(def, warm?.turn), child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, imageDelivery, stdinHandle }, {});
   scope.warm?.settlePrompt({ runId, delivered: true });
 }

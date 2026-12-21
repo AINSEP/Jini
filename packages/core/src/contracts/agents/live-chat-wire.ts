@@ -21,10 +21,12 @@ export type LiveTurnSink<Platform extends LiveSessionPlatform> = {
 export interface LiveTurn<Platform extends LiveSessionPlatform> {
   /** Native RPC drivers finish on a protocol response instead of a child close. */
   rpc?: {
+    readonly format: 'acp-json-rpc' | 'pi-rpc';
     onExit(listener: (code: number | null, signal: Platform['signal'] | null) => Promise<void>): void;
     finish(settle: () => Promise<void>, sessionId?: string | null): void;
     nextRequestId(): number;
   };
+  readonly promptInputFormat?: 'stream-json';
   ownerMessageId: string;
   sessionId: string | undefined;
   attach(sink: LiveTurnSink<Platform>): void;
