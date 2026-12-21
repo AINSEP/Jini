@@ -55,25 +55,44 @@ interface RegistryState {
   /** Per process key: the tail of the owner turns waiting to bind (see `joinTurnQueue`). */
   readonly turns: Map<string, Promise<void>>;
   readonly crashes: Map<string, number[]>;
+  readonly unsupportedRuntimes: Set<string>;
   readonly relay: PeerRelay | undefined;
+  warnedNoConversationId?: boolean;
   principal?: string;
   locked?: Promise<void>;
   disposed: boolean;
 }
 
-type CloseInput = { chatId?: string; principalId?: string; idleOnly?: boolean; shutdown?: boolean };
+type CloseInput = { chatId?: string; principalId?: string; idleOnly?: boolean; afterTurn?: boolean; shutdown?: boolean };
 
 const isOn = (state: RegistryState, chat: LiveChatRunInput) => !state.locked && !state.live.multiPrincipal && state.live.allow && chat.alwaysOn !== false;
 
-async function closeChats(state: RegistryState, { chatId, principalId, idleOnly, shutdown }: CloseInput) {
-  const { entries, crashes, relay } = state;
+function retireAfterTurn(state: RegistryState, entry: LiveSession): Promise<void> {
+  const active = entry.active();
+  const ready = active ? entry.whenIdle() : Promise.resolve();
+  const retired = ready.then(() => entry.stop()).catch(() => {
+    // The setting is already stored. A later launch still compares its policy before reuse.
+    state.logger.warn({ message: 'CLI_ISOLATION_LIVE_RETIRE_FAILED: Could not retire the previous live chat process.' });
+  });
+  // A settings tool must be able to reply on an active session before retirement.
+  return active ? Promise.resolve() : retired;
+}
+
+/** Shutdown closes the relay and inbox; a full close releases the matching peer addresses. */
+async function releaseClosedChats({ relay, live }: RegistryState, { chatId, principalId, idleOnly, afterTurn, shutdown }: CloseInput) {
+  if (shutdown) {
+    try { await relay?.close(); } finally { live.closeInbox?.(); }
+  }
+  else if (!idleOnly && !afterTurn) await relay?.releaseWhere({ chatId, principalId });
+}
+
+async function closeChats(state: RegistryState, input: CloseInput) {
+  const { chatId, principalId, idleOnly, afterTurn, shutdown } = input;
+  const { entries, crashes } = state;
   if (shutdown) state.disposed = true;
   await Promise.all(Array.from(entries.values()).filter(entry => matches(entry.chat, { chatId, principalId })
-    && (!idleOnly || !entry.active())).map(entry => entry.stop()));
-  if (shutdown) {
-    try { await relay?.close(); } finally { state.live.closeInbox?.(); }
-  }
-  else if (!idleOnly) await relay?.releaseWhere({ chatId, principalId });
+    && (!idleOnly || !entry.active())).map(entry => afterTurn ? retireAfterTurn(state, entry) : entry.stop()));
+  await releaseClosedChats(state, input);
   if (!idleOnly) for (const key of [...crashes.keys()]) if (!entries.has(key)) crashes.delete(key);
 }
 
@@ -141,7 +160,15 @@ function refuseOverlap(state: RegistryState, key: string) {
 
 function sessionBinding({ input, launch, staged }: { input: LiveBinding['input']; launch: LiveLaunch; staged: StagedLaunch }): LiveBinding {
   const endpoint = staged.prepared.resources.preparedHttpMcp;
-  return { input, launch, staged: { closeToolConnection: endpoint?.cleanup } };
+  const resources = staged.prepared.resources;
+  const home = resources.preparedRunHome;
+  const retain = () => {
+    // The first process keeps reading this home after the owner run's cleanup.
+    resources.preparedRunHome = null;
+    return home!.cleanup;
+  };
+  return { input, launch, staged: { closeToolConnection: endpoint?.cleanup,
+    ...(home ? { home: { path: home.path, retain } } : {}) } };
 }
 
 async function tryReuse({ previous, input, launch, staged }: LiveBinding & { previous: LiveSession }) {
@@ -236,6 +263,13 @@ async function launchLive(state: RegistryState, { scope, staged, spawn, chat, ad
 }
 
 /** Bind this run to the chat's live process, starting one if needed. Undefined: run one-shot. */
+function warnUnsupportedRuntime(state: RegistryState, { id, reason }: { id: string; reason: string }): void {
+  // A missing adapter falls through to the ordinary launcher on every turn; log it only once per executor.
+  if (state.unsupportedRuntimes.has(id)) return;
+  state.unsupportedRuntimes.add(id);
+  state.logger.warn({ message: `LIVE_CHAT_UNSUPPORTED:${id} ${reason}` });
+}
+
 async function acquire(state: RegistryState, { scope, staged, spawn }: Admission): Promise<BoundLiveTurn | undefined> {
   const { input, def } = staged.prepared.admitted;
   const chat = liveChatOf(input);
@@ -248,6 +282,7 @@ async function acquire(state: RegistryState, { scope, staged, spawn }: Admission
   const capability = resolveLiveChatCapability({ def });
   const adapter = adapterFor(state, def, capability.transport);
   if (!adapter) {
+    warnUnsupportedRuntime(state, { id: def.id, reason: `No live chat adapter is available for ${def.id}. Each turn starts its own CLI process.` });
     if (state.relay) await emitStatus({ scope, runId: input.runId, status: { state: 'asleep', peerTurns: capability.peerTurns,
       address: chatPeerIdentity({ cwd: input.cwd, chat, agentId: def.id }).name,
       reason: 'This agent runs one turn at a time and does not receive local peer mail.' } });
@@ -288,6 +323,19 @@ async function preparePrompt(state: RegistryState, { input, def }: {
   }
 }
 
+function deriveLiveChat(state: RegistryState, input: AgentExecutorRunInput): LiveChatRunInput | undefined {
+  // An explicit identity (including the legacy alias) takes precedence. Hosted executors must
+  // supply their own principal, even when the run has a session id.
+  if (input.liveChat || input.warmChat || state.live.multiPrincipal || !state.live.allow) return;
+  // The host supplies the same id as newSessionId on creation and resumeSessionId on continuation.
+  const chatId = input.resumeSessionId || input.newSessionId;
+  if (chatId) return { workspaceId: input.cwd, principalId: 'local-owner', chatId };
+  // Without a stable id, sharing a process could mix unrelated runs in the same directory.
+  if (state.warnedNoConversationId) return;
+  state.warnedNoConversationId = true;
+  state.logger.warn({ message: 'Live chat could not identify this conversation. The executor will launch a fresh CLI for turns without a host-supplied session id or liveChat. (LIVE_CHAT_NO_CONVERSATION_ID)' });
+}
+
 /** Lock before the first mailbox read, even if this particular chat has opted out. */
 function notePrincipal(state: RegistryState, chat: LiveChatRunInput) {
   if (!state.live.allow || state.live.multiPrincipal || state.locked) return;
@@ -304,9 +352,17 @@ function notePrincipal(state: RegistryState, chat: LiveChatRunInput) {
 export function createLiveChatRegistry(live: ResolvedLiveChats, { adapters, supportsLiveWire, logger, now = Date.now }: {
   adapters?: Partial<Record<LiveChatTransport, LiveChatAdapter>>; supportsLiveWire?: (def: RuntimeAgentDef) => boolean; logger: { warn(input: { message: string }): void }; now?: () => number;
 }) {
-  const state: RegistryState = { live, adapters, supportsLiveWire, logger, now, entries: new Map(), turns: new Map(), crashes: new Map(), disposed: false,
+  const state: RegistryState = { live, adapters, supportsLiveWire, logger, now, entries: new Map(), turns: new Map(), crashes: new Map(), unsupportedRuntimes: new Set(), disposed: false,
     relay: live.allow && !live.multiPrincipal && live.inbox ? createPeerRelay({ live, inbox: live.inbox, logger, now }) : undefined };
   return {
+    derive: (input: AgentExecutorRunInput) => deriveLiveChat(state, input),
+    reportExternalDriver: (input: AgentExecutorRunInput) => {
+      const chat = liveChatOf(input);
+      // External drivers bypass CLI spawn and therefore never acquire a registry slot.
+      if (chat && isOn(state, chat)) warnUnsupportedRuntime(state, {
+        id: input.agentId, reason: 'The external driver exposes individual turns over HTTP and does not supply a reusable CLI process.',
+      });
+    },
     enabled: (chat: LiveChatRunInput) => !state.disposed && isOn(state, chat),
     acquire: (input: Admission) => {
       const chat = liveChatOf(input.staged.prepared.admitted.input);

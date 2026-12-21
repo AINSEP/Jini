@@ -81,6 +81,19 @@ const chatA: LiveChatRunInput = { workspaceId: 'w', principalId: 'ana', chatId: 
 const chatB: LiveChatRunInput = { workspaceId: 'w', principalId: 'ana', chatId: 'b' };
 
 describe('live chat registry', () => {
+  it('falls back to the per-turn launcher and reports missing live support once per runtime', async () => {
+    const h = harness();
+    const def = { id: 'aider' };
+    expect(await h.acquire('r1', chatA, def)).toBeUndefined();
+    expect(await h.acquire('r2', chatB, def)).toBeUndefined();
+    expect(await h.acquire('r3', chatA, { id: 'pi' })).toBeUndefined();
+    expect(h.spawn).not.toHaveBeenCalled();
+    expect(h.warnings).toEqual([
+      'LIVE_CHAT_UNSUPPORTED:aider No live chat adapter is available for aider. Each turn starts its own CLI process.',
+      'LIVE_CHAT_UNSUPPORTED:pi No live chat adapter is available for pi. Each turn starts its own CLI process.',
+    ]);
+  });
+
   it('queues an owner message behind the answer in progress and reuses the same process', async () => {
     const h = harness();
     expect(await h.acquire('r1', chatA)).toBeDefined();
@@ -94,6 +107,20 @@ describe('live chat registry', () => {
     expect(h.spawn).toHaveBeenCalledOnce();
     expect(h.sessions[0]!.binds).toEqual(['r1', 'r2']);
     expect(h.statuses('r2')).toEqual([{ type: 'live_chat_status', peerTurns: 'gated', address: 'addr-a', state: 'awake' }]);
+  });
+
+  it('retires an active process after its settings-changing turn can reply', async () => {
+    const h = harness();
+    await h.acquire('settings-turn', chatA);
+    await h.registry.close({ afterTurn: true });
+    const previous = h.sessions[0]!;
+    expect(previous.active()).toBe(true);
+    expect(previous.stopped).toBe(false);
+    previous.finish();
+    await vi.waitFor(() => expect(previous.stopped).toBe(true));
+    await h.acquire('next-turn', chatA);
+    expect(h.spawn).toHaveBeenCalledTimes(2);
+    expect(h.sessions[1]!.binds).toEqual(['next-turn']);
   });
 
   it('ends a queued message with LIVE_CHAT_CANCELLED when the owner cancels it', async () => {

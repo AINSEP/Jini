@@ -4,6 +4,11 @@ import { AGENT_DEFS } from '../registry.js';
 import { strategiesForDef } from '../runtime-strategies.js';
 import { warmClaudeLaunch } from '../defs/claude/warm-launch.js';
 
+const ACP_CHAT_RUNTIMES: ReadonlySet<string> = new Set([
+  'amr', 'antigravity', 'auggie', 'cline', 'cursor-agent', 'deepseek', 'devin', 'droid', 'goose', 'grok-build',
+  'hermes', 'kilo', 'kimi', 'kiro', 'mimo', 'opencode', 'qoder', 'qwen', 'reasonix', 'trae-cli', 'vibe',
+]);
+
 // Design 2026-12-14 §12/§13: only a transport that can disable every tool for one turn may answer peers.
 // S0 found Codex app-server, ACP and pi auto-approve tools, so every def but Claude is record-only.
 describe('live-chat capability for every registered def', () => {
@@ -13,21 +18,31 @@ describe('live-chat capability for every registered def', () => {
       return [def.id, `${transport}/${peerTurns}`];
     }));
     expect(Object.entries(modes).filter(([, mode]) => mode.endsWith('/gated'))).toEqual([['claude', 'claude-stream-json/gated']]);
+    expect(Object.keys(modes).filter(id => modes[id] === 'acp/record-only').sort()).toEqual([...ACP_CHAT_RUNTIMES].sort());
+    expect(Object.keys(modes).filter(id => modes[id] === 'stdio-stream-json/record-only').sort()).toEqual(['amp', 'codebuddy']);
+    expect(Object.keys(modes).filter(id => modes[id] === 'pi-rpc/record-only')).toEqual(['pi']);
     for (const def of AGENT_DEFS) {
-      if (def.id === 'claude') continue;
-      expect(modes[def.id]).toBe(def.resumesSessionViaCli ? 'resume/record-only' : 'none/record-only');
+      if (ACP_CHAT_RUNTIMES.has(def.id) || ['amp', 'claude', 'codebuddy', 'pi'].includes(def.id)) continue;
+      if (def.id === 'codex') expect(modes[def.id]).toBe('codex-app-server/record-only');
+      else expect(modes[def.id]).toBe(def.resumesSessionViaCli ? 'resume/record-only' : 'none/record-only');
     }
   });
 
-  it('binds the live launch slot (and its one-release alias) only to the stream-json transport', () => {
+  it('binds live launchers for supported definitions (stream-json, ACP, pi and Codex app-server) and only Claude retains its historical alias', () => {
     for (const def of AGENT_DEFS) {
       const slots = strategiesForDef({ def });
+      expect(slots.warmClaudeLaunch).toBe(def.id === 'claude' ? warmClaudeLaunch : undefined);
       if (def.id === 'claude') {
         expect(slots.liveChatLaunch).toBe(warmClaudeLaunch);
-        expect(slots.warmClaudeLaunch).toBe(warmClaudeLaunch);
+        continue;
+      }
+      const supported = ACP_CHAT_RUNTIMES.has(def.id) || ['amp', 'codebuddy', 'codex', 'pi'].includes(def.id);
+      if (supported) {
+        expect(typeof slots.liveChatLaunch).toBe('function');
+        expect(slots.liveChatWire?.accepts({ format: def.streamFormat, prompt: def.promptInputFormat })).toBe(true);
       } else {
         expect(slots.liveChatLaunch).toBeUndefined();
-        expect(slots.warmClaudeLaunch).toBeUndefined();
+        expect(slots.liveChatWire).toBeUndefined();
       }
     }
   });

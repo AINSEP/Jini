@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { JSDOM } from 'jsdom';
 import { renderCalendarFragment } from '../ui/fragment.mjs';
-import { visibleRange } from '../ui/pickers.mjs';
+import { localeWeekStart, visibleRange } from '../ui/pickers.mjs';
 
 const read = (path) => readFile(new URL('../' + path, import.meta.url), 'utf8');
 const today = '2026-03-08';
@@ -91,7 +91,7 @@ test('day boundaries follow clock changes, and a month grid includes full weeks'
     assert.equal(Date.parse(range.end) - Date.parse(range.start), hours * 3_600_000);
     assert.equal(range.timeZone, timeZone);
   }
-  const { days } = visibleRange({ date: today, timeZone, view: 'month' });
+  const { days } = visibleRange({ date: today, timeZone, view: 'month', weekStart: 1 });
   assert.equal(days[0], '2026-02-23');
   assert.equal(days.at(-1), '2026-04-05');
 });
@@ -194,14 +194,15 @@ test('host event background overrides normal and selected calendar rules', async
 });
 
 test('toolbar headings distinguish daily and weekly dates from month and list captions', () => {
-  function heading(view) {
-    const html = renderCalendarFragment({ today, timeZone, view, locale: 'en-US' });
+  function heading(view, weekStart) {
+    const html = renderCalendarFragment({ today, timeZone, view, locale: 'en-US', weekStart });
     return JSDOM.fragment(html).querySelector('h2').textContent;
   }
   assert.equal(heading('day'), 'March 8, 2026');
   assert.equal(heading('month'), 'March 2026');
   assert.equal(heading('list'), 'March 2026');
-  assert.match(heading('week'), /^March 2\s*–\s*8, 2026$/);
+  assert.match(heading('week'), /^March 8\s*–\s*14, 2026$/);
+  assert.match(heading('week', 1), /^March 2\s*–\s*8, 2026$/);
 });
 
 test('month cells carry a full weekday name and an aria-hidden narrow one for compact grids', () => {
@@ -218,4 +219,84 @@ test('month grid keeps seven columns until the container is narrower than 24rem'
   const css = await read('ui/calendar.css');
   assert.match(css, /@container \(max-width: 24rem\)/);
   assert.doesNotMatch(css, /@container \(max-width: 40rem\)[^}]*grid-template-columns: 1fr/);
+});
+
+for (const [date, weekStart, first, last, count] of [
+  ['2026-03-01', 0, '2026-03-01', '2026-04-04', 35],
+  ['2026-03-01', 1, '2026-02-23', '2026-04-05', 42],
+  ['2026-08-01', 0, '2026-07-26', '2026-09-05', 42],
+  ['2026-08-01', 1, '2026-07-27', '2026-09-06', 42],
+  ['2026-08-01', 6, '2026-08-01', '2026-09-04', 35],
+]) {
+  test(`month grid for ${date} fills whole weeks starting on weekday ${weekStart}`, () => {
+    const fragment = JSDOM.fragment(renderCalendarFragment({ today: date, timeZone, weekStart }));
+    const cells = fragment.querySelectorAll('.jini-calendar__grid [data-day]');
+    assert.equal(cells.length, count);
+    assert.equal(cells[0].dataset.day, first);
+    assert.equal(cells[cells.length - 1].dataset.day, last);
+  });
+}
+
+test('Sunday and Monday week ranges span seven local days across daylight saving', () => {
+  for (const [weekStart, first, last, start, end] of [
+    [0, '2026-03-08', '2026-03-14', '2026-03-08T08:00:00.000Z', '2026-03-15T07:00:00.000Z'],
+    [1, '2026-03-02', '2026-03-08', '2026-03-02T08:00:00.000Z', '2026-03-09T07:00:00.000Z'],
+  ]) {
+    const { days, range } = visibleRange({ date: today, view: 'week', timeZone, weekStart });
+    assert.equal(days.length, 7);
+    assert.equal(days[0], first);
+    assert.equal(days.at(-1), last);
+    assert.deepEqual(range, { start, end, timeZone });
+  }
+});
+
+test('weekday headers follow the first column in the month and week grids', () => {
+  for (const view of ['month', 'week']) {
+    for (const [weekStart, expected] of [
+      [0, ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']],
+      [1, ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']],
+    ]) {
+      const html = renderCalendarFragment({ today, timeZone, locale: 'en-US', view, weekStart });
+      const weekdays = [...JSDOM.fragment(html).querySelectorAll('.jini-calendar__dow-long')];
+      assert.deepEqual(weekdays.slice(0, 7).map(day => day.textContent), expected);
+    }
+  }
+});
+
+test('week start defaults to the display locale or navigator language', (t) => {
+  for (const [locale, first] of [
+    ['en-US', '2026-03-08'],
+    ['en-GB', '2026-03-02'],
+    ['de-DE', '2026-03-02'],
+  ]) {
+    assert.equal(visibleRange({ date: today, view: 'week', timeZone, locale }).days[0], first);
+  }
+  t.mock.getter(globalThis, 'navigator', () => ({ language: 'en-GB' }));
+  assert.equal(visibleRange({ date: today, view: 'week', timeZone }).days[0], '2026-03-02');
+});
+
+function replaceLocale(t, Locale) {
+  const descriptor = Object.getOwnPropertyDescriptor(Intl, 'Locale');
+  Object.defineProperty(Intl, 'Locale', { ...descriptor, value: Locale });
+  t.after(() => Object.defineProperty(Intl, 'Locale', descriptor));
+}
+
+test('week start reads the legacy Intl.Locale weekInfo getter', (t) => {
+  replaceLocale(t, class extends Intl.Locale {
+    getWeekInfo = undefined;
+    get weekInfo() { return { firstDay: 6 }; }
+  });
+  assert.equal(localeWeekStart('en-US'), 6);
+});
+
+test('week start falls back to Sunday in the US and Monday elsewhere without Intl week data', (t) => {
+  replaceLocale(t, class extends Intl.Locale {
+    getWeekInfo = undefined;
+    weekInfo = undefined;
+  });
+  assert.equal(localeWeekStart('en-US'), 0);
+  assert.equal(localeWeekStart('es-Latn-US'), 0);
+  assert.equal(localeWeekStart('en-GB'), 1);
+  assert.equal(localeWeekStart('de-DE'), 1);
+  assert.equal(localeWeekStart('en-u-ca-gregory'), 1);
 });

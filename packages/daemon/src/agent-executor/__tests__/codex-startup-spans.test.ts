@@ -33,6 +33,7 @@ it('leaves malformed personal Codex TOML out of the spawn-failure event', async 
   const { strategies } = createAgentRuntimeBindings({ runtime: native });
   const canary = 'fixture-only-secret-canary';
   const executor = createAgentExecutor({ lifecycle, hostEnv, runtime: runtimeFixture(), agentRuntime: { ...agentRuntime, strategies } }, {
+    cliIsolation: 'inherit-user',
     mcpJsonInjection: { command: 'bridge', daemonUrl: 'http://127.0.0.1:4000', credential: () => 'fixture-bearer',
       readFile: async () => `model = = ${canary}`, writeFile: async () => { throw new Error('Unexpected config write'); },
     },

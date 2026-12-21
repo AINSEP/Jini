@@ -1,3 +1,5 @@
+import { mountRoutes } from './mount-routes.js';
+import { personalCliToolsRoutes } from './personal-cli-tools.js';
 import { orFallback } from '@jini-ai/core/errors/idioms';
 import { recordFailureReference, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import type { Clock } from '@jini-ai/core/primitives';
@@ -367,6 +369,10 @@ function composeLocalDaemonKernel(config: LocalPresetConfig, context: {
     // Product extensions, then caller-pack routes — the historical position, between the locked
     // route families and the daemon-status routes.
     onAfterApiRoutes: (mountedApp, daemon, base) => {
+      // The local API already authenticates requests before mounting this app-wide setting.
+      if (base.personalCliTools && localSecurity({ config, host }).mode === 'jini-local') {
+        mountRoutes({ app: mountedApp, routes: personalCliToolsRoutes(base.personalCliTools) });
+      }
       for (const registerExtension of config.httpExtensions ?? []) {
         registerExtension(mountedApp, { adapter, routeHost: presetRouteHost({ context: adapter, parserLimitBytes: PRESET_JSON_PARSER_LIMIT_BYTES }), lifecycle: base.lifecycle, dataDir: config.dataDir });
       }

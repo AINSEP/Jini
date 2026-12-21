@@ -32,6 +32,20 @@ Read [How Jini works](CAPABILITIES.md#how-jini-works-read-this-before-you-build-
   document extractors and exporters. See [the file processor](packages/file-processor/README.md)
   and the [full capability list](CAPABILITIES.md).
 
+## Live agent chats
+
+The daemon's default-on `liveChats` option reuses one compatible CLI process
+per conversation on Claude, ACP, Pi RPC and supported duplex stream-JSON CLIs.
+Processes sleep after 15 minutes of inactivity by default and close on chat
+delete or daemon shutdown. Existing apps use the same option and chat identity.
+See the [runtime table](packages/agent-runtime/source-map.md#live-chat-transports)
+for launch flags and per-turn fallbacks.
+
+Chat CLIs use your personal tools, MCP servers, settings and memory by default.
+Turn off **Use personal settings** in Chat settings → Agent permissions, or ask
+the agent to stop using your personal tools, to opt into app-scoped CLI configuration.
+See [CLI isolation](packages/agent-runtime/README.md#cli-isolation).
+
 ## Failure reports
 
 Use [Jini’s shared failure record](docs/failure-record.md) to show the vendor’s message,
@@ -39,6 +53,41 @@ HTTP status, CLI stderr and exit details alongside the run ID. Import `fromHttpR
 `fromChildExit` or `fromThrown` from `@jini-ai/core/redaction`. Display `run.reason` and
 keep `run.failure` for programmatic use. The standard daemon retains a local failure trace
 by default.
+
+## Default-on observability recipe
+
+Call once at server boot. Install `better-sqlite3` in the host for local storage.
+
+```ts
+import { createDefaultLocalObservability } from '@jini-ai/server/observability';
+import { openDefaultLocalTrace } from '@jini-ai/provider-plugins/observability-sqlite-trace/default';
+import { registerBrowserObservabilityRoute } from '@jini-ai/http-kit';
+
+const telemetry = createDefaultLocalObservability({ appName, dataDir, openLocalTrace: openDefaultLocalTrace });
+registerBrowserObservabilityRoute({
+  app, path: '/api/observability', observability: telemetry.observability, adapter,
+});
+```
+
+Use `telemetry.tracker` in server code and pass `telemetry.aiTraceSink` to the
+run lifecycle or `createAiTraceRecorder`. Await `telemetry.close()` at shutdown.
+SQLite records to `<dataDir>/traces/<appName>.sqlite` with 7-day and 50 MiB retention.
+Without the native driver, the host logs `OBSERVABILITY_SQLITE_UNAVAILABLE` once
+and continues with any supplied sinks. The route uses your usual origin policy.
+
+```ts
+import { createBrowserObservabilityPort } from '@jini-ai/diagnostics/observability';
+
+const observability = createBrowserObservabilityPort({ path: '/api/observability' });
+// Use observability as the port supplied to instrumentStudioApi.
+```
+
+For plugin-backed destinations, register `defaultObservabilityProviderContracts`
+with your plugin host and call `bindDefaultObservabilityProviders` from
+`@jini-ai/server/observability` at boot, passing the same opener.
+Select installed OpenTelemetry, Sentry, or Langfuse providers with their host
+settings. PostHog requires the owner's analytics consent callback. The binding
+returns the same diagnostics ports and closes its selected leases on shutdown.
 
 ## Development
 

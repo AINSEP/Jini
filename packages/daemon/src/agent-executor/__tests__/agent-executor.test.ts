@@ -1,3 +1,5 @@
+import { createRecordingAiTraceSink } from '@jini-ai/core/contracts/ai-trace';
+import { withAiTracing } from '../../ai-trace-lifecycle.js';
 import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import type { RuntimeLock, RuntimeLockAcquireContext, RuntimeLockHandoffContext } from '@jini-ai/core/contracts/agents';
 import { replyLengthGuidance } from '@jini-ai/core/contracts/agents/reply-length';
@@ -400,6 +402,8 @@ interface HarnessOptions {
   reporter?: Pick<ErrorReporter, 'record'>;
   /** The host env the executor is given (it never reads the ambient process env). Default: empty. */
   hostEnv?: NodeJS.ProcessEnv;
+  cliIsolation?: 'app' | 'inherit-user';
+  runtimeState?: AgentRuntimeScript['runtimeState'];
   delegatedResultCorrelation?: DelegatedResultCorrelation;
   stdoutJournalBlobs?: StdoutJournalBlobPort;
   probeMcpBridge?: McpBridgeProbe;
@@ -447,9 +451,10 @@ interface Harness {
 }
 
 /** Builds a real in-memory `RunLifecycle` (matching run-lifecycle.test.ts's precedent) plus an `AgentExecutor` wired entirely to injected fakes — no real subprocess, filesystem, or PATH lookup. */
-function createHarness(options: HarnessOptions = {}): Harness {
+function createHarness(options: HarnessOptions = {}, traceSink?: ReturnType<typeof createRecordingAiTraceSink>): Harness {
   const eventLog = createInMemoryEventLog({});
-  const lifecycle = createRunLifecycle({ eventLog });
+  const runLifecycle = createRunLifecycle({ eventLog });
+  const lifecycle = traceSink ? withAiTracing({ lifecycle: runLifecycle, sink: traceSink }) : runLifecycle;
   const child = createFakeChild('childPid' in options ? options.childPid : 4242, {
     ...(options.omitStdin !== undefined ? { omitStdin: options.omitStdin } : {}),
   });
@@ -487,7 +492,7 @@ function createHarness(options: HarnessOptions = {}): Harness {
       const numericPids = pids.filter((pid): pid is number => typeof pid === 'number');
       const remainingPids = options.stopProcessesRemainingPids ?? [];
       return { alreadyStopped: false, forcedPids: [...remainingPids], matchedPids: numericPids, remainingPids, stoppedPids: numericPids.filter((pid) => !remainingPids.includes(pid)) };
-    } }), agentRuntime: agentRuntimeFixture({ ...options.filesystemProbe, ...(options.preparePromptFileForAgent !== undefined ? { preparePromptFileForAgent: options.preparePromptFileForAgent } : {}), ...(options.prepareAgentLogFile !== undefined ? { prepareAgentLogFile: options.prepareAgentLogFile } : {}), resolveModelForLaunch: fixtureLaunchModel, getAgentDef: ({ id }) => (def && def.id === id ? def : null), resolveAgentLaunch: () =>
+    } }), agentRuntime: agentRuntimeFixture({ ...options.filesystemProbe, ...(options.runtimeState ? { runtimeState: options.runtimeState, ensureAgentCapabilities: async () => {} } : {}), ...(options.preparePromptFileForAgent !== undefined ? { preparePromptFileForAgent: options.preparePromptFileForAgent } : {}), ...(options.prepareAgentLogFile !== undefined ? { prepareAgentLogFile: options.prepareAgentLogFile } : {}), resolveModelForLaunch: fixtureLaunchModel, getAgentDef: ({ id }) => (def && def.id === id ? def : null), resolveAgentLaunch: () =>
       ({
         selectedPath: launchPath,
         pathResolvedPath: launchPath,
@@ -496,7 +501,7 @@ function createHarness(options: HarnessOptions = {}): Harness {
         launchKind: 'selected',
         childPathPrepend: [],
         diagnostic: null,
-      }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env }) }, { ...(options.delegatedResultCorrelation ? { delegatedResultCorrelation: options.delegatedResultCorrelation } : {}), ...(options.stdoutJournalBlobs ? { stdoutJournalBlobs: options.stdoutJournalBlobs } : {}), ...(options.probeMcpBridge ? { probeMcpBridge: options.probeMcpBridge } : {}), onCleanupFailure, ...(options.reporter ? { reporter: options.reporter } : {}), ...(options.journal !== undefined ? { journal: options.journal } : {}), ...(options.continuation !== undefined ? { continuation: options.continuation } : {}), ...(options.classifyFailure !== undefined ? { classifyFailure: options.classifyFailure } : {}), ...(options.mcpJsonInjection !== undefined ? { mcpJsonInjection: options.mcpJsonInjection } : {}), ...(options.claudeConfigDirIsolation !== undefined
+      }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env }) }, { ...(options.cliIsolation ? { cliIsolation: options.cliIsolation } : {}), ...(options.delegatedResultCorrelation ? { delegatedResultCorrelation: options.delegatedResultCorrelation } : {}), ...(options.stdoutJournalBlobs ? { stdoutJournalBlobs: options.stdoutJournalBlobs } : {}), ...(options.probeMcpBridge ? { probeMcpBridge: options.probeMcpBridge } : {}), onCleanupFailure, ...(options.reporter ? { reporter: options.reporter } : {}), ...(options.journal !== undefined ? { journal: options.journal } : {}), ...(options.continuation !== undefined ? { continuation: options.continuation } : {}), ...(options.classifyFailure !== undefined ? { classifyFailure: options.classifyFailure } : {}), ...(options.mcpJsonInjection !== undefined ? { mcpJsonInjection: options.mcpJsonInjection } : {}), ...(options.claudeConfigDirIsolation !== undefined
       ? { claudeConfigDirIsolation: options.claudeConfigDirIsolation }
       : {}), ...(options.claudeConfigDirIsolationEnabled !== undefined
       ? { claudeConfigDirIsolationEnabled: options.claudeConfigDirIsolationEnabled }
@@ -535,10 +540,70 @@ function agentPayloadTypes(events: RunProtocolEvent[]): string[] {
   return events.filter((event) => event.kind === 'agent').map((event) => (event.payload as RunAgentPayload).type);
 }
 
+describe('CLI isolation at spawn', () => {
+  const runtimeEnvKey = [
+    ['claude', 'CLAUDE_CONFIG_DIR'],
+    ['codex', 'CODEX_HOME'],
+    ['gemini', 'GEMINI_CLI_HOME'],
+    ['opencode', 'XDG_CONFIG_HOME'],
+    ['amp', 'AMP_SETTINGS_FILE'],
+    ['cursor-agent', undefined],
+    ['qoder', 'QODER_CONFIG_DIR'],
+  ] as const;
+  const cases = runtimeEnvKey.flatMap(([agentId, envKey]) => (['app', 'inherit-user'] as const).map(mode => ({ agentId, envKey, mode })));
+  it.each(cases)('launches $agentId with $mode settings and cwd', async ({ agentId, envKey, mode }) => {
+    const home = await fs.mkdtemp(path.join(os.tmpdir(), 'jini-isolation-test-'));
+    const codexHome = path.join(home, 'codex');
+    await fs.mkdir(codexHome);
+    await fs.writeFile(path.join(codexHome, 'config.toml'), '[mcp_servers.personal]\ncommand = "fixture-personal"\n');
+    // Gemini is retired from the built-in registry. Exercise the retained custom-definition slot.
+    const def = agentId === 'gemini' ? createFakeDef({ id: agentId }) : getAgentDef({ id: agentId });
+    expect(def).toBeTruthy();
+    const runtimeState = createAgentRuntimeState({});
+    runtimeState.capabilities.set(agentId, { settingSources: true });
+    const { executor, lifecycle, child, spawnCalls } = createHarness({
+      def: def!,
+      hostEnv: { HOME: home, CODEX_HOME: codexHome, CLAUDE_CONFIG_DIR: path.join(home, '.claude') },
+      runtimeState,
+      // Omit the option in inherit mode to pin the production default.
+      ...(mode === 'app' ? { cliIsolation: mode } : {}),
+    });
+    const { run } = await lifecycle.start({ contextRef: 'isolation' }, { agentId });
+    let appRoot: string | undefined;
+    try {
+      await executor.run({ runId: run.id, cwd: home, agentId, prompt: 'inspect the workspace' });
+      expect(spawnCalls).toHaveLength(1);
+      const spawn = spawnCalls[0]!;
+      expect(spawn.options.cwd).toMatch(/jini-cli-app-.*workspace$/);
+      appRoot = path.dirname(spawn.options.cwd!);
+      if (envKey) {
+        const config = spawn.options.env?.[envKey] ?? '';
+        const privatePath = /jini-(?:cli-app|codex-home)-/;
+        expect(privatePath.test(config)).toBe(mode === 'app');
+      }
+      if (agentId === 'claude') {
+        expect(spawn.args.includes('--strict-mcp-config')).toBe(mode === 'app');
+        if (mode === 'app') expect(spawn.args).toContain('project,local');
+      }
+      if (agentId === 'codex' && mode === 'app') {
+        const staged = spawn.options.env!.CODEX_HOME!;
+        expect(await fs.readFile(path.join(staged, 'config.toml'), 'utf8')).not.toContain('mcp_servers.personal');
+        expect(await fs.readlink(path.join(staged, 'auth.json'))).toBe(path.join(codexHome, 'auth.json'));
+      }
+    } finally {
+      child.emit('close', 0, null);
+      if (spawnCalls.length) await lifecycle.waitForTerminal({ runId: run.id });
+      await fs.rm(home, { force: true, recursive: true });
+      if (appRoot) await fs.rm(appRoot, { force: true, recursive: true });
+    }
+  });
+});
+
 describe('AgentExecutor — successful run end-to-end', () => {
   it('spawns the resolved binary, streams a realistic codex-shaped turn, and finishes succeeded', async () => {
-    const { lifecycle, executor, child, spawnCalls } = createHarness();
-    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
+    const trace = createRecordingAiTraceSink();
+    const { lifecycle, executor, child, spawnCalls } = createHarness({}, trace);
+    const { run } = await lifecycle.start({ contextRef: 'ctx-1' }, { agentId: 'fake-agent' });
 
     const runPromise = executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'do the thing', cwd: '/work' });
     await flushAsync();
@@ -595,6 +660,10 @@ describe('AgentExecutor — successful run end-to-end', () => {
 
     const toolUseEvent = events.find((e) => e.kind === 'agent' && (e.payload as RunAgentPayload).type === 'tool_use');
     expect(toolUseEvent?.payload).toMatchObject({ id: 'call-1', name: 'Bash', input: { command: 'echo hi' } });
+
+    expect(trace.events.filter(event => event.kind === 'tool_call')).toMatchObject([
+      { toolCallId: `${run.id}:turn:0:tool:call-1`, name: 'Bash', isError: false },
+    ]);
 
     const endEvent = events[events.length - 1];
     expect(endEvent).toMatchObject({ kind: 'end', payload: { status: 'succeeded', code: 0, signal: null } });
@@ -5092,6 +5161,7 @@ describe('Claude personal MCP with blank setting sources', () => {
     const personal = { command: 'personal', env: { API_TOKEN: 'fixture-secret' } };
     const project = { type: 'http', url: 'https://mcp.invalid/', headers: { Authorization: 'fixture-header' } };
     const { lifecycle, executor, child, spawnCalls } = createHarness({
+      cliIsolation: 'inherit-user',
       def: getAgentDef({ id: 'claude' })!, hostEnv: transport === 'http' ? { CLAUDE_CONFIG_DIR: home, HOME: dir } : { HOME: home },
       // Folder isolation canonicalizes the executable even when spawn and the version probe are faked.
       launchPath: process.execPath, filesystemProbe: { assertClaudeFilesystemSupport: async () => true },
@@ -5141,7 +5211,7 @@ describe('Claude personal MCP with blank setting sources', () => {
     });
     // Claude's own verified per-run isolation claim admits the denied run without a consent prompt.
     const def = getAgentDef({ id: 'claude' })!;
-    const { lifecycle, executor, child, spawnCalls } = createHarness({ def,
+    const { lifecycle, executor, child, spawnCalls } = createHarness({ cliIsolation: 'inherit-user', def,
       hostEnv: { CLAUDE_CONFIG_DIR: '/fixture/config' }, mcpJsonInjection: { ...bridge, readFile, prepareHttp: async () => endpoint } });
     const { run } = await lifecycle.start({ contextRef: 'unavailable-personal-mcp' });
     await executor.run({ runId: run.id, agentId: 'claude', prompt: 'hi', cwd: '/fixture/project' }, {
@@ -5221,7 +5291,7 @@ describe('AgentExecutor — gap 3 part 2 spawn-time .mcp.json injection (CreateA
     const existing = JSON.stringify({ mcpServers: { other: { command: 'x', args: [], env: {} } } });
     const { mcpJsonInjection, readCalls, writeCalls } = createMcpFsSpies(existing);
     const def = createFakeDef({ id: 'claude', externalMcpInjection: 'claude-mcp-json' });
-    const { lifecycle, executor, spawnCalls } = createHarness({ def, mcpJsonInjection });
+    const { lifecycle, executor, spawnCalls } = createHarness({ cliIsolation: 'inherit-user', def, mcpJsonInjection });
     const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
     await executor.run({ runId: run.id, agentId: 'claude', prompt: 'hi', cwd: '/work/proj' });
 
@@ -6177,7 +6247,7 @@ describe("AgentExecutor — env-content MCP bridge delivery (opencode / mimo)", 
   // variable; the bridge must merge in beside them, not replace them.
   it("merges into a host-supplied existing value instead of clobbering it", async () => {
     const def = createFakeDef({ id: 'opencode', externalMcpInjection: 'opencode-env-content' });
-    const { lifecycle, executor, spawnCalls } = createHarness({ def, mcpJsonInjection });
+    const { lifecycle, executor, spawnCalls } = createHarness({ cliIsolation: 'inherit-user', def, mcpJsonInjection });
     const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
     await executor.run({ runId: run.id, agentId: 'opencode', prompt: 'hi', cwd: '/work' }, { env: {
         OPENCODE_CONFIG_CONTENT: JSON.stringify({ provider: { openai: {} }, mcp: { userServer: { type: 'local' } } }),
@@ -6281,7 +6351,7 @@ describe("AgentExecutor — 'codex-toml' MCP bridge delivery (Codex CODEX_HOME r
 
   it('spawns normally with no CODEX_HOME set when mcpJsonInjection is unconfigured, even for a codex-toml def', async () => {
     const def = createFakeDef({ externalMcpInjection: 'codex-toml' });
-    const { lifecycle, executor, spawnCalls } = createHarness({ def });
+    const { lifecycle, executor, spawnCalls } = createHarness({ cliIsolation: 'inherit-user', def });
     const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
     await executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'hi', cwd: '/work' });
 
@@ -6311,7 +6381,7 @@ describe("AgentExecutor — 'codex-toml' MCP bridge delivery (Codex CODEX_HOME r
       existingConfigToml: '[sandbox]\nmode = "workspace-write"\n',
     });
     const def = createFakeDef({ id: 'codex', externalMcpInjection: 'codex-toml' });
-    const { lifecycle, executor, spawnCalls } = createHarness({ def, mcpJsonInjection, hostEnv: { CODEX_HOME: hostHome } });
+    const { lifecycle, executor, spawnCalls } = createHarness({ cliIsolation: 'inherit-user', def, mcpJsonInjection, hostEnv: { CODEX_HOME: hostHome } });
     const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
     await executor.run({ runId: run.id, agentId: 'codex', prompt: 'hi', cwd: '/work', ...(runEnv ? { env: runEnv } : {}) }, cliParity
       ? { cliParity, permissionMode: 'bypass', nativeToolAccess: true, nativeCapabilities: { userMcp: true } }
@@ -6335,7 +6405,7 @@ describe("AgentExecutor — 'codex-toml' MCP bridge delivery (Codex CODEX_HOME r
   it('treats a missing real config.toml (ENOENT) as "start fresh", not a failure', async () => {
     const { mcpJsonInjection, writeCalls } = createCodexHomeFsSpies();
     const def = createFakeDef({ externalMcpInjection: 'codex-toml' });
-    const { lifecycle, executor, spawnCalls } = createHarness({ def, mcpJsonInjection });
+    const { lifecycle, executor, spawnCalls } = createHarness({ cliIsolation: 'inherit-user', def, mcpJsonInjection });
     const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
     await executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'hi', cwd: '/work' });
 
@@ -6354,7 +6424,7 @@ describe("AgentExecutor — 'codex-toml' MCP bridge delivery (Codex CODEX_HOME r
     const { mcpJsonInjection, writeCalls } = createCodexHomeFsSpies({ existingAuthJson: '{"token":"real-login"}' });
     const linkSessionStore = vi.fn(async () => {});
     const def = createFakeDef({ externalMcpInjection: 'codex-toml' });
-    const { lifecycle, executor } = createHarness({ def, mcpJsonInjection: { ...mcpJsonInjection, linkSessionStore } });
+    const { lifecycle, executor } = createHarness({ cliIsolation: 'inherit-user', def, mcpJsonInjection: { ...mcpJsonInjection, linkSessionStore } });
     const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
     await executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'hi', cwd: '/work' });
     expect(writeCalls.some(call => call.path.endsWith('auth.json'))).toBe(false);
@@ -6569,14 +6639,13 @@ describe("AgentExecutor — Finding 1 (SEC-assistant-env-isolation-2026-09-07): 
     expect(env.CLAUDE_CONFIG_DIR).toBeUndefined();
   });
 
-  // 2026-09-08 rollback (see CreateAgentExecutorOptions.claudeConfigDirIsolationEnabled's own doc):
-  // isolation now requires an explicit opt-in. Without it, a "claude"-id def with seams configured
+  // The legacy scratch-config switch remains optional in inherit-user mode. Without it, a "claude"-id def with seams configured
   // must NOT stage anything — this is the default the assistant's own Local CLI runtime ships with,
   // specifically so the operator's real Keychain login is visible to the spawned CLI.
-  it('does not stage CLAUDE_CONFIG_DIR for a "claude"-id def by default (claudeConfigDirIsolationEnabled omitted), even when the seams are configured', async () => {
+  it('does not stage CLAUDE_CONFIG_DIR in inherit-user mode (claudeConfigDirIsolationEnabled omitted), even when the seams are configured', async () => {
     const { claudeConfigDirIsolation, mkdtempCalls } = createClaudeConfigDirFsSpies();
     const def = createFakeDef({ id: 'claude' });
-    const { lifecycle, executor, spawnCalls } = createHarness({ def, claudeConfigDirIsolation });
+    const { lifecycle, executor, spawnCalls } = createHarness({ cliIsolation: 'inherit-user', def, claudeConfigDirIsolation });
     const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
     await executor.run({ runId: run.id, agentId: 'claude', prompt: 'hi', cwd: '/work' });
 
@@ -6725,9 +6794,9 @@ describe("AgentExecutor — Finding 1 (SEC-assistant-env-isolation-2026-09-07): 
   // disallowedTools flows through buildAgentBuildArgsOptions into the def's own buildArgs/argv,
   // while isolation flows through prepareClaudeConfigDirIfNeeded into the spawned env. Nothing in
   // either path reads the other's flag. This run exercises both in one real `.run()` call, with
-  // isolation left at its default (disabled), to prove the host's own tool restriction is not
+  // inherit-user mode, to prove the host's own tool restriction is not
   // collateral damage of the 2026-09-08 default-off rollback.
-  it('still applies disallowedTools to a "claude"-id def\'s argv when CLAUDE_CONFIG_DIR isolation is left at its default (disabled)', async () => {
+  it('still applies disallowedTools to a "claude"-id def\'s argv in inherit-user mode', async () => {
     const { claudeConfigDirIsolation, mkdtempCalls } = createClaudeConfigDirFsSpies();
     const def = createFakeDef({
       id: 'claude',
@@ -6740,11 +6809,11 @@ describe("AgentExecutor — Finding 1 (SEC-assistant-env-isolation-2026-09-07): 
           ? ['--disallowedTools', ...options.disallowedTools]
           : ['--flag'],
     });
-    const { lifecycle, executor, spawnCalls } = createHarness({ def, claudeConfigDirIsolation });
+    const { lifecycle, executor, spawnCalls } = createHarness({ cliIsolation: 'inherit-user', def, claudeConfigDirIsolation });
     const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
     await executor.run({ runId: run.id, agentId: 'claude', prompt: 'hi', cwd: '/work' }, { disallowedTools: ['Bash', 'Edit', 'Write'] });
 
-    // Isolation stayed off (the default) ...
+    // The opt-in retained the owner's configuration.
     expect(mkdtempCalls).toEqual([]);
     const env = spawnCalls[0]!.options.env as Record<string, string>;
     expect(env.CLAUDE_CONFIG_DIR).toBeUndefined();
@@ -6976,7 +7045,9 @@ describe('isAgentExecutorSupported / assessAgentExecutorCompatibility', () => {
 // ---------------------------------------------------------------------------
 
 const OVERLAY_TEXT = 'HOUSE-RULES-OVERLAY: always call the credential tool before curl.';
-const NATIVE_OVERLAY_TEXT = `${OVERLAY_TEXT}\n\n${replyLengthGuidance()}`;
+const abilityPreference = 'Prefer these before paid provider tools when they fit and the current permissions allow them.';
+const claudeAbilities = `Built-in abilities of this runtime: webSearch, webFetch, fileWrite, shell. ${abilityPreference}`;
+const codexAbilities = `Built-in abilities of this runtime: imageGeneration, webSearch, fileWrite, shell. ${abilityPreference}`;
 const OVERLAY_USER_PROMPT = 'summarize the repo';
 
 /** A `PromptAugmenter` whose only job is to return `OVERLAY_TEXT` from `systemOverlay()`. */
@@ -7014,6 +7085,7 @@ interface OverlayDeliveryProbe {
 
 interface OverlayProbeOptions {
   readonly overlay?: string | null;
+  readonly cliIsolation?: 'app' | 'inherit-user';
   readonly resumeSessionId?: string;
   readonly systemPromptOverlay?: string;
   readonly replyLength?: 'short' | 'normal' | 'detailed';
@@ -7080,7 +7152,13 @@ async function probeOverlayDelivery(def: RuntimeAgentDef, options: OverlayProbeO
       listProcessSnapshots: async () => [{ pid: child.pid ?? 0, ppid: 1, command: 'fake-bin' }],
       stopProcesses: async () => ({ alreadyStopped: true, forcedPids: [], matchedPids: [], remainingPids: [], stoppedPids: [] }),
     }),
-  }, { promptAugmenter: createOverlayAugmenter(options.overlay === undefined ? OVERLAY_TEXT : options.overlay), onCleanupFailure: vi.fn() });
+  }, {
+    // This probe characterizes one-shot transport bytes and the overlay warning in isolation.
+    liveChats: { allow: false },
+    cliIsolation: options.cliIsolation ?? 'inherit-user',
+    promptAugmenter: createOverlayAugmenter(options.overlay === undefined ? OVERLAY_TEXT : options.overlay),
+    onCleanupFailure: vi.fn(),
+  });
   const { run } = await lifecycle.start({ contextRef: `ctx-overlay-${def.id}` });
   const { resumeSessionId, systemPromptOverlay, replyLength } = options;
   const runPromise = executor.run({ runId: run.id, agentId: def.id, prompt: OVERLAY_USER_PROMPT, cwd: '/work' }, {
@@ -7178,7 +7256,8 @@ describe('AgentExecutor — system-prompt overlay reaches the bytes each transpo
 
   it.each(['claude', 'codex'])('does not add reply guidance to a bare native %s kernel launch even with a preference', async (id) => {
     const probe = await probeOverlayDelivery(registryDef(id), { overlay: null, replyLength: 'detailed' });
-    expect(probe.argv.join(' ')).not.toMatch(/Give a detailed reply|developer_instructions|--append-system-prompt/);
+    expect(probe.argv.join(' ')).not.toMatch(/Give a detailed reply|Keep replies short/);
+    expect(probe.argv.join(' ')).toContain(id === 'claude' ? claudeAbilities : codexAbilities);
     expect(probe.stdin).not.toContain('Keep replies short');
     expect(probe.stdin).not.toContain('Give a detailed reply.');
   });
@@ -7287,11 +7366,11 @@ describe('AgentExecutor — system-prompt overlay reaches the bytes each transpo
     expect(totalOverlayDeliveries(probe)).toBe(1);
   });
 
-  it('no double delivery (claude): the append flag carries the prompt augmenter alone without reply guidance', async () => {
+  it('no double delivery (claude): the append flag carries the prompt augmenter and native abilities without reply guidance', async () => {
     const probe = await probeOverlayDelivery(registryDef('claude'));
 
     expect(probe.argv).toContain('--append-system-prompt');
-    expect(probe.argv[probe.argv.indexOf('--append-system-prompt') + 1]).toBe(OVERLAY_TEXT);
+    expect(probe.argv[probe.argv.indexOf('--append-system-prompt') + 1]).toBe(`${OVERLAY_TEXT}\n\n${claudeAbilities}`);
     expect(probe.stdin).not.toContain(OVERLAY_TEXT);
     expect(probe.stdin).toContain(OVERLAY_USER_PROMPT);
     expect(totalOverlayDeliveries(probe)).toBe(1);
@@ -7321,6 +7400,29 @@ describe('AgentExecutor — system-prompt overlay reaches the bytes each transpo
     expect(totalOverlayDeliveries(probe)).toBe(0);
   });
 
+  it.each(AGENT_DEFS.map(def => [def.id, def] as const))('launches %s in both modes through its registered transport', async (_id, def) => {
+    const app = await probeOverlayDelivery(def, { cliIsolation: 'app', overlay: null });
+    const owner = await probeOverlayDelivery(def, { cliIsolation: 'inherit-user', overlay: null });
+    const configKeys: Readonly<Partial<Record<string, string>>> = {
+      claude: 'CLAUDE_CONFIG_DIR', codex: 'CODEX_HOME', opencode: 'XDG_CONFIG_HOME',
+      'opencode-acp': 'XDG_CONFIG_HOME', amp: 'AMP_SETTINGS_FILE', pi: 'PI_CODING_AGENT_DIR',
+      qoder: 'QODER_CONFIG_DIR', reasonix: 'REASONIX_HOME',
+    };
+    const configKey = configKeys[def.id];
+    if (configKey) {
+      expect(app.env[configKey]).toMatch(/jini-(?:cli-app|codex-home)-/);
+      expect(owner.env[configKey] ?? '').not.toMatch(/jini-(?:cli-app|codex-home)-/);
+    }
+    if (def.id === 'claude' || def.id === 'codebuddy') {
+      expect(app.argv).toContain('--strict-mcp-config');
+      expect(owner.argv).not.toContain('--strict-mcp-config');
+    } else if (def.id !== 'codex') {
+      expect(app.argv).toEqual(owner.argv);
+    }
+    expect(totalOverlayDeliveries(app)).toBe(0);
+    expect(totalOverlayDeliveries(owner)).toBe(0);
+  });
+
   // THE registry-wide delivery guard, and the one this task exists to establish. Unlike the pure
   // resolver's own registry loop above, this drives every registered def through the real `run()`
   // and looks at the channels a child process would actually read. `toBe(1)` — not
@@ -7343,7 +7445,7 @@ describe('AgentExecutor — system-prompt overlay reaches the bytes each transpo
 
   it.each([undefined, 'prior-thread'])('Codex native config keeps instructions out of user text (session %s)', async resumeSessionId => {
     const probe = await probeOverlayDelivery(registryDef('codex'), { systemPromptOverlay: OVERLAY_TEXT, ...(resumeSessionId ? { resumeSessionId } : {}) });
-    const setting = `developer_instructions=${JSON.stringify(NATIVE_OVERLAY_TEXT)}`;
+    const setting = `developer_instructions=${JSON.stringify(`${OVERLAY_TEXT}\n\n${codexAbilities}\n\n${replyLengthGuidance()}`)}`;
     const index = probe.argv.indexOf(setting);
     expect(index).toBeGreaterThan(0);
     expect(probe.argv[index - 1]).toBe('-c');
@@ -7362,7 +7464,7 @@ describe('AgentExecutor — system-prompt overlay reaches the bytes each transpo
       });
       expect(probe.argv).not.toContain('--append-system-prompt');
       const input = JSON.parse(probe.stdin.trim()) as { message: { content: Array<{ type: 'text'; text: string }> } };
-      expect(input.message.content).toEqual([{ type: 'text', text: `<system-instructions>\n${NATIVE_OVERLAY_TEXT}\n</system-instructions>\n\n${OVERLAY_USER_PROMPT}` }]);
+      expect(input.message.content).toEqual([{ type: 'text', text: `<system-instructions>\n${OVERLAY_TEXT}\n\n${claudeAbilities}\n\n${replyLengthGuidance()}\n</system-instructions>\n\n${OVERLAY_USER_PROMPT}` }]);
       expect(totalOverlayDeliveries(probe)).toBe(1);
       expect(warn.mock.calls).toEqual([['[agent-executor] The agent cannot accept its system prompt flag; sending system instructions before the user message instead.']]);
     } finally {

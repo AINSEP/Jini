@@ -11,3 +11,4 @@ export { useSecretReveal, type SecretRevealRequired, type SecretRevealOptional }
 export { useToast } from './Kit.hooks.js';
 export { ToastRegion } from './KitProvider.js';
 export { Toast, Tooltip } from './facade.js';
+export { recoverableLazy } from './recoverable-lazy.js';

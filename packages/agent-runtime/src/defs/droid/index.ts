@@ -33,4 +33,5 @@ export const droidAgentDef = {
     ],
     promptViaStdin: true,
     streamFormat: 'plain',
+    liveChat: { transport: 'acp', peerTurns: 'record-only', acpArgs: argv => ['exec', '--output-format', 'acp-daemon', ...argv.slice(3)] },
 } satisfies RuntimeAgentDef;

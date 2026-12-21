@@ -1,0 +1,10 @@
+.jini-office-export .jini-office-export-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--jini-office-export-gap, var(--jini-space-2, .5rem));
+  justify-content: flex-end;
+}
+
+.jini-office-export [role='status'] {
+  color: var(--jini-office-export-status-ink, var(--jini-muted, CanvasText));
+}

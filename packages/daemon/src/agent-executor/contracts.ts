@@ -290,17 +290,20 @@ export interface AgentExecutorRunInput extends AgentConfigHomeOptions {
 export interface AgentExecutor {
   /**
    * Stop live chats matching `chatId`/`principalId` (all when both are absent). `idleOnly` stops only
-   * chats with no owner turn running and keeps their peer addresses; otherwise the addresses are released.
-   * `shutdown` also refuses new live chats. Provided by the default executor.
+   * chats with no owner turn running. `afterTurn` also schedules retirement for active chats once
+   * their turn settles. Both keep peer addresses. `shutdown` also refuses new live chats.
+   * Provided by the default executor.
    */
-  closeLiveChats?(input: { chatId?: string; principalId?: string; idleOnly?: boolean; shutdown?: boolean }): Promise<void>;
+  closeLiveChats?(input: { chatId?: string; principalId?: string; idleOnly?: boolean; afterTurn?: boolean; shutdown?: boolean }): Promise<void>;
   /** @deprecated One-release alias of `closeLiveChats`. */
-  closeWarmSessions?(input: { chatId?: string; principalId?: string; idleOnly?: boolean; shutdown?: boolean }): Promise<void>;
+  closeWarmSessions?(input: { chatId?: string; principalId?: string; idleOnly?: boolean; afterTurn?: boolean; shutdown?: boolean }): Promise<void>;
   /**
    * Spawns `agentId`'s CLI for `runId`, wires its stdout/stderr into
    * `lifecycle.emit()`, and resolves once the child process is confirmed
    * spawned (fire-and-forget from there — see index.ts module doc). Callers await
    * `lifecycle.waitForTerminal(runId)` separately for completion.
+   * On a local single-principal executor, omitting `liveChat` defaults the chat identity
+   * to `cwd` and the host-supplied `resumeSessionId` or `newSessionId`.
    * @throws {@link AgentExecutorError} on every failure path — the
    * underlying run is always already transitioned to `'failed'` via
    * `lifecycle.finish()` before this rejects (see index.ts module doc's Invariant).
@@ -681,6 +684,8 @@ export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
    * `command`/`daemonUrl` this package could assume on a caller's behalf.
    */
   readonly mcpJsonInjection?: McpJsonInjectionOptions;
+  /** Inherit personal CLI config by default. A reader is sampled once per CLI launch. */
+  readonly cliIsolation?: 'app' | 'inherit-user' | (() => 'app' | 'inherit-user' | Promise<'app' | 'inherit-user'>);
   /** Receives payload-free launch and child-driven stream marks. Do not do blocking I/O here. */
   readonly startupSpanSink?: StartupSpanSink;
   /** Monotonic milliseconds for startup measurement. Defaults to the process monotonic clock. */

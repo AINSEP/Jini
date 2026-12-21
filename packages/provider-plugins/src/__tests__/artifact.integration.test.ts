@@ -15,7 +15,7 @@ import {
   type PluginManifest, type PluginTierPolicy,
 } from '@jini-ai/plugins/host';
 import { build } from 'esbuild';
-import { buildProviderPlugin } from '../../scripts/build.js';
+import { assertProviderDistributionDependencies, buildProviderPlugin } from '../../../../scripts/testing/provider-plugin.js';
 import { assertPluginPackageIsolation } from '../../../../scripts/check-plugin-isolation.js';
 import { ADAPTER_FILE, POSTHOG_BROWSER_VERSION, POSTHOG_SDK_INTEGRITY, SDK_FILE } from '../analytics-posthog/consent.js';
 import type { createPostHogProvider } from '../analytics-posthog/index.js';
@@ -198,13 +198,11 @@ it('packs the provider NOTICE and integrity-pins its retained copy in the Stripe
   expect(await readFile(path.join(installedPackage, 'NOTICE'), 'utf8')).toBe(notice);
 });
 
-/** Peers the host itself supplies. The tsc-emitted host-side subpaths (`dist/xai/routes.js`, `dist/model-proxy-*`) run in
- * the host's process and import core's route kit and proxy-provider kit at runtime, so the package declares them as
- * peers (one host-owned core instance, never a private copy). No bundled payload may resolve them: the standalone
- * process below proves each payload loads with neither reachable. */
-const HOST_SUPPLIED_PEERS = ['@jini-ai/core', '@jini-ai/protocol'];
+/** Peers the host itself supplies, plus the optional SQLite driver. No bundled payload may resolve them: the standalone
+ * process below proves each payload loads with none reachable. */
+const HOST_SUPPLIED_PEERS = ['@jini-ai/core', '@jini-ai/protocol', 'better-sqlite3'];
 
-/** The packed package installs alone: its own name and payload only, isolated, with no runtime dependencies of its own. */
+/** The isolated unpack contains only the package and its selected payload. */
 async function assertPackedAlone(required: { pluginId: string; installedPackage: string; packedPaths: string[] }): Promise<{ readonly version: string }> {
   const { pluginId, installedPackage, packedPaths } = required;
   const packageManifest = JSON.parse(await readFile(path.join(installedPackage, 'package.json'), 'utf8'));
@@ -213,8 +211,7 @@ async function assertPackedAlone(required: { pluginId: string; installedPackage:
   expect(packedPaths).toEqual(expect.arrayContaining(['package.json', 'README.md', 'LICENSE', 'NOTICE']));
   expect(await readdir(path.join(installedPackage, 'plugins'))).toEqual([pluginId]);
   expect(await readdir(path.dirname(installedPackage))).toEqual([distributionDir(pluginId)]);
-  for (const field of ['dependencies', 'optionalDependencies']) expect(Object.keys(packageManifest[field] ?? {})).toEqual([]);
-  expect(Object.keys(packageManifest.peerDependencies ?? {}).sort()).toEqual(HOST_SUPPLIED_PEERS);
+  assertProviderDistributionDependencies(packageManifest);
   return packageManifest;
 }
 

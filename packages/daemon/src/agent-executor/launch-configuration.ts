@@ -93,6 +93,8 @@ function localFullRefusalMessage({ refusal, displayName }: { refusal: LocalFullR
 async function prepareOwnerScratch({ scope, input, def, spawnEnv }: { scope: ExecutorScope;
   input: MutableRunInput; def: RuntimeAgentDef; spawnEnv: NodeJS.ProcessEnv;
 }): Promise<void> {
+  // Only a gated peer transport uses the owner marker in private scratch.
+  if (def.liveChat?.peerTurns === 'record-only') return;
   // The owner gate needs private scratch even for a host without a folder policy.
   if (!(input.liveChat && scope.warm?.enabled(input.liveChat) && scope.agentRuntime.strategies.for({ def }).liveChatLaunch)) return;
   const runtimeTemps: string[] = [];
@@ -387,14 +389,17 @@ async function stageIsolatedLaunchConfiguration({ scope, prepared }: { scope: Ex
 }
 
 /** Give the local-full filesystem policy the config paths it must protect. */
-function withLocalFullConfigPaths({ runtimeContext, resources, sourceConfigDir }: {
+function withLocalFullConfigPaths({ runtimeContext, resources, sourceConfigDir, configDir, spawnEnv }: {
   runtimeContext: RuntimeContext | undefined;
   resources: Pick<PreparedLaunch['resources'], 'preparedConfigDir'>;
   sourceConfigDir: string | undefined;
+  configDir: { readonly envKey: string } | undefined;
+  spawnEnv: Readonly<Record<string, string | undefined>>;
 }, _optional: NoOptions = {}): RuntimeContext {
+  const stagedConfigDir = resources.preparedConfigDir?.path ?? (configDir && spawnEnv[configDir.envKey]);
   return {
     ...runtimeContext,
-    ...(resources.preparedConfigDir ? { stagedConfigDir: resources.preparedConfigDir.path } : {}),
+    ...(stagedConfigDir ? { stagedConfigDir } : {}),
     ...(sourceConfigDir ? { sourceConfigDir } : {}),
   };
 }
@@ -417,7 +422,7 @@ export async function stageLaunchConfiguration({ scope, prepared }: { scope: Exe
   const configDir = scope.agentRuntime.strategies.for({ def }).configDir;
   const sourceConfigDir = configDir && scope.hostEnv[configDir.envKey]?.trim();
   const policyRuntimeContext = localFull
-    ? withLocalFullConfigPaths({ runtimeContext, resources, sourceConfigDir })
+    ? withLocalFullConfigPaths({ runtimeContext, resources, sourceConfigDir, configDir, spawnEnv })
     : runtimeContext;
   const baseArgs = await buildRunArgs({ input: { runId: input.runId, def, imageDelivery, imagePaths: input.imagePaths, runInput: input, cliVersion: prepared.admitted.launch.cliVersion, systemPromptOverlay, overlayDelivery, runtimeContext: policyRuntimeContext }, deps: { releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn, subagentStart: scope.agentRuntime.strategies.for({ def }).subagentStart } });
 
@@ -430,7 +435,7 @@ export async function stageLaunchConfiguration({ scope, prepared }: { scope: Exe
   // parity, since the filtered spawn env can omit the native login location.
   const { mcpHome } = scope.agentRuntime.strategies.for({ def });
   resources.preparedRunHome = await prepareRunHomeIfNeeded({ input: { runId: input.runId, nativeToolAccess: input.nativeToolAccess, resumeSessionId: input.resumeSessionId, ...nativeCapabilityInput({ input }, {}), def, mcpBridge, ...homeHttpMcpInput({ mcpHome, preparedHttpMcp: resources.preparedHttpMcp }) }, deps: { mcpHome, mcpJsonInjection: scope.options.mcpJsonInjection, hostEnv: scope.hostEnv, releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn } },
-    { ...(input.cliParity ? { cliParityEnv: spawnEnv } : {}), startupTrace: scope.startupTrace });
+    { ...(input.cliParity ? { cliParityEnv: spawnEnv } : {}), startupTrace: scope.startupTrace, isolateCli: input.cliIsolation === 'app' });
   if (!localFull) await stageIsolatedLaunchConfiguration({ scope, prepared });
   // Wait for home staging before merging the environment because the directory path is generated.
   const boundStrategies = scope.agentRuntime.strategies.for({ def });

@@ -1,3 +1,4 @@
+import { applyCliIsolationEnv, applyCliIsolationPolicy, createCliIsolationRoot, prepareCliWorkspace, reportCliIsolationCapabilities } from './cli-isolation.js';
 import { legacyWarmOption } from '@jini-ai/core/contracts/agents/live-chat-session';
 import { replyLengthGuidance } from '@jini-ai/core/contracts/agents/reply-length';
 import { redactSecrets } from '@jini-ai/core';
@@ -16,7 +17,7 @@ import { dispatchExternalDriver } from './external-driver.js';
 import { traceAgentLaunch } from './startup-timing.js';
 import { requestsAgentConfigHome } from '@jini-ai/core/contracts/agents';
 import { selectRunModel } from './launch-model.js';
-import type { ImagePromptDelivery } from '../image-prompt-delivery.js';
+import { applyImagePromptDelivery, type ImagePromptDelivery } from '../image-prompt-delivery.js';
 import {
   type SupportedStreamFormat,
   type AgentExecutorErrorCode,
@@ -150,6 +151,7 @@ export interface ExecutorScope {
   readonly createCommandInvocation: ReturnType<typeof createCommandPlanner>;
   readonly onCleanupFailure: ReturnType<typeof resolveMiscExecutorDeps>['onCleanupFailure'];
   readonly bufferedStdoutMaxBytes: ReturnType<typeof resolveMiscExecutorDeps>['bufferedStdoutMaxBytes'];
+  readonly cliIsolationRoot: (parent?: string) => Promise<string>;
   readonly configDirIsolationEnabled: boolean;
   readonly configDirIsolation: CreateAgentExecutorOptions['claudeConfigDirIsolation'];
 }
@@ -209,7 +211,7 @@ export async function stageLogFile({ input, deps }: { readonly input: { readonly
   }
 }
 
-export type MutableRunInput = { -readonly [K in keyof AgentExecutorRunInput]: AgentExecutorRunInput[K] } & { filesystemRuntimeReadPaths?: readonly string[]; filesystemTempDir?: string; filesystemSharedTempRoots?: readonly string[]; filesystemRuntimeTempBase?: string; filesystemNotice?: string };
+export type MutableRunInput = { -readonly [K in keyof AgentExecutorRunInput]: AgentExecutorRunInput[K] } & { cliIsolation?: 'app' | 'inherit-user'; filesystemRuntimeReadPaths?: readonly string[]; filesystemTempDir?: string; filesystemSharedTempRoots?: readonly string[]; filesystemRuntimeTempBase?: string; filesystemNotice?: string };
 
 /** Validates launch input and selects the definition synchronously before yielding. */
 async function prepareRunContext({ scope, requiredArgs, optionalArgs }: { scope: ExecutorScope;
@@ -221,6 +223,9 @@ async function prepareRunContext({ scope, requiredArgs, optionalArgs }: { scope:
   }
   // Lookup runs before the first await so a subsequent registry replacement cannot change this run's definition.
   const resolved = await resolveDefAndStreamFormat({ input, deps: { getAgentDef: (required) => scope.agentRuntime.defs.get(required), failBeforeSpawn: scope.failBeforeSpawn } });
+  const derivedChat = scope.warm?.derive(input);
+  // Install the default before launch staging so it follows the same path as explicit liveChat.
+  if (derivedChat) input.liveChat = derivedChat;
   return { input, ...resolved };
 }
 
@@ -262,8 +267,10 @@ async function enforcePlan({ scope, input, def, isolatedConfigHome }: { scope: E
 /** Validate every directory after image augmentation, before model probes or resource staging.
  * Unknown containment fails this run; O(n) filesystem checks for n attachment directories.
  */
-async function enforceFilesystemPaths({ scope, input, imageDelivery }: { scope: ExecutorScope; input: MutableRunInput; imageDelivery: ImagePromptDelivery }, _options = {}) {
+async function enforceFilesystemPaths({ scope, input, def }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef }, _options = {}) {
   if (input.filesystemRoot === undefined) return;
+  // Path grants depend on the attachment paths, regardless of any pending peer mail.
+  const imageDelivery = applyImagePromptDelivery({ imageDelivery: def.imageDelivery, prompt: '', imagePaths: input.imagePaths, extraAllowedDirs: input.extraAllowedDirs });
   try {
     input.filesystemRoot = scope.agentRuntime.filesystem.validateLaunch({ filesystemRoot: input.filesystemRoot, cwd: input.cwd,
       ...(imageDelivery.extraAllowedDirs ? { extraAllowedDirs: imageDelivery.extraAllowedDirs } : {}),
@@ -280,6 +287,33 @@ function isNativeChatOverlay({ id, overlay }: { id: string; overlay: string | un
   return (id === 'claude' || id === 'codex') && Boolean(overlay?.trim());
 }
 
+const runtimeAbilityTools = {
+  imageGeneration: ['image_gen'], webSearch: ['WebSearch'], webFetch: ['WebFetch'], fileWrite: ['Write', 'Edit'], shell: ['Bash'],
+} as const;
+
+function runtimeAbilityEnabled(ability: keyof typeof runtimeAbilityTools, input: MutableRunInput): boolean {
+  const capability = ability === 'webSearch' || ability === 'webFetch' || ability === 'imageGeneration' ? 'web' : ability;
+  // An explicit capability deny takes precedence over the runtime's supported feature list.
+  if (input.nativeCapabilities?.[capability] === false) return false;
+  // The host may deny individual tools even when the corresponding capability is enabled.
+  return runtimeAbilityTools[ability].some(tool => !input.disallowedTools?.includes(tool));
+}
+
+function runtimeAbilityGuidance(def: RuntimeAgentDef, input: MutableRunInput): string | undefined {
+  // A run that disables native tools should receive only the host's own tool guidance.
+  if (input.nativeToolAccess === false || input.disableNativeBuiltins) return undefined;
+  const abilities = def.runtimeCapabilities?.filter(ability => runtimeAbilityEnabled(ability, input));
+  return abilities?.length
+    ? `Built-in abilities of this runtime: ${abilities.join(', ')}. Prefer these before paid provider tools when they fit and the current permissions allow them.`
+    : undefined;
+}
+
+function overlayWithRuntimeGuidance(hostOverlay: string | null | undefined, def: RuntimeAgentDef, input: MutableRunInput) {
+  const hostInstructions = input.filesystemNotice ? `${hostOverlay ?? ''}\n${input.filesystemNotice}\n` : hostOverlay;
+  const abilities = runtimeAbilityGuidance(def, input);
+  return abilities ? [hostInstructions, abilities].filter(Boolean).join('\n\n') : hostInstructions;
+}
+
 function resolveRunOverlay({ scope, input, def, imageDelivery }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef; imageDelivery: ImagePromptDelivery }) {
   // Phase 8, hoisted deliberately above EVERY step that writes or sends the prompt. Four
   // different channels carry a prompt in this driver, and they do not all run at the same point:
@@ -290,7 +324,7 @@ function resolveRunOverlay({ scope, input, def, imageDelivery }: { scope: Execut
   // argument, plus grok-build's staged file, silently received no overlay at all.
   // The executor has no prior-turn counter; preserve the shared callback's existing zero.
   const hostOverlay = input.systemPromptOverlay ?? scope.options.promptAugmenter?.systemOverlay?.({ agentId: def.id, turnIndex: 0 });
-  const instructions = input.filesystemNotice ? `${hostOverlay ?? ''}\n${input.filesystemNotice}\n` : hostOverlay;
+  const instructions = overlayWithRuntimeGuidance(hostOverlay, def, input);
   // The host opts into chat guidance via its run overlay, not just by installing a prompt augmenter.
   const systemPromptOverlay = isNativeChatOverlay({ id: def.id, overlay: input.systemPromptOverlay })
     ? [instructions, replyLengthGuidance(input)].join('\n\n') : instructions;
@@ -323,10 +357,11 @@ async function resolveRunLaunch({ scope, input, def, isolatedConfigHome }: { sco
     const spawnEnv = scope.agentRuntime.launch.applyEnv({
       env: { ...resolvedEnv }, launch, agentId: def.id, ...(configHome ? { configHome } : {}),
     });
-    return { launch, spawnEnv };
+    // A stricter host-managed configuration already provides the private launch environment.
+    return { launch, spawnEnv: configHome ? spawnEnv : await applyCliIsolationEnv(scope, input, def, spawnEnv) };
   } catch {
     // Composing admitted config may fail on non-JSON host data. Release the scratch home before reporting.
-    return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: 'Could not prepare the agent launch environment.' });
+    return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: 'CLI_ISOLATION_ENV_FAILED: Could not prepare the agent launch environment.' });
   }
 }
 
@@ -342,12 +377,36 @@ async function stageRunConfigHome({ scope, input, def }: { scope: ExecutorScope;
   }
 }
 
+async function resolveCliIsolation(scope: ExecutorScope, input: MutableRunInput): Promise<void> {
+  const setting = scope.options.cliIsolation;
+  try {
+    input.cliIsolation = typeof setting === 'function' ? await setting() : setting ?? 'inherit-user';
+  } catch {
+    // A failed read must not start a CLI with a different policy than the stored setting.
+    return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: 'CLI_ISOLATION_SETTING_READ_FAILED: Could not read personal CLI settings.' });
+  }
+}
+
+async function prepareLaunchWorkspace(scope: ExecutorScope, input: MutableRunInput, def: RuntimeAgentDef): Promise<void> {
+  await enforceFilesystemPaths({ scope, input, def });
+  // External drivers have no local CLI working directory.
+  if (def.externalMcpInjection === 'external-driver') return;
+  try {
+    await prepareCliWorkspace(scope, input);
+  } catch {
+    return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: 'CLI_ISOLATION_WORKSPACE_FAILED: Could not prepare the app workspace.' });
+  }
+}
+
 async function admitLaunch({ scope, context }: {
   scope: ExecutorScope;
   context: Awaited<ReturnType<typeof prepareRunContext>>;
 }, _optional: NoOptions = {}): Promise<AdmittedLaunch | undefined> {
   const { input, def, streamFormat } = context;
 
+  const isolatedConfigHome = await enforceNativeToolPolicy({ scope, input, def }, {});
+  await prepareLaunchWorkspace(scope, input, def);
+  // Resolve peer mail with the same workspace that will identify the live process.
   if (scope.warm) input.prompt = await scope.warm.preparePrompt({ input, def });
 
   // Computed once, before anything downstream ever looks at "the prompt" or "the allowed
@@ -360,16 +419,15 @@ async function admitLaunch({ scope, context }: {
   // calls further down deliberately keep reading `input.prompt` verbatim, since those two
   // defs' own native protocol already delivers the image and must never also get this
   // treatment (the double-delivery hazard this mechanism exists to avoid).
-  const isolatedConfigHome = await enforceNativeToolPolicy({ scope, input, def }, {});
   const imageDelivery = await resolveImageDeliveryAndArgvBudget({ input: { runId: input.runId, def, prompt: input.prompt, imagePaths: input.imagePaths, extraAllowedDirs: input.extraAllowedDirs }, deps: { promptArgvBudget: (required, optional) => scope.agentRuntime.launch.promptArgvBudget(required, optional), failBeforeSpawn: scope.failBeforeSpawn } }
   );
-  await enforceFilesystemPaths({ scope, input, imageDelivery }, {});
-
   if (def.externalMcpInjection === 'external-driver') {
     const { systemPromptOverlay } = resolveRunOverlay({ scope, input, def, imageDelivery });
     await dispatchExternalDriver({ scope, input, system: systemPromptOverlay });
     return;
   }
+  await resolveCliIsolation(scope, input);
+  applyCliIsolationPolicy(scope, input, def);
   const { launch, spawnEnv } = await resolveRunLaunch({ scope, input, def, isolatedConfigHome }, {});
   await enforceFilesystemRuntime({ scope, input, def, launch, spawnEnv });
   const modelCatalog = await selectRunModel({ scope, input, def, launch, spawnEnv }, {});
@@ -378,6 +436,7 @@ async function admitLaunch({ scope, context }: {
   // `claude` never got `--include-partial-messages` (no streamed text). Probes once per binary;
   // never rejects (a failed probe keeps the safe no-optional-flags baseline).
   await scope.agentRuntime.defs.ensureCapabilities({ def, launchPath: launch.launchPath, env: spawnEnv });
+  reportCliIsolationCapabilities(scope, input, def);
   const overlay = resolveRunOverlay({ scope, input, def, imageDelivery });
 
   return { input, def, streamFormat, imageDelivery, launch, spawnEnv, overlay, modelCatalog };
@@ -584,6 +643,7 @@ function createExecutorScope({ options }: { options: CreateAgentExecutorOptions 
     },
     processTree, createCommandInvocation,
     onCleanupFailure, bufferedStdoutMaxBytes,
+    cliIsolationRoot: createCliIsolationRoot(),
     configDirIsolationEnabled,
     configDirIsolation: options.claudeConfigDirIsolation,
   };
@@ -618,7 +678,7 @@ function createExecutorMessaging({ scope }: { scope: ExecutorScope }, _optional 
  * @complexity `run()`'s own setup is O(1); steady-state cost is the chosen stream parser's.
  * @overallScore 100/100
  */
-export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOptions, "lifecycle" | "runtime" | "hostEnv" | "agentRuntime">, optionalArgs: Pick<CreateAgentExecutorOptions, "liveChats" | typeof legacyWarmOption | "probeMcpBridge" | "acpPermissionHandler" | "onCleanupFailure" | "logger" | "reporter" | "journal" | "delegatedResultCorrelation" | "stdoutJournalBlobs" | "continuation" | "classifyFailure" | "mcpJsonInjection" | "processSupervisor" | "claudeConfigDirIsolation" | "claudeConfigDirIsolationEnabled" | "bufferedStdoutMaxBytes" | "promptAugmenter" | "startupSpanSink" | "startupNowMs"> = {}): AgentExecutor {
+export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOptions, "lifecycle" | "runtime" | "hostEnv" | "agentRuntime">, optionalArgs: Pick<CreateAgentExecutorOptions, "liveChats" | typeof legacyWarmOption | "probeMcpBridge" | "acpPermissionHandler" | "onCleanupFailure" | "logger" | "reporter" | "journal" | "delegatedResultCorrelation" | "stdoutJournalBlobs" | "continuation" | "classifyFailure" | "mcpJsonInjection" | "cliIsolation" | "processSupervisor" | "claudeConfigDirIsolation" | "claudeConfigDirIsolationEnabled" | "bufferedStdoutMaxBytes" | "promptAugmenter" | "startupSpanSink" | "startupNowMs"> = {}): AgentExecutor {
   const options: CreateAgentExecutorOptions = { ...requiredArgs, ...optionalArgs };
   const scope = createExecutorScope({ options });
   const messaging = createExecutorMessaging({ scope });

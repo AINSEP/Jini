@@ -1,13 +1,14 @@
 import { ScopeContext, type MembersScope } from './MembersScope.hooks.js';
 export { useMembersScope } from './MembersScope.hooks.js';
 export type { MembersScope, MembersPageProps } from './MembersScope.hooks.js';
-import { createElement, lazy } from 'react';
+import { createElement } from 'react';
+import { recoverableLazy } from '@jini-ai/ui-kit/react';
 import type { ReactNode } from 'react';
 import type { AdminInstance } from '@jini-ai/core/contracts/admin-module';
 import { membersModule } from '../../members.module.js';
 /** Descriptor identity must be the exact enriched object supplied to createAdmin. */
 export function createMembersBinding({ module }: { module: typeof membersModule }, _optional: Record<string, never> = {}) {
-  const pages = { members: { Page: lazy(() => import('../pages/MembersPage.js')), tabs: { members: lazy(() => import('../tabs/MembersTab.js')) } } };
+  const pages = { members: { Page: recoverableLazy(() => import('../pages/MembersPage.js'), 'The Members page could not open.'), tabs: { members: recoverableLazy(() => import('../tabs/MembersTab.js'), 'The Members tab could not open.') } } };
   function Provider({ admin, children }: { admin: AdminInstance; children: ReactNode }, _optional: Record<string, never> = {}) {
     const ports = admin.scope({ module });
     const description = admin.describe().pages.find(p => p.id === 'members.members');

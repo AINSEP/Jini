@@ -1,3 +1,4 @@
+import type { ToolCatalogProvenance } from '@jini-ai/core/tool-search-ranker';
 import type { Clock } from '@jini-ai/core/primitives';
 import type { AgentToolSideEffect, ToolMetadata } from '@jini-ai/core';
 /** Structural contracts only: callers choose their registry and search backend. */
@@ -13,7 +14,7 @@ export interface ToolDescriptor {
   readonly inputSchema?: unknown;
 }
 export interface ToolDescriptorSource { list(): readonly ToolDescriptor[] }
-export interface ToolCatalogEntry {
+export interface ToolCatalogEntry extends ToolCatalogProvenance {
   readonly readOnly?: boolean;
   readonly sideEffects?: AgentToolSideEffect | 'unknown';
   readonly id: string;

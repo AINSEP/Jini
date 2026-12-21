@@ -53,14 +53,14 @@ async function dispatchCommand<Ctx>({ call, scope, host, legacy, parseInput }: {
   const { input, notes } = await normalizeToolInput({ input: call.input, registration }, { deferUnknownFields: true });
   const checked = { value: input };
   if (!isNonArrayRecord(checked)) return commandRecoveryResult({ recovery: commandInputRecovery({
-    descriptor, inputExample: descriptor.inputExample,
+    descriptor, inputExample: descriptor.inputExample, input,
     issues: [commandInputIssue({ path: [], kind: 'wrong_type', schema: descriptor.inputSchema })],
   }) });
   const issues = command.validate(checked.value);
-  if (issues.length) return commandRecoveryResult({ recovery: buildCommandRecovery({ command, issues }) });
+  if (issues.length) return commandRecoveryResult({ recovery: buildCommandRecovery({ command, issues, input }) });
   const parsed = await parseInput?.({ command: entry.original, input: checked.value, inputSchema: descriptor.inputSchema });
   if (parsed?.ok === false) return commandRecoveryResult({ recovery: commandInputRecovery({
-    descriptor, inputExample: descriptor.inputExample, issues: [...parsed.issues],
+    descriptor, inputExample: descriptor.inputExample, input, issues: [...parsed.issues],
   }) });
   // Model input here has already passed the published schema. Context and commands come from the host.
   // Only the optional schema adapter can return non-record output. Its own dispatch type follows that output.

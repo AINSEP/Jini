@@ -1,0 +1,14 @@
+import { CommandRefusal } from './command.js';
+import { avoidPrintedText } from '../index.js';
+import type { PdfSigningService } from '../core/pdf-signing-service.js';
+import type { z } from 'zod';
+import type { placedBlank } from './signing-schemas.js';
+
+export function resolveBlank(signing: PdfSigningService, id: string, { blankId, value, ...properties }: z.output<typeof placedBlank>) {
+  const blank = signing.blank(id, blankId);
+  if (!blank) throw new CommandRefusal('INPUT', 'placements.blankId is unavailable for this PDF. Read pdf.find_text again and use a returned blankId.');
+  if (properties.dateFormat && properties.kind !== 'date') throw new CommandRefusal('INPUT', 'Only a date placement can specify dateFormat.');
+  const rect = avoidPrintedText({ rect: blank.position, kind: properties.kind, page: blank.page, onBlank: true });
+  if (!rect) throw new CommandRefusal('INPUT', 'This blank does not have enough clear writing space. Use pdf.find_text to choose another location.');
+  return { ...properties, ...blank.position, ...rect, initialValue: value };
+}

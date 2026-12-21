@@ -1,7 +1,6 @@
 import { parseNpmPackJson } from '../../../../../scripts/lib/npm-pack-json.js';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { execFile } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, realpath } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -10,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { computePluginIntegrity } from '@jini-ai/plugins/host/node';
 import type { PluginManifest } from '@jini-ai/plugins/host';
-import { buildProviderPlugin, ADAPTER_FILE, POSTHOG_SDK_INTEGRITY, SDK_FILE } from '../../../../../scripts/testing/provider-plugin.js';
+import { assertProviderDistributionDependencies, buildProviderPlugin, ADAPTER_FILE, POSTHOG_SDK_INTEGRITY, SDK_FILE } from '../../../../../scripts/testing/provider-plugin.js';
 import { assertPluginPackageIsolation } from '../../../../../scripts/check-plugin-isolation.js';
 import { createHash } from 'node:crypto';
 
@@ -49,7 +48,7 @@ beforeAll(async () => {
 }, 120_000);
 afterAll(async () => { if (root) await rm(root, { recursive: true, force: true }); });
 
-it('packs exactly its own sealed artifact and provenance without sibling code or runtime dependencies', async () => {
+it('packs exactly its own sealed artifact and provenance without sibling code or bundled dependencies', async () => {
   const pkg = JSON.parse(await readFile(path.join(installed, 'package.json'), 'utf8'));
   expect(pkg.name).toBe(packageName);
   expect(artifactPath).toBe(`plugins/${id}/${pkg.version}`);
@@ -57,13 +56,8 @@ it('packs exactly its own sealed artifact and provenance without sibling code or
     ...Object.keys(manifest.integrity).map(file => `${artifactPath}/${file}`)].sort());
   assertPluginPackageIsolation({ manifest: pkg, packedPaths: packedFiles, pluginIds: [id] });
   expect(packedFiles.filter(file => /(?:^|\/)(?:src|tests|__tests__|node_modules|coverage|\.cache)(?:\/|$)|\.(?:map|ts|tsx|tsbuildinfo)$/.test(file))).toEqual([]);
-  for (const field of ['dependencies', 'optionalDependencies', 'bundledDependencies', 'bundleDependencies']) expect(pkg[field]).toBeUndefined();
-  // The shared distribution's tsc-emitted host subpaths (dist/xai/routes.js, dist/model-proxy-*) import core and protocol at
-  // runtime, so the package declares exactly those two as host-supplied peers (8cff6fb196, 73ab131069); the sealed payload
-  // itself still resolves neither (see artifact.integration.test.ts HOST_SUPPLIED_PEERS).
-  // Packages version independently, so each peer range follows that peer's own release, not this distribution's.
-  const peerVersion = (name: string): string => (JSON.parse(readFileSync(fileURLToPath(new URL(`../../../../${name}/package.json`, import.meta.url)), 'utf8')) as { version: string }).version;
-  expect(pkg.peerDependencies).toEqual({ '@jini-ai/core': `^${peerVersion('core')}`, '@jini-ai/protocol': `^${peerVersion('protocol')}` });
+  for (const field of ['bundledDependencies', 'bundleDependencies']) expect(pkg[field]).toBeUndefined();
+  assertProviderDistributionDependencies(pkg);
   for (const hook of ['preinstall', 'install', 'postinstall', 'prepare']) expect(pkg.scripts[hook]).toBeUndefined();
   expect(pkg.scripts.build).toContain(`node --import tsx scripts/build.ts ${id} .`);
   expect(pkg.scripts.prepack).toBe('pnpm run build');

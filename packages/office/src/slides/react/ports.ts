@@ -1,0 +1,60 @@
+import type { ComponentPropsWithRef, ComponentType, DragEvent, ReactNode } from 'react';
+import type { z } from 'zod';
+import type { ChartData, ChartSource, DeckEditRequest, DeckExportFormat, SlideDeck, deckCapture, deckMarkupSave, deckPresent } from '../../slides.js';
+
+export type Translate = (text: string, values?: Record<string, string | number>) => string;
+export type LibraryItem = { id: string; name: string };
+export type LibraryPage = { items: LibraryItem[]; more?: boolean };
+export type LibraryImport = { ids?: string[]; failed: { message: string }[] };
+export type LibraryBridge = { request(input: { type: 'list'; filter: { kinds?: string[]; query: string; limit: number; offset?: number } }): Promise<LibraryPage> };
+export type WorkbookPickerPorts = { library?: LibraryBridge; sheets?: { request(input: { type: 'list'; format: 'csv' | 'xlsx'; query: string; offset: number }): Promise<LibraryPage> } };
+export const libraryReference = ({ id }: LibraryItem): `LIB:${string}` => `LIB:${id}`;
+export const libraryFileHref = (id: string) => `#/files/${encodeURIComponent(id)}`;
+
+type Actions = {
+  'deck.open': [{ id: string }, SlideDeck];
+  'deck.present': [z.input<typeof deckPresent>, { route: string }];
+  'deck.capture': [z.input<typeof deckCapture>, { dataUrl: string; width: number; height: number }];
+  'deck.save_markup': [z.input<typeof deckMarkupSave>, unknown];
+};
+type ButtonProps = Omit<ComponentPropsWithRef<'button'>, 'type' | 'title' | 'aria-label'> & { label: string; icon: string };
+export type SlideAssetReader = { image(reference: string): Promise<Uint8Array>; chart(source: ChartSource): Promise<ChartData> };
+export interface SlideExportControls {
+  exportDeck(input: { id: string; revision: number; format: DeckExportFormat; slideId?: string | undefined }): Promise<SlideDeck | { name: string; bytes: Uint8Array }>;
+  renderStructured?(assets: SlideAssetReader, deck: SlideDeck, format: DeckExportFormat, slideId?: string): Promise<Blob>;
+  deliverDownload(blob: Blob, name: string): void;
+  slideAssets: SlideAssetReader;
+}
+export interface AnnotationSubmitDetail { file?: File | null | undefined; note: string }
+export interface AnnotationCanvasPort {
+  captureSnapshot(): Promise<{ dataUrl: string; w: number; h: number }>;
+  captureFrameRect(): DOMRect | null;
+  onSubmit(detail: AnnotationSubmitDetail): Promise<{ ok: boolean; message?: string }>;
+}
+export interface DocumentsUi extends SlideExportControls {
+  AnnotationCanvas?: ComponentType<{
+    active: boolean; port: AnnotationCanvasPort; toolbarHost: HTMLElement | null;
+    onActiveChange(active: boolean): void; children: ReactNode;
+  }>;
+  createDeck(title: string): Promise<SlideDeck>;
+  editDeck(request: DeckEditRequest): Promise<SlideDeck>;
+  invoke<Key extends keyof Actions>(key: Key, input: Actions[Key][0]): Promise<Actions[Key][1]>;
+  useT(): Translate;
+  useFormats(): { t: Translate; locale: string; number(value: number): string };
+  usePageHash(): string;
+  useFullscreen?(): { fullscreen: boolean; toggle(): void };
+  useLibraryAction(): { run(input: { work: () => Promise<string | void> }): Promise<void>; status: string; error: string; busy: boolean };
+  useLibraryQuery<T>(input: { bridge: LibraryBridge; read: () => Promise<T> }): { data?: T; error?: string } | undefined;
+  useFileDrop(receive: (files: File[]) => void, disabled?: boolean): { over: boolean; handlers: {
+    onDragOverCapture?(event: DragEvent): void; onDragLeaveCapture?(event: DragEvent): void; onDropCapture?(event: DragEvent): void } };
+  pageEntity(entity: { kind: string; id: string; parentId?: string; page?: number; revision: number; title: string }, selected?: boolean): Record<string, string | undefined>;
+  composeForAssistant(text: string): void;
+  importMessage(result: LibraryImport, t: Translate, locale: string): string;
+  dropLibraryFiles(library: LibraryBridge, files: File[]): Promise<LibraryImport>;
+  IconButton: ComponentType<ButtonProps>;
+  Glyph: ComponentType<{ name: string; size?: number; className?: string }>;
+  DialogX: ComponentType<{ onClose(): void; disabled?: boolean; label?: string }>;
+  FileDropHint: ComponentType<{ label: string; over?: boolean; busy?: boolean }>;
+  PageHeading: ComponentType<{ title: string; actions?: ReactNode }>;
+  EmptyState: ComponentType<{ title: string; hint?: string }>;
+}

@@ -338,6 +338,7 @@ export const claudeAgentDef = {
     // shape every def now uses to receive `RuntimeBuildOptions.systemPromptOverlay`. Same flag,
     // same probe gate (`capabilityFlags['--append-system-prompt']` above), same "append, never
     // replace" behavior as before this moved.
+    runtimeCapabilities: ['webSearch', 'webFetch', 'fileWrite', 'shell'],
     systemPromptDelivery: { strategy: 'append-flag', flag: '--append-system-prompt', capabilityKey: 'appendSystemPrompt' },
     resumesSessionViaCli: true,
     // Stream-json keeps one process per chat and a PreToolUse owner-turn hook disables every tool for peer turns.

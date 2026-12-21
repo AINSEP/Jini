@@ -1,3 +1,5 @@
+import { createAcpLiveSession, createPiLiveSession, createStdioLiveSession, reuseRpcLaunch } from './agent-protocol/live-process-session.js';
+import { cliIsolationFor } from './cli-isolation.js';
 import { debuglog } from 'node:util';
 import { geminiToolCallReceipt } from './defs/gemini/tool-calls.js';
 /** @file The vendor behaviour a runtime hands the daemon for one definition, as `AgentRuntimePort['strategies']`.
@@ -9,6 +11,8 @@ import { ensureAntigravityMcpPermission, prepareAntigravityBridge } from './defs
 import { buildCodexMcpDelivery } from './defs/codex/mcp-delivery.js';
 import { CODEX_HOME_ENV, codexTurnsOffPersonalConfig, stageCodexHome, withStagedCodexHome } from './defs/codex/home-staging.js';
 import { CLAUDE_CONFIG_DIR_ENV, stageClaudeConfigDir } from './defs/claude/config-dir.js';
+import { launchCodexAppServer } from './defs/codex/live-launch.js';
+import { createCodexLiveSession } from './defs/codex/live-chat-session.js';
 import { warmClaudeLaunch } from './defs/claude/warm-launch.js';
 import { createClaudeLiveSession } from './defs/claude/live-chat-session.js';
 import { claudeFilesystemAdapter } from './defs/claude/filesystem.js';
@@ -134,9 +138,9 @@ const MCP_BRIDGE_MECHANISM_BY_STRATEGY: Record<Exclude<RuntimeAgentDef['external
 
 /** Env names the launcher must copy from the host env besides the runtime state's own (`launch.hostEnvNames`).
  * `CLAUDE_CONFIG_DIR` is not in the child baseline env, but the staging step reads the operator's real value from the host env. */
-export const RUNTIME_STRATEGY_HOST_ENV_NAMES: readonly string[] = [AMR_OPENCODE_BIN_ENV, CLAUDE_CONFIG_DIR_ENV, CODEX_HOME_ENV];
+export const RUNTIME_STRATEGY_HOST_ENV_NAMES: readonly string[] = [AMR_OPENCODE_BIN_ENV, CLAUDE_CONFIG_DIR_ENV, CODEX_HOME_ENV, 'GEMINI_CLI_HOME', 'XDG_DATA_HOME', 'PI_CODING_AGENT_DIR', 'QODER_CONFIG_DIR', 'REASONIX_HOME'];
 
-type StrategyDef = Pick<RuntimeAgentDef, 'id' | 'eventParser' | 'externalMcpInjection' | 'systemPromptDelivery' | 'subagentStartHook' | 'liveChat' | 'localAccessProtection'>;
+type StrategyDef = Pick<RuntimeAgentDef, 'id' | 'eventParser' | 'externalMcpInjection' | 'systemPromptDelivery' | 'subagentStartHook' | 'liveChat' | 'localAccessProtection'> & Partial<Pick<RuntimeAgentDef, 'streamFormat'>>;
 
 /** The slots the declared `externalMcpInjection` strategy selects: how the MCP bridge reaches the CLI (an env-carried document, or a staged home). */
 function mcpStrategySlots({ def }: { def: StrategyDef }, _optional: Record<string, never> = {}) {
@@ -181,13 +185,66 @@ function acceptsLiveChatWire({ format, prompt }: { format: string; prompt: strin
 }
 
 /** The live-chat launch slot (and its one-release `warmClaudeLaunch` alias) for a stream-json live transport. */
-function liveChatSlots({ def }: { def: StrategyDef }) {
+const CLAUDE_LIVE_CHAT = {
   // Only definitions declaring this wire protocol can complete the owner-turn permission handshake.
-  if (def.liveChat?.transport !== 'claude-stream-json') return {};
-  return { liveChatLaunch: warmClaudeLaunch, warmClaudeLaunch, liveChatWire: {
+  liveChatLaunch: warmClaudeLaunch,
+  warmClaudeLaunch,
+  liveChatWire: {
     accepts: acceptsLiveChatWire,
     createSession: createClaudeLiveSession,
-  } };
+  },
+};
+
+function prepareStdioStreamLaunch({ argv, mcpPath }: Parameters<typeof warmClaudeLaunch>[0]) {
+  // These CLIs cannot replace the run-scoped MCP configuration on a running process.
+  if (mcpPath) return undefined;
+  const launch = reuseRpcLaunch({ argv });
+  const sessionArg = launch.comparable.findIndex(arg => arg === '--resume' || arg === '--session-id');
+  // Session identity is compared separately so a resume arg does not force a restart.
+  if (sessionArg >= 0) launch.comparable.splice(sessionArg, 2);
+  return launch;
+}
+
+type LiveChatSlots = {
+  liveChatLaunch: typeof warmClaudeLaunch;
+  warmClaudeLaunch?: typeof warmClaudeLaunch;
+  liveChatWire: { accepts: typeof acceptsLiveChatWire; createSession: typeof createClaudeLiveSession };
+};
+
+type LiveChatTransport = NonNullable<RuntimeAgentDef['liveChat']>['transport'];
+const LIVE_CHAT_BY_TRANSPORT: ReadonlyMap<LiveChatTransport, LiveChatSlots> = new Map<LiveChatTransport, LiveChatSlots>([
+  ['claude-stream-json', CLAUDE_LIVE_CHAT],
+  ['stdio-stream-json', {
+    liveChatLaunch: prepareStdioStreamLaunch,
+    liveChatWire: { accepts: ({ format }) => format === 'claude-stream-json', createSession: createStdioLiveSession },
+  }],
+  ['acp', {
+    liveChatLaunch: reuseRpcLaunch,
+    liveChatWire: { accepts: ({ format }) => format === 'acp-json-rpc', createSession: createAcpLiveSession },
+  }],
+  ['pi-rpc', {
+    liveChatLaunch: reuseRpcLaunch,
+    liveChatWire: { accepts: ({ format }) => format === 'pi-rpc', createSession: createPiLiveSession },
+  }],
+]);
+
+function liveChatSlots({ def }: { def: StrategyDef }): Partial<LiveChatSlots> {
+  // Definitions without a process transport keep the normal per-turn launch.
+  if (!def.liveChat) return {};
+  const slots = LIVE_CHAT_BY_TRANSPORT.get(def.liveChat.transport);
+  const { acpArgs } = def.liveChat;
+  // Some CLIs retain their existing one-shot protocol but launch a different mode for live turns.
+  if (slots && acpArgs && def.liveChat.transport === 'acp') return {
+    liveChatLaunch: ({ argv }) => reuseRpcLaunch({ argv: acpArgs(argv) }),
+    liveChatWire: { ...slots.liveChatWire, accepts: ({ format }) => format === (def.streamFormat ?? 'plain') },
+  };
+  const { streamInputFlag } = def.liveChat;
+  // The one-shot form keeps its plain stdin behavior.
+  if (slots && streamInputFlag) return {
+    ...slots,
+    liveChatLaunch: input => slots.liveChatLaunch({ ...input, argv: [...input.argv, streamInputFlag] }),
+  };
+  return slots ?? {};
 }
 
 /** The claude-shaped staging slots a definition is bound to; each key is present only when bound. */
@@ -196,6 +253,10 @@ function stagingSlotsForDef({ def }: { def: StrategyDef }, _optional: Record<str
   const subagentStart = def.subagentStartHook === true ? SUBAGENT_START : undefined;
   const mcpConfigFile = mcpConfigFileForDef({ def });
   return {
+    ...(def.liveChat?.transport === 'codex-app-server' ? {
+      liveChatLaunch: launchCodexAppServer,
+      liveChatWire: { launchStaging: 'run-home' as const, accepts: ({ format }: { format: string }) => format === 'json-event-stream', createSession: createCodexLiveSession },
+    } : {}),
     ...liveChatSlots({ def }),
     ...(configDir ? { configDir } : {}),
     ...(subagentStart ? { subagentStart } : {}),
@@ -216,6 +277,7 @@ function idSlots({ def }: { def: Pick<RuntimeAgentDef, 'id'> }, _optional: Recor
 export function strategiesForDef({ def }: { def: StrategyDef }, _optional: Record<string, never> = {}) {
   const { localAccessProtection } = def;
   return {
+    ...(def.id ? { cliIsolation: cliIsolationFor(def.id) } : {}),
     ...declaredSlots({ def }),
     ...stagingSlotsForDef({ def }),
     ...idSlots({ def }),

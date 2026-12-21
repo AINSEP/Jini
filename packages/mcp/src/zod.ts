@@ -50,7 +50,7 @@ function fieldIssues(issue: z.core.$ZodIssue, input: PublishedInput, schema: unk
   }
   if (issue.code !== 'invalid_type') return [commandInputIssue({ path, kind: 'invalid', schema })];
   const kind = commandValueAt({ value: input, path }) === undefined ? 'missing' : 'wrong_type';
-  return [commandInputIssue({ path, kind, schema })];
+  return [{ ...commandInputIssue({ path, kind, schema }), expectedType: issue.expected }];
 }
 
 const parseInput: CommandInputParser = async ({ command, input, inputSchema }) => {

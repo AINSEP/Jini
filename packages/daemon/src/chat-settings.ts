@@ -117,3 +117,5 @@ Keywords: chat settings, agent permissions, active tools. Example requests: "wha
     },
   };
 }
+
+export { createPersonalCliToolsRegistrations, type PersonalCliToolsSettings } from './core/personal-cli-tools.js';

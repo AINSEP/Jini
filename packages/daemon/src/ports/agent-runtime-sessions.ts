@@ -62,6 +62,7 @@ export type AcpPermissionHandler = (
 export interface AcpSessionController {
   getDurableSessionId(): string | null;
   completedSuccessfully(): boolean;
+  detach?(): void;
   abort(): void;
 }
 
@@ -70,6 +71,12 @@ export interface AcpSessionController {
  * `send` are optional and carry sensible defaults.
  */
 export interface AttachAcpSessionOptions {
+  live?: {
+    state: {
+      resume?: { sessionId: string | null; durableSessionId: string | null; nextId: number; activeModel: string | null };
+    };
+    onTurnEnd(sessionId: string | null): void;
+  };
   /** Host-authorized parity: bypass native permission requests; disable silence watchdog. */
   cliParity?: boolean;
   child: ChildProcess;
@@ -116,11 +123,13 @@ export type PiRpcSessionOptions = {
   uploadRoot?: string;
   /** Explicit post-completion grace period before SIGTERM. Native hosts resolve env defaults. */
   gracefulShutdownMs?: number;
+  live?: { nextRequestId(): number; onTurnEnd(): void };
 };
 /** Handle returned by `attachPiRpcSession` for querying run state and requesting abort. */
 export type PiRpcSession = {
   hasFatalError(): boolean;
   abort(): void;
+  detach?(): void;
 };
 
 export type AcpAttachRequired = Pick<AttachAcpSessionOptions, 'child' | 'prompt' | 'send'>;

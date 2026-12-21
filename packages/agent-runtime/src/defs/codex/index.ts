@@ -428,6 +428,8 @@ export const codexAgentDef = {
   ...createAgentModelDiscovery('codex', { fallbackModels: (): readonly import('@jini-ai/core/contracts/agents').RuntimeModelOption[] => codexAgentDef.fallbackModels, args: ['debug', 'models'], parse: parseCodexDebugModels }),
     id: 'codex',
     // Native developer instructions are read from config on both exec and exec resume.
+    // The CLI reports image_generation as stable and enabled in `codex features list`.
+    runtimeCapabilities: ['imageGeneration', 'webSearch', 'fileWrite', 'shell'],
     systemPromptDelivery: { strategy: 'config-override', flag: '-c', key: 'developer_instructions' },
     supportsNativeToolAccess: true,
     // Daemon launch also requires a staged CODEX_HOME to drop personal file-configured servers.
@@ -513,6 +515,7 @@ export const codexAgentDef = {
     capturesSessionIdFromStream: true,
     streamFormat: 'json-event-stream',
     eventParser: 'codex',
+    liveChat: { transport: 'codex-app-server', peerTurns: 'record-only' },
     // Native -i/--image <FILE> arguments carry the paths; see RuntimeAgentDef.imageDelivery.
     imageDelivery: 'native',
     // Codex uses [mcp_servers.<name>] TOML under CODEX_HOME. Use a run-scoped home: even read-only

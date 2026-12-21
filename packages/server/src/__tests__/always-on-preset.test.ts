@@ -70,6 +70,27 @@ it('reuses the local preset executor across builtin HTTP chat runs and exits aft
       .toEqual([children[0]!.pid, children[0]!.pid, children[1]!.pid]);
     expect(children[0]!.exitCode).toBeNull();
     expect(children[1]!.exitCode).toBe(0);
+    const search = await fetch(daemon.url + '/api/tools/search?q=' + encodeURIComponent('my MCP'));
+    expect(search.status).toBe(200);
+    const { hits } = await search.json() as { hits: { id: string }[] };
+    expect(hits.map(({ id }) => id)).toEqual(expect.arrayContaining(['get_personal_cli_tools', 'set_personal_cli_tools']));
+    const settingsUrl = daemon.url + '/api/settings/personal-cli-tools';
+    expect(await (await fetch(settingsUrl)).json()).toEqual({ enabled: true });
+    const changed = await fetch(settingsUrl, {
+      method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ enabled: false }),
+    });
+    expect(changed.status).toBe(200);
+    expect(await changed.json()).toEqual({ enabled: false });
+    await vi.waitFor(() => expect(children[0]!.exitCode !== null || children[0]!.signalCode !== null).toBe(true));
+    await start('owner');
+    expect(children).toHaveLength(3);
+    expect(readFileSync(join(dataDir, 'turns'), 'utf8').trim().split('\n').map(Number).at(-1)).toBe(children[2]!.pid);
+    const readback = new Database(join(dataDir, 'events.db'), { readonly: true });
+    try {
+      expect(readback.prepare('SELECT value_json FROM jini_daemon_settings WHERE key = ?').get('cliIsolation')).toEqual({ value_json: 'false' });
+    } finally {
+      readback.close();
+    }
   } finally {
     await daemon.stop();
     rmSync(dataDir, { recursive: true, force: true });
