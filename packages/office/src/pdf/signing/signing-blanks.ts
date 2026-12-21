@@ -1,0 +1,44 @@
+import { createHash } from 'node:crypto';
+import type { PdfLayoutLine, PdfPageLayout, PdfSigningFieldInput } from '../index.js';
+
+export function blankId(id: string, page: number, { x, y, width }: PdfLayoutLine) {
+  return 'blank-' + createHash('sha256').update(JSON.stringify([id, page, x, y, width])).digest('hex').slice(0, 20);
+}
+
+type Position = Pick<PdfSigningFieldInput, 'page' | 'x' | 'y' | 'width' | 'height' | 'blank'>;
+type LocatedBlank = { position: Position; page: PdfPageLayout };
+
+function lineSize({ text, height = 792 }: PdfPageLayout, line: PdfLayoutLine) {
+  const gap = (run: PdfPageLayout['text'][number]) => Math.abs(run.y + run.height - line.y) +
+    Math.max(0, line.x - run.x - run.width, run.x - line.x - line.width) / 4;
+  const nearest = [...text].filter(({ height }) => height > 0).sort((a, b) => gap(a) - gap(b))[0];
+  return nearest && gap(nearest) < 0.06 ? Math.min(30, Math.max(5, nearest.height * height)) : 11;
+}
+
+function onLine(id: string, page: PdfPageLayout, line: PdfLayoutLine): Position | undefined {
+  const { height: points = 792, page: number } = page;
+  const { x, width } = line;
+  const fontSize = lineSize(page, line);
+  const bottom = line.y + (line.source === 'underscore' ? fontSize * 0.125 / points : 0);
+  if (x < 0 || x >= 1 || width <= 0 || bottom <= 0 || bottom > 1) return;
+  const height = Math.min(bottom, (fontSize + 4) / points);
+  return { page: number, x, y: bottom - height, width: Math.min(width, 1 - x), height,
+    blank: { id: blankId(id, number, line), fontSize } };
+}
+
+export function createBlankCache() {
+  const files = new Map<string, Map<string, LocatedBlank>>();
+  return {
+    read: (id: string, blankId: string) => files.get(id)?.get(blankId),
+    remember: (id: string, layout: PdfPageLayout[]) => {
+      const found = files.get(id) ?? new Map<string, LocatedBlank>();
+      if (!files.has(id) && files.size >= 24) files.delete(files.keys().next().value!);
+      for (const page of layout) for (const line of page.lines) {
+        const position = onLine(id, page, line);
+        if (position && found.size < 12_000) found.set(position.blank!.id, { position, page });
+      }
+      files.set(id, found);
+      return layout;
+    },
+  };
+}

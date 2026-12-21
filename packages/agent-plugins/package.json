@@ -258,9 +258,16 @@
       ]
     },
     "optionalPeerEntries": {
-      "@e965/xlsx": ["./spreadsheets/analysis"],
-      "better-sqlite3": ["./spreadsheets/sqlite"],
-      "react": ["./react/*", "./react/use-agent-plugins.hooks"],
+      "@e965/xlsx": [
+        "./spreadsheets/analysis"
+      ],
+      "better-sqlite3": [
+        "./spreadsheets/sqlite"
+      ],
+      "react": [
+        "./react/*",
+        "./react/use-agent-plugins.hooks"
+      ],
       "imapflow": [
         "./email/*"
       ],
@@ -765,9 +772,6 @@
     "scheduler",
     "calendar",
     "office",
-    "office/ui/office-built.html",
-    "office/slides/*.mjs",
-    "office/slides/styles.css",
     "spreadsheets",
     "ffmpeg-transcode",
     "calendly",
@@ -826,15 +830,18 @@
     "whatsapp",
     "slack",
     "email",
-    "!**/__tests__/**"
+    "!**/__tests__/**",
+    "office/ui/office-built.html",
+    "office/slides/*.mjs",
+    "office/slides/styles.css"
   ],
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && node scripts/build-cloudflare.mjs && tsc -p spreadsheets/tsconfig.api.json && node scripts/build-spreadsheets.mjs && node scripts/build-office-slides.mjs",
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p spreadsheets/tsconfig.json --noEmit",
+    "build": "tsc -p tsconfig.json && node scripts/build-cloudflare.mjs && tsc -p spreadsheets/tsconfig.api.json && node scripts/build-spreadsheets.mjs && node scripts/build-office-pdf.mjs && node scripts/build-office-slides.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p spreadsheets/tsconfig.json --noEmit && tsc -p office/pdf/tsconfig.json",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"
   },
@@ -845,8 +852,6 @@
     "@cfworker/json-schema": "^4.1.1"
   },
   "devDependencies": {
-    "better-sqlite3": "13.0.3",
-    "@jini-ai/office": "workspace:^",
     "@jini-ai/http-kit": "workspace:^",
     "@jini-ai/file-processor": "workspace:^",
     "express": "^4.21.0",
@@ -875,7 +880,9 @@
     "@modelcontextprotocol/sdk": "1.32.2",
     "imapflow": "^1.2.0",
     "mailparser": "^3.9.0",
-    "nodemailer": "^10.6.2"
+    "nodemailer": "^10.6.2",
+    "better-sqlite3": "13.0.3",
+    "@jini-ai/office": "workspace:^"
   },
   "peerDependencies": {
     "@e965/xlsx": "^0.20.3",
@@ -887,8 +894,12 @@
     "nodemailer": "^10.6.2"
   },
   "peerDependenciesMeta": {
-    "@e965/xlsx": { "optional": true },
-    "better-sqlite3": { "optional": true },
+    "@e965/xlsx": {
+      "optional": true
+    },
+    "better-sqlite3": {
+      "optional": true
+    },
     "react": {
       "optional": true
     },
