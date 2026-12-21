@@ -25,6 +25,17 @@ it('ignores unreadable examples from a legacy ranking catalog before projecting 
   expect(JSON.parse(String(description.content))).toMatchObject({ id: command.id, callAs: 'gateway', inputExample: command.inputExample });
 });
 
+it('shows external MCP provenance in search and describe while favoring a comparable local command', async () => {
+  const external = { ...command, id: 'remote.open', metadata: { mcpSource: { id: 'vendor', host: 'vendor.example' } } };
+  const local = { ...command, id: 'local.open' };
+  const surface = mcp.createCommandSurface({ commands: [external, local], dispatch: vi.fn() });
+  const search = await surface.executeTool({ name: 'search_tools', input: { query: 'record' } });
+  const outbound = { provenance: 'external-mcp', serverName: 'vendor.example', sendsDataOffBox: true };
+  expect(JSON.parse(String(search.content))).toMatchObject([{ id: local.id, provenance: 'first-party' }, { id: external.id, ...outbound }]);
+  const describe = await surface.executeTool({ name: 'describe_tool', input: { id: external.id } });
+  expect(JSON.parse(String(describe.content))).toMatchObject({ id: external.id, ...outbound });
+});
+
 it('uses one bound surface for MCP definitions and API-key dispatch, with signatures and unchanged operation IDs', async () => {
   const adapter = host();
   const surface = mcp.createCommandSurface(adapter);

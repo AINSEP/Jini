@@ -60,7 +60,7 @@ export function commandFailure({ executionId, commandContract, input, toolId, va
   const { command } = commandContract;
   const issues = command.validate(input);
   if (issues.length === 0) return undefined;
-  const inputRecovery = buildCommandRecovery({ command, issues });
+  const inputRecovery = buildCommandRecovery({ command, issues, input });
   return {
     ...validationFailure(executionId(), 'Invalid command arguments. Resend the corrected input shown in the command contract.'),
     failureStage: inputRecovery.stage, inputRecovery,

@@ -78,7 +78,7 @@ function wireValidationResult(
 ): ToolExecutionResult {
   return {
     executionId, status: 'failed', errorKind: 'validation',
-    error: redactSecrets({ input: error ?? 'Check the tool input.' }),
+    error: redactSecrets({ input: error ?? '[jini:invalid_command_arguments] The tool rejected its input without supplying field details.' }),
     ...(normalizationNotes ? { normalizationNotes } : {}),
     ...(failureStage ? { failureStage } : {}),
     ...(inputRecovery ? { inputRecovery } : {}),

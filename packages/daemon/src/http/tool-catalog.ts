@@ -1,3 +1,4 @@
+import type { ToolCatalogProvenance } from '@jini-ai/core/tool-search-ranker';
 /**
  * @module tool-catalog
  *
@@ -29,7 +30,7 @@ import { parseCatalogBatchInput, parseCatalogDescribeInput, parseCatalogSearchIn
 import type { DaemonRouteHost } from './route-host.js';
 import { gatedJsonRoute, type DaemonRoute } from './route-table.js';
 
-export interface ToolCatalogSearchHit {
+export interface ToolCatalogSearchHit extends ToolCatalogProvenance {
   readonly unavailableReason?: string;
   /** Host-reviewed approval metadata is descriptive, never an execution grant. */
   readonly metadata?: Pick<ToolMetadata, 'approval' | 'connector'>;
@@ -44,7 +45,7 @@ export interface ToolCatalogSearchHit {
   readonly signature?: string;
 }
 
-export interface ToolCatalogEntry {
+export interface ToolCatalogEntry extends ToolCatalogProvenance {
   readonly metadata?: Pick<ToolMetadata, 'approval' | 'connector'>;
   readonly readOnly?: boolean;
   readonly sideEffects?: AgentToolSideEffect | 'unknown';

@@ -35,7 +35,7 @@ test('ranks case-insensitive whole-word matches by field weight, keeping registr
   expect(query.search({ query: 'enriched-token' })).toEqual([]);
   expect(query.search({ query: 'gaps' })).toEqual([
     // BM25F: idf ln(1 + 2.5/1.5) over 3 rows, one id word at weight 6 in an average-length id, k1 1.2.
-    { id: 'tool_gaps_list', description: '', source: 'desktop', score: expect.closeTo(Math.log(8 / 3) * 6 * 2.2 / 7.2, 12),
+    { id: 'tool_gaps_list', description: '', source: 'desktop', provenance: 'first-party', score: expect.closeTo(Math.log(8 / 3) * 6 * 2.2 / 7.2, 12),
       readOnly: false, sideEffects: 'unknown',
       inputSignature: 'call describe_tool for the arguments' },
   ]);
@@ -44,10 +44,10 @@ test('ranks case-insensitive whole-word matches by field weight, keeping registr
 test('uses the injected source and authored text, with the full schema on describe only', () => {
   const inputSchema = { type: 'object', required: ['name'], properties: { name: { type: 'string' } } };
   const query = catalog({ source: 'profile', entries: [{ id: 'with', description: 'Has schema', inputSchema }, { id: 'without' }] });
-  const described = { id: 'with', description: 'Has schema', source: 'profile', readOnly: false, sideEffects: 'unknown' };
+  const described = { id: 'with', description: 'Has schema', source: 'profile', provenance: 'first-party', readOnly: false, sideEffects: 'unknown' };
   expect(query.describe({ id: 'with' })).toEqual({ ...described, inputSchema });
   expect(query.describe({ id: 'without' })).toEqual({
-    id: 'without', description: '', source: 'profile', readOnly: false, sideEffects: 'unknown',
+    id: 'without', description: '', source: 'profile', provenance: 'first-party', readOnly: false, sideEffects: 'unknown',
   });
   expect(query.describe({ id: 'missing' })).toBeNull();
   // BM25F: idf ln 2 over 2 rows; "Has schema" is twice the average description length, so tf = 1/1.75.

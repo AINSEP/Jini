@@ -2,7 +2,7 @@ import { toolRegistryRevision, type ToolDescriptor } from '@jini-ai/core';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { createMemoryCatalog } from '@jini-ai/core/tool-catalog-memory';
 import { discoveryInputSignature } from '@jini-ai/core/tool-call-text';
-import type { ToolSearchEngine } from '@jini-ai/core/tool-search-ranker';
+import { catalogProvenance, type ToolSearchEngine } from '@jini-ai/core/tool-search-ranker';
 import { inspectCommand } from './command-validation.js';
 import type { CommandDefinition, CommandSurfaceHost, LiveCommands, SurfaceCommand, UnavailableTool } from './command-surface-types.js';
 import { commandSource } from './tools/tool-catalog-tools.js';
@@ -58,6 +58,7 @@ function indexedRow({ original, descriptor }: { original: SurfaceCommand; descri
   // Index authored notes only. Command inspection can append generated example instructions.
   // Every row carries keywords and usage notes, even empty, so all rows index the same fields.
   return { id, inputSchema, inputSignature: discoveryInputSignature({ inputSchema }), source: 'command',
+    ...catalogProvenance(commandSource(original), metadata),
     description, ...(purpose === undefined ? {} : { purpose }), keywords, usageNotes: original.usageNotes ?? '' };
 }
 

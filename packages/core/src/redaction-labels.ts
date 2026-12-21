@@ -1,4 +1,4 @@
-import { CATEGORY, QUOTED_SECRET_VALUE, EMPTY_QUOTED_ASSIGNMENT_RE, MASK_AWARE_LABELED_SECRET_RE, CHAINED_LABEL_RE, URL_SECRET_PARAM_RE, isMaskedValue } from './redaction-patterns.js';
+import { CATEGORY, QUOTED_SECRET_VALUE, EMPTY_QUOTED_ASSIGNMENT_RE, MASK_AWARE_LABELED_SECRET_RE, CHAINED_LABEL_RE, URL_SECRET_PARAM_RE, isMaskedValue, looksLikeKeySecret } from './redaction-patterns.js';
 import type { Span, SpanPass } from './redaction-spans.js';
 
 /** Label values (`password=...`): only the value is masked, so the label stays readable
@@ -30,13 +30,31 @@ export function collectLabeledSecrets({ text, add, hints, earlier }: SpanPass & 
       continue;
     }
     const value = extentOf(start);
-    if (covered(start, value) || isMaskedValue({ value: text.slice(start, value.end) })) {
+    if (skipLabelValue({ match, text, start, value, covered })) {
       regex.lastIndex = start;
       continue;
     }
     addLabelValue({ text, add, start, value });
     regex.lastIndex = value.end;
   }
+}
+
+function skipLabelValue({ match, text, start, value, covered }: {
+  match: RegExpExecArray; text: string; start: number; value: LabelValue;
+  covered: (start: number, value: LabelValue) => boolean;
+}): boolean {
+  // Resume inside ordinary keys so nested credential labels remain discoverable.
+  return covered(start, value) || isMaskedValue({ value: text.slice(start, value.end) }) || !shouldMaskLabel(match, text, start, value);
+}
+
+function shouldMaskLabel(match: RegExpExecArray, text: string, start: number, value: LabelValue): boolean {
+  // Generic keys must carry a recognizable credential shape even in inspect/JSON text.
+  if (match[2]?.toLowerCase() !== 'key') return true;
+  const end = value.closingQuote === -1 ? value.end : value.closingQuote;
+  const candidate = text.slice(start + Number(value.quoted), end).replace(/[,}\]]+$/, '');
+  // Schema diagnostics can echo a credential as a rejected field name.
+  const diagnostic = /\b(?:Unrecognized|Unknown|Missing|Duplicate) $/.test(text.slice(Math.max(0, match.index - 16), match.index));
+  return looksLikeKeySecret(candidate) || (diagnostic && value.quoted && candidate.length >= 20);
 }
 
 /** Preserve quoted diagnostic/JSON values, including the closing quote on truncated echoes. */

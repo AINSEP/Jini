@@ -395,13 +395,13 @@ function normalizationErrorResult(
   return argumentErrorResult({ tool, message: `invalid arguments for ${tool.name}: ${sanitizeUntrustedText({ text: diagnostic }, { diagnosticToolIds, maxLength: 4608 })}` });
 }
 
-function validationErrorResult({ tool, errors, diagnosticToolIds }: {
-  tool: McpToolDef; errors: readonly OutputUnit[]; diagnosticToolIds: readonly string[];
+function validationErrorResult({ tool, errors, diagnosticToolIds, args }: {
+  tool: McpToolDef; errors: readonly OutputUnit[]; diagnosticToolIds: readonly string[]; args: Record<string, unknown>;
 }): CallToolResult {
   if (tool.commandDescriptor) {
     const inspected = inspectCommand(tool.commandDescriptor);
     if ('reason' in inspected) return errorResult({ message: inspected.reason });
-    return commandRecoveryResult({ recovery: buildCommandRecovery({ command: inspected.command, issues: errors }) });
+    return commandRecoveryResult({ recovery: buildCommandRecovery({ command: inspected.command, issues: errors, input: args }) });
   }
   const message = argumentShapeMessage({ errors, inputSchema: wireInputSchema(tool) }, {
     includeContract: tool.argumentNormalization?.schemaInput === true, isKnownTool: id => diagnosticToolIds.includes(id),
@@ -450,7 +450,7 @@ async function callKnownTool({ tool, ctx, rawArgs, diagnosticToolIds }: {
   try {
     const { args, notes } = await normalizeCallArguments({ tool, rawArgs: rawArgs ?? {} });
     const validation = compileToolSchema({ schema: tool.inputSchema }).validate(args);
-    if (!validation.valid) return validationErrorResult({ tool, errors: validation.errors, diagnosticToolIds });
+    if (!validation.valid) return validationErrorResult({ tool, errors: validation.errors, diagnosticToolIds, args });
     validatedArgs = args;
     normalizationNotes = notes;
   } catch (err) {
