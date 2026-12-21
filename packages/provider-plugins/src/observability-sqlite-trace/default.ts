@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { createSqliteAiTraceSink } from './ai-trace-sink.js';
-import { defaultTraceRetention } from './configuration.js';
+import { defaultTraceRetention, readSqliteTraceConfiguration } from './configuration.js';
 import { adaptTraceDriver, enableTraceWal } from './node-database.js';
 import { createSqliteTraceObservabilityPort } from './observability-port.js';
 import type { TraceRetention } from './retention.js';
@@ -45,10 +45,15 @@ export function openDefaultLocalTrace(
     return;
   }
   try {
-    const store = createSqliteTraceStore({
+    // Validate overrides before retention can delete rows in an existing trace file.
+    const settings = readSqliteTraceConfiguration({ settings: {
       path: path ?? join(dataDir, 'traces', `${encodeURIComponent(appName)}.sqlite`),
-      tags: { app: appName, scenario: 'default', commit: 'unknown' },
-      retention: { ...defaultTraceRetention, ...retention },
+      app: appName, ...defaultTraceRetention, ...retention,
+    } });
+    const store = createSqliteTraceStore({
+      path: settings.path,
+      tags: { app: settings.app, scenario: settings.scenario, commit: settings.commit },
+      retention: settings.retention ?? defaultTraceRetention,
       open: ({ path: tracePath }) => {
         mkdirSync(dirname(tracePath), { recursive: true, mode: 0o700 });
         const db = new Database(tracePath, { timeout: 5000 });
