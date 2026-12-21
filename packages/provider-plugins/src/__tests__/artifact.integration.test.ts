@@ -15,7 +15,7 @@ import {
   type PluginManifest, type PluginTierPolicy,
 } from '@jini-ai/plugins/host';
 import { build } from 'esbuild';
-import { assertProviderDistributionDependencies, buildProviderPlugin } from '../../scripts/build.js';
+import { assertProviderDistributionDependencies, buildProviderPlugin } from '../../../../scripts/testing/provider-plugin.js';
 import { assertPluginPackageIsolation } from '../../../../scripts/check-plugin-isolation.js';
 import { ADAPTER_FILE, POSTHOG_BROWSER_VERSION, POSTHOG_SDK_INTEGRITY, SDK_FILE } from '../analytics-posthog/consent.js';
 import type { createPostHogProvider } from '../analytics-posthog/index.js';
