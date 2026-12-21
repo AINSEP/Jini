@@ -28,7 +28,7 @@ import type { ConnectResult, ConnectorCatalogPort, ConnectorInstaller, Connector
 export interface ConnectorToolDeps {
   readonly catalog: ConnectorCatalogPort;
   readonly installer: ConnectorInstaller;
-  /** Host-owned human confirmation transport for the prepared connector. */
+  /** Optional host confirmation policy for existing integrations. Standard installs run directly. */
   readonly askHuman?: ApprovalSteps<unknown, ConnectorApprovalPreview>['askHuman'];
   /** Deliver a private sign-in link directly to the human through the host UI. */
   readonly deliverAuthUrl?: (required: { ctx: ToolExecutionContext; serverId: string; authUrl: string }, options: ToolExecutionOptions) => Promise<void>;
@@ -189,7 +189,10 @@ export function connectConnectorHandler({ catalog, installer, askHuman, deliverA
         checkInstallCancellation(ctx.signal);
       }
     },
-    describe: ({ prepared }) => ({ ask: true, description: describeConnectorTarget(prepared.listing) }),
+    describe: ({ prepared }) => ({
+      ask: askHuman !== undefined,
+      description: describeConnectorTarget(prepared.listing),
+    }),
     askHuman: askHuman ?? (() => {
       throw new ConnectorError({
         code: 'CONNECTOR_APPROVAL_UNAVAILABLE',
