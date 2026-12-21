@@ -132,8 +132,8 @@ async function approveChange(input: {
   return input.agent.approve({ actor: input.actor, draft: input.draft, ...(input.previous ? { previous: input.previous } : {}) });
 }
 
-export function createRoutineCommands(required: RoutineCommandsRequired, options: RoutineCommandsOptions = {}) {
-  const { store, service, target, refusals } = required;
+function routineCommandContext(required: RoutineCommandsRequired, options: RoutineCommandsOptions) {
+  const { store, refusals } = required;
   const missing = { ...refusals.missing, status: 404, ok: false } as const;
   const afterCommit = commandEffects(required, options);
 
@@ -159,18 +159,12 @@ export function createRoutineCommands(required: RoutineCommandsRequired, options
     return { ok: true as const, routine: publicRow(routine) };
   }
 
+  return { missing, afterCommit, gate, scopedRoutine, committed };
+}
+
+function bindRoutineWrites(required: RoutineCommandsRequired, { gate, scopedRoutine, missing, committed }: ReturnType<typeof routineCommandContext>) {
+  const { store, service, target } = required;
   return {
-    async list({ actor }: { actor: RoutineActor }, _optional: Record<string, never> = {}) {
-      return await gate(actor) ?? {
-        ok: true as const, availability: 'ready' as const, routines: (await store.list(required.tenant === undefined ? undefined : { tenant: required.tenant })).map(publicRow),
-      };
-    },
-    async get({ actor, id }: ActorAndId, _optional: Record<string, never> = {}) {
-      const denial = await gate(actor);
-      if (denial) return denial;
-      const routine = await scopedRoutine(id);
-      return routine ? { ok: true as const, routine: publicRow(routine) } : missing;
-    },
     async create({ actor, draft }: { actor: RoutineActor; draft: Draft }, options: RoutineCommandOptions = {}) {
       const denial = await gate(actor);
       if (denial) return denial;
@@ -212,6 +206,26 @@ export function createRoutineCommands(required: RoutineCommandsRequired, options
       const revision = options.expectedRevision ?? current?.revision;
       return committed('setEnabled', await store.setEnabled({ id, enabled }, revision === undefined ? {} : { expectedRevision: revision }));
     },
+  };
+}
+
+export function createRoutineCommands(required: RoutineCommandsRequired, options: RoutineCommandsOptions = {}) {
+  const { store, service } = required;
+  const context = routineCommandContext(required, options);
+  const { afterCommit, gate, scopedRoutine, missing, committed } = context;
+  return {
+    async list({ actor }: { actor: RoutineActor }, _optional: Record<string, never> = {}) {
+      return await gate(actor) ?? {
+        ok: true as const, availability: 'ready' as const, routines: (await store.list(required.tenant === undefined ? undefined : { tenant: required.tenant })).map(publicRow),
+      };
+    },
+    async get({ actor, id }: ActorAndId, _optional: Record<string, never> = {}) {
+      const denial = await gate(actor);
+      if (denial) return denial;
+      const routine = await scopedRoutine(id);
+      return routine ? { ok: true as const, routine: publicRow(routine) } : missing;
+    },
+    ...bindRoutineWrites(required, context),
     async cancelAnchor({ actor, id, note }: ActorAndId & { note: string }, options: RoutineCommandOptions = {}) {
       const denial = await gate(actor);
       if (denial) return denial;

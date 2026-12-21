@@ -145,30 +145,13 @@ export function optionalProcessMemory(memory: ProcessMemoryReading): Omit<Proces
   };
 }
 
-/**
- * @param required.record - Where a reading goes (the trace store's row writer).
- * @returns The sampler; call `stop` when its store closes.
- * @complexity O(active runs) per tick, O(1) per boundary plus the injected readers' own cost.
- */
-export function createResourceSampler(required: { record: (sample: ResourceSampleRecord) => void } & ResourceSamplerOptions): ResourceSampler {
-  const { record } = required;
-  if (!PROCESS_ROLES.has(required.role)) {
-    throw new InvalidResourceSampling(`resourceSampling.role must be one of ${[...PROCESS_ROLES].join(', ')}, got ${describeInvalidValue(required.role)}`);
-  }
-  const { now, readMemory, readSqliteMemory, readEventLogRetainedBytes } = meterBindings(required);
-  const { schedule, activeIntervalMs, idleIntervalMs } = timerBindings(required);
-  const pid = samplePid(required.pid);
-  const onFailure = optionalFunction<ResourceSamplerOptions["onFailure"]>({
-    value: required.onFailure, name: "resourceSampling.onFailure",
-  });
-  const runs = new Map<string, ActiveRun>();
-  let cancel: (() => void) | undefined;
-  let stopped = false;
-  const report = ({ error }: { readonly error: unknown }): void => {
-    try { onFailure?.({ error }); } catch { /* A failing reporter cannot stop sampling. */ }
-  };
-
-  function readSample() {
+function bindSampleReader(
+  required: ResourceSamplerOptions,
+  { now, readMemory, readSqliteMemory, readEventLogRetainedBytes }: ReturnType<typeof meterBindings>,
+  pid: number,
+  report: (input: { readonly error: unknown }) => void,
+) {
+  return function readSample() {
     const memory = readMemory();
     // The process meter can be unavailable in a renderer without an injected meter.
     if (memory === undefined) return undefined;
@@ -183,7 +166,33 @@ export function createResourceSampler(required: { record: (sample: ResourceSampl
       ...(sqliteMemoryUsed === undefined ? {} : { sqliteMemoryUsed }),
       ...(eventLogRetainedBytes === undefined ? {} : { eventLogRetainedBytes }),
     };
+  };
+}
+
+/**
+ * @param required.record - Where a reading goes (the trace store's row writer).
+ * @returns The sampler; call `stop` when its store closes.
+ * @complexity O(active runs) per tick, O(1) per boundary plus the injected readers' own cost.
+ */
+export function createResourceSampler(required: { record: (sample: ResourceSampleRecord) => void } & ResourceSamplerOptions): ResourceSampler {
+  const { record } = required;
+  if (!PROCESS_ROLES.has(required.role)) {
+    throw new InvalidResourceSampling(`resourceSampling.role must be one of ${[...PROCESS_ROLES].join(', ')}, got ${describeInvalidValue(required.role)}`);
   }
+  const meters = meterBindings(required);
+  const { schedule, activeIntervalMs, idleIntervalMs } = timerBindings(required);
+  const pid = samplePid(required.pid);
+  const onFailure = optionalFunction<ResourceSamplerOptions["onFailure"]>({
+    value: required.onFailure, name: "resourceSampling.onFailure",
+  });
+  const runs = new Map<string, ActiveRun>();
+  let cancel: (() => void) | undefined;
+  let stopped = false;
+  const report = ({ error }: { readonly error: unknown }): void => {
+    try { onFailure?.({ error }); } catch { /* A failing reporter cannot stop sampling. */ }
+  };
+
+  const readSample = bindSampleReader(required, meters, pid, report);
 
   function sample(boundary?: ActiveRun): void {
     if (stopped) return;

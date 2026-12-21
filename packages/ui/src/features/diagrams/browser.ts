@@ -153,27 +153,39 @@ export function isPreferredDiagram<T extends { readonly entry: { readonly id: st
   return current !== undefined && preferred?.id === current.entry.id;
 }
 
-function createDiagramLifecycle(
-  { element, fallback, renderer, registry }: {
-    element: HTMLElement; fallback: HTMLElement; renderer: HTMLElement; registry: DiagramProviderRegistry;
-  },
-  options: MountDiagramOptions,
-) {
-  const failed = new Set<string>();
-  let failure: DiagramFailure | undefined;
-  let frame: DiagramFrame | undefined;
-  let destroyed = false;
-  let revision = 0;
-  let processedSpec: DiagramSpec | undefined;
-  let latest: DiagramRenderInput;
-  let queue = Promise.resolve();
+/** Provider errors never prevent another provider or the list from remaining usable. */
+function reportDiagramFailure(options: MountDiagramOptions, error: DiagramFailure): void {
+  // A host diagnostic failure must not strand a renderer or hide the list fallback.
+  orFallbackSync({ work: () => options.onProviderError?.({ provider: error.provider, error }), step: 'Notify diagram error observer', fallback: undefined });
+  if (options.reporter) tryRecordFailureReference({ error, step: `Diagram provider ${error.provider}`, operation: 'diagram.render' }, { reporter: options.reporter });
+}
 
-  /** Provider errors never prevent another provider or the list from remaining usable. */
-  function report(error: DiagramFailure): void {
-    // A host diagnostic failure must not strand a renderer or hide the list fallback.
-    orFallbackSync({ work: () => options.onProviderError?.({ provider: error.provider, error }), step: 'Notify diagram error observer', fallback: undefined });
-    if (options.reporter) tryRecordFailureReference({ error, step: `Diagram provider ${error.provider}`, operation: 'diagram.render' }, { reporter: options.reporter });
-  }
+function presentDiagramFrame(
+  { element, fallback, frame, failure }: {
+    element: HTMLElement; fallback: HTMLElement; frame: DiagramFrame | undefined; failure: DiagramFailure | undefined;
+  },
+): void {
+  fallback.hidden = frame !== undefined;
+  const previous = fallback.querySelector('[data-diagram-failure]');
+  previous?.remove();
+  // No candidate at all is the ordinary empty-provider case; the list alone is the answer.
+  if (!failure || frame) return;
+  const notice = element.ownerDocument.createElement('p');
+  notice.setAttribute('role', 'status');
+  notice.dataset.diagramFailure = failure.code;
+  notice.textContent = `Diagram rendering failed (${failure.provider}): ${failure.message} The nodes and edges are shown below.`;
+  fallback.prepend(notice);
+}
+
+function createDiagramFrames(
+  { element, fallback, renderer, recordFailure, report, onFrameError }: {
+    element: HTMLElement; fallback: HTMLElement; renderer: HTMLElement;
+    recordFailure: (entry: RegisteredDiagramProvider, cause: unknown, code: string) => void;
+    report: (error: DiagramFailure) => void;
+    onFrameError: (frame: DiagramFrame, cause: unknown) => void;
+  },
+) {
+  let frame: DiagramFrame | undefined;
 
   function dispose(): void {
     const previous = frame;
@@ -190,37 +202,10 @@ function createDiagramLifecycle(
     }
   }
 
-  function recordFailure(entry: RegisteredDiagramProvider, cause: unknown, code: string): void {
-    failed.add(entry.id);
-    failure = providerFailure(entry, cause, code);
-    report(failure);
-  }
-
   function failFrame(current: DiagramFrame, cause: unknown): void {
     if (frame !== current) return;
     recordFailure(current.entry, cause, 'DIAGRAM_PROVIDER_RENDER_FAILED');
     dispose();
-  }
-
-  function candidates(spec: DiagramSpec): readonly RegisteredDiagramProvider[] {
-    return selectDiagramProviders({ registry, spec }, {
-      provider: options.provider, siteProvider: options.siteProvider, excluded: failed,
-      onSupportError: (entry, cause) => recordFailure(entry, cause, 'DIAGRAM_PROVIDER_SUPPORT_FAILED'),
-    });
-  }
-
-  function present(token: number): void {
-    if (destroyed || token !== revision) return;
-    fallback.hidden = frame !== undefined;
-    const previous = fallback.querySelector('[data-diagram-failure]');
-    previous?.remove();
-    // No candidate at all is the ordinary empty-provider case; the list alone is the answer.
-    if (!failure || frame) return;
-    const notice = element.ownerDocument.createElement('p');
-    notice.setAttribute('role', 'status');
-    notice.dataset.diagramFailure = failure.code;
-    notice.textContent = `Diagram rendering failed (${failure.provider}): ${failure.message} The nodes and edges are shown below.`;
-    fallback.prepend(notice);
   }
 
   async function useFrame(current: DiagramFrame, work: () => void | Promise<void>): Promise<boolean> {
@@ -231,17 +216,6 @@ function createDiagramLifecycle(
       failFrame(current, cause);
     }
     return frame === current;
-  }
-
-  function onFrameError(current: DiagramFrame, cause: unknown): void {
-    queueMicrotask(() => {
-      // Recovery is serialized with updates, and ignored after this frame has been replaced.
-      if (frame !== current) return;
-      failFrame(current, cause);
-      queue = queue.then(async () => {
-        if (!destroyed && !frame) await reconcile(latest, revision);
-      });
-    });
   }
 
   /** One provider at a time; a failed entry is remembered so the chain advances instead of retrying it. */
@@ -262,25 +236,93 @@ function createDiagramLifecycle(
     });
   }
 
+  return {
+    get current() { return frame; },
+    dispose, failFrame, useFrame, attempt,
+  };
+}
+
+function createDiagramFailures(registry: DiagramProviderRegistry, options: MountDiagramOptions) {
+  const failed = new Set<string>();
+  let failure: DiagramFailure | undefined;
+
+  function recordFailure(entry: RegisteredDiagramProvider, cause: unknown, code: string): void {
+    failed.add(entry.id);
+    failure = providerFailure(entry, cause, code);
+    reportDiagramFailure(options, failure);
+  }
+
+  function candidates(spec: DiagramSpec): readonly RegisteredDiagramProvider[] {
+    return selectDiagramProviders({ registry, spec }, {
+      provider: options.provider, siteProvider: options.siteProvider, excluded: failed,
+      onSupportError: (entry, cause) => recordFailure(entry, cause, 'DIAGRAM_PROVIDER_SUPPORT_FAILED'),
+    });
+  }
+
+  return {
+    get last() { return failure; },
+    has: (id: string) => failed.has(id),
+    recordFailure,
+    candidates,
+    reset() {
+      failed.clear();
+      failure = undefined;
+    },
+  };
+}
+
+function createDiagramLifecycle(
+  { element, fallback, renderer, registry }: {
+    element: HTMLElement; fallback: HTMLElement; renderer: HTMLElement; registry: DiagramProviderRegistry;
+  },
+  options: MountDiagramOptions,
+) {
+  const failures = createDiagramFailures(registry, options);
+  let destroyed = false;
+  let revision = 0;
+  let processedSpec: DiagramSpec | undefined;
+  let latest: DiagramRenderInput;
+  let queue = Promise.resolve();
+  const frames = createDiagramFrames({
+    element, fallback, renderer, recordFailure: failures.recordFailure, onFrameError,
+    report: error => reportDiagramFailure(options, error),
+  });
+
+  function present(token: number): void {
+    // Only the latest live request may hide the list or update its diagnostic.
+    if (destroyed || token !== revision) return;
+    presentDiagramFrame({ element, fallback, frame: frames.current, failure: failures.last });
+  }
+
+  function onFrameError(current: DiagramFrame, cause: unknown): void {
+    queueMicrotask(() => {
+      // Recovery is serialized with updates, and ignored after this frame has been replaced.
+      if (frames.current !== current) return;
+      frames.failFrame(current, cause);
+      queue = queue.then(async () => {
+        if (!destroyed && !frames.current) await reconcile(latest, revision);
+      });
+    });
+  }
+
   async function reconcile(input: DiagramRenderInput, token: number): Promise<void> {
     if (destroyed) return;
     // Re-evaluate transient failures when the host supplies a different spec.
     if (processedSpec !== input.spec) {
       processedSpec = input.spec;
-      failed.clear();
-      failure = undefined;
+      failures.reset();
     }
-    const eligible = candidates(input.spec);
-    const current = frame;
-    if (isPreferredDiagram(current, eligible[0]) && await useFrame(current, () => current.instance!.update(input))) {
+    const eligible = failures.candidates(input.spec);
+    const current = frames.current;
+    if (isPreferredDiagram(current, eligible[0]) && await frames.useFrame(current, () => current.instance!.update(input))) {
       present(token);
       return;
     }
-    dispose();
+    frames.dispose();
     for (const entry of eligible) {
       // An update failure already excluded this entry, and teardown stops the fallback chain.
       if (destroyed) return;
-      if (!failed.has(entry.id) && await attempt(entry, input)) break;
+      if (!failures.has(entry.id) && await frames.attempt(entry, input)) break;
     }
     present(token);
   }
@@ -302,7 +344,7 @@ function createDiagramLifecycle(
     destroy() {
       if (destroyed) return;
       destroyed = true;
-      dispose();
+      frames.dispose();
       fallback.remove();
       renderer.remove();
     },

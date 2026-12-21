@@ -14,13 +14,6 @@
     "value": 168
   },
   {
-    "file": "packages/chat/src/react/components/ComposerDiscovery.tsx",
-    "function": "ComposerDiscoveryMenu",
-    "line": 34,
-    "rule": "max-lines-per-function",
-    "value": 94
-  },
-  {
     "file": "packages/chat/src/react/features/chat-pane/hooks/useChatPaneRuntimeInventory.hooks.ts",
     "function": "useChatPaneRuntimeInventory",
     "line": 75,

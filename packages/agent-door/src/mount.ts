@@ -79,6 +79,9 @@ function rendererSource(target: DoorTarget, isolated: boolean): ApprovalSource {
   };
 }
 
+type RegisterDoorTool = <K extends DoorTool>(name: K, copy: Pick<McpToolDef, 'purpose' | 'description'>, properties: Record<string, object>,
+    required: string[], local?: (input: DoorOperations[K]['input']) => Promise<DoorOperations[K]['output']>) => void;
+
 function doorTools(options: DoorOptions, phone?: ReturnType<typeof createPhoneSession>) {
   const { chat, target } = options;
   const audit = options.audit ?? defaultAudit(options);
@@ -100,6 +103,13 @@ function doorTools(options: DoorOptions, phone?: ReturnType<typeof createPhoneSe
   const sources = [...(options.approvals ?? [])];
   if (target) sources.push(rendererSource(target, isolated));
   const approvals = approvalRouter(sources, isolated, { maskAgentRefusals: true });
+  registerApprovalTools(register, approvals);
+  // Chat tools need a local adapter or a renderer to handle requests.
+  if (chat || target) registerChatTools(register, options, sources.length ? [approvals] : []);
+  return { tools, observeUnknownCall: (({ durationMs }) => audit({ tool: 'unknown', ok: false, durationMs })) satisfies NonNullable<McpToolDef['observeCall']> };
+}
+
+function registerApprovalTools(register: RegisterDoorTool, approvals: ReturnType<typeof approvalRouter>) {
   register('approvals.list',
     {
       purpose: 'List pending approval cards and their allowed decisions.',
@@ -134,76 +144,76 @@ function doorTools(options: DoorOptions, phone?: ReturnType<typeof createPhoneSe
     },
     { id: string, decision: string, picks: { type: 'array', items: string, uniqueItems: true } },
     ['id', 'decision'], input => approvals.answer(input));
-  if (chat || target) {
-    register('chat.list',
-      {
-        purpose: 'List available chat conversations and their active runs.',
-        description: [
-          'List available chat conversations and their active runs.',
-          'Use when: You need existing conversationIds or active runIds and statuses before sending a prompt, reading output, or stopping a run.',
-          'Don\'t use when: You want messages or events from a specific run — use chat.read instead. To start a new turn, use chat.send.',
-          'Arguments: None ({}).',
-          'Returns: Array of conversations ({ conversationId, activeRuns: [{ runId, attemptId?, status }] }). Pass runId to chat.read or chat.stop, or conversationId to chat.send.',
-          'Side effects: None — read-only.',
-          'Fails when: Schema validation rejects unexpected properties; forwarded renderer call throws Error (`Renderer call timed out` after 10s or `Renderer call failed`); the chat adapter throws.',
-          'Keywords: list chats conversations active runs chat sessions',
-          'Example requests: "Show all open conversations and running turns.", "What chat runs are active right now?"',
-        ].join('\n'),
-      },
-      {}, [], chat && (() => chat.list()));
-    register('chat.send',
-      {
-        purpose: 'Send a prompt to a conversation and return its logical run ID.',
-        description: [
-          'Send a prompt to a conversation and return its logical run ID.',
-          'Use when: You want to submit a new user message to start a chat turn in a new or existing conversation.',
-          'Don\'t use when: You want to read responses from an already-started run — use chat.read instead. To inspect existing conversations first, use chat.list.',
-          'Arguments: text (required non-empty string prompt); optional conversationId (non-empty string from chat.list or a prior chat.send) to continue a thread; optional requestId (non-empty string). The session adapter reuses the receipt when the same ID, text, and conversation are sent again.',
-          'Returns: { conversationId, runId }. Pass runId to chat.read to follow progress or chat.stop to cancel.',
-          'Side effects: Creates or appends to a conversation and starts an assistant run. Does not wait for the run to finish.',
-          'Fails when: Schema validation rejects missing/empty text or empty conversationId/requestId; forwarded renderer call throws Error (`Renderer call timed out` after 10s or `Renderer call failed`); the session adapter rejects blank text, a closed session, or a requestId reused for a different message.',
-          'Keywords: send message start chat prompt assistant ask chat',
-          'Example requests: "Send a message to the assistant asking for a status summary.", "Start a new chat turn with this prompt."',
-        ].join('\n'),
-      },
-      { text: string, conversationId: string, requestId: string }, ['text'], chat && (input => chat.send(input)));
-    register('chat.read',
-      {
-        purpose: 'Read new chat events after a cursor along with cumulative assistant text and settlement state.',
-        description: [
-          'Read new chat events after a cursor along with cumulative assistant text and settlement state.',
-          'Use when: You want to poll or wait for output, status changes, pending approvals, or completion of a run started by chat.send or found via chat.list.',
-          'Don\'t use when: You want to list conversations — use chat.list instead. To answer a pending approval card surfaced by pending: true, use approvals.list and approvals.answer.',
-          'Arguments: runId (required non-empty string); optional cursor (integer >= 0, exclusive event position from a previous chat.read); optional waitMs (integer 0-60000 ms to wait for new events or pending approvals).',
-          'Returns: { cursor, events, text, status, done, pending }. Only done: true establishes settlement; pending: true means an approval card is waiting; pass cursor on the next call to read incrementally.',
-          'Side effects: None — read-only observation (when approval sources are configured, waits in slices up to 250 ms while checking them).',
-          'Fails when: Schema validation rejects missing/empty runId, negative cursor, or waitMs above 60000; forwarded renderer call throws Error (`Renderer call timed out` after 10s or `Renderer call failed`); the session adapter throws Unknown run for an unknown runId or Invalid run cursor for an out-of-range cursor; an approval source may also fail.',
-          'Keywords: read chat poll run assistant output check reply',
-          'Example requests: "Check if the assistant finished replying.", "Read the latest output from that chat run."',
-        ].join('\n'),
-      },
-      { runId: string, cursor: position, waitMs: { ...position, maximum: 60000 } }, ['runId'],
-      input => readWithApprovals(args => chat ? chat.read(args) : forward(target!, {
-        kind: 'call', id: randomUUID(), tool: 'chat.read', input: args,
-      }) as Promise<DoorOperations['chat.read']['output']>, input, sources.length ? [approvals] : []));
-    register('chat.stop',
-      {
-        purpose: 'Request cancellation of an active chat run.',
-        description: [
-          'Request cancellation of an active chat run.',
-          'Use when: You want to stop an in-progress run identified by its runId from chat.send or chat.list.',
-          'Don\'t use when: You want to decline an approval card without cancelling the run — use approvals.answer instead. To check whether a stopped run has settled, use chat.read.',
-          'Arguments: runId (required non-empty string identifying the run to cancel).',
-          'Returns: { status } with the run\'s resulting ChatTurnStatus.',
-          'Side effects: Requests cancellation if the specified run is still active. Does not delete the conversation or earlier messages.',
-          'Fails when: Schema validation rejects missing/empty runId; forwarded renderer call throws Error (`Renderer call timed out` after 10s or `Renderer call failed`); the chat adapter throws.',
-          'Keywords: stop run cancel chat abort turn halt assistant',
-          'Example requests: "Stop the current assistant run.", "Cancel that chat request."',
-        ].join('\n'),
-      },
-      { runId: string }, ['runId'], chat && (input => chat.stop(input)));
-  }
-  return { tools, observeUnknownCall: (({ durationMs }) => audit({ tool: 'unknown', ok: false, durationMs })) satisfies NonNullable<McpToolDef['observeCall']> };
+}
+
+function registerChatTools(register: RegisterDoorTool, { chat, target }: DoorOptions, approvals: ApprovalSource[]) {
+  register('chat.list',
+    {
+      purpose: 'List available chat conversations and their active runs.',
+      description: [
+        'List available chat conversations and their active runs.',
+        'Use when: You need existing conversationIds or active runIds and statuses before sending a prompt, reading output, or stopping a run.',
+        'Don\'t use when: You want messages or events from a specific run — use chat.read instead. To start a new turn, use chat.send.',
+        'Arguments: None ({}).',
+        'Returns: Array of conversations ({ conversationId, activeRuns: [{ runId, attemptId?, status }] }). Pass runId to chat.read or chat.stop, or conversationId to chat.send.',
+        'Side effects: None — read-only.',
+        'Fails when: Schema validation rejects unexpected properties; forwarded renderer call throws Error (`Renderer call timed out` after 10s or `Renderer call failed`); the chat adapter throws.',
+        'Keywords: list chats conversations active runs chat sessions',
+        'Example requests: "Show all open conversations and running turns.", "What chat runs are active right now?"',
+      ].join('\n'),
+    },
+    {}, [], chat && (() => chat.list()));
+  register('chat.send',
+    {
+      purpose: 'Send a prompt to a conversation and return its logical run ID.',
+      description: [
+        'Send a prompt to a conversation and return its logical run ID.',
+        'Use when: You want to submit a new user message to start a chat turn in a new or existing conversation.',
+        'Don\'t use when: You want to read responses from an already-started run — use chat.read instead. To inspect existing conversations first, use chat.list.',
+        'Arguments: text (required non-empty string prompt); optional conversationId (non-empty string from chat.list or a prior chat.send) to continue a thread; optional requestId (non-empty string). The session adapter reuses the receipt when the same ID, text, and conversation are sent again.',
+        'Returns: { conversationId, runId }. Pass runId to chat.read to follow progress or chat.stop to cancel.',
+        'Side effects: Creates or appends to a conversation and starts an assistant run. Does not wait for the run to finish.',
+        'Fails when: Schema validation rejects missing/empty text or empty conversationId/requestId; forwarded renderer call throws Error (`Renderer call timed out` after 10s or `Renderer call failed`); the session adapter rejects blank text, a closed session, or a requestId reused for a different message.',
+        'Keywords: send message start chat prompt assistant ask chat',
+        'Example requests: "Send a message to the assistant asking for a status summary.", "Start a new chat turn with this prompt."',
+      ].join('\n'),
+    },
+    { text: string, conversationId: string, requestId: string }, ['text'], chat && (input => chat.send(input)));
+  register('chat.read',
+    {
+      purpose: 'Read new chat events after a cursor along with cumulative assistant text and settlement state.',
+      description: [
+        'Read new chat events after a cursor along with cumulative assistant text and settlement state.',
+        'Use when: You want to poll or wait for output, status changes, pending approvals, or completion of a run started by chat.send or found via chat.list.',
+        'Don\'t use when: You want to list conversations — use chat.list instead. To answer a pending approval card surfaced by pending: true, use approvals.list and approvals.answer.',
+        'Arguments: runId (required non-empty string); optional cursor (integer >= 0, exclusive event position from a previous chat.read); optional waitMs (integer 0-60000 ms to wait for new events or pending approvals).',
+        'Returns: { cursor, events, text, status, done, pending }. Only done: true establishes settlement; pending: true means an approval card is waiting; pass cursor on the next call to read incrementally.',
+        'Side effects: None — read-only observation (when approval sources are configured, waits in slices up to 250 ms while checking them).',
+        'Fails when: Schema validation rejects missing/empty runId, negative cursor, or waitMs above 60000; forwarded renderer call throws Error (`Renderer call timed out` after 10s or `Renderer call failed`); the session adapter throws Unknown run for an unknown runId or Invalid run cursor for an out-of-range cursor; an approval source may also fail.',
+        'Keywords: read chat poll run assistant output check reply',
+        'Example requests: "Check if the assistant finished replying.", "Read the latest output from that chat run."',
+      ].join('\n'),
+    },
+    { runId: string, cursor: position, waitMs: { ...position, maximum: 60000 } }, ['runId'],
+    input => readWithApprovals(args => chat ? chat.read(args) : forward(target!, {
+      kind: 'call', id: randomUUID(), tool: 'chat.read', input: args,
+    }) as Promise<DoorOperations['chat.read']['output']>, input, approvals));
+  register('chat.stop',
+    {
+      purpose: 'Request cancellation of an active chat run.',
+      description: [
+        'Request cancellation of an active chat run.',
+        'Use when: You want to stop an in-progress run identified by its runId from chat.send or chat.list.',
+        'Don\'t use when: You want to decline an approval card without cancelling the run — use approvals.answer instead. To check whether a stopped run has settled, use chat.read.',
+        'Arguments: runId (required non-empty string identifying the run to cancel).',
+        'Returns: { status } with the run\'s resulting ChatTurnStatus.',
+        'Side effects: Requests cancellation if the specified run is still active. Does not delete the conversation or earlier messages.',
+        'Fails when: Schema validation rejects missing/empty runId; forwarded renderer call throws Error (`Renderer call timed out` after 10s or `Renderer call failed`); the chat adapter throws.',
+        'Keywords: stop run cancel chat abort turn halt assistant',
+        'Example requests: "Stop the current assistant run.", "Cancel that chat request."',
+      ].join('\n'),
+    },
+    { runId: string }, ['runId'], chat && (input => chat.stop(input)));
 }
 
 function isEnabled(options: DoorOptions): boolean {
