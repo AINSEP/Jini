@@ -41,6 +41,8 @@ type Props = {
   handle?: Ref<WordProcessorHandle | null>;
   translate?: EditorTranslate;
   useWordEditorHook?: typeof useWordEditor;
+  useDocumentHandleHook?: typeof useDocumentHandle;
+  useEditorStateHook?: typeof useEditorState;
   allowLocalLink?: ((href: string) => boolean) | undefined;
   onChange: (html: string) => void; onSelection: (selection: Selection | null) => void;
 };
@@ -120,8 +122,8 @@ function ImageUpload({ editor, input }: { editor: Editor; input: React.RefObject
   </>;
 }
 
-function WordCount({ editor }: { editor: Editor }) {
-  const text = useEditorState({ editor, selector: ({ editor: current }) => current.getText().trim() });
+function WordCount({ editor, useEditorStateHook = useEditorState }: { editor: Editor; useEditorStateHook?: typeof useEditorState }) {
+  const text = useEditorStateHook({ editor, selector: ({ editor: current }) => current.getText().trim() });
   const words = text.match(/\S+/gu)?.length ?? 0;
   return <span>{words} {words === 1 ? 'word' : 'words'} · {[...text].length} characters</span>;
 }
@@ -159,7 +161,15 @@ function useWordEditor({ html, label, imageSource, allowLocalLink, onChange, onS
   return editor;
 }
 
-export function WordProcessor({ html, label, readOnly, imageSource, Glyph, handle, allowLocalLink, onChange, onSelection, translate = text => text, useWordEditorHook = useWordEditor }: Props) {
+function toolbarImageProps(source: Props['imageSource']) {
+  return { images: source?.images ?? [], fetchImage: source?.fetch };
+}
+
+export function WordProcessor({
+  html, label, readOnly, imageSource, Glyph, handle, allowLocalLink, onChange, onSelection,
+  translate = text => text, useWordEditorHook = useWordEditor,
+  useDocumentHandleHook = useDocumentHandle, useEditorStateHook = useEditorState,
+}: Props) {
   const [paged, setPaged] = useState(true);
   const [zoom, setZoom] = useState(100);
   const [spellcheck, setSpellcheck] = useState(true);
@@ -167,7 +177,7 @@ export function WordProcessor({ html, label, readOnly, imageSource, Glyph, handl
   // The bridge is scoped to the mounted editor and also compares the stored revision.
   const revision = useRef(1);
   const editor = useWordEditorHook({ html, label, imageSource, allowLocalLink, onChange, onSelection, revision });
-  useDocumentHandle(handle, editor, revision);
+  useDocumentHandleHook(handle, editor, revision);
   useEffect(() => { editor?.setEditable(!readOnly, false); }, [editor, readOnly]);
   const signalSelection = useRef(onSelection);
   signalSelection.current = onSelection;
@@ -183,14 +193,14 @@ export function WordProcessor({ html, label, readOnly, imageSource, Glyph, handl
     return () => owner.removeEventListener('selectionchange', read);
   }, [editor, readOnly]);
   useEffect(() => { editor?.view.dom.setAttribute('spellcheck', String(spellcheck)); }, [editor, spellcheck]);
-  const setup = useEditorState({ editor, selector: ({ editor: current }) => {
+  const setup = useEditorStateHook({ editor, selector: ({ editor: current }) => {
     const node = current?.state.doc.firstChild;
     return node?.type.name === 'pageProperties' ? node.attrs : defaultPage;
   } }) ?? defaultPage;
   return <EditorCopy.Provider value={translate}><div className="jini-office-docs jini-office-docs-editor jini-office-docs-word-processor" data-paged={paged}
     data-paper={setup.size} data-orientation={setup.orientation} data-margin={setup.margin}>
     {editor && !readOnly && <>
-      <SimpleToolbar editor={editor} images={imageSource?.images ?? []} fetchImage={imageSource?.fetch} upload={() => upload.current?.click()} Glyph={Glyph}
+      <SimpleToolbar editor={editor} {...toolbarImageProps(imageSource)} upload={() => upload.current?.click()} Glyph={Glyph}
         extras={<><FindReplace editor={editor} Glyph={Glyph} />
           <PageTools editor={editor} Glyph={Glyph} zoom={zoom} setZoom={setZoom} spellcheck={spellcheck} setSpellcheck={setSpellcheck} />
         </>} />

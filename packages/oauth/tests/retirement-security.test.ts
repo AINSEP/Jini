@@ -86,6 +86,31 @@ describe('issuer and endpoint policy retained from retired discovery', () => {
     expect(fetchFn).toHaveBeenCalledTimes(1);
   });
 
+  it('discovers Composio metadata with separate token and registration hosts and guards each endpoint', async () => {
+    const document = {
+      issuer: 'https://connect.composio.dev',
+      authorization_endpoint: 'https://connect.composio.dev/oauth/authorize',
+      token_endpoint: 'https://login.composio.dev/oauth2/token',
+      registration_endpoint: 'https://login.composio.dev/oauth2/register',
+    };
+    const fetchFn = vi.fn<OAuthFetch>(async () => Response.json(document));
+    const assertAllowed = vi.fn();
+    const discoveryGuard = createOAuthUrlGuard({ assertAllowed });
+
+    await expect(fetchAuthorizationServerMetadata({ issuer: document.issuer, fetchFn, guard: discoveryGuard }))
+      .resolves.toMatchObject({
+        issuer: document.issuer,
+        authorizationEndpoint: document.authorization_endpoint,
+        tokenEndpoint: document.token_endpoint,
+        registrationEndpoint: document.registration_endpoint,
+      });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(String(fetchFn.mock.calls[0]?.[0].url)).toBe(`${document.issuer}/.well-known/oauth-authorization-server`);
+    for (const endpoint of [document.authorization_endpoint, document.token_endpoint, document.registration_endpoint]) {
+      expect(assertAllowed).toHaveBeenCalledWith(expect.objectContaining({ url: new URL(endpoint) }));
+    }
+  });
+
   it('rejects a cross-origin registration endpoint in same-origin mode through resource discovery', async () => {
     const { discoverAuthorizationServer } = await import('../src/index.js');
     const resourceUrl = 'https://connect.composio.dev/mcp';

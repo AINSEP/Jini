@@ -146,12 +146,13 @@ function useWrite(execute: ComponentPanelProps['execute'], onSaved: ComponentPan
   return { save, status, pendingRevision };
 }
 
-function ComponentEditor({ board, instance, component, html, labels, execute, onSaved }: ComponentPanelProps & {
+function ComponentEditor({ board, instance, component, html, labels, execute, onSaved, useWriteHook = useWrite }: ComponentPanelProps & {
   instance: CanvasInstance; component: CanvasComponent;
+  useWriteHook?: typeof useWrite;
 }) {
   const address = { boardId: board.id, screenId: instance.screenId, handle: instance.handle, expectedRevision: board.revision };
   const targets = useMemo(() => swapTargets(board, component, html), [board, component, html]);
-  const { save, status, pendingRevision } = useWrite(execute, onSaved);
+  const { save, status, pendingRevision } = useWriteHook(execute, onSaved);
   const waiting = status === 'saving' || board.revision < pendingRevision;
   return <>
     {waiting && <p role="status">{labels.saving}</p>}
