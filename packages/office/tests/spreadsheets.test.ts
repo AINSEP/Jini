@@ -2,7 +2,6 @@ import { createToolRegistry } from '@jini-ai/core';
 import { readXlsx } from '@jini-ai/file-processor/read/xlsx';
 import { xlsxExporter } from '@jini-ai/file-processor/write/xlsx';
 import { detectCsvDelimiter } from '@jini-ai/file-processor/csv-dialect';
-import { createDuckDbAnalysis } from '@jini-ai/agent-plugins/spreadsheets/duckdb';
 import ExcelJS from 'exceljs';
 import { describe, expect, it } from 'vitest';
 import { bounds, createSheets, createSpreadsheetLibrary, createWorkbookPort, type WorkbookRef, type WorkbookRow } from '../src/spreadsheets.js';
@@ -11,14 +10,14 @@ import type { SourceRef } from '../src/storage.js';
 import { createMemoryOffice, createMemoryUnitOfWork } from '../src/testing.js';
 import { createNodeSheetCodec, encodeWorkbook } from '../src/spreadsheets/node.js';
 import { calculateWorkbook } from '../src/spreadsheets/calculate.js';
-import { createWorkbookDuckDbAnalysis } from '../src/spreadsheets/duckdb.js';
+import { createWorkbookSqliteAnalysis } from '@jini-ai/office/spreadsheets/sqlite';
 import { buildSpreadsheetTools, registerSpreadsheetTools, type SpreadsheetToolHost } from '../src/spreadsheets/tools.js';
 import { captureWorkbook, numberFormats } from '../src/spreadsheets/workbook.js';
 
 const ref = 'spreadsheet-one' as WorkbookRef;
 const processor = { readXlsx, writeXlsx: xlsxExporter.write, detectCsvDelimiter };
 const codec = createNodeSheetCodec(processor);
-const sheets = createSheets({ codec, analysis: createWorkbookDuckDbAnalysis(createDuckDbAnalysis()) });
+const sheets = createSheets({ codec, analysis: createWorkbookSqliteAnalysis() });
 const csv = (text: string) => new TextEncoder().encode(text);
 
 function fixture() {
@@ -38,7 +37,10 @@ describe('spreadsheet compatibility', () => {
     const revised = await edit;
     expect(await port.open({ ref })).toMatchObject({ revision: 2, pending: 1, reveal: { sheet: 'Sheet1', range: '$A$1:B1' } });
     expect(await port.readRange({ ref, range: 'B1' })).toEqual({ sheet: 'Sheet1', range: 'B1', values: [[{ formula: '=A1*3', value: 12 }]] });
-    await expect(port.export({ ref, format: 'xlsx' })).rejects.toMatchObject({ code: 'invalid-data' });
+    const exported = await port.export({ ref, format: 'xlsx', expectedRevision: revised.revision });
+    expect(exported).toMatchObject({ name: 'Budget.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    expect(await codec.open({ format: 'xlsx', bytes: exported.bytes })).toMatchObject([{ name: 'Sheet1', cells: [] }]);
+    expect(await port.open({ ref })).toMatchObject({ revision: 2, pending: 1 });
     const accepted = await port.accept({ ref, expectedRevision: revised.revision });
     expect(accepted.pending).toBe(0);
     const undone = await port.undo({ ref, expectedRevision: accepted.revision });
@@ -143,5 +145,24 @@ describe('spreadsheet compatibility', () => {
     expect(await edit.execute({ revision: 1, values: [[18]] }, caller)).toMatchObject({ revision: 2, pending: 0, undoable: true });
     const read = tools.find(tool => tool.id === 'sheet.read_range')!;
     expect(await read.execute({}, caller)).toMatchObject({ sheet: 'Sheet1', range: 'B2', values: [[18]] });
+  });
+});
+
+it('runs Office queries beyond the previous SQL and result row caps and reports host overrides', async () => {
+  const analysis = createWorkbookSqliteAnalysis();
+  const bytes = new TextEncoder().encode('value\n1\n');
+  const query = { format: 'csv' as const, bytes, sql: `WITH RECURSIVE n(value) AS (SELECT 0 UNION ALL SELECT value + 1 FROM n WHERE value < 10000) SELECT value FROM n /* ${'a'.repeat(8000)} */`,
+    signal: new AbortController().signal };
+  const unrestricted = createSheets({ codec, analysis });
+  const limited = createSheets({ codec, analysis, sheetLimits: { queryRows: 10, saveRows: 20, sqlChars: 9_000 } });
+  await expect(unrestricted.query(query)).resolves.toMatchObject({ rows: Array.from({ length: 10001 }, (_, index) => [index]), truncated: false });
+  await expect(limited.query(query)).rejects.toMatchObject({
+    code: 'invalid-range', message: 'Spreadsheet limit queryRows (10) exceeded. Raise sheetLimits.queryRows in the host settings.',
+  });
+  await expect(limited.query(query, { save: true })).rejects.toMatchObject({
+    code: 'invalid-range', message: 'Spreadsheet limit saveRows (20) exceeded. Raise sheetLimits.saveRows in the host settings.',
+  });
+  await expect(limited.query({ ...query, sql: query.sql + ' '.repeat(1000) })).rejects.toMatchObject({
+    code: 'invalid-range', message: 'Spreadsheet limit sqlChars (9000) exceeded. Raise sheetLimits.sqlChars in the host settings.',
   });
 });

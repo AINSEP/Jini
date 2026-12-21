@@ -2,6 +2,42 @@
   "version": 1,
   "allow": [
     {
+      "id": "916215b3a3a6",
+      "reason": "Moved to assertProviderDistributionDependencies in scripts/testing/provider-plugin.ts and reworded for the added optional better-sqlite3 peer; HOST_SUPPLIED_PEERS keeps the payload-isolation half."
+    },
+    {
+      "id": "29e678077fce",
+      "reason": "Moved to assertProviderDistributionDependencies in scripts/testing/provider-plugin.ts, which now owns the no-runtime-dependencies assertion."
+    },
+    {
+      "id": "919b91dd4ffa",
+      "reason": "The five distribution tests now call assertProviderDistributionDependencies; its doc comment carries this rationale, updated for the optional better-sqlite3 peer."
+    },
+    {
+      "id": "2017db304782",
+      "reason": "The reserved Note placeholder is obsolete now that the notes entry exports the implemented revisioned note model."
+    },
+    {
+      "id": "de12ffeecfed",
+      "reason": "The reserved Sticky placeholder is obsolete now that the stickies entry exports the implemented note-backed sticky model."
+    },
+    {
+      "id": "8c2450bdbea6",
+      "reason": "Doc commands no longer track per-turn suggestion ownership: agent edits apply directly by default and save/export never wait on pending suggestions, so there is no turn binding to explain."
+    },
+    {
+      "id": "47b597035f46",
+      "reason": "The per-turn pending-suggestion map and its accept-on-save path were removed with the no-gates change; save no longer accepts suggestions, so the batch-ownership rule is obsolete."
+    },
+    {
+      "id": "1edad4d96d7b",
+      "reason": "The replacement uses a private SQLite in-memory database and has no spill-directory setup."
+    },
+    {
+      "id": "98223e337a5f",
+      "reason": "SQLite loads worksheets in a child process that can be terminated on cancellation instead of yielding between row inserts."
+    },
+    {
       "id": "4ebbd3058f07",
       "reason": "Transcript projection now parses encoded gateway arguments, so its old constant-time guarantee is obsolete."
     },

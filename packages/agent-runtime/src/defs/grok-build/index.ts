@@ -1,6 +1,6 @@
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
 
-import { DEFAULT_MODEL_OPTION } from '../shared.js';
+import { DEFAULT_MODEL_OPTION, nonDefaultFlag } from '../shared.js';
 import type { RuntimeModelOption, RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import { PICKER_REASONING_LEVEL_IDS, PICKER_REASONING_OPTIONS } from '../../core/model-discovery-shared.js';
 
@@ -103,6 +103,11 @@ export const grokBuildAgentDef = {
   promptViaFile: true,
   promptViaStdin: false,
   streamFormat: 'plain',
+  liveChat: { transport: 'acp', peerTurns: 'record-only', acpArgs: argv => {
+    const model = argv.indexOf('--model');
+    // A live chat owns its process and must not attach to a shared leader.
+    return ['agent', '--no-leader', ...nonDefaultFlag({ flag: '--model', value: model < 0 ? undefined : argv[model + 1] }), 'stdio'];
+  } },
   installUrl: 'https://x.ai/cli',
   docsUrl: 'https://x.ai/cli',
   // No `externalMcpInjection`: Grok Build does ship native MCP support and

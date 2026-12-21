@@ -198,7 +198,8 @@ it('packs the provider NOTICE and integrity-pins its retained copy in the Stripe
   expect(await readFile(path.join(installedPackage, 'NOTICE'), 'utf8')).toBe(notice);
 });
 
-/** Host libraries and the optional driver must be unreachable from an isolated sealed payload. */
+/** Peers the host itself supplies, plus the optional SQLite driver. No bundled payload may resolve them: the standalone
+ * process below proves each payload loads with none reachable. */
 const HOST_SUPPLIED_PEERS = ['@jini-ai/core', '@jini-ai/protocol', 'better-sqlite3'];
 
 /** The isolated unpack contains only the package and its selected payload. */

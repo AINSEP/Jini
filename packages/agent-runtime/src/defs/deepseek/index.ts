@@ -51,6 +51,7 @@ export const deepseekAgentDef = {
     // `defs/__tests__/argv-prompt-position.test.ts`), so prompt variants may fit that slot.
     argvPromptPosition: 'last',
     streamFormat: 'plain',
+    liveChat: { transport: 'acp', peerTurns: 'record-only', acpArgs: () => ['serve', '--acp'] },
     // No `externalMcpInjection`: CodeWhale (this dispatcher's underlying TUI)
     // does support native MCP via `DEEPSEEK_MCP_CONFIG=<path>` — an explicit
     // per-run env override naming an `mcp.json`-shaped file, falling back to
