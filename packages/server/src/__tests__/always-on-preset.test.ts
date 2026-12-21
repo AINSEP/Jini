@@ -70,6 +70,10 @@ it('reuses the local preset executor across builtin HTTP chat runs and exits aft
       .toEqual([children[0]!.pid, children[0]!.pid, children[1]!.pid]);
     expect(children[0]!.exitCode).toBeNull();
     expect(children[1]!.exitCode).toBe(0);
+    const search = await fetch(daemon.url + '/api/tools/search?q=' + encodeURIComponent('my MCP'));
+    expect(search.status).toBe(200);
+    const { hits } = await search.json() as { hits: { id: string }[] };
+    expect(hits.map(({ id }) => id)).toEqual(expect.arrayContaining(['get_personal_cli_tools', 'set_personal_cli_tools']));
     const settingsUrl = daemon.url + '/api/settings/personal-cli-tools';
     expect(await (await fetch(settingsUrl)).json()).toEqual({ enabled: true });
     const changed = await fetch(settingsUrl, {

@@ -13,7 +13,7 @@
  * simplify, because a readiness probe that stops probing still answers `200`. Ownership by the base,
  * borrowing by features, is what makes the feature set genuinely independent.
  */
-import { createPersonalCliToolsRegistrations, type PersonalCliToolsSettings } from '@jini-ai/daemon/chat-settings';
+import type { PersonalCliToolsSettings } from '@jini-ai/daemon/chat-settings';
 import { createPersonalCliToolsSetting } from './personal-cli-tools.js';
 import { createSqlitePeerTurnStore } from '@jini-ai/daemon/live-chat/node';
 import { openSqliteConnection } from '@jini-ai/db/sqlite';
@@ -385,9 +385,6 @@ function bindPersonalCliTools({ options, hostedRuntime, services, journal, sqlit
     osPorts: options.osPorts, hostedRuntime, services, journal,
     cliIsolation: personalCliTools ? () => personalCliTools.get().enabled ? 'inherit-user' : 'app' : configured,
   });
-  if (personalCliTools) {
-    for (const registration of createPersonalCliToolsRegistrations(personalCliTools)) services.registry.register(registration);
-  }
   return { executor, personalCliTools };
 }
 
