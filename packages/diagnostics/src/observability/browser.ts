@@ -7,7 +7,7 @@ import { redactedError } from './redacted-error.js';
 export const browserObservabilityBatchSize = 16;
 export const browserObservabilityBatchBytes = 64 * 1024;
 const queueCapacity = browserObservabilityBatchSize * 4;
-const eventBytes = browserObservabilityBatchBytes / browserObservabilityBatchSize - 2;
+type QueuedEvent = { json: string; bytes: number };
 
 export type BrowserObservabilityEvent =
   | { type: 'operation'; input: OperationTrackingInput; outcome: OperationTrackingOutcome }
@@ -18,8 +18,21 @@ export type BrowserObservabilityEvent =
   | { type: 'error'; error: { message: string; stack?: string }; context: Omit<ErrorReport['context'], 'exactSecrets'> }
   | { type: 'metric'; input: MetricInput; options: MetricOptions };
 
+function takeBatch(queue: QueuedEvent[]): string {
+  let count = 0;
+  let bytes = 2;
+  for (const event of queue) {
+    const next = bytes + event.bytes + (count === 0 ? 0 : 1);
+    // Leave events that fit on their own in the queue for the next batch.
+    if (count === browserObservabilityBatchSize || next > browserObservabilityBatchBytes) break;
+    count++;
+    bytes = next;
+  }
+  return '[' + queue.splice(0, count).map(event => event.json).join(',') + ']';
+}
+
 function createBrowserDelivery(path: string, send: typeof fetch) {
-  const queue: string[] = [];
+  const queue: QueuedEvent[] = [];
   const encoder = new TextEncoder();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let inFlight: Promise<void> | undefined;
@@ -35,7 +48,7 @@ function createBrowserDelivery(path: string, send: typeof fetch) {
     timer = undefined;
     // Avoid an empty HTTP request after a concurrent flush drained the queue.
     if (queue.length === 0) return Promise.resolve();
-    const body = '[' + queue.splice(0, browserObservabilityBatchSize).join(',') + ']';
+    const body = takeBatch(queue);
     inFlight = Promise.resolve().then(async () => {
       await send(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body, credentials: 'same-origin', mode: 'same-origin' });
     }).catch(() => {
@@ -48,8 +61,9 @@ function createBrowserDelivery(path: string, send: typeof fetch) {
     if (queue.length >= queueCapacity) return false;
     const json = JSON.stringify(event);
     // Bound retained bytes as well as event count. Never split partially redacted events.
-    if (encoder.encode(json).byteLength > eventBytes) return false;
-    queue.push(json);
+    const bytes = encoder.encode(json).byteLength;
+    if (bytes + 2 > browserObservabilityBatchBytes) return false;
+    queue.push({ json, bytes });
     schedule();
     return true;
   }
