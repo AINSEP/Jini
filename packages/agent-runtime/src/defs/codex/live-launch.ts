@@ -9,26 +9,35 @@ function appServerFlag(flag: string, value: string) {
   return key ? ['-c', `${key}=${JSON.stringify(value)}`] : undefined;
 }
 
-function isResumeOperand(flag: string, awaitingResume: boolean) {
-  return awaitingResume && !flag.startsWith('-');
+function skipExecToken(flag: string, state: { awaitingResume: boolean }) {
+  if (EXEC_ONLY_FLAGS.has(flag)) return true;
+  if (!state.awaitingResume || flag.startsWith('-')) return false;
+  // The daemon appends developer-instruction config after the positional resume ID.
+  state.awaitingResume = false;
+  return true;
+}
+
+function collectOption({ flag, value, args, writable }: { flag: string; value: string; args: string[]; writable: string[] }) {
+  // Attachments and cwd travel through RPC and the spawn cwd.
+  if (TURN_FLAGS.has(flag)) return true;
+  if (flag === '--add-dir') { writable.push(value); return true; }
+  const translated = appServerFlag(flag, value);
+  // Unfamiliar exec flags retain the original invocation.
+  if (!translated) return false;
+  args.push(...translated);
+  return true;
 }
 
 function translateExecFlags(argv: readonly string[], awaitingResume: boolean) {
   const args = ['app-server'];
   const writable: string[] = [];
+  const state = { awaitingResume };
   for (let index = 0; index < argv.length; index++) {
     const flag = argv[index]!;
-    if (EXEC_ONLY_FLAGS.has(flag)) continue;
-    // The daemon appends developer-instruction config after the positional resume ID.
-    if (isResumeOperand(flag, awaitingResume)) { awaitingResume = false; continue; }
-    const value = argv[++index]!;
-    // Attachments and cwd travel through RPC and the spawn cwd.
-    if (TURN_FLAGS.has(flag)) continue;
-    if (flag === '--add-dir') { writable.push(value); continue; }
-    const translated = appServerFlag(flag, value);
-    // Unfamiliar exec flags retain the original invocation.
-    if (!translated) return;
-    args.push(...translated);
+    if (skipExecToken(flag, state)) continue;
+    const value = argv[index + 1];
+    if (value === undefined || !collectOption({ flag, value, args, writable })) return;
+    index++;
   }
   // The registry compares the effective writable roots separately because exec resume
   // omits the create-only flag. Keep the first thread's roots for the reused process.
