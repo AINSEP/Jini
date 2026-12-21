@@ -14,3 +14,6 @@ export { compareVersions, filterListings } from './policy.js';
 export type { ListingPolicy } from './policy.js';
 export { curatedConnectors, mergeCurated } from './curated.js';
 export { listingFromUrl } from './url.js';
+export { parseConnectorInput } from './connector-file.js';
+export type { ConnectorFilePreview, ConnectorServerFile, SaveConnectorFiles } from './connector-file.js';
+export { marketplaceListings } from './marketplace.js';

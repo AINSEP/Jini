@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { ConnectorError } from '../core/errors.js';
 import type { ConnectorListing } from '../ports/index.js';
 import { normalizeEntry, RegistryServerEntrySchema } from './normalize.js';
+import { listingFromUrl } from './url.js';
 
 export const SERVER_SCHEMA = 'https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json';
 
@@ -96,3 +97,22 @@ export function parseConnectorFile(text: string): ConnectorFilePreview[] {
   }
   return [previewServerFile(value)];
 }
+
+/** Parse pasted JSON or an MCP URL into the same file format the folder consumes. */
+export function parseConnectorInput(text: string): ConnectorFilePreview[] {
+  const input = text.trim();
+  // JSON-looking input should report JSON syntax errors rather than URL errors.
+  if (/^[{[]/.test(input)) return parseConnectorFile(input);
+  const listing = listingFromUrl({ url: input });
+  const endpoint = new URL(listing.remoteUrl ?? input);
+  const path = endpoint.pathname.replace(/[^a-z0-9._-]+/gi, '-').replace(/^-|-$/g, '');
+  return [previewServerFile({
+    name: `${endpoint.hostname}/${path || 'mcp'}`,
+    title: listing.title,
+    description: `MCP server at ${listing.publisher}`,
+    version: listing.version,
+    remotes: [{ type: 'streamable-http', url: endpoint.href }],
+  })];
+}
+
+export type SaveConnectorFiles = (servers: readonly ConnectorServerFile[]) => Promise<void>;

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Ship verified connector JSON seeds and a live Node drop-folder loader with atomic saves.
+- Add a connector import dialog and a searchable Marketplace with source and publisher verification labels.
 
 ## 0.1.0
 

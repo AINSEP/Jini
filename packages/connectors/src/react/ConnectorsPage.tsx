@@ -7,6 +7,9 @@
  * so no one function carries the whole screen.
  */
 
+import type { SaveConnectorFiles } from '../catalog/connector-file.js';
+import { AddConnectorDialog } from './AddConnectorDialog.js';
+import { Marketplace, type MarketplaceProps } from './Marketplace.js';
 import { useId, useState, type FormEvent } from 'react';
 import { connectorServerId } from '../core/server-id.js';
 import type {
@@ -30,6 +33,8 @@ export interface ConnectorsPageProps {
   readonly catalog?: ConnectorCatalogPort | undefined;
   readonly installer?: ConnectorInstaller | undefined;
   readonly copy?: ConnectorsCopy | undefined;
+  readonly marketplace?: MarketplaceProps;
+  readonly saveConnectorFiles?: SaveConnectorFiles;
 }
 
 /**
@@ -179,8 +184,10 @@ function ConnectorsGrid({
   catalog,
   installer,
   copy,
+  showSource = false,
 }: {
-  catalog: UseConnectorCatalogResult;
+  catalog: Pick<UseConnectorCatalogResult, 'listings' | 'status'>;
+  showSource?: boolean;
   installer: UseConnectorInstallerResult;
   copy: ConnectorsCopy;
 }) {
@@ -195,6 +202,7 @@ function ConnectorsGrid({
           <ConnectorCard
             key={listing.id}
             listing={listing}
+            showSource={showSource}
             copy={copy}
             state={card.state}
             installedId={card.installedId}
@@ -263,6 +271,8 @@ export function ConnectorsPage({
   const catalog = useCatalogHook({ catalog: props.catalog });
   const installer = useInstallerHook({ installer: props.installer });
   const [url, setUrl] = useState('');
+  const [tab, setTab] = useState<'connectors' | 'marketplace'>('connectors');
+  const panelId = useId();
 
   const submitUrl = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
@@ -277,11 +287,28 @@ export function ConnectorsPage({
   return (
     <section className="jini-connectors-page">
       <ConnectorsHeader copy={copy} />
-      <ConnectorsControls catalog={catalog} copy={copy} />
-      <ConnectorsUrlForm copy={copy} url={url} onChange={setUrl} onSubmit={submitUrl} />
-      <UrlConnectStatus installer={installer} copy={copy} />
+      <nav aria-label="Connector views">
+        <button type="button" aria-pressed={tab === 'connectors'} aria-controls={panelId} onClick={() => setTab('connectors')}>Connectors</button>
+        <button type="button" aria-pressed={tab === 'marketplace'} aria-controls={panelId} onClick={() => setTab('marketplace')}>Marketplace</button>
+      </nav>
+      {props.saveConnectorFiles === undefined ? null : <AddConnectorDialog save={props.saveConnectorFiles} />}
       <InstallerAlert installer={installer} copy={copy} />
-      <ConnectorsGrid catalog={catalog} installer={installer} copy={copy} />
+      <div id={panelId}>
+        {tab === 'marketplace' ? (
+          <Marketplace {...props.marketplace} copy={copy} renderListings={(listings) => (
+            <ConnectorsGrid catalog={{ status: 'ready', listings }} installer={installer} copy={copy} showSource />
+          )} />
+        ) : (
+          <>
+            <ConnectorsControls catalog={catalog} copy={copy} />
+            {props.saveConnectorFiles === undefined
+              ? <ConnectorsUrlForm copy={copy} url={url} onChange={setUrl} onSubmit={submitUrl} />
+              : null}
+            <UrlConnectStatus installer={installer} copy={copy} />
+            <ConnectorsGrid catalog={catalog} installer={installer} copy={copy} />
+          </>
+        )}
+      </div>
     </section>
   );
 }

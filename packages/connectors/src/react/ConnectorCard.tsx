@@ -12,6 +12,7 @@ export type ConnectorCardState = 'idle' | 'connecting' | 'connected' | 'needs_au
 export interface ConnectorCardProps {
   readonly listing: ConnectorListing;
   readonly copy: ConnectorsCopy;
+  readonly showSource?: boolean;
   readonly state?: ConnectorCardState;
   /** The stored connection id for a connected listing, used by the disconnect action. */
   readonly installedId?: string | undefined;
@@ -71,10 +72,18 @@ function cardActions({
   );
 }
 
+const sourceLabel: Record<ConnectorListing['source'], string> = {
+  curated: 'Curated',
+  folder: 'Your folder',
+  registry: 'Registry',
+  url: 'Pasted URL',
+};
+
 export function ConnectorCard({
   listing,
   copy,
   state = 'idle',
+  showSource = false,
   installedId,
   authUrl,
   onConnect,
@@ -91,6 +100,7 @@ export function ConnectorCard({
         >
           {listing.verifiedPublisher ? copy.verifiedBadge : copy.communityBadge}
         </span>
+        {showSource ? <span className="jini-connectors-card__source">{sourceLabel[listing.source]}</span> : null}
       </header>
       {listing.description === '' ? null : (
         <p className="jini-connectors-card__description">{listing.description}</p>

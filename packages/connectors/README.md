@@ -92,3 +92,17 @@ configurations. Hosts control how they connect or launch servers.
 the path of the atomically published server.json. Client stdio commands use
 `_meta["ai.jini/stdio"]` to retain their command, arguments and environment.
 Treat the folder as private when imported configurations contain credentials.
+
+## Add connector and Marketplace
+
+Pass `saveConnectorFiles` to `ConnectorsPage` to enable the Add connector
+dialog. It previews HTTPS URLs, server.json and Claude Desktop or Cursor
+`mcpServers` blocks. Bind the port to your host's file writer. For a Node host,
+call `writeConnectorFile(folderPath, server)` for each submitted server.
+The Marketplace reads the folder snapshot after the watcher sees the save.
+
+Pass `marketplace={{ folder, registry }}` to connect a folder and optionally
+override the default public MCP Registry client. Custom registry clients can
+set `verifiedNamespaces` for publishers the host has independently verified.
+Marketplace includes community and local entries, takes the newest version
+per server, labels each source and puts verified entries first.
