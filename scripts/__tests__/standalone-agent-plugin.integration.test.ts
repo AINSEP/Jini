@@ -103,7 +103,7 @@ describe.each(agentPluginPackages.map(row => ({ row, pluginId: row.name })))('su
   test('resolves to its own folder, which holds exactly its published source files', async () => {
     expect(await fs.realpath(resolve(specifier))).toBe(await fs.realpath(path.join(installed, pluginId, 'plugin.json')));
     expect(await fs.realpath(resolve(`${specifier}/plugin.json`))).toBe(await fs.realpath(path.join(installed, pluginId, 'plugin.json')));
-    const published = (await files(sourceDir)).filter(name => isPublishedAgentPluginFile({ path: name }));
+    const published = (await files(sourceDir)).filter(name => isPublishedAgentPluginFile({ path: name, pluginId }));
     expect(packedFiles.filter(file => file.startsWith(`${pluginId}/`))).toEqual(published.map(name => `${pluginId}/${name}`));
     expect(await files(path.join(installed, pluginId))).toEqual(published);
     const api = host({ name: 'contents' }).api;

@@ -28,7 +28,7 @@ it('makes every SQL, React and surface-card UI peer optional, with one pinned de
  // Zod is required; every SQL, React and surface-card UI peer above remains optional.
  expect(manifest.dependencies).toEqual({'@ag-ui/core':'1.0.4','@jini-ai/core':'workspace:^','@jini-ai/db':'workspace:^',
   '@jini-ai/diagnostics':'workspace:^','@jini-ai/protocol':'workspace:^','@jini-ai/agent-runtime':'workspace:^',
-  kysely:'^0.29.6',zod:'^4.6.6'});
+  kysely:'^0.29.6',papaparse:'5.7.1',zod:'^4.6.6'});
  expect(manifest.peerDependenciesMeta).not.toHaveProperty('@jini-ai/agent-runtime');
  // @jini-ai/agentic is imported only by chat tests (G-STALE-DEPS row 14), so it is a devDependency, never a dependency.
  expect(manifest.devDependencies['@jini-ai/agentic']).toBe('workspace:^');

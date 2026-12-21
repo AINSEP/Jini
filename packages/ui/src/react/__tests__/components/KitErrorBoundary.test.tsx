@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { createErrorCatalog } from '@jini-ai/core/errors/catalog';
 import { defineErrorSentences } from '@jini-ai/core/errors/sentences';
 import { defineErrorScope } from '@jini-ai/core/errors/bindings';
+import * as chunkRecovery from '@jini-ai/core/stale-chunk';
 import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { KitErrorBoundary, uiActionFailure, type KitErrorBoundaryProps } from '../../components/KitErrorBoundary.js';
 
@@ -109,6 +110,43 @@ describe('KitErrorBoundary', () => {
     await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
     expect(screen.getByText('fine')).toBeVisible();
     expect(record).toHaveBeenCalledOnce();
+  });
+
+  it('loads a fresh lazy component after a transient import rejection', async () => {
+    const load = vi.fn<() => Promise<{ default: () => string }>>()
+      .mockRejectedValueOnce(new Error('View temporarily unavailable'))
+      .mockResolvedValueOnce({ default: () => 'Editor loaded' });
+    function Harness() {
+      const [{ View, attempt }, setAttempt] = useState(() => ({ View: lazy(load), attempt: 0 }));
+      return <KitErrorBoundary recoverLoad onRetry={() => setAttempt({ View: lazy(load), attempt: attempt + 1 })}>
+        <Suspense fallback="Loading editor"><View key={attempt} /></Suspense>
+      </KitErrorBoundary>;
+    }
+    render(<Harness />);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('View temporarily unavailable');
+    expect(load).toHaveBeenCalledOnce();
+    await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Editor loaded')).toBeVisible();
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('offers a document reload when a stale lazy chunk cannot be reloaded automatically', async () => {
+    const automatic = vi.spyOn(chunkRecovery, 'tryReloadStaleChunk').mockReturnValue(false);
+    const reload = vi.spyOn(chunkRecovery, 'reloadCurrentTab').mockImplementation(() => {});
+    const retry = vi.fn();
+    const View = lazy(async () => { throw new Error('Loading chunk 14 failed.'); });
+    render(<KitErrorBoundary recoverLoad appName="Sample Workspace" onRetry={retry}>
+      <Suspense fallback="Loading editor"><View /></Suspense>
+    </KitErrorBoundary>);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Sample Workspace was updated');
+    expect(automatic).toHaveBeenCalledExactlyOnceWith(window);
+    expect(within(alert).getAllByRole('button')).toEqual([within(alert).getByRole('button', { name: 'Reload' })]);
+    await userEvent.click(within(alert).getByRole('button', { name: 'Reload' }));
+    expect(reload).toHaveBeenCalledExactlyOnceWith(window);
+    expect(retry).not.toHaveBeenCalled();
   });
 
   it('requires task-specific copy for an incident boundary', () => {

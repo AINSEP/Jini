@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import type { LibraryBridge } from './ports.js';
 import type { DeckSummary } from '../../slides.js';
 import { libraryFileHref } from './ports.js';
+import type { DeckDeleteControls } from './DeckDeleteControl.js';
 import { DeckEditor, type OfficeBridge } from './DeckEditor.js';
 import { DeckTitleDialog } from './DeckTitleDialog.js';
 import { useDeckList } from './live-decks.js';
@@ -79,13 +80,13 @@ function DeckList({ ui, useDeckListHook = useDeckList, usePresentationDropHook =
   </section>;
 }
 
-export default function SlidesPage({ ui, bridge, itemId }: { bridge?: OfficeBridge; itemId?: string } & { ui: DocumentsUi }) {
+export default function SlidesPage({ ui, bridge, itemId, onRequestDelete }: { bridge?: OfficeBridge; itemId?: string; ui: DocumentsUi } & Pick<DeckDeleteControls, 'onRequestDelete'>) {
   const { useT, usePageHash } = ui;
   const t = useT();
   const hash = usePageHash();
   if (!bridge) return <p role="status">{t('Slides are unavailable.')}</p>;
   const routedId = deckIdFromHash(hash);
   const item = itemId ?? routedId;
-  return item ? <DeckEditor ui={ui} key={item} bridge={bridge} id={item} presentation={item === routedId ? presentationFromHash(hash) : undefined} />
+  return item ? <DeckEditor ui={ui} key={item} bridge={bridge} id={item} onRequestDelete={onRequestDelete} presentation={item === routedId ? presentationFromHash(hash) : undefined} />
     : <DeckList ui={ui} bridge={bridge} />;
 }

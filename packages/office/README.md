@@ -27,6 +27,40 @@ Supply `ifMatch.destination` for artifact publication. Use a revision to replace
 
 The in-memory fixture stores structured-cloneable data and assigns revision 1 at creation. Compare-and-swap and trash changes increment revisions. Enlist related writes using the transaction handles the callback receives. The fixture reads committed state through the outer store and serializes top-level transactions. Use the enlisted stores for reads and writes during a transaction.
 
+## Slides
+
+Bind one deck store to each workspace. Apply `slidesMigrations` in order with your
+host migration runner, recording each migration ID and running its SQL in a
+transaction. For hosts without a migration runner, use `ensureSchema(port)`.
+Existing decks, aliases and review markups migrate to workspace `default`.
+
+```ts
+import { ensureSchema, openSlideDecks, openSlideMarkups } from '@jini-ai/office/slides/sqlite';
+
+const { port, workspaceId, notifyDecksChanged } = hostSlides;
+ensureSchema(port);
+const decks = openSlideDecks({ port, workspaceId, changed: notifyDecksChanged });
+const markups = openSlideMarkups({ port, workspaceId });
+```
+
+`SlidesSqlitePort` uses the shared synchronous SQLite contract's `exec` and
+prepared statement `all`, `get` and `run` methods. A host can supply its
+better-sqlite3 connection or use `openNodeSqlite` from `@jini-ai/db/sqlite`
+as the optional Node adapter. Existing `openSlideDecks({ db, changed })` and
+`openSlideMarkups(db)` calls still initialize the schema and use `default`.
+
+To delete a saved deck, call
+`decks.deleteDeck({ deckId, workspaceId, expectedRevision })`. A revision
+mismatch throws an `OfficeError` with code `stale-delete-revision`. The delete
+removes the deck, its history, its aliases and its review markups together.
+
+The React editor shows **Delete deck** when `OfficeBridge.deleteDeck` is
+provided. Bind that method to the active workspace in the host. Pass
+`onRequestDelete` to `SlidesPage` or `DeckEditor` to show an approval card.
+The editor invokes the host delete method only when the callback resolves to
+`true`, using the revision shown when deletion was requested. If the callback
+is omitted, the editor invokes the configured delete method directly.
+
 ## SQLite and object storage
 
 Install the optional `kysely` peer to use the adapter. Pass a SQLite kernel with an owned transaction runner and a private object store. The example uses `@jini-ai/db` for both the kernel and its transaction boundary. The host owns both lifecycles and can reopen with the same database and object-store root.

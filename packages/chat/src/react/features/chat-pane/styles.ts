@@ -1997,25 +1997,61 @@ ${DATA_TABLE_STYLES}
   object-fit: contain;
   margin: auto;
 }
-.jini-attachment-preview-text {
-  /* Preserve this preview's wider fallback stack when the host does not supply a chat font. */
-  --jini-chat-font-mono: var(--jini-theme-chat-font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+.jini-attachment-preview-text-pane {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
   width: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+.jini-attachment-preview-text,
+.jini-attachment-preview-table-scroll {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 0;
   max-height: calc(80vh - 90px);
-  margin: 0;
-  padding: 12px;
   overflow: auto;
   color: var(--jini-chat-text);
   background: var(--jini-chat-subtle);
   border: 1px solid var(--jini-chat-border-soft);
   border-radius: 8px;
+}
+.jini-attachment-preview-text {
+  /* Preserve this preview's wider fallback stack when the host does not supply a chat font. */
+  --jini-chat-font-mono: var(--jini-theme-chat-font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  margin: 0;
+  padding: 12px;
   font-family: var(--jini-chat-font-mono);
   font-size: 12px;
   line-height: 1.5;
   white-space: pre-wrap;
   word-break: break-word;
 }
-.jini-attachment-preview-truncated {
+.jini-attachment-preview-table-scroll table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 12px;
+}
+.jini-attachment-preview-table-scroll th,
+.jini-attachment-preview-table-scroll td {
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--jini-chat-border-soft);
+  text-align: start;
+  vertical-align: top;
+  white-space: pre;
+}
+.jini-attachment-preview-table-scroll th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--jini-chat-panel);
+  color: var(--jini-chat-text-strong);
+}
+.jini-attachment-preview-truncated,
+.jini-attachment-preview-error {
+  flex: none;
   width: 100%;
   margin-top: 8px;
   color: var(--jini-chat-muted);

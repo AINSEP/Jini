@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "security-guidance",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Scan supplied text for common security risks and provide remediation guidance.",
   "license": "Apache-2.0",
   "extensions": {

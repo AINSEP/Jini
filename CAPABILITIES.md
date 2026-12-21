@@ -9,6 +9,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | I want to… | Entry point | Use |
 |---|---|---|
 | Recover a browser tab after a deployment removes a lazy chunk | `@jini-ai/core/stale-chunk`, `@jini-ai/ui` | Classify dynamic-import errors with `isStaleChunkError` and use `tryReloadStaleChunk` for the per-URL session guard. Set `recoverLoad` on `KitErrorBoundary` to show the Reload action after the guard. Admin page and tab bindings opt in automatically. For standalone React loaders, use `recoverableLazy` from `@jini-ai/ui-kit/react`. |
+| Recover an admin tab after its import fails | `@jini-ai/admin/core/react` | `bindReact` gives bound tabs a centered recovery state with Retry or Reload. A page can pass onLoadFailureChange to its active tab to hide toolbar actions while recovery is visible. |
 | Send a stored media operation to a strict legacy validator | `@jini-ai/integrations/media-providers` | `projectAsyncOperationRecord` keeps the original error shape for validation |
 | Close waiting plugin decisions when their activation is revoked | `@jini-ai/daemon/surface-exchanges` | `createSurfaceExchangeStore` with the approval activation passed to open |
 | Approval freshness revalidation for a reviewed command | `@jini-ai/core` | `applyApprovalPolicy` with `ApprovalPreconditionPort` or an explicit stateless declaration. Handle `ApprovalChangedError` when the approval changed. |
@@ -648,6 +649,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/chat/react` | Chat hooks, composer/pane components and agentic surface cards over injected transport. MCP UI hosts need the [Zod override](packages/chat/README.md#mcp-ui-renderer). | `ChatPane`, `useRunStream`, `registerToolRenderer` |
 | `@jini-ai/chat/react` | Chat hooks, composer/pane components, safe streamed Markdown, explicit tool-retry projection and agentic surface cards over injected transport. | `ChatPane`, `Markdown`, `useRunStream`, `registerToolRenderer` |
 | `@jini-ai/chat/react` | Require an explicit composer model choice for a runtime with no concrete default. | `ChatPaneAgent.requireExplicitModelChoice` |
+| `@jini-ai/chat/react` | Preview cached CSV and TSV attachments in scrollable tables with sticky headers, bounded rows, and a plain-text fallback. | `ChatPane` attachment preview |
 | `@jini-ai/chat/react` | Admit a resolved A2UI image URL before chat loads it. | `ChatSurfaces.a2ui.allowImageUrl` |
 | `@jini-ai/chat/react/conversations` | Restore or create a stored conversation at startup and serialize edits with partial batch-delete results. | `createConversationController` (its initialize, removeMany and serializeEdits methods), `ConversationBatchDeleteResult` |
 | `@jini-ai/chat/core` | Verify that a claimed rendered surface has both a successful tool result and a placement acknowledged for the same run. | `assessClaimedSurface`, `CLAIMED_SURFACE_INCOMPLETE`, `ClaimedSurfaceOutcome` (reads a run settlement's surfacePlacements) |
@@ -902,6 +904,7 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 |---|---|---|
 | `@jini-ai/ui-kit` | Framework-free component contract, agent attrs, guarded confirmation controller. | `KIT_CONTRACT`, `createConfirmController`, `needs` |
 | `@jini-ai/ui-kit/react` | Injectable component facades, icon buttons with native tooltips, action-port presses and optional click events, provider, overlays, guarded confirmation. | `KitProvider`, `Button`, `IconButton`, `Select`, `ConfirmDialog`, `Tabs`, `Menu` |
+| `@jini-ai/ui-kit/react/native/styles.css` | Style native primary, secondary, and ghost buttons with host theme tokens and built-in fallbacks. | `jini-btn-primary`, `jini-btn-secondary`, `jini-btn-ghost` |
 
 | Prefix | Subpaths |
 |---|---|
@@ -1451,6 +1454,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `jini/discord` | Read direct and allowed server-channel messages over a persistent gateway and send approved replies | `@jini-ai/agent-plugins/discord` |
 | `jini/telegram` | Poll private bot messages, read voice notes, and send approved protected text or attachments | `@jini-ai/agent-plugins/telegram` |
 | `jini/gmail` | Search and read mail threads, list unread messages, and prepare, revise or send approved drafts | `@jini-ai/agent-plugins/gmail` |
+| Calendar month grid | Navigate with labeled controls, inspect full event titles, and theme adjacent-month dates with `--jini-calendar-outside-bg` | `@jini-ai/agent-plugins/calendar/ui/calendar.css` |
 | Calendar week start | Mount week and month views with a locale default or a Sunday-through-Saturday override | `@jini-ai/agent-plugins/calendar/ui/calendar.mjs` |
 | Remote calendar | List remote events, find common free time, and draft, create or update events with host approval | `@jini-ai/agent-plugins/calendar/mcp.json` |
 | `jini/signal` | Read private messages and send approved replies through a linked bridge | `@jini-ai/agent-plugins/signal` |
@@ -1684,14 +1688,14 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `@jini-ai/office/pdf/tools` | Register PDF commands with a host tool transport. | `registerPdfCommands`, `registerPdfAgentCommands`, `runPdfCommand` |
 | `@jini-ai/office/pdf/styles.css` | Apply the opt-in PDF page and signing theme. | Stylesheet |
 | `@jini-ai/office/pdf` | PDF model name. | `Pdf` |
-| `@jini-ai/office/slides` | Slide models, saved revisions, history, chart range projection and navigation. | `Deck`, `createDeckStore`, `pointsFrom`, `slidesHash` |
+| `@jini-ai/office/slides` | Slide models, saved revisions, history, revision-checked deck deletion, chart range projection and navigation. | `Deck`, `createDeckStore`, `pointsFrom`, `slidesHash` |
 | `@jini-ai/office/slides/html` | Render designed HTML with embedded assets, Tailwind and shared chrome. | `createSlideDocuments`, `compileSlideCss` |
 | `@jini-ai/office/slides/capture` | Capture an isolated slide with Chromium using the shared screenshot contract. | `createBrowserSlideCapture` |
 | `@jini-ai/office/slides/capture-electron` | Capture an isolated slide with the host's Electron window factory. | `createElectronSlideCapture` |
 | `@jini-ai/office/slides/pptx` | Render the isolated slide to PNG, PDF or raster PPTX. | `createSlideRenderer` |
-| `@jini-ai/office/slides/sqlite` | Read and write legacy slide deck and markup rows. | `openSlideDecks`, `openSlideMarkups` |
+| `@jini-ai/office/slides/sqlite` | Persist workspace-scoped slide decks and review markups through an injected SQLite port. | `openSlideDecks`, `openSlideMarkups`, `slidesMigrations`, `ensureSchema` |
 | `@jini-ai/office/slides/tools` | Register the deck tools with host navigation, chat surfaces and Library publication. | `registerDeckCommands`, `registerSlideReview`, `registerSlidesTools` |
-| `@jini-ai/office/slides/react` | Mount the editor, presenter and chat embed with host UI and transport. | `SlidesPage`, `Presenter`, `DeckEmbed`, `renderDeck` |
+| `@jini-ai/office/slides/react` | Mount the editor, presenter and chat embed with host UI, transport and optional deck delete approval. | `SlidesPage`, `Presenter`, `DeckEmbed`, `renderDeck` |
 | `@jini-ai/office/slides/styles.css` | Optional default Slides styling with Office custom properties. | CSS import |
 | `@jini-ai/office/slides/compatibility` | Legacy IPC and chat component identifiers at the host boundary. | `deckChannels`, `chatDeckComponentId` |
 | `@jini-ai/office/spreadsheets` | Workbook model name. | `Workbook` |

@@ -3,7 +3,8 @@ import { MEDIA_QUERY_KEYS, useMediaLibraryQuery, useMediaProvidersQuery } from '
 import type { ReactNode } from 'react';
 import { createElement, createContext, useContext, useEffect, useState } from 'react';
 import type { ComponentType } from 'react';
-import type { ModulePageProps, TabViewProps } from '@jini-ai/core/contracts/admin-module';
+import type { AdminTabViewProps } from '../../../core/react/bind-react.js';
+import type { ModulePageProps } from '@jini-ai/core/contracts/admin-module';
 import { useMediaController } from './MediaPorts.hooks.js';
 import { createLibraryController } from '../../controllers/library.controller.js';
 import { useMediaPorts } from './MediaPorts.hooks.js';
@@ -11,7 +12,7 @@ import type { LibraryState } from '../../controllers/library.controller.js';
 import { AllIcon, ImageIcon, VideoIcon, CloudIcon } from '../components/MediaIcons.js';
 import { resolveActiveTab } from '../../rules.js';
 /** The shell passes this page its tabs as renderable components. */
-type TabbedPageProps = ModulePageProps<ComponentType<TabViewProps>>;
+type TabbedPageProps = ModulePageProps<ComponentType<AdminTabViewProps>>;
 export const MediaLibraryContext = createContext<{ controller: ReturnType<typeof createLibraryController> | null; snapshot: LibraryState | null } | null>(null);
 export function useSharedMediaLibrary(_required: Record<string, never> = {}, _optional: Record<string, never> = {}) {
   return useContext(MediaLibraryContext);

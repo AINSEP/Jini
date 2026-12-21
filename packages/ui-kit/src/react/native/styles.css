@@ -1,4 +1,25 @@
-/* Native views expose jini- classes; hosts own all visual rules. */
-  /* Scoped hidden wins over native-kit display rules without resetting the host page. */
-  [data-jini-part][hidden] { display: none; }
+/* Hosts opt into these native defaults by importing this stylesheet. */
+[data-jini-part][hidden] { display: none; }
 
+/* Match both kit classes so generic host button rules do not flatten the variants. */
+.jini-btn.jini-btn-primary {
+  color: var(--jini-accent-ink, #fff);
+  background: var(--jini-accent, #363636);
+  border: 1px solid transparent;
+}
+
+.jini-btn.jini-btn-secondary {
+  color: var(--jini-text, ButtonText);
+  background: var(--jini-bg-panel, ButtonFace);
+  border: 1px solid var(--jini-border-strong, currentColor);
+}
+
+.jini-btn.jini-btn-ghost {
+  color: var(--jini-text, ButtonText);
+  background: transparent;
+  border: 1px solid transparent;
+}
+
+.jini-btn.jini-btn-ghost:hover:not(:disabled) {
+  background: var(--jini-bg-subtle, color-mix(in srgb, currentColor 10%, transparent));
+}
