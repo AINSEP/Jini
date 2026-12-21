@@ -99,7 +99,8 @@ function RecoveryDetails({ stale, recoverLoad, reference, error }: {
 }): ReactNode {
   // A recorded reference replaces raw diagnostics, which may include private request data.
   if (stale) return createElement('p', null, STALE_CHUNK_MESSAGE);
-  const detail = reference ? `Error reference: ${reference}` : recoverLoad ? loadErrorText(error) : undefined;
+  const errorText = recoverLoad ? loadErrorText(error) : undefined;
+  const detail = reference ? `Error reference: ${reference}` : errorText;
   return createElement('div', null,
     recoverLoad && createElement('p', null, 'Try again. If the problem continues, report the error below.'),
     detail && createElement('p', null, detail),

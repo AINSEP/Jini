@@ -20,7 +20,7 @@ it('resets the lazy loader after an ordinary import failure', async () => {
   const alert = await screen.findByRole('alert');
   expect(alert.textContent).toContain('Missing view configuration');
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-  expect(await screen.findByText('View loaded')).toBeTruthy();
+  expect((await screen.findByText('View loaded')).textContent).toBe('View loaded');
   expect(load).toHaveBeenCalledTimes(2);
   expect(recovery.tryReloadStaleChunk).not.toHaveBeenCalled();
 });
