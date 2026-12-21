@@ -45,31 +45,24 @@ function allowsMetadataScheme({ protocol, hostname }: {
   return isLoopbackHost({ hostname });
 }
 
-function assertMetadataEndpoint({ endpoint, key, origin }: {
-  endpoint: unknown; key: string; origin: string;
+function assertMetadataEndpoint({ endpoint, key }: {
+  endpoint: unknown; key: string;
 }, options: DiscoveryPolicyOptions): void {
   if (endpoint === undefined || endpoint === null) return;
   const label = `OAuth metadata ${key}`;
   const url = parseMetadataEndpoint({ endpoint, label, guardLabel: `discovered ${key.replaceAll('_', ' ')}` }, options);
-  const httpsOriginError = `${label} does not share the issuer's HTTPS origin`;
   if (!allowsMetadataScheme(url, options)) {
-    rejectMetadata({ message: options.guard ? `${label} must use HTTPS or loopback HTTP` : httpsOriginError });
+    rejectMetadata({ message: options.guard ? `${label} must use HTTPS or loopback HTTP` : `${label} must use HTTPS` });
   }
-  if (url.origin !== origin || url.username || url.password) {
-    rejectMetadata({ message: options.guard
-      ? `${label} does not share the issuer's origin`
-      : httpsOriginError });
+  if (url.username || url.password) {
+    rejectMetadata({ message: `${label} must not contain a username or password` });
   }
 }
 
 /**
- * Preserve exact issuer equality and HTTPS endpoint-origin consistency: require an exact issuer
- * match and same-origin endpoints without userinfo. Endpoints require HTTPS. Only an explicit
- * guard can permit loopback HTTP.
+ * Match a supplied issuer exactly and require endpoints without userinfo. Endpoints may
+ * use any origin and require HTTPS, except for loopback HTTP allowed by an explicit URL guard.
  */
-// A hostile discovery document must not send registration/token credentials to an unrelated
-// origin. URL safety alone cannot establish issuer binding; hosts select this metadata policy
-// separately. Discovery enables this binding by default and accepts an injected host policy.
 // openid-client's direct-document discovery does not compare issuers. Keep that comparison here
 // against the original document: URL canonicalization would weaken this policy's exact equality,
 // and a compatibility fallback for an omitted issuer must never hide a supplied hostile value.
@@ -83,12 +76,13 @@ export function createIssuerBoundDiscoveryPolicy(
       if (document.issuer !== undefined && document.issuer !== issuer)
         rejectMetadata({ message: 'OAuth metadata issuer does not equal the requested issuer' });
       // Validate the requested issuer even when the metadata advertises no endpoints.
-      const issuerUrl = options.guard
-        ? parseMetadataEndpoint({ endpoint: issuer, label: 'authorization server issuer' }, options)
-        : new URL(issuer);
-      const { origin } = issuerUrl;
+      if (options.guard) {
+        parseMetadataEndpoint({ endpoint: issuer, label: 'authorization server issuer' }, options);
+      } else {
+        new URL(issuer);
+      }
       for (const key of ['authorization_endpoint', 'token_endpoint', 'registration_endpoint', 'device_authorization_endpoint']) {
-        assertMetadataEndpoint({ endpoint: document[key], key, origin }, options);
+        assertMetadataEndpoint({ endpoint: document[key], key }, options);
       }
     },
   };
