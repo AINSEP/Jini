@@ -1,6 +1,6 @@
 import { OfficeError } from '../core/errors.js';
-import { sheetLimits } from './limits.js';
-import type { SheetAnalysis, SheetCodec, SheetFormat, SheetValue, Worksheet } from './ports.js';
+import type { WorkbookSqlEngine } from './sql.js';
+import type { SheetCodec, SheetFormat, SheetValue, Worksheet } from './ports.js';
 import { sheetTable } from './table.js';
 
 type Source = { format: SheetFormat; bytes: Uint8Array };
@@ -26,7 +26,11 @@ function checkCancellation(signal: AbortSignal) {
   if (signal.aborted) throw new OfficeError('cancelled', 'The spreadsheet query was cancelled.', { cause: signal.reason });
 }
 
-export function createSheets({ codec, analysis }: { codec: SheetCodec; analysis: SheetAnalysis }) {
+export function createSheets({ codec, analysis, limits }: {
+  codec: SheetCodec;
+  analysis: WorkbookSqlEngine;
+  limits?: { queryRows?: number; saveRows?: number; sqlChars?: number };
+}) {
   const table = async (input: Selection) => {
     const sheets = await codec.open(input);
     const sheet = chosenSheet({ sheets, name: input.sheet });
@@ -42,10 +46,14 @@ export function createSheets({ codec, analysis }: { codec: SheetCodec; analysis:
     },
     query: async (input: Selection & { sql: string; signal: AbortSignal }, { save = false }: { save?: boolean } = {}) => {
       checkCancellation(input.signal);
+      // A host can bound SQL before opening and decoding the worksheet.
+      if (input.sql.length > (limits?.sqlChars ?? Infinity)) {
+        throw new OfficeError('invalid-data', 'The SQL query exceeds the host’s configured length limit.');
+      }
       const selected = await table(input);
       checkCancellation(input.signal);
       return analysis.query({ table: selected.table, sql: input.sql, signal: input.signal,
-        limit: save ? sheetLimits.saveRows : sheetLimits.queryRows });
+        limit: (save ? limits?.saveRows : limits?.queryRows) ?? Infinity });
     },
     encodeResult: codec.result,
   };
