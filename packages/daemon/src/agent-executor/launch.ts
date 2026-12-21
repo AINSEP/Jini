@@ -301,7 +301,7 @@ function runtimeAbilityGuidance(def: RuntimeAgentDef, input: MutableRunInput): s
     : undefined;
 }
 
-function overlayWithRuntimeGuidance(hostOverlay: string | undefined, def: RuntimeAgentDef, input: MutableRunInput) {
+function overlayWithRuntimeGuidance(hostOverlay: string | null | undefined, def: RuntimeAgentDef, input: MutableRunInput) {
   const hostInstructions = input.filesystemNotice ? `${hostOverlay ?? ''}\n${input.filesystemNotice}\n` : hostOverlay;
   const abilities = runtimeAbilityGuidance(def, input);
   return abilities ? [hostInstructions, abilities].filter(Boolean).join('\n\n') : hostInstructions;
