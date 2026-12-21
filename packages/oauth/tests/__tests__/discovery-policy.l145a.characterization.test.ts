@@ -22,14 +22,25 @@ describe('issuer-bound metadata characterization', () => {
         .toThrow(expect.objectContaining({ code: 'OAUTH_UNSAFE_ENDPOINT', message: 'OAuth metadata issuer does not equal the requested issuer' }));
     });
 
-  it.each(keys)('checks the HTTPS origin of %s and allows different endpoint paths', key => {
+  it.each(keys)('accepts credential-free HTTPS for %s on any origin', key => {
     const policy = createIssuerBoundDiscoveryPolicy({});
-    expect(policy.assertMetadata({ issuer, document: { [key]: 'https://auth.example/other/path?query=1' } })).toBeUndefined();
-    for (const endpoint of ['http://auth.example/token', 'https://other.example/token', 'https://auth.example:444/token',
-      'https://user@auth.example/token', 'https://:secret@auth.example/token']) {
+    for (const endpoint of ['https://auth.example/other/path?query=1', 'https://other.example/token', 'https://auth.example:444/token']) {
+      expect(policy.assertMetadata({ issuer, document: { [key]: endpoint } })).toBeUndefined();
+    }
+  });
+
+  it.each(keys)('requires HTTPS and prohibits userinfo for %s', key => {
+    const policy = createIssuerBoundDiscoveryPolicy({});
+    const rejected = [
+      ['http://auth.example/token', 'must use HTTPS'],
+      ['http://other.example/token', 'must use HTTPS'],
+      ['https://user@auth.example/token', 'must not contain a username or password'],
+      ['https://:secret@auth.example/token', 'must not contain a username or password'],
+    ];
+    for (const [endpoint, reason] of rejected) {
       expect(() => policy.assertMetadata({ issuer, document: { [key]: endpoint } }))
         .toThrow(expect.objectContaining({ code: 'OAUTH_UNSAFE_ENDPOINT',
-          message: `OAuth metadata ${key} does not share the issuer's HTTPS origin`,
+          message: `OAuth metadata ${key} ${reason}`,
           operatorAction: 'Check the authorization server issuer and discovery endpoints before connecting.' }));
     }
   });
