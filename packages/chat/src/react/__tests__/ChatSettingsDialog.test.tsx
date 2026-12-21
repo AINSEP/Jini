@@ -60,6 +60,28 @@ describe('advanced chat settings', () => {
     expect(onChange).toHaveBeenCalledWith({ enabled: false });
   });
 
+  it('reads and writes the local daemon preference when no host port is supplied', async () => {
+    const user = userEvent.setup();
+    const fetchSetting = vi.fn()
+      .mockResolvedValueOnce(Response.json({ enabled: true }))
+      .mockResolvedValueOnce(Response.json({ enabled: false }));
+    vi.stubGlobal('fetch', fetchSetting);
+    try {
+      render(<ChatSettingsDialog open onClose={vi.fn()} displaySections={[]} permissions={{
+        enabled: true, canEdit: true, capabilities: [], onChange: vi.fn(),
+      }} />);
+      await user.click(screen.getByRole('tab', { name: 'Agent permissions' }));
+      const toggle = await screen.findByRole('switch', { name: 'Use personal settings' });
+      expect(toggle).toBeChecked();
+      await user.click(toggle);
+      expect(fetchSetting).toHaveBeenLastCalledWith('/api/settings/personal-cli-tools',
+        expect.objectContaining({ method: 'PUT', body: '{"enabled":false}' }));
+      expect(toggle).not.toBeChecked();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('shows hosted permissions disabled', async () => {
     render(<ChatSettingsDialog open onClose={vi.fn()} displaySections={[]} permissions={{
       enabled: false, canEdit: false, unavailableReason: 'Not available on hosted sites',
