@@ -263,6 +263,64 @@ test('weekday headers follow the first column in the month and week grids', () =
   }
 });
 
+for (const view of ['month', 'week']) {
+  test(`${view} shares a seven-column template with its weekday row and names its navigation`, async () => {
+    const fragment = JSDOM.fragment(renderCalendarFragment({ today, timeZone, locale: 'en-US', view, weekStart: 1 }));
+    const grid = fragment.querySelector('.jini-calendar__grid');
+    const header = grid.firstElementChild;
+    assert.ok(header.matches('.jini-calendar__weekdays'));
+    assert.equal(header.children.length, 7);
+    const cells = [...grid.querySelectorAll(':scope > [data-day]')];
+    assert.ok(cells.length >= 7);
+    assert.equal(cells.length % header.children.length, 0);
+    for (const [index, cell] of cells.entries()) {
+      assert.equal(cell.querySelector('.jini-calendar__dow-long').textContent,
+        header.children[index % 7].querySelector('.jini-calendar__dow-long').textContent);
+    }
+    const css = (await read('ui/calendar.css')).split('@container')[0];
+    const { document } = new JSDOM(`<style>${css}</style>`).window;
+    const rules = [...document.styleSheets[0].cssRules];
+    const styleFor = selector => rules.find(rule => rule.selectorText === selector).style;
+    assert.equal(styleFor('.jini-calendar__grid').getPropertyValue('grid-template-columns'), 'repeat(7, minmax(0, 1fr))');
+    assert.equal(styleFor('.jini-calendar__weekdays').getPropertyValue('grid-template-columns'), 'subgrid');
+    assert.equal(styleFor('.jini-calendar__weekdays').getPropertyValue('grid-column'), '1 / -1');
+    const nav = styleFor('.jini-calendar__toolbar button.jini-calendar__nav');
+    assert.equal(nav.getPropertyValue('inline-size'), '32px');
+    assert.equal(nav.getPropertyValue('block-size'), '32px');
+    assert.equal(nav.getPropertyValue('border'), '0');
+    for (const [action, name] of [['prev', `Previous ${view}`], ['next', `Next ${view}`]]) {
+      const button = fragment.querySelector(`button[data-action="${action}"]`);
+      assert.equal(button.getAttribute('aria-label'), name);
+      assert.equal(button.title, name);
+    }
+  });
+}
+
+test('an event chip exposes the full title and keeps its resize handle with the event', () => {
+  const title = 'Check "launch" & review the complete campaign schedule';
+  const events = [{ id: 'launch', title, allDay: true, start: today, end: '2026-03-09' }];
+  const fragment = JSDOM.fragment(renderCalendarFragment({ today, timeZone, events }));
+  const chip = fragment.querySelector('.jini-calendar__entry');
+  const button = chip.querySelector('button[data-action="select"]');
+  assert.equal(button.title, title);
+  assert.equal(button.textContent.trim(), 'All day ' + title);
+  const handle = chip.querySelector(':scope > [data-resize]');
+  assert.equal(handle.dataset.resize, button.dataset.index);
+  assert.equal(handle.draggable, true);
+});
+
+test('the month grid marks both adjacent months as outside, including today', () => {
+  const fragment = JSDOM.fragment(renderCalendarFragment({
+    today: '2026-12-01', date: '2026-11-21', timeZone, locale: 'en-GB',
+  }));
+  const outside = [...fragment.querySelectorAll('[data-outside="true"]')];
+  assert.deepEqual(outside.map(cell => cell.dataset.day), [
+    '2026-10-26', '2026-10-27', '2026-10-28', '2026-10-29', '2026-10-30', '2026-10-31',
+    '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06',
+  ]);
+  assert.equal(fragment.querySelector('[data-today="true"]').dataset.outside, 'true');
+});
+
 test('week start defaults to the display locale or navigator language', (t) => {
   for (const [locale, first] of [
     ['en-US', '2026-03-08'],

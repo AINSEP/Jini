@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import type { ComponentType, ReactNode } from 'react';
-import type { ModulePageProps, TabViewProps } from '@jini-ai/core/contracts/admin-module';
+import type { ModulePageProps } from '@jini-ai/core/contracts/admin-module';
+import type { AdminTabViewProps } from '../../../core/react/bind-react.js';
 import type { TabBarTab } from '../../../react/kit.js';
 import type { SecurityTranslator } from '../../messages.en.js';
 import type { useSecurityTranslation, useSecurityOwnerControls } from './SecurityPorts.hooks.js';
 /** The shell passes this page its tabs as renderable components. */
-type TabbedPageProps = ModulePageProps<ComponentType<TabViewProps>>;
+type TabbedPageProps = ModulePageProps<ComponentType<AdminTabViewProps>>;
 /** Host-supplied tab glyphs; the module ships no icon set. */
 export type SecurityTabIcons = Partial<Record<'access-tokens' | 'root-key', ReactNode>>;
 /** Stable agent handles and the message keys for each tab. The handle values are kept from the

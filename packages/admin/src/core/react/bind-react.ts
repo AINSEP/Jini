@@ -5,11 +5,16 @@ import { AdminConfigError } from '@jini-ai/core/admin-runtime';
 import { tryRecordFailureReference, type ActionFailureReporter } from '@jini-ai/core/errors/reporter';
 import { isStaleChunkError, loadErrorText, reloadCurrentTab, staleChunkTitle, STALE_CHUNK_MESSAGE, tryReloadStaleChunk } from '@jini-ai/core/stale-chunk';
 import { ADMIN_RECOVERY_OWNER } from './recovery-owner.js';
+import { TabLoadFailure } from './tab-load-failure.js';
 
 export { describeActionFailureCopy as describeAdminActionFailure } from '@jini-ai/core/errors/reporter';
 
 /** The shell renders every module tab as a lazy component. */
-export type LazyTabView = LazyExoticComponent<ComponentType<TabViewProps>>;
+export type LazyTabView = LazyExoticComponent<ComponentType<AdminTabViewProps>>;
+export interface AdminTabViewProps extends TabViewProps {
+  /** The tab signals while its import error state is visible, so its page can hide toolbar actions. */
+  readonly onLoadFailureChange?: (failed: boolean) => void;
+}
 type Loader<P> = () => Promise<{ default: ComponentType<P> }>;
 type Reporter = ActionFailureReporter;
 export type ReactViews<M extends AdminModule> = {
@@ -115,39 +120,67 @@ function StaleChunkOutlet(): ReactNode {
   );
 }
 
-function createLazyView<P extends object>(load: Loader<P>) {
+interface LazyOutletOptions<P> {
+  load: Loader<P>;
+  title: string;
+  step: string;
+  reporter: Reporter | undefined;
+  tabFailure?: ComponentType<LoadFailureProps<P>>;
+}
+
+export interface LoadFailureProps<P> {
+  viewProps: P;
+  retry: () => void;
+  title: string;
+  error: unknown;
+  stale: boolean;
+  incident: RecoveryProps['incident'];
+}
+
+function BoundTabLoadFailure(props: LoadFailureProps<AdminTabViewProps>): ReactNode {
+  const { appName, reporter } = useContext(RecoveryContext);
+  return createElement(TabLoadFailure, { ...props, appName, reporter: props.incident.reporter ?? reporter });
+}
+
+function createLazyView<P extends object>({ load, title, step, reporter, tabFailure }: LazyOutletOptions<P>) {
+  type AttemptProps = { viewProps: P; retry: () => void };
   let loadFailed = false;
-  const View = lazy<ComponentType<P>>(async () => {
+  const View = lazy<ComponentType<AttemptProps>>(async () => {
     try {
-      return await load();
+      const { default: Loaded } = await load();
+      return { default: ({ viewProps }: AttemptProps) => createElement(Loaded, viewProps) };
     } catch (error) {
       // Handle stale imports at the loader so injected boundaries keep their existing render-error contract.
-      if (!isStaleChunkError(error)) {
-        // Only loader rejections may disclose import details. A mounted view can throw separately.
-        loadFailed = true;
-        throw error;
+      const stale = isStaleChunkError(error);
+      if (stale) tryReloadStaleChunk(typeof window === 'undefined' ? undefined : window);
+      // Bound tabs own their import fallback, independently of the host's render-error boundary.
+      if (tabFailure) {
+        const incident = { step, reporter, operation: 'admin.outlet.render' };
+        return { default: (props: AttemptProps) => createElement(tabFailure, { ...props, title, error, stale, incident }) };
       }
-      tryReloadStaleChunk(typeof window === 'undefined' ? undefined : window);
-      return { default: StaleChunkOutlet };
+      // Ordinary page and standalone outlet failures retain their existing recovery boundary.
+      if (stale) return { default: StaleChunkOutlet };
+      // Only loader rejections may disclose import details. A mounted view can throw separately.
+      loadFailed = true;
+      throw error;
     }
   });
   return { View, didLoadFail: () => loadFailed };
 }
 
-export function lazyOutlet<P extends object>(
-  { load, title, step, reporter }: { load: Loader<P>; title: string; step: string; reporter: Reporter | undefined },
-): LazyExoticComponent<ComponentType<P>> {
-  let latest = createLazyView(load);
+export function lazyOutlet<P extends object>(options: LazyOutletOptions<P>): LazyExoticComponent<ComponentType<P>> {
+  const { title, step, reporter } = options;
+  let latest = createLazyView(options);
   function Outlet(props: P): ReactNode {
     const [{ view, attempt }, setView] = useState(() => ({ view: latest, attempt: 0 }));
     // React caches a failed lazy loader, so retry must create a fresh lazy component.
     const retry = (): void => {
-      latest = createLazyView(load);
+      latest = createLazyView(options);
       setView({ view: latest, attempt: attempt + 1 });
     };
     return createElement(AdminRecoveryBoundary, {
       key: attempt, title, recoverLoad: view.didLoadFail, onRetry: retry, incident: { step, operation: 'admin.outlet.render', reporter },
-      children: createElement(view.View as ComponentType<P>, props),
+      children: createElement(view.View, { viewProps: props, retry }),
     });
   }
   // Retain the public LazyExoticComponent shape while placing the boundary above the actual load.
@@ -197,8 +230,9 @@ function bindPages<M extends AdminModule>({ module, views, reporter }: {
     const page = module.pages[id];
     return [id, {
       Page: lazyOutlet({ load: view.page, title: `The ${page?.label ?? id} page could not open.`, step: 'Open admin page', reporter }),
-      tabs: Object.fromEntries(Object.entries(view.tabs).map(([tab, load]) => [tab, lazyOutlet({
+      tabs: Object.fromEntries(Object.entries(view.tabs).map(([tab, load]) => [tab, lazyOutlet<AdminTabViewProps>({
         load, title: `The ${page?.tabs[tab]?.label ?? tab} tab could not open.`, step: 'Open admin tab', reporter,
+        tabFailure: BoundTabLoadFailure,
       })])),
     }];
   })) as BoundPages<M>;
