@@ -313,7 +313,8 @@ handlers that delete the specified directory entry without following links, repo
 by throwing or returning a tool error, and can accept an absolute path.
 
 `DeleteApprovalPort.requestApproval(proposal, { turnId, workspaceRoot, signal })` returns
-a promise of `{ approved: boolean, reason?: string }`. Withdraw the card when the signal
+a promise of `{ approved: boolean, reason?: string, expired?: boolean }`. A card nobody answered in time sets
+`expired: true` (or `reason: 'expired'`) and is reported with code `EXPIRED`. Withdraw the card when the signal
 fires. Only literal true authorizes execution. Optional `validatePath(realPath, workspaceRoot)`
 returns a promise of `{ ok: true }` or `{ ok: false, path, code, reason }` after the engine's
 containment check. A validation failure rejects the set before prompting. A targets card

@@ -121,8 +121,8 @@ export async function prepareDeleteMessage(calls: readonly DeleteCall[], binding
     try {
       if (proposal.targets.length) await askDeleteApproval(proposal, binding);
     } catch (error) {
-      // Only a denial leaves independent, positively classified non-deletes runnable.
-      const denied = error instanceof DeleteApprovalError && error.code === 'DENIED';
+      // Only a denial or an unanswered card leaves independent, positively classified non-deletes runnable.
+      const denied = error instanceof DeleteApprovalError && (error.code === 'DENIED' || error.code === 'EXPIRED');
       return groups.map(group => denied && group === null ? null : async () => [failure(error)]);
     }
     return groups.map(group => group ? consumeOnce(group, binding) : null);

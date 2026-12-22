@@ -290,3 +290,21 @@ it('whole-call mode keeps the host result and marks the call approved, including
   expect(JSON.stringify(results)).toContain('host says no');
   expect(JSON.stringify(results)).not.toContain('Delete failed');
 });
+
+it.each([
+  { approved: false, expired: true },
+  { approved: false, reason: 'expired' },
+  { approved: true, expired: true },
+])('reports an unanswered card as EXPIRED and deletes nothing: %j', async decision => {
+  const b = binding(async () => decision);
+  const [read, deletion] = await prepareDeleteMessage([{ name: 'read', input: {} }, call('a')], {
+    ...b, paths: c => c.name === 'read' ? null : b.paths(c),
+  });
+  expect(read).toBeNull();
+  expect(await deletion!(remove)).toMatchObject([{ status: 'error', code: 'EXPIRED',
+    reason: expect.stringContaining('The approval card expired before anyone answered. Ask again.') }]);
+  const native = createNativeDeleteHook(b);
+  expect(await native({ kind: 'native', tool: 'delete', paths: ['a'] }, async () => { unlinkSync(path('a')); }))
+    .toMatchObject([{ code: 'EXPIRED' }]);
+  expect(existsSync(path('a'))).toBe(true);
+});
