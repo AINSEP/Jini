@@ -15,7 +15,7 @@ export interface ChatDockHeaderProps {
   children?: ReactNode;
 }
 
-/** A small title bar for a docked chat: title, New chat, Expand and Close. Holds no state.
+/** A small title bar for a docked chat: title, New thread, Expand and Close. Holds no state.
  * @example <ChatPane header={<ChatDockHeader title="Assistant" onNewChat={reset} onClose={close} />} />
  */
 export function ChatDockHeader({ title, onNewChat, onExpand, onClose, expanded, children }: ChatDockHeaderProps) {
@@ -24,7 +24,7 @@ export function ChatDockHeader({ title, onNewChat, onExpand, onClose, expanded, 
     <header className="jini-chat-dock-header">
       <div className="jini-chat-dock-header__title">{title}</div>
       {children}
-      {onNewChat ? <DockButton icon="add-line" label={t('New chat')} onClick={onNewChat} /> : null}
+      {onNewChat ? <DockButton icon="add-line" label={t('New thread')} onClick={onNewChat} /> : null}
       {onExpand ? (
         <DockButton icon={expanded ? 'collapse-diagonal-line' : 'expand-diagonal-line'}
           label={expanded ? t('Collapse') : t('Expand')} onClick={onExpand} />
