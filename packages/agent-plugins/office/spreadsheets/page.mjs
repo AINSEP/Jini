@@ -68,10 +68,10 @@ function enabledActions({ snapshot, dirty, loading }, bindings) {
 
 function gridState() {
   return { snapshot: undefined, grid: undefined, selection: { current: undefined, publish: undefined },
-    loading: false, dirty: false, failed: false, sending: undefined, timer: undefined };
+    loading: false, dirty: false, failed: false, edits: 0, committing: false, running: undefined, sending: undefined, timer: undefined };
 }
 
-function sheetEditor({ root, state, bindings, target, loadGrid, appearance, readOnly, t, mountChart, full, report, signal, onLeaveSave }) {
+function sheetEditor({ root, state, bindings, target, loadGrid, appearance, readOnly, t, mountChart, full, report, signal, onLeaveSave, guardClose }) {
   const view = root.ownerDocument.defaultView;
   // Closing the page must not cancel a save, so saves get a signal that never aborts.
   const saveSignal = new view.AbortController().signal;
@@ -125,6 +125,8 @@ function sheetEditor({ root, state, bindings, target, loadGrid, appearance, read
   function changed() {
     if (signal.aborted) return;
     editVersion++;
+    // Committing the open cell for a closing window is not a new edit of the user's.
+    if (!state.committing) state.edits++;
     state.dirty = true;
     state.failed = false;
     renderChrome(root, state, t, bindings);
@@ -135,7 +137,13 @@ function sheetEditor({ root, state, bindings, target, loadGrid, appearance, read
     return bindings.patch({ ...target, revision, patch: { op: 'sheet.capture', grid } }, saveSignal);
   }
 
-  async function save() {
+  function save() {
+    if (state.running) return schedule();
+    state.running = saveNow().finally(() => { state.running = undefined; });
+    return state.running;
+  }
+
+  async function saveNow() {
     const { grid, snapshot } = state;
     if (!grid || !state.dirty || signal.aborted) return;
     if (state.loading || grid.editing()) return schedule();
@@ -152,6 +160,29 @@ function sheetEditor({ root, state, bindings, target, loadGrid, appearance, read
       renderChrome(root, state, t, bindings);
     }
   }
+
+  async function commitCell() {
+    const { grid } = state;
+    if (!grid?.editing()) return;
+    state.committing = true;
+    try { await grid.finishEditing?.({}); }
+    finally { state.committing = false; }
+  }
+
+  /** Saves before the window closes, without the pause that follows typing. */
+  async function saveOnClose() {
+    view.clearTimeout(state.timer);
+    const { running } = state;
+    if (running) {
+      await running;
+      if (state.failed) return;
+    }
+    await commitCell();
+    await save();
+  }
+
+  // Opening a cell already marks the workbook dirty, and typing there reports nothing more.
+  const unsaved = () => state.dirty || Boolean(state.grid?.editing());
 
   function close() {
     removeGrid?.();
@@ -173,9 +204,10 @@ function sheetEditor({ root, state, bindings, target, loadGrid, appearance, read
   }
 
   function destroy() {
+    unguard?.();
     view.clearTimeout(state.timer);
-    const { grid, dirty, sending, snapshot } = state;
-    if (!grid || !dirty) return close();
+    const { grid, sending, snapshot } = state;
+    if (!grid || !unsaved()) return close();
     const saved = sending?.version === editVersion && !grid.editing();
     const saving = saved ? sending.done : saveLatest(state);
     if (saved) close();
@@ -183,6 +215,7 @@ function sheetEditor({ root, state, bindings, target, loadGrid, appearance, read
     onLeaveSave?.(saving, { id: target.ref, title: snapshot.title });
   }
 
+  const unguard = guardClose?.({ unsaved, version: () => state.edits, save: () => saveOnClose().catch(report) });
   state.selection.publish = next => {
     state.selection.current = next;
     bindings.select?.({ ...target, title: state.snapshot.title, ...next });
@@ -259,7 +292,7 @@ export function mountOfficeSpreadsheets({ root, invoke, page }, options = {}) {
   const refresh = () => load(false);
   const editor = sheetEditor({ root, state, bindings, target, loadGrid: options.loadGrid,
     appearance: options.appearance ?? (() => ({ ...systemAppearance(root), ...localeOverride(options.locale) })), readOnly: options.readOnly, full: root.dataset.office === 'true',
-    t, mountChart: options.mountChart, report, signal, onLeaveSave: options.onLeaveSave });
+    t, mountChart: options.mountChart, report, signal, onLeaveSave: options.onLeaveSave, guardClose: options.guardClose });
   actions({ root, state, bindings, target, change: editor.change, save: editor.save, report, signal });
   renderChrome(root, state, t, bindings);
   const ready = refresh();
@@ -276,11 +309,11 @@ export function createSpreadsheetPageAdapter(options = {}) {
   const list = options.list ?? (({ invoke, query, signal }) => invoke('sheet_list', query, { signal }));
   return {
     async mount(context) {
-      const { root, route, signal, invoke, locale, t, onLeaveSave } = context;
+      const { root, route, signal, invoke, locale, t, onLeaveSave, guardClose } = context;
       if (route.view === 'list') return mountSpreadsheetList(context, list, options.actions);
       root.innerHTML = spreadsheetFragment;
       const editor = mountOfficeSpreadsheets({ root: root.firstElementChild, invoke }, {
-        ...options, onLeaveSave, locale, t: message => {
+        ...options, onLeaveSave, guardClose, locale, t: message => {
           const translated = t(message);
           return translated === message ? spreadsheetCopy(locale, message) : translated;
         }, target: route.params,

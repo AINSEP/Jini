@@ -103,10 +103,14 @@ function outlet({ root, tabs, available, loaders, context, slidesContext, saves 
       mounted.saving = true;
       saves.track({ piece, saving, file });
     };
+    const guardClose = guard => {
+      mounted.guard = guard;
+      return () => { if (mounted.guard === guard) mounted.guard = undefined; };
+    };
     active = mounted;
     // Only the Slides adapter receives the host's deck deletion ports.
     const pageContext = piece === 'slides' ? { ...context, ...slidesContext } : context;
-    const close = await openPage({ panel, load: loaders[piece], route: { piece, view: mode, params }, context: { ...pageContext, open: select, onLeaveSave }, saves, signal: controller.signal });
+    const close = await openPage({ panel, load: loaders[piece], route: { piece, view: mode, params }, context: { ...pageContext, open: select, onLeaveSave, guardClose }, saves, signal: controller.signal });
     // A late adapter only owns its detached panel and must release its resources.
     if (!controller.signal.aborted) mounted.dispose = close;
     else if (close) void dispose(mounted, close);
@@ -121,7 +125,8 @@ function outlet({ root, tabs, available, loaders, context, slidesContext, saves 
     }
     return open(piece, view, params);
   }
-  return { open: select, destroy() { destroyed = true; destroy(); } };
+  // Closing a page drops its guard with it.
+  return { open: select, guard: () => active?.guard, destroy() { destroyed = true; destroy(); } };
 }
 
 const saveLimitMs = 10_000;
@@ -163,6 +168,7 @@ function leaveSaves({ root, t, onSaveFailed }) {
   }
   return {
     pending: piece => pending.get(piece)?.size > 0,
+    anyPending: () => [...pending.values()].some(running => running.size > 0),
     settled: piece => Promise.allSettled(pending.get(piece) ?? []),
     clearNotice: () => { notice?.remove(); },
     track({ piece, saving, file }) {
@@ -171,6 +177,46 @@ function leaveSaves({ root, t, onSaveFailed }) {
       pending.set(piece, saves.add(reported));
     },
   };
+}
+
+/**
+ * Keeps the window open while edits are unsaved, and saves them so that a later close goes through.
+ * A desktop window shows no dialog for a refused close, so edits whose save failed or hung are let go
+ * on the next attempt. A new edit changes the page's version, which holds the window again.
+ */
+function closeGuard({ view, current, saves }) {
+  const attempts = new WeakMap();
+
+  function attemptSave(guard) {
+    const attempt = { version: guard.version(), running: true, failed: false };
+    const settle = () => {
+      attempt.running = false;
+      // A page reports its own save errors, so what is still unsaved decides.
+      attempt.failed = guard.unsaved() && Object.is(guard.version(), attempt.version);
+    };
+    limitSave(new Promise(resolve => resolve(guard.save()))).then(settle, settle);
+    return attempt;
+  }
+
+  function holds(guard) {
+    if (!guard?.unsaved()) return false;
+    const attempt = attempts.get(guard);
+    if (attempt?.running) return true;
+    if (attempt?.failed && Object.is(attempt.version, guard.version())) return false;
+    attempts.set(guard, attemptSave(guard));
+    return true;
+  }
+
+  function beforeUnload(event) {
+    // Ask the open page first, so its save starts even when an earlier one already holds the window.
+    const held = holds(current());
+    if (!held && !saves.anyPending()) return;
+    event.preventDefault();
+    event.returnValue = '';
+  }
+
+  view.addEventListener('beforeunload', beforeUnload);
+  return () => view.removeEventListener('beforeunload', beforeUnload);
 }
 
 async function openPage({ panel, load, route, context, saves, signal }) {
@@ -199,13 +245,16 @@ export function mountOffice({ root, invoke = unavailableTool }, {
   const content = element(root, 'div', 'jini-office-content');
   const { nav, tabs } = navigation(root, available, t, (piece) => host.open(piece));
   const defaults = invoke === unavailableTool ? {} : { slides: loadSlidesPage };
-  const host = outlet({ root: content, tabs, available, loaders: { ...defaults, ...loaders }, context: { locale: resolvedLocale, t, invoke }, slidesContext: { deleteDeck, onRequestDelete }, saves: leaveSaves({ root, t, onSaveFailed }) });
+  const saves = leaveSaves({ root, t, onSaveFailed });
+  const host = outlet({ root: content, tabs, available, loaders: { ...defaults, ...loaders }, context: { locale: resolvedLocale, t, invoke }, slidesContext: { deleteDeck, onRequestDelete }, saves });
+  const unguard = closeGuard({ view: root.ownerDocument.defaultView, current: host.guard, saves });
   root.setAttribute('aria-label', t('Office'));
   root.replaceChildren(nav, content);
   return {
     ready: host.open(initial.piece ?? available[0]?.piece, initial.view, initial.params),
     open: host.open,
     destroy() {
+      unguard();
       host.destroy();
       root.replaceChildren();
     },

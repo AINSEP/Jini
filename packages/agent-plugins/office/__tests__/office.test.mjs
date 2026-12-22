@@ -314,3 +314,80 @@ test('opens a page again when its last save hangs or closing it throws', async t
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(failures.map(({ code }) => code), ['OFFICE_SAVE_TIMEOUT']);
 });
+
+/** Asks the window to close, and says whether the close was refused. */
+function refusesClose(window) {
+  const event = new window.Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(event);
+  return event.defaultPrevented;
+}
+
+test('holds the window for unsaved edits and lets a failed or hung save go', async t => {
+  let dirty = false;
+  let edits = 0;
+  const saves = [];
+  const guard = { unsaved: () => dirty, version: () => edits, save: () => {
+    saves.push(Promise.withResolvers());
+    return saves.at(-1).promise;
+  } };
+  const loaders = { docs: async () => ({ mount: ({ guardClose }) => { guardClose(guard); } }) };
+  const { root, office } = mountEmptyOffice({ html, subpages: page.subpages, options: { loaders } });
+  t.after(office.destroy);
+  await office.ready;
+  const window = root.ownerDocument.defaultView;
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const edit = () => { dirty = true; edits += 1; };
+
+  assert.equal(refusesClose(window), false);
+  edit();
+  assert.equal(refusesClose(window), true);
+  assert.equal(refusesClose(window), true);
+  assert.equal(saves.length, 1);
+  saves[0].reject(new Error('Offline.'));
+  await settle();
+  assert.equal(refusesClose(window), false);
+  assert.equal(saves.length, 1);
+
+  edit();
+  assert.equal(refusesClose(window), true);
+  // A save that ends without writing counts as failed.
+  saves[1].resolve();
+  await settle();
+  assert.equal(refusesClose(window), false);
+
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  edit();
+  assert.equal(refusesClose(window), true);
+  t.mock.timers.tick(10_000);
+  await settle();
+  assert.equal(refusesClose(window), false);
+
+  edit();
+  assert.equal(refusesClose(window), true);
+  dirty = false;
+  saves[3].resolve();
+  await settle();
+  assert.equal(refusesClose(window), false);
+
+  edit();
+  office.destroy();
+  assert.equal(refusesClose(window), false);
+  assert.equal(saves.length, 4);
+});
+
+test('holds the window while a page that was left is still saving', async t => {
+  const saving = Promise.withResolvers();
+  const loaders = {
+    docs: async () => ({ mount: ({ onLeaveSave }) => () => onLeaveSave(saving.promise) }),
+    slides: async () => ({ mount: () => {} }),
+  };
+  const { root, office } = mountEmptyOffice({ html, subpages: page.subpages, options: { loaders } });
+  t.after(office.destroy);
+  await office.ready;
+  const window = root.ownerDocument.defaultView;
+  await office.open('slides');
+  assert.equal(refusesClose(window), true);
+  saving.resolve();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(refusesClose(window), false);
+});

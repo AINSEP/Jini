@@ -93,6 +93,10 @@ function followedSheet() {
   sheet.app = mountOfficeSpreadsheets({ root }, {
     target,
     onLeaveSave: (saving, file) => sheet.left.push({ saving, file }),
+    guardClose: guard => {
+      sheet.guard = guard;
+      return () => { sheet.guard = undefined; };
+    },
     appearance: () => ({ locale: 'en', dark: false }),
     bindings: {
       open: async () => { sheet.opened++; await sheet.hold; return snapshot(); },
@@ -110,7 +114,7 @@ function followedSheet() {
       sheet.mounted++;
       sheet.grid = options;
       return { selection: () => undefined, capture: () => sheet.value, editing: () => sheet.editing,
-        finishEditing: async () => { sheet.editing = false; sheet.value = 'finished cell'; },
+        finishEditing: async () => { sheet.editing = false; sheet.value = 'finished cell'; options.onChange(); },
         setDark() {}, setLocale() {}, dispose() { sheet.disposed++; } };
     },
     subscribe: (subscribed, changed) => {
@@ -234,5 +238,48 @@ test('reports the edits of a closing page that lost to a newer revision', async 
   sheet.revision = 2;
   sheet.app.destroy();
   await assert.rejects(sheet.left[0].saving, { code: 'revision-conflict' });
+  sheet.window.close();
+});
+
+test('saves for a closing window at once, committing an open cell', async () => {
+  const sheet = followedSheet();
+  await sheet.app.ready;
+  await sheet.settle();
+  assert.equal(sheet.guard.unsaved(), false);
+  sheet.editing = true;
+  sheet.grid.onEditing();
+  assert.equal(sheet.guard.unsaved(), true);
+  const version = sheet.guard.version();
+  await sheet.guard.save();
+  assert.equal(sheet.cells, 'finished cell');
+  assert.equal(sheet.guard.unsaved(), false);
+  assert.equal(sheet.guard.version(), version);
+
+  sheet.revision = 7;
+  sheet.grid.onChange();
+  const failing = sheet.guard.version();
+  await sheet.guard.save();
+  assert.equal(sheet.guard.unsaved(), true);
+  assert.equal(sheet.guard.version(), failing);
+  sheet.app.destroy();
+  assert.equal(sheet.guard, undefined);
+  sheet.window.close();
+});
+
+test('a closing window waits for the running save before saving the rest', async () => {
+  const sheet = await editedSheet();
+  let release;
+  sheet.sending = new Promise(resolve => { release = resolve; });
+  await sheet.tick();
+  sheet.value = 'second';
+  sheet.grid.onChange();
+  const closing = sheet.guard.save();
+  assert.deepEqual(sheet.patches, [1]);
+  release();
+  await closing;
+  assert.deepEqual(sheet.patches, [1, 2]);
+  assert.equal(sheet.cells, 'second');
+  assert.equal(sheet.guard.unsaved(), false);
+  sheet.app.destroy();
   sheet.window.close();
 });

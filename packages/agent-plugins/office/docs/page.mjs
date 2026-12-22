@@ -150,8 +150,8 @@ function editorStatus({ incoming, snapshot, dirty }, t) {
 }
 
 function mountDocument(context, hooks, target, snapshot, adapter) {
-  const { root, signal, t, onLeaveSave } = context;
-  const state = { snapshot, busy: false, writing: undefined, dirty: false, incoming: undefined };
+  const { root, signal, t, onLeaveSave, guardClose } = context;
+  const state = { snapshot, busy: false, writing: undefined, dirty: false, edits: 0, incoming: undefined };
   const frame = node(root, 'section', 'jini-office-docs jini-office-docs-embedded-document');
   const title = node(root, 'h2', 'jini-office-docs-title', snapshot.title);
   const status = node(root, 'p', 'jini-office-docs-status');
@@ -201,6 +201,11 @@ function mountDocument(context, hooks, target, snapshot, adapter) {
     const saving = state.writing ?? edit(editor.read().html, controls.reviewing());
     saving.catch(() => {});
     onLeaveSave?.(saving, { id: target.ref, title: state.snapshot.title });
+  }
+
+  /** Saves before the window closes. As above, a running write is the save of an unsaved edit. */
+  function saveOnClose() {
+    return state.writing ?? run(() => save(editor.read().html, controls.reviewing()));
   }
 
   function close() {
@@ -267,7 +272,7 @@ function mountDocument(context, hooks, target, snapshot, adapter) {
     root: surface, html: snapshot.html, label: snapshot.title + ' ' + t('content'),
     readOnly: snapshot.pending > 0, translate: t,
     Glyph: hooks.Glyph, imageSource: hooks.imageSource,
-    onChange() { state.dirty = true; update(); },
+    onChange() { state.edits += 1; state.dirty = true; update(); },
     onSelection(selection) { hooks.onSelection?.({ target, selection }); },
   });
   update();
@@ -275,7 +280,8 @@ function mountDocument(context, hooks, target, snapshot, adapter) {
   const unsubscribe = hooks.subscribe?.(target, onSnapshot);
   const request = connectedEditor({ editor, state, target, signal, save: html => write(() => save(html, false)) });
   const disconnect = hooks.connectLive?.(target, request);
-  return () => { disconnect?.(); unsubscribe?.(); close(); };
+  const unguard = guardClose?.({ unsaved: () => state.dirty, version: () => state.edits, save: saveOnClose });
+  return () => { unguard?.(); disconnect?.(); unsubscribe?.(); close(); };
 }
 
 export function createDocsPage(hooks = {}) {

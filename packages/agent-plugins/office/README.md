@@ -47,7 +47,16 @@ seconds. A failed save shows at the top of the Office page, or goes to
 Slides, Docs and Spreadsheets all do this. Their save must outlive the page, so do
 not tie it to a signal that aborts when the page closes. A document that changed
 elsewhere fails with `revision-conflict` instead of being overwritten.
-Closing the browser tab or the app window does not wait for this save.
+
+Closing or reloading the browser tab, or closing the app window, with unsaved
+edits is refused once (`beforeunload`) and the save starts at once. An adapter
+takes part with `guardClose({ unsaved(), version(), save() })` from its mount
+input, which returns a function that removes the guard. `version()` changes with
+each edit, and `save()` settles when the save has ended. A browser shows its
+"leave page?" prompt; a desktop window just stays open. If that save fails, or
+takes longer than ten seconds, the next attempt to close goes through, until
+there is a new edit. A save left running by an earlier page also holds the window.
+In Spreadsheets, an open cell counts as unsaved even before anything is typed.
 
 For PDFs, import `loadPdfPage` from the declared `pdf/page.js` asset and set
 `loaders.pdf` to `() => loadPdfPage({ transport, library, ui })`. The adapter lazily
