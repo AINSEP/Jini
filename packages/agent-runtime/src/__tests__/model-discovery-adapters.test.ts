@@ -1,7 +1,8 @@
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { killProbeTree } from '../probe-tree.js';
 import { createEnvCredentialPort, defaultModelDiscoveryDeps, modelProbeTimeoutMs, parseClaudeInitializeMetadata, parsePiRpcMetadata, probeAgentCatalog, probeClaudeInitialize, probeCliCache, probeCliSubcommand, probeProviderApi } from '../model-discovery-adapters.js';
 import { ModelProbeError } from '../core/model-discovery-shared.js';
 import type { AgentDiscoveryConfiguration } from '../model-discovery-types.js';
@@ -463,5 +464,31 @@ describe('env credential port default base URLs', () => {
     const error = await port.connection(claude).catch((caught: unknown) => caught);
     expect(error).toMatchObject({ message: expect.stringContaining('Install the optional peer @jini-ai/integrations or inject ModelDiscoveryDeps.credential') });
     expect((error as Error).cause).toBe(missing);
+  });
+});
+
+describe('killProbeTree', () => {
+  const fake = (extra: { pid?: number; exitCode?: number | null } = {}) =>
+    ({ pid: 4321, exitCode: null, signalCode: null, kill: vi.fn(() => true), ...extra });
+  it('signals the whole group of a child that leads one', () => {
+    const child = fake(); const signalProcess = vi.fn(() => true as const);
+    killProbeTree({ child, signal: 'SIGTERM' }, { ownGroup: true, signalProcess });
+    expect(signalProcess).toHaveBeenCalledExactlyOnceWith(-4321, 'SIGTERM');
+    expect(child.kill).not.toHaveBeenCalled();
+  });
+  it('signals only the child without its own group, or when the group is gone', () => {
+    const plain = fake(); const signalProcess = vi.fn(() => true as const);
+    killProbeTree({ child: plain, signal: 'SIGKILL' }, { signalProcess });
+    expect(signalProcess).not.toHaveBeenCalled();
+    expect(plain.kill).toHaveBeenCalledExactlyOnceWith('SIGKILL');
+    const gone = fake();
+    killProbeTree({ child: gone, signal: 'SIGKILL' }, { ownGroup: true, signalProcess: vi.fn(() => { throw new Error('ESRCH'); }) });
+    expect(gone.kill).toHaveBeenCalledExactlyOnceWith('SIGKILL');
+  });
+  it('signals nothing after the child has exited', () => {
+    const child = fake({ exitCode: 0 }); const signalProcess = vi.fn(() => true as const);
+    killProbeTree({ child, signal: 'SIGKILL' }, { ownGroup: true, signalProcess });
+    expect(signalProcess).not.toHaveBeenCalled();
+    expect(child.kill).not.toHaveBeenCalled();
   });
 });

@@ -12,6 +12,7 @@ import {
 } from '@jini-ai/core/contracts/agents';
 import { CLAUDE_CODE_INITIALIZE_ARGS, CLAUDE_CODE_INITIALIZE_REQUEST, initializeModelsFromLine } from './claude-code-models.js';
 import { listProviderModels, type ProviderModelsInput } from './providers/model-catalog.js';
+import { killProbeTree } from './probe-tree.js';
 import { ambientCommandShell, execAgentFile, type AmbientCommandShell } from './invocation.js';
 import { observeDiscoveryProcess } from './discovery-policy.js';
 import { scheduleProbeProcess } from './probe-scheduler.js';
@@ -274,41 +275,41 @@ function runProcess(input: Parameters<ModelDiscoveryDeps['process']['run']>[0]):
     let captured = '';
     const { platform, fallbackComSpec } = ambientCommandShell({});
     const invocation = planCommandInvocation({ command: input.context.executable, platform, env: input.context.env }, { args: [...input.args], fallbackComSpec });
-    const tree = input.terminateProcessTree && process.platform !== 'win32';
+    const ownGroup = process.platform !== 'win32';
     let treeTimer: ReturnType<typeof setTimeout> | undefined;
     /** Settles the probe with the exec outcome; an error only rejects when nothing completed first. */
     const settle = (error: Error | null, stdout: string | Buffer, stderr: string | Buffer) => {
       if (error && !completed) reject(error);
       else resolve({ stdout: String(stdout), stderr: String(stderr) });
     };
-    const killTree = () => { if (tree && child.pid) { try { process.kill(-child.pid, 'SIGKILL'); } catch {} } };
+    const killTree = () => killProbeTree({ child, signal: 'SIGKILL' }, { ownGroup });
+    // A failed metadata script can leave helpers in its group after it has exited itself.
+    const sweepGroup = () => { if (input.terminateProcessTree && ownGroup && child.pid) { try { process.kill(-child.pid, 'SIGKILL'); } catch {} } };
     // execFile forwards `detached` to spawn at runtime, but its typings omit it; a typed
     // variable (not a literal) keeps the process-group option without a cast.
     const options: ExecFileOptions & Pick<SpawnOptions, 'detached'> = { cwd: input.context.cwd, env,
       timeout: input.timeoutMs, killSignal: 'SIGKILL', signal: input.signal, maxBuffer: 8 * 1024 * 1024,
-      detached: Boolean(tree),
+      detached: ownGroup,
       windowsHide: true,
       windowsVerbatimArguments: invocation.windowsVerbatimArguments,
     };
     const child = execFile(invocation.command, invocation.args, options, (error, stdout, stderr) => {
       if (treeTimer) clearTimeout(treeTimer);
       input.signal.removeEventListener('abort', killTree);
-      if (error) killTree();
+      if (error) { killTree(); sweepGroup(); }
       // Wait for a still-running child to close before settling; otherwise settle now.
       const settleOutcome = settle.bind(undefined, error, stdout, stderr);
       if (child.pid && child.exitCode === null && child.signalCode === null) child.once('close', settleOutcome);
       else settleOutcome();
     });
     void observeDiscoveryProcess(child);
-    if (tree) {
-      input.signal.addEventListener('abort', killTree, { once: true });
-      treeTimer = setTimeout(killTree, input.timeoutMs);
-      // No already-aborted check here: the probe scheduler refuses a cancelled signal immediately
-      // before running this executor, and nothing between that check and this line yields.
-    }
+    input.signal.addEventListener('abort', killTree, { once: true });
+    treeTimer = setTimeout(killTree, input.timeoutMs);
+    // No already-aborted check here: the probe scheduler refuses a cancelled signal immediately
+    // before running this executor, and nothing between that check and this line yields.
     if (input.complete) child.stdout?.on('data', (chunk) => {
       captured += String(chunk);
-      if (input.complete?.(captured)) { completed = true; child.kill('SIGKILL'); }
+      if (input.complete?.(captured)) { completed = true; killTree(); }
     });
     child.stdin?.on('error', () => {});
     child.stdin?.end(input.stdin);

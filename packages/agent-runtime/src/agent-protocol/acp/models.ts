@@ -13,6 +13,7 @@ import { createJsonLineStream } from '../core/json-line-stream.js';
 import type { JsonRpcId, UnknownRecord, TimerHandle } from './types.js';
 import { acpInitializeParams, DEFAULT_TIMEOUT_MS, MODEL_CONFIG_OPTION_IDS, unsupportedAcpProtocolVersionMessage } from './constants.js';
 import { resolveAcpTimeoutMs, asObject } from './json.js';
+import { killProbeTree } from '../../probe-tree.js';
 import { sendRpc, rpcErrorMessage } from './rpc.js';
 import { buildAcpSessionNewParams } from './session-params.js';
 
@@ -416,6 +417,8 @@ function startProbe({ config, resolve, reject }: {
     cwd: config.cwd,
     stdio: ['pipe', 'pipe', 'pipe'],
     env: { ...config.env },
+    // Its own process group, so finishing the probe also stops the helpers it started.
+    detached: process.platform !== 'win32',
   });
   void observeDiscoveryProcess(child);
   child.stdout.setEncoding('utf8');
@@ -470,7 +473,8 @@ function finishAcpProbeProcess({ child, complete }: {
     }, 250);
     exitTimer.unref();
   };
-  const killTimer = setTimeout(() => { if (child.exitCode === null) child.kill('SIGKILL'); }, 250);
+  const ownGroup = process.platform !== 'win32';
+  const killTimer = setTimeout(() => killProbeTree({ child, signal: 'SIGKILL' }, { ownGroup }), 250);
   killTimer.unref();
   child.once('close', settle);
   child.once('exit', afterExit);
@@ -478,7 +482,7 @@ function finishAcpProbeProcess({ child, complete }: {
   try {
     child.stdin.end();
   } catch {}
-  if (!child.killed) child.kill('SIGTERM');
+  if (!child.killed) killProbeTree({ child, signal: 'SIGTERM' }, { ownGroup });
 }
 
 /** Retains native current selection. Session creation can write CLI state/start services;
