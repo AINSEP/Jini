@@ -125,11 +125,11 @@ export function useComposerHandlePublisher(
   conversationRef.current = pane.conversation;
   useEffect(() => {
     if (!composerHandle) return undefined;
+    const appended = (text: string) => appendComposerDiscovery({ draft: composerDraftRef.current, insertText: text });
     composerHandle.current = {
       addFolders: pane.composer.addFolders,
-      insertText: (text) => {
-        pane.composer.setDraft(appendComposerDiscovery({ draft: composerDraftRef.current, insertText: text }));
-      },
+      insertText: (text) => pane.composer.setDraft(appended(text)),
+      insertDictation: (text) => (pane.composer.typeDraft ?? pane.composer.setDraft)(appended(text)),
       // `cancel` marks an idle conversation canceled too, hence the guard the Stop button gets by
       // only showing while streaming.
       stopRun: () => { if (conversationRef.current.isStreaming) conversationRef.current.cancel(); },

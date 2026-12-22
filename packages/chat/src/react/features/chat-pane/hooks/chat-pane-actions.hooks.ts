@@ -1,5 +1,6 @@
 import { useCallback, useEffect } from 'react';
 import type { ChatMessage } from '@jini-ai/chat';
+import { joinMessageOrigins, type ChatMessageOrigin } from '../../../../core/message-origin.js';
 import type { UseComposerResult } from '../../../hooks/useComposer.js';
 import type { UseConversationResult } from '../../../hooks/useConversation.js';
 import { findAwaitedTypedAnswerId, isChatPaneQueueableBlocker, type ChatPaneSendBlocker } from '../rules.js';
@@ -38,9 +39,10 @@ function usePaneSend({ options, state, controllers, composerState, queueActions,
     if (queueActions.isReserved() || !prompt || composerDeliveryBlocked({ delivering: deliveringTypedAnswerRef.current, starting: startingPromptRef.current, composer, submitted: submittedComposerRef.current })) return;
     setTypedAnswerNotice(null);
     guard.clearNotice();
+    const origin = readComposerOrigin({ composer });
     // Until upload completes, an empty attachment list is not evidence of a text-only answer.
     if (uploadingWhileStreaming) {
-      await sendOrdinaryTurn(prompt);
+      await sendOrdinaryTurn(prompt, { origin });
       return;
     }
     const typedAnswer = unansweredTypedAnswerTarget({
@@ -51,10 +53,10 @@ function usePaneSend({ options, state, controllers, composerState, queueActions,
       answeredQuestionId: answeredQuestionIdRef.current,
     });
     if (typedAnswer !== null) {
-      await answerWaitingQuestion({ ...typedAnswer, text: prompt });
+      await answerWaitingQuestion({ ...typedAnswer, text: prompt, origin });
       return;
     }
-    await sendOrdinaryTurn(prompt);
+    await sendOrdinaryTurn(prompt, { origin });
   }, [
     answerWaitingQuestion,
     composer,
@@ -80,7 +82,9 @@ function useRetryAndNewMessage({ state, controllers, composerState, send, queueA
       return;
     }
     if (queueActions.isReserved() || sendBlocker !== null || startingPromptRef.current) return;
-    await sendGuardedPrompt({ redaction: refused.redaction, attachments: refused.attachments, composerDraft: refused.draft, folders: refused.folders });
+    const origin = joinMessageOrigins({ origins: [refused.origin,
+      ...(latestComposerRef.current.draft ? [readComposerOrigin({ composer: latestComposerRef.current.composer })] : [])] });
+    await sendGuardedPrompt({ redaction: refused.redaction, origin, attachments: refused.attachments, composerDraft: refused.draft, folders: refused.folders });
   }, [send, sendBlocker, sendGuardedPrompt, queueActions]);
 
   const sendAsNewMessage = useCallback(async () => {
@@ -88,7 +92,7 @@ function useRetryAndNewMessage({ state, controllers, composerState, send, queueA
     if (queueActions.isReserved() || !prompt || composerDeliveryBlocked({ delivering: deliveringTypedAnswerRef.current, starting: startingPromptRef.current, composer, submitted: submittedComposerRef.current })) return;
     setTypedAnswerNotice(null);
     guard.clearNotice();
-    await sendOrdinaryTurn(prompt);
+    await sendOrdinaryTurn(prompt, { origin: readComposerOrigin({ composer }) });
   }, [composer, guard.clearNotice, sendOrdinaryTurn, queueActions]);
 
   // A send shortcut must honor the same mid-run delivery contract as the Send button.
@@ -182,6 +186,11 @@ function usePaneReset({ options, state, controllers, queueActions }: PaneEnviron
     setQueuedInputs([]);
     refusedSendRef.current = null;
   }, [composer, conversation, guard.clearNotice, options.initialMessages, queueActions.reset]);
+}
+
+/** A host-made controller that records no origin cannot vouch for its draft. */
+function readComposerOrigin({ composer }: { composer: UseComposerResult }, _options = {}): ChatMessageOrigin {
+  return composer.readDraftOrigin?.() ?? 'programmatic';
 }
 
 /** The conversation copies run events onto its messages one effect after streaming stops, so a

@@ -102,6 +102,8 @@ export interface ChatPaneRuntimeAccess {
 /** Imperative access to the composer draft, published by the chat pane once mounted. */
 export interface ChatPaneComposerHandle {
   insertText: (text: string) => void;
+  /** `insertText` for dictation the person started; keeps the draft's origin. */
+  insertDictation?: (text: string) => void;
   addFolders: (input: { folders: readonly string[] }, options?: {}) => void;
 }
 /** The composer's native working-directory access; a falsy value keeps the chat pane's text-input fallback. */

@@ -13,6 +13,7 @@ import type { Logger } from '@jini-ai/core/primitives';
  * picker" or "session mode" is.
  */
 import { FolderChips } from './FolderChips.js';
+import { isPersonEvent } from '../util/person-event.js';
 import {
   useId,
   type ChangeEvent,
@@ -155,7 +156,7 @@ function ComposerInput({ base, composer, disabled, placeholder, view, t }: {
         placeholder={placeholder ?? t('Send a message…')}
         disabled={disabled}
         onChange={(e) => {
-          composer.setDraft(e.target.value);
+          writeFieldDraft({ composer, event: e });
           setSlashActiveIndex(0);
           setDismissedSlashDraft(null);
         }}
@@ -203,6 +204,14 @@ function ComposerFooterLeading({ base, attachmentPicker, disabled, view, t, work
           onPickWorkingDirectory={onPickWorkingDirectory} disabled={disabled} open={workdirOpen} draft={workdirDraft} position={pickerMenuPosition}
           onToggle={toggleWorkdir} onDraftChange={setWorkdirDraft} onConfirm={confirmWorkdir} onClose={() => setWorkdirOpen(false)} t={t} />
   </>;
+}
+
+/** Scripted input, and undo or redo (which can bring code's text back), lose the composer origin. */
+function writeFieldDraft({ composer, event }: { composer: UseComposerResult; event: ChangeEvent<HTMLTextAreaElement> }): void {
+  const native = event.nativeEvent as Event & { inputType?: string };
+  const typed = isPersonEvent({ event: native }) && !native.inputType?.startsWith('history');
+  const write = (typed && composer.typeDraft) || composer.setDraft;
+  write(event.target.value);
 }
 
 function ComposerFooterTrailing({ base, view, t, composer, running, disabled, sendDisabled, onSend, onCancel, sendDisabledReason, sendDisabledReasonId, report }: {
