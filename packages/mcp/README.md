@@ -578,5 +578,6 @@ call, federation resolves that ID against the run grant and sends
 `{ id, name, mediaType, base64 }` under the MCP request metadata key
 `jini.ai/chatAttachment`. The default file limit is 100 MiB, configurable through the host attachment port. An unknown ID, a missing
 grant, and an ID owned by another run all return `PLUGIN_ATTACHMENT_NOT_FOUND`.
+An ID without its `attachment:` prefix returns `PLUGIN_ATTACHMENT_ID_INVALID`.
 The resolver uses the existing `AttachmentStore.resolveForRun` ownership and
 integrity checks. The server receives bytes and never needs a local host path.
