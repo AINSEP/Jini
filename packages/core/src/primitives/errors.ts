@@ -9,3 +9,24 @@ export function errorCodeOf({ error }: { error: unknown }, _optional: Record<str
 export function errorMessageOf({ error }: { error: unknown }, _optional: Record<string, never> = {}): string {
   return error instanceof Error ? error.message : String(error);
 }
+
+const BYTES_PER_MB = 1024 * 1024;
+
+/** Refusal for lack of disk space. The message is safe to show a person: it names no path. */
+export class StorageFullError extends Error {
+  readonly code: string = 'INSUFFICIENT_STORAGE';
+  readonly status = 507;
+  /** Free megabytes, rounded down. */
+  readonly freeMb: number;
+  /** Megabytes the operation needs, rounded up. */
+  readonly neededMb: number;
+
+  constructor({ freeBytes, requiredBytes }: { freeBytes: number; requiredBytes: number }, { message }: { message?: string } = {}) {
+    const freeMb = Math.floor(freeBytes / BYTES_PER_MB);
+    const neededMb = Math.ceil(requiredBytes / BYTES_PER_MB);
+    super(message ?? `The disk is almost full (${freeMb} MB free, needs ${neededMb} MB). Free space or grow the disk.`);
+    this.name = 'StorageFullError';
+    this.freeMb = freeMb;
+    this.neededMb = neededMb;
+  }
+}

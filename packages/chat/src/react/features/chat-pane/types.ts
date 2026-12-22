@@ -418,6 +418,8 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
   showThinking?: boolean;
   /** Render host controls beside Copy in each visible message action row. */
   renderMessageActions?: ((message: ChatMessage) => ReactNode) | undefined;
+  /** Host text under the named user messages (for example a failed save), keyed by message id. */
+  messageNotices?: Readonly<Record<string, string>> | undefined;
   /** Shows a split-arrow "fork" button beside Copy on each message. The host opens a new chat seeded
    * with a short summary and a link back to this one. Omit it and no button renders. */
   onForkFromMessage?: ((input: { messageId: string; sessionId: string }) => void) | undefined;

@@ -334,7 +334,14 @@ describe('schema-guided tool input normalization', () => {
   });
 
   it('requires one input object for object tools', async () => {
-    for (const input of [null, [], '3']) await expect(normalize(input)).rejects.toThrow('send one input object');
+    for (const input of [null, [], '3', 3]) await expect(normalize(input)).rejects.toThrow('send one input object');
+  });
+
+  it('treats an omitted input as an empty object for object tools, leaving required fields to validation', async () => {
+    expect(await normalize(undefined)).toEqual({ input: {}, notes: [] });
+    const seen: unknown[] = [];
+    await normalize(undefined, { ...registration, normalizeInput: ({ input }) => { seen.push(input); return { input, notes: [] }; } });
+    expect(seen).toEqual([{}]);
   });
 });
 

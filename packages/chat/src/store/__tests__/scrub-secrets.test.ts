@@ -1,0 +1,55 @@
+import { expect, it } from 'vitest';
+import { sql } from 'kysely';
+import { sqliteFixture } from './fixtures.js';
+import { scrubStoredChatSecrets } from '../runtime/scrub-secrets.js';
+
+// Assembled at run time so the repository holds no key-shaped literal.
+const KEY = `sk-${'a1b2'.repeat(6)}`;
+
+it('removes keys from old titles, text and error rows without touching order or times', async () => {
+  const fixture = await sqliteFixture();
+  try {
+    const store = fixture.make({ scopeId: 's', ownerKind: 'user', ownerId: 'u' });
+    await store.create({ id: 'c', title: `use ${KEY}` });
+    await store.appendMessage({ conversationId: 'c', message: { id: 'm1', role: 'user', content: 'clean' } });
+    await store.appendMessage({ conversationId: 'c', message: { id: 'm2', role: 'assistant', content: 'done', events: [{ kind: 'status', label: 'error', detail: `rejected ${KEY}` }] } });
+    await store.appendMessage({ conversationId: 'c', message: { id: 'm3', role: 'assistant', content: KEY, runId: 'r', runStatus: 'running' } });
+    // Legacy rows predate the write-time guard, so the key goes in underneath it.
+    await fixture.kernel.query(sql`update ai_chat_messages set content = ${`key ${KEY}`} where id = 'm1'`);
+    const stamps = () => fixture.kernel.query(sql`select m.id, m.position, m.created_at, c.updated_at from ai_chat_messages m join ai_chats c on c.id = m.conversation_id order by m.position`);
+    const before = await stamps();
+
+    const dry = await scrubStoredChatSecrets({ kernel: fixture.kernel }, { dryRun: true, batchSize: 1 });
+    expect(dry).toEqual({ scanned: 4, titles: 1, messages: 2, skipped: 1, cursor: null });
+    expect((await store.get({ id: 'c' }))?.title).toContain(KEY);
+
+    const run = await scrubStoredChatSecrets({ kernel: fixture.kernel }, { batchSize: 1 });
+    expect(run).toEqual(dry);
+    expect(JSON.stringify([await store.get({ id: 'c' }), (await store.messages({ conversationId: 'c' })).slice(0, 2)])).not.toContain(KEY);
+    expect(await stamps()).toEqual(before);
+    expect(await scrubStoredChatSecrets({ kernel: fixture.kernel })).toMatchObject({ titles: 0, messages: 0 });
+  } finally { await fixture.close(); }
+});
+
+it('leaves a message edited between the read and the write, and resumes from its cursor', async () => {
+  const fixture = await sqliteFixture();
+  try {
+    const store = fixture.make({ scopeId: 's', ownerKind: 'user', ownerId: 'u' });
+    await store.create({ id: 'c' });
+    await store.appendMessage({ conversationId: 'c', message: { id: 'm', role: 'assistant', content: KEY } });
+    const abort = new AbortController();
+    const first = await scrubStoredChatSecrets({ kernel: fixture.kernel }, { signal: abort.signal, onPage: () => abort.abort() });
+    expect(first.cursor).toEqual({ table: 'titles', afterId: 'c' });
+    let edited: Promise<unknown> = Promise.resolve();
+    const run = await scrubStoredChatSecrets({ kernel: fixture.kernel }, {
+      cursor: first.cursor!,
+      redactUserText: ({ text }) => {
+        if (text === KEY) edited = fixture.kernel.query(sql`update ai_chat_messages set content = 'edited' where id = 'm'`);
+        return { text: text.replace(KEY, ''), secretRedacted: true, count: 1 };
+      },
+    });
+    await edited;
+    expect(run).toMatchObject({ messages: 0, skipped: 1 });
+    expect((await store.messages({ conversationId: 'c' }))[0]?.content).toBe('edited');
+  } finally { await fixture.close(); }
+});

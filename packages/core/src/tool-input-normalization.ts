@@ -255,7 +255,8 @@ async function normalizeWithinGate(
   { input, registration, deferUnknownFields }: { input: unknown; registration: NormalizationRegistration; deferUnknownFields: boolean },
 ): Promise<NormalizedToolInput> {
   const schema = registration.invocationSchema ?? registration.descriptor.inputSchema;
-  input = unwrapToolInputEnvelope({ input, schema });
+  // A call with no arguments often arrives with no input at all; validation still reports what is missing.
+  input = input === undefined && isObjectTool(schema) ? {} : unwrapToolInputEnvelope({ input, schema });
   if (!deferUnknownFields && isObjectTool(schema) && !object(input)) throw new ToolInputError({ message: `${registration.descriptor.id}: send one input object containing the tool's fields.` });
   const notes: string[] = [];
   let normalized = walkRoot({ input, schema, notes, validateClosed: false, keysOnly: false });

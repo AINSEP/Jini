@@ -3,7 +3,7 @@ import type { ChatMessage } from "../../core/messages.js";
 import type { LastConversationStore } from "./last-conversation-store.js";
 import { activeRunStub, messageWriteKey, persistableMessages } from "../../core/assistant-client/messages.js";
 import type { AssistantConversation } from "../../core/assistant-client/messages.js";
-import type { AssistantChatsPort, AssistantChatsClientPorts, AssistantChatsClient, UseAssistantChats, SaveOutcome } from "./assistant-chats-contracts.js";
+import type { AssistantChatsPort, AssistantChatsClientPorts, AssistantChatsClient, UseAssistantChats, SaveOutcome, MessageSaveResult, UseAssistantChatsOptions } from "./assistant-chats-contracts.js";
 import { useForkFromMessage } from "./fork-from-message.js";
 import { createAssistantSaveAttempts, type SaveWithRetry } from './assistant-chat-save-attempts.js';
 
@@ -17,7 +17,7 @@ export function createAssistantChatsClient({ ports }: { ports: AssistantChatsCli
     attemptSave: ({ port, conversationId, message, attempt, isDisposed }: { port: AssistantChatsPort; conversationId: string; message: ChatMessage; attempt: number; isDisposed: () => boolean }, _options: Record<string, never> = {}) => attempts.attemptSave(port, conversationId, message, attempt, isDisposed),
     summarizeFlushOutcomes: ({ results, isConversationStillActive }: { results: Parameters<typeof summarizeFlushOutcomes>[0]; isConversationStillActive: boolean }, _options: Record<string, never> = {}) => summarizeFlushOutcomes(results, isConversationStillActive),
     resolveRememberedConversation: (required: Parameters<typeof resolveRememberedConversation>[0], _options: Record<string, never> = {}) => resolveRememberedConversation(required),
-    useAssistantChats: ({ port }: { port: AssistantChatsPort }, options: { lastConversation?: LastConversationStore } = {}) => useAssistantChats({ port, ports, saveWithRetry: attempts.saveWithRetry }, options),
+    useAssistantChats: ({ port }: { port: AssistantChatsPort }, options: UseAssistantChatsOptions = {}) => useAssistantChats({ port, ports, saveWithRetry: attempts.saveWithRetry }, options),
   };
 }
 
@@ -188,7 +188,7 @@ function useAssistantChatState(
    */
   const writtenRef = useRef<Map<string, Set<string>>>(new Map());
   /** Dedup keys include scheduled writes; dispatch must await their actual completion. */
-  const messagePendingRef = useRef<Map<string, Map<string, Promise<SaveOutcome>>>>(new Map());
+  const messagePendingRef = useRef<Map<string, Map<string, Promise<MessageSaveResult>>>>(new Map());
   /**
    * Write keys (message id plus run id) whose active-run stub has already been written, keyed by conversation — see
    * {@link persistRunStub}'s own doc.
@@ -608,9 +608,26 @@ function useRenameAssistantChat({ setConversations, portRef, refresh, markListMu
   return rename;
 }
 
-function useTrackedAssistantMessageSave({ messagePendingRef, disposedRef, runStubPendingRef, portRef, saveWithRetry }: Pick<ChatState, "messagePendingRef" | "disposedRef" | "runStubPendingRef" | "portRef"> & { saveWithRetry: SaveWithRetry }) {
-  const saveTrackedMessage = useCallback(({ conversationId, message }: { conversationId: string; message: ChatMessage }, _optional = {}): Promise<SaveOutcome> => {
-    const pending = messagePendingRef.current.get(conversationId) ?? new Map<string, Promise<SaveOutcome>>();
+function describeSave(ports: AssistantChatsClientPorts, outcome: SaveOutcome, error: unknown): MessageSaveResult {
+  if (outcome === "saved") return { outcome };
+  const failure = error as { message?: unknown; code?: unknown } | undefined;
+  const status = ports.statusOf({ error }, {});
+  const fallback = status === undefined ? "CHAT_SAVE_FAILED" : `HTTP_${status}`;
+  return {
+    outcome,
+    reason: typeof failure?.message === "string" && failure.message ? failure.message : "The message could not be saved.",
+    code: typeof failure?.code === "string" ? failure.code : fallback,
+  };
+}
+
+function useTrackedAssistantMessageSave({ messagePendingRef, disposedRef, runStubPendingRef, portRef, ports, saveWithRetry, onMessageSave }: Pick<ChatState, "messagePendingRef" | "disposedRef" | "runStubPendingRef" | "portRef"> & { ports: AssistantChatsClientPorts; saveWithRetry: SaveWithRetry; onMessageSave: UseAssistantChatsOptions["onMessageSave"] }) {
+  /** Writes that last failed, so a repeat of one is not reported as stored. */
+  const failuresRef = useRef<Map<string, MessageSaveResult>>(new Map());
+  // A ref keeps the save's identity stable when the host passes a new callback each render.
+  const reportRef = useRef(onMessageSave);
+  reportRef.current = onMessageSave;
+  const saveTrackedMessage = useCallback(({ conversationId, message }: { conversationId: string; message: ChatMessage }, _optional = {}): Promise<MessageSaveResult> => {
+    const pending = messagePendingRef.current.get(conversationId) ?? new Map<string, Promise<MessageSaveResult>>();
     messagePendingRef.current.set(conversationId, pending);
     const key = messageWriteKey({ message }, {});
     const existing = pending.get(key);
@@ -618,7 +635,18 @@ function useTrackedAssistantMessageSave({ messagePendingRef, disposedRef, runStu
     const isDisposed = () => disposedRef.current;
     const write = (async () => {
       await runStubPendingRef.current.get(conversationId)?.get(key);
-      return saveWithRetry(portRef.current, conversationId, message, isDisposed);
+      let failure: unknown;
+      const outcome = await saveWithRetry(portRef.current, conversationId, message, isDisposed, error => { failure = error; });
+      const result = describeSave(ports, outcome, failure);
+      const failureKey = JSON.stringify([conversationId, key]);
+      if (result.outcome === "saved") failuresRef.current.delete(failureKey);
+      else failuresRef.current.set(failureKey, result);
+      try {
+        reportRef.current?.({ conversationId, messageId: message.id, result });
+      } catch (error) {
+        console.warn("CHAT_SAVE_REPORT_FAILED: onMessageSave threw.", error);
+      }
+      return result;
     })();
     pending.set(key, write);
     void write.then(() => {
@@ -626,11 +654,15 @@ function useTrackedAssistantMessageSave({ messagePendingRef, disposedRef, runStu
       if (pending.size === 0) messagePendingRef.current.delete(conversationId);
     });
     return write;
-  }, [messagePendingRef, disposedRef, runStubPendingRef, saveWithRetry, portRef]);
-  return saveTrackedMessage;
+  }, [messagePendingRef, disposedRef, runStubPendingRef, saveWithRetry, portRef, ports]);
+  const failureFor = useCallback((conversationId: string, key: string) =>
+    failuresRef.current.get(JSON.stringify([conversationId, key])), []);
+  return { saveTrackedMessage, failureFor };
 }
 
-function useFlushAssistantMessages({ writtenRef, activeIdRef, refresh, saveTrackedMessage }: Pick<ChatState, "writtenRef" | "activeIdRef"> & { refresh: ChatList["refresh"]; saveTrackedMessage: ReturnType<typeof useTrackedAssistantMessageSave> }) {
+type TrackedSave = ReturnType<typeof useTrackedAssistantMessageSave>;
+
+function useFlushAssistantMessages({ writtenRef, activeIdRef, refresh, saveTrackedMessage }: Pick<ChatState, "writtenRef" | "activeIdRef"> & { refresh: ChatList["refresh"]; saveTrackedMessage: TrackedSave["saveTrackedMessage"] }) {
   /** Writes whatever in `messages` has settled and is not already stored, into `conversationId`. */
   const flush = useCallback(
     (conversationId: string, messages: ChatMessage[]) => {
@@ -649,7 +681,7 @@ function useFlushAssistantMessages({ writtenRef, activeIdRef, refresh, saveTrack
         pending.map(async (message) => {
           return {
             message,
-            outcome: await saveTrackedMessage({ conversationId, message }, {}),
+            outcome: (await saveTrackedMessage({ conversationId, message }, {})).outcome,
           };
         }),
       ).then((results) => {
@@ -684,9 +716,9 @@ function useFlushAssistantMessages({ writtenRef, activeIdRef, refresh, saveTrack
   return flush;
 }
 
-function usePersistAssistantTurn({ writtenRef, messagePendingRef, saveTrackedMessage }: Pick<ChatState, "writtenRef" | "messagePendingRef"> & { saveTrackedMessage: ReturnType<typeof useTrackedAssistantMessageSave> }) {
+function usePersistAssistantTurn({ writtenRef, messagePendingRef, saveTrackedMessage, failureFor }: Pick<ChatState, "writtenRef" | "messagePendingRef"> & TrackedSave) {
   /**
-   * Writes ONE user turn durably, right now, and reports nothing back but completion.
+   * Writes ONE user turn durably, right now, and resolves with how it ended.
    *
    * Defect 2 of the 2026-09-11 chat-lifecycle repair. Until this existed, the only writer of a user
    * turn was {@link flush} — driven asynchronously off `onMessagesChange` deltas, with no ordering
@@ -707,27 +739,28 @@ function usePersistAssistantTurn({ writtenRef, messagePendingRef, saveTrackedMes
    *   so a run and its message can never land in two different conversations.
    * @param message - The exact `ChatMessage` being sent. Its `id` is the idempotency key:
    *   `saveMessage` PUTs to `/messages/<id>`, so writing the same message twice is one row.
-   * @returns Nothing, always — never rejects. A caller that cannot make the turn durable must still
-   *   be able to send it.
+   * @returns `saved`, or the failure with its reason and code. Never rejects: a caller that cannot make
+   *   the turn durable must still be able to send it.
    * @complexity O(1) plus one PUT and its retry ladder.
    */
-  const persistUserTurn = useCallback(async (conversationId: string, message: ChatMessage): Promise<void> => {
+  const persistUserTurn = useCallback(async (conversationId: string, message: ChatMessage): Promise<MessageSaveResult> => {
     const written = writtenRef.current.get(conversationId) ?? new Set<string>();
     writtenRef.current.set(conversationId, written);
     const key = messageWriteKey({ message }, {});
     // A new chat's first delta often reaches flush before transport reaches this method. The
     // dedup bit then means "scheduled", not "committed"; wait on the same PUT before dispatch.
     const pending = messagePendingRef.current.get(conversationId)?.get(key);
-    if (pending) { await pending; return; }
-    if (written.has(key)) return;
+    if (pending) return pending;
+    if (written.has(key)) return failureFor(conversationId, key) ?? { outcome: "saved" };
     written.add(key);
 
-    const outcome = await saveTrackedMessage({ conversationId, message }, {});
+    const result = await saveTrackedMessage({ conversationId, message }, {});
     // Same rule `summarizeFlushOutcomes` applies to a settled batch, for the same reason: only an
     // outcome that could plausibly succeed later is worth handing back to `flush`. Re-queueing a
     // permanent failure would make every later delta re-send a doomed request.
-    if (outcome !== "saved") written.delete(key);
-  }, [saveTrackedMessage, writtenRef, messagePendingRef]);
+    if (result.outcome !== "saved") written.delete(key);
+    return result;
+  }, [saveTrackedMessage, failureFor, writtenRef, messagePendingRef]);
   return persistUserTurn;
 }
 
@@ -897,7 +930,7 @@ function useAssistantMessageChanges({ activeIdRef, flush, ensureConversationId, 
 
 function useAssistantChats(
   { port, ports, saveWithRetry }: { port: AssistantChatsPort; ports: AssistantChatsClientPorts; saveWithRetry: SaveWithRetry },
-  { lastConversation }: { lastConversation?: LastConversationStore } = {},
+  { lastConversation, onMessageSave }: UseAssistantChatsOptions = {},
 ): UseAssistantChats {
   const state = useAssistantChatState(port, { ...(lastConversation === undefined ? {} : { lastConversation }) });
   const { conversations, activeId, paneKey, initialMessages } = state;
@@ -907,9 +940,9 @@ function useAssistantChats(
   const create = useCreateAssistantChat({ ...state, markListMutated: list.markListMutated });
   const remove = useRemoveAssistantChat({ ...state, refresh: list.refresh, conversationsRef: list.conversationsRef, select });
   const rename = useRenameAssistantChat({ ...state, ...list });
-  const saveTrackedMessage = useTrackedAssistantMessageSave({ ...state, saveWithRetry });
+  const { saveTrackedMessage, failureFor } = useTrackedAssistantMessageSave({ ...state, ports, saveWithRetry, onMessageSave });
   const flush = useFlushAssistantMessages({ ...state, refresh: list.refresh, saveTrackedMessage });
-  const persistUserTurn = usePersistAssistantTurn({ ...state, saveTrackedMessage });
+  const persistUserTurn = usePersistAssistantTurn({ ...state, saveTrackedMessage, failureFor });
   const persistRunStub = usePersistAssistantStub({ ...state, ports });
   const ensureConversationId = useAdoptAssistantChat({ ...state, markListMutated: list.markListMutated });
   const onMessagesChange = useAssistantMessageChanges({ ...state, flush, ensureConversationId, persistRunStub });
