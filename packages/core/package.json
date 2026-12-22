@@ -60,6 +60,7 @@
       "./plugin-directory": "universal",
       "./filesystem": "universal",
       "./stale-chunk": "universal",
+      "./recoverable-lazy": "universal",
       "./optional-peer": "universal",
       "./contracts/cards": "universal",
       "./contracts/credentials": "universal",
@@ -336,6 +337,7 @@
         "./fetch": "fetch",
         "./settings": "settings",
         "./operator-locale": "settings",
+        "./recoverable-lazy": "stale-chunk",
         "./provider-registry": "providers",
         "./provider-entry": "providers",
         "./provider-entry/testkit": "providers",
@@ -656,6 +658,11 @@
       "types": "./dist/stale-chunk.d.ts",
       "import": "./dist/stale-chunk.js",
       "default": "./dist/stale-chunk.js"
+    },
+    "./recoverable-lazy": {
+      "types": "./dist/recoverable-lazy.d.ts",
+      "import": "./dist/recoverable-lazy.js",
+      "default": "./dist/recoverable-lazy.js"
     },
     "./optional-peer": {
       "types": "./dist/optional-peer.d.ts",

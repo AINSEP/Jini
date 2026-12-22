@@ -90,7 +90,9 @@ function publicRow(routine: Routine): RoutineRow {
 
 function commandEffects(required: RoutineCommandsRequired, { log }: RoutineCommandsOptions) {
   function report(event: string, error: unknown, routineId: string): void {
-    try { log?.({ event, error, routineId }); } catch { /* Diagnostics cannot undo a committed mutation. */ }
+    // The host's log port receives the original error object.
+    const entry = { event, error, routineId };
+    try { log?.(entry); } catch { /* Diagnostics cannot undo a committed mutation. */ }
   }
 
   return (kind: Command, routineId: string, enabled: boolean) => {
