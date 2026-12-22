@@ -32,8 +32,9 @@ export interface PdfField {
 
 /** Positions are fractions of the rotated page from the top-left, like signing field bounds. */
 export interface PdfLayoutText { readonly text: string; readonly x: number; readonly y: number; readonly width: number; readonly height: number }
+// A printed checkbox is listed too: its `y` is the bottom edge, and it is the only kind with a `height`.
 /** A blank to write on: an underscore run in the text, or a thin painted rule. `y` is the line itself. */
-export interface PdfLayoutLine { readonly source: 'underscore' | 'rule'; readonly x: number; readonly y: number; readonly width: number; readonly near?: string; readonly blank?: string }
+export interface PdfLayoutLine { readonly source: 'underscore' | 'rule' | 'checkbox'; readonly height?: number; readonly x: number; readonly y: number; readonly width: number; readonly near?: string; readonly blank?: string }
 export interface PdfPageLayout {
   readonly page: number;
   readonly height?: number;

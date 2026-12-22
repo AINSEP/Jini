@@ -6,6 +6,8 @@ import type { PdfLayoutLine, PdfLayoutText, PdfPageLayout, PdfSigningRect } from
 export interface PdfPathOperators {
   readonly save: number; readonly restore: number; readonly transform: number;
   readonly constructPath: number; readonly endPath: number;
+  /** Paint operators that draw an outline. A small filled square without one is a bullet, not a checkbox. */
+  readonly outlinePaints?: ReadonlySet<number>;
 }
 
 type Matrix = [number, number, number, number, number, number];
@@ -96,21 +98,48 @@ function underscoreLines(runs: readonly TextRun[]): PdfLayoutLine[] {
   return lines;
 }
 
+const checkboxGlyph = /[☐□❏❐❑❒]|\[\s?\]/gu;
+
+/** Checkboxes typed as text, such as "[ ] Yes". The box is as wide as the text is tall. */
+function glyphBoxes(runs: readonly TextRun[], aspect: number): PdfLayoutLine[] {
+  return runs.flatMap((run) => [...run.text.matchAll(checkboxGlyph)].map((match) => ({
+    source: 'checkbox' as const, x: round(run.x + advanceByIndex(run, match.index)), y: round(run.y + run.height),
+    width: round(run.height * aspect), height: run.height, near: run.text.slice(match.index).slice(0, 80) })));
+}
+
+/** The text printed closest to a drawn box on its row, so each box can be told apart by its label. */
+function besideText(box: PdfLayoutLine, runs: readonly TextRun[]) {
+  const top = box.y - (box.height ?? 0);
+  const gap = (run: TextRun) => Math.max(0, run.x - box.x - box.width, box.x - run.x - run.width);
+  const row = runs.filter((run) => run.y < box.y && run.y + run.height > top).sort((a, b) => gap(a) - gap(b));
+  return row[0] && { near: row[0].text.slice(0, 80) };
+}
+
 type Viewport = ReturnType<PDFPageProxy['getViewport']>;
 
+/** Roughly square, between 6 and 20 points a side. */
+function isCheckboxSize(across: number, down: number) {
+  return Math.min(across, down) >= 6 && Math.max(across, down) <= 20 && Math.abs(across - down) <= 1.5;
+}
+
+// A small outlined square is a checkbox instead of a rule line.
 /** A painted path's box as a rule line when it is thin, horizontal and at least 6% of the page wide. */
-function ruleLine({ viewport, ctm, minMax }: { viewport: Viewport; ctm: Matrix; minMax: ArrayLike<number> }): PdfLayoutLine | undefined {
+function paintedLine({ viewport, ctm, minMax, outlined }: { viewport: Viewport; ctm: Matrix; minMax: ArrayLike<number>; outlined: boolean }): PdfLayoutLine | undefined {
   const [minX = 0, minY = 0, maxX = 0, maxY = 0] = Array.from(minMax);
   const [[x1, y1], [x2, y2]] = [apply(ctm, minX, minY), apply(ctm, maxX, maxY)]
     .map(([x, y]) => viewport.convertToViewportPoint(x, y) as [number, number]) as [[number, number], [number, number]];
-  const width = Math.abs(x2 - x1) / viewport.width;
-  if (width < 0.06 || Math.abs(y2 - y1) / viewport.height > 0.006) return undefined;
-  return { source: 'rule', x: round(Math.min(x1, x2) / viewport.width), y: round(Math.max(y1, y2) / viewport.height), width: round(width) };
+  const [across, down] = [Math.abs(x2 - x1), Math.abs(y2 - y1)];
+  const width = across / viewport.width;
+  const position = { x: round(Math.min(x1, x2) / viewport.width), y: round(Math.max(y1, y2) / viewport.height), width: round(width) };
+  if (outlined && isCheckboxSize(across, down)) return { source: 'checkbox', ...position, height: round(down / viewport.height) };
+  if (width < 0.06 || down / viewport.height > 0.006) return undefined;
+  return { source: 'rule', ...position };
 }
 
-function paintedRule({ viewport, ctm, args, endPath }: { viewport: Viewport; ctm: Matrix; args: unknown[]; endPath: number }) {
-  if (args[0] === endPath || !args[2]) return [];
-  const line = ruleLine({ viewport, ctm, minMax: args[2] as ArrayLike<number> });
+function paintedLines({ viewport, ctm, args, ops }: { viewport: Viewport; ctm: Matrix; args: unknown[]; ops: PdfPathOperators }) {
+  if (args[0] === ops.endPath || !args[2]) return [];
+  const outlined = ops.outlinePaints?.has(args[0] as number) ?? false;
+  const line = paintedLine({ viewport, ctm, minMax: args[2] as ArrayLike<number>, outlined });
   return line ? [line] : [];
 }
 
@@ -127,7 +156,7 @@ async function ruleLines({ page, ops }: { page: PDFPageProxy; ops: PdfPathOperat
     if (fn === ops.save) stack.push(ctm);
     else if (fn === ops.restore) ctm = stack.pop() ?? identity;
     else if (fn === ops.transform) ctm = multiply(ctm, args as Matrix);
-    else if (fn === ops.constructPath) lines.push(...paintedRule({ viewport, ctm, args, endPath: ops.endPath }));
+    else if (fn === ops.constructPath) lines.push(...paintedLines({ viewport, ctm, args, ops }));
   }
   return lines;
 }
@@ -135,8 +164,13 @@ async function ruleLines({ page, ops }: { page: PDFPageProxy; ops: PdfPathOperat
 export async function readPageLayout({ page, ops, forSigning }: { page: PDFPageProxy; ops?: PdfPathOperators | undefined; forSigning?: boolean | undefined }): Promise<PdfPageLayout> {
   const runs = await pageText(page, forSigning ? Infinity : maxText);
   const text = runs.slice(0, maxText);
-  const rules = ops ? await ruleLines({ page, ops }) : [];
-  return { page: page.pageNumber, height: page.getViewport({ scale: 1 }).height, text: text.map(({ fontFamily: _family, ...run }) => run),
-    lines: [...underscoreLines(text), ...rules].sort((a, b) => a.y - b.y || a.x - b.x),
+  const painted = ops ? await ruleLines({ page, ops }) : [];
+  const { width, height } = page.getViewport({ scale: 1 });
+  const drawn = painted.map((line) => line.source === 'checkbox' ? { ...line, ...besideText(line, text) } : line);
+  // A box can be painted twice (fill, then outline). Keep one of each position.
+  const lines = new Map([...underscoreLines(text), ...drawn, ...glyphBoxes(text, height / width)]
+    .map((line) => [`${line.source} ${line.x} ${line.y} ${line.width}`, line]));
+  return { page: page.pageNumber, height, text: text.map(({ fontFamily: _family, ...run }) => run),
+    lines: [...lines.values()].sort((a, b) => a.y - b.y || a.x - b.x),
     ...(forSigning && { placementText: runs.flatMap(printedBoxes) }) };
 }

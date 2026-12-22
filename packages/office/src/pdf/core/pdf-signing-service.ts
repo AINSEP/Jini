@@ -18,7 +18,7 @@ export type PdfSigningService = Pick<PdfSigningBridge, 'update'> & {
   layout(input: { id: string; pages?: number[] | undefined; includeRules?: boolean | undefined }): Promise<PdfPageLayout[]>;
   finish(input: Parameters<PdfSigningBridge['finish']>[0] & { chatId?: string | undefined }, actor: 'user' | 'agent', signal?: AbortSignal): Promise<PdfSigningDraft>;
   newDraft(input: PdfSigningTarget): { draft: PdfSigningDraft; undo: () => void };
-  blank(id: string, blankId: string): { position: Pick<PdfSigningFieldInput, 'page' | 'x' | 'y' | 'width' | 'height' | 'blank'>; page: PdfPageLayout } | undefined;
+  blank(id: string, blankId: string): { position: Pick<PdfSigningFieldInput, 'page' | 'x' | 'y' | 'width' | 'height' | 'blank'>; page: PdfPageLayout; checkbox: boolean } | undefined;
   placeFields(id: string, fields: PdfSigningFieldInput[]): Promise<PdfSigningFieldInput[]>;
   restoreField(input: { id: string; fieldId: string }): PdfSigningDraft;
   removeField(input: PdfSigningTarget & { fieldId: string }): { draft: PdfSigningDraft; undo: () => void };

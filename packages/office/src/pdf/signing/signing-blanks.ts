@@ -6,7 +6,7 @@ export function blankId(id: string, page: number, { x, y, width }: PdfLayoutLine
 }
 
 type Position = Pick<PdfSigningFieldInput, 'page' | 'x' | 'y' | 'width' | 'height' | 'blank'>;
-type LocatedBlank = { position: Position; page: PdfPageLayout };
+type LocatedBlank = { position: Position; page: PdfPageLayout; checkbox: boolean };
 
 function lineSize({ text, height = 792 }: PdfPageLayout, line: PdfLayoutLine) {
   const gap = (run: PdfPageLayout['text'][number]) => Math.abs(run.y + run.height - line.y) +
@@ -19,11 +19,14 @@ function onLine(id: string, page: PdfPageLayout, line: PdfLayoutLine): Position 
   const { height: points = 792, page: number } = page;
   const { x, width } = line;
   const fontSize = lineSize(page, line);
+  const blank = { id: blankId(id, number, line), fontSize };
+  // A printed checkbox is its own writing area: the mark goes exactly inside it.
+  if (line.source === 'checkbox') return { page: number, x, y: line.y - line.height!, width, height: line.height!, blank };
   const bottom = line.y + (line.source === 'underscore' ? fontSize * 0.125 / points : 0);
   if (x < 0 || x >= 1 || width <= 0 || bottom <= 0 || bottom > 1) return;
   const height = Math.min(bottom, (fontSize + 4) / points);
   return { page: number, x, y: bottom - height, width: Math.min(width, 1 - x), height,
-    blank: { id: blankId(id, number, line), fontSize } };
+    blank };
 }
 
 export function createBlankCache() {
@@ -35,7 +38,7 @@ export function createBlankCache() {
       if (!files.has(id) && files.size >= 24) files.delete(files.keys().next().value!);
       for (const page of layout) for (const line of page.lines) {
         const position = onLine(id, page, line);
-        if (position && found.size < 12_000) found.set(position.blank!.id, { position, page });
+        if (position && found.size < 12_000) found.set(position.blank!.id, { position, page, checkbox: line.source === 'checkbox' });
       }
       files.set(id, found);
       return layout;
