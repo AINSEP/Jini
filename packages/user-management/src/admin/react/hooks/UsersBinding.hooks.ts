@@ -2,7 +2,7 @@ import { ScopeContext, type UsersScope } from './UsersScope.hooks.js';
 export { useUsersScope } from './UsersScope.hooks.js';
 export type { UsersScope, UsersPageProps } from './UsersScope.hooks.js';
 import { createElement } from 'react';
-import { recoverableLazy } from '@jini-ai/ui-kit/react';
+import { recoverableLazy } from './RecoverableLazy.hooks.js';
 import type { ReactNode } from 'react';
 import type { AdminInstance } from '@jini-ai/core/contracts/admin-module';
 import { usersModule } from '../../users.module.js';

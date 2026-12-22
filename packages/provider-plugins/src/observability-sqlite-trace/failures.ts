@@ -18,11 +18,11 @@ export interface SqliteTraceDiagnostic {
 export type SqliteTraceFailureObservability = Pick<ObservabilityPort, 'trackOperation' | 'reportError'>;
 type Phase = 'open' | 'migration' | 'batch' | 'retention' | 'close';
 
-const numericKinds = new Map<number, SqliteTraceFailureKind>([
+const numericKinds: ReadonlyMap<number, SqliteTraceFailureKind> = new Map([
   [5, 'busy_locked'], [6, 'busy_locked'], [11, 'database_corrupt'],
   [13, 'disk_full'], [19, 'constraint'], [26, 'database_corrupt'],
 ]);
-const symbolicKinds = new Map<string, SqliteTraceFailureKind>([
+const symbolicKinds: ReadonlyMap<string, SqliteTraceFailureKind> = new Map([
   ['BUSY', 'busy_locked'], ['LOCKED', 'busy_locked'], ['CORRUPT', 'database_corrupt'],
   ['FULL', 'disk_full'], ['CONSTRAINT', 'constraint'], ['NOTADB', 'database_corrupt'],
 ]);
