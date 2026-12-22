@@ -2896,6 +2896,7 @@
     {
       "id": "7986724c0871",
       "reason": "Obsolete: the hand-written token pattern it explained is gone. es-module-lexer finds the specifiers now, and the new comment says why."
-    }
+    },
+    { "id": "ecc72a44ba06", "reason": "Obsolete: ChatPane has a `reporter` prop now, so the test passes one instead of wrapping the queue hook." }
   ]
 }

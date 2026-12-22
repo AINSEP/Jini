@@ -11,7 +11,6 @@ import { createFakeChatTransport } from '../../../../hooks/testing/fake-transpor
 import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { ChatPane } from '../../components/ChatPane.js';
-import { useQueuedMessages } from '../../hooks/useQueuedMessages.hooks.js';
 import { createTypedAnswerPoster } from '../../create-typed-answer-poster.js';
 import { CHAT_PANE_STYLES } from '../../styles.js';
 import type { ChatPaneActivity, ChatPaneAgent, ChatPaneComposerHandle, DeliverTypedAnswer } from '../../types.js';
@@ -1485,13 +1484,8 @@ describe('ChatPane per-message queue', () => {
     const transport = createFakeChatTransport();
     const image = { path: 'attachment:footer', name: 'footer.png', kind: 'image' as const };
     let transcript: ChatMessage[] = [];
-    // ChatPane has no `reporter` prop of its own; its public `useQueuedMessagesHook` seam lets the
-    // test hand the real queue hook a reporter.
-    const reportingQueue = reporter
-      ? { useQueuedMessagesHook: ((options, extra) => useQueuedMessages({ ...options, reporter }, extra)) as typeof useQueuedMessages }
-      : {};
     const view = renderWithChatSurfaces(<ChatPane transport={transport} agents={agents} initialDraft="first turn"
-      uploadAttachments={async () => [image]} onMessagesChange={messages => { transcript = messages; }} {...reportingQueue} />);
+      uploadAttachments={async () => [image]} onMessagesChange={messages => { transcript = messages; }} reporter={reporter} />);
     await userEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(transport.calls).toHaveLength(1));
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'were you stuck?' } });

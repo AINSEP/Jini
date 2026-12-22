@@ -101,11 +101,12 @@ function applyChatPaneDefaults(props: ChatPaneProps): ResolvedChatPaneProps {
   return resolved;
 }
 
-function resolveAgentControlOptions(agentControl: ChatPaneProps['agentControl']) {
+function resolveAgentControlOptions({ agentControl, reporter }: Pick<ChatPaneProps, 'agentControl' | 'reporter'>) {
   return definedProps({ source: {
     enabled: agentControl?.enabled ?? false,
     bridgeAccess: agentControl?.bridgeAccess,
     webmcp: agentControl?.webmcp,
+    reporter,
   } });
 }
 
@@ -162,6 +163,7 @@ function buildChatPaneArguments({ p, transport, runtimeView, apiModeConfigured }
     transport,
     useQueuedMessagesHook: p.useQueuedMessagesHook,
     report: p.report,
+    reporter: p.reporter,
     agents: runtimeView.agents,
     agentsLoading: runtimeView.scanningAgents,
     initialMessages: p.initialMessages,
@@ -243,7 +245,7 @@ export function ChatPane({ useAgentHandleHook = useAgentHandle, useTHook = useT,
   // No `runContext` here on purpose: agent-driven sends go through `pane.sendPrompt`, which builds
   // the context from the SAME `runContext` already handed to `useChatPane` above. A second copy
   // would be a second source of truth that could silently drift from the composer's.
-  useChatPaneAgentControlHook({ pane: pane }, resolveAgentControlOptions(p.agentControl));
+  useChatPaneAgentControlHook({ pane: pane }, resolveAgentControlOptions(p));
   // Selection resolution only returns available agents, so absence normally means nothing usable
   // is selected — except a configured BYOK turn (`apiModeConfigured`, computed above), which calls
   // the provider directly over HTTP and never touches the CLI inventory.

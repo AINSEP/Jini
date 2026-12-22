@@ -3,6 +3,7 @@ import type { ChatPaneTransportInput, useChatPaneTransport } from './hooks/useCh
 import type { ChatPaneReadiness } from './readiness.js';
 import type { useQueuedMessages } from './hooks/useQueuedMessages.hooks.js';
 import type { Logger } from '@jini-ai/core/primitives';
+import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import type { useAgentHandle } from '@jini-ai/ui';
 import type { useT } from '../../hooks/context.js';
 import type { useComposerHandlePublisher } from './components/ChatPane.js';
@@ -245,6 +246,8 @@ export type DeliverMidRunMessage = (input: { runId: string; text: string; attach
 
 export interface ChatPaneProps extends UserTextRedactionOptions {
   report?: Pick<Logger, 'error'> | undefined;
+  /** Records a failed queued message or agent-control action, so the notice carries an error id. */
+  reporter?: Pick<ErrorReporter, 'record'> | undefined;
   useAgentHandleHook?: typeof useAgentHandle;
   useTHook?: typeof useT;
   useChatPaneSurfaceHook?: typeof useChatPaneSurface;

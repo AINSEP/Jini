@@ -171,9 +171,28 @@ export const antigravityAgentDef = {
   // Keep separate mutable arrays for the public release probe and discovery.
   listModels: { ...AGY_MODEL_LISTING, args: [...AGY_MODEL_LISTING.args] },
   // Checked against agy 1.4.2 and https://antigravity.google/docs/cli/headless/.
-  fallbackModelsAssertedAt: '2026-10-24',
+  // The model rows were checked again on 2026-12-22 against `agy models` from agy 1.6.2. Rows it no
+  // longer lists stay for people who saved one.
+  fallbackModelsAssertedAt: '2026-12-22',
   fallbackModels: [
     DEFAULT_MODEL_OPTION,
+    { id: 'gemini-4-neon-high', label: 'Gemini Neon (High)' },
+    { id: 'gemini-4-neon-xhigh', label: 'Gemini Neon (XHigh)' },
+    { id: 'gemini-4-neon-medium', label: 'Gemini Neon (Medium)' },
+    { id: 'gemini-4-neon-low', label: 'Gemini Neon (Low)' },
+    { id: 'gemini-4-carbon-high', label: 'Gemini Carbon (High)' },
+    { id: 'gemini-4-carbon-medium', label: 'Gemini Carbon (Medium)' },
+    { id: 'gemini-4-carbon-low', label: 'Gemini Carbon (Low)' },
+    { id: 'gemini-helium-high', label: 'Gemini Helium (High)' },
+    { id: 'gemini-helium-xhigh', label: 'Gemini Helium (XHigh)' },
+    { id: 'gemini-helium-medium', label: 'Gemini Helium (Medium)' },
+    { id: 'gemini-helium-low', label: 'Gemini Helium (Low)' },
+    { id: 'gemini-4-hydrogen-high', label: 'Gemini Hydrogen (High)' },
+    { id: 'gemini-4-hydrogen-xhigh', label: 'Gemini Hydrogen (XHigh)' },
+    { id: 'gemini-4-hydrogen-medium', label: 'Gemini Hydrogen (Medium)' },
+    { id: 'gemini-4-hydrogen-low', label: 'Gemini Hydrogen (Low)' },
+    { id: 'gemini-pro-orchestrator-neon', label: 'Orchestrator (Neon)' },
+    { id: 'gemini-pro-orchestrator', label: 'Orchestrator (Carbon)' },
     { id: 'claude-opus-5-5-low', label: 'Claude Opus 5.5 (Low)' },
     { id: 'claude-opus-5-5-medium', label: 'Claude Opus 5.5 (Medium)' },
     { id: 'claude-opus-5-5-high', label: 'Claude Opus 5.5 (High)' },
@@ -208,11 +227,14 @@ export const antigravityAgentDef = {
   // `-thinking` on `claude-opus-4-6-thinking` must not be read as a level.
   // `buildArgs` below is deliberately unchanged: the effort is already inside
   // `--model`'s value, so there is no second argv to emit.
+  // `xhigh` is last because a picker switching models falls back to the FIRST level the new model
+  // has, and the most expensive one must not be picked by accident.
   reasoningInModelId: {
     levels: [
       { id: 'high', label: 'High' },
       { id: 'medium', label: 'Medium' },
       { id: 'low', label: 'Low' },
+      { id: 'xhigh', label: 'XHigh' },
     ],
   },
   // We deliberately do NOT opt into `resumesSessionViaCli` / agy's `-c`
