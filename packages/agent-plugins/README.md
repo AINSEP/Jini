@@ -433,6 +433,11 @@ For a host that needs only activation, use `createAgentPluginActivations` with
 ports. Retain one returned object for the process lifetime. See `API.md` for the
 object-shaped reads, filters and optional legacy metadata reader.
 
+The installed-package index is cached in memory per ports object. A lifecycle built for one call
+(such as the `createLifecycle` override for an admitted update) starts cold, so route repeated reads
+(listing, reference resolution, activation changes) through the retained one. Listed plugin objects
+are shared between callers; treat them as read-only.
+
 ### Host plugin readers
 
 `lifecycle.resolveAgentPluginRefs({ pluginRefIds, workspaceLayout }, options)` uses the
