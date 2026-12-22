@@ -188,7 +188,7 @@ async function finishAcpOnClose({ ctx, state, getTail, unsubscribeCancel, output
   const finalStatus = acpCloseStatus({ cancelRequested: state.cancelRequested, getController });
   if (finalStatus === 'succeeded') ctx.startupTrace?.({ name: 'stream.turn-completed', phase: 'point' });
   ctx.startupTrace?.({ name: 'run.complete', phase: 'point' });
-  const status = await output.settle({ status: finalStatus });
+  const status = await output.settle({ status: finalStatus }, { terminalReason: state.terminalReason });
   const resumable =
     status === 'failed' && classifyFailure !== undefined
       ? await classifyFailureSafely({ ctx, classifyFailure, context: {

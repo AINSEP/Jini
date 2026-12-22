@@ -508,3 +508,14 @@ it('forwards codex events without timing when jini-codex logging is disabled', a
     codexTimingLogger.reset();
   }
 });
+
+// Mutation: drop the turn-cap case from keepsOutcome.
+it('child: a run that reaches its turn cap with no output ends as capped, not as an empty reply', async () => {
+  const rig = await fixture();
+  wireChildLifecycle(rig.ctx);
+  rig.child.stdout.emit('data', JSON.stringify({ type: 'result', subtype: 'error_max_turns' }) + '\n');
+  rig.child.emit('close', 0, null);
+  expect((await rig.lifecycle.waitForTerminal({ runId: rig.runId })).state).toBe('succeeded');
+  expect(rig.events.filter(event => event.kind === 'error')).toEqual([]);
+  expect(rig.events.at(-1)).toMatchObject({ kind: 'end', payload: { reason: 'max_tool_turns' } });
+});
