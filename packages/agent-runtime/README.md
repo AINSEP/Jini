@@ -518,5 +518,7 @@ configuration. The executor logs `CLI_ISOLATION_PARTIAL:<runtime>:<what leaks>` 
 for each reported limitation and continues. CLI isolation scopes launch configuration. It does
 not grant or revoke filesystem access.
 
-Personal tools run outside the app's approval cards. In both modes, the transcript and any
+Personal tools run outside the app's approval cards unless the host passes the daemon's
+`personalToolApproval` port. Claude Code and Codex can then ask before a call that spends, posts,
+sends or deletes, and a timeout or a failing port refuses it. In both modes, the transcript and any
 configured AI trace include observed native and MCP tool calls that the CLI reports on its stream.

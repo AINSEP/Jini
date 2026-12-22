@@ -502,5 +502,9 @@ after a change. Both modes use the supplied app workspace. If the caller
 passes the operator's home, the executor substitutes a private workspace, so
 memory keyed to the previous working directory may be absent. CLI-reported native
 and MCP tool calls appear as observed events in the transcript and configured AI
-trace. Personal tools run outside app approval cards. See
+trace. Personal tools run outside app approval cards unless the host passes `personalToolApproval`
+to `createAgentExecutor`. Then Claude Code and Codex ask before a call that spends, posts, sends or
+deletes, and a run that keeps no chat process takes a live session for that one turn. A launch that
+can not ask reports `personal_tool_approval_unsupported`; no answer, or a failing port, refuses the
+call. See
 [CLI isolation](../agent-runtime/README.md#cli-isolation) for runtime details.

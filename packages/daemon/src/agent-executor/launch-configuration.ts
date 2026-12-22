@@ -16,6 +16,7 @@ import { reportUnknownFilesystemCapability } from './event-cleanup.js';
 import type { ConfirmedAgentLaunchResolution } from './launch-admission.js';
 import { mcpDeliveryDep } from './launch-mcp.js';
 import { writeMcpJsonIfNeeded } from './mcp-bridge.js';
+import { takesSingleTurn } from './live-chat/single-turn.js';
 import { JINI_MCP_SERVER_KEY } from './mcp-json-file.js';
 import { prepareRunHomeIfNeeded } from './run-home.js';
 import { prepareStagedConfigDirIfNeeded, withStagedConfigDir, type StagedConfigDir } from './staged-config-dir.js';
@@ -90,13 +91,19 @@ function localFullRefusalMessage({ refusal, displayName }: { refusal: LocalFullR
   return `${text[refusal]} [FILESYSTEM_POLICY_UNSUPPORTED:${refusal}]`;
 }
 
+/** A kept chat process, or a single turn that has to ask before personal tools. */
+function mayStartLive(scope: ExecutorScope, input: MutableRunInput, def: RuntimeAgentDef) {
+  if (input.liveChat && scope.warm?.enabled(input.liveChat)) return true;
+  return !!scope.warm && takesSingleTurn({ scope, def });
+}
+
 async function prepareOwnerScratch({ scope, input, def, spawnEnv }: { scope: ExecutorScope;
   input: MutableRunInput; def: RuntimeAgentDef; spawnEnv: NodeJS.ProcessEnv;
 }): Promise<void> {
   // Only a gated peer transport uses the owner marker in private scratch.
   if (def.liveChat?.peerTurns === 'record-only') return;
   // The owner gate needs private scratch even for a host without a folder policy.
-  if (!(input.liveChat && scope.warm?.enabled(input.liveChat) && scope.agentRuntime.strategies.for({ def }).liveChatLaunch)) return;
+  if (!mayStartLive(scope, input, def) || !scope.agentRuntime.strategies.for({ def }).liveChatLaunch) return;
   const runtimeTemps: string[] = [];
   scope.filesystemTemps.set(input.runId, runtimeTemps);
   try {

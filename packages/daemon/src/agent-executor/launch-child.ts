@@ -149,9 +149,9 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
   // A live session can take ownership of the staged home during acquire.
   const scratchSession = staged.prepared.resources.preparedRunHome?.sessionPersistence === 'scratch';
   let warm;
-  if (scope.warm && (input.liveChat || input.warmChat)) {
+  if (scope.warm) {
     try {
-      warm = await scope.warm.acquire({ scope, staged, spawn: command => {
+      warm = await acquireLiveTurn({ scope, staged, spawn: command => {
         const result = spawn(command);
         if (result.kind === 'error') throw result.error;
         return { child: result.child, ready: waitForSpawnOrError(result.child) };
@@ -162,6 +162,14 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
   }
   await reportUnaskedPersonalTools({ scope, runId: input.runId, turn: warm?.turn });
   return dispatchChild({ scope, staged, warm, spawn, scratchSession });
+}
+
+/** The chat's live process, or else one for this run alone when it has to ask before personal tools. */
+async function acquireLiveTurn(admission: Parameters<NonNullable<ExecutorScope['warm']>['acquire']>[0]) {
+  const { scope, staged: { prepared: { admitted: { input } } } } = admission;
+  const warm = scope.warm!;
+  const kept = input.liveChat || input.warmChat ? await warm.acquire(admission) : undefined;
+  return kept ?? (scope.options.personalToolApproval ? warm.singleTurn(admission) : undefined);
 }
 
 /** A host that asked for approval cards is told when this launch can not show them. */
