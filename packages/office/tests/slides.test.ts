@@ -284,6 +284,12 @@ describe('Editable PowerPoint text', () => {
     expect(xml).toContain(`<a:latin typeface="${face}"`);
   });
 
+  it('drops control characters that XML does not allow', async () => {
+    const [box] = titleBox.boxes;
+    const { xml } = await exportDeck(async () => ({ pictureText: false, boxes: [{ ...box!, runs: [{ ...box!.runs[0]!, text: 'One\u000BTwo\tThree' }] }] }));
+    expect(xml).toContain('<a:t>One Two\tThree</a:t>');
+  });
+
   it('keeps the exact width of justified text', async () => {
     const { xml } = await exportDeck(async () => ({ pictureText: false, boxes: [{ ...titleBox.boxes[0]!, align: 'justify' }] }));
     expect(xml).toContain('<a:ext cx="4572000" cy="571500"/>');

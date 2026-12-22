@@ -26,9 +26,9 @@ Fails when: A nonempty input is refused or the caller lacks source-control.read.
       name: "source_control_execute_commit",
       purpose: "Preview or commit the active theme's static export to a chosen Git repository.",
       description: `Preview or commit the active theme's static site files to a Git repository.
-Use when: The user wants an export preview or an approved repository commit. Preview with dryRun: true before requesting a real commit.
+Use when: The user wants an export preview or a repository commit they asked for. Preview with dryRun: true before requesting a real commit.
 Don't use when: The user is still choosing a supported Git host or checking connection setup. Use source_control_get_capabilities.
-Arguments: Use a providerId with commitSupported from source_control_get_capabilities. Confirm repository root or a named folder with the user if the destination is unclear. Folder commits require supportsFolder. A real commit requires human approval.
+Arguments: Use a providerId with commitSupported from source_control_get_capabilities. Confirm repository root or a named folder with the user if the destination is unclear. Folder commits require supportsFolder. Before a real commit, get the user's clear go-ahead for this repository and folder. The site may also show an approval card, but don't count on one: the commit can run immediately.
 Returns: A preview reports fileCount, totalBytes, paths and entryPath with committed: false. On success report commitSha, commitUrl, entryPath, filesDeleted and divergedPaths.
 Side effects: A dry run packages files locally. A real commit writes generated files and can remove unchanged stale paths previously managed there. It preserves unrelated files, edited stale files and paths outside the selected folder. Credentials stay private.
 Fails when: Invalid targets or unknown hosts raise ToolInputError. Unsupported folders, missing credentials or providers, and commit failures return committed: false with the reason or provider outcome.`,

@@ -2494,6 +2494,26 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/cookie-consent` | Consent cookies, region and state events |
 | `@jini-ai/cookie-consent/site/runtime` | Shared publication, document assets, public consent routes, receipts and collectors through injected host ports. |
 
+## `@jini-ai/computer-use`
+
+<details><summary>Show entries</summary>
+
+| Entry point | Key exports / assets | Runtime | Static imports |
+|---|---|---|---|
+| `@jini-ai/computer-use` | `ComputerApp`, `ComputerProviderApp`, `ComputerWindow`, `ComputerTarget`, `ComputerPoint`, `ComputerElement`, `ComputerSnapshot`, `ComputerImage`, `ComputerKey`, `ComputerDirection`, `ComputerUseCapabilities`, `ComputerUseProviderOption`, `ComputerUseAudit`, `ComputerUseState`, `LoginCredentials`, `LoginFillResult`, `LoginTarget`, `ComputerLoginInput`, `ComputerLoginView`, `ComputerElementTarget`, `ComputerPointTarget`, `ComputerActionTarget`, `ComputerAction`, `ComputerUseDriver`, `ComputerUseRefusal`, `assertRestrictedPatterns`, `mayGrantComputerApp`, `requiresComputerHandoff`, `targetElement`, `computerTools`, `ComputerTool`, `computerCommandId`, `isComputerTool`, `computerToolEntries`, `computerMcpTools`, `ComputerAuditPort`, `validateComputerImage`, `computerThumbnail`, `SessionTool`, `ComputerCallDeps`, `bindComputerCall`, `ComputerControls`, `ComputerSession`, `waitForLabel`, `ComputerSettingsPort`, `ComputerProviderEntry`, `ComputerUsePorts`, `ComputerUseMessages`, `ComputerUseOptions`, `ComputerCallContext`, `createComputerUseService`, `ComputerUseService` | universal | — |
+| `@jini-ai/computer-use/cua` | `driverEnv`, `CuaOptions`, `createCuaDriver`, `cuaCapabilities`, `cuaProviderEntry`, `CuaDriverOptions`, `driver`, `install`, `supported` | node | — |
+| `@jini-ai/computer-use/sqlite` | `createSqliteComputerAudit`, `createSqliteComputerSettings` | node | — |
+| `@jini-ai/computer-use/testing` | `ComputerUseDriverConformance`, `runComputerUseDriverConformance`, `FakeScreen`, `fakeElement`, `fakeCapabilities`, `fakeScreen`, `FakeDriverCall`, `FakeComputerDriver`, `createFakeComputerDriver`, `createMemoryComputerAudit`, `FakeComputerPorts`, `createFakeComputerPorts` | universal | — |
+
+</details>
+
+| Entry point | Capability |
+|---|---|
+| `@jini-ai/computer-use` | Desktop computer use under a person-granted, audited control session; the host passes its own app in `restrictedApps`. |
+| `@jini-ai/computer-use/cua` | Drive the desktop through Cua Driver, and install its pinned release. |
+| `@jini-ai/computer-use/sqlite` | Keep the computer-use audit trail and provider choice in SQLite. |
+| `@jini-ai/computer-use/testing` | Test hosts and drivers without touching a real desktop. |
+
 ## `@jini-ai/connectors`
 
 <details><summary>Show entries</summary>
@@ -2762,7 +2782,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/core/testing/command-journal` | `createInMemoryCommandInvocationJournal`, `commandJournalConformance`, `commandInvocationJournalConformance`, `CommandJournalFixture` | universal | unscanned |
 | `@jini-ai/core/recoverable-lazy` | `createRecoverableLazy`, `RecoverableLazyReact`, `RecoverableLazyBrowser` | universal | unscanned |
 | `@jini-ai/core/stale-chunk` | `isStaleChunkError`, `tryReloadStaleChunk`, `reloadCurrentTab`, `staleChunkTitle`, `STALE_CHUNK_MESSAGE`, `loadBrowserChunk`, `loadErrorText` | universal | — |
-| `@jini-ai/core/text` | `sanitizeUntrustedText`, `stripControlSequences`, `SanitizeTextOptions`, `escapeHtml`, `escapeXml`, `escapeRegExp`, `trimChars`, `trimCharsEnd`, `trimCharsStart`, `captureLineTail`, `parseDescriptorI18n`, `DescriptorI18n`, `createDictionaryTranslator`, `Translate`, `DictionaryTranslator`, `LocaleDictionary`, `mergeLocaleOverlays`, `interpolate`, `splitOnPlaceholders`, `pickPlural`, `localeEntry`, `formatTimestamp`, `formatRelativeMinutesAgo`, `resolveActiveTabId`, `isAbortError`, `extensionForMimeType`, `formatByteSize`, `formatByteLimit`, `FormatByteSizeOptions`, `describeUploadOverLimit`, `createTaggedTextSuppressor`, `emitWithTextSuppressor`, `possibleTagStart`, `MAX_CANDIDATE_LENGTH`, `TaggedTextMatchers`, `TaggedTextSuppressor`, `ArtifactTextSuppressor`, `ArtifactTextSuppressorStats`, `StreamTextEvent`, `StreamEventSink`, `MergedLocaleDictionary`, `redactOAuthUrls`, `TABLE_CELL_TITLE_MIN_LENGTH`, `TABLE_COLUMN_MAX_PADDED_FRACTION_DIGITS`, `formatTableNumber`, `isEmptyCellText`, `isNumericCellText`, `numericTextColumns`, `tableCellTitle`, `tableColumnFractionDigits`, `DATA_TABLE_STYLES`, `interpolateTranslation`, `translateKey` | universal | Tovu, OM, Jenzi, Sanaa |
+| `@jini-ai/core/text` | `sanitizeUntrustedText`, `stripControlSequences`, `SanitizeTextOptions`, `escapeHtml`, `escapeXml`, `escapeRegExp`, `trimChars`, `trimCharsEnd`, `trimCharsStart`, `captureLineTail`, `detectUnicodeEncoding`, `UnicodeTextEncoding`, `parseDescriptorI18n`, `DescriptorI18n`, `createDictionaryTranslator`, `Translate`, `DictionaryTranslator`, `LocaleDictionary`, `mergeLocaleOverlays`, `interpolate`, `splitOnPlaceholders`, `pickPlural`, `localeEntry`, `formatTimestamp`, `formatRelativeMinutesAgo`, `resolveActiveTabId`, `isAbortError`, `extensionForMimeType`, `formatByteSize`, `formatByteLimit`, `FormatByteSizeOptions`, `describeUploadOverLimit`, `createTaggedTextSuppressor`, `emitWithTextSuppressor`, `possibleTagStart`, `MAX_CANDIDATE_LENGTH`, `TaggedTextMatchers`, `TaggedTextSuppressor`, `ArtifactTextSuppressor`, `ArtifactTextSuppressorStats`, `StreamTextEvent`, `StreamEventSink`, `MergedLocaleDictionary`, `redactOAuthUrls`, `TABLE_CELL_TITLE_MIN_LENGTH`, `TABLE_COLUMN_MAX_PADDED_FRACTION_DIGITS`, `formatTableNumber`, `isEmptyCellText`, `isNumericCellText`, `numericTextColumns`, `tableCellTitle`, `tableColumnFractionDigits`, `DATA_TABLE_STYLES`, `interpolateTranslation`, `translateKey` | universal | Tovu, OM, Jenzi, Sanaa |
 | `@jini-ai/core/tool-access-change` | `ToolAccessLoweringError`, `NotifyToolAccessChanged` | universal | Tovu, Jenzi |
 | `@jini-ai/core/tool-arguments` | `arg` | universal | — |
 | `@jini-ai/core/tool-call-text` | `unknownToolSentence`, `toolFamilySentence`, `toolCallText`, `MAX_SIGNATURE_BYTES`, `inputSignature`, `discoveryInputSignature`, `DEFAULT_TOOL_SEARCH_LIMIT`, `toolSearchHitText` | universal | — |

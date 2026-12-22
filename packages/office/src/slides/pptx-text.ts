@@ -43,9 +43,9 @@ function runOptions(run: SlideTextRun) {
   };
 }
 
-// A soft break keeps the lines of one block in one paragraph.
+// A soft break keeps the lines of one block in one paragraph. XML allows no control character except the tab.
 const textRuns = (runs: SlideTextRun[]) => runs.flatMap((run) => run.text.split('\n').map((text, line) =>
-  ({ text, options: { ...runOptions(run), ...(line > 0 && { softBreakBefore: true }) } })));
+  ({ text: text.replace(/(?!\t)\p{Cc}/gu, ' '), options: { ...runOptions(run), ...(line > 0 && { softBreakBefore: true }) } })));
 
 export function addSlideText(slide: PptxGenJS.Slide, boxes: readonly SlideTextBox[]) {
   for (const box of boxes) {

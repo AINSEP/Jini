@@ -1,6 +1,20 @@
 /** Domain registrations own these declarations; projections never infer risk or authorization. */
 export interface ToolApprovalMetadata {
   readonly class: 'read' | 'edit' | 'trash' | 'delete' | 'restore-over-existing' | 'publish' | 'replace-secret' | 'escalation';
+  /**
+   * A declaration about where an approval card comes from. It does not raise one by itself; the
+   * executor's own gate reads `ToolDescriptor.requiresConfirmation`, not this field.
+   *
+   * - `'policy'`: the host decides. It wraps the registration with `applyApprovalPolicy` from
+   *   `@jini-ai/core`. With no wrapper (or other host gate) the tool runs with no card.
+   * - `'plan'`: the tool's own flow is expected to plan the change and ask. Nothing checks that a
+   *   given registration does, so a direct registration of the same id can run with no card.
+   * - `'direct'`: no card is declared. A host rule, or the handler itself, may still ask.
+   *
+   * `projectToolMetadata` lists `'policy'`, `'plan'` and any entry with a {@link rule} in
+   * `policyConfirmationIds` for the host to act on. Plugin-contributed tools differ: their
+   * descriptor gets `requiresConfirmation` for any value but `'direct'`, so the executor asks.
+   */
   readonly confirmation: 'direct' | 'policy' | 'plan';
   readonly input?: 'human-form';
   /** Host-owned input classification rule, separate from the declared side effects. */
