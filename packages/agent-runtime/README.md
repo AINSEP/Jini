@@ -303,7 +303,7 @@ or `assembleRunToolHost`. A bridge with access to a complete message can call
 its single-target executor. Explicit null selects ordinary dispatch. Never infer a batch
 from time, concurrent requests or model-generated IDs. Each subsequent round-trip gets
 a fresh check. A provider decision can include `allowDirectoryForTurn` with the absolute canonical path
-of an ancestor of an approved target inside the workspace. Only descendants are covered.
+of an ancestor of an approved target below the workspace root (never the root itself). Only descendants are covered.
 Validation and freshness checks still run. The grant expires on turn end or abort.
 
 The trusted tool catalog owns path extraction and reconstruction. Classify every operation,
