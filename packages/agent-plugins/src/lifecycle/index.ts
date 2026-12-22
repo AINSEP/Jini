@@ -51,7 +51,7 @@ export { AgentPluginInstallError } from '../core/install-errors.js';
 export { PackagePathViolation } from './package-paths.js';
 export { AgentPluginNotInstalledError } from './set-enabled.js';
 export type { SetAgentPluginsEnabledInput, SetAgentPluginsEnabledOutcome } from './set-enabled.js';
-export type { InstalledAgentPluginState } from './installed-state.js';
+export type { InstalledAgentPluginState, InstalledAgentPluginName, InstalledAgentPluginQuery } from './installed-state.js';
 export { AgentPluginNotFoundError, AgentPluginNotUninstallableError, AgentPluginChangedSincePreviewError } from './uninstall.js';
 export type { AgentPluginOrigin, AgentPluginActivationRecord, AgentPluginActivations, AgentPluginActivationVerdict, SetAgentPluginActivationRequired, SetAgentPluginActivationOptional, BundledAgentPluginEnableOutcome, DeleteAgentPluginActivationRequired } from './activation.js';
 export type { BundledAgentPluginDigests, SeededBundledAgentPluginDigest, InstalledDigestIdentity } from './bundled-digests.js';
@@ -115,7 +115,7 @@ function lifecycleCoreFacade(context: AgentPluginLifecyclePorts, modules: Lifecy
 function lifecycleActivationFacade(context: AgentPluginLifecyclePorts, modules: LifecycleModules) {
   const { activation, digests, trusted, uninstall } = modules;
   return {
-    findTrustedPluginPackages: (input: Omit<Parameters<typeof trusted.findTrustedPluginPackages>[0], 'orderByPluginId' | 'onInactive'>, optional: Pick<Parameters<typeof trusted.findTrustedPluginPackages>[0], 'orderByPluginId' | 'onInactive'> = {}) => trusted.findTrustedPluginPackages({ ...input, ...optional }),
+    findTrustedPluginPackages: (input: Omit<Parameters<typeof trusted.findTrustedPluginPackages>[0], 'orderByPluginId' | 'onInactive' | 'listed'>, optional: Pick<Parameters<typeof trusted.findTrustedPluginPackages>[0], 'orderByPluginId' | 'onInactive' | 'listed'> = {}) => trusted.findTrustedPluginPackages({ ...input, ...optional }),
     previewAgentPluginUninstall: uninstall.previewAgentPluginUninstall,
     uninstallAgentPlugin: uninstall.uninstallAgentPlugin,
     stageForRemoval: (input: { readonly packagesDir: string; readonly packageRoot: string }, _optional: Record<string, never> = {}) => uninstall.stageForRemoval(input.packagesDir, input.packageRoot),

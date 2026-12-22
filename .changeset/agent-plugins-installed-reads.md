@@ -11,7 +11,12 @@ New on the lifecycle: `setAgentPluginsEnabled` applies many on/off decisions fro
 writes only the ones that change something; `listInstalledAgentPluginsWithState` returns installed
 plugins with their verdict; `isAgentPluginEnabled` reads only the activation record; and
 `readAgentPluginsRevision` is a cheap cross-process value that changes when installed or switched
-plugins do.
+plugins do, and with installed skills when the host passes their folders as `skillRoots`.
+
+`listInstalledAgentPluginNames` returns ids and verdicts without reading a manifest or guide. It and
+`listInstalledAgentPluginsWithState` take `pluginId` (look up one) and `enabledOnly` (off plugins are
+not read). `findTrustedPluginPackages` takes `listed`, the unnarrowed result of
+`listInstalledAgentPluginsWithState`, to judge it without listing the disk again.
 
 `seedBundledAgentPlugins` takes `pruneSupersededBundled` (off by default) to remove earlier builds'
 revisions of bundled plugins. A copy is removed only when its files still pack to its own digest, so

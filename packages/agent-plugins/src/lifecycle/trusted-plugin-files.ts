@@ -3,10 +3,10 @@ import { readContained } from "./skill-file-reader.js";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { createActivationModule } from "./activation.js";
-import { createBundledDigestsModule } from "./bundled-digests.js";
+import { createInstalledListingModule } from "./installed-listing.js";
+import type { InstalledAgentPluginState } from "./installed-state.js";
 import { PackagePathViolation } from "./package-paths.js";
 import { createPackagePathsModule } from "./package-paths.js";
-import { createResolveAgentPluginRefsModule } from "./resolve-agent-plugin-refs.js";
 import type { AgentPluginLifecyclePorts } from "./ports.js";
 
 /**
@@ -65,6 +65,11 @@ export interface TrustedPluginPackagesQuery {
 
   /** Return verdicts sorted by plugin id instead of installed order. */
   readonly orderByPluginId?: (boolean) | undefined;
+
+  /** What `listInstalledAgentPluginsWithState` just returned for this workspace, to judge those
+   *  packages without listing the disk again. Activation is still read now. Anything else (a copy,
+   *  a narrowed result, another workspace's) is ignored and the disk is listed. */
+  readonly listed?: readonly InstalledAgentPluginState[] | undefined;
 
   /** Hears each package the activation gate skips as switched off, e.g. to read its seam file as
    *  data and name the plugin in a refusal. Never called without `requireActive`. */
@@ -136,9 +141,16 @@ function admitPage(
 function buildModule(ports: AgentPluginLifecyclePorts) {
   const readFile = ports.filesystem.readFile.bind(ports.filesystem);
   const { resolveAgentPluginActivation } = createActivationModule(ports);
-  const { readBundledAgentPluginDigests } = createBundledDigestsModule(ports);
   const { assertContainedOnDisk } = createPackagePathsModule(ports);
-  const { listInstalledPlugins } = createResolveAgentPluginRefsModule(ports);
+  const { readInstalledListing, keptListing } = createInstalledListingModule(ports);
+  /** The listing the caller was handed, or a fresh one, narrowed and ordered as the query asks. */
+  async function installedFor(query: TrustedPluginPackagesQuery, workspaceRoot: string) {
+    const { bundled, installed } = keptListing(query.listed, workspaceRoot)
+      ?? await readInstalledListing(workspaceRoot, { pluginId: query.pluginId });
+    const wanted = installed.filter(plugin => query.pluginId === undefined || plugin.pluginId === query.pluginId);
+    if (query.orderByPluginId) wanted.sort((a, b) => a.pluginId.localeCompare(b.pluginId));
+    return { bundled, installed: wanted };
+  }
   /**
  * A verdict for every installed package in this workspace that ships `query.filename`, in
  * installed order (bundled digests preferred when a plugin has more than one installed digest).
@@ -150,9 +162,7 @@ function buildModule(ports: AgentPluginLifecyclePorts) {
  */
   async function findTrustedPluginPackages(query: TrustedPluginPackagesQuery): Promise<readonly TrustedPluginVerdict[]> {
     const layout = ports.layout.forWorkspace({ workspaceId: query.workspaceId });
-    const bundled = await readBundledAgentPluginDigests(layout.root);
-    const preferred = await listInstalledPlugins(layout.root, { bundled, pluginId: query.pluginId });
-    const installed = query.orderByPluginId ? [...preferred].sort((a, b) => a.pluginId.localeCompare(b.pluginId)) : preferred;
+    const { bundled, installed } = await installedFor(query, layout.root);
 
     const verdicts: TrustedPluginVerdict[] = [];
     for (const plugin of installed) {

@@ -207,10 +207,11 @@ function activationRefusal({ pluginRefId, verdict }: {
 }
 
 /** Narrows a listing so it reads less. `bundled` indexes only the shipped revision of a plugin that
- *  has a readable one; `pluginId` indexes that plugin alone. */
+ *  has a readable one; `pluginId` indexes that plugin alone, and `include` those it accepts. */
 export interface InstalledPluginListing {
   readonly bundled?: BundledAgentPluginDigests | undefined;
   readonly pluginId?: string | undefined;
+  readonly include?: ((pluginId: string) => boolean) | undefined;
 }
 
 /** Every installed digest's `InstalledAgentPlugin`, indexed once per call to
@@ -232,9 +233,9 @@ export interface InstalledPluginListing {
 async function listInstalledPlugins({ ports, workspaceRoot }: {
   ports: AgentPluginLifecyclePorts;
   workspaceRoot: string;
-}, { bundled, pluginId }: InstalledPluginListing = {}): Promise<readonly InstalledAgentPlugin[]> {
+}, { bundled, pluginId, include }: InstalledPluginListing = {}): Promise<readonly InstalledAgentPlugin[]> {
   const rootsByPlugin = new Map<string, InstalledPackageRoot[]>();
-  for (const root of await listInstalledPackageRoots({ ports, workspaceRoot }, { pluginId })) {
+  for (const root of await listInstalledPackageRoots({ ports, workspaceRoot }, { pluginId, include })) {
     const roots = rootsByPlugin.get(root.localId) ?? [];
     rootsByPlugin.set(root.localId, [...roots, root]);
   }

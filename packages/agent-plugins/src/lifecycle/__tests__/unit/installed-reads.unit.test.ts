@@ -153,3 +153,66 @@ test('installed state and the revision follow switches and removals without walk
     expect(await h.api.readAgentPluginsRevision({ workspaceRoot })).not.toBe(switched);
   });
 });
+
+test('one plugin, names alone and enabled-only reads open no more packages than asked for', async () => {
+  await withCountedPlugins(['alpha', 'beta'], async h => {
+    const workspaceRoot = h.workspaceRoot;
+    await h.api.setAgentPluginEnabled(toggle('alpha', false));
+    const fresh = createAgentPluginLifecycle({ ...h.context });
+    h.clear();
+
+    const names = await fresh.listInstalledAgentPluginNames({ workspaceRoot });
+    expect(names.map(({ pluginId, verdict }) => [pluginId, verdict.verdict])).toEqual([['alpha', 'inactive'], ['beta', 'active']]);
+    expect(h.manifests()).toEqual([]);
+
+    const on = await fresh.listInstalledAgentPluginsWithState({ workspaceRoot }, { enabledOnly: true });
+    expect(on.map(({ plugin }) => plugin.pluginId)).toEqual(['beta']);
+    expect(h.manifests()).toEqual(['manifest:beta']);
+
+    const one = await fresh.listInstalledAgentPluginsWithState({ workspaceRoot }, { pluginId: 'alpha' });
+    expect(one.map(({ plugin, verdict }) => [plugin.pluginId, verdict.verdict])).toEqual([['alpha', 'inactive']]);
+    expect(h.manifests()).toEqual(['manifest:alpha', 'manifest:beta']);
+  });
+});
+
+test('the trust check reuses a listing it handed out, and lists for any other', async () => {
+  await withCountedPlugins(['alpha'], async h => {
+    const workspaceRoot = h.workspaceRoot;
+    const listed = await h.api.listInstalledAgentPluginsWithState({ workspaceRoot });
+    const query = { workspaceId, filename: 'plugin.json', contribution: 'things', requireActive: true };
+    h.clear();
+    const expected = await h.api.findTrustedPluginPackages(query);
+    const listedAgain = h.directoriesOf('alpha');
+    expect(listedAgain).toBeGreaterThan(0);
+
+    h.clear();
+    expect(await h.api.findTrustedPluginPackages(query, { listed })).toEqual(expected);
+    expect(h.directoriesOf('alpha')).toBe(0);
+
+    await h.api.findTrustedPluginPackages(query, { listed: [...listed] });
+    expect(h.directoriesOf('alpha')).toBe(listedAgain);
+  });
+});
+
+test('the revision follows installed skills in the folders it is given', async () => {
+  await withCountedPlugins(['alpha'], async h => {
+    const workspaceRoot = h.workspaceRoot;
+    const root = path.join(path.dirname(workspaceRoot), 'skills');
+    const read = () => h.api.readAgentPluginsRevision({ workspaceRoot }, { skillRoots: [root] });
+    const none = await read();
+
+    await fs.mkdir(path.join(root, 'notes'), { recursive: true });
+    await fs.writeFile(path.join(root, 'notes', 'state.json'), '{"enabled":true}');
+    const installed = await read();
+    expect(installed).not.toBe(none);
+    expect(await read()).toBe(installed);
+
+    // Edited by hand, in place.
+    await fs.writeFile(path.join(root, 'notes', 'state.json'), '{"enabled":false}');
+    const switched = await read();
+    expect(switched).not.toBe(installed);
+
+    await forceRemove(path.join(root, 'notes'));
+    expect(await read()).toBe(none);
+  });
+});

@@ -18,14 +18,20 @@ export interface InstalledPackageRoot {
   readonly packageRoot: string;
 }
 
-/** Enumerates contained installed revisions (of one plugin when `pluginId` is given, reading no
- * other plugin's folder); missing stores are empty. A corrupt slot is
+/** Which plugin folders to read. A folder left out is not read at all. */
+export interface InstalledRootsFilter {
+  readonly pluginId?: string | undefined;
+  readonly include?: ((pluginId: string) => boolean) | undefined;
+}
+
+/** Enumerates contained installed revisions (of one plugin when `pluginId` is given, or of those
+ * `include` accepts, reading no other plugin's folder); missing stores are empty. A corrupt slot is
  * isolated, matching the full installed-plugin index's existing recovery contract.
  * @complexity O(d) directory/containment operations for d revisions; no executable imports.
  */
 export async function listInstalledPackageRoots(
   { ports, workspaceRoot }: { ports: AgentPluginLifecyclePorts; workspaceRoot: string },
-  { pluginId }: { readonly pluginId?: string | undefined } = {},
+  filter: InstalledRootsFilter = {},
 ): Promise<readonly InstalledPackageRoot[]> {
   const effects: RevisionEffects = {
     readdir: ports.filesystem.readdir.bind(ports.filesystem),
@@ -40,11 +46,15 @@ export async function listInstalledPackageRoots(
   }
   const roots: InstalledPackageRoot[] = [];
   for (const folder of folders) {
-    if (!folder.isDirectory() || !isPluginFolderName(folder.name)) continue;
-    if (pluginId !== undefined && folder.name !== pluginId) continue;
+    if (!folder.isDirectory() || !isPluginFolderName(folder.name) || !isWanted(folder.name, filter)) continue;
     roots.push(...await listFolderRevisions({ effects, workspaceRoot, localId: folder.name }));
   }
   return roots;
+}
+
+function isWanted(folderName: string, { pluginId, include }: InstalledRootsFilter): boolean {
+  if (pluginId !== undefined && folderName !== pluginId) return false;
+  return include?.(folderName) ?? true;
 }
 
 interface RevisionEffects {
