@@ -127,7 +127,7 @@ export { chatPeerIdentity } from './agent-executor/live-chat/identity.js';
 export * from '@jini-ai/core/contracts/agents/legacy-warm-chat';
 export { createLiveChatPool, liveChatPoolFullDetail, DEFAULT_LIVE_CHAT_LIMIT, type LiveChatPool, type LiveChatSlot } from './agent-executor/live-chat/pool.js';
 export { LiveChatLaunchError, type LiveChatErrorCode } from './agent-executor/live-chat/errors.js';
-export { DEFAULT_LIVE_CHAT_IDLE_MS, DEFAULT_DORMANT_LEASE_MS, DEFAULT_PEER_POLL_MS, type LiveChatsOptions } from './agent-executor/live-chat/options.js';
+export { DEFAULT_LIVE_CHAT_IDLE_MS, DEFAULT_DORMANT_LEASE_MS, DEFAULT_PEER_POLL_MS, toLegacyWarmPeerRecord, type LiveChatsOptions } from './agent-executor/live-chat/options.js';
 export type { PeerAddressState, PeerInboxMessage, PeerInboxPort, PeerTurnPlane, PeerTurnRecord, PeerTurnStore } from './agent-executor/live-chat/ports.js';
 export { LIVE_CHAT_CRASH_LIMIT, LIVE_CHAT_CRASH_WINDOW_MS, type LiveChatRunInput } from './agent-executor/live-chat/registry.js';
 export { resolveAlwaysOn, type AlwaysOnSetting, type AlwaysOnSource } from './agent-executor/live-chat/setting.js';

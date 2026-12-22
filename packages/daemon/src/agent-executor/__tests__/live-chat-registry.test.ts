@@ -63,7 +63,11 @@ function harness({ limit = 4, inbox, allow = true, legacy = false, multiPrincipa
     launch: async ({ chat }) => ({ key: 'key-' + chat.chatId, name: 'addr-' + chat.chatId, config: 'cfg', invocation: {} as never, servers: {}, setOwner: () => {} }),
     createSession: ports => { const session = fakeSession(ports); sessions.push(session); return session; },
   };
+  const filesystemTemps = new Map<string, string[]>();
+  const removed: string[] = [];
   const scope = {
+    filesystemTemps,
+    cleanupFilesystemTemp: async ({ runId }: { runId: string }) => { removed.push(...filesystemTemps.get(runId) ?? []); filesystemTemps.delete(runId); },
     lifecycle: {
       emit: async ({ runId, input }: { runId: string; input: { data: Record<string, unknown> } }) => { events.push({ runId, data: input.data }); },
       onCancelRequested: ({ runId, listener }: { runId: string; listener: () => void }) => { cancels.set(runId, listener); return () => { cancels.delete(runId); }; },
@@ -75,7 +79,7 @@ function harness({ limit = 4, inbox, allow = true, legacy = false, multiPrincipa
     ({ prepared: { resources: {}, admitted: { input: { runId, cwd: '/w', agentId: 'claude', prompt: 'hi', liveChat: chat }, def } } }) as unknown as StagedLaunch;
   const acquire = (runId: string, chat: LiveChatRunInput, def?: object) => registry.acquire({ scope, staged: staged({ runId, chat, ...(def ? { def } : {}) }), spawn });
   const statuses = (runId: string) => events.filter(event => event.runId === runId).map(event => event.data);
-  return { registry, acquire, sessions, spawn, statuses, cancels, warnings, advance: (ms: number) => { clock += ms; } };
+  return { registry, acquire, sessions, spawn, filesystemTemps, removed, statuses, cancels, warnings, advance: (ms: number) => { clock += ms; } };
 }
 
 const chatA: LiveChatRunInput = { workspaceId: 'w', principalId: 'ana', chatId: 'a' };
@@ -104,6 +108,17 @@ describe('live chat registry', () => {
       'LIVE_CHAT_UNSUPPORTED:aider No live chat adapter is available for aider. Each turn starts its own CLI process.',
       'LIVE_CHAT_UNSUPPORTED:pi No live chat adapter is available for pi. Each turn starts its own CLI process.',
     ]);
+  });
+
+  it('runs one-shot with a reason, keeping the run\'s scratch folder, when the process does not start', async () => {
+    const h = harness();
+    h.filesystemTemps.set('r1', ['/tmp/r1']);
+    h.spawn.mockImplementationOnce(() => ({ child: {} as ChildProcess, ready: Promise.reject(new Error('spawn claude ENOENT')) }));
+    expect(await h.acquire('r1', chatA)).toBeUndefined();
+    expect([h.sessions[0]!.stopped, h.filesystemTemps.get('r1'), h.removed]).toEqual([true, ['/tmp/r1'], []]);
+    expect(h.statuses('r1')[0]).toMatchObject({ type: 'live_chat_status', state: 'unavailable',
+      reason: 'The agent could not stay on for this chat, so this message runs on its own: spawn claude ENOENT (LIVE_CHAT_LAUNCH_FAILED)' });
+    expect(await h.acquire('r2', chatA)).toBeDefined();
   });
 
   it('queues an owner message behind the answer in progress and reuses the same process', async () => {
