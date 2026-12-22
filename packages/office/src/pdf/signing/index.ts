@@ -6,3 +6,7 @@ export type { DocumentLibrary } from '../core/library-ports.js';
 export { createPdfLibrary } from '../core/pdf-library.js';
 export { CommandRefusal } from '../command-errors.js';
 export { createPdfSigningPort } from './port.js';
+export { createAsyncPdfSigning } from './signing-async.js';
+export { PdfSigningLibraryIdError } from './async-access.js';
+export type { AsyncPdfSigningStore, PdfSigningAudit, PdfSigningPublication, PdfSigningScope, PdfSigningSource } from './async-port.js';
+export type { AsyncPdfSigningService } from '../core/pdf-signing-service.js';

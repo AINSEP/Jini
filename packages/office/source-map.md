@@ -138,6 +138,8 @@ Source revision for the paths below is `a99665d7cc3d8a2948a44565bf9f16ea93b008e2
 | `features/documents/src/tools/pdf/signing-questions.ts` | Relocated to `src/pdf/tools/signing-questions.ts` with host session and capability ports. |
 | `features/documents/src/adapters/pdf/page-reader.ts` | Relocated to `src/pdf/signing/page-reader.ts` with host session and capability ports. |
 
+New here, with no upstream source: `src/pdf/signing/signing-async.ts`, `async-port.ts`, `async-access.ts`, `async-finish.ts` and `operation-id.ts` run signing over a host's asynchronous, workspace-scoped store. `signing-shared.ts` holds the steps both services use.
+
 ## PDF viewer and catalog page
 
 Source revision for the paths below is `a99665d7cc3d8a2948a44565bf9f16ea93b008e2`.
