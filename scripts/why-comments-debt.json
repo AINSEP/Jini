@@ -3004,6 +3004,10 @@
     {
       "id": "27de135ae367",
       "reason": "Reworded in place: a delete the running assistant applied no longer needs a restart, so the flag is not set by every write."
+    },
+    {
+      "id": "4a431c568e59",
+      "reason": "Moved and reworded: the run caller local is now CALLER_LOCAL in packages/daemon/src/http/auth-gate.ts, which carries its own why-comment."
     }
   ]
 }

@@ -279,8 +279,6 @@ function parseRunCancel(input: RouteInputContext): Result<{ runId: string; reaso
   return ok({ value: { runId: parsedRunId.value, ...(reason === undefined ? {} : { reason }) } });
 }
 
-/** Where the auth gate leaves the caller for the handler behind it. */
-
 export const runStartRoute = defineJsonRoute<RunCreateRequest, RunStartResponse, RunHttpDeps, unknown>({
   method: 'post', path: '/api/runs', parse: parseRunCreate, handle: async ({ input, deps, context: caller }) => {
     const startInput: StartRunInput = input;

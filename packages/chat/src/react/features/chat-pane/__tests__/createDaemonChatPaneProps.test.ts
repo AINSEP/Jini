@@ -27,6 +27,14 @@ describe('createDaemonRuntimeAccess', () => {
     const fetch = vi.fn(async () => new Response('<html>', { status: 502 }));
     await expect(createDaemonRuntimeAccess({ baseUrl: '', fetch }).listAgents()).rejects.toThrow('The daemon could not answer GET /api/agents (HTTP 502)');
   });
+
+  it('rejects a 200 without an agent list, and accepts an empty one', async () => {
+    const list = (body: string) => createDaemonRuntimeAccess({ baseUrl: '', fetch: vi.fn(async () => new Response(body)) }).listAgents();
+    for (const body of ['{}', '<html>']) {
+      await expect(list(body)).rejects.toThrow('GET /api/agents answered without an agent list (HTTP 200)');
+    }
+    await expect(list('{"agents":[]}')).resolves.toEqual([]);
+  });
 });
 
 describe('createDaemonChatPaneProps', () => {

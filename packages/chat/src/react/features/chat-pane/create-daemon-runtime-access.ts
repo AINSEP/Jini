@@ -66,7 +66,11 @@ export function createDaemonRuntimeAccess({ baseUrl, fetch }: DaemonConnection, 
   const agents = async (path: string, init?: RequestInit): Promise<readonly ChatPaneAgent[]> => {
     const response = await send(path, init);
     if (!response.ok) throw await requestError(response, `${init?.method ?? 'GET'} ${path}`);
-    return ((await response.json()) as { agents?: ChatPaneAgent[] }).agents ?? [];
+    // A 200 from the wrong server or a proxy page must not read as "no usable CLI".
+    const body = (await response.json().catch(() => null)) as { agents?: unknown } | null;
+    if (Array.isArray(body?.agents)) return body.agents as ChatPaneAgent[];
+    const message = `${init?.method ?? 'GET'} ${path} answered without an agent list (HTTP ${response.status})`;
+    throw Object.assign(new Error(message), { status: response.status });
   };
   return {
     listAgents: () => agents('/api/agents'),
