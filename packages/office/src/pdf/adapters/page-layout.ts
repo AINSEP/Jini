@@ -111,8 +111,11 @@ function glyphBoxes(runs: readonly TextRun[], aspect: number): PdfLayoutLine[] {
 function besideText(box: PdfLayoutLine, runs: readonly TextRun[]) {
   const top = box.y - (box.height ?? 0);
   const gap = (run: TextRun) => Math.max(0, run.x - box.x - box.width, box.x - run.x - run.width);
-  const row = runs.filter((run) => run.y < box.y && run.y + run.height > top).sort((a, b) => gap(a) - gap(b));
-  return row[0] && { near: row[0].text.slice(0, 80) };
+  let closest: TextRun | undefined;
+  for (const run of runs) {
+    if (run.y < box.y && run.y + run.height > top && (!closest || gap(run) < gap(closest))) closest = run;
+  }
+  return closest && { near: closest.text.slice(0, 80) };
 }
 
 type Viewport = ReturnType<PDFPageProxy['getViewport']>;
@@ -170,11 +173,13 @@ export async function readPageLayout({ page, ops, forSigning }: { page: PDFPageP
   const text = runs.slice(0, maxText);
   const painted = ops ? await ruleLines({ page, ops }) : [];
   const { width, height } = page.getViewport({ scale: 1 });
-  const drawn = painted.map((line) => line.source === 'checkbox' ? { ...line, ...besideText(line, text) } : line);
   // A box can be painted twice (fill, then outline). Keep one of each position.
-  const lines = new Map([...underscoreLines(text), ...drawn, ...glyphBoxes(text, height / width)]
+  const lines = new Map([...underscoreLines(text), ...painted, ...glyphBoxes(text, height / width)]
     .map((line) => [`${line.source} ${line.x} ${line.y} ${line.width}`, line]));
+  const capped = cappedLines([...lines.values()].sort((a, b) => a.y - b.y || a.x - b.x));
+  // Painted boxes are unlimited until the cap, so only the listed ones are searched for a label.
+  const labelled = capped.lines.map((line) => line.source === 'checkbox' && line.near === undefined ? { ...line, ...besideText(line, text) } : line);
   return { page: page.pageNumber, height, text: text.map(({ fontFamily: _family, ...run }) => run),
-    ...cappedLines([...lines.values()].sort((a, b) => a.y - b.y || a.x - b.x)),
+    ...capped, lines: labelled,
     ...(forSigning && { placementText: runs.flatMap(printedBoxes) }) };
 }
