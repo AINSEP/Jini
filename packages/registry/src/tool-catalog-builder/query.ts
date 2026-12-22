@@ -89,6 +89,8 @@ function indexedCopy({ descriptor, enricher, includeSearchKeywords, includeDoc2q
   // The host can disable all enrichment, even when the descriptor declares vocabulary.
   if (!includeSearchKeywords) return { description };
   const input = { id, ...(metadata === undefined ? {} : { metadata }) };
+  // The ranker skips structured sections, so put vocabulary in its own field for those rows.
+  // Plain rows use the same field, so every description is indexed alike.
   // Passing empty copy asks the enricher for search vocabulary without an authored prefix.
   const vocabulary = enricher.indexedDescription({ ...input, description: '' }, { includeDoc2query });
   const indexedKeywords = [keywords, vocabulary].filter(Boolean).join(' ');
