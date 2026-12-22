@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import type { VoiceInputSource } from "../contracts/capture.js";
 import type { TranscriptionAvailability } from "../contracts/speech-transcription.js";
 import { describePushToTalkIndicator, type PushToTalkIndicator } from "../core/push-to-talk-state.js";
-import { createPushToTalkSession, initialPushToTalkSnapshot, type HoldActions } from "./push-to-talk-session.js";
+import { createPushToTalkSession, initialPushToTalkSnapshot, type HoldActions, type HoldInput } from "./push-to-talk-session.js";
 import {
   describeVoiceUnavailability,
   type VoiceUnavailabilityOptions,
@@ -70,9 +70,9 @@ export function usePushToTalk(
     };
   }, [source]);
 
-  const startHold = useCallback(() => active.current?.startHold() ?? false, []);
-  const endHold = useCallback(() => active.current?.endHold(), []);
-  const cancelHold = useCallback(() => active.current?.cancelHold(), []);
+  const startHold = useCallback((input?: HoldInput) => active.current?.startHold(input) ?? false, []);
+  const endHold = useCallback((input?: HoldInput) => active.current?.endHold(input), []);
+  const cancelHold = useCallback((input?: HoldInput) => active.current?.cancelHold(input), []);
   const visible = snapshot.source === source ? snapshot : initialPushToTalkSnapshot(source);
   return {
     ...describeAvailability({ availability: visible.availability }, options),
