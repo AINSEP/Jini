@@ -37,7 +37,8 @@ export interface ChatHistoryCompactionPort {
   on: boolean; busy?: boolean; error?: string | null;
   onChange(input: { on: boolean }): void;
 }
-type ChatSettingsTab = 'display' | 'permissions';
+type ChatSettingsTab = 'display' | 'permissions' | 'behavior';
+const TAB_LABELS: Record<ChatSettingsTab, string> = { display: 'Display', permissions: 'Agent permissions', behavior: 'Agent behavior' };
 
 /** Modal visibility only; display and permission state remain owned by the injected ports. */
 export function useChatSettingsDialog(_required: Record<string, never>, _optional: Record<string, never> = {}) {
@@ -58,9 +59,12 @@ export function useChatSettingsView(required: {
   const id = useId();
   const [tab, setTab] = useState<ChatSettingsTab>('display');
   const disabled = !permissions.canEdit || !!permissions.busy;
+  const alwaysOn = alwaysOnView({ port: required.alwaysOn, t, descriptionId: `${id}-always-on` });
+  const historyCompaction = historyCompactionView({ port: required.historyCompaction, t, descriptionId: `${id}-history-compaction` });
+  const tabs = settingsTabs({ behavior: !!(alwaysOn || historyCompaction), t });
   return { t, permissions,
-    tab, setTab: (next: string) => setTab(next === 'permissions' ? 'permissions' : 'display'),
-    tabs: [{ id: 'display', label: t('Display') }, { id: 'permissions', label: t('Agent permissions') }],
+    ...activeTab({ tab, tabs }), tabs,
+    setTab: (next: string) => setTab(tabs.find(entry => entry.id === next)?.id ?? 'display'),
     display: required.displaySections.map(section => ({ ...section,
       radio: section.items[0]?.role === 'menuitemradio',
       name: `${id}-${section.key}`,
@@ -73,13 +77,25 @@ export function useChatSettingsView(required: {
     master: { label: t('Full CLI access'), checked: permissions.enabled, disabled, descriptionId: `${id}-master`,
       description: t('Turn every capability below on or off at once.'),
       onCheckedChange: ({ checked }: { checked: boolean }) => { if (!disabled) permissions.onChange({ enabled: checked }); } },
-    alwaysOn: alwaysOnView({ port: required.alwaysOn, t, descriptionId: `${id}-always-on` }),
-    historyCompaction: historyCompactionView({ port: required.historyCompaction, t, descriptionId: `${id}-history-compaction` }),
+    alwaysOn,
+    historyCompaction,
     capabilities: permissions.capabilities.map(item => ({ ...item, descriptionId: `${id}-${item.key}`,
       control: { label: item.label, checked: item.enabled, disabled,
         onCheckedChange: ({ checked }: { checked: boolean }) => { if (!disabled) permissions.onChange({ key: item.key, enabled: checked }); } },
     })),
   };
+}
+
+/** The behavior tab shows only when it has a row, so a host that offers none sees two tabs. */
+function settingsTabs({ behavior, t }: { behavior: boolean; t: (key: string) => string }) {
+  const ids: ChatSettingsTab[] = behavior ? ['display', 'permissions', 'behavior'] : ['display', 'permissions'];
+  return ids.map(id => ({ id, label: t(TAB_LABELS[id]) }));
+}
+
+/** Falls back to Display when the selected tab's last row went away. */
+function activeTab({ tab, tabs }: { tab: ChatSettingsTab; tabs: readonly { id: ChatSettingsTab }[] }) {
+  const active: ChatSettingsTab = tabs.some(entry => entry.id === tab) ? tab : 'display';
+  return { tab: active, tabLabel: TAB_LABELS[active] };
 }
 
 /** The Always on switch, absent when the host offers no port. A host lock shows it off and disabled. */

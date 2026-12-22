@@ -11,6 +11,7 @@ export const UR: ChatDictionary = {
   "API · BYOK": "API · BYOK",
   "Action refused: {reason}": "کارروائی مسترد ہوئی: {reason}",
   "Add context": "سیاق شامل کریں",
+  "Agent behavior": "ایجنٹ کا برتاؤ",
   "Agent permissions": "ایجنٹ کی اجازتیں",
   "Agent permissions required": "ایجنٹ کی اجازتیں درکار ہیں",
   "Answer above, then continue": "اوپر جواب دیں، پھر جاری رکھیں",

@@ -11,6 +11,7 @@ export const ID: ChatDictionary = {
   "API · BYOK": "API · BYOK",
   "Action refused: {reason}": "Tindakan ditolak: {reason}",
   "Add context": "Tambah konteks",
+  "Agent behavior": "Perilaku agen",
   "Agent permissions": "Izin agen",
   "Agent permissions required": "Izin agen diperlukan",
   "Answer above, then continue": "Jawab di atas, lalu lanjutkan",

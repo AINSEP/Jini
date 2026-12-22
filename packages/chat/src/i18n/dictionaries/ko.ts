@@ -11,6 +11,7 @@ export const KO: ChatDictionary = {
   "API · BYOK": "API · BYOK",
   "Action refused: {reason}": "작업이 거부되었습니다: {reason}",
   "Add context": "컨텍스트 추가",
+  "Agent behavior": "에이전트 동작",
   "Agent permissions": "에이전트 권한",
   "Agent permissions required": "에이전트 권한이 필요합니다",
   "Answer above, then continue": "위에서 답변한 후 계속하세요",

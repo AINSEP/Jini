@@ -11,6 +11,7 @@ export const TR: ChatDictionary = {
   "API · BYOK": "API · BYOK",
   "Action refused: {reason}": "İşlem reddedildi: {reason}",
   "Add context": "Bağlam ekle",
+  "Agent behavior": "Aracı davranışı",
   "Agent permissions": "Aracı izinleri",
   "Agent permissions required": "Aracı izinleri gerekli",
   "Answer above, then continue": "Yukarıda yanıtlayıp devam edin",

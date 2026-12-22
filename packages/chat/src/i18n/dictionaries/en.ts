@@ -10,6 +10,7 @@ export const EN = {
   "API · BYOK": "API · BYOK",
   "Action refused: {reason}": "Action refused: {reason}",
   "Add context": "Add context",
+  "Agent behavior": "Agent behavior",
   "Agent permissions": "Agent permissions",
   "Agent permissions required": "Agent permissions required",
   "Answer above, then continue": "Answer above, then continue",

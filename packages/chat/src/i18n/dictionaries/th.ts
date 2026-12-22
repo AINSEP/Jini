@@ -11,6 +11,7 @@ export const TH: ChatDictionary = {
   "API · BYOK": "API · BYOK",
   "Action refused: {reason}": "ปฏิเสธการดำเนินการ: {reason}",
   "Add context": "เพิ่มบริบท",
+  "Agent behavior": "พฤติกรรมของเอเจนต์",
   "Agent permissions": "สิทธิ์ของเอเจนต์",
   "Agent permissions required": "ต้องมีสิทธิ์ของเอเจนต์",
   "Answer above, then continue": "ตอบด้านบนแล้วดำเนินการต่อ",

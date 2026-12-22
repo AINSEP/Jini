@@ -11,6 +11,7 @@ export const ZH_TW: ChatDictionary = {
   "API · BYOK": "API · BYOK",
   "Action refused: {reason}": "動作遭拒絕：{reason}",
   "Add context": "新增內容脈絡",
+  "Agent behavior": "代理行為",
   "Agent permissions": "代理程式權限",
   "Agent permissions required": "需要代理程式權限",
   "Answer above, then continue": "請先在上方回答，再繼續",

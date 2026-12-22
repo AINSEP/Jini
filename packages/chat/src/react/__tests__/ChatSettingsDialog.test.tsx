@@ -182,12 +182,12 @@ describe('host extras in the Display tab', () => {
     await userEvent.setup().click(screen.getByRole('tab', { name: 'Agent permissions' }));
     expect(screen.queryByRole('button', { name: 'Clean up chats' })).toBeNull();
   });
-  it('offers Always on beside the permissions and says a peer can read the chat', async () => {
+  it('offers Always on under Agent behavior and says a peer can read the chat', async () => {
     const change = vi.fn(), permissions = { enabled: true, canEdit: true, capabilities: [], onChange: vi.fn() };
     const { rerender } = render(<ChatSettingsDialog open onClose={vi.fn()} displaySections={[]} permissions={permissions}
       alwaysOn={{ on: true, onChange: change }} />);
     const user = userEvent.setup();
-    await user.click(screen.getByRole('tab', { name: 'Agent permissions' }));
+    await user.click(screen.getByRole('tab', { name: 'Agent behavior' }));
     const toggle = screen.getByRole('switch', { name: 'Always on' }) as HTMLInputElement;
     expect(toggle.checked).toBe(true);
     expect(toggle.getAttribute('aria-describedby') && document.getElementById(toggle.getAttribute('aria-describedby')!)?.textContent)
@@ -198,13 +198,17 @@ describe('host extras in the Display tab', () => {
       alwaysOn={{ on: true, onChange: change, error: 'The setting could not be saved. (CHAT_SETTING_SAVE_FAILED)' }} />);
     expect(screen.getByRole('alert').textContent).toBe('The setting could not be saved. (CHAT_SETTING_SAVE_FAILED)');
   });
-  it('offers history compaction in the Display tab, with the "grow substantially" warning in its info tip (#119)', async () => {
+  it('offers history compaction under Agent behavior, with the "grow substantially" warning in its info tip (#119)', async () => {
     const change = vi.fn(), permissions = { enabled: true, canEdit: true, capabilities: [], onChange: vi.fn() };
     const dialog = (historyCompaction?: { on: boolean; busy?: boolean; error?: string; onChange: typeof change }) =>
       <ChatSettingsDialog open onClose={vi.fn()} displaySections={[]} permissions={permissions}
         displayExtra={<button type="button">Clean up chats</button>} {...(historyCompaction ? { historyCompaction } : {})} />;
     const { rerender } = render(dialog({ on: true, onChange: change }));
     const user = userEvent.setup();
+    expect(screen.queryByRole('group', { name: 'Chat history' })).toBeNull();
+    screen.getByRole('tab', { name: 'Display' }).focus();
+    await user.keyboard('{End}');
+    expect(screen.getByRole('tab', { name: 'Agent behavior' }).getAttribute('aria-selected')).toBe('true');
     const panel = screen.getByRole('tabpanel');
     const group = within(panel).getByRole('group', { name: 'Chat history' });
     const toggle = within(group).getByRole('switch', { name: 'Compact chat history' }) as HTMLInputElement;
@@ -216,8 +220,8 @@ describe('host extras in the Display tab', () => {
     expect(help.closest('label')).toBeNull();
     await user.click(help);
     expect(change).not.toHaveBeenCalled();
-    // The host's own extra (chat cleanup) stays last.
-    expect(panel.lastElementChild?.textContent).toBe('Clean up chats');
+    // The host's own extra (chat cleanup) stays on Display.
+    expect(screen.queryByRole('button', { name: 'Clean up chats' })).toBeNull();
     await user.click(toggle);
     expect(change).toHaveBeenCalledWith({ on: false });
     rerender(dialog({ on: false, busy: true, error: 'The setting could not be saved. (CHAT_SETTING_SAVE_FAILED)', onChange: change }));
@@ -229,16 +233,17 @@ describe('host extras in the Display tab', () => {
     expect(change).toHaveBeenCalledTimes(1);
     await user.click(screen.getByRole('tab', { name: 'Agent permissions' }));
     expect(screen.queryByRole('switch', { name: 'Compact chat history' })).toBeNull();
+    await user.click(screen.getByRole('tab', { name: 'Agent behavior' }));
     rerender(dialog());
-    await user.click(screen.getByRole('tab', { name: 'Display' }));
-    expect(screen.queryByRole('group', { name: 'Chat history' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Agent behavior' })).toBeNull();
+    expect(screen.getByRole('tabpanel', { name: 'Display' })).toBeTruthy();
   });
   it('shows a host-locked Always on as off and disabled, and hides it when the host offers none', async () => {
     const change = vi.fn(), permissions = { enabled: true, canEdit: true, capabilities: [], onChange: vi.fn() };
     const { unmount } = render(<ChatSettingsDialog open onClose={vi.fn()} displaySections={[]} permissions={permissions}
       alwaysOn={{ on: true, locked: true, onChange: change }} />);
     const user = userEvent.setup();
-    await user.click(screen.getByRole('tab', { name: 'Agent permissions' }));
+    await user.click(screen.getByRole('tab', { name: 'Agent behavior' }));
     const toggle = screen.getByRole('switch', { name: 'Always on' }) as HTMLInputElement;
     expect(toggle.checked).toBe(false);
     expect(toggle.disabled).toBe(true);
@@ -247,6 +252,7 @@ describe('host extras in the Display tab', () => {
     expect(change).not.toHaveBeenCalled();
     unmount();
     render(<ChatSettingsDialog open onClose={vi.fn()} displaySections={[]} permissions={permissions} />);
+    expect(screen.queryByRole('tab', { name: 'Agent behavior' })).toBeNull();
     await user.click(screen.getByRole('tab', { name: 'Agent permissions' }));
     expect(screen.queryByRole('switch', { name: 'Always on' })).toBeNull();
   });

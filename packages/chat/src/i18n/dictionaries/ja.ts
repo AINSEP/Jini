@@ -11,6 +11,7 @@ export const JA: ChatDictionary = {
   "API · BYOK": "API · BYOK",
   "Action refused: {reason}": "操作が拒否されました：{reason}",
   "Add context": "コンテキストを追加",
+  "Agent behavior": "エージェントの動作",
   "Agent permissions": "エージェントの権限",
   "Agent permissions required": "エージェントの権限が必要です",
   "Answer above, then continue": "上で回答してから続けてください",

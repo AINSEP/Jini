@@ -11,6 +11,7 @@ export const HU: ChatDictionary = {
   "API · BYOK": "API · BYOK",
   "Action refused: {reason}": "Művelet elutasítva: {reason}",
   "Add context": "Környezet hozzáadása",
+  "Agent behavior": "Ügynök viselkedése",
   "Agent permissions": "Ügynök jogosultságai",
   "Agent permissions required": "Ügynökjogosultságok szükségesek",
   "Answer above, then continue": "Válaszolj fent, majd folytasd",

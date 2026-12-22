@@ -11,6 +11,7 @@ export const BN: ChatDictionary = {
   "API · BYOK": "API · BYOK",
   "Action refused: {reason}": "কাজটি প্রত্যাখ্যাত হয়েছে: {reason}",
   "Add context": "প্রসঙ্গ যোগ করুন",
+  "Agent behavior": "এজেন্টের আচরণ",
   "Agent permissions": "এজেন্টের অনুমতি",
   "Agent permissions required": "এজেন্টের অনুমতি প্রয়োজন",
   "Answer above, then continue": "উপরে উত্তর দিন, তারপর এগিয়ে যান",

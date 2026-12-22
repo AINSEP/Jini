@@ -11,6 +11,7 @@ export const FA: ChatDictionary = {
   "API · BYOK": "API · BYOK",
   "Action refused: {reason}": "اقدام رد شد: {reason}",
   "Add context": "افزودن زمینه",
+  "Agent behavior": "رفتار عامل",
   "Agent permissions": "مجوزهای عامل",
   "Agent permissions required": "مجوزهای عامل لازم است",
   "Answer above, then continue": "در بالا پاسخ دهید، سپس ادامه دهید",

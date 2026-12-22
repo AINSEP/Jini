@@ -11,6 +11,7 @@ export const DE: ChatDictionary = {
   "API · BYOK": "API · BYOK",
   "Action refused: {reason}": "Aktion abgelehnt: {reason}",
   "Add context": "Kontext hinzufügen",
+  "Agent behavior": "Agentenverhalten",
   "Agent permissions": "Agentenberechtigungen",
   "Agent permissions required": "Agentenberechtigungen erforderlich",
   "Answer above, then continue": "Antworte oben und fahre dann fort",

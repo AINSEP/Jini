@@ -11,6 +11,7 @@ export const AR: ChatDictionary = {
   "API · BYOK": "API · BYOK",
   "Action refused: {reason}": "رُفض الإجراء: {reason}",
   "Add context": "إضافة سياق",
+  "Agent behavior": "سلوك الوكيل",
   "Agent permissions": "أذونات الوكيل",
   "Agent permissions required": "أذونات الوكيل مطلوبة",
   "Answer above, then continue": "أجب أعلاه ثم تابع",
