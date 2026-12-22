@@ -13,9 +13,13 @@ export interface AdminWidget {
   version: number;
 }
 export interface AdminWidgetWhereUsedReference {
-  kind: 'region' | 'embed' | (string & {});
+  kind: 'region' | 'embed' | 'field' | (string & {});
   sourceEntryId: string;
   fieldPath: string;
+  title?: string;
+  /** `page`, `post`, or the source entry's content type. */
+  entryKind?: string;
+  slug?: string;
 }
 export interface AdminWidgetWhereUsed {
   count: number;

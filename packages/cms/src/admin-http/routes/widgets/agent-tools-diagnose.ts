@@ -3,11 +3,11 @@ import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 
 import {
   parseWidgetInstancePayload,
-  toWhereUsedResponse,
+  loadWhereUsedSources, toWhereUsedResponse,
   WIDGET_CONTENT_TYPE,
   type EntryRefsRepoPort,
   type RegionAreaServiceDeps,
-  type WhereUsedResponse,
+  type WhereUsedResponse, type WhereUsedSourceDeps,
 } from "../../../widgets/index.js";
 import { rejectWidgetError } from "../../http/widgets.js";
 import type { OutwardErrorMessage } from "../../http/outward-error-message.js";
@@ -20,6 +20,7 @@ export interface WidgetDiagnoseToolRouteDeps {
   workspaceId: string;
   entryRepo: Pick<RegionAreaServiceDeps["entryRepo"], "findById">;
   entryRefsRepo: Pick<EntryRefsRepoPort, "findByTarget">;
+  postRepo?: WhereUsedSourceDeps["postRepo"];
 }
 
 export interface WidgetDiagnoseToolResponse { tool: "widgets.diagnose"; exists: boolean; status: string | null; whereUsed: WhereUsedResponse }
@@ -54,7 +55,8 @@ export const widgetDiagnoseToolRoute = defineJsonRoute<{ widgetInstanceId: strin
       const entry = await deps.entryRepo.findById({ workspaceId: deps.workspaceId, id: input.widgetInstanceId });
       const { exists, status } = resolveWidgetStatus({ entry });
       const refs = await deps.entryRefsRepo.findByTarget({ workspaceId: deps.workspaceId, targetKind: "entry", targetId: input.widgetInstanceId });
-      return ok({ value: { tool: "widgets.diagnose", exists, status, whereUsed: toWhereUsedResponse({ refs }, {}) } });
+      const sources = await loadWhereUsedSources({ refs, workspaceId: deps.workspaceId, deps });
+      return ok({ value: { tool: "widgets.diagnose", exists, status, whereUsed: toWhereUsedResponse({ refs }, { sources }) } });
     } catch (err) {
       return rejectWidgetError({ err, outwardErrorMessage: deps.outwardErrorMessage });
     }

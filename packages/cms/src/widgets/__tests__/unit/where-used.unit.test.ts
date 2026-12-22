@@ -3,13 +3,12 @@ import test from "../support/test-runner.js";
 
 import { toWhereUsedResponse } from "../support/compat/where-used.js";
 import type { EntryRefRow } from "../../ports.js";
+import { loadWhereUsedSources, toWhereUsedResponse as productionToWhereUsedResponse } from "../../where-used.js";
 
 /**
  * @file `toWhereUsedResponse` (REQ-34) — maps `entry_refs`' 4-way `sourceKind` union onto widgets'
- * own 2-way disclosure vocabulary (`region` | `embed`). The one real decision this shaper makes is
- * that ternary: `"widget-embed"` -> `"embed"`, everything else -> `"region"`. Both branches and the
- * empty-input shape are asserted directly since the mapping itself, not just "does it run", is the
- * behavior REQ-34 depends on.
+ * disclosure vocabulary (`region` | `embed` | `field`) and names each source. The mapping itself,
+ * not just "does it run", is the behavior REQ-34 depends on.
  */
 
 function makeRef(overrides: Partial<EntryRefRow>): EntryRefRow {
@@ -38,7 +37,7 @@ test("toWhereUsedResponse: a widget-embed source maps to kind 'embed'", () => {
   });
 });
 
-test("toWhereUsedResponse: every non-widget-embed sourceKind maps to kind 'region' (widget-area-placement, config-field, page-html-embed)", () => {
+test("toWhereUsedResponse: each sourceKind keeps its own kind", () => {
   const refs: EntryRefRow[] = [
     makeRef({ sourceKind: "widget-area-placement" }),
     makeRef({ sourceKind: "config-field" }),
@@ -48,8 +47,23 @@ test("toWhereUsedResponse: every non-widget-embed sourceKind maps to kind 'regio
   assert.equal(result.count, 3);
   assert.deepEqual(
     result.references.map((r) => r.kind),
-    ["region", "region", "region"]
+    ["region", "field", "embed"]
   );
+});
+
+test("loadWhereUsedSources: names a post source and leaves a missing one as an id", async () => {
+  const refs = [makeRef({ sourceKind: "page-html-embed", sourceEntryId: "p1" }), makeRef({ sourceEntryId: "gone" })];
+  const sources = await loadWhereUsedSources({
+    refs,
+    workspaceId: "ws-1",
+    deps: {
+      entryRepo: { findById: async () => null },
+      postRepo: { findById: async ({ id }) => (id === "p1" ? { kind: "page", title: "About", slug: "about" } : null) },
+    },
+  });
+  const [named, missing] = productionToWhereUsedResponse({ refs }, { sources }).references;
+  assert.deepEqual([named?.title, named?.entryKind, named?.slug], ["About", "page", "about"]);
+  assert.equal(missing?.title, undefined);
 });
 
 test("toWhereUsedResponse: count always equals refs.length, including a mixed multi-row input, and preserves input order", () => {

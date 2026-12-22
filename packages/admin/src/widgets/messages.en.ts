@@ -50,6 +50,7 @@ export const widgetsMessagesEn = {
   "Type:": "Type:",
   "Region area": "Region area",
   "Inline embed": "Inline embed",
+  "Field reference": "Field reference",
   "Used in 1 place:": "Used in 1 place:",
   "Used in {count} places:": "Used in {count} places:",
   "failed to load widget": "failed to load widget",
