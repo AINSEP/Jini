@@ -81,7 +81,8 @@ export function useUsageSummary({ usage }: { usage: ChatUsageSummary }, { showTo
   const parts = [usageDuration({ durationMs: usage.durationMs }), usageCost({ usage }, { showTotal })]
     .filter((part): part is string => part !== undefined);
   const text = parts.join(' · ');
-  const title = usage.outputTokens === undefined ? undefined : t('{n} output tokens', { n: usage.outputTokens.toLocaleString(locale) });
+  const tokensKey = usage.includesEarlierTurns ? '{n} output tokens, including earlier replies' : '{n} output tokens';
+  const title = usage.outputTokens === undefined ? undefined : t(tokensKey, { n: usage.outputTokens.toLocaleString(locale) });
   return { text, title, ariaLabel: title === undefined ? undefined : `${t(label, labelValues)} · ${text} · ${title}` };
 }
 

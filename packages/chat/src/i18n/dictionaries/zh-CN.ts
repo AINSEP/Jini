@@ -227,6 +227,7 @@ export const ZH_CN: ChatDictionary = {
   "{name} preview": "{name} 预览",
   "{n} lines": "{n} 行",
   "{n} output tokens": "{n} 个输出词元",
+  "{n} output tokens, including earlier replies": "{n} 个输出词元（含之前的回复）",
   "Expand table": "展开表格",
   "⟲ circular reference at “{id}”": "⟲ “{id}”处存在循环引用",
   "⚠ missing component “{id}”": "⚠ 缺少组件“{id}”",

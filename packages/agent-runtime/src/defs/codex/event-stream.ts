@@ -406,7 +406,10 @@ function handleCodexTurnCompleted(obj: JsonObject, onEvent: StreamEventHandler, 
   // `codex exec` reports the thread's total: up to 0.177 directly, from 0.178 as a sum that starts
   // at zero in each process. Both restore earlier replies on resume, and the stream carries no
   // starting point to subtract, so the event is marked instead of guessed at.
+  // Only a live chat frame carries the last call's input; `codex exec` does not report it.
+  const lastCall = obj.last_call_input_tokens;
   onEvent({ type: 'usage', usage: pickUsage({ source: usage, fields: CODEX_USAGE_FIELDS }),
+    ...(typeof lastCall === 'number' ? { lastCallInputTokens: lastCall } : {}),
     ...(state.codex.resumedThread ? { includesEarlierTurns: true } : {}) });
   return true;
 }

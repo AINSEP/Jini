@@ -227,6 +227,7 @@ export const AR: ChatDictionary = {
   "{name} preview": "معاينة {name}",
   "{n} lines": "{n} أسطر",
   "{n} output tokens": "{n} رموز إخراج",
+  "{n} output tokens, including earlier replies": "{n} رموز إخراج، بما في ذلك الردود السابقة",
   "Expand table": "توسيع الجدول",
   "⟲ circular reference at “{id}”": "⟲ مرجع دائري عند «{id}»",
   "⚠ missing component “{id}”": "⚠ المكوّن «{id}» مفقود",

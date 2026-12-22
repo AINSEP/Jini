@@ -44,15 +44,23 @@ it('counts every model call of a live reply and nothing earlier, across a counte
     }
     notify({ method: 'turn/completed', params: { threadId: 'thread', turn: { id, status: 'completed' } } });
     await session.whenIdle();
-    return JSON.parse(stdout.mock.calls.at(-1)![0]).usage;
+    return JSON.parse(stdout.mock.calls.at(-1)![0]);
   };
   // Two model calls; the thread already held 100/10 from earlier replies.
   await expect(reply('first', [[tokens(150, 15), tokens(50, 5)], [tokens(220, 22), tokens(70, 7)]]))
-    .resolves.toEqual({ input_tokens: 120, output_tokens: 12 });
+    .resolves.toEqual({ type: 'turn.completed', usage: { input_tokens: 120, output_tokens: 12 }, last_call_input_tokens: 70 });
   // A second reply starts again; compaction then lowers the total before the next call.
   await expect(reply('second', [[tokens(250, 25), tokens(30, 3)], [tokens(40, 4), tokens(40, 4)], [tokens(90, 9), tokens(50, 5)]]))
-    .resolves.toEqual({ input_tokens: 80, output_tokens: 8 });
+    .resolves.toEqual({ type: 'turn.completed', usage: { input_tokens: 80, output_tokens: 8 }, last_call_input_tokens: 50 });
   await session.stop();
+});
+
+it('passes the last call input count through the parser, apart from the sum', () => {
+  const events: unknown[] = [];
+  const handler = createJsonEventStreamHandler({ kind: 'codex', onEvent: event => events.push(event) });
+  handler.feed({ chunk: `${JSON.stringify({ type: 'turn.completed', last_call_input_tokens: 70, usage: { input_tokens: 120 } })}\n` });
+  handler.flush();
+  expect(events).toEqual([{ type: 'usage', usage: { input_tokens: 120 }, lastCallInputTokens: 70 }]);
 });
 
 it('marks the usage of a resumed exec turn, and only that', () => {

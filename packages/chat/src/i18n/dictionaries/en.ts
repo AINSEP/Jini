@@ -226,6 +226,7 @@ export const EN = {
   "{name} preview": "{name} preview",
   "{n} lines": "{n} lines",
   "{n} output tokens": "{n} output tokens",
+  "{n} output tokens, including earlier replies": "{n} output tokens, including earlier replies",
   "Expand table": "Expand table",
   "⟲ circular reference at “{id}”": "⟲ circular reference at “{id}”",
   "⚠ missing component “{id}”": "⚠ missing component “{id}”",

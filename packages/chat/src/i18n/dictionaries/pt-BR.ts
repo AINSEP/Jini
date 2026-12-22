@@ -227,6 +227,7 @@ export const PT_BR: ChatDictionary = {
   "{name} preview": "Prévia de {name}",
   "{n} lines": "{n} linhas",
   "{n} output tokens": "{n} tokens de saída",
+  "{n} output tokens, including earlier replies": "{n} tokens de saída, incluindo respostas anteriores",
   "Expand table": "Expandir tabela",
   "⟲ circular reference at “{id}”": "⟲ Referência circular em “{id}”",
   "⚠ missing component “{id}”": "⚠ Componente “{id}” ausente",

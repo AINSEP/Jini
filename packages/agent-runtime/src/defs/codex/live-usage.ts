@@ -6,6 +6,8 @@ const FIELDS = ['inputTokens', 'outputTokens', 'cachedInputTokens', 'reasoningOu
 export interface CodexReplyUsage {
   readonly seen: Readonly<Record<string, number>>;
   readonly sum: Readonly<Record<string, number>>;
+  /** Input tokens of the latest model call alone: how full the context is. */
+  readonly lastCallInputTokens?: number;
 }
 
 const count = (value: unknown) => (typeof value === 'number' ? value : 0);
@@ -29,5 +31,6 @@ export function addCodexUsage(reply: CodexReplyUsage | undefined, tokenUsage: Fr
     sum[field] = count(sum[field]) + Math.max(0, now - before);
     seen[field] = now;
   }
-  return { seen, sum };
+  const lastCallInputTokens = typeof last.inputTokens === 'number' ? last.inputTokens : reply?.lastCallInputTokens;
+  return { seen, sum, ...(lastCallInputTokens === undefined ? {} : { lastCallInputTokens }) };
 }

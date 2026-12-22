@@ -507,7 +507,9 @@ A reply reports one `usage` event.
   event carries `includesEarlierTurns: true`. Show it as a session figure; don't add it to other
   replies.
 
-`input_tokens` is summed over the model calls, so it is not the size of the context window.
+`input_tokens` is summed over the model calls, so it is not the size of the context window. A live
+chat event also carries `lastCallInputTokens`, the last call's input; use that for context size.
+`codex exec` does not report it.
 
 ## CLI isolation
 

@@ -164,6 +164,11 @@ export type RunAgentPayload =
        * amount. Don't add them to other replies' counts. Absent: they cover this reply only.
        */
       includesEarlierTurns?: boolean;
+      /**
+       * Input tokens of the reply's last model call: how full the context is. `usage.input_tokens`
+       * can be a sum over several calls. Absent when the runtime does not report it.
+       */
+      lastCallInputTokens?: number;
     }
   | { type: 'raw'; line: string }
   /**

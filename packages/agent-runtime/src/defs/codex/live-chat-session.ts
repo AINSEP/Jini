@@ -137,7 +137,7 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
 
   private routeNotification(method: unknown, params: Frame) {
     if (method === 'thread/tokenUsage/updated') this.captureUsage(params);
-    for (const event of codexLiveFrames(method, params, this.usage?.sum ?? {}, this.streamedItems)) this.emit(event);
+    for (const event of codexLiveFrames(method, params, this.usage, this.streamedItems)) this.emit(event);
     if (method === 'turn/completed') this.complete((params.turn as Frame).status === 'completed' ? 0 : 1);
   }
 

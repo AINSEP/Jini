@@ -227,6 +227,7 @@ export const UR: ChatDictionary = {
   "{name} preview": "{name} کا پیش منظر",
   "{n} lines": "{n} سطریں",
   "{n} output tokens": "{n} آؤٹ پٹ ٹوکن",
+  "{n} output tokens, including earlier replies": "{n} آؤٹ پٹ ٹوکن، پچھلے جوابات سمیت",
   "Expand table": "جدول پھیلائیں",
   "⟲ circular reference at “{id}”": "⟲ ”{id}“ پر دوری حوالہ",
   "⚠ missing component “{id}”": "⚠ کمپوننٹ ”{id}“ موجود نہیں ہے",

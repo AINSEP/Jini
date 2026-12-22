@@ -1,4 +1,5 @@
 import type { Frame } from '@jini-ai/core/contracts/agents/live-chat-session';
+import type { CodexReplyUsage } from './live-usage.js';
 
 const ITEM_TYPES: Readonly<Record<string, string>> = {
   agentMessage: 'agent_message', commandExecution: 'command_execution',
@@ -14,7 +15,15 @@ function itemFrame(type: string, { item }: Frame, streamed: ReadonlySet<unknown>
   return [{ type, item: { ...data, type: itemType, exit_code: data.exitCode, aggregated_output: data.aggregatedOutput } }];
 }
 
-export function codexLiveFrames(method: unknown, params: Frame, usage: Frame, streamed: Set<unknown>): Frame[] {
+function completedFrame(usage: CodexReplyUsage | undefined): Frame {
+  const sum = usage?.sum ?? {};
+  return { type: 'turn.completed', last_call_input_tokens: usage?.lastCallInputTokens, usage: {
+    input_tokens: sum.inputTokens, output_tokens: sum.outputTokens,
+    cached_input_tokens: sum.cachedInputTokens, reasoning_output_tokens: sum.reasoningOutputTokens,
+  } };
+}
+
+export function codexLiveFrames(method: unknown, params: Frame, usage: CodexReplyUsage | undefined, streamed: Set<unknown>): Frame[] {
   switch (method) {
     case 'item/agentMessage/delta':
       streamed.add(params.itemId);
@@ -25,10 +34,7 @@ export function codexLiveFrames(method: unknown, params: Frame, usage: Frame, st
     case 'turn/completed': {
       const turn = params.turn as Frame;
       if (turn.status === 'failed') return [{ type: 'turn.failed', error: turn.error }];
-      return [{ type: 'turn.completed', usage: {
-        input_tokens: usage.inputTokens, output_tokens: usage.outputTokens,
-        cached_input_tokens: usage.cachedInputTokens, reasoning_output_tokens: usage.reasoningOutputTokens,
-      } }];
+      return [completedFrame(usage)];
     }
     default: return [];
   }

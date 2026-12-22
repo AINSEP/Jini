@@ -227,6 +227,7 @@ export const RU: ChatDictionary = {
   "{name} preview": "Предпросмотр: {name}",
   "{n} lines": "Строк: {n}",
   "{n} output tokens": "Токенов на выходе: {n}",
+  "{n} output tokens, including earlier replies": "Токенов на выходе: {n}, включая предыдущие ответы",
   "Expand table": "Развернуть таблицу",
   "⟲ circular reference at “{id}”": "⟲ Циклическая ссылка в «{id}»",
   "⚠ missing component “{id}”": "⚠ Компонент «{id}» отсутствует",

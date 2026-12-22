@@ -227,6 +227,7 @@ export const JA: ChatDictionary = {
   "{name} preview": "{name} のプレビュー",
   "{n} lines": "{n} 行",
   "{n} output tokens": "出力 {n} トークン",
+  "{n} output tokens, including earlier replies": "出力 {n} トークン（以前の返信を含む）",
   "Expand table": "表を展開",
   "⟲ circular reference at “{id}”": "⟲ 「{id}」で循環参照",
   "⚠ missing component “{id}”": "⚠ コンポーネント「{id}」がありません",

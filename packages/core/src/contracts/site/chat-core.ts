@@ -89,8 +89,10 @@ export type AgentEvent =
       costSessionId?: string;
       durationMs?: number;
       stopReason?: string;
-      /** The token counts can cover earlier replies too, so they are left out of sums. */
+      /** The token counts can cover earlier replies too: show them labelled, don't add them up across replies. */
       includesEarlierTurns?: boolean;
+      /** Input tokens of the reply's last model call, when reported: how full the context is. */
+      lastCallInputTokens?: number;
     }
   | { kind: 'raw'; line: string }
   | { kind: 'ext'; name: string; data: unknown };

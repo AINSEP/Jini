@@ -227,6 +227,7 @@ export const UK: ChatDictionary = {
   "{name} preview": "Попередній перегляд {name}",
   "{n} lines": "Рядків: {n}",
   "{n} output tokens": "Вихідних токенів: {n}",
+  "{n} output tokens, including earlier replies": "Вихідних токенів: {n}, включно з попередніми відповідями",
   "Expand table": "Розгорнути таблицю",
   "⟲ circular reference at “{id}”": "⟲ Циклічне посилання в «{id}»",
   "⚠ missing component “{id}”": "⚠ Відсутній компонент «{id}»",

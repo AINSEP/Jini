@@ -1,3 +1,4 @@
+import { contextInputTokens } from './turn-usage.js';
 import { fencedCodeRanges } from './util/markdown-context.js';
 import { transcriptOmissionMarker } from './transcript-omission.js';
 /**
@@ -74,9 +75,7 @@ function scanPriorRunTelemetry(
   let highestInputTokens = 0;
   let largeToolResults = 0;
   for (const event of history.flatMap((message) => message.events ?? [])) {
-    if (event.kind === 'usage' && !event.includesEarlierTurns && typeof event.inputTokens === 'number') {
-      highestInputTokens = Math.max(highestInputTokens, event.inputTokens);
-    }
+    highestInputTokens = Math.max(highestInputTokens, contextInputTokens({ event }) ?? 0);
     if (event.kind === 'tool_result' && event.content.length > largeToolResultChars) {
       largeToolResults += 1;
     }
