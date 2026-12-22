@@ -287,6 +287,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/admin/screens/email/email-api.types` | `MailSuppressionEntry`, `MailLane`, `MailProviderField`, `MailProviderConfiguration`, `MailProviderConfigurationReport`, `MailDnsRecordStatus`, `MailDnsStatus`, `MailTestSendResult`, `MailUseState`, `MailUseRow`, `MailActivityItem`, `MailActivityPage`, `MailActivityDetail`, `MailActivityFilter`, `MailSuppressionScope`, `MailSuppressionPage`, `MailSuppressionRemovalPlan`, `EmailTemplateSummary`, `EmailTemplateDetail`, `EmailTemplatePreview`, `EmailApi` | universal | Tovu |
 | `@jini-ai/admin/screens/email/email-i18n` | `t`, `EMAIL_DICT` | universal | Tovu |
 | `@jini-ai/admin/screens/email/email.css` | asset | browser | Tovu |
+| `@jini-ai/admin/screens/media/media.css` | asset | browser | - |
 | `@jini-ai/admin/screens/email/hooks/email-load.hooks` | `useLoad`, `errorMessage`, `isForbidden`, `EmailLoadApiError`, `LoadView` | browser | Tovu |
 | `@jini-ai/admin/screens/email/hooks/use-email-activity.hooks` | `useCaptureClearFlow`, `useEmailActivity`, `STALE_CAPTURE_MESSAGE`, `PagedList`, `CaptureClearState`, `EmailActivityController` | browser | Tovu |
 | `@jini-ai/admin/screens/email/hooks/use-email-overview.hooks` | `useEmailOverview`, `EmailOverviewController` | browser | Tovu |
