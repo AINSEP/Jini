@@ -51,7 +51,12 @@ export interface PartitionInterlockRequired<Session> {
   log: (event: PartitionInterlockLogEvent) => void;
   reporter?: Pick<ErrorReporter, "record">;
 }
-export interface PartitionInterlockOptional { heartbeatMs?: number; waitCapMs?: number; abandonMs?: number }
+export interface PartitionInterlockOptional {
+  /** @deprecated Unused: the holder record is written only when it changes, never on a timer. */
+  heartbeatMs?: number;
+  waitCapMs?: number;
+  abandonMs?: number;
+}
 
 export class PartitionBusyError extends Error { override name = 'PartitionBusyError'; }
 export class PartitionOpenRefusedError extends Error { override name = 'PartitionOpenRefusedError'; }
@@ -61,6 +66,8 @@ export class PartitionNotHeldError extends Error {
 }
 
 const POLL_MS = 50;
+const REPAIR_MS = 5000;
+const REPAIR_ATTEMPTS = 5;
 const WRITER_TIMEOUT_MS = 2000;
 type Fence = { state: 'clear' } | { state: 'busy'; seq: number | undefined };
 /** Electron names a persistent partition `persist:<dir>`; claims and files use the directory name. */
@@ -100,6 +107,7 @@ async function readFence(
 interface InterlockContext<Session> {
   required: PartitionInterlockRequired<Session>;
   registry: HolderRegistry;
+  repair: RecordRepair;
   targetPath: string;
   lockPath: string;
   waitCapMs: number;
@@ -117,17 +125,51 @@ function interlockFailure(
 }
 const refuse = (message: string, cause?: unknown) => new PartitionOpenRefusedError(message, { cause });
 
+interface RecordRepair { schedule(): void; cancel(): void }
+/**
+ * Liveness never reads the record's age, so an unchanged record needs no refresh. Only a failed publish
+ * leaves the file behind what this process holds, so only that starts a timer, and only for a few tries.
+ * After the last one the next open or withdrawal publishes again; meanwhile a stale entry only blocks cleanup.
+ */
+function createRecordRepair(
+  { required, registry }: { required: PartitionInterlockRequired<unknown>; registry: HolderRegistry },
+): RecordRepair {
+  let timer: { cancel(): void } | null = null;
+  let left = 0;
+  const cancel = () => { timer?.cancel(); timer = null; };
+  const attempt = () => {
+    left -= 1;
+    if (left <= 0) cancel();
+    void registry.publish().then(cancel, error => { interlockFailure({ required, failure: error, diagnostic: { event: 'record-repair-failed' }, message: 'Could not refresh the open partition record.' }); });
+  };
+  return {
+    cancel,
+    schedule() {
+      // Publishing after unregister would bring the removed record back.
+      if (!registry.registered) return;
+      left = REPAIR_ATTEMPTS;
+      timer ??= required.scheduler.every({ ms: REPAIR_MS, run: attempt });
+    },
+  };
+}
+
 async function publishIntent(ctx: InterlockContext<unknown>, name: string): Promise<void> {
   ctx.registry.intents.add(name);
   try { await ctx.registry.publish(); }
   catch (error) {
     ctx.registry.intents.delete(name);
+    // A publish queued for another partition may already have written this intent to disk.
+    ctx.repair.schedule();
     throw refuse(ctx.required.messages.unregistered({ directory: ctx.required.paths.interlockDir }), error);
   }
 }
 async function withdrawIntent(ctx: InterlockContext<unknown>, name: string): Promise<void> {
   ctx.registry.intents.delete(name);
-  try { await ctx.registry.publish(); } catch (error) { interlockFailure({ required: ctx.required, failure: error, diagnostic: { event: 'intent-withdraw-failed', partition: name }, message: 'Could not withdraw the partition reservation.' }); }
+  try { await ctx.registry.publish(); }
+  catch (error) {
+    ctx.repair.schedule();
+    interlockFailure({ required: ctx.required, failure: error, diagnostic: { event: 'intent-withdraw-failed', partition: name }, message: 'Could not withdraw the partition reservation.' });
+  }
 }
 
 /**
@@ -170,7 +212,11 @@ async function markHeld(ctx: InterlockContext<unknown>, name: string): Promise<v
   ctx.registry.held.add(name);
   ctx.registry.intents.delete(name);
   // On failure the record still lists the intent, which protects the partition just as well.
-  try { await ctx.registry.publish(); } catch (error) { interlockFailure({ required: ctx.required, failure: error, diagnostic: { event: 'held-publish-failed', partition: name }, message: 'Could not publish the open partition record.' }); }
+  try { await ctx.registry.publish(); }
+  catch (error) {
+    ctx.repair.schedule();
+    interlockFailure({ required: ctx.required, failure: error, diagnostic: { event: 'held-publish-failed', partition: name }, message: 'Could not publish the open partition record.' });
+  }
 }
 
 /**
@@ -237,17 +283,14 @@ async function withWriter<T>(
 }
 
 /** Startup, synchronous, before any window/guest/session. Never throws: failure blocks every open instead. */
-function registerWith(ctx: InterlockContext<unknown>, heartbeatMs: number): { state: 'registered'; heartbeat: { cancel(): void } | null } | { state: 'failed'; reason: string } {
-  if (ctx.registry.registered) return { state: 'registered', heartbeat: null };
+function registerWith(ctx: InterlockContext<unknown>): { state: 'registered' } | { state: 'failed'; reason: string } {
+  if (ctx.registry.registered) return { state: 'registered' };
   try { ctx.registry.register(); }
   catch (error) {
     const reason = interlockFailure({ required: ctx.required, failure: error, diagnostic: { event: 'register-failed' }, message: 'Could not register this process to open partitions.' });
     return { state: 'failed', reason };
   }
-  const heartbeat = ctx.required.scheduler.every({ ms: heartbeatMs, run: () => {
-    void ctx.registry.publish().catch(error => interlockFailure({ required: ctx.required, failure: error, diagnostic: { event: 'heartbeat-failed' }, message: 'Could not refresh the open partition record.' }));
-  } });
-  return { state: 'registered', heartbeat };
+  return { state: 'registered' };
 }
 
 /** Serializes acquisitions per partition in this process so one intent/held transition runs at a time. */
@@ -264,26 +307,21 @@ function acquireSerialized(ctx: InterlockContext<unknown>, inflight: Map<string,
 /** @complexity O(1) to construct; see each method. */
 export function createPartitionInterlock<Session>(
   required: PartitionInterlockRequired<Session>,
-  { heartbeatMs = 5000, waitCapMs = 30_000, abandonMs = 5000 }: PartitionInterlockOptional = {},
+  { waitCapMs = 30_000, abandonMs = 5000 }: PartitionInterlockOptional = {},
 ) {
   const { paths, fs, process, clock, scheduler } = required;
   const registry = createHolderRegistry({ interlockDir: paths.interlockDir, fs, process, clock });
   const readHolders = () => readHoldersStrict({ interlockDir: paths.interlockDir, fs, process, scheduler });
+  const repair = createRecordRepair({ required, registry });
   const ctx: InterlockContext<unknown> = {
-    required, registry, waitCapMs, abandonMs, readHolders,
+    required, registry, repair, waitCapMs, abandonMs, readHolders,
     targetPath: path.join(paths.interlockDir, 'target.json'), lockPath: path.join(paths.interlockDir, 'writer.lock'),
   };
   const inflight = new Map<string, Promise<unknown>>();
-  let heartbeat: { cancel(): void } | null = null;
   const isHeld = (partition: string) => registry.held.has(partitionDirName({ partition }));
   return {
-    registerHolder: () => {
-      const result = registerWith(ctx, heartbeatMs);
-      if (result.state === 'failed') return result;
-      heartbeat = result.heartbeat ?? heartbeat;
-      return { state: 'registered' as const };
-    },
-    unregisterHolder: () => { heartbeat?.cancel(); heartbeat = null; registry.unregister(); },
+    registerHolder: () => registerWith(ctx),
+    unregisterHolder: () => { repair.cancel(); registry.unregister(); },
     acquireSiteSession: ({ partition, subjectDir }: { partition: string; subjectDir: string }, _optional: Record<string, never> = {}) =>
       acquireSerialized(ctx, inflight, partition, subjectDir),
     assertHeld: ({ partition }: { partition: string }, _optional: Record<string, never> = {}) => {
