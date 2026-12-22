@@ -24,3 +24,22 @@ it("duplicates an HTML page through the injected HTML store without losing its b
   // The HTML branch omits bodyJson entirely (exactOptionalPropertyTypes), so the key itself must be absent.
   expect(vi.mocked(createPost).mock.calls[0]![0].input).not.toHaveProperty("bodyJson");
 });
+
+it("shortens a derived copy title to the host's limit and keeps its copy number", async () => {
+  const source = { id: "source", workspaceId: "w", kind: "page", slug: "source", title: "Abcdefghij", status: "draft", bodyJson: { type: "doc", content: [] }, bodyFormat: "html", bodyHtml: null, version: 1, updatedAt: "now" } as PostRecord;
+  vi.mocked(createPost).mockReset().mockResolvedValue({ post: { ...source, id: "copy", bodyFormat: "doc" } as never, revisionId: "revision", previousRevisionId: null });
+  const deps = { workspaceId: "w", maxTitleLength: 10, authorize: async () => ({ allowed: true }), contentReadPermission: "content.read", contentWritePermission: "content.write", reservedSegments: new Set(),
+    postRepo: { findById: async () => source, list: async () => [source, { ...source, id: "earlier", title: "Abcdefgh 2" }], transaction: async ({ fn }: { fn: () => Promise<unknown> }) => fn() }, idGen: { newId: () => "copy" },
+    pagesHtmlStore: () => ({ read: async () => "<h1>Body</h1>", ensureHtmlFormat: async () => {} }),
+    executeCommand: async ({ mutation }: { mutation: { execute: () => Promise<unknown> } }) => ({ result: await mutation.execute() }),
+    processOutbox: vi.fn(), postToolViewDeps: () => ({ workspaceId: "w", entryPublicPath: ({ slug }: { slug: string }) => `/${slug}`, runtimeMode: () => "local", publishedWhere: { local: "Local", live: "Live" } }),
+  } as unknown as PostToolDeps;
+  const deriveDuplicateName = async ({ sourceName }: { sourceName: string }, { isTaken }: { isTaken: (required: { candidate: string }) => Promise<boolean> }) => {
+    let number = 2;
+    while (await isTaken({ candidate: `${sourceName} ${number}` })) number += 1;
+    return `${sourceName} ${number}`;
+  };
+  const handler = contributePostDuplicateHandlers({ deriveDuplicateName }).find(row => row.resource === "page")!.build(deps);
+  await handler.duplicate({ principalId: "owner", id: "source", overrides: {} });
+  expect(vi.mocked(createPost).mock.calls[0]![0].input.title).toBe("Abcdefgh 3");
+});

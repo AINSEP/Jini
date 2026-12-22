@@ -1,5 +1,6 @@
 import { getAdminPostById } from "@jini-ai/cms/posts/post-read";
 import { createPost } from "./post-create.js";
+import { MAX_TITLE_LENGTH } from "./post-write-fields.js";
 import { AGENT_TOOL_PRINCIPAL_KIND } from "@jini-ai/core";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core";
 import type { PostStatus } from "@jini-ai/cms/core";
@@ -31,10 +32,21 @@ async function deriveDefaultDuplicateTitle(routeDeps: PostToolDeps, source: Post
       .filter((post) => post.kind === source.kind)
       .map((post) => post.title)
   );
-  return deriveDuplicateName(
+  const maxTitleLength = routeDeps.maxTitleLength ?? MAX_TITLE_LENGTH;
+  const copyTitle = await deriveDuplicateName(
     { sourceName: source.title },
-    { isTaken: async ({ candidate }, _optional = {}) => existingTitles.has(candidate) }
+    { isTaken: async ({ candidate }, _optional = {}) => existingTitles.has(fitCopyTitle({ title: candidate, maxTitleLength })) }
   );
+  return fitCopyTitle({ title: copyTitle, maxTitleLength });
+}
+
+/** Shortens a derived copy title to the limit, keeping its trailing copy number. */
+function fitCopyTitle({ title, maxTitleLength }: { title: string; maxTitleLength: number }): string {
+  if (title.length <= maxTitleLength) return title;
+  const suffix = / \d+$/.exec(title)?.[0] ?? "";
+  // A cut can split a surrogate pair; drop the lone half.
+  const head = title.slice(0, maxTitleLength - suffix.length).replace(/[\uD800-\uDBFF]$/, "").trimEnd();
+  return `${head}${suffix}`;
 }
 
 /**
@@ -132,6 +144,7 @@ async function createDuplicatePost(routeDeps: PostToolDeps, { source, newId, tit
     deps: {
       repo: routeDeps.postRepo,
       reservedSegments: routeDeps.reservedSegments,
+      maxTitleLength: routeDeps.maxTitleLength,
       clock: routeDeps.clock,
       beforeSaveHook: routeDeps.pluginBeforeSaveHook,
       outbox: routeDeps.outbox,

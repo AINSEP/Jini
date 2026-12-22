@@ -2,8 +2,8 @@ import type { PostStatus } from "../core/index.js";
 import { PostValidationError, type PostRecord, type PostBodyFormat } from "./post.js";
 import type { JsonObject } from "@jini-ai/core/primitives";
 
-/** api.spec.md §4 / behavior.spec.md §4: `title` maxLength. Exported so `agent-tools.ts`'s
- * published `inputSchema` can reuse the same bound instead of a second, driftable copy. */
+/** api.spec.md §4 / behavior.spec.md §4: the default `title` maxLength, which a host can change with
+ * `maxTitleLength`. Exported so `agent-tools.ts`'s published `inputSchema` reuses the same default. */
 export const MAX_TITLE_LENGTH = 200;
 
 /** Shared status-enum rule (`updatePost` and `createPost`'s explicit-status path both apply it). */
@@ -146,16 +146,20 @@ export function resolveUpdateBodyFields(
 }
 
 /**
- * api.spec.md `title` maxLength bound ({@link MAX_TITLE_LENGTH}), measured on the trimmed title —
+ * api.spec.md `title` maxLength bound, measured on the trimmed title —
  * one check, one message, for both `createPost` and `updatePost`. The update path used to check
  * only that the title was non-empty, so a retitle could store a title create would have refused.
  *
- * @throws PostValidationError `title must be 200 characters or fewer`.
+ * @param optional.maxTitleLength - The host's limit; {@link MAX_TITLE_LENGTH} when omitted.
+ * @throws PostValidationError `title must be <limit> characters or fewer`.
  * @complexity O(1).
  */
-export function assertTitleWithinLimit({ trimmedTitle }: { trimmedTitle: string }, _optional: Record<string, never> = {}): void {
-  if (trimmedTitle.length > MAX_TITLE_LENGTH) {
-    throw new PostValidationError(`title must be ${MAX_TITLE_LENGTH} characters or fewer`);
+export function assertTitleWithinLimit(
+  { trimmedTitle }: { trimmedTitle: string },
+  { maxTitleLength = MAX_TITLE_LENGTH }: { maxTitleLength?: number | undefined } = {}
+): void {
+  if (trimmedTitle.length > maxTitleLength) {
+    throw new PostValidationError(`title must be ${maxTitleLength} characters or fewer`);
   }
 }
 

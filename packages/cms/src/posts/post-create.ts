@@ -69,6 +69,8 @@ export interface PostAuthorAccountPort {
 
 export interface CreatePostDeps {
   reservedSegments: ReadonlySet<string>;
+  /** The host's title length limit; `MAX_TITLE_LENGTH` (200) when omitted. */
+  maxTitleLength?: number | undefined;
   /** Existing identity account store, injected only to resolve the initial display credit. */
   authorAccounts?: PostAuthorAccountPort | undefined;
   clock: ClockPort;
@@ -114,9 +116,9 @@ interface ResolvedCreateFields {
  * empty/whitespace-only title is NOT a hard failure on create (unlike `updatePost`) — it defaults
  * to "Untitled", certified by "createPost defaults an empty title to 'Untitled'" in post.test.ts.
  */
-function resolveTitle(input: CreatePostInput): string {
+function resolveTitle(input: CreatePostInput, maxTitleLength: number | undefined): string {
   const trimmedTitle = input.title.trim();
-  assertTitleWithinLimit({ trimmedTitle });
+  assertTitleWithinLimit({ trimmedTitle }, { maxTitleLength });
   return trimmedTitle || "Untitled";
 }
 
@@ -167,8 +169,8 @@ function resolveCreateStatus(input: CreatePostInput): PostStatus {
  *
  * @complexity O(1) — a fixed sequence of length/format/set-membership checks, no loops.
  */
-function resolveCreateFields(input: CreatePostInput, reservedSegments: ReadonlySet<string>): ResolvedCreateFields {
-  const title = resolveTitle(input);
+function resolveCreateFields(input: CreatePostInput, { reservedSegments, maxTitleLength }: Pick<CreatePostDeps, "reservedSegments" | "maxTitleLength">): ResolvedCreateFields {
+  const title = resolveTitle(input, maxTitleLength);
   const explicitSlug = resolveExplicitSlug(input, reservedSegments);
   const bodyJson = resolveCreateBodyJson(input);
   const status = resolveCreateStatus(input);
@@ -228,7 +230,7 @@ export async function createPost(
   postEventActor({ actorId: input.actorId, actor: input.actor });
   assertOptionalBoolean({ value: input.hideCoverImageInBody, name: "hideCoverImageInBody" });
   assertPostPresentationFields(input);
-  const { title, explicitSlug, bodyJson, status } = resolveCreateFields(input, deps.reservedSegments);
+  const { title, explicitSlug, bodyJson, status } = resolveCreateFields(input, deps);
   const scheduleFields = presentScheduleFields({
     publishAt: normalizePublishAt({ value: input.publishAt }),
     featuredMediaId: normalizeFeaturedMediaId({ value: input.featuredMediaId }),
