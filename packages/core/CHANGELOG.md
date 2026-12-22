@@ -1,3 +1,9 @@
+## 0.7.46
+
+- When an assistant uses a post or page id that does not exist, the error now says to look the id up with `content_post_list`.
+
+- The slide, header and footer HTML boxes show their markup indented, one element per line. Opening a slide does not change its saved HTML. `prettifyHtml` moved to `@jini-ai/core/text`. It now also indents SVG shapes and keeps an empty element on one line. `@jini-ai/admin/pages/lib/prettify-html` still exports it.
+
 ## 0.7.45
 
 - Report a lost Claude, Codex or OpenCode CLI session as `details.kind: 'resume_failed'` on the run error, the kind ACP agents already use. Agent definitions can classify it with `isLostSessionError`.
