@@ -77,6 +77,19 @@ class SqlFencedOutbox<E> implements Store<E> {
       write: db => insert(db.withTables<Record<string, StoredRow>>(), table, intent, createId()) });
   }
 
+  // Unlocked read. Each half is answered from its own (scope, status, time) index.
+  async nextDueAt({ scopes }: { scopes: readonly string[] }): Promise<string | null> {
+    if (scopes.length === 0) return null;
+    const rows = await this.#run(db => db.selectFrom(this.deps.table)
+      .select(eb => eb.fn.min<string | null>('next_attempt_at').as('at'))
+      .where('scope', 'in', scopes).where('status', '=', 'pending')
+      .unionAll(db.selectFrom(this.deps.table)
+        .select(eb => eb.fn.min<string | null>('lease_expires_at').as('at'))
+        .where('scope', 'in', scopes).where('status', 'in', ['leased', 'dispatching']))
+      .execute());
+    return rows.map(row => row.at).filter((at): at is string => at !== null).sort()[0] ?? null;
+  }
+
   async claimReady(input: ClaimInput): Promise<readonly FencedClaim<E>[]> {
     return this.#mutate(input, async db => {
       const rows = await db.selectFrom(this.deps.table).selectAll().where('scope', '=', input.scope)

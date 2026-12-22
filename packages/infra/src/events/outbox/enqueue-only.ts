@@ -16,6 +16,7 @@ export function toEnqueueOnlyOutbox<Event extends EventEnvelope>(required: { out
   return {
     enqueue: args => required.outbox.enqueue(args),
     claimPending: async () => [],
+    nextDueAt: async () => null,
     async markDelivered({ id }) {
       throw new Error(`enqueue-only outbox: markDelivered('${id}') was called, but this process never claims outbox rows`);
     },
