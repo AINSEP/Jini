@@ -130,7 +130,8 @@ const MOUNT_ORDER: readonly (readonly [family: string, mount: Mount] | 'json-par
   }],
   ['attachment-lookup-routes', ({ adapter, deps, mountList }) => mountList(attachmentLookupRoutes({ store: deps(), host: routeHost(adapter) }))],
   'json-parser',
-  ['runs', ({ adapter, deps, mountList }) => mountList(runRoutes({ deps: deps(), host: routeHost(adapter) }))],
+  // The host's auth check is optional; the suite records the routes as a host without one mounts them.
+  ['runs', ({ adapter, deps, mountList }) => mountList(runRoutes({ deps: deps({ requireAuth: undefined }), host: routeHost(adapter) }))],
   ['agents', ({ adapter, deps, mountList }) => mountList(agentRoutes({ deps: deps(), host: routeHost(adapter) }))],
   ['host-tools', ({ adapter, deps, mountList }) => mountList(hostToolsRoutes({ deps: deps(), host: routeHost(adapter) }))],
   // The proxy holds no provider list: like the reference host's composition, the harness injects the five vendor

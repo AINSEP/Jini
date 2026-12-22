@@ -454,9 +454,9 @@ describe('applyApprovalPolicy', () => {
     return { seen, base, applied };
   };
 
-  it('keeps every registration field except the handler', () => {
+  it('keeps every registration field except the handler, and marks the policy as applied', () => {
     const { base, applied } = policy(false);
-    expect({ ...applied, handler: base.handler }).toEqual(base);
+    expect({ ...applied, handler: base.handler }).toEqual({ ...base, [Symbol.for('jini.approvalPolicyApplied')]: true });
     expect(applied.handler).not.toBe(base.handler);
   });
 
