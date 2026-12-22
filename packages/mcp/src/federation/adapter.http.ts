@@ -154,8 +154,8 @@ class McpHttpSession implements McpSessionPort {
   /**
    * @complexity O(p) in `tools/list` pages.
    */
-  async listTools({ signal }: { signal?: AbortSignal | undefined } = {}): Promise<RemoteToolDescriptor[]> {
-    return drainToolsList({ signal, requestPage: ({ params }) => this.request("tools/list", params, signal) });
+  async listTools({ signal, budget }: Parameters<McpSessionPort["listTools"]>[0] = {}): Promise<RemoteToolDescriptor[]> {
+    return drainToolsList({ signal, maxTools: budget?.maxTools, maxRetainedBytes: budget?.maxBytes, requestPage: ({ params }) => this.request("tools/list", params, signal) });
   }
 
   /**

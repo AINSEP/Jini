@@ -50,6 +50,14 @@ export interface RemoteToolResult {
   readonly isError?: boolean | undefined;
 }
 
+/** Exceeding either limit fails the listing; a catalog is never silently truncated. */
+export interface ToolListBudget {
+  /** Default: no limit. */
+  readonly maxTools?: number | undefined;
+  /** Serialized descriptor and cursor bytes. Default: 128 MiB. */
+  readonly maxBytes?: number | undefined;
+}
+
 /**
  * An established MCP client session against one remote server.
  *
@@ -60,7 +68,7 @@ export interface RemoteToolResult {
  */
 export interface McpSessionPort {
   /** The remote's advertised tool surface, already paginated to completion by the adapter. */
-  listTools(options?: { readonly signal?: AbortSignal | undefined }): Promise<RemoteToolDescriptor[]>;
+  listTools(options?: { readonly signal?: AbortSignal | undefined; readonly budget?: ToolListBudget | undefined }): Promise<RemoteToolDescriptor[]>;
   callTool(request: McpToolCallRequiredArgs, options?: McpToolCallOptions): Promise<RemoteToolResult>;
   close(required: Record<string, never>): Promise<void>;
 }
@@ -144,6 +152,8 @@ export interface FederatedMcpConnectionConfig {
   readonly writeAllowedToolNames: readonly string[];
   /** How long the initialize+list handshake may take before federation is abandoned for this boot. */
   readonly connectTimeoutMs: number;
+  /** Limits on one `tools/list` drain across all its pages. Omitted: the built-in adapters' defaults. */
+  readonly toolListBudget?: ToolListBudget | undefined;
   /** Per-`tools/call` ceiling. */
   readonly callTimeoutMs: number;
   /** UTF-8 cap on the serialized text payload before wrapping, and separately on the aggregate

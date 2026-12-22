@@ -1,5 +1,5 @@
 import { McpProtocolError } from "./mcp-protocol.js";
-import type { McpSessionPort, RemoteToolDescriptor } from "./ports.js";
+import type { McpSessionPort, RemoteToolDescriptor, ToolListBudget } from "./ports.js";
 
 /**
  * Lists a session's tools within `timeoutMs`, or rejects.
@@ -12,7 +12,7 @@ import type { McpSessionPort, RemoteToolDescriptor } from "./ports.js";
  * @complexity O(p) in `tools/list` pages, plus one timer.
  */
 export async function listToolsWithin(
-  { session, timeoutMs }: { readonly session: McpSessionPort; readonly timeoutMs: number },
+  { session, timeoutMs, budget }: { readonly session: McpSessionPort; readonly timeoutMs: number; readonly budget?: ToolListBudget | undefined },
   _optional: Record<string, never> = {},
 ): Promise<RemoteToolDescriptor[]> {
   const controller = new AbortController();
@@ -27,5 +27,5 @@ export async function listToolsWithin(
       controller.abort(error);
     }, timeoutMs);
   });
-  return Promise.race([Promise.resolve().then(() => session.listTools({ signal: controller.signal })), deadline]).finally(() => clearTimeout(timer));
+  return Promise.race([Promise.resolve().then(() => session.listTools({ signal: controller.signal, ...(budget ? { budget } : {}) })), deadline]).finally(() => clearTimeout(timer));
 }
