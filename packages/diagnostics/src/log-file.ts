@@ -5,6 +5,7 @@ import {
 import { appendFile, mkdir, open } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
 import type { ServerLogMetadata } from "@jini-ai/core/contracts/site/platform-server-logs";
+import { createPrivateKeyLineRedactor, redactValue } from "@jini-ai/core/redaction";
 import type { IngressReceipt } from "./observability/renderer-fault.js";
 import { installConsoleTee, type InstallConsoleTeeOptional } from "./console-tee.js";
 import {
@@ -26,9 +27,13 @@ export interface LogFileOptions {
   readonly keepFiles?: number;
 }
 
+/** Host values kept beside a record, for example an incident's own identifiers. */
+export type LogFields = Readonly<Record<string, unknown>>;
+
 export interface LogFileSink {
-  /** Redacts the entry before writing. Returns false when the record is dropped. */
-  write(required: { entry: LogEntry }): boolean;
+  /** Redacts the entry before writing. Returns false when the record is dropped.
+   * `fields` are the host's own values, stored redacted under the record's `fields` key. */
+  write(required: { entry: LogEntry; fields?: LogFields }): boolean;
   /** A filesystem failure disables this instance. The caller can continue using the ring. */
   isHealthy(): boolean;
 }
@@ -119,7 +124,7 @@ function createLogFileCapture(
   }
 
   const sink: LogFileSink = {
-    write: ({ entry }) => writeRedacted(encodeRedactedEntry(entry)),
+    write: ({ entry, fields }) => writeRedacted(encodeRedactedEntry(entry, fields)),
     isHealthy: () => healthy,
   };
   return { sink, writeRedacted };
@@ -132,8 +137,45 @@ export function createRotatingLogFileSink(required: { filePath: string }, option
   return createLogFileCapture(required, options).sink;
 }
 
-function encodeRedactedEntry(entry: LogEntry): EncodedLogEntry {
-  return encodeLogEntry({ seq: entry.seq, at: redactLogText(entry.at), ...redactLogInput(entry) });
+function redactedRecord(entry: LogEntry): LogEntry {
+  return { seq: entry.seq, at: redactLogText(entry.at), ...redactLogInput(entry) };
+}
+
+/** Field names count as labels, so a value under `password` is masked whatever its shape.
+ * Addresses stay readable, as they do in the rest of the log. */
+function redactedFields(fields: LogFields | undefined): object {
+  return fields === undefined ? {} : { fields: redactValue({ value: fields }, { redactPii: false }) };
+}
+
+function encodeRedactedEntry(entry: LogEntry, fields?: LogFields): EncodedLogEntry {
+  return encodeLogEntry({ ...redactedRecord(entry), ...redactedFields(fields) });
+}
+
+export interface TextLogSink {
+  /** Redacts one line and appends it as written, with no added timestamp or level. Returns false
+   * when the line is dropped. A trailing newline is optional. */
+  write(required: { line: string }): boolean;
+  /** A filesystem failure disables this instance. */
+  isHealthy(): boolean;
+}
+
+/** The plain-line form of {@link createRotatingLogFileSink}, with the same rotation, size limits
+ * and file permissions. A private key written over several calls stays masked.
+ */
+export function createRotatingTextLogSink(required: { filePath: string }, options: LogFileOptions = {}): TextLogSink {
+  const { sink, writeRedacted } = createLogFileCapture(required, options);
+  const keys = createPrivateKeyLineRedactor({});
+  return {
+    write({ line }) {
+      const text = line.replace(/\r?\n$/, "");
+      const visible = keys.redact({ text });
+      // A line inside a key block leaves nothing to write, which is not a dropped record.
+      if (visible === "" && text !== "") return sink.isHealthy();
+      const output = `${redactLogText(visible)}\n`;
+      return writeRedacted({ line: output, bytes: Buffer.byteLength(output) });
+    },
+    isHealthy: sink.isHealthy,
+  };
 }
 
 export class IncidentWriteError extends Error {
@@ -146,10 +188,11 @@ export class IncidentWriteError extends Error {
 /** Structured correlation fields supplied by the host that issued the incident. */
 export type IncidentLogMetadata = ServerLogMetadata & Partial<IngressReceipt>;
 
-function encodeIncidentEntry(entry: LogEntry, metadata?: IncidentLogMetadata): EncodedLogEntry {
+function encodeIncidentEntry(entry: LogEntry, metadata?: IncidentLogMetadata, fields?: LogFields): EncodedLogEntry {
   const { ingressId, errorId, traceId, spanId, release, environment } = metadata ?? {};
   const record = {
-    seq: entry.seq, at: redactLogText(entry.at), ...redactLogInput(entry),
+    ...redactedRecord(entry),
+    ...redactedFields(fields),
     ingressId, errorId, traceId, spanId,
     release: release === undefined ? undefined : redactLogText(release),
     environment: environment === undefined ? undefined : redactLogText(environment),
@@ -159,7 +202,7 @@ function encodeIncidentEntry(entry: LogEntry, metadata?: IncidentLogMetadata): E
 
 export interface DurableIncidentFileSink {
   /** Resolves only after the record has been flushed. Rejects with IncidentWriteError on failure. */
-  write(input: { entry: LogEntry; metadata?: IncidentLogMetadata }): Promise<void>;
+  write(input: { entry: LogEntry; metadata?: IncidentLogMetadata; fields?: LogFields }): Promise<void>;
 }
 
 async function syncIncidentDirectories(directory: string, firstCreated: string | undefined): Promise<void> {
@@ -209,8 +252,8 @@ export function createDurableIncidentFileSink(
   }
 
   return {
-    async write({ entry, metadata }) {
-      const encoded = encodeIncidentEntry(entry, metadata);
+    async write({ entry, metadata, fields }) {
+      const encoded = encodeIncidentEntry(entry, metadata, fields);
       const result = queue.then(() => persist(encoded));
       // The caller receives the rejection, while subsequent queued writes still settle.
       queue = result.catch(() => {});

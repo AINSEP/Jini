@@ -2,7 +2,7 @@
 export { createStreamingRedactor, type StreamingRedactor, type StreamingRedactionOptions } from './redaction-stream.js';
 export { redactSecrets, redactSecretsWithCounts, redactValue } from './redact.js';
 export {
-  SECRET_SHAPE_PATTERNS, PEM_PATTERN_NAME,
+  SECRET_SHAPE_PATTERNS, PEM_PATTERN_NAME, createPrivateKeyLineRedactor,
   type SecretShapePattern,
 } from './secret-shapes.js';
 export {

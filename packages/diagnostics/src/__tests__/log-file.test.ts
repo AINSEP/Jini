@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createDurableIncidentFileSink, IncidentWriteError, createRotatingLogFileSink, installConsoleLogFile, readLogFileTail, type LogEntry } from "../log-file.js";
+import { createDurableIncidentFileSink, IncidentWriteError, createRotatingLogFileSink, createRotatingTextLogSink, installConsoleLogFile, readLogFileTail, type LogEntry } from "../log-file.js";
 
 const entry = (seq: number, message = "🦊"): LogEntry => ({
   seq,
@@ -184,4 +184,22 @@ it("rejects failed incident writes with a typed storage failure", async () => {
   await expect(sink.write({ entry: entry(1) })).rejects.toBeInstanceOf(IncidentWriteError);
   await expect(sink.write({ entry: entry(2) })).rejects.toMatchObject({ reason: "storage-failure" });
   expect(readFileSync(filePath, "utf8")).toBe("not a directory");
+});
+
+describe("plain lines and host fields", () => {
+  it("writes redacted lines as given, masking a key block across calls", () => {
+    const sink = createRotatingTextLogSink({ filePath });
+    for (const line of ["start\n", "-----BEGIN PRIVATE KEY-----", "MIIBbody", "-----END PRIVATE KEY-----", "password=hunter2hunter2"]) {
+      expect(sink.write({ line })).toBe(true);
+    }
+    expect(readFileSync(filePath, "utf8")).toBe("start\n[REDACTED:credential]\npassword=[REDACTED:labeled_secret]\n");
+  });
+
+  it("keeps a host's extra fields, redacted", () => {
+    const sink = createRotatingLogFileSink({ filePath });
+    expect(sink.write({ entry: entry(1), fields: { jobId: "job-7", password: "hunter2" } })).toBe(true);
+    const record = JSON.parse(readFileSync(filePath, "utf8"));
+    expect(record.fields.jobId).toBe("job-7");
+    expect(JSON.stringify(record)).not.toContain("hunter2");
+  });
 });
