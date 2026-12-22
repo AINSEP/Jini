@@ -1,0 +1,8 @@
+---
+"@jini-ai/agent-plugins": minor
+---
+
+Installed plugins are no longer re-read on every call. An unchanged package is walked once per
+process (each listing still reads the directories, so installs, removals and edited manifests made
+by another process are seen), concurrent callers share one read, and a failed read is not kept.
+Listing or resolving one plugin reads only that plugin's folder.

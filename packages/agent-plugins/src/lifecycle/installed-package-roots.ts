@@ -13,13 +13,14 @@ export interface InstalledPackageRoot {
   readonly packageRoot: string;
 }
 
-/** Enumerates contained installed revisions; missing stores are empty. A corrupt slot is
+/** Enumerates contained installed revisions (of one plugin when `pluginId` is given, reading no
+ * other plugin's folder); missing stores are empty. A corrupt slot is
  * isolated, matching the full installed-plugin index's existing recovery contract.
  * @complexity O(d) directory/containment operations for d revisions; no executable imports.
  */
 export async function listInstalledPackageRoots(
   { ports, workspaceRoot }: { ports: AgentPluginLifecyclePorts; workspaceRoot: string },
-  _optional: Record<string, never> = {},
+  { pluginId }: { readonly pluginId?: string | undefined } = {},
 ): Promise<readonly InstalledPackageRoot[]> {
   const effects: RevisionEffects = {
     readdir: ports.filesystem.readdir.bind(ports.filesystem),
@@ -35,6 +36,7 @@ export async function listInstalledPackageRoots(
   const roots: InstalledPackageRoot[] = [];
   for (const folder of folders) {
     if (!folder.isDirectory() || !/^[a-z0-9]+(?:[-.][a-z0-9]+)*$/.test(folder.name) || folder.name.length > 64) continue;
+    if (pluginId !== undefined && folder.name !== pluginId) continue;
     roots.push(...await listFolderRevisions({ effects, workspaceRoot, localId: folder.name }));
   }
   return roots;

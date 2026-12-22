@@ -1,0 +1,110 @@
+import { expect, test } from 'vitest';
+import * as fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { createHash } from 'node:crypto';
+import { AgentPluginNotInstalledError, createAgentPluginLayout, createAgentPluginLifecycle } from '../../index.js';
+import { createResolveAgentPluginRefsModule } from '../../resolve-agent-plugin-refs.js';
+import { createSetEnabledModule } from '../../set-enabled.js';
+import { ports } from '../test-support.js';
+import { forceRemove } from '../fixtures/force-remove.js';
+import type { AgentPluginArchiveReaderPort } from "@jini-ai/core/contracts/site/agent-plugins-lifecycle";
+
+/** Cost is proved by counting the reads made through the injected filesystem port. */
+const workspaceId = 'workspace-a';
+type Layout = ReturnType<typeof createAgentPluginLayout>;
+
+function archiveInput(layout: Layout, pluginId: string) {
+  const files = {
+    'plugin.json': JSON.stringify({ $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json', name: pluginId, version: '1.0.0' }),
+    [`skills/${pluginId}/SKILL.md`]: `# ${pluginId}\nGuidance.`,
+  };
+  const archive = Buffer.from(JSON.stringify(files));
+  const archiveReader: AgentPluginArchiveReaderPort = { async *entries() {
+    for (const [entryPath, text] of Object.entries(files)) yield { kind: 'file', entryPath, openReadStream: async function* () { yield Buffer.from(text); } };
+  } };
+  return { archive, archiveReader, expectedSha256: createHash('sha256').update(archive).digest('hex'), layout, workspaceId };
+}
+
+async function withCountedPlugins(pluginIds: readonly string[], run: (h: ReturnType<typeof harness>) => Promise<void>) {
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'plugin-reads-'));
+  try {
+    const h = harness(createAgentPluginLayout({ root: path.join(temp, 'plugins') }));
+    for (const pluginId of pluginIds) await h.api.installAgentPlugin(archiveInput(h.layout, pluginId));
+    h.clear();
+    await run(h);
+  } finally { await forceRemove(temp); }
+}
+
+function harness(layout: Layout) {
+  const reads: string[] = [];
+  const failing = new Set<string>();
+  const readFile = ports.filesystem.readFile;
+  const readdir = ports.filesystem.readdir;
+  const filesystem = {
+    ...ports.filesystem,
+    readFile: (async (...args: Parameters<typeof readFile>) => {
+      const file = String(args[0]);
+      if (path.basename(file) === 'plugin.json') {
+        // .../<pluginId>/package/sha256/<digest>/plugin.json
+        const pluginId = file.split(path.sep).slice(-5)[0]!;
+        reads.push(`manifest:${pluginId}`);
+        if (failing.delete(pluginId)) throw new Error('injected read fault');
+      }
+      return readFile(...args);
+    }) as typeof readFile,
+    readdir: ((...args: Parameters<typeof readdir>) => { reads.push(`dir:${String(args[0])}`); return readdir(...args); }) as typeof readdir,
+  };
+  const context = { ...ports, layout, filesystem };
+  return {
+    layout, context, failing,
+    api: createAgentPluginLifecycle(context),
+    workspaceRoot: layout.forWorkspace({ workspaceId }).root,
+    manifests: () => reads.filter(read => read.startsWith('manifest:')).sort(),
+    directoriesOf: (pluginId: string) => reads.filter(read => read.startsWith('dir:') && read.includes(`${path.sep}${pluginId}${path.sep}`)).length,
+    clear: () => { reads.length = 0; },
+  };
+}
+
+const toggle = (pluginId: string, enabled: boolean) => ({ workspaceId, pluginId, enabled, actor: 'operator:alice' });
+
+test('a toggle checks only the named plugin before the lock, and walks an unchanged package once per process', async () => {
+  await withCountedPlugins(['alpha', 'beta', 'gamma'], async h => {
+    const module = createSetEnabledModule(h.context);
+    await expect(module.setAgentPluginEnabled(toggle('missing', true))).rejects.toThrow(AgentPluginNotInstalledError);
+    expect(h.manifests()).toEqual([]);
+    expect([h.directoriesOf('alpha'), h.directoriesOf('beta')]).toEqual([0, 0]);
+
+    await module.setAgentPluginEnabled(toggle('alpha', false));
+    expect(h.manifests()).toEqual(['manifest:alpha', 'manifest:beta', 'manifest:gamma']);
+    h.clear();
+    await module.setAgentPluginEnabled(toggle('alpha', true));
+    expect(h.manifests()).toEqual([]);
+  });
+});
+
+test('the installed index is shared, never keeps a failure, and follows a changed or removed package', async () => {
+  await withCountedPlugins(['alpha', 'beta'], async h => {
+    const { listInstalledPlugins } = createResolveAgentPluginRefsModule(h.context);
+    const names = async () => (await listInstalledPlugins(h.workspaceRoot)).map(plugin => plugin.pluginId).sort();
+
+    h.failing.add('beta');
+    expect(await names()).toEqual(['alpha']);
+    h.clear();
+    expect(await Promise.all([names(), names()])).toEqual([['alpha', 'beta'], ['alpha', 'beta']]);
+    expect(h.manifests()).toEqual(['manifest:beta']);
+
+    // Another process edits one manifest in place.
+    const [alpha] = await listInstalledPlugins(h.workspaceRoot, { pluginId: 'alpha' });
+    const manifest = path.join(alpha!.packageRoot, 'plugin.json');
+    await fs.chmod(manifest, 0o600);
+    await fs.writeFile(manifest, (await fs.readFile(manifest, 'utf8')).replace('1.0.0"}', '1.0.1"}'));
+    h.clear();
+    expect((await listInstalledPlugins(h.workspaceRoot, { pluginId: 'alpha' }))[0]!.version).toBe('1.0.1');
+    expect(h.manifests()).toEqual(['manifest:alpha']);
+
+    // And removes it: a folder that is gone never comes from the cache.
+    await forceRemove(alpha!.packageRoot);
+    expect(await names()).toEqual(['beta']);
+  });
+});

@@ -64,7 +64,7 @@ import { createActivationModule } from "./activation.js";
 import type {  BundledAgentPluginDigests } from "./bundled-digests.js";
 import { createBundledDigestsModule } from "./bundled-digests.js";
 import type { AgentPluginDeliveryMode } from "./types.js";
-import { createInstalledPackageIndex } from "./installed-package-index.js";
+import { createInstalledIndexCache } from "./installed-index-cache.js";
 import { createCapabilityProjectionModule } from "./capability-projection.js";
 import type { AgentPluginLifecyclePorts } from "./ports.js";
 import type { InstalledAgentPlugin, AgentPluginWorkspaceLayout } from "@jini-ai/core/contracts/site/agent-plugins-lifecycle";
@@ -215,6 +215,9 @@ export interface InstalledPluginListing {
 
 /** Every installed digest's `InstalledAgentPlugin`, indexed once per call to
  *  {@link resolveAgentPluginRefs} — one `readdir` plus one `createInstalledPackageIndex({ ports }).indexInstalledRoot` walk per digest.
+ *  An unchanged package is walked once per process (`installed-index-cache.ts`); a listing that
+ *  names a `pluginId` reads that plugin's folder alone.
+ *
  *  Digest directory names that do not match the expected 64-hex-character shape are skipped rather
  *  than passed to `createInstalledPackageIndex({ ports }).indexInstalledRoot` — `packages/sha256/` is not asserted empty of anything else
  *  a future tool might place there, and a non-digest entry is not this function's to interpret.
@@ -231,8 +234,7 @@ async function listInstalledPlugins({ ports, workspaceRoot }: {
   workspaceRoot: string;
 }, { bundled, pluginId }: InstalledPluginListing = {}): Promise<readonly InstalledAgentPlugin[]> {
   const rootsByPlugin = new Map<string, InstalledPackageRoot[]>();
-  for (const root of await listInstalledPackageRoots({ ports, workspaceRoot })) {
-    if (pluginId !== undefined && root.localId !== pluginId) continue;
+  for (const root of await listInstalledPackageRoots({ ports, workspaceRoot }, { pluginId })) {
     const roots = rootsByPlugin.get(root.localId) ?? [];
     rootsByPlugin.set(root.localId, [...roots, root]);
   }
@@ -265,7 +267,7 @@ async function indexOwnRoot({ ports, root }: {
   root: InstalledPackageRoot;
 }): Promise<InstalledAgentPlugin | undefined> {
   try {
-    const plugin = await createInstalledPackageIndex({ ports }).indexInstalledRoot({ packageRoot: root.packageRoot, archiveDigest: root.archiveDigest });
+    const plugin = await createInstalledIndexCache(ports).indexRoot(root);
     return plugin.pluginId === root.localId ? plugin : undefined;
   } catch {
     // One corrupt package never hides another plugin. Memory-only folders are not installs.

@@ -38,8 +38,8 @@ function buildModule(ports: AgentPluginLifecyclePorts) {
   const { listInstalledPlugins } = createResolveAgentPluginRefsModule(ports);
   const persistentState = createPersistentStateModule(ports);
 
-  async function findInstalled({ workspaceRoot, pluginId }: { readonly workspaceRoot: string; readonly pluginId: string }) {
-    const installed = await listInstalledPlugins(workspaceRoot);
+  async function findInstalled({ workspaceRoot, pluginId }: { readonly workspaceRoot: string; readonly pluginId: string }, listing: { readonly pluginId?: string } = {}) {
+    const installed = await listInstalledPlugins(workspaceRoot, listing);
     const plugin = installed.find(candidate => candidate.pluginId === pluginId);
     if (!plugin) {
       throw new AgentPluginNotInstalledError({ pluginId });
@@ -111,7 +111,7 @@ function buildModule(ports: AgentPluginLifecyclePorts) {
     const workspaceRoot = ports.layout.forWorkspace({ workspaceId: input.workspaceId }).root;
     // Checked once before locking so an unknown or ungrammatical id stays a not-installed refusal
     // and never creates workspace or lock directories (the lock path re-asserts the id grammar).
-    await findInstalled({ workspaceRoot, pluginId: input.pluginId });
+    await findInstalled({ workspaceRoot, pluginId: input.pluginId }, { pluginId: input.pluginId });
     return persistentState.withPluginLock({ workspaceRoot, pluginId: input.pluginId,
       run: () => setEnabledLocked({ input, workspaceRoot, unlessOperatorDisabled: optional.unlessOperatorDisabled === true }) });
   }
