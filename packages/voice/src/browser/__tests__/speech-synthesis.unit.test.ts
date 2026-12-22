@@ -1,0 +1,34 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createBrowserSpeechSynthesis } from "../speech-synthesis.js";
+
+class FakeUtterance {
+  voice: unknown = null;
+  lang = "";
+  rate = 1;
+  onend: (() => void) | null = null;
+  onerror: ((event: { error: string }) => void) | null = null;
+  constructor(readonly text: string) {}
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("browser speech synthesis", () => {
+  it("lists only local voices and stops playback when aborted", async () => {
+    const local = { voiceURI: "urn:local", name: "Local", lang: "en-US", default: false, localService: true };
+    const remote = { voiceURI: "urn:remote", name: "Remote", lang: "en-US", default: true, localService: false };
+    const synthesis = { getVoices: () => [remote, local], speak: vi.fn(), cancel: vi.fn() };
+    vi.stubGlobal("speechSynthesis", synthesis);
+    vi.stubGlobal("SpeechSynthesisUtterance", FakeUtterance);
+    const speech = createBrowserSpeechSynthesis();
+    const controller = new AbortController();
+
+    expect(speech.voices()).toEqual([{ id: "urn:local", label: "Local", language: "en-US", isDefault: false }]);
+    await expect(speech.speak({ text: "hello" }, { voiceId: "urn:remote" })).rejects.toMatchObject({ code: "voice-unavailable" });
+    const playing = speech.speak({ text: "hello" }, { signal: controller.signal });
+    controller.abort(new Error("enough"));
+
+    await expect(playing).rejects.toThrow("enough");
+    expect(synthesis.speak).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ text: "hello", voice: local }));
+    expect(synthesis.cancel).toHaveBeenCalledTimes(1);
+  });
+});

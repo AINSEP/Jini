@@ -171,13 +171,23 @@ function assertCatalogBudget(retainedBytes: number, maxRetainedBytes: number): v
   }
 }
 
+function assertToolCountBudget(toolCount: number, maxTools: number): void {
+  if (toolCount > maxTools) {
+    throw new McpProtocolError({
+      message: `mcp-federation: tools/list exceeded the catalog budget of ${maxTools} tools`,
+      code: "MCP_TOOLS_LIST_BUDGET_EXCEEDED",
+    });
+  }
+}
+
 /** Collects complete catalogs in order within the aggregate descriptor and cursor budget. */
 export async function drainToolsList({
-  requestPage, signal, maxRetainedBytes = CATALOG_BUDGET_BYTES,
+  requestPage, signal, maxRetainedBytes = CATALOG_BUDGET_BYTES, maxTools = Number.POSITIVE_INFINITY,
 }: {
   requestPage: (required: { params: Record<string, unknown> }) => Promise<unknown>;
   signal?: AbortSignal | undefined;
-  maxRetainedBytes?: number;
+  maxRetainedBytes?: number | undefined;
+  maxTools?: number | undefined;
 }): Promise<RemoteToolDescriptor[]> {
   const collected: RemoteToolDescriptor[] = [];
   const seenCursors = new Set<string>();
@@ -192,6 +202,7 @@ export async function drainToolsList({
     const { tools, nextCursor } = parseToolsListPage({ result });
     retainedBytes += retainedPageBytes(tools, nextCursor);
     assertCatalogBudget(retainedBytes, maxRetainedBytes);
+    assertToolCountBudget(collected.length + tools.length, maxTools);
     for (const tool of tools) collected.push(tool);
     if (nextCursor === undefined) return collected;
     if (seenCursors.has(nextCursor)) {

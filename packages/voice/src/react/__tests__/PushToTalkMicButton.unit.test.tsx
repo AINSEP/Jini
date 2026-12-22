@@ -131,6 +131,27 @@ describe("PushToTalkMicButton", () => {
     expect(capture.stopAndTranscribe).toHaveBeenCalledTimes(1);
   });
 
+  it("keepHoldOutside keeps recording when the pointer leaves, and ignores a secondary button", async () => {
+    const capture = fakeCapture();
+    const createCapture = vi.fn(() => capture);
+    render(<PushToTalkMicButton keepHoldOutside onTranscript={vi.fn()} source={fakeSource({ createCapture })} />);
+    const button = await screen.findByRole("button", { name: "Hold to talk" });
+    const pointer = (type: string, mouseButton: number) => {
+      const event = new MouseEvent(type, { bubbles: true, button: mouseButton });
+      Object.defineProperty(event, "isPrimary", { value: true });
+      fireEvent(button, event);
+    };
+
+    await act(async () => { pointer("pointerdown", 2); });
+    expect(createCapture).not.toHaveBeenCalled();
+    await act(async () => { pointer("pointerdown", 0); });
+    await waitFor(() => expect(button).toHaveAttribute("aria-pressed", "true"));
+    await act(async () => { fireEvent.pointerOut(button); });
+    expect(button).toHaveAttribute("aria-pressed", "true");
+    await act(async () => { pointer("pointerup", 0); });
+    expect(capture.stopAndTranscribe).toHaveBeenCalledTimes(1);
+  });
+
   it("pointercancel discards a recording — a cancelled pointer (touch scroll, system gesture) never leaves the mic live", async () => {
     const capture = fakeCapture();
     const onTranscript = vi.fn();

@@ -27,6 +27,7 @@ import type {
   MediaModelCatalog,
   ProviderCredentials,
   RenderContext,
+  ImageAssetPolicy,
   RenderResult,
 } from './types.js';
 import { dispatchVendorRequest } from './vendor-adapter.js';
@@ -136,6 +137,13 @@ function bindMediaCallSignal({ guardedFetch, signal }: { guardedFetch: MediaGuar
   };
 }
 
+function imageAssetPolicy({ imageAssetOrigins, requireKnownImageBytes }: ImageAssetPolicy): ImageAssetPolicy {
+  return {
+    ...(imageAssetOrigins === undefined ? {} : { imageAssetOrigins }),
+    ...(requireKnownImageBytes === undefined ? {} : { requireKnownImageBytes }),
+  };
+}
+
 /** Creates an engine over the host's registry; registration remains live between requests.
  * @returns A generation service; validation, missing routes and provider failures reject generate.
  */
@@ -163,6 +171,7 @@ export function createMediaDispatchEngine({ registry, httpClient, guardedFetch }
         guardedFetch: signal === undefined ? boundGuardedFetch : bindMediaCallSignal({ guardedFetch: boundGuardedFetch, signal }),
         ...(options.allowPrivateNetwork === undefined ? {} : { allowPrivateNetwork: options.allowPrivateNetwork }),
         ...(options.outboundMessages === undefined ? {} : { outboundMessages: options.outboundMessages }),
+        ...imageAssetPolicy(options),
       };
       const { providerId, renderer, credentials } = selectRenderer({ registry, def, surface: request.surface, resolvedAudioKind, ctx, configuredCredentials });
 

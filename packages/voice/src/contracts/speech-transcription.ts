@@ -27,3 +27,8 @@ export interface EncodedAudioTranscriptionRequest { bytes: Uint8Array; mimeType:
 export interface EncodedAudioTranscriber {
   transcribe(request: EncodedAudioTranscriptionRequest): Promise<TranscriptionResult>;
 }
+
+/** A preload bridge for encoded clips. The renderer names the provider the main process must use. */
+export interface EncodedAudioBridge {
+  transcribe(request: EncodedAudioTranscriptionRequest & { provider: string }): Promise<TranscriptionResult>;
+}

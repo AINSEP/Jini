@@ -1,5 +1,5 @@
 import type { PushToTalkCapture, VoiceInputSource } from "../contracts/capture.js";
-import type { TranscriptionResult } from "../contracts/speech-transcription.js";
+import type { TranscriptionAvailability, TranscriptionResult } from "../contracts/speech-transcription.js";
 import { DEFAULT_DURATION_MS, VoiceCaptureError } from "./capture-support.js";
 
 interface RecognitionResult {
@@ -11,6 +11,7 @@ interface BrowserSpeechRecognition {
   lang: string;
   continuous: boolean;
   interimResults: boolean;
+  processLocally?: boolean;
   onstart: (() => void) | null;
   onend: (() => void) | null;
   onerror: ((event: { error: string }) => void) | null;
@@ -20,7 +21,12 @@ interface BrowserSpeechRecognition {
   abort(): void;
 }
 
-type Recognizer = new () => BrowserSpeechRecognition;
+interface OnDeviceRequest { langs: string[]; processLocally: true }
+type PackStatus = "available" | "downloadable" | "downloading" | "unavailable";
+type Recognizer = (new () => BrowserSpeechRecognition) & {
+  available?: (request: OnDeviceRequest) => Promise<PackStatus>;
+  install?: (request: OnDeviceRequest) => Promise<boolean>;
+};
 type Outcome = { result: TranscriptionResult } | { error: VoiceCaptureError };
 
 function browserRecognizer(): Recognizer | undefined {
@@ -86,7 +92,18 @@ function startRecognition(recognition: BrowserSpeechRecognition, onDurationLimit
   return { ready: ready.promise, finished: finished.promise, stop, cancel, finish };
 }
 
-function createCapture(Constructor: Recognizer | undefined, language: string | undefined): PushToTalkCapture {
+function createRecognition(Constructor: Recognizer, language: string | undefined, onDevice: boolean): BrowserSpeechRecognition {
+  const recognition = new Constructor();
+  // Assigning an unknown property would be ignored and audio could reach a server.
+  if (onDevice && !("processLocally" in recognition)) throw new VoiceCaptureError("browser-on-device-unsupported");
+  if (onDevice) recognition.processLocally = true;
+  recognition.lang = language ?? "";
+  recognition.continuous = true;
+  recognition.interimResults = false;
+  return recognition;
+}
+
+function createCapture(Constructor: Recognizer | undefined, language: string | undefined, onDevice = false): PushToTalkCapture {
   let session: ReturnType<typeof startRecognition> | undefined;
   let cancelled = false;
   let stopping = false;
@@ -97,10 +114,7 @@ function createCapture(Constructor: Recognizer | undefined, language: string | u
       if (session || cancelled) throw new VoiceCaptureError("capture-already-started");
       // Browser support can disappear between the availability probe and the hold.
       if (!Constructor) throw new VoiceCaptureError("capture-unavailable");
-      const recognition = new Constructor();
-      recognition.lang = language ?? "";
-      recognition.continuous = true;
-      recognition.interimResults = false;
+      const recognition = createRecognition(Constructor, language, onDevice);
       session = startRecognition(recognition, onDurationLimit);
       try {
         recognition.start();
@@ -139,5 +153,49 @@ export function createWebSpeechVoiceSource({ language }: { language?: string } =
       return browserRecognizer() ? { available: true } : { available: false, reason: "capture-unavailable" };
     },
     createCapture: () => createCapture(browserRecognizer(), language),
+  };
+}
+
+export interface OnDeviceVoiceSource extends VoiceInputSource {
+  /** Downloads the language pack if the browser offers one. Call it from a user gesture. */
+  prepare(): Promise<TranscriptionAvailability>;
+}
+
+const PACK_REASONS: Record<Exclude<PackStatus, "available">, string> = {
+  downloadable: "browser-language-pack-required",
+  downloading: "browser-language-pack-required",
+  unavailable: "browser-language-unavailable",
+};
+
+function supportsOnDevice(Constructor: Recognizer): boolean {
+  return typeof Constructor.available === "function" && "processLocally" in new Constructor();
+}
+
+async function onDeviceAvailability(request: OnDeviceRequest): Promise<TranscriptionAvailability> {
+  const Constructor = browserRecognizer();
+  if (!Constructor) return { available: false, reason: "capture-unavailable" };
+  if (!supportsOnDevice(Constructor)) return { available: false, reason: "browser-on-device-unsupported" };
+  const status = await Constructor.available!(request);
+  return status === "available" ? { available: true } : { available: false, reason: PACK_REASONS[status] };
+}
+
+/**
+ * Web Speech restricted to on-device recognition. A browser that cannot promise that, or lacks the
+ * language pack, is reported unavailable; there is no fall-back to a server.
+ */
+export function createOnDeviceWebSpeechVoiceSource(
+  { language = globalThis.navigator?.language || "en-US" }: { language?: string } = {},
+): OnDeviceVoiceSource {
+  const request: OnDeviceRequest = { langs: [language], processLocally: true };
+  return {
+    isAvailable: () => onDeviceAvailability(request),
+    createCapture: () => createCapture(browserRecognizer(), language, true),
+    async prepare() {
+      const before = await onDeviceAvailability(request);
+      if (before.reason !== "browser-language-pack-required") return before;
+      const install = browserRecognizer()?.install;
+      if (!install || !await install.call(browserRecognizer(), request)) return before;
+      return onDeviceAvailability(request);
+    },
   };
 }

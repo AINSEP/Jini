@@ -67,6 +67,13 @@ describe("drainToolsList", () => {
     expect(page).toBe(3);
   });
 
+  it("enforces a tool-count budget across pages, counting an exact fit as inside it", async () => {
+    const requestPage = async ({ params }: { params: Record<string, unknown> }) =>
+      ({ tools: [{ name: `t${String(params.cursor ?? 0)}` }], ...(params.cursor === undefined ? { nextCursor: "1" } : {}) });
+    await expect(drainToolsList({ requestPage, maxTools: 2 })).resolves.toHaveLength(2);
+    await expect(drainToolsList({ requestPage, maxTools: 1 })).rejects.toMatchObject({ code: "MCP_TOOLS_LIST_BUDGET_EXCEEDED" });
+  });
+
   it("drains 60 pages, past the old 20-page bound: there is no page-count limit", async () => {
     const pages = 60;
     const requested: (string | undefined)[] = [];

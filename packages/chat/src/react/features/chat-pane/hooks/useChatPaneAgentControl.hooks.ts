@@ -11,6 +11,7 @@ import { definedProps } from '../../../util/defined-props.js';
 import type { UseChatPaneResult } from './useChatPane.hooks.js';
 
 import { describeChatPaneSendBlocker } from '../rules.js';
+import { stateRevision, waitForStateChange } from './chat-state-wait.js';
 
 export type UseChatPaneAgentControlOptions = ChatPaneAgentControlOptions & {
   readonly reporter?: Pick<ErrorReporter, 'record'> | undefined;
@@ -131,12 +132,30 @@ async function setWorkingDirectoryAction(pane: UseChatPaneResult, input: Record<
   return { ok: true };
 }
 
-async function getStateAction(pane: UseChatPaneResult): Promise<unknown> {
+/** Reply text streaming into the last message is left out, or every token would end a wait. */
+function paneRevision(pane: UseChatPaneResult): string {
+  const { activity, selection, workingDirectory, recentDirectories, canSend, sendBlocker } = pane;
+  const { messages } = pane.conversation;
+  return stateRevision([activity, selection, workingDirectory, recentDirectories, canSend, sendBlocker, messages.length, messages.at(-1)?.role]);
+}
+
+async function getStateAction(
+  initialPane: UseChatPaneResult,
+  input: Record<string, unknown>,
+  readPane: () => UseChatPaneResult,
+): Promise<unknown> {
+  const sinceRevision = optionalStringField(input, 'sinceRevision');
+  const { waitMs } = input;
+  if (sinceRevision !== undefined && typeof waitMs === 'number') {
+    await waitForStateChange({ readRevision: () => paneRevision(readPane()), sinceRevision, waitMs });
+  }
+  const pane = sinceRevision === undefined ? initialPane : readPane();
   const lastMessage = pane.conversation.messages.at(-1);
   const lastMessageSummary = lastMessage === undefined
     ? undefined
     : { role: lastMessage.role, ...summarizeContent(lastMessage.content) };
   return {
+    revision: paneRevision(pane),
     activity: pane.activity,
     selection: pane.selection,
     workingDirectory: pane.workingDirectory,
@@ -155,7 +174,7 @@ async function getStateAction(pane: UseChatPaneResult): Promise<unknown> {
 
 const CHAT_PANE_ACTION_HANDLERS: Record<
   string,
-  (pane: UseChatPaneResult, input: Record<string, unknown>) => Promise<unknown>
+  (pane: UseChatPaneResult, input: Record<string, unknown>, readPane: () => UseChatPaneResult) => Promise<unknown>
 > = {
   'chat.send_message': sendMessageAction,
   'chat.set_draft': setDraftAction,
@@ -184,7 +203,7 @@ async function executeChatAction(
       throw new ToolInputError({ message: 'Choose a registered chat action.' });
     }
     const handler = CHAT_PANE_ACTION_HANDLERS[capability.id]!;
-    return { ok: true, output: await handler(readPane(), input) };
+    return { ok: true, output: await handler(readPane(), input, readPane) };
   } catch (error) {
     if (error instanceof ToolInputError) {
       const { message: guidance } = error;
@@ -211,7 +230,7 @@ async function executeChatAction(
  * invocation left hanging.
  */
 async function deliverBridgeAction(
-  { pane, bridge, action }: { pane: UseChatPaneResult; bridge: ChatPaneAgentBridgeAccess; action: ChatPaneAgentToolAction },
+  { readPane, bridge, action }: { readPane: () => UseChatPaneResult; bridge: ChatPaneAgentBridgeAccess; action: ChatPaneAgentToolAction },
   { reporter }: { reporter: Reporter },
 ): Promise<void> {
   const { invocationId, capabilityId, input } = action;
@@ -220,7 +239,7 @@ async function deliverBridgeAction(
     await deliverActionError({ bridge, invocationId, message: 'Choose a registered chat action.' }, { reporter });
     return;
   }
-  const outcome = await executeChatAction({ capability, input: input ?? {}, readPane: () => pane }, {
+  const outcome = await executeChatAction({ capability, input: input ?? {}, readPane }, {
     readReporter: () => reporter, invocationId,
   });
   if (!outcome.ok) {
@@ -346,7 +365,7 @@ export function useChatPaneAgentControl({ pane }: { pane: UseChatPaneResult }, o
     const subscribedBridge = bridgeAccessRef.current;
     if (subscribedBridge) {
       const unsubscribe = subscribedBridge.subscribe((action) => {
-        void deliverBridgeAction({ pane: paneRef.current, bridge: subscribedBridge, action }, { reporter: reporterRef.current });
+        void deliverBridgeAction({ readPane: () => paneRef.current, bridge: subscribedBridge, action }, { reporter: reporterRef.current });
       });
       cleanups.push(unsubscribe);
     }

@@ -65,6 +65,24 @@ describe('renderOpenAIImage', () => {
         const result = await renderOpenAIImage({ ctx: baseCtx(), credentials: { apiKey: 'sk-test' } });
         expect(result.bytes.toString('utf8')).toBe('remote-bytes');
     });
+    it('enforces the host asset origins and, when asked, known image bytes', async () => {
+        const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+        const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0]);
+        let bytes = jpeg;
+        const fetchMock = vi.fn(async (url: string) => url === 'https://cdn.example.com/x'
+            ? new Response(bytes, { status: 200 })
+            : new Response(JSON.stringify({ data: [{ url: 'https://cdn.example.com/x' }] }), { status: 200 }));
+        vi.stubGlobal('fetch', fetchMock);
+        const render = (policy: Partial<RenderContext>) => renderOpenAIImage({ ctx: baseCtx(policy), credentials: { apiKey: 'sk-test' } });
+        await expect(render({ imageAssetOrigins: ['https://other.example.com'] })).rejects.toThrow(/outside the allowed origins: https:\/\/cdn\.example\.com/);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        const allowed = { imageAssetOrigins: ['https://cdn.example.com/'], requireKnownImageBytes: true };
+        expect((await render(allowed)).suggestedExt).toBe('.jpg');
+        bytes = png;
+        expect((await render(allowed)).suggestedExt).toBe('.png');
+        bytes = Buffer.from('<html>');
+        await expect(render(allowed)).rejects.toThrow(/unsupported image format/);
+    });
     it('applies dall-e-3 specific quality/response_format fields', async () => {
         const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
             const body = JSON.parse(init.body as string);
