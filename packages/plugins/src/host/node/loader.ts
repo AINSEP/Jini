@@ -79,6 +79,8 @@ export interface LoadPluginRequired<H extends HookPoints = HookPoints> {
     readonly registry: PluginContributionRegistry;
     /** @deprecated Selection belongs to provider routing. */
     readonly isSelected?: (required: { pluginId: string }, optional?: Record<string, never>) => boolean;
+    /** False once this load was retired (disabled, timed out or superseded); checked right before publishing. */
+    readonly isCurrent?: () => boolean;
   };
   /** Optional integrity pins for built-in browser providers. */
   readonly browserProviderApprovals?: readonly BundledBrowserProviderApproval[];
@@ -203,6 +205,8 @@ function publishProviderCapture(required: {
 }): PluginLoadFailureReason | undefined {
   const admission = required.providerContributions;
   if (!admission) return undefined;
+  // No await between this check and the replace: a retirement cannot slip in.
+  if (admission.isCurrent && !admission.isCurrent()) return "PLUGIN_SETUP_FAILED";
   try { admission.registry.replace({ contributions: required.snapshot }); }
   catch { return "PROVIDER_ADMISSION_FAILED"; }
   return undefined;

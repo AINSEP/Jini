@@ -6,6 +6,7 @@ import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import type { PluginSdk } from '@jini-ai/core/contracts/plugin-sdk';
 import { createPluginInvocationBinding, createPluginRuntimeCore, type PluginRuntimeCoreOptional, type PluginRuntimeSource } from '../../node/index.js';
 import type { PluginManifest } from '../../manifest.js';
 import { PluginConflictError } from '../../plugin-claims.js';
@@ -20,7 +21,17 @@ const manifestFor = (id: string, provides: boolean): PluginManifest => ({
   capabilities: provides ? ['providers.register'] : ['content.read'], hooks: [], fields: [], integrity: {},
   ...(provides ? { contributes: { providers: [providerDecl] } } : {}),
 });
-type Setup = () => void | Promise<void>;
+type Setup = (sdk: PluginSdk) => void | Promise<void>;
+const registerProvider = (sdk: PluginSdk) => sdk.providers.register({ ...providerDecl, factory: () => ({ port: 'ok', dispose() {} }) });
+/** A setup that registers its provider only once the test releases it. */
+function gatedSetup() {
+  let release!: () => void;
+  let started!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const running = new Promise<void>((resolve) => { started = resolve; });
+  const setup = vi.fn(async (sdk: PluginSdk) => { started(); await gate; registerProvider(sdk); });
+  return { setup, running, release };
+}
 
 function host(plugins: Array<{ id: string; provides: boolean; enabled: boolean | null; setup?: Setup }>, options: { failListAllCall?: number; runtime?: PluginRuntimeCoreOptional } = {}) {
   const importModule = vi.fn(async (entryPath: string) => {
@@ -145,16 +156,67 @@ describe('provider plugin admission', () => {
 
   it('stops waiting on a stalled provider at the deadline and revokes it so a late setup cannot publish', async () => {
     const spy = quietWarn();
-    let finish!: () => void;
+    const { setup, release } = gatedSetup();
     const { reporter, reports } = recording();
-    const { runtime } = host([{ id: 'prov-slow', provides: true, enabled: true, setup: () => new Promise<void>((resolve) => { finish = resolve; }) }], { runtime: { reporter } });
+    const { runtime } = host([{ id: 'prov-slow', provides: true, enabled: true, setup }], { runtime: { reporter } });
     expect(await runtime.loadProviderPlugins({ pluginIds: ['prov-slow'] }, { timeoutMs: 20 })).toEqual([]);
     // Resolving while setup is still pending proves the deadline won; the log names the class only.
     expect(spy.mock.calls).toContainEqual(["[plugin-runtime] provider plugin 'prov-slow' failed to load. Its provider remains unavailable. (error ERR-1111-1111-1111-0001)"]);
     expect(reports).toHaveLength(1);
-    finish();
+    release();
     await runtime.dispose({}, {});
     expect(runtime.pluginLoadedVersion({ id: 'prov-slow' })).toBeUndefined();
+    expect(runtime.providerContributions.list({})).toEqual([]);
+  });
+
+  it('publishes no provider for a plugin disabled while its setup is running', async () => {
+    const { setup, running, release } = gatedSetup();
+    const { runtime } = host([{ id: 'prov-a', provides: true, enabled: true, setup }]);
+    const enabling = runtime.onPluginEnabled('prov-a').catch((error: unknown) => error);
+    await running;
+    runtime.onPluginDisabled('prov-a');
+    release();
+    expect(await enabling).toMatchObject({ pluginId: 'prov-a' });
+    expect(runtime.providerContributions.list({})).toEqual([]);
+    expect(runtime.pluginLoadedVersion({ id: 'prov-a' })).toBeUndefined();
+    await runtime.dispose({}, {});
+  });
+
+  it('shares one load between boot and an overlapping provider request', async () => {
+    const spy = quietWarn();
+    const { setup, running, release } = gatedSetup();
+    const { runtime } = host([{ id: 'prov-a', provides: true, enabled: true, setup }]);
+    const boot = runtime.attachEnabledPluginsAtBoot();
+    await running;
+    const requested = runtime.loadProviderPlugins({ pluginIds: ['prov-a'] }, {});
+    // Let the request reach the in-flight load; its steps before that are all in memory.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    release();
+    expect(await requested).toEqual(['prov-a']);
+    await boot;
+    expect(setup).toHaveBeenCalledOnce();
+    expect(runtime.pluginLoadedVersion({ id: 'prov-a' })).toBe('1.0.0');
+    expect(runtime.providerContributions.list({}).map((row) => row.pluginId)).toEqual(['prov-a']);
+    expect(spy.mock.calls).toEqual([]);
+    await runtime.dispose({}, {});
+  });
+
+  it('leaves a newer load running when the boot load it replaced then fails', async () => {
+    const spy = quietWarn();
+    const { setup: slow, running, release } = gatedSetup();
+    let calls = 0;
+    const setup = (sdk: PluginSdk) => (++calls === 1 ? slow(sdk) : registerProvider(sdk));
+    const { runtime } = host([{ id: 'prov-a', provides: true, enabled: true, setup }]);
+    const boot = runtime.attachEnabledPluginsAtBoot();
+    await running;
+    await runtime.onPluginEnabled('prov-a');
+    release();
+    await boot;
+    // The replaced load did fail (boot logs it) without switching off its replacement.
+    expect(spy).toHaveBeenCalledOnce();
+    expect(runtime.pluginLoadedVersion({ id: 'prov-a' })).toBe('1.0.0');
+    expect(runtime.providerContributions.list({}).map((row) => row.pluginId)).toEqual(['prov-a']);
+    await runtime.dispose({}, {});
   });
 
   it('boot attaches enabled providers without a preloading request', async () => {

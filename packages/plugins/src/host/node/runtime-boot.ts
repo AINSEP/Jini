@@ -155,17 +155,38 @@ async function reattachBootPlugin<E, O>({ state, pluginId, discovery }: RuntimeA
 }
 
 /** Import + setup of one selected provider plugin, bounded: boot never waits on a stalled plugin. On the
- *  deadline the caller revokes the selection (`onPluginDisabled`), so a late setup cannot publish. */
+ *  deadline the caller revokes the selection (`onPluginDisabled`), so a late setup cannot publish. That
+ *  caller is the one that started the load, and it revokes on any failure unless a newer load, enable or
+ *  disable has already retired it. A caller that overlaps a still-current load of the same version joins
+ *  it, waits no longer than its own deadline and revokes nothing. */
 async function attachProviderWithin<E, O>({ state, record, timeoutMs }: RuntimeArgs<E, O> & { record: PluginDiscoveryRecord; timeoutMs: number }, _options = {}): Promise<void> {
+  const running = state.providerAttachments.get(record.id);
+  if (running && running.version === record.version && running.epoch === state.loadEpochs.get(record.id)) {
+    return withinDeadline({ promise: running.attached, timeoutMs });
+  }
+  const attaching = attachPlugin({ state, pluginId: record.id, record });
+  // Read before any await: `attachPlugin` has bumped the epoch synchronously.
+  const epoch = state.loadEpochs.get(record.id);
+  const attachment = { version: record.version, epoch, attached: withinDeadline({ promise: attaching, timeoutMs }) };
+  state.providerAttachments.set(record.id, attachment);
+  try { await attachment.attached; }
+  catch (error) {
+    if (state.loadEpochs.get(record.id) === epoch) onPluginDisabled({ state, pluginId: record.id });
+    throw error;
+  } finally {
+    if (state.providerAttachments.get(record.id) === attachment) state.providerAttachments.delete(record.id);
+  }
+}
+
+/** `promise`, rejected after `timeoutMs`. */
+async function withinDeadline({ promise, timeoutMs }: { promise: Promise<void>; timeoutMs: number }, _options = {}): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error(`provider plugin load timed out after ${timeoutMs} ms`)), timeoutMs);
   });
-  const attached = attachPlugin({ state, pluginId: record.id, record });
   // Observed even after the deadline wins, so a late failure is never an unhandled rejection.
-  observed({ promise: attached });
-  try { await Promise.race([attached, deadline]); }
-  catch (error) { onPluginDisabled({ state, pluginId: record.id }); throw error; }
+  observed({ promise });
+  try { await Promise.race([promise, deadline]); }
   finally { clearTimeout(timer); }
 }
 
