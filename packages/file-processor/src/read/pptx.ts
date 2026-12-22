@@ -4,7 +4,7 @@ import { pageText } from '../base/content.js';
 import { resolveLimits } from '../base/limits.js';
 import { guardOfficeArchive } from '../base/office-archive.js';
 import { matchesDocxRaster } from './docx-html.js';
-import { childAt } from './office-xml.js';
+import { childAt, isFalse } from './office-xml.js';
 import { createPartLoader, linkedPart, listedParts, type LoadPart, type PptxPart } from './pptx-package.js';
 import { paletteOf, paragraphs, placedShapes, placeholderOf, readSurface, textStyle, themeColors, type Palette, type PptxSurface, type PptxTextStyle } from './pptx-shapes.js';
 import { describePptx } from './pptx-text.js';
@@ -41,10 +41,19 @@ export interface PptxPresentation {
   readonly images: readonly PptxImage[];
 }
 
-type Scope = { readonly size: { width: number; height: number }; readonly load: LoadPart; readonly signal?: AbortSignal | undefined };
+type Scope = {
+  readonly size: { width: number; height: number };
+  readonly load: LoadPart;
+  /** Paths of the masters, layouts, slides and notes read so far. */
+  readonly claimed: Set<string>;
+  /** Colors by path of the master, which many slides share. */
+  readonly palettes: Map<string, Palette>;
+};
 
 const emuPerPoint = 12_700;
-const rasterMimes: Readonly<Record<string, string>> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
+const rasterMimes: ReadonlyMap<string, string> = new Map([
+  ['png', 'image/png'], ['jpg', 'image/jpeg'], ['jpeg', 'image/jpeg'], ['gif', 'image/gif'], ['webp', 'image/webp'],
+]);
 
 function layoutName(layout: PptxPart | undefined): { name?: string } {
   const name = childAt({ element: layout?.root, path: ['cSld'] })?.attributes.name;
@@ -65,29 +74,33 @@ function masterStyles({ master, palette }: { master: PptxPart; palette: Palette 
   return { ...(titleStyle && { titleStyle }), ...(bodyStyle && { bodyStyle }) };
 }
 
-async function readTheme({ master, size, load }: Scope & { master: PptxPart }): Promise<PptxTheme> {
+async function readTheme({ master, size, load, claimed, palettes }: Scope & { master: PptxPart }): Promise<PptxTheme> {
   const theme = await linkedPart({ part: master, type: 'theme', load });
   const palette = paletteOf({ theme, master });
-  const layouts = await listedParts({ part: master, list: 'sldLayoutIdLst', load });
+  palettes.set(master.path, palette);
+  const layouts = await listedParts({ part: master, list: 'sldLayoutIdLst', load, claimed });
   const name = theme?.root.attributes.name;
   return { ...(name && { name }), colors: Object.fromEntries(themeColors(theme)), fonts: readFonts(theme), ...masterStyles({ master, palette }),
     ...readSurface({ part: master, size, palette }), layouts: layouts.map(part => ({ ...layoutName(part), ...readSurface({ part, size, palette }) })) };
 }
 
-async function readNotes({ slide, load }: Scope & { slide: PptxPart }): Promise<string[]> {
+async function readNotes({ slide, load, claimed }: Scope & { slide: PptxPart }): Promise<string[]> {
   const notes = await linkedPart({ part: slide, type: 'notesSlide', load });
+  // A notes page belongs to one slide.
+  if (!notes || claimed.has(notes.path)) return [];
+  claimed.add(notes.path);
   // A notes page also repeats the slide picture and number. Only its text placeholder holds notes.
-  return placedShapes(childAt({ element: notes?.root, path: ['cSld', 'spTree'] }))
+  return placedShapes(childAt({ element: notes.root, path: ['cSld', 'spTree'] }))
     .filter(({ shape }) => placeholderOf(shape) === 'text').flatMap(({ shape }) => paragraphs(shape));
 }
 
 async function readSlide({ slide, ...scope }: Scope & { slide: PptxPart }): Promise<PptxSlideContent> {
-  const { size, load } = scope;
+  const { size, load, palettes } = scope;
   const layout = await linkedPart({ part: slide, type: 'slideLayout', load });
   const master = await linkedPart({ part: layout, type: 'slideMaster', load });
-  const palette = master ? paletteOf({ theme: await linkedPart({ part: master, type: 'theme', load }), master }) : new Map<string, string>();
+  const palette = palettes.get(master?.path ?? '') ?? new Map<string, string>();
   const { name } = layoutName(layout);
-  return { ...(name && { layout: name }), hidden: slide.root.attributes.show === '0', ...readSurface({ part: slide, size, palette }), notes: await readNotes({ slide, ...scope }) };
+  return { ...(name && { layout: name }), hidden: isFalse(slide.root.attributes.show), ...readSurface({ part: slide, size, palette }), notes: await readNotes({ slide, ...scope }) };
 }
 
 function slideSize(presentation: PptxPart): { width: number; height: number } {
@@ -96,33 +109,43 @@ function slideSize(presentation: PptxPart): { width: number; height: number } {
   return Number(cx) > 0 && Number(cy) > 0 ? { width: Number(cx), height: Number(cy) } : { width: 12_192_000, height: 6_858_000 };
 }
 
-async function readImages({ zip, surfaces }: { zip: JSZip; surfaces: readonly PptxSurface[] }): Promise<PptxImage[]> {
+async function readImages({ zip, surfaces }: { zip: JSZip; surfaces: readonly PptxSurface[] }, { signal }: FileOperationOptions): Promise<PptxImage[]> {
   const paths = new Set(surfaces.flatMap(({ backgroundImage, shapes }) => [backgroundImage, ...shapes.map(({ image }) => image)]));
   const images: PptxImage[] = [];
   for (const path of paths) {
-    const mime = rasterMimes[path?.split('.').at(-1)?.toLowerCase() ?? ''];
+    signal?.throwIfAborted();
+    const mime = rasterMimes.get(path?.split('.').at(-1)?.toLowerCase() ?? '');
     const bytes = mime && await zip.file(path!)?.async('nodebuffer');
     if (bytes && matchesDocxRaster({ bytes, mime: mime! })) images.push({ path: path!, mime: mime!, bytes });
   }
   return images;
 }
 
+/** Drop links to pictures that were left out, such as SVG or EMF drawings. */
+function withImages<Surface extends PptxSurface>({ surface, paths }: { surface: Surface; paths: ReadonlySet<string> }): Surface {
+  const { backgroundImage, shapes, ...rest } = surface;
+  return { ...rest, ...(backgroundImage && paths.has(backgroundImage) && { backgroundImage }),
+    shapes: shapes.map(({ image, ...shape }) => ({ ...shape, ...(image && paths.has(image) && { image }) })) } as Surface;
+}
+
 async function readPresentation(zip: JSZip, { signal }: FileOperationOptions): Promise<PptxPresentation> {
-  const load = createPartLoader({ zip });
+  const load = createPartLoader({ zip }, { signal });
   const presentation = (await load({ path: 'ppt/presentation.xml' }))!;
   const size = slideSize(presentation);
+  const scope: Scope = { size, load, claimed: new Set(), palettes: new Map() };
   const themes: PptxTheme[] = [];
   const slides: PptxSlideContent[] = [];
-  for (const master of await listedParts({ part: presentation, list: 'sldMasterIdLst', load })) {
-    signal?.throwIfAborted();
-    themes.push(await readTheme({ master, size, load }));
+  for (const master of await listedParts({ part: presentation, list: 'sldMasterIdLst', ...scope })) {
+    themes.push(await readTheme({ master, ...scope }));
   }
-  for (const slide of await listedParts({ part: presentation, list: 'sldIdLst', load })) {
-    signal?.throwIfAborted();
-    slides.push(await readSlide({ slide, size, load }));
+  for (const slide of await listedParts({ part: presentation, list: 'sldIdLst', ...scope })) {
+    slides.push(await readSlide({ slide, ...scope }));
   }
-  const images = await readImages({ zip, surfaces: [...themes, ...themes.flatMap(theme => theme.layouts), ...slides] });
-  return { size: { width: Math.round(size.width / emuPerPoint), height: Math.round(size.height / emuPerPoint) }, themes, slides, images };
+  const images = await readImages({ zip, surfaces: [...themes, ...themes.flatMap(theme => theme.layouts), ...slides] }, { signal });
+  const paths = new Set(images.map(({ path }) => path));
+  return { size: { width: Math.round(size.width / emuPerPoint), height: Math.round(size.height / emuPerPoint) },
+    themes: themes.map(theme => ({ ...withImages({ surface: theme, paths }), layouts: theme.layouts.map(surface => withImages({ surface, paths })) })),
+    slides: slides.map(surface => withImages({ surface, paths })), images };
 }
 
 /** Read slides, speaker notes, theme, layouts and pictures of a .pptx or .potx file. */

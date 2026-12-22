@@ -1,4 +1,4 @@
-import { childAt, descendants, relationId, type XmlElement } from './office-xml.js';
+import { childAt, descendants, isTrue, oneLine, relationId, type XmlElement } from './office-xml.js';
 import type { PptxPart } from './pptx-package.js';
 
 /** Percent of the slide, measured from its top left corner. */
@@ -8,7 +8,7 @@ export interface PptxTextStyle { readonly points?: number; readonly bold?: boole
 /** Text, names and links come from the file. Treat them as untrusted. */
 export interface PptxShape {
   readonly kind: 'shape' | 'picture' | 'table' | 'chart' | 'graphic';
-  /** What a layout reserves this place for, such as `title`, `subtitle`, `text`, `content` or `picture`. */
+  /** What a layout reserves this place for, such as `title`, `subtitle`, `text`, `content` or `picture`. An unknown type is `other`. */
   readonly placeholder?: string;
   /** Absent when a slide leaves the position to its layout. */
   readonly box?: PptxBox;
@@ -28,26 +28,32 @@ type Box = PptxBox;
 /** Resolves a theme color name, such as `accent1`, to its value. */
 export type Palette = ReadonlyMap<string, string>;
 
-const shapeKinds: Readonly<Record<string, PptxShape['kind']>> = { sp: 'shape', pic: 'picture', graphicFrame: 'graphic' };
-const placeholderNames: Readonly<Record<string, string>> = {
-  ctrTitle: 'title', subTitle: 'subtitle', obj: 'content', body: 'text', pic: 'picture', tbl: 'table', dt: 'date', ftr: 'footer', sldNum: 'slide number',
-};
+// Maps, because these are looked up by names from the file and an object would also answer to `constructor`.
+const shapeKinds: ReadonlyMap<string, PptxShape['kind']> = new Map([['sp', 'shape'], ['pic', 'picture'], ['graphicFrame', 'graphic']]);
+const placeholderNames: ReadonlyMap<string, string> = new Map(Object.entries({
+  title: 'title', ctrTitle: 'title', subTitle: 'subtitle', obj: 'content', body: 'text', pic: 'picture', clipArt: 'picture', tbl: 'table', chart: 'chart',
+  dgm: 'diagram', media: 'media', dt: 'date', hdr: 'header', ftr: 'footer', sldNum: 'slide number', sldImg: 'slide picture',
+}));
+/** Dark and light 1 and 2, six accents and two link colors. */
+const themeSlots = 12;
 /** Theme slots a master maps by default. A master can choose others in its color map. */
 const defaultColorMap: Readonly<Record<string, string>> = { bg1: 'lt1', tx1: 'dk1', bg2: 'lt2', tx2: 'dk2' };
 
 export function themeColors(theme: PptxPart | undefined): [string, string][] {
   const scheme = childAt({ element: theme?.root, path: ['themeElements', 'clrScheme'] });
-  return (scheme?.children ?? []).flatMap(({ name, children }) => {
+  return (scheme?.children.slice(0, themeSlots) ?? []).flatMap(({ name, children }) => {
     const value = children[0]?.attributes.lastClr ?? children[0]?.attributes.val;
     return value && /^[\da-f]{6}$/i.test(value) ? [[name, `#${value.toUpperCase()}`] as [string, string]] : [];
   });
 }
 
 export function paletteOf({ theme, master }: { theme: PptxPart | undefined; master: PptxPart }): Palette {
-  const colors = new Map(themeColors(theme));
+  const slots = new Map(themeColors(theme));
+  const colors = new Map(slots);
   const map = { ...defaultColorMap, ...childAt({ element: master.root, path: ['clrMap'] })?.attributes };
   for (const [name, slot] of Object.entries(map)) {
-    const color = colors.get(slot);
+    // Read the theme's own color, because a master may swap two slots.
+    const color = slots.get(slot);
     if (color) colors.set(name, color);
   }
   return colors;
@@ -83,8 +89,8 @@ function backgroundOf({ part, palette }: { part: PptxPart; palette: Palette }): 
 
 /** One string per paragraph. Empty paragraphs only add space on a slide. */
 export function paragraphs(element: XmlElement): string[] {
-  return descendants({ element, name: 'p' }).map(paragraph => paragraph.children.map(run =>
-    run.name === 'br' ? ' ' : childAt({ element: run, path: ['t'] })?.text ?? '').join('').trim()).filter(Boolean);
+  return descendants({ element, name: 'p' }).map(paragraph => oneLine(paragraph.children.map(run =>
+    run.name === 'br' ? ' ' : childAt({ element: run, path: ['t'] })?.text ?? '').join(''))).filter(Boolean);
 }
 
 function numbers({ element, names }: { element: XmlElement | undefined; names: readonly [string, string] }): [number, number] | undefined {
@@ -120,7 +126,7 @@ export function placedShapes(tree: XmlElement | undefined): Placed[] {
     if (shape.name === 'grpSp') return ungroup(shape);
     // The other branches repeat the same content for older versions of PowerPoint.
     if (shape.name === 'AlternateContent') return placedShapes(shape.children[0]);
-    if (!shapeKinds[shape.name]) return [];
+    if (!shapeKinds.has(shape.name)) return [];
     const transform = childAt({ element: shape, path: ['spPr', 'xfrm'] }) ?? childAt({ element: shape, path: ['xfrm'] });
     return [{ shape, box: boxOf({ transform }) }];
   });
@@ -130,12 +136,11 @@ export function placeholderOf(shape: XmlElement): string | undefined {
   const holder = shape.children.find(child => /^nv.*Pr$/.test(child.name));
   const placeholder = childAt({ element: holder, path: ['nvPr', 'ph'] });
   if (!placeholder) return undefined;
-  const type = placeholder.attributes.type ?? 'obj';
-  return placeholderNames[type] ?? type;
+  return placeholderNames.get(placeholder.attributes.type ?? 'obj') ?? 'other';
 }
 
 function kindOf(shape: XmlElement): PptxShape['kind'] {
-  if (shape.name !== 'graphicFrame') return shapeKinds[shape.name]!;
+  if (shape.name !== 'graphicFrame') return shapeKinds.get(shape.name)!;
   const data = childAt({ element: shape, path: ['graphic', 'graphicData'] })?.children[0]?.name;
   return data === 'tbl' ? 'table' : data === 'chart' ? 'chart' : 'graphic';
 }
@@ -154,7 +159,7 @@ function shapeText(shape: XmlElement): string[] {
 export function textStyle({ style, palette }: { style: XmlElement | undefined; palette: Palette }): PptxTextStyle | undefined {
   const points = Number(style?.attributes.sz) / 100;
   const color = fillOf({ element: style, palette });
-  const found = { ...(points && { points }), ...(style?.attributes.b === '1' && { bold: true }), ...(color && { color }) };
+  const found = { ...(points && { points }), ...(isTrue(style?.attributes.b) && { bold: true }), ...(color && { color }) };
   return Object.keys(found).length ? found : undefined;
 }
 
@@ -162,7 +167,7 @@ export function textStyle({ style, palette }: { style: XmlElement | undefined; p
 function imageOf({ element, part }: { element: XmlElement | undefined; part: PptxPart }): string | undefined {
   const blip = childAt({ element, path: ['blipFill', 'blip'] });
   const id = blip && relationId(blip);
-  return part.links.find(link => link.id === id)?.target;
+  return id ? part.links.get(id) : undefined;
 }
 
 type Scene = { readonly part: PptxPart; readonly size: Size; readonly palette: Palette };

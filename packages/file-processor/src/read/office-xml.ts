@@ -33,7 +33,9 @@ export function parseOfficeXml({ xml }: { xml: string }): XmlElement {
     open.at(-1)!.children.push(element);
     open.push(element);
   });
-  parser.on('text', text => { open.at(-1)!.text += text; });
+  const addText = (text: string) => { open.at(-1)!.text += text; };
+  parser.on('text', addText);
+  parser.on('cdata', addText);
   parser.on('closetag', () => { open.pop(); });
   parser.write(xml).close();
   return root.children[0] ?? root;
@@ -48,8 +50,21 @@ export function childAt({ element, path }: { element: XmlElement | undefined; pa
 
 /** Every descendant with this name, in document order. */
 export function descendants({ element, name }: { element: XmlElement; name: string }): XmlElement[] {
-  return element.children.flatMap(child => [...(child.name === name ? [child] : []), ...descendants({ element: child, name })]);
+  const found: XmlElement[] = [];
+  const visit = (parent: XmlElement): void => parent.children.forEach(child => {
+    if (child.name === name) found.push(child);
+    visit(child);
+  });
+  visit(element);
+  return found;
 }
+
+/** Text on one line, so that it cannot pass for a heading or an entry of its own. */
+export const oneLine = (text: string): string => text.replace(/[\s\p{Cc}]+/gu, ' ').trim();
+
+/** An XML boolean can be a digit or a word. */
+export const isTrue = (value: string | undefined): boolean => value === '1' || value === 'true';
+export const isFalse = (value: string | undefined): boolean => value === '0' || value === 'false';
 
 /** The part a prefixed attribute points to, such as `r:id` or `r:embed`. A slide also has its own plain `id`. */
 export function relationId(element: XmlElement): string | undefined {

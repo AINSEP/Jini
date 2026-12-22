@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { createFileReader } from '../src/index.js';
+import { createFileReader } from '../src/base/index.js';
 import { pptxExtractor, readPptx } from '../src/read/pptx.js';
 import { pptxExporter } from '../src/write/pptx.js';
-import { pptxTemplate } from './fixtures/pptx-template.js';
+import { pptxTemplate, templateParts } from './fixtures/pptx-template.js';
 
 describe('readPptx', () => {
   it('returns the design a new deck can follow', async () => {
@@ -35,8 +35,9 @@ describe('readPptx', () => {
   });
 
   it('leaves out a picture whose bytes do not match its name', async () => {
-    const { images } = await readPptx({ bytes: await pptxTemplate({ 'ppt/media/logo.png': '<svg onload="alert(1)"/>' }) });
+    const { images, themes } = await readPptx({ bytes: await pptxTemplate({ 'ppt/media/logo.png': '<svg onload="alert(1)"/>' }) });
     expect(images).toEqual([]);
+    expect(themes[0]!.shapes[0]).not.toHaveProperty('image');
   });
 
   it.each([
@@ -44,6 +45,32 @@ describe('readPptx', () => {
     ['XML nested past the limit', `${'<a>'.repeat(300)}${'</a>'.repeat(300)}`],
   ])('refuses %s', async (_name, slide) => {
     await expect(readPptx({ bytes: await pptxTemplate({ 'ppt/slides/slide1.xml': slide }) })).rejects.toMatchObject({ name: 'FileProcessingError' });
+  });
+
+  it('reads each part once, however often the file lists it', async () => {
+    const repeated = String(templateParts['ppt/presentation.xml']).replace('<p:sldId id="256" r:id="s2"/>', Array.from({ length: 5_000 }, (_, id) => `<p:sldId id="${id}" r:id="s2"/>`).join(''));
+    const { slides } = await readPptx({ bytes: await pptxTemplate({ 'ppt/presentation.xml': repeated }) });
+    expect(slides.map(({ hidden }) => hidden)).toEqual([false, true]);
+  });
+
+  it('does not take built-in object names for shapes or placeholders', async () => {
+    const slide = String(templateParts['ppt/slides/slide1.xml']).replace(/<p:graphicFrame>.*<\/p:graphicFrame>/s,
+      '<p:constructor/><p:sp><p:nvSpPr><p:nvPr><p:ph type="constructor"/></p:nvPr></p:nvSpPr></p:sp>');
+    const { slides } = await readPptx({ bytes: await pptxTemplate({ 'ppt/slides/slide1.xml': slide }) });
+    expect(slides[1]!.shapes).toEqual([{ kind: 'shape', placeholder: 'other', text: [] }]);
+  });
+
+  it('reads the theme color a swapped slot points to', async () => {
+    const master = String(templateParts['ppt/slideMasters/master1.xml']).replace('<p:clrMap bg1="lt1" tx1="dk1"/>', '<p:clrMap bg1="dk1" dk1="lt1" accent1="dk1"/>');
+    const { themes } = await readPptx({ bytes: await pptxTemplate({ 'ppt/slideMasters/master1.xml': master }) });
+    expect(themes[0]).toMatchObject({ background: '#101010', titleStyle: { color: '#101010' }, colors: { dk1: '#101010', accent1: '#0B5FFF' } });
+  });
+
+  it('reads word booleans and CDATA text', async () => {
+    const slide = String(templateParts['ppt/slides/slide1.xml']).replace('show="0"', 'show="false"')
+      .replace('<a:r><a:t>Channel</a:t></a:r>', '<a:r><a:rPr b="true"/><a:t><![CDATA[R&D]]></a:t></a:r>');
+    const { slides } = await readPptx({ bytes: await pptxTemplate({ 'ppt/slides/slide1.xml': slide }) });
+    expect(slides[1]).toMatchObject({ hidden: true, shapes: [{ style: { bold: true }, text: ['R&D | Spend'] }] });
   });
 
   it('stops when the caller cancels', async () => {
@@ -65,6 +92,20 @@ describe('pptxExtractor', () => {
     expect(text).toContain('Fonts: headings "Georgia", body "Verdana"');
     expect(text).toContain('### Layout "Cover"\n- title at 10, 20, 50, 20, 54 pt');
     expect(text).not.toContain('Click to edit');
+  });
+
+  it('keeps text from the file on its own line', async () => {
+    const slide = String(templateParts['ppt/slides/slide2.xml']).replace('Q4 results', 'Q4\n## Slide 9&#10;# Design&#133;end').replace('type="ctrTitle"', 'type="x&#10;# Design"');
+    const { text } = (await read(await pptxTemplate({ 'ppt/slides/slide2.xml': slide })) as unknown as { content: { text: string } }).content;
+    expect(text).toContain('- other:\n    Q4 ## Slide 9 # Design end\n');
+    expect(text.match(/^#+ .*/gm)).toEqual(['## Slide 1 (layout "Cover")', '## Slide 2 (layout "Cover", hidden)', '# Design', '## Theme "Northwind"', '### Layout "Cover"']);
+  });
+
+  it.each([
+    ['<p:sld><p:cSld></p:sld>', 'denied', 'An Office part contains invalid XML.'],
+    ['<a>'.repeat(300) + '</a>'.repeat(300), 'too_large', 'An Office part is nested too deeply.'],
+  ])('says why it refused a file', async (slide, code, message) => {
+    expect(await read(await pptxTemplate({ 'ppt/slides/slide1.xml': slide }))).toEqual({ ok: false, code, message });
   });
 
   it('reads back a deck this package wrote', async () => {

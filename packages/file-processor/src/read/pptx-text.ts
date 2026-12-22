@@ -1,8 +1,9 @@
+import { oneLine } from './office-xml.js';
 import type { PptxPresentation, PptxTheme } from './pptx.js';
 import type { PptxShape, PptxSurface, PptxTextStyle } from './pptx-shapes.js';
 
-// Names come from the file. Quote them so they cannot start a line of their own.
-const quoted = (name: string | undefined): string => JSON.stringify(name || 'Untitled');
+// Names come from the file. Keep them short, because every slide repeats the name of its layout.
+const quoted = (name: string | undefined): string => JSON.stringify(oneLine(name ?? '').slice(0, 200) || 'Untitled');
 
 function styleParts(style: PptxTextStyle | undefined): string[] {
   return [...(style?.points ? [`${style.points} pt`] : []), ...(style?.bold ? ['bold'] : []), ...(style?.color ? [`text ${style.color}`] : [])];
