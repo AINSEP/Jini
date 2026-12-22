@@ -30,7 +30,7 @@ function answerRenderProps({ answeredCards, slot, answerText }: {
 
 type AssistantRendererInputs = {
   message: ChatMessage; rows: ToolTimelineRow[]; runStreaming: boolean; runSucceeded: boolean;
-  projectFileNames: MessageRowProps['projectFileNames']; onRequestOpenFile: MessageRowProps['onRequestOpenFile']; onRetryTool: MessageRowProps['onRetryTool']; toolCallDisplay: ToolCallDisplay;
+  projectFileNames: MessageRowProps['projectFileNames']; onRequestOpenFile: MessageRowProps['onRequestOpenFile']; toolCallDisplay: ToolCallDisplay;
   registry: ExtEventRendererRegistry; answeredCards: AnsweredCards; runInProgress: boolean; awaitingAnswer: boolean;
   questionFormInteractive: boolean; questionFormSubmittedAnswers: MessageRowProps['questionFormSubmittedAnswers']; onQuestionFormSubmit: MessageRowProps['onQuestionFormSubmit'];
   usage: ReturnType<typeof usageLayout>; showUsageLine: boolean; showUsageTotal: boolean; lastFinishedReply: number;
@@ -93,8 +93,8 @@ export function useAssistantMessageRenderers(input: AssistantRendererInputs, log
 }
 
 function createToolRenderer({
-  rows, runStreaming, runSucceeded, projectFileNames, onRequestOpenFile, onRetryTool, toolCallDisplay,
-}: Pick<AssistantRendererInputs, 'rows' | 'runStreaming' | 'runSucceeded' | 'projectFileNames' | 'onRequestOpenFile' | 'onRetryTool' | 'toolCallDisplay'>,
+  rows, runStreaming, runSucceeded, projectFileNames, onRequestOpenFile, toolCallDisplay,
+}: Pick<AssistantRendererInputs, 'rows' | 'runStreaming' | 'runSucceeded' | 'projectFileNames' | 'onRequestOpenFile' | 'toolCallDisplay'>,
 { report }: RendererLogging = {}): RenderTools {
   const retriedRows = retriedToolRowIds({ rows });
   const renderToolCard = (row: ToolTimelineRow) => (
@@ -107,7 +107,6 @@ function createToolRenderer({
       runSucceeded={runSucceeded}
       {...(projectFileNames !== undefined ? { projectFileNames } : {})}
       {...(onRequestOpenFile !== undefined ? { onRequestOpenFile } : {})}
-      onRetry={onRetryTool}
     />
   );
 
