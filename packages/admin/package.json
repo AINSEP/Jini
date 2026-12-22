@@ -655,6 +655,7 @@
       "./screens/authentication/authentication.css": "browser",
       "./screens/database/Database": "browser",
       "./screens/email/email.css": "browser",
+      "./screens/media/media.css": "browser",
       "./screens/email/EmailProviderTab.hooks": "browser",
       "./screens/email/hooks/use-email-template-view.hooks": "browser",
       "./screens/media/hooks/use-media-tabs.hooks": "browser",
@@ -1292,6 +1293,7 @@
     "./src/themes/**/*.css",
     "./src/screens/**/*.css",
     "./dist/screens/email/email.css",
+    "./dist/screens/media/media.css",
     "./src/posts/*.css",
     "./src/shell/components/AssistantDock/dock.css"
   ],
@@ -4436,6 +4438,7 @@
       "default": "./dist/screens/database/Database.js"
     },
     "./screens/email/email.css": "./src/screens/email/email.css",
+    "./screens/media/media.css": "./src/screens/media/media.css",
     "./screens/email/EmailProviderTab.hooks": {
       "types": "./dist/screens/email/EmailProviderTab.hooks.d.ts",
       "import": "./dist/screens/email/EmailProviderTab.hooks.js",
@@ -5309,8 +5312,8 @@
     "registry": "https://registry.npmjs.org"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && cp src/screens/email/email.css dist/screens/email/email.css",
-    "prepack": "cp src/screens/email/email.css dist/screens/email/email.css",
+    "build": "tsc -p tsconfig.json && cp src/screens/email/email.css dist/screens/email/email.css && cp src/screens/media/media.css dist/screens/media/media.css",
+    "prepack": "cp src/screens/email/email.css dist/screens/email/email.css && cp src/screens/media/media.css dist/screens/media/media.css",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"

@@ -3,6 +3,7 @@ import { agentHandle } from "@jini-ai/core/agent-handles";
 import type { MediaProps } from "./Media.js";
 import { MediaEditFields } from "./MediaEditFields.js";
 import { MediaGenerationFacts } from "./MediaGenerationFacts.js";
+import "./media.css";
 
 interface EditMediaPanelProps {
   item: AdminMedia;

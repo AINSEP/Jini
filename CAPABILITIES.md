@@ -825,7 +825,7 @@ After `runProgram` rejects, read the bounded stderr from `stderr` on the origina
 |`screens/import-export`|`GitBackupCard` `ImportExport` `api/import-export-api` `git-backup-rules` `hooks/git-backup-port.hooks` `hooks/use-git-backup.hooks` `hooks/use-import-export.hooks` `import-export-i18n` `import-export-links`|
 |`screens/integrations`|`IntegrationsRedirect` `agent-plugin-ports` `api/integrations-api` `hooks/use-integrations-redirect.hooks` `integrations-i18n`|
 |`screens/library`|`Library` `Library.hooks` `hooks/library-api-port.hooks` `hooks/library-port.hooks` `hooks/use-library.hooks` `library-i18n/create-library-dictionary` `library-i18n/library-i18n-data` `rules`|
-|`screens/media`|`Media` `api/media-api` `grid-size` `media-providers-port` `media-tabs.hooks` `pinned-media-providers` `rules`|
+|`screens/media`|`Media` `api/media-api` `grid-size` `media-providers-port` `media-tabs.hooks` `media.css` `pinned-media-providers` `rules`|
 |`screens/media/hooks`|`fake-media-port` `media-port.hooks` `use-edit-media-modal.hooks` `use-edit-media-panel.hooks` `use-media-card-details.hooks` `use-media-card-metadata.hooks` `use-media-grid-size.hooks` `use-media-item-link.hooks`|
 |`screens/media/hooks`|`use-media-preview.hooks` `use-media-tabs.hooks` `use-media.hooks`|
 |`screens/media/media-i18n`|`create-media-dictionary` `media-addons-i18n` `media-dialogs-i18n` `media-edit-panel-i18n` `media-hooks-i18n` `media-html-attributes-i18n` `media-library-i18n` `media-toolbar-i18n`|
