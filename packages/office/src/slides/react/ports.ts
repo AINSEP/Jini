@@ -9,7 +9,15 @@ export type LibraryPage = { items: LibraryItem[]; more?: boolean };
 export type LibraryImport = { ids?: string[]; failed: { message: string }[] };
 export type LibraryBridge = { request(input: { type: 'list'; filter: { kinds?: string[]; query: string; limit: number; offset?: number } }): Promise<LibraryPage> };
 export type WorkbookPickerPorts = { library?: LibraryBridge; sheets?: { request(input: { type: 'list'; format: 'csv' | 'xlsx'; query: string; offset: number }): Promise<LibraryPage> } };
-export type OfficeBridge = WorkbookPickerPorts & { decks: DecksBridge } & Pick<DeckDeleteControls, 'deleteDeck'>;
+export type LeaveSavePort = {
+  /**
+   * Receives the save of a draft that was still open when its editor closed. It rejects with the
+   * original error, or after ten seconds with the code `OFFICE_SAVE_TIMEOUT`. `SlidesPage` shows
+   * the failure itself when the host leaves this out.
+   */
+  onLeaveSave?(saving: Promise<void>, file: { id: string; title: string }): void;
+};
+export type OfficeBridge = WorkbookPickerPorts & LeaveSavePort & { decks: DecksBridge } & Pick<DeckDeleteControls, 'deleteDeck'>;
 export const libraryReference = ({ id }: LibraryItem): `LIB:${string}` => `LIB:${id}`;
 export const libraryFileHref = (id: string) => `#/files/${encodeURIComponent(id)}`;
 

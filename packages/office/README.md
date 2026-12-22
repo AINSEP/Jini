@@ -61,6 +61,11 @@ The editor invokes the host delete method only when the callback resolves to
 `true`, using the revision shown when deletion was requested. If the callback
 is omitted, the editor invokes the configured delete method directly.
 
+Closing the editor with an unsaved slide saves it. Set `OfficeBridge.onLeaveSave`
+to receive that save as a promise and the deck's `id` and `title`. The promise
+rejects with the original error, or after ten seconds. Without it, `SlidesPage` shows a failed save itself; a host that renders only `DeckEditor`
+should set it.
+
 ### Slides editor (React)
 
 `@jini-ai/office/slides/react` needs React 19. Import the stylesheet once; hosts

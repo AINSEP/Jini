@@ -6,7 +6,7 @@ import { slideError } from './live-decks.js';
 type Draft = { revision: number; id: string; base: SlideContent; content: SlideContent };
 
 export function useDeckAction() {
-  const lock = useRef(false);
+  const lock = useRef<Promise<unknown>>(undefined);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [chunkFailed, setChunkFailed] = useState(false);
@@ -14,22 +14,21 @@ export function useDeckAction() {
   const [settled, setSettled] = useState(0);
   const run = async (work: () => Promise<unknown>) => {
     if (lock.current) return;
-    lock.current = true;
     setPending(true);
     clear();
-    try { await work(); }
+    try { await (lock.current = work()); }
     catch (problem) {
       // Retain the chunk classification after the async export action catches the rejection.
       setChunkFailed(isStaleChunkError(problem));
       setError(slideError(problem, 'Could not complete this deck action.'));
     }
-    finally { lock.current = false; setPending(false); setSettled((count) => count + 1); }
+    finally { lock.current = undefined; setPending(false); setSettled((count) => count + 1); }
   };
   function clear() {
     setError('');
     setChunkFailed(false);
   }
-  return { pending, error, chunkFailed, settled, locked: () => lock.current, run, clear };
+  return { pending, error, chunkFailed, settled, locked: () => Boolean(lock.current), inFlight: () => lock.current, run, clear };
 }
 
 function rebaseSlide(draft: Draft | undefined, deck: SlideDeck) {

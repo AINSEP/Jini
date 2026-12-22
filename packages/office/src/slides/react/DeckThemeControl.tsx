@@ -7,9 +7,8 @@ export function DeckThemeControl({ useDeckEditorHook = useDeckEditor, useDeckInt
   useDeckEditorHook?: typeof useDeckEditor; useDeckInternalsHook?: typeof useDeckInternals;
 }) {
   const { deck, pending, draft, setTheme } = useDeckEditorHook();
-  const { ui, openTool } = useDeckInternalsHook();
-  const { useT, IconButton } = ui;
-  const t = useT();
+  const { ui, t, openTool } = useDeckInternalsHook();
+  const { IconButton } = ui;
   const disabled = pending || Boolean(draft);
   if (isHtmlDeck(deck)) {
     return <>

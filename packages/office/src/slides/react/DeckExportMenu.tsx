@@ -48,9 +48,8 @@ export function DeckExportMenu({ items = exportActions, useDeckEditorHook = useD
   useDeckEditorHook?: typeof useDeckEditor; useDeckInternalsHook?: typeof useDeckInternals; useActionMenuHook?: typeof useActionMenu;
 }) {
   const { fullscreen, canRun, actions } = useDeckEditorHook();
-  const { ui, deleteDeck } = useDeckInternalsHook();
-  const { useT, IconButton } = ui;
-  const t = useT();
+  const { ui, t, deleteDeck } = useDeckInternalsHook();
+  const { IconButton } = ui;
   const menu = useActionMenuHook();
   const shown = knownActions(items).filter((id) => id !== 'deleteDeck' || deleteDeck);
   if (!shown.length) return null;

@@ -6,9 +6,8 @@ export function DeckStage({ useDeckEditorHook = useDeckEditor, useDeckInternalsH
   useDeckEditorHook?: typeof useDeckEditor; useDeckInternalsHook?: typeof useDeckInternals;
 }) {
   const { deck, slide, slideIndex, content } = useDeckEditorHook();
-  const { ui, bridge, presenting } = useDeckInternalsHook();
-  const { useT, pageEntity } = ui;
-  const t = useT();
+  const { ui, t, bridge, presenting } = useDeckInternalsHook();
+  const { pageEntity } = ui;
   return <div className="jini-office-slide-stage" {...pageEntity({ kind: 'slide', id: slide.id,
     parentId: deck.id, page: slideIndex + 1, revision: deck.revision, title: slide.content.title,
   }, !presenting)} role="region" aria-label={t('Slide canvas')}>

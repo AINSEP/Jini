@@ -5,8 +5,7 @@ export function DeckStatus({ useDeckEditorHook = useDeckEditor, useDeckInternals
   useDeckEditorHook?: typeof useDeckEditor; useDeckInternalsHook?: typeof useDeckInternals;
 }) {
   const { draft, pending, saveSlide, discardDraft } = useDeckEditorHook();
-  const { useT } = useDeckInternalsHook().ui;
-  const t = useT();
+  const { t } = useDeckInternalsHook();
   if (!draft) return <p role="status" className="jini-office-slide-hint">{t('Saved')}</p>;
   const { stale } = draft;
   // One block, so the reason and both buttons stay on screen together while a draft is open.

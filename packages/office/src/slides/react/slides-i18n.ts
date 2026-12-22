@@ -143,4 +143,6 @@ export const slidesEs = {
   'Undo': 'Deshacer',
   'Rename': 'Cambiar nombre',
   'PNG of this slide': 'PNG de esta diapositiva',
+  'Saving took too long, so your last changes may be missing.': 'El guardado tardó demasiado; es posible que falten los últimos cambios.',
+  'Your last slide changes were not saved.': 'No se guardaron los últimos cambios de la diapositiva.',
 };

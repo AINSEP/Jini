@@ -7,9 +7,8 @@ export function DeckTitle({ useDeckEditorHook = useDeckEditor, useDeckInternalsH
   useDeckEditorHook?: typeof useDeckEditor; useDeckInternalsHook?: typeof useDeckInternals;
 }) {
   const { deck, pending, draft } = useDeckEditorHook();
-  const { ui } = useDeckInternalsHook();
-  const { useT, IconButton, Glyph } = ui;
-  const t = useT();
+  const { ui, t } = useDeckInternalsHook();
+  const { IconButton, Glyph } = ui;
   return <div className="jini-office-slide-toolbar-title">
     {pending || draft ? <IconButton label={t('All decks')} icon="arrow-left-line" disabled />
       : <a className="jini-office-icon-button" href={slidesHash()} title={t('All decks')} aria-label={t('All decks')}><Glyph name="arrow-left-line" size={16} /></a>}

@@ -20,9 +20,8 @@ export function DeckFilmstrip({ useDeckEditorHook = useDeckEditor, useDeckIntern
   useDeckEditorHook?: typeof useDeckEditor; useDeckInternalsHook?: typeof useDeckInternals;
 }) {
   const { deck, slide, pending, draft, selectSlide, moveSlideTo } = useDeckEditorHook();
-  const { ui, bridge } = useDeckInternalsHook();
-  const { useT, pageEntity, SlideSorter } = ui;
-  const t = useT();
+  const { ui, t, bridge } = useDeckInternalsHook();
+  const { pageEntity, SlideSorter } = ui;
   const [move, setMove] = useState<Move>();
   const designed = isHtmlDeck(deck);
   const disabled = pending || Boolean(draft);

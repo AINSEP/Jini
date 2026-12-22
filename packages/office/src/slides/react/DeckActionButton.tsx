@@ -8,9 +8,8 @@ export function DeckActionButton({ id, className, useDeckEditorHook = useDeckEdi
   useDeckEditorHook?: typeof useDeckEditor; useDeckInternalsHook?: typeof useDeckInternals;
 }) {
   const { deck, fullscreen, canRun, actions } = useDeckEditorHook();
-  const { ui, run, deleteDeck, onRequestDelete } = useDeckInternalsHook();
-  const { useT, IconButton } = ui;
-  const t = useT();
+  const { ui, t, run, deleteDeck, onRequestDelete } = useDeckInternalsHook();
+  const { IconButton } = ui;
   const disabled = !canRun(id);
   if (id === 'deleteDeck') {
     return <DeckDeleteControl ui={ui} deck={deck} disabled={disabled} deleteDeck={deleteDeck} onRequestDelete={onRequestDelete}

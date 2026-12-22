@@ -1,10 +1,11 @@
 import { loadBrowserChunk } from '@jini-ai/core/stale-chunk';
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { blankSlide, deckTheme, isHtmlDeck, slideContent, type DeckEditRequest, type SlideDeck } from '../../slides.js';
 import { deckActions, type DeckActionId } from './deck-actions.js';
 import { deleteSavedDeck, type DeckDeleteControls } from './deck-delete.js';
 import { useDeckAction, useSlideDraft } from './deck-state.js';
 import type { ExportFormat } from './export.js';
+import { limitSave, trackLeaveSave } from './live-decks.js';
 import type { DocumentsUi, OfficeBridge } from './ports.js';
 import type { DeckEditorApi, DeckTool } from './useDeckEditor.js';
 
@@ -54,15 +55,35 @@ async function exportDeckAs({ ui, deck, state }: Snapshot, format: ExportFormat)
   await downloadDeck(ui, deck, format, slideId);
 }
 
-async function saveDraft({ deck, state, write }: Snapshot) {
-  if (!state.draft || state.isStale) return;
+async function writeDraft({ deck, state, write }: Snapshot) {
+  if (!state.draft) return;
   const parsed = slideContent.safeParse(state.draft.content);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     throw new Error(`${issue?.path.join('.') ?? 'Slide'} · ${issue?.message ?? 'Check the slide fields.'}`);
   }
   await write({ type: 'update_slide', id: deck.id, revision: state.draft.revision, slideId: state.draft.id, patch: parsed.data });
+}
+
+async function saveDraft(latest: Latest) {
+  if (latest.current.state.isStale) return;
+  await writeDraft(latest.current);
+  const { state } = latest.current;
   state.discard();
+  // The editor can close before the discard renders; that must not save the slide twice.
+  latest.current.state = { ...state, draft: undefined };
+}
+
+/**
+ * Closing the editor saves an open draft, or hands over the save already running. A stale draft is
+ * still sent: its old revision makes the server refuse it, and that refusal is what the user sees.
+ */
+function saveOnLeave({ current }: Latest) {
+  const { deck, state, action, bridge } = current;
+  if (!state.draft) return;
+  const saving = limitSave(action.inFlight() ?? writeDraft(current));
+  trackLeaveSave(bridge.decks, saving);
+  bridge.onLeaveSave?.(saving, { id: deck.id, title: deck.title });
 }
 
 export async function presentDeck({ ui, deck }: { ui: DocumentsUi; deck: SlideDeck }, slideId: string, mode: 'presenter' | 'audience') {
@@ -112,8 +133,7 @@ function createDraftControls(latest: Latest, run: Run): Pick<DeckEditorApi, 'sel
       state.edit(content);
     },
     saveSlide: async () => {
-      const now = latest.current;
-      if (!busy()) await run(() => saveDraft(now));
+      if (!busy()) await run(() => saveDraft(latest));
     },
     discardDraft: () => {
       if (busy()) return;
@@ -163,6 +183,8 @@ export function useDeckController(input: DeckControllerInput, {
   const snapshot: Snapshot = { ...input, state, action, dirty: Boolean(state.draft) };
   const latest = useRef(snapshot);
   latest.current = snapshot;
+  // A layout effect, because it still runs while the page is being taken down.
+  useLayoutEffect(() => () => saveOnLeave(latest), []);
   const run: Run = (work) => {
     rememberFocus();
     return action.run(work);

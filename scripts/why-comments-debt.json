@@ -2836,6 +2836,26 @@
     {
       "id": "35c7ab254279",
       "reason": "The platform helpers import only the text/line-tail leaf now, so the core/text barrel list whose growth this comment explained is gone."
+    },
+    {
+      "id": "8d1371a7a8f2",
+      "reason": "Moved with the tests to @jini-ai/core. The formatter file header carries the safety rule they check."
+    },
+    {
+      "id": "0e99941dca57",
+      "reason": "Rewritten for its new home: the formatter moved to @jini-ai/core/text (prettify-html.ts), whose file header keeps the whitespace safety rule. The history of who asked for it and which page editor used it no longer applies."
+    },
+    {
+      "id": "693befcef767",
+      "reason": "Rewritten for its new home: the formatter moved to @jini-ai/core/text (prettify-html.ts), whose file header keeps the whitespace safety rule. Tag membership now also covers SVG, so the block-only note would be wrong."
+    },
+    {
+      "id": "77cca6951060",
+      "reason": "Rewritten for its new home: the formatter moved to @jini-ai/core/text (prettify-html.ts), whose file header keeps the whitespace safety rule. The doc comment named the Pages editor as the only caller."
+    },
+    {
+      "id": "7986724c0871",
+      "reason": "Obsolete: the hand-written token pattern it explained is gone. es-module-lexer finds the specifiers now, and the new comment says why."
     }
   ]
 }

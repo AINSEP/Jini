@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react';
 import type { DeckEditRequest, DeckTheme, SlideContent, SlideDeck } from '../../slides.js';
 import type { DeckActionId } from './deck-actions.js';
 import type { DeckDeleteControls } from './deck-delete.js';
-import type { DocumentsUi, OfficeBridge } from './ports.js';
+import type { DocumentsUi, OfficeBridge, Translate } from './ports.js';
 
 export interface DeckEditorApi {
   /** The saved deck at its latest revision. */
@@ -59,6 +59,8 @@ export function useDeckEditor(): DeckEditorApi {
   return useDeckContext().editor;
 }
 
-export function useDeckInternals(): DeckInternals {
-  return useDeckContext().internals;
+export function useDeckInternals(): DeckInternals & { t: Translate } {
+  const { internals } = useDeckContext();
+  const { useT } = internals.ui;
+  return { ...internals, t: useT() };
 }

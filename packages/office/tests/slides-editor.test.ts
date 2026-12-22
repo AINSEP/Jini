@@ -520,3 +520,82 @@ it('shows slide HTML indented, and saves only what is typed', async () => {
   await render(field(full));
   expect(box().value).toBe(full);
 });
+
+const slidesPage = ({ ui, bridge }: Pick<Host, 'ui' | 'bridge'>, itemId?: string) => createElement(SlidesPage, { ui, bridge, ...(itemId ? { itemId } : {}) });
+
+it('saves an open draft once when the editor closes', async () => {
+  const fake = fakeHost();
+  const saves: Promise<void>[] = [];
+  const files: object[] = [];
+  fake.bridge.onLeaveSave = (saving, file) => { saves.push(saving); files.push(file); };
+  await render(editor(fake));
+  await type(titleInput(), 'Kept');
+  await render(null);
+  await Promise.all(saves);
+  expect(files).toEqual([{ id: uuid(1), title: 'Deck 1' }]);
+  expect(fake.requests).toMatchObject([{ type: 'update_slide', id: uuid(1), revision: 1, patch: { title: 'Kept' } }]);
+});
+
+it('sends nothing on closing when there is no draft or it was already saved', async () => {
+  const fake = fakeHost();
+  const onLeaveSave = vi.fn();
+  fake.bridge.onLeaveSave = onLeaveSave;
+  const into: { current?: DeckEditorApi } = {};
+  await render(editor(fake));
+  await render(null);
+  expect(fake.requests).toEqual([]);
+  await render(editor(fake, createElement(Probe, { into })));
+  await act(async () => into.current!.editSlide({ ...into.current!.content, title: 'Saved' }));
+  await act(async () => into.current!.saveSlide());
+  await render(null);
+  expect(fake.requests.map(({ type: kind }) => kind)).toEqual(['update_slide']);
+  expect(onLeaveSave).not.toHaveBeenCalled();
+});
+
+it('hands over a save already running and opens the deck again after it', async () => {
+  const fake = fakeHost();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const { editDeck, invoke } = fake.ui;
+  const events: string[] = [];
+  fake.ui.editDeck = async (request) => { await gate; events.push('saved'); return editDeck(request); };
+  fake.ui.invoke = (tool, input) => { events.push('opened'); return invoke(tool, input); };
+  const into: { current?: DeckEditorApi } = {};
+  await render(editor(fake, createElement(Probe, { into })));
+  await act(async () => into.current!.editSlide({ ...into.current!.content, title: 'Running' }));
+  await act(async () => { void into.current!.saveSlide(); });
+  await render(null);
+  await render(editor(fake));
+  expect(events).toEqual(['opened']);
+  release();
+  await settle();
+  expect(events).toEqual(['opened', 'saved', 'opened']);
+  expect(fake.requests).toHaveLength(1);
+});
+
+it('says on the Slides page why the last save failed', async () => {
+  const fake = fakeHost();
+  fake.failing.add('update_slide');
+  await render(slidesPage(fake, uuid(1)));
+  await type(titleInput(), 'Lost');
+  await render(slidesPage(fake));
+  await settle();
+  expect(host.querySelector('[role="alert"]')!.textContent).toBe('Deck 1: Your last slide changes were not saved. nope');
+});
+
+it('opens the deck again when its last save hangs', async () => {
+  const fake = fakeHost();
+  fake.ui.editDeck = () => new Promise<never>(() => {});
+  await render(slidesPage(fake, uuid(1)));
+  await type(titleInput(), 'Hanging');
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    await act(async () => root.render(slidesPage(fake)));
+    await act(async () => root.render(slidesPage(fake, uuid(1))));
+    expect(titleInput()).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+  } finally { vi.useRealTimers(); }
+  await settle();
+  expect(titleInput().value).toBe('One');
+  expect(host.querySelector('[role="alert"]')!.textContent).toBe('Deck 1: Saving took too long, so your last changes may be missing.');
+});
