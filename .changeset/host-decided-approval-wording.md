@@ -1,5 +1,7 @@
 ---
 "@jini-ai/cms": patch
+"@jini-ai/devops": patch
+"@jini-ai/core": patch
 ---
 
-The `media_convert_video` tool description no longer says the call waits for approval. The host decides that, so the description now says the site may ask and that the call can run immediately.
+Tool descriptions for `media_convert_video`, `publish_content_publish` and `source_control_execute_commit` no longer say the call waits for approval. The host decides that, so the text is now true with or without an approval card. `@jini-ai/core` documents what each `approval.confirmation` value means for hosts.
