@@ -124,6 +124,19 @@ it('reads changing layouts once per logical turn and never at construction or re
   expect(resolve.mock.calls.map(([input]) => input.workspaceLayout.revision)).toEqual(['/first', '/second']);
 });
 
+it('passes the run scope to the catalog read and the guidance resolver', async () => {
+  const { createScopedAutomaticPluginRuns } = await import('../automatic-agent-plugins.js');
+  const f = fixture();
+  const list = vi.fn<AutomaticPluginDeps['list']>(f.deps.list);
+  const resolveForEntry = vi.fn(() => f.deps.resolve);
+  const runs = createScopedAutomaticPluginRuns({ deps: { ...f.deps, list, resolveForEntry, preferences: { ...f.deps.preferences, mode: async () => 'auto' } },
+    surfaces: {} as NonNullable<Parameters<typeof createScopedAutomaticPluginRuns>[0]['surfaces']>, askAgentPluginChoice: f.askAgentPluginChoice });
+  await runs.start({ runId: 'run', messageId: 'turn', context: { ...f.context, pluginScope: 'app-a' } });
+  expect(list.mock.calls).toEqual([[{}, { pluginScope: 'app-a' }]]);
+  expect(resolveForEntry.mock.calls).toEqual([[{ workspaceId: f.deps.workspaceId, pluginScope: 'app-a' }]]);
+  await expect(runs.start({ runId: 'retry', messageId: 'turn', context: f.context })).rejects.toThrow('run is unavailable');
+});
+
 it('allows inactive guidance only for explicit loading', async () => {
   const { bindAutomaticGuidanceResolver } = await import('../automatic-agent-plugins.js');
   const resolveGuidance = vi.fn(async () => ({ ok: true as const, promptPrefix: 'Guidance' }));
