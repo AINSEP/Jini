@@ -1,0 +1,21 @@
+import { it, expect } from 'vitest';
+import { pointsFrom } from '../src/slides/chart.js';
+
+it('plots currency, grouped decimals and percentages from text cells', () => {
+  const chart = pointsFrom({ rows: 3, columns: 2, cells: [
+    { row: 0, column: 1, value: '$1,234' },
+    { row: 1, column: 1, value: '1,234.5' },
+    { row: 2, column: 1, value: '12%' },
+  ] }, { reference: 'LIB:00000000-0000-4000-8000-000000000001', worksheet: 'Regions', range: 'A1:B3', headers: false });
+  expect(chart.points).toEqual([
+    { label: 'Row 1', value: 1234 },
+    { label: 'Row 2', value: 1234.5 },
+    { label: 'Row 3', value: 12 },
+  ]);
+});
+
+it.each(['1.234,5', '1,23', 'missing'])('reports the coordinates and text for an invalid chart value %s', (value) => {
+  expect(() => pointsFrom({ rows: 4, columns: 5, cells: [{ row: 3, column: 4, value }] },
+    { reference: 'LIB:00000000-0000-4000-8000-000000000001', worksheet: 'Regions', range: 'D4:E4', headers: false }))
+    .toThrow(`The value on row 4, column 5 must be a number. Found "${value}".`);
+});
