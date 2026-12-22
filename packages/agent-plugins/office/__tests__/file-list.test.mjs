@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { JSDOM } from 'jsdom';
@@ -199,4 +200,14 @@ test('shows no spreadsheet controls without host functions', async t => {
   assert.deepEqual(page.titles(), ['Alpha', 'Beta']);
   assert.equal(page.root.querySelector('.jini-office-new'), null);
   assert.equal(page.root.querySelector('[data-action]'), null);
+});
+
+test('gives the list a column that can shrink, so a long title cannot widen the page', async t => {
+  const { window } = new JSDOM('<div class="jini-office-file-list"></div>');
+  t.after(() => window.close());
+  const style = window.document.createElement('style');
+  style.textContent = await readFile(new URL('../ui/styles.css', import.meta.url), 'utf8');
+  window.document.head.append(style);
+  const list = window.document.querySelector('.jini-office-file-list');
+  assert.equal(window.getComputedStyle(list).getPropertyValue('grid-template-columns'), 'minmax(0, 1fr)');
 });

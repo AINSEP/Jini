@@ -46,6 +46,8 @@
 .jini-office-file-list {
   container-type: inline-size;
   display: grid;
+  /* An auto column would grow to the longest unwrapped title and push the row actions off the page. */
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: var(--jini-office-gap, var(--jini-space-3, .75rem));
 }
