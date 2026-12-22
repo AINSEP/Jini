@@ -8,7 +8,7 @@ import type { UseConversationOptions, UseConversationResult } from '../../../hoo
 import { useUserTextGuard } from '../../../hooks/useUserTextGuard.js';
 import { definedProps } from '../../../util/defined-props.js';
 import { resolveChatPaneReadiness, type ChatPaneReadiness } from '../readiness.js';
-import { appendQueuedTurn, findChatPaneSendBlocker, resolveChatPaneSelection, type ChatPaneSendability, type ChatPaneSendBlocker } from '../rules.js';
+import { appendQueuedTurn, findChatPaneSendBlocker, isSelectableAgent, resolveChatPaneSelection, type ChatPaneSendability, type ChatPaneSendBlocker } from '../rules.js';
 import type { ChatPaneActivity, ChatPaneAgent, ChatPaneAgentSelection, TypedAnswerNotice } from '../types.js';
 import { createChatLocalId } from './chat-pane-local-id.js';
 import type { UseChatPaneOptions } from './useChatPane.hooks.js';
@@ -361,13 +361,22 @@ function resolveChatPaneActivity(
   return 'ready';
 }
 
+function isAwaitingRequestedAgent(options: UseChatPaneOptions, agentId: string): boolean {
+  if (!options.agentsLoading || !agentId || options.agents.length === 0) return false;
+  return !options.agents.some((agent) => agent.id === agentId && isSelectableAgent(agent));
+}
+
 function usePaneSelection({ options, internalSelection }: {
   options: UseChatPaneOptions; internalSelection: ChatPaneAgentSelection;
 }, _optional = {}) {
   const requestedSelection = options.selection ?? internalSelection;
+  // A partial inventory is not proof the requested agent is gone: keep the request until the
+  // list settles, or the fallback would overwrite the user's saved choice.
+  const awaitingRequested = isAwaitingRequestedAgent(options, requestedSelection.agentId);
   const resolvedSelection = useMemo(
-    () => resolveChatPaneSelection({ agents: options.agents, requested: requestedSelection }),
-    [options.agents, requestedSelection],
+    () => awaitingRequested ? requestedSelection
+      : resolveChatPaneSelection({ agents: options.agents, requested: requestedSelection }),
+    [options.agents, requestedSelection, awaitingRequested],
   );
   // Inline inventories and controlled selections can be new objects on every render. Keep the
   // normalized value stable so synchronizing it into composer state cannot feed a render loop.

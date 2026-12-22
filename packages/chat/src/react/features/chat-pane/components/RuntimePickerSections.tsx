@@ -130,6 +130,8 @@ interface RuntimeAgentListProps {
   value: ChatPaneAgentSelection;
   onChange: (selection: ChatPaneAgentSelection) => void;
   agentIconBasePath?: string;
+  /** Detection is still running, so an empty list is not yet an answer. */
+  scanning: boolean;
   t: (key: string) => string;
 }
 
@@ -139,10 +141,13 @@ export function RuntimeAgentList({
   value,
   onChange,
   agentIconBasePath,
+  scanning,
   t,
 }: RuntimeAgentListProps): ReactNode {
   const noteIdPrefix = useId();
   if (orderedAgents.length === 0) {
+    // While scanning, the rescan footer already says so.
+    if (scanning) return null;
     return <div className="jini-runtime-empty">{t('No available code agents')}</div>;
   }
   return (

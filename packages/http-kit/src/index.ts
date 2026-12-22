@@ -55,4 +55,4 @@ export { rawInput } from './request.js';
 export * from './response.js';
 export * from './trust-proxy.js';
 
-export { registerBrowserObservabilityRoute } from './browser-observability.js';
+export { registerBrowserObservabilityRoute, type BrowserErrorReceipt } from './browser-observability.js';
