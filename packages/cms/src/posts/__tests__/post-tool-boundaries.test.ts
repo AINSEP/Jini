@@ -74,7 +74,7 @@ it("only decorates shape rejections and sends model-facing error codes with the 
   for (const [err, message] of [
     [shape, "CONTENT_POST_VALIDATION_FAILED: title is empty"],
     [conflict, "CONTENT_POST_CONFLICT: slug 'notes' already exists"],
-    [missing, "CONTENT_POST_NOT_FOUND: post 'notes' was not found"],
+    [missing, "CONTENT_POST_NOT_FOUND: post 'notes' was not found. Use content_post_list to find the right id, then try again."],
     [forbidden, "CONTENT_POST_FORBIDDEN: content.write denied"],
     [version, "VERSION_CONFLICT: expected 4, found 6. Someone else saved this post after you read it, so your edit was NOT applied and nothing was overwritten. Re-read the post with content_post_get, reapply your change on top of the body you get back, and resend with that row's `version` as `expectedVersion`. Do not resend this call unchanged."],
   ] as const) {

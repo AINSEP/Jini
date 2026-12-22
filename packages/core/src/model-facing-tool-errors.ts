@@ -111,7 +111,7 @@ export function reclassifyToolError(required: { err: unknown; rules: readonly Mo
   for (const rule of rules) {
     if (err instanceof rule.error) {
       const message = `${rule.code}: ${rule.message ?? err.message}`;
-      return new ToolInputError({ message: rule.guidance ? `${message}. ${rule.guidance}` : message });
+      return new ToolInputError({ message: rule.guidance ? `${message.replace(/\.$/, '')}. ${rule.guidance}` : message });
     }
   }
   return err;

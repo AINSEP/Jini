@@ -20,6 +20,9 @@ const VERSION_CONFLICT_GUIDANCE =
   "Re-read the post with content_post_get, reapply your change on top of the body you get back, and resend with " +
   "that row's `version` as `expectedVersion`. Do not resend this call unchanged.";
 
+/** A wrong id is recoverable, so the refusal names the tool that lists the right ones. */
+const NOT_FOUND_GUIDANCE = "Use content_post_list to find the right id, then try again.";
+
 /**
  * The Posts/Pages errors that reach the model with their real reason instead of a redacted
  * `INTERNAL_ERROR` — see `contracts/core/model-facing-tool-errors.ts` for the mechanism, for why a
@@ -65,7 +68,7 @@ export const POST_MODEL_FACING_ERRORS: readonly ModelFacingErrorRule[] = [
   // FIRST, and it must stay first — the subclass ahead of its superclass. See this list's doc.
   { error: PostVersionConflictError, code: VERSION_CONFLICT_CODE, guidance: VERSION_CONFLICT_GUIDANCE },
   { error: PostConflictError, code: "CONTENT_POST_CONFLICT" },
-  { error: PostNotFoundError, code: "CONTENT_POST_NOT_FOUND" },
+  { error: PostNotFoundError, code: "CONTENT_POST_NOT_FOUND", guidance: NOT_FOUND_GUIDANCE },
   { error: PostValidationError, code: "CONTENT_POST_VALIDATION_FAILED" },
   forbiddenRule({ domainPrefix: "CONTENT_POST", error: ForbiddenError }),
 ];
