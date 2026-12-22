@@ -12,6 +12,7 @@ import { tableExists } from "@jini-ai/db/kernel";
 import { openMemorySqliteKernel } from "@jini-ai/db/kernel/sqlite";
 import { runMigrations } from "@jini-ai/db/migrate";
 import { createCommerceModule } from "../module.js";
+import { createCommerceStorage } from "../storage.js";
 import type { CommerceModuleHost, CommerceModuleOptional } from "../types.js";
 
 const configuration = vi.hoisted(() => ({ current: null as null | Record<string, string> }));
@@ -114,6 +115,23 @@ describe("commerce module", () => {
     await commerce.runtime.storefrontStatus();
     expect(outages()).toHaveLength(2);
     await commerce.close();
+  });
+
+  test("close also waits for a payment-only migration", async () => {
+    let release!: () => void;
+    const run = vi.fn(() => new Promise<never>((_resolve, reject) => { release = () => reject(new Error("stopped")); }));
+    const storage = createCommerceStorage({ host: {
+      kernel: openMemorySqliteKernel<unknown>({ open: (filePath, options) => new Database(filePath, options) }),
+      migrations: { run, catalogLedgerTable: "host_commerce_migrations" },
+    } as unknown as CommerceModuleHost });
+    const migrating = expect(storage.ensurePaymentSchema()).rejects.toThrow("stopped");
+    await vi.waitFor(() => expect(run).toHaveBeenCalled());
+    let settled = false;
+    const closing = storage.settled().then(() => { settled = true; });
+    await tick();
+    expect(settled).toBe(false);
+    release();
+    await Promise.all([closing, migrating]);
   });
 
   test("a deferred start that runs after close does nothing", async () => {
