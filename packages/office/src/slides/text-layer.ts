@@ -314,7 +314,12 @@ function hideText(nodes: Node[], decorated: Element[]) {
     node.parentNode!.insertBefore(wrapper, node);
     wrapper.appendChild(node);
   }
-  for (const element of decorated) (element as HTMLElement).style.setProperty('text-decoration-color', 'transparent', 'important');
+  for (const element of decorated) {
+    const { style } = element as HTMLElement;
+    // A transition would still be fading the line out when the picture is taken.
+    style.setProperty('transition', 'none', 'important');
+    style.setProperty('text-decoration-color', 'transparent', 'important');
+  }
 }
 
 async function separateSlideText() {

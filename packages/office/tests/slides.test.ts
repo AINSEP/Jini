@@ -383,6 +383,7 @@ describe('Slide text script', () => {
     expect(boxes[0]!.runs[0]!.color).toBe('102030');
     expect(html).toContain('<jini-hide');
     expect(html).toContain('text-decoration-color');
+    expect(html).toMatch(/transition:\s*none/u);
   });
 
   it('sizes a line by its largest text, whichever comes first', async () => {
