@@ -3,7 +3,7 @@ import type { AdminWebhookSubscriptionResponse } from "@jini-ai/core/contracts/s
 import type { KitDictionaries, TabBarProps, SourceConfigDependencies } from "../../react/kit.js";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import { resolveActiveTabId } from "@jini-ai/core/text";
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import { defaultProvidersTabs, providersTabBarTab, type ProvidersTab, type ProvidersTabContext } from "./ProvidersTabs.js";
 import { useProviders } from "./hooks/use-providers.hooks.js";
 
@@ -79,6 +79,7 @@ export {
 /** Tab ids are independent of tab LABELS, the same way panel ids are independent of nav labels
  *  throughout `panels.tsx`. */
 export interface ProvidersProps {
+  /** Controls the selected tab; `deps.onTabChange` reports clicks. Leave it out to let the screen keep its own. */
   tabId?: string | null;
   /** Ordered tabs; defaults to `defaultProvidersTabs`. */
   tabs?: readonly ProvidersTab[];
@@ -128,8 +129,7 @@ export interface ProvidersProps {
 export function Providers({ hooks, ...props }: ProvidersProps, _optional = {}) {
   const themeBoundary = hooks.useAdminThemeBoundary({}, {});
   const locale = hooks.useAdminLocale();
-  const p = hooks.useProvidersHook();
-  return <ProvidersView {...props} hooks={hooks} p={p} locale={locale} themeBoundary={themeBoundary} />;
+  return <ProvidersView {...props} hooks={hooks} locale={locale} themeBoundary={themeBoundary} />;
 }
 
 export function bindProviders({ hooks, kit, deps }: Pick<ProvidersProps, "kit" | "deps"> & {
@@ -153,16 +153,16 @@ export function bindProviders({ hooks, kit, deps }: Pick<ProvidersProps, "kit" |
 }
 
 function ProvidersView(props: ProvidersProps & {
-  p: ReturnType<ProvidersProps["hooks"]["useProvidersHook"]>;
   locale: string;
   themeBoundary: ReturnType<ProvidersProps["hooks"]["useAdminThemeBoundary"]>;
 }) {
-  const { p, locale, themeBoundary, kit, deps, hooks, chrome = "page" } = props;
+  const { locale, themeBoundary, kit, deps, hooks, chrome = "page" } = props;
   const { I18nProvider, TabBar } = kit;
   const { t, onTabChange: navigateProvidersTab } = deps;
-  const context: ProvidersTabContext = { locale, kit, deps, hooks, externalMcp: p.externalMcp };
+  const [selected, setSelected] = useState<string>();
+  const context: ProvidersTabContext = { locale, kit, deps, hooks };
   const tabs = props.tabs ?? defaultProvidersTabs;
-  const activeTabId = resolveActiveTabId({ tabId: props.tabId, validIds: tabs.map((tab) => tab.id), defaultId: tabs[0]?.id ?? "" });
+  const activeTabId = resolveActiveTabId({ tabId: props.tabId === undefined ? selected : props.tabId, validIds: tabs.map((tab) => tab.id), defaultId: tabs[0]?.id ?? "" });
   const activeTab = tabs.find((tab) => tab.id === activeTabId);
   const body = activeTab ? <Fragment key={activeTab.id}>{activeTab.render(context)}</Fragment> : null;
   const page = chrome === "page";
@@ -189,7 +189,10 @@ function ProvidersView(props: ProvidersProps & {
             ariaLabel={t({ locale: locale, key: "Integrations" })}
             tabs={tabs.map((tab) => providersTabBarTab(tab, context))}
             activeId={activeTabId}
-            onChange={(nextTabId) => navigateProvidersTab({ nextTabId })}
+            onChange={(nextTabId) => {
+              setSelected(nextTabId);
+              navigateProvidersTab({ nextTabId });
+            }}
             containerHandle="providers-tab-bar"
           />
         ) : null}

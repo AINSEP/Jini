@@ -14,8 +14,8 @@ export interface ProvidersTabContext {
   locale: string;
   kit: ProvidersProps["kit"];
   deps: ProvidersProps["deps"];
-  hooks: Pick<ProvidersProps["hooks"], "useIntegrationsHook">;
-  externalMcp: ReturnType<ProvidersProps["hooks"]["useProvidersHook"]>["externalMcp"];
+  /** A tab calls these from its own body, so a tab the host leaves out runs no hook and no request. */
+  hooks: Pick<ProvidersProps["hooks"], "useProvidersHook" | "useIntegrationsHook">;
 }
 
 type TabText = string | ((context: ProvidersTabContext) => string);
@@ -48,6 +48,17 @@ export function providersTabBarTab(tab: ProvidersTab, context: ProvidersTabConte
 
 const soon: TabText = ({ deps, locale }) => deps.tIntegrations({ locale, key: "Soon" });
 
+function ExternalMcpTabBody({ kit: { ExternalMcpSettingsPanel }, deps, locale, hooks: { useProvidersHook } }: ProvidersTabContext) {
+  const { externalMcp } = useProvidersHook();
+  return (
+    <ExternalMcpSettingsPanel
+      dependencies={externalMcp.dependencies}
+      showTitle={false}
+      saveStatusLabel={externalMcp.restartRequired ? deps.restartLabel({ locale }) : undefined}
+    />
+  );
+}
+
 export const externalMcpProvidersTab: ProvidersTab = {
   id: "external-mcp",
   label: ({ deps, locale }) => deps.t({ locale, key: "External MCP" }),
@@ -58,13 +69,7 @@ export const externalMcpProvidersTab: ProvidersTab = {
   handle: "providers-tab-external-mcp",
   handleLabel: "Switch to the External MCP tab — MCP tool servers this install connects out to",
   // Saved configuration takes effect at restart, when the admitted tool set is rebuilt.
-  render: ({ kit: { ExternalMcpSettingsPanel }, deps, locale, externalMcp }) => (
-    <ExternalMcpSettingsPanel
-      dependencies={externalMcp.dependencies}
-      showTitle={false}
-      saveStatusLabel={externalMcp.restartRequired ? deps.restartLabel({ locale }) : undefined}
-    />
-  ),
+  render: (context) => <ExternalMcpTabBody {...context} />,
 };
 
 export const alwaysAllowProvidersTab: ProvidersTab = {
