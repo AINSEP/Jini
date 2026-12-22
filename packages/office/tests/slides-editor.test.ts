@@ -268,7 +268,8 @@ it('deletes through the toolbar only after the host approves', async () => {
   const onRequestDelete = vi.fn(async () => true);
   window.location.hash = slidesHash(uuid(1));
   await render(createElement(SlidesPage, { ui: fake.ui, bridge: { ...fake.bridge, deleteDeck }, onRequestDelete }));
-  await press(button('Delete deck'));
+  await press(button('More actions'));
+  await press(menuItems().find((item) => item.textContent === 'Delete deck')!);
   expect(onRequestDelete).toHaveBeenCalledOnce();
   expect(deleteDeck.mock.calls).toEqual([[{ deckId: uuid(1), expectedRevision: 1 }]]);
 });
@@ -447,7 +448,8 @@ it.each([[true, [[{ deckId: uuid(1), expectedRevision: 1 }]]], [false, []]])(
     const deleteDeck = vi.fn(async () => {});
     const onRequestDelete = vi.fn(async () => approved);
     const { close } = await openPackagedPage({ deleteDeck, onRequestDelete });
-    await press(button('Delete deck'));
+    await press(button('More actions'));
+    await press(menuItems().find((item) => item.textContent === 'Delete deck')!);
     expect(onRequestDelete).toHaveBeenCalledOnce();
     expect(deleteDeck.mock.calls).toEqual(deletions);
     await close();
@@ -456,6 +458,8 @@ it.each([[true, [[{ deckId: uuid(1), expectedRevision: 1 }]]], [false, []]])(
 it('has no delete button in the packaged page without a host port', async () => {
   const { close } = await openPackagedPage();
   expect(button('Delete deck')).toBeNull();
+  await press(button('Export'));
+  expect(menuItems().map((item) => item.textContent)).not.toContain('Delete deck');
   await close();
 });
 

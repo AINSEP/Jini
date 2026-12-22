@@ -9,4 +9,6 @@ Use `spreadsheet_query` to preview up to 200 rows. Use the returned `nextOffset`
 
 Inspect a single granted attachment directly with `spreadsheet_describe` and `jiniAttachmentId`. For XLS and XLSX, choose the worksheet by its exact name. Use recipe steps for the default Arquero path. If the optional SQL adapter is available, pass one read-only SQL statement over `sheet` and use `spreadsheet_export` with `format: "csv"` to download the complete bounded result.
 
+For "which columns predict X", drivers or strongest signals, use `spreadsheet_signals` with `target` set to the outcome column. It scores one column at a time; say so, and do not present it as a combined model. If you run your own script for something these tools cannot do, tell the user that you did and that its result can't be checked here.
+
 See [recipe examples](references/recipes.md) for filters, formulas, groups, joins and pivots.
