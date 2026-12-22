@@ -1,0 +1,108 @@
+name: Release prep
+
+# Runs `pnpm release:prep` for the given version and pushes the result as a new branch,
+# release/<version>. It never touches main, tags or publishes. Run it from main.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'New release version, e.g. 0.8.0'
+        required: true
+      dry_run:
+        description: 'Only print the plan; build, commit and push nothing.'
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  release-prep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # Passed through env, not interpolated into a script, so the input cannot inject shell.
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Require main
+        if: ${{ github.ref != 'refs/heads/main' }}
+        run: |
+          echo "::error::Release prep runs from main only, not $GITHUB_REF."
+          exit 1
+
+      # Full history: release:prep finds the previous release in it.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Require an unused release branch
+        if: ${{ !inputs.dry_run }}
+        run: |
+          status=0
+          git ls-remote --exit-code --heads origin "refs/heads/release/$VERSION" || status=$?
+          if [[ "$status" != 2 ]]; then
+            echo "::error::Branch release/$VERSION already exists, or the remote could not be read (ls-remote exit $status)."
+            exit 1
+          fi
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # PR CI does not run this file.
+      - run: pnpm exec vitest run scripts/__tests__/release-prep.test.ts
+
+      - name: Print the plan
+        if: ${{ inputs.dry_run }}
+        run: pnpm release:prep "$VERSION" --dry-run
+
+      # The filtered builds inside release:prep cover declared dependencies only, and plugin-catalog
+      # declares none although its generator imports built packages. Release candidate builds the
+      # whole workspace before generating the catalog, so do the same.
+      - name: Build the workspace
+        if: ${{ !inputs.dry_run }}
+        run: |
+          pnpm -r run build
+          changed=$(git status --porcelain)
+          if [[ -n "$changed" ]]; then
+            echo "::error::The build of main changed tracked or unignored files; commit them on main first."
+            echo "$changed"
+            exit 1
+          fi
+
+      - name: Prepare the release
+        if: ${{ !inputs.dry_run }}
+        run: pnpm release:prep "$VERSION"
+
+      - name: Commit and push the release branch
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -c "release/$VERSION"
+          git add -A
+          git commit -m "Release $VERSION"
+          gh auth setup-git
+          git push origin "release/$VERSION"
+          {
+            echo "Pushed \`release/$VERSION\` at \`$(git rev-parse HEAD)\`."
+            echo
+            echo "Next steps:"
+            echo "1. Review the diff and open a pull request from the branch by hand, so that CI starts."
+            echo "2. After it merges, run Release candidate on the commit to publish."
+            echo "3. Push a \`release-*\` tag on that same commit (see publish.yml)."
+          } >> "$GITHUB_STEP_SUMMARY"
