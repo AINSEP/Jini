@@ -9,23 +9,37 @@ export type ExactSecretsReader = (required: { readonly runId: string }) => reado
 /** One run's bound read. `undefined` means the read failed, so failure text must be left out. */
 export type RunSecretsRead = () => readonly string[] | undefined;
 
+/**
+ * Key of a lifecycle's text mask, for the drivers in this package. Not exported from the package, and
+ * what it holds only returns masked text, never a value.
+ */
+export const MASK_RUN_TEXT: unique symbol = Symbol('jini.maskRunText');
+
+/** `text` with the run's exact secrets masked; empty when they cannot be read, so none of it is shown. */
+export type RunTextMask = (required: { readonly runId: string; readonly text: string }) => string;
+
+export interface MaskingLifecycle { readonly [MASK_RUN_TEXT]?: RunTextMask }
+
 /** Stands in for text that cannot be shown because the host's read failed. */
 export const SECRETS_UNREADABLE_NOTE = '[left out: the secrets to mask could not be read]';
 
 /**
- * Binds the host's read to one run. A throwing read (or a result that is not a list) is reported and
- * answered with `undefined`; it never fails the run.
+ * Binds the host's read to one run. A throwing read (or a result that is not a list) is answered with
+ * `undefined` and reported the first time only; it never fails the run.
  * @complexity O(number of secrets) per read.
  */
 export function guardedSecretsRead(
   { read }: { readonly read: () => readonly (string | null | undefined)[] },
   { onError }: { readonly onError?: (error: unknown) => void } = {},
 ): RunSecretsRead {
+  let reported = false;
   return () => {
     try {
       return read().filter((value): value is string => typeof value === 'string' && value !== '');
     } catch (error) {
-      onError?.(error);
+      // Status reads ask again each time: one report per bound run is enough.
+      if (!reported) onError?.(error);
+      reported = true;
       return undefined;
     }
   };

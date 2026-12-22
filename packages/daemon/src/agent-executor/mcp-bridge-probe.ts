@@ -38,7 +38,7 @@ function outputTail(text: string): string {
 }
 
 /** Bounded stderr tail: a rolling buffer, redacted when read and only then cut to the output size. */
-function createStderrTail(readExactSecrets: () => readonly string[] | undefined): { append: (chunk: Buffer | string) => void; text: () => string } {
+function createStderrTail(maskText: (required: { readonly text: string }) => string): { append: (chunk: Buffer | string) => void; text: () => string } {
   let stderr = Buffer.alloc(0);
   let dropped = false;
   return {
@@ -48,12 +48,9 @@ function createStderrTail(readExactSecrets: () => readonly string[] | undefined)
       stderr = joined.subarray(-STDERR_BUFFER_BYTES);
     },
     text: () => {
-      const exactSecrets = readExactSecrets();
-      // Unreadable secrets: nothing of the child's text can be checked, so none of it is returned.
-      if (exactSecrets === undefined) return '';
       const raw = stderr.toString('utf8');
-      const redacted = redactSecrets({ input: dropped ? dropBrokenStart({ text: raw }) : raw }, {
-        exactSecrets,
+      const masked = maskText({ text: dropped ? dropBrokenStart({ text: raw }) : raw });
+      const redacted = redactSecrets({ input: masked }, {
         extraPatterns: [{ name: 'daemon_token', regex: /JINI_DAEMON_TOKEN\s*=\s*\S+/gi }],
       }).trim();
       return outputTail(redacted);
@@ -88,14 +85,13 @@ function reapProbe({ timer, lines, child }: {
 
 /** Initialize a disposable bridge without a run credential; always reap it after the bounded probe.
  * Spawn/errors/exits/timeouts return diagnostics rather than rejecting. Stderr is redacted, then cut to
- * its last 2000 bytes. `readExactSecrets` adds the host's own values to the patterns; when it answers
- * `undefined` (the host's read failed) `stderrTail` is empty.
+ * its last 2000 bytes. `maskText` runs first, to mask the host's own values; what it removes stays removed.
  * @complexity O(n) in received bytes; stderr storage is bounded independently of child output.
  */
 export async function probeMcpBridge(
   { entry, spawn, hostEnv }: { readonly entry: McpBridgeProbeEntry; readonly spawn: ProcessSpawnPort; readonly hostEnv: Readonly<Record<string, string | undefined>> },
-  { baseEnv = buildAgentEnv({ hostEnv }), timeoutMs = 15_000, now = Date.now, readExactSecrets = () => [] }: {
-    readonly readExactSecrets?: () => readonly string[] | undefined;
+  { baseEnv = buildAgentEnv({ hostEnv }), timeoutMs = 15_000, now = Date.now, maskText = ({ text }) => text }: {
+    readonly maskText?: (required: { readonly text: string }) => string;
     readonly baseEnv?: Readonly<Record<string, string>>;
     readonly timeoutMs?: number;
     readonly now?: () => number;
@@ -108,7 +104,7 @@ export async function probeMcpBridge(
   let child: ChildProcess | undefined;
   let lines: Interface | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const stderr = createStderrTail(readExactSecrets);
+  const stderr = createStderrTail(maskText);
   const result = (ok: boolean, exitCode: number | null = null, signal: string | null = null): McpBridgeProbeResult => ({
     ok, exitCode, signal, stderrTail: stderr.text(), elapsedMs: now() - startedAt,
   });

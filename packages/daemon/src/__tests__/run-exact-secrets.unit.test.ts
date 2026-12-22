@@ -54,6 +54,32 @@ describe('exact secrets in failure text', () => {
     expect(status.failure?.stderrTail).toBeUndefined();
     expect(status.failure?.vendorMessage).toBeUndefined();
     expect(log).not.toContain('some free text');
-    expect(onInternalError).toHaveBeenCalledWith(expect.objectContaining({ source: 'exact-secrets', runId: 'run-1' }));
+    await lifecycle.get({ runId: 'run-1' });
+    await lifecycle.get({ runId: 'run-1' });
+    expect(onInternalError.mock.calls.map(([context]) => [context.source, context.runId])).toEqual([['exact-secrets', 'run-1']]);
+  });
+
+  it('masks the reason given to finish, and leaves it out when the read throws', async () => {
+    for (const [read, expected] of [
+      [() => [SECRET], 'stopped: [REDACTED:exact_secret]'],
+      [() => { throw new Error('store is down'); }, undefined],
+    ] as const) {
+      const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) }, { readExactSecrets: read, onInternalError: () => {} });
+      const { run } = await lifecycle.start({ contextRef: 'ctx' }, { runId: 'run-1' });
+      const ends: unknown[] = [];
+      await lifecycle.stream({ runId: run.id, onEvent: (event) => { if (event.kind === 'end') ends.push((event.payload as { reason?: string }).reason); } });
+      await lifecycle.finish({ runId: run.id, status: 'cancelled', code: null, signal: null, resumable: false }, { reason: `stopped: ${SECRET}` });
+      expect(ends).toEqual([expected]);
+    }
+  });
+
+  it('puts nothing on the lifecycle object that returns a secret value', async () => {
+    const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) }, { readExactSecrets: () => [SECRET] });
+    const plain = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+    expect(Object.keys(lifecycle)).toEqual(Object.keys(plain));
+    await lifecycle.start({ contextRef: 'ctx' }, { runId: 'run-1' });
+    const added = Object.getOwnPropertySymbols(lifecycle).map((key) => (lifecycle as unknown as Record<symbol, (required: unknown) => unknown>)[key]!);
+    expect(added.map((mask) => mask({ runId: 'run-1', text: `use ${SECRET}` }))).toEqual(['use [REDACTED:exact_secret]']);
+    expect(added.map((mask) => mask({ runId: 'run-1', text: '' }))).toEqual(['']);
   });
 });

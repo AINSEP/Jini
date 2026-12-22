@@ -109,6 +109,14 @@ export function takeHeldStderr(record: RunRecord): StderrPiece | undefined {
   return stderrPiece(held, secretsOf(record));
 }
 
+/** The caller's own `reason` for `finish()`, masked like the rest; left out when the secrets cannot be read. */
+export function reasonEvidence(record: RunRecord, reason: string | undefined): { reason?: string } {
+  if (reason === undefined) return {};
+  if (record.readSecrets === undefined) return { reason };
+  const secrets = record.readSecrets();
+  return secrets === undefined ? {} : { reason: safeStderr(reason, secrets) };
+}
+
 export function terminalEvidence(record: RunRecord, input: FinishRunInput): Pick<RunEndPayload, 'failure' | 'reason'> {
   if (input.status !== 'failed') return {};
   const secrets = secretsOf(record);

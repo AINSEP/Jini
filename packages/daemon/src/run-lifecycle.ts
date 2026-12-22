@@ -1,5 +1,6 @@
 import { createRunFailureTrace } from './run-failure-trace.js';
-import { guardedSecretsRead, type ExactSecretsReader } from './run-exact-secrets.js';
+import { guardedSecretsRead, MASK_RUN_TEXT, type ExactSecretsReader, type MaskingLifecycle, type RunTextMask } from './run-exact-secrets.js';
+import { redactSecrets } from '@jini-ai/core/redaction';
 import type { DelegatedResultCorrelation } from './delegated-result-correlation.js';
 /**
  * `RunLifecycle` — start/stream/cancel/resume a run keyed on an opaque
@@ -156,12 +157,6 @@ export interface RunLifecycle {
    */
   settleEmits?(args: { readonly runId: string }): Promise<void>;
   /**
-   * The exact values to mask in `runId`'s failure text, for a driver that composes such text itself
-   * (an MCP bridge probe's stderr). `undefined` means the host's read failed: leave that text out.
-   * Present only when the lifecycle was given {@link CreateRunLifecycleInput.readExactSecrets}.
-   */
-  exactSecretsFor?(args: { readonly runId: string }): readonly string[] | undefined;
-  /**
    * Idempotent terminal transition; a second call while already terminal is a no-op that returns the existing status unchanged.
    * With the tool-result media offload on, it first waits (at most the put timeout) for emits called
    * before it, so their results are logged ahead of 'end'; one still saving after that is refused.
@@ -245,7 +240,8 @@ export interface CreateRunLifecycleInput {
    * The exact secret values this host knows (keys, tokens, passwords), masked in a run's failure text
    * and stderr on top of the built-in patterns. Called at each use, so a rotated value is picked up;
    * it must be cheap and synchronous. When it throws, the run goes on, the failure text is left out
-   * and `onInternalError` hears of it (`source: 'exact-secrets'`). While set, the end of a stderr
+   * and `onInternalError` hears of it once per run (`source: 'exact-secrets'`). A `reason` given to
+   * `finish()` is masked too. While set, the end of a stderr
    * chunk that could be the start of a secret is logged with the next chunk or at finish.
    */
   readonly readExactSecrets?: ExactSecretsReader;
@@ -296,17 +292,22 @@ function queueHooks({ queue, requireRun }: { readonly queue: RunEmitQueue | unde
   };
 }
 
-/** The host's exact-secret read bound per run, on each record and on the lifecycle; nothing when the host supplied none. */
-function secretReads({ read, reportInternalError }: { readonly read: ExactSecretsReader | undefined; readonly reportInternalError: (context: RunLifecycleInternalErrorContext) => void }): {
+/** The host's exact-secret read bound to each run's record, and the lifecycle's text mask; nothing when the host supplied none. */
+function secretReads({ read, runs, reportInternalError }: { readonly read: ExactSecretsReader | undefined; readonly runs: ReadonlyMap<string, RunRecord>; readonly reportInternalError: (context: RunLifecycleInternalErrorContext) => void }): {
   readonly recordExtras: (runId: string) => Pick<RunRecord, 'readSecrets'>;
-  readonly exposed: Pick<RunLifecycle, 'exactSecretsFor'>;
+  readonly exposed: MaskingLifecycle;
 } {
   if (read === undefined) return { recordExtras: () => ({}), exposed: {} };
   const bind = (runId: string) => guardedSecretsRead(
     { read: () => read({ runId }) },
     { onError: (error) => reportInternalError({ source: 'exact-secrets', runId, error }) },
   );
-  return { recordExtras: (runId) => ({ readSecrets: bind(runId) }), exposed: { exactSecretsFor: ({ runId }) => bind(runId)() } };
+  const mask: RunTextMask = ({ runId, text }) => {
+    // The record's own read, so a failing one is not reported again from here.
+    const secrets = runs.get(runId)?.readSecrets?.();
+    return secrets === undefined ? '' : redactSecrets({ input: text }, { exactSecrets: secrets, policy: 'exact-only' });
+  };
+  return { recordExtras: (runId) => ({ readSecrets: bind(runId) }), exposed: { [MASK_RUN_TEXT]: mask } };
 }
 
 /**
@@ -343,7 +344,7 @@ export function createRunLifecycle(requiredArgs: Pick<CreateRunLifecycleInput, "
   const untrackTerminalRun = createTerminalRunUntracker({ removeFromTerminalOrder });
   const handleInactivityTimeout = createInactivityTimeoutHandler({ reportInternalError, getLifecycle: () => lifecycle });
   const handleSlowRunNotice = createSlowRunNoticeHandler({ reportInternalError, getLifecycle: () => lifecycle });
-  const { recordExtras, exposed } = secretReads({ read: input.readExactSecrets, reportInternalError });
+  const { recordExtras, exposed } = secretReads({ read: input.readExactSecrets, runs, reportInternalError });
   const rehydrateOne = createRunRecordRehydrator({ runs, eventLog, idempotencyIndex, trackTerminalRun, recordExtras });
   const prepared = mediaPreparer({ input, reportInternalError });
   const { sealEmits, settleEmits } = queueHooks({ queue: prepared.prepared?.queue, requireRun });

@@ -2,6 +2,7 @@ import type { ChildProcess } from 'node:child_process';
 import type { ModelCatalogSnapshot, RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import type { ImagePromptDelivery } from '../image-prompt-delivery.js';
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
+import { MASK_RUN_TEXT, type MaskingLifecycle } from '../run-exact-secrets.js';
 import { runAcpDispatch } from './acp-events.js';
 import { writePromptToStdin } from './child-input.js';
 import { wireChildLifecycle } from './child-lifecycle.js';
@@ -59,9 +60,9 @@ function runInputOptions({ scope, input, def, mcpBridge, httpMcp, modelCatalog }
 }
 
 /** The probe's stderr is masked with the same exact secrets as the run's failure text. */
-function bridgeProbeOptions(lifecycle: ExecutorScope['lifecycle'], runId: string): { readExactSecrets?: () => readonly string[] | undefined } {
-  const read = lifecycle.exactSecretsFor;
-  return read === undefined ? {} : { readExactSecrets: () => read.call(lifecycle, { runId }) };
+function bridgeProbeOptions(lifecycle: ExecutorScope['lifecycle'], runId: string): { maskText?: (required: { readonly text: string }) => string } {
+  const mask = (lifecycle as ExecutorScope['lifecycle'] & MaskingLifecycle)[MASK_RUN_TEXT];
+  return mask === undefined ? {} : { maskText: ({ text }) => mask({ runId, text }) };
 }
 
 export function wireRunInput({ warm, scope, input, def, streamFormat, child, modelCatalog, cleanupStagedFiles, writtenMcpJsonPath, mcpBridge, httpMcp, resolveBridgeProbeEntry, newMessageId, scratchSession, childEnv }: { warm?: import('./live-chat/session.js').LiveTurn; scope: ExecutorScope;

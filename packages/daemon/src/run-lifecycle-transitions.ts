@@ -1,4 +1,4 @@
-import { terminalEvidence } from './run-failure.js';
+import { reasonEvidence, terminalEvidence } from './run-failure.js';
 import { isTerminalRunState } from '@jini-ai/protocol';
 import type { RunCancelRequest, RunEndPayload, RunStatus } from '@jini-ai/protocol';
 import type { TerminalRunOutcome } from './close-status.js';
@@ -112,7 +112,7 @@ async function commitFinish({ record, finishInput, eventLog, trackTerminalRun, s
       signal: finishInput.signal,
       status: TERMINAL_OUTCOME_TO_END_STATUS[finishInput.status],
       resumable: finishInput.resumable,
-      ...(finishInput.reason !== undefined ? { reason: finishInput.reason } : {}),
+      ...reasonEvidence(record, finishInput.reason),
       ...(finishInput.sessionRef !== undefined ? { sessionRef: finishInput.sessionRef } : {}),
     };
     const endEntry = await eventLog.append({ runId: finishInput.runId, event: 'end', data: endPayload });

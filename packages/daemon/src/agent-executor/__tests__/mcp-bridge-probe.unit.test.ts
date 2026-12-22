@@ -113,15 +113,15 @@ describe('probeMcpBridge', () => {
   it('masks an exact secret that the tail limit cuts through', async () => {
     const fake = fakeBridge();
     const secret = 'made-up-exact-value';
-    const pending = probeMcpBridge({ entry, spawn: fake.spawn, hostEnv: {} }, { baseEnv: {}, readExactSecrets: () => [secret] });
+    const pending = probeMcpBridge({ entry, spawn: fake.spawn, hostEnv: {} }, { baseEnv: {}, maskText: ({ text }) => text.replaceAll(secret, '[masked]') });
     fake.child.stderr.write(`${secret} ${'word '.repeat(398)}`);
     fake.child.emit('exit', 1, null);
     expect((await pending).stderrTail).not.toContain('value');
   });
 
-  it('returns no stderr text when the exact secrets cannot be read', async () => {
+  it('returns no stderr text when the mask leaves none', async () => {
     const fake = fakeBridge();
-    const pending = probeMcpBridge({ entry, spawn: fake.spawn, hostEnv: {} }, { baseEnv: {}, readExactSecrets: () => undefined });
+    const pending = probeMcpBridge({ entry, spawn: fake.spawn, hostEnv: {} }, { baseEnv: {}, maskText: () => '' });
     fake.child.stderr.write('made-up-exact-value\n');
     fake.child.emit('exit', 1, null);
     expect((await pending).stderrTail).toBe('');
