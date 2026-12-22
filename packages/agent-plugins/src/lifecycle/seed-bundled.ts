@@ -201,14 +201,24 @@ async function seedBundledAgentPlugins({ ports, required }: {
 
   const ledgerFailure = await recordSeededDigests({ ports, workspaceRoot: layout.forWorkspace({ workspaceId }).root, outcomes });
 
-  // Only once the ledger names this boot's digests, so the copy kept is the one the read side selects.
-  if (optional.pruneSupersededBundled && ledgerFailure === undefined) {
-    await pruneSupersededBundledRevisions({ ports, workspaceId, shipped: shippedRevisions(outcomes, encodings) });
-  }
+  await pruneWhenOptedIn({ ports, workspaceId, outcomes, encodings, ledgerFailure }, optional);
 
   const retirements = await createRetireBundledModule(ports).retireBundledAgentPlugins({ layout, workspaceId });
 
   return { sourceRoot, outcomes, retirements, ...(ledgerFailure !== undefined ? { ledgerFailure } : {}) };
+}
+
+/** Prunes only once the ledger names this boot's digests, so the copy kept is the one the read side
+ *  selects. */
+async function pruneWhenOptedIn({ ports, workspaceId, outcomes, encodings, ledgerFailure }: {
+  ports: AgentPluginLifecyclePorts;
+  workspaceId: string;
+  outcomes: readonly SeededAgentPluginOutcome[];
+  encodings: ReadonlyMap<string, PackAgentPluginDirectoryOptional['digestEncoding']>;
+  ledgerFailure: string | undefined;
+}, optional: SeedBundledAgentPluginsOptional = {}): Promise<void> {
+  if (!optional.pruneSupersededBundled || ledgerFailure !== undefined) return;
+  await pruneSupersededBundledRevisions({ ports, workspaceId, shipped: shippedRevisions(outcomes, encodings) });
 }
 
 /** The plugins this boot published exactly one digest for. Two directories naming one plugin are
