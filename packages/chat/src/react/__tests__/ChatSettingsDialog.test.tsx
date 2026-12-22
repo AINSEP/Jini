@@ -171,6 +171,22 @@ it('renders panel copy from the injected settings view', () => {
 });
 
 describe('host extras in the Display tab', () => {
+  it('shows a capability row in the tab it names, with the permission error beside it', async () => {
+    const change = vi.fn();
+    render(<ChatSettingsDialog open onClose={vi.fn()} displaySections={[]} permissions={{ enabled: true, canEdit: true,
+      error: 'The setting could not be saved. (SAVE_FAILED)', onChange: change, capabilities: [
+        { key: 'shell', label: 'Bash/shell', description: 'Run shell commands.', enabled: true },
+        { key: 'subagents', label: 'Use subagents', description: 'Split work up.', enabled: false, tab: 'behavior' },
+      ] }} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('tab', { name: 'Agent permissions' }));
+    expect(screen.queryByRole('switch', { name: 'Use subagents' })).toBeNull();
+    await user.click(screen.getByRole('tab', { name: 'Agent behavior' }));
+    expect(screen.queryByRole('switch', { name: 'Bash/shell' })).toBeNull();
+    expect(screen.getByRole('alert').textContent).toBe('The setting could not be saved. (SAVE_FAILED)');
+    await user.click(screen.getByRole('switch', { name: 'Use subagents' }));
+    expect(change).toHaveBeenCalledWith({ key: 'subagents', enabled: true });
+  });
   it('mounts the host extra after the display groups and keeps it out of the permissions tab', async () => {
     render(<ChatSettingsDialog open onClose={vi.fn()} displaySections={[
       { key: 'transcript', items: [{ key: 'done', label: 'Done line', role: 'menuitemcheckbox', checked: true, onSelect: vi.fn() }] },

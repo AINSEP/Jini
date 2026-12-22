@@ -17,7 +17,12 @@ export interface ChatSettingsSection {
 }
 export interface ChatPermissionsPort {
   enabled: boolean; canEdit: boolean; busy?: boolean; error?: string | null; unavailableReason?: string;
-  capabilities: readonly { key: string; label: string; description: string; enabled: boolean }[];
+  capabilities: readonly {
+    key: string; label: string; description: string; enabled: boolean;
+    /** The tab the row shows in; absent means Agent permissions. The "Full CLI access" switch speaks
+     * for the rows below it, so leave a row moved elsewhere out of what that switch changes. */
+    tab?: ChatSettingsTab;
+  }[];
   onChange(input: { key?: string; enabled: boolean }): void;
   personalCliTools?: ChatPersonalCliToolsPort;
 }
@@ -37,7 +42,8 @@ export interface ChatHistoryCompactionPort {
   on: boolean; busy?: boolean; error?: string | null;
   onChange(input: { on: boolean }): void;
 }
-type ChatSettingsTab = 'display' | 'permissions' | 'behavior';
+/** The chat settings dialog's tabs. */
+export type ChatSettingsTab = 'display' | 'permissions' | 'behavior';
 const TAB_LABELS: Record<ChatSettingsTab, string> = { display: 'Display', permissions: 'Agent permissions', behavior: 'Agent behavior' };
 
 /** Modal visibility only; display and permission state remain owned by the injected ports. */
@@ -61,7 +67,8 @@ export function useChatSettingsView(required: {
   const disabled = !permissions.canEdit || !!permissions.busy;
   const alwaysOn = alwaysOnView({ port: required.alwaysOn, t, descriptionId: `${id}-always-on` });
   const historyCompaction = historyCompactionView({ port: required.historyCompaction, t, descriptionId: `${id}-history-compaction` });
-  const tabs = settingsTabs({ behavior: !!(alwaysOn || historyCompaction), t });
+  const behaviorRow = permissions.capabilities.some(item => item.tab === 'behavior');
+  const tabs = settingsTabs({ behavior: !!(alwaysOn || historyCompaction) || behaviorRow, t });
   return { t, permissions,
     ...activeTab({ tab, tabs }), tabs,
     setTab: (next: string) => setTab(tabs.find(entry => entry.id === next)?.id ?? 'display'),
@@ -79,7 +86,7 @@ export function useChatSettingsView(required: {
       onCheckedChange: ({ checked }: { checked: boolean }) => { if (!disabled) permissions.onChange({ enabled: checked }); } },
     alwaysOn,
     historyCompaction,
-    capabilities: permissions.capabilities.map(item => ({ ...item, descriptionId: `${id}-${item.key}`,
+    capabilities: permissions.capabilities.map(item => ({ ...item, tab: item.tab ?? 'permissions', descriptionId: `${id}-${item.key}`,
       control: { label: item.label, checked: item.enabled, disabled,
         onCheckedChange: ({ checked }: { checked: boolean }) => { if (!disabled) permissions.onChange({ key: item.key, enabled: checked }); } },
     })),

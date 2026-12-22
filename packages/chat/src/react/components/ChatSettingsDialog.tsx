@@ -126,13 +126,35 @@ function renderPermissions(vm: ReturnType<typeof useChatSettingsView>, open: boo
       disabled={vm.master.disabled} onChange={checked => vm.master.onCheckedChange({ checked })}
       description={vm.master.description} descriptionId={vm.master.descriptionId} />
     <div className="jini-chat-settings-capabilities">
-      {vm.capabilities.map(item => <SettingSwitch key={item.key} label={item.control.label} checked={item.control.checked}
-        disabled={item.control.disabled} onChange={checked => item.control.onCheckedChange({ checked })}
-        description={item.description} descriptionId={item.descriptionId} />)}
+      {capabilityRows(vm, 'permissions').map(renderCapability)}
     </div>
     {vm.permissions.busy && <p role="status" className="jini-chat-settings-note">{vm.t('Saving…')}</p>}
     {vm.permissions.error && <p role="alert" className="jini-chat-settings-error">{vm.permissions.error}</p>}
     <PersonalCliToolsSwitch open={open} vm={vm} fetch={personalCliToolsFetch} />
+  </>;
+}
+
+function capabilityRows(vm: ReturnType<typeof useChatSettingsView>, tab: ReturnType<typeof useChatSettingsView>['tab']) {
+  return vm.capabilities.filter(item => item.tab === tab);
+}
+
+function renderCapability(item: ReturnType<typeof useChatSettingsView>['capabilities'][number]) {
+  return <SettingSwitch key={item.key} label={item.control.label} checked={item.control.checked}
+    disabled={item.control.disabled} onChange={checked => item.control.onCheckedChange({ checked })}
+    description={item.description} descriptionId={item.descriptionId} />;
+}
+
+/** Host rows moved out of Agent permissions, with the permission port's status so a failed save
+ * shows beside the switch that was pressed. */
+function renderMovedRows(vm: ReturnType<typeof useChatSettingsView>) {
+  const rows = capabilityRows(vm, vm.tab);
+  if (rows.length === 0) return null;
+  const { unavailableReason, busy, error } = vm.permissions;
+  return <>
+    {unavailableReason && <p className="jini-chat-settings-note">{vm.t(unavailableReason)}</p>}
+    {rows.map(renderCapability)}
+    {busy && <p role="status" className="jini-chat-settings-note">{vm.t('Saving…')}</p>}
+    {error && <p role="alert" className="jini-chat-settings-error">{error}</p>}
   </>;
 }
 
@@ -141,6 +163,7 @@ function renderBehavior(vm: ReturnType<typeof useChatSettingsView>) {
   return <>
     <div className="jini-chat-settings-behavior">
       {vm.alwaysOn && renderPortSwitch(vm.alwaysOn)}
+      {renderMovedRows(vm)}
     </div>
     {vm.historyCompaction && renderHistoryCompaction(vm.historyCompaction)}
   </>;
@@ -197,5 +220,5 @@ function renderPanel({ vm, open, personalCliToolsFetch, displayExtra }: {
 }) {
   if (vm.tab === 'permissions') return renderPermissions(vm, open, personalCliToolsFetch);
   if (vm.tab === 'behavior') return renderBehavior(vm);
-  return <>{vm.display.map(renderDisplaySection)}{displayExtra}</>;
+  return <>{vm.display.map(renderDisplaySection)}{renderMovedRows(vm)}{displayExtra}</>;
 }
