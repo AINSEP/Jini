@@ -4,6 +4,7 @@ import type { PptxPart } from './pptx-package.js';
 /** Percent of the slide, measured from its top left corner. */
 export interface PptxBox { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
 export interface PptxTextStyle { readonly points?: number; readonly bold?: boolean; readonly color?: string }
+export type PptxTextAlign = 'left' | 'center' | 'right' | 'justify';
 
 /** Text, names and links come from the file. Treat them as untrusted. */
 export interface PptxShape {
@@ -17,6 +18,8 @@ export interface PptxShape {
   readonly style?: PptxTextStyle;
   /** One entry for each paragraph or table row. */
   readonly text: readonly string[];
+  /** Alignment each entry of `text` sets on itself; null when left to the layout or master. Absent when none sets it, and on tables. */
+  readonly align?: readonly (PptxTextAlign | null)[];
   /** Path of an entry in the presentation's images. */
   readonly image?: string;
 }
@@ -34,6 +37,7 @@ const placeholderNames: ReadonlyMap<string, string> = new Map(Object.entries({
   title: 'title', ctrTitle: 'title', subTitle: 'subtitle', obj: 'content', body: 'text', pic: 'picture', clipArt: 'picture', tbl: 'table', chart: 'chart',
   dgm: 'diagram', media: 'media', dt: 'date', hdr: 'header', ftr: 'footer', sldNum: 'slide number', sldImg: 'slide picture',
 }));
+const textAligns: ReadonlyMap<string, PptxTextAlign> = new Map([['l', 'left'], ['ctr', 'center'], ['r', 'right'], ['just', 'justify']]);
 /** Dark and light 1 and 2, six accents and two link colors. */
 const themeSlots = 12;
 /** Theme slots a master maps by default. A master can choose others in its color map. */
@@ -87,10 +91,16 @@ function backgroundOf({ part, palette }: { part: PptxPart; palette: Palette }): 
   return fillOf({ element: childAt({ element: background, path: ['bgPr'] }), palette });
 }
 
-/** One string per paragraph. Empty paragraphs only add space on a slide. */
+/** One entry per paragraph. Empty paragraphs only add space on a slide. */
+function readParagraphs(element: XmlElement): { text: string; align: PptxTextAlign | null }[] {
+  return descendants({ element, name: 'p' }).map(paragraph => ({
+    text: oneLine(paragraph.children.map(run => run.name === 'br' ? ' ' : childAt({ element: run, path: ['t'] })?.text ?? '').join('')),
+    align: textAligns.get(childAt({ element: paragraph, path: ['pPr'] })?.attributes.algn ?? '') ?? null,
+  })).filter(({ text }) => text);
+}
+
 export function paragraphs(element: XmlElement): string[] {
-  return descendants({ element, name: 'p' }).map(paragraph => oneLine(paragraph.children.map(run =>
-    run.name === 'br' ? ' ' : childAt({ element: run, path: ['t'] })?.text ?? '').join(''))).filter(Boolean);
+  return readParagraphs(element).map(({ text }) => text);
 }
 
 function numbers({ element, names }: { element: XmlElement | undefined; names: readonly [string, string] }): [number, number] | undefined {
@@ -156,6 +166,13 @@ function shapeText(shape: XmlElement): string[] {
   return paragraphs(shape);
 }
 
+function textAlign(shape: XmlElement): Pick<PptxShape, 'align'> {
+  // A table entry is a whole row, whose cells can each be aligned differently.
+  if (descendants({ element: shape, name: 'tr' }).length) return {};
+  const align = readParagraphs(shape).map(paragraph => paragraph.align);
+  return align.some(Boolean) ? { align } : {};
+}
+
 export function textStyle({ style, palette }: { style: XmlElement | undefined; palette: Palette }): PptxTextStyle | undefined {
   const points = Number(style?.attributes.sz) / 100;
   const color = fillOf({ element: style, palette });
@@ -180,7 +197,7 @@ function readShape({ shape, box }: Placed, { part, size, palette }: Scene): Pptx
   const style = textStyle({ palette, style: childAt({ element: shape, path: ['txBody', 'lstStyle', 'lvl1pPr', 'defRPr'] })
     ?? descendants({ element: shape, name: 'rPr' })[0] });
   const image = imageOf({ element: shape.name === 'pic' ? shape : properties, part });
-  return { kind: kindOf(shape), text: shapeText(shape), ...(placeholder && { placeholder }), ...(box && { box: percentBox({ box, size }) }),
+  return { kind: kindOf(shape), text: shapeText(shape), ...textAlign(shape), ...(placeholder && { placeholder }), ...(box && { box: percentBox({ box, size }) }),
     ...(fill && { fill }), ...(style && { style }), ...(image && { image }) };
 }
 

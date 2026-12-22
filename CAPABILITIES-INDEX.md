@@ -3332,7 +3332,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/file-processor/read/docx` | `docxExtractor`, `readWordText`, `readDocxHtml`, `DocxHtmlReadOptions` | node | — |
 | `@jini-ai/file-processor/read/pdf` | `pdfExtractor`, `PdfTextRun`, `PdfPageLayout`, `PdfSigningSuggestion` | node | OM |
 | `@jini-ai/file-processor/read/xlsx` | `xlsxExtractor`, `readXlsx`, `SpreadsheetError`, `SpreadsheetValue`, `XlsxCell`, `XlsxSheet`, `XlsxArchiveBudget` | node | OM |
-| `@jini-ai/file-processor/read/pptx` | `pptxExtractor`, `readPptx`, `PptxPresentation`, `PptxTheme`, `PptxLayout`, `PptxSlideContent`, `PptxSurface`, `PptxShape`, `PptxBox`, `PptxTextStyle`, `PptxImage` | node | — |
+| `@jini-ai/file-processor/read/pptx` | `pptxExtractor`, `readPptx`, `PptxPresentation`, `PptxTheme`, `PptxLayout`, `PptxSlideContent`, `PptxSurface`, `PptxShape`, `PptxBox`, `PptxTextStyle`, `PptxTextAlign`, `PptxImage` | node | — |
 | `@jini-ai/file-processor/write/docx` | `docxExporter`, `DocxBlock`, `DocxHtmlDocument`, `RichPageSetup` | node | — |
 | `@jini-ai/file-processor/write/pdf` | `flattenPdf` makes field values permanent on each page and removes interactive widgets. `pdfExporter`, `mergePdfs`, `PdfText`, `PdfGraphic`, `PdfPage`, `PdfExportDocument`, `PdfMergeInput`, `PdfEditError`, `PdfPageRange`, `PdfFormValue`, `TextPdfInput`, `PdfPageChange`, `PdfSignInput`, `PdfSignatureAppearance`, `PdfSigningField` | node | — |
 | `@jini-ai/file-processor/write/pptx` | `pptxExporter`, `PptxGraphic`, `PptxSlide`, `PptxDocument`, `PptxDeck` | node | — |
