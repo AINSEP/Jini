@@ -664,6 +664,14 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
   // parsed stream (surfaced as a `status` event's `sessionId`) and persist
   // THAT as the resume handle — `newSessionId` is not passed to the CLI.
   capturesSessionIdFromStream?: boolean;
+  /**
+   * Recognizes the CLI's own report that the session it was asked to resume is gone. `line` is one
+   * line of the CLI's error output, without terminal control sequences; `sessionId` is the handle
+   * the run tried to resume. Callers ask only for resumed runs, and never pass assistant text.
+   * A match tags the run error `details.kind: 'resume_failed'`, as ACP adapters already do.
+   * Absent: this adapter's lost-session errors stay unclassified.
+   */
+  isLostSessionError?: (required: { line: string; sessionId: string }) => boolean;
   // ACP-runtime analogue of capture-style resume: the agent talks an
   // ACP-shaped JSON-RPC protocol and can restore sessions when its handshake
   // advertises `session/resume` or `session/load`. The caller persists the

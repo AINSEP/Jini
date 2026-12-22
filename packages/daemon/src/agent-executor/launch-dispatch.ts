@@ -53,6 +53,7 @@ function runInputOptions({ scope, input, def, mcpBridge, httpMcp, modelCatalog }
     ...(scope.options.stdoutJournalBlobs ? { stdoutJournalBlobs: scope.options.stdoutJournalBlobs } : {}),
     ...(canRegisterRunMessageRelay({ scope, def, mcpBridge, httpMcp }) ? { registerMessageRelay: (relay: RunMessageRelay) => scope.liveRunRelays.set(input.runId, relay) } : {}),
     ...(input.model ? { startingModel: input.model } : {}),
+    resumeSessionId: input.resumeSessionId,
     ...(modelCatalog ? { modelCatalog } : {}),
   };
 }

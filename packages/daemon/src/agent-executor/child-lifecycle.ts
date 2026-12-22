@@ -1,6 +1,7 @@
 import { createModelReceiptTracker } from './model-receipts.js';
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
 import { observeRunOutput } from './run-output.js';
+import { createLostSessionWatch, reportLostSession, type LostSessionWatch } from './lost-session.js';
 import { classifyRunCloseStatus } from '../close-status.js';
 import { childFinishOptions, createRunEventQueue, createRawChannelListener } from './event-io.js';
 import { reportPostCloseFailure, cleanupStagedFilesSafely, classifyFailureSafely, terminateChildTreeBestEffort, observeChildIo, type bindChildIoReporter } from './event-cleanup.js';
@@ -23,6 +24,8 @@ import type { TerminateChildTreeDeps, ChildDrivenStreamFormat, AgentCleanupFailu
 export interface WireChildLifecycleContext extends TerminateChildTreeDeps {
   readonly warm?: import('./live-chat/session.js').LiveTurn | undefined;
   readonly scratchSession?: boolean | undefined;
+  /** The CLI session handle this run resumes; absent on a fresh run. */
+  readonly resumeSessionId?: string | null | undefined;
   readonly startupTrace?: StartupTrace | undefined;
   readonly streams: AgentRuntimePort['streams'];
   readonly strategies: AgentRuntimePort['strategies'];
@@ -175,6 +178,7 @@ export function wireChildLifecycle(ctx: WireChildLifecycleContext): StdinCloseHa
   const stdoutDiagnostics = createStdoutDiagnostics({ ctx, enqueueEmit: task => queue.enqueueEmit(task) });
   const output = observeRunOutput({ lifecycle, runId, agentName: def.name }, { plainStdout: streamFormat === 'plain' });
   const observedBaseline = evidence.reportedModelOnly ? undefined : ctx.startingModel;
+  const lostSession = createLostSessionWatch({ def }, { resumeSessionId: ctx.resumeSessionId });
   const modelReceipt = createModelReceiptTracker({ identityKind: ctx.identityKind, startingModel: observedBaseline }, { models: ctx.modelCatalog?.models });
   const queue = createRunEventQueue({});
   const { enqueueEmit } = queue;
@@ -189,18 +193,18 @@ export function wireChildLifecycle(ctx: WireChildLifecycleContext): StdinCloseHa
     scanControlLines: text => input.scanControlLines(text), getParser: () => streamHandler });
   if (ctx.startingModel) enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'status', label: 'starting_model', model: ctx.startingModel! } } }));
   const input = createChildInput({ ctx, enqueueEmit, parserFeed: chunk => streamHandler!.feed({ chunk }) });
-  const streamHandler = createChildStreamHandler({ ctx: withFirstEventTiming({ ctx }), signals, bridge, enqueueEmit, input, modelReceipt });
-  const stderr = createRawChannelListener({ runId, lifecycle, journal: ctx.journal, enqueueEmit, channel: 'stderr' });
+  const streamHandler = createChildStreamHandler({ ctx: withFirstEventTiming({ ctx }), signals, bridge, enqueueEmit, input, modelReceipt, lostSession });
+  const stderr = lostSession.observeStderr(createRawChannelListener({ runId, lifecycle, journal: ctx.journal, enqueueEmit, channel: 'stderr' }));
   const unsubscribeCancel = registerChildLifecycle({ ctx, signals, stderr });
   const finish = (code: number | null, signal: NodeJS.Signals | null) => {
     input.markClosed();
     stderr.flush();
     return finishChildOnClose({ ctx, signals, bridge, queue, tools, stdout, input, streamHandler,
-      stdoutDiagnostics, unsubscribeCancel, output, code, signal });
+      stdoutDiagnostics, unsubscribeCancel, output, lostSession, code, signal });
   };
   if (ctx.warm) {
     ctx.warm.attach({ stdout: stdout.onData, stderr,
-      finish, fail: message => enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'error', data: { message } } })) });
+      finish, fail: message => enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'error', data: lostSession.tag({ message }) } })) });
   } else {
     attachChildStdout({ ctx, onData: stdout.onData });
     child.once('close', (code, signal) => { void finish(code, signal); });
@@ -273,12 +277,12 @@ function registerChildLifecycle({ ctx, signals, stderr }: {
 }
 
 async function finishChildOnClose({ ctx, signals, bridge, queue, tools, stdout, input, streamHandler,
-  stdoutDiagnostics, unsubscribeCancel, output, code, signal }: {
+  stdoutDiagnostics, unsubscribeCancel, output, lostSession, code, signal }: {
   ctx: WireChildLifecycleContext; signals: ChildRunSignals; bridge: ChildBridgeState;
   queue: ReturnType<typeof createRunEventQueue>; tools: ReturnType<typeof observeUnresolvedToolCalls>;
   stdout: ReturnType<typeof createChildStdout>; input: ReturnType<typeof createChildInput>;
   streamHandler: StreamHandler | null; stdoutDiagnostics: ReturnType<typeof createStdoutDiagnostics>;
-  unsubscribeCancel: () => void; output: ReturnType<typeof observeRunOutput>;
+  unsubscribeCancel: () => void; output: ReturnType<typeof observeRunOutput>; lostSession: LostSessionWatch;
   code: number | null; signal: NodeJS.Signals | null;
 }, _options = {}): Promise<void> {
   const { runId, lifecycle } = ctx;
@@ -309,6 +313,7 @@ async function finishChildOnClose({ ctx, signals, bridge, queue, tools, stdout, 
   // classifier may prevent the terminal transition below — see each helper's own doc.
   await cleanupStagedFilesSafely(ctx);
   const status = await output.settle({ status: bridge.bridgeUnavailable ? 'failed' : classifyRunCloseStatus({ cancelRequested: signals.cancelRequested, code }, { signal }) });
+  await reportLostSession({ lostSession, status, bridge, queue, lifecycle, runId }, { code, signal });
   const resumable = await resolveChildResumable({ ctx, signals, bridge, status, code, signal }, {});
   ctx.startupTrace?.({ name: 'run.complete', phase: 'point' });
   await lifecycle.finish({ runId, status, code, signal: signal ?? null, resumable }, childFinishOptions(signals.capturedSessionId, signals.terminalReason));
