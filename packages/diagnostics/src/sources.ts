@@ -21,7 +21,6 @@ export interface LogSource {
   tailBytes?: number;
 }
 
-/** Reads through the filesystem port and records read failures as unavailable entries. */
 // Read past the requested tail so a secret straddling its start is still recognized by redaction.
 const TAIL_REDACTION_MARGIN = 16 * 1024;
 
@@ -30,6 +29,7 @@ function lastBytes({ text, limit }: { text: string; limit: number }): string {
   return bytes.byteLength > limit ? bytes.subarray(-limit).toString("utf8") : text;
 }
 
+/** Reads through the filesystem port and records read failures as unavailable entries. */
 export async function collectLogSource(
   { source, filesystem }: { source: LogSource; filesystem: DiagnosticsFilesystemPort },
   opts: RedactionOptions = {},
