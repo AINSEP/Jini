@@ -13,7 +13,7 @@ import type { UseChatPaneResult } from './useChatPane.hooks.js';
 import { describeChatPaneSendBlocker } from '../rules.js';
 
 export type UseChatPaneAgentControlOptions = ChatPaneAgentControlOptions & {
-  readonly reporter?: Pick<ErrorReporter, 'record'>;
+  readonly reporter?: Pick<ErrorReporter, 'record'> | undefined;
 };
 
 type Reporter = UseChatPaneAgentControlOptions['reporter'];
