@@ -83,3 +83,18 @@ test('target.snapshot() still returns text trees and refuses binary ones', async
   expect(snapshot.id).toBe(revision.revisionId);
   expect({ ...snapshot.parts }).toEqual({ 'index.ts': '\uFEFFbefore' });
 });
+
+// Windows cannot create these names, so there is nothing for its scan to meet.
+test.skipIf(process.platform === 'win32')('an asset with an unwritable name is reported and left alone while the project keeps working', async () => {
+  const { input, project } = await fixture();
+  await fs.writeFile(join(input.root, 'assets/shot 10:30.png'), IMAGE);
+
+  const reopened = await openFileTreeProject(input);
+  await reopened.target.replacePart({ id: 'index.ts', content: 'still saves' });
+
+  expect(await reopened.listSkippedFiles()).toEqual([
+    { relativePath: 'assets/shot 10:30.png', code: 'INVALID_PATH', message: 'nonportable path segment: shot 10:30.png' },
+  ]);
+  expect((await reopened.target.listParts()).map(({ id }) => id)).toEqual(['assets/photo.jpg', 'index.ts']);
+  expect([...await fs.readFile(join(input.root, 'assets/shot 10:30.png'))]).toEqual([...IMAGE]);
+});
