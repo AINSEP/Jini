@@ -23,7 +23,7 @@ export interface SiteUpdatePlan { fromVersion: string; toVersion: string; notes:
 /** Result of the migration readiness gate. `reason` is plain words shown to the owner. */
 export type MigrationReadiness = { status: 'ok' } | { status: 'blocked'; reason: string };
 
-/** Result of the post-deploy live check. */
+/** Result of the post-deploy live check. `reason` is plain words shown to the owner. */
 export type SiteUpdateVerification = { status: 'healthy' } | { status: 'unhealthy'; reason: string };
 
 /**

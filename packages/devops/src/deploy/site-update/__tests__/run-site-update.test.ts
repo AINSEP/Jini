@@ -81,7 +81,7 @@ describe('runSiteUpdate — safety order', () => {
     const result = await runSiteUpdate({ ports: fake.ports, plan, approval });
     expect(fake.calls).toEqual(['createBackup', 'check:0.7.3', 'applyUpdate:0.7.3:backup-1', 'verifyUpdate:0.7.3', 'rollback:0.7.3-next.2:backup-1']);
     expect(result.outcome).toBe('rolled-back');
-    expect(result.summary).toBe('ERR-FAKE-0000-0000-0001: The new version did not pass its live check, so the site was rolled back to 0.7.3-next.2. The home page answered 500.');
+    expect(result.summary).toBe('ERR-FAKE-0000-0000-0001: The new version did not pass its live check. The home page answered 500. The site was rolled back to 0.7.3-next.2.');
     expect(fake.state.liveVersion).toBe('0.7.3-next.2');
   });
 
@@ -106,7 +106,7 @@ describe('runSiteUpdate — safety order', () => {
     const fake = setup({ verify: { status: 'unhealthy', reason: 'Blank page.' }, failOn: 'rollback' });
     const result = await runSiteUpdate({ ports: fake.ports, plan, approval });
     expect(result.outcome).toBe('rollback-failed');
-    expect(result.summary).toBe('ERR-FAKE-0000-0000-0001: The new version failed its live check and going back to 0.7.3-next.2 also failed. Restore backup backup-1 by hand. Blank page.');
+    expect(result.summary).toBe('ERR-FAKE-0000-0000-0001: The new version failed its live check. Blank page. Going back to 0.7.3-next.2 also failed. Restore backup backup-1 by hand.');
     expect(result.steps.at(-1)).toMatchObject({ step: 'rollback', status: 'failed' });
   });
 
