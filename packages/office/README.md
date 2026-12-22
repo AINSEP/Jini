@@ -21,6 +21,8 @@ import type { Workbook } from '@jini-ai/office/spreadsheets';
 
 The package exposes subpaths only. Headless Office contracts are independently importable. Engine and file adapters, including the Node-only SQLite adapter, have separate opt-in subpaths.
 
+The Notes views (`/notes/react`) take a Markdown editor through their `RichTextEditor` port. Use `RichTextEditor` from `@jini-ai/canvas/document-editor`, with its stylesheet `@jini-ai/canvas/document-editor/style.css`.
+
 Hosts bind their own identifiers to `OfficeRef` at their storage or transport boundary. A revisioned store commits row and history changes together. For a change that spans entities, use `OfficeUnitOfWork.transact` and enlist each store with `tx.store(entity)`. Bind source writeback to the active transaction when it accompanies a document edit.
 
 Supply `ifMatch.destination` for artifact publication. Use a revision to replace an existing artifact or `null` to create one. Supply `ifMatch.source` with the source ref and its `expectedRevision` when the bytes derive from a saved source. Publication checks the revisions inside the transaction and commits the whole batch together. Hosts deliver downloads through `FileDelivery`.

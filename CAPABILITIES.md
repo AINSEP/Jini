@@ -1752,6 +1752,8 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 
 ## capability · `@jini-ai/office`
 
+Notes: `mountNotes` and `NotesPage` take a Markdown editor through their `RichTextEditor` port. Use `RichTextEditor` from `@jini-ai/canvas/document-editor`, with its stylesheet `@jini-ai/canvas/document-editor/style.css`.
+
 | Entry point | Capability | Use |
 |---|---|---|
 | `@jini-ai/office/docs` | Headless HTML and Markdown transforms, section and selection patches, and document host ports. | `Doc`, `DocRef`, `DocPort`, `DocSnapshot`, `DocSelection`, `DocumentPatch`, `cleanDocument`, `fromMarkdown`, `toMarkdown`, `readDocument`, `patchDocument`, `createDocCommands`, `updateLiveDocument`, `LiveDocOperation`, `LiveDocRequest`, `LiveDocSnapshot`, `DocCommandHost` |
