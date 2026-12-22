@@ -174,8 +174,8 @@
     }
   },
   "peerDependencies": {
-    "@jini-ai/core": "^0.7.44",
-    "@jini-ai/protocol": "^0.7.44",
+    "@jini-ai/core": "^0.7.45",
+    "@jini-ai/protocol": "^0.7.45",
     "better-sqlite3": "^13.0.0"
   },
   "devDependencies": {
