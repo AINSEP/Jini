@@ -69,7 +69,7 @@ test("the list notice distinguishes initial failure from action failure", async 
 
 test("the list columns preserve all sorting choices and use host URL builders", async () => {
   const { PostsColumns } = await import("../PostsColumns.js");
-  const { render, screen, fireEvent } = await import("@testing-library/react");
+  const { render, screen, fireEvent } = await import("../../__tests__/fetch-query-support.js");
   const setSort = vi.fn();
   render(<PostsColumns posts={[post, { ...post, id: "two", title: "Alpha", slug: "two" }]}
     creating={false} createPost={vi.fn()} error={null} rowMenuHandleById={new Map([["one", "one"], ["two", "two"]])}

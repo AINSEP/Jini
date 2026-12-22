@@ -33,7 +33,8 @@ export function CollectionEntries(props: CollectionEntriesProps) {
   const { contentTypeKey, StatusLabel, publishButton } = props;
   const { contentType, entries, error, t, reload } = props.useCollectionEntriesHook({ contentTypeKey });
 
-  if (error && !entries) return <LoadFailure message={t({ key: "Could not load entries." })} detail={error} onRetry={reload} t={(key) => t({ key })} className="jini-notice jini-notice-error" />;
+  const failure = error ? <LoadFailure message={t({ key: "Could not load entries." })} detail={error} onRetry={reload} t={(key) => t({ key })} className="jini-notice jini-notice-error" /> : null;
+  if (failure && !entries) return failure;
   if (!entries || contentType === undefined) return <div className="jini-notice">{t({ key: "Loading entries…" })}</div>;
   // `contentType === null` means the lookup finished and found nothing — a bogus/typo'd
   // `contentTypeKey` (e.g. a stale bookmark). Previously nothing checked this case, so the screen
@@ -64,7 +65,7 @@ export function CollectionEntries(props: CollectionEntriesProps) {
       </p>
       {renderCollectionEntriesHeader({ t, label, contentTypeKey, publishButton })}
 
-      {error ? <div className="jini-notice jini-notice-error">{error}</div> : null}
+      {failure}
 
       {renderCollectionEntriesTable({ entries, t, label, contentTypeKey, rowHandles, StatusLabel })}
     </div>

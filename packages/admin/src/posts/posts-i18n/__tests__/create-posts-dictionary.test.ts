@@ -7,27 +7,27 @@ import { createPostsDictionary } from "../create-posts-dictionary.js";
 // to the common fallback. Includes the main table, every overlay and `EDITOR_FAILURE_DICT`.
 // Dropping a slice still fails both its sentinel and the per-locale count.
 const EXPECTED_KEYS_PER_LOCALE: Record<string, number> = {
-  es: 147,
-  id: 147,
-  de: 147,
-  "zh-CN": 147,
-  "zh-TW": 147,
-  "pt-BR": 147,
-  ru: 147,
-  fa: 147,
-  ar: 147,
-  ja: 147,
-  ko: 147,
-  pl: 147,
-  hu: 147,
-  fr: 147,
-  uk: 147,
-  tr: 147,
-  th: 147,
-  it: 147,
-  hi: 147,
-  ur: 147,
-  bn: 147,
+  es: 148,
+  id: 148,
+  de: 148,
+  "zh-CN": 148,
+  "zh-TW": 148,
+  "pt-BR": 148,
+  ru: 148,
+  fa: 148,
+  ar: 148,
+  ja: 148,
+  ko: 148,
+  pl: 148,
+  hu: 148,
+  fr: 148,
+  uk: 148,
+  tr: 148,
+  th: 148,
+  it: 148,
+  hi: 148,
+  ur: 148,
+  bn: 148,
 };
 
 // One `es` entry per slice (the last is the shared `EDITOR_FAILURE_DICT`), so a slice that goes missing is
@@ -77,7 +77,7 @@ describe("createPostsDictionary", () => {
     });
     expect(dictionary.es?.["Content"]).toBe("Texto del producto");
     expect(dictionary.es?.["Zzz product"]).toBe("Producto");
-    expect(Object.keys(dictionary.es ?? {})).toHaveLength(147 + 1);
+    expect(Object.keys(dictionary.es ?? {})).toHaveLength(148 + 1);
   });
 });
 

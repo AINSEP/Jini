@@ -9,8 +9,10 @@ const ORIGINAL_NEUTRAL_KEYS = 51;
 // Keys added after the split, on purpose (bug d2: the header states the retention window). Each is
 // asserted present in every locale below, so the count can only grow by a key that actually landed.
 const ADDED_SINCE_SPLIT = ["Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row."];
+// Shown in place of a removal date when the host keeps trash forever.
+const KEPT_FOREVER = "Kept until deleted";
 const EXPECTED_KEYS_PER_LOCALE: Record<string, number> = Object.fromEntries(
-  ["es", "id", "de", "zh-CN", "zh-TW", "pt-BR", "ru", "fa", "ar", "ja", "ko", "pl", "hu", "fr", "uk", "tr", "th", "it", "hi", "ur", "bn"].map((locale) => [locale, ORIGINAL_NEUTRAL_KEYS + ADDED_SINCE_SPLIT.length])
+  ["es", "id", "de", "zh-CN", "zh-TW", "pt-BR", "ru", "fa", "ar", "ja", "ko", "pl", "hu", "fr", "uk", "tr", "th", "it", "hi", "ur", "bn"].map((locale) => [locale, ORIGINAL_NEUTRAL_KEYS + ADDED_SINCE_SPLIT.length + 1])
 );
 
 describe("createTrashDictionary", () => {
@@ -22,6 +24,7 @@ describe("createTrashDictionary", () => {
     for (const [locale, count] of Object.entries(EXPECTED_KEYS_PER_LOCALE)) {
       expect(Object.keys(dictionary[locale] ?? {}).length, locale).toBe(count);
       for (const key of ADDED_SINCE_SPLIT) expect(dictionary[locale]?.[key], `${locale}: ${key}`).toMatch(/\{days\}/);
+      expect(dictionary[locale]?.[KEPT_FOREVER], locale).toMatch(/\S/);
     }
   });
 

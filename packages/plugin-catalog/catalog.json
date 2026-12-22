@@ -202,7 +202,7 @@
       "ui/calendar.html": "sha256-fd5836be7d12227f6e5e86427c85be4360b08ac816d311b45b01e6cabbebf77c",
       "ui/calendar.mjs": "sha256-0639129a6abfa9a31b1ccf25b77e7a307e6e4126096dc126e350ed3c8bab48a6",
       "ui/copy.mjs": "sha256-1e6176d0baa716c20775c96e5de872e3b7c23b9a98865569dae369fe1044165e",
-      "ui/drag.mjs": "sha256-28b5b21a384b7fe3779cde2458a24cb56baa6bfff483b8ab9211586d729373d7",
+      "ui/drag.mjs": "sha256-a8cba26eaacdb9b7446b1da6bb164215e5a53450257fb86af19708368c8d584c",
       "ui/fragment.mjs": "sha256-5acaba84f94345137894f2c15f30761ff665561e4ab734f1811530f49ec6e812",
       "ui/pickers.mjs": "sha256-ce0ced3f713ec35e0d99e5affa041515d1bf82d1e9846a34c54a490ed17e8f47"
     }
@@ -1100,8 +1100,8 @@
     "expectedDigests": {
       "README.md": "sha256-c795a5d52432d6db308bbd9912bbdb6bdee1ab86c978834d90900b45a971cfcf",
       "attach.mjs": "sha256-b9f75b23953c48f981b0053595b957d08cbe949f18aa9e1954551cc31175f53e",
-      "client.mjs": "sha256-1a3b6da5baa782866cfde17149b62c6c4e9af7994d6423f0f050157be4c3428e",
-      "drafts.mjs": "sha256-f753da8fe819f584c3a718150cefe348a1692dff6af12cc256320d3ba02a440c",
+      "client.mjs": "sha256-18b5ce9cc2306b6978baf535d52d29330ea2bf5f83a949df09c28e7511972fd2",
+      "drafts.mjs": "sha256-b04a75df6c4b9df368984e777bed901e8cd2d08dbd09cf516a831fe272b01358",
       "mailbox.mjs": "sha256-f3453c4df0312c0114757c4e34b57d01a8081c5d81c0e331cfc98b5a34b770ca",
       "manage.mjs": "sha256-41b6fd38d3dc6e6524823f80f305b2ff326833d598b5670e53d48e71d8cbd0e1",
       "mcp.json": "sha256-199be5974cd6176a15ea95e73728e1e11573b6a69278ae588248a4e809c0ecc1",
@@ -1628,14 +1628,14 @@
       "pdf/src/pdfs/pdfs-i18n.ts": "sha256-0ada0c5da558fa79ab99a39a051c531fc1ef8355644f8159ff279a43412453f5",
       "pdf/src/ports.ts": "sha256-579fe71fc6c33cc9a5dec5bb809c7d88801c25aaddb0915ed36b15e02ceda7e2",
       "pdf/tsconfig.json": "sha256-69bb388f358599be5f24275be84e5d8aa25bde6ad99142f0996fea3732a8b1bb",
-      "pdf/ui/pdf.bundle.mjs": "sha256-9e6b6124593065d1edb112b70dad80f260b2b38806703d2b997f47319857c6a8",
+      "pdf/ui/pdf.bundle.mjs": "sha256-14ebd2315a3b653857b1df6cecc7bb42020cdcaeb8df7c47569eb540e99c387f",
       "plugin.json": "sha256-2cada55c0c5f4011ee2803cd07b37c5a730364cf2ba55bb077d593dd59c342ab",
       "slides/chunk-KJBIS3ER.bundle.mjs": "sha256-799c70db2a4ab862c2044f68bcb89d26d3670c6da60d4ae9ef67c0bebfcff466",
       "slides/chunk-S27FL5SX.bundle.mjs": "sha256-613bb99469e682b72b4a2f92e7ef74c6e44906da91b83994a116fb75b456dfbf",
       "slides/chunk-SQZWMIXK.bundle.mjs": "sha256-71e9c1cf64534cc04a517255e6ee77a7f5aaebbd098e56621761fe103d514dbd",
       "slides/chunk-UXKLK3NE.bundle.mjs": "sha256-7689367dc3563be988c7b4a2c32d8e7568cd4b724645f8b14da9b45c48cd856f",
       "slides/page.mjs": "sha256-2343f9122e45a9b5f53cbd6e4a0ab153a757813ea8dac66ed35a38ba853ab2b6",
-      "slides/slides.bundle.mjs": "sha256-607213bce8c292d78b0dd27c2af7dff31e829bfa0ecd7bc6de85a6288dd615cd",
+      "slides/slides.bundle.mjs": "sha256-d26762071a777dcd1838c281036f55b17670e8d72487b484079b296dd35bcf54",
       "slides/styles.css": "sha256-4bf582cc07b043611842d3e0322afcc383ddea1d7ad35db0012e388099e64af9",
       "spreadsheets/copy.mjs": "sha256-0bac1387bdd4b9a4e92a5e77949cd8fb419148f214a7dccff2a26bbe96d05a31",
       "spreadsheets/fragment.mjs": "sha256-03419f1ba4a0b4e4f3e51d4ffcdc274b5b9e126212485b3b28abff0e9a365bd8",
@@ -2055,7 +2055,7 @@
     "description": "Create reminders and schedule workspace jobs.",
     "expectedDigests": {
       "README.md": "sha256-fd4567622fc4f956ecc56fc45216d81d114f1ff224eb91e6dd3b76aaf81ee2b8",
-      "jini-agent-tools.json": "sha256-facb1e2f14d028466cce6edd6a019391e2a8bf865611089d0bb2d65f6187af77",
+      "jini-agent-tools.json": "sha256-b362caec08e3dfb287ceb202b87671b50f62e313936c1ad78f95486135575161",
       "jini-calendar-sources.json": "sha256-cd19e8de9bc398dfc0c117d08e7ce8cb76074813ed5b797a99f1bb4ea7d60000",
       "lib/anchors.mjs": "sha256-c7591327dac7f23cb525beade6937efc8bfa4cff0d5f8d8fba0d0e9b48b81e69",
       "lib/handlers.mjs": "sha256-b8f1ca95c8492d945ab00323db77a795652fcf7c3fab07213bf619e94e66a821",
@@ -2083,7 +2083,7 @@
       "ui/copy.mjs": "sha256-2754879b0b45644423dbf764ef166ab932465ad2464e5671edac83fc67043554",
       "ui/scheduler.css": "sha256-9abf9762bac5ddaf8f34863fde75f040b2e19f1e0369068648f5a4060324da8a",
       "ui/scheduler.html": "sha256-b6dbcd3f322280c67a1327cf9c69c75f5f3524523b954de7db6d809b5c824432",
-      "ui/scheduler.mjs": "sha256-293bb1b059fef848615b845615c6ca8f669b759a1d6e0ca5010677aa5cf28596"
+      "ui/scheduler.mjs": "sha256-8343f8ba53ccb7e7e1aa76db8ce9bf1abf0854280ebd95e504d533a1aba2754a"
     }
   },
   {
@@ -2728,7 +2728,7 @@
       "README.md": "sha256-19dbb81b2acef9f0c17f6cbf025088a0a90d6097d701e5f96984a7f33d78a654",
       "jini-agent-tools.json": "sha256-9d5b6d126e6462a611ab12149b27e5f0b7fa57d2b9acc7bc7c85f974912a2833",
       "plugin.json": "sha256-9148bb32be3fcdfa6ffa315e3e13018bbb09a940b34fd25206073f4503efd273",
-      "providers.mjs": "sha256-020c2a680549f7a746f60641c4847e537a038fb598d7b9a8c04b9799fca4e6fd",
+      "providers.mjs": "sha256-df00901ba51fe2f8356cd593ee42fd1a04fdd4755685964e408291688f1040f7",
       "rpc.mjs": "sha256-01e683a23bcfc92ee310553b1111a815dc229a61989c95ff793a42a0bae2eeb3",
       "search.mjs": "sha256-f1797d1eab8ad472c6337850caf679d70afbc288a0e6135b195ca28c6d0563f7",
       "skills/compare-products/SKILL.md": "sha256-b15f258c4726a2d26ad009c8a95347620aad86094ac688b83e4a742ddaab33b3",
