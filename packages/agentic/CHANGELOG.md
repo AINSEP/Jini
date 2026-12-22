@@ -16,7 +16,11 @@
 
 - The package installs `@jini-ai/protocol` for its public render adapter types. Host React remains optional.
 
-## Unreleased
+## 0.7.44
+
+- `page.read_text` keeps line breaks, tabs and runs of spaces in field and editor values, so reading a document and filling it back no longer flattens it. Bidirectional, zero-width and other control characters are still removed.
+
+- Restore everyday vocabulary on the tool definitions used at runtime.
 
 - Add shared hover, drag/reorder, checked-state, clear, and paginated visible-text page tools. Trusted desktop hosts can opt into size-capped screenshots delivered as model image blocks.
 

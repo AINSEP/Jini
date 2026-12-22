@@ -1,4 +1,16 @@
-## Unreleased
+## 0.7.44
+
+- Keep Claude signed in and its saved sessions resumable when personal settings are off. App mode now relies on strict MCP configuration and `--setting-sources project,local` instead of a temporary `CLAUDE_CONFIG_DIR`, and warns when an older CLI lacks that flag. Claude's personal auto memory stays off in this mode.
+
+- Codex resume now applies the launch's approval policy and sandbox. `LiveBinding.launch` carries the invocation arguments.
+
+- Do not fail a Codex run on an `error` line that its turn survives. The error now ends the run only when the turn fails or the stream stops without completing. Otherwise its text is kept as a status event.
+
+- Route diagnostics through the shared logger so the log-safety ratchet passes. The `routine-wake-reconcile-failed` log entry now reports the error's class and code instead of its message; the `onError` callback still receives the original error.
+
+- `resolveNativeToolPolicy` accepts the `mcp-only-personal` preset (Claude and Codex): the operator's own MCP servers and settings, with shell, file write, web, subagents and workflows off.
+
+- OpenCode runs use `--auto` on builds that list it instead of `--dangerously-skip-permissions`. Help-text probing now matches whole flags only.
 
 - Provide app-scoped CLI configuration strategies and normalize Codex web searches and Cursor tool calls into observed tool events.
 

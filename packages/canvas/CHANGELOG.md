@@ -1,4 +1,6 @@
-## Unreleased
+## 0.7.44
+
+- Route diagnostics through the shared logger so the log-safety ratchet passes. The `routine-wake-reconcile-failed` log entry now reports the error's class and code instead of its message; the `onError` callback still receives the original error.
 
 - Document the React 18 requirement for the stock Excalidraw adapter. Other Canvas entries retain React 19 support.
 

@@ -1,3 +1,7 @@
+## 0.7.44
+
+- Route diagnostics through the shared logger so the log-safety ratchet passes. The `routine-wake-reconcile-failed` log entry now reports the error's class and code instead of its message; the `onError` callback still receives the original error.
+
 ## 0.7.28
 
 - Release 0.7.28. No functional change in this package; versions move together.

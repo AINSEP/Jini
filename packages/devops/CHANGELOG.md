@@ -1,4 +1,8 @@
-## Unreleased
+## 0.7.44
+
+- Route diagnostics through the shared logger so the log-safety ratchet passes. The `routine-wake-reconcile-failed` log entry now reports the error's class and code instead of its message; the `onError` callback still receives the original error.
+
+- Refresh the published capability index for typed tool permission refusals and blocked publish messages.
 
 - Index the centered admin tab recovery state and its page toolbar visibility signal.
 - Index the shared browser stale-chunk recovery helpers for capability lookup.

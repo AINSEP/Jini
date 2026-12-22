@@ -1,3 +1,7 @@
+## 0.7.44
+
+- Restore everyday search words on the site evidence tool.
+
 ## 0.7.32
 
 - Export `safeErrorSummary` for bounded, core-redacted summaries of thrown values and expose `redactedError` through both diagnostics entry points.

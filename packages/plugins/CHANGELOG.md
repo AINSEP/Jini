@@ -191,7 +191,15 @@ parentPort, binding, registerSdkResolver, realImport }, { importModule })` to
 - Private glue package retains behavior and public barrels while process/source-grep artifacts are archived or consolidated.
 - Distribution includes runtime output, release documentation and required assets only. Process records and per-job neutrality checks are no longer part of the package surface.
 
-## Unreleased
+## 0.7.44
+
+- Show the host's approval guidance and the added access when a plugin update cannot reload without owner approval.
+
+- A provider plugin that is disabled or times out while its setup is still running no longer publishes its provider factories. Boot and `loadProviderPlugins` now share one in-flight load of a provider plugin instead of retiring each other's.
+
+- Restore everyday search words on the plugin management tools.
+
+- site_describe_capabilities no longer says its entries are filtered to the caller, and the plugin draft create and write tools name the manifest capabilities and contributes keys each registration needs.
 
 - Share publisher identity validation with core, retain the built-in incumbent on duplicate publisher IDs, and omit broken unrelated installed manifests from admission with warnings while preserving link refusals.
 

@@ -271,7 +271,23 @@
 - Identity tools moved to user-management/server; analytics moved to the analytics package and trash to cms/trash. Settings use a principal lookup port, generic tool/HTTP/clock types come from core, and the nonexistent ./widgets entry was removed.
 - Distribution includes runtime output, release documentation and required assets only. Process records and per-job neutrality checks are no longer part of the package surface.
 
-## Unreleased
+## 0.7.44
+
+- Queue document reads past the two-at-a-time limit instead of failing them; a waiting read ends as soon as its signal aborts.
+
+- Show redacted validation reasons on blocked publish rows and carry typed permission refusals across tool execution.
+
+  A permission refusal whose class is listed only under `blocked` shows the generic blocked message.
+
+- Publish `@jini-ai/core/tool-description` and `@jini-ai/core/tool-arguments`. The cms tool registrations import these leaves instead of the core root.
+
+- Give publishing destination failures actionable, redacted copy and preserve incident references on peer push routes.
+
+- Raw routes that answer their own 5xx after the failure was recorded now reach the client unchanged, with one incident record instead of two. New export: `markOwnedRouteAnswer`.
+
+- Restore search keywords and example requests dropped from tool metadata.
+
+- site_describe_capabilities no longer says its entries are filtered to the caller, and the plugin draft create and write tools name the manifest capabilities and contributes keys each registration needs.
 
 - `./media`: `blobStoreFromObjectStore({ store })` — `BlobStorePort` as a view over `@jini-ai/core/object-store`, keys unchanged (`computeBlobStorageKey`), `putIfAbsent` → atomic `ifAbsent`, absent `get` throws `blob '<key>' was not found`.
 

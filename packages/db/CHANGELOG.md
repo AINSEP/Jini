@@ -1,4 +1,6 @@
-## Unreleased
+## 0.7.44
+
+- A transaction started on an open Node SQLite handle while another is active now runs as a savepoint instead of failing.
 
 - Add a lazy builtin SQLite overload to `openSqliteConnection` while preserving host-injected handles.
 - Publish an authored example for running a prepared database transfer.

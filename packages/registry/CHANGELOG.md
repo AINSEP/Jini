@@ -1,3 +1,7 @@
+## 0.7.44
+
+- Index host tool search vocabulary in the keywords field for both plain and structured descriptions.
+
 ## 0.7.12
 
 - **Migration for strict TypeScript hosts.** The catalog owns transactions. Pass a database with `exec` and `prepare` to `createSqliteCatalogStoreFactory`. Remove the extra `transaction` property from inline `ToolCatalogSqliteDb` adapters.
