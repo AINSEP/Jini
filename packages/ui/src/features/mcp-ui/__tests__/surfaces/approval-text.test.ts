@@ -62,8 +62,51 @@ describe('message text on approval cards', () => {
   it('shows the message of a generic approval above the closed technical details', () => {
     const value = 'Hi Sam,\nplease pay today.';
     const spec = toolApprovalConfirmation({ descriptor: { id: 'email.send' }, input: { to: 'sam@example.com', message: { bodyText: value } }, locale: 'en' });
-    expect(spec.details).toEqual([{ label: 'Body text', value }]);
+    expect(spec.details).toEqual([{ label: 'To', value: 'sam@example.com' }, { label: 'Message.body text', value }]);
     const html = renderConfirmationDocument({ title: spec.title, details: spec.details, detailDisclosure: spec.detailDisclosure!, confirm: { label: 'Send', toolName: 't', params: {} } });
     expect(visibleText(parse(html))).toContain(value);
+  });
+
+  const approve = (input: unknown, details: { label: string; value: unknown }[] = []) =>
+    toolApprovalConfirmation({ descriptor: { id: 'email.send' }, input, locale: 'en', details });
+
+  it('shows every argument openly, hides secrets and counts the rows past twelve', () => {
+    const spec = approve({ to: ['sam@example.com', 'kim@example.com'], smtpPassword: 'hunter2', urgent: true, retries: 3 });
+    expect(spec.details).toEqual([
+      { label: 'To', value: 'sam@example.com, kim@example.com' },
+      { label: 'Smtp password', value: 'Hidden value, 7 characters' },
+      { label: 'Urgent', value: true },
+      { label: 'Retries', value: 3 },
+    ]);
+    expect(JSON.stringify(spec)).not.toContain('hunter2');
+    const many = approve(Object.fromEntries(Array.from({ length: 15 }, (_, index) => [`field${index}`, index])));
+    expect(many.details).toHaveLength(12);
+    expect(many.detailDisclosure?.label).toBe('Details (3 more fields)');
+  });
+
+  it('adds what the host left out after its own rows', () => {
+    const body = 'Hi Sam,\nplease pay today.';
+    const host = [{ label: 'Recipient', value: 'sam@example.com' }];
+    expect(approve({ to: 'sam@example.com', subject: 'Invoice', cc: 'kim@example.com', body }, host).details).toEqual([
+      ...host, { label: 'Body', value: body }, { label: 'Not shown above', value: 'subject, cc' },
+    ]);
+  });
+
+  it('shows the words of an HTML message above its closed source', () => {
+    const html = '<p>Hi Sam &amp; Kim,</p><p>please <b>pay</b> today.</p>';
+    const spec = approve({ html });
+    expect(spec.details).toEqual([
+      { label: 'HTML', value: 'Hi Sam & Kim,\nplease pay today.' },
+      { label: 'HTML', value: html },
+    ]);
+  });
+
+  it('reads a crafted run of colons once and keeps prose after a # or @ open', () => {
+    const colons = `.a {${':'.repeat(100_000)}}`;
+    expect(body(colons).querySelector('.mcpui-detail-code')).toBeNull();
+    for (const value of ['# Please send {amount: 100} to me {a: b}', '@sam pay me today, it is urgent. {a: b}']) {
+      expect(visibleText(body(value))).toContain(value);
+    }
+    expect(body('@media screen {\n  .a:hover { color: red; }\n}').querySelector('.mcpui-detail-code')).not.toBeNull();
   });
 });

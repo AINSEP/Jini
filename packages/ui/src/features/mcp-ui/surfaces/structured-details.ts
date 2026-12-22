@@ -2,6 +2,7 @@ import type { SurfaceDetail } from '@jini-ai/core/contracts/cards';
 export type { SurfaceDetail } from '@jini-ai/core/contracts/cards';
 /** Shared value presentation for confirmation, form and outcome details. Never interprets HTML. */
 import { escapeHtml } from '@jini-ai/core/text';
+import { isStylesheet } from './is-stylesheet.js';
 
 type ValueContext = { value: unknown; path: string; labels: Readonly<Record<string, string>>; format?: SurfaceDetail['format'] };
 type DiffContext = ValueContext & { previous: unknown };
@@ -50,16 +51,15 @@ function isJson({ value }: { value: string }, _options = {}): boolean {
   }
 }
 
-/** A whole stylesheet: opens with a selector and ends with a closed rule. Prose that merely holds braces is not. */
-function isCss({ value }: { value: string }, _options = {}): boolean {
-  if (!/^\s*(?:[.#:*@\[]|(?:html|body|div|span|h[1-6])\b)[^{}]*\{/i.test(value)) return false;
-  return value.trimEnd().endsWith('}') && /\{[^{}]*:[^{}]*\}/.test(value);
+/** Text that opens with a tag, comment or doctype. */
+export function isHtml({ value }: { value: string }, _options = {}): boolean {
+  return /^\s*<(?:!doctype\b|!--|[a-z][a-z0-9-]*(?:\s|\/?>))/i.test(value);
 }
 
 /** Only content that is clearly code may stay closed; anything that could be a message is shown. */
 function codeKind({ value, path, format }: { value: string; path: string; format?: SurfaceDetail['format'] }, _options = {}): string | undefined {
-  if (/css$/i.test(path) || isCss({ value })) return 'CSS';
-  if (/^\s*<(?:!doctype\b|!--|[a-z][a-z0-9-]*(?:\s|\/?>))/i.test(value)) return 'HTML';
+  if (/css$/i.test(path) || isStylesheet({ value })) return 'CSS';
+  if (isHtml({ value })) return 'HTML';
   if (isJson({ value })) return 'JSON';
   return format === 'code' ? 'Code' : undefined;
 }

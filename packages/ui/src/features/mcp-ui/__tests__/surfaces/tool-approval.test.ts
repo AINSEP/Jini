@@ -90,7 +90,7 @@ describe('tool approval confirmation', () => {
       errorCode: 'TOOL_APPROVAL',
       title: 'Publish static site?',
       description: 'Ships the site.',
-      details,
+      details: [...details, { label: 'Not shown above', value: 'target' }],
       danger: true,
       detailDisclosure: {
         label: approvalText({ locale: 'en', key: 'Details' }),
