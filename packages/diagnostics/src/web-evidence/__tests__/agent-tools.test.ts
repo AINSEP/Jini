@@ -16,6 +16,7 @@ it("publishes one read-only, site-scoped evidence tool with bounded inputs", () 
     collectAccessibility: { type: "boolean" },
   });
   expect(tool!.description).toContain("EVIDENCE, NOT VERDICTS");
+  expect(tool!.description).toContain("absence of an observation is never evidence");
   expect(tool!.description).toContain("site-relative paths, never URLs");
   expect(tool!.description).toContain("never submits a form or any non-GET request");
 });
