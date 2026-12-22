@@ -25,14 +25,7 @@ export function useComposerView({ composer, slots, attachmentPicker, workingDire
    */
   const draftRef = useRef(composer.draft);
   draftRef.current = composer.draft;
-  const [discoveryMenuOpen, setDiscoveryMenuOpen] = useState(false);
-  const attachmentCount = composer.attachments.length;
-  const previousAttachmentCount = useRef(attachmentCount);
-  useEffect(() => {
-    // Pane drops bypass the picker. Close once the shared composer state gains an attachment.
-    if (attachmentCount > previousAttachmentCount.current) setDiscoveryMenuOpen(false);
-    previousAttachmentCount.current = attachmentCount;
-  }, [attachmentCount]);
+  const { discoveryMenuOpen, setDiscoveryMenuOpen } = useDiscoveryMenu(composer.attachments.length);
   const [slashActiveIndex, setSlashActiveIndex] = useState(0);
   const [dismissedSlashDraft, setDismissedSlashDraft] = useState<string | null>(null);
   const [pickerMenuPosition, setPickerMenuPosition] = useState<CSSProperties>();
@@ -223,25 +216,10 @@ export function useComposerView({ composer, slots, attachmentPicker, workingDire
     return true;
   }
 
-  function submitMessage() {
-    // Button and Enter share the same guards so refused sends leave the menu alone.
-    if (disabled || sendDisabled || !composer.canSubmit) return;
-    setDiscoveryMenuOpen(false);
-    onSend();
-  }
-
-  function submitFromEnter(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (disabled || !composer.canSubmit) return;
-    // Cmd/Ctrl+Enter uses the host shortcut; ChatPane routes it through the ordinary send guards.
-    // `sendDisabled` is deliberately NOT consulted here: hosts can offer a shortcut while a run
-    // itself blocks ordinary sends. ChatPane queues or delivers live without cancelling the run.
-    if ((event.metaKey || event.ctrlKey) && onInterrupt) {
-      setDiscoveryMenuOpen(false);
-      onInterrupt();
-      return;
-    }
-    submitMessage();
-  }
+  const { submitMessage, submitFromEnter } = composerSubmit({
+    composer, disabled, sendDisabled, onInterrupt, onSend,
+    closeDiscoveryMenu: () => setDiscoveryMenuOpen(false),
+  });
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.nativeEvent.isComposing) return;
@@ -283,6 +261,46 @@ export function useComposerView({ composer, slots, attachmentPicker, workingDire
   }
 
   return { attachmentInputRef, textareaRef, discoveryMenuOpen, setDiscoveryMenuOpen, setSlashActiveIndex, setDismissedSlashDraft, pickerMenuPosition, slashMenuPosition, workdirOpen, setWorkdirOpen, workdirDraft, setWorkdirDraft, discoveryGroups, leadingAccessories, footerLeadingAccessory, footerAccessories, plusMenuItems, hasDiscoveryItems, slash, slashOpen, slashActiveOption, selectSlashItem, selectPlusItem, toggleWorkdir, confirmWorkdir, submitMessage, handleKeyDown, handleAttachmentChange, handleAttachmentPaste };
+}
+
+/** Discovery "+" menu open state; an attachment arriving from any path closes it. */
+function useDiscoveryMenu(attachmentCount: number) {
+  const [discoveryMenuOpen, setDiscoveryMenuOpen] = useState(false);
+  const previousAttachmentCount = useRef(attachmentCount);
+  useEffect(() => {
+    // Pane drops bypass the picker. Close once the shared composer state gains an attachment.
+    if (attachmentCount > previousAttachmentCount.current) setDiscoveryMenuOpen(false);
+    previousAttachmentCount.current = attachmentCount;
+  }, [attachmentCount]);
+  return { discoveryMenuOpen, setDiscoveryMenuOpen };
+}
+
+/** The send button's and the Enter key's submit paths. */
+function composerSubmit({ composer, disabled, sendDisabled, onInterrupt, onSend, closeDiscoveryMenu }: {
+  composer: ComposerProps['composer']; disabled: boolean; sendDisabled: boolean;
+  onInterrupt: ComposerProps['onInterrupt']; onSend: ComposerProps['onSend']; closeDiscoveryMenu: () => void;
+}, _options = {}) {
+  function submitMessage() {
+    // Button and Enter share the same guards so refused sends leave the menu alone.
+    if (disabled || sendDisabled || !composer.canSubmit) return;
+    closeDiscoveryMenu();
+    onSend();
+  }
+
+  function submitFromEnter(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (disabled || !composer.canSubmit) return;
+    // Cmd/Ctrl+Enter uses the host shortcut; ChatPane routes it through the ordinary send guards.
+    // `sendDisabled` is deliberately NOT consulted here: hosts can offer a shortcut while a run
+    // itself blocks ordinary sends. ChatPane queues or delivers live without cancelling the run.
+    if ((event.metaKey || event.ctrlKey) && onInterrupt) {
+      closeDiscoveryMenu();
+      onInterrupt();
+      return;
+    }
+    submitMessage();
+  }
+
+  return { submitMessage, submitFromEnter };
 }
 
 interface OpenPopovers {
