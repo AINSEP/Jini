@@ -223,7 +223,7 @@ function geometry(block: Element, rects: DOMRect[], origin: DOMRect) {
   const lineHeight = parseFloat(style.lineHeight) || undefined;
   const leading = lineHeight ? (lineHeight - rects[0]!.height) / 2 : 0;
   return { x: x - origin.left, y: union.top - leading - origin.top, w, h: union.bottom - union.top + leading * 2, align,
-    ...(lineHeight && { lineHeight }) };
+    ...(lineHeight !== undefined && { lineHeight }) };
 }
 
 /** The lines and underline sources of one text node, or undefined when it must stay a picture. */

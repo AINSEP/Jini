@@ -16,9 +16,13 @@ export type SlideCapture = {
 };
 export type OpenSlideCapture = (input: { scale: number; signal?: AbortSignal | undefined }) => Promise<SlideCapture>;
 export type PdfMerger = (input: { title: string; pages: AsyncIterable<Uint8Array> }) => Promise<Uint8Array>;
+/** Slides with no text at all count in neither number. */
+export type PptxSummary = { editableSlides: number; pictureSlides: number };
+export type SlideRenderOptions = { onPptxSummary?: (summary: PptxSummary) => void };
 export type SlideRenderer = {
   capture(html: string, signal?: AbortSignal | undefined): Promise<string>;
-  render(deck: SlideDeck, documents: SlideDocuments, format: DeckExportFormat, index: number, signal?: AbortSignal | undefined): Promise<Uint8Array>;
+  render(deck: SlideDeck, documents: SlideDocuments, format: DeckExportFormat, index: number, signal?: AbortSignal | undefined,
+    options?: SlideRenderOptions): Promise<Uint8Array>;
 };
 
 export type SlideFailure = (failure: { operation: string; error: unknown }) => void;
