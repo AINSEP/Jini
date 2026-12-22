@@ -102,7 +102,6 @@
   border-radius: var(--jini-radius-md, .5rem);
   overflow: hidden;
 }
-.jini-calendar__grid[data-view="day"] { grid-template-columns: 1fr; }
 .jini-calendar__weekdays {
   grid-column: 1 / -1;
   display: grid;
@@ -120,8 +119,51 @@
 }
 .jini-calendar__grid:not([data-view="day"]) .jini-calendar__day .jini-calendar__dow { display: none; }
 .jini-calendar__grid[data-view="month"] .jini-calendar__day {
-  block-size: calc(7 * var(--jini-space-4, 1rem));
+  block-size: calc(8 * var(--jini-space-4, 1rem));
   overflow: auto;
+}
+.jini-calendar button.jini-calendar__more {
+  display: block;
+  color: var(--jini-calendar-muted);
+  background: transparent;
+  border-color: transparent;
+  padding: 0 var(--jini-space-1, .25rem);
+  margin-top: var(--jini-space-1, .25rem);
+}
+.jini-calendar__grid:is([data-view="day"], [data-view="week"]) {
+  grid-auto-rows: auto;
+  align-content: start;
+  max-block-size: calc(40 * var(--jini-space-4, 1rem));
+  overflow: auto;
+}
+.jini-calendar__grid[data-view="day"] { grid-template-columns: auto minmax(0, 1fr); }
+.jini-calendar__grid[data-view="week"] { grid-template-columns: auto repeat(7, minmax(0, 1fr)); }
+.jini-calendar__grid[data-view="week"] .jini-calendar__weekdays {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: var(--jini-calendar-base);
+}
+.jini-calendar__grid[data-view="week"] .jini-calendar__weekdays > :first-child { grid-column-start: 2; }
+/* Subgrid rows keep every day's hours level with the axis, however many events an hour holds. */
+.jini-calendar__axis,
+.jini-calendar__grid:is([data-view="day"], [data-view="week"]) .jini-calendar__day {
+  display: grid;
+  grid-row: span 26;
+  grid-template-rows: subgrid;
+  row-gap: 0;
+}
+.jini-calendar__axis {
+  background: var(--jini-calendar-base);
+  color: var(--jini-calendar-muted);
+  font-size: var(--jini-font-size-xs, .75rem);
+  text-align: end;
+  white-space: nowrap;
+}
+.jini-calendar__tick { padding-inline: var(--jini-space-2, .5rem); }
+.jini-calendar__tick, .jini-calendar__hour {
+  min-block-size: calc(2 * var(--jini-space-4, 1rem));
+  border-block-start: thin solid var(--jini-calendar-line);
 }
 .jini-calendar__day {
   background: var(--jini-calendar-base);
@@ -223,7 +265,10 @@
 }
 @container (max-width: 24rem) {
   .jini-calendar__grid:not([data-view="day"]) { grid-template-columns: 1fr; }
-  .jini-calendar__weekdays { display: none; }
+  .jini-calendar__weekdays, .jini-calendar__grid[data-view="week"] .jini-calendar__axis { display: none; }
+  .jini-calendar__grid[data-view="week"] .jini-calendar__day { display: block; }
+  .jini-calendar__grid[data-view="week"] .jini-calendar__hour:empty { display: none; }
+  .jini-calendar__grid[data-view="week"] .jini-calendar__hour { min-block-size: 0; border: 0; }
   .jini-calendar__grid:not([data-view="day"]) .jini-calendar__day {
     min-block-size: calc(2 * var(--jini-space-4, 1rem));
     block-size: auto;

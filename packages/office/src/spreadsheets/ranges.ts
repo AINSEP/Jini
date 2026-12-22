@@ -3,6 +3,7 @@ import { checkCoordinates, checkLimit, checkSheetSize, type SheetLimits } from '
 import type { SheetCell, SheetDocument, SheetEdit, Worksheet } from './ports.js';
 import { applyNumberFormat, captureWorkbook } from './workbook.js';
 import type { WorkbookContent, SheetPatch, Matrix } from './model.js';
+import { applyLayout, layoutKeys, manageSheet, type FormatPatch } from './layout.js';
 
 export function emptyWorksheet(name: string): Worksheet {
   return { name, rows: 0, columns: 0, cells: [] };
@@ -117,21 +118,35 @@ function addSheet({ workbook }: WorkbookContent, name: string, emptyWorksheet: (
 const formats = { currency: '$#,##0.00', number: '#,##0.00', percent: '0.00%', date: 'yyyy-mm-dd', general: 'General' } as const;
 const currencies = { USD: '$', EUR: '€', GBP: '£', JPY: '¥', CAD: 'CA$', AUD: 'A$' } as const;
 
-function formatCells(content: WorkbookContent, patch: Extract<SheetPatch, { op: 'sheet.format' }>) {
+/** A cell range, or whole columns (B:D) or rows (2:5) across the visible grid. */
+function formatArea(tab: Worksheet, range: string) {
+  const columns = /^([a-z]+):([a-z]+)$/iu.exec(range);
+  if (columns) return bounds(`${columns[1]}1:${columns[2]}${Math.max(60, tab.rows + 20)}`);
+  const rows = /^([1-9][0-9]*):([1-9][0-9]*)$/u.exec(range);
+  if (!rows) return bounds(range);
+  const area = bounds(`A${rows[1]}:A${rows[2]}`);
+  area.end.column = Math.max(26, tab.columns + 6) - 1;
+  return area;
+}
+
+function formatCells(content: WorkbookContent, patch: FormatPatch) {
   const tab = worksheet(content, patch.sheet);
-  const columns = /^([a-z]+):([a-z]+)$/iu.exec(patch.range);
-  const range = columns ? `${columns[1]}1:${columns[2]}${Math.max(60, tab.rows + 20)}` : patch.range;
-  const area = bounds(range);
-  const symbol = currencies[patch.currency ?? 'USD'];
-  const pattern = patch.format === 'currency' ? `"${symbol}"#,##0${patch.currency === 'JPY' ? '' : '.00'}` : formats[patch.format];
-  content.workbook = applyNumberFormat(content.workbook, tab.name, area, pattern);
-  return content;
+  const layout = layoutKeys.some((key) => patch[key] !== undefined);
+  if (!patch.format && !layout) throw new OfficeError('invalid-range', 'Supply a number format, a style or a layout change.');
+  const area = formatArea(tab, patch.range);
+  if (patch.format) {
+    const symbol = currencies[patch.currency ?? 'USD'];
+    const pattern = patch.format === 'currency' ? `"${symbol}"#,##0${patch.currency === 'JPY' ? '' : '.00'}` : formats[patch.format];
+    content.workbook = applyNumberFormat(content.workbook, tab.name, area, pattern);
+  }
+  return layout ? applyLayout(content, patch, tab.name, area) : content;
 }
 
 export async function patchWorkbook(content: WorkbookContent, patch: SheetPatch, calculate?: (document: SheetDocument) => Promise<SheetDocument>) {
   const next = structuredClone(content);
   if (patch.op === 'sheet.capture') return captureNative(next, patch.grid);
   if (patch.op === 'sheet.format') return formatCells(next, patch);
+  if (patch.op === 'sheet.manage_sheet') return manageSheet(next, patch);
   applyPatch(next, patch);
   // A chart changes presentation only. Avoid touching cached cell results.
   if (patch.op !== 'sheet.add_chart' && calculate) next.workbook = await calculate(next.workbook);
@@ -139,7 +154,7 @@ export async function patchWorkbook(content: WorkbookContent, patch: SheetPatch,
   return next;
 }
 
-function applyPatch(next: WorkbookContent, patch: Exclude<SheetPatch, { op: 'sheet.capture' | 'sheet.format' }>) {
+function applyPatch(next: WorkbookContent, patch: Exclude<SheetPatch, { op: 'sheet.capture' | 'sheet.format' | 'sheet.manage_sheet' }>) {
   switch (patch.op) {
     case 'sheet.edit':
     case 'sheet.set_range':

@@ -8,6 +8,12 @@ export interface SheetChart {
   style: 'bar' | 'line' | 'area' | 'pie';
 }
 
+export interface SheetCellStyle {
+  bold?: boolean | undefined; italic?: boolean | undefined; underline?: boolean | undefined; strikethrough?: boolean | undefined;
+  fontSize?: number | undefined; fontFamily?: string | undefined; color?: string | undefined; background?: string | undefined;
+  align?: 'left' | 'center' | 'right' | undefined; verticalAlign?: 'top' | 'middle' | 'bottom' | undefined; wrap?: boolean | undefined;
+}
+
 export type SheetPatch =
   | { op: 'sheet.capture'; grid: string }
   | { op: 'sheet.edit'; edits: SheetEdit[] }
@@ -15,8 +21,14 @@ export type SheetPatch =
   | { op: 'sheet.add_rows'; sheet?: string | undefined; values: Matrix }
   | { op: 'sheet.add_sheet'; name: string }
   | ({ op: 'sheet.add_chart' } & SheetChart)
-  | { op: 'sheet.format'; sheet?: string | undefined; range: string; format: 'currency' | 'number' | 'percent' | 'date' | 'general';
-    currency?: 'USD' | 'EUR' | 'GBP' | 'JPY' | 'CAD' | 'AUD' | undefined }
+  | { op: 'sheet.format'; sheet?: string | undefined; range: string; format?: 'currency' | 'number' | 'percent' | 'date' | 'general' | undefined;
+    currency?: 'USD' | 'EUR' | 'GBP' | 'JPY' | 'CAD' | 'AUD' | undefined;
+    style?: SheetCellStyle | undefined; merge?: boolean | undefined;
+    columnWidth?: number | undefined; rowHeight?: number | undefined;
+    hideColumns?: boolean | undefined; hideRows?: boolean | undefined;
+    freeze?: { rows: number; columns: number } | undefined }
+  | { op: 'sheet.manage_sheet'; action: 'rename' | 'delete' | 'move'; sheet?: string | undefined; name?: string | undefined;
+    position?: number | undefined }
   | { op: 'sheet.recalc' };
 
 export interface WorkbookContent {

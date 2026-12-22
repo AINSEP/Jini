@@ -10,6 +10,7 @@ const messages = new Map([
 export const empty = 'No events in this range.';
 export const loading = 'Loading events…';
 export const limit = 'Showing the first 200 events. Choose a shorter range to see more.';
+export const more = (count) => `+${count} more`;
 export function refusal({ code }) {
   return messages.get(code) ?? 'Calendar unavailable. Please try again.';
 }

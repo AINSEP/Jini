@@ -114,6 +114,20 @@ it('reopens rows, history and blobs and retries queued cleanup after a provider 
   ]);
 });
 
+it('permanently deletes a row with its history at the current revision', async () => {
+  const work = await createSqliteUnitOfWork<{ doc: string }>(connection().kernel);
+  const docs = work.store('doc');
+  const ref = 'gone' as OfficeRef<'doc'>;
+  await docs.transact(async tx => {
+    await tx.create(ref, 'text');
+    await tx.appendHistory(ref, { revision: 1, snapshot: 'text' });
+  });
+  await expect(docs.transact(tx => tx.delete!(ref, 2))).rejects.toMatchObject({ code: 'stale-revision' });
+  await docs.transact(tx => tx.delete!(ref, 1));
+  await expect(docs.read(ref)).resolves.toBeUndefined();
+  await expect(docs.transact(tx => tx.readHistory(ref))).resolves.toEqual([]);
+});
+
 it('checks the CAS update count even for simultaneous writes enlisted in one transaction', async () => {
   const work = await createSqliteUnitOfWork<{ doc: string }>(connection().kernel);
   const docs = work.store('doc');

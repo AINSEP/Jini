@@ -52,6 +52,12 @@ function transactionFor<Row, Ref extends string>(
     async setTrash(ref, expectedRevision, trashed) {
       return change(getTable(), ref, expectedRevision, current => ({ ...current, trashed }));
     },
+    async delete(ref, expectedRevision) {
+      const { rows, history } = getTable();
+      matchRevision(ref, expectedRevision, requireRow(ref, rows.get(ref)).revision);
+      rows.delete(ref);
+      history.delete(ref);
+    },
   };
 }
 

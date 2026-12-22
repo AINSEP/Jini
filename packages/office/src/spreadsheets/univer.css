@@ -4,6 +4,9 @@
 :is(.jini-office-spreadsheets__surface, [data-office-spreadsheets-portal]) {
   --univer-gray-0: var(--jini-office-spreadsheets-grid-surface, var(--jini-surface, Canvas));
   --univer-gray-50: var(--jini-office-spreadsheets-grid-surface, var(--jini-surface, Canvas));
+}
+/* In dark mode the engine reads these two as ink, so host surface colours would hide text. */
+:is(.jini-office-spreadsheets__surface, [data-office-spreadsheets-portal]):not([data-color-scheme="dark"]) {
   --univer-gray-100: var(--jini-office-spreadsheets-grid-surface-raised, var(--jini-bg-elevated, Canvas));
   --univer-gray-200: var(--jini-office-spreadsheets-grid-border, var(--jini-border, GrayText));
 }

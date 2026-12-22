@@ -98,6 +98,19 @@ export const tools = [
     },
   }),
   tool({
+    name: "spreadsheet_signals", title: "Rank columns against a target", summary: "Rank which columns best predict a chosen target column.",
+    use: "The user asks which fields predict, drive or correlate with an outcome, or what the strongest signals are.",
+    near: "You need totals or averages for known fields. Use spreadsheet_query.",
+    arguments: "target names the outcome column: two values, or a number. positive picks the value counted as a hit; it defaults to the larger number or the rarer text.",
+    returns: "Columns ordered by heldOut (AUC for two values, 0.5 is chance; R2 for numbers, 0 is chance), with correlation and lift per value. Each column is scored alone, not as a combined model.",
+    effect: "Reads the table and returns statistics without changing it.",
+    fails: "An unknown target column, a target with one value, or a text target with more than two values.",
+    keywords: ["predict", "correlation", "lift", "feature importance", "drivers", "signals", "auc", "target", "rank"],
+    queries: ["which columns predict churn", "what are the most important signals", "what drives revenue"],
+    inputSchema: schema({ ...source, target: { type: "string", minLength: 1, maxLength: 256, description: "Outcome column name." },
+      positive: { type: "string", maxLength: 256, description: "Target value counted as a hit." } }, ["target"], { table: "customers", target: "churned" }),
+  }),
+  tool({
     name: "spreadsheet_export", title: "Export a spreadsheet result", summary: "Serialize a loaded table or query result to CSV or JSON.",
     use: "The user wants to save the result of their spreadsheet analysis.",
     near: "You need a small preview in chat. Use spreadsheet_query.",
@@ -131,7 +144,7 @@ function downloadFor(engine: Engine) {
 
 type Input = {
   table?: string; jiniAttachmentId?: string; sheet?: string; steps?: unknown; sql?: string; offset?: number;
-  format?: "csv" | "json"; fileName?: string; exportId?: string;
+  format?: "csv" | "json"; fileName?: string; exportId?: string; target?: string; positive?: string;
 };
 
 function attachmentInput(input: Input, raw: unknown, maxBytes: number) {
@@ -169,6 +182,12 @@ function argumentBytes(args: unknown) {
   return Buffer.byteLength(JSON.stringify(limitedArgs) ?? "");
 }
 
+/** Name the argument that failed, so the caller can correct it. */
+function problems(errors: { keyword: string; instanceLocation: string; error: string }[]) {
+  return errors.filter(({ keyword }) => keyword !== "properties").slice(0, 3)
+    .map(({ instanceLocation, error }) => (instanceLocation.slice(2) || "arguments") + ": " + error).join(" ");
+}
+
 export async function invoke(engine: Engine, name: string, args: unknown, attachmentMetadata: unknown, signal: AbortSignal) {
   const validator = validators.get(name);
   if (!validator) return fail({ code: "unknown_tool", message: "Unknown spreadsheet tool." });
@@ -176,7 +195,8 @@ export async function invoke(engine: Engine, name: string, args: unknown, attach
     return fail({ code: "too_large", message: "Spreadsheet arguments exceed 256 KiB." });
   }
   // Validate the declared input before dispatching even when the MCP client skips validation.
-  if (!validator.validate(args).valid) return fail({ code: "bad_input", message: "Provide arguments matching the tool schema." });
+  const checked = validator.validate(args);
+  if (!checked.valid) return fail({ code: "bad_input", message: "Provide arguments matching the tool schema. " + problems(checked.errors) });
   const input = args as Input;
   if (name === "spreadsheet_load") {
     const file = attachmentInput(input, attachmentMetadata, engine.maxAttachmentBytes);
@@ -192,6 +212,7 @@ export async function invoke(engine: Engine, name: string, args: unknown, attach
 
 async function analyze(engine: Engine, name: string, input: Input, selection: Parameters<Engine["describe"]>[0], signal: AbortSignal) {
   if (name === "spreadsheet_describe") return engine.describe(selection);
+  if (name === "spreadsheet_signals") return engine.signals({ ...selection, target: input.target!, positive: input.positive, signal });
   if (name === "spreadsheet_query") {
     const page = { ...selection, offset: input.offset ?? 0 };
     return input.sql === undefined

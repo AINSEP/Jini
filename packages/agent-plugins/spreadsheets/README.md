@@ -12,6 +12,7 @@ CSV and TSV use the first row as headers. Detection supports comma, semicolon, t
 | --- | --- |
 | `spreadsheet_load` | Load the granted attachment into an optional `table` name. |
 | `spreadsheet_tables` | List loaded names and row counts. |
+| `spreadsheet_signals` | Rank columns by how well each one alone predicts a target column, with correlation and lift per value. |
 | `spreadsheet_describe` | Inspect worksheet names, the selected sheet, headers, inferred types, row count, sample rows and column statistics. |
 | `spreadsheet_query` | Run up to 12 steps and return up to 200 result rows per page, total row count, and `nextOffset` when another page is available. |
 | `spreadsheet_export` | Return `fileName`, `mediaType`, `data`, and `rowCount` as CSV or JSON. Pass the preview recipe to export the same result. |
