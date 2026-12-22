@@ -1,0 +1,189 @@
+import { childAt, descendants, relationId, type XmlElement } from './office-xml.js';
+import type { PptxPart } from './pptx-package.js';
+
+/** Percent of the slide, measured from its top left corner. */
+export interface PptxBox { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
+export interface PptxTextStyle { readonly points?: number; readonly bold?: boolean; readonly color?: string }
+
+/** Text, names and links come from the file. Treat them as untrusted. */
+export interface PptxShape {
+  readonly kind: 'shape' | 'picture' | 'table' | 'chart' | 'graphic';
+  /** What a layout reserves this place for, such as `title`, `subtitle`, `text`, `content` or `picture`. */
+  readonly placeholder?: string;
+  /** Absent when a slide leaves the position to its layout. */
+  readonly box?: PptxBox;
+  /** Hex color, a gradient written as `#A to #B`, or `picture`. */
+  readonly fill?: string;
+  readonly style?: PptxTextStyle;
+  /** One entry for each paragraph or table row. */
+  readonly text: readonly string[];
+  /** Path of an entry in the presentation's images. */
+  readonly image?: string;
+}
+
+export interface PptxSurface { readonly background?: string; readonly backgroundImage?: string; readonly shapes: readonly PptxShape[] }
+
+type Size = { readonly width: number; readonly height: number };
+type Box = PptxBox;
+/** Resolves a theme color name, such as `accent1`, to its value. */
+export type Palette = ReadonlyMap<string, string>;
+
+const shapeKinds: Readonly<Record<string, PptxShape['kind']>> = { sp: 'shape', pic: 'picture', graphicFrame: 'graphic' };
+const placeholderNames: Readonly<Record<string, string>> = {
+  ctrTitle: 'title', subTitle: 'subtitle', obj: 'content', body: 'text', pic: 'picture', tbl: 'table', dt: 'date', ftr: 'footer', sldNum: 'slide number',
+};
+/** Theme slots a master maps by default. A master can choose others in its color map. */
+const defaultColorMap: Readonly<Record<string, string>> = { bg1: 'lt1', tx1: 'dk1', bg2: 'lt2', tx2: 'dk2' };
+
+export function themeColors(theme: PptxPart | undefined): [string, string][] {
+  const scheme = childAt({ element: theme?.root, path: ['themeElements', 'clrScheme'] });
+  return (scheme?.children ?? []).flatMap(({ name, children }) => {
+    const value = children[0]?.attributes.lastClr ?? children[0]?.attributes.val;
+    return value && /^[\da-f]{6}$/i.test(value) ? [[name, `#${value.toUpperCase()}`] as [string, string]] : [];
+  });
+}
+
+export function paletteOf({ theme, master }: { theme: PptxPart | undefined; master: PptxPart }): Palette {
+  const colors = new Map(themeColors(theme));
+  const map = { ...defaultColorMap, ...childAt({ element: master.root, path: ['clrMap'] })?.attributes };
+  for (const [name, slot] of Object.entries(map)) {
+    const color = colors.get(slot);
+    if (color) colors.set(name, color);
+  }
+  return colors;
+}
+
+/** Say that a color is lighter or darker than the named one. The exact shade would need PowerPoint's own color math. */
+function shadeOf(color: XmlElement): string {
+  const names = new Set(color.children.map(child => child.name));
+  if (names.has('lumOff') || names.has('tint')) return ' (lighter)';
+  return names.has('lumMod') || names.has('shade') ? ' (darker)' : '';
+}
+
+function fillOf({ element, palette }: { element: XmlElement | undefined; palette: Palette }): string | undefined {
+  if (childAt({ element, path: ['blipFill'] })) return 'picture';
+  const gradient = childAt({ element, path: ['gradFill', 'gsLst'] })?.children ?? [];
+  const colors = [childAt({ element, path: ['solidFill'] }), ...gradient].flatMap(holder => {
+    const color = holder?.children[0];
+    const value = color?.attributes.val;
+    if (!color || !value) return [];
+    const known = color.name === 'schemeClr' ? palette.get(value) : /^[\da-f]{6}$/i.test(value) && `#${value.toUpperCase()}`;
+    return known ? [known + shadeOf(color)] : [];
+  });
+  return colors.length ? colors.join(' to ') : undefined;
+}
+
+function backgroundOf({ part, palette }: { part: PptxPart; palette: Palette }): string | undefined {
+  const background = childAt({ element: part.root, path: ['cSld', 'bg'] });
+  const reference = childAt({ element: background, path: ['bgRef'] });
+  // A reference holds its color directly, like a solid fill.
+  if (reference) return fillOf({ palette, element: { ...reference, children: [{ ...reference, name: 'solidFill' }] } });
+  return fillOf({ element: childAt({ element: background, path: ['bgPr'] }), palette });
+}
+
+/** One string per paragraph. Empty paragraphs only add space on a slide. */
+export function paragraphs(element: XmlElement): string[] {
+  return descendants({ element, name: 'p' }).map(paragraph => paragraph.children.map(run =>
+    run.name === 'br' ? ' ' : childAt({ element: run, path: ['t'] })?.text ?? '').join('').trim()).filter(Boolean);
+}
+
+function numbers({ element, names }: { element: XmlElement | undefined; names: readonly [string, string] }): [number, number] | undefined {
+  const [first, second] = names.map(name => Number(element?.attributes[name] ?? NaN));
+  return Number.isFinite(first) && Number.isFinite(second) ? [first!, second!] : undefined;
+}
+
+function boxOf({ transform, prefix = '' }: { transform: XmlElement | undefined; prefix?: 'ch' | '' }): Box | undefined {
+  const [offset, extent] = prefix ? ['chOff', 'chExt'] : ['off', 'ext'];
+  const position = numbers({ element: childAt({ element: transform, path: [offset!] }), names: ['x', 'y'] });
+  const size = numbers({ element: childAt({ element: transform, path: [extent!] }), names: ['cx', 'cy'] });
+  return position && size && { x: position[0], y: position[1], width: size[0], height: size[1] };
+}
+
+type Placed = { readonly shape: XmlElement; readonly box: Box | undefined };
+
+/** Shapes inside a group use the group's own coordinates. Convert them to slide coordinates. */
+function ungroup(group: XmlElement): Placed[] {
+  const transform = childAt({ element: group, path: ['grpSpPr', 'xfrm'] });
+  const outer = boxOf({ transform });
+  const inner = boxOf({ transform, prefix: 'ch' });
+  const shapes = placedShapes(group);
+  if (!outer || !inner || !inner.width || !inner.height) return shapes;
+  const scaleX = outer.width / inner.width;
+  const scaleY = outer.height / inner.height;
+  return shapes.map(({ shape, box }) => ({ shape, box: box && {
+    x: outer.x + (box.x - inner.x) * scaleX, y: outer.y + (box.y - inner.y) * scaleY, width: box.width * scaleX, height: box.height * scaleY,
+  } }));
+}
+
+export function placedShapes(tree: XmlElement | undefined): Placed[] {
+  return (tree?.children ?? []).flatMap((shape): Placed[] => {
+    if (shape.name === 'grpSp') return ungroup(shape);
+    // The other branches repeat the same content for older versions of PowerPoint.
+    if (shape.name === 'AlternateContent') return placedShapes(shape.children[0]);
+    if (!shapeKinds[shape.name]) return [];
+    const transform = childAt({ element: shape, path: ['spPr', 'xfrm'] }) ?? childAt({ element: shape, path: ['xfrm'] });
+    return [{ shape, box: boxOf({ transform }) }];
+  });
+}
+
+export function placeholderOf(shape: XmlElement): string | undefined {
+  const holder = shape.children.find(child => /^nv.*Pr$/.test(child.name));
+  const placeholder = childAt({ element: holder, path: ['nvPr', 'ph'] });
+  if (!placeholder) return undefined;
+  const type = placeholder.attributes.type ?? 'obj';
+  return placeholderNames[type] ?? type;
+}
+
+function kindOf(shape: XmlElement): PptxShape['kind'] {
+  if (shape.name !== 'graphicFrame') return shapeKinds[shape.name]!;
+  const data = childAt({ element: shape, path: ['graphic', 'graphicData'] })?.children[0]?.name;
+  return data === 'tbl' ? 'table' : data === 'chart' ? 'chart' : 'graphic';
+}
+
+function percentBox({ box, size }: { box: Box; size: Size }): Box {
+  const percent = (value: number, whole: number) => Math.round(value / whole * 1000) / 10;
+  return { x: percent(box.x, size.width), y: percent(box.y, size.height), width: percent(box.width, size.width), height: percent(box.height, size.height) };
+}
+
+function shapeText(shape: XmlElement): string[] {
+  const rows = descendants({ element: shape, name: 'tr' });
+  if (rows.length) return rows.map(row => row.children.filter(cell => cell.name === 'tc').map(cell => paragraphs(cell).join(' ')).join(' | '));
+  return paragraphs(shape);
+}
+
+export function textStyle({ style, palette }: { style: XmlElement | undefined; palette: Palette }): PptxTextStyle | undefined {
+  const points = Number(style?.attributes.sz) / 100;
+  const color = fillOf({ element: style, palette });
+  const found = { ...(points && { points }), ...(style?.attributes.b === '1' && { bold: true }), ...(color && { color }) };
+  return Object.keys(found).length ? found : undefined;
+}
+
+/** The part holding the picture a shape or background shows. A linked web picture has none. */
+function imageOf({ element, part }: { element: XmlElement | undefined; part: PptxPart }): string | undefined {
+  const blip = childAt({ element, path: ['blipFill', 'blip'] });
+  const id = blip && relationId(blip);
+  return part.links.find(link => link.id === id)?.target;
+}
+
+type Scene = { readonly part: PptxPart; readonly size: Size; readonly palette: Palette };
+
+function readShape({ shape, box }: Placed, { part, size, palette }: Scene): PptxShape {
+  const placeholder = placeholderOf(shape);
+  const properties = childAt({ element: shape, path: ['spPr'] });
+  const fill = shape.name === 'sp' ? fillOf({ element: properties, palette }) : undefined;
+  // A layout sets the style of its placeholder. A plain text box sets it on the text itself.
+  const style = textStyle({ palette, style: childAt({ element: shape, path: ['txBody', 'lstStyle', 'lvl1pPr', 'defRPr'] })
+    ?? descendants({ element: shape, name: 'rPr' })[0] });
+  const image = imageOf({ element: shape.name === 'pic' ? shape : properties, part });
+  return { kind: kindOf(shape), text: shapeText(shape), ...(placeholder && { placeholder }), ...(box && { box: percentBox({ box, size }) }),
+    ...(fill && { fill }), ...(style && { style }), ...(image && { image }) };
+}
+
+/** Read what a slide, layout or master draws, from back to front. */
+export function readSurface(scene: Scene): PptxSurface {
+  const { part, palette } = scene;
+  const background = backgroundOf({ part, palette });
+  const backgroundImage = imageOf({ element: childAt({ element: part.root, path: ['cSld', 'bg', 'bgPr'] }), part });
+  return { ...(background && { background }), ...(backgroundImage && { backgroundImage }),
+    shapes: placedShapes(childAt({ element: part.root, path: ['cSld', 'spTree'] })).map(placed => readShape(placed, scene)) };
+}
