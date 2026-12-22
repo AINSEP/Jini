@@ -74,6 +74,8 @@ export const IT: ChatDictionary = {
   "Fetch": "Recupera",
   "File": "File",
   "Files": "File",
+  "Finished with 1 tool error": "Terminato con 1 errore di strumento",
+  "Finished with {count} tool errors": "Terminato con {count} errori di strumenti",
   "Finished with no output.": "Completato senza output.",
   "Folders ({count})": "Cartelle ({count})",
   "Full CLI access": "Accesso completo alla CLI",

@@ -74,6 +74,8 @@ export const ZH_TW: ChatDictionary = {
   "Fetch": "擷取",
   "File": "檔案",
   "Files": "檔案",
+  "Finished with 1 tool error": "已完成，有 1 個工具錯誤",
+  "Finished with {count} tool errors": "已完成，有 {count} 個工具錯誤",
   "Finished with no output.": "已完成，無輸出。",
   "Folders ({count})": "資料夾（{count}）",
   "Full CLI access": "完整 CLI 存取權限",

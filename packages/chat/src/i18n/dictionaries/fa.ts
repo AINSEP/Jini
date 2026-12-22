@@ -74,6 +74,8 @@ export const FA: ChatDictionary = {
   "Fetch": "واکشی",
   "File": "فایل",
   "Files": "فایل‌ها",
+  "Finished with 1 tool error": "با ۱ خطای ابزار تمام شد",
+  "Finished with {count} tool errors": "با {count} خطای ابزار تمام شد",
   "Finished with no output.": "بدون خروجی پایان یافت.",
   "Folders ({count})": "پوشه‌ها ({count})",
   "Full CLI access": "دسترسی کامل CLI",

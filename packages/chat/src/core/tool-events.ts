@@ -207,3 +207,18 @@ function canonicalSearchWindow({ events, wrapper, wrapperIndex, call }: {
   const resultIndex = !call.matchInput ? -1 : events.findIndex(other => other.kind === 'tool_result' && other.toolUseId === wrapper.id);
   return resultIndex === -1 ? [wrapperIndex + 1, events.length, false] : [wrapperIndex + 1, resultIndex, true];
 }
+
+/**
+ * How many of one turn's tool calls ended in an error. Each call counts once, by its final result,
+ * and a failure later retried under a new call id still counts. A delegated wrapper and its
+ * canonical row are one call, so they are folded first.
+ * @complexity That of {@link foldDelegatedWrapperCalls}.
+ * @example failedToolCallCount({ events: message.events }); // 2
+ */
+export function failedToolCallCount({ events }: { events: AgentEvent[] | undefined }, _options: Record<string, never> = {}): number {
+  const failed = new Map<string, boolean>();
+  for (const event of foldDelegatedWrapperCalls({ events: dedupeToolUsesById({ events }) })) {
+    if (event.kind === 'tool_result') failed.set(event.toolUseId, event.isError === true);
+  }
+  return [...failed.values()].filter(Boolean).length;
+}

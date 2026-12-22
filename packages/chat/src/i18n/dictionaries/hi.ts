@@ -74,6 +74,8 @@ export const HI: ChatDictionary = {
   "Fetch": "प्राप्त करें",
   "File": "फ़ाइल",
   "Files": "फ़ाइलें",
+  "Finished with 1 tool error": "1 टूल त्रुटि के साथ समाप्त",
+  "Finished with {count} tool errors": "{count} टूल त्रुटियों के साथ समाप्त",
   "Finished with no output.": "बिना आउटपुट के पूरा हुआ।",
   "Folders ({count})": "फ़ोल्डर ({count})",
   "Full CLI access": "पूर्ण CLI एक्सेस",

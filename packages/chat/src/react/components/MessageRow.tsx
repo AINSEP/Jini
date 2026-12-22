@@ -5,7 +5,7 @@ import { MID_RUN_USER_MESSAGE_EXT_EVENT_NAME } from './MidRunUserMessage.js';
 import { useSurfaceAnswerContexts } from './mcp-ui-question-input.js';
 import { terminalMessageNotice, continuingRunNotice } from '../../core/durable-projection.js';
 import type { ChatUsageSummary } from '../../core/turn-usage.js';
-import { usageEndLabel, usageLayout, useMessageUsage, useUsageSummary } from './MessageRow.usage.js';
+import { toolErrorEndLabel, usageEndLabel, usageLayout, useMessageUsage, useUsageSummary } from './MessageRow.usage.js';
 /**
  * @module MessageRow
  *
@@ -168,12 +168,13 @@ type UsageSummaryHooks = typeof defaultUsageSummaryHooks;
 export function UsageSummary({ usage, showTotal, message, awaitingAnswer, hooks = defaultUsageSummaryHooks }: { usage: ChatUsageSummary; showTotal: boolean; message?: ChatMessage; awaitingAnswer?: boolean } & { hooks?: UsageSummaryHooks | undefined }) {
   const t = hooks.useT();
   const label = usageEndLabel({ usage, ...(message === undefined ? {} : { message }), ...(awaitingAnswer === undefined ? {} : { awaitingAnswer }) });
-  const { text, title, ariaLabel } = hooks.useUsageSummary({ usage }, { showTotal, label });
+  const end = toolErrorEndLabel({ label, ...(message === undefined ? {} : { message }) });
+  const { text, title, ariaLabel } = hooks.useUsageSummary({ usage }, { showTotal, label: end.key, labelValues: end.values });
   if (!text) return null;
   return (
     <div className="jini-message-usage" title={title} role="note" aria-label={ariaLabel}>
       {label === 'Done' ? <span className="jini-message-usage-dot" aria-hidden>●</span> : null}
-      {t(label)} · {text}
+      {t(end.key, end.values)} · {text}
     </div>
   );
 }

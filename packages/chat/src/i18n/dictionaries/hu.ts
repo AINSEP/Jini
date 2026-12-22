@@ -74,6 +74,8 @@ export const HU: ChatDictionary = {
   "Fetch": "Lekérés",
   "File": "Fájl",
   "Files": "Fájlok",
+  "Finished with 1 tool error": "1 eszközhibával fejeződött be",
+  "Finished with {count} tool errors": "{count} eszközhibával fejeződött be",
   "Finished with no output.": "Kimenet nélkül befejeződött.",
   "Folders ({count})": "Mappák ({count})",
   "Full CLI access": "Teljes CLI-hozzáférés",

@@ -74,6 +74,8 @@ export const ID: ChatDictionary = {
   "Fetch": "Ambil",
   "File": "Berkas",
   "Files": "File",
+  "Finished with 1 tool error": "Selesai dengan 1 kesalahan alat",
+  "Finished with {count} tool errors": "Selesai dengan {count} kesalahan alat",
   "Finished with no output.": "Selesai tanpa keluaran.",
   "Folders ({count})": "Folder ({count})",
   "Full CLI access": "Akses penuh CLI",

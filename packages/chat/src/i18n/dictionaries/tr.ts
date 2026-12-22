@@ -74,6 +74,8 @@ export const TR: ChatDictionary = {
   "Fetch": "Getir",
   "File": "Dosya",
   "Files": "Dosyalar",
+  "Finished with 1 tool error": "1 araç hatasıyla tamamlandı",
+  "Finished with {count} tool errors": "{count} araç hatasıyla tamamlandı",
   "Finished with no output.": "Çıktı olmadan tamamlandı.",
   "Folders ({count})": "Klasörler ({count})",
   "Full CLI access": "Tam CLI erişimi",

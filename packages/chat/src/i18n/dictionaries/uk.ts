@@ -74,6 +74,8 @@ export const UK: ChatDictionary = {
   "Fetch": "Отримати",
   "File": "Файл",
   "Files": "Файли",
+  "Finished with 1 tool error": "Завершено з 1 помилкою інструмента",
+  "Finished with {count} tool errors": "Завершено з помилками інструментів: {count}",
   "Finished with no output.": "Завершено без виводу.",
   "Folders ({count})": "Теки ({count})",
   "Full CLI access": "Повний доступ до CLI",
