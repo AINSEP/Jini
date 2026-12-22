@@ -88,6 +88,10 @@ describe('the ./remixicon.css subpath export reaches built output', () => {
     );
   });
 
+  it('exports the font file itself, so a bundler can resolve it by package name', () => {
+    expect(existsSync(resolve(PACKAGE_ROOT, manifest.exports['./remixicon.woff2'] as string))).toBe(true);
+  });
+
   it('is inside a directory the package actually publishes', () => {
     // `files` is `["dist", ...negations]`; a target that escaped `dist/` would resolve locally in
     // this monorepo (where a host symlinks the checkout) and 404 for anyone installing the tarball.
