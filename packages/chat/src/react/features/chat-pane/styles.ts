@@ -1632,6 +1632,7 @@ export const CHAT_PANE_STYLES = `
   font-size: 13px;
 }
 .jini-chat-pane .op-card-head {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1643,6 +1644,22 @@ export const CHAT_PANE_STYLES = `
   text-align: left;
   cursor: pointer;
   color: inherit;
+}
+/* The to-do head holds its own toggle button: without this it keeps the browser's button face
+   (low contrast in dark) and only takes the width of its text. */
+.jini-chat-pane .jini-op-todo-toggle {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
 }
 .jini-chat-pane .jini-op-status { display: inline-flex; flex-shrink: 0; }
 .jini-chat-pane .jini-op-status-ok { color: #4e875f; }

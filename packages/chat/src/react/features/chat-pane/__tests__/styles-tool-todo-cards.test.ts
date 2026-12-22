@@ -5,4 +5,10 @@ describe('CHAT_PANE_STYLES - tool and to-do cards', () => {
   it('separates reply text from the tool cards around it', () => {
     expect(CHAT_PANE_STYLES).toContain('.jini-message-assistant > :is(.jini-message-tools, .jini-tool-group) + *,');
   });
+
+  it('lets the to-do toggle fill the head without a browser button face', () => {
+    const rule = /\.jini-chat-pane \.jini-op-todo-toggle\s*\{([^}]*)\}/.exec(CHAT_PANE_STYLES)?.[1] ?? '';
+    expect(rule).toMatch(/flex:\s*1;/);
+    expect(rule).toMatch(/background:\s*none/);
+  });
 });
