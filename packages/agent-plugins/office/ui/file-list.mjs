@@ -178,7 +178,7 @@ function showCreate(view) {
 
 function bindView(view) {
   view.run = command => { void run(view, command); };
-  view.openFile = row => { void view.open(view.piece, 'editor', { ref: row.ref ?? row.id }); };
+  view.openFile = row => { void view.open(view.piece, 'editor', { ref: fileRef(row) }); };
   view.startRename = row => { view.renaming = fileRef(row); renderResults(view); };
   view.stopRename = row => {
     view.renaming = undefined;

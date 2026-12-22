@@ -67,7 +67,7 @@ function renameRow(view, item, row) {
 export function fileRow(view, row) {
   const item = element(view.root, 'li', 'jini-office-file');
   item.dataset.ref = String(fileRef(row));
-  if (view.renaming === fileRef(row)) return renameRow(view, item, row);
+  if (view.renaming !== undefined && view.renaming === fileRef(row)) return renameRow(view, item, row);
   const tools = element(view.root, 'span', 'jini-office-file-actions');
   tools.append(...actionButtons(view, row));
   item.append(icon(view.root, view.kind), titleNode(view, row), dateNode(view, row), tools);
