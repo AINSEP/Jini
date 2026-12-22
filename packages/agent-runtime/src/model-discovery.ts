@@ -466,6 +466,8 @@ export async function resolveModelForLaunch(
   const strictSelection = catalogSelection === 'require-listed' || Boolean(context.model && def.validateLaunchModel);
   const catalog = await discovery.discoverModels({ context }, { ...probeOptions, deps, staleWhileRevalidate: !strictSelection });
   checkLaunchModel({ def, model: context.model, catalog });
+  const pinned = unverifiedPin({ def, model: context.model, catalog });
+  if (pinned) return unverifiedLaunch({ def, pinned, catalog, deps, effort });
   const resolution = await launchResolution({ def, context, catalog, deps, discovery }, optional);
   if (resolution.status !== 'resolved') throw new Error(resolution.reason);
   const launchEffort = launchEffortFor({ def, catalog, resolution, effort }, { selectedFromCatalog: Boolean(catalogSelection && context.model) });
@@ -477,6 +479,24 @@ function checkLaunchModel({ def, model, catalog }: { def: ModelDiscoveryDefiniti
   if (model === undefined) return;
   const refusal = def.validateLaunchModel?.({ model, catalog });
   if (refusal) throw new RuntimeSelectionError(refusal);
+}
+
+/** A failed probe leaves only packaged hints, which can neither confirm nor rule out a pin, so the CLI
+ * gets it unchanged and refuses it itself. Definitions that disable custom input still reject unlisted IDs. */
+function unverifiedPin({ def, model, catalog }: { def: ModelDiscoveryDefinition; model: string | undefined; catalog: ModelCatalogSnapshot }): string | undefined {
+  // Without a diagnostic no probe failed: a static definition's declared list is its whole catalog.
+  if (catalog.freshness !== 'offline-fallback' || catalog.diagnostics.length === 0) return undefined;
+  const accepted = def.supportsCustomModel !== false || catalog.models.some(row => row.id === model);
+  return accepted ? model : undefined;
+}
+
+function unverifiedLaunch({ def, pinned, catalog, deps, effort }: {
+  def: ModelDiscoveryDefinition; pinned: string; catalog: ModelCatalogSnapshot; deps: ModelDiscoveryDeps; effort: string | undefined;
+}) {
+  const resolution = launchEvidence({ id: pinned, preferred: pinned, catalog, deps, source: catalog.source });
+  // Hints cannot refute an explicit effort either; only an empty or legacy one gets the default level.
+  const launchEffort = normalizeReasoningSelection({ agent: def, model: catalog.models.find(row => row.id === pinned), effort });
+  return { model: pinned, catalog, resolution, ...(launchEffort ? { effort: launchEffort } : {}) };
 }
 
 function launchModelId({ context, catalog, resolution }: {

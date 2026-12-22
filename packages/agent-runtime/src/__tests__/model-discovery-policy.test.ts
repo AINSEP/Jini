@@ -777,3 +777,28 @@ it('validates effort using a catalog alias without substituting its resolved ID'
   await expect(resolveModelForLaunch({ ...required, effort: 'low' }, options))
     .rejects.toThrow("Unknown effort 'low' for 'runtime'. Available effort levels: high.");
 });
+
+describe('pinned model while the live list is unavailable', () => {
+  const hints = { fallbackModels: () => [{ id: 'sonnet', label: 'Sonnet (alias)', identityKind: 'alias' as const }, { id: 'first-v2', label: 'First', identityKind: 'concrete' as const }] };
+  const failing = () => {
+    const deps = hostDeps();
+    const port = createAgentModelDiscovery({ agentId: 'claude', configuration: hints, deps,
+      probes: hostProbes({ catalog: async () => { throw new ModelProbeError('offline'); } }) });
+    return { deps, def: { ...port, id: 'claude', reasoningOptions: [{ id: 'medium', label: 'Medium' }, { id: 'high', label: 'High' }] } };
+  };
+
+  it.each([undefined, 'prefer-listed', 'require-listed'] as const)('passes a pinned alias or ID unchanged (%s)', async (catalogSelection) => {
+    const { deps, def } = failing();
+    for (const model of ['sonnet', 'private-v9']) {
+      const launch = await resolveModelForLaunch({ def, context: { ...context, model }, effort: 'high', deps },
+        catalogSelection ? { catalogSelection } : {});
+      expect(launch).toMatchObject({ model, effort: 'high', resolution: { status: 'resolved', id: model, source: 'offline-fallback' } });
+    }
+  });
+
+  it('keeps refusing an unlisted ID when the definition disables custom models', async () => {
+    const { deps, def } = failing();
+    await expect(resolveModelForLaunch({ def: { ...def, supportsCustomModel: false }, context: { ...context, model: 'private-v9' }, deps }))
+      .rejects.toThrow('The configured selection has no concrete model evidence.');
+  });
+});
