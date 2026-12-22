@@ -1032,6 +1032,31 @@ describe('RunLifecycle — inactivity watchdog', () => {
     expect(delivered.find((event) => event.kind === 'agent')?.payload).toEqual({ type: 'status', label: 'Stopped by inactivity watchdog', detail: 'inactivity-watchdog' });
   });
 
+  it('asks the run driver to stop its processes, and still finishes as failed', async () => {
+    const { lifecycle } = makeLifecycle();
+    const { run } = await lifecycle.start({ contextRef: 'ctx-1' }, { inactivityTimeoutMs: 1_000 });
+    const listener = vi.fn();
+    lifecycle.onCancelRequested({ runId: run.id, listener });
+
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    expect(listener).toHaveBeenCalledExactlyOnceWith({ runId: run.id, reason: 'inactivity-watchdog' });
+    expect((await lifecycle.get({ runId: run.id }))?.state).toBe('failed');
+  });
+
+  it('finishes the run even when a cancel listener throws', async () => {
+    const onInternalError = vi.fn();
+    const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) }, { onInternalError });
+    const { run } = await lifecycle.start({ contextRef: 'ctx-1' }, { inactivityTimeoutMs: 1_000 });
+    const error = new Error('listener failed');
+    lifecycle.onCancelRequested({ runId: run.id, listener: () => { throw error; } });
+
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    expect(onInternalError).toHaveBeenCalledWith({ source: 'inactivity-timeout', runId: run.id, error });
+    expect((await lifecycle.get({ runId: run.id }))?.state).toBe('failed');
+  });
+
   it('emit() resets the inactivity window', async () => {
     const { lifecycle } = makeLifecycle();
     const { run } = await lifecycle.start({ contextRef: 'ctx-1' }, { inactivityTimeoutMs: 1_000 });

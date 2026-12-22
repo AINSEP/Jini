@@ -165,6 +165,11 @@ export function createInactivityTimeoutHandler({ reportInternalError, getLifecyc
     try {
       // A deliberate inactivity kill is permanent for this attempt, not an auto-resume signal.
       await getLifecycle().emit({ runId, input: { event: 'agent', data: { type: 'status', label: 'Stopped by inactivity watchdog', detail: 'inactivity-watchdog' } } });
+      // `finish()` alone only closes the record. Cancel listeners are what stop the run's processes,
+      // and `cancel()` is a no-op after `finish()`, so request the stop first. A failing listener
+      // must not leave the run open.
+      await getLifecycle().cancel({ runId, reason: 'inactivity-watchdog' })
+        .catch(error => { reportInternalError({ source: 'inactivity-timeout', runId, error }); });
       await getLifecycle().finish({ runId, status: 'failed', code: null, signal: null, resumable: false });
     } catch (error) {
       reportInternalError({ source: 'inactivity-timeout', runId, error });
