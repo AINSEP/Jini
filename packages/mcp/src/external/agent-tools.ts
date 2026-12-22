@@ -20,8 +20,8 @@
  *   agent updating a server it just created would have to remember which tool it used the first
  *   time. HUMAN-CONFIRMED: this never writes silently. See the host's tool-registrations handler.
  * - `external_mcp_test_connection` — probes an already-saved, enabled hosted server live:
- *   connects once, lists advertised tools and closes. May refresh an OAuth grant; refuses a
- *   session without a live-probe port instead of treating configuration readiness as success.
+ *   connects once, lists advertised tools and closes. May refresh an OAuth grant; a session
+ *   without a live-probe port only checks that the saved configuration resolves.
  * - `external_mcp_oauth_connect` / `external_mcp_oauth_poll_device` — the two moves the hard
  *   constraint "the agent's job ends at handing over one link and then detecting completion"
  *   requires: start an authorization and hand back the one thing a human needs (a link, or a device
@@ -104,7 +104,7 @@ const EXTERNAL_MCP_TEST_CONNECTION_TOOL: AgentToolDefinition = {
 Use when: Verifying that an already-saved, enabled external MCP server is reachable and authenticating properly, or checking advertised tools before granting access.
 Don't use when: Reading saved configuration or OAuth status without probing — use external_mcp_list instead; viewing the assistant's live admitted tool roster — use external_mcp_get_admissions instead; running the rate-limited admin probe that throws on failure — use external_mcp_probe_connection instead; saving or updating a server — use external_mcp_save instead.
 Arguments: id (required, 1-64 chars) is the saved server ID from external_mcp_list; never accepts a draft configuration or credentials.
-Returns: { ok: true, body: { tools, probedAt } } on a live probe (or { ok: true } on fallback configuration resolution when no live-probe port is injected); refusals return { ok: false, reason } for unknown/disabled/unresolvable servers or { ok: false, status, body, credentialSetup? } on probe failure (e.g. MCP_AUTH_REJECTED, MCP_TIMEOUT, MCP_SERVER_UNREACHABLE).
+Returns: { ok: true, body: { tools, probedAt } } on a live probe (in a session without live probing, { ok: true } means only that the saved configuration resolves, not that the server is reachable); refusals return { ok: false, reason } for unknown/disabled/unresolvable servers or { ok: false, status, body, credentialSetup? } on probe failure (e.g. MCP_AUTH_REJECTED, MCP_TIMEOUT, MCP_SERVER_UNREACHABLE).
 Side effects: OAuth token resolution may contact the authorization provider and persist a refreshed grant; launches an approved local stdio command when probing stdio; does not invoke remote tools or alter the live assistant roster.
 Fails when: Caller lacks admin.integrations.manage permission (ForbiddenError), id is missing or empty (ToolInputError), or the execution signal is aborted before probing.
 Keywords: test mcp connection, verify integration, check mcp server. Examples: "Test whether my external MCP server connection works." "Check if the connected integration can reach its tools."`,
