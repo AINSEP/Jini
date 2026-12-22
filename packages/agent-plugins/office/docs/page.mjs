@@ -94,10 +94,11 @@ function editorControls(context, actions) {
   const { root, t } = context;
   const bar = node(root, 'div', 'jini-office-docs-actions');
   const review = button(context, 'Suggestion mode', () => {
-    review.setAttribute('aria-pressed', String(review.getAttribute('aria-pressed') !== 'true'));
+    review.setAttribute('aria-pressed', String(!reviewing()));
   });
   review.setAttribute('aria-pressed', 'false');
-  const save = button(context, 'Save document', () => actions.run(() => actions.save(review.getAttribute('aria-pressed') === 'true')));
+  const reviewing = () => review.getAttribute('aria-pressed') === 'true';
+  const save = button(context, 'Save document', () => actions.run(() => actions.save(reviewing())));
   const accept = button(context, 'Accept suggestions', () => actions.run(actions.accept));
   const undo = button(context, 'Undo edit', () => actions.run(actions.undo));
   const reload = button(context, 'Load latest and discard unsaved changes', actions.reload);
@@ -121,7 +122,7 @@ function editorControls(context, actions) {
   importWord.hidden = !actions.importWord;
   menu.append(importWord, input, ...downloads, print);
   bar.append(review, save, accept, undo, reload, menu);
-  return { bar, review, save, accept, undo, reload, downloads, print, importWord };
+  return { bar, review, reviewing, save, accept, undo, reload, downloads, print, importWord };
 }
 
 function refreshControls(controls, state, status, t) {
@@ -149,8 +150,8 @@ function editorStatus({ incoming, snapshot, dirty }, t) {
 }
 
 function mountDocument(context, hooks, target, snapshot, adapter) {
-  const { root, signal, t } = context;
-  const state = { snapshot, busy: false, dirty: false, incoming: undefined };
+  const { root, signal, t, onLeaveSave } = context;
+  const state = { snapshot, busy: false, writing: undefined, dirty: false, incoming: undefined };
   const frame = node(root, 'section', 'jini-office-docs jini-office-docs-embedded-document');
   const title = node(root, 'h2', 'jini-office-docs-title', snapshot.title);
   const status = node(root, 'p', 'jini-office-docs-status');
@@ -187,8 +188,24 @@ function mountDocument(context, hooks, target, snapshot, adapter) {
       replace(await hooks.docs.save(revision()));
       return;
     }
-    const next = await hooks.docs.edit({ ...target, expectedRevision: state.snapshot.revision, suggestion: review, patch: { op: 'doc.edit', html, review } });
-    if (!signal.aborted) replace(next);
+    replace(await edit(html, review));
+  }
+
+  async function edit(html, review) {
+    return hooks.docs.edit({ ...revision(), suggestion: review, patch: { op: 'doc.edit', html, review } });
+  }
+
+  /** Saves the edits the user leaves behind. Unsaved edits block every other action, so a running write is their save. */
+  function saveOnLeave() {
+    if (!state.dirty) return;
+    const saving = state.writing ?? edit(editor.read().html, controls.reviewing());
+    saving.catch(() => {});
+    onLeaveSave?.(saving, { id: target.ref, title: state.snapshot.title });
+  }
+
+  function close() {
+    try { saveOnLeave(); }
+    finally { editor.destroy(); }
   }
 
   function revision() {
@@ -200,9 +217,11 @@ function mountDocument(context, hooks, target, snapshot, adapter) {
     editor.setReadOnly?.(true);
     update();
     try {
-      return await action();
+      state.writing = Promise.resolve(action());
+      return await state.writing;
     } finally {
       state.busy = false;
+      state.writing = undefined;
       if (!signal.aborted) {
         editor.setReadOnly?.(state.snapshot.pending > 0);
         update();
@@ -256,7 +275,7 @@ function mountDocument(context, hooks, target, snapshot, adapter) {
   const unsubscribe = hooks.subscribe?.(target, onSnapshot);
   const request = connectedEditor({ editor, state, target, signal, save: html => write(() => save(html, false)) });
   const disconnect = hooks.connectLive?.(target, request);
-  return () => { disconnect?.(); unsubscribe?.(); editor.destroy(); };
+  return () => { disconnect?.(); unsubscribe?.(); close(); };
 }
 
 export function createDocsPage(hooks = {}) {
