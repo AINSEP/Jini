@@ -83,6 +83,10 @@ A document renderer emits `head` and `body` during construction. No consent code
 
 Shared cached documents contain declarations and policy snapshots, never visitor choices or region. A live host can include `context: '/_consent/context'` in its page config. Before reading cookies, the core requests that URL once with `no-store`; the host reads published settings only and responds with `{ enabled, policy, regionMode }`, resolving trusted region and setting the region cookie there. A changed policy reloads the document before installing consent. Static exports omit `context`, use `evidence: { mode: 'local' }`, and explicitly copy local declared URLs and both runtime assets; JSON URLs are invisible to an HTML asset crawl.
 
+## Cookie list
+
+`cookieListHtml({ config, updatedAt }, { held })` (`./site/cookie-list`) returns a section for the privacy page: the choice cookie, the known trackers in `held` or `hostChoices`, and the declared scripts, each with when it loads. It does not detect cookies that code sets itself. The date is written in UTC; the features asset rewrites it in the viewer's time zone.
+
 ## Plugin slots
 
 The slot set is open. Each kind is a string. A contribution for a kind that no slot defines yet waits until `defineSlot` arrives. Every register or inject call takes `(required, optional)` objects.

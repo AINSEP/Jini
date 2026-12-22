@@ -57,6 +57,7 @@
       "./site/http": "universal",
       "./site/validation": "universal",
       "./site/revisions": "universal",
+      "./site/cookie-list": "universal",
       "./site/privacy-page-template": "universal",
       "./site/settings": "universal",
       "./site/readiness": "node",
@@ -162,6 +163,11 @@
       "types": "./dist/site/revisions.d.ts",
       "import": "./dist/site/revisions.js",
       "default": "./dist/site/revisions.js"
+    },
+    "./site/cookie-list": {
+      "types": "./dist/site/cookie-list.d.ts",
+      "import": "./dist/site/cookie-list.js",
+      "default": "./dist/site/cookie-list.js"
     },
     "./site/privacy-page-template": {
       "types": "./dist/site/privacy-page-template.d.ts",

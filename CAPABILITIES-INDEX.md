@@ -2476,6 +2476,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/cookie-consent/site/hold-trackers` | `holdTrackerTags`, `HeldTracker` | universal | — |
 | `@jini-ai/cookie-consent/site/http` | `createSiteConsentHttp`, `readVisitorConsent`, `matchConsentPluginHttp`, `collectorDecision`, `receiptAllowsAnalytics`, `analyticsProof` | universal | — |
 | `@jini-ai/cookie-consent/site/pre-consent-cache` | `hasConsentGatedScripts`, `preConsentCacheControl`, `CACHE_CONTROL_PRE_CONSENT_TRACKING` | universal | Tovu |
+| `@jini-ai/cookie-consent/site/cookie-list` | `cookieListHtml`, `CookieListCopy`, `DEFAULT_COOKIE_LIST_COPY` | universal | — |
 | `@jini-ai/cookie-consent/site/privacy-page-template` | `privacyPageTemplate` | universal | — |
 | `@jini-ai/cookie-consent/site/readiness` | `consentDeclarationReadiness`, `ConsentWarning`, `ConsentDeclarationEvidence` | node | — |
 | `@jini-ai/cookie-consent/site/region-plugins` | `parseConsentContributions`, `toRegionResolvers`, `loadSiteRegionResolvers`, `ConsentContributionDefinition`, `LoadConsentContributions`, `ReportConsentPluginFailure`, `CONSENT_CONTRIBUTIONS_FILENAME`, `loadSiteConsentBridges`, `loadSiteConsentScripts` | universal | Tovu |
