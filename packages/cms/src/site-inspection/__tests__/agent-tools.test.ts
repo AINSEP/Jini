@@ -10,3 +10,10 @@ test("only the live URL schema accepts an origin and only the capabilities entry
     else expect(tool.inputSchema).not.toHaveProperty("properties.origin");
   }
 });
+
+test("the capabilities description does not claim its entries are filtered to the caller", () => {
+  const catalog = createSiteInspectionAgentToolCatalog({ readPermission: "read", capabilitiesVisibilityPermission: "assistant", maxPathLength: 2048, bodyBytes: { defaultMax: 1000, hardMax: 4000 }, descriptions: { profile: "profile", capabilities: "capabilities", live: "live", published: "published" } });
+  const description = catalog.find(tool => tool.name === "site_describe_capabilities")!.description!;
+  expect(description).toContain("not filtered by your permissions");
+  expect(description).not.toContain("visible to you");
+});

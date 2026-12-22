@@ -342,3 +342,20 @@ it('resolves an opaque screenshot reference through the host and never returns t
   });
   expect(resolveScreenshot).toHaveBeenCalledWith({ ref: 'frame-one' }, {});
 });
+
+describe('page.read_text content fidelity', () => {
+  it('returns a multi-line field value across pages, without bidi or zero-width characters', async () => {
+    const { execute } = page();
+    const value = '# Title\n\n    indented  twice\n\ttab';
+    node<HTMLInputElement>('entry').outerHTML = '<textarea data-agent-element="entry" data-agent-action="fill"></textarea>';
+    node<HTMLTextAreaElement>('entry').value = value.replace('Title', 'Ti\u202Etle\u200B');
+    const read = (cursor: number) => execute({ capabilityId: 'page.read_text', input: { handle: 'entry', maxChars: 10, cursor } }) as Promise<{ text: string; nextCursor?: number }>;
+    let text = '';
+    for (let cursor: number | undefined = 0; cursor !== undefined;) {
+      const chunk = await read(cursor);
+      text += chunk.text;
+      cursor = chunk.nextCursor;
+    }
+    expect(text).toBe(value);
+  });
+});

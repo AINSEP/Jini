@@ -141,7 +141,7 @@ export function mapToolExecutionResult({ result, toolId }: { result: Awaited<Ret
     case "completed":
       return withRepairText(completedResult({ output: result.output }), result.normalizationNotes);
     case "denied":
-      return err({ content: `tool "${toolId}" was denied for this caller` });
+      return err({ content: (result.errorCode && result.error) || `tool "${toolId}" was denied for this caller` });
     case "confirmation-denied":
       return err({ content: `tool "${toolId}" requires human confirmation, which BYOK mode cannot supply yet` });
     case "timed-out":

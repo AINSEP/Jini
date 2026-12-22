@@ -34,6 +34,7 @@
  * envelope that host already uses — `contextRef` is an opaque host blob precisely so hosts can put
  * their own metadata in it. The engine stays neutral and the host keeps one place to look.
  */
+import { setDenialExplanation } from '../denial-explanations.js';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { coversCapability, type FrontendInvocationDelivery, type FrontendSessionOwner, type FrontendSessionRegistry } from '../frontend-session-registry.js';
 import type { FrontendSessionsHttpDeps } from './frontend-sessions.js';
@@ -231,6 +232,22 @@ function createFrontendToolAvailability(registry: FrontendSessionRegistry, capab
   };
 }
 
+const NO_TAB = 'No browser tab is attached to this run, so this page action cannot run. This is not a permission refusal: ask the person to open or reload the app tab, then try again.';
+const NOT_OFFERED = 'The attached browser tab does not offer this page action. This is not a permission refusal: ask the person to open the page that has it, or use another tool.';
+
+/** A policy denial only says `'deny'`; say when the real reason is a missing tab or action. */
+function explainUnavailableTools(
+  { toolRegistrations, advertisesTool, hasAttachedSession }:
+  Pick<FrontendControl, 'toolRegistrations' | 'advertisesTool' | 'hasAttachedSession'>,
+  _optional = {},
+): void {
+  for (const { descriptor } of toolRegistrations) {
+    setDenialExplanation({ descriptor, explain: ({ run }) => advertisesTool({ runId: run.id, toolId: descriptor.id })
+      ? undefined
+      : { errorCode: 'TOOL_OPERATION_DENIED', error: hasAttachedSession({ runId: run.id }) ? NOT_OFFERED : NO_TAB } });
+  }
+}
+
 export function createFrontendControl(requiredArgs: Omit<CreateFrontendControlOptions, 'policy' | 'maxOutputBytes' | 'onBindError'>, optionalArgs: Pick<CreateFrontendControlOptions, 'policy' | 'maxOutputBytes' | 'onBindError'> = {}): FrontendControl {
   const options = { ...requiredArgs, ...optionalArgs };
   // Closed over, never exposed. See the module doc: reaching this is reaching an ungated `invoke`.
@@ -264,5 +281,6 @@ export function createFrontendControl(requiredArgs: Omit<CreateFrontendControlOp
   // The registry's own liveness rule: a run's binding exists only while the surface serving it is
   // attached, so asking for the bound session is asking whether one is live.
   const hasAttachedSession: FrontendControl['hasAttachedSession'] = ({ runId }) => registry.sessionFor({ runId }) !== undefined;
+  explainUnavailableTools({ toolRegistrations, advertisesTool, hasAttachedSession });
   return { routes, toolRegistrations, bindOnStarted, bindRequest, begin: registry.begin, hasAttachedSession, advertisesTool };
 }

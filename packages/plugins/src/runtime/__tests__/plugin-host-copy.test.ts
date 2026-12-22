@@ -140,3 +140,13 @@ test("the shared tool-id tables name exactly the tools the management and source
   assert.deepEqual(createPluginAgentToolCatalog({ copy }).map((tool) => tool.name), Object.values(pluginManagementToolIds));
   assert.deepEqual(createPluginSourceAgentToolCatalog({ copy }).map((tool) => tool.name).sort(), Object.values(pluginSourceToolIds).sort());
 });
+
+test("the draft create and write tools name what a manifest declares for each registration", () => {
+  const catalog = createPluginSourceAgentToolCatalog({ copy });
+  for (const name of ["plugin_source_create", "plugin_source_write"]) {
+    const { description } = catalog.find((tool) => tool.name === name)!;
+    for (const needed of ["http.route.register", "contributes.routes", "tools.register", "contributes.tools", "render.contribute", "contributes.widgets"]) {
+      assert.ok(description!.includes(needed), `${name} names ${needed}`);
+    }
+  }
+});

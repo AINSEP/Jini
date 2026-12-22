@@ -216,7 +216,7 @@ export function createToolGapCollector(required: {
   const recordToolUse = (tool: ToolUse, ts: number) => {
     if (seen.has(tool.id)) return;
     // Catalog bridge calls are already audited by the catalog itself and are never marked seen.
-    if (!optional.catalogNamesRequireEvidence && CATALOG_BRIDGE_TOOLS.has(tool.name.replace(/^(?:mcp__jini__|functions\.)/, ''))) return;
+    if (!optional.catalogNamesRequireEvidence && CATALOG_BRIDGE_TOOLS.has(tool.name.replace(/^(?:mcp__jini__|functions\.|jini_)/, ''))) return;
     seen.add(tool.id);
     const summary = nativeFallbackSummary({ name: tool.name, input: tool.input }, {});
     if (summary === null) append(toolUseEntry({ identity: required, tool, summary, ts, safe, gapLine: null }));
