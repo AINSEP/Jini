@@ -235,3 +235,8 @@ The registrar rechecks authorization and activation for each asset request.
 Native HTTP hosts can use `createAgentPluginPageHandler` from the same entry.
 It returns a Web `Response` for the plugin ID and optional asset path in a
 workspace the host has already authorized.
+
+Pass `{ versionedAssets: true }` to put the revision digest in page-file addresses
+(`/<plugin>/versions/<digest>/assets/<file>`), served with an immutable private cache header. A
+request for any other digest is refused. A host using `createAgentPluginPageHandler` also has to
+route that address and pass the digest as `assetDigest`.

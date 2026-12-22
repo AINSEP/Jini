@@ -310,7 +310,7 @@ export async function resolveAgentPluginMcpServers(input: {
   const bundledDigests = await input.lifecycle.readBundledAgentPluginDigests({ workspaceRoot: workspaceLayout.root });
   if (input.bundledOnly && !bundledDigests.has(input.pluginId)) return {};
   const installed = input.lifecycle.preferBundledAgentPluginDigests({
-    installed: await input.lifecycle.listInstalledPlugins({ workspaceRoot: workspaceLayout.root }),
+    installed: await input.lifecycle.listInstalledPlugins({ workspaceRoot: workspaceLayout.root }, { bundled: bundledDigests, pluginId: input.pluginId }),
     bundled: bundledDigests,
   });
   const plugin = installed.find((candidate) => candidate.pluginId === input.pluginId);

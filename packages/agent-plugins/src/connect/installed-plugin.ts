@@ -25,9 +25,10 @@ export async function resolveInstalledAgentPlugin(input: { workspaceId: string; 
   lifecycle: AgentPluginInstalledMcpReads & Pick<ReturnType<typeof createAgentPluginLifecycle>, "readTrustedPluginFile"> }, _options = {}): Promise<ResolvedAgentPluginForConnect | null> {
   const { listInstalledPlugins, readBundledAgentPluginDigests, preferBundledAgentPluginDigests, readTrustedPluginFile, readInstalledMcpServers } = input.lifecycle;
   const workspaceLayout = input.agentPluginLayout.forWorkspace({ workspaceId: input.workspaceId });
+  const bundled = await readBundledAgentPluginDigests({ workspaceRoot: workspaceLayout.root });
   const installed = preferBundledAgentPluginDigests({
-    installed: await listInstalledPlugins({ workspaceRoot: workspaceLayout.root }),
-    bundled: await readBundledAgentPluginDigests({ workspaceRoot: workspaceLayout.root }),
+    installed: await listInstalledPlugins({ workspaceRoot: workspaceLayout.root }, { bundled, pluginId: input.pluginId }),
+    bundled,
   });
   const plugin = installed.find((candidate) => candidate.pluginId === input.pluginId);
   if (!plugin) return null;

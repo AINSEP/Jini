@@ -43,6 +43,8 @@ export interface TrustedPluginPackage {
   readonly packageRoot: string;
   /** Only active bundled verdicts can supply executable page assets. */
   readonly readPageText?: (input: { readonly filename: string }) => Promise<string>;
+  /** The checked revision, for a versioned page-file address. Active verdicts only; not serialized. */
+  readonly archiveDigest?: string;
 }
 
 export interface TrustedPluginPackagesQuery {
@@ -57,6 +59,9 @@ export interface TrustedPluginPackagesQuery {
 
   /** Apply the activation gate (see this file's header, gate 1). */
   readonly requireActive: boolean;
+
+  /** Judge only this installed plugin; no other plugin's package is read. */
+  readonly pluginId?: (string) | undefined;
 
   /** Return verdicts sorted by plugin id instead of installed order. */
   readonly orderByPluginId?: (boolean) | undefined;
@@ -112,10 +117,12 @@ function admitPage(
   plugin: TrustedPluginPackage,
   active: boolean,
   ports: AgentPluginLifecyclePorts,
+  archiveDigest: string,
 ) {
   if (!active) return plugin;
   const { packageRoot } = plugin;
   const { assertContainedOnDisk } = createPackagePathsModule(ports);
+  Object.defineProperty(plugin, "archiveDigest", { value: archiveDigest });
   return Object.defineProperty(plugin, "readPageText", {
     value: async ({ filename }: { filename: string }) => {
       const absolute = await assertContainedOnDisk(packageRoot, filename);
@@ -129,7 +136,7 @@ function admitPage(
 function buildModule(ports: AgentPluginLifecyclePorts) {
   const readFile = ports.filesystem.readFile.bind(ports.filesystem);
   const { resolveAgentPluginActivation } = createActivationModule(ports);
-  const { preferBundledAgentPluginDigests, readBundledAgentPluginDigests } = createBundledDigestsModule(ports);
+  const { readBundledAgentPluginDigests } = createBundledDigestsModule(ports);
   const { assertContainedOnDisk } = createPackagePathsModule(ports);
   const { listInstalledPlugins } = createResolveAgentPluginRefsModule(ports);
   /**
@@ -144,7 +151,7 @@ function buildModule(ports: AgentPluginLifecyclePorts) {
   async function findTrustedPluginPackages(query: TrustedPluginPackagesQuery): Promise<readonly TrustedPluginVerdict[]> {
     const layout = ports.layout.forWorkspace({ workspaceId: query.workspaceId });
     const bundled = await readBundledAgentPluginDigests(layout.root);
-    const preferred = preferBundledAgentPluginDigests(await listInstalledPlugins(layout.root), bundled);
+    const preferred = await listInstalledPlugins(layout.root, { bundled, pluginId: query.pluginId });
     const installed = query.orderByPluginId ? [...preferred].sort((a, b) => a.pluginId.localeCompare(b.pluginId)) : preferred;
 
     const verdicts: TrustedPluginVerdict[] = [];
@@ -152,7 +159,7 @@ function buildModule(ports: AgentPluginLifecyclePorts) {
       if (!plugin.files.includes(query.filename) && !plugin.files.includes(query.fallbackFilename ?? query.filename)) continue;
       const refusal = await trustRefusal(query, plugin, bundled.get(plugin.pluginId), layout.root);
       const trusted = { pluginId: plugin.pluginId, packageRoot: plugin.packageRoot };
-      if (refusal === null) verdicts.push({ trusted: admitPage(trusted, query.requireActive, ports) });
+      if (refusal === null) verdicts.push({ trusted: admitPage(trusted, query.requireActive, ports, plugin.archiveDigest) });
       else if (refusal === "inactive") await query.onInactive?.({ plugin: trusted });
       else verdicts.push({ refusal: `${query.contribution} from '${plugin.pluginId}' were not loaded: ${refusal}` });
     }
