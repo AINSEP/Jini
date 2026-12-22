@@ -61,3 +61,17 @@ test("the contributor publishes the message it was given and the derived risk", 
   const [registration] = contributor.build({ workspaceId: "site", authorize: async () => ({ allowed: true, reason: "matched" }) }, {});
   assert.match(registration!.descriptor.description ?? "", /^Send the fixed diagnostic 'Other host message', one test span/);
 });
+
+test("the timing tools pass parsed filters to the reader and need system.read", async () => {
+  const queries: unknown[] = [];
+  const permissions: unknown[] = [];
+  const report = { rows: [], truncated: false };
+  const registrations = buildObservabilityRegistrations({ workspaceId: "site", testErrorMessage,
+    authorize: async input => { permissions.push(input.permission); return { allowed: true, reason: "matched" }; },
+    traceTimings: { readTimings: query => { queries.push(query); return report; }, readSlowest: () => [] } });
+  const tool = registrations.find(entry => entry.descriptor.id === "observability_read_timings")!;
+  assert.deepEqual(await tool.handler(context({ sinceIso: "2026-01-01T00:00:00Z", sort: "max" })), report);
+  assert.deepEqual(queries, [{ since: Date.parse("2026-01-01T00:00:00Z"), sort: "max" }]);
+  assert.deepEqual(permissions, ["system.read"]);
+  await assert.rejects(() => tool.handler(context({ sinceIso: "yesterday" })), /observability_invalid_timing_filter/);
+});
