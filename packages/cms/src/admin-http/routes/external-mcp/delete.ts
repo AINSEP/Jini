@@ -10,12 +10,12 @@ type ExternalMcpDeleteServerFn = (required: { workspaceId: string; serverId: str
 /** Host collaborator: the federation hot-reload trigger; `lowered` names connections whose access drops now. */
 type ExternalMcpRosterChangedFn = (optional?: { lowered: { serverIds: string[] } }) => Promise<unknown>;
 
-/** The deps this route reads: the runtime's built-in provenance check, the host's delete and, when
- * the host has one, its roster reload. */
+/** The deps this route reads: the runtime's built-in provenance check and the host's delete. */
 interface ExternalMcpDeleteRouteDeps {
   workspaceId: string;
   isBuiltInServer: (required: { serverId: string }, optional?: Record<string, never>) => boolean;
   deleteServer: ExternalMcpDeleteServerFn;
+  /** Optional: the host's roster reload, so the running assistant drops the connection now. */
   notifyRosterChanged?: ExternalMcpRosterChangedFn | undefined;
 }
 

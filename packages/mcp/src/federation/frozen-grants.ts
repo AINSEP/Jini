@@ -85,7 +85,7 @@ async function refreshVisibleConnection({ registry, frozen, current }: {
   return report ? [{ connectionId: current.config.connectionId, report, isPreset: false }] : [];
 }
 
-/** Update existing sources; release removed sessions, and replaced ones before their new identity connects. */
+/** Update existing sources and release replaced sessions before their new identity connects. */
 export async function refreshFrozenFederationGrants(
   { registry, connections }: { registry: ToolRegistry; connections: readonly ResolvedFederatedConnection[] },
   _options = {},
