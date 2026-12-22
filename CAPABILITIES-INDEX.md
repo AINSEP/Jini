@@ -1347,6 +1347,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/canvas/document-editor/style.css` | Editor styles | browser | |
 | `@jini-ai/canvas/views` | `ViewCanvas`, `CanvasEditor`, `CanvasPageStorePort`, `ViewCanvasProps`, `CanvasEditorProps`, `CanvasIncomingRevisionPort`, `CanvasActionRequest`, `CanvasEditorPorts`, `CanvasPageRevision`, `CanvasPaletteItem`, `CanvasRenderProps`, `CanvasSaveResult`, `CanvasSettingsProps`, `CanvasViewPorts`, `clampGridRect`, `moveGridRect`, `freeGridRect`, `GridRect`, `GridLimits` | browser | — |
 | `@jini-ai/canvas/views/core` | `compileCanvas`, `editCanvas`, `rebaseCanvas`, `createCanvasCatalog`, `CANVAS_ROOT`, `normalizeCanvasRoot`, `CanvasCatalog`, `CanvasChildSlot`, `CanvasDocument`, `CanvasFailure`, `CanvasIssue`, `CanvasIssueCode`, `CanvasJsonObject`, `CanvasNode`, `CanvasResult`, `validateCanvas`, `CanvasCompilation`, `canvasParent`, `CanvasEdit`, `CanvasCatalogBuilder`, `CanvasCatalogDescription`, `CanvasCatalogQuery`, `CanvasCatalogSearchHit`, `CanvasComponentManifest`, `CanvasAppendOrder` | universal | — |
+| `@jini-ai/canvas/settings-form` | `SchemaForm`, `schemaProblems`, `hasUnparsedInput`, `SchemaFormProps`, `JsonSchema`, `SchemaBinding`, `SchemaBindingPort`, `SchemaDataOption`, `SchemaForNode`, `SchemaPath`, `SchemaProblem`, `SchemaTranslate`, `SchemaValue` | browser | `react` |
 
 </details>
 
@@ -1374,6 +1375,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/canvas/sql` | Persist board snapshots and checkpoints on a host-injected database kernel. |
 | `@jini-ai/canvas/views` | Live page, inert preview, palette/settings and revisioned page editing. |
 | `@jini-ai/canvas/views/core` | Versioned A2UI pages, validation, ordered edits, merge and discovery wiring. |
+| `@jini-ai/canvas/settings-form` | A controlled React form drawn from a JSON Schema, with a data-binding port. |
 
 ## `@jini-ai/capability-providers`
 
