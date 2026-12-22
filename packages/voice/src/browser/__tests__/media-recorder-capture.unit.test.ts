@@ -60,6 +60,27 @@ describe("encoded microphone capture", () => {
     expect(f.transcriber.transcribe).not.toHaveBeenCalled();
   });
 
+  it("records with the first supported preferred format and the requested bitrate", async () => {
+    const f = setup();
+    const built = vi.fn();
+    vi.stubGlobal("MediaRecorder", class extends FakeRecorder {
+      static isTypeSupported = (type: string) => type !== "audio/flac";
+      constructor(_stream?: unknown, options?: MediaRecorderOptions) {
+        super();
+        built(options);
+      }
+    });
+    const source = createMediaRecorderVoiceSource(f.transcriber, {
+      mimeTypes: ["audio/flac", "audio/webm;codecs=opus", "audio/mp4"],
+      audioBitsPerSecond: 32_000,
+    });
+
+    await source.createCapture().start();
+
+    expect(built).toHaveBeenCalledExactlyOnceWith({ mimeType: "audio/webm;codecs=opus", audioBitsPerSecond: 32_000 });
+    expect(() => createMediaRecorderVoiceSource(f.transcriber, { audioBitsPerSecond: 0 })).toThrow("positive whole-number");
+  });
+
   it("sends chunk bytes in order, including the stop event's tail, with the actual clip MIME", async () => {
     const f = setup();
     const capture = createMediaRecorderCapture(f.transcriber);
