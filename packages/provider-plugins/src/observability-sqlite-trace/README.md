@@ -141,12 +141,15 @@ import { openAppTrace } from '@jini-ai/provider-plugins/observability-sqlite-tra
 const { port, aiTraceSink, dispose } = openAppTrace({ appName, dataDir, development });
 ```
 
-It takes the same options as `openDefaultLocalTrace`, plus `enabled`, and always returns
-usable ports.
+It takes the same options as `openDefaultLocalTrace`, plus `enabled` and `appVersion`, and
+always returns usable ports.
 
 - **On** when `development` is true. Off otherwise, unless `enabled: true`. Off means a
   disabled port, a discarding sink and no file. No environment variable is read.
 - **Capture** is `full` in development and `metadata` otherwise; pass `capture` to choose.
+- **Launches**: each process start gets one row (see the table below) and every row written
+  during it carries its `launch_id`. `dispose` records the clean stop. Pass `appVersion` so
+  timings can be compared between builds. `openDefaultLocalTrace` records no launches.
 - **Limits** are seven days and 50 MiB. `retention` changes them and cannot remove them.
 - **Slow queries**: only database queries over 50 ms, and failed ones, get their own span.
   Every query a request ran is still counted on its span, as `db.query_count` and
@@ -181,6 +184,10 @@ own databases.
 | `errors` | error id; operation; label; level; trace and span ids; the error's type and code in place of its message; the code locations of its stack; the attributes the caller passed; time; placeholder flag |
 | `resource_samples` | only with `resourceSampling`: time, process role and id, memory figures, trace, run and turn ids |
 | `trace_counters` | how many writes overload dropped |
+| `launches` | only with `openAppTrace`: launch id; process id; application version (as the host passed it); OS platform and version; CPU architecture; processor model; computer model (e.g. `MacBookPro18,3`, empty when it cannot be read); memory size; Node and Electron versions; start, last seen and clean stop time |
+
+A launch row never holds the computer's name, a user name, a serial number or a path. The six
+tables above it also get a `launch_id` column.
 
 Span attributes, by kind of work:
 
@@ -337,6 +344,11 @@ whether a retry recovered the operation. A missing terminal outcome stays
 unknown.
 
 ## Schema
+
+A file that has recorded a launch also has the `launches` table and a `launch_id` column on the
+six tables below. Both are added when first needed and leave `user_version` alone, so an older
+version of this package still opens the file. Rows written before, or by a connection that
+records no launch, have no `launch_id`.
 
 Six tables: `runs`, `turns`, `tool_calls`, `spans`, `errors`, `resource_samples`, each
 carrying `app`, `scenario` and `commit`. AI trace events fill the first three and the run

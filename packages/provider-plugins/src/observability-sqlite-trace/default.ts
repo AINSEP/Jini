@@ -35,8 +35,16 @@ export interface DefaultSqliteTraceOptions extends Omit<LocalTraceOpenOptions, '
 
 /** Open the optional driver and compose both local trace ports over one store. */
 export function openDefaultLocalTrace(
+  required: { appName: string; dataDir: string },
+  options: DefaultSqliteTraceOptions = {},
+) {
+  return openLocalTrace(required, options);
+}
+
+function openLocalTrace(
   { appName, dataDir }: { appName: string; dataDir: string },
-  { path, retention, scenario, commit, onFailure, capture, recordDbQueries }: DefaultSqliteTraceOptions = {},
+  { path, retention, scenario, commit, onFailure, capture, recordDbQueries }: DefaultSqliteTraceOptions,
+  launch?: { appVersion?: string | undefined },
 ) {
   // The host's reporter gets every failure; neither a throw nor a rejection from it may escape.
   const report = (error: Error) => {
@@ -90,7 +98,7 @@ export function openDefaultLocalTrace(
       const { message } = error;
       warn(message);
       report(error);
-    } });
+    }, ...(launch === undefined ? {} : { launch }) });
     return {
       observability: createSqliteTraceObservabilityPort({ store }, { recordDbQueries: settings.recordDbQueries }),
       aiTraceSink: createSqliteAiTraceSink({ store }),
@@ -110,6 +118,8 @@ export interface AppTraceOptions extends Omit<DefaultSqliteTraceOptions, 'retent
   retention?: Exclude<DefaultSqliteTraceOptions['retention'], false>;
   /** Turns tracing on or off regardless of `development`; a production build opts in with `true`. */
   enabled?: boolean;
+  /** The application's own version, kept on the launch record. */
+  appVersion?: string;
 }
 
 /** Both ports are always usable: when tracing is off or the file cannot be used they record nothing. */
@@ -132,18 +142,19 @@ function appTraceOf(trace: ReturnType<typeof openDefaultLocalTrace>): AppTrace {
 /**
  * The one call a host makes for its own trace file, `<dataDir>/traces/<appName>.sqlite`: on in
  * development, off otherwise unless `enabled` is true. Outside development it defaults to `metadata`
- * capture. Database queries of 50 ms or less are only counted on their request span. It never throws:
- * an unusable file or driver warns once and the app carries on.
+ * capture. Database queries of 50 ms or less are only counted on their request span. Each process
+ * start is recorded as a launch, and disposing records its clean stop. It never throws: an unusable
+ * file or driver warns once and the app carries on.
  */
 export function openAppTrace(
   required: { appName: string; dataDir: string; development: boolean },
-  { enabled = required.development, ...options }: AppTraceOptions = {},
+  { enabled = required.development, appVersion, ...options }: AppTraceOptions = {},
 ): AppTrace {
   if (!enabled) return appTraceOf(undefined);
-  return appTraceOf(openDefaultLocalTrace(required, {
+  return appTraceOf(openLocalTrace(required, {
     ...options,
     // `??` rather than a spread order: an explicit `undefined` must not widen what is captured.
     capture: options.capture ?? (required.development ? 'full' : 'metadata'),
     recordDbQueries: options.recordDbQueries ?? 50,
-  }));
+  }, { appVersion }));
 }
