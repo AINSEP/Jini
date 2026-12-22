@@ -120,6 +120,9 @@ export function useComposerHandlePublisher(
   // render, same as its counterpart.
   const composerDraftRef = useRef(pane.composer.draft);
   composerDraftRef.current = pane.composer.draft;
+  // Same reason: `stopRun` must see the run that is live when it is called.
+  const conversationRef = useRef(pane.conversation);
+  conversationRef.current = pane.conversation;
   useEffect(() => {
     if (!composerHandle) return undefined;
     composerHandle.current = {
@@ -127,6 +130,9 @@ export function useComposerHandlePublisher(
       insertText: (text) => {
         pane.composer.setDraft(appendComposerDiscovery({ draft: composerDraftRef.current, insertText: text }));
       },
+      // `cancel` marks an idle conversation canceled too, hence the guard the Stop button gets by
+      // only showing while streaming.
+      stopRun: () => { if (conversationRef.current.isStreaming) conversationRef.current.cancel(); },
     };
     return () => {
       composerHandle.current = null;
