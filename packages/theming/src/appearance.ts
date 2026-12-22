@@ -24,6 +24,7 @@ export const appearanceRefusalText = {
   'font-too-large': 'Reduce the size of the font files to fit the design-system package limits.',
   'stored-font-invalid': 'A saved font is damaged or missing. Reimport the design system with a valid font.',
   'theme-limit': 'Remove an imported design system before adding another.',
+  'theme-name-taken': 'Choose a different name for this design system.',
   'export-too-large': 'Reduce the size of the active theme CSS before exporting.',
 } as const;
 
