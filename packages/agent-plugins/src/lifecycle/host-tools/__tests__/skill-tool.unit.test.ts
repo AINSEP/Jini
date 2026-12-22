@@ -123,7 +123,9 @@ test('25 skills do not expand the tool description or outrank app tools, and the
       { id: 'team.apps.list', description: 'List apps in the team workspace.' },
     ];
     const catalog = createMemoryCatalog([indexed, ...appTools]);
-    expect(catalog.search({ query: 'list apps' }, { limit: 3 }).map(hit => hit.id)).toEqual(appTools.map(tool => tool.id));
+    // The shared ranker's phrase bonus puts the one description that says "List apps" first; the rest follow.
+    // All three places still belong to app tools, not the skill tool.
+    expect(catalog.search({ query: 'list apps' }, { limit: 3 }).map(hit => hit.id)).toEqual(['team.apps.list', 'apps.list', 'workspace.apps.list']);
     expect(catalog.search({ query: 'archive-watermark' }).map(hit => hit.id)).toEqual([toolId]);
     expect(descriptor.description).toBe(small!.description);
     expect(descriptor.description!.length).toBeLessThan(300);
