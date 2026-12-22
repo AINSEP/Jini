@@ -159,10 +159,14 @@ Side effects: None; read-only.
 Fails when: Caller lacks workspace.manage (ForbiddenError), workspaceId names another workspace or input is invalid (ToolInputError), or the workspace row is missing (WorkspaceNotFoundError).`,
       metadata: {
         search: {
-          keywords: "workspace details get workspace info version slug",
+          keywords: "workspace details get info version slug site name title settings about",
           queries: [
             "What is the name and slug of our current workspace?",
             "Check the current workspace details before renaming it.",
+            "What's our workspace's name and id?",
+            "Can you show me when this workspace was created?",
+            "What's our current workspace slug?",
+            "I want basic info about our own workspace.",
           ],
         },
       },
@@ -183,10 +187,15 @@ Side effects: Persists the updated name and/or slug and increments version; pres
 Fails when: Caller lacks workspace.manage (ForbiddenError), expectedVersion is missing or invalid (ToolInputError), supplied name or slug has the wrong type (ToolInputError), neither name nor slug is provided or either fails validation (WorkspaceValidationError), the workspace is missing (WorkspaceNotFoundError), the slug collides with another workspace (WorkspaceConflictError), or expectedVersion is stale (VERSION_CONFLICT).`,
       metadata: {
         search: {
-          keywords: "rename workspace update workspace slug change workspace name",
+          keywords: "rename workspace update slug change name site title settings brand my",
           queries: [
             "Rename our workspace to Example Studio.",
             "Change the URL slug for this workspace.",
+            "Can you rename our workspace?",
+            "How do I change the workspace's URL slug?",
+            "Will renaming the workspace affect anything else?",
+            "Can I update just the name and leave the slug alone?",
+            "How do I change our site's workspace name?",
           ],
         },
       },
@@ -208,10 +217,13 @@ Side effects: None; read-only and does not switch workspaces.
 Fails when: Caller lacks workspace.manage (ForbiddenError), unexpected arguments are supplied (ToolInputError), or the workspace row is missing (WorkspaceNotFoundError).`,
       metadata: {
         search: {
-          keywords: "list workspaces available workspaces show workspaces",
+          keywords: "list workspaces available show workspace current site id name slug",
           queries: [
             "Which workspaces are available in this session?",
             "List the workspaces I can access right now.",
+            "Which workspace is this session connected to?",
+            "List the workspaces I can access from here.",
+            "Is another workspace available to switch to?",
           ],
         },
       },

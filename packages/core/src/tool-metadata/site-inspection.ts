@@ -7,7 +7,7 @@ export const toolMetadata = {
   // capable, capability and capabilities are distinct tokens.
   "site_describe_capabilities": {
     search: {
-      keywords: "describe_site_capabilities capabilities capability capable what can this site do features abilities possible available tools admin screens content types",
+      keywords: "describe_site_capabilities capabilities capability capable what can this site do website features abilities possible available tools admin screens content types",
       queries: [
         "What can this site do?",
         "What is this site capable of?",
