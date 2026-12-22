@@ -86,6 +86,19 @@ function saveOnLeave({ current }: Latest) {
   bridge.onLeaveSave?.(saving, { id: deck.id, title: deck.title });
 }
 
+/** A save for a closing window. A stale draft stays unsaved, so the host does not hold the window twice. */
+function closeGuard(latest: Latest) {
+  const draft = () => latest.current.state.draft;
+  return {
+    unsaved: () => Boolean(draft()),
+    version: () => JSON.stringify(draft()?.content),
+    save: () => {
+      const { action } = latest.current;
+      return action.inFlight() ?? action.run(() => saveDraft(latest));
+    },
+  };
+}
+
 export async function presentDeck({ ui, deck }: { ui: DocumentsUi; deck: SlideDeck }, slideId: string, mode: 'presenter' | 'audience') {
   const { invoke } = ui;
   const { route } = await invoke('deck.present', { id: deck.id, revision: deck.revision, slideId, mode });
@@ -184,7 +197,10 @@ export function useDeckController(input: DeckControllerInput, {
   const latest = useRef(snapshot);
   latest.current = snapshot;
   // A layout effect, because it still runs while the page is being taken down.
-  useLayoutEffect(() => () => saveOnLeave(latest), []);
+  useLayoutEffect(() => {
+    const unguard = latest.current.bridge.guardClose?.(closeGuard(latest));
+    return () => { unguard?.(); saveOnLeave(latest); };
+  }, []);
   const run: Run = (work) => {
     rememberFocus();
     return action.run(work);
