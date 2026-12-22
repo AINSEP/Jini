@@ -29,6 +29,7 @@ const es = {
   'Duplicate {title}': 'Duplicar {title}',
   'Move {title} to Trash': 'Mover {title} a la papelera',
   'Restore {title}': 'Restaurar {title}',
+  'Import file': 'Importar archivo', 'Choose a Word, Markdown or text file': 'Elige un archivo de Word, Markdown o texto',
   'The Office file command failed.': 'No se pudo completar la operación con el archivo.',
 };
 

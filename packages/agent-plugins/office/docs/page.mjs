@@ -105,15 +105,15 @@ function editorControls(context, actions) {
   print.hidden = !actions.print;
   const input = node(root, 'input', 'jini-office-docs-import');
   input.type = 'file';
-  input.accept = '.doc,.docx';
+  input.accept = '.doc,.docx,.md,.txt';
   input.hidden = true;
-  input.setAttribute('aria-label', t('Choose Word file'));
+  input.setAttribute('aria-label', t('Choose a Word, Markdown or text file'));
   input.addEventListener('change', () => {
     const file = input.files?.[0];
     input.value = '';
     if (file) void actions.run(() => actions.importWord(file));
   });
-  const importWord = button(context, 'Import Word file', () => input.click());
+  const importWord = button(context, 'Import file', () => input.click());
   importWord.hidden = !actions.importWord;
   menu.append(importWord, input, ...downloads, print);
   bar.append(review, save, accept, undo, reload, menu);

@@ -119,7 +119,7 @@ The signing adapter accepts an injected draft repository and file library. The c
 
 ### Document adapters
 
-- `@jini-ai/office/docs/docx` reads editable DOCX HTML and legacy Word text and writes DOCX bytes.
+- `@jini-ai/office/docs/docx` reads editable DOCX HTML, legacy Word text, Markdown and UTF-8 plain text, and writes DOCX bytes.
 - `@jini-ai/office/docs/print` produces PDF bytes and HTML or Markdown downloads.
 - `@jini-ai/office/docs/tiptap` exports the browser editor and its imperative mount adapter.
 - `@jini-ai/office/docs/styles.css` supplies optional document and editor styles.

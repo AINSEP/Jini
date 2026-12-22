@@ -120,7 +120,9 @@ host delete action for `doc.trash` with `trashed: true`. That action owns the
 approval and revision check. Restore runs through the ordinary catalog binding. Artifact publication receives the
 source revision precondition alongside the rendered files.
 
-The optional `importInto` hook receives a Word file and target revision. The
+The optional `importInto` hook receives a Word (`.doc`, `.docx`), Markdown (`.md`)
+or plain text (`.txt`) file and the target revision. `importWord` from
+`@jini-ai/office/docs/docx` reads all four; text files must be UTF-8. The
 optional `print` hook receives the saved HTML and page setup for host print
 preview. The image source can provide a fetch implementation for inserting a
 public raster image by URL.

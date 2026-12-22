@@ -65,3 +65,13 @@ it('renders PDF and standalone downloads and maps format errors', async () => {
   await expect(importWord({ name: 'invalid.docx', mimeType: '', bytes: new Uint8Array(4) })).rejects.toMatchObject({ code: 'bad-format' });
   await expect(exportDocx({ ...source, signal: AbortSignal.abort() })).rejects.toMatchObject({ code: 'cancelled' });
 });
+
+it('imports Markdown as formatted HTML and plain text as literal paragraphs', async () => {
+  const bytes = new TextEncoder().encode('# Plan\n<b>raw</b>');
+  const markdown = await importWord({ name: 'Plan.MD', mimeType: 'text/markdown', bytes });
+  expect(markdown).toMatchObject({ title: 'Plan', html: expect.stringContaining('<h1>Plan</h1>') });
+  await expect(importWord({ name: 'Notes.txt', mimeType: 'text/plain', bytes }))
+    .resolves.toEqual({ title: 'Notes', html: '<p># Plan</p><p>&lt;b&gt;raw&lt;/b&gt;</p>' });
+  await expect(importWord({ name: 'bad.txt', mimeType: 'text/plain', bytes: new Uint8Array([0xff]) }))
+    .rejects.toMatchObject({ code: 'bad-format' });
+});
