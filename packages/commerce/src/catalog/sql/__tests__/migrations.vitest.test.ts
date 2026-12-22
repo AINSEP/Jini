@@ -28,7 +28,9 @@ function digest(source: string): string {
 
 function fixtureStatements(): string[] {
   const start = FIXTURE.indexOf("[", FIXTURE.indexOf("COMMERCE_CATALOG_STATEMENTS"));
-  return new Function(`return ${FIXTURE.slice(start, FIXTURE.indexOf("] as const;") + 1)};`)() as string[];
+  const list = FIXTURE.slice(start, FIXTURE.indexOf("] as const;"));
+  // The statements are backtick or double-quoted literals with no escapes or interpolation.
+  return [...list.matchAll(/`([^`]*)`|"([^"]*)"/g)].map((match) => match[1] ?? match[2] ?? "");
 }
 
 function openKernel() {

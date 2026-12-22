@@ -36,6 +36,22 @@ describe("commerce host worker", () => {
     expect(fs.existsSync(lockFile)).toBe(false);
   });
 
+  test("a second process finding the lock held stands by instead of reporting a failure", async () => {
+    const holder = start();
+    await holder.worker.kick();
+    const run = vi.fn(async () => {});
+    const record = vi.fn();
+    const lockDirectory = path.dirname(holder.lockFile);
+    const standby = start({ lockDirectory, run }, { reporter: { record } });
+    await standby.worker.kick();
+    await tick();
+    expect(standby.warnings).toEqual(["Another serving process owns payment settlement for this database."]);
+    expect(run).not.toHaveBeenCalled();
+    expect(record).not.toHaveBeenCalled();
+    await standby.worker.close();
+    await holder.worker.close();
+  });
+
   test("close waits for the running pass and is safe to call twice", async () => {
     let finish!: () => void;
     let entered!: () => void;
