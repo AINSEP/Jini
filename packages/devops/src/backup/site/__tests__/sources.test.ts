@@ -62,6 +62,7 @@ describe("collectSiteBackupFiles", () => {
     write(path.join(site, "themes/a/index.html"), "a");
     write(path.join(site, "themes/.DS_Store"), "junk");
     write(path.join(site, "themes/.git/config"), "junk");
+    write(path.join(site, "themes/.0f8fad5b-d9cb-469f-a165-70867728950e.tmp"), "half a write");
     symlinkSync(site, path.join(site, "themes/link"));
     const out = await collectSiteBackupFiles({ sources: makeSources(site), include: { ...NONE, themes: true }, deps: makeDeps() });
     expect(out.files.map(f => f.path)).toEqual(["themes/a/index.html", "themes/b.css"]);

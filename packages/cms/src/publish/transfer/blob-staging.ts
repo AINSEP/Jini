@@ -13,8 +13,8 @@ import { createHash } from "node:crypto";
  * `BlobStorePort.putIfAbsent` (`@jini-ai/cms/media`'s `ports.ts`) does NOT verify that the bytes it
  * is given actually hash to the `sha256` it is told — it only uses that string to derive the
  * storage key (`computeBlobStorageKey`) and writes an create-only object there. Read directly:
- * `blob-store.fs.ts`'s `putIfAbsent` opens `ws/{workspaceId}/blobs/{sha256[0..1]}/{sha256}` with
- * `O_CREAT|O_EXCL` and writes whatever bytes it was handed — it trusts its caller's `sha256`
+ * `blob-store.fs.ts`'s `putIfAbsent` creates `ws/{workspaceId}/blobs/{sha256[0..1]}/{sha256}`
+ * from whatever bytes it was handed — it trusts its caller's `sha256`
  * completely. In this feature, the sha IS the identity (baselines, `PackedEntity.requiredBlobs`,
  * `blobManifest` all address a blob by its claimed hash) — accepting bytes that do not actually
  * hash to their claimed sha256 would let a caller poison content-addressed storage: a later reader
