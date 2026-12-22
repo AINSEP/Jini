@@ -21,7 +21,6 @@ export const toolMetadata = {
         "Can you show me when this workspace was created?",
         "What's our current workspace slug?",
         "I want basic info about our own workspace.",
-        "Do we have more than one workspace here?",
       ],
     },
     approval: { class: 'read', confirmation: 'direct' },

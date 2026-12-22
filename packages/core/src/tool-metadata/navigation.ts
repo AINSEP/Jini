@@ -54,7 +54,6 @@ export const toolMetadata = {
         "List every saved menu even if it has no location yet.",
         "List every menu with its status and item tree.",
         "Show me the menus and what locations they're assigned to.",
-        "I need to see the current version of a menu before editing it.",
       ],
     },
     approval: { class: 'read', confirmation: 'direct' },
