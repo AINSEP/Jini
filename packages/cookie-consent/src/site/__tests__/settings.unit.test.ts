@@ -96,3 +96,20 @@ test.each([
   await h.write('enabled', false);
   expect(await h.publicConfig.get()).toMatchObject({ enabled: false, reopen: 'link' });
 });
+
+test('switches the default on only when the site has a held item, and never overrides the owner', async () => {
+  const h = await configuredLedger();
+  const held = { hasHeldItems: vi.fn(async () => true) };
+  const clean = { hasHeldItems: async () => false };
+  assert.deepEqual(await resolveSiteConsentActivation(h.input, held), { enabled: true, source: 'default' });
+  assert.equal((await createSiteConsentConfig(h.input, held).get()).enabled, true);
+  assert.equal((await readSiteConsentAuthoringSettings(h.input, held)).enabled, true);
+  assert.deepEqual(await createSiteConsentConfig(h.input, clean).get(), { ...SITE_CONSENT_OFF, reopen: 'link' });
+
+  held.hasHeldItems.mockClear();
+  await h.write('enabled', false);
+  assert.deepEqual(await resolveSiteConsentActivation(h.input, held), { enabled: false, source: 'owner' });
+  await h.write('enabled', true);
+  assert.deepEqual(await resolveSiteConsentActivation(h.input, clean), { enabled: true, source: 'owner' });
+  assert.equal(held.hasHeldItems.mock.calls.length, 0);
+});

@@ -6,6 +6,7 @@ import { declaredScriptDelivery } from './scripts.js';
 import { BANNER_MODES, CONFIG_ID, type BannerMode, type Category, type ClientConfig, type Evidence, type RegionMode } from '../contract.js';
 import { CONSENT_PLACEMENTS } from '../contracts/placements.js';
 import { BASE_CSS } from './base-css.js';
+import type { HostChoices } from '../contracts/trackers.js';
 import { compileConsentCss, type ConsentAppearanceTokens, type ConsentCssProblem } from './css.js';
 
 export type ConsentPlacement = typeof CONSENT_PLACEMENTS[number];
@@ -37,6 +38,8 @@ export interface RenderBannerOptions {
   clientSrc?: string; extensionSrc?: string; nonce?: string;
   /** Scriptless admin preview: the banner renders open for the given region; htmlAttrs go on the iframe's <html>. */
   preview?: { region: RegionMode; panel?: boolean };
+  /** Owner decisions for known tracker hosts; used while rendering, never sent to the page. */
+  hostChoices?: HostChoices | undefined;
 }
 export interface RenderedBanner { head: string; body: string; htmlAttrs: string; problems: ConsentCssProblem[] }
 
@@ -68,7 +71,7 @@ export function resolveCopy(input: BannerCopyInput = {}, _optional: Record<strin
 export function renderBanner({ mode, client, copy }: RenderBannerConfig, options: RenderBannerOptions = {}): RenderedBanner {
   if (!BANNER_MODES.includes(mode)) return EMPTY;
   const evidence = options.evidence ?? { mode: 'local' };
-  const delivery = clientAssets({ client, preview: Boolean(options.preview) });
+  const delivery = clientAssets({ client, preview: Boolean(options.preview), choices: options.hostChoices });
   const n = options.nonce ? ` nonce="${escapeHtml({ text: String(options.nonce) })}"` : '';
   const head = delivery.head + `<script type="application/json" id="${CONFIG_ID}">${json({ ...delivery.client, banner: mode, evidence })}</script>${clientScript(options, n)}`;
   const htmlAttrs = previewAttrs(options.preview);
@@ -111,14 +114,14 @@ function markup({ copy, options, evidence }: { copy: BannerCopy; options: Render
   return `<section id="jini-consent" class="jini-consent" role="dialog" aria-modal="false" aria-labelledby="jini-consent-title" data-placement="${placement}" data-evidence="${evidence.mode}"${options.preview ? ' data-preview' : ' hidden'}>
 <h2 id="jini-consent-title">${escapeHtml({ text: String(copy.title) })}</h2><p>${escapeHtml({ text: String(copy.message) })}</p>${links(copy)}
 <p data-consent-gpc>${escapeHtml({ text: String(copy.gpcNote) })}</p><p role="alert" data-consent-error hidden>${escapeHtml({ text: String(copy.errorMessage) })}</p>
-<div class="jini-consent-actions">${b('reject', copy.rejectLabel, ' data-consent-only="opt-in"')}${b('accept', copy.acceptLabel)}</div>
+<div class="jini-consent-actions">${b('reject', copy.rejectLabel)}${b('accept', copy.acceptLabel)}</div>
 ${b('do-not-sell', copy.doNotSellLabel, ' class="jini-consent-link" data-consent-only="opt-out"')}
 <details${options.preview?.panel ? ' open' : ''}><summary>${escapeHtml({ text: String(copy.preferencesLabel) })}</summary><fieldset><legend>${escapeHtml({ text: String(copy.categoriesLegend) })}</legend>${categories(copy)}</fieldset>
 <div class="jini-consent-actions">${b('save', copy.saveLabel)}${b('reject', copy.rejectLabel)}</div></details>
 </section>${options.preview ? '' : reopen}`;
 }
 
-function clientAssets({ client, preview }: { client: RenderBannerConfig['client']; preview: boolean }) {
-  const delivery = declaredScriptDelivery({ scripts: client.scripts ?? [] });
+function clientAssets({ client, preview, choices }: { client: RenderBannerConfig['client']; preview: boolean; choices: HostChoices | undefined }) {
+  const delivery = declaredScriptDelivery({ scripts: client.scripts ?? [] }, { choices });
   return { head: preview ? '' : delivery.head, client: client.scripts ? { ...client, scripts: delivery.scripts } : client };
 }

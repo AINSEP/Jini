@@ -2980,6 +2980,22 @@
     {
       "id": "38cdf0c24379",
       "reason": "Obsolete: initials are now cut by whole visible characters, so the indexing it explained is gone. The non-empty guarantee is kept in the new comment."
+    },
+    {
+      "id": "a4bc66b583da",
+      "reason": "Obsolete: consent no longer refuses or blocks a deployment (the check only authorizes, problems are warnings), so the port that wraps a refusal is unused and marked deprecated."
+    },
+    {
+      "id": "7ed62053088c",
+      "reason": "Obsolete: consent no longer refuses or blocks a deployment (the check only authorizes, problems are warnings), so unknown configuration no longer remains blocking."
+    },
+    {
+      "id": "3a8e297c9283",
+      "reason": "Obsolete: consent no longer refuses or blocks a deployment (the check only authorizes, problems are warnings), so there is no default-only early return to explain."
+    },
+    {
+      "id": "bf592870a059",
+      "reason": "Obsolete: consent no longer refuses or blocks a deployment (the check only authorizes, problems are warnings), so no host refusal is awaited."
     }
   ]
 }

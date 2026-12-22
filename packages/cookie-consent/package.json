@@ -25,7 +25,8 @@
         "./site/document-state": "render",
         "./site/document-assets": "render",
         "./site/runtime": "render",
-        "./contract": "core"
+        "./contract": "core",
+        "./trackers": "core"
       },
       "shared": [
         "src/site/config.ts",
@@ -56,6 +57,7 @@
       "./site/http": "universal",
       "./site/validation": "universal",
       "./site/revisions": "universal",
+      "./site/cookie-list": "universal",
       "./site/privacy-page-template": "universal",
       "./site/settings": "universal",
       "./site/readiness": "node",
@@ -68,7 +70,9 @@
       "./site/document-state": "universal",
       "./site/document-assets": "universal",
       "./contract": "universal",
-      "./site/runtime": "universal"
+      "./trackers": "universal",
+      "./site/runtime": "universal",
+      "./site/hold-trackers": "universal"
     },
     "optionalPeerEntries": {
       "react": ["./react"],
@@ -160,6 +164,11 @@
       "import": "./dist/site/revisions.js",
       "default": "./dist/site/revisions.js"
     },
+    "./site/cookie-list": {
+      "types": "./dist/site/cookie-list.d.ts",
+      "import": "./dist/site/cookie-list.js",
+      "default": "./dist/site/cookie-list.js"
+    },
     "./site/privacy-page-template": {
       "types": "./dist/site/privacy-page-template.d.ts",
       "import": "./dist/site/privacy-page-template.js",
@@ -219,6 +228,16 @@
       "types": "./dist/contract.d.ts",
       "import": "./dist/contract.js",
       "default": "./dist/contract.js"
+    },
+    "./trackers": {
+      "types": "./dist/contracts/trackers.d.ts",
+      "import": "./dist/contracts/trackers.js",
+      "default": "./dist/contracts/trackers.js"
+    },
+    "./site/hold-trackers": {
+      "types": "./dist/site/hold-trackers.d.ts",
+      "import": "./dist/site/hold-trackers.js",
+      "default": "./dist/site/hold-trackers.js"
     },
     "./site/runtime": {
       "types": "./dist/site/runtime.d.ts",

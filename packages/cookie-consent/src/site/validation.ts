@@ -7,7 +7,7 @@ import { SITE_CONSENT_BANNER_MODES, SITE_CONSENT_DEFAULTS, SITE_CONSENT_PLACEMEN
 import type { ConsentProblem } from '@jini-ai/core/contracts/site/core-consent-refusal';
 import { invalidConsentCopy } from './copy-validation.js';
 
-const FIELDS = [...Object.keys(SITE_CONSENT_DEFAULTS), 'appearance', 'customCss', 'allowUnsafeEval', 'reopen', 'bannerMode', 'heldWhenConsentOff'];
+const FIELDS = [...Object.keys(SITE_CONSENT_DEFAULTS), 'appearance', 'customCss', 'allowUnsafeEval', 'reopen', 'bannerMode', 'heldWhenConsentOff', 'hostChoices', 'enabledSource'];
 
 /** Strict full configuration input; every host field is explicit, including the on/off choice.
  * Missing fields, unknown fields and type mismatches never reach persistence.
@@ -24,6 +24,7 @@ export function parseConsentConfig(
     if (!Object.prototype.hasOwnProperty.call(raw, key) || typeof raw[key] !== typeof fallback) throw new ToolInputError({ message: `Invalid consent field: ${key}.` });
   }
   validateConsentOptions({ raw, bannerModeRefusal });
+  validateTrackerFields({ raw });
   const config = { ...raw } as SiteConsentSettings;
   validateConsentCopy({ config });
   validateConsentAppearanceShape({ raw });
@@ -65,4 +66,23 @@ function validateConsentOptions({ raw, bannerModeRefusal }: { raw: Record<string
   }
   if ('reopen' in raw && raw.reopen !== 'link') throw new ToolInputError({ message: 'Cookie preferences reopen through a link.' });
   if ('bannerMode' in raw && !SITE_CONSENT_BANNER_MODES.includes(raw.bannerMode as never)) throw new ToolInputError({ message: bannerModeRefusal ?? 'Choose the built-in banner, your own banner, or none.' });
+}
+
+const HOST_CHOICES = ['keep', 'ask', 'remove'];
+const HOST_CATEGORIES = [undefined, 'functional', 'analytics', 'marketing'];
+
+function validHostChoice(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false;
+  const { choice, category, ...rest } = value as Record<string, unknown>;
+  return HOST_CHOICES.includes(choice as string) && HOST_CATEGORIES.includes(category as string | undefined) && Object.keys(rest).length === 0;
+}
+
+/** Hosts are not checked against the current tracker list, so a later list change never breaks a stored policy. */
+function validateTrackerFields({ raw }: { raw: Record<string, unknown> }, _options = {}): void {
+  if ('enabledSource' in raw && raw.enabledSource !== 'default') throw new ToolInputError({ message: 'enabledSource must be "default" or absent.' });
+  if (!('hostChoices' in raw)) return;
+  const choices = raw.hostChoices;
+  if (!choices || typeof choices !== 'object' || Array.isArray(choices) || !Object.values(choices).every(validHostChoice)) {
+    throw new ToolInputError({ message: 'hostChoices must map tracker hosts to keep, ask or remove with an optional consent category.' });
+  }
 }
