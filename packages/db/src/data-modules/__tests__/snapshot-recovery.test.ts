@@ -179,6 +179,8 @@ test("SQLite boot settles interrupted attempts from the ledger and never restore
     await advanceJournalPhase({ db: store, id: last, phase: "VERIFYING" });
     db.exec(`CREATE TABLE _plugin_migrations (id INTEGER PRIMARY KEY, plugin_id TEXT, table_name TEXT, ddl TEXT, snapshot_path TEXT, at INTEGER)`);
     db.prepare("INSERT INTO _plugin_migrations (plugin_id, snapshot_path) VALUES (?, ?)").run("last", newer);
+    // A snapshot file that is gone does not stop the open: recovery never reads one.
+    expect(existsSync(newer)).toBe(false);
     expect(await recoverIncompleteDataModuleMigrations({ store, restoreSnapshots })).toEqual({
       recovered: 2,
       entries: [
@@ -191,6 +193,31 @@ test("SQLite boot settles interrupted attempts from the ledger and never restore
     expect(db.prepare("SELECT value FROM notes").all()).toEqual([{ value: "written after the attempts" }]);
     expect(restoreSnapshots.mock.calls).toEqual([]);
   } finally { db.close(); clean(); }
+});
+
+test("SQLite recovery defers while another connection holds the write lock, and a live commit still wins", async () => {
+  const { dir, clean } = scratch();
+  const dbPath = join(dir, "content.db");
+  const db = new Database(dbPath);
+  db.pragma("journal_mode = WAL");
+  const store = sqliteKernel<PluginCoreTables>({ source: db });
+  const other = new Database(dbPath);
+  try {
+    await ensureMigrationJournal({ store });
+    const id = await beginJournalEntry({ db: store, pluginId: "live", snapshotPath: join(dir, "gone.snapshot") });
+    db.pragma("busy_timeout = 0");
+    other.exec("BEGIN IMMEDIATE");
+    expect(await recoverIncompleteDataModuleMigrations({ store })).toMatchObject({
+      recovered: 0, entries: [{ pluginId: "live", action: "deferred", reason: expect.stringContaining("JOURNAL_SETTLE_LOCKED") }],
+    });
+    other.exec("ROLLBACK");
+    expect(await findIncompleteJournalEntries({ store })).toMatchObject([{ id, phase: "PREPARED_SNAPSHOT" }]);
+
+    expect(await recoverIncompleteDataModuleMigrations({ store })).toMatchObject({ recovered: 1, entries: [{ action: "rolled-back" }] });
+    // The attempt was live after all: its own transaction writes the final phase over recovery's.
+    await store.transaction(() => stageJournalPhase({ db: store, id, phase: "COMMITTED" }));
+    expect(db.prepare("SELECT phase FROM _plugin_migration_journal").all()).toEqual([{ phase: "COMMITTED" }]);
+  } finally { other.close(); db.close(); clean(); }
 });
 
 test("a requested SQLite restore unwinds newest-first and removes stale sidecars", () => {

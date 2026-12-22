@@ -10,6 +10,11 @@
  * - ledger rows present: the DDL landed. The database is kept and the entry marked `COMMITTED`;
  *   the next declare reconciles the live tables against the declared ones.
  *
+ * Every process that opens the database runs this, possibly while another is mid-change. Each
+ * entry is therefore re-read and settled under one write lock. A live attempt settled early still
+ * ends `COMMITTED`, because its own transaction writes that phase. A lock that cannot be had in
+ * time defers the entry to a later open instead of failing this one.
+ *
  * Automatic recovery never restores a snapshot: a whole-file restore erases everything written
  * since, by every plugin, and there is no half-applied DDL for it to repair. Snapshots are still
  * taken, and {@link restoreSqliteSnapshots} remains for a restore a person asks for. No restore
@@ -18,7 +23,7 @@
 import { sql } from "kysely";
 
 import { tableExists } from "../kernel/index.js";
-import { advanceJournalPhase, findIncompleteJournalEntries, type JournalEntry } from "./migration-journal.js";
+import { findIncompleteJournalEntries, stageJournalPhase, type JournalEntry } from "./migration-journal.js";
 import { type PluginKernel, type PluginStore, pluginKernel } from "./plugin-store.js";
 import { restoreFromSnapshot } from "./restore.js";
 
@@ -27,8 +32,9 @@ export interface RecoveryResult {
   entries: Array<{
     pluginId: string;
     snapshotPath: string;
-    /** `kept`: the DDL had committed. `rolled-back`: none of it had. Neither changes the data. */
-    action: "rolled-back" | "kept";
+    /** `kept`: the DDL had committed. `rolled-back`: none of it had. `deferred`: the database was
+     * locked, so the entry is unchanged and a later open settles it. None of these changes data. */
+    action: "rolled-back" | "kept" | "deferred";
     reason: string;
   }>;
 }
@@ -39,7 +45,7 @@ const LEDGER_TABLE = "_plugin_migrations";
 /**
  * Finds and settles every crash-interrupted dataModule attempt in `store`'s database. A database
  * with no journal table yet has none. The returned `entries` list says what was done for each
- * attempt and why; the caller must log it.
+ * attempt and why; the caller must log it. `recovered` counts the entries settled by this call.
  *
  * @param required.restoreSnapshots Deprecated and never called; accepted so existing hosts compile.
  *
@@ -56,15 +62,45 @@ export async function recoverIncompleteDataModuleMigrations(required: {
   if (!(await tableExists({ kernel, table: JOURNAL_TABLE }))) return { recovered: 0, entries: [] };
   const incomplete = await findIncompleteJournalEntries({ store: kernel });
   const entries: RecoveryResult["entries"] = [];
-  for (const entry of incomplete) entries.push(await settleEntry(kernel, entry));
-  return { recovered: entries.length, entries };
+  for (const entry of incomplete) {
+    const settled = await settleEntry(kernel, entry);
+    if (settled !== undefined) entries.push(settled);
+  }
+  return { recovered: entries.filter((e) => e.action !== "deferred").length, entries };
 }
 
-/** Marks one interrupted attempt terminal according to what the ledger shows landed. */
-async function settleEntry(kernel: PluginKernel, entry: JournalEntry): Promise<RecoveryResult["entries"][number]> {
-  const { id, pluginId, snapshotPath, phase } = entry;
+type SettledEntry = RecoveryResult["entries"][number];
+
+/** Settles one entry under the write lock, or reports it as deferred when the lock is not had in time. */
+async function settleEntry(kernel: PluginKernel, { id, pluginId, snapshotPath }: JournalEntry): Promise<SettledEntry | undefined> {
+  try {
+    return await kernel.transaction(() => settleLocked(kernel, id));
+  } catch (err) {
+    if (!isLockTimeout(err)) throw err;
+    return {
+      pluginId,
+      snapshotPath,
+      action: "deferred",
+      reason: `JOURNAL_SETTLE_LOCKED: migration journal entry ${id} is unchanged because the database stayed locked (${String(err)}). The next open settles it.`,
+    };
+  }
+}
+
+function isLockTimeout(err: unknown): boolean {
+  const code = (err as { code?: unknown } | null)?.code;
+  return typeof code === "string" && (code.startsWith("SQLITE_BUSY") || code.startsWith("SQLITE_LOCKED"));
+}
+
+/**
+ * Marks one interrupted attempt terminal according to what the ledger shows landed. Undefined when
+ * another process settled it first. No checkpoint: a mark lost to power loss is simply made again.
+ */
+async function settleLocked(kernel: PluginKernel, id: number): Promise<SettledEntry | undefined> {
+  const entry = (await findIncompleteJournalEntries({ store: kernel })).find((e) => e.id === id);
+  if (entry === undefined) return undefined;
+  const { pluginId, snapshotPath, phase } = entry;
   const landed = await ledgerRecords(kernel, entry);
-  await advanceJournalPhase({ db: kernel, id, phase: landed ? "COMMITTED" : "ROLLED_BACK" });
+  await stageJournalPhase({ db: kernel, id, phase: landed ? "COMMITTED" : "ROLLED_BACK" });
   return {
     pluginId,
     snapshotPath,
