@@ -1211,6 +1211,14 @@ For Canvas-specific guidance, see [Canvas host composition](packages/canvas/docs
 | `Deps` | deps | interface | `packages/commerce/src/tools.ts:11` |
 | `contributeCommerceGetStatusTools` | registry | function | `packages/commerce/src/tools.ts:52` |
 
+## @jini-ai/computer-use
+
+| Name | Category | Kind | Where |
+|---|---|---|---|
+| `ComputerAuditPort` | port | interface | `packages/computer-use/src/audit.ts:4` |
+| `ComputerSettingsPort` | port | interface | `packages/computer-use/src/ports.ts:8` |
+| `ComputerCallDeps` | deps | type | `packages/computer-use/src/session.ts:8` |
+
 ## @jini-ai/cookie-consent
 
 | Name | Category | Kind | Where |
