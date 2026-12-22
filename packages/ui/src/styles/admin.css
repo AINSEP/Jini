@@ -304,3 +304,6 @@
 .jini-admin-layout { background: var(--jini-bg); color: var(--jini-text); font-family: var(--jini-font-ui); font-weight: 400; }
 .jini-admin-layout :is(h1, h2, h3, h4, h5, h6) { font-family: var(--jini-font-heading); font-weight: 500; }
 .jini-btn { font: inherit; }
+
+/* A date in a list table stays on one line. */
+.list-table td.date-cell { white-space: nowrap; }

@@ -79,7 +79,7 @@ export function Analytics({ useAnalyticsHook }: AnalyticsProps, _optional: Recor
             ),
           },
           { key: "kind", header: t({ key: "Kind" }), cell: (hit) => (hit.eventName ? `${t({ key: "event:" })} ${hit.eventName}` : hit.kind) },
-          { key: "time", header: t({ key: "Time" }), cell: (hit) => formatTimestamp({ iso: hit.occurredAt }, { viewerTimeZone: VIEWER_TIME_ZONE }) },
+          { key: "time", cellClassName: "date-cell", header: t({ key: "Time" }), cell: (hit) => formatTimestamp({ iso: hit.occurredAt }, { viewerTimeZone: VIEWER_TIME_ZONE }) },
         ]}
       />
     </div>

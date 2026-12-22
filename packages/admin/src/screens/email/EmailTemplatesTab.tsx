@@ -91,7 +91,7 @@ function renderEmailTemplatesTable(
               header: t({ locale, key: "Fields" }),
               cell: (template) => (template.fields.length === 0 ? "—" : <code className="jini-admin-email-break">{template.fields.map((field) => `{{${field.name}}}`).join(" ")}</code>),
             },
-            { key: "updated", header: t({ locale, key: "Updated" }), cell: (template) => when({ iso: template.updatedAt, locale }) },
+            { key: "updated", cellClassName: "date-cell", header: t({ locale, key: "Updated" }), cell: (template) => when({ iso: template.updatedAt, locale }) },
             {
               key: "actions",
               header: t({ locale, key: "More" }),

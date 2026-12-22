@@ -39,7 +39,7 @@ function postColumns(input: ColumnsInput, _options = {}): DataTableColumn<AdminP
       cell: (post) => <span className={`status status-${post.status}`}><kit.ServerLabel value={post.status} /></span>,
     },
     {
-      key: "updated", header: t("Updated"),
+      key: "updated", cellClassName: "date-cell", header: t("Updated"),
       // Updated starts newest first; the other columns start ascending.
       sort: { compare: deps.sorting.compareAdminPostsByUpdated, defaultDirection: "desc", label: (direction) => deps.sorting.updatedColumnSortLabel({ t, direction }) },
       cell: (post) => formatTimestamp({ iso: post.updatedAt }, { viewerTimeZone: deps.viewerTimeZone }),

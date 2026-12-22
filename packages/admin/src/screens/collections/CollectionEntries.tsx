@@ -106,7 +106,7 @@ function renderCollectionEntriesTable(
           header: t({ key: "Status" }),
           cell: (entry) => <span className={`jini-status jini-status-${entry.status}`}><StatusLabel value={entry.status} /></span>,
         },
-        { key: "updated", header: t({ key: "Updated" }), cell: (entry) => formatTimestamp({ iso: entry.updatedAt }, { viewerTimeZone: VIEWER_TIME_ZONE }) },
+        { key: "updated", cellClassName: "date-cell", header: t({ key: "Updated" }), cell: (entry) => formatTimestamp({ iso: entry.updatedAt }, { viewerTimeZone: VIEWER_TIME_ZONE }) },
       ]}
     />
   );

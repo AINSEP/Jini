@@ -218,7 +218,7 @@ function timelineColumns(
           "—"
         ),
     },
-    { key: "time", header: t({ locale: locale, key: "Time" }), cell: (row) => formatTimestamp({ iso: row.createdAt }, { viewerTimeZone: VIEWER_TIME_ZONE }) },
+    { key: "time", cellClassName: "date-cell", header: t({ locale: locale, key: "Time" }), cell: (row) => formatTimestamp({ iso: row.createdAt }, { viewerTimeZone: VIEWER_TIME_ZONE }) },
   ];
 }
 

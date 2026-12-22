@@ -58,6 +58,7 @@ export function formsListColumns({ t }: { t: Translate }, _optional: Record<stri
     { key: "slug", header: t("Slug"), cell: (form: FormsListRow) => form.slug },
     {
       key: "dates",
+      cellClassName: "date-cell",
       header: t("Created / Updated"),
       // One `<time>` per line (created, then updated — or one line when never edited). The
       // visible text is the bare short date; the event word lives in the hover title and the

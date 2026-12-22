@@ -318,6 +318,7 @@ function pagesRowStateColumns<Row extends PageListRow, Theme extends PagesThemeT
     },
     {
       key: "updated",
+      cellClassName: "date-cell",
       header: t("Updated"),
       // "desc" (newest first) is this column's own starting direction, unlike the other
       // three's ascending default — unchanged from the pre-existing Updated-only feature.

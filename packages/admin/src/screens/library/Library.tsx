@@ -252,7 +252,7 @@ export function DocumentsTab({ controller }: { controller: LibraryController }) 
           },
           { key: "type", header: t("Type"), cell: (item) => <span className="jini-library-type">{documentTypeLabel(item)}</span> },
           { key: "size", header: t("Size"), cellClassName: "library-num", cell: (item) => formatLibraryBytes({ bytes: item.byteSize }) },
-          { key: "uploaded", header: t("Upload date"), cellClassName: "library-num", cell: (item) => formatTimestamp({ iso: item.createdAt }, { viewerTimeZone: VIEWER_TIME_ZONE }) },
+          { key: "uploaded", header: t("Upload date"), cellClassName: "library-num date-cell", cell: (item) => formatTimestamp({ iso: item.createdAt }, { viewerTimeZone: VIEWER_TIME_ZONE }) },
           {
             key: "by",
             header: t("Uploaded by"),
