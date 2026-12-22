@@ -3,7 +3,7 @@ import sanitizeHtml from 'sanitize-html';
 import Turndown from 'turndown';
 
 const raster = /^data:image\/(?:png|jpe?g|gif|webp);base64,[a-z0-9+/=]+$/iu;
-const legalStyle = {
+export const legalStyle = {
   'font-family': [/^[\p{L}\d ,'"-]{1,100}$/u],
   'font-size': [/^\d{1,2}(?:\.\d+)?(?:px|pt)$/u],
   'text-align': [/^(?:left|right|center|justify)$/u],

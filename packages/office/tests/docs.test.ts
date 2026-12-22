@@ -84,3 +84,15 @@ it('formats a section without changing its text or formatting adjacent sections'
   expect(revised.html).toContain('<h2>Archive</h2><p>Later</p>');
   expect(readDocument(revised).text).toEqual(readDocument(source).text);
 });
+
+it('formats size, color, highlight and spacing on one typeface span', () => {
+  const { html } = patchDocument(doc('<p><span style="font-family: Arial">Plan</span></p>'),
+    { op: 'doc.format', size: '18pt', color: '#cf3f49', highlight: '#fff09c', spacing: '1.5' });
+  expect(html.match(/<span/gu)).toHaveLength(1);
+  expect(html).toMatch(/font-family: ?Arial/u);
+  expect(html).toMatch(/font-size: ?18pt/u);
+  expect(html).toMatch(/[;"] ?color: ?#cf3f49/u);
+  expect(html).toMatch(/<mark style="background-color: ?#fff09c/u);
+  expect(html).toMatch(/line-height: ?1\.5/u);
+  expect(() => patchDocument(doc('<p>Plan</p>'), { op: 'doc.format', size: 'huge' })).toThrow('size "huge"');
+});
