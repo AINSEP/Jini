@@ -77,6 +77,7 @@
 .jini-sortable-preview [data-part='preview-label'] { overflow: hidden; text-overflow: ellipsis; }
 .jini-sortable-preview [data-part='preview-icon']:empty { display: none; }
 .jini-sortable-preview [data-part='preview-icon'] svg { display: block; width: 16px; height: 16px; flex: none; }
+.jini-sortable-preview[data-custom] { display: block; width: auto; max-width: none; padding: 0; white-space: normal; }
 .jini-sortable-preview[data-kind='group'] { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
 
 .jini-sortable-menu {

@@ -43,9 +43,9 @@ function bindTransport(invoke: NonNullable<MountOptions['invoke']>, onChanged?: 
 /** Drag to reorder for the filmstrip. There is no default slide order, so no move menu. */
 function createSlideSorter(overlayContainer: Element) {
   const order = emptySortableOrder();
-  return function SlideSorter({ label, disabled, items, onMove, renderItem, translate }: SlideSorterProps) {
+  return function SlideSorter({ label, disabled, items, onMove, renderItem, renderPreview, translate }: SlideSorterProps) {
     return <SortableGroups label={label} disabled={disabled} menu={false} order={order} translate={translate}
-      overlayContainer={overlayContainer} onOrderChange={(next, { command }) => {
+      overlayContainer={overlayContainer} renderPreview={(target) => target.kind === 'item' ? renderPreview?.(target.id) : undefined} onOrderChange={(next, { command }) => {
         if (command.type === 'move-item') onMove(command.item, (next.groups[0]?.items.indexOf(command.item) ?? -1) + 1);
       }}>
       <SortableGroup id="slides" label={label} header={null}>

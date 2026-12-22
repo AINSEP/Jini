@@ -42,6 +42,8 @@ export interface SlideSorterProps {
   /** A committed move: the item and its new 1-based position. */
   onMove(id: string, position: number): void;
   renderItem(id: string): ReactNode;
+  /** A copy of the thumbnail to show under the pointer while dragging: no controls, no page data. */
+  renderPreview?(id: string): ReactNode;
   translate: Translate;
 }
 export interface DocumentsUi extends SlideExportControls {

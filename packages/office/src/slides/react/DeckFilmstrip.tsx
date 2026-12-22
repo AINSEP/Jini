@@ -32,17 +32,23 @@ export function DeckFilmstrip({ useDeckEditorHook = useDeckEditor, useDeckIntern
     const { id, content } = slides[position]!;
     return pageEntity({ kind: 'slide', id, parentId: deck.id, page: position + 1, revision: deck.revision, title: content.title });
   };
-  const thumbnail = (position: number) => {
+  const face = (position: number) => {
     const { id, content } = slides[position]!;
-    const current = id === slide.id;
-    return <button type="button" disabled={disabled && !current} aria-current={current ? 'step' : undefined}
-      aria-label={name(content.title, position)} onClick={() => selectSlide(id)} className="jini-office-slide-thumbnail">
+    return <>
       <span className="jini-office-slide-thumbnail-number">{position + 1}</span>
       {designed ? <HtmlSlideFrame ui={ui} bridge={bridge.decks} deck={deck} index={deck.slides.findIndex((saved) => saved.id === id)} miniature />
         : <span className="jini-office-slide-thumbnail-cover" data-theme={deck.theme}>
         <small>{t(layoutLabels[content.layout])}</small>
         <strong>{content.title || t('Untitled slide')}</strong>
       </span>}
+    </>;
+  };
+  const thumbnail = (position: number) => {
+    const { id, content } = slides[position]!;
+    const current = id === slide.id;
+    return <button type="button" disabled={disabled && !current} aria-current={current ? 'step' : undefined}
+      aria-label={name(content.title, position)} onClick={() => selectSlide(id)} className="jini-office-slide-thumbnail">
+      {face(position)}
     </button>;
   };
   const moveTo = async (id: string, position: number) => {
@@ -58,7 +64,8 @@ export function DeckFilmstrip({ useDeckEditorHook = useDeckEditor, useDeckIntern
       renderItem={(id) => {
         const position = slides.findIndex((shown) => shown.id === id);
         return <div {...entity(position)}>{thumbnail(position)}</div>;
-      }} />
+      }}
+      renderPreview={(id) => <span className="jini-office-slide-thumbnail">{face(slides.findIndex((shown) => shown.id === id))}</span>} />
       : <ol>{slides.map(({ id }, position) => <li key={id} {...entity(position)}>{thumbnail(position)}</li>)}</ol>}
     <div className="jini-office-slide-actions">
       <DeckActionButton id="moveUp" />

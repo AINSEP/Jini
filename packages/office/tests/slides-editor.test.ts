@@ -429,3 +429,12 @@ it('gives the packaged page a sorter without a move menu', async () => {
   await act(async () => page.destroy());
   vi.unstubAllGlobals();
 });
+
+it('hands the sorter a drag preview with no controls and no page data', async () => {
+  const fake = fakeHost({ SlideSorter: ({ items, renderPreview }: SlideSorterProps) =>
+    createElement('output', null, renderPreview?.(items[1]!.id)) });
+  await render(editor(fake));
+  const preview = host.querySelector('output > .jini-office-slide-thumbnail')!;
+  expect(preview.querySelector('.jini-office-slide-thumbnail-cover strong')?.textContent).toBe('Two');
+  expect(host.querySelector('output')!.querySelector('button, [data-record-id], [data-record-kind]')).toBeNull();
+});
