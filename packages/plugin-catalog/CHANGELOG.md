@@ -1,4 +1,8 @@
-## Unreleased
+## 0.7.44
+
+- `mountOffice` forwards `deleteDeck` and `onRequestDelete` to Slides. Calendar event details show local dates and the last included all-day date. Catalog re-pinned.
+
+- Refresh the media proxy digest after restoring tool search vocabulary.
 
 - Refresh Calendar integrity for the navigation, event chip, and adjacent-month styling changes.
 - Refresh the bundled Calendar entry for the updated grid and toolbar assets.

@@ -1,3 +1,7 @@
+## 0.7.44
+
+- `createFileLogger` now creates the log folder and reports the first failed write, with its error code, through diagnostics or the console.
+
 ## 0.7.20
 
 - Align the package version with the 0.7.20 release. No API changes.

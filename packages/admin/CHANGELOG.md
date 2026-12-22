@@ -1,4 +1,6 @@
-## Unreleased
+## 0.7.44
+
+- A tab whose build was replaced is no longer reloaded automatically. The view shows the failed import and a Reload button, also for Vite's "Unable to preload CSS" error and for lazy views under a plain `KitErrorBoundary`. `tryReloadStaleChunk` is deprecated and refuses to reload a hidden page.
 
 - Center failed-tab recovery with a single Retry or Reload action and hide page toolbar actions while the tab is unavailable.
 - Apply lazy outlet recovery to the media picker overlay.
