@@ -405,6 +405,14 @@ function notePrincipal(state: RegistryState, chat: LiveChatRunInput) {
   state.locked = lockChats(state);
 }
 
+/** The chat whose stable attachment folder this turn uses; undefined when it gets no live process. */
+function attachmentsKey(state: RegistryState, { input, def }: { input: Pick<AgentExecutorRunInput, 'cwd' | 'agentId' | 'liveChat' | 'warmChat'>; def: RuntimeAgentDef }) {
+  const chat = liveChatOf(input);
+  if (!chat || state.live.legacy || state.locked || !isOn(state, chat)) return;
+  if (!adapterFor(state, def, resolveLiveChatCapability({ def }).transport)) return;
+  return chatPeerIdentity({ cwd: input.cwd, chat, agentId: def.id }).key;
+}
+
 /**
  * Keeps each chat's agent process up between owner turns, for runtimes with a live transport, and
  * relays the local peer mailbox into each eligible chat's next owner turn. One registry per executor.
@@ -424,6 +432,7 @@ export function createLiveChatRegistry(live: ResolvedLiveChats, { adapters, supp
       });
     },
     enabled: (chat: LiveChatRunInput) => !state.disposed && isOn(state, chat),
+    attachmentsKey: (input: Parameters<typeof attachmentsKey>[1]) => attachmentsKey(state, input),
     acquire: (input: Admission) => {
       const chat = liveChatOf(input.staged.prepared.admitted.input);
       if (chat) notePrincipal(state, chat);
