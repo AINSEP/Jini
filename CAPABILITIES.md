@@ -602,7 +602,7 @@ After `runProgram` rejects, read the bounded stderr from `stderr` on the origina
 
 | Entry point | What it does | Key exports |
 |---|---|---|
-| `@jini-ai/platform/installer` | Download SHA-256-pinned HTTPS files and publish checked tar.gz installations. | `installPinnedRelease`, `downloadPinnedRelease`, `ReleaseInstallError` |
+| `@jini-ai/platform/installer` | Download SHA-256-pinned HTTPS files and publish checked tar.gz or ZIP installations and clear interrupted ones. | `installPinnedRelease`, `downloadPinnedRelease`, `removeInstallLeftovers`, `ReleaseInstallError` |
 | `@jini-ai/platform/sandbox` | Confine locally launched programs and watch their process-tree memory and staged disk use. | `platformSandbox`, `createConfinement`, `runConfined`, `SandboxUnavailable` |
 | `@jini-ai/platform/sandbox/macos` | Build and run a macOS Seatbelt profile for explicitly allowed read and write paths. | `macSandbox`, `macProfile`, `literal` |
 | `@jini-ai/platform/sandbox/linux` | Run local programs in Bubblewrap after verifying namespace and seccomp isolation. | `linuxSandbox`, `lockdownSource` |
