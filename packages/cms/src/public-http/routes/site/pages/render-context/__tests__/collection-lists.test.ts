@@ -79,6 +79,14 @@ describe("resolveCollectionListsForRender", () => {
     expect(reports).toHaveLength(1);
   });
 
+  it("names the parser's own reason for the operator when the host injects no reporter", async () => {
+    const warn = vi.fn();
+    const bad = `<div data-embed-config='{"type":"collection","id":"books","sort":"nope"}'>fallback</div>`;
+    const map = await resolveCollectionListsForRender({ deps: deps(contentType, warn), html: bad, pagePath: "/" });
+    expect(warn.mock.calls[0]![0].detail).toBe('unknown field in sort: "nope"');
+    expect([...map.values()]).toEqual([undefined]);
+  });
+
   it("reports the per-page cap once, with the distinct and resolved counts", async () => {
     const warn = vi.fn();
     const many = Array.from({ length: 12 }, (_, i) => `<div data-embed-config='{"type":"collection","id":"books","limit":${i + 1}}'>f</div>`).join("");

@@ -54,13 +54,14 @@ export interface CollectionListsCollaborators {
  * One structured warning from collection-marker resolution; the host formats and sinks it (this package
  * writes no log line). Every one leaves the affected marker(s) on their authored fallback content.
  * `marker-names-no-content-type`: no string `id`/`typeKey`. `content-type-not-registered`: `collection`
- * is the unknown key. `config-rejected`: the marker's config failed parsing (`reason` is the fixed recovery copy).
+ * is the unknown key. `config-rejected`: the marker's config failed parsing (`reason` is the fixed recovery copy;
+ * `detail` is the parser's own reason, for the operator's log and never for the page).
  * `marker-cap-exceeded`: the page carried `distinct` configs but only the first `resolved` were resolved.
  */
 export type CollectionListsWarning =
   | { readonly code: "marker-names-no-content-type" }
   | { readonly code: "content-type-not-registered"; readonly collection: string }
-  | { readonly code: "config-rejected"; readonly collection: string; readonly reason: string }
+  | { readonly code: "config-rejected"; readonly collection: string; readonly reason: string; readonly detail: string }
   | { readonly code: "marker-cap-exceeded"; readonly distinct: number; readonly resolved: number };
 
 /**
@@ -162,7 +163,7 @@ async function resolveCollectionMarkerConfig(
   if (!parsed.ok) {
     const copy = recordFailureCopy({ error: parsed.reason, operation: "render.collection", step: "Read collection list settings",
       message: "Check the collection list settings on this page." }, { reporter: deps.reporter });
-    deps.warn({ code: "config-rejected", collection: typeKey, reason: copy });
+    deps.warn({ code: "config-rejected", collection: typeKey, reason: copy, detail: parsed.reason });
     return undefined;
   }
   return { typeKey, parsed };
