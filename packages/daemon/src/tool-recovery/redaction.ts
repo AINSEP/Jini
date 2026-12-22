@@ -16,7 +16,7 @@ import { recordedToolIncident, ReportedToolError } from '../core/tool-incident.j
  * | Result | Action |
  * |---|---|
  * | `failed` with `errorKind` `'internal'` or missing | Redact, mint an ID, prefix `Error <ID>: `, add `errorId`. No record here: `withToolCallObservability` (the next layer out) records it under this same id, with the operation's tracker |
- * | `failed` with `errorKind: 'validation'` | Redact only — no ID, no record. Byte-identical when nothing secret-shaped is present |
+ * | `failed` with `errorKind: 'validation'` or `'forbidden'` | Redact only — no ID, no record. Byte-identical when nothing secret-shaped is present |
  * | any other status | Returned as the SAME object, untouched |
  * | inner throws | Rethrown untouched |
  *
@@ -171,7 +171,7 @@ export interface RedactedToolFailuresDeps {
  */
 export function redactFailedResult({ result, toolId, deps }: { result: ToolExecutionResult; toolId: string; deps: RedactedToolFailuresDeps }, _optional: Record<string, never> = {}): ToolExecutionResult {
   if (recordedToolIncident({ result }) !== undefined) return result;
-  if (result.errorKind === "validation") {
+  if (result.errorKind === "validation" || result.errorKind === "forbidden") {
     if (result.error === undefined) return result;
     return { ...result, error: deps.redactSecretShapes({ text: result.error }).text };
   }

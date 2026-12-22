@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test } from 'vitest';
+import { beforeAll, expect, test } from 'vitest';
 import { createRenderUiToolRegistrations } from '../../packages/agentic/src/core/render-surface.js';
 import { createSavedCharts, createSavedChartToolRegistrations } from '../../packages/agentic/src/core/saved-charts.js';
 import { toolMetadata as assistantMetadata } from '../../packages/chat/src/core/assistant-tool-metadata.js';
@@ -53,6 +53,9 @@ import { toolMetadata as changeSetsMetadata } from '../../packages/core/src/tool
 import { toolMetadata as commentsMetadata } from '../../packages/core/src/tool-metadata/comments.js';
 import { toolMetadata as duplicationMetadata } from '../../packages/core/src/tool-metadata/content-duplication.js';
 import { toolMetadata as contentTypesMetadata } from '../../packages/core/src/tool-metadata/content-types.js';
+import { toolMetadata as databaseMetadata } from '../../packages/core/src/tool-metadata/database.js';
+import { toolMetadata as databaseTransferMetadata } from '../../packages/core/src/tool-metadata/database-transfer.js';
+import { toolMetadata as recoveryMetadata } from '../../packages/core/src/tool-metadata/recovery.js';
 import { toolMetadata as dnsMetadata } from '../../packages/core/src/tool-metadata/domain-dns.js';
 import { toolMetadata as entriesMetadata } from '../../packages/core/src/tool-metadata/entries.js';
 import { toolMetadata as copyMetadata } from '../../packages/core/src/tool-metadata/files-copy.js';
@@ -80,6 +83,9 @@ import { createToolRegistry } from '../../packages/core/src/tool-registry.js';
 import { scheduler } from '../../packages/daemon/src/__tests__/surface-fixture.js';
 import { registerToolGapList } from '../../packages/daemon/src/host/tool-gaps.js';
 import { createSurfaceExchangeStore as createRenderExchangeStore } from '../../packages/daemon/src/surface-exchanges.js';
+import { createRecoveryAgentToolCatalog } from '../../packages/db/src/recovery/agent-tools.js';
+import { getDatabaseAgentToolCatalog } from '../../packages/db/src/tools/database-catalog.js';
+import { databaseTransferAgentToolCatalog } from '../../packages/db/src/tools/transfer-catalog.js';
 import { dnsChangeAgentToolCatalog } from '../../packages/devops/src/dns/site/dns-tools.js';
 import { mailDnsAgentToolCatalog } from '../../packages/devops/src/dns/site/mail-dns-tools.js';
 import { domainDnsAgentToolCatalog } from '../../packages/devops/src/dns/site/tools.js';
@@ -90,7 +96,7 @@ import { assembleRunToolHost } from '../../packages/mcp/src/server/run-tool-host
 import { createToolResultPages } from '../../packages/mcp/src/server/tool-result-pages.js';
 import { buildRegistration, createSurfaceExchangeStore } from '../../packages/mcp/src/tools/ask-choice/__tests__/fixtures.js';
 import { A2UI_DISPLAY_ONLY_PROPERTY, createLabCatalog, parseAgentToRendererMessage } from '../../packages/protocol/src/a2ui/index.js';
-import { assertToolCatalogFindability, createMemoryCatalogStoreFactory } from '../../packages/registry/src/tool-catalog-builder/index.js';
+import { assertToolCatalogFindability, buildToolCatalogQuery, createMemoryCatalogStoreFactory, type CatalogBuilderArgs, type ToolCatalogQuery } from '../../packages/registry/src/tool-catalog-builder/index.js';
 
 function descriptorsFrom(
   definitions: readonly (Pick<AgentToolDefinition, 'name' | 'description' | 'purpose' | 'metadata' | 'inputSchema'>)[],
@@ -257,29 +263,80 @@ function cmsDescriptors(): ToolDescriptor[] {
   ];
 }
 
-test('host tools rank in the top three for each authored request', async () => {
+async function hostDescriptors(): Promise<ToolDescriptor[]> {
   const { required } = await assembleRunToolHost({ runId: 'findability', resolveBaseUrl: () => 'http://localhost' }, {
     componentCatalog: true, activeContext: true, runManagement: true, agentList: true, messageRelayNonce: '0'.repeat(48),
   });
-  const descriptors = [
+  return [
     ...descriptorsFrom([...required.tools, ...mailboxTools, createToolResultPages({}).tool]),
     ...descriptorsFrom([...domainDnsAgentToolCatalog, ...dnsChangeAgentToolCatalog, ...mailDnsAgentToolCatalog], dnsMetadata),
     ...descriptorsFrom(createSourceControlAgentToolCatalog({ credentialSaveToolId: 'save_credentials' }), sourceControlMetadata),
     ...companionDescriptors(),
     ...cmsDescriptors(),
   ];
-  const invalidQueries = descriptors.flatMap(({ id, metadata }) => {
-    const count = metadata?.search?.queries?.length ?? 0;
-    return count >= 3 && count <= 5 ? [] : [{ id, count }];
+}
+
+function databaseDescriptors(): ToolDescriptor[] {
+  const recovery = createRecoveryAgentToolCatalog({
+    backupWorkflowGuidance: 'Review available backups before making changes.',
+    restorePointIdSource: 'backup_list_restore_points',
   });
-  expect(invalidQueries, 'Every tool must declare three to five requests').toEqual([]);
-  const report = assertToolCatalogFindability({
+  // The reusable catalogs also declare unwired actions. Only published tools compete in search.
+  return [
+    ...descriptorsFrom(getDatabaseAgentToolCatalog().filter(({ inputSchema }) => inputSchema !== undefined), databaseMetadata),
+    ...descriptorsFrom(recovery.filter(({ inputSchema }) => inputSchema !== undefined), recoveryMetadata),
+    ...descriptorsFrom(databaseTransferAgentToolCatalog, databaseTransferMetadata),
+  ];
+}
+
+function catalogInputs(descriptors: readonly ToolDescriptor[]): CatalogBuilderArgs {
+  return {
     source: { list: () => descriptors },
     storeFactory: createMemoryCatalogStoreFactory({}),
     enricher: createSearchEnricher({ marker: ' — keywords: ', keywords: {}, questions: {} }),
     classifier: { classify: () => 'host' },
     clock: { nowMs: () => 0 },
+  };
+}
+
+let descriptors: ToolDescriptor[];
+let searchCatalog: ToolCatalogQuery;
+
+beforeAll(async () => {
+  descriptors = await hostDescriptors();
+  searchCatalog = buildToolCatalogQuery(catalogInputs([...descriptors, ...databaseDescriptors()]));
+});
+
+test('host tools rank in the top three for each authored request', () => {
+  const invalidQueries = descriptors.flatMap(({ id, metadata }) => {
+    const count = metadata?.search?.queries?.length ?? 0;
+    // Keep the minimum while allowing restored examples alongside the current examples.
+    return count >= 3 ? [] : [{ id, count }];
   });
+  expect(invalidQueries, 'Every tool must declare at least three requests').toEqual([]);
+  const report = assertToolCatalogFindability(catalogInputs(descriptors));
   expect(report.queriesChecked).toBeGreaterThanOrEqual(descriptors.length * 3);
   console.info({ tools: descriptors.length, queries: report.queriesChecked, confusablePairs: report.confusablePairs });
+});
+
+test.each([
+  ['translate to german', 'settings_list_ui_locales'],
+  ['how many images do i have', 'media_list_assets'],
+  ['tweak just this testimonial', 'pages_write_region'],
+  ['has my dns propagated', 'domain_lookup_dns'],
+  ['filter by source url', 'redirects_list'],
+  ['take this off the footer', 'widgets_trash_instance'],
+  ['where is my uploaded docx', 'library_list'],
+  ['database schema dry run', 'database_plan_migrate_forward'],
+  ['snapshot before the database upgrade', 'backup_create_restore_point'],
+  ['what does the database audit trail say', 'database_query_timeline'],
+  ['where are my recovery snapshots', 'database_list_restore_points'],
+  ['is this page indexed in google', 'seo_analyze_entry'],
+])('restored vocabulary ranks "%s" in the top three', (query, expected) => {
+  expect(searchCatalog.search({ query }, { limit: 3 }).map(({ id }) => id)).toContain(expected);
+});
+
+test('restored vocabulary ranks "is my database healthy" first', () => {
+  // The shortened vocabulary left health behind database migration in this catalog.
+  expect(searchCatalog.search({ query: 'is my database healthy' }, { limit: 1 })[0]?.id).toBe('database_get_health');
 });

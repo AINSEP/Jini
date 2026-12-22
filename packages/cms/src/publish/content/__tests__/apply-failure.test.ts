@@ -33,12 +33,30 @@ describe("withRefusedItem", () => {
 });
 
 describe("downgradeOrRethrow", () => {
-  it("downgrades a row error to its own outcome and verbatim message", () => {
+  it("includes the blocked row's own reason and error reference", () => {
     const error = new PublishContentApplyRowError({ rowOutcome: "blocked", message: "slug taken" });
     const { reporter, reports } = recordingReporter();
     expect(downgradeOrRethrow({ error, row, handler: handler() }, { reporter })).toEqual({
-      row: { ...row, outcome: "blocked", writes: false, reason: "This item could not be applied. Check its requirements on the destination. (error ERR-1111-1111-1111-0001)" }, changeSetId: null, retiredChangeSetId: null,
+      row: { ...row, outcome: "blocked", writes: false, reason: "slug taken (error ERR-1111-1111-1111-0001)" }, changeSetId: null, retiredChangeSetId: null,
     });
+    expect(reports).toHaveLength(1);
+  });
+
+  it("redacts secrets from the blocked reason", () => {
+    const error = new PublishContentApplyRowError({ rowOutcome: "blocked", message: "Cannot use https://example.com/?api_key=SECRETVALUE" });
+    const { reporter, reports } = recordingReporter();
+    expect(downgradeOrRethrow({ error, row, handler: handler() }, { reporter }).row.reason)
+      .toBe("Cannot use https://example.com/?api_key=[REDACTED:api_key_query] (error ERR-1111-1111-1111-0001)");
+    expect(reports).toHaveLength(1);
+  });
+  it.each([
+    { message: "", hideMessage: false },
+    { message: "principal alice denied: private reason", hideMessage: true },
+  ])("keeps the fixed reason and reference when blocked copy is unavailable (hidden=$hideMessage)", ({ message, hideMessage }) => {
+    const error = new PublishContentApplyRowError({ rowOutcome: "blocked", message }, { hideMessage });
+    const { reporter, reports } = recordingReporter();
+    expect(downgradeOrRethrow({ error, row, handler: handler() }, { reporter }).row.reason)
+      .toBe("This item could not be applied. Check its requirements on the destination. (error ERR-1111-1111-1111-0001)");
     expect(reports).toHaveLength(1);
   });
   it("downgrades a permission refusal to blocked", () => {

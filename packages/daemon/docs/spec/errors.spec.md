@@ -34,7 +34,7 @@ AgentExecutorError exposes code/message, LegacyMigrationError code/message, Sche
 | Lifecycle get/list | Absence/empty list | Treat as missing cached run |
 | Lifecycle emit/finish/cancel/wait/resume/listeners | Error on unknown/invalid lifecycle operation; original log failure | Check run state and retry only an appropriate idempotent operation |
 | Stream | Replay failure union or thrown collaborator/callback failure | Surface replay gap; detach/reattach explicitly |
-| Tool execute | denied/confirmation-denied/timed-out/cancelled/failed result | Map distinct outcomes without rerunning denied work; validation can prompt input correction |
+| Tool execute | denied/confirmation-denied/timed-out/cancelled/failed result | Map distinct outcomes without rerunning denied work. Validation can prompt input correction. The forbidden kind carries an authorization refusal without an incident or input guidance. |
 | Tool execute unknown ID | Error before execution/audit | Correct registry/tool ID |
 | resumeConfirmation | Error when there is no pending confirmation | Treat stale decisions as conflict; do not execute independently |
 | Frontend registry | Error for missing/disconnected session, invalid token, missing capability, delivery failure or refused invocation | Rebind an authenticated session or surface refusal; no fallback to another browser |

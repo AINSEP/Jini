@@ -7,13 +7,15 @@ export const toolMetadata = {
   "image_transform": {
     title: "Resize or convert an image",
     search: {
-      keywords: "image photo logo icon favicon resize scale crop rotate flip convert WebP PNG JPEG thumbnail social sizes",
+      keywords: "image photo logo icon favicon resize scale crop rotate flip convert WebP PNG JPEG thumbnail social sizes picture ico avif og 1200x630 apple-touch compress optimize",
       queries: [
         "Make a favicon set from the site logo.",
         "Resize this image to 1200x630 for social sharing.",
         "Convert this photo to WebP.",
         "Create several thumbnail sizes from this photo.",
         "Tell me the size and format of this image file.",
+        "Convert these images to webp.",
+        "Create thumbnails of a photo.",
       ],
     },
     approval: { class: 'edit', confirmation: 'policy' },

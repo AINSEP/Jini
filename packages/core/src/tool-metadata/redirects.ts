@@ -5,7 +5,7 @@ export const toolMetadata = {
   "redirects_create": {
     title: "Create a URL redirect",
     search: {
-      keywords: "url link redirect forward moved old new address vanity path 301 302",
+      keywords: "url link redirect forward moved old new address vanity path 301 302 urls links point route short blog",
       queries: [
         "Can you set up a new redirect from the old URL to the new one?",
         "How do I create a redirect — will it stop me from making a loop?",
@@ -19,7 +19,7 @@ export const toolMetadata = {
   "redirects_get": {
     title: "Read a redirect rule",
     search: {
-      keywords: "url link redirect read view details existing source destination status code rule",
+      keywords: "url link redirect read view details existing source destination status code rule one specific",
       queries: [
         "Can you show me the details of this one redirect rule?",
         "I have a redirect id, pull up its info.",
@@ -33,7 +33,7 @@ export const toolMetadata = {
   "redirects_get_hits": {
     title: "Check redirect traffic totals",
     search: {
-      keywords: "url link redirect hits traffic clicks visits count statistics used",
+      keywords: "url link redirect hits traffic clicks visits count statistics used how many people broken followed",
       queries: [
         "How many times has this redirect actually been used?",
         "When was the last time someone hit this redirect?",
@@ -47,7 +47,7 @@ export const toolMetadata = {
   "redirects_import": {
     title: "Import multiple URL redirects",
     search: {
-      keywords: "url redirect import bulk upload batch add many rules migrate old urls",
+      keywords: "url redirect import bulk upload batch add many rules migrate old urls link links redirects csv all at once",
       queries: [
         "Add redirects for all of these old and new URL pairs.",
         "Import these forwarding rules in one batch after the site migration.",
@@ -59,13 +59,14 @@ export const toolMetadata = {
   "redirects_list": {
     title: "List site redirect rules",
     search: {
-      keywords: "url link redirects forward list existing all active disabled rules inventory",
+      keywords: "url link redirects forward list existing all active disabled rules inventory urls links redirect",
       queries: [
         "What redirects do we have set up on the site?",
         "Can you show me only the active redirect rules?",
         "Show redirects created by the import, without the rules we added manually.",
         "List all our URL redirect rules.",
         "What redirects are currently disabled?",
+        "I need to see redirects filtered by source URL.",
       ],
     },
     approval: { class: 'read', confirmation: 'direct' },

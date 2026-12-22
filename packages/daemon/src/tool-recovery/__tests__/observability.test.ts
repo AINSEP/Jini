@@ -128,6 +128,7 @@ test.each(['completed', 'timed-out', 'denied', 'confirmation-denied'] as const)(
 test('records exactly one classified counter per non-canceled tool failure', async () => {
   for (const [result, kind] of [
     [{ executionId: 'e', status: 'failed', errorKind: 'validation' }, 'input'],
+    [{ executionId: 'e', status: 'failed', errorKind: 'forbidden' }, 'refused'],
     [{ executionId: 'e', status: 'failed', errorKind: 'internal' }, 'internal'],
     [{ executionId: 'e', status: 'failed' }, 'internal'],
     [{ executionId: 'e', status: 'cancelled' }, undefined],

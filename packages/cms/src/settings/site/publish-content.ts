@@ -100,7 +100,7 @@ export interface SiteSettingRepoPublishConfig<TPrincipals, TDeps extends SiteSet
     ctx: { ports: Ports<TPrincipals>; deps: TDeps; workspaceId: string; id: string; state: Record<string, unknown>; principalId: string },
     optional?: {},
   ) => Promise<{ version: number }>;
-  readonly errors: { readonly blocked: readonly ErrorClass[] };
+  readonly errors: { readonly blocked: readonly ErrorClass[]; readonly blockedWithoutDetails?: readonly ErrorClass[] };
 }
 
 /** What the host binds once for this contribution. */
@@ -221,7 +221,9 @@ export function contributeSiteSettingPublish<TPrincipals, TDeps extends SiteSett
       return { version: revisionSeq };
     },
     errors: {
-      blocked: [ValueValidationFailedError, ForbiddenError, DefinitionNotFoundError, DefinitionTombstonedError, ScopeNotAllowedError, SecretNotSupportedError],
+      // Authorizer reasons and principal IDs are private diagnostics.
+      blockedWithoutDetails: [ForbiddenError],
+      blocked: [ValueValidationFailedError, DefinitionNotFoundError, DefinitionTombstonedError, ScopeNotAllowedError, SecretNotSupportedError],
     },
   });
 }

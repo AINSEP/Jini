@@ -51,8 +51,9 @@ export interface DurableRunStore {
   load(required: { messageId: string }, optional: { includeTranscriptEvents?: boolean }): Promise<DurableRun | null>;
   /** Follow the current attempt by message id without loading its conversation. */
   head?(required: { messageId: string }, optional: { events?: boolean }): Promise<DurableRunHead | null>;
-  /** Reads only this run's message and attempt rows; `load` when the transcript is needed. */
-  find(required: { runId: string; principalId?: string }, optional: {}): Promise<DurableRunHead | null>;
+  /** Reads only this run's message and attempt rows; `load` when the transcript is needed.
+   * Returns null if any supplied scope field differs. Callers that omit scope fields must check ownership themselves. */
+  find(required: { runId: string; principalId?: string; workspaceId?: string; conversationId?: string }, optional: {}): Promise<DurableRunHead | null>;
   accept(required: RunRef & { principalId: string; workspaceId: string; request: AcceptedRunRequest; now: number }, optional: {}): Promise<DurableRun | null>;
   advance(required: { run: DurableRun; nextRunId: string; now: number; events: readonly AgentEvent[] }, optional: {}): Promise<boolean>;
   cancel(required: { runId: string; reason: string }, optional: {}): Promise<void>;

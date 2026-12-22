@@ -7,7 +7,7 @@ export const toolMetadata = {
     title: 'Publish site files to your repository',
     summary: 'This commits the active theme’s static copy to the selected repository folder and may remove unchanged stale files previously managed there. Other folders and unrelated files are preserved. The root index.html lists the theme and its pages; existing hosting URLs may need configuration.',
     search: {
-      keywords: "git commit push export site theme generated static files repo repository branch folder publish",
+      keywords: "git commit push export site theme generated static files repo repository branch folder publish my to a the code changes",
       queries: [
         "Commit the current site export to my Git repository.",
         "Push the generated site files to the release branch.",
@@ -22,7 +22,7 @@ export const toolMetadata = {
   "source_control_get_capabilities": {
     title: "Check Git host connections",
     search: {
-      keywords: "git source control connected setup check credentials repository hosts providers connection folder support",
+      keywords: "git source control connected setup check credentials repository hosts providers connection folder support ready can I commit",
       queries: [
         "Is a repository host connected for source control?", "Is git set up for this site yet?", "Which repository host is connected?", "Are my source control credentials ready?",
       ],

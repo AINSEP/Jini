@@ -107,17 +107,19 @@ export function createWriteQueue(options: WriterOptions) {
     active = undefined;
   }
 
-  function enqueue(create: CreateStatements, incident = false) {
-    if (closing) return;
+  function enqueue(create: CreateStatements, incident = false): boolean {
+    // Shutdown refusals are outside overload accounting.
+    if (closing) return false;
     const limit = incident ? CAPACITY : CAPACITY - INCIDENT_RESERVE;
     // Include in-flight writes so opening a slow database cannot bypass backpressure.
     if (pending.length + inFlight >= limit) {
       dropped += 1;
-      return;
+      return false;
     }
     pending.push(create);
     barrier.admit();
     active ??= drain();
+    return true;
   }
 
   return {

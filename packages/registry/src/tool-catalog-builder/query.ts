@@ -1,4 +1,4 @@
-import { catalogProvenance, toolSearchDescriptionLead } from '@jini-ai/core/tool-search-ranker';
+import { catalogProvenance } from '@jini-ai/core/tool-search-ranker';
 import { toolDiscoveryMetadata, toolRegistryRevision } from '@jini-ai/core';
 import { nowIso } from '@jini-ai/core/primitives';
 import type { CatalogBuilderArgs, CatalogStoreFactory, ToolCatalogEntry, ToolCatalogQuery, ToolDescriptor } from './ports.js';
@@ -89,12 +89,12 @@ function indexedCopy({ descriptor, enricher, includeSearchKeywords, includeDoc2q
   // The host can disable all enrichment, even when the descriptor declares vocabulary.
   if (!includeSearchKeywords) return { description };
   const input = { id, ...(metadata === undefined ? {} : { metadata }) };
-  const options = { includeDoc2query };
   // The ranker skips structured sections, so put vocabulary in its own field for those rows.
-  if (toolSearchDescriptionLead({ description }) !== description) {
-    return { description, keywords: [keywords, enricher.indexedDescription({ ...input, description: '' }, options)].filter(Boolean).join(' ') };
-  }
-  return { description: enricher.indexedDescription({ ...input, description }, options), ...(keywords === undefined ? {} : { keywords }) };
+  // Plain rows use the same field, so every description is indexed alike.
+  // Passing empty copy asks the enricher for search vocabulary without an authored prefix.
+  const vocabulary = enricher.indexedDescription({ ...input, description: '' }, { includeDoc2query });
+  const indexedKeywords = [keywords, vocabulary].filter(Boolean).join(' ');
+  return indexedKeywords ? { description, keywords: indexedKeywords } : { description };
 }
 
 function authoredVocabulary({ keywords, usageNotes }: Pick<ToolDescriptor, 'keywords' | 'usageNotes'>) {

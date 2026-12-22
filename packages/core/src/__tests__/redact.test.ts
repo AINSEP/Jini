@@ -609,3 +609,14 @@ it('preserves chart and table keys while masking credential-shaped generic keys'
   expect(redactValue({ value })).toEqual(expected);
   expect(redactSecrets({ input: JSON.stringify(value) })).toBe(JSON.stringify(expected));
 });
+
+it('opts into text PII patterns for nested numbers with ordinary keys and array entries', () => {
+  const value = { nested: { contact: 4155552671, values: [4111111111111111, 42] } };
+  const options = { redactUnlabeledNumbers: true };
+  expect(redactValue({ value })).toEqual(value);
+  expect(redactValue({ value }, options)).toEqual({
+    nested: { contact: '[REDACTED:phone]', values: ['[REDACTED:credit_card]', 42] },
+  });
+  expect(redactValue({ value }, { ...options, redactPii: false })).toEqual(value);
+  expect(redactValue({ value }, { ...options, policy: 'exact-only' })).toEqual(value);
+});

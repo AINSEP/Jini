@@ -16,6 +16,13 @@ import { createHookRegistry } from "../hook-registry.js";
 import { createPluginModuleSnapshotLifecycle } from "./module-snapshot.js";
 import type { PluginRuntimeCoreRequired, PluginRuntimeCoreOptional } from "./runtime-contracts.js";
 
+export interface ProviderAttachment {
+  readonly version: string;
+  /** The load epoch the owner started; a different current epoch means this load is retired. */
+  readonly epoch: number | undefined;
+  readonly attached: Promise<void>;
+}
+
 export interface RuntimeState<TEvent, TOptions> {
   readonly required: PluginRuntimeCoreRequired<TEvent, TOptions>;
   readonly optional: PluginRuntimeCoreOptional<TEvent, TOptions>;
@@ -33,6 +40,8 @@ export interface RuntimeState<TEvent, TOptions> {
   readonly pluginContributions: ReturnType<typeof createPluginContributionRegistry>;
   readonly providerContributions: ReturnType<typeof createPluginContributionRegistry>;
   readonly loadEpochs: Map<string, number>;
+  /** In-flight bounded provider loads, so overlapping callers share one instead of retiring each other. */
+  readonly providerAttachments: Map<string, ProviderAttachment>;
   readonly hookRegistry: ReturnType<typeof createHookRegistry>;
   readonly coreClaims: NonNullable<PluginRuntimeCoreOptional["coreClaims"]>;
 }
@@ -90,6 +99,7 @@ export function createRuntimeState<TEvent, TOptions>(
     pluginContributions: createPluginContributionRegistry({}),
     providerContributions: createPluginContributionRegistry({}),
     loadEpochs: new Map<string, number>(),
+    providerAttachments: new Map<string, ProviderAttachment>(),
     hookRegistry: createHookRegistry({ pluginSdkBinding: required.pluginSdkBinding }, {
       ...(optional.failureThreshold === undefined ? {} : { failureThreshold: optional.failureThreshold }),
       onQuarantine: onHookQuarantine,

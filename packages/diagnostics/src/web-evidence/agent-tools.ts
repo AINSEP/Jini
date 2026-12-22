@@ -64,7 +64,7 @@ export const siteEvidenceAgentToolCatalog: AgentToolDefinition[] = [
       "off-origin redirects and per-page load errors are reported in browser/skipped rather than throwing.",
     metadata: {
       search: {
-        keywords: "site evidence browser cookies network requests accessibility contrast headers performance audit",
+        keywords: "site evidence browser cookies network requests accessibility contrast headers performance audit check compliance verify rendered really does prove tracking consent",
         queries: [
           "Check what cookies and network requests fire on my published site before consent.",
           "Inspect the live rendered headings, alt text and form labels on my homepage.",

@@ -47,10 +47,8 @@ import type { PackedEntity } from "../transfer/index.js";
  * lives outside `type-registry.ts`. Post's two classes keep their special case, but the post handler
  * names them (`PublishContentHandler.isApplyConflict`), so this loop imports no content type.
  *
- * The two sides are phrased differently on purpose: a `PublishContentApplyRowError`'s message is the
- * row's `reason` VERBATIM (the type owns its own operator-facing wording), while post's legacy
- * errors — whose messages are terse and contextless — keep the "changed on the destination during
- * apply" prefix they have always had.
+ * Blocked row errors own their operator-facing wording, which is redacted before display.
+ * Conflicts keep fixed refresh-plan guidance, which also gives context to terse legacy post errors.
  *
  * ## Authorship — `principalId` passed to every `handler.apply()` call is ALWAYS the operator
  *

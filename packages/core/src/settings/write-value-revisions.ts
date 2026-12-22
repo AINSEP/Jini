@@ -96,7 +96,8 @@ export async function authorizeValueWrite(
   });
   if (!authResult.allowed) {
     throw new ForbiddenError(
-      `principal '${input.callerPrincipalId}' is not authorized for '${permission}' (${authResult.reason})`
+      `principal '${input.callerPrincipalId}' is not authorized for '${permission}' (${authResult.reason})`,
+      { permission },
     );
   }
 }

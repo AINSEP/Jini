@@ -10,6 +10,7 @@
  * `ProductAnalyticsPort` satisfies it — so the daemon gains no dependency. One event per call,
  * emitted after the call settles; it never changes a result or a throw.
  */
+import { handlerErrorKind } from "../tool-permission-refusal.js";
 import type { Principal, RunRef } from "@jini-ai/core";
 import type { ToolExecutionResult, ToolExecutor } from "../tool-executor-types.js";
 import { decorateToolExecutor } from "./decorate-executor.js";
@@ -46,10 +47,14 @@ export function withToolCallAnalytics({ inner, analytics }: { inner: ToolExecuto
       try {
         result = await inner.execute({ principal, run, toolId, input }, options);
       } catch (error) {
-        emit({ principal, toolId }, { outcome: "threw", failed: true });
+        const errorKind = handlerErrorKind({ error });
+        // Permission refusals count as a caller decision even when an adapter throws.
+        emit({ principal, toolId }, errorKind === "forbidden"
+          ? { outcome: "threw", failed: false, error_kind: errorKind }
+          : { outcome: "threw", failed: true });
         throw error;
       }
-      const failed = result.status === "failed" || result.status === "timed-out";
+      const failed = (result.status === "failed" && result.errorKind !== "forbidden") || result.status === "timed-out";
       emit({ principal, toolId }, { outcome: result.status, failed, ...(result.status === "failed" ? { error_kind: result.errorKind ?? "internal" } : {}) });
       return result;
     },

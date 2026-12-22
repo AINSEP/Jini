@@ -1,3 +1,4 @@
+import { settledPermissionRefusal } from './tool-permission-refusal.js';
 import { ClientFacingError, statusForError } from '@jini-ai/core/contracts/server';
 import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
 import { isToolIncidentId, ReportedToolError, stampToolIncident, toolIncidentMessage } from './core/tool-incident.js';
@@ -270,6 +271,8 @@ function settleTerminal(line: TerminalWireLine, settlers: CallSettlers): void {
 /** Only callers that authenticated the peer may promote an ID from a typed terminal result. */
 function readPeerResult({ result }: { result: ToolExecutionResult }): ToolExecutionResult {
   const { errorId, status, errorKind } = result;
+  // Permission refusals never carry incident references, even if a peer provides one.
+  if (status === 'failed' && errorKind === 'forbidden') return settledPermissionRefusal(result);
   if (typeof errorId !== 'string' || !isToolIncidentId({ value: errorId })) return result;
   if (status === 'timed-out' || status === 'cancelled') return stampToolIncident({ result, errorId });
   if (status !== 'failed' || errorKind !== 'internal') return result;
