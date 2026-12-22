@@ -47,6 +47,27 @@ and whose message includes the path, byte size, and limit. An explicit
 Without an explicit shared cap, it defaults to the larger of 2 MiB and the two
 per-kind limits. The aggregate `limits.maxTreeBytes` still applies.
 
+### Read a saved revision
+
+`readRevision({ revisionId })` returns `{ revisionId, parts, binaries }`. `parts` maps each UTF-8
+file's path to its text. `binaries` lists every other file as `{ path, sha256, size }`, without its
+bytes. `readBytes({ revisionId, relativePath })` returns the exact bytes of any file in the revision.
+Take the id from `getRevision()`, `capture()`, `snapshot()` or a turn result:
+
+```ts
+const { revisionId } = await project.capture();
+const { parts, binaries } = await project.readRevision({ revisionId });
+for (const { path } of binaries) {
+  const bytes = await project.readBytes({ revisionId, relativePath: path });
+}
+```
+
+Both read the saved revision, never the working tree, and neither changes the project. A binary
+file is one that is not valid UTF-8, so a file made only of valid UTF-8 bytes appears in `parts`
+whatever its extension. Reading a revision does not keep it: once it is no longer retained, both
+calls throw a `ProjectError` with code `SNAPSHOT_EXPIRED`. `readBytes` throws `INVALID_PATH` when
+the revision has no file at that path. `target.snapshot()` still refuses a tree with binary files.
+
 ## Per-turn change receipts
 
 Use `createTurnChangeReceipt` and `undoTurnChangeReceipt` from `@jini-ai/vibecoding/core`
