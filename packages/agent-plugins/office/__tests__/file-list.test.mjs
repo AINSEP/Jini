@@ -3,13 +3,16 @@ import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { JSDOM } from 'jsdom';
 import { createDocsPage } from '../docs/page.mjs';
+import { createSpreadsheetPageAdapter } from '../spreadsheets/page.mjs';
 
 const rows = [
   { ref: 'a', title: 'Alpha', revision: 1, updatedAt: '2026-01-02T12:00:00Z' },
   { ref: 'b', title: 'Beta', revision: 4, updatedAt: '2026-03-02T12:00:00Z' },
 ];
 
-async function mount(t, { tools, reply = () => undefined } = {}) {
+const allTools = { tools: ['doc_create', 'doc_rename', 'doc_duplicate', 'doc_trash'] };
+
+async function mount(t, { hooks = allTools, adapter, params, reply = () => undefined } = {}) {
   const { window } = new JSDOM('<main></main>');
   const root = window.document.querySelector('main');
   const controller = new window.AbortController();
@@ -19,18 +22,25 @@ async function mount(t, { tools, reply = () => undefined } = {}) {
     calls.push([name, input]);
     const answer = await reply(name, input);
     if (answer !== undefined) return answer;
-    if (name !== 'doc_list') return {};
+    if (name !== 'doc_list' && name !== 'sheet_list') return {};
     if (input.trash) return [{ ref: 'c', title: 'Gone', revision: 2 }];
     return rows.filter(row => !input.search || row.title.includes(input.search));
   };
-  const mounted = createDocsPage({ tools }).mount({ root, invoke, signal: controller.signal, locale: 'en', t: text => text,
-    route: { view: 'list' }, open: async (...target) => { opened.push(target); } });
+  const mounted = (adapter ?? createDocsPage(hooks)).mount({ root, invoke, signal: controller.signal, locale: 'en', t: text => text,
+    route: { view: 'list', params }, open: async (...target) => { opened.push(target); } });
   t.after(() => { controller.abort(); window.close(); });
   const settle = () => new Promise(resolve => setImmediate(resolve));
   const titles = () => [...root.querySelectorAll('.jini-office-file-title')].map(node => node.textContent);
+  const find = label => [...root.querySelectorAll('button')]
+    .find(node => (node.getAttribute('aria-label') ?? node.textContent) === label);
   const click = async label => {
-    [...root.querySelectorAll('button')].find(node => (node.getAttribute('aria-label') ?? node.textContent) === label).click();
+    find(label).click();
     await settle();
+  };
+  // A keyboard user has focus on the button they activate.
+  const press = async label => {
+    find(label).focus();
+    await click(label);
   };
   const submit = async value => {
     root.querySelector('form input').value = value;
@@ -43,7 +53,9 @@ async function mount(t, { tools, reply = () => undefined } = {}) {
     input.dispatchEvent(new window.Event('input'));
     await delay(250);
   };
-  return { root, calls, opened, controller, mounted, settle, titles, click, submit, type };
+  const focused = () => window.document.activeElement.getAttribute('aria-label')
+    ?? window.document.activeElement.textContent;
+  return { root, calls, opened, controller, mounted, settle, titles, click, press, focused, submit, type };
 }
 
 const commands = calls => calls.filter(([name]) => name !== 'doc_list');
@@ -110,8 +122,79 @@ test('ignores a list reply that arrives after the page is aborted', async t => {
   assert.deepEqual(page.titles(), []);
 });
 
-test('leaves out the controls for tools the host does not provide', async t => {
-  const page = await mount(t, { tools: ['doc_list'] });
+test('leaves out the controls for tools the host does not name', async t => {
+  for (const hooks of [{}, { tools: ['doc_list'] }]) {
+    const page = await mount(t, { hooks });
+    await page.mounted;
+    assert.deepEqual(page.titles(), ['Alpha', 'Beta']);
+    assert.equal(page.root.querySelector('.jini-office-new'), null);
+    assert.equal(page.root.querySelector('[data-action]'), null);
+    assert.ok(page.root.querySelector('input[type="search"]'));
+  }
+});
+
+test('keeps the typed name when a rename fails', async t => {
+  const error = { code: 'stale-revision', message: 'The document changed.' };
+  const page = await mount(t, { reply: name => (name === 'doc_rename' ? { error } : undefined) });
+  await page.mounted;
+  await page.click('Rename Alpha');
+  const input = page.root.querySelector('form input');
+  input.value = 'Typed name';
+  input.dispatchEvent(new input.ownerDocument.defaultView.Event('input', { bubbles: true }));
+  await page.submit('Typed name');
+  assert.equal(page.root.querySelector('form input').value, 'Typed name');
+  assert.equal(page.focused(), 'New name for Alpha');
+  await page.click('Cancel');
+  assert.equal(page.root.querySelector('form'), null);
+});
+
+test('returns keyboard focus to the list after a command', async t => {
+  let listed = rows;
+  const page = await mount(t, { reply: (name, input) => {
+    if (name === 'doc_trash') listed = listed.filter(row => row.ref !== input.id);
+    return name === 'doc_list' ? listed : undefined;
+  } });
+  await page.mounted;
+  await page.press('Duplicate Alpha');
+  assert.equal(page.focused(), 'Duplicate Alpha');
+  await page.press('Move Alpha to Trash');
+  assert.equal(page.focused(), 'Beta');
+  await page.press('Move Beta to Trash');
+  assert.equal(page.focused(), 'Search by name');
+});
+
+test('seeds the search box from a routed query and can clear it', async t => {
+  const page = await mount(t, { params: { query: { query: 'Bet' } } });
+  await page.mounted;
+  assert.equal(page.root.querySelector('input[type="search"]').value, 'Bet');
+  assert.deepEqual(page.calls.at(-1), ['doc_list', { search: 'Bet' }]);
+  await page.type('');
+  assert.deepEqual(page.calls.at(-1), ['doc_list', {}]);
+});
+
+test('runs each spreadsheet action through the host functions', async t => {
+  const ran = [];
+  const record = name => (...args) => { ran.push([name, ...args.slice(0, -1).map(arg => arg.ref ?? arg)]); };
+  const actions = Object.fromEntries(['rename', 'duplicate', 'trash', 'restore'].map(name => [name, record(name)]));
+  actions.create = title => { ran.push(['create', title]); return 'new'; };
+  const page = await mount(t, { adapter: createSpreadsheetPageAdapter({ actions }),
+    reply: (name, input) => (input.trash ? [{ ref: 'c', title: 'Gone' }] : [{ ref: 'a', title: 'Alpha' }]) });
+  await page.mounted;
+  await page.click('Rename Alpha');
+  await page.submit('Renamed');
+  await page.click('Duplicate Alpha');
+  await page.click('Move Alpha to Trash');
+  await page.click('Trash');
+  await page.click('Restore Gone');
+  await page.click('All');
+  await page.click('New');
+  await page.submit('Budget');
+  assert.deepEqual(ran, [['rename', 'a', 'Renamed'], ['duplicate', 'a'], ['trash', 'a'], ['restore', 'c'], ['create', 'Budget']]);
+  assert.deepEqual(page.opened, [['spreadsheets', 'editor', { ref: 'new' }]]);
+});
+
+test('shows no spreadsheet controls without host functions', async t => {
+  const page = await mount(t, { adapter: createSpreadsheetPageAdapter(), reply: () => rows });
   await page.mounted;
   assert.deepEqual(page.titles(), ['Alpha', 'Beta']);
   assert.equal(page.root.querySelector('.jini-office-new'), null);

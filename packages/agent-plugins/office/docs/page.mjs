@@ -26,9 +26,11 @@ function button(context, label, action) {
 
 // Hosts that provide only some document tools name them, and the controls for the others are left out.
 function listActions(invoke, tools) {
-  const has = name => !tools || tools.includes(name);
+  // Opt-in: a host that names no tools keeps a list with no buttons that could fail.
+  const has = name => tools?.includes(name) ?? false;
   const call = (name, input, signal) => invoke(name, input, { signal });
-  const target = row => ({ id: row.id ?? row.ref, revision: row.revision });
+  // The tool schemas take the document UUID, which `ref` need not be.
+  const target = row => ({ id: row.id ?? row.officeId ?? row.ref, revision: row.revision });
   const trash = trashed => (row, signal) => call('doc_trash', { ...target(row), trashed }, signal);
   return {
     ...(has('doc_create') && { create: (title, signal) => call('doc_create', { title }, signal) }),
@@ -44,6 +46,8 @@ function mountList(context, tools) {
     piece: 'docs', kind: 'doc', query: route.params?.query ?? {},
     list: (query, signal) => invoke('doc_list', query, { signal }),
     actions: listActions(invoke, tools),
+    // The document tools are revision-checked. A row without a revision cannot be changed safely.
+    canChange: row => Number.isInteger(row.revision),
   });
 }
 

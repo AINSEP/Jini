@@ -211,7 +211,7 @@ export function createSpreadsheetPageAdapter(options = {}) {
   return {
     async mount(context) {
       const { root, route, signal, invoke, locale, t } = context;
-      if (route.view === 'list') return mountSpreadsheetList(context, list);
+      if (route.view === 'list') return mountSpreadsheetList(context, list, options.actions);
       root.innerHTML = spreadsheetFragment;
       const editor = mountOfficeSpreadsheets({ root: root.firstElementChild, invoke }, {
         ...options, locale, t: message => {

@@ -91,12 +91,16 @@ const loaders = {
 };
 ```
 
-The list view has New, a name search, All, Recent and Trash filters, and rename,
-duplicate, Trash and restore row actions. It calls `doc_list`, `doc_create`,
-`doc_rename`, `doc_duplicate` and `doc_trash`. A host that provides only some of
-these passes their names as `tools`, for example `createDocsPage({ tools: ['doc_list'] })`,
-and the other controls are left out. Row actions need a numeric `revision` on the
-catalog row. The last-changed date comes from `updatedAt`, `updated` or
+The list view has a name search and All, Recent and Trash filters over `doc_list`.
+New and the row actions are opt-in. A host names the tools it provides:
+
+```js
+createDocsPage({ tools: ['doc_create', 'doc_rename', 'doc_duplicate', 'doc_trash'] });
+```
+
+`doc_trash` gives both Trash and restore. A tool that is not named has no button.
+Row actions also need an integer `revision` on the catalog row, and send the row's
+`id`, `officeId` or `ref`, in that order, as the document id. The last-changed date comes from `updatedAt`, `updated` or
 `modifiedAt`; Recent shows the 20 latest and is hidden when no row has a date.
 
 `docs` implements the Office `DocPort`. `subscribe` publishes stored snapshots and
@@ -132,8 +136,23 @@ public raster image by URL.
 Use `createSpreadsheetPageAdapter` from
 `@jini-ai/agent-plugins/office/spreadsheets` as the shell's `spreadsheets` loader.
 The list view shares the Docs list layout and invokes the existing `sheet_list`
-catalog tool for search, All, Recent and Trash. There are no workbook commands to
-create, rename, duplicate, trash or restore, so it has no controls for them.
+catalog tool for search, All, Recent and Trash. There are no workbook tools to
+create, rename, duplicate, trash or restore, so those buttons come from host
+functions passed as `actions`. A missing function hides its button:
+
+```js
+createSpreadsheetPageAdapter({ actions: {
+  create: (title, signal) => ..., // returns the new row, or its ref
+  rename: (row, title, signal) => ...,
+  duplicate: (row, signal) => ...,
+  trash: (row, signal) => ...,
+  restore: (row, signal) => ...,
+} });
+```
+
+Report a failure by returning `{ error: { code, message } }` or throwing an error
+with a `code`. `trash` goes through the host's own approval if it has one; a
+returned `message` is shown on the page.
 Selecting a file
 opens the editor view with the host-owned workbook reference.
 

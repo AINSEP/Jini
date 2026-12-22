@@ -38,9 +38,8 @@ function titleNode(view, row) {
 }
 
 function actionButtons(view, row) {
-  // Every row command is revision-checked. A row without a revision cannot be changed safely.
-  if (!Number.isInteger(row.revision)) return [];
   const { actions, t } = view;
+  if (!view.canChange(row)) return [];
   const choices = view.trash
     ? [['restore', 'restore', 'Restore {title}', () => view.run(signal => actions.restore(row, signal))]]
     : [['rename', 'rename', 'Rename {title}', () => view.startRename(row)],
@@ -54,13 +53,24 @@ function actionButtons(view, row) {
   });
 }
 
+function submitRename(view, row, title) {
+  view.run(async signal => {
+    const result = await view.actions.rename(row, title, signal);
+    // Only a rename that succeeded closes the field. A failed one keeps the typed name.
+    if (!result?.error) view.renaming = view.draft = undefined;
+    return result;
+  });
+}
+
 function renameRow(view, item, row) {
-  item.append(icon(view.root, view.kind), nameForm({
-    root: view.root, value: row.title, label: view.t('New name for {title}').replace('{title}', () => row.title),
+  const form = nameForm({
+    root: view.root, value: view.draft ?? row.title, label: view.t('New name for {title}').replace('{title}', () => row.title),
     submitLabel: view.t('Rename'), cancelLabel: view.t('Cancel'),
-    onSubmit: title => view.run(signal => view.actions.rename(row, title, signal)),
+    onSubmit: title => submitRename(view, row, title),
     onCancel: () => view.stopRename(row),
-  }));
+  });
+  form.addEventListener('input', event => { view.draft = event.target.value; });
+  item.append(icon(view.root, view.kind), form);
   return item;
 }
 

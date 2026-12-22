@@ -70,7 +70,7 @@ function visibleRows(view) {
   return rows.sort((left, right) => (changedAt(right) ?? 0) - (changedAt(left) ?? 0)).slice(0, recentLimit);
 }
 
-function renderResults(view) {
+function renderRows(view) {
   const { root, t, results } = view;
   if (view.failure) { results.replaceChildren(); return; }
   if (!view.rows) {
@@ -84,7 +84,47 @@ function renderResults(view) {
   const list = element(root, 'ul', 'jini-office-files');
   list.append(...rows.map(row => fileRow(view, row)));
   results.replaceChildren(list);
-  list.querySelector('form input')?.focus();
+}
+
+function focusRename(view) {
+  view.results.querySelector('form input')?.focus();
+}
+
+function renderResults(view) {
+  const active = view.root.ownerDocument.activeElement;
+  const typing = view.results.contains(active) && active.closest('form');
+  renderRows(view);
+  // A rebuild replaces the rename field, so give it back only to someone who was in it.
+  if (typing) focusRename(view);
+}
+
+/** Where keyboard focus sits in the list, so a command can put it back after the rows are rebuilt. */
+function focusMark(view) {
+  const active = view.root.ownerDocument.activeElement;
+  if (!view.results.contains(active)) return undefined;
+  const item = active.closest('li');
+  if (!item) return undefined;
+  return { ref: item.dataset.ref, action: active.closest('form') ? 'rename' : active.dataset.action,
+    index: [...item.parentNode.children].indexOf(item) };
+}
+
+function focusTarget(view, mark) {
+  const items = [...view.results.querySelectorAll('li')];
+  const same = items.find(item => item.dataset.ref === mark.ref);
+  const item = same ?? items[mark.index];
+  if (!item) return view.searchInput;
+  const action = same && (item.querySelector('form input') ?? item.querySelector(`[data-action="${mark.action}"]`));
+  // On a different row prefer the title, so a repeated Enter does not run the same command on it.
+  return action || (item.querySelector('button.jini-office-file-title') ?? item.querySelector('[data-action]') ?? view.searchInput);
+}
+
+function restoreFocus(view, mark) {
+  if (!mark || view.signal.aborted) return;
+  const document = view.root.ownerDocument;
+  const active = document.activeElement;
+  // Focus that has moved elsewhere, such as into the search box, stays where the user put it.
+  if (active && active !== document.body && !view.results.contains(active)) return;
+  focusTarget(view, mark).focus();
 }
 
 function renderNotice(view) {
@@ -114,6 +154,8 @@ async function load(view) {
   const request = linkedController(view);
   view.request = request;
   view.failure = undefined;
+  // Rows already on screen stay until the reply. Loading text is for an empty page only.
+  if (!view.rows) render(view);
   const query = { ...view.query, ...(view.search && { search: view.search }), ...(view.mode === 'trash' && { trash: true }) };
   try {
     const rows = checked(await view.list(query, request.signal));
@@ -130,6 +172,7 @@ async function load(view) {
 
 async function run(view, command) {
   if (view.busy || view.signal.aborted) return;
+  const mark = focusMark(view);
   view.busy = true;
   view.actionFailure = view.message = undefined;
   render(view);
@@ -138,7 +181,6 @@ async function run(view, command) {
     if (view.signal.aborted) return;
     // A host can answer with its own notice, for example while a deletion waits for review.
     if (typeof result?.message === 'string') view.message = result.message;
-    view.renaming = undefined;
   } catch (error) {
     if (view.signal.aborted) return;
     view.actionFailure = failureOf(error, view.t);
@@ -146,6 +188,7 @@ async function run(view, command) {
   view.busy = false;
   // Reload after failures too, so a stale revision is replaced before the next try.
   await load(view);
+  restoreFocus(view, mark);
 }
 
 function closeCreate(view) {
@@ -159,7 +202,7 @@ async function create(view, title) {
     created = await view.actions.create(title, signal);
     return created;
   });
-  const ref = fileRef(created);
+  const ref = typeof created === 'string' ? created : fileRef(created);
   if (view.signal.aborted || view.actionFailure || !created) return;
   closeCreate(view);
   // A reply without a file reference still created the file, which the reloaded list now shows.
@@ -179,9 +222,14 @@ function showCreate(view) {
 function bindView(view) {
   view.run = command => { void run(view, command); };
   view.openFile = row => { void view.open(view.piece, 'editor', { ref: fileRef(row) }); };
-  view.startRename = row => { view.renaming = fileRef(row); renderResults(view); };
+  view.startRename = row => {
+    view.renaming = fileRef(row);
+    view.draft = undefined;
+    renderResults(view);
+    focusRename(view);
+  };
   view.stopRename = row => {
-    view.renaming = undefined;
+    view.renaming = view.draft = undefined;
     renderResults(view);
     const item = [...view.results.querySelectorAll('li')].find(node => node.dataset.ref === String(fileRef(row)));
     item?.querySelector('[data-action="rename"]')?.focus();
@@ -195,8 +243,6 @@ function watchSearch(view, input) {
     host.clearTimeout(timer);
     timer = host.setTimeout(() => {
       view.search = input.value.trim();
-      view.rows = undefined;
-      renderResults(view);
       void load(view);
     }, searchDelay);
   });
@@ -205,7 +251,7 @@ function watchSearch(view, input) {
 
 function chooseMode(view, mode) {
   view.mode = mode;
-  view.rows = view.renaming = view.actionFailure = view.message = undefined;
+  view.rows = view.renaming = view.draft = view.actionFailure = view.message = undefined;
   for (const [key, node] of Object.entries(view.filters)) node.setAttribute('aria-pressed', String(key === mode));
   view.createSlot.replaceChildren();
   if (view.newButton) view.newButton.hidden = mode === 'trash';
@@ -216,18 +262,21 @@ function chooseMode(view, mode) {
 /**
  * The shared Docs and Spreadsheets list page. `list(query, signal)` reads the catalog.
  * Each entry in `actions` is optional, and a missing one removes its control.
+ * `canChange(row)` leaves the row controls off rows the commands cannot accept.
  */
-export async function mountFileList(context, { piece, kind, list, actions = {}, query = {} }) {
+export async function mountFileList(context, options) {
+  const { piece, kind, list, actions = {}, query = {}, canChange = () => true } = options;
   const { root, signal, t, open, locale } = context;
   if (signal.aborted) return;
   // The search box and filters own these two, so a routed value only seeds them.
-  const { search = '', trash, ...base } = query;
-  const view = { root, signal, t, open, locale, piece, kind, list, actions, query: base,
-    mode: trash ? 'trash' : 'all', search, busy: false,
+  const { search, query: alias, trash, ...base } = query;
+  const view = { root, signal, t, open, locale, piece, kind, list, actions, canChange, query: base,
+    mode: trash ? 'trash' : 'all', search: search ?? alias ?? '', busy: false,
     get trash() { return this.mode === 'trash'; } };
   bindView(view);
   const page = element(root, 'div', 'jini-office-file-list');
   const { bar, input } = toolbar(view, mode => chooseMode(view, mode));
+  view.searchInput = input;
   if (actions.create) {
     view.newButton = newButton(view, () => showCreate(view));
     view.newButton.hidden = view.trash;
