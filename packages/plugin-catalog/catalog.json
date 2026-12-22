@@ -1584,7 +1584,7 @@
   {
     "kind": "agent",
     "path": "office",
-    "pluginVersion": "0.1.6",
+    "pluginVersion": "0.1.7",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -1595,8 +1595,8 @@
     "version": "0.7.44",
     "description": "Mount Office pages, edit slides, and connect workspace document and spreadsheet catalogs.",
     "expectedDigests": {
-      "README.md": "sha256-7cfe2ffab6dc0482d81e55a3df7a4c6a8cd8f04c9f9ae681511d4bf9bfe96ab3",
-      "docs/page.mjs": "sha256-95d746bd98521841f701da93704e6d87c8cb8e8b48faad0c0e79ff2106534628",
+      "README.md": "sha256-241ed71b9a925a710f96282ef98716f57b5a92f8eaff873a4ed17c2ee2db8864",
+      "docs/page.mjs": "sha256-58b03c3098cf7e59950339e3706ff417a3e97173fd783eb7ffb981c3ce9dc962",
       "export/page.mjs": "sha256-9051eafc054d1aa89ed3d5759cac6ccae45a8c96d33a02342b6df5bdbd218c91",
       "jini-agent-tools.json": "sha256-26911bf2275b86f0613373c040969e60c58b20fc77bec9194d3515c557709753",
       "notes/page.mjs": "sha256-a54dd06877efa8e9f0fee0d46e668ee0b2c18948263ebbed005406e14f370171",
@@ -1626,7 +1626,7 @@
       "pdf/src/ports.ts": "sha256-b11377bba917926049e44c1637b87a0938fff65564ca2becaeb57e27b05b7e52",
       "pdf/tsconfig.json": "sha256-69bb388f358599be5f24275be84e5d8aa25bde6ad99142f0996fea3732a8b1bb",
       "pdf/ui/pdf.bundle.mjs": "sha256-77605ab803c13febaa02bb070abd65528acfd166418855e62713ea01c12069ff",
-      "plugin.json": "sha256-768445597b6cac5df004ff25df817287ee4dfd50588d353acd013f8da7e9487b",
+      "plugin.json": "sha256-aadebe7173c29f9480c233978cb09cebb8b4c6c111b2e66416c137e9b5e4f37a",
       "slides/chunk-H7WLJ2I4.bundle.mjs": "sha256-881470ee6091d72f54364668ce246f923475f597bff9c8693140f1ae3013b1ce",
       "slides/chunk-HXQAUH5D.bundle.mjs": "sha256-b3815f44fa9557aefc5bccd34840c87e205d5b18f010e6baa25e2e761954b32d",
       "slides/chunk-SQZWMIXK.bundle.mjs": "sha256-71e9c1cf64534cc04a517255e6ee77a7f5aaebbd098e56621761fe103d514dbd",
@@ -1637,8 +1637,8 @@
       "spreadsheets/copy.mjs": "sha256-f1da68d25f614b753c52d1bb524b7895f626e0bc58e1df73c1c1b73efa3236b0",
       "spreadsheets/fragment.mjs": "sha256-f38fcfc7325a5c771ed8fdfeffe3838cdf43fa1e28628a08145e48efd5d3dbb7",
       "spreadsheets/grid.mjs": "sha256-b99ed6b2e40fb43d45e666d45166dd92252c148c0c9d553112f94070cad0570a",
-      "spreadsheets/list.mjs": "sha256-40d2c89895d8a273a254e9f19f0e0574664420afac2f983fb25ab9caa29af6cd",
-      "spreadsheets/page.mjs": "sha256-a230213b92b16f1894bae55630f69f384fbb44b3a64f4839f37aa9b21aefe5fd",
+      "spreadsheets/list.mjs": "sha256-9917566c1469f5f79e4831988d0b5759ad02e51d5fab8241ca0c1a58b928e807",
+      "spreadsheets/page.mjs": "sha256-474eb947f9d9ca047d7d69fa4a615e5021d12989d097acb500bd5983aa08faa4",
       "spreadsheets/preview.mjs": "sha256-bced10242db03296a432ae57aa292b1b58fbdf122efc2edb752c21c3a5a35e2d",
       "stickies/page.mjs": "sha256-877e977149889e139d66ca50c6406962f064407fb70a60db1aa0d80b95bdcf02",
       "tools/catalog.mjs": "sha256-e36f3d6b2824116c43e51802d60215ad1323aac1adf780f15f71c818e3b35cef",
@@ -1680,11 +1680,14 @@
       "tools/stickies-to-todo.mjs": "sha256-363ab6f39fbc0b13ac5706ce5b2c9d0a7237598b459b846ba0e16a24a54ddaec",
       "tools/stickies-unpin.mjs": "sha256-8ecb1e03ad55b2b05c94bc8d2082bd33da631040caaa0075c9edb3d7e7b1b581",
       "tools/stickies-update.mjs": "sha256-588bd6c09f47fa9f1f7accb98bfaa6e16c6fba3047fbf65c18ba18fea4619510",
-      "ui/copy.mjs": "sha256-3ace7ef18a87c131b8d3f1be41821a4793d420eb27009f473dfab4cd2351232c",
-      "ui/office-built.html": "sha256-bf60f4795fd58bd57c8576c69b3983df668b521db7dc556cb59cc3ed50614edb",
-      "ui/office.html": "sha256-8ad3c497567bf65a2a6cdcfa1c6996db907d7470d63289034284f1e753280705",
+      "ui/copy.mjs": "sha256-a75bb5bf8a34ebe92613087c1bdd3d3b5fe2c001fd896089bd230205c1e09dfd",
+      "ui/file-controls.mjs": "sha256-5c806f7742bec8679ee19364a586d0765802e62ee1bdd87c4b80cdeb236ffdc1",
+      "ui/file-list.mjs": "sha256-6dad69bd3ae5301cc7a486ac85d08c17dcacd91015a3a76782c13abd37c7c369",
+      "ui/file-row.mjs": "sha256-e144e6ce5b423fcd2e548ec16c49999a687332a05e36caf906ec64e6ecb737c9",
+      "ui/office-built.html": "sha256-94dd2f79573c44de87777608c48581c7fd9e6a93cb72bb85f9cb915b78268970",
+      "ui/office.html": "sha256-3c839bf2d3bd8116dc851b469d5361ec391f8f2d4df9553bfa1f0128791f03d8",
       "ui/office.mjs": "sha256-98c7b8f5c185685813dfd66a17290b0735c0164b72a9d5cd7c7127d0b0730afa",
-      "ui/styles.css": "sha256-42d3680cdbc6e872a81e05d9bbbaf97d69dd45269519cd8852b095abfd077ba1"
+      "ui/styles.css": "sha256-c905240907677bfe6e89ee9deef031ae6afe6882c87c182ed692fb32864063a5"
     }
   },
   {
@@ -2491,7 +2494,7 @@
     "expectedDigests": {
       "README.md": "sha256-448b5b39dbbd471b8a4c4da242764d9dde4b165bc41b6ab63fd0a3dab3cbcbe0",
       "lib/aggregate.ts": "sha256-1557e1c7f3a7db705794fb6e9a3528f5e60824f84017a1094dd41a5c12c92096",
-      "lib/csv.ts": "sha256-20f96878d9f0ffd7f4ba2130394e5776dd212841d5bb901696e33c0a087026bc",
+      "lib/csv.ts": "sha256-96cb009610a7821dc1b50ad96f4d2cd52b63ff2160f6f632719007031c0899a7",
       "lib/derive.ts": "sha256-8bf501bfabf796665e60e2c7d24baab85fcf7297ece886acb2e1cbbe251e6528",
       "lib/describe.ts": "sha256-f7ca01c63e06e86a102eeabff3d8be55adb56dfb47e55f1ee14f195989b28f94",
       "lib/engine.ts": "sha256-9a5c47897b951ceca8e423ac31ff17c375b28aa3eb68bdfaf72f7630072c9044",
@@ -2520,7 +2523,7 @@
       "plugin.json": "sha256-bc57802190d0cdbab102a9764be2d7851f38aa187ea69f1718312e4fa282ff2d",
       "runtime/THIRD-PARTY.txt": "sha256-2e712405ca333af4e024d700266aff3cd86aff03f0f49c7f38344c6781fdadaa",
       "runtime/import-worker.cjs": "sha256-a5909f487f0c9fd0100f406319f302f2ca68ff18834f8d4858860662b307f1c6",
-      "runtime/server.cjs": "sha256-a18158456c99882a9bfb5d7906daf6bdd0efed72709c9aa9ba4f890bff0339a3",
+      "runtime/server.cjs": "sha256-ae58f8df4f464126afae06cc9c1a150437aedaa15c185a31fb2d535aac9208ae",
       "runtime/sqlite-worker.cjs": "sha256-3f23a22e6b2d21d2849caf1a1bfb30dc7cd243bdde52e08e3cefd30b07700950",
       "skills/spreadsheets/SKILL.md": "sha256-ce971fee224aea35b58a3c26932e898de5539845ce8fe3cb1d229881c97c9d4c",
       "skills/spreadsheets/references/recipes.md": "sha256-4872424ff83b798488d46c4893c76d5f7f12c1701d562ee60407f61682ba88a7",
