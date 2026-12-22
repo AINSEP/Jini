@@ -34,7 +34,7 @@
 
 import type { JsonValue } from './primitives/json.js';
 import { CATEGORY, STRUCTURED_SECRET_FIELD_RE, looksLikeKeySecret, type SecretRedactionOptions } from './redaction-patterns.js';
-import { collectSpans } from './redaction-collectors.js';
+import { collectSpans, firstPiiCategory } from './redaction-collectors.js';
 import { mergeSpans } from './redaction-spans.js';
 import { EXACT_SECRET_MARKER } from './redaction-exact-secrets.js';
 
@@ -88,12 +88,15 @@ const AUTHORIZATION_SETTINGS: ReadonlySet<string> = new Set(['permission']);
 const COOKIE_SETTINGS: ReadonlySet<string> = new Set(['name', 'maxAge', 'sameSite', 'path', 'domain', 'secure', 'httpOnly', 'expires']);
 
 // A timestamp or counter can have the same digits as a phone or a Luhn-valid card.
-// Only a field naming that kind of PII gives a JSON number the necessary context.
+// By default, only a field naming that kind of PII gives a JSON number the necessary context.
 function redactNumber(value: number, key: string, options: SecretRedactionOptions): JsonValue {
   if (options.redactPii === false || options.policy === 'exact-only') return value;
   if (/^(?:(?:mobile|home|work|cell)[_-]?)?(?:phone|tel|telephone|mobile)(?:[_-]?number)?s?$/i.test(key)) return '[REDACTED:phone]';
   if (/^(?:(?:credit|debit)[_-]?)?card(?:[_-]?number)?s?$/i.test(key)) return `[REDACTED:${CATEGORY.creditCard}]`;
   if (/^(?:ssn|social[_-]?security(?:[_-]?number)?)s?$/i.test(key)) return `[REDACTED:${CATEGORY.ssn}]`;
+  // A numeric leaf has no surrounding prose to preserve, so mask the entire value on a match.
+  const category = options.redactUnlabeledNumbers ? firstPiiCategory(String(value)) : undefined;
+  if (category !== undefined) return `[REDACTED:${category}]`;
   return value;
 }
 
