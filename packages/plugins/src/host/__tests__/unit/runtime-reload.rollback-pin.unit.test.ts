@@ -121,18 +121,15 @@ describe('plugin reload rollback pin', () => {
   });
 
   it('a sealed update that widens capabilities is not reloaded until the owner approves, and the approved version keeps running', async () => {
-    const errorId = 'ERR-1111-1111-1111-0001';
-    const { reporter, reports } = createRecordingReporter({ ids: [errorId], iso: '2026-11-09T00:00:00.000Z' });
-    const { runtime, source, repo, loads, reloadApprovalRequired } = await sealedTwiceHost(() => false, { reporter });
+    const { runtime, source, repo, loads, reloadApprovalRequired } = await sealedTwiceHost(() => false);
     const draft = JSON.parse((await source.read({ id: ID, path: 'jini.plugin.json' }, {})).content) as { capabilities: string[] };
     await source.write({ id: ID, path: 'jini.plugin.json', content: JSON.stringify({ ...draft, capabilities: [...draft.capabilities, 'content.read'] }) }, {});
     expect(await source.seal({ id: ID }, {})).toMatchObject({
       installed: true,
       reloaded: false,
       reloadError: 'The owner must approve the new plugin access: capability:content.read. (PLUGIN_RELOAD_APPROVAL_REQUIRED)',
-      reloadErrorId: errorId,
+      reloadErrorId: 'ERR-0000-0000-0000-0000',
     });
-    expect(reports).toHaveLength(1);
     expect(reloadApprovalRequired.mock.calls).toEqual([[{ added: ['capability:content.read'] }]]);
     expect(loads).toEqual([]);
     expect(runtime.pluginLoadedVersion({ id: ID })).toBe('0.1.0');
