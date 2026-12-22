@@ -235,7 +235,10 @@
   .jini-office-slides-editor { height: auto; min-height: 100%; }
   .jini-office-slide-workspace { grid-template-columns: 1fr; }
   .jini-office-slides-editor .jini-office-slide-stage { position: static; }
-  .jini-office-slide-filmstrip { border-inline: 0; border-block-end: 1px solid var(--jini-office-slides-border, var(--jini-border, GrayText)); }
+  /* The slide comes first. Only its place on screen changes: the stage holds nothing to tab to, so
+     keyboard order still matches what is seen, and a screen reader meets the slide list before the slide. */
+  .jini-office-slides-editor .jini-office-slide-stage { order: -1; }
+  .jini-office-slide-filmstrip { border-inline: 0; border-block-start: 1px solid var(--jini-office-slides-border, var(--jini-border, GrayText)); }
   .jini-office-slide-filmstrip ol { display: flex; overflow-x: auto; }
   .jini-office-slide-thumbnail { width: 120px; }
   /* The sorter is a vertical list, so a narrow page scrolls it in place instead of sideways. */
