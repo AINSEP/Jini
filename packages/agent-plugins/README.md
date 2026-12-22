@@ -540,7 +540,7 @@ const gate = createAgentPluginToolGate({ workspaceId, ports }, { scopeFor });
 read refuses the call.
 
 Two places only work if the host's own callback reads the record, for example with
-`lifecycle.resolveAgentPluginActivation(workspaceRoot, pluginId, pluginScope)`:
+`lifecycle.resolveAgentPluginActivation({ workspaceRoot, pluginId, pluginScope })`:
 
 - **contribution tools:** `isEnabled({ pluginId, pluginScope })`, which is `isActive` for executable tools;
 - **MCP:** `isPluginEnabled(pluginId, { pluginScope })`. The host's `assertConnectionUsable` must pass
