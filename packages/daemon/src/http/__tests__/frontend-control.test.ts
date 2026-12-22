@@ -3,11 +3,13 @@ import type { Server } from 'node:http';
 import express from 'express';
 import { createReporterRouteInternalError } from '@jini-ai/http-kit';
 import { createNodeDispatcher } from '@jini-ai/http-kit/node-bridge';
+import { createToolRegistry } from '@jini-ai/core';
 import { createInMemoryServer } from '@jini-ai/core/contracts/server/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createLocalTestOrigin } from './fixtures/local-origin.js';
 
 import { createRouteTestErrors, fakeDaemonRouteHost } from './fakes/route-host.js';
+import { createToolExecutor } from '../../tool-executor.js';
 import { createFrontendControl as createControl } from '../frontend-control.js';
 
 /** The host's timer: nothing in these tests waits for a session TTL, so a timer that never fires is the honest fake. */
@@ -323,6 +325,23 @@ describe('createFrontendControl', () => {
       surface.close();
       await vi.waitFor(() => expect(authorize('page.click')).toBe('deny'));
       expect(available('page.batch')).toBe(false);
+    });
+
+    it('says why a page action was refused instead of a bare policy denial', async () => {
+      const control = createFrontendControl({
+        capabilities: [PAGE_CLICK, PAGE_FILL], resolveBindToken: ({ request }) => request.contextRef,
+      }, { policy: ALLOW_ALL });
+      const registry = createToolRegistry({});
+      for (const registration of control.toolRegistrations) registry.register(registration);
+      const executor = createToolExecutor({ registry });
+      const call = (toolId: string) => executor.execute({ principal: { id: 'owner' }, run: { id: 'run-1' }, toolId, input: {} });
+
+      await expect(call('page.click')).resolves.toMatchObject({ status: 'denied', errorCode: 'TOOL_OPERATION_DENIED', error: expect.stringContaining('No browser tab is attached') });
+      const base = await listen(control);
+      const surface = await attachSurface(base, 'page.click');
+      control.bindOnStarted(startContext('run-1', surface.bindToken));
+      await expect(call('page.fill')).resolves.toMatchObject({ status: 'denied', error: expect.stringContaining('does not offer this page action') });
+      surface.close();
     });
 
     it('answers false once an owned session expires', async () => {

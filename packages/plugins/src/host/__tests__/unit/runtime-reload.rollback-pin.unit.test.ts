@@ -28,7 +28,7 @@ const hostBinding: PluginRuntimeHostBinding = {
   createInvocationCoreDeps: ({ pluginId, declaredHooks }) => createPluginInvocationBinding({ pluginId, declaredHooks, beforeSaveHook: HOOK }, {}),
   fileLock: { withFileLock: async ({ run }: { run: () => unknown }) => run() } as never,
 };
-const text: PluginRuntimeText = { scaffoldEntry: 'export default {};\n', reloadApprovalRequired: () => 'approval', restoreFailedReason: 'acme restore failed' };
+const text: PluginRuntimeText = { scaffoldEntry: 'export default {};\n', reloadApprovalRequired: ({ added }) => `The owner must approve the new plugin access: ${added.join(', ')}.`, restoreFailedReason: 'acme restore failed' };
 
 const dirs: string[] = [];
 afterEach(async () => { await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true }))); });
@@ -127,7 +127,8 @@ describe('plugin reload rollback pin', () => {
     expect(await source.seal({ id: ID }, {})).toMatchObject({
       installed: true,
       reloaded: false,
-      reloadError: 'The plugin was installed but could not be activated. Review the activation error before enabling it again.',
+      reloadError: 'The owner must approve the new plugin access: capability:content.read. (PLUGIN_RELOAD_APPROVAL_REQUIRED)',
+      reloadErrorId: 'ERR-0000-0000-0000-0000',
     });
     expect(reloadApprovalRequired.mock.calls).toEqual([[{ added: ['capability:content.read'] }]]);
     expect(loads).toEqual([]);

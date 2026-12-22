@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/core",
-  "version": "0.7.43",
+  "version": "0.7.44",
   "description": "The Jini kernel: typed DI tokens, pack composition and lifecycle, the tool registry, redaction, and origin/API-token auth primitives. Zero dependencies.",
   "license": "Apache-2.0",
   "repository": {
@@ -47,8 +47,11 @@
       "./keyset-cursor": "universal",
       "./primitives": "universal",
       "./primitives/trim-chars": "universal",
+      "./primitives/errors": "universal",
+      "./primitives/logger": "universal",
       "./fetch": "universal",
       "./text": "universal",
+      "./text/line-tail": "universal",
       "./agent-handles": "universal",
       "./sortable": "universal",
       "./settings": "universal",
@@ -60,6 +63,7 @@
       "./plugin-directory": "universal",
       "./filesystem": "universal",
       "./stale-chunk": "universal",
+      "./recoverable-lazy": "universal",
       "./optional-peer": "universal",
       "./contracts/cards": "universal",
       "./contracts/credentials": "universal",
@@ -321,6 +325,8 @@
       "./redaction": "universal",
       "./origin-validation": "universal",
       "./tool-exposure": "universal",
+      "./tool-description": "universal",
+      "./tool-arguments": "universal",
       "./contracts/env": "universal",
       "./env/parse-env": "universal",
       "./env/format-env-issue": "universal",
@@ -333,9 +339,12 @@
       "entries": {
         "./primitives": "core",
         "./primitives/trim-chars": "core",
+        "./primitives/errors": "core",
+        "./primitives/logger": "core",
         "./fetch": "fetch",
         "./settings": "settings",
         "./operator-locale": "settings",
+        "./recoverable-lazy": "stale-chunk",
         "./provider-registry": "providers",
         "./provider-entry": "providers",
         "./provider-entry/testkit": "providers",
@@ -352,7 +361,9 @@
         "./host-read-vocabulary": "core",
         "./redaction": "core",
         "./origin-validation": "core",
-        "./tool-exposure": "core"
+        "./tool-exposure": "core",
+        "./tool-description": "core",
+        "./tool-arguments": "core"
       },
       "domains": {
         "fetch": [
@@ -597,6 +608,16 @@
       "import": "./dist/primitives/trim-chars.js",
       "default": "./dist/primitives/trim-chars.js"
     },
+    "./primitives/errors": {
+      "types": "./dist/primitives/errors.d.ts",
+      "import": "./dist/primitives/errors.js",
+      "default": "./dist/primitives/errors.js"
+    },
+    "./primitives/logger": {
+      "types": "./dist/primitives/logger.d.ts",
+      "import": "./dist/primitives/logger.js",
+      "default": "./dist/primitives/logger.js"
+    },
     "./primitives": {
       "types": "./dist/primitives/index.d.ts",
       "import": "./dist/primitives/index.js",
@@ -611,6 +632,11 @@
       "types": "./dist/text/index.d.ts",
       "import": "./dist/text/index.js",
       "default": "./dist/text/index.js"
+    },
+    "./text/line-tail": {
+      "types": "./dist/text/line-tail.d.ts",
+      "import": "./dist/text/line-tail.js",
+      "default": "./dist/text/line-tail.js"
     },
     "./sortable": {
       "types": "./dist/sortable/index.d.ts",
@@ -656,6 +682,11 @@
       "types": "./dist/stale-chunk.d.ts",
       "import": "./dist/stale-chunk.js",
       "default": "./dist/stale-chunk.js"
+    },
+    "./recoverable-lazy": {
+      "types": "./dist/recoverable-lazy.d.ts",
+      "import": "./dist/recoverable-lazy.js",
+      "default": "./dist/recoverable-lazy.js"
     },
     "./optional-peer": {
       "types": "./dist/optional-peer.d.ts",
@@ -1946,6 +1977,16 @@
       "types": "./dist/tool-exposure.d.ts",
       "import": "./dist/tool-exposure.js",
       "default": "./dist/tool-exposure.js"
+    },
+    "./tool-description": {
+      "types": "./dist/tool-description.d.ts",
+      "import": "./dist/tool-description.js",
+      "default": "./dist/tool-description.js"
+    },
+    "./tool-arguments": {
+      "types": "./dist/tool-arguments.d.ts",
+      "import": "./dist/tool-arguments.js",
+      "default": "./dist/tool-arguments.js"
     },
     "./contracts/env": {
       "types": "./dist/contracts/env.d.ts",

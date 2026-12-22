@@ -5,4 +5,4 @@ export { sqliteOps, copySqliteInto, readSqliteMigrationLedger, sqliteHasColumn, 
   quickCheckSqlite, type SqliteReadClient, type SqliteReadonlyOpener, type SqliteMigrationLedgerEntry,
   type SqliteQuickCheckSource } from "./ops.js";
 export { sqliteForeignKeyCheckedTransaction, sqliteSchemaObjects, sqliteTableExtendedInfo, sqliteTableInfo, type SqliteExtendedTableColumn, type SqliteForeignKeyViolation, type SqliteSchemaObject, type SqliteTableColumn } from "./sqlite-only.js";
-export { withSyncSqliteTransaction, type SyncSqliteConnection } from "./sync-transaction.js";
+export { withSyncSqliteTransaction, type SyncSqliteConnection } from "../../core/sync-transaction.js";

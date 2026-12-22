@@ -62,7 +62,7 @@ async function showPage({ panel, route, load, context, signal }) {
   }
 }
 
-function outlet({ root, tabs, available, loaders, context }) {
+function outlet({ root, tabs, available, loaders, context, slidesContext }) {
   let active;
   let destroyed = false;
   function destroy() {
@@ -90,7 +90,9 @@ function outlet({ root, tabs, available, loaders, context }) {
     root.replaceChildren(panel);
     const mounted = { controller };
     active = mounted;
-    const dispose = await openPage({ panel, load: loaders[piece], route: { piece, view: mode, params }, context: { ...context, open: select }, signal: controller.signal });
+    // Only the Slides adapter receives the host's deck deletion ports.
+    const pageContext = piece === 'slides' ? { ...context, ...slidesContext } : context;
+    const dispose = await openPage({ panel, load: loaders[piece], route: { piece, view: mode, params }, context: { ...pageContext, open: select }, signal: controller.signal });
     // A late adapter only owns its detached panel and must release its resources.
     if (controller.signal.aborted) dispose?.();
     else mounted.dispose = dispose;
@@ -120,7 +122,7 @@ function openPage({ panel, load, route, context, signal }) {
 }
 
 export function mountOffice({ root, invoke = unavailableTool }, {
-  locale, translate, loaders = {}, disabledPieces = [], initial = {},
+  locale, translate, loaders = {}, disabledPieces = [], initial = {}, deleteDeck, onRequestDelete,
 } = {}) {
   const resolvedLocale = pageLocale(root, locale);
   const t = officeTranslator({ locale: resolvedLocale, translate });
@@ -128,7 +130,7 @@ export function mountOffice({ root, invoke = unavailableTool }, {
   const content = element(root, 'div', 'jini-office-content');
   const { nav, tabs } = navigation(root, available, t, (piece) => host.open(piece));
   const defaults = invoke === unavailableTool ? {} : { slides: loadSlidesPage };
-  const host = outlet({ root: content, tabs, available, loaders: { ...defaults, ...loaders }, context: { locale: resolvedLocale, t, invoke } });
+  const host = outlet({ root: content, tabs, available, loaders: { ...defaults, ...loaders }, context: { locale: resolvedLocale, t, invoke }, slidesContext: { deleteDeck, onRequestDelete } });
   root.setAttribute('aria-label', t('Office'));
   root.replaceChildren(nav, content);
   return {

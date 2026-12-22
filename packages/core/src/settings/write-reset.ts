@@ -40,7 +40,8 @@ export async function resetNamespace(
   });
   if (!authResult.allowed) {
     throw new ForbiddenError(
-      `principal '${input.callerPrincipalId}' is not authorized for '${resetPermission}' (${authResult.reason})`
+      `principal '${input.callerPrincipalId}' is not authorized for '${resetPermission}' (${authResult.reason})`,
+      { permission: resetPermission },
     );
   }
 

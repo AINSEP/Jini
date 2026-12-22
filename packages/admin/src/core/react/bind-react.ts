@@ -3,7 +3,7 @@ import type { ComponentType, ReactNode, LazyExoticComponent, Context as ReactCon
 import type { AdminInstance, AdminModule, ModulePageProps, ScopedPorts, TabViewProps } from '@jini-ai/core/contracts/admin-module';
 import { AdminConfigError } from '@jini-ai/core/admin-runtime';
 import { tryRecordFailureReference, type ActionFailureReporter } from '@jini-ai/core/errors/reporter';
-import { isStaleChunkError, loadErrorText, reloadCurrentTab, staleChunkTitle, STALE_CHUNK_MESSAGE, tryReloadStaleChunk } from '@jini-ai/core/stale-chunk';
+import { isStaleChunkError, loadErrorText, reloadCurrentTab, staleChunkTitle, STALE_CHUNK_MESSAGE } from '@jini-ai/core/stale-chunk';
 import { ADMIN_RECOVERY_OWNER } from './recovery-owner.js';
 import { TabLoadFailure } from './tab-load-failure.js';
 
@@ -79,6 +79,10 @@ class DefaultRecoveryBoundary extends Component<RecoveryProps, RecoveryState> {
     if (!this.state.failed) return this.props.children;
     const { recoverLoad, title } = this.props;
     const { error, reference } = this.state;
+    // A view's own lazy import stays rejected after a local reset; only a new document can load it.
+    if (isStaleChunkError(error)) {
+      return createElement(StaleChunkOutlet, { detail: reference ? `Error reference: ${reference}` : loadErrorText(error) });
+    }
     return createElement('div', { className: 'jini-kit-error', role: 'alert' },
       createElement('p', { className: 'jini-kit-error-text', role: 'heading', 'aria-level': 2 }, title),
       createElement(RecoveryDetails, { recoverLoad: recoverLoad?.(), reference, error }),
@@ -110,12 +114,13 @@ export function AdminRecoveryBoundary({ incident, ...props }: RecoveryProps): Re
   return createElement(Boundary, { appName, ...props, incident: { ...incident, reporter: incident.reporter ?? reporter } });
 }
 
-function StaleChunkOutlet(): ReactNode {
+function StaleChunkOutlet({ detail }: { detail: string }): ReactNode {
   const { appName } = useContext(RecoveryContext);
   const branding = typeof document === 'undefined' ? undefined : document;
   return createElement('div', { className: 'jini-kit-error', role: 'alert' },
     createElement('p', { className: 'jini-kit-error-text' }, staleChunkTitle(appName, branding)),
     createElement('p', null, STALE_CHUNK_MESSAGE),
+    createElement('p', null, detail),
     createElement('button', { className: 'jini-kit-error-retry', type: 'button', onClick: () => reloadCurrentTab(window) }, 'Reload'),
   );
 }
@@ -152,14 +157,13 @@ function createLazyView<P extends object>({ load, title, step, reporter, tabFail
     } catch (error) {
       // Handle stale imports at the loader so injected boundaries keep their existing render-error contract.
       const stale = isStaleChunkError(error);
-      if (stale) tryReloadStaleChunk(typeof window === 'undefined' ? undefined : window);
       // Bound tabs own their import fallback, independently of the host's render-error boundary.
       if (tabFailure) {
         const incident = { step, reporter, operation: 'admin.outlet.render' };
         return { default: (props: AttemptProps) => createElement(tabFailure, { ...props, title, error, stale, incident }) };
       }
       // Ordinary page and standalone outlet failures retain their existing recovery boundary.
-      if (stale) return { default: StaleChunkOutlet };
+      if (stale) return { default: () => createElement(StaleChunkOutlet, { detail: loadErrorText(error) }) };
       // Only loader rejections may disclose import details. A mounted view can throw separately.
       loadFailed = true;
       throw error;

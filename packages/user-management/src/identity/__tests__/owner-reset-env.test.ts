@@ -59,3 +59,12 @@ test('a named owner reset with no pre-write hook still writes the new password',
   assert.equal(await applyOwnerPasswordReset({ deps: f.deps, workspaceId: 'w', password: 'new', username: 'owner' }), 'owner');
   assert.equal((await f.deps.auth.repos.users.findByPrincipalId(f.scope))!.passwordHash, 'hash:new');
 });
+
+test('a refused owner reset does not capture a backup', async () => {
+  const f = await resetFixture();
+  let backups = 0;
+  const beforeReset = async () => { backups++; };
+  await assert.rejects(applyOwnerPasswordReset({ deps: f.deps, workspaceId: 'w', password: '' }, { beforeReset }), /password is required/);
+  assert.equal(backups, 0);
+  assert.equal((await f.deps.auth.repos.users.findByPrincipalId(f.scope))!.passwordHash, 'hash:old');
+});

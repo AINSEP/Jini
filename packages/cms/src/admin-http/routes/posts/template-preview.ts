@@ -1,3 +1,4 @@
+import { markOwnedRouteAnswer } from "@jini-ai/core/contracts/server";
 import type { JsonRouteAuthorize, RawRouteInputContext } from "@jini-ai/core/contracts/server";
 import type { JsonObject } from "@jini-ai/core/primitives";
 // Keep payload validation independent of the Posts write implementation.
@@ -233,7 +234,8 @@ async function handlePreviewRequest(
     return new Response(html, { status: 200, headers: { "Cache-Control": "no-store", "Content-Security-Policy": PREVIEW_CSP, "Content-Type": "text/html; charset=utf-8" } });
   } catch (error) {
     const failure = deps.renderFailure({ error });
-    if (failure) return plainText({ status: failure.status, text: failure.message });
+    // The host's own words for a render failure it recognizes: they reach the operator unchanged.
+    if (failure) return markOwnedRouteAnswer({ answer: plainText({ status: failure.status, text: failure.message }), outcome: "refused" });
     if (deps.isNotFound({ error })) return plainText({ status: 404, text: (error as Error).message });
     throw error;
   }

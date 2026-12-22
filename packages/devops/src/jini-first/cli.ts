@@ -8,11 +8,17 @@ import { createCapabilityMatcher, loadCapabilities, type CapabilityMatcher } fro
 
 const USAGE = 'Usage: jini-first check [--base <ref>] [--label-events <file>] [--json] | hook [--warn] | search "<words>"';
 
+/** This command's stdout and stderr are its output, read by CI and editor hooks. */
+function print(line: string): void {
+  process.stdout.write(`${line}\n`);
+}
+
 function reportCheck(base: string, json: boolean | undefined, matcher: CapabilityMatcher, eventFile?: string): number {
   const events: LabelEvent[] = eventFile ? JSON.parse(readFileSync(eventFile, 'utf8')) as LabelEvent[] : [];
   const findings = check(process.cwd(), base, matcher, events);
-  if (json) console.log(JSON.stringify(findings));
-  else for (const finding of findings) console.error(finding.message);
+  if (json) print(JSON.stringify(findings));
+  // A finding is this checker's own report row, not a caught error.
+  else for (const { message } of findings) process.stderr.write(`${message}\n`);
   return Number(findings.length > 0);
 }
 
@@ -23,7 +29,7 @@ function reportHook(matcher: CapabilityMatcher, warn = false): number {
   // Claude adds advisory context before the tool runs without changing permissions.
   const decision = warn ? { additionalContext: message }
     : { permissionDecision: 'deny', permissionDecisionReason: message };
-  console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', ...decision } }));
+  print(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', ...decision } }));
   return 0;
 }
 
@@ -33,7 +39,7 @@ function main(): number {
   });
   const [command, ...args] = positionals;
   if (values.help) {
-    console.log(USAGE);
+    print(USAGE);
     return 0;
   }
   const matcher = createCapabilityMatcher(loadCapabilities());
@@ -42,7 +48,7 @@ function main(): number {
       return reportCheck(values.base ?? args[0] ?? 'origin/main', values.json, matcher, values['label-events']);
     case 'search': {
       for (const result of matcher.search(args.join(' '))) {
-        console.log(`${result.entryPoint} — ${result.capability}\n  ${result.importLine}`);
+        print(`${result.entryPoint} — ${result.capability}\n  ${result.importLine}`);
       }
       return 0;
     }
@@ -57,7 +63,7 @@ try {
   process.exitCode = main();
 } catch (error) {
   const message = error instanceof Error ? error.message : String(error);
-  if (process.argv.includes('--json')) console.log(JSON.stringify([{ rule: 'error', message }]));
-  else console.error(`jini-first: ${message}`);
+  if (process.argv.includes('--json')) print(JSON.stringify([{ rule: 'error', message }]));
+  else process.stderr.write(`jini-first: ${message}\n`);
   process.exitCode = 1;
 }

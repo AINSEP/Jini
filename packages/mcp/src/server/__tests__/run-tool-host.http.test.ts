@@ -64,6 +64,22 @@ it('session preserves relay and structured results', async () => {
   expect(JSON.stringify((await client.callTool({ name: 'check_messages', arguments: {} })).content)).not.toContain('id=next');
 });
 
+it('serves a helper agent beside the main one, and only the main one receives user messages', async () => {
+  let claims = 0;
+  const host = await hostRun({ messageRelayNonce: 'b'.repeat(48), fetchImpl: async () => Response.json({ messages: [{ id: `m${++claims}`, seq: claims, text: 'Continue' }] }) },
+    [{ name: 'echo', description: 'Echo', inputSchema: { type: 'object' }, handler: () => 'result' }]);
+  const main = await connect(host);
+  const helper = await connect(host);
+  expect(helper.transport.sessionId).not.toBe(main.transport.sessionId);
+  expect(JSON.stringify((await helper.client.callTool({ name: 'echo', arguments: {} })).content)).not.toContain('run-user-message');
+  expect((await helper.client.listTools()).tools.map(tool => tool.name)).not.toContain('check_messages');
+  expect(helper.client.getInstructions()).not.toContain('check_messages');
+  expect(claims).toBe(0);
+  // One client leaving must not close the other's session.
+  await helper.transport.terminateSession();
+  expect(JSON.stringify((await main.client.callTool({ name: 'echo', arguments: {} })).content)).toContain('id=m1');
+});
+
 it('foreign and revoked capabilities dispatch zero tools', async () => {
   const handler = vi.fn(() => 'forbidden');
   const tool = { name: 'count', description: 'Count', inputSchema: { type: 'object' as const }, handler };

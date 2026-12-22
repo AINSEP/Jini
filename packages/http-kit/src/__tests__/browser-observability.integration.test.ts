@@ -41,3 +41,24 @@ it('batches browser signals, redacts exact secrets and refuses malformed batches
     await new Promise<void>(resolve => { server.close(() => resolve()); });
   }
 });
+
+it('returns one receipt per stored browser error, carrying the incident ID the port received', async () => {
+  const app = express();
+  const reportError = vi.fn().mockReturnValueOnce(true).mockReturnValueOnce(false);
+  registerBrowserObservabilityRoute({
+    app, path: '/telemetry', adapter: { originPolicy: { isSameOrigin: () => true } },
+    observability: { ...createNoopObservabilityPort({}), reportError },
+  });
+  const server = app.listen(0, '127.0.0.1');
+  try {
+    await new Promise<void>(resolve => server.once('listening', resolve));
+    const path = `http://127.0.0.1:${(server.address() as AddressInfo).port}/telemetry`;
+    const event = { type: 'error', error: { message: 'render failed' }, context: { operation: 'studio.render', attributes: {} } };
+    const response = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify([event, event]) });
+    const incidentId = reportError.mock.calls[0]?.[0].context.incidentId;
+    expect(incidentId).toMatch(/^ERR-[0-9A-F]{4}(-[0-9A-F]{4}){3}$/);
+    expect(await response.json()).toEqual({ accepted: 2, receipts: [{ ingressId: expect.any(String), errorId: incidentId }] });
+  } finally {
+    await new Promise<void>(resolve => { server.close(() => resolve()); });
+  }
+});

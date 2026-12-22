@@ -5,13 +5,18 @@ import { agentCapabilities } from '../../runtime-state.js';
 import type { RuntimeAgentDef, RuntimeBuildOptions, RuntimeContext } from '@jini-ai/core/contracts/agents';
 
 const SKIP_PERMISSIONS_FLAG = '--dangerously-skip-permissions';
+// Newer OpenCode builds (seen on 1.18.31) list this in place of the flag above.
+const AUTO_APPROVE_FLAG = '--auto';
 
 // Gated on two independent things: whether this OpenCode build even supports the flag
 // (`skipPermissions`, probed from `--help` text) AND whether the caller wants it — see
 // `RuntimeBuildOptions.permissionMode`'s doc. Bypass remains the default (unchanged
 // behavior) unless a caller explicitly opts into a restricted run.
-function skipsPermissions(options: RuntimeBuildOptions): boolean {
-  return Boolean((options.capabilities ?? agentCapabilities.get('opencode'))?.skipPermissions) && options.permissionMode !== 'restricted';
+function permissionArgs(options: RuntimeBuildOptions): string[] {
+  if (options.permissionMode === 'restricted') return [];
+  const capabilities = options.capabilities ?? agentCapabilities.get('opencode');
+  if (capabilities?.autoApprove) return [AUTO_APPROVE_FLAG];
+  return capabilities?.skipPermissions ? [SKIP_PERMISSIONS_FLAG] : [];
 }
 
 // Capture-style resume: OpenCode mints its own session id (reported on
@@ -37,6 +42,7 @@ export const opencodeAgentDef = {
     helpArgs: ['run', '--help'],
     capabilityFlags: {
       [SKIP_PERMISSIONS_FLAG]: 'skipPermissions',
+      [AUTO_APPROVE_FLAG]: 'autoApprove',
     },
     fallbackModels: [
       DEFAULT_MODEL_OPTION,
@@ -66,7 +72,7 @@ export const opencodeAgentDef = {
       'run',
       '--format',
       'json',
-      ...(skipsPermissions(options) ? [SKIP_PERMISSIONS_FLAG] : []),
+      ...permissionArgs(options),
       ...resumeArgs(runtimeContext),
       ...nonDefaultFlag({ flag: '-m', value: options.model }),
     ],

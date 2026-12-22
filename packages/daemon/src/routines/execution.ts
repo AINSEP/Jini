@@ -111,7 +111,9 @@ export class RoutineExecution {
 
   private stop(status: 'canceled' | 'limited', error: RoutineJobError): void {
     if (this.terminal) return;
-    this.terminal = { status, error: error.message, errorCode: error.code };
+    // RoutineJobError text is written for the run history.
+    const { message, code } = error;
+    this.terminal = { status, error: message, errorCode: code };
     this.finish(this.terminal);
     this.controller.abort(error);
   }

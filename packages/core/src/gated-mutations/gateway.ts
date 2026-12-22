@@ -1,3 +1,4 @@
+import { TOOL_PERMISSION_REFUSAL } from "../tool-permissions.js";
 /**
  * Transport-neutral plan -> confirm -> execute approval ceremony.
  * Ordering: authorize, token state, fresh actor identity, scope/hash, atomic redeem, mutation.
@@ -89,9 +90,11 @@ export interface GatewayPlan {
 
 export class ForbiddenError extends Error {
   readonly reasonCode: string;
+  readonly [TOOL_PERMISSION_REFUSAL]: string | true;
 
-  constructor(required: { message: string; reasonCode: string }, optional: ErrorOptions = {}) {
+  constructor(required: { message: string; reasonCode: string; permission?: string }, optional: ErrorOptions = {}) {
     super(required.message, optional);
+    this[TOOL_PERMISSION_REFUSAL] = required.permission ?? true;
     this.reasonCode = required.reasonCode;
   }
 }
@@ -137,7 +140,7 @@ async function requireAuthorization(
   const { principalId, permission } = required;
   const authResult = await authorizeForHooks(required);
   if (!authResult.allowed) {
-    throw new ForbiddenError({ message: `principal '${principalId}' is not authorized for '${permission}' (${authResult.reason})`, reasonCode: "NOT_AUTHORIZED" });
+    throw new ForbiddenError({ message: `principal '${principalId}' is not authorized for '${permission}' (${authResult.reason})`, reasonCode: "NOT_AUTHORIZED", permission });
   }
 }
 

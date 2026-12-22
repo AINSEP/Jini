@@ -3,6 +3,49 @@ const EXEC_ONLY_FLAGS: readonly string[] = ['--json', '--skip-git-repo-check'];
 const TURN_FLAGS: readonly string[] = ['-i', '--image', '-C', '--cd'];
 const CONFIG_KEYS: Readonly<Record<string, string>> = { '--sandbox': 'sandbox_mode', '--model': 'model' };
 
+// `thread/resume` restores the thread's saved approval policy and permissions unless the request
+// names them; launch `-c` flags do not count. These are the launch keys and their request fields.
+const RESUME_KEYS = {
+  approval_policy: { field: 'approvalPolicy', values: ['untrusted', 'on-failure', 'on-request', 'never'] },
+  sandbox_mode: { field: 'sandbox', values: ['read-only', 'workspace-write', 'danger-full-access'] },
+} as const;
+
+function configValue(raw: string) {
+  const value = raw.trim();
+  const quote = value[0];
+  return (quote === '"' || quote === "'") && value.length > 1 && value.endsWith(quote) ? value.slice(1, -1) : value;
+}
+
+/** The last launch value of each resume key, as Codex applies them. */
+function lastResumeValues(args: readonly string[]) {
+  const last = new Map<string, string>();
+  for (let index = 0; index < args.length; index++) {
+    if (args[index] !== '-c') continue;
+    const setting = args[++index] ?? '';
+    const separator = setting.indexOf('=');
+    if (separator < 0) continue;
+    last.set(setting.slice(0, separator).trim(), setting.slice(separator + 1));
+  }
+  return last;
+}
+
+/** The `thread/resume` fields for app-server launch arguments. Undefined when a value set by the
+ * launch cannot be expressed in the request, so the thread must not be resumed through it. */
+export function codexResumeOverrides({ args }: { args: readonly string[] }) {
+  const last = lastResumeValues(args);
+  // A table form such as `approval_policy.granular` has no string equivalent.
+  if ([...last.keys()].some(key => Object.keys(RESUME_KEYS).some(name => key.startsWith(`${name}.`)))) return;
+  const overrides: Record<string, string> = {};
+  for (const [key, { field, values }] of Object.entries(RESUME_KEYS)) {
+    const raw = last.get(key);
+    if (raw === undefined) continue;
+    const value = configValue(raw);
+    if (!(values as readonly string[]).includes(value)) return;
+    overrides[field] = value;
+  }
+  return overrides;
+}
+
 function appServerFlag(flag: string, value: string) {
   if (CONFIG_FLAGS.includes(flag)) return [flag, value];
   const key = CONFIG_KEYS[flag];
@@ -50,5 +93,5 @@ export function launchCodexAppServer({ argv }: { argv: readonly string[] }) {
   if (argv[0] !== 'exec') return;
   const resume = argv[1] === 'resume';
   const launch = translateExecFlags(argv.slice(resume ? 2 : 1), resume);
-  if (launch) return { ...launch, setOwner() {} };
+  if (launch && codexResumeOverrides({ args: launch.args })) return { ...launch, setOwner() {} };
 }

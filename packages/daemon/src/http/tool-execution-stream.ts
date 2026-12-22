@@ -4,6 +4,7 @@
  * response straight away, so the headers leave before the work finishes; this function is the work.
  */
 import { redactSecrets, ToolInputError, type SurfaceEmitter } from '@jini-ai/core';
+import { handlerErrorKind, permissionRefusalMessage, settledPermissionRefusal } from '../tool-permission-refusal.js';
 import { ClientFacingError, statusForError, type ReportRouteInternalError } from '@jini-ai/core/contracts/server';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
@@ -33,10 +34,8 @@ function wireError(
   { error }: { error: unknown },
   { reportFailure }: { reportFailure?: StreamFailure | undefined } = {},
 ): ToolExecutionWireError {
-  if (error instanceof ToolInputError) return { name: 'ToolInputError', message: error.message };
-  if (error instanceof ClientFacingError && statusForError({ error: error.apiError }) < 500) {
-    return { name: 'ClientFacingError', code: error.apiError.code, message: error.apiError.message };
-  }
+  const refusal = wireRefusal(error);
+  if (refusal) return refusal;
   if (error instanceof ToolRpcError) {
     const message = error.code === 'TOOL_NOT_DISPATCHED'
       ? 'The remote tool call did not start.' : 'The remote tool call outcome is unknown. Check what happened before repeating the call.';
@@ -47,20 +46,36 @@ function wireError(
   return { name: 'ToolExecutionFailure', code: 'INTERNAL_ERROR', message: toolIncidentMessage({ errorId }), errorId };
 }
 
+/** Only declared caller refusals can carry their message across the stream. */
+function wireRefusal(error: unknown): ToolExecutionWireError | undefined {
+  // A throwing executor adapter can refuse at dispatch as well as in the settled handler result.
+  if (handlerErrorKind({ error }) === 'forbidden') return { name: 'ClientFacingError', code: 'FORBIDDEN', message: permissionRefusalMessage({ error }) };
+  if (error instanceof ToolInputError) return { name: 'ToolInputError', message: error.message };
+  if (error instanceof ClientFacingError && statusForError({ error: error.apiError }) < 500) {
+    return { name: 'ClientFacingError', code: error.apiError.code, message: error.apiError.message };
+  }
+  return undefined;
+}
+
 function wireResult(
   { result }: { result: ToolExecutionResult },
   { reportFailure }: { reportFailure?: StreamFailure | undefined } = {},
 ): ToolExecutionResult {
   const { executionId, status, errorKind } = result;
   if (status === 'completed') return result;
-  if (status === 'timed-out' || status === 'cancelled') {
-    const errorId = recordedToolIncident({ result });
-    return { executionId, status, ...(errorId === undefined ? {} : { errorId }),
-      ...(status === 'timed-out' && result.approvalTimedOut === true ? { approvalTimedOut: true } : {}) };
-  }
+  if (status === 'timed-out' || status === 'cancelled') return wireInterruptedResult(result);
   if (status !== 'failed') return { executionId, status };
   if (errorKind === 'validation') return wireValidationResult(result);
+  if (errorKind === 'forbidden') return settledPermissionRefusal(result);
   return wireInternalResult({ result }, { reportFailure });
+}
+
+/** Interrupted calls can carry an existing incident, and only approval expiry is conclusive. */
+function wireInterruptedResult(result: ToolExecutionResult): ToolExecutionResult {
+  const { executionId, status } = result;
+  const errorId = recordedToolIncident({ result });
+  return { executionId, status, ...(errorId === undefined ? {} : { errorId }),
+    ...(status === 'timed-out' && result.approvalTimedOut === true ? { approvalTimedOut: true } : {}) };
 }
 
 function wireInternalResult(

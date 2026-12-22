@@ -59,6 +59,7 @@
     "esbuild": "^0.28.1",
     "eslint": "^10.8.0",
     "eslint-plugin-sonarjs": "^4.2.0",
+    "jsdom": "^26.1.0",
     "knip": "5.64.1",
     "oxlint": "1.95.0",
     "semver": "^7.6.2",
@@ -87,11 +88,16 @@
       "@excalidraw/mermaid-to-excalidraw>nanoid": "5.1.16",
       "exceljs>unzipper": "0.12.5",
       "e2b>undici8": "npm:undici@8.12.2",
-      "vitest>vite": "^6.4.4",
-      "vite-node>vite": "^6.4.4",
-      "@vitest/mocker>vite": "^6.4.4",
+      "vitest>vite": "^6.4.6",
+      "vite-node>vite": "^6.4.6",
+      "@vitest/mocker>vite": "^6.4.6",
       "@jini-ai/rn-app-modules>react-native": "-",
-      "minimatch@^11": "11.0.10"
+      "minimatch@^11": "11.0.10",
+      "cross-spawn@>=7.0.0 <7.1.1": "7.1.2",
+      "vite@>=8.0.0 <8.1.7": "~8.1.7",
+      "tar@>=7.0.0 <7.5.24": "^7.5.24",
+      "hono@>=4.0.0 <4.13.16": "^4.13.16",
+      "fast-uri@>=3.0.0 <3.1.9": "^3.1.9"
     }
   }
 }

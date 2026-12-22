@@ -9,14 +9,14 @@ const XHTML = 'http://www.w3.org/1999/xhtml';
 const maxBytes = 8 * 1024 * 1024;
 const maxNodes = 1_500;
 const maxDepth = 64;
-const structuralTags = new Set([
+const structuralTags: ReadonlySet<string> = new Set([
   'a', 'abbr', 'address', 'article', 'aside', 'b', 'blockquote', 'br', 'caption', 'code',
   'col', 'colgroup', 'dd', 'div', 'dl', 'dt', 'em', 'figcaption', 'figure', 'footer',
   'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'i', 'img', 'main', 'nav', 'p', 'pre',
   's', 'section', 'small', 'span', 'strong', 'sub', 'sup', 'table', 'tbody', 'td',
   'tfoot', 'th', 'thead', 'tr', 'u',
 ]);
-const metadata = new Set(['style', 'link', 'meta', 'base', 'title', 'template']);
+const metadata: ReadonlySet<string> = new Set(['style', 'link', 'meta', 'base', 'title', 'template']);
 const positionProperties = ['top', 'right', 'bottom', 'left'];
 // These longhands have no resource-bearing CSS grammar. CSSOM resolves variables in the source frame.
 const properties = [

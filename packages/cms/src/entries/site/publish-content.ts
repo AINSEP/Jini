@@ -186,8 +186,9 @@ function collectionEntryPublishErrors(
 ) {
   return {
     conflict: [VersionConflictError],
+    // Authorizer reasons and principal IDs are private diagnostics.
+    blockedWithoutDetails: [ForbiddenError],
     blocked: [
-      ForbiddenError,
       ContentTypeNotFoundError,
       ContentTypeNotActiveError,
       EntryFieldValidationError,

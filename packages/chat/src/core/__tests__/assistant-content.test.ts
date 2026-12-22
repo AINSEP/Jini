@@ -53,6 +53,48 @@ describe('assistantContentFromEvents — a working note is never glued onto the 
   });
 });
 
+describe('assistantContentFromEvents — a sentence interrupted by a tool step stays whole', () => {
+  const tool: AgentEvent = { kind: 'tool_use', id: 't', name: 'x', input: {} };
+  const around = (before: string, after: string, between: AgentEvent = tool): AgentEvent[] => [
+    { kind: 'text', text: before }, between, { kind: 'text', text: after },
+  ];
+
+  it.each([
+    ['The page lists', 'three plans.', 'The page lists three plans.'],
+    ['The page lists ', 'three plans.', 'The page lists three plans.'],
+    ['The page lists', ' three plans.', 'The page lists three plans.'],
+    ['Saved', ', and published.', 'Saved, and published.'],
+  ])('joins %j and %j', (before, after, expected) => {
+    expect(assistantContentFromEvents({ events: around(before, after) })).toBe(expected);
+  });
+
+  it.each([
+    ['Checking.', 'three plans exist.'],
+    ['Checking the page', 'Three plans exist.'],
+    ['## Plans', 'three exist.'],
+    ['Checking the page', '![plans](a.png)'],
+  ])('keeps the paragraph break between %j and %j', (before, after) => {
+    expect(assistantContentFromEvents({ events: around(before, after) })).toBe(`${before}\n\n${after}`);
+  });
+
+  it('never joins across a card or a user message, which the later text may answer', () => {
+    const card: AgentEvent = { kind: 'ext', name: 'mcp-ui', data: {} };
+    expect(assistantContentFromEvents({ events: around('Pick a plan', 'you chose pro.', card) })).toBe('Pick a plan\n\nyou chose pro.');
+  });
+
+  it('ignores a slow-run notice, which says nothing about the text', () => {
+    const slow: AgentEvent = { kind: 'ext', name: 'slow_running', data: { type: 'slow_running' } };
+    expect(assistantContentFromEvents({ events: around('Hel', 'lo', slow) })).toBe('Hello');
+    expect(assistantContentFromEvents({ events: [{ kind: 'text', text: 'The page lists' }, tool, slow, { kind: 'text', text: 'three plans.' }] }))
+      .toBe('The page lists three plans.');
+  });
+
+  it('gives the same text for streamed deltas as for the joined deltas a saved row holds', () => {
+    const streamed: AgentEvent[] = [{ kind: 'text', text: 'Read' }, tool, { kind: 'text', text: '.' }, { kind: 'text', text: 'env is missing.' }];
+    expect(assistantContentFromEvents({ events: streamed })).toBe(assistantContentFromEvents({ events: around('Read', '.env is missing.') }));
+  });
+});
+
 describe('assistantContentFromEvents — edges', () => {
   it.each<AgentEvent>([
     { kind: 'usage', outputTokens: 10 },

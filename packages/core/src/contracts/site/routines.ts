@@ -18,7 +18,9 @@ export interface RoutineDelivery {
   severity: 'low' | 'normal' | 'high' | 'critical';
   meta?: Record<string, string>;
 }
-export interface RoutineGrants { browser?: 'none' | 'read' | 'full'; denyTools?: string[] }
+/** One exact tool call. The run may make it once without asking; a different tool or input still asks. */
+export interface RoutineApprovedAction { toolId: string; input: Record<string, unknown> }
+export interface RoutineGrants { browser?: 'none' | 'read' | 'full'; denyTools?: string[]; actions?: RoutineApprovedAction[] }
 export interface RoutineSpend {
   autoPay: boolean;
   capMicros?: number;

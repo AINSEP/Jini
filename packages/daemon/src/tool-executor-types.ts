@@ -77,14 +77,15 @@ export interface ToolExecutionAuditRecord {
  * answer with a 4xx rather than fold every failure into one redacted 5xx. `'validation'` means a
  * handler (or a validator it called, e.g. `@jini-ai/cms`'s `registration-kit.ts` `requireString`)
  * threw `@jini-ai/core`'s `ToolInputError` — the caller's input was the problem, and a different call
- * would succeed. `'internal'` is everything else a handler can throw, where retrying with different
+ * would succeed. `'forbidden'` means the caller lacks authorization and changing the arguments
+ * will not grant it. `'internal'` is everything else a handler can throw, where retrying with different
  * input has no reason to help.
  *
  * Absent for every status other than `'failed'` — `'timed-out'`/`'cancelled'` are already their own
  * distinct statuses a transport maps independently, and `'denied'`/`'confirmation-denied'` carry no
  * thrown error to classify.
  */
-export type ToolExecutionErrorKind = 'validation' | 'internal';
+export type ToolExecutionErrorKind = 'validation' | 'forbidden' | 'internal';
 
 export interface ToolExecutionResult {
   /** Value-free rewrites, retained even when output text is truncated. */

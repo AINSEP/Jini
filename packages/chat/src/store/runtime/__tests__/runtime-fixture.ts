@@ -1,11 +1,8 @@
 /** Real better-sqlite3 kernel with the host-owned run tables the runtime adapters borrow. */
-import { createRequire } from 'node:module';
+import Database from 'better-sqlite3';
 import { sqliteKernel } from '@jini-ai/db/kernel/sqlite';
 import { ensureChatHistoryTables } from '../../sqlite/index.js';
 import type { ChatDatabase, ChatKernel } from '../kernel.js';
-
-const require = createRequire(new URL('../../../../../db/package.json', import.meta.url));
-const Database = require('better-sqlite3');
 
 export const RUN_DDL = `
 CREATE TABLE assistant_agent_sessions (conversation_id TEXT NOT NULL REFERENCES ai_chats(id) ON DELETE CASCADE, agent_id TEXT NOT NULL, session_id TEXT NOT NULL, updated_at BIGINT NOT NULL, PRIMARY KEY (conversation_id, agent_id));
@@ -28,7 +25,7 @@ export function runtimeFixture(): RuntimeFixture {
   return {
     kernel: sqliteKernel<ChatDatabase>({ source: db }),
     sql: (text, ...params) => { db.prepare(text).run(...params); },
-    rows: (text, ...params) => db.prepare(text).all(...params),
+    rows: <T>(text: string, ...params: unknown[]) => db.prepare<unknown[], T>(text).all(...params),
     close: () => db.close(),
   };
 }

@@ -96,7 +96,7 @@ The host supplies registered descriptor/handler/policy triples through core's To
 | recorder `recordToolUse({runId, record: {toolUseId, toolId, input}})` | Promise<RunProtocolEvent> |
 | recorder `recordToolResult({runId, record: {toolUseId, content, isError?}})` | Promise<RunProtocolEvent> |
 
-ToolExecutionResult carries executionId/status and optional output/truncated/error/errorKind. Status is completed/denied/confirmation-denied/timed-out/cancelled/failed; errorKind can be validation/internal. The recorder does not execute or authorize tools; the host must authenticate remote recording and supply matching correlation IDs. `MCP_UI_EVENT_TYPE = 'mcp-ui'` is exported.
+ToolExecutionResult carries executionId/status and optional output/truncated/error/errorKind. Status is completed/denied/confirmation-denied/timed-out/cancelled/failed; errorKind can be validation/forbidden/internal. The recorder does not execute or authorize tools; the host must authenticate remote recording and supply matching correlation IDs. `MCP_UI_EVENT_TYPE = 'mcp-ui'` is exported.
 
 ```ts
 const executor = createToolExecutor({ registry: hostRegistry }, { delegate: hostConfirmation });

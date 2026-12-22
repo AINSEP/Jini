@@ -65,6 +65,19 @@ function rememberedStore(granted: string[] = []) {
 }
 
 describe('search tool registrations', () => {
+  it.each([
+    ['search_reindex', 'Rebuild the search index'],
+    ['search_set_provider', 'Change the search provider'],
+  ])('applies reviewed approval copy and keeps authored search metadata for %s', (id, title) => {
+    const { registrations } = setup();
+    const descriptor = registrations.find(entry => entry.descriptor.id === id)!.descriptor;
+    expect(descriptor.metadata).toMatchObject({
+      approval: { class: 'publish', confirmation: 'plan' },
+      title, summary: expect.stringMatching(/\S/),
+      search: catalog.find(entry => entry.name === id)!.metadata!.search,
+    });
+  });
+
   it('registers four underscore-named tools with closed input schemas and corroborated risk', () => {
     const { registrations } = setup();
     expect(registrations.map(r => [r.descriptor.id, r.descriptor.readOnly, r.descriptor.sideEffects])).toEqual([
@@ -266,10 +279,13 @@ describe('search tool catalog contract (F3)', () => {
       { name: 'search_query', purpose: 'Search this site’s published public content with optional collection, locale, and field filters.', description: text,
         metadata: {
           search: {
-            keywords: 'site search find published content query articles',
+            keywords: 'site search find published content query articles posts pages full text results lookup',
             queries: [
               'Search the site for published articles mentioning pricing.',
               'Find public pages in the blog collection about onboarding.',
+              'Search my site for posts about pricing.',
+              'Which pages mention our refund policy?',
+              'Find published content matching a phrase.',
             ],
           },
         }, sideEffects: 'none', authorization: { permission: SEARCH_READ_PERMISSION },
@@ -284,17 +300,20 @@ describe('search tool catalog contract (F3)', () => {
       { name: 'search_status', purpose: 'Inspect this site’s active and building search providers, generation, and indexing counts.', description: text,
         metadata: {
           search: {
-            keywords: 'search status index health search backend progress',
+            keywords: 'search status index health search backend progress provider indexed pending failed builtin',
             queries: [
               'Which search engine is our site using right now?',
               'Check if the search index rebuild has finished yet.',
+              'Is site search working?',
+              'Which search provider does my site use?',
+              'How many documents are indexed?',
             ],
           },
         }, sideEffects: 'none', authorization: { permission: SEARCH_READ_PERMISSION }, inputSchema: NO_INPUT },
       { name: 'search_reindex', purpose: 'Rebuild this site’s search index in the active provider after human approval.', description: text,
         metadata: {
           search: {
-            keywords: 'rebuild search index reindex refresh search results',
+            keywords: 'rebuild search index reindex refresh search results full backfill',
             queries: [
               'Rebuild our site search index from scratch.',
               'Refresh the search index so missing pages show up.',
@@ -305,7 +324,7 @@ describe('search tool catalog contract (F3)', () => {
       { name: 'search_set_provider', purpose: 'Switch this site’s search backend to a registered provider and start backfilling it after human approval.', description: text,
         metadata: {
           search: {
-            keywords: 'change search provider switch search backend configure search',
+            keywords: 'change search provider switch search backend configure search builtin engine',
             queries: [
               'Switch site search to the built-in search provider.',
               'Change which search backend our website uses.',

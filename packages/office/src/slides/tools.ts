@@ -231,11 +231,32 @@ function registerDesignedDeckWrites({ registry, store }: Ports & { registry: Sli
     apply: (data, caller) => editResult(store.edit({ type: 'set_style', ...data }), caller) }));
 }
 
+function registerDeckDelete({ registry, store }: { registry: SlideToolRegistry; store: DeckStore }) {
+  registry.register(command({
+    id: 'deck.delete',
+    description: 'Permanently delete a saved slide deck.\nUse when: The user explicitly requests deletion of an entire presentation.\nDon\'t use when: Removing one slide — use deck.remove_slide instead.\nArguments: id (required deck UUID) and revision (required latest positive integer from deck.get).\nReturns: Object { id, deleted: true }.\nSide effects: Removes the deck and its saved edit history from the current workspace after host approval.\nFails when: The host denies confirmation, the deck is unavailable, or the saved revision changed.\nKeywords: delete deck, remove presentation. Examples: "Delete the old pitch deck"; "Permanently remove this presentation".',
+    input: deckUndo,
+    output: z.strictObject({ id: z.uuid(), deleted: z.literal(true) }),
+    risk: 'destructive',
+    approval: { title: 'Delete slide deck', actionVerb: 'Delete', approval: { class: 'delete', confirmation: 'plan' } },
+    summarizeApproval: ({ input }) => {
+      const { id, revision } = deckUndo.parse(input);
+      return { summary: 'Permanently delete the selected deck and its edit history.',
+        facts: [{ label: 'Deck ID', value: id }, { label: 'Revision', value: String(revision) }] };
+    },
+    apply: ({ id, revision }) => {
+      store.deleteDeck({ deckId: id, workspaceId: store.workspaceId, expectedRevision: revision });
+      return { id, deleted: true };
+    },
+  }));
+}
+
 export function registerDeckCommands(ports: Ports & { registry: SlideToolRegistry }) {
   registerDeckReads(ports);
   registerDeckNavigation(ports);
   registerDeckExport(ports);
   registerDeckWrites(ports);
+  registerDeckDelete(ports);
   registerDesignedDeckWrites(ports);
 }
 
@@ -262,8 +283,14 @@ export function registerSlidesTools({
           description: tool.description,
           inputSchema: tool.inputSchema ?? z.toJSONSchema(tool.input, { io: 'input' }),
           readOnly: tool.risk === 'read',
+          // The executor must wait for the host before running a destructive command.
+          ...(tool.risk === 'destructive' && { requiresConfirmation: true, sideEffects: 'mutates-durable-state' as const }),
+          ...(tool.approval && { metadata: tool.approval }),
+          // Keep the native bridge callable while letting hosts filter it out of model discovery.
+          ...(tool.uiOnly && { metadata: { ...tool.approval, callerScope: 'authenticated-frontend' as const } }),
           ...(tool.outputSchema && { outputSchema: tool.outputSchema }),
         }),
+        ...(tool.summarizeApproval && { summarizeApproval: tool.summarizeApproval }),
         // The open tool discovers the canonical id field but still accepts the legacy deckId field.
         invocationSchema: z.toJSONSchema(tool.input, { io: 'input' }),
         handler: async (context, options) => {

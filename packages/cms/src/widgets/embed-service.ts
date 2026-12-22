@@ -405,7 +405,7 @@ function rethrowPostEmbedError(deps: EmbedServiceDeps, err: unknown, { workspace
     // Reformatted to match `authorize-helper.ts`'s `requireWidgetPermission` wording (not
     // `executeCommand`'s own message verbatim) so `widgetForbiddenToResponse`'s regex extracts
     // `permission`/`reason` identically regardless of which of the two gates rejected the caller.
-    throw new WidgetForbiddenError({ message: `principal '${actor.principalId}' lacks permission 'content.write' (${err.reason})` });
+    throw new WidgetForbiddenError({ message: `principal '${actor.principalId}' lacks permission 'content.write' (${err.reason})`, permission: 'content.write' });
   }
   throw err;
 }

@@ -60,7 +60,7 @@ export const toolMetadata = {
   },
   "settings_list_ui_locales": {
     search: {
-      keywords: "supported available languages locale codes admin interface menus labels Portuguese pt-BR options",
+      keywords: "supported available languages locale codes admin interface menus labels Portuguese pt-BR options UI Spanish Italian Polish German English switch change language translation",
       queries: [
         "Which languages can the admin interface use?",
         "What locale code do I use for Portuguese?",

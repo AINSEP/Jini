@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { inspect } from 'node:util';
 import { migrate } from '../schema.js';
+import { createSqliteTraceObservabilityPort } from '../observability-port.js';
 import { createSqliteTraceStore } from '../store.js';
 import type { SqliteTraceDiagnostic } from '../index.js';
 import { createFlushWaiter } from '../write-queue.js';
@@ -81,6 +82,27 @@ it('flush waits for the writes already admitted without waiting for all later ba
     expect(await db.query({ sql: 'SELECT ts FROM resource_samples' })).toEqual([{ ts: 1 }]);
   } finally {
     releaseLaterBatch.resolve();
+    await store.close({});
+  }
+});
+
+it('reports local error admission with the incident reserve and while closing', async () => {
+  using database = openTestTraceDatabase();
+  const store = createSqliteTraceStore({ open: () => database.db, path: ':memory:', tags });
+  const port = createSqliteTraceObservabilityPort({ store });
+  const report = () => port.reportError({ error: new Error('cause'), context: { operation: 'dispatch' } });
+  try {
+    for (let i = 0; i < 1_920; i++) store.recordResourceSample(sample(i));
+    const admitted = Array.from({ length: 128 }, report);
+    expect(admitted).toEqual(Array(128).fill(true));
+    expect(report()).toBe(false);
+    expect(store.droppedWrites({})).toBe(1);
+    const closing = store.close({});
+    expect(report()).toBe(false);
+    await closing;
+    expect(report()).toBe(false);
+    expect(store.droppedWrites({})).toBe(1);
+  } finally {
     await store.close({});
   }
 });

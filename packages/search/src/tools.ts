@@ -13,9 +13,10 @@
  * `@jini-ai/core` dependency; the host binds the port to its own permission catalog.
  */
 import {
-  buildDomainRegistrations, createApprovalHandler, indexCatalogById, optionalString, readToolLimit, requireInputRecord, requireNoInput, requireString, ToolInputError,
+  buildDomainRegistrations, createApprovalHandler, indexCatalogById, optionalString, readToolLimit, requireInputRecord, requireNoInput, requireString, ToolInputError, withToolMetadata,
   type AgentToolDefinition, type ApprovalAnswer, type AgentToolSideEffect, type RememberedApprovalPort, type ToolExecutionContext, type ToolExecutionOptions, type ToolHandler, type ToolRegistration,
 } from '@jini-ai/core';
+import { toolMetadata } from '@jini-ai/core/tool-metadata/search';
 import type { ProviderRegistry } from '@jini-ai/core/provider-registry';
 import type { SearchProvider, SearchQuery } from '@jini-ai/core/contracts/site/search';
 import type { SearchIndexer, SearchService } from './api.js';
@@ -69,10 +70,13 @@ Side effects: None; read-only. Never passes viewer audiences, so members-only an
 Fails when: Caller lacks settings.read (host permission error), or text, collections, filters, limit, locale, or cursor is malformed (ToolInputError); bad query syntax returns status "invalid" and backend outages return status "unavailable".`,
     metadata: {
       search: {
-        keywords: 'site search find published content query articles',
+        keywords: 'site search find published content query articles posts pages full text results lookup',
         queries: [
           'Search the site for published articles mentioning pricing.',
           'Find public pages in the blog collection about onboarding.',
+          'Search my site for posts about pricing.',
+          'Which pages mention our refund policy?',
+          'Find published content matching a phrase.',
         ],
       },
     },
@@ -102,10 +106,13 @@ Side effects: None; read-only.
 Fails when: Caller lacks settings.read (host permission error) or unexpected arguments are supplied (ToolInputError).`,
     metadata: {
       search: {
-        keywords: 'search status index health search backend progress',
+        keywords: 'search status index health search backend progress provider indexed pending failed builtin',
         queries: [
           'Which search engine is our site using right now?',
           'Check if the search index rebuild has finished yet.',
+          'Is site search working?',
+          'Which search provider does my site use?',
+          'How many documents are indexed?',
         ],
       },
     },
@@ -125,7 +132,7 @@ Side effects: After human approval (may be remembered per provider), persists a 
 Fails when: Caller lacks admin.integrations.manage (host permission error) or unexpected arguments are supplied (ToolInputError); returns code "not_configured" when no active provider is set or "provider_not_registered" when the active provider is not loaded.`,
     metadata: {
       search: {
-        keywords: 'rebuild search index reindex refresh search results',
+        keywords: 'rebuild search index reindex refresh search results full backfill',
         queries: [
           'Rebuild our site search index from scratch.',
           'Refresh the search index so missing pages show up.',
@@ -150,7 +157,7 @@ Side effects: Always asks the human for approval (never remembered); on approval
 Fails when: Caller lacks admin.integrations.manage (host permission error), or providerId is missing or not registered (ToolInputError listing the registered provider ids).`,
     metadata: {
       search: {
-        keywords: 'change search provider switch search backend configure search',
+        keywords: 'change search provider switch search backend configure search builtin engine',
         queries: [
           'Switch site search to the built-in search provider.',
           'Change which search backend our website uses.',
@@ -255,7 +262,7 @@ export function buildSearchToolRegistrations(required: SearchToolDeps, optional:
     effect: (providerId, ctx) => required.setProviderSetting({ siteId, providerId, principalId: ctx.principal.id }),
   });
 
-  return buildDomainRegistrations({
+  const registrations = buildDomainRegistrations({
     domain: SEARCH_TOOL_DOMAIN, catalogModule: '@jini-ai/search/tools',
     catalog: indexCatalogById({ catalog }), derivedRisk,
     handlers: {
@@ -274,6 +281,7 @@ export function buildSearchToolRegistrations(required: SearchToolDeps, optional:
       search_set_provider: setProvider,
     },
   });
+  return withToolMetadata({ registrations, metadata: toolMetadata });
 }
 
 function createSearchReindexPreparation({ registry, allow, activeProviderId }: { registry: SearchToolDeps['registry']; allow: (ctx: ToolExecutionContext, permission: string) => Promise<void>; activeProviderId: () => Promise<string | null> }): (ctx: ToolExecutionContext) => Promise<Prepared> {

@@ -1,7 +1,6 @@
 import { mkdir, symlink } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { resolveSourceClaudeConfigDir } from './defs/claude/config-dir.js';
 
 type IsolationEnvInput = { root: string; env: NodeJS.ProcessEnv; hostEnv: NodeJS.ProcessEnv };
 
@@ -12,14 +11,6 @@ async function linkLogin(source: string, target: string): Promise<void> {
     // Concurrent turns can prepare the same login link, including when the source is absent.
     if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
   }
-}
-
-async function claudeEnv({ root, env, hostEnv }: IsolationEnvInput): Promise<NodeJS.ProcessEnv> {
-  const config = join(root, 'claude');
-  await mkdir(config, { recursive: true, mode: 0o700 });
-  const source = resolveSourceClaudeConfigDir({ hostEnv });
-  await linkLogin(join(source, '.credentials.json'), join(config, '.credentials.json'));
-  return { ...env, CLAUDE_CONFIG_DIR: config };
 }
 
 async function geminiEnv({ root, env, hostEnv }: IsolationEnvInput): Promise<NodeJS.ProcessEnv> {
@@ -68,6 +59,14 @@ function scopedConfigDirectory(id: string, key: string) {
     await mkdir(config, { recursive: true, mode: 0o700 });
     return { ...env, [key]: config };
   };
+}
+
+// Claude Code keys its macOS Keychain login and its saved sessions to the config directory, so a
+// private directory signs the person out and loses every resumable chat. Its own flags keep user
+// MCP servers and settings out instead, so `env` must not move that directory. Personal auto memory
+// lives in it and no setting source covers it, so its own switch turns it off.
+async function claudeEnv({ env }: IsolationEnvInput): Promise<NodeJS.ProcessEnv> {
+  return { ...env, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' };
 }
 
 const CLAUDE = { env: claudeEnv, settingsSources: true, strictMcp: true };

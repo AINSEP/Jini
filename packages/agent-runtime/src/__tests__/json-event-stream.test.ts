@@ -106,6 +106,20 @@ describe('createJsonEventStreamHandler (codex)', () => {
     expect(events[0]?.type).toBe('error');
   });
 
+  it('keeps the turn alive when Codex completes it after reporting an error', () => {
+    const helperFailure = 'MCP server unavailable: helper could not connect';
+    const answer = { type: 'item.completed', item: { id: 'm', type: 'agent_message', text: 'Done.' } };
+    const usage = { input_tokens: 1 };
+    const events = feed('codex', [{ type: 'error', message: helperFailure }, answer, { type: 'turn.completed', usage }]);
+    expect(events).toEqual([
+      { type: 'text_delta', delta: 'Done.' },
+      { type: 'status', label: helperFailure },
+      { type: 'usage', usage },
+    ]);
+    const failed = feed('codex', [{ type: 'error', message: helperFailure }, { type: 'turn.failed', error: { message: 'later' } }]);
+    expect(failed).toEqual([{ type: 'error', message: helperFailure }]);
+  });
+
   it('swallows a second fatal error event once one has already been emitted', () => {
     const events = feed('codex', [
       { type: 'error', message: 'invalid API key' },

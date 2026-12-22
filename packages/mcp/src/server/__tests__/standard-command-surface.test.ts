@@ -32,7 +32,7 @@ it('indexes only authored notes at their own weight and keeps search previews co
   expect(JSON.parse(textOf(result))).toEqual([{
     // BM25F for one notes-only match in a one-row catalog: idf ln(4/3), notes weight 0.5, k1 1.2.
     id: open.id, description: open.description, score: expect.closeTo(Math.log(4 / 3) * 0.5 * 2.2 / 1.7, 12),
-    source: 'command', inputSignature: 'title: string', readOnly: true,
+    source: 'command', inputSignature: 'title: string', readOnly: true, provenance: 'first-party',
   }]);
   const described = await surface.call({ name: mcp.META_TOOLS.describe, input: { id: open.id } });
   expect(JSON.parse(textOf(described)).usageNotes).toContain(command.usageNotes);

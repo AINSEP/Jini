@@ -1,5 +1,6 @@
 import { isUtf8 } from "node:buffer";
 import { setImmediate } from "node:timers/promises";
+import { detectUnicodeEncoding } from "@jini-ai/core/text";
 import { detectCsvDelimiter } from "@jini-ai/file-processor/csv-dialect";
 import type { Result } from "./types.js";
 import { fail } from "./types.js";
@@ -59,7 +60,9 @@ type DelimitedInput = { bytes: Buffer; name?: string; maxRows: number; maxColumn
 
 export async function parseDelimited(input: DelimitedInput): Promise<Result<number>> {
   const { bytes } = input;
-  const decoder = new TextDecoder(isUtf8(bytes) ? "utf-8" : "windows-1252");
+  const unicode = detectUnicodeEncoding({ bytes });
+  // Bytes that are neither marked UTF-16 nor valid UTF-8 come from older Windows exports.
+  const decoder = new TextDecoder(unicode === "utf-8" && !isUtf8(bytes) ? "windows-1252" : unicode);
   // A TSV extension explicitly declares a tab. Other attachments use the shared dialect detector.
   const sample = decoder.decode(bytes.subarray(0, chunkBytes));
   const delimiter = input.name && /\.tsv$/i.test(input.name) ? "\t" : detectCsvDelimiter(sample);

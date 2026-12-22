@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { isStaleChunkError, tryReloadStaleChunk } from '../stale-chunk.js';
+import { isStaleChunkError, loadBrowserChunk, tryReloadStaleChunk } from '../stale-chunk.js';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -9,6 +9,7 @@ it.each([
   new TypeError('error loading dynamically imported module: /old.js'),
   new Error('Loading chunk 52 failed.'),
   new Error('Loading CSS chunk 52 failed.'),
+  new Error('Unable to preload CSS for /assets/editor-old.css'),
   Object.assign(new Error('request failed'), { name: 'ChunkLoadError' }),
 ])('recognizes a failed chunk import (%s)', error => {
   expect(isStaleChunkError(error)).toBe(true);
@@ -38,6 +39,18 @@ it('reloads at most once per URL within 30 seconds', () => {
   clock.mockReturnValue(31_000);
   expect(tryReloadStaleChunk(browser)).toBe(true);
   expect(browser.location.reload).toHaveBeenCalledTimes(3);
+});
+
+it('never reloads a hidden page, nor any page when a chunk fails to load', async () => {
+  const browser = {
+    document: { visibilityState: 'hidden' },
+    location: { href: 'https://example.test/a', reload: vi.fn() },
+    sessionStorage: { getItem: () => null, setItem: () => {} },
+  };
+  expect(tryReloadStaleChunk(browser)).toBe(false);
+  const failure = new Error('Unable to preload CSS for /assets/editor-old.css');
+  await expect(loadBrowserChunk(async () => { throw failure; }, { ...browser, document: { visibilityState: 'visible' } })).rejects.toBe(failure);
+  expect(browser.location.reload).not.toHaveBeenCalled();
 });
 
 it('leaves manual recovery available if session storage is unavailable', () => {

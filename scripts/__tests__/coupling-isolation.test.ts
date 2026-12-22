@@ -16,40 +16,58 @@ let audit: SubpathIsolationAudit;
 beforeAll(() => { audit = auditSubpathIsolation({ repoRoot }); }, 120_000);
 
 describe('platform OS helper import isolation', () => {
-  // Local scanner/Windows hardening refactors reuse Core; pin their exact closures too.
-  // 07cdc6d5a added chat-observation, re-exported by the primitives barrel; it only has type imports, so no chat coupling loads.
-  const primitives = ['byte-limit', 'chat-observation', 'creator-kind', 'errors', 'http', 'ids', 'image-signatures', 'index', 'json', 'lazy-proxy', 'logger', 'node-shape',
-    'paths', 'result', 'sse', 'tasks', 'time', 'trim-chars'].map(name => `packages/core/src/primitives/${name}.ts`);
-  // Before the narrow import:
-  // 5f12a2970 moved command planning down into Core's runtime contracts; command.ts loads that barrel.
-  // Keep only the command leaf now that it has a public entry.
-  const commandContract = 'packages/core/src/contracts/runtime/command.ts';
-  // 9a2bcb954 made the primitives logger describe errors via model-facing-tool-errors, which labels ToolInputError.
-  const errorLabels = ['model-facing-tool-errors', 'records', 'tool-input-envelope', 'tool-input-errors',
-    'tool-input-normalization', 'tool-input-repairs', 'tool-registry'].map(name => `packages/core/src/${name}.ts`);
-  // The core/text barrel gained pure helpers (ca2c66153, 6f8dc8c24, acde4493a, b97726192, 70b2a894d)
-  // and redact.ts was split into sibling redaction modules (1ff48eb52).
-  // fd5a60e0a / 6a58b708f added the shared dashboard-table styles and cell rules to core/text.
-  const text = ['data-table-styles.generated', 'descriptor-i18n', 'dictionary-translator', 'escape', 'format-byte-size',
-    'format-timestamp', 'index', 'is-abort-error', 'line-tail', 'merge-locale-overlays', 'mime', 'redact-urls',
-    'resolve-active-tab-id', 'sanitize-untrusted-text', 'table-cells', 'tagged-text-suppression', 'template-i18n',
-    'upload-limit-message']
-    .map(name => `packages/core/src/text/${name}.ts`)
-    .concat(['redact', 'redaction-collectors', 'redaction-exact-secrets', 'redaction-labels', 'redaction-patterns',
-      'redaction-spans', 'secret-shapes', 'primitives/byte-limit', 'primitives/trim-chars'].map(name => `packages/core/src/${name}.ts`));
+  // Every import here is a narrow core leaf, never the primitives or text barrel.
+  const core = (name: string) => `packages/core/src/${name}.ts`;
+  const platform = (name: string) => `packages/platform/src/${name}.ts`;
+  // 5f12a2970 moved command planning down into Core's runtime contracts; its one helper is trim-chars.
+  const commandFiles = [core('contracts/runtime/command'), core('primitives/trim-chars'), platform('command')];
+  // line-tail has no imports; the probe and proxy owners use nothing else from core's text helpers.
+  const lineTail = core('text/line-tail');
+  const processFiles = [
+    ...commandFiles,
+    lineTail,
+    core('primitives/errors'),
+    // 9a2bcb954 made the logger describe errors via model-facing-tool-errors, which labels ToolInputError.
+    core('primitives/logger'),
+    ...['model-facing-tool-errors', 'records', 'tool-input-envelope', 'tool-input-errors',
+      'tool-input-normalization', 'tool-input-repairs', 'tool-registry'].map(core),
+    // 5f12a2970 added the process runtime contract (pure process-tree helpers, no imports).
+    core('contracts/runtime/process'),
+    // 8f3093376 added the named error idioms (no imports), used by child-stop.
+    core('errors/idioms'),
+    // ddc1e606b added the keyed provider registry (no imports), used by the launched-child registry.
+    core('provider-registry'),
+    // de09c6ed1 split process.ts into probe and footprint siblings.
+    ...['process', 'shell', 'windows-system-tools', 'process-probes', 'process-top-footprint'].map(platform),
+    // ba9bfd620 added child-stop and parent-watchdog; neither loads a process, file or network module.
+    platform('process/child-stop'),
+    platform('process/parent-watchdog'),
+    // 96a4f578a added the launched-child registry (node:os signal constants only).
+    platform('process/registry'),
+    // These spawn child processes: the process entry is the spawn owner and re-exports them.
+    platform('process/bounded'), // added by ea1ecc1702; spawns, as part of the spawn owner.
+    platform('process/launch'), // added by 96a4f578a3; spawns, as part of the spawn owner.
+    platform('process/tree'), // added by ba9bfd6204; spawns, as part of the spawn owner.
+    platform('shell-bytes'), // added by 27aa30ce7c; spawns, re-exported by the shell spawn owner.
+  ];
+  const owners: Record<string, string[]> = {
+    command: commandFiles,
+    process: processFiles,
+    'proxy-env': [platform('proxy-env'), lineTail],
+    // shell-bytes (27aa30ce7c) spawns: the shell entry is the spawn owner and re-exports it.
+    shell: [platform('shell'), platform('shell-bytes')],
+  };
   it.each(['command', 'process', 'toolchain', 'proxy-env', 'shell', 'child-environment'])('%s reaches only its existing OS owners', name => {
     const entry = audit.closures.find(closure => closure.package === '@jini-ai/platform' && closure.subpath === `./${name}`);
     // Exact closure checks catch indirect barrel loads, including services without external deps.
-    const files = [`packages/platform/src/${name}.ts`];
-    if (name === 'command' || name === 'process') files.push(...primitives, commandContract, ...errorLabels);
-    if (name === 'process' || name === 'proxy-env') files.push(...text);
-    // de09c6ed1 split process.ts into probe and footprint siblings.
-    if (name === 'process') files.push('packages/platform/src/command.ts', 'packages/platform/src/shell.ts',
-      'packages/platform/src/windows-system-tools.ts', 'packages/platform/src/process-probes.ts',
-      'packages/platform/src/process-top-footprint.ts');
+    const files = owners[name] ?? [platform(name)];
     expect(entry?.files).toEqual([...new Set(files)].sort());
     // Core reuse is intentional (d62cf2a9f); Undici, drivers and renderer SDKs remain excluded.
-    expect(entry?.dependencies).toEqual(['command', 'process', 'proxy-env'].includes(name) ? ['@jini-ai/core'] : []);
+    // process also names tsx (96a4f578a3): launch.ts resolves it only when the default supervisor runs
+    // as .ts from a source checkout. Published builds run supervisor.js and never reach it.
+    const dependencies = name === 'process' ? ['@jini-ai/core', 'tsx']
+      : ['command', 'proxy-env'].includes(name) ? ['@jini-ai/core'] : [];
+    expect(entry?.dependencies).toEqual(dependencies);
     expect(audit.findings.filter(finding => finding.package === '@jini-ai/platform'
       && finding.subpath === `./${name}` && (finding.kind === 'a' || finding.kind === 'resolution'))).toEqual([]);
   });

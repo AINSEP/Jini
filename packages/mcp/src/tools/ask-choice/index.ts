@@ -118,7 +118,7 @@ function choiceDescriptor({ toolId, description, permission }: { toolId: string;
     metadata: {
       title: 'Ask the user to choose',
       search: {
-        keywords: 'ask user question choose pick select options preference decision clarification multiple choice',
+        keywords: 'ask user question choose pick select options preference decision clarification multiple choice single checkbox radio form dialog input decide confirm confirmation choices option multi checklist approve approval permission go-ahead consent which one poll survey interactive get from administrator before doing proceed',
         queries: [
           'Ask me to choose between the two layouts.',
           'Let me pick which options to include.',

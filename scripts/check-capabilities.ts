@@ -51,6 +51,8 @@ export interface PublicEntry {
   /** The import specifier, e.g. `@jini-ai/agent-runtime/model-selection`. */
   specifier: string;
   sourceFile: string | undefined;
+  /** The runtime export target as the manifest writes it, whether or not the file exists yet. */
+  target?: string | undefined;
   runtime: string | undefined;
 }
 export interface PackageInfo { name: string; manifestFile: string; private: boolean; entries: PublicEntry[] }
@@ -100,6 +102,7 @@ export function publicPackages({ repoRoot = REPO_ROOT }: { repoRoot?: string } =
       return {
         packageName: pkg.name, manifestFile, key, specifier: specifierOf(pkg.name, key),
         sourceFile: target ? sourceForTarget(directory, target) : undefined,
+        target,
         runtime: pkg.jini?.entries?.[key] ?? pkg.jini?.runtime,
       };
     });

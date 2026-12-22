@@ -191,6 +191,23 @@ describe('load and find', () => {
     expect((await h.store.find({ runId: 'daemon-1', principalId: 'alice' }, {}))?.messageId).toBe('a1');
     expect(await h.store.find({ runId: 'daemon-1', principalId: 'mallory' }, {})).toBeNull();
   });
+  it.each([
+    { workspaceId: 'other-workspace' },
+    { conversationId: 'other-conversation' },
+    { principalId: 'mallory' },
+  ])('refuses a run lookup outside %j', async (scope) => {
+    const h = await setup();
+    await accepted(h);
+    expect(await h.store.find({ runId: 'daemon-1', ...scope }, {})).toBeNull();
+  });
+
+  it('finds a run when all supplied scope fields match', async () => {
+    const h = await setup();
+    await accepted(h);
+    expect(await h.store.find({ runId: 'daemon-1', workspaceId: 'ws', conversationId: 'c', principalId: 'alice' }, {}))
+      .toMatchObject({ messageId: 'a1' });
+  });
+
 });
 
 describe('owner identity', () => {

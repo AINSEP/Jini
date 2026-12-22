@@ -27,7 +27,10 @@ test('seeds enriched entries and timestamp, derives sources, preserves schema an
   const f = fixture();
   const query = buildToolCatalogQuery(f.required);
   expect(f.required.storeFactory.create).toHaveBeenCalledWith({ entries: f.entries(), builtAtIso: '2026-10-01T00:00:00.000Z' });
-  expect(f.entries()[0]!.description).toBe(`Creates a human operator.${marker}invite staff account How do I create a password?`);
+  expect(f.entries()[0]).toMatchObject({
+    description: 'Creates a human operator.',
+    keywords: 'invite staff account How do I create a password?',
+  });
   expect(query.describe({ id: 'users_create' })).toEqual({ id: 'users_create', source: 'users', provenance: 'first-party', description: 'Creates a human operator.', readOnly: false, sideEffects: 'unknown', inputSchema: { type: 'object' } });
   expect(query.describe({ id: 'forms_update' })).not.toHaveProperty('inputSchema');
   expect(query.describe({ id: 'missing' })).toBeNull();
@@ -75,9 +78,10 @@ test('a hit carries the registered signature, never the schema, whatever the ran
 test('keyword and question folds can be independently disabled', () => {
   const f = fixture();
   buildToolCatalogQuery(f.required, { includeDoc2query: false });
-  expect(f.entries()[0]!.description).toBe(`Creates a human operator.${marker}invite staff account`);
+  expect(f.entries()[0]).toMatchObject({ description: 'Creates a human operator.', keywords: 'invite staff account' });
   buildToolCatalogQuery(f.required, { includeSearchKeywords: false });
   expect(f.entries()[0]!.description).toBe('Creates a human operator.');
+  expect(f.entries()[0]).not.toHaveProperty('keywords');
 });
 
 test('live entries agree with describe, strip already-folded text and see later registrations', () => {

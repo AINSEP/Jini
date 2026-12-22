@@ -31,7 +31,13 @@ describe("createRecoveryAgentToolCatalog", () => {
 
   it("names the host-injected backup workflow in backup_get_capabilities", () => {
     expect(catalog.find((t) => t.name === "backup_get_capabilities")?.description).toBe(
-      `Reports this site's restore-point cost class and mechanism kind. ${GUIDANCE} Rendered static output commits are a separate publishing workflow.`,
+      `Check which restore-point mechanism is available for this site.
+Use when: You want to find out whether restore-point captures are available and whether they require cost acknowledgment. ${GUIDANCE}
+Don't use when: You want to find existing backups or investigate a recovery warning. Use backup_list_restore_points or recovery_get_status.
+Arguments: No arguments.
+Returns: costClass and kind, plus any host-provided capability guidance.
+Side effects: Reads backup capabilities.
+Fails when: ToolInputError for unexpected arguments and ForbiddenError without backup.read.`,
     );
   });
 
@@ -52,8 +58,13 @@ describe("createRecoveryAgentToolCatalog", () => {
 it("AC-33/INV-06: execute explains human confirmation and the lack of an undo snapshot", () => {
   const catalog = createRecoveryAgentToolCatalog({ backupWorkflowGuidance: GUIDANCE, restorePointIdSource: SOURCE });
   expect(catalog.find(tool => tool.name === "backup_execute_restore")?.description).toBe(
-    "Replaces this site's current data with a restore point. Shows the user a confirm dialog first and only runs if they confirm. " +
-      "No restore point is taken first, so it can't be undone. Call backup_plan_restore first to see what would be lost.",
+    `Restore the site to a checkpoint after human confirmation.
+Use when: The user asks to restore a specific backup after reviewing backup_plan_restore.
+Don't use when: You only want to see what a restore would discard. Use backup_plan_restore.
+Arguments: Pass restorePointId from backup_list_restore_points. The person confirms in chat.
+Returns: restored: true with restoreRunId, state, and restartRequired on success, or the confirmation outcome when the restore does not run.
+Side effects: Replaces the site's current database state with the chosen backup after confirmation. The restore workflow takes no new checkpoint first. This can't be undone.
+Fails when: ToolInputError for malformed input or ForbiddenError without backup.restore. Restore errors include COST_CLASS_UNAVAILABLE, RESTORE_POINT_NOT_FOUND, NOT_AUTHORIZED, PLAN_STALE, TOKEN_EXPIRED, TOKEN_ALREADY_REDEEMED, RESTORE_CONFIRM_MALFORMED, and RESTORE_OPERATION_IN_FLIGHT.`,
   );
   expect(catalog.some(tool => tool.name === "backup_confirm_restore")).toBe(false);
 });

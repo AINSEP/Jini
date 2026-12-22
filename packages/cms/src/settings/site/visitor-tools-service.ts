@@ -53,7 +53,7 @@ function view({ policy, revisionSeq, catalog, visitorTools }: { policy: VisitorT
 async function authorize({ deps, callerPrincipalId }: { deps: VisitorToolsServiceDeps; callerPrincipalId: string }, _options = {}) {
   await deps.ready;
   const result = await deps.settings.authorize({ principalId: callerPrincipalId, workspaceId: deps.workspaceId, permission: deps.visitorTools.permission, entityType: "visitor-tools" });
-  if (!result.allowed) throw new ForbiddenError(`${deps.visitorTools.permission} is required.`);
+  if (!result.allowed) throw new ForbiddenError(`${deps.visitorTools.permission} is required.`, { permission: deps.visitorTools.permission });
 }
 
 /** Invalid storage has one explicit repair: discard it and save Off, through the normal CAS ledger.

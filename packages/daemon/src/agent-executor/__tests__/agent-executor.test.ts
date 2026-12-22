@@ -579,9 +579,12 @@ describe('CLI isolation at spawn', () => {
       if (envKey) {
         const config = spawn.options.env?.[envKey] ?? '';
         const privatePath = /jini-(?:cli-app|codex-home)-/;
-        expect(privatePath.test(config)).toBe(mode === 'app');
+        // Claude's login and sessions live in its config directory, so its flags isolate it instead.
+        expect(privatePath.test(config)).toBe(mode === 'app' && agentId !== 'claude');
       }
       if (agentId === 'claude') {
+        expect(spawn.options.env?.CLAUDE_CONFIG_DIR).toBe(path.join(home, '.claude'));
+        expect(spawn.options.env?.CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe(mode === 'app' ? '1' : undefined);
         expect(spawn.args.includes('--strict-mcp-config')).toBe(mode === 'app');
         if (mode === 'app') expect(spawn.args).toContain('project,local');
       }
@@ -7404,7 +7407,7 @@ describe('AgentExecutor — system-prompt overlay reaches the bytes each transpo
     const app = await probeOverlayDelivery(def, { cliIsolation: 'app', overlay: null });
     const owner = await probeOverlayDelivery(def, { cliIsolation: 'inherit-user', overlay: null });
     const configKeys: Readonly<Partial<Record<string, string>>> = {
-      claude: 'CLAUDE_CONFIG_DIR', codex: 'CODEX_HOME', opencode: 'XDG_CONFIG_HOME',
+      codex: 'CODEX_HOME', opencode: 'XDG_CONFIG_HOME',
       'opencode-acp': 'XDG_CONFIG_HOME', amp: 'AMP_SETTINGS_FILE', pi: 'PI_CODING_AGENT_DIR',
       qoder: 'QODER_CONFIG_DIR', reasonix: 'REASONIX_HOME',
     };

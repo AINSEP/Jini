@@ -1,4 +1,8 @@
-## Unreleased
+## 0.7.44
+
+- Add `@jini-ai/core/recoverable-lazy`. ui-kit and the user-management screens bind it to React, so their behaviour is unchanged.
+
+- A tab whose build was replaced is no longer reloaded automatically. The view shows the failed import and a Reload button, also for Vite's "Unable to preload CSS" error and for lazy views under a plain `KitErrorBoundary`. `tryReloadStaleChunk` is deprecated and refuses to reload a hidden page.
 
 - Offer a recoverable React lazy loader with deployment reload and import retry states.
 

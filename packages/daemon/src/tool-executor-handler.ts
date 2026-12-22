@@ -1,6 +1,7 @@
 import { recordedToolIncident, ReportedToolError } from './core/tool-incident.js';
 import { APPROVAL_WAIT_TIMEOUT_MS, type SurfaceEmitter, type Principal, type RunRef, type ToolDescriptor, type ToolRegistry, type ToolExecutionOptions, ToolInputError } from '@jini-ai/core';
 import type { CreateToolExecutorOptions, ToolExecutionResult, ExecutorExecute, AdmittedCall } from './tool-executor-types.js';
+import { NestedToolPermissionRefusal, settledPermissionRefusal } from './tool-permission-refusal.js';
 import type { createExecutionTerminal, createExecutionSettleOutput, createExecutionFailureResult } from './tool-executor-output.js';
 import type { createExecutionApprovalRefusal, createExecutionApprovalStateChange } from './tool-executor-approval.js';
 import type { createExecutionAppendEvent } from './tool-executor-audit.js';
@@ -117,6 +118,10 @@ function nestedCallError(
   { failure, messageFor }: { failure: Parameters<NestedFailureMessage>[0]; messageFor: NestedFailureMessage },
 ): Error {
   const { result } = failure;
+  // A refusal remains a refusal even if a nested adapter attaches incident metadata.
+  if (result.errorKind === 'forbidden') {
+    return withNestedFailureEvidence(new NestedToolPermissionRefusal(settledPermissionRefusal(result).error));
+  }
   const errorId = recordedToolIncident({ result });
   // A propagated incident is the same occurrence even though the parent has its own audit.
   if (errorId !== undefined) {

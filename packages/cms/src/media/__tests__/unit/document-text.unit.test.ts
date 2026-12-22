@@ -107,16 +107,22 @@ test('PDF needs a configured adapter and actual source size is checked before ex
 test('reader admission is instance-owned while the default reader retains its two-read cap', async () => {
   let release!: () => void;
   const held = new Promise<void>(resolve => { release = resolve; });
-  const extractor = { contentType: 'application/pdf', async extract() { await held; return { text: 'ready', truncated: false }; } };
+  let extracting = 0;
+  const extractor = { contentType: 'application/pdf', async extract() { extracting++; await held; return { text: 'ready', truncated: false }; } };
+  const independentEntered = () => vi.waitFor(() => assert.ok(extracting >= 3));
   const f = await fixture([extractor]);
   const readIndependent = createDocumentTextReader({});
   const first = readDocumentText(f);
   const second = readDocumentText(f);
   const independent = readIndependent(f);
+  let thirdSettled = false;
+  const third = readDocumentText(f).finally(() => { thirdSettled = true; });
   try {
-    await assert.rejects(readDocumentText(f), /Two documents are already reading/);
+    await independentEntered();
+    assert.equal(extracting, 3, 'two shared reads and the independent one, never the third shared read');
+    assert.equal(thirdSettled, false);
   } finally { release(); }
-  assert.deepEqual((await Promise.all([first, second, independent])).map(page => page.text), ['ready', 'ready', 'ready']);
+  assert.deepEqual((await Promise.all([first, second, independent, third])).map(page => page.text), ['ready', 'ready', 'ready', 'ready']);
   assert.equal((await readDocumentText(f)).text, 'ready');
 });
 
@@ -154,4 +160,46 @@ test('stalled extraction reaches its deadline, aborts the adapter and releases b
     expect((await read(f)).text).toBe('ready');
     expect(vi.getTimerCount()).toBe(0);
   } finally { vi.useRealTimers(); }
+});
+
+test('seventeen simultaneous reads all finish in order, never more than two at a time', async () => {
+  let active = 0;
+  let peak = 0;
+  const f = await fixture([{ contentType: 'application/pdf', async extract() {
+    active++;
+    peak = Math.max(peak, active);
+    await new Promise(resolve => setImmediate(resolve));
+    active--;
+    return { text: 'ready', truncated: false };
+  } }]);
+  const read = createDocumentTextReader({});
+  const finished: number[] = [];
+  const pages = await Promise.all(Array.from({ length: 17 }, async (_, index) => {
+    const page = await read(f);
+    finished.push(index);
+    return page.text;
+  }));
+  assert.deepEqual(pages, Array.from({ length: 17 }, () => 'ready'));
+  assert.deepEqual(finished, Array.from({ length: 17 }, (_, index) => index));
+  assert.equal(peak, 2);
+});
+
+test('a read aborted while waiting rejects with its reason and gives up its place', async () => {
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  let calls = 0;
+  const f = await fixture([{ contentType: 'application/pdf', async extract() { calls++; await held; return { text: 'ready', truncated: false }; } }]);
+  const read = createDocumentTextReader({});
+  const admitted = [read(f), read(f)];
+  const stop = new AbortController();
+  const reason = new Error('upload cancelled');
+  const abandoned = read(f, { signal: stop.signal });
+  const patient = read(f, { signal: new AbortController().signal });
+  stop.abort(reason);
+  await assert.rejects(abandoned, error => error === reason);
+  await assert.rejects(read(f, { signal: stop.signal }), error => error === reason);
+  release();
+  assert.deepEqual((await Promise.all([...admitted, patient])).map(page => page.text), ['ready', 'ready', 'ready']);
+  assert.equal(calls, 3, 'the aborted read never reached the extractor');
+  assert.equal((await read(f)).text, 'ready');
 });

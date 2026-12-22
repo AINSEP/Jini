@@ -22,8 +22,16 @@ async function launch(vendor: 'claude' | 'codex' | 'opencode', failHttp = false,
   const hostEnv = root ? { CODEX_HOME: join(root, 'native') } : {};
   const codexSessionStoreDir = root ? join(root, 'private') : undefined;
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
-  const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(),
-    exitCode: null, signalCode: null, pid: 56789, killed: false, kill: vi.fn(() => true) });
+  const fakeChild = () => Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(),
+    exitCode: null as number | null, signalCode: null, pid: 56789, killed: false, kill: vi.fn(() => true) });
+  const child = fakeChild();
+  // Stands in for a Codex without app-server: it exits on the first request, so the executor must fall back to exec.
+  const refused = fakeChild();
+  const appServerRequests: string[] = [];
+  refused.stdin.on('data', data => {
+    appServerRequests.push((JSON.parse(String(data)) as { method: string }).method);
+    queueMicrotask(() => { refused.exitCode = 2; refused.emit('close', 2, null); });
+  });
   const definition: RuntimeAgentDef & { mcpHttp: boolean } = { ...getAgentDef({ id: vendor })!, ...fixtureModelDiscovery, mcpHttp: true };
   const endpointClose = vi.fn(async () => {});
   const prepareHttp = vi.fn(async () => {
@@ -38,8 +46,9 @@ async function launch(vendor: 'claude' | 'codex' | 'opencode', failHttp = false,
   const spawn = vi.fn((_command: string, args: readonly string[], options: { env: NodeJS.ProcessEnv }) => {
     argv = args; environment = options.env;
     if (failure === 'sync-spawn') throw new Error('spawn failed');
-    queueMicrotask(() => failure === 'async-spawn' ? child.emit('error', new Error('spawn failed')) : child.emit('spawn'));
-    return child as unknown as ChildProcess;
+    const spawned = args[0] === 'app-server' ? refused : child;
+    queueMicrotask(() => failure === 'async-spawn' ? spawned.emit('error', new Error('spawn failed')) : spawned.emit('spawn'));
+    return spawned as unknown as ChildProcess;
   });
   const executor = createAgentExecutor({ lifecycle, hostEnv, runtime: runtimeFixture({ ...(failure === 'invocation' ? { platform: 'win32' as const } : {}), spawn: spawn as unknown as typeof nodeSpawn, listProcessSnapshots: async () => [], stopProcesses: async () => ({ alreadyStopped: false, forcedPids: [], matchedPids: [], remainingPids: [], stoppedPids: [] }) }), agentRuntime: agentRuntimeFixture({ getAgentDef: () => definition, resolveAgentLaunch: () => ({ selectedPath: '/fixture', pathResolvedPath: '/fixture', configuredOverridePath: null,
       launchPath: failure === 'invocation' ? 'C:\\fixture\\agent.cmd' : '/fixture', launchKind: 'selected', childPathPrepend: [], diagnostic: null }), applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {}, resolveModelForLaunch: fixtureLaunchModel }, { env: hostEnv, codexSessionStoreDir }) }, { ...(cliIsolation ? { cliIsolation } : {}), probeMcpBridge: probe, mcpJsonInjection: { command: 'node', args: ['serve.js'], daemonUrl: 'http://daemon.invalid', credential: mint, prepareHttp,
@@ -59,7 +68,7 @@ async function launch(vendor: 'claude' | 'codex' | 'opencode', failHttp = false,
     } : {}),
   }).then(() => undefined, error => error);
   if (!failure) expect(runError).toBeUndefined();
-  return { runError, child, lifecycle, runId: run.id, prepareHttp, mint, spawn, probe, endpointClose, argv, environment, config, codexSessionStoreDir,
+  return { runError, child, lifecycle, runId: run.id, prepareHttp, mint, spawn, probe, endpointClose, appServerRequests, argv, environment, config, codexSessionStoreDir,
     finish: async () => { child.emit('close', 1, null); await lifecycle.waitForTerminal({ runId: run.id }); } };
 }
 
@@ -72,15 +81,21 @@ it.each([
     const servers = parse(f.config).mcp_servers as Record<string, Record<string, unknown>>;
     expect(servers.jini!.default_tools_approval_mode).toBe('approve');
     expect(servers.jini).toHaveProperty(stdio ? 'command' : 'url');
-    expect(f.argv).toContain('sandbox_mode="read-only"');
-    expect(f.argv).toContain('approval_policy="never"');
+    // A resume spawns twice (app-server, then the exec fallback). Every process must be restricted.
+    for (const [, args, options] of f.spawn.mock.calls) {
+      expect(args).toContain('sandbox_mode="read-only"');
+      expect(args).toContain('approval_policy="never"');
+      expect(args).toContain('features.shell_tool=false');
+      expect(args).toContain('features.apply_patch_freeform=false');
+      expect(args).toContain('web_search="disabled"');
+      expect(args).toContain(`sqlite_home=${JSON.stringify(join(f.codexSessionStoreDir!, 'sqlite'))}`);
+      expect(options.env.CODEX_HOME).toContain(join(f.codexSessionStoreDir!, 'run-homes'));
+    }
     expect(f.argv.includes('resume')).toBe(resume);
-    expect(f.argv).toContain('features.shell_tool=false');
-    expect(f.argv).toContain('features.apply_patch_freeform=false');
-    expect(f.argv).toContain('web_search="disabled"');
-    expect(f.environment.CODEX_HOME).toContain(join(f.codexSessionStoreDir!, 'run-homes'));
-    expect(f.argv).toContain(`sqlite_home=${JSON.stringify(join(f.codexSessionStoreDir!, 'sqlite'))}`);
-    expect(f.spawn).toHaveBeenCalledTimes(1);
+    const launches = f.spawn.mock.calls.map(([, args]) => args[1] === 'resume' ? 'exec resume' : args[0]);
+    expect(launches).toEqual(resume ? ['app-server', 'exec resume'] : ['exec']);
+    expect(f.appServerRequests).toEqual(resume ? ['initialize'] : []);
+    expect(f.argv.includes('session-fixture')).toBe(resume);
   } finally { await f.finish(); }
 });
 

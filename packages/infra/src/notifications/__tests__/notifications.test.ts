@@ -2,13 +2,13 @@ import { DatabaseSync, backup, type SQLInputValue } from 'node:sqlite';
 import { sqliteKernel, withSyncSqliteTransaction } from '@jini-ai/db/kernel/sqlite';
 import { withOwnedKernelTransaction } from '@jini-ai/db/kernel';
 import { executeDdl, migrate, sourceChecksum } from '@jini-ai/db/migrate';
-import { createNodeOutboxScheduler } from '../events/outbox/index.js';
-import { createSqlFencedOutbox } from '../events/outbox/sql/index.js';
+import { createNodeOutboxScheduler } from '../../events/outbox/index.js';
+import { createSqlFencedOutbox } from '../../events/outbox/sql/index.js';
 import { expect, test } from 'vitest';
 import { createDesktopNotifications, createNotificationMigrations,
-  createSqliteNotificationStore, notificationOutboxTable, type NotificationChannel } from './index.js';
+  createSqliteNotificationStore, notificationOutboxTable, type NotificationChannel } from '../index.js';
 
-const event = { id: 'event', name: 'notice', title: 'Ready', body: 'The report is ready.', severity: 'high', at: 10 } satisfies import("./index.js").NotificationEvent;
+const event = { id: 'event', name: 'notice', title: 'Ready', body: 'The report is ready.', severity: 'high', at: 10 } satisfies import("../index.js").NotificationEvent;
 
 function setupKernel(db: DatabaseSync) {
   return sqliteKernel({

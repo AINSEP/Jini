@@ -240,9 +240,9 @@ export type RunAgentPayload =
    * escape hatch (`kind: 'ext'`, the fallback every unrecognized `type` already receives from a
    * transport's translation switch) is a rendering path already proven live by this codebase's
    * `mcp-ui`/`a2ui` ext renderers, so a new, distinctly-named `type` here is what actually reaches
-   * an operator instead of silently joining `'status'` in an unrendered dead end. A host that
-   * registers no `'slow_running'` ext renderer sees nothing new — additive to every existing
-   * consumer, the same guarantee every other addition to this union already gives.
+   * an operator instead of silently joining `'status'` in an unrendered dead end. The chat shows
+   * it as a status until output resumes or the run ends, unless the host registers its own
+   * `'slow_running'` ext renderer.
    */
   | { type: 'slow_running'; detail: string }
   /**

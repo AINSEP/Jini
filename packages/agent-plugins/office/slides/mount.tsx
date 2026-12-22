@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ComponentProps } from 'react';
 import { OfficeError } from '@jini-ai/office/storage';
 import { SlidesPage, slidesEs, type DocumentsUi, type OfficeBridge } from '@jini-ai/office/slides/react';
 
@@ -7,6 +7,8 @@ type MountOptions = {
   root: HTMLElement;
   invoke?: (tool: string, input: object) => Promise<unknown>;
   onChanged?: OfficeBridge['decks']['onChanged'];
+  deleteDeck?: OfficeBridge['deleteDeck'];
+  onRequestDelete?: ComponentProps<typeof SlidesPage>['onRequestDelete'];
   locale?: string;
   library?: Pick<OfficeBridge, 'library' | 'sheets'>;
   ui?: Partial<DocumentsUi>;
@@ -115,7 +117,7 @@ export function mountSlides(options: MountOptions) {
   const { invoke } = options;
   const decks = invoke && bindTransport(invoke, options.onChanged);
   root.render(decks && invoke
-    ? <SlidesPage ui={bindUi(options, decks, invoke)} bridge={{ ...options.library, decks }} />
+    ? <SlidesPage ui={bindUi(options, decks, invoke)} bridge={{ ...options.library, decks, deleteDeck: options.deleteDeck }} onRequestDelete={options.onRequestDelete} />
     : <p role="status">Slides are unavailable in this host.</p>);
   return { destroy: () => root.unmount() };
 }

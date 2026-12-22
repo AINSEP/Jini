@@ -96,3 +96,15 @@ it('uses the HTTP status when a refused request has no error text', async () => 
     .rejects.toThrow('The page request was refused (HTTP 429).');
   expect(fetch).toHaveBeenCalledTimes(1);
 });
+
+it.each([
+  { type: 'result', result: { status: 'failed', errorKind: 'forbidden', error: 'You are not allowed to do this. Required permission: page.write.' } },
+  { type: 'throw', error: { name: 'ClientFacingError', code: 'FORBIDDEN', message: 'You are not allowed to do this. Required permission: page.write.' } },
+])('surfaces a permission refusal from a $type frame without validation guidance', async frame => {
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => response([frame]));
+  const call = createFrontendRequestCaller({ path: '/page-request', fetch, bindToken: () => 'token', onSurface: vi.fn() });
+  const settled = call({ capabilityId: 'page.click', input: {}, signal: new AbortController().signal });
+  await expect(settled).rejects.toHaveProperty('message', 'You are not allowed to do this. Required permission: page.write.');
+  await expect(settled).rejects.not.toBeInstanceOf(ToolInputError);
+  expect(fetch).toHaveBeenCalledOnce();
+});

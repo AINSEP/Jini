@@ -3,12 +3,11 @@ import type { HitBox } from './playback.js';
 import type { CanvasFlowTransition } from '../contracts.js';
 import type { CanvasTransitionPort, CanvasTransitionRequest } from './ports.js';
 
-let nextName = 0;
-const offsets = new Map<string, readonly [number, number]>([
+const offsets: ReadonlyMap<string, readonly [number, number]> = new Map<string, readonly [number, number]>([
   ['left', [100, 0]], ['right', [-100, 0]],
   ['up', [0, 100]], ['down', [0, -100]],
 ]);
-const easings = new Set(['linear', 'ease-in', 'ease-out', 'ease-in-out']);
+const easings: ReadonlySet<string> = new Set(['linear', 'ease-in', 'ease-out', 'ease-in-out']);
 
 export function shouldAnimate(transition: CanvasFlowTransition, wrapper: HTMLElement): boolean {
   // Respect the preference in the wrapper's window, including when embedded by a host.
@@ -153,8 +152,8 @@ async function animate(
 ): Promise<void> {
   const { from, to, signal } = request;
   const document = from.ownerDocument;
-  nextName += 1;
-  const name = `canvas-prototype-${nextName}`;
+  // A random suffix keeps two players in one document from sharing a view-transition name.
+  const name = `canvas-prototype-${Math.random().toString(36).slice(2, 10)}`;
   const names = shared?.matches.map((_, index) => `${name}-region-${index}`) ?? [];
   let sourceCleanup: (() => void) | undefined;
   let destinationCleanup: (() => void) | undefined;

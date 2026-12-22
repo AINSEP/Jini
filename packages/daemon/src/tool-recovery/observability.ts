@@ -15,7 +15,8 @@ import { recordedToolIncident, ReportedToolError, stampToolIncident, isToolIncid
  * injected reporter (owner 2026-11, P4-J4), because an incident that only exists when tracing is on
  * is an incident a disabled install silently drops.
  */
-import { redactSecrets, ToolInputError, type Principal } from "@jini-ai/core";
+import { handlerErrorKind } from "../tool-permission-refusal.js";
+import { redactSecrets, type Principal } from "@jini-ai/core";
 // The `ObservabilityPort` methods this decorator calls; the port itself satisfies it.
 import type { ObservabilityPort, OperationAttributes, OperationTracker } from "@jini-ai/core/contracts/observability";
 import { endOnce, NOOP_OPERATION_TRACKER, startOperation, type ErrorReporter } from "@jini-ai/core/errors/reporter";
@@ -88,7 +89,13 @@ function failureKindOf(result: ToolExecutionResult): ToolFailureKind | undefined
   if (result.status === "denied" || result.status === "confirmation-denied") return "refused";
   if (result.status === "timed-out") return "internal";
   if (result.status !== "failed") return undefined;
-  return result.errorKind === "validation" ? "input" : "internal";
+  return failureKindForError(result.errorKind);
+}
+
+function failureKindForError(errorKind: ToolExecutionResult["errorKind"]): ToolFailureKind {
+  // The same metric bucket covers both preflight refusal and a handler's authorization decision.
+  if (errorKind === "forbidden") return "refused";
+  return errorKind === "validation" ? "input" : "internal";
 }
 
 function recordToolCallMetrics({ observability, toolId, failureKind }: { observability: ToolCallMetrics; toolId: string; failureKind?: ToolFailureKind | undefined }, _optional = {}): void {
@@ -132,12 +139,12 @@ function settleToolCallMetrics({ settlement, failureKind }: { settlement: ToolCa
 function settleThrownToolCall({ error, settlement }: { error: unknown; settlement: ToolCallSettlement }): unknown {
   const { reporter, tracker, attributes } = settlement;
   // An unknown tool id throws ToolInputError: the same caller mistake as a validation failure.
-  const errorKind = error instanceof ToolInputError ? "validation" : "internal";
+  const errorKind = handlerErrorKind({ error });
   const errorId = errorKind === 'internal' && !(error instanceof ReportedToolError)
     ? recordSafely({ reporter, required: { error, step: TOOL_STEP, operation: TOOL_CALL_OPERATION, tracker }, options: { attributes: { ...attributes, "tool.error_kind": errorKind } } })
     : undefined;
-  endOnce({ tracker, verdict: { outcome: "threw", failed: true, attributes: { "tool.error_kind": errorKind } } });
-  settleToolCallMetrics({ settlement, failureKind: errorKind === "validation" ? "input" : "internal" });
+  endOnce({ tracker, verdict: { outcome: "threw", failed: errorKind !== "forbidden", attributes: { "tool.error_kind": errorKind } } });
+  settleToolCallMetrics({ settlement, failureKind: failureKindForError(errorKind) });
   // The delegated bridge uses the typed transport decision to distinguish safe retry from an unknown write.
   if (error instanceof ToolRpcError || typeof errorId !== 'string' || !isToolIncidentId({ value: errorId })) return error;
   return new ReportedToolError({ errorId }, { cause: error });
@@ -160,11 +167,12 @@ function reportResultFailure({ result, errorKind, settlement }: { result: ToolEx
   return typeof errorId === 'string' && isToolIncidentId({ value: errorId }) ? stampToolIncident({ result, errorId }) : result;
 }
 
-/** A settled result: record (denied, cancelled and validation results never record), end once, count. */
+/** A settled result: record (denied, cancelled and validation results never record), end once, count.
+ * Permission refusals also skip incident recording and count as refusals. */
 function settleToolResult({ result, settlement, approval }: { result: ToolExecutionResult; settlement: ToolCallSettlement; approval: OperationAttributes | undefined }): ToolExecutionResult {
   const errorKind = errorKindOf(result);
   const settled = reportResultFailure({ result, errorKind, settlement });
-  const failed = FAILED_STATUSES.has(result.status);
+  const failed = FAILED_STATUSES.has(result.status) && errorKind !== "forbidden";
   const attributes = errorKind ? { ...approval, "tool.error_kind": errorKind } : approval;
   endOnce({ tracker: settlement.tracker, verdict: { outcome: result.status, failed, ...(attributes ? { attributes } : {}) } });
   settleToolCallMetrics({ settlement, failureKind: failureKindOf(result) });

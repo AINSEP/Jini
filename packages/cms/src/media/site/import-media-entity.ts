@@ -1,5 +1,6 @@
 
-import { MediaConflictError, MediaSourceImmutableError, resolveWriteOnceSource, replaceMediaFile, MediaValidationError, sniffContentType, MAX_DOCUMENT_BYTES as HOST_MAX_UPLOAD_BYTES } from "../index.js";
+import { MediaConflictError, MediaSourceImmutableError, resolveWriteOnceSource, replaceMediaFile, MediaValidationError, sniffContentType } from "../index.js";
+import { MEDIA_MAX_UPLOAD_BYTES } from "@jini-ai/core/contracts/site/media-upload-limits";
 import type { AssetBlobRecord, AssetBlobRepoPort, BlobStorePort, MediaRecord, VersionedMediaRepoPort } from "../index.js";
 import type { OutwardErrorMessage } from "../../admin-http/http/outward-error-message.js";
 import type { BlobFence, BlobJournalEligibility, BlobStorageKeyFor } from "@jini-ai/core/contracts/blob-gc";
@@ -446,7 +447,7 @@ async function replaceImportedMedia({ deps, input, existing, bytes }: {
       clock: { nowMs: () => Date.parse(deps.clock.nowIso()) } },
       media: existing, bytes, contentType: sniffContentType({ bytes }), principalId: input.blobCreatedByPrincipal,
       provenance: input.record.source.provenance, expectedSha256: input.record.source.sha256,
-      metadata: input.record }, { maxUploadBytes: deps.maxUploadBytes ?? HOST_MAX_UPLOAD_BYTES, maxVideoUploadBytes: deps.maxVideoUploadBytes });
+      metadata: input.record }, { maxUploadBytes: deps.maxUploadBytes ?? MEDIA_MAX_UPLOAD_BYTES, maxVideoUploadBytes: deps.maxVideoUploadBytes });
     return saved ? { status: "imported", id: existing.id, blobWritten }
       : { status: "conflict", reason: "The live file changed during replacement. Plan publishing again." };
   } catch (error) {

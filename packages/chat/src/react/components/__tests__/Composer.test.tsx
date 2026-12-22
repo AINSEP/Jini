@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { Composer } from '../Composer.js';
 import { useComposer } from '../../hooks/useComposer.js';
 import type { ComposerDiscoveryGroup, ComposerSlots } from '../../slots.js';
+import { useChatPaneFileDrop } from '../../features/chat-pane/hooks/useChatPaneFileDrop.hooks.js';
 import { CHAT_PANE_STYLES } from '../../features/chat-pane/styles.js';
 
 function ComposerHarness({ onSend }: { onSend: (draft: string) => void }) {
@@ -1060,5 +1061,88 @@ describe('Composer', () => {
       expect(screen.queryByTestId('composer-workdir-panel')).not.toBeInTheDocument();
       expect(screen.queryByTestId('composer-workdir-input')).not.toBeInTheDocument();
     });
+  });
+});
+
+describe('Add context dismissal', () => {
+  function openMenu() {
+    fireEvent.click(screen.getByRole('button', { name: 'Add context' }));
+    expect(screen.getByRole('menu', { name: 'Add context' })).toBeInTheDocument();
+  }
+
+  it('stays open on a cancelled file dialog and closes when files arrive', () => {
+    const onFiles = vi.fn();
+    render(<DiscoveryHarness attachmentPicker={{ onFiles }} slots={{ discoveryGroups: DISCOVERY_GROUPS }} />);
+    openMenu();
+    const input = screen.getByTestId('composer-attachment-input');
+    fireEvent.change(input, { target: { files: [] } });
+    expect(onFiles).not.toHaveBeenCalled();
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+
+    const file = new File(['text'], 'attachment.txt');
+    fireEvent.change(input, { target: { files: [file] } });
+    expect(onFiles).toHaveBeenCalledWith([file]);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
+  it('closes after a file paste', () => {
+    const onFiles = vi.fn();
+    render(<DiscoveryHarness attachmentPicker={{ onFiles }} slots={{ discoveryGroups: DISCOVERY_GROUPS }} />);
+    openMenu();
+    const file = new File(['text'], 'paste.txt');
+    fireEvent.paste(screen.getByRole('textbox'), { clipboardData: { files: [file] } });
+    expect(onFiles).toHaveBeenCalledWith([file]);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
+  it.each(['button', 'keyboard'])('closes after sending by %s', (path) => {
+    const { result } = renderHook(() => useComposer({ initialDraft: 'hello' }));
+    const onSend = vi.fn();
+    render(<Composer composer={result.current} onSend={onSend} slots={{ discoveryGroups: DISCOVERY_GROUPS }} />);
+    openMenu();
+    if (path === 'button') fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    else fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
+    expect(onSend).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
+  it('keeps the menu open when the composer rejects a send', () => {
+    const { result } = renderHook(() => useComposer());
+    const onSend = vi.fn();
+    const slots = { discoveryGroups: DISCOVERY_GROUPS };
+    const { rerender } = render(<Composer composer={result.current} onSend={onSend} slots={slots} />);
+    openMenu();
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+
+    act(() => result.current.setDraft('hello'));
+    rerender(<Composer composer={result.current} onSend={onSend} slots={slots} disabled />);
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it('closes after a drop on the pane adds an attachment', async () => {
+    function DropHarness() {
+      const composer = useComposer();
+      const drop = useChatPaneFileDrop({
+        enabled: true,
+        onFiles: files => {
+          for (const file of files) composer.addAttachment({ name: file.name, path: file.name, kind: 'file' });
+        },
+      });
+      return <div data-testid="pane-drop" {...drop.targetProps}>
+        <Composer composer={composer} onSend={() => {}} slots={{ discoveryGroups: DISCOVERY_GROUPS }} />
+      </div>;
+    }
+
+    render(<DropHarness />);
+    openMenu();
+    const file = new File(['text'], 'dropped.txt');
+    fireEvent.drop(screen.getByTestId('pane-drop'), { dataTransfer: { types: ['Files'], files: [file] } });
+    expect(await screen.findByText('dropped.txt')).toBeInTheDocument();
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 });

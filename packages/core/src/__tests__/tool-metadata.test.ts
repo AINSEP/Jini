@@ -60,6 +60,15 @@ describe('domain tool metadata', () => {
     expect(withToolMetadata({ registrations: [bound], metadata: { notes_update: {} } })[0]).toBe(bound);
   });
 
+  it('fills missing fields without replacing authored approval and discovery fields', () => {
+    const search = { keywords: 'authored terms' };
+    const approval = { class: 'publish', confirmation: 'plan' } as const;
+    const authored = { ...registration, descriptor: { ...registration.descriptor, metadata: { search, approval } } };
+    const reviewed = { ...declared, search: { keywords: 'reviewed terms' }, mcpUi: { redeemable: true } };
+    const [bound] = withToolMetadata({ registrations: [authored], metadata: { notes_update: reviewed } });
+    expect(bound!.descriptor.metadata).toEqual({ search, approval, mcpUi: { redeemable: true } });
+  });
+
   it('propagates catalog or domain metadata after independently checking risk', () => {
     const entry: AgentToolDefinition = { name: 'notes_update', description: 'Update a note',
       sideEffects: 'mutates-durable-state', authorization: { permission: 'notes.edit' }, inputSchema: { type: 'object' } };

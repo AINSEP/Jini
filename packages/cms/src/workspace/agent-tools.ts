@@ -136,6 +136,30 @@ Fails when: Any attempt to wire or invoke it is refused because it is excluded i
   ];
 }
 
+const WORKSPACE_GET_DESCRIPTION = `Reads the current boot-wired workspace record, including its name, slug, id, creation time, and version.
+Use when: Inspecting the current workspace's details or reading expectedVersion before calling workspace_update.
+Don't use when: Renaming the workspace or changing its slug (use workspace_update), or listing available workspaces (use workspace_list).
+Arguments: Optional workspaceId — omit it to read the current workspace; if supplied, it must match the boot-wired workspace id (v1 exposes only one workspace).
+Returns: {workspace} containing the current WorkspaceRecord (id, name, slug, createdAt, version, and stored fields).
+Side effects: None; read-only.
+Fails when: Caller lacks workspace.manage (ForbiddenError), workspaceId names another workspace or input is invalid (ToolInputError), or the workspace row is missing (WorkspaceNotFoundError).`;
+
+const WORKSPACE_UPDATE_DESCRIPTION = `Updates the name and/or URL slug of the current boot-wired workspace using optimistic concurrency.
+Use when: Renaming the workspace or changing its slug without creating a new workspace.
+Don't use when: Only checking the current workspace's name, slug, or version (use workspace_get).
+Arguments: Pass expectedVersion (required integer from workspace_get) and at least one of name (new workspace name) or slug (lowercase letters, numbers, and dashes only).
+Returns: {workspace} containing the updated WorkspaceRecord with its incremented version.
+Side effects: Persists the updated name and/or slug and increments version; preserves id, createdAt, and all related records.
+Fails when: Caller lacks workspace.manage (ForbiddenError), expectedVersion is missing or invalid (ToolInputError), supplied name or slug has the wrong type (ToolInputError), neither name nor slug is provided or either fails validation (WorkspaceValidationError), the workspace is missing (WorkspaceNotFoundError), the slug collides with another workspace (WorkspaceConflictError), or expectedVersion is stale (VERSION_CONFLICT).`;
+
+const WORKSPACE_LIST_DESCRIPTION = `Lists the workspace available to the current session as a single-element array in v1.
+Use when: Discovering which workspace is addressable in this installation before reading or updating it.
+Don't use when: Reading the single workspace record directly (use workspace_get) or renaming it (use workspace_update).
+Arguments: None; pass an empty object or omit arguments.
+Returns: {workspaces} containing an array with the single current WorkspaceRecord.
+Side effects: None; read-only and does not switch workspaces.
+Fails when: Caller lacks workspace.manage (ForbiddenError), unexpected arguments are supplied (ToolInputError), or the workspace row is missing (WorkspaceNotFoundError).`;
+
 /**
  * The Workspace domain's fixed agent-tool catalog, including the list of boot-addressable
  * workspaces (one in v1).
@@ -150,19 +174,18 @@ export function getWorkspaceAgentToolCatalog(_required: Record<string, never> = 
       name: "workspace_get",
       inputExample: {},
       purpose: "Read the current workspace’s id, name, slug, timestamps, and concurrency version.",
-      description: `Reads the current boot-wired workspace record, including its name, slug, id, creation time, and version.
-Use when: Inspecting the current workspace's details or reading expectedVersion before calling workspace_update.
-Don't use when: Renaming the workspace or changing its slug (use workspace_update), or listing available workspaces (use workspace_list).
-Arguments: Optional workspaceId — omit it to read the current workspace; if supplied, it must match the boot-wired workspace id (v1 exposes only one workspace).
-Returns: {workspace} containing the current WorkspaceRecord (id, name, slug, createdAt, version, and stored fields).
-Side effects: None; read-only.
-Fails when: Caller lacks workspace.manage (ForbiddenError), workspaceId names another workspace or input is invalid (ToolInputError), or the workspace row is missing (WorkspaceNotFoundError).`,
+      description: WORKSPACE_GET_DESCRIPTION,
       metadata: {
         search: {
-          keywords: "workspace details get workspace info version slug",
+          keywords: "workspace details get info version slug site name title settings about",
           queries: [
             "What is the name and slug of our current workspace?",
             "Check the current workspace details before renaming it.",
+            "What's our workspace's name and id?",
+            "Can you show me when this workspace was created?",
+            "What's our current workspace slug?",
+            "I want basic info about our own workspace.",
+            "Show this workspace's id, slug and current version.",
           ],
         },
       },
@@ -174,19 +197,19 @@ Fails when: Caller lacks workspace.manage (ForbiddenError), workspaceId names an
       name: "workspace_update",
       inputExample: { expectedVersion: 1, name: "Example Studio" },
       purpose: "Rename the current workspace or update its URL slug with optimistic concurrency.",
-      description: `Updates the name and/or URL slug of the current boot-wired workspace using optimistic concurrency.
-Use when: Renaming the workspace or changing its slug without creating a new workspace.
-Don't use when: Only checking the current workspace's name, slug, or version (use workspace_get).
-Arguments: Pass expectedVersion (required integer from workspace_get) and at least one of name (new workspace name) or slug (lowercase letters, numbers, and dashes only).
-Returns: {workspace} containing the updated WorkspaceRecord with its incremented version.
-Side effects: Persists the updated name and/or slug and increments version; preserves id, createdAt, and all related records.
-Fails when: Caller lacks workspace.manage (ForbiddenError), expectedVersion is missing or invalid (ToolInputError), supplied name or slug has the wrong type (ToolInputError), neither name nor slug is provided or either fails validation (WorkspaceValidationError), the workspace is missing (WorkspaceNotFoundError), the slug collides with another workspace (WorkspaceConflictError), or expectedVersion is stale (VERSION_CONFLICT).`,
+      description: WORKSPACE_UPDATE_DESCRIPTION,
       metadata: {
         search: {
-          keywords: "rename workspace update workspace slug change workspace name",
+          keywords: "rename workspace update slug change name site title settings brand my",
           queries: [
             "Rename our workspace to Example Studio.",
             "Change the URL slug for this workspace.",
+            "Can you rename our workspace?",
+            "How do I change the workspace's URL slug?",
+            "Will renaming the workspace affect anything else?",
+            "Can I update just the name and leave the slug alone?",
+            "How do I change our site's workspace name?",
+            "Update the name of the current workspace.",
           ],
         },
       },
@@ -199,19 +222,17 @@ Fails when: Caller lacks workspace.manage (ForbiddenError), expectedVersion is m
       name: "workspace_list",
       inputExample: {},
       purpose: "List the boot-addressable workspace available to the current session.",
-      description: `Lists the workspace available to the current session as a single-element array in v1.
-Use when: Discovering which workspace is addressable in this installation before reading or updating it.
-Don't use when: Reading the single workspace record directly (use workspace_get) or renaming it (use workspace_update).
-Arguments: None; pass an empty object or omit arguments.
-Returns: {workspaces} containing an array with the single current WorkspaceRecord.
-Side effects: None; read-only and does not switch workspaces.
-Fails when: Caller lacks workspace.manage (ForbiddenError), unexpected arguments are supplied (ToolInputError), or the workspace row is missing (WorkspaceNotFoundError).`,
+      description: WORKSPACE_LIST_DESCRIPTION,
       metadata: {
         search: {
-          keywords: "list workspaces available workspaces show workspaces",
+          keywords: "list workspaces available show workspace current site id name slug",
           queries: [
             "Which workspaces are available in this session?",
             "List the workspaces I can access right now.",
+            "Which workspace is this session connected to?",
+            "List the workspaces I can access from here.",
+            "Is another workspace available to switch to?",
+            "Show me the list of workspaces here.",
           ],
         },
       },

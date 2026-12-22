@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/canvas",
-  "version": "0.7.43",
+  "version": "0.7.44",
   "description": "Headless design commands and A2UI page documents, with opt-in boards, editors, capture, page rendering and SQL storage.",
   "license": "Apache-2.0",
   "repository": {
@@ -96,7 +96,7 @@
       }
     },
     "isolation": {
-      "shared": ["src/board/ScreenFrame.tsx"],
+      "shared": ["src/board/GuidesOverlay.tsx", "src/board/ScreenFrame.tsx"],
       "entries": {
         "./adapters/excalidraw": "sketch-editor",
         "./adapters/grapesjs": "html-editor",

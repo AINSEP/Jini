@@ -5,7 +5,7 @@ import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approva
 export const toolMetadata = {
   "skills_install": {
     search: {
-      keywords: "install skill add skill GitHub",
+      keywords: "install skill add GitHub skills new repo repository url agent SKILL.md from",
       queries: [
         "Install this skill from GitHub.",
         "Add this skill so the assistant can use it.",

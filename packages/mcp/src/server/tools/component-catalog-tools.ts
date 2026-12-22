@@ -39,7 +39,7 @@ export const searchComponentsTool: McpToolDef = defineMcpTool({
     'Fails when: The query is missing or the list cannot be loaded.',
   ].join('\n'),
   metadata: { title: 'Find interactive display components', search: {
-    keywords: 'find search charts graphs widgets components visualizations controls tables picker display calendar',
+    keywords: 'find search charts graphs widgets components visualizations controls tables picker display calendar component widget chart graph table button buttons checkbox card cards render rendering draw drawing visualize visualization interactive ui shadcn recharts pie bar line',
     queries: [
       'Find a chart component that can show a time series.',
       'Is there an interactive table widget where I can click a row?',
@@ -78,7 +78,7 @@ export const describeComponentTool: McpToolDef = defineMcpTool({
     'Fails when: The component id is missing or unknown, or its details cannot be loaded.',
   ].join('\n'),
   metadata: { title: 'Read display component settings', search: {
-    keywords: 'describe component properties props settings fields schema chart widget required options configuration',
+    keywords: 'describe component properties props settings fields schema chart widget required options configuration interactive ui render rendering',
     queries: [
       'What fields does this chart component need?',
       'Show the accepted settings for the table widget I picked.',

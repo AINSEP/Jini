@@ -7,6 +7,7 @@ import type { createExecutionRunHandler } from './tool-executor-handler.js';
 import type { AdmittedCall, AllowedInvocation, ExecutorExecute, ToolExecutionResult, ToolExecutor } from './tool-executor-types.js';
 import { commandApproval, commandKey, type createCommandInvocation } from './command-lifecycle.js';
 import { commandFailure } from './tool-command-validation.js';
+import { approvedWithSchedule } from './routines/action-gate.js';
 import { authorizeScheduledSpend, needsSpendApproval } from './tool-executor-spending.js';
 
 function needsConfirmation({ descriptor, requireConfirmation }: {
@@ -15,10 +16,23 @@ function needsConfirmation({ descriptor, requireConfirmation }: {
   return descriptor.requiresConfirmation === true || requireConfirmation === true;
 }
 
+type Confirmation = { confirmGate: ReturnType<typeof createExecutionConfirmGate>; appendEvent: ReturnType<typeof createExecutionAppendEvent> };
+
+/** Ask the person, unless they approved this exact call together with the schedule that is running it. */
+async function confirmCall({ call, confirmGate, appendEvent }: Confirmation & { call: AdmittedCall },
+  request: () => Parameters<Confirmation['confirmGate']>[0]['request']): Promise<ToolExecutionResult | undefined> {
+  const { executionId, run, descriptor, input, controller } = call;
+  // A cancelled call must reach the gate, which records the cancellation and starts nothing.
+  if (!controller.signal.aborted && approvedWithSchedule({ executionId, run, toolId: descriptor.id, input })) {
+    appendEvent(executionId, 'confirmed', 'approved with the schedule');
+    return undefined;
+  }
+  return confirmGate({ controller, request: request() });
+}
+
 async function confirmAndRun(
-  { call, confirmGate, runHandler, cleanupCancellation }: {
+  { call, confirmGate, appendEvent, runHandler, cleanupCancellation }: Confirmation & {
     call: AdmittedCall;
-    confirmGate: ReturnType<typeof createExecutionConfirmGate>;
     runHandler: ReturnType<typeof createExecutionRunHandler>;
     cleanupCancellation: () => void;
   },
@@ -27,9 +41,11 @@ async function confirmAndRun(
   const { executionId, principal, run, descriptor, input } = call;
   // Do not await a confirmation step on the ungated path; the handler must start on the same tick.
   if (needsConfirmation({ descriptor, requireConfirmation })) {
-    const presentation = describeToolApproval({ descriptor, input, format: call.summarizeApproval });
-    const confirmationInput = call.summarizeApproval === undefined ? input : structuredClone(input);
-    const declined = await confirmGate({ controller: call.controller, request: { executionId, principal, run, tool: descriptor, input: confirmationInput, presentation } });
+    const declined = await confirmCall({ call, confirmGate, appendEvent }, () => ({
+      executionId, principal, run, tool: descriptor,
+      presentation: describeToolApproval({ descriptor, input, format: call.summarizeApproval }),
+      input: call.summarizeApproval === undefined ? input : structuredClone(input),
+    }));
     if (declined) {
       cleanupCancellation();
       return declined;
@@ -96,10 +112,10 @@ async function confirmCommand({ call, commandInvocation, commandScope, confirmGa
   const binding = await commandInvocation.stage(key, canonicalCommandInput(input));
   // Recovery of a committed result bypasses the confirmation UI and the command handler.
   if (!('action' in binding)) return completedCommand(binding, executionId, appendEvent);
-  const declined = await confirmGate({ controller, request: {
+  const declined = await confirmCall({ call, confirmGate, appendEvent }, () => ({
     executionId, principal, run, tool: descriptor, ...commandApproval(binding),
     expiresInMs: Math.max(0, binding.expiresAtMs - commandInvocation.nowMs()),
-  } });
+  }));
   // Preserve the terminal human decision across executor instances.
   if (declined) {
     await commandInvocation.retire(key, retirement(declined));

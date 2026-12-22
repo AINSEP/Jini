@@ -337,11 +337,17 @@ async function headRun({ deps, messageId }: { deps: Deps; messageId: string }, {
   return (await lockedRead({ deps, messageId, conversationId: binding.conversation_id }, { events }))?.head ?? null;
 }
 
-async function findRun({ deps, runId, principalId }: { deps: Deps; runId: string; principalId?: string }): Promise<DurableRunHead | null> {
+async function findRun({ deps, runId, principalId, workspaceId, conversationId }:
+  { deps: Deps } & Parameters<DurableRunStore["find"]>[0]): Promise<DurableRunHead | null> {
   const row = await probeRun({ kernel: deps.kernel, runId });
   if (!row) return null;
-  const run = (await lockedRead({ deps, messageId: row.id, conversationId: row.conversation_id }, { events: true }))?.head ?? null;
-  return principalId !== undefined && run?.principalId !== principalId ? null : run;
+  const run = (await lockedRead({ deps, messageId: row.id, conversationId: row.conversation_id }, { events: true }))?.head;
+  if (!run) return null;
+  // Check scope on the locked projection because the probe only locates the message.
+  if (principalId !== undefined && run.principalId !== principalId) return null;
+  if (workspaceId !== undefined && run.workspaceId !== workspaceId) return null;
+  if (conversationId !== undefined && run.conversationId !== conversationId) return null;
+  return run;
 }
 
 /** Slot and run locks, then the owner-scoped conversation; null when the caller does not own it. */

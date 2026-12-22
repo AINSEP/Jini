@@ -258,6 +258,18 @@ export const MAX_AGENT_LABEL_LENGTH = 200;
  */
 const CONTROL_AND_BIDI = /[\p{Cc}\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/gu;
 
+/**
+ * Normalizes page content that may be written back, such as an editor's source. Unlike
+ * {@link normalizeAgentLabel}, newlines, tabs and runs of spaces survive; CRLF becomes LF and every
+ * other control, bidirectional or zero-width character is removed. O(n).
+ *
+ * @param raw - Text read off the page.
+ * @returns The same text without the invisible characters. Still untrusted content.
+ */
+export function normalizeAgentContent({ raw }: { raw: string }, _options: Record<string, never> = {}): string {
+  return raw.replace(/\r\n?/g, '\n').replace(CONTROL_AND_BIDI, char => (char === '\n' || char === '\t' ? char : ''));
+}
+
 export interface NormalizedLabel {
   readonly text: string;
   readonly truncated: boolean;

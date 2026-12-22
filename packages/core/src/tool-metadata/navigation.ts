@@ -33,7 +33,7 @@ export const toolMetadata = {
   "menus_get_menu": {
     title: "Read a navigation menu",
     search: {
-      keywords: "navigation nav menu read view details specific existing structure version nested links",
+      keywords: "navigation nav menu read view details specific existing structure version nested links one item tree",
       queries: [
         "Can you show me the full item tree for this one menu?",
         "I have a menu id, pull up its details.",
@@ -61,13 +61,14 @@ export const toolMetadata = {
   "menus_update_menu_tree": {
     title: "Edit navigation menu links",
     search: {
-      keywords: "navigation nav menu header links add items reorder replace tree HTML markup custom",
+      keywords: "navigation nav menu header links add items reorder replace tree HTML markup custom top link item site structure style",
       queries: [
         "Can you rearrange the items in this menu?",
         "I need to replace the whole structure of a menu.",
         "How do I add a new link to an existing menu — do I need to list everything else too?",
         "Can you rename this menu while you're updating its items?",
         "How do I edit a menu's item tree?",
+        "Can you write this menu as my own HTML so I can style it however I want?",
       ],
     },
     approval: { class: 'edit', confirmation: 'direct' },

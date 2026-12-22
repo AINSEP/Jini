@@ -5,7 +5,7 @@ export const toolMetadata = {
   "seo_analyze_entry": {
     title: "Audit a page’s SEO",
     search: {
-      keywords: "SEO search score audit page visibility diagnostics missing metadata title description issues",
+      keywords: "SEO search score audit page visibility diagnostics missing metadata title description issues results ranking google not showing up indexed problems",
       queries: [
         "How's this page's SEO score?",
         "What SEO issues does this page have, like a missing description?",
@@ -47,7 +47,7 @@ export const toolMetadata = {
   "seo_regenerate_sitemap": {
     title: "Rebuild the site sitemap",
     search: {
-      keywords: "sitemap refresh search engine rebuild regenerate crawl stale cache update",
+      keywords: "sitemap refresh search engine rebuild regenerate crawl stale cache update google index submit",
       queries: [
         "Can you force the sitemap to rebuild right now?",
         "Our sitemap seems stale, can you refresh it?",
@@ -61,7 +61,7 @@ export const toolMetadata = {
   "seo_set_entry_overrides": {
     title: "Edit one page’s SEO",
     search: {
-      keywords: "SEO meta title description override page tags hide noindex robots canonical indexing exclude",
+      keywords: "SEO meta title description override page tags hide noindex robots canonical indexing exclude google search engines index",
       queries: [
         "Can you set a custom SEO title for just this one page?",
         "I want to override the meta description on this entry.",

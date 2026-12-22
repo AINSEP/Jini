@@ -65,3 +65,20 @@ export function assertCompatiblePeerRanges(
   const conflicts = [...byPeer].flatMap(([peer, declarations]) => peerConflicts(peer, declarations));
   if (conflicts.length) throw new Error(`Incompatible public package peers:\n${conflicts.join('\n')}`);
 }
+
+/** The provider distribution's `@jini-ai/*` peers name each peer's current release. A version bump leaves
+ * a peer range alone while the new version still satisfies it, so publishing checks it here.
+ * Throws with the stale ranges and their replacements; never mutates manifests. */
+export function assertDistributionPeersCurrent(
+  { packages }: { packages: Iterable<PeerPackageJson> },
+  _options: Record<string, never> = {},
+): void {
+  const manifests = [...packages];
+  const versions = new Map(manifests.flatMap(({ name, version }) => name && version ? [[name, version] as const] : []));
+  const distribution = manifests.find(pkg => pkg.name === '@jini-ai/provider-plugins');
+  const stale = Object.entries(distribution?.peerDependencies ?? {}).flatMap(([peer, range]) => {
+    const version = versions.get(peer);
+    return version && range !== `^${version}` ? [`${peer}: ${range} must be ^${version}`] : [];
+  });
+  if (stale.length) throw new Error(`Stale peer ranges in packages/provider-plugins/package.json:\n${stale.join('\n')}`);
+}

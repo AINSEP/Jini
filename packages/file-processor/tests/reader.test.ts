@@ -138,6 +138,16 @@ describe('general file reader', () => {
     });
   });
 
+  it('reads UTF-16 tab-separated CSV exports with a byte order mark', async () => {
+    const reader = createFileReader({ roots: {} });
+    const little = Buffer.from('\uFEFFCampaign\tClicks\r\nCafé\t12\r\nSpring\t7\r\n', 'utf16le');
+    for (const bytes of [little, Buffer.from(little).swap16()]) {
+      expect(await reader.read({ attachmentId: 'visible' }, { attachments: attachment(bytes, 'report.csv') })).toMatchObject({
+        ok: true, mime: 'text/csv', content: { kind: 'csv', header: ['Campaign', 'Clicks'], rows: [['Café', '12'], ['Spring', '7']] },
+      });
+    }
+  });
+
   it('overrides the detected separator using the read_file delimiter option', async () => {
     const reader = createFileReader({ roots: {} });
     const bytes = readFileSync(new URL('./fixtures/semicolon.csv', import.meta.url));

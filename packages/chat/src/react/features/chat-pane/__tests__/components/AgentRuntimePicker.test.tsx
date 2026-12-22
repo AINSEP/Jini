@@ -423,13 +423,12 @@ describe('AgentRuntimePicker', () => {
         agents={[]}
         value={{ agentId: '' }}
         onChange={() => {}}
-        scanning
       />,
     );
     expect(screen.getByText('Choose agent')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Choose agent' }));
     expect(screen.getByText('No available code agents')).toBeInTheDocument();
-    expect(screen.getByText('Scanning PATH…')).toBeInTheDocument();
+    expect(screen.queryByText('Scanning PATH…')).not.toBeInTheDocument();
   });
 
   /**

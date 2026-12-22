@@ -5,7 +5,7 @@ export const toolMetadata = {
   // Resource nouns (form/page/post) let requests such as "copy that form" find this generic verb.
   "content_duplicate": {
     search: {
-      keywords: "copy duplicate clone reuse replicate draft page post form image media asset",
+      keywords: "copy duplicate clone reuse replicate draft page post form image media asset make a of this an picture same different alt text content new name title starting point template based on existing",
       queries: [
         "Make a draft copy of this existing page.",
         "Duplicate this form so I can start from the same fields.",

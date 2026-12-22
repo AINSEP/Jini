@@ -1,5 +1,32 @@
-## Unreleased
+## 0.7.44
 
+- Codex resume now applies the launch's approval policy and sandbox. `LiveBinding.launch` carries the invocation arguments.
+
+- Add `@jini-ai/core/recoverable-lazy`. ui-kit and the user-management screens bind it to React, so their behaviour is unchanged.
+
+- Publish `@jini-ai/core/tool-description` and `@jini-ai/core/tool-arguments`. The cms tool registrations import these leaves instead of the core root.
+
+- `openDefaultLocalTrace` accepts `retention: false` (keep every record) and an `onFailure` callback; the README now says bundled apps must declare `better-sqlite3`.
+
+- `openDefaultLocalTrace` accepts `scenario` and `commit` tags (also on `LocalTraceOpenOptions`).
+
+- Fill missing tool metadata fields from reviewed declarations while keeping authored fields.
+
+- Raw routes that answer their own 5xx after the failure was recorded now reach the client unchanged, with one incident record instead of two. New export: `markOwnedRouteAnswer`.
+
+- Restore everyday search keywords and example requests in core tool metadata.
+
+- A schedule can carry `grants.actions`, the exact tool calls its owner approved up front. A scheduled run makes each listed call once without another confirmation card. A different tool or input, a repeated call, a payment, an access grant, a manual run and an interactive run all still ask. An agent needs the owner's approval to add these actions, or to change the job, prompt or schedule they belong to. Hosts forward the new `RoutineJobContext.actionGate` on the run's `RunRef`, next to `scheduled` and `spendGate`.
+
+- Document that the `spends-money` member of `AgentToolSideEffect` (added in 0.7.43) needs an entry in every exhaustive `Record` or `switch` an app keys on that union, with an explicit approval before the tool runs.
+
+- A tab whose build was replaced is no longer reloaded automatically. The view shows the failed import and a Reload button, also for Vite's "Unable to preload CSS" error and for lazy views under a plain `KitErrorBoundary`. `tryReloadStaleChunk` is deprecated and refuses to reload a hidden page.
+
+- Provide a shared typed tool permission refusal with a structured permission field.
+
+- Add opt-in PII redaction for unlabeled numbers in structured values.
+
+- `AgentToolSideEffect` gained the member `'spends-money'` in 0.7.43 without a note here. An app with an exhaustive `Record<AgentToolSideEffect, …>` or `switch` over the union stops type-checking until it adds a `'spends-money'` entry. Treat it as the app's most guarded effect: the tool spends real money, so require an explicit approval before it runs (for example, `'spends-money': 'destructive'` in an effect-to-risk map).
 - Add a shared stale-chunk classifier and a per-tab, per-URL reload guard for browser lazy loaders.
 
 ## 0.7.29

@@ -75,6 +75,17 @@ describe('generic routine runner', () => {
     expect(start).toHaveBeenCalledTimes(1);
   });
 
+  it('hands the pre-approved actions to the scheduled run and not to a manual one', async () => {
+    const f = fixture();
+    const job = await f.create('host-kind');
+    await f.store.update({ id: job.id, patch: { grants: { actions: [{ toolId: 'post', input: { channel: 'news' } }] } } });
+    const contexts: RoutineJobContext[] = [];
+    const service = await f.start([handler('host-kind', ctx => { contexts.push(ctx); return succeeded(); })]);
+    await (await service.runNow({ routineId: job.id })).completion;
+    await vi.advanceTimersByTimeAsync(at - boot);
+    expect(contexts.map(ctx => [ctx.trigger, ctx.actionGate !== undefined])).toEqual([['manual', false], ['scheduled', true]]);
+  });
+
   it('delivers once across restart and disables a scheduled reminder', async () => {
     const f = fixture();
     const job = await f.create('reminder');

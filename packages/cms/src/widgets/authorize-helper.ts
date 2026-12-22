@@ -41,7 +41,7 @@ export async function requireWidgetPermission(
   const { authorize, actor, workspaceId, permission } = required;
   const result = await authorize({ principalId: actor.principalId, permission, workspaceId });
   if (!result.allowed) {
-    throw new WidgetForbiddenError({ message: `principal '${actor.principalId}' lacks permission '${permission}' (${result.reason})` });
+    throw new WidgetForbiddenError({ message: `principal '${actor.principalId}' lacks permission '${permission}' (${result.reason})`, permission });
   }
 }
 

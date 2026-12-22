@@ -4,8 +4,9 @@ import { claimStrategy, type RoutineRunAttempt } from './durable-scheduler.js';
 import { publicRoutineRefs, type RoutineDelivery } from './delivery.js';
 import { RoutineExecution } from './execution.js';
 import { effectiveRoutineLimits, missingRoutineHandler, RoutineJobError, routineJobKind } from './handlers.js';
-import type { RoutineHandlerRegistry, RoutineJobContext, RoutineJobHandler, RoutineJobOutcome } from './handlers.js';
+import type { RoutineHandlerSet, RoutineJobContext, RoutineJobHandler, RoutineJobOutcome } from './handlers.js';
 import { RoutineActiveError, RoutineSlotPendingError } from './routine-errors.js';
+import { createRoutineActionGate } from './action-gate.js';
 import { createMemoryRoutineSpendLedger, createRoutineSpendGate } from './spending.js';
 import type { Routine, RoutinePersistence, RoutineRun, RoutineRunCompletion, RoutineRunHandlerStart, RoutineRunTrigger } from './types.js';
 
@@ -31,7 +32,7 @@ interface RunAdmission {
 }
 
 interface RunnerInput {
-  registry: RoutineHandlerRegistry;
+  registry: RoutineHandlerSet;
   persistence: RoutinePersistence;
   delivery: RoutineDelivery;
   now: () => number;
@@ -41,13 +42,23 @@ interface RunnerInput {
 }
 
 function failureOutcome(error: unknown): RoutineJobOutcome {
-  if (error instanceof RoutineJobError) return { status: 'failed', error: error.message, errorCode: error.code };
+  if (error instanceof RoutineJobError) {
+    // RoutineJobError text is written for the run history.
+    const { message, code } = error;
+    return { status: 'failed', error: message, errorCode: code };
+  }
   // Custom handlers return an outcome for user-facing domain failures.
   return { status: 'failed', error: 'ROUTINE_JOB_FAILED: the routine handler failed; check the run history and try again', errorCode: 'ROUTINE_JOB_FAILED' };
 }
 
 function isNotification(outcome: RoutineRunCompletion | RoutineJobOutcome): outcome is RoutineJobOutcome & Required<Pick<RoutineJobOutcome, 'notify'>> {
   return 'notify' in outcome && outcome.notify !== undefined;
+}
+
+/** The person approved the schedule's own runs. Somebody starting it by hand is there to answer a card. */
+function approvedActions({ routine, trigger }: Pick<GenericRunInput, 'routine' | 'trigger'>): Pick<RoutineJobContext, 'actionGate'> {
+  const actions = trigger === 'scheduled' ? routine.grants?.actions : undefined;
+  return actions?.length ? { actionGate: createRoutineActionGate({ actions }) } : {};
 }
 
 export class GenericRoutineRunner {
@@ -115,8 +126,9 @@ export class GenericRoutineRunner {
         ...input, options: {}, handlerStart: this.handle(input.runId, Promise.resolve(outcome)),
       }, { holderId: admission.holderId });
       this.clearLegacyIds(attempt.run);
+      const { message, code } = error;
       Object.assign(attempt.run, {
-        status: 'failed', completedAt: this.input.now(), error: error.message, errorCode: error.code,
+        status: 'failed', completedAt: this.input.now(), error: message, errorCode: code,
         refs: { missingSlot: String(input.options.scheduledSlotAt) },
       });
       if (input.options.current?.() !== false) admission.claim(attempt);
@@ -187,7 +199,7 @@ export class GenericRoutineRunner {
       routine, input: routine.job?.input, runId, trigger, catchUp: options.catchUp ?? false,
       slotAt: options.scheduledSlotAt ?? null, signal, scheduled: true, grants: routine.grants ?? null,
       record: usage => execution.record(usage), entry,
-      spendGate,
+      spendGate, ...approvedActions({ routine, trigger }),
     };
   }
 

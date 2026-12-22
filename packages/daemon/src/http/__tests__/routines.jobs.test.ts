@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import type { Result } from '@jini-ai/core/contracts/server';
-import { missingRoutineHandler, RoutineHandlerRegistry, type RoutineJobHandler } from '../../routines/handlers.js';
+import { missingRoutineHandler, RoutineHandlerSet, type RoutineJobHandler } from '../../routines/handlers.js';
 import { createInMemoryRoutineStore } from '../../routines/routine-store.js';
 import {
   createRoutineCreateRoute, routineCancelRunRoute, routineCreateRoute, routineHandlersRoute,
@@ -22,7 +22,7 @@ const handler: RoutineJobHandler = {
 const description = { state: 'posted', label: 'Posted', refs: { post: '123' } };
 
 function fixture() {
-  const registry = new RoutineHandlerRegistry([handler]);
+  const registry = new RoutineHandlerSet([handler]);
   const store = createInMemoryRoutineStore({});
   const scheduler = {
     nextRunAt: () => null, rescheduleOne: vi.fn(), unschedule: vi.fn(),

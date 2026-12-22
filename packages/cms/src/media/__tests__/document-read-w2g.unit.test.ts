@@ -46,7 +46,9 @@ test('document text reads limit concurrent byte loads and release capacity after
   release();
   const results = await outcomes;
   expect(concurrentReads).toBe(2);
-  expect(results[2]).toMatchObject({ status: 'rejected', reason: { message: expect.stringMatching(/documents.*reading|document.*busy/i) } });
+  // The third read waited its turn, then reached the store and reported its own failure.
+  expect(reads).toBe(3);
+  expect(results[2]).toMatchObject({ status: 'rejected', reason: { message: 'read failed' } });
   slowStore.get = get;
   expect((await read()).text).toBe('hello');
 });

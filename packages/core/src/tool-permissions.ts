@@ -16,6 +16,11 @@ export type LegacyToolAuthorizeFn = (
   required: AuthorizationRequired & AuthorizationOptional,
 ) => Promise<{ allowed: boolean; reason: string }>;
 
+/** Marks a domain authorization refusal with the required permission, or `true` if it has none.
+ * The diagnostic message may contain actor identifiers and evaluator details. A shared symbol
+ * lets tools from multiple installed copies of core report the same safe refusal. */
+export const TOOL_PERMISSION_REFUSAL = Symbol.for("@jini-ai/core/tool-permission-refusal");
+
 /** Permission denial shared with the CMS command compatibility export.
  * Keeps the original class name, message and permission/reason fields; no domain imports.
  * @example new ForbiddenError({ message: "denied", permission: "settings.read", reason: "no_grant" }, {});
@@ -23,6 +28,8 @@ export type LegacyToolAuthorizeFn = (
 export class ForbiddenError extends Error {
   readonly permission: string;
   readonly reason: string;
+
+  get [TOOL_PERMISSION_REFUSAL](): string { return this.permission; }
 
   constructor({ message, permission, reason }: { message: string; permission: string; reason: string }, _optional: Record<string, never> = {}) {
     super(message);

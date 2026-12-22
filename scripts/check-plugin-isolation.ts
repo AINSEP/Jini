@@ -32,6 +32,8 @@ export interface PluginIsolationPorts {
 }
 
 const documentation = new Set(['package.json', 'README.md', 'LICENSE', 'NOTICE', 'CHANGELOG.md']);
+/** The catalog's whole payload: data plus its hand-written type declaration. Neither can carry code or plugin files. */
+const catalogPayload: ReadonlySet<string> = new Set(['catalog.json', 'catalog.d.ts']);
 const pluginReference = /@jini-ai\/(?:plugin-[a-z0-9-]+|provider-plugins)(?=$|[^a-z0-9-])/;
 const neutralHelpers = new Set(['attribution.ts', 'telemetry-reporter.ts', 'trim-trailing-slashes.ts']);
 // Agent payloads publish under `<name>/` of the agent-plugins package; provider payloads under `plugins/<id>/`.
@@ -126,13 +128,20 @@ function assertNoPayloadMarker(required: { owner: string; path: string }): void 
 }
 
 /** A packed file of `@jini-ai/agent-plugins`: inside a row's folder it must be published content naming
- * no other plugin; outside every folder it is library code and may carry no plugin payload. */
-function assertSubpathPayloadPath(required: { path: string; names: ReadonlySet<string>; pluginIds: ReadonlySet<string> }): void {
-  const { path, names, pluginIds } = required;
+ * no other plugin; outside every folder it is library code and may carry no plugin payload. A folder
+ * that holds one of the row's declared subpath targets is that plugin's own even when a sibling plugin
+ * has the same name, so only that first segment is not read as the sibling; a manifest inside it is. */
+function assertSubpathPayloadPath(required: { path: string; rows: ReadonlyMap<string, AgentPluginPackageRow>; pluginIds: ReadonlySet<string> }): void {
+  const { path, rows, pluginIds } = required;
   const [folder = '', ...rest] = path.split('/');
-  if (!names.has(folder)) return assertNoPayloadMarker({ owner: AGENT_PLUGINS_PACKAGE, path });
+  const row = rows.get(folder);
+  if (!row) return assertNoPayloadMarker({ owner: AGENT_PLUGINS_PACKAGE, path });
   if (!isPublishedAgentPluginFile({ path: rest.join('/'), pluginId: folder })) throw new TypeError(`${AGENT_PLUGINS_PACKAGE}: unpublished file in ${path}`);
-  if (rest.some(segment => pluginIds.has(segment) && segment !== folder)) {
+  const [first = '', ...deeper] = rest;
+  const ownFolder = deeper.length > 0 && pluginIds.has(first) && first !== folder
+    && Object.values(row.subpaths ?? {}).some(file => file.startsWith(`${first}/`));
+  const secondPlugin = ownFolder && /^(?:jini\.)?plugin\.json$/.test(rest.at(-1) ?? '');
+  if (secondPlugin || (ownFolder ? deeper : rest).some(segment => pluginIds.has(segment) && segment !== folder)) {
     throw new TypeError(`${AGENT_PLUGINS_PACKAGE}: another plugin's payload in ${path}`);
   }
 }
@@ -177,13 +186,12 @@ function assertAgentPluginsPackage(
   required: { packedPaths: readonly string[]; pluginIds: readonly string[] },
   optional: PluginIsolationPorts,
 ): void {
-  const rows = optional.agentPluginPackages ?? agentPluginPackages;
-  const names = new Set(rows.map(row => row.name));
-  const pluginIds = new Set([...required.pluginIds, ...names]);
+  const rows = new Map((optional.agentPluginPackages ?? agentPluginPackages).map(row => [row.name, row]));
+  const pluginIds = new Set([...required.pluginIds, ...rows.keys()]);
   for (const input of required.packedPaths) {
     if (!input || input.endsWith('/')) continue;
     const path = packedPath({ path: input });
-    if (!documentation.has(path)) assertSubpathPayloadPath({ path, names, pluginIds });
+    if (!documentation.has(path)) assertSubpathPayloadPath({ path, rows, pluginIds });
   }
 }
 
@@ -269,7 +277,7 @@ export function assertPluginPackageIsolation(
     const path = packedPath({ path: input });
     if (documentation.has(path)) continue;
     if (catalog) {
-      if (path === 'catalog.json') continue;
+      if (catalogPayload.has(path)) continue;
       throw new TypeError(`${manifest.name}: catalog must be metadata-only: ${path}`);
     }
     assertPayloadPath({ owner: manifest.name, path, policy });

@@ -163,6 +163,7 @@ function buildChatPaneArguments({ p, transport, runtimeView, apiModeConfigured }
     useQueuedMessagesHook: p.useQueuedMessagesHook,
     report: p.report,
     agents: runtimeView.agents,
+    agentsLoading: runtimeView.scanningAgents,
     initialMessages: p.initialMessages,
     refreshSignal: p.refreshSignal,
     conversationId: p.conversationId,

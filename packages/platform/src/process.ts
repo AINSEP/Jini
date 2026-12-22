@@ -7,7 +7,7 @@
  *
  * Uses `command` for invocation construction and a bounded shared probe for usage samples.
  */
-import { errorCodeOf } from "@jini-ai/core/primitives";
+import { errorCodeOf } from "@jini-ai/core/primitives/errors";
 import { spawn, type ChildProcess, type ChildProcessByStdio, type StdioOptions } from "node:child_process";
 import type { Readable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -490,4 +490,4 @@ export { stopDetachedProcessTree, stopProcessTree, type TreeStopOptions } from "
 export { launchChild, SupervisorStartupError, type LaunchedChild, type LaunchOptions, type ChildSpec } from "./process/launch.js";
 export { watchParentAndExit, watchParentDeath, type WatchParentDeathOptions } from "./process/parent-watchdog.js";
 export { QUIT_SIGNALS, stopAll, stopLaunchedChild, type StopOptions } from "./process/registry.js";
-export { ProgramFailure, ProgramRefusal, runProgram, type ProgramInput, type ProgramRequest } from "./process/bounded.js";
+export { ProgramFailure, ProgramRefusal, runProgram, type ProgramInput, type ProgramRequest, type ProgramRun } from "./process/bounded.js";

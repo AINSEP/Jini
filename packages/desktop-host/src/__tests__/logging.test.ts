@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -82,6 +82,39 @@ describe('createFileLogger', () => {
   afterEach(async () => {
     if (dir != null) await rm(dir, { recursive: true, force: true });
     dir = null;
+  });
+
+  it('creates the log directory at construction and reports the first later write failure', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'jini-desktop-host-log-'));
+    const folder = join(dir, 'nested', 'logs');
+    const logPath = join(folder, 'host.log');
+    const out = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    const logger = createFileLogger({ logPath }, { echoToConsole: false, console: out });
+
+    expect((await stat(folder)).isDirectory()).toBe(true);
+    logger.info({ message: 'first line' });
+    expect(JSON.parse(await readFile(logPath, 'utf8'))).toMatchObject({ message: 'first line' });
+
+    await rm(folder, { recursive: true });
+    logger.info({ message: 'first failed write' });
+    logger.warn({ message: 'second failed write' });
+    expect(out.error).toHaveBeenCalledExactlyOnceWith('Log file write failed', { code: 'ENOENT' });
+  });
+
+  it('reports append failures through the diagnostics sink even when it throws', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'jini-desktop-host-log-'));
+    const error = Object.assign(new Error('disk full'), { code: 'ENOSPC' });
+    const diagnostics = vi.fn((_record: { message: string }) => { throw new Error('sink failed'); });
+    const out = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    const logger = createFileLogger({ logPath: join(dir, 'host.log') }, {
+      echoToConsole: false, console: out, diagnostics, append: () => { throw error; },
+    });
+
+    logger.info({ message: 'first line' });
+    logger.warn({ message: 'second line' });
+    expect(diagnostics.mock.calls.filter(([record]) => record.message === 'Log file write failed'))
+      .toEqual([[{ level: 'error', message: 'Log file write failed', meta: { code: 'ENOSPC' }, error }]]);
+    expect(out.error).not.toHaveBeenCalled();
   });
 
   it('writes a safe diagnostic line when an untyped host supplies an unserializable message', async () => {

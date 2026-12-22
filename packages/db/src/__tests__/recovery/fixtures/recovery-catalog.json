@@ -1,7 +1,8 @@
 [
   {
     "name": "backup_list_restore_points",
-    "description": "Lists restore points for the current site, newest first, with their capture trigger and cost class.",
+    "purpose": "List the current site's restore points.",
+    "description": "List the current site's restore points.\nUse when: You need the ID or capture time of a backup for a restore preview.\nDon't use when: You need to see what a restore would discard. Use backup_plan_restore.\nArguments: No arguments.\nReturns: items with id, trigger, costClass, kind, watermarkAtCapture, createdAt, and artifactRef, newest first.\nSide effects: Reads restore-point records.\nFails when: ToolInputError for unexpected arguments and ForbiddenError without backup.read.",
     "sideEffects": "none",
     "authorization": {
       "permission": "backup.read"
@@ -15,7 +16,8 @@
   },
   {
     "name": "backup_get_capabilities",
-    "description": "Reports this site's restore-point cost class and mechanism kind. For repository backups, call repo_capabilities then repo_backup_push. Rendered static output commits are a separate publishing workflow.",
+    "purpose": "Check which restore-point mechanism is available for this site.",
+    "description": "Check which restore-point mechanism is available for this site.\nUse when: You want to find out whether restore-point captures are available and whether they require cost acknowledgment. For repository backups, call repo_capabilities then repo_backup_push.\nDon't use when: You want to find existing backups or investigate a recovery warning. Use backup_list_restore_points or recovery_get_status.\nArguments: No arguments.\nReturns: costClass and kind, plus any host-provided capability guidance.\nSide effects: Reads backup capabilities.\nFails when: ToolInputError for unexpected arguments and ForbiddenError without backup.read.",
     "sideEffects": "none",
     "authorization": {
       "permission": "backup.read"
@@ -29,7 +31,8 @@
   },
   {
     "name": "backup_plan_restore",
-    "description": "Previews what restoring to a given restore point would change, including the discarded-write-window disclosure.",
+    "purpose": "Preview restoring the site to a particular checkpoint.",
+    "description": "Preview restoring the site to a particular checkpoint.\nUse when: You want to see the discarded-write-window disclosure before deciding whether to restore.\nDon't use when: You need to find the checkpoint ID or start the restore. Use backup_list_restore_points or backup_execute_restore.\nArguments: Pass restorePointId from backup_list_restore_points.\nReturns: plan and disclosure. disclosure contains partial, watermarkBaselineAvailable, and per-category counts or unknown values.\nSide effects: Reads the restore point and watermarks and prepares a gated plan, which may record plan issuance.\nFails when: ToolInputError for malformed input or an unknown restorePointId, ForbiddenError without backup.read. Planning can fail with COST_CLASS_UNAVAILABLE or RESTORE_POINT_NOT_FOUND.",
     "sideEffects": "none",
     "authorization": {
       "permission": "backup.read"
@@ -51,7 +54,8 @@
   },
   {
     "name": "backup_execute_restore",
-    "description": "Replaces this site's current data with a restore point. Shows the user a confirm dialog first and only runs if they confirm. No restore point is taken first, so it can't be undone. Call backup_plan_restore first to see what would be lost.",
+    "purpose": "Restore the site to a checkpoint after human confirmation.",
+    "description": "Restore the site to a checkpoint after human confirmation.\nUse when: The user asks to restore a specific backup after reviewing backup_plan_restore.\nDon't use when: You only want to see what a restore would discard. Use backup_plan_restore.\nArguments: Pass restorePointId from backup_list_restore_points. The person confirms in chat.\nReturns: restored: true with restoreRunId, state, and restartRequired on success, or the confirmation outcome when the restore does not run.\nSide effects: Replaces the site's current database state with the chosen backup after confirmation. The restore workflow takes no new checkpoint first. This can't be undone.\nFails when: ToolInputError for malformed input or ForbiddenError without backup.restore. Restore errors include COST_CLASS_UNAVAILABLE, RESTORE_POINT_NOT_FOUND, NOT_AUTHORIZED, PLAN_STALE, TOKEN_EXPIRED, TOKEN_ALREADY_REDEEMED, RESTORE_CONFIRM_MALFORMED, and RESTORE_OPERATION_IN_FLIGHT.",
     "sideEffects": "mutates-durable-state",
     "authorization": {
       "permission": "backup.restore"
@@ -82,7 +86,8 @@
   },
   {
     "name": "recovery_get_status",
-    "description": "Reports this site's current restore-point cost class plus the single highest-precedence degraded-state banner (migration interrupted, pending migration, an operation already in flight, cost class unavailable, or watermark baseline unavailable), if any.",
+    "purpose": "Read the current recovery status and warning.",
+    "description": "Read the current recovery status and warning.\nUse when: You want to check for a pending or interrupted migration, an operation in flight, or another recovery problem.\nDon't use when: You need information about backup mechanisms or actual restore points. Use backup_get_capabilities or backup_list_restore_points.\nArguments: No arguments.\nReturns: costClass and banner, the highest-priority applicable recovery warning.\nSide effects: Reads backup capabilities, site status, and operation state.\nFails when: ToolInputError for unexpected arguments and ForbiddenError without backup.read.",
     "sideEffects": "none",
     "authorization": {
       "permission": "backup.read"
@@ -96,7 +101,8 @@
   },
   {
     "name": "recovery_resolve_deep_link",
-    "description": "Re-resolves a Database-Timeline deep-link envelope server-side (SPEC-123): looks up the envelope's restorePointId against the current restore-points list rather than trusting the envelope's own carried value. A stale or forged id resolves to found:false.",
+    "purpose": "Check whether a database timeline link points to an existing restore point.",
+    "description": "Check whether a database timeline link points to an existing restore point.\nUse when: You have a timeline link envelope (SPEC-123) and want to verify its referenced checkpoint.\nDon't use when: You need to pick a checkpoint without a link or preview a restore. Use backup_list_restore_points or backup_plan_restore.\nArguments: Pass envelope with v, correlationId, siteId, ledgerEventId, restorePointId, drift, intent, and issuedAt. ledgerEventId and restorePointId may be null.\nReturns: found and restorePoint. When found, restorePoint contains restorePointId and capturedAt. A missing or unknown ID returns found: false and restorePoint: null.\nSide effects: Looks up restorePointId on the server.\nFails when: ToolInputError for a malformed envelope and ForbiddenError without backup.read.",
     "sideEffects": "none",
     "authorization": {
       "permission": "backup.read"

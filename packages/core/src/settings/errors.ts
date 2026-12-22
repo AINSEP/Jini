@@ -7,6 +7,8 @@
  * convention a host's own presentation-settings module may use. Route
  * handlers map these 1:1 to HTTP codes.
  */
+import { TOOL_PERMISSION_REFUSAL } from "../tool-permissions.js";
+
 export class DefinitionInvalidError extends Error {}
 export class ScopeNotAllowedError extends Error {}
 export class SecretNotSupportedError extends Error {
@@ -26,7 +28,18 @@ export class PurgeRequiredError extends Error {
     super(message, optional);
   }
 }
-export class ForbiddenError extends Error {}
+export class ForbiddenError extends Error {
+  readonly #permissionRefusal: string | true;
+
+  get [TOOL_PERMISSION_REFUSAL](): string | true { return this.#permissionRefusal; }
+
+  constructor(message?: string);
+  constructor(message: string | undefined, optional: ErrorOptions & { permission?: string });
+  constructor(message?: string, optional: ErrorOptions & { permission?: string } = {}) {
+    super(message, optional);
+    this.#permissionRefusal = optional.permission ?? true;
+  }
+}
 
 /** : the target `principalId` does not resolve to an active principal in the request's workspace. See docs/decisions/DR-003-settings-ledger-invariants.md. */
 export class PrincipalNotFoundError extends Error {

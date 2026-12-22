@@ -98,7 +98,7 @@ export { assertSharedRender, runProviderEntryConformance, type ProviderEntryConf
 export * from './object-store.js';
 export * from './naming.js';
 
-export type { AgentToolSideEffect, AgentToolActorClassRule, AgentToolDefinition, ToolSpendQuote, ToolSpendRequest, ToolSpendDecision, ToolSpendApproval, ToolSpendGate, ToolSpendAuthorization } from './agent-tools.js';
+export type { AgentToolSideEffect, AgentToolActorClassRule, AgentToolDefinition, ToolSpendQuote, ToolSpendRequest, ToolSpendDecision, ToolSpendApproval, ToolSpendGate, ToolSpendAuthorization, ToolActionCall, ToolActionGate } from './agent-tools.js';
 export { checkToolDescription, defineTool } from './tool-description.js';
 export { arg } from './tool-arguments.js';
 

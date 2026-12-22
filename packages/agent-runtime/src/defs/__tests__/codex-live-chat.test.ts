@@ -43,7 +43,7 @@ it('reuses one app-server through a completed turn and an interrupted turn befor
   session.start({ child: child as unknown as ChildProcess, runId: 'one', release });
   for (const runId of ['one', 'two']) {
     const binding = await session.bind({ input: { runId, resumeSessionId: runId === 'two' ? 'thread' : undefined },
-      launch: { config: 'policy', servers: {} }, staged: { closeToolConnection: undefined } });
+      launch: { config: 'policy', servers: {}, invocation: { args: resume.args } }, staged: { closeToolConnection: undefined } });
     const finish = vi.fn(async () => {});
     const stdout = vi.fn();
     binding!.turn.attach({ stdout, finish, stderr: vi.fn(), fail: vi.fn() });

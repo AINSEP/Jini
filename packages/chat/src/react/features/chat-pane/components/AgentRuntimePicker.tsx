@@ -135,7 +135,7 @@ function RuntimePopoverContent({ base, picker, value, onChange, onRescan, scanni
           <div className="jini-runtime-section-label">{t('Code agent')}</div>
           <div role="radiogroup" aria-label={t('Code agent')}>
             <RuntimeAgentList base={base} orderedAgents={picker.orderedAgents} value={value} onChange={onChange}
-              {...definedProps({ source: { agentIconBasePath } })} t={t} />
+              {...definedProps({ source: { agentIconBasePath } })} scanning={scanning} t={t} />
           </div>
 
           <RuntimeRescanFooter base={base} onRescan={onRescan} scanning={scanning} t={t} />

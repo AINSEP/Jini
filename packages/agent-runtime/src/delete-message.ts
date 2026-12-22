@@ -21,7 +21,9 @@ export function failure(error: unknown, path = ''): DeleteOutcome {
   let status: DeleteOutcome['status'] = 'error';
   if (error.code === 'CANCELLED') status = 'cancelled';
   if (error.code === 'CHANGED') status = 'fingerprint-changed';
-  return { path: error.path || path, status, code: error.code, reason: error.message };
+  // DeleteApprovalError text is composed by this package (code, path, plain reason) for the caller.
+  const { code, message } = error;
+  return { path: error.path || path, status, code, reason: message };
 }
 
 export type DeleteExecutor = (input: Record<string, unknown>) => Promise<void>;

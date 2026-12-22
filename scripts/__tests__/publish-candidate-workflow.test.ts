@@ -6,7 +6,7 @@ const workflow = readFileSync(new URL('../../.github/workflows/publish.yml', imp
 const sha = '1234567890abcdef1234567890abcdef12345678';
 
 function gate(candidateUrl: string) {
-  const step = workflow.match(/^      - name: Require a successful release candidate\n        run: \|\n((?:^ {10}.*\n)+)/m);
+  const step = workflow.match(/^      - name: Require a successful release candidate\n        if: \$\{\{ inputs\.force != true \}\}\n        run: \|\n((?:^ {10}.*\n)+)/m);
   if (!step?.[1]) throw new Error('The release-candidate gate step is missing');
   const script = step[1].replace(/^ {10}/gm, '');
   return spawnSync('bash', ['-ec', `

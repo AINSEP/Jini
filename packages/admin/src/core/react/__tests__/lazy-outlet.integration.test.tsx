@@ -37,29 +37,19 @@ function renderFailedTab(error: Error, boundaryKind: 'default' | 'kit' | 'host')
   </AdminRecoveryProvider>, { onCaughtError: () => undefined });
 }
 
-it.each(['default', 'kit', 'host'] as const)('reloads only once across fresh lazy boundaries (%s)', async boundary => {
+it.each(['default', 'kit', 'host'] as const)('reloads a stale tab only when the person asks (%s)', async boundary => {
   const reload = vi.fn();
-  const guard = vi.mocked(chunkRecovery.tryReloadStaleChunk);
-  const actual = await vi.importActual<typeof chunkRecovery>('@jini-ai/core/stale-chunk');
-  guard.mockImplementation(() => actual.tryReloadStaleChunk({
-    location: { href: location.href, reload }, sessionStorage,
-  }));
   vi.mocked(chunkRecovery.reloadCurrentTab).mockImplementation(reload);
-  const error = new TypeError('Failed to fetch dynamically imported module: /stale.js');
-  const first = renderFailedTab(error, boundary);
-  await screen.findByRole('button', { name: 'Reload' });
-  expect(reload).toHaveBeenCalledTimes(1);
-  expect(guard).toHaveBeenCalledWith(window);
-  first.unmount();
-
-  renderFailedTab(error, boundary);
+  renderFailedTab(new TypeError('Failed to fetch dynamically imported module: /stale.js'), boundary);
   const alert = await screen.findByRole('alert');
   expect(alert).toHaveTextContent('Sample Workspace was updated');
   expect(alert).toHaveTextContent('This tab is running an older version. Reload to get the new one.');
-  expect(reload).toHaveBeenCalledTimes(1);
+  expect(alert).toHaveTextContent('Failed to fetch dynamically imported module: /stale.js');
+  expect(chunkRecovery.tryReloadStaleChunk).not.toHaveBeenCalled();
+  expect(reload).not.toHaveBeenCalled();
   expect(within(alert).getAllByRole('button')).toEqual([within(alert).getByRole('button', { name: 'Reload' })]);
   await userEvent.click(within(alert).getByRole('button', { name: 'Reload' }));
-  expect(reload).toHaveBeenCalledTimes(2);
+  expect(reload).toHaveBeenCalledTimes(1);
 });
 
 it.each(['default', 'kit', 'host'] as const)('shows actionable text for a non-chunk import error (%s)', async boundary => {

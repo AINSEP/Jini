@@ -136,6 +136,26 @@ describe('plugin package installation isolation', () => {
         expect(() => subpaths([path])).toThrow("another plugin's payload");
       });
 
+    describe('a row\'s declared subpath folder named like a sibling plugin', () => {
+      const officeRows = ['office', 'spreadsheets', 'stripe', 'calendar'].map(row => ({
+        name: row, sourceDir: `packages/agent-plugins/${row}`,
+        ...(row === 'office' ? { subpaths: { spreadsheets: 'spreadsheets/page.mjs', pdf: 'pdf/page.mjs' } } : {}),
+      }));
+      const office = (file: string) => assertPluginPackageIsolation({
+        manifest: { name: '@jini-ai/agent-plugins' }, packedPaths: [...docs, `package/${file}`], pluginIds,
+      }, { agentPluginPackages: officeRows });
+
+      it('accepts the row\'s own files in it', () => {
+        expect(() => office('office/spreadsheets/copy.mjs')).not.toThrow();
+      });
+
+      it.each(['office/spreadsheets/spreadsheets/x.mjs', 'office/spreadsheets/stripe/x.mjs', 'office/pdf/spreadsheets/x.mjs',
+        'office/stripe/x.mjs', 'calendar/spreadsheets/x.mjs', 'office/spreadsheets/plugin.json',
+        'office/spreadsheets/nested/jini.plugin.json'])('still refuses %s', path => {
+        expect(() => office(path)).toThrow(`another plugin's payload in ${path}`);
+      });
+    });
+
     it.each(['dist/content/future-agent/plugin.json', 'extra/plugin.json', 'plugins/payments-stripe/0.6.17/server/index.mjs'])(
       'refuses a plugin payload outside every subpath folder: %s', path => {
         expect(() => subpaths([path])).toThrow(`core package publishes plugin payload ${path}`);
@@ -268,8 +288,10 @@ describe('plugin package installation isolation', () => {
 
   it('keeps the catalog metadata-only and forbids even aliased plugin dependencies', () => {
     const catalog = { name: '@jini-ai/plugin-catalog' };
-    expect(() => check(catalog, [...docs, 'package/catalog.json'])).not.toThrow();
-    expect(() => check(catalog, [...docs, 'package/dist/index.js'])).toThrow('catalog must be metadata-only');
+    expect(() => check(catalog, [...docs, 'package/catalog.json', 'package/catalog.d.ts'])).not.toThrow();
+    for (const path of ['dist/index.js', 'catalog.js', 'dist/catalog.d.ts', 'other.d.ts']) {
+      expect(() => check(catalog, [...docs, `package/${path}`])).toThrow('catalog must be metadata-only');
+    }
     expect(() => check({ ...catalog, optionalDependencies: { hidden: 'npm:@jini-ai/plugin-payments-stripe@0.6.17' } }, docs))
       .toThrow('forbidden plugin dependency hidden');
   });

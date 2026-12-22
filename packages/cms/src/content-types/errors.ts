@@ -1,3 +1,4 @@
+import { TOOL_PERMISSION_REFUSAL } from "@jini-ai/core/tool-permissions";
 import { ToolInputError } from "@jini-ai/core/tool-input-errors";
 
 /**
@@ -24,8 +25,7 @@ import { ToolInputError } from "@jini-ai/core/tool-input-errors";
  * act on.
  *
  * Architectural role:
- * `features/content-types` domain logic. Depends on `@jini-ai/core` only for the `ToolInputError`
- * marker above.
+ * `features/content-types` domain logic. Uses the shared `ToolInputError` and permission-refusal markers.
  */
 
 class ContentTypeMessageError extends ToolInputError {
@@ -36,6 +36,7 @@ class ContentTypeMessageError extends ToolInputError {
 
 export class ForbiddenError extends ContentTypeMessageError {
   override name = "ForbiddenError";
+  readonly [TOOL_PERMISSION_REFUSAL] = "admin.collections.manage";
 }
 
 /** guard 1 — `key`/field-name grammar gate `^[a-z][a-z0-9_]{0,63}$`. See docs/decisions/DR-001-safe-schema-and-index-transitions.md. */

@@ -41,7 +41,9 @@ function writeDeps({ ctx, entityType, gatewayDeps }: { ctx: RepoWriteContext<unk
 
 const errors = {
   conflict: [TaxonomyVersionConflictError],
-  blocked: [ForbiddenError, TaxonomyRecordNotFoundError, TermNotFoundError, HierarchyCycleDetectedError, ParentCrossTaxonomyError, TaxonomyNotHierarchicalError],
+  // Authorizer reasons and principal IDs are private diagnostics.
+  blockedWithoutDetails: [ForbiddenError],
+  blocked: [TaxonomyRecordNotFoundError, TermNotFoundError, HierarchyCycleDetectedError, ParentCrossTaxonomyError, TaxonomyNotHierarchicalError],
 };
 
 export const contributeTaxonomyPublish = (required: { createRepoPublishHandler: typeof createRepoPublishHandler; gatewayDeps: typeof GatewayDeps }, _optional = {}): PublishContentContributor<TaxonomyBag> =>

@@ -22,9 +22,9 @@ function uploadController(): LibraryController {
 const kit = fakeAdminKit({ components: { FileDropzone: (p: { helper?: string }) => <p>{p.helper}</p> } as never });
 
 describe("Library upload helper copy", () => {
-  it("states the 50 MiB per-file limit the shared upload contract enforces, not the retired 10 MiB", () => {
+  it("states the 100 MiB document limit the shared upload contract enforces, not the retired 10 MiB", () => {
     render(<AdminKitProvider kit={kit}><UploadTab controller={uploadController()} /></AdminKitProvider>);
-    expect(screen.getByText("Documents: Markdown, text, PDF, Word, Excel, PowerPoint, Pages, Keynote, RTF, CSV, JSON · up to 50 MiB each")).toBeInTheDocument();
+    expect(screen.getByText("Documents: Markdown, text, PDF, Word, Excel, PowerPoint, Pages, Keynote, RTF, CSV, JSON · up to 100 MiB each")).toBeInTheDocument();
     expect(screen.queryByText(/up to 10 MiB each/)).toBeNull();
   });
 });

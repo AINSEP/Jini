@@ -8,6 +8,7 @@
  */
 import { setPluginEnabled, type PluginActivationRepoPort } from "../activation.js";
 import type { PluginDiscoveryRecord } from "../discovery-types.js";
+import { PluginReloadApprovalRequiredError } from "../plugin-tool-errors.js";
 import { quarantinePlugin } from "../quarantine.js";
 import { addedPluginCapabilities, pluginCapabilitySet } from "../source-policy.js";
 import { installSitePlugin, previewSitePluginInstall, pruneSitePluginVersions, type PluginInstallerPort } from "./install.js";
@@ -64,7 +65,7 @@ async function assertReloadApproved<E, O>({ id, enabledCount, discovery, state, 
   // retained version; the approved version keeps running until the owner re-approves it.
   const next = discovery.find(record => record.id === id)?.manifest;
   const added = enabledCount > 0 && next ? addedPluginCapabilities({ approved: await readApproval({ id }), next: pluginCapabilitySet({ manifest: next }) }) : [];
-  if (added.length > 0) throw new Error(state.required.text.reloadApprovalRequired({ added }));
+  if (added.length > 0) throw new PluginReloadApprovalRequiredError(state.required.text.reloadApprovalRequired({ added }));
 }
 
 async function restoreReloadedPlugin<E, O>({ state, id, workspaceId }: RuntimeArgs<E, O> & { id: string; workspaceId: string }, _options = {}): Promise<void> {

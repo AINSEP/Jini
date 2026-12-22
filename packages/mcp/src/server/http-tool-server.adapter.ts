@@ -7,12 +7,14 @@ import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
 import { recordFailureReference } from '@jini-ai/core/errors/reporter';
 import { afterSettled, observeTrackerReturn, observed, orFallbackSync } from '@jini-ai/core/errors/idioms';
-import { CancelledNotificationSchema, ErrorCode, JSONRPCRequestSchema } from '@modelcontextprotocol/sdk/types.js';
+import { CancelledNotificationSchema, ErrorCode, isInitializeRequest, JSONRPCRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { adaptSdkTransport } from './adapters/sdk-transport.js';
+import { CHECK_MESSAGES_TOOL, messageRelayInstructions, type McpMessageRelay } from './message-relay.js';
 import { createMcpToolServer, type McpToolServerRequiredArgs, type McpToolServerOptions } from './tool-server.js';
 
 export interface McpHttpToolServerOptions extends Pick<McpToolServerOptions, 'resources' | 'instructions' | 'fetchImpl' | 'authHeaders' | 'delegatedTools' | 'resultPaging' | 'diagnosticToolIds' | 'messageRelay' | 'reporter'> {
-  /** One SDK session per run listener; desktop remains stateless by default. */
+  /** One SDK session per connected client, so a helper agent can join its parent's run listener.
+   * Desktop remains stateless by default. */
   readonly sessionMode?: boolean;
   readonly exactLoopbackHost?: boolean;
   /** Value-free diagnostics. Never receives headers, bodies, tool arguments or credentials. */
@@ -30,6 +32,8 @@ export interface McpHttpToolServerHandle {
 export const MCP_HTTP_SESSION_MODE_SUPPORTED = true;
 const MAX_BODY_BYTES = 1_000_000;
 const MAX_REQUESTS = 16;
+/** A CLI and its helper agents share one run listener; this only stops a client that keeps reconnecting. */
+const MAX_SESSIONS = 16;
 
 /** Constant-time credential comparison after a length check. O(credential bytes). */
 function authorized({ request, token }: { request: IncomingMessage; token: string }, _options = {}): boolean {
@@ -56,14 +60,25 @@ async function readBody({ request }: { request: IncomingMessage }, _options = {}
 
 type McpHost = ReturnType<typeof createMcpToolServer>;
 
+/** One connected client. `relay` marks the client that receives the user's mid-run messages. */
+interface McpSession {
+  readonly transport: StreamableHTTPServerTransport;
+  readonly connected: Promise<void>;
+  readonly relay: boolean;
+}
+
 /** Shared listener state for the request helpers below; one per started server. */
 interface HttpServerState {
   readonly host: McpHost;
+  /** The same tools without the message relay, for every client after the one that holds it. */
+  readonly helperHost: McpHost;
   readonly token: string;
   readonly options: McpHttpToolServerOptions;
   readonly pending: Set<Promise<void>>;
-  readonly sessionTransport: StreamableHTTPServerTransport | undefined;
-  sessionConnection: Promise<void> | undefined;
+  /** Every open session, including one still initializing. */
+  readonly sessions: Set<McpSession>;
+  /** Never initialized. It gives the SDK's own refusal to a request that names no session. */
+  unopened: McpSession | undefined;
   closing: Promise<void> | undefined;
   stopped: boolean;
   retry: ReturnType<typeof setTimeout> | undefined;
@@ -87,12 +102,13 @@ async function handleRequest({ state, request, response }: {
   if (request.url !== '/mcp') { response.writeHead(404).end(); return; }
   const allowed = state.options.sessionMode ? ['POST', 'GET', 'DELETE'] : ['POST'];
   if (!allowed.includes(request.method ?? '')) { response.writeHead(405, { Allow: allowed.join(', ') }).end(); return; }
-  if (state.stopped || state.pending.size >= MAX_REQUESTS) { response.writeHead(503).end(); return; }
+  // Each session may hold one passive event stream open, which must not use up the tool-call slots.
+  if (state.stopped || state.pending.size >= MAX_REQUESTS + state.sessions.size) { response.writeHead(503).end(); return; }
   await dispatchRequest({ state, request, response });
 }
 
-function connectSessionTransport(state: HttpServerState, sessionTransport: StreamableHTTPServerTransport): Promise<void> {
-  return state.host.run({ transport: adaptSdkTransport({ transport: sessionTransport }) }).then(() => {
+function connectSessionTransport(host: McpHost, sessionTransport: StreamableHTTPServerTransport): Promise<void> {
+  return host.run({ transport: adaptSdkTransport({ transport: sessionTransport }) }).then(() => {
     const onmessage = sessionTransport.onmessage;
     sessionTransport.onmessage = (message, extra) => {
       onmessage?.(message, extra);
@@ -104,6 +120,60 @@ function connectSessionTransport(state: HttpServerState, sessionTransport: Strea
       }
     };
   });
+}
+
+function createSession(state: HttpServerState, { relay }: { relay: boolean }): McpSession {
+  const transport = new StreamableHTTPServerTransport({
+    sessionIdGenerator: randomUUID,
+    onsessionclosed: () => { state.sessions.delete(session); },
+  });
+  const connected = connectSessionTransport(relay ? state.host : state.helperHost, transport);
+  const session: McpSession = { transport, connected, relay };
+  return session;
+}
+
+function isInitialization(body: unknown): boolean {
+  return Array.isArray(body) ? body.some(isInitializeRequest) : isInitializeRequest(body);
+}
+
+/** Open one session for a new client. A handshake the SDK refuses leaves nothing behind. */
+async function initializeSession({ state, request, response, body }: Dispatch & { body: unknown }): Promise<void> {
+  if (state.sessions.size >= MAX_SESSIONS) {
+    const parsed = JSONRPCRequestSchema.safeParse(body);
+    response.writeHead(503, { 'Content-Type': 'application/json' }).end(JSON.stringify({
+      jsonrpc: '2.0', id: parsed.success ? parsed.data.id : null, error: { code: ErrorCode.ConnectionClosed,
+        message: `MCP_SESSION_LIMIT: This run already has ${MAX_SESSIONS} connected MCP clients. Close one, then connect again.` },
+    }));
+    return;
+  }
+  // A mid-run user message is delivered once. Only one client may take it, or a helper could
+  // swallow what the user told the main agent. The role is free again once its client
+  // closes the session.
+  const session = createSession(state, { relay: ![...state.sessions].some(open => open.relay) });
+  state.sessions.add(session);
+  try {
+    await session.connected;
+    await session.transport.handleRequest(request, response, body);
+  } finally {
+    if (session.transport.sessionId === undefined) {
+      state.sessions.delete(session);
+      try { await closeTransport({ transport: session.transport, options: state.options }); } catch { /* closeTransport owns this incident. */ }
+    }
+  }
+}
+
+async function dispatchSessionRequest(required: Dispatch & { body: unknown }): Promise<void> {
+  const { state, request, response, body } = required;
+  const id = request.headers['mcp-session-id'];
+  if (id === undefined && isInitialization(body)) return initializeSession(required);
+  const open = [...state.sessions];
+  // Any open session gives the SDK's precise answer for a missing or unknown session ID.
+  const session = open.find(({ transport }) => id !== undefined && transport.sessionId === id)
+    ?? open.find(({ transport }) => transport.sessionId !== undefined)
+    ?? (state.unopened ??= createSession(state, { relay: false }));
+  await session.connected;
+  if (request.method === 'GET' && state.stopped) { response.writeHead(503).end(); return; }
+  await session.transport.handleRequest(request, response, body);
 }
 
 type Dispatch = { state: HttpServerState; request: IncomingMessage; response: ServerResponse };
@@ -141,14 +211,7 @@ async function dispatchRequest(required: Dispatch): Promise<void> {
 }
 
 async function dispatchSdkRequest({ state, request, response, body }: Dispatch & { body: unknown }): Promise<void> {
-  const { sessionTransport } = state;
-  if (sessionTransport) {
-    state.sessionConnection ??= connectSessionTransport(state, sessionTransport);
-    await state.sessionConnection;
-    if (request.method === 'GET' && state.stopped) { response.writeHead(503).end(); return; }
-    await sessionTransport.handleRequest(request, response, body);
-    return;
-  }
+  if (state.options.sessionMode) return dispatchSessionRequest({ state, request, response, body });
   // No sessionIdGenerator means stateless mode in the pinned SDK.
   const transport = new StreamableHTTPServerTransport({ enableJsonResponse: true });
   try {
@@ -190,9 +253,9 @@ function failDispatch(
 }
 
 async function closeTransport({ transport, options }: {
-  transport: StreamableHTTPServerTransport | undefined; options: McpHttpToolServerOptions;
+  transport: StreamableHTTPServerTransport; options: McpHttpToolServerOptions;
 }): Promise<void> {
-  try { await transport?.close(); }
+  try { await transport.close(); }
   catch (error) {
     recordHttpIncident({ options, error, step: 'Close MCP HTTP transport' });
     throw error;
@@ -217,14 +280,15 @@ function repairListener({ state, server, port }: {
 async function closeListener(state: HttpServerState, server: HttpServer): Promise<void> {
   // End passive SSE first; otherwise server.close() would wait for the client forever.
   // Active POST streams retain accepted work until completion or client cancellation.
-  state.sessionTransport?.closeStandaloneSSEStream();
+  for (const { transport } of state.sessions) transport.closeStandaloneSSEStream();
   const listenerClosed = new Promise<void>((resolve, reject) => {
     server.close(error => error && (error as NodeJS.ErrnoException).code !== 'ERR_SERVER_NOT_RUNNING' ? reject(error) : resolve());
   });
   observed({ promise: listenerClosed });
   await Promise.allSettled(state.pending);
-  if (state.sessionConnection) await afterSettled({ promise: state.sessionConnection });
-  try { await closeTransport({ transport: state.sessionTransport, options: state.options }); }
+  const sessions = [...state.sessions, ...(state.unopened ? [state.unopened] : [])];
+  await Promise.all(sessions.map(({ connected }) => afterSettled({ promise: connected })));
+  try { await Promise.all(sessions.map(({ transport }) => closeTransport({ transport, options: state.options }))); }
   finally {
     server.closeIdleConnections();
     await listenerClosed;
@@ -246,15 +310,24 @@ function createListener(state: HttpServerState): HttpServer {
   });
   server.headersTimeout = 5000;
   server.requestTimeout = 15_000;
-  server.maxConnections = MAX_REQUESTS;
+  // A session client holds an event stream and keeps a spare socket beside its tool calls.
+  server.maxConnections = options.sessionMode ? MAX_REQUESTS + 2 * MAX_SESSIONS : MAX_REQUESTS;
   return server;
 }
 
+/** Helper clients keep the run's tools but neither poll for the user's messages nor receive them. */
+function createHelperHost(required: McpToolServerRequiredArgs, options: McpToolServerOptions, relay: McpMessageRelay): McpHost {
+  const { messageRelay: _relay, instructions, ...rest } = options;
+  return createMcpToolServer({ ...required, tools: required.tools.filter(tool => tool.name !== CHECK_MESSAGES_TOOL) }, {
+    ...rest, ...(instructions === undefined ? {} : { instructions: instructions.replace(messageRelayInstructions(relay), '').trimEnd() }),
+  });
+}
+
 /** Bind a private loopback listener. Desktop requests use fresh stateless SDK transports;
- * run listeners opt into one retained SDK session and the same host-owned dispatch contract. Auth precedes body parsing; browsers are always refused.
+ * run listeners opt into one retained SDK session per client and the same host-owned dispatch contract. Auth precedes body parsing; browsers are always refused.
  * @example const host = await startMcpHttpToolServer({ name, version, tools, resolveBaseUrl });
  * @throws Listen/configuration errors; the embedding owns degraded startup and retries.
- * @complexity O(body bytes + dispatched handler), with 16 requests and 1 MB per body maximum.
+ * @complexity O(body bytes + dispatched handler), with 16 requests, 16 session clients and 1 MB per body maximum.
  */
 export async function startMcpHttpToolServer(required: McpToolServerRequiredArgs, options: McpHttpToolServerOptions = {}): Promise<McpHttpToolServerHandle> {
   const send = options.fetchImpl ?? fetch;
@@ -267,10 +340,11 @@ export async function startMcpHttpToolServer(required: McpToolServerRequiredArgs
   const reporter: NonNullable<McpToolServerOptions['reporter']> = options.reporter ?? {
     record: ({ error, step }) => ({ errorId: recordHttpIncident({ options, error, step }) }),
   };
+  const hostOptions = { ...options, fetchImpl, reporter };
+  const host = createMcpToolServer(required, hostOptions);
   const state: HttpServerState = {
-    host: createMcpToolServer(required, { ...options, fetchImpl, reporter }), token: randomBytes(32).toString('hex'), options, pending: new Set(),
-    sessionTransport: options.sessionMode ? new StreamableHTTPServerTransport({ sessionIdGenerator: randomUUID }) : undefined,
-    sessionConnection: undefined, closing: undefined, stopped: false, retry: undefined,
+    host, helperHost: options.messageRelay ? createHelperHost(required, hostOptions, options.messageRelay) : host, token: randomBytes(32).toString('hex'), options, pending: new Set(),
+    sessions: new Set(), unopened: undefined, closing: undefined, stopped: false, retry: undefined,
   };
   const server = createListener(state);
   await new Promise<void>((resolve, reject) => {

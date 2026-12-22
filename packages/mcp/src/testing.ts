@@ -340,7 +340,8 @@ function recoveryOf(result: CommandSurfaceFixtureResult) {
 function assertRecovery(result: CommandSurfaceFixtureResult) {
   const { command, issues } = recoveryOf(result);
   assertReadContract(command);
-  const byPath = Object.fromEntries(issues.map(({ path, ...issue }) => [path, issue]));
+  // Only the fields every core version must send; issues may carry added detail such as expectedType and receivedType.
+  const byPath = Object.fromEntries(issues.map(({ path, kind, schema }) => [path, { kind, schema }]));
   assert.deepEqual(byPath, {
     '/recordId': { kind: 'missing', schema: { type: 'string' } },
     '/limit': { kind: 'wrong_type', schema: { type: 'integer' } },

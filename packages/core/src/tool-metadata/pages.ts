@@ -7,7 +7,7 @@ export const toolMetadata = {
     guidanceCapabilities: ["theme-authoring", "ui-design"],
     title: "Reorder existing page sections",
     search: {
-      keywords: "move reorder rearrange reposition page blocks sections sequence swap before after above below",
+      keywords: "move reorder rearrange reposition page blocks sections sequence swap before after above below moving reordering rearranging order ordering position places higher lower up down earlier later top bottom first last",
       queries: [
         "Swap the order of two sections on our landing page.",
         "Move the testimonials above the pricing on this page.",
@@ -24,7 +24,7 @@ export const toolMetadata = {
     title: "Read a page’s HTML",
     search: {
       // Index the read result, not a later edit: prerequisite wording otherwise competes with writers.
-      keywords: "page HTML source code view read existing current markup body editable sections version theme",
+      keywords: "page HTML source code view read existing current markup body editable sections version theme content regions region handles what is on the show",
       queries: [
         "What HTML is on this page right now?",
         "Show the current markup and body content for the page.",
@@ -39,7 +39,7 @@ export const toolMetadata = {
     guidanceCapabilities: ["theme-authoring", "ui-design"],
     title: "Replace the entire page",
     search: {
-      keywords: "custom page HTML build design landing page entire whole body rewrite replace restructure add remove sections",
+      keywords: "custom page HTML build design landing entire whole body rewrite replace restructure add remove sections code write create new a full complete rewriting redo start over from scratch the section",
       queries: [
         "Build me a landing page for our new product.",
         "Replace this page's whole body with a completely new design.",
@@ -54,7 +54,7 @@ export const toolMetadata = {
     guidanceCapabilities: ["theme-authoring", "ui-design"],
     title: "Edit one page section",
     search: {
-      keywords: "section region block hero headline banner call to action pricing footer copy edit update revise focused replace",
+      keywords: "section region block hero headline banner call to action pricing footer copy edit update revise focused replace sections regions part parts piece chunk area one single just the only heading title cta faq testimonial text editing change changing updating tweak adjust reword swap fix amend without rewriting not whole page leave rest keep surgical targeted in place handle data-agent-element",
       queries: [
         "Just change the headline on our landing page, leave the rest alone.",
         "Update the pricing section of this page without touching anything else.",

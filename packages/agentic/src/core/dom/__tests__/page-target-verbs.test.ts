@@ -285,14 +285,15 @@ describe('page.read_text', () => {
       .resolves.toMatchObject({ text: '' });
   });
 
-  it('pages a multiline textarea value as normalized display text and warns it is not an editing source', async () => {
+  it('pages a multiline textarea value with its line breaks and spacing and warns it is not an editing source', async () => {
     node<HTMLTextAreaElement>('notes').value = '  Alpha\n    Beta\n  Gamma  ';
     const { execute } = page();
     const read = (cursor?: number) => execute({
       capabilityId: 'page.read_text', input: { handle: 'notes', maxChars: 10, ...(cursor === undefined ? {} : { cursor }) },
     });
-    await expect(read()).resolves.toEqual({ text: 'Alpha Beta', nextCursor: 10, untrustedFields: ['text'] });
-    await expect(read(10)).resolves.toEqual({ text: ' Gamma', untrustedFields: ['text'] });
+    await expect(read()).resolves.toEqual({ text: '  Alpha\n  ', nextCursor: 10, untrustedFields: ['text'] });
+    await expect(read(10)).resolves.toEqual({ text: '  Beta\n  G', nextCursor: 20, untrustedFields: ['text'] });
+    await expect(read(20)).resolves.toEqual({ text: 'amma  ', untrustedFields: ['text'] });
     const readText = PAGE_CAPABILITIES.find(({ id }) => id === 'page.read_text');
     expect(readText?.description).toMatch(/whitespace/i);
     expect(readText?.description).toMatch(/line breaks/i);
@@ -341,4 +342,21 @@ it('resolves an opaque screenshot reference through the host and never returns t
     content: [{ type: 'text', text: 'Captured the viewport (2 × 2).' }, { type: 'image', mimeType: 'image/png', data: 'AQ==' }],
   });
   expect(resolveScreenshot).toHaveBeenCalledWith({ ref: 'frame-one' }, {});
+});
+
+describe('page.read_text content fidelity', () => {
+  it('returns a multi-line field value across pages, without bidi or zero-width characters', async () => {
+    const { execute } = page();
+    const value = '# Title\n\n    indented  twice\n\ttab';
+    node<HTMLInputElement>('entry').outerHTML = '<textarea data-agent-element="entry" data-agent-action="fill"></textarea>';
+    node<HTMLTextAreaElement>('entry').value = value.replace('Title', 'Ti\u202Etle\u200B');
+    const read = (cursor: number) => execute({ capabilityId: 'page.read_text', input: { handle: 'entry', maxChars: 10, cursor } }) as Promise<{ text: string; nextCursor?: number }>;
+    let text = '';
+    for (let cursor: number | undefined = 0; cursor !== undefined;) {
+      const chunk = await read(cursor);
+      text += chunk.text;
+      cursor = chunk.nextCursor;
+    }
+    expect(text).toBe(value);
+  });
 });

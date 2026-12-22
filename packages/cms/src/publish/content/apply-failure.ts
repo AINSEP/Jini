@@ -1,7 +1,8 @@
+import { redactSecrets } from "@jini-ai/core/redaction";
 import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { ForbiddenError } from "../../core/index.js";
 
-import { PublishContentApplyRowError } from "../transfer/index.js";
+import { BLOCKED_PUBLISH_ITEM_MESSAGE, PublishContentApplyRowError } from "../transfer/index.js";
 import type { PublishContentOutcomeRow } from "./plan-rows.js";
 import type { PublishContentHandler } from "./type-registry.js";
 
@@ -25,7 +26,7 @@ function classifyApplyRowFailure(
 ): { outcome: "conflict" | "blocked"; reason: string } | null {
   const copy = (message: string): string => recordFailureCopy({ error, message, operation: "publish.apply", step: "Apply published item" }, { reporter });
   if (error instanceof PublishContentApplyRowError) {
-    return { outcome: error.rowOutcome, reason: copy(error.rowOutcome === "blocked" ? "This item could not be applied. Check its requirements on the destination." : "The destination item changed during publishing. Refresh the plan before applying again.") };
+    return { outcome: error.rowOutcome, reason: copy(publishRowErrorMessage({ error })) };
   }
   if (error instanceof ForbiddenError) {
     return { outcome: "blocked", reason: copy("The publishing account does not have permission to write this item.") };
@@ -37,6 +38,15 @@ function classifyApplyRowFailure(
     };
   }
   return null;
+}
+
+function publishRowErrorMessage({ error }: { error: PublishContentApplyRowError }): string {
+  if (error.rowOutcome === "conflict") {
+    return "The destination item changed during publishing. Refresh the plan before applying again.";
+  }
+  // Empty messages and private diagnostics need the generic reason and the same support reference.
+  if (error.hideMessage || !error.message.trim()) return BLOCKED_PUBLISH_ITEM_MESSAGE;
+  return redactSecrets({ input: error.message });
 }
 
 /**

@@ -22,6 +22,7 @@ import { a2uiSurfaceIdOf, displayOnlySurfaceIdOf } from '@jini-ai/protocol/a2ui'
 import { toolPresentation } from './tool-presentation.js';
 import { isDelegatedWrapperToolName } from './tool-events.js';
 import { isReplyBoundary } from './turn-usage.js';
+import { isSlowRunNotice } from './slow-run-notice.js';
 import { SURFACE_QUESTION_META_KEY } from './question-answer.js';
 import { recordedSurfaceAnswers } from './accepted-input.js';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
@@ -172,6 +173,8 @@ function scanStatus(
 function scanEvent(scan: Scan, event: AgentEvent, index: number): void {
   // Queue acceptance/consumption is user input, not new agent activity. Neither restarts its clock.
   if (isReplyBoundary({ event })) return;
+  // Nor is a slow-run notice: it reports that nothing new appeared.
+  if (isSlowRunNotice({ event })) return;
   if (WORK_EVENT_KINDS.has(event.kind)) scan.lastWorkIndex = index;
   if (isVisible(event)) {
     scan.lastVisible = { index, kind: event.kind };

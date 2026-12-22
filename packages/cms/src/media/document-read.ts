@@ -1,3 +1,4 @@
+import { detectUnicodeEncoding } from '@jini-ai/core/text';
 import type { AssetBlobRepoPort, BlobStorePort, MediaRepoPort } from './ports.js';
 import { MediaNotFoundError, MediaValidationError, type MediaRecord } from './types.js';
 import { decodeDocumentUtf8, MAX_DOCUMENT_BYTES } from './document-ingress.js';
@@ -131,22 +132,48 @@ export const readDocumentText = createDocumentTextReader({});
 
 /** Create one admission owner for a host's document reads. The default reader above is shared
  * process-wide by existing callers: two admitted reads budget at most 100 MiB of source, plus
- * the bounded prepared-text cache. Detached SDK work must cooperate with cancellation to release
- * its allocation; the admission budget cannot preempt synchronous or non-cooperative parsers.
+ * the bounded prepared-text cache. Further reads wait their turn, and stop waiting on abort.
+ * Detached SDK work must cooperate with cancellation to release its allocation; the admission budget cannot preempt synchronous or non-cooperative parsers.
  * @complexity O(1) admission state per reader; source work is delegated to the bounded page reader. */
 export function createDocumentTextReader(_required: Record<string, never>, _optional: Record<string, never> = {}) {
-  let activeDocumentReads = 0;
+  const admission = createReadAdmission({ slots: MAX_CONCURRENT_DOCUMENT_READS });
   const cache: DocumentTextCache = new Set();
   return async function read(required: {
     deps: DocumentReadDeps;
     input: { workspaceId: string; id: string; offset?: number | undefined };
   }, { signal }: { signal?: AbortSignal | undefined } = {}): Promise<DocumentTextPage> {
-    if (activeDocumentReads >= MAX_CONCURRENT_DOCUMENT_READS) {
-      throw new MediaValidationError({ message: 'Two documents are already reading. Please try again when one finishes.' });
-    }
-    activeDocumentReads++;
+    await admission.enter({ signal });
+    // The deadline starts here, not while waiting, so a queued read keeps its full time to finish.
     try { return await readBeforeDeadline({ ...required, cache }, { signal }); }
-    finally { activeDocumentReads--; }
+    finally { admission.leave(); }
+  };
+}
+
+/** First come, first served. A waiting read holds no source bytes, so a batch of uploads can wait
+ * for the memory budget instead of failing. Every admitted read ends within its deadline, which
+ * means the queue always moves; an aborted waiter leaves it at once and rejects with its reason.
+ * @complexity O(1) to enter, leave or abort. */
+function createReadAdmission({ slots }: { slots: number }, _optional: Record<string, never> = {}) {
+  let active = 0;
+  const waiting = new Set<() => void>();
+  return {
+    async enter({ signal }: { signal: AbortSignal | undefined }): Promise<void> {
+      signal?.throwIfAborted();
+      if (active < slots) { active++; return; }
+      await new Promise<void>((resolve, reject) => {
+        const stop = () => { waiting.delete(admit); reject(signal!.reason); };
+        const admit = () => { signal?.removeEventListener('abort', stop); resolve(); };
+        waiting.add(admit);
+        signal?.addEventListener('abort', stop, { once: true });
+      });
+    },
+    /** Hand the slot straight to the next waiter: `active` never dips, so a new read cannot overtake. */
+    leave(): void {
+      const next = waiting.values().next().value;
+      if (!next) { active--; return; }
+      waiting.delete(next);
+      next();
+    },
   };
 }
 
@@ -201,9 +228,14 @@ function pageEnd({ bytes, offset }: { bytes: Uint8Array; offset: number }, _opti
   return end;
 }
 
+/** Page offsets count UTF-8 bytes, so UTF-16 text is converted once, before paging. */
+function utf8Bytes(source: Uint8Array): Uint8Array {
+  return detectUnicodeEncoding({ bytes: source }) === 'utf-8' ? source : new TextEncoder().encode(decodeDocumentUtf8({ bytes: source }));
+}
+
 /** Source bytes are discarded after binary extraction; only the bounded text is retained. */
 async function prepareDocumentText({ deps, media, extractor, signal }: { deps: DocumentReadDeps; media: MediaRecord; extractor: DocumentTextExtractorPort | undefined; signal: AbortSignal }): Promise<PreparedDocumentText> {
   const source = await loadDocumentBytes(deps, { workspaceId: media.workspaceId, sha256: media.source.sha256 });
   signal.throwIfAborted();
-  return extractor ? extractDocumentBytes({ extractor, source, signal }) : { bytes: source, metadata: {} };
+  return extractor ? extractDocumentBytes({ extractor, source, signal }) : { bytes: utf8Bytes(source), metadata: {} };
 }

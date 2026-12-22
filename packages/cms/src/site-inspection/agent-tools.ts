@@ -105,7 +105,7 @@ function siteOverviewTools({ readPermission, capabilitiesVisibilityPermission, d
         "Use when: You need a broad view of what the site can do or where to manage something.",
         "Don't use when: You know the task and want the most relevant tools. Use search_tools.",
         "Arguments: Choose specific sections when you only need screens or content types.",
-        "Returns: The requested parts of the capability directory visible to you.",
+        "Returns: The requested parts of the capability directory. A section you may not read is marked forbidden and has no entries. Listed entries are not filtered by your permissions; each tool and screen checks its own when used.",
         "Side effects: Reads the directory without opening screens or running tools.",
         "Fails when: Access is denied or the directory cannot be loaded.",
       ].join("\n"),

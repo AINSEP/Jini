@@ -90,7 +90,8 @@ function capabilityEntry(entry: PublicEntry, context: GenerationContext): Capabi
     wraps: [...new Set([...wraps(entry, manifest, context.imports, context.providers),
       ...rows.flatMap(row => row.guardDependencies)])].sort(),
     ...(guardSignals.length ? { guardSignals } : {}),
-    importLine: importLine(entry.specifier, entry.sourceFile, name, names.find(item => item.name === name)?.typeOnly ?? false),
+    // Some JSON targets are written by the build, so their import line must not depend on the file existing.
+    importLine: importLine(entry.specifier, entry.sourceFile ?? entry.target, name, names.find(item => item.name === name)?.typeOnly ?? false),
     guardKeywords: reviewed?.guardKeywords ?? [],
     guardPhrases: [],
     guardIdentifiers: name && /^(?:create|use|build|start|register|mount|open|make)[A-Z][a-z]+[A-Z]/.test(name) ? [name] : [],
@@ -106,7 +107,10 @@ interface GenerationContext {
 }
 
 export function generateCapabilities(repoRoot = REPO_ROOT): string {
-  const packages = publicPackages({ repoRoot }).filter(pkg => !pkg.private);
+  // `plugins/` targets are written by the package build. Reading them would make the manifest, and so
+  // its staleness check, differ between a built checkout and a fresh one.
+  const packages = publicPackages({ repoRoot }).filter(pkg => !pkg.private).map(pkg => ({ ...pkg,
+    entries: pkg.entries.map(entry => /^(\.\/)?plugins\//.test(entry.target ?? '') ? { ...entry, sourceFile: undefined } : entry) }));
   const manifests = new Map(packages.map(pkg => [pkg.manifestFile, readManifest(join(repoRoot, pkg.manifestFile))]));
   const descriptions = ['CAPABILITIES.md', 'CAPABILITIES-INDEX.md'].flatMap(file =>
     parseDoc(readFileSync(join(repoRoot, file), 'utf8')).descriptions);

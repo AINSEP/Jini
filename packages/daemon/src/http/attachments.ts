@@ -99,6 +99,7 @@
  * correlation-id-bearing generic `INTERNAL_ERROR`, with the real error reaching a host-owned sink —
  * the same `reportInternalError` shape `media.ts`/`delegated-tools.ts` use.
  */
+import { markOwnedRouteAnswer } from '@jini-ai/core/contracts/server';
 import { open, rm, type FileHandle } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { basename, extname, resolve } from 'node:path';
@@ -223,8 +224,11 @@ export function reportInternalError(
   return host.reportInternalError({ report: { source, batchId, error }, logSource: source, message });
 }
 
-export const failureAnswer = ({ status, error }: { readonly status: number; readonly error: ApiError }): Response =>
-  jsonResponse({ status, body: createApiErrorResponse({ error }) });
+export const failureAnswer = ({ status, error }: { readonly status: number; readonly error: ApiError }): Response => {
+  const answer = jsonResponse({ status, body: createApiErrorResponse({ error }) });
+  // Every 5xx here comes from `reportInternalError`, which already recorded it.
+  return status >= 500 ? markOwnedRouteAnswer({ answer, outcome: 'incident' }) : answer;
+};
 
 /**
  * The answer for an upload failure: an explicitly-classified rejection keeps its real

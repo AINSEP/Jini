@@ -33,7 +33,7 @@ describe('duplex stream JSON', () => {
     const process = child as unknown as ChildProcess;
     session.start({ child: process, runId: 'one', release: vi.fn() });
     for (const runId of ['one', 'two']) {
-      const bound = await session.bind({ input: { runId }, launch: { config: 'same-policy', servers: {} }, staged: { closeToolConnection: undefined } });
+      const bound = await session.bind({ input: { runId }, launch: { config: 'same-policy', servers: {}, invocation: { args: [] } }, staged: { closeToolConnection: undefined } });
       const finish = vi.fn(async () => {});
       const onStdout = vi.fn();
       expect(bound?.child).toBe(process);

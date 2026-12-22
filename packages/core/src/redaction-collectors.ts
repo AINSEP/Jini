@@ -193,3 +193,10 @@ function collectPii(pass: SpanPass, earlier: readonly Span[]): void {
       isLuhnValid(match[0].replace(/\D/g, '')) ? { start: index, end: index + match[0].length, category: CATEGORY.creditCard } : undefined,
   });
 }
+
+/** Find PII in a numeric leaf without applying credential or caller-supplied rules. */
+export function firstPiiCategory(text: string): string | undefined {
+  let category: string | undefined;
+  collectPii({ text, add: (_start, _end, name) => { category ??= name; } }, []);
+  return category;
+}

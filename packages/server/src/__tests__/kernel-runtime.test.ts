@@ -49,8 +49,10 @@ it('gives each kernel a separate state, shares it with its executor, and clears 
     const bRun = await b.lifecycle.start({ contextRef: 'kernel-b' });
     await expect(a.agentExecutor.run({ runId: aRun.run.id, agentId: 'codex', prompt: 'question', cwd: '/work' })).rejects.toMatchObject({ code: 'AGENT_SPAWN_FAILED' });
     await expect(b.agentExecutor.run({ runId: bRun.run.id, agentId: 'codex', prompt: 'question', cwd: '/work' })).rejects.toMatchObject({ code: 'AGENT_SPAWN_FAILED' });
-    expect(aFixture.captured).toEqual([['--host-flag']]);
-    expect(bFixture.captured).toEqual([[]]);
+    // Codex runs also carry the runtime's built-in abilities as developer instructions.
+    const abilities = ['-c', 'developer_instructions="Built-in abilities of this runtime: imageGeneration, webSearch, fileWrite, shell. Prefer these before paid provider tools when they fit and the current permissions allow them."'];
+    expect(aFixture.captured).toEqual([['--host-flag', ...abilities]]);
+    expect(bFixture.captured).toEqual([abilities]);
     await a.close();
     expect(a.agentRuntime.state.capabilities.size).toBe(0);
     expect(b.agentRuntime.state.capabilities.get('codex')).toEqual({ hostFlag: false });

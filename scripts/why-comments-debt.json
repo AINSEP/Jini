@@ -2,6 +2,10 @@
   "version": 1,
   "allow": [
     {
+      "id": "eecdc9577b10",
+      "reason": "Obsolete: toolPermission is no longer checked (any signed-in user may run ordinary plugin tools), so the comment requiring hosts to name it would be false. The deprecation note on the field states the current contract."
+    },
+    {
       "id": "9347221c7061",
       "reason": "Isolation is no longer the default: cliIsolation now defaults to inherit-user, so this test's no-staging expectation follows the new default rather than isolation being off."
     },
@@ -2796,6 +2800,42 @@
     {
       "id": "114af6b0fb5d",
       "reason": "Document ingress now has a configurable payload limit and archive bounds that vary by extension. The replacement comment preserves extension and MIME validation."
+    },
+    {
+      "id": "7ed56be50a34",
+      "reason": "loadBrowserChunk no longer attempts a reload: a tab reloads only when the person confirms. The replacement comment says the failure reaches the caller."
+    },
+    {
+      "id": "5191ca062171",
+      "reason": "Pre-approved actions are now a third reason for approval, so \"only for a protected job or changed spending authority\" is no longer true. The replacement comment lists all three."
+    },
+    {
+      "id": "a796b1a7c9c9",
+      "reason": "A run listener now keeps one SDK session per connected client, not one in total. The replacement comment keeps the desktop default."
+    },
+    {
+      "id": "9209003f6981",
+      "reason": "Automatic reload and its window are gone from this path. The replacement comment says only the person may start the reload."
+    },
+    {
+      "id": "96853d185188",
+      "reason": "Egress refusal copy now uses a neutral default or host-authored hint. The replacement comment keeps the 502 rationale and explains how the copy protects the destination address."
+    },
+    {
+      "id": "3c6aefb018fc",
+      "reason": "The platform helpers import narrow core leaves now, so the primitives barrel list this comment explained (chat-observation included) is gone from the pinned closures."
+    },
+    {
+      "id": "d4208e4b3f3d",
+      "reason": "Reworded in place: command.ts no longer loads the runtime contracts barrel. The replacement keeps 5f12a2970 and names the one helper the command leaf uses."
+    },
+    {
+      "id": "64da2126ee76",
+      "reason": "Reworded in place beside the logger leaf: the replacement keeps 9a2bcb954 and the ToolInputError reason, without the primitives barrel."
+    },
+    {
+      "id": "35c7ab254279",
+      "reason": "The platform helpers import only the text/line-tail leaf now, so the core/text barrel list whose growth this comment explained is gone."
     }
   ]
 }

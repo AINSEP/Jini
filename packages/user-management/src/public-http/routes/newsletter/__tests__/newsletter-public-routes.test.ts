@@ -1,3 +1,4 @@
+import { routeErrorOutcome } from "@jini-ai/core/contracts/server";
 import type { RouteInputContext } from "@jini-ai/core/contracts/server";
 import { describe, expect, it } from "vitest";
 import { NewsletterConfirmTokenInvalidError, NewsletterUnsubscribeTokenInvalidError } from "../../../../newsletter/errors.js";
@@ -75,6 +76,8 @@ describe("newsletterConfirmRoute", () => {
     const deps = confirmDeps({ consume: async () => { throw boom; }, reportFailure: ({ error }) => { seen.push(error); return { errorId: "ERR-9" }; } });
     const res = await newsletterConfirmRoute.handle({ raw: rawWith({ token: "t" }), deps }, { signal });
     expect(res.status).toBe(500);
+    // Marked as already recorded, so the transport sends this page and records no second incident.
+    expect(routeErrorOutcome({ answer: res })).toBe("incident");
     expect(res.headers.get("content-type")).toBe(HTML);
     const body = await res.text();
     expect(body).toContain("<h1>Subscription confirmation unavailable</h1>");
@@ -149,6 +152,8 @@ describe("newsletterUnsubscribe routes", () => {
     });
     const res = await newsletterUnsubscribePostRoute.handle({ raw: rawWith({ token: "t" }), deps }, { signal });
     expect(res.status).toBe(500);
+    // Marked as already recorded, so the transport sends this page and records no second incident.
+    expect(routeErrorOutcome({ answer: res })).toBe("incident");
     const body = await res.text();
     expect(body).toContain("<h1>Unsubscription unavailable</h1>");
     expect(body).toContain("Error ID: ERR-7</p>");

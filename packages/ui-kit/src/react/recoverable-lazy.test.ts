@@ -29,15 +29,15 @@ it('resets the lazy loader after an ordinary import failure', async () => {
   expect(recovery.tryReloadStaleChunk).not.toHaveBeenCalled();
 });
 
-it('offers manual reload after the guard denies another automatic reload', async () => {
-  vi.mocked(recovery.tryReloadStaleChunk).mockReturnValue(false);
+it('offers a reload for a stale chunk and never reloads by itself', async () => {
   const reload = vi.mocked(recovery.reloadCurrentTab).mockImplementation(() => {});
   const View = recoverableLazy(async () => { throw new Error('Loading chunk 14 failed.'); }, 'The view could not open.');
   render(createElement(Suspense, { fallback: 'Loading' }, createElement(View)));
   const alert = await screen.findByRole('alert');
   expect(alert.textContent).toContain('This app was updated');
   expect(alert.textContent).toContain('This tab is running an older version.');
-  expect(recovery.tryReloadStaleChunk).toHaveBeenCalledExactlyOnceWith(window);
+  expect(alert.textContent).toContain('Loading chunk 14 failed.');
+  expect(recovery.tryReloadStaleChunk).not.toHaveBeenCalled();
   expect(reload).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
   expect(reload).toHaveBeenCalledTimes(1);

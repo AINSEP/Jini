@@ -66,6 +66,10 @@ function pageRequestHttpError({ status }: { status: number }): Error {
 function pageRequestStreamError({ value }: { value: unknown }): Error {
   const error = (value ?? {}) as { name?: unknown; code?: unknown; message?: unknown; errorId?: unknown };
   const { name, code, message: guidance, errorId } = error;
+  // Dispatch-time authorization is also actionable when the executor throws before settlement.
+  if (name === 'ClientFacingError' && code === 'FORBIDDEN' && typeof guidance === 'string') {
+    return new Error(guidance);
+  }
   if (name === 'ToolInputError' && typeof guidance === 'string') {
     return new ToolInputError({ message: guidance });
   }
@@ -79,7 +83,7 @@ function pageActionFault({ reference }: { reference: unknown }): Error {
   return new Error(formatIncidentCopy({ message: 'The page action could not be executed.', reference: errorId }));
 }
 
-/** Only a completed gated execution has an output; typed validation can return safe guidance.
+/** Only a completed gated execution has an output; typed validation can return safe guidance and permission refusals can explain access.
  * @complexity O(1) time and space.
  * @overallScore 100
  */
@@ -90,12 +94,19 @@ function completedOutput({ value }: { value: unknown }): unknown {
     case 'denied': throw new ToolInputError({ message: 'The page action was denied.' });
     case 'confirmation-denied': throw new ToolInputError({ message: 'Approval for the page action was declined.' });
     case 'cancelled': throw new ToolInputError({ message: 'Page action cancelled' });
-    case 'failed':
-      if (result.errorKind === 'validation' && typeof result.error === 'string') {
-        throw new ToolInputError({ message: result.error });
-      }
-      throw pageActionFault({ reference: result.errorId });
+    case 'failed': throw pageActionFailure(result);
     case 'timed-out': throw pageActionFault({ reference: result.errorId });
     default: throw new Error('The page action was not completed.');
   }
+}
+
+function pageActionFailure(result: { errorKind?: unknown; error?: unknown; errorId?: unknown }): Error {
+  // A permission refusal is independent of the argument schema and retains its own message.
+  if (result.errorKind === 'forbidden') {
+    return new Error(typeof result.error === 'string' ? result.error : 'You are not allowed to do this.');
+  }
+  if (result.errorKind === 'validation' && typeof result.error === 'string') {
+    return new ToolInputError({ message: result.error });
+  }
+  return pageActionFault({ reference: result.errorId });
 }

@@ -73,7 +73,7 @@ export interface CreateRenderUiToolRegistrationsArgs {
 
 const renderPurpose = 'Display a chart, table, or other visual for the user in the current conversation.';
 const renderSearch = {
-  keywords: 'display render show draw chart graph table dashboard visualize results inline chat',
+  keywords: 'display render show draw chart graph table dashboard visualize results inline chat put a here me build view embed in',
   queries: [
     'Show me a chart of these results right here in the chat.',
     'Draw a table so I can compare these numbers.',

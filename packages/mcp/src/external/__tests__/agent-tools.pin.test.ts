@@ -22,7 +22,7 @@ test("the catalog and schemas equal the snapshot with the B199 live-probe contra
 test("B199: Test connection promises a live saved-server probe that lists tools and closes", () => {
   const tool = catalog.find(entry => entry.name === "external_mcp_test_connection")!;
   assert.match(tool.description, /live/i);
-  assert.match(tool.description, /list(?:s|ing)? (?:advertised )?tools/i);
+  assert.match(tool.description, /list(?:s|ing)? (?:its )?(?:advertised )?tools/i);
   assert.match(tool.description, /clos(?:e|es|ing)/i);
   assert.doesNotMatch(tool.description, /does NOT.*make a network call|configuration-only|configuration resolves cleanly/i);
   assert.match(tool.description, /saved, enabled/i);

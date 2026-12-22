@@ -132,17 +132,19 @@ describe('KitErrorBoundary', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('offers a document reload when a stale lazy chunk cannot be reloaded automatically', async () => {
+  it.each([true, false])('offers a document reload for a stale lazy chunk and never reloads by itself (recoverLoad %s)', async recoverLoad => {
     const automatic = vi.spyOn(chunkRecovery, 'tryReloadStaleChunk').mockReturnValue(false);
     const reload = vi.spyOn(chunkRecovery, 'reloadCurrentTab').mockImplementation(() => {});
     const retry = vi.fn();
-    const View = lazy(async () => { throw new Error('Loading chunk 14 failed.'); });
-    render(<KitErrorBoundary recoverLoad appName="Sample Workspace" onRetry={retry}>
+    const View = lazy(async () => { throw new Error('Unable to preload CSS for /assets/editor-old.css'); });
+    render(<KitErrorBoundary recoverLoad={recoverLoad} appName="Sample Workspace" onRetry={retry}>
       <Suspense fallback="Loading editor"><View /></Suspense>
     </KitErrorBoundary>);
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Sample Workspace was updated');
-    expect(automatic).toHaveBeenCalledExactlyOnceWith(window);
+    expect(alert).toHaveTextContent('Unable to preload CSS for /assets/editor-old.css');
+    expect(automatic).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
     expect(within(alert).getAllByRole('button')).toEqual([within(alert).getByRole('button', { name: 'Reload' })]);
     await userEvent.click(within(alert).getByRole('button', { name: 'Reload' }));
     expect(reload).toHaveBeenCalledExactlyOnceWith(window);

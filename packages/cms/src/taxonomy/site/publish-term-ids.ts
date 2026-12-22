@@ -125,7 +125,8 @@ async function authorizeTermSync(
   }
   const allowed = await authorize({ principalId, permission: TERM_SYNC_PERMISSION, workspaceId });
   if (!allowed.allowed) {
-    throw new PublishContentApplyRowError({ rowOutcome: "blocked", message: `${entityType} '${entityId}' has category or tag changes, and you need '${TERM_SYNC_PERMISSION}' to publish them (${allowed.reason})` });
+    // Keep the authorizer's diagnostic reason with the error, outside the publish report.
+    throw new PublishContentApplyRowError({ rowOutcome: "blocked", message: `${entityType} '${entityId}' has category or tag changes, and you need '${TERM_SYNC_PERMISSION}' to publish them (${allowed.reason})` }, { hideMessage: true });
   }
   return { authorize, outbox };
 }

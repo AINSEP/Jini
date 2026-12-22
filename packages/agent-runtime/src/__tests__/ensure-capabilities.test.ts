@@ -91,3 +91,19 @@ describe('ensureAgentCapabilities — fills the capability gate on the run path,
     expect(mockState.calls).toEqual([]);
   });
 });
+
+describe('help flag matching', () => {
+  beforeEach(() => agentCapabilities.clear());
+
+  it.each([
+    ['      --auto            approve everything', true],
+    ['      --auto=<mode>', true],
+    ['      --auto, -a', true],
+    ['      --auto-something  other', false],
+  ])('reads %j as --auto offered: %s', async (help, offered) => {
+    const launchPath = `/fake/bin/opencode-${help.trim()}`;
+    mockState.responses.set(launchPath, { stdout: help });
+    await ensureAgentCapabilities({ def: getAgentDef({ id: 'opencode' })!, launchPath, env: {} });
+    expect(agentCapabilities.get('opencode')?.autoApprove).toBe(offered);
+  });
+});

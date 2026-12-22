@@ -3,7 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { expect, test, vi } from 'vitest';
 import type { ToolExecutionContext, ToolRegistration } from '@jini-ai/core';
-import { createMemoryCatalog, createSearchEnricher } from '@jini-ai/core/tool-catalog-memory';
+import { createSearchEnricher } from '@jini-ai/core/tool-catalog-memory';
+import { buildToolCatalogQuery, createMemoryCatalogStoreFactory } from '@jini-ai/registry/tool-catalog-builder';
 import type { InstalledAgentPlugin } from '@jini-ai/core/contracts/site/agent-plugins-lifecycle';
 import { createAgentPluginLifecycle } from '../../index.js';
 import { createAgentPluginLayout } from '../../layout.js';
@@ -113,17 +114,20 @@ test('25 skills do not expand the tool description or outrank app tools, and the
     const [registration] = buildAgentPluginToolRegistrations({ sources, ports: f.ports,
       gate: { isCallable: async () => true }, withExtensionApprovalPolicy: ({ registration }) => registration });
     const descriptor = registration!.descriptor;
-    const enricher = createSearchEnricher({ marker: ' | vocab: ', keywords: {}, questions: {} });
-    const indexed = { id: descriptor.id, description: enricher.indexedDescription(
-      { id: descriptor.id, description: descriptor.description!, ...(descriptor.metadata ? { metadata: descriptor.metadata } : {}) },
-      { includeDoc2query: false }) };
     const appTools = [
       { id: 'apps.list', description: 'List installed apps.' },
       { id: 'workspace.apps.list', description: 'List workspace apps with their IDs.' },
       { id: 'team.apps.list', description: 'List apps in the team workspace.' },
     ];
-    const catalog = createMemoryCatalog([indexed, ...appTools]);
-    expect(catalog.search({ query: 'list apps' }, { limit: 3 }).map(hit => hit.id)).toEqual(appTools.map(tool => tool.id));
+    // Search through the builder hosts use: a sectioned description keeps its vocabulary in a separate field.
+    const catalog = buildToolCatalogQuery({
+      source: { list: () => [descriptor, ...appTools] }, storeFactory: createMemoryCatalogStoreFactory({}),
+      enricher: createSearchEnricher({ marker: ' | vocab: ', keywords: {}, questions: {} }),
+      classifier: { classify: () => 'plugin' }, clock: { nowMs: () => 0 },
+    }, { includeDoc2query: false });
+    // The shared ranker's phrase bonus puts the one description that says "List apps" first; the rest follow.
+    // All three places still belong to app tools, not the skill tool.
+    expect(catalog.search({ query: 'list apps' }, { limit: 3 }).map(hit => hit.id)).toEqual(['team.apps.list', 'apps.list', 'workspace.apps.list']);
     expect(catalog.search({ query: 'archive-watermark' }).map(hit => hit.id)).toEqual([toolId]);
     expect(descriptor.description).toBe(small!.description);
     expect(descriptor.description!.length).toBeLessThan(300);
@@ -329,5 +333,21 @@ test('the overlay receives ordinary plugin reads without a host file or an undec
       availableSkills: [{ name: 'citation-format', description: 'Use short citations' }],
     } }, {}]]);
     expect(f.readInstalledSkillFile.mock.calls).toEqual([[{ packageRoot: f.installed.packageRoot, skillPath: f.primary }, { file: 'references/brief.md' }]]);
+  } finally { await f.close(); }
+});
+
+test('the "Use when" line comes from the plugin, on one limited line', async () => {
+  const f = await fixture();
+  try {
+    const useWhen = async (description?: string) => {
+      const { description: _ignored, ...plugin } = f.installed;
+      f.setIndexed([description === undefined ? plugin : { ...plugin, description }]);
+      const [source] = await loadInstalledAgentPluginToolSources({ workspaceId, ports: f.ports });
+      return source!.description.split('\n').find(line => line.startsWith('Use when: '))!;
+    };
+    expect(await useWhen('Draft release notes.')).toBe('Use when: Draft release notes.');
+    expect(await useWhen('Audit\nbillable hours.')).toBe('Use when: Audit billable hours.');
+    expect((await useWhen('word '.repeat(100))).length).toBeLessThanOrEqual('Use when: '.length + 160);
+    expect(await useWhen()).toMatch(/^Use when: (?!Planning\.).+/);
   } finally { await f.close(); }
 });

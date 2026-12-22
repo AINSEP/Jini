@@ -89,7 +89,7 @@ async function performPluginAttachment<E, O>({ state, pluginId, record }: { stat
   const { epoch, target, invocation, capture } = beginAttachment({ state, pluginId, record });
   const { manifest, attachmentSource } = target;
   const sdkSlot: { sdk: PluginSdk | undefined } = { sdk: undefined };
-  const result = await loadPlugin(buildLoadInput({ state, record, target, invocation, capture, sdkSlot }), state.runtimeBinding);
+  const result = await loadPlugin(buildLoadInput({ state, record, epoch, target, invocation, capture, sdkSlot }), state.runtimeBinding);
   if (!result.loaded) {
     throw new PluginLoadError(pluginId, result.reason);
   }
@@ -119,8 +119,8 @@ function beginAttachment<E, O>({ state, pluginId, record }: { state: RuntimeStat
 }
 
 /** The `loadPlugin` argument for one attachment. `sdkSlot` receives the scoped SDK the plugin was built with. */
-function buildLoadInput<E, O>({ state, record, target, invocation, capture, sdkSlot }: {
-  state: RuntimeState<E, O>; record: PluginDiscoveryRecord; target: PluginLoadTarget; invocation: Invocation; capture: Capture;
+function buildLoadInput<E, O>({ state, record, epoch, target, invocation, capture, sdkSlot }: {
+  state: RuntimeState<E, O>; record: PluginDiscoveryRecord; epoch: number; target: PluginLoadTarget; invocation: Invocation; capture: Capture;
   sdkSlot: { sdk: PluginSdk | undefined };
 }, _options = {}): Parameters<typeof loadPlugin>[0] {
   const { runtimeBinding, optional } = state;
@@ -132,7 +132,8 @@ function buildLoadInput<E, O>({ state, record, target, invocation, capture, sdkS
   const moduleImporter = resolveRuntimeImporter({ state, target, record });
   return { ...runtimeBinding, record, manifest, entryPath, coreDeps, importModule: moduleImporter,
     browserProviderApprovals: optional.browserProviderApprovals ?? [],
-    providerContributions: { registry: state.providerContributions },
+    // Factories publish inside loadPlugin, ahead of assertAttachmentCurrent, so it needs its own epoch check.
+    providerContributions: { registry: state.providerContributions, isCurrent: () => state.loadEpochs.get(record.id) === epoch },
     pluginSdkBinding: { ...runtimeBinding.pluginSdkBinding,
       buildSdk: ({ sdk }) => {
         const host = optional.lookup?.();

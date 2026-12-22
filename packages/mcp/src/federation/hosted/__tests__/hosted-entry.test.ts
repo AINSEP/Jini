@@ -104,3 +104,11 @@ test.each([
   expect(caught(() => entry.validateExternalMcpToolNames({ names: oversized, field }))).toEqual(failure);
   expect(caught(() => parse({ raw: " ".repeat(65537) }))).toEqual(failure);
 });
+
+test('a lone "*" is a full grant; mixed with names it is refused', () => {
+  const field = "allowedToolNames";
+  expect(entry.validateExternalMcpToolNames({ names: ["*"], field })).toEqual(["*"]);
+  expect(entry.parseAllowedToolNames({ raw: "*" })).toEqual(["*"]);
+  expect(() => entry.validateExternalMcpToolNames({ names: ["*", "a"], field })).toThrow("'*' is not a valid MCP tool name");
+  expect(() => entry.parseAllowedToolNames({ raw: "*, a" })).toThrow("'*' is not a valid MCP tool name");
+});

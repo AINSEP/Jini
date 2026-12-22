@@ -3,7 +3,7 @@ import { validateSchedule } from '../schedule.js';
 import { contributeRoutineTools, ROUTINE_TOOL_COPY, type RoutineToolsRequired } from '../tools.js';
 import { expect, it, vi } from 'vitest';
 import { createRoutineCommands } from '../commands.js';
-import { RoutineHandlerRegistry, type RoutineJobHandler } from '../handlers.js';
+import { RoutineHandlerSet, type RoutineJobHandler } from '../handlers.js';
 import { createInMemoryRoutineStore } from '../routine-store.js';
 
 const actor = { principalId: 'owner', workspaceId: 'workspace' };
@@ -17,7 +17,7 @@ const autoPay = { autoPay: true, currency: 'USD', capMicros: 50_000_000, per: 'm
 function createFixture() {
   const store = createInMemoryRoutineStore({});
   const start: RoutineJobHandler['start'] = () => ({ completion: Promise.resolve({ status: 'succeeded' }) });
-  const registry = new RoutineHandlerRegistry([
+  const registry = new RoutineHandlerSet([
     { kind: 'reminder', creationApproval: 'none', inputSchema: { type: 'object' }, start },
     { kind: 'agent-run', creationApproval: 'when-agent-created', inputSchema: { type: 'object' }, start },
   ]);
@@ -105,4 +105,24 @@ it('re-arms approval when changing a reminder into an agent job or changing its 
   expect(await commands.update({ actor, id, patch: { schedule: { ...schedule, time: '10:00' } } }, { agent }))
     .toMatchObject({ ok: true });
   expect(approve).toHaveBeenCalledTimes(3);
+});
+
+it('asks the owner before an agent can pre-approve actions or change the job they belong to', async () => {
+  const { commands, approve, agent } = createFixture();
+  const grants = { actions: [{ toolId: 'post', input: { channel: 'news' } }] };
+  approve.mockResolvedValueOnce(false);
+  expect(await commands.create({ actor, draft: { ...draft, job: reminder, grants } }, { agent })).toMatchObject({ reason: 'ROUTINE_APPROVAL_REQUIRED' });
+  const created = await commands.create({ actor, draft: { ...draft, job: reminder, grants } }, { agent });
+  if (!created.ok) throw new Error(created.message);
+  expect(created.routine.grants).toEqual(grants);
+  const { id } = created.routine;
+  approve.mockClear();
+  await commands.update({ actor, id, patch: { name: 'Renamed' } }, { agent });
+  expect(approve).not.toHaveBeenCalled();
+  approve.mockResolvedValue(false);
+  for (const patch of [
+    { schedule: { ...schedule, time: '10:00' } },
+    { grants: { actions: [{ toolId: 'post', input: { channel: 'private' } }] } },
+  ]) expect(await commands.update({ actor, id, patch }, { agent })).toMatchObject({ reason: 'ROUTINE_APPROVAL_REQUIRED' });
+  expect(approve).toHaveBeenCalledTimes(2);
 });

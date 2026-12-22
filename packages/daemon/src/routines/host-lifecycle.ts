@@ -7,7 +7,9 @@ type Log = (entry: { event: string; error: unknown }) => void;
 const defaultLog: Log = () => {};
 
 function report(log: Log, event: string, error: unknown): void {
-  try { log({ event, error }); } catch { /* A diagnostic must not prevent further cleanup. */ }
+  // The host's log port receives the original error object.
+  const entry = { event, error };
+  try { log(entry); } catch { /* A diagnostic must not prevent further cleanup. */ }
 }
 
 export interface OpenRoutineSidecarRequired<Handle> {

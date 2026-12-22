@@ -238,7 +238,7 @@ describe('packed Canvas consumers', () => {
       const installed = join(dir, 'node_modules', '@jini-ai', 'canvas');
       const manifest = readManifest(installed);
       expect(Object.keys(manifest.exports).sort()).toEqual([
-        '.', './adapters/browser-capture', './adapters/excalidraw', './adapters/grapesjs', './adapters/grida-snap', './adapters/parse5', './annotation-canvas',
+        '.', './adapters/browser-capture', './adapters/excalidraw', './adapters/excalidraw/fonts', './adapters/grapesjs', './adapters/grida-snap', './adapters/parse5', './annotation-canvas',
         './board', './document-editor', './document-editor/style.css', './html-editor', './panels', './prototype', './sketch-editor', './sql', './views', './views/core',
       ]);
       for (const target of Object.values(manifest.exports)) {

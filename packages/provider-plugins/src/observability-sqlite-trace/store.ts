@@ -22,7 +22,8 @@ export interface SqliteTraceStore {
   turnStarted(required: { readonly traceId: string; readonly turnId: string }): void;
   recordSpan(required: SpanStart): void;
   finishSpan(required: SpanEnd): void;
-  recordError(required: TraceErrorRecord): void;
+  /** Whether the error was admitted to the local queue. */
+  recordError(required: TraceErrorRecord): boolean;
   recordResourceSample(required: ResourceSampleRecord): void;
   recordTurnPayload(required: AiTracePayloadSizes): void;
   droppedWrites(required: Record<string, never>): number;
@@ -103,12 +104,12 @@ function hasPayloadMeasurements(input: AiTracePayloadSizes, report: FailureRepor
 }
 
 function admitIdentifiers(report: FailureReporter) {
-  return <Input>(normalize: (input: Input) => Input, write: (input: Input) => void) => (input: Input) => {
+  return <Input, Result>(normalize: (input: Input) => Input, write: (input: Input) => Result) => (input: Input) => {
     // Validate before batching so an invalid identity cannot roll back unrelated records.
     const normalized = orFallbackSync({
       work: () => normalize(input), fallback: undefined, step: 'sqlite-trace.identifiers',
     }, { observe: ({ error }) => report({ error }) });
-    if (normalized !== undefined) write(normalized);
+    if (normalized !== undefined) return write(normalized);
   };
 }
 
@@ -162,6 +163,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     else if (event.kind === 'model_turn') sampler?.turnEnded({ traceId: event.traceId, turnId: event.turnId });
     else if (event.kind === 'run_finished') sampler?.runEnded({ traceId: event.traceId });
   });
+  const writeError = admit(ids.error, input => queue.write(() => errorStatement({ input, settings }), true));
   return {
     capture,
     tags: settings.tags,
@@ -169,7 +171,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     turnStarted: admit(ids.turn<{ traceId: string; turnId: string }>, input => sampler?.turnStarted(input)),
     recordSpan: admit(ids.span, input => queue.write(() => spanStartStatement({ input, settings }))),
     finishSpan: admit(ids.spanEnd, input => queue.write(() => spanEndStatement({ input, settings }))),
-    recordError: admit(ids.error, input => queue.write(() => errorStatement({ input, settings }), true)),
+    recordError: input => writeError(input) ?? false,
     recordResourceSample: admit(ids.sample, input => queue.write(() => resourceSampleStatement({ input, settings }))),
     recordTurnPayload: admit(ids.turn<AiTracePayloadSizes>, input => {
       // An IDs-only report has no SQL assignments to enqueue.

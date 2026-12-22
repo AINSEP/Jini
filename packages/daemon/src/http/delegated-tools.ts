@@ -1,5 +1,6 @@
 import { orFallback } from '@jini-ai/core/errors/idioms';
 import { formatIncidentCopy } from '@jini-ai/core/errors/reporter';
+import { handlerErrorKind, permissionRefusalMessage, settledPermissionRefusal } from '../tool-permission-refusal.js';
 import { isToolIncidentId, recordedToolIncident, ReportedToolError } from '../core/tool-incident.js';
 import { APPROVAL_TIMEOUT_MESSAGE } from '../tool-executor-approval.js';
 import type { DelegatedResultCorrelation } from '../delegated-result-correlation.js';
@@ -383,8 +384,8 @@ function delegatedDenial(result: ToolExecutionResult & { status: 'denied' | 'con
  * wire — unless the host supplies `deps.describeInternalError`, whose text then replaces the generic
  * message on every redacted 500 below).
  *
- * `failed` splits in two, on `result.errorKind` (`@jini-ai/daemon`'s `ToolExecutor` sets it from
- * whether the handler threw `@jini-ai/core`'s `ToolInputError`): `'validation'` means the CALLER's
+ * `failed` is mapped by `result.errorKind`. A typed permission refusal is `403 FORBIDDEN` and
+ * carries the required permission when available. `'validation'` means the CALLER's
  * input was the problem — a wrong/missing/malformed field name, a `themeId` that doesn't exist, a
  * path escaping its theme — so it is reported as a real `400 BAD_REQUEST` carrying the handler's own
  * actionable message (the same one a model reads to retry correctly), not redacted. Everything else
@@ -417,11 +418,15 @@ function toolExecutionResultToApiResult(
   }
 }
 
-/** The `failed` arm of {@link toolExecutionResultToApiResult} — see its doc for the three-way split. */
+/** The `failed` arm of {@link toolExecutionResultToApiResult} — see its doc for the outcome mappings. */
 function failedResultToApiError(
   deps: DelegatedToolsHttpDeps,
   { runId, toolId, result }: { readonly runId: string; readonly toolId: string; readonly result: ToolExecutionResult },
 ): ReturnType<typeof createApiError> {
+  // Authorization refusals carry actionable permission text and require no incident or input advice.
+  if (result.errorKind === 'forbidden') {
+    return createApiError({ code: 'FORBIDDEN', message: settledPermissionRefusal(result).error });
+  }
   if (result.errorKind === 'validation') {
     return createApiError({ code: 'BAD_REQUEST', message: result.error ?? 'invalid tool input' },
       result.inputRecovery === undefined ? {} : { details: result.inputRecovery });
@@ -608,6 +613,7 @@ function delegatedExecutionError({ deps, input, error }: {
       details: { invocationCode: error.code, ...(error.reason === undefined ? {} : { reason: error.reason }) },
     });
   }
+  if (handlerErrorKind({ error }) === 'forbidden') return createApiError({ code: 'FORBIDDEN', message: permissionRefusalMessage({ error }) });
   if (error instanceof ToolInputError) return createApiError({ code: 'BAD_REQUEST', message: error.message });
   return reportInternalError({ deps, report: { source: 'delegated-tool-execute', error, runId: input.runId, toolId: input.toolId } });
 }

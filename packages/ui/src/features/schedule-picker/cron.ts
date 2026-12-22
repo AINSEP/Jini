@@ -69,7 +69,10 @@ export function cronPreview({ expression, timezone, now, count = 3 }: {
     // Rebuilt from the typed fields rather than read from `.message`: the preview shows the
     // parser's own copy, never a caught value's text.
     if (error instanceof CronExpressionError) return { error: `${error.code}: ${error.detail}`, runs: [] };
-    if (error instanceof RoutineScheduleError) return { error: error.message, runs: [] };
+    if (error instanceof RoutineScheduleError) {
+      const { message } = error;
+      return { error: message, runs: [] };
+    }
     const detail = error instanceof Error ? error.message : String(error);
     return { error: `CRON_INVALID: ${detail}`, runs: [] };
   }

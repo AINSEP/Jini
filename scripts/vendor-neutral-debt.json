@@ -6,7 +6,7 @@
     "packages/daemon/src/agent-executor/child-stdout.ts": 1,
     "packages/daemon/src/agent-executor/child-stream-events.ts": 5,
     "packages/daemon/src/agent-executor/claude/contracts.ts": 21,
-    "packages/daemon/src/agent-executor/contracts.ts": 26,
+    "packages/daemon/src/agent-executor/contracts.ts": 25,
     "packages/daemon/src/agent-executor/event-translation.ts": 5,
     "packages/daemon/src/agent-executor/http-mcp.ts": 3,
     "packages/daemon/src/agent-executor/index.ts": 15,

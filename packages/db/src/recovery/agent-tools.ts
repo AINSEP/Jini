@@ -138,7 +138,7 @@ Fails when: ToolInputError for unexpected arguments and ForbiddenError without b
       purpose: "Preview restoring the site to a particular checkpoint.",
       description: `Preview restoring the site to a particular checkpoint.
 Use when: You want to see the discarded-write-window disclosure before deciding whether to restore.
-Don't use when: You need to find the checkpoint ID or start the confirmed restore. Use backup_list_restore_points or backup_execute_restore.
+Don't use when: You need to find the checkpoint ID or start the restore. Use backup_list_restore_points or backup_execute_restore.
 Arguments: Pass restorePointId from backup_list_restore_points.
 Returns: plan and disclosure. disclosure contains partial, watermarkBaselineAvailable, and per-category counts or unknown values.
 Side effects: Reads the restore point and watermarks and prepares a gated plan, which may record plan issuance.
@@ -158,7 +158,7 @@ Use when: The user asks to restore a specific backup after reviewing backup_plan
 Don't use when: You only want to see what a restore would discard. Use backup_plan_restore.
 Arguments: Pass restorePointId from backup_list_restore_points. The person confirms in chat.
 Returns: restored: true with restoreRunId, state, and restartRequired on success, or the confirmation outcome when the restore does not run.
-Side effects: Replaces the site's current database state with the chosen backup after confirmation. The restore workflow takes no new checkpoint first.
+Side effects: Replaces the site's current database state with the chosen backup after confirmation. The restore workflow takes no new checkpoint first. This can't be undone.
 Fails when: ToolInputError for malformed input or ForbiddenError without backup.restore. Restore errors include COST_CLASS_UNAVAILABLE, RESTORE_POINT_NOT_FOUND, NOT_AUTHORIZED, PLAN_STALE, TOKEN_EXPIRED, TOKEN_ALREADY_REDEEMED, RESTORE_CONFIRM_MALFORMED, and RESTORE_OPERATION_IN_FLIGHT.`,
       sideEffects: "mutates-durable-state",
       authorization: { permission: "backup.restore" },

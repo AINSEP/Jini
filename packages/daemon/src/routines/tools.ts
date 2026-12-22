@@ -55,6 +55,9 @@ Fails when: The caller cannot access the workspace's routines.`,
         job: { type: "object", properties: { kind: { type: "string" }, input: {} }, required: ["kind", "input"], additionalProperties: false },
         spend: { type: ["object", "null"], properties: { autoPay: { type: "boolean" }, capMicros: { type: "integer" },
           currency: { type: "string" }, per: { enum: ["run", "day", "week", "month"] } }, required: ["autoPay"], additionalProperties: false },
+        grants: { type: "object", required: ["actions"], additionalProperties: false, properties: { actions: { type: "array", maxItems: 20,
+          description: "Tool calls each scheduled run may make once without asking again. The owner sees and approves them on this card. List the exact toolId and complete input; any other tool or input still asks during the run. Payments follow `spend` instead.",
+          items: { type: "object", required: ["toolId", "input"], additionalProperties: false, properties: { toolId: { type: "string" }, input: { type: "object" } } } } } },
         name: { type: "string" }, prompt: { type: "string" }, schedule: SCHEDULE_SCHEMA, agentId: { type: "string" }, model: { type: "string" } } } },
   { name: ROUTINE_SET_ENABLED_TOOL_ID, ...detail, description: "Pauses or resumes a routine after the owner confirms a card. Pass the `revision` from routine_list.",
     inputExample: { id: "weekly-traffic-report", enabled: false, revision: 3 },
@@ -139,6 +142,13 @@ function describeSchedule(schedule: unknown): string {
 type CardFields = Pick<HumanConfirmSpec, "errorCode" | "title" | "description" | "details" | "confirmLabel" | "danger">;
 type ApprovalCardRow = { name?: string; prompt?: string; job?: unknown; spend?: unknown; grants?: RoutineGrants | null; schedule?: unknown; agentId?: string | null | undefined; model?: string | null | undefined };
 
+function grantDetails(grants: RoutineGrants | null | undefined): CardFields["details"] {
+  return [
+    ...(grants?.browser === "full" ? [{ label: "Browser access", value: "This job can act on web pages, including checkout pages. The spending cap does not cover purchases made in the browser." }] : []),
+    ...(grants?.actions ?? []).map(({ toolId, input }) => ({ label: "Runs once per scheduled run without asking", value: `${toolId} ${JSON.stringify(input)}` })),
+  ];
+}
+
 /** Card body: the facts the owner is approving, in their language through `copy`. */
 function cardFields({ copy, title, row, danger = false }: { copy: RoutineCopy; title: RoutineCopyKey; row: ApprovalCardRow; danger?: boolean }): CardFields {
   const label = (key: RoutineCopyKey) => copy({ key }, {});
@@ -149,7 +159,7 @@ function cardFields({ copy, title, row, danger = false }: { copy: RoutineCopy; t
       { label: label("Schedule"), value: describeSchedule(row.schedule) }, { label: label("Prompt"), value: row.prompt ?? "" },
       ...(row.job ? [{ label: "Job", value: JSON.stringify(row.job) }] : []),
       ...(row.spend ? [{ label: "Spending", value: JSON.stringify(row.spend) }] : []),
-      ...(row.grants?.browser === "full" ? [{ label: "Browser access", value: "This job can act on web pages, including checkout pages. The spending cap does not cover purchases made in the browser." }] : []),
+      ...grantDetails(row.grants),
       { label: label("Agent"), value: row.agentId ?? "Default" }, { label: label("Model"), value: row.model ?? "Default" },
     ],
   };
@@ -235,7 +245,10 @@ async function createHandler(tools: Tools, { ctx, options }: Call) {
   const invalid = checkSchedule(tools.host, input.schedule);
   if (invalid) return { created: false, error: invalid };
   const fields = parseJobFields(input);
-  if (!fields.ok) return { created: false, error: fields.error.message, code: fields.error.code };
+  if (!fields.ok) {
+    const { message, code } = fields.error;
+    return { created: false, error: message, code };
+  }
   const draft = { ...fields.value, name, prompt: prompt ?? "", schedule: input.schedule, agentId: optionalText(input.agentId), model: optionalText(input.model) };
   return commitCreation({ tools, ctx, options, draft, actor: checked.actor });
 }

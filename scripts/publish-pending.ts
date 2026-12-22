@@ -26,7 +26,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertJiniPackagePublicationAllowed, discoverJiniPackages, publishOrder, type JiniPackageEntry } from './lib/pack-jini-packages.js';
 import { assertPackedExports } from './lib/packed-exports.js';
-import { assertCompatiblePeerRanges } from './lib/peer-range-compatibility.js';
+import { assertCompatiblePeerRanges, assertDistributionPeersCurrent } from './lib/peer-range-compatibility.js';
 import { checkPluginReleaseConsistency } from './check-plugin-packages.js';
 import { isMainModule } from './lib/is-main-module.js';
 import { assertDocumentedExportRemovals } from './lib/release-export-removals.js';
@@ -177,6 +177,7 @@ export async function main(): Promise<void> {
   const registry = discoverJiniPackages({ workspaceRoot: repoRoot });
   // Check the full public release set, including already-published and optional peer declarations.
   assertCompatiblePeerRanges({ packages: [...registry.values()].map(entry => entry.pkg) });
+  assertDistributionPeersCurrent({ packages: [...registry.values()].map(entry => entry.pkg) });
   const publicNames = publishOrder({ registry, names: [...registry.keys()] }).filter(
     (name) => registry.get(name)!.pkg.private !== true,
   );

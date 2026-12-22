@@ -176,7 +176,9 @@ export const contributeWidgetPublish = (policy: {
     write: ctx => writePublishedWidget(ctx, policy),
     errors: {
       conflict: [policy.VersionConflictError, WidgetVersionConflictError],
-      blocked: [WidgetForbiddenError, WidgetTypeUnregisteredError, WidgetConfigValidationError, policy.EntrySlugConflictError, policy.EntryFieldValidationError, policy.ContentTypeNotActiveError],
+      // Authorizer reasons and principal IDs are private diagnostics.
+      blockedWithoutDetails: [WidgetForbiddenError],
+      blocked: [WidgetTypeUnregisteredError, WidgetConfigValidationError, policy.EntrySlugConflictError, policy.EntryFieldValidationError, policy.ContentTypeNotActiveError],
     },
   });
 
@@ -236,7 +238,9 @@ export const contributeWidgetAreaPublish = (policy: Parameters<typeof contribute
     },
     errors: {
       conflict: [policy.VersionConflictError, WidgetAreaConflictError],
-      blocked: [WidgetForbiddenError, WidgetInstanceNotFoundError, WidgetAreaNotFoundError, policy.EntrySlugConflictError],
+      // Authorizer reasons and principal IDs are private diagnostics.
+      blockedWithoutDetails: [WidgetForbiddenError],
+      blocked: [WidgetInstanceNotFoundError, WidgetAreaNotFoundError, policy.EntrySlugConflictError],
     },
   });
 

@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/cms",
-  "version": "0.7.43",
+  "version": "0.7.44",
   "description": "Content-model capability for Jini-hosted products: framework-free contracts, ports, and domain services in `/core` and per-domain subpaths; Node-bound adapters in domain-specific subpaths.",
   "license": "Apache-2.0",
   "repository": {
@@ -5898,7 +5898,8 @@
     "sharp": "^0.35.5",
     "typescript": "^5.6.0",
     "unpdf": "^1.9.1",
-    "jsdom": ">=26 <30"
+    "jsdom": ">=26 <30",
+    "vitest": "^3.2.6"
   },
   "dependencies": {
     "@jini-ai/core": "workspace:^",

@@ -215,6 +215,19 @@ test("importMediaEntity without a video cap refuses a 60 MiB video at the genera
   assert.equal(result.status, "blocked");
 });
 
+/** Why: the general upload cap bounds media replacements only. A library document has its own 100 MiB
+ *  ceiling, so publishing one over the general cap must not be refused. Library documents have no
+ *  duplicate or replace path: both are refused by kind, before any size check. */
+test("importMediaEntity imports a new 60 MiB library document without a general-cap refusal", async () => {
+  const bytes = sizedBytes({ size: SIXTY_MIB, magic: [...Buffer.from("%PDF-1.7")] });
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  const deps = makeDeps();
+  const result = await importMediaEntity({ deps, input: { workspaceId: WORKSPACE_ID,
+    record: makeRecord({ kind: "document", originalFilename: "guide.pdf", source: { sha256, private: true } }),
+    bytes, blobCreatedByPrincipal: "importer-1", baseVersion: null } });
+  assert.deepEqual(result, { status: "imported", id: "source-asset-1", blobWritten: true });
+});
+
 test("malformed source and missing bytes are separate import refusals and leave the destination empty", async () => {
   const deps = makeDeps();
   const base = { workspaceId: WORKSPACE_ID, record: makeRecord(), bytes: HELLO_BYTES, blobCreatedByPrincipal: "importer", baseVersion: null };

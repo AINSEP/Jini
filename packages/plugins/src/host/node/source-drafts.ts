@@ -1,5 +1,5 @@
 import { pathExists } from "./open-flags.js";
-import { PluginSourceError } from '../plugin-tool-errors.js';
+import { PluginReloadApprovalRequiredError, PluginSourceError } from '../plugin-tool-errors.js';
 /** Site-scoped source authoring. Drafts never enter discovery; publication belongs to the
  * existing installer. Node filesystem effects live here, host SDK/policy/reload stay ports. */
 import { lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile, unlink } from 'node:fs/promises';
@@ -315,6 +315,12 @@ function recordReloadFailure({ error, tracker, reporter }: {
 }
 
 function reloadFailureCopy({ error }: { error: unknown }): string {
+  // Only the typed approval refusal carries copy produced by the host's formatter.
+  const approvalCopy = orFallbackSync({
+    work: () => error instanceof PluginReloadApprovalRequiredError ? `${error.message} (${error.code})` : undefined,
+    fallback: undefined, step: 'Read plugin reload approval guidance',
+  });
+  if (approvalCopy !== undefined) return approvalCopy;
   // The loader's fixed classifications give an author a next step without returning its cause.
   const reason = orFallbackSync({
     work: () => error instanceof PluginLoadError ? error.reason : undefined,

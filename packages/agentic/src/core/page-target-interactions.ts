@@ -1,6 +1,6 @@
 import { ToolInputError } from '@jini-ai/core';
 import type { PageDragInput } from '@jini-ai/core/contracts/site/agentic-dom';
-import { assertPageFieldWritable, normalizeAgentLabel } from './guards.js';
+import { assertPageFieldWritable, normalizeAgentContent } from './guards.js';
 import type { OriginalPageInteraction, PageDriver, PageInteractionMethod } from './page-driver.js';
 import { requireHandle } from './page-interactions.js';
 
@@ -35,7 +35,7 @@ async function readPageText(
   const raw = await driver.readText!({ handle }, options);
   options.signal?.throwIfAborted();
   // Cursor offsets apply to the normalized public stream, never to positions in private markup.
-  const chars = Array.from(normalizeAgentLabel({ raw }, { maxLength: Infinity }).text);
+  const chars = Array.from(normalizeAgentContent({ raw }));
   const end = cursor + limit;
   return { text: chars.slice(cursor, end).join(''), ...(end < chars.length ? { nextCursor: end } : {}), untrustedFields: ['text'] };
 }

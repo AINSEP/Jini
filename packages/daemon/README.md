@@ -95,7 +95,10 @@ With `@jini-ai/server`, pass that loader as `featureOptions.terminal.loadSpawnPt
   routine off through it after its run. Without it the routine stays enabled with no next run, and
   the service logs `ROUTINES_ONCE_WITHOUT_STORE` once. A routine's `missedRun` setting is
   `catch-up-one` (the default: one late run for all missed slots) or `skip` (no run, one `skipped`
-  run record with the missed count).
+  run record with the missed count). `grants.actions` lists exact tool calls the owner approved with
+  the schedule: a scheduled run makes each one once without a card, and anything else still asks.
+  The host forwards the job context's `actionGate` with `scheduled` and `spendGate` on the run's
+  `RunRef` (through `resolveRunScope` for delegated tools), using the same instance for every call.
 - **Run-orchestration helpers** (`run/`) — `runResultFromStatus`, `deriveRunErrorCode`,
   `decideSafeRunRetry`, `classifyProcessExitFailure`, `resumableFromProcessExit`, and the
   `SAFE_RUN_RETRY_STRATEGY`/backoff constants — product-neutral retry/failure classification.

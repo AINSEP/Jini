@@ -153,7 +153,7 @@ export function createDeckStore({ storage, changed, newId, sanitizer, workspaceI
     }
     changed();
   }
-  return { list: storage.list, get, create, edit, deleteDeck };
+  return { list: storage.list, get, create, edit, deleteDeck, get workspaceId() { return workspaceId; } };
 }
 
 export type DeckStore = ReturnType<typeof createDeckStore>;

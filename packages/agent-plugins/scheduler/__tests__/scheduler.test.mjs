@@ -103,3 +103,38 @@ test('tool schemas accept the supported reminder shapes and reject unexpected fi
   assert.equal(schema.validate({ name: 'Host job', schedule: { kind: 'hourly', minute: 5 },
     job: { kind: 'host.custom', input: { host: 'value' } } }).valid, true);
 });
+
+test('every declared tool runs its scheduler operation, and writes name what they affect', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { tools } = JSON.parse(await readFile(new URL('../jini-agent-tools.json', import.meta.url), 'utf8'));
+  const calls = [];
+  const row = { id: 'job', name: 'Morning brief', schedule: { kind: 'hourly', minute: 5 } };
+  const scheduler = new Proxy({}, {
+    get: (_target, method) => async input => {
+      calls.push([method, input]);
+      return method === 'get' ? row : { method };
+    },
+  });
+  const draft = { name: 'Morning brief', schedule: row.schedule, job: { kind: 'reminder', input: { text: 'Brief' } } };
+  const inputs = { context: {}, create: draft, list: {}, history: {}, update: { id: 'job', patch: { name: 'Brief' } },
+    pause: { id: 'job' }, resume: { id: 'job' }, cancel: { id: 'job' } };
+  assert.deepEqual(tools.map(tool => tool.name), Object.keys(inputs).map(key => `scheduler_${key}`));
+  for (const { name, module, effect } of tools) {
+    const key = name.slice('scheduler_'.length);
+    const tool = (await import(new URL(`../${module}`, import.meta.url))).default.withWorkspace({ scheduler, timeZone: 'UTC' });
+    calls.length = 0;
+    const result = await tool.invoke({ input: inputs[key] });
+    // `context` reports the registered job types; every other tool passes its input straight through.
+    if (key === 'context') assert.deepEqual(result.handlers, { method: 'handlers' });
+    else assert.deepEqual(calls, [[key, inputs[key]]]);
+    assert.equal(typeof tool.describeAffectedResources, effect === 'read' ? 'undefined' : 'function', name);
+    if (effect === 'read') continue;
+    const expected = key === 'update' ? 'Brief' : 'Morning brief';
+    assert.match((await tool.describeAffectedResources({ input: inputs[key] }))[0], new RegExp(`^${expected}, hourly at :05 `), name);
+  }
+});
+
+test('a tool without a workspace scheduler says so', async () => {
+  const list = (await import('../tools/list.mjs')).default;
+  assert.equal((await list.invoke({ input: {} })).error, 'SCHEDULER_UNAVAILABLE');
+});

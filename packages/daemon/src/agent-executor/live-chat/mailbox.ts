@@ -389,6 +389,11 @@ function pendingRows({ db, addresses, time, limit }: { db: Store; addresses: rea
     .map(row => ({ ...toPeerMail(row), recipient: String(row.recipient) }));
 }
 
+function dropAddress({ db, lease, address }: { db: Store; lease: string; address: string }) {
+  db.prepare('DELETE FROM peers WHERE name=? AND lease=?').run(address, lease);
+  db.prepare('DELETE FROM peer_state WHERE name=? AND lease=?').run(address, lease);
+}
+
 function dropLeases({ db, lease }: { db: Store; lease: string }) {
   db.prepare('DELETE FROM peers WHERE lease=?').run(lease);
   db.prepare('DELETE FROM peer_state WHERE lease=?').run(lease);
@@ -404,6 +409,8 @@ export function createMailboxInbox({ directory = join(homedir(), '.jini-mailbox'
   const db = openStore({ directory });
   const lease = randomUUID();
   const held = new Map<string, MailboxAddressState>();
+  /** Addresses whose release failed. They stay leased, so the next heartbeat drops them instead of renewing them. */
+  const releasing = new Set<string>();
   let closed = false;
 
   function transaction<T>({ work, readOnly = false }: { work: (time: number) => T; readOnly?: boolean }): T {
@@ -417,6 +424,7 @@ export function createMailboxInbox({ directory = join(homedir(), '.jini-mailbox'
 
   /** Renews every held lease at once. A lease that expired while the host slept is taken back if the name is still free. */
   function heartbeat() {
+    for (const address of releasing) release({ address });
     const lost = transaction({ work: time => renewLeases({ db, lease, held, time }) });
     for (const address of lost) held.delete(address);
     if (lost.length) {
@@ -433,15 +441,15 @@ export function createMailboxInbox({ directory = join(homedir(), '.jini-mailbox'
     const state = checkState({ state: requested });
     transaction({ work: time => holdAddress({ db, lease, address, state, time, owned: owns({ address }) ? held.get(address) : undefined }) });
     held.set(address, state);
+    releasing.delete(address);
   }
 
   function release({ address }: { address: string }) {
     if (!held.has(address)) return;
-    transaction({ work: () => {
-      db.prepare('DELETE FROM peers WHERE name=? AND lease=?').run(address, lease);
-      db.prepare('DELETE FROM peer_state WHERE name=? AND lease=?').run(address, lease);
-    } });
+    releasing.add(address);
+    transaction({ work: () => dropAddress({ db, lease, address }) });
     held.delete(address);
+    releasing.delete(address);
   }
 
   function pendingFor({ addresses, perRecipient = 8 }: { addresses: readonly string[]; perRecipient?: number }): MailboxInboxMessage[] {

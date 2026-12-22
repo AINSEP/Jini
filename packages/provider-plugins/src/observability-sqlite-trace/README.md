@@ -113,6 +113,24 @@ const observability = await providerHost.initialize({ contract: 'observability',
 The port supports async implementations and `?` positional binding. Each initialized
 provider owns and closes its connection. Both connections can use the same trace file.
 
+### One-call local store: `openDefaultLocalTrace`
+
+`openDefaultLocalTrace({ appName, dataDir }, options)` from
+`@jini-ai/provider-plugins/observability-sqlite-trace/default` opens both ports over one file.
+It returns `undefined` when the store cannot be opened.
+
+| Option | Meaning |
+|---|---|
+| `path` | Trace file; default `<dataDir>/traces/<appName>.sqlite` |
+| `scenario`, `commit` | Tags on every record; default `default` and `unknown` |
+| `retention` | `{ maxAgeMs, maxBytes }`, or `false` to keep every record |
+| `onFailure` | Receives `{ error }` for every storage failure; the console warns once |
+
+**Bundled apps must declare `better-sqlite3` themselves.** The helper loads it with
+`createRequire` from its own location, so a bundler (esbuild and similar) neither inlines it nor
+records the dependency. Add `better-sqlite3` to the app's `dependencies`, or the packaged app
+reports `OBSERVABILITY_SQLITE_UNAVAILABLE`.
+
 ### Adapter for the server host's better-sqlite3 driver
 
 ```ts

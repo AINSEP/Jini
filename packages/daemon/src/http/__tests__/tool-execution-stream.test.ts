@@ -152,3 +152,15 @@ describe('writeToolExecution terminal line', () => {
     expect(reportFailure).not.toHaveBeenCalled();
   });
 });
+
+it('streams a permission refusal without creating an incident or exposing unrelated fields', async () => {
+  const stream = new FakeLineStream();
+  const reportFailure = failureSpy();
+  const error = 'You are not allowed to do this. Required permission: settings.write.';
+  const result: ToolExecutionResult = { executionId: 'denial', status: 'failed', errorKind: 'forbidden', error, output: 'private' };
+
+  await writeToolExecution({ stream, call, executor: executorThatResolves(result) }, { reportFailure });
+
+  expect(stream.lines).toStrictEqual([{ type: 'result', result: { executionId: 'denial', status: 'failed', errorKind: 'forbidden', error } }]);
+  expect(reportFailure).not.toHaveBeenCalled();
+});

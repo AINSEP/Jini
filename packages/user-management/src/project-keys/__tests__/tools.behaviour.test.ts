@@ -28,8 +28,11 @@ const port = (over: Partial<ProjectKeysPort> = {}): ProjectKeysPort => ({ list: 
 
 test("the catalog declares the three tools with their permissions and the revoke-only input", () => {
   const catalog = createProjectKeysCatalog({ readPermission: "read", restartPermission: "restart", descriptions: { list: "L", use: "U", restart: "R" } });
-  expect(catalog.map(tool => [tool.name, tool.description, tool.authorization?.permission, tool.sideEffects])).toEqual([
-    ["project_keys_list", "L", "read", "none"], ["project_key_use", "U", "resolved-per-kind", "mutates-durable-state"], ["site_restart", "R", "restart", "mutates-durable-state"]]);
+  // The first line of each description is the catalog's own summary followed by the host's text.
+  expect(catalog.map(tool => [tool.name, tool.description.split("\n")[0], tool.authorization?.permission, tool.sideEffects])).toEqual([
+    ["project_keys_list", "List shared project keys granted to this site without revealing secret values. L", "read", "none"],
+    ["project_key_use", "Detach a granted shared project key from this site (revoke only; use must be false). U", "resolved-per-kind", "mutates-durable-state"],
+    ["site_restart", "Request a restart of this site process after explicit human confirmation so updated provider settings take effect. R", "restart", "mutates-durable-state"]]);
   expect(catalog[1]?.inputSchema).toMatchObject({ required: ["keyId", "use"], properties: { use: { const: false } } });
   expect([...projectKeysRisk]).toEqual(catalog.map(tool => [tool.name, tool.sideEffects]));
 });

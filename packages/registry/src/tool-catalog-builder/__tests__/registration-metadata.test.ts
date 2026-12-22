@@ -18,26 +18,33 @@ function fixture(descriptor: ToolDescriptor) {
   return { required, entries: () => entries };
 }
 
-test('registered search metadata reaches the existing enricher, with authored text kept separate', () => {
-  const f = fixture({ id: 'notes_edit', description: 'Edit a note.', metadata: {
+test.each([
+  ['plain', 'Edit a note.'],
+  ['structured', 'Edit a note.\nUse when: The note needs an edit.'],
+])('indexes registered vocabulary separately from %s authored text', (_, description) => {
+  const f = fixture({ id: 'notes_edit', description, keywords: 'revision', metadata: {
     search: { keywords: 'registered vocabulary', queries: ['Change this note.'] },
     approval: { class: 'edit', confirmation: 'direct' },
   } });
   const query = buildToolCatalogQuery(f.required);
-  expect(f.entries()[0]!.description).toBe('Edit a note. — keywords: registered vocabulary Change this note.');
-  expect(query.describe({ id: 'notes_edit' })?.description).toBe('Edit a note.');
-  expect(query.search({ query: 'registered' })[0]!.description).toBe('Edit a note.');
+  expect(f.entries()[0]).toMatchObject({
+    description,
+    keywords: 'revision registered vocabulary Change this note.',
+  });
+  expect(query.describe({ id: 'notes_edit' })?.description).toBe(description);
+  expect(query.search({ query: 'registered' })[0]!.description).toBe(description);
 });
 
 test('metadata and legacy dictionaries preserve independent vocabulary/question disabling', () => {
-  const f = fixture({ id: 'notes_edit', description: 'Edit a note.', metadata: { search: { keywords: 'registered vocabulary', queries: ['Change this note.'] } } });
+  const f = fixture({ id: 'notes_edit', description: 'Edit a note.', keywords: 'revision', metadata: { search: { keywords: 'registered vocabulary', queries: ['Change this note.'] } } });
   buildToolCatalogQuery(f.required, { includeDoc2query: false });
-  expect(f.entries()[0]!.description).toBe('Edit a note. — keywords: registered vocabulary');
+  expect(f.entries()[0]).toMatchObject({ description: 'Edit a note.', keywords: 'revision registered vocabulary' });
   buildToolCatalogQuery(f.required, { includeSearchKeywords: false });
   expect(f.entries()[0]!.description).toBe('Edit a note.');
+  expect(f.entries()[0]).not.toHaveProperty('keywords');
   const legacy = fixture({ id: 'notes_edit', description: 'Edit a note.' });
   buildToolCatalogQuery(legacy.required);
-  expect(legacy.entries()[0]!.description).toBe('Edit a note. — keywords: fallback noun Fallback question?');
+  expect(legacy.entries()[0]).toMatchObject({ description: 'Edit a note.', keywords: 'fallback noun Fallback question?' });
 });
 
 test('unowned and inherited dictionary keys remain plain authored descriptions', () => {

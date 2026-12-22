@@ -7,7 +7,7 @@ it('keeps typed peer transport codes and leaves unknown failures to the incident
   const err = new PublishContentPeerTransportError({ code: 'EGRESS_REFUSED', message: 'destination refused', redact: ({ text }) => ({ text }) });
   // A 502 peer failure answers fixed copy and the reporter's incident id, recorded exactly once.
   const { reporter, reports } = createRecordingReporter({ ids: ['ERR-1111-1111-1111-0001'], iso: '2026-01-01T00:00:00.000Z' });
-  expect(knownPeerActionRefusal({ err }, { reporter })).toEqual({ status: 502, body: { error: 'The destination address is blocked. Check the allowed development hosts in publishing settings. (error ERR-1111-1111-1111-0001)', code: 'EGRESS_REFUSED' } });
+  expect(knownPeerActionRefusal({ err }, { reporter })).toEqual({ status: 502, body: { error: 'The destination address is blocked. Check the publishing host’s outbound address policy. (error ERR-1111-1111-1111-0001)', code: 'EGRESS_REFUSED' } });
   expect(reports).toHaveLength(1);
   expect(knownPeerActionRefusal({ err: new Error('private detail') })).toBeUndefined();
 });
@@ -20,4 +20,21 @@ it('refuses overwrite selection before the deferred peer secret read', async () 
     openPeer: async () => { opened = true; throw new Error('opened secret'); }, plan: async () => ({}),
   } })).rejects.toThrow('session required');
   expect(opened).toBe(false);
+});
+
+it.each([
+  ['PEER_CANNOT_OVERWRITE', 'The destination runs an older version that cannot overwrite content. Update it before publishing again.'],
+  ['PEER_UNREACHABLE', 'Could not reach the publishing destination. Check that it is online and reachable.'],
+  ['PEER_RESPONSE_INVALID', 'The publishing destination returned an invalid response. Check that the destination is a compatible site.'],
+  ['PEER_REJECTED', 'Could not complete the request to the destination. Check the destination and connection.'],
+] as const)('returns fixed recovery copy for %s', (code, error) => {
+  const err = new PublishContentPeerTransportError({ code, message: 'private.example returned private data', redact: ({ text }) => ({ text }) });
+  expect(knownPeerActionRefusal({ err })).toEqual({ status: 502, body: { code, error } });
+});
+
+it('uses the host’s egress hint in the peer refusal', () => {
+  const err = new PublishContentPeerTransportError({ code: 'EGRESS_REFUSED', message: 'private.example refused', redact: ({ text }) => ({ text }) });
+  expect(knownPeerActionRefusal({ err }, { egressHint: 'Check PUBLISH_ALLOWED_HOSTS.' })).toEqual({
+    status: 502, body: { error: 'The destination address is blocked. Check PUBLISH_ALLOWED_HOSTS.', code: 'EGRESS_REFUSED' },
+  });
 });

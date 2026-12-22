@@ -7,7 +7,7 @@ export const toolMetadata = {
   "media_generate_asset": {
     title: "Generate a new image",
     search: {
-      keywords: "image generate AI art artwork draw design logo banner illustration create picture prompt",
+      keywords: "image generate AI art artwork draw design logo banner illustration create picture prompt images generated generating created drawing make making",
       queries: [
         "Can you generate an image of a red bicycle for me?",
         "I need a logo — can you create one with AI?",
@@ -21,7 +21,7 @@ export const toolMetadata = {
   "media_list_providers": {
     title: "List media generation providers",
     search: {
-      keywords: "image video generation provider list configured saved credential key setup connection models",
+      keywords: "image video generation provider list configured saved credential key setup connection models which ai set up api available providers images videos",
       queries: [
         "Which image and video generation providers have a saved connection?",
         "Can you list the AI media vendors this site knows about?",

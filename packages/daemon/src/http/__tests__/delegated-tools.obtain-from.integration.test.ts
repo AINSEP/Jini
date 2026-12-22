@@ -43,7 +43,7 @@ const GATEWAYS = [{ name: 'unconstrained gateway', requireReadOnly: false }, { n
 function missingTheme(schema: Record<string, string>, guidance?: string[]) {
   return { ok: false, error: { code: 'BAD_REQUEST', message: MISSING_TEXT, details: { stage: 'invalid_command_arguments',
     command: { id: 'theme_open', description: '', readOnly: true, inputSchema: schemaOf(schema), inputExample: { themeId: 'example-theme' } },
-    issues: [{ kind: 'missing', path: '/themeId', schema }], ...(guidance === undefined ? {} : { guidance }) } } };
+    issues: [{ kind: 'missing', path: '/themeId', schema, expectedType: 'string', receivedType: 'undefined' }], ...(guidance === undefined ? {} : { guidance }) } } };
 }
 
 describe('delegated tool route: nested command validation', () => {
