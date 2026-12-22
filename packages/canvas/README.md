@@ -18,6 +18,7 @@ Headless design commands and A2UI page documents with opt-in browser editing, ca
 | `/html-editor` | Inject the editing engine and source-range parser | React, Jini UI |
 | `/views/core` | Validate, edit, compile and rebase persisted A2UI pages and build discovery | None |
 | `/views` | Render or edit a page using host ports and the shared A2UI renderer | React, host-supplied Jini UI renderer |
+| `/settings-form` | `SchemaForm`: edit settings described by a JSON Schema, with an optional data-binding port | React |
 | `/adapters/excalidraw` | Use the stock sketch editor and board scene | React, React DOM, Jini UI, Excalidraw |
 | `/adapters/grapesjs` | Use the stock HTML editor and bound source helpers | React, Jini UI, GrapesJS |
 
