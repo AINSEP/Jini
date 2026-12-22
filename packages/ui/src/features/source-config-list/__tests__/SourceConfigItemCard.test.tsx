@@ -498,3 +498,8 @@ it('the expanded source configuration retains its private selectors', async () =
     for (const token of node.classList) if (token.startsWith('jini-ui-source-config-')) expect(CSS).toContain(`.${token}`);
   }
 });
+
+it('keeps a room for the name on a narrow screen by wrapping the actions', () => {
+  expect(ruleBody('.jini-ui-source-config-item-card-head')).toContain('flex-wrap: wrap');
+  expect(ruleBody('.jini-source-config-item-card-summary')).toContain('flex: 1 1 12rem');
+});
