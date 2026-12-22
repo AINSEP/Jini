@@ -42,7 +42,7 @@ export type MediaGridOrder = "created" | "alphabetical";
  * `hasUntypedActive` describe every matching row in the workspace, never just this page.
  */
 export interface MediaGridPage {
-  media: (AdminMedia & { trashDaysRemaining?: number })[];
+  media: (AdminMedia & { trashDaysRemaining?: number | null })[];
   retentionDays?: number;
   nextCursor: string | null;
   counts: Record<MediaGridTab, number>;

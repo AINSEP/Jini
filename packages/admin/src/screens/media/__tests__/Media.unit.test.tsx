@@ -192,6 +192,13 @@ it("renders loaded shape, bytes and the viewer-local upload date, but no metadat
   expect(beachImage).toHaveClass("media-card-media--long");
 });
 
+it("says a trashed asset without a deadline is kept until deleted", () => {
+  const { view } = setup({ media: [{ ...beach, status: "trashed" as const, trashDaysRemaining: null }] });
+  render(view({ tabId: "trash" }));
+  expect(screen.getByText("Kept until deleted")).toBeVisible();
+  expect(screen.queryByText(/days left/)).toBeNull();
+});
+
 it("targets purge to the named trashed asset and clears the confirmation on Cancel", async () => {
   const user = userEvent.setup();
   const trashed = { ...beach, status: "trashed" as const, trashDaysRemaining: 17 };
