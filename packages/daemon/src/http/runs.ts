@@ -305,7 +305,7 @@ export const runStartRoute = defineJsonRoute<RunCreateRequest, RunStartResponse,
 /** `GET /api/runs` — lists runs, with optional `contextRef`, `limit` and `order` query parameters. */
 export const runListRoute = defineJsonRoute<RunListRequest, RunListResponse, RunHttpDeps>({ method: 'get', path: '/api/runs', parse: parseRunList, handle: async ({ input, deps }) => {
   const runs = await deps.lifecycle.list({}, input.contextRef === undefined ? {} : { contextRef: input.contextRef });
-  return ok({ value: { runs: orderRuns({ runs, order: input.order, limit: input.limit }) } });
+  return ok({ value: { runs: orderRuns({ runs, ...input }) } });
 } });
 
 export const runStatusRoute = defineJsonRoute<string, RunStatusResponse, RunHttpDeps>({

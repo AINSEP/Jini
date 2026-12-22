@@ -809,7 +809,7 @@ describe('runRoutes requireAuth', () => {
       ? { ok: true, caller: { userId: 'u1' } }
       : { ok: false, error: { code: 'UNAUTHORIZED', message: 'sign in first' } };
     const lifecycle = makeLifecycle();
-    const routes = runRoutes({ deps: makeDeps({ lifecycle, onStarted, requireAuth }), host: fakeDaemonRouteHost({ originPolicy: testOriginPolicy }) });
+    const routes = runRoutes({ deps: makeDeps({ lifecycle, onStarted, requireAuth }), host: fakeDaemonRouteHost({}, { originPolicy: testOriginPolicy }) });
     expect(describeRoutes({ routes }).every((route) => route.gates[0] === 'require-auth')).toBe(true);
     const send = serveRoutes({ routes });
     const refused = await send(jsonRequest({ path: '/api/runs', method: 'POST' }, { body: { contextRef: 'c' } }));
