@@ -6,3 +6,4 @@ export {
   createBrowserSpeechSynthesis, SpeechPlaybackError,
   type BrowserSpeechSynthesis, type LocalSpeechVoice, type SpeakOptions,
 } from "./speech-synthesis.js";
+export { createBridgeTranscriber } from "./bridge-transcriber.js";

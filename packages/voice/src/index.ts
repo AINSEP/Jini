@@ -3,6 +3,7 @@ export type { UnsupportedVoicePlatformError } from "./core/unsupported-platform.
 export type { PushToTalkCapture, VoiceInputSource } from "./contracts/capture.js";
 export { validateMonoPcmWav } from "./contracts/pcm-wav.js";
 export type {
+  EncodedAudioBridge,
   EncodedAudioTranscriber,
   EncodedAudioTranscriptionRequest,
   SpeechBridge,
