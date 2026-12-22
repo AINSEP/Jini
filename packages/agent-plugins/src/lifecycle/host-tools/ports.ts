@@ -10,6 +10,7 @@ import type { ToolMetadataById, ToolRegistration } from '@jini-ai/core';
 import type { Logger } from '@jini-ai/core/primitives';
 import type { createAgentPluginLifecycle } from '../index.js';
 import type { PluginMaturity } from './identity.js';
+import type { ScopeActivationReads } from './scope.js';
 import type { PluginMemory } from '../../../core/persistent-state.js';
 import type { AgentPluginWorkspaceLayout } from "@jini-ai/core/contracts/site/agent-plugins-lifecycle";
 
@@ -23,7 +24,8 @@ export type HostToolsLifecyclePort = Pick<AgentPluginLifecycle,
 
 /** Activation reads; the host's activation owner keeps every write on its one queue. */
 export type HostToolsActivationsPort = Pick<AgentPluginLifecycle,
-  'filterActiveAgentPlugins' | 'isAgentPluginActive' | 'readAgentPluginActivations' | 'resolveAgentPluginActivation'>;
+  'filterActiveAgentPlugins' | 'isAgentPluginActive' | 'readAgentPluginActivations' | 'resolveAgentPluginActivation'>
+  & ScopeActivationReads;
 
 /** The workspace directories these tools read; never exposed in tool output. */
 export interface HostToolsLayoutPort {

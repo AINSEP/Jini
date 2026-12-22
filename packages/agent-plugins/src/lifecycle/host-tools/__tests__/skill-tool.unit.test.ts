@@ -362,3 +362,44 @@ test('lists the skills of installed plugins with their plugin and summary', asyn
     ]);
   } finally { await f.close(); }
 });
+
+test('a scope off record denies the call for that scope only, resolved from each call', async () => {
+  const f = await fixture();
+  try {
+    const gate = createAgentPluginToolGate({ workspaceId, ports: f.ports }, { scopeFor: ({ run }) => run.id });
+    const identity = { pluginId, archiveDigest: f.installed.archiveDigest };
+    const principal = { id: 'owner' };
+    const off = createAgentPluginLifecycle({ ...nativePorts, layout: createAgentPluginLayout({ root: f.workspaceRoot }) });
+    await off.setScopeAgentPluginEnabled({ workspaceRoot: f.workspaceRoot, pluginScope: 'app-a', pluginId, enabled: false, actor: 'owner' });
+
+    await expect(gate.isCallable(identity, { run: { id: 'app-a' }, principal })).resolves.toBe(false);
+    await expect(gate.isCallable(identity, { run: { id: 'app-b' }, principal })).resolves.toBe(true);
+    await expect(gate.isCallable(identity, { run: { id: 'app-b' }, principal, pluginScope: 'app-a' })).resolves.toBe(false);
+
+    const registered: ToolRegistration[] = [];
+    await registerInstalledAgentPluginTools({ workspaceId, ports: f.ports, registry: { register: registration => registered.push(registration) },
+      withExtensionApprovalPolicy: ({ registration }) => registration }, { scopeFor: ({ run }) => run.id });
+    const authorize = (runId: string) => Promise.all(registered.map(({ descriptor, policy }) =>
+      policy.authorize({ run: { id: runId }, principal, tool: descriptor, input: {} })));
+    expect(new Set(await authorize('app-a'))).toEqual(new Set(['deny']));
+    expect(new Set(await authorize('app-b'))).toEqual(new Set(['allow']));
+  } finally { await f.close(); }
+});
+
+test('a scope that cannot be established denies, and no scope keeps the workspace answer', async () => {
+  const f = await fixture();
+  try {
+    const identity = { pluginId, archiveDigest: f.installed.archiveDigest };
+    const context = { run: { id: 'run' }, principal: { id: 'owner' } };
+    const throwing = createAgentPluginToolGate({ workspaceId, ports: f.ports }, { scopeFor: () => { throw new Error('no app'); } });
+    await expect(throwing.isCallable(identity, context)).resolves.toBe(false);
+    const resolving = createAgentPluginToolGate({ workspaceId, ports: f.ports }, { scopeFor: () => undefined });
+    await expect(resolving.isCallable(identity)).resolves.toBe(false);
+    await expect(resolving.isCallable(identity, context)).resolves.toBe(true);
+    const { readScopeDisabledPlugins: _unused, ...withoutScopeRead } = f.ports.activations;
+    const unsupported = createAgentPluginToolGate({ workspaceId, ports: { ...f.ports, activations: withoutScopeRead } });
+    await expect(unsupported.isCallable(identity, { pluginScope: 'app-a' })).resolves.toBe(false);
+    await expect(unsupported.isCallable(identity)).resolves.toBe(true);
+    expect(f.warn).toHaveBeenCalledTimes(3);
+  } finally { await f.close(); }
+});

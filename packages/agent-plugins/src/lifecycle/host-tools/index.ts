@@ -11,6 +11,7 @@
  * import fails with ERR_MODULE_NOT_FOUND for `semver`.
  */
 export * from './ports.js';
+export type { AgentPluginScopeResolver, AgentPluginScopeContext, ScopeActivationReads } from './scope.js';
 export { readPluginMaturity, readProviderPluginLink, readInstalledAgentPluginIdentity, UNTESTED_PLUGIN_GUIDANCE, type PluginMaturity } from './identity.js';
 export {
   loadInstalledAgentPluginToolSources, agentPluginToolDerivedRisk, createAgentPluginToolGate, buildAgentPluginToolRegistrations,
