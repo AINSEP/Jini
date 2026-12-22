@@ -11,12 +11,12 @@ import type { AgentToolDefinition as SharedAgentToolDefinition, AgentToolSideEff
  * answer to a person asking "is my site set up?" would be a failed attempt. So the read comes first
  * and stands alone, and the repair is its own verb.
  *
- * ## Why autonomous publishing returned
+ * ## Why the assistant can publish
  *
- * The 2026-09-24 design removed the tool to avoid a second confirmation surface with duplicated
- * safety rules. Owner decision 2026-10-05 restored assistant publishing; 2026-10-07 requires human approval. The restored tool
- * shares the dialog's feature-side planning, selection and re-plan checks and the destination's
- * existing import gateway. The shared approval policy opens its MCP-UI card; overwrite still requires explicit input.
+ * The tool was once removed to avoid a second confirmation surface with duplicated safety rules.
+ * It shares the dialog's feature-side planning, selection and re-plan checks and the destination's
+ * existing import gateway. This package raises no approval card for it: the tool declares policy
+ * confirmation, so a card appears only if the host wraps it. Overwrite still requires explicit input.
  *
  * ## The vocabulary rule
  *
@@ -51,9 +51,9 @@ export const publishContentAgentToolCatalog: AgentToolDefinition[] = [
       "Use when: You want to send local changes live. Call publish_content_status before choosing items.",
       "Don't use when: You want to bring live changes back to this computer. Use publish_content_plan_pull.",
       "Arguments: To publish a specific item, resolve its exact key and pass it in items, such as \"page:<id>\". Use types to select content kinds and excludeItems to leave specific entries out. Choose peerId if there is more than one destination. Publish everything pending only when the owner explicitly asks for everything. Set overwrite:true ONLY when the user explicitly asks to replace conflicting live content; defaults to skipping conflicts and reporting why. ",
-      "Returns: Waits for a human confirmation card (owner 2026-10-07). Returns published items with live publicUrl, skipped items with reasons, unchanged items, and verification problems. Give the live publicUrl first in your reply; an admin edit link is secondary. Never invent a live link or claim unverified items landed.",
-      "Side effects: Sends approved content to the public site and may replace conflicting content if the user requested it.",
-      "Fails when: Confirmation is declined, the destination is not ready, the selection cannot be verified, or access is denied.",
+      "Returns: Published items with live publicUrl, skipped items with reasons, unchanged items, and verification problems. Give the live publicUrl first in your reply; an admin edit link is secondary. Never invent a live link or claim unverified items landed.",
+      "Side effects: Sends the selected content to the public site straight away unless the site shows an approval card first, and may replace conflicting content if the user requested it. The user must have asked for this publish.",
+      "Fails when: Approval is asked for and declined, the destination is not ready, the selection cannot be verified, or access is denied.",
     ].join("\n"),
     sideEffects: "mutates-durable-state",
     authorization: { permission: "publish_content.apply" },
