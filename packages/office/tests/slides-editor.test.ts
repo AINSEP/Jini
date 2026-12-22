@@ -599,3 +599,40 @@ it('opens the deck again when its last save hangs', async () => {
   expect(titleInput().value).toBe('One');
   expect(host.querySelector('[role="alert"]')!.textContent).toBe('Deck 1: Saving took too long, so your last changes may be missing.');
 });
+
+// The file list links to a deck by its slug, and renaming the deck changes that slug.
+it('follows edits and a rename in a deck opened by its slug', async () => {
+  const fake = fakeHost();
+  const listeners = new Set<() => void>();
+  fake.bridge.decks.onChanged = ({ listener }) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
+  const address = { slug: 'deck-1' };
+  const sluggedDeck = () => ({ ...fake.decks.get(uuid(1))!, ...address });
+  let release = () => {};
+  let reading: Promise<void> | undefined;
+  fake.ui.invoke = (async () => { await reading; return sluggedDeck(); }) as DocumentsUi['invoke'];
+  const { editDeck } = fake.ui;
+  fake.ui.editDeck = async (request) => {
+    await editDeck(request);
+    if (request.type === 'rename') {
+      Object.assign(fake.decks.get(uuid(1))!, { title: request.title });
+      address.slug = 'plan';
+    }
+    return sluggedDeck();
+  };
+  const into: { current?: DeckEditorApi } = {};
+  await render(createElement(DeckEditor, { ui: fake.ui, bridge: fake.bridge, id: 'deck-1' }, createElement(Probe, { into })));
+  await act(async () => into.current!.selectSlide(uuid(101)));
+
+  // The deck is read again after every edit; until that read ends the edit's own reply must show.
+  reading = new Promise((resolve) => { release = resolve; });
+  await act(async () => into.current!.actions.addSlide());
+  expect(into.current!.deck.slides).toHaveLength(4);
+  expect(into.current!.slideIndex).toBe(2);
+  release();
+
+  await act(async () => { await fake.ui.editDeck({ type: 'rename', id: uuid(1), revision: 2, title: 'Plan' }); });
+  await act(async () => { for (const changed of listeners) changed(); });
+  await settle();
+  expect(host.textContent).not.toContain('Opening deck');
+  expect(into.current!.deck).toMatchObject({ title: 'Plan', slug: 'plan' });
+});

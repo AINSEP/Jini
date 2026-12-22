@@ -66,21 +66,20 @@ function useDeckRead<T>(bridge: DecksBridge | undefined, read: (bridge: DecksBri
   return state;
 }
 
-function isDeckAddress(deck: SlideDeck | undefined, address: string) {
-  return deck?.id === address || deck?.slug === address;
-}
-
 export function useDeck(ui: DocumentsUi, bridge: DecksBridge | undefined, id: string, type: 'get' | 'open' = 'get') {
   const { invoke } = ui;
+  // Kept with the address it was read for: renaming a deck changes its slug, so the reply may name another one.
   const read = useCallback(async (port: DecksBridge) => {
-    if (type === 'get') return port.request({ type, id });
+    if (type === 'get') return { address: id, deck: await port.request({ type, id }) };
     await Promise.allSettled(leaveSaves.get(port) ?? []);
-    return invoke('deck.open', { id });
+    return { address: id, deck: await invoke('deck.open', { id }) };
   }, [id, type]);
-  const { value, error } = useDeckRead<SlideDeck>(bridge, read, 'Could not load this deck.');
+  const { value, error } = useDeckRead(bridge, read, 'Could not load this deck.');
   const [written, setWritten] = useState<SlideDeck>();
-  const deck = written?.id === id && (value?.id !== id || written.revision > value.revision) ? written : value;
-  return { deck: isDeckAddress(deck, id) ? deck : undefined, error, setWritten };
+  const loaded = value?.address === id ? value.deck : undefined;
+  // The id to match comes from the loaded deck, because the address can be a slug.
+  const current = written?.id === (loaded?.id ?? id) && (!loaded || written.revision > loaded.revision);
+  return { deck: current ? written : loaded, error, setWritten };
 }
 
 export function useDeckList(bridge?: DecksBridge) {
