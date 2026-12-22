@@ -114,7 +114,17 @@ export async function writePersistedAttachment({ record, sidecarPath }: { readon
     createdAt: record.createdAt,
     ...(record.ownerId === undefined ? {} : { ownerId: record.ownerId }),
   };
-  await writeJsonFileAtomicAsync({ filePath: sidecarPath, data: persisted }, { mode: 0o600 });
+  const write = () => writeJsonFileAtomicAsync({ filePath: sidecarPath, data: persisted }, { mode: 0o600 });
+  try {
+    await write();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    // The directory is made once at startup, so a cleanup that removes it under a running daemon
+    // would fail every upload until a restart. The writer's `createParent` is not used because it
+    // takes no mode, and these records name the owner of each file.
+    await mkdir(dirname(sidecarPath), { recursive: true, mode: 0o700 });
+    await write();
+  }
 }
 
 async function readPersistedAttachment(
