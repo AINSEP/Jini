@@ -504,6 +504,49 @@ the effect. Sync after activation changes: absent actions are withdrawn and held
 handlers are revoked. A host may collect its issued sign-in URLs around dispatch;
 return those URLs for the assistant to show. This adapter never opens a browser.
 
+## App playbook plugin (template)
+
+Guidance about one app (how it works, where each kind of request goes, what has gone wrong before)
+belongs in a plugin the app owns, not in patches to its system prompt.
+
+```
+<app>-playbook/
+├── plugin.json
+└── skills/<app>-playbook/SKILL.md
+```
+
+```json
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "<app>-playbook",
+  "extensions": { "jini": { "alwaysLoaded": true } }
+}
+```
+
+```markdown
+---
+name: <app>-playbook
+description: How <app> works, which tool or page handles each request, and known pitfalls.
+---
+
+## How the app works
+The main objects, how they relate, and what the person sees. A few lines each.
+
+## Where requests go
+| The person asks to... | Use | Not |
+| --- | --- | --- |
+| <request in their words> | <tool or page> | <the tempting wrong one, if any> |
+
+## Pitfalls
+- <rule>. Because: <what went wrong without it>.
+```
+
+- A hint about one tool goes in that tool's `usageNotes`. Routing across tools goes here.
+- `alwaysLoaded` is metadata only. The host reads it with `readAgentPluginMetadata` (under its own
+  extension namespace) and puts the skill body into the system prompt overlay on every turn.
+- Every line costs context on every turn. Keep a cause with each rule, so it can be removed when the
+  cause is gone.
+
 ## Wiring
 
 The lifecycle value contracts (`InstalledAgentPlugin`, `SetAgentPluginEnabledInput`/`Result`, the
