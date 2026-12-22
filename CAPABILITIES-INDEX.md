@@ -3889,7 +3889,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/provider-plugins/observability-sqlite-trace/reader` | `readTraceTimeline`, `TraceTimelineSelector`, `TraceTimelineEvent`, `TraceTimeline`, `TraceMemoryView`, `readTraceMemory`, `TraceSessionRow`, `listSessionTraces`, `pruneCompletedTraces`, `TraceContinuation`, `TracePageOptions`, `readTraceTimings`, `readSlowestTraces`, `readTraceTimingExamples`, `createTraceTimingsReader`, `TraceTimingError` | node | — |
 | `@jini-ai/provider-plugins/observability-sqlite-trace/server` | `createSqliteTraceProvider`, `createSqliteObservabilityProvider`, `default` | node | — |
 | `@jini-ai/provider-plugins/observability-sqlite-trace/load` | `openSqliteTrace`, `OpenSqliteTraceSettings`, `OpenSqliteTraceOptions`, `SqliteTraceProviderLoader`, `SqliteTraceHandle`, `SqliteTraceProvidersLoader`, `SqliteTraceDiagnostic`, `SqliteTraceFailureFields`, `SqliteTraceFailureKind`, `SqliteTraceFailureObservability` | node | — |
-| `@jini-ai/provider-plugins/observability-sqlite-trace/default` | `openDefaultLocalTrace`, `DefaultSqliteTraceOptions` | node | — |
+| `@jini-ai/provider-plugins/observability-sqlite-trace/default` | `openDefaultLocalTrace`, `openAppTrace`, `DefaultSqliteTraceOptions`, `AppTraceOptions`, `AppTrace` | node | — |
 | `@jini-ai/provider-plugins/payments-stripe` | asset | node | — |
 | `@jini-ai/provider-plugins/payments-stripe/*` | files under this path | node | — |
 | `@jini-ai/provider-plugins/plugins/*` | files under this path | node | — |

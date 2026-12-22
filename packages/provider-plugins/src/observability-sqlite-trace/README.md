@@ -125,11 +125,79 @@ It returns `undefined` when the store cannot be opened.
 | `scenario`, `commit` | Tags on every record; default `default` and `unknown` |
 | `retention` | `{ maxAgeMs, maxBytes }`, or `false` to keep every record |
 | `onFailure` | Receives `{ error }` for every storage failure; the console warns once |
+| `capture` | `full` (default) or `metadata` |
+| `recordDbQueries` | `all` (default), `failed`, or a number of milliseconds |
 
 **Bundled apps must declare `better-sqlite3` themselves.** The helper loads it with
 `createRequire` from its own location, so a bundler (esbuild and similar) neither inlines it nor
 records the dependency. Add `better-sqlite3` to the app's `dependencies`, or the packaged app
 reports `OBSERVABILITY_SQLITE_UNAVAILABLE`.
+
+### One call for a host: `openAppTrace`
+
+```ts
+import { openAppTrace } from '@jini-ai/provider-plugins/observability-sqlite-trace/default';
+
+const { port, aiTraceSink, dispose } = openAppTrace({ appName, dataDir, development });
+```
+
+It takes the same options as `openDefaultLocalTrace`, plus `enabled`, and always returns
+usable ports.
+
+- **On** when `development` is true. Off otherwise, unless `enabled: true`. Off means a
+  disabled port, a discarding sink and no file. No environment variable is read.
+- **Capture** is `full` in development and `metadata` otherwise; pass `capture` to choose.
+- **Limits** are seven days and 50 MiB. `retention` changes them and cannot remove them.
+- **Slow queries**: only database queries over 50 ms, and failed ones, get their own span.
+  Every query a request ran is still counted on its span, as `db.query_count` and
+  `db.query_time_ms`. Change the threshold with `recordDbQueries`.
+- **It never stops the app.** A missing driver or an unusable file warns once; `dispose`
+  never throws.
+
+Give `port` to whatever takes an `ObservabilityPort`, including the SQLite kernel's
+`observability` option in `@jini-ai/db/kernel/sqlite`. Keep this file apart from the app's
+own databases.
+
+### What `metadata` capture stores
+
+**Not stored:**
+
+- the text of prompts, replies, reasoning, tool input and tool results (only character
+  counts, and byte counts for tools)
+- model and run error messages (the words `model_error` and `run_error` are stored instead)
+- the message of a reported error, unless `errorText: 'redacted'`
+- the `run.failure` incident
+- SQL text and bound values
+- an outbound call's path, query string and user info
+
+**Stored**, on every row with its `app`, `scenario` and `commit`:
+
+| Table | Fields |
+|---|---|
+| `runs` | trace, run, agent and session ids; parent trace and span ids; provider; model; start and end time; outcome; error code; input character count; the run's `tags`; turn, tool call and tool error counts; input and output tokens; cost |
+| `turns` | trace and turn ids; index; start and end time; model; input, output and reasoning character counts; input, output, cache read, cache write and reasoning tokens; cost and its source; time to first token; stop reason; error code; tool call count; host-measured payload sizes |
+| `tool_calls` | trace, turn, tool call, bridge and delegated tool-use ids; tool name; input and output character and byte counts; image count and bytes; error and abandoned flags; error class; failure stage; start and end time |
+| `spans` | span, trace and parent ids; kind; name; start and end time; outcome; failed flag; error type (the error's `name`); attributes (below) |
+| `errors` | error id; operation; label; level; trace and span ids; the error's type and code in place of its message; the code locations of its stack; the attributes the caller passed; time; placeholder flag |
+| `resource_samples` | only with `resourceSampling`: time, process role and id, memory figures, trace, run and turn ids |
+| `trace_counters` | how many writes overload dropped |
+
+Span attributes, by kind of work:
+
+- request: method, path as the caller passed it (`http.target`; the Express middleware
+  passes `unmatched`), route pattern, status, request id, query count and query time
+- database query: system, operation, table, SQLite result codes
+- outbound call: method, scheme, host, port, status
+- agent run: run id, agent name, conversation id, status, token counts, cost
+- `trackOperation`, `recordFinished` (including browser events) and `recordBudget`:
+  whatever names and attributes the caller passes
+
+**Read this before relying on it.** Names, ids, tags, labels, attributes and stop reasons are
+the caller's own strings: `metadata` does not judge what is in them. Most pass secret
+redaction (known secret formats and the host's exact secrets); provider, error codes and
+error classes are stored as reported. Stack locations are file paths on the machine, which
+can contain an account name. A guard incident (`recordGuardIncident`) keeps its message,
+samples and holders in every capture mode.
 
 ### Adapter for the server host's better-sqlite3 driver
 
@@ -332,9 +400,10 @@ result contains the stored incident cause.
 
 ## Timings
 
-Run local tracing on in development, off in production unless the host chooses. Jini reads no
-environment variable for this: the host decides whether to open a trace, and with `capture:
-'metadata'` it keeps names and durations without prompts or messages.
+Run local tracing on in development, off in production unless the host chooses:
+[`openAppTrace`](#one-call-for-a-host-openapptrace) does that from a `development` flag. Jini reads
+no environment variable for this. When queries are filtered (`recordDbQueries`), `db.query` rows
+cover only the slow and failed ones; the totals are on each request span.
 
 ```ts
 import { readTraceTimings, readSlowestTraces, readTraceTimingExamples } from '@jini-ai/provider-plugins/observability-sqlite-trace/reader';

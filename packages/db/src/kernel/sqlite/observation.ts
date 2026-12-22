@@ -1,5 +1,6 @@
 /** Query timing for the SQLite kernel. One record per connection's kernel, so turning it on later
  * reaches everyone already holding that kernel. */
+import { isNoopObservabilityPort, type ObservabilityPort } from "@jini-ai/core/contracts/observability";
 import {
   isObservedSqlite, sqliteQueryLabel, sqliteQueryObserver,
   type NativeSqliteObservability, type SqliteClient, type SqliteQueryObserver,
@@ -24,7 +25,8 @@ export const unobserved = (): SqliteObservation => ({ port: undefined, observe: 
 /**
  * Applies a caller's options to the connection's shared record. Kernels are memoized per connection,
  * so a later caller cannot get its own: the first port turns timing on for the whole kernel, calls
- * without one keep it, table lists add up, and a second, different port is refused.
+ * without one keep it, table lists add up, and a second, different port is refused. The disabled
+ * port (`createNoopObservabilityPort`) counts as none.
  * @throws {Error} When the connection is already timed by another port.
  */
 export function attachSqliteObservation(
@@ -33,6 +35,8 @@ export function attachSqliteObservation(
 ): void {
   if (tables) observation.tables = [...new Set([...observation.tables, ...tables])];
   if (!observability || observability === observation.port) return;
+  // A switched-off port must cost nothing and must not block a real one that follows.
+  if (isNoopObservabilityPort(observability as ObservabilityPort)) return;
   if (observation.port) throw new Error("This SQLite connection's kernel is already timed by a different observability port.");
   observation.port = observability;
   observation.observe = sqliteQueryObserver(observability);

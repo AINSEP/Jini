@@ -1,5 +1,6 @@
+import { isNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
 import { expect, it, vi } from 'vitest';
-import { openDefaultLocalTrace } from '../default.js';
+import { openAppTrace, openDefaultLocalTrace } from '../default.js';
 import { createSqliteTraceStore } from '../store.js';
 
 vi.mock('node:module', async importOriginal => {
@@ -39,4 +40,15 @@ it('hands store failures to onFailure and contains a throwing reporter', () => {
 it('passes the capture policy to the store', () => {
   expect(open({ capture: 'metadata' })[0].capture).toBe('metadata');
   expect(open({})[0].capture).toBe('full');
+});
+
+it('opens an app trace in development or by opt-in, keeping only metadata outside development', () => {
+  const app = (development: boolean, options: Parameters<typeof openAppTrace>[1] = {}) => {
+    vi.mocked(createSqliteTraceStore).mockClear();
+    const trace = openAppTrace({ appName: 'test', dataDir: '.', development }, options);
+    return { off: isNoopObservabilityPort(trace.port), capture: vi.mocked(createSqliteTraceStore).mock.calls[0]?.[0].capture };
+  };
+  expect(app(true)).toEqual({ off: false, capture: 'full' });
+  expect(app(false)).toEqual({ off: true, capture: undefined });
+  expect(app(false, { enabled: true })).toEqual({ off: false, capture: 'metadata' });
 });

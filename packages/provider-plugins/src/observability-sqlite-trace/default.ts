@@ -1,12 +1,15 @@
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
+import { noopAiTraceSink, type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
+import {
+  createNoopObservabilityPort, type LocalTraceOpenOptions, type ObservabilityAdapter,
+} from '@jini-ai/core/contracts/observability';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { createSqliteAiTraceSink } from './ai-trace-sink.js';
 import { defaultTraceRetention, readSqliteTraceConfiguration } from './configuration.js';
 import { adaptTraceDriver, enableTraceWal } from './node-database.js';
 import { createSqliteTraceObservabilityPort } from './observability-port.js';
-import type { LocalTraceOpenOptions } from '@jini-ai/core/contracts/observability';
 import { createSqliteTraceStore } from './store.js';
 
 type BetterSqliteConnection = Omit<Parameters<typeof adaptTraceDriver>[0], 'inTransaction' | 'prepare'> & {
@@ -25,12 +28,15 @@ export interface DefaultSqliteTraceOptions extends Omit<LocalTraceOpenOptions, '
   scenario?: string;
   commit?: string;
   capture?: 'full' | 'metadata';
+  /** `'failed'` keeps only failed database queries; a number also keeps those slower than that many
+   * milliseconds. Request spans count every query either way. @default 'all' */
+  recordDbQueries?: 'all' | 'failed' | number;
 }
 
 /** Open the optional driver and compose both local trace ports over one store. */
 export function openDefaultLocalTrace(
   { appName, dataDir }: { appName: string; dataDir: string },
-  { path, retention, scenario, commit, onFailure, capture }: DefaultSqliteTraceOptions = {},
+  { path, retention, scenario, commit, onFailure, capture, recordDbQueries }: DefaultSqliteTraceOptions = {},
 ) {
   // The host's reporter gets every failure; neither a throw nor a rejection from it may escape.
   const report = (error: Error) => {
@@ -59,7 +65,7 @@ export function openDefaultLocalTrace(
     // Validate overrides before retention can delete rows in an existing trace file.
     const settings = readSqliteTraceConfiguration({ settings: {
       path: path ?? join(dataDir, 'traces', `${encodeURIComponent(appName)}.sqlite`),
-      app: appName, scenario, commit, capture,
+      app: appName, scenario, commit, capture, recordDbQueries,
       ...(retention === false ? {} : { ...defaultTraceRetention, ...retention }),
     } });
     const store = createSqliteTraceStore({
@@ -86,7 +92,7 @@ export function openDefaultLocalTrace(
       report(error);
     } });
     return {
-      observability: createSqliteTraceObservabilityPort({ store }),
+      observability: createSqliteTraceObservabilityPort({ store }, { recordDbQueries: settings.recordDbQueries }),
       aiTraceSink: createSqliteAiTraceSink({ store }),
       close: () => store.close({}),
     };
@@ -97,4 +103,47 @@ export function openDefaultLocalTrace(
     report(error instanceof Error ? error : new Error(detail));
     return;
   }
+}
+
+/** A host's trace settings. There is no `retention: false`: this file always has age and size limits. */
+export interface AppTraceOptions extends Omit<DefaultSqliteTraceOptions, 'retention'> {
+  retention?: Exclude<DefaultSqliteTraceOptions['retention'], false>;
+  /** Turns tracing on or off regardless of `development`; a production build opts in with `true`. */
+  enabled?: boolean;
+}
+
+/** Both ports are always usable: when tracing is off or the file cannot be used they record nothing. */
+export interface AppTrace extends ObservabilityAdapter {
+  aiTraceSink: AiTraceSink;
+}
+
+function appTraceOf(trace: ReturnType<typeof openDefaultLocalTrace>): AppTrace {
+  if (!trace) {
+    return { port: createNoopObservabilityPort({}), aiTraceSink: noopAiTraceSink, dispose: async () => {} };
+  }
+  return {
+    port: trace.observability,
+    aiTraceSink: trace.aiTraceSink,
+    // The port contract: dispose never throws. The store has already reported its own failures.
+    dispose: async () => { try { await trace.close(); } catch { /* shutdown must go on */ } },
+  };
+}
+
+/**
+ * The one call a host makes for its own trace file, `<dataDir>/traces/<appName>.sqlite`: on in
+ * development, off otherwise unless `enabled` is true. Outside development it defaults to `metadata`
+ * capture. Database queries of 50 ms or less are only counted on their request span. It never throws:
+ * an unusable file or driver warns once and the app carries on.
+ */
+export function openAppTrace(
+  required: { appName: string; dataDir: string; development: boolean },
+  { enabled = required.development, ...options }: AppTraceOptions = {},
+): AppTrace {
+  if (!enabled) return appTraceOf(undefined);
+  return appTraceOf(openDefaultLocalTrace(required, {
+    ...options,
+    // `??` rather than a spread order: an explicit `undefined` must not widen what is captured.
+    capture: options.capture ?? (required.development ? 'full' : 'metadata'),
+    recordDbQueries: options.recordDbQueries ?? 50,
+  }));
 }
