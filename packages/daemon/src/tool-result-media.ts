@@ -1,6 +1,6 @@
 import type { ToolResultMediaBlock } from "@jini-ai/core/contracts/site/chat-core";
 import { isNonArrayRecord } from "@jini-ai/core/records";
-import { batchOutcomeFor } from '@jini-ai/core';
+import { batchOutcomeFor, redactValue } from '@jini-ai/core';
 import type { ToolInputFailureStage } from '@jini-ai/protocol';
 import type { ToolExecutionResult } from "./tool-executor-types.js";
 import { APPROVAL_TIMEOUT_MESSAGE } from './tool-executor-approval.js';
@@ -126,6 +126,14 @@ export function resultContent({ result }: { readonly result: ToolExecutionResult
   }
 }
 
+/**
+ * Masks credentials in a tool result before it is recorded. Personal data such as email addresses
+ * stays, because it is what many tools are asked to return.
+ */
+function redactToolOutput({ output }: { readonly output: unknown }): unknown {
+  return output === undefined ? output : redactValue({ value: output }, { redactPii: false });
+}
+
 /** Projects a model-safe result into the saved event: pixels occur only in `media`.
  * Uses the existing serializer and status mapping; callers keep the original for the model.
  * @complexity O(n) output bytes, with O(n) transient serialization space. */
@@ -137,7 +145,7 @@ export function projectToolResultEvent({ result }: { result: ToolExecutionResult
     || (batchOutcomeFor({ output: result.output }) ?? 'completed') !== 'completed'
     || outputFlagsError;
   return {
-    content: resultContent({ result: { ...result, output: remainder } }),
+    content: resultContent({ result: { ...result, output: redactToolOutput({ output: remainder }) } }),
     ...(isError ? { isError: true } : {}),
     ...(isError && result.failureStage ? { failureStage: result.failureStage } : {}),
     ...(media.length > 0 ? { media } : {}),
