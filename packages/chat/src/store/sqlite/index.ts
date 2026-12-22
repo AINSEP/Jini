@@ -30,19 +30,24 @@ export function createSqliteChatMaintenance<DB extends ChatDatabase>(required: {
   return createSqlChatMaintenance(required);
 }
 
-import { sqliteKernel, type SqliteConnectionSource } from '@jini-ai/db/kernel/sqlite';
+import { sqliteKernel, type SqliteConnectionSource, type SqliteObservationOptions } from '@jini-ai/db/kernel/sqlite';
 export { CHAT_HISTORY_DDL, ensureChatHistoryTables } from './schema.js';
 
 /** Compatibility wrapper over db's memoized kernel; joins the exact raw-handle kernel context.
  * @example createChatHistoryStore({ db, scope, clock: { nowMs: () => 42 } })
  */
-export function createChatHistoryStore({ db, scope, clock }: { db: SqliteConnectionSource; scope: ChatOwnerScope; clock: Clock }, optional: UserTextRedactionOptions = {}): ChatStore {
-  return createSqliteChatStore({ kernel: sqliteKernel<ChatDatabase>({ source: db }), scope, clock }, optional);
+export function createChatHistoryStore(
+  { db, scope, clock }: { db: SqliteConnectionSource; scope: ChatOwnerScope; clock: Clock },
+  optional: UserTextRedactionOptions & SqliteObservationOptions = {},
+): ChatStore {
+  return createSqliteChatStore({ kernel: sqliteKernel<ChatDatabase>({ source: db }, optional), scope, clock }, optional);
 }
 
 /** Compatibility retention wrapper; the caller still owns the handle and its configuration. */
-export function createChatHistoryMaintenance({ db }: { db: SqliteConnectionSource }): ChatHistoryMaintenance {
-  return createSqliteChatMaintenance({ kernel: sqliteKernel<ChatDatabase>({ source: db }) });
+export function createChatHistoryMaintenance(
+  { db }: { db: SqliteConnectionSource }, optional: SqliteObservationOptions = {},
+): ChatHistoryMaintenance {
+  return createSqliteChatMaintenance({ kernel: sqliteKernel<ChatDatabase>({ source: db }, optional) });
 }
 
 export { createChatBulkDeletion } from '../sql/bulk-deletion.js';

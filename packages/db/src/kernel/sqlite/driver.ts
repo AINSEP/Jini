@@ -7,6 +7,8 @@ import { Kysely, type SqliteDatabase, SqliteDialect } from "kysely";
 
 import { buildKernel, type KyselyKernel, TurnLock } from "../index.js";
 import { inheritKernelControls } from "../owned-transaction.js";
+import { attachSqliteObservation, execSqliteControl, type SqliteObservation, type SqliteObservationOptions,
+  timedSqliteStatement, unobserved } from "./observation.js";
 
 /**
  * @file The better-sqlite3 driver: a kernel over an ALREADY OPEN SQLite connection the consumer
@@ -31,6 +33,11 @@ import { inheritKernelControls } from "../owned-transaction.js";
  * here and keeps read-then-write sequences from failing with SQLITE_BUSY halfway through.
  *
  * The connection's opener closes it; `close()` here does nothing.
+ *
+ * Optional query timing (`observability`, `tables`; see `./observation.ts`) records each statement,
+ * `BEGIN` and `COMMIT` with its operation and table, never SQL text or values. On a connection
+ * `observeNativeSqlite` already wrapped, that wrapper records the statements and the kernel adds only
+ * `BEGIN`/`COMMIT`, so nothing is recorded twice.
  */
 
 export type SqliteKernel<DB> = KyselyKernel<DB>;
@@ -38,7 +45,7 @@ export type SqliteKernel<DB> = KyselyKernel<DB>;
 /** An ORM handle that carries its better-sqlite3 client as `$client`, or the client itself. */
 export type SqliteConnectionSource = SqliteClient | { readonly $client: SqliteClient };
 
-const kernels = new WeakMap<SqliteClient, SqliteKernel<unknown>>();
+const kernels = new WeakMap<SqliteClient, { kernel: SqliteKernel<unknown>; observation: SqliteObservation }>();
 
 /** One turn lock per database FILE, shared by every connection to it in this process. */
 const fileTurnLocks = new Map<string, TurnLock>();
@@ -75,30 +82,40 @@ function rollbackAfterFailure({ client, error, checked }: { client: { inTransact
 const bindable = (value: unknown) => (typeof value === "boolean" ? Number(value) : value);
 
 /** better-sqlite3 as Kysely's `SqliteDatabase`, with booleans bound as integers. */
-function bindingShim(client: SqliteClient): SqliteDatabase {
+function bindingShim({ client, observation }: { client: SqliteClient; observation: SqliteObservation }): SqliteDatabase {
   return {
     close: () => {},
     prepare(sqlText) {
       const statement = client.prepare(sqlText);
       const bind = (parameters: ReadonlyArray<unknown>) => parameters.map(bindable);
-      return {
+      return timedSqliteStatement({ client, observation, source: sqlText, statement: {
         reader: statement.reader,
         all: (parameters) => statement.all(bind(parameters)),
         run: (parameters) => statement.run(bind(parameters)),
         iterate: (parameters) => statement.iterate(bind(parameters)),
-      };
+      } });
     },
   };
 }
 
-export function sqliteKernel<DB>({ source }: { source: SqliteConnectionSource }, _optional: Record<string, never> = {}): SqliteKernel<DB> {
+/**
+ * The one kernel of this connection. `optional` turns query timing on, also for a kernel built
+ * earlier without it.
+ * @throws {Error} When the connection's kernel is already timed by a different observability port.
+ */
+export function sqliteKernel<DB>({ source }: { source: SqliteConnectionSource }, optional: SqliteObservationOptions = {}): SqliteKernel<DB> {
   const client = sqliteClientOf({ source });
   const checked = checkedClients.has(client);
   if (checkedStates.has(client) && !checked) throw new Error("cannot mix raw and checked SQLite kernel ownership");
   if (!checked) rawKernelClients.add(client);
   const known = kernels.get(client);
-  if (known !== undefined) return known as SqliteKernel<DB>;
-  const base = new Kysely<DB>({ dialect: new SqliteDialect({ database: bindingShim(client) }) });
+  if (known !== undefined) {
+    attachSqliteObservation({ observation: known.observation }, optional);
+    return known.kernel as SqliteKernel<DB>;
+  }
+  const observation = unobserved();
+  attachSqliteObservation({ observation }, optional);
+  const base = new Kysely<DB>({ dialect: new SqliteDialect({ database: bindingShim({ client, observation }) }) });
   const kernel = buildKernel<DB>({ driver: {
     dialect: "sqlite",
     transport: "better-sqlite3",
@@ -108,10 +125,10 @@ export function sqliteKernel<DB>({ source }: { source: SqliteConnectionSource },
     oneConnection: true,
     turnLock: turnLockFor(client),
     async begin(body) {
-      client.exec("BEGIN IMMEDIATE");
+      execSqliteControl({ client, observation, source: "BEGIN IMMEDIATE", operation: "begin" });
       try {
         const result = await body(base);
-        client.exec("COMMIT");
+        execSqliteControl({ client, observation, source: "COMMIT", operation: "commit" });
         return result;
       } catch (error) {
         rollbackAfterFailure({ client, error, checked });
@@ -127,7 +144,7 @@ export function sqliteKernel<DB>({ source }: { source: SqliteConnectionSource },
     },
     close: async () => {},
   } });
-  kernels.set(client, kernel as SqliteKernel<unknown>);
+  kernels.set(client, { kernel: kernel as SqliteKernel<unknown>, observation });
   connectionsByKernel.set(kernel as SqliteKernel<unknown>, client);
   return kernel;
 }
@@ -138,8 +155,8 @@ export function sqliteKernel<DB>({ source }: { source: SqliteConnectionSource },
  *
  * @param required.open the consumer's better-sqlite3 opener, e.g. `(p, o) => new Database(p, o)`.
  */
-export function openMemorySqliteKernel<DB>(required: { open: SqliteOpener }, _optional: Record<string, never> = {}): SqliteKernel<DB> {
-  return openSqliteFileKernel<DB>({ filePath: ":memory:", open: required.open });
+export function openMemorySqliteKernel<DB>(required: { open: SqliteOpener }, optional: SqliteObservationOptions = {}): SqliteKernel<DB> {
+  return openSqliteFileKernel<DB>({ filePath: ":memory:", open: required.open }, optional);
 }
 
 /**
@@ -157,7 +174,7 @@ export function openMemorySqliteKernel<DB>(required: { open: SqliteOpener }, _op
  */
 export function openSqliteFileKernel<DB>(
   required: { filePath: string; open: SqliteOpener },
-  optional: { readOnly?: boolean } = {}
+  optional: { readOnly?: boolean } & SqliteObservationOptions = {}
 ): SqliteKernel<DB> {
   const readOnly = optional.readOnly === true;
   const client = required.open(required.filePath, readOnly ? { readonly: true, fileMustExist: true } : {});
@@ -165,7 +182,7 @@ export function openSqliteFileKernel<DB>(
   // throwing SQLITE_BUSY at once.
   client.pragma("busy_timeout = 5000");
   if (!readOnly) client.pragma("foreign_keys = ON");
-  const kernel = sqliteKernel<DB>({ source: client });
+  const kernel = sqliteKernel<DB>({ source: client }, optional);
   const owned: SqliteKernel<DB> = {
     ...kernel,
     close: async () => closeSqliteConnection({ source: client }),

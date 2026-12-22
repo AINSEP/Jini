@@ -1,19 +1,15 @@
 import type { DbQueryTrackingOutcome, ObservabilityPort } from '../observability.js';
 import { runInTracker, settleTracker, startTrackedLifecycle } from '../../errors/idioms.js';
+import { sqliteQueryLabel, type SqliteQueryLabel } from './sqlite-query-label.js';
 import type { SqliteDb, SqliteSyncTransaction } from './sqlite.js';
 
-const OBSERVED_SQLITE = Symbol('observed sqlite');
+// Registered globally: two installed copies of this package must still recognise each other's wrapper.
+const OBSERVED_SQLITE = Symbol.for('jini.observed-sqlite');
 const STATEMENT_METHODS: ReadonlySet<string> = new Set(['all', 'get', 'iterate', 'run']);
 
 export type NativeSqliteObservability = Pick<ObservabilityPort, 'trackDbQuery'>;
-type QueryLabel = Pick<DbQueryTrackingOutcome, 'operation' | 'table'>;
-type ObserveQuery = <Value>(required: { label: QueryLabel; work: () => Value }) => Value;
-
-function queryLabel({ source, tables }: { source: string; tables: readonly string[] }): QueryLabel {
-  const operation = /^\s*(SELECT|INSERT|UPDATE|DELETE|REPLACE)\b/i.exec(source)?.[1]?.toLowerCase() ?? 'statement';
-  const table = /\b(?:FROM|INTO|UPDATE)\s+([a-z_][\w]*)\b/i.exec(source)?.[1]?.toLowerCase();
-  return table !== undefined && tables.includes(table) ? { operation, table } : { operation };
-}
+/** Runs `work` as one recorded query. */
+export type SqliteQueryObserver = <Value>(required: { label: SqliteQueryLabel; work: () => Value }) => Value;
 
 class SqliteTrackingError extends Error {
   readonly code: string = 'sqlite_operation_failed';
@@ -35,7 +31,9 @@ function sqliteTrackingError(error: unknown): Error {
   return safe;
 }
 
-function queryObserver(observability: NativeSqliteObservability): ObserveQuery {
+/** Times work against the port. A failing port never changes the work's result, and a driver error
+ * reaches the port as its codes only. */
+export function sqliteQueryObserver(observability: NativeSqliteObservability): SqliteQueryObserver {
   return ({ label, work }) => {
     const tracker = startTrackedLifecycle({ start: () => observability.trackDbQuery({ system: 'sqlite' }) });
     if (!tracker) return work();
@@ -55,7 +53,7 @@ function boundMember(target: object, property: PropertyKey): unknown {
 }
 
 function observedStatement<Statement extends object>(
-  { statement, label, observe }: { statement: Statement; label: QueryLabel; observe: ObserveQuery },
+  { statement, label, observe }: { statement: Statement; label: SqliteQueryLabel; observe: SqliteQueryObserver },
 ): Statement {
   return new Proxy(statement, {
     get(target, property) {
@@ -67,7 +65,7 @@ function observedStatement<Statement extends object>(
 }
 
 function observedTransaction<Args extends unknown[], Value>(
-  { transaction, observe }: { transaction: SqliteSyncTransaction<Args, Value>; observe: ObserveQuery },
+  { transaction, observe }: { transaction: SqliteSyncTransaction<Args, Value>; observe: SqliteQueryObserver },
 ): SqliteSyncTransaction<Args, Value> {
   const label = { operation: 'transaction' };
   const call = (...args: Args): Value => observe({ label, work: () => transaction(...args) });
@@ -79,16 +77,21 @@ function observedTransaction<Args extends unknown[], Value>(
   });
 }
 
+/** True for a connection {@link observeNativeSqlite} already wrapped, whose statements are recorded. */
+export function isObservedSqlite({ db }: { db: object }): boolean {
+  return Reflect.get(db, OBSERVED_SQLITE) === true;
+}
+
 /** Observe a borrowed sync connection at its statement and outer transaction boundaries. */
 export function observeNativeSqlite(
   { db, tables }: { db: SqliteDb; tables: readonly string[] },
   { observability }: { observability?: NativeSqliteObservability | undefined } = {},
 ): SqliteDb {
-  if (!observability || Reflect.get(db, OBSERVED_SQLITE) === true) return db;
-  const query = queryObserver(observability);
+  if (!observability || isObservedSqlite({ db })) return db;
+  const query = sqliteQueryObserver(observability);
   let inTransaction = false;
-  const observeStatement: ObserveQuery = ({ label, work }) => inTransaction ? work() : query({ label, work });
-  const observeTransaction: ObserveQuery = ({ label, work }) => {
+  const observeStatement: SqliteQueryObserver = ({ label, work }) => inTransaction ? work() : query({ label, work });
+  const observeTransaction: SqliteQueryObserver = ({ label, work }) => {
     if (inTransaction) return work();
     // A synchronous transaction owns its nested statement work, including rollback and lock modes.
     inTransaction = true;
@@ -98,7 +101,7 @@ export function observeNativeSqlite(
     get(target, property) {
       if (property === OBSERVED_SQLITE) return true;
       if (property === 'prepare') return (source: string) => {
-        const label = queryLabel({ source, tables });
+        const label = sqliteQueryLabel({ source, tables });
         const statement = target.prepare(source);
         return observedStatement({ statement, label, observe: observeStatement });
       };
