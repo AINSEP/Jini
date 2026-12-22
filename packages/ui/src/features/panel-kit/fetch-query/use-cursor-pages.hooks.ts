@@ -34,6 +34,8 @@ export interface CursorPages<Filters, Item> {
   applyFilters: (filters: Filters) => void;
   loadingMore: boolean;
   loadMore: () => Promise<void>;
+  /** Reads the first page again under the same filters, e.g. after it failed. */
+  reload?: (() => void) | undefined;
 }
 
 /**
@@ -87,5 +89,5 @@ export function useCursorPages<Filters, Item>(
 
   const rows = firstPage.data ? [...firstPage.data.items, ...morePages] : null;
   const failure = moreFailure ?? (firstPage.error ? { error: firstPage.error } : null);
-  return { rows, nextCursor: moreCursor, failure, appliedFilters, applyFilters: setAppliedFilters, loadingMore, loadMore };
+  return { rows, nextCursor: moreCursor, failure, appliedFilters, applyFilters: setAppliedFilters, loadingMore, loadMore, reload: firstPage.refetch };
 }

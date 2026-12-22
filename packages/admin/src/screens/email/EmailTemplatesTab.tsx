@@ -69,7 +69,7 @@ function renderEmailTemplatesTable(
     Pick<Parameters<typeof EmailTemplatesTab>[0], "controller" | "locale">
 ) {
   return (
-    <Loaded view={controller.view} locale={locale}>
+    <Loaded view={controller.view} locale={locale} retry={controller.reload}>
       {({ templates }) => (
         <DataTable
           rows={templates}

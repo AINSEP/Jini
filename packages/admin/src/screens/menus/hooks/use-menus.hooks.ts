@@ -1,3 +1,4 @@
+import { loadFailureReason } from "../../../react/components/load-failure-reason.js";
 import { useFetchQuery, useFetchMutation, useInvalidate } from "../../../react/kit.js";
 import { useCallback, useState } from "react";
 import type { AdminMenu } from "../api/menus-api.types.js";
@@ -37,6 +38,8 @@ interface MenusDependencies {
 }
 
 export interface MenusController {
+  /** Re-reads after a failed load; the box's Try again. */
+  reload?: (() => unknown) | undefined;
   menus: AdminMenu[] | null;
   error: string | null;
   /** The menu a "Trash" click is asking to confirm — `null` when the dialog is closed.
@@ -87,7 +90,7 @@ export function useMenus({ port, t, kit }: MenusDependencies, _optional: Record<
   const invalidate = useInvalidate();
   const trash = useFetchMutation({ run: ({ input }: { input: string }) => port.trash({ id: input }) }, { invalidates: [["menus"]] });
   const [actionError, setError] = useState<string | null>(null);
-  const error = actionError ?? query.error?.message ?? null;
+  const error = actionError ?? (query.error ? loadFailureReason({ error: query.error, fallback: query.error.message }) : null);
   const [pendingTrash, setPendingTrash] = useState<AdminMenu | null>(null);
   const [trashingId, setTrashingId] = useState<string | null>(null);
 
@@ -124,5 +127,5 @@ export function useMenus({ port, t, kit }: MenusDependencies, _optional: Record<
   }
 
   return { menus, error, pendingTrash, trashing: pendingTrash !== null && trashingId === pendingTrash.id,
-    requestTrash, confirmTrash, cancelTrash, t };
+    requestTrash, confirmTrash, cancelTrash, t, reload: query.refetch };
 }

@@ -1,3 +1,4 @@
+import { LoadFailure } from "../../react/components/LoadFailure.js";
 import { useState, type JSX, type ReactNode } from "react";
 import { ConfirmDialog } from "../../react/components/ConfirmDialog/ConfirmDialog.js";
 import { agentHandle } from "@jini-ai/core/agent-handles";
@@ -185,7 +186,7 @@ export function Taxonomy(props: TaxonomyProps): JSX.Element {
     deleteTaxonomyBlocked: controller.deleteTaxonomyBlocked,
   };
 
-  if (error && !taxonomies) return <div className="jini-notice jini-notice-error">{error}</div>;
+  if (error && !taxonomies) return <LoadFailure message={t("Could not load taxonomies.")} detail={error} onRetry={load} t={t} className="jini-notice jini-notice-error" />;
   if (!taxonomies) return <div className="jini-notice">{t("Loading taxonomies…")}</div>;
   const list = namespaceList({ taxonomies, selectedTermId, setSelectedTermId, load, deleteState, menuPortalContainer, t, parts });
 

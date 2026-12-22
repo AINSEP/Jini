@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { loadFailureReason } from "../../../react/components/load-failure-reason.js";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Translate } from "@jini-ai/core/text";
 import type { AdminMenu, AdminMenuItem, AdminMenuMode } from "../api/menus-api.types.js";
 import type { MenusHostKit } from "../menus-host-kit.js";
@@ -51,6 +52,8 @@ interface MenuEditorDependencies {
 }
 
 export interface MenuEditorController {
+  /** Re-reads after a failed load; the box's Try again. */
+  reload?: (() => unknown) | undefined;
   pageChoices?: MenuPageChoice[] | undefined;
   copyHtmlEmbed: () => Promise<void>;
   copyFeedback: string | null;
@@ -101,7 +104,7 @@ function useMenuLoader({ menuId, port, t, useCachedLoader }: { menuId: string | 
   const fetchMenu = useCallback(async () => {
     if (menuId === null) throw new Error("menu editor has no menu id to load");
     try { return await port.getMenu({ id: menuId }); }
-    catch (error) { throw new Error(error instanceof Error ? error.message : t("failed to load menu")); }
+    catch (error) { throw new Error(loadFailureReason({ error, fallback: t("failed to load menu") })); }
   }, [menuId, port, t]);
   const menuKey = useMemo(() => ["menus", "detail", menuId ?? "new"] as const, [menuId]);
   return useCachedLoader({ key: menuKey, fetch: fetchMenu }, { staleTime: 0 });
@@ -134,7 +137,7 @@ interface MenuLoadEffectArgs {
 // clearing `loading` is the one most likely to leave stale data on screen with no spinner to flag
 // it.
 // The loader captures the port; an already hydrated route retains its draft.
-function useMenuLoadEffect({ menuId, isNew, state, loader, navigate: currentNavigate, kit }: MenuLoadEffectArgs, _optional = {}): void {
+function useMenuLoadEffect({ menuId, isNew, state, loader, navigate: currentNavigate, kit }: MenuLoadEffectArgs, { attempt = 0 }: { attempt?: number } = {}): void {
   const hydratedRoute = useRef<string | null | undefined>(undefined);
   const latest = useRef({ navigate: currentNavigate, kit, state });
   latest.current = { navigate: currentNavigate, kit, state };
@@ -179,7 +182,7 @@ function useMenuLoadEffect({ menuId, isNew, state, loader, navigate: currentNavi
     };
     // The setters and `slugEdited` are stable across renders, so listing them keeps the same re-run
     // triggers as before the split: `menuId`, `isNew` and `loader`.
-  }, [menuId, isNew, loader, setCopyFeedback, slugEdited, setLoading, setError]);
+  }, [menuId, isNew, loader, setCopyFeedback, slugEdited, setLoading, setError, attempt]);
 }
 
 export function useMenuEditor(
@@ -192,7 +195,8 @@ export function useMenuEditor(
   const state = useMenuEditorState({ isNew });
   const { menu, title, slug, items, mode, html, original } = state;
   const pageChoices = useMenuPageChoices({ port, items, useFetchQuery });
-  useMenuLoadEffect({ menuId, isNew, state, loader, navigate, kit });
+  const [attempt, setAttempt] = useState(0);
+  useMenuLoadEffect({ menuId, isNew, state, loader, navigate, kit }, { attempt });
   const { confirmLeave } = useDirtyGuard<MenuFormState>({ current: { title, slug, items, mode, html }, original }, { host: window, translate: t });
   // Render-time updates let Save and Copy reject stale feedback after a route change.
   const activeMenuIdRef = useRef(menuId);
@@ -202,6 +206,7 @@ export function useMenuEditor(
   const fields = useMenuFieldActions({ state, isNew, kit, pageChoices });
   const tree = useMenuItemActions({ state, itemIdSource });
   return {
+    reload: () => setAttempt((count) => count + 1),
     pageChoices, copyHtmlEmbed, copyFeedback: state.copyFeedback, isNew, menu, title, setTitle: fields.changeTitle, slug,
     setSlug: fields.changeSlug, items, mode, changeMode: fields.changeMode, html, setHtml: state.setHtml, message: state.message,
     error: state.error, loading: state.loading, confirmLeave, ...tree, save, saving, t,

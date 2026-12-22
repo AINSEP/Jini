@@ -1,3 +1,4 @@
+import { LoadFailure } from "../../react/components/LoadFailure.js";
 import type { ComponentType, FormEvent, ReactNode } from "react";
 import { agentHandle, buildAgentListHandleMap } from "@jini-ai/core/agent-handles";
 import { formatTimestamp, resolveActiveTabId } from "@jini-ai/core/text";
@@ -280,11 +281,12 @@ function TimelineSection({ useTimelineSectionHook, ServerLabel }: TimelineSectio
     loadingMore,
     applyFilters,
     loadMore,
+    reload,
     t,
     locale,
   } = useTimelineSectionHook();
 
-  if (error && !rows) return <div className="jini-notice jini-notice-error">{error}</div>;
+  if (error && !rows) return <LoadFailure message={t("Could not load the database timeline.")} detail={error} onRetry={reload} t={t} className="jini-notice jini-notice-error" />;
   if (!rows) return <div className="jini-notice">{t("Loading timeline…")}</div>;
 
   return (

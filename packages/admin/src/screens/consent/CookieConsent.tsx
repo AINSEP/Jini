@@ -217,7 +217,7 @@ export function CookieConsent({ tabId, port, useTranslate, errors, ui, delays, h
       {page.loadError && <LoadFailure message={t("Could not load cookie consent.")} detail={page.loadError} onRetry={page.reload} t={t} className="jini-notice jini-notice-error" />}
       {isConsentLoading({ page }) && <p className="jini-card-lead">{t("Loading…")}</p>}
       {page.value && activeTab === "overview" && (
-        <ConsentOverviewTab liveEnabled={page.liveEnabled} hasUnpublished={page.hasUnpublished} readiness={readiness.readiness} readinessError={readiness.error} t={t} />
+        <ConsentOverviewTab liveEnabled={page.liveEnabled} hasUnpublished={page.hasUnpublished} readiness={readiness.readiness} readinessError={readiness.error} onRetryReadiness={readiness.reload} t={t} />
       )}
       {page.value && activeTab !== "overview" && <EditorTab tab={activeTab} page={page} port={port} translation={translation} delays={delays} errors={errors} ui={ui} hooks={hooks} agentHandle={handleAttrs} />}
     </div>
