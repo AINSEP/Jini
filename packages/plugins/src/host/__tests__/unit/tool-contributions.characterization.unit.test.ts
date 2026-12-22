@@ -90,3 +90,21 @@ it('security pin: a destructive effect forces confirmation over direct host appr
   expect([wipe!.descriptor.requiresConfirmation, wipe!.descriptor.readOnly]).toEqual([true, false]);
   expect([look!.descriptor.requiresConfirmation, look!.descriptor.readOnly]).toEqual([false, false]);
 });
+
+it("a plugin off for the run's scope is denied and refused, and an unreadable scope denies it", async () => {
+  const isEnabled: PluginToolContributionPorts['isEnabled'] = async ({ pluginScope }) => pluginScope !== 'app-b';
+  let pluginScope = 'app-a';
+  const { registration, calls } = setup({ isEnabled, scopeFor: ({ run }) => {
+    if (pluginScope === 'broken') throw new Error('unreadable');
+    return run.id === 'r1' ? pluginScope : undefined;
+  } });
+  const authorize = () => registration.policy.authorize({ principal: { id: 'p1' }, run: { id: 'r1' }, tool: registration.descriptor, input: {} });
+
+  expect(await authorize()).toBe('allow');
+  for (const denied of ['app-b', 'broken']) {
+    pluginScope = denied;
+    expect(await authorize()).toBe('deny');
+    await expect(registration.handler(context({}))).rejects.toThrow('Plugin tool is disabled or was reloaded.');
+  }
+  expect(calls).toEqual([]);
+});

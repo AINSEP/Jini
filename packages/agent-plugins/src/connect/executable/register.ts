@@ -126,7 +126,7 @@ export async function registerAgentPluginExecutableTools<Registry extends AgentP
   const { refusals } = projection.sync(initial);
 
   const ports = {
-    contributions, isEnabled: required.isActive,
+    contributions, isEnabled: required.isActive, scopeFor: required.scopeFor,
     resolveAuth: async ({ principalId }: { pluginId: string; principalId: string }) =>
       ({ access: 'admin' as const, principalId, workspaceId }),
     metadata: { approval: required.readApproval },
