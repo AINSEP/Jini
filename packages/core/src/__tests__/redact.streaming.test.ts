@@ -120,3 +120,39 @@ describe('streaming redaction across text deltas', () => {
     }));
   });
 });
+
+describe('line mode', () => {
+  const key = `sk-${'a1B2'.repeat(8)}`;
+
+  it('releases each finished line and catches a secret split over chunks', () => {
+    const redactor = createStreamingRedactor({ lines: true });
+    expect(redactor.push(`one ${key.slice(0, 9)}`)).toBe('');
+    expect(redactor.push(`${key.slice(9)}\r\ntwo`)).toBe('one [REDACTED:sk_key]\r\n');
+    expect(redactor.push('\n\nthree')).toBe('two\n\n');
+    expect(redactor.flush()).toBe('three');
+  });
+
+  it('masks private key blocks and multi-line secrets at every split', () => {
+    const input = 'a\n-----BEGIN PRIVATE KEY-----\nMIIBbody\n-----END PRIVATE KEY-----\nfirst-half\nsecond-half\nb\n';
+    const options = { lines: true, exactSecrets: ['first-half\nsecond-half'] } as const;
+    for (let split = 0; split <= input.length; split++) {
+      expect(stream([input.slice(0, split), input.slice(split)], options))
+        .toBe('a\n[REDACTED:credential]\n[REDACTED:exact_secret]\n[REDACTED:exact_secret]\nb\n');
+    }
+  });
+
+  it('cuts an over-long line without leaving part of a secret, and carries on', () => {
+    const options = { lines: true, maxHold: 20 } as const;
+    expect(stream([`start ${key} tail\nnext\n`], options)).toBe('start [cut]\nnext\n');
+    expect(stream(['say correct horse battery\n'], { ...options, exactSecrets: ['correct horse battery'] }))
+      .toBe('say [cut]\n');
+  });
+
+  it('keeps track of a key block whose delimiters fall past the cut', () => {
+    const options = { lines: true, maxHold: 10 } as const;
+    const input = `${'x '.repeat(20)}-----BEGIN PRIVATE KEY-----\nMIIBbody\n-----END PRIVATE KEY-----\nafter\n`;
+    const output = stream(input.split(''), options);
+    expect(output).not.toContain('MIIB');
+    expect(output).toContain('after\n');
+  });
+});

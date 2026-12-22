@@ -78,3 +78,20 @@ it('does not persist query text supplied where a label belongs', async () => {
   ]);
   await store.close({});
 });
+
+it('writes only failed or slow database queries when asked to', async () => {
+  using database = openTestTraceDatabase();
+  const { db } = database;
+  const store = createSqliteTraceStore({ open: () => db, path: ':memory:', tags: { app: 'test', scenario: 'query', commit: 'one' } });
+  let clock = 0;
+  const port = createSqliteTraceObservabilityPort({ store }, { now: () => clock, recordDbQueries: 100 });
+  for (const [table, elapsed, error] of [['fast', 100, undefined], ['slow', 101, undefined], ['broken', 1, new Error('no')]] as const) {
+    const tracker = port.trackDbQuery({ system: 'sqlite' });
+    clock += elapsed;
+    tracker.end({ operation: 'select', table, ...(error === undefined ? {} : { error }) });
+  }
+  await store.flush({});
+  const rows = await db.query({ sql: 'SELECT attributes, failed, ended_at - started_at AS ms FROM spans ORDER BY started_at' });
+  expect(rows.map(row => [JSON.parse(String(row.attributes))['db.table'], row.failed, row.ms])).toEqual([['slow', 0, 101], ['broken', 1, 1]]);
+  await store.close({});
+});
