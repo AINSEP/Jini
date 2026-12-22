@@ -22,7 +22,8 @@ const sqlite = JSON.parse(args.find(arg => arg.startsWith('sqlite_home=')).slice
 const db = new DatabaseSync(join(sqlite, 'state_5.sqlite'));
 const id = ${JSON.stringify(threadId)};
 if (args[1] === 'resume') {
-  const row = db.prepare('SELECT rollout_path FROM threads WHERE id = ?').get(args.at(-1));
+  // The thread id is a positional; daemon config overrides may follow it.
+  const row = db.prepare('SELECT rollout_path FROM threads WHERE id = ?').get(args.find(arg => /^[0-9a-f-]{36}$/.test(arg)));
   if (readFileSync(row.rollout_path, 'utf8') !== id) throw new Error('Resume lost the rollout');
 } else {
   db.exec('CREATE TABLE threads (id TEXT PRIMARY KEY, rollout_path TEXT NOT NULL)');
