@@ -61,7 +61,8 @@ export interface AgentPluginSetEnabledErrorPredicates {
   readonly toolAccessLowering: (error: unknown) => error is AgentPluginCodedError;
   readonly hostIncompatible: (error: unknown) => error is AgentPluginCodedError;
   readonly update: (error: unknown) => error is AgentPluginCodedError;
-  readonly notReady: (error: unknown) => error is AgentPluginCodedError;
+  /** @deprecated Only for hosts that still refuse enabling a plugin as not ready; leave it out otherwise. */
+  readonly notReady?: (error: unknown) => error is AgentPluginCodedError;
   readonly linked: (error: unknown) => error is AgentPluginCodedError & { readonly providerPluginId: string };
   readonly notInstalled: (error: unknown) => error is Error;
   readonly activationsUnreadable: (error: unknown) => error is Error;
@@ -120,7 +121,7 @@ export function rejectSetEnabledError(
   // The lifecycle owner's typed refusals carry caller-safe messages: answered as-is, never recorded.
   // A 503 is a server-side failure: fixed copy and an incident reference, as for any 5xx.
   if (isError.toolAccessLowering(error)) throw new RouteRefusalError({ status: 503, body: { error: pluginActivationCopy({ failure: error, message: "Could not reduce this plugin's tool access. Try turning it off again." }, { reporter }), code: error.code } });
-  if (isError.hostIncompatible(error) || isError.update(error) || isError.notReady(error)) {
+  if (isError.hostIncompatible(error) || isError.update(error) || isError.notReady?.(error)) {
     const refusal = new ClientFacingError({ apiError: { code: error.code, message: error.message } });
     throw new RouteRefusalError({ status: 409, body: { code: refusal.apiError.code, ...clientFacingRefusalBody({ refusal }, { includeCode: false }) } });
   }

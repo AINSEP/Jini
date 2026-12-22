@@ -16,8 +16,9 @@ export interface InstalledImportPlugin { readonly pluginId: string; readonly arc
 
 /** The host agent-plugin lifecycle operations the import restore drives. */
 export interface ImportPluginLifecycle {
-  /** The host's "Soon" lock catalog, handed back to {@link ImportPluginStateDeps.findSoonAgentPlugin}. */
-  readonly soonCatalog: unknown;
+  /** The host's "Soon" lock catalog, handed back to {@link ImportPluginStateDeps.findSoonAgentPlugin}.
+   * @deprecated Only for hosts that still lock plugins off; leave it out otherwise. */
+  readonly soonCatalog?: unknown;
   seedBundledAgentPlugins(required: { layout: AgentPluginLayout; workspaceId: string; sourceRoot: string }): Promise<unknown>;
   listInstalledPlugins(required: { workspaceRoot: string }): Promise<readonly InstalledImportPlugin[]>;
   setAgentPluginActivation(required: { workspaceRoot: string; pluginId: string; enabled: boolean; actor: string }): Promise<unknown>;
@@ -28,8 +29,9 @@ export interface ImportPluginStateDeps {
   /** Folder of this build's bundled agent-plugin sources. */
   sourceRoot: string;
   createLifecycle(required: { layout: AgentPluginLayout; sourceRoot: string }): ImportPluginLifecycle;
-  /** Truthy when the host locks this plugin off ("Soon"); locked plugins are written off, not refused. */
-  findSoonAgentPlugin(required: { catalog: unknown; workspaceRoot: string; pluginId: string }): Promise<unknown>;
+  /** Truthy when the host locks this plugin off ("Soon"); locked plugins are written off, not refused.
+   * @deprecated Leave it out unless the host still locks plugins off; absent means nothing is locked. */
+  findSoonAgentPlugin?(required: { catalog: unknown; workspaceRoot: string; pluginId: string }): Promise<unknown>;
   /** The workspace id the starter template seeds. */
   starterWorkspaceId(): string;
   validatePath(required: { path: string }): void;
@@ -68,7 +70,7 @@ export async function restoreImportedPluginState(required: { root: string; dir: 
     // A "Soon" plugin is locked off (host "Soon" lock, owner 2026-11-10): written off
     // rather than refused, so one locked plugin never aborts the rest of the import.
     const enabled = importedActivation({ plugin, installed, trusted, edited })
-      && !(await deps.findSoonAgentPlugin({ catalog: lifecycle.soonCatalog, workspaceRoot: workspace.root, pluginId: plugin.id }));
+      && !(await deps.findSoonAgentPlugin?.({ catalog: lifecycle.soonCatalog, workspaceRoot: workspace.root, pluginId: plugin.id }));
     await lifecycle.setAgentPluginActivation({ workspaceRoot: workspace.root, pluginId: plugin.id, enabled, actor: "system:import" });
     if (enabled) enabledUnits.add("agent-plugins/" + plugin.id);
   }
