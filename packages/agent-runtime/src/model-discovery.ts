@@ -454,6 +454,21 @@ function launchEvidence({ id, preferred, catalog, deps, source }: {
     resolvedAt: new Date(deps.clock.now()).toISOString(), launchFingerprint: catalog.launchFingerprint };
 }
 
+/** The catalog a launch is checked against. A definition that validates model membership reads the
+ * last-good list first, so an expired cache does not delay the launch; a list that refuses the model is
+ * checked once against a current one before the launch is refused. */
+async function launchCatalog({ def, context, deps, discovery, probeOptions }: {
+  def: ModelDiscoveryDefinition; context: ModelDiscoveryContext; deps: ModelDiscoveryDeps;
+  discovery: AgentModelDiscoveryPort; probeOptions: Omit<ModelLaunchOptions, 'catalogSelection'>;
+}, { catalogSelection }: Pick<ModelLaunchOptions, 'catalogSelection'>): Promise<ModelCatalogSnapshot> {
+  const read = (staleWhileRevalidate: boolean) => discovery.discoverModels({ context }, { ...probeOptions, deps, staleWhileRevalidate });
+  // Exact matching needs the current scoped catalog.
+  if (catalogSelection === 'require-listed') return read(false);
+  const lastGood = await read(true);
+  const refused = context.model && def.validateLaunchModel?.({ model: context.model, catalog: lastGood });
+  return refused ? read(false) : lastGood;
+}
+
 /** Resolve against the actual launch scope, pinning the same ID shown by the picker. */
 export async function resolveModelForLaunch(
   { def, context, deps, effort }: { def: ModelDiscoveryDefinition; context: ModelDiscoveryContext; deps: ModelDiscoveryDeps; effort?: string | undefined },
@@ -462,9 +477,7 @@ export async function resolveModelForLaunch(
   if (def.supportsConcreteModelSelection === false) throw new Error('This CLI cannot pin a concrete starting model.');
   const discovery = modelDiscoveryForDef({ def, deps });
   const { catalogSelection, ...probeOptions } = optional;
-  // Exact matching, or a definition that validates explicit model membership, needs the current scoped catalog.
-  const strictSelection = catalogSelection === 'require-listed' || Boolean(context.model && def.validateLaunchModel);
-  const catalog = await discovery.discoverModels({ context }, { ...probeOptions, deps, staleWhileRevalidate: !strictSelection });
+  const catalog = await launchCatalog({ def, context, deps, discovery, probeOptions }, { catalogSelection });
   checkLaunchModel({ def, model: context.model, catalog });
   const pinned = unverifiedPin({ def, model: context.model, catalog }, optional);
   if (pinned) return unverifiedLaunch({ def, pinned, catalog, deps, effort });

@@ -321,6 +321,23 @@ describe('launch compatibility and cache recovery', () => {
     await expect(select('/blocked.json', 'example/free')).rejects.toThrow('could not load the model catalog');
   });
 
+  it('launches a listed OpenCode model from an expired list without waiting for the refresh', async () => {
+    const fake = fakeDeps();
+    const def = AGENT_DEFS.find(row => row.id === 'opencode')!;
+    let held: Promise<void> | undefined;
+    fake.deps.process.run = async ({ args }) => {
+      if (args[0] === 'models') await held;
+      return { stdout: 'example/free\n', stderr: '' };
+    };
+    const select = () => resolveModelForLaunch({ def, context: { ...context, model: 'example/free' } }, { deps: fake.deps });
+    await select();
+    fake.advance(MODEL_CATALOG_TTL_MS);
+    let release!: () => void;
+    held = new Promise<void>(resolve => { release = resolve; });
+    expect(await select()).toMatchObject({ model: 'example/free', catalog: { freshness: 'stale' } });
+    release();
+  });
+
   it('passes an explicit unlisted custom model unchanged unless the definition disables custom models', async () => {
     const fake = fakeDeps();
     const def = { ...cliPort(), supportsCustomModel: true };
