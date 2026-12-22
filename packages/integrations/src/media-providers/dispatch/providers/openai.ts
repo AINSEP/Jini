@@ -37,13 +37,14 @@ import {
   buildOpenAISpeechUrl,
   detectAzureEndpoint,
   openaiSizeFor,
+  knownImageExt,
   OPENAI_TTS_VOICES,
   withRequestInit,
 } from '../openai-compatible.js';
 import { createRawBytesParser } from '../response-parsers.js';
 import { imageCount, imageMultipart, imageSize, MAX_IMAGE_RESPONSE_BYTES, readImageBatch } from '../image-batch.js';
 import { MediaProviderError, mediaTransportError } from '../provider-error.js';
-import type { MediaSpeechFormat, ProviderCredentials, RenderContext, RenderResult } from '../types.js';
+import type { ImageAssetPolicy, MediaSpeechFormat, ProviderCredentials, RenderContext, RenderResult } from '../types.js';
 import { dispatchVendorRequest, requireApiKey } from '../vendor-adapter.js';
 import type { VendorAdapter, VendorRequest } from '../vendor-adapter.js';
 import type { VendorAdapterRegistry } from '../vendor-registry-core.js';
@@ -143,6 +144,23 @@ function openAIImageFields(ctx: RenderContext, azure: boolean): Record<string, u
   return fields;
 }
 
+function assetOriginCheck(allowed: readonly string[] | undefined): ((url: string) => void) | undefined {
+  if (allowed === undefined) return undefined;
+  const origins = new Set(allowed.map((entry) => new URL(entry).origin));
+  return (url) => {
+    const origin = URL.parse(url)?.origin ?? 'unparseable';
+    if (origins.has(origin)) return;
+    throw new MediaProviderError('download_failed', 'openai returned an image address outside the allowed origins: ' + origin);
+  };
+}
+
+function verifiedImageExt(bytes: Buffer, { requireKnownImageBytes }: ImageAssetPolicy): string {
+  const ext = knownImageExt(bytes);
+  if (ext) return ext;
+  if (requireKnownImageBytes) throw new MediaProviderError('invalid_response', 'openai returned an unsupported image format.');
+  return '.png';
+}
+
 const openAIImageAdapter: VendorAdapter<OpenAIImageMeta> = {
   transportError: (cause, ctx) => mediaTransportError('OpenAI image', cause, ctx.signal),
   requireCredential({ credentials }) {
@@ -172,8 +190,8 @@ const openAIImageAdapter: VendorAdapter<OpenAIImageMeta> = {
 
   async parseResponse({ resp, ctx, request }) {
     const { count, tag, wireModel } = request.meta;
-    const images = (await readImageBatch({ resp, ctx, count, provider: 'openai', statusTag: tag }))
-      .map((bytes) => ({ bytes, suggestedExt: '.png' }));
+    const images = (await readImageBatch({ resp, ctx, count, provider: 'openai', statusTag: tag }, assetOriginCheck(ctx.imageAssetOrigins)))
+      .map((bytes) => ({ bytes, suggestedExt: verifiedImageExt(bytes, ctx) }));
     const { bytes, suggestedExt } = images[0]!;
     return { bytes, suggestedExt, images, providerNote: [tag + '/' + wireModel, ctx.aspect, bytes.length + ' bytes'].join(' · ') };
   },
