@@ -19,6 +19,7 @@ import type { BlobStorePort, PutBlobInput } from "./ports.js";
 import { computeBlobStorageKey } from "./blob-key.js";
 import { replacesDamagedBlob } from "./blob-repair.js";
 import { reportingDiskFull } from "./disk-space.js";
+import { removeStaleBlobTemporaries } from "./blob-temporaries.js";
 
 export interface LocalFsBlobStoreDeps {
   /** Root directory blob storage keys are resolved relative to. */
@@ -27,12 +28,16 @@ export interface LocalFsBlobStoreDeps {
 
 export class LocalFsBlobStore implements BlobStorePort {
   private readonly rootDir: string;
+  /** Settles when the opening sweep of crash leftovers ends. It never rejects, and the store is
+   * usable before it does. */
+  readonly staleTemporariesRemoved: Promise<void>;
   // Storage keys include workspace + content hash: immutable bytes make successful sizes
   // reusable for this process. Promises coalesce concurrent reads of the same hash as well.
   private readonly sizesByKey = new Map<string, Promise<number | null>>();
 
   constructor(deps: LocalFsBlobStoreDeps) {
     this.rootDir = deps.rootDir;
+    this.staleTemporariesRemoved = removeStaleBlobTemporaries({ rootDir: deps.rootDir });
   }
 
   private resolvePath(storageKey: string): string {
