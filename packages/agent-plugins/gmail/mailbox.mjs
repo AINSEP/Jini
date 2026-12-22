@@ -1,4 +1,4 @@
-import { decodeText, displayHeader, excerpt, header } from './message.mjs';
+import { displayHeader, excerpt, header, partText } from './message.mjs';
 import { MailError } from './client.mjs';
 
 function summary(message) {
@@ -27,7 +27,7 @@ export async function listMessages(request, { query, limit = 8, pageToken, unrea
   return { messages, nextPageToken: page.nextPageToken ?? null };
 }
 
-function mayContainBody(payload) {
+export function mayContainBody(payload) {
   return payload && !payload.filename && !/^attachment\b/i.test(header(payload, 'Content-Disposition'));
 }
 
@@ -47,9 +47,7 @@ function bodyExcerpt({ payload, snippet }) {
   const part = plainPart(payload);
   // Use the provider's safe summary when the message has no inline plain text.
   if (!part) return { ...excerpt(snippet ?? '', 1800), source: 'snippet' };
-  const charset = /charset\s*=\s*(?:"([^"]+)"|([^;\s]+))/i.exec(header(part, 'Content-Type'));
-  const body = decodeText(Buffer.from(part.body.data, 'base64url'), charset?.[1] ?? charset?.[2]);
-  return { ...excerpt(body, 1800), source: 'plain' };
+  return { ...excerpt(partText(part), 1800), source: 'plain' };
 }
 
 function threadMessage(message) {

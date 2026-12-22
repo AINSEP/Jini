@@ -1,5 +1,6 @@
 import { MailError } from './client.mjs';
-import { displayHeader, encodeMessage, excerpt, header, messageIds, replyThread } from './message.mjs';
+import { mayContainBody } from './mailbox.mjs';
+import { displayHeader, encodeMessage, excerpt, header, messageIds, partText, replyThread } from './message.mjs';
 
 const draftPath = id => 'drafts/' + encodeURIComponent(id);
 const reviewFields = ['from', 'to', 'cc', 'bcc', 'subject'];
@@ -32,13 +33,41 @@ function reviewHeaders(payload) {
   return Object.fromEntries(fields);
 }
 
+// The mailbox may return other line endings than the ones approved.
+const comparable = text => text.replace(/\r\n/g, '\n').replace(/\n+$/, '');
+
+function leafParts(part) {
+  if (!mayContainBody(part) || !part.mimeType?.startsWith('multipart/')) return [part];
+  return (part.parts ?? []).flatMap(leafParts);
+}
+
+function inlineText(part) {
+  if (part?.body?.data) return partText(part);
+  return part?.body?.size === 0 && !part.body.attachmentId ? '' : undefined;
+}
+
+/** The message text and attachment names, or null when the text a recipient reads cannot be checked. */
+function reviewContent(payload) {
+  if (!payload) return null;
+  const parts = leafParts(payload);
+  const texts = parts.filter(part => mayContainBody(part) && part.mimeType?.startsWith('text/'));
+  if (texts.length !== 1 || texts[0].mimeType !== 'text/plain') return null;
+  const body = inlineText(texts[0]);
+  const names = parts.filter(part => part !== texts[0])
+    .map(part => displayHeader(part.filename || part.mimeType || 'unnamed part')).join(', ');
+  if (body === undefined || excerpt(names, 1900).truncated) return null;
+  return { attachments: names, body: comparable(body) };
+}
+
 async function reviewSavedDraft(request, { id: draftId, message }, body) {
   const { id: messageId, threadId } = message ?? {};
   const preview = excerpt(body, 5200);
   let sendReview = null;
   try {
-    const current = await readVersion(request, { draftId, messageId }, 'metadata');
-    sendReview = reviewHeaders(current.payload);
+    const current = await readVersion(request, { draftId, messageId }, 'full');
+    const fields = reviewHeaders(current.payload);
+    const content = reviewContent(current.payload);
+    sendReview = fields && content && { ...fields, ...content };
   } catch {
     // Saving succeeded. Return the draft even when it cannot be reviewed for sending.
   }
@@ -95,6 +124,16 @@ export async function updateDraft(request, input) {
   return reviewSavedDraft(request, draft, input.body);
 }
 
+function checkContent(content, input) {
+  if (!content) throw new MailError('The text of this draft cannot be checked here. Review and send it from the mailbox.');
+  if (content.attachments !== input.attachments) {
+    throw new MailError('The attachments differ from the saved draft. Review the draft again.');
+  }
+  if (content.body !== comparable(input.body)) {
+    throw new MailError('The message text differs from the saved draft. Review the draft again.');
+  }
+}
+
 function checkReview(review, input) {
   // The approval is tied to both draft IDs and an exact set of displayed headers.
   if (!review?.to || !review.from || reviewFields.some(name => review[name] !== input[name])) {
@@ -103,8 +142,9 @@ function checkReview(review, input) {
 }
 
 export async function sendDraft(request, input) {
-  const metadata = await readVersion(request, input, 'metadata');
-  checkReview(reviewHeaders(metadata.payload), input);
+  const { payload } = await readVersion(request, input, 'full');
+  checkReview(reviewHeaders(payload), input);
+  checkContent(reviewContent(payload), input);
   const { raw, threadId } = await readVersion(request, input, 'raw');
   // Without the reviewed MIME, the provider could send a newer revision by draft ID alone.
   if (typeof raw !== 'string' || !raw) throw new MailError('The mailbox did not return the reviewed draft contents.');

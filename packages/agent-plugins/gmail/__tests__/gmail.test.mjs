@@ -5,11 +5,15 @@ import { createMailboxTools } from '../tools.mjs';
 
 const account = 'from@example.test';
 const recipient = 'to@example.test';
-const review = { from: account, to: recipient, cc: '', bcc: '', subject: 'Status' };
+const review = { from: account, to: recipient, cc: '', bcc: '', subject: 'Status', attachments: '', body: 'Status body' };
 const version = { draftId: 'd1', messageId: 'm1' };
 const draft = { id: 'd1', message: { id: 'm1', threadId: 't1' } };
 const headers = values => Object.entries(values).map(([name, value]) => ({ name, value }));
-const reviewed = { ...draft, message: { ...draft.message, payload: { headers: headers(review) } } };
+const textPart = (value, mimeType = 'text/plain') => ({ mimeType, body: { data: Buffer.from(value).toString('base64url') } });
+const headerValues = { from: account, to: recipient, cc: '', bcc: '', subject: 'Status' };
+const saved = payload => ({ ...draft, message: { ...draft.message,
+  payload: { ...payload, headers: headers(headerValues) } } });
+const reviewed = saved(textPart('Status body'));
 
 function harness(responses, { accessToken = 'access-fixture', approve = false } = {}) {
   const seen = [];
@@ -148,7 +152,7 @@ test('submits the exact reviewed MIME when the draft has not changed', async () 
     { id: 'sent1', threadId: 't1' }], { approve: true });
   const result = await service.call('mail.send_draft', { ...version, ...review });
   assert.deepEqual(result.structuredContent, { sent: true, messageId: 'sent1', threadId: 't1' });
-  assert.deepEqual(service.seen.slice(0, 2).map(({ url }) => url.searchParams.get('format')), ['metadata', 'raw']);
+  assert.deepEqual(service.seen.slice(0, 2).map(({ url }) => url.searchParams.get('format')), ['full', 'raw']);
   assert.equal(service.seen[2].url.pathname, '/gmail/v1/users/me/drafts/send');
   assert.deepEqual(JSON.parse(service.seen[2].body), { id: 'd1', message: { raw, threadId: 't1' } });
 });
@@ -184,4 +188,46 @@ test('requires a host credential and denies every unapproved write before contac
   }
   assert.deepEqual(service.approvals, ['mail.create_draft', 'mail.update_draft', 'mail.send_draft']);
   assert.deepEqual(service.seen, []);
+});
+
+test('refuses to send when the approved message text differs from the saved draft', async () => {
+  const service = harness([reviewed], { approve: true });
+  const result = await service.call('mail.send_draft', { ...version, ...review, body: 'Something else' });
+  assert.deepEqual(result, { isError: true, content: [{ type: 'text',
+    text: 'The message text differs from the saved draft. Review the draft again.' }] });
+  assert.equal(service.seen.length, 1);
+});
+
+test('ignores line-ending differences and trailing newlines in a long draft', async () => {
+  const body = 'Line of text\n'.repeat(1000);
+  const long = saved(textPart(body.replaceAll('\n', '\r\n') + '\r\n'));
+  const service = harness([long, { ...draft, message: { ...draft.message, raw: 'fixture-mime' } },
+    { id: 'sent1', threadId: 't1' }], { approve: true });
+  const result = await service.call('mail.send_draft', { ...version, ...review, body });
+  assert.equal(result.structuredContent.sent, true);
+});
+
+test('refuses to send text that cannot be checked', async () => {
+  const drafts = [
+    { mimeType: 'multipart/alternative', parts: [textPart('Status body'), textPart('<p>Other</p>', 'text/html')] },
+    { mimeType: 'multipart/mixed', parts: [textPart('Status body'), textPart('More')] },
+    { mimeType: 'text/plain', body: { attachmentId: 'a1', size: 11 } },
+  ];
+  for (const payload of drafts) {
+    const service = harness([saved(payload)], { approve: true });
+    const result = await service.call('mail.send_draft', { ...version, ...review });
+    assert.equal(result.content[0].text, 'The text of this draft cannot be checked here. Review and send it from the mailbox.');
+    assert.equal(service.seen.length, 1);
+  }
+});
+
+test('lists attachments in the review and sends a draft that has them', async () => {
+  const mixed = saved({ mimeType: 'multipart/mixed', parts: [textPart('Status body'),
+    { mimeType: 'application/pdf', filename: 'report.pdf', body: { attachmentId: 'a1' } }] });
+  const service = harness([mixed, mixed, { ...draft, message: { ...draft.message, raw: 'fixture-mime' } },
+    { id: 'sent1', threadId: 't1' }], { approve: true });
+  const unlisted = await service.call('mail.send_draft', { ...version, ...review });
+  assert.equal(unlisted.content[0].text, 'The attachments differ from the saved draft. Review the draft again.');
+  const result = await service.call('mail.send_draft', { ...version, ...review, attachments: 'report.pdf' });
+  assert.equal(result.structuredContent.sent, true);
 });

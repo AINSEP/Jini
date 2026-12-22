@@ -21,6 +21,12 @@ function decodeWord(_word, charset, encoding, text) {
   return decodeText(Buffer.from(quoted, 'latin1'), charset);
 }
 
+/** Decode an inline text part with its declared charset. */
+export function partText(part) {
+  const charset = /charset\s*=\s*(?:"([^"]+)"|([^;\s]+))/i.exec(header(part, 'Content-Type'));
+  return decodeText(Buffer.from(part.body.data, 'base64url'), charset?.[1] ?? charset?.[2]);
+}
+
 export function displayHeader(value) {
   return value.replace(/(\?=)[ \t]+(?==\?)/g, '$1').replace(/=\?([^?\s]+)\?([bq])\?([^?]*)\?=/gi, decodeWord);
 }

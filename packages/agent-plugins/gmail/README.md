@@ -16,5 +16,10 @@ tool name. Read grants omit this variable. Keep both values out of model inputs 
 static MCP configuration. The child consumes the write approval on its first
 matching call. The host owns approval prompts, grant scope, OAuth refresh, and vault storage.
 
+**mail.send_draft** takes the message text and attachment names, so the approval
+shows what will be sent. It compares them with the saved draft, ignoring only line
+endings and trailing newlines. Drafts with an HTML version, several text parts or
+text the mailbox does not return inline must be reviewed and sent from the mailbox.
+
 Keep inbox summaries read-only by invoking **mail.list_unread** and
 **mail.read_thread** with read grants. Schedule them through the host if needed.
