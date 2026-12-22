@@ -302,7 +302,7 @@ export const runStartRoute = defineJsonRoute<RunCreateRequest, RunStartResponse,
   }
 }, { requireSameOrigin: true, successStatus: 201, ports: { authenticate: ({ locals }) => locals[RUN_CALLER_LOCAL] } });
 
-/** `GET /api/runs` — lists runs, with optional `contextRef`, `limit` and `order` query parameters. */
+/** `GET /api/runs` — lists runs, optionally scoped to a `contextRef` query parameter. `limit` and `order` are optional too. */
 export const runListRoute = defineJsonRoute<RunListRequest, RunListResponse, RunHttpDeps>({ method: 'get', path: '/api/runs', parse: parseRunList, handle: async ({ input, deps }) => {
   const runs = await deps.lifecycle.list({}, input.contextRef === undefined ? {} : { contextRef: input.contextRef });
   return ok({ value: { runs: orderRuns({ runs, ...input }) } });
