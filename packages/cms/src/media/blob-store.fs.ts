@@ -11,13 +11,14 @@
  * Deliberately NOT built: the S3 adapter (deferred), the presign
  * surface, per-generation storage epochs (see `blob-key.ts` file header).
  */
-import { mkdir, readFile, rm, stat } from "node:fs/promises";
+import { mkdir, readFile, rm, stat, statfs } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { createFileAtomicAsync, writeFileAtomicAsync } from "@jini-ai/platform/fs";
 
 import type { BlobStorePort, PutBlobInput } from "./ports.js";
 import { computeBlobStorageKey } from "./blob-key.js";
 import { replacesDamagedBlob } from "./blob-repair.js";
+import { reportingDiskFull } from "./disk-space.js";
 
 export interface LocalFsBlobStoreDeps {
   /** Root directory blob storage keys are resolved relative to. */
@@ -38,12 +39,23 @@ export class LocalFsBlobStore implements BlobStorePort {
     return join(this.rootDir, storageKey);
   }
 
+  private reportingDiskFull<T>(input: PutBlobInput, work: () => Promise<T>): Promise<T> {
+    return reportingDiskFull({ neededBytes: input.bytes.byteLength, work }, {
+      freeBytes: async () => {
+        const { bavail, bsize } = await statfs(this.rootDir);
+        return bavail * bsize;
+      },
+    });
+  }
+
   async put(input: PutBlobInput): Promise<{ storageKey: string }> {
     const storageKey = computeBlobStorageKey(input);
     const path = this.resolvePath(storageKey);
-    await mkdir(dirname(path), { recursive: true });
-    // Replaces by rename, so a failed write cannot destroy the file already there.
-    await writeFileAtomicAsync({ filePath: path, content: input.bytes }, { defaultMode: 0o644 });
+    await this.reportingDiskFull(input, async () => {
+      await mkdir(dirname(path), { recursive: true });
+      // Replaces by rename, so a failed write cannot destroy the file already there.
+      await writeFileAtomicAsync({ filePath: path, content: input.bytes }, { defaultMode: 0o644 });
+    });
     this.sizesByKey.delete(storageKey);
     return { storageKey };
   }
@@ -59,8 +71,10 @@ export class LocalFsBlobStore implements BlobStorePort {
   async putIfAbsent(input: PutBlobInput): Promise<{ storageKey: string; written: boolean }> {
     const storageKey = computeBlobStorageKey(input);
     const path = this.resolvePath(storageKey);
-    await mkdir(dirname(path), { recursive: true });
-    const { created } = await createFileAtomicAsync({ filePath: path, content: input.bytes });
+    const { created } = await this.reportingDiskFull(input, async () => {
+      await mkdir(dirname(path), { recursive: true });
+      return createFileAtomicAsync({ filePath: path, content: input.bytes });
+    });
     // Also drops a size cached while the file was short.
     this.sizesByKey.delete(storageKey);
     // A repair still reports `written: false`, so no rollback removes a key this call did not create.

@@ -27,6 +27,7 @@ export {
   MediaNotFoundError,
   MediaValidationError,
   MediaUploadSizeError,
+  MediaDiskSpaceError,
   MediaConflictError,
   MediaVersionConflictError,
   MediaSourceImmutableError,

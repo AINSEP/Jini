@@ -6,7 +6,7 @@ import type { OutwardErrorMessage } from "../../http/outward-error-message.js";
 import { buildImportFilename, MediaImportValidationError, type FetchedImage } from "../../../media/import/fetch-image.js";
 import { parseOptionalStringField } from "../../../media/metadata-fields.js";
 import { MediaValidationError, type MediaRecord } from "../../../media/types.js";
-import { authorizeMediaOrForbid, mediaActorId, type MediaRoutePrincipal } from "./shared.js";
+import { authorizeMediaOrForbid, mediaActorId, type MediaRoutePrincipal, rejectMediaDiskSpace } from "./shared.js";
 
 /** The upload a URL import hands to the host's upload pipeline (its repos, blob store and size policy bound in). */
 export interface MediaImportUpload {
@@ -108,6 +108,7 @@ export const mediaImportUrlRoute = defineJsonRoute<{ body: unknown }, MediaUploa
  *  error port to answer as a private 500.
  *  @complexity O(1) plus the injected egress classifier. */
 function rejectImportFailure({ err, deps }: { err: unknown; deps: MediaImportUrlRouteDeps }, _optional: Record<string, never> = {}): never {
+  rejectMediaDiskSpace({ err });
   const callerSafe = deps.egressRefusalMessage({ error: err });
   if (callerSafe !== undefined) rejectRoute({ status: 400, error: callerSafe });
   if (err instanceof MediaImportValidationError || err instanceof MediaValidationError) rejectRoute({ status: 400, error: deps.outwardErrorMessage({ error: err }) });

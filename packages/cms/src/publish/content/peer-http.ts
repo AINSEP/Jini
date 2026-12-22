@@ -137,11 +137,15 @@ function peerBodyRefusalReason(
   return undefined;
 }
 
+const PEER_DISK_REFUSALS = new Map<unknown, RegExp>([
+  ["INSUFFICIENT_STORAGE", /^The server's disk is almost full \(\d+ MB free, needs \d+ MB\) — free space or grow the disk\.$/],
+  ["MEDIA_STORAGE_FULL", /^The server ran out of disk space while saving this file \(needs \d+ MB(?:, \d+ MB free)?\)\. Free space or grow the disk\.$/],
+]);
+
 /** The disk refusal's closed grammar carries operator detail without accepting arbitrary peer prose. */
 function peerStorageRefusalReason({ body }: { body: object }, _options = {}): string | undefined {
-  if (!("code" in body) || body.code !== "INSUFFICIENT_STORAGE") return undefined;
-  if (!("error" in body) || typeof body.error !== "string") return undefined;
-  return /^The server's disk is almost full \(\d+ MB free, needs \d+ MB\) — free space or grow the disk\.$/.test(body.error) ? body.error : undefined;
+  if (!("code" in body) || !("error" in body) || typeof body.error !== "string") return undefined;
+  return PEER_DISK_REFUSALS.get(body.code)?.test(body.error) ? body.error : undefined;
 }
 
 /** Per-request timeout for a peer call. A bundle POST is the slow one; 60 s is generous for an API

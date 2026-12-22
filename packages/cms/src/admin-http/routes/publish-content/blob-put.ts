@@ -3,6 +3,7 @@ import { decodeStrictBase64 } from "@jini-ai/core/contracts/site/strict-base64";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import type { BlobFence, BlobStorageKeyFor } from "@jini-ai/core/contracts/blob-gc";
 
+import { MediaDiskSpaceError } from "../../../media/types.js";
 import { bytesMatchSha256 } from "../../../publish/transfer/blob-staging.js";
 import { blobShaParam } from "./blob-shared.js";
 import { authorizePublishContent, type PublishRoutePrincipal } from "./transport-shared.js";
@@ -58,6 +59,16 @@ export function decodeBlobBytes({ rawBody }: { rawBody: unknown }, _options: Rec
   return decodeStrictBase64({ value: dataBase64 });
 }
 
+/** The one blob write; a full disk answers 507 so the sender sees why. @complexity O(n) in the payload. */
+async function storeBlob({ deps, sha256, bytes }: { deps: BlobPutRouteDeps; sha256: string; bytes: Uint8Array }, _options: Record<string, never> = {}) {
+  try {
+    return await deps.blobStore.putIfAbsent({ workspaceId: deps.workspaceId, sha256, bytes });
+  } catch (error) {
+    if (error instanceof MediaDiskSpaceError) rejectRoute({ status: error.status, error: error.message, code: error.code });
+    throw error;
+  }
+}
+
 /** Upload one blob's bytes. The body is read only after the permission check, as before. @complexity O(n) in the payload. */
 export const blobPutRoute = defineJsonRoute<{ claimedSha256: string; rawBody: unknown }, BlobPutBody, BlobPutRouteDeps, PublishRoutePrincipal>({
   method: "put",
@@ -77,7 +88,7 @@ export const blobPutRoute = defineJsonRoute<{ claimedSha256: string; rawBody: un
     }
     const storageKey = deps.storageKeyFor({ workspaceId: deps.workspaceId, sha256: claimedSha256 });
     return deps.blobFence.withKeys({ workspaceId: deps.workspaceId, storageKeys: [storageKey], work: async () => {
-      const stored = await deps.blobStore.putIfAbsent({ workspaceId: deps.workspaceId, sha256: claimedSha256, bytes });
+      const stored = await storeBlob({ deps, sha256: claimedSha256, bytes });
       if (stored.storageKey !== storageKey) throw new Error("Stored blob key does not match the fenced key");
       await deps.verifyStoredBlob({ storageKey, sha256: claimedSha256, byteLength: bytes.byteLength }, {});
       return ok({ value: { sha256: claimedSha256, written: stored.written } });

@@ -27,9 +27,11 @@ const credential: PeerTransportCredential = { id: "peer", label: "Live", baseUrl
 test("peer failures preserve the live error id and safe typed disk refusal", async () => {
   const errorId = "b206dadf-1111-4444-8888-123456789abc";
   const message = "The server's disk is almost full (12 MB free, needs 62 MB) — free space or grow the disk.";
+  const mediaMessage = "The server ran out of disk space while saving this file (needs 3 MB). Free space or grow the disk.";
   for (const [status, body, expected] of [
     [500, { code: "INTERNAL_ERROR", error: "SECRET SQL", errorId }, `error id ${errorId}`],
     [507, { code: "INSUFFICIENT_STORAGE", error: message, errorId }, message],
+    [507, { code: "MEDIA_STORAGE_FULL", error: mediaMessage, errorId }, mediaMessage],
   ] as const) {
     const deps = client({ reply: () => response({ status, bodyText: JSON.stringify(body) }) });
     await assert.rejects(callPeer({ deps, request: { method: "POST", path: "/route" } }), error => {

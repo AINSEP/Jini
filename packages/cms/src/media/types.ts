@@ -148,6 +148,19 @@ export class MediaUploadSizeError extends MediaValidationError {
     this.limitBytes = limitBytes;
   }
 }
+/** The media store ran out of disk space or quota. The message carries only sizes, never a path,
+ *  so routes may show it as it is. */
+export class MediaDiskSpaceError extends Error {
+  static readonly code = "MEDIA_STORAGE_FULL";
+  readonly code = MediaDiskSpaceError.code;
+  readonly status = 507;
+  constructor({ neededBytes }: { neededBytes: number }, options: ErrorOptions & { freeBytes?: number | undefined } = {}) {
+    const needed = `needs ${Math.ceil(neededBytes / 1_048_576)} MB`;
+    const free = options.freeBytes === undefined ? "" : `, ${Math.floor(options.freeBytes / 1_048_576)} MB free`;
+    super(`The server ran out of disk space while saving this file (${needed}${free}). Free space or grow the disk.`, options);
+    this.name = "MediaDiskSpaceError";
+  }
+}
 export class MediaConflictError extends Error {
   constructor({ message }: { message: string }, optionalArgs: ErrorOptions = {}) {
     super(message, optionalArgs);
