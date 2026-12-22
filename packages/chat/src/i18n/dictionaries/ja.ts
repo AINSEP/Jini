@@ -74,6 +74,8 @@ export const JA: ChatDictionary = {
   "Fetch": "取得",
   "File": "ファイル",
   "Files": "ファイル",
+  "Finished with 1 tool error": "ツールエラー1件で終了しました",
+  "Finished with {count} tool errors": "ツールエラー{count}件で終了しました",
   "Finished with no output.": "出力なしで完了しました。",
   "Folders ({count})": "フォルダー（{count}）",
   "Full CLI access": "CLI へのフルアクセス",

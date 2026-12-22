@@ -74,6 +74,8 @@ export const KO: ChatDictionary = {
   "Fetch": "가져오기",
   "File": "파일",
   "Files": "파일",
+  "Finished with 1 tool error": "도구 오류 1건과 함께 완료됨",
+  "Finished with {count} tool errors": "도구 오류 {count}건과 함께 완료됨",
   "Finished with no output.": "출력 없이 완료되었습니다.",
   "Folders ({count})": "폴더 ({count})",
   "Full CLI access": "CLI 전체 접근",

@@ -1,7 +1,7 @@
 import { cleanup, renderHook } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
 import type { ChatUsageSummary } from '../../../core/turn-usage.js';
-import { usageEndLabel, usageLayout, usageLineMeetsActions, useUsageSummary } from '../MessageRow.usage.js';
+import { toolErrorEndLabel, usageEndLabel, usageLayout, usageLineMeetsActions, useUsageSummary } from '../MessageRow.usage.js';
 import { I18nContext } from '../../hooks/context.js';
 import { createElement, type ReactNode } from 'react';
 
@@ -15,6 +15,32 @@ it('lets terminal failure and pending answers take precedence over model stop re
   expect(usageEndLabel({ usage: { ...usage, stopReason: 'error' }, awaitingAnswer: true })).toBe('Waiting for your answer');
   expect(usageEndLabel({ usage, awaitingAnswer: true, message: { id: 'm', role: 'assistant', content: '', runStatus: 'failed' } })).toBe('Failed');
   expect(usageEndLabel({ usage, message: { id: 'm', role: 'assistant', content: '', runStatus: 'canceled' } })).toBe('Stopped');
+});
+
+const call = (id: string, isError: boolean) => [
+  { kind: 'tool_use' as const, id, name: 'read', input: { id } },
+  { kind: 'tool_result' as const, toolUseId: id, content: '', isError },
+];
+const turn = (...events: ReturnType<typeof call>) => ({ id: 'm', role: 'assistant' as const, content: '', events });
+
+it('says how many tool calls failed, counting a retried failure', () => {
+  expect(toolErrorEndLabel({ label: 'Done', message: turn(...call('a', true), ...call('b', false)) }))
+    .toEqual({ key: 'Finished with 1 tool error' });
+  expect(toolErrorEndLabel({ label: 'Done', message: turn(...call('a', true), ...call('b', true), ...call('c', false)) }))
+    .toEqual({ key: 'Finished with {count} tool errors', values: { count: 2 } });
+});
+
+it('counts each call once, by its final result', () => {
+  const [use, failed] = call('a', true);
+  const [, recovered] = call('a', false);
+  expect(toolErrorEndLabel({ label: 'Done', message: turn(use!, failed!, recovered!) })).toEqual({ key: 'Done' });
+  expect(toolErrorEndLabel({ label: 'Done', message: turn(use!, failed!, failed!) })).toEqual({ key: 'Finished with 1 tool error' });
+});
+
+it('leaves a clean success, other end labels and lines without a message unchanged', () => {
+  expect(toolErrorEndLabel({ label: 'Done', message: turn(...call('a', false)) })).toEqual({ key: 'Done' });
+  expect(toolErrorEndLabel({ label: 'Interrupted', message: turn(...call('a', true)) })).toEqual({ key: 'Interrupted' });
+  expect(toolErrorEndLabel({ label: 'Done' })).toEqual({ key: 'Done' });
 });
 
 it.each([['en-US', '1,040'], ['de-DE', '1.040']])('uses readable output-token units and the %s locale', (locale, count) => {

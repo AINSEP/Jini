@@ -74,6 +74,8 @@ export const BN: ChatDictionary = {
   "Fetch": "আনুন",
   "File": "ফাইল",
   "Files": "ফাইল",
+  "Finished with 1 tool error": "১টি টুল ত্রুটিসহ শেষ হয়েছে",
+  "Finished with {count} tool errors": "{count}টি টুল ত্রুটিসহ শেষ হয়েছে",
   "Finished with no output.": "আউটপুট ছাড়াই শেষ হয়েছে।",
   "Folders ({count})": "ফোল্ডার ({count})",
   "Full CLI access": "CLI-তে সম্পূর্ণ অ্যাক্সেস",

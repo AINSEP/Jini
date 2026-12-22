@@ -74,6 +74,8 @@ export const TH: ChatDictionary = {
   "Fetch": "ดึงข้อมูล",
   "File": "ไฟล์",
   "Files": "ไฟล์",
+  "Finished with 1 tool error": "เสร็จสิ้นโดยมีข้อผิดพลาดของเครื่องมือ 1 รายการ",
+  "Finished with {count} tool errors": "เสร็จสิ้นโดยมีข้อผิดพลาดของเครื่องมือ {count} รายการ",
   "Finished with no output.": "เสร็จสิ้นโดยไม่มีเอาต์พุต",
   "Folders ({count})": "โฟลเดอร์ ({count})",
   "Full CLI access": "เข้าถึง CLI แบบเต็ม",

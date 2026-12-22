@@ -74,6 +74,8 @@ export const RU: ChatDictionary = {
   "Fetch": "Получить",
   "File": "Файл",
   "Files": "Файлы",
+  "Finished with 1 tool error": "Завершено с 1 ошибкой инструмента",
+  "Finished with {count} tool errors": "Завершено с ошибками инструментов: {count}",
   "Finished with no output.": "Завершено без вывода.",
   "Folders ({count})": "Папки ({count})",
   "Full CLI access": "Полный доступ к CLI",

@@ -73,6 +73,8 @@ export const EN = {
   "Fetch": "Fetch",
   "File": "File",
   "Files": "Files",
+  "Finished with 1 tool error": "Finished with 1 tool error",
+  "Finished with {count} tool errors": "Finished with {count} tool errors",
   "Finished with no output.": "Finished with no output.",
   "Folders ({count})": "Folders ({count})",
   "Full CLI access": "Full CLI access",

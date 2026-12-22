@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import type { ChatMessage } from '../../core/messages.js';
 import { terminalMessageNotice } from '../../core/durable-projection.js';
+import { failedToolCallCount } from '../../core/tool-events.js';
 import { conversationUsage, type ChatUsageSummary } from '../../core/turn-usage.js';
 import { formatUsageCost } from '../../core/usage-format.js';
 import { useI18n } from '../hooks/context.js';
@@ -23,6 +24,16 @@ export function usageEndLabel(
   }
   if (awaitingAnswer) return 'Waiting for your answer';
   return usageStopReasonLabel(usage.stopReason);
+}
+
+/** The words for the end line: a plain success that had failed tool calls says how many. Other
+ * labels, and a reply line that is not the run's last (no `message`), stay as they are. */
+export function toolErrorEndLabel(
+  { label, message }: { label: string; message?: ChatMessage }, _options = {},
+): { key: string; values?: Record<string, number> } {
+  const count = label === 'Done' ? failedToolCallCount({ events: message?.events }) : 0;
+  if (count === 0) return { key: label };
+  return count === 1 ? { key: 'Finished with 1 tool error' } : { key: 'Finished with {count} tool errors', values: { count } };
 }
 
 /** A standalone row has one turn; MessageList supplies the full conversation projection. */
@@ -65,13 +76,13 @@ export function usageLineMeetsActions(
  * Each line carries the chat's running total as of that reply, "Done · 16s · $0.39 · total $3.95" (owner,
  * 2026-10-10: keep the total, always shown, even on the first turn). Known totals remain visible when
  * the current turn's cost is unknown. `showTotal: false` turns the total off. */
-export function useUsageSummary({ usage }: { usage: ChatUsageSummary }, { showTotal = true, label = 'Done' }: { showTotal?: boolean; label?: string } = {}) {
+export function useUsageSummary({ usage }: { usage: ChatUsageSummary }, { showTotal = true, label = 'Done', labelValues }: { showTotal?: boolean; label?: string; labelValues?: Record<string, number> | undefined } = {}) {
   const { t, locale } = useI18n();
   const parts = [usageDuration({ durationMs: usage.durationMs }), usageCost({ usage }, { showTotal })]
     .filter((part): part is string => part !== undefined);
   const text = parts.join(' · ');
   const title = usage.outputTokens === undefined ? undefined : t('{n} output tokens', { n: usage.outputTokens.toLocaleString(locale) });
-  return { text, title, ariaLabel: title === undefined ? undefined : `${t(label)} · ${text} · ${title}` };
+  return { text, title, ariaLabel: title === undefined ? undefined : `${t(label, labelValues)} · ${text} · ${title}` };
 }
 
 function usageDuration({ durationMs }: { durationMs: number | undefined }, _options = {}): string | undefined {

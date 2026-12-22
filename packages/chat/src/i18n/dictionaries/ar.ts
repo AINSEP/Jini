@@ -74,6 +74,8 @@ export const AR: ChatDictionary = {
   "Fetch": "جلب",
   "File": "ملف",
   "Files": "الملفات",
+  "Finished with 1 tool error": "انتهى مع خطأ أداة واحد",
+  "Finished with {count} tool errors": "انتهى مع أخطاء في الأدوات: {count}",
   "Finished with no output.": "انتهى دون مخرجات.",
   "Folders ({count})": "المجلدات ({count})",
   "Full CLI access": "وصول كامل إلى CLI",

@@ -74,6 +74,8 @@ export const UR: ChatDictionary = {
   "Fetch": "حاصل کریں",
   "File": "فائل",
   "Files": "فائلیں",
+  "Finished with 1 tool error": "1 ٹول خرابی کے ساتھ مکمل ہوا",
+  "Finished with {count} tool errors": "{count} ٹول خرابیوں کے ساتھ مکمل ہوا",
   "Finished with no output.": "آؤٹ پٹ کے بغیر مکمل ہوا۔",
   "Folders ({count})": "فولڈرز ({count})",
   "Full CLI access": "CLI تک مکمل رسائی",
