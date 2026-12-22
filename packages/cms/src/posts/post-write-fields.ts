@@ -2,8 +2,8 @@ import type { PostStatus } from "../core/index.js";
 import { PostValidationError, type PostRecord, type PostBodyFormat } from "./post.js";
 import type { JsonObject } from "@jini-ai/core/primitives";
 
-/** api.spec.md §4 / behavior.spec.md §4: the default `title` maxLength, which a host can change with
- * `maxTitleLength`. Exported so `agent-tools.ts`'s published `inputSchema` reuses the same default. */
+/** api.spec.md §4 / behavior.spec.md §4: `title` maxLength. Exported so `agent-tools.ts`'s
+ * published `inputSchema` can reuse the same bound instead of a second, driftable copy. */
 export const MAX_TITLE_LENGTH = 200;
 
 /** Shared status-enum rule (`updatePost` and `createPost`'s explicit-status path both apply it). */
