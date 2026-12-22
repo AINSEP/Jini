@@ -272,6 +272,7 @@ function ExternalMcpPanelHead(props: ExternalMcpPanelView, _optional = {}) {
         onTest={() => void list.test(undefined, addForm.values)}
         // Cancel discards the draft, not just hides it — see `useExternalMcpAddForm`'s `cancelForm`.
         onCancel={cancelForm}
+        onClose={toggleForm}
       />
 
       <ExternalMcpAdmissionsBanner<AdmissionDriftConnection> describeHeadline={(required) => deps.describeDriftHeadline({ ...required, copy: deps.driftCopy })}

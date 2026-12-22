@@ -100,3 +100,19 @@
 }
 /* A shortened path; hovering shows the full one (`title`). */
 .jini-observability-error-path { text-decoration: underline dotted; text-underline-offset: 2px; cursor: help; }
+
+/* Tool gaps (`tool-gaps-panel.tsx`) reuses the list above; its rows are informational, not errors. */
+.jini-observability-error.jini-observability-gap { border-inline-start-color: var(--jini-border-strong); }
+.jini-observability-gap-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 10px 12px; }
+.jini-observability-gap-body p { margin: 0; }
+.jini-observability-gap-summary {
+  margin: 0; max-height: 8rem; overflow: auto;
+  font: 12px/1.55 var(--jini-font-mono); color: var(--jini-text-strong);
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.jini-observability-gap-line { font-size: 13px; line-height: 1.45; color: var(--jini-text-secondary); }
+.jini-observability-gap-details { font-size: 12px; color: var(--jini-text-muted); overflow-wrap: anywhere; }
+.jini-observability-gap-details summary { cursor: pointer; }
+.jini-observability-gap-details ul { margin: 0; padding: 0; list-style: none; max-height: 12rem; overflow: auto; }
+.jini-observability-gap-details li { display: flex; flex-wrap: wrap; gap: 2px 10px; padding: 3px 0; }
+.jini-observability-section .jini-observability-gaps-more.jini-button { margin-top: 10px; }

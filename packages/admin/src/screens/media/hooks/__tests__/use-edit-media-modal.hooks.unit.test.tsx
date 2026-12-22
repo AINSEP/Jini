@@ -40,6 +40,7 @@ function Harness({ open, mode, onClose, alreadyOpen = false, onNativeOpen, onNat
     });
   }} onCancel={controller.handleNativeCancel} onClick={controller.handleBackdropClick}>
     <button>Dialog content</button>
+    <input aria-label="Title" />
   </dialog>;
 }
 
@@ -103,6 +104,29 @@ describe.each<DialogMode>(["native-methods", "fallback"])("edit dialog lifecycle
     expect(onClose.mock.calls).toEqual([[]]);
     expect(dialog.open).toBe(false);
   });
+});
+
+it("stays open for clicks on its own padding, drags that leave it, and after an edit", () => {
+  const onClose = vi.fn();
+  render(<Harness open mode="native-methods" onClose={onClose} />);
+  const dialog = screen.getByRole("dialog", { name: "Edit media" });
+  vi.spyOn(dialog, "getBoundingClientRect").mockReturnValue({ left: 100, top: 100, right: 300, bottom: 300 } as DOMRect);
+  const inside = { clientX: 110, clientY: 110 };
+  const outside = { clientX: 10, clientY: 10 };
+  const press = (down: typeof inside, up: typeof inside) => {
+    fireEvent.mouseDown(dialog, down);
+    fireEvent.click(dialog, up);
+  };
+
+  press(inside, inside);
+  press(inside, outside);
+  press(outside, inside);
+  expect(onClose).not.toHaveBeenCalled();
+  press(outside, outside);
+  expect(onClose).toHaveBeenCalledTimes(1);
+  fireEvent.input(screen.getByRole("textbox", { name: "Title" }), { target: { value: "New" } });
+  press(outside, outside);
+  expect(onClose).toHaveBeenCalledTimes(1);
 });
 
 it("does not call showModal on a native dialog that is already open", () => {

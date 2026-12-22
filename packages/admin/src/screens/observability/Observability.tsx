@@ -313,7 +313,7 @@ export function Observability(props: ObservabilityProps) {
     {
       id: 'tool-gaps', label: t('Tool gaps'), icon: <AlertIcon />,
       title: t('Observability'), subtitle: t('Native CLI fallbacks recorded for the owner.'),
-      panel: <ToolGapsPanel t={t} read={readToolGaps} />,
+      panel: <ToolGapsPanel t={t} read={readToolGaps} locale={locale} />,
     },
     ...queriesTabs({ queriesTab, t, QueryCachePanel, QueriesPanelComponent }),
   ];

@@ -4,11 +4,18 @@ import { adminHref } from '../../core/routing/rules.js';
 import type { RailTooltipHandlers, SidebarNavProps } from './Sidebar.js';
 import { Icon } from './SidebarIcon.js';
 
-export function NavGroupHeading({ label, collapsible, open, panelId, onToggle, canReorder }: {
+export function NavGroupHeading({ label, collapsible, open, panelId, onToggle, canReorder, unlabelledHandleName }: {
   readonly label: string | undefined; readonly collapsible: boolean; readonly open: boolean; readonly panelId: string;
   readonly onToggle: () => void; readonly canReorder?: boolean;
+  /** Names the drag handle of a group that has no heading; without it such a group renders nothing. */
+  readonly unlabelledHandleName?: string | undefined;
 }): ReactNode {
-  if (!label) return null;
+  if (!label) {
+    // The minimum height keeps a grab area and a visible focus ring around an element with no text.
+    return unlabelledHandleName
+      ? <div className="cms-group cms-group-unlabelled" role="group" aria-label={unlabelledHandleName} tabIndex={0} style={{ minHeight: 8 }} />
+      : null;
+  }
   if (!collapsible) return <div className="cms-group" tabIndex={canReorder ? 0 : undefined}>{label}</div>;
   return (
     // A real `<button>`, not a click-handled `<div>`: keyboard focus, Enter/Space

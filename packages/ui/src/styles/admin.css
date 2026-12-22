@@ -104,7 +104,9 @@
 }
 .jini-ui-select-trigger:disabled { cursor: default; border-color: var(--jini-border-strong); background: var(--jini-bg-subtle); color: var(--jini-text-disabled); }
 .jini-ui-select-trigger-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.jini-ui-select-trigger-label.is-placeholder { color: var(--jini-text-disabled); }
+.jini-ui-select-trigger-label.is-placeholder { color: var(--jini-text-muted); }
+/* A utility-CSS reset draws placeholders at half the text colour, which is below 4.5:1. */
+:where(input, textarea)::placeholder { color: var(--jini-text-muted); opacity: 1; }
 
 .jini-ui-select-trigger-chevron {
   width: 14px; height: 14px; flex-shrink: 0;
@@ -198,7 +200,7 @@
 }
 .jini-ui-info-tip-icon {
   display: inline-flex; align-items: center; justify-content: center;
-  width: 1.1rem; height: 1.1rem; border-radius: 50%; color: var(--jini-text-disabled);
+  width: 1.1rem; height: 1.1rem; border-radius: 50%; color: var(--jini-text-muted);
   font-size: 0.95rem; line-height: 1; cursor: pointer;
 }
 .jini-ui-info-tip:hover .jini-ui-info-tip-icon, .jini-ui-info-tip:focus-within .jini-ui-info-tip-icon { color: var(--jini-accent); }

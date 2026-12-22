@@ -2914,6 +2914,9 @@
       "id": "831098ccce18",
       "reason": "Obsolete: the key patch now carries the endpoint with the key; the replacement comment states what it must never send."
     },
-    { "id": "f1ab94178ba5", "reason": "Obsolete: a removed source no longer keeps its snapshot. Its session is closed and the snapshot dropped, and the test's new comment says so." }
+    { "id": "f1ab94178ba5", "reason": "Obsolete: a removed source no longer keeps its snapshot. Its session is closed and the snapshot dropped, and the test's new comment says so." },
+    { "id": "c210bea29f2a", "reason": "Obsolete: the collapse button draws a panel icon with a chevron per state, so nothing is flipped by CSS any more. The new comment explains the inline transform." },
+    { "id": "f0741a59002b", "reason": "Obsolete: the rule it stated was wrong, because the dialog's own padding also targets the dialog. The new comment states the press-and-release rule." },
+    { "id": "dc8ed3d687ca", "reason": "Obsolete: the Add server button is removed while the form is open, so its aria-expanded no longer mirrors this flag. The new comment says so." }
   ]
 }

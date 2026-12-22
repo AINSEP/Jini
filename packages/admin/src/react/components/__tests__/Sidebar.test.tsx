@@ -357,6 +357,16 @@ describe('Sidebar rail', () => {
     expect(screen.getByRole('button', { name: 'Expand sidebar' })).toHaveAttribute('aria-expanded', 'false');
   });
 
+  it('draws a different toggle icon for the expanded and collapsed rail', () => {
+    renderSidebar();
+    const toggle = screen.getByRole('button', { name: 'Collapse sidebar' });
+    const before = toggle.querySelector('svg')?.innerHTML;
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAccessibleName('Expand sidebar');
+    expect(toggle.querySelector('svg')?.innerHTML).not.toBe(before);
+  });
+
   it('shows a portaled tooltip on hover only once collapsed', () => {
     renderSidebar();
     const posts = screen.getByRole('link', { name: 'Posts' });

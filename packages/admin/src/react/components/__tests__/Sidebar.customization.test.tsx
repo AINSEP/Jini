@@ -82,6 +82,19 @@ it('persists keyboard moves of links and groups through one port and restores th
   await waitFor(() => expect(linkNames()).toEqual(['Files', 'Tasks', 'Inbox']));
 });
 
+it('gives a group without a heading a named keyboard handle and no visible title', async () => {
+  const { load, save } = fixture();
+  render(<Sidebar activeId="inbox" railOverride={false}>
+    <Sidebar.CustomizableNav groups={[{ items: [{ id: 'home', label: 'Home', href: '/' }] }, ...groups]}
+      customization={createSidebarCustomization({ port: { load, save } }, { kit: sidebarKit })} />
+  </Sidebar>);
+  const handle = await screen.findByRole('group', { name: 'Ungrouped' });
+  await waitFor(() => expect(handle).toHaveAttribute('aria-keyshortcuts', expect.stringContaining('Alt+ArrowDown')));
+  expect(screen.queryByText('Ungrouped')).not.toBeInTheDocument();
+  fireEvent.keyDown(handle, { key: 'ArrowDown', altKey: true });
+  await waitFor(() => expect(linkNames()).toEqual(['Inbox', 'Tasks', 'Home', 'Files']));
+});
+
 it('lets agent commands hide, reorder and show a link without losing its saved position', async () => {
   const { mount, call, save } = fixture();
   mount();

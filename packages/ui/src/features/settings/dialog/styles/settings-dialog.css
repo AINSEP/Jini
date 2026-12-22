@@ -554,6 +554,11 @@ select.jini-input {
   box-shadow: 0 0 0 1px var(--jini-accent);
 }
 
+.jini-agent-card-install {
+  align-self: flex-start;
+  margin: 0 10px 10px;
+}
+
 .jini-agent-card-main {
   display: flex;
   align-items: flex-start;

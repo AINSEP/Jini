@@ -124,7 +124,7 @@ export function ExecutionTab({
 
   const modes: ReadonlyArray<{ id: ExecutionMode; title: string; meta: string }> = [
     { id: 'local-cli', title: t('Local CLI'), meta: t('Run an agent installed on this machine') },
-    { id: 'byok', title: t('BYOK'), meta: t('Use your own API credentials') },
+    { id: 'byok', title: t('API key'), meta: t('Use your own API credentials') },
   ];
 
   return (
@@ -165,7 +165,7 @@ export function ExecutionTab({
   );
 }
 
-/** The Local CLI ↔ BYOK segmented control. Local CLI is disabled, with the host's reason as its
+/** The Local CLI ↔ API key segmented control. Local CLI is disabled, with the host's reason as its
  *  tooltip and caption, while the host says it is unavailable. */
 function ExecutionModeSwitch({ modes, activeMode, localCliUnavailableReason, onSelect, agentHandle, useTHook = useT }: {
   modes: ReadonlyArray<{ id: ExecutionMode; title: string; meta: string }>;
