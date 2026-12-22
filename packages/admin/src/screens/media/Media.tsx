@@ -1,4 +1,5 @@
 import type { ReactNode, ComponentType, Dispatch, SetStateAction, FormEvent, MouseEvent } from "react";
+import { LoadFailure } from "../../react/components/LoadFailure.js";
 import type { AdminMedia } from "@jini-ai/core/contracts/site/cms-admin-media";
 import type { MediaProviderOption } from "@jini-ai/core";
 import type { FetchQueryAdapter, QueryKey } from "@jini-ai/core/fetch";
@@ -211,7 +212,7 @@ export function Media(props: MediaProps, _optional = {}) {
     setEditingId: controller.setEditingId,
   });
 
-  if (error && !media) return <div className="notice error">{error}</div>;
+  if (error && !media) return <LoadFailure message={t("Could not load media.")} detail={error} onRetry={controller.reload} t={t} />;
   if (!media) return <div className="notice">{t("Loading media…")}</div>;
 
   return <MediaLoaded props={props} controller={controller} media={media} activeTab={activeTab} setActiveTab={setActiveTab} providerCatalog={providerCatalog} notFound={notFound} viewerTimeZone={viewerTimeZone} />;

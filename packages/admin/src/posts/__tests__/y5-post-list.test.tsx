@@ -59,7 +59,8 @@ test("the list notice distinguishes initial failure from action failure", async 
   const { render, screen } = await import("@testing-library/react");
   const { postsListNotice } = await import("../Posts.js");
   const mounted = render(postsListNotice({ posts: null, error: "initial", t: key => key }));
-  expect(screen.getByText("initial").className).toBe("notice error");
+  expect(screen.getByRole("alert").className).toBe("notice error");
+  expect(screen.getByRole("alert").textContent).toBe("Could not load posts.initial");
   mounted.rerender(postsListNotice({ posts: [post], error: "action", t: key => key }));
   expect(screen.queryByText("action")).toBeNull();
   mounted.rerender(postsListNotice({ posts: null, error: null, t: key => key }));

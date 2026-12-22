@@ -91,6 +91,8 @@ export interface MediaController {
   /** `null` until the initial load settles — the caller renders a loading state. */
   media: AdminMedia[] | null;
   error: string | null;
+  /** Re-reads the list; the failed-load box's Try again. */
+  reload?: (() => unknown) | undefined;
   uploading: boolean;
   // Upload dialog (owner item #9, 2026-10-13): the page shows one "Upload image" button; the file,
   // alt text and submit live in a dialog that closes only after a successful upload, so a failure
@@ -289,7 +291,7 @@ export function useMedia({ port, locale, t, tab, itemId, hooks, deps }: MediaDep
     restoreFallback, listError: list.error, listFallback: deps.translate({ locale: locale, key: "failed to load media" }),
     hasMedia: media !== null, describeApiError: deps.describeApiError });
   return {
-    media, error, uploading, uploadOpen,
+    media, error, reload: invalidateList, uploading, uploadOpen,
     openUpload: event => openUpload({ event, setReadError, uploadMutation, setUploadOpen }), closeUpload: () => setUploadOpen(false),
     uploadError, conversionNotice, canUpload: selectedFileName !== "" && !uploading, altDraft, setAltDraft, fileInputRef, selectedFileName, onFileChange,
     upload: event => upload({ event, uploadInFlight, fileInputRef, setUploading, setReadError, setConversionNotice, clearOtherWriteErrors, uploadMutation, altDraft, setAltDraft, setSelectedFileName, setUploadOpen, deps }),

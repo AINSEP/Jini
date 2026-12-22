@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState, type Dispatch, type SetStateAction } from "react";
+import { loadFailureReason } from "../../react/components/load-failure-reason.js";
 import type { FetchQueryAdapter, MutationResult } from "@jini-ai/core/fetch";
 import type { AdminPost } from "../api/posts-api.types.js";
 import type { PostsListPort } from "./posts-list-port.hooks.js";
@@ -56,6 +57,8 @@ export interface PostsController {
   /** `null` until the initial load settles — the caller renders a loading state. */
   posts: AdminPost[] | null;
   error: string | null;
+  /** Re-reads the list; the failed-load box's Try again. */
+  reload?: (() => unknown) | undefined;
   creating: boolean;
   /** In-flight row action (Publish/Unpublish, or the confirmed Delete) — one at a time. */
   rowSavingId: string | null;
@@ -103,7 +106,7 @@ export function usePosts({ deps, hooks, locale }: {
   const key = useMemo(() => ["posts", "list"] as const, []);
   const fetchList = useCallback(async () => {
     try { return (await port.listPosts()).posts.map(entry => entry.post); }
-    catch (error) { throw new Error(error instanceof Error ? error.message : t("failed to load posts")); }
+    catch (error) { throw new Error(loadFailureReason({ error, fallback: t("failed to load posts") })); }
   }, [port, t]);
   // Mount reads and content-refresh invalidations can overlap. The shared cache revokes the
   // older request's ownership before starting the newer read, so a late success or failure
@@ -138,6 +141,7 @@ export function usePosts({ deps, hooks, locale }: {
   return {
     posts,
     error,
+    reload: load,
     creating,
     rowSavingId,
     pendingDelete,

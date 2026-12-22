@@ -1,4 +1,5 @@
 import { useState, type ComponentType, type ReactNode } from "react";
+import { LoadFailure } from "../react/components/LoadFailure.js";
 import type { AdminPost } from "./api/posts-api.types.js";
 import type { PostsController } from "./hooks/use-posts.hooks.js";
 import type { RowMenuItem } from "../react/components/RowMenu/RowMenu.js";
@@ -42,8 +43,8 @@ export interface PostsProps {
  * whole screen — matches Pages.tsx/Media.tsx and `@jini-ai/admin/comments/react`. Mirrors `Pages.tsx`'s identical
  * `pagesListNotice`.
  */
-export function postsListNotice({ posts, error, t }: { posts: AdminPost[] | null; error: string | null; t: (key: string) => string }, _optional = {}): ReactNode {
-  if (error && !posts) return <div className="notice error">{error}</div>;
+export function postsListNotice({ posts, error, t }: { posts: AdminPost[] | null; error: string | null; t: (key: string) => string }, optional: { onRetry?: (() => unknown) | undefined } = {}): ReactNode {
+  if (error && !posts) return <LoadFailure message={t("Could not load posts.")} detail={error} onRetry={optional.onRetry} t={t} />;
   if (!posts) return <div className="notice">{t("Loading posts…")}</div>;
   return null;
 }
@@ -74,6 +75,7 @@ export function Posts({ hooks, kit, deps }: PostsProps, _optional = {}) {
     togglePostPublish,
     removePost,
     rowMenuHandleById,
+    reload,
   } = hooks.usePostsHook({});
   const locale = hooks.useLocaleHook();
   const t = (key: string) => deps.translate({ locale, key });
@@ -83,7 +85,7 @@ export function Posts({ hooks, kit, deps }: PostsProps, _optional = {}) {
   // that notice AND keeps TS's narrowing, so `rows={posts}` below type-checks as `AdminPost[]`
   // without an `as`/`!` assertion. (The earlier `if (notice) return notice; if (!posts) return null;`
   // pair restored that narrowing with a second `!posts` check that was unreachable in practice.)
-  if (!posts) return postsListNotice({ posts, error, t });
+  if (!posts) return postsListNotice({ posts, error, t }, { onRetry: reload });
 
   return (
     <div className="page">

@@ -1,4 +1,5 @@
 import { createPagesTabSelect } from "./Pages.hooks.js";
+import { LoadFailure } from "../react/components/LoadFailure.js";
 import { DataTable, type DataTableColumn } from "../react/components/DataTable.js";
 import { RowMenu } from "../react/components/RowMenu/RowMenu.js";
 import { ListTrashConfirm } from "../react/components/ConfirmDialog/ListTrashConfirm.js";
@@ -99,8 +100,8 @@ export interface PagesProps<Row extends PageListRow, Theme extends PagesThemeTab
  * `postsListNotice`, matching this pair's existing "twin screens" convention (this file's own
  * header).
  */
-export function pagesListNotice({ pages, error, t }: { pages: readonly PageListRow[] | null; error: string | null; t: Translate }, _options = {}): ReactNode {
-  if (error && !pages) return <div className="notice error">{error}</div>;
+export function pagesListNotice({ pages, error, t }: { pages: readonly PageListRow[] | null; error: string | null; t: Translate }, options: { onRetry?: (() => unknown) | undefined } = {}): ReactNode {
+  if (error && !pages) return <LoadFailure message={t("Could not load pages.")} detail={error} onRetry={options.onRetry} t={t} />;
   if (!pages) return <div className="notice">{t("Loading pages…")}</div>;
   return null;
 }
@@ -120,6 +121,7 @@ export function Pages<Row extends PageListRow, Theme extends PagesThemeTabContro
     t,
     locale,
     rowMenuHandleById,
+    reload,
   } = props.usePagesHook();
   const themePages = props.useThemePagesHook();
   // Owner ruling (2026-08-14): pure interactive DOM-chrome state — which tab is showing, no I/O
@@ -144,7 +146,7 @@ export function Pages<Row extends PageListRow, Theme extends PagesThemeTabContro
   // without an `as`/`!` assertion. (The earlier `if (notice) return notice; if (!pages) return null;`
   // pair restored that narrowing with a second `!pages` check that was unreachable in practice.)
   // Now: the rows type is the generic `Row[]`.
-  if (!pages) return pagesListNotice({ pages, error, t });
+  if (!pages) return pagesListNotice({ pages, error, t }, { onRetry: reload });
 
   return (
     <div className="page">
