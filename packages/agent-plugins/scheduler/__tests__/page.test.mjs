@@ -35,3 +35,12 @@ test('run limits are shown by default', async () => {
   assert.ok(root.querySelector('[name="autoPay"]'));
   page.dispose();
 });
+
+test('a host translate function covers visible, empty and aria text', async () => {
+  const { root, page } = await mount({ locale: 'es', translate: key => (key === 'Scheduler' ? 'Planner <b>' : undefined) });
+  assert.equal(root.getAttribute('aria-label'), 'Planner <b>');
+  assert.equal(root.querySelector('h2').textContent, 'Planner <b>');
+  assert.equal(root.querySelector('[data-list]').getAttribute('aria-label'), 'Programaciones');
+  assert.ok([...root.querySelectorAll('li span')].some(span => span.textContent === 'Aún no hay ejecuciones'));
+  page.dispose();
+});
