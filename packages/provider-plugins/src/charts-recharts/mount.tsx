@@ -16,7 +16,7 @@ import { rechartsCellProblem, supportsRechartsSpec } from './descriptor.js';
 export class UnsupportedChartSpecError extends Error {
   readonly code = 'UNSUPPORTED_CHART_SPEC';
   constructor(reason?: string) {
-    super(reason ? `Unsupported Recharts chart specification: ${reason}.` : 'Unsupported Recharts chart specification.');
+    super(reason ? `Unsupported Recharts chart specification. Refused: ${reason}.` : 'Unsupported Recharts chart specification.');
     this.name = 'UnsupportedChartSpecError';
   }
 }
