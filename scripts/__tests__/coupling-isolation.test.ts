@@ -44,11 +44,18 @@ describe('platform OS helper import isolation', () => {
     platform('process/parent-watchdog'),
     // 96a4f578a added the launched-child registry (node:os signal constants only).
     platform('process/registry'),
+    // These spawn child processes: the process entry is the spawn owner and re-exports them.
+    platform('process/bounded'), // added by ea1ecc1702; spawns, as part of the spawn owner.
+    platform('process/launch'), // added by 96a4f578a3; spawns, as part of the spawn owner.
+    platform('process/tree'), // added by ba9bfd6204; spawns, as part of the spawn owner.
+    platform('shell-bytes'), // added by 27aa30ce7c; spawns, re-exported by the shell spawn owner.
   ];
   const owners: Record<string, string[]> = {
     command: commandFiles,
     process: processFiles,
     'proxy-env': [platform('proxy-env'), lineTail],
+    // shell-bytes (27aa30ce7c) spawns: the shell entry is the spawn owner and re-exports it.
+    shell: [platform('shell'), platform('shell-bytes')],
   };
   it.each(['command', 'process', 'toolchain', 'proxy-env', 'shell', 'child-environment'])('%s reaches only its existing OS owners', name => {
     const entry = audit.closures.find(closure => closure.package === '@jini-ai/platform' && closure.subpath === `./${name}`);
