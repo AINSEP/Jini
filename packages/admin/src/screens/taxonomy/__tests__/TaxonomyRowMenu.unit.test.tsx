@@ -48,6 +48,22 @@ describe("taxonomy menus compatible with published admin", () => {
     host.remove();
   });
 
+  it("focuses the first item only once the popup is positioned and visible", async () => {
+    // jsdom focuses hidden elements, so record what the popup looked like at each focus call.
+    const { host } = renderMenu();
+    const visibilityAtFocus: (string | undefined)[] = [];
+    const focus = HTMLElement.prototype.focus;
+    const spy = vi.spyOn(HTMLElement.prototype, "focus").mockImplementation(function (this: HTMLElement) {
+      if (this.getAttribute("role") === "menuitem") visibilityAtFocus.push(this.parentElement?.style.visibility);
+      focus.call(this);
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Actions for Category" }));
+    fireEvent.scroll(window);
+    expect(visibilityAtFocus).toEqual(["visible"]);
+    spy.mockRestore();
+    host.remove();
+  });
+
   it("supports keyboard navigation, selection and Escape with focus returned to the trigger", async () => {
     const { host, edit, remove } = renderMenu();
     const trigger = screen.getByRole("button", { name: "Actions for Category" });

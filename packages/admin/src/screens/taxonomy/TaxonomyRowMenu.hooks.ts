@@ -11,7 +11,7 @@ type MenuState = ReturnType<NonNullable<RowMenuProps["useRowMenu"]>>;
  */
 export function useTaxonomyRowMenu({ itemCount }: { itemCount: number }): MenuState {
   const { open, position, setPosition, activeIndex, setActiveIndex, triggerRef, menuRef, itemRefs, close, openAt } = useTaxonomyMenuState({ itemCount });
-  useTaxonomyMenuEffects({ open, triggerRef, menuRef, setPosition, close, itemRefs, activeIndex });
+  useTaxonomyMenuEffects({ open, positioned: position !== null, triggerRef, menuRef, setPosition, close, itemRefs, activeIndex });
   const { onTriggerClick, onTriggerKeyDown, onMenuKeyDown, selectItem } = createTaxonomyMenuActions({ open, close, openAt, itemCount, itemRefs, menuRef, activeIndex, setActiveIndex });
 
   return { open, position, triggerRef, menuRef, itemRefs, onTriggerClick, onTriggerKeyDown, onMenuKeyDown, selectItem };
@@ -88,8 +88,9 @@ function createTaxonomyMenuKeyboard(
 }
 
 function useTaxonomyMenuEffects(
-  { open, triggerRef, menuRef, setPosition, close, itemRefs, activeIndex }:
-    Pick<ReturnType<typeof useTaxonomyMenuState>, "open" | "triggerRef" | "menuRef" | "setPosition" | "close" | "itemRefs" | "activeIndex">
+  { open, positioned, triggerRef, menuRef, setPosition, close, itemRefs, activeIndex }:
+    Pick<ReturnType<typeof useTaxonomyMenuState>, "open" | "triggerRef" | "menuRef" | "setPosition" | "close" | "itemRefs" | "activeIndex"> &
+    { positioned: boolean }
 ) {
   useLayoutEffect(() => {
     if (!open) return undefined;
@@ -129,9 +130,11 @@ function useTaxonomyMenuEffects(
     return () => document.removeEventListener("mousedown", onMouseDown);
   }, [open]);
 
+  // The popup is `visibility: hidden` until it has a position, and a browser ignores focus on that.
+  // A boolean, not the position object, so scrolling and resizing do not pull focus back.
   useEffect(() => {
-    if (open) itemRefs.current[activeIndex]?.focus();
-  }, [open, activeIndex]);
+    if (open && positioned) itemRefs.current[activeIndex]?.focus();
+  }, [open, positioned, activeIndex]);
 }
 
 function useTaxonomyMenuState(

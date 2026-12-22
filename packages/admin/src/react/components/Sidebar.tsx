@@ -414,10 +414,12 @@ function SidebarRailToggle({ useSidebarHook = useSidebar, ...props }: SidebarRai
         aria-label={label}
         title={label}
       >
-        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth={1.5} aria-hidden="true">
-          {/* Two chevrons back-to-back (a "collapse/expand panel" glyph), flipped via CSS rotation
-              on `.is-rail` rather than swapped markup — one icon, two states. */}
-          <path d="M6.5 4.5 3.5 9l3 4.5M11.5 4.5 14.5 9l-3 4.5" />
+        {/* The inline transform cancels a host rule that rotates the icon in rail mode, which would
+            turn the already state-specific chevron the wrong way round. */}
+        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth={1.5} style={{ transform: 'none' }} aria-hidden="true">
+          <rect x="2.5" y="3.5" width="13" height="11" rx="2" />
+          <path d="M7 3.5v11" />
+          <path d={collapsed ? 'M10 6.75 12.25 9 10 11.25' : 'M12.25 6.75 10 9l2.25 2.25'} />
         </svg>
       </button>
     </div>
