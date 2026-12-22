@@ -3,9 +3,11 @@ import { randomUUID } from 'node:crypto';
 import { copyFile, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
+import type { PersonalToolBinding } from '@jini-ai/core';
 import type { Frame, LiveBinding, LiveTurnSink, RuntimeLiveSession, RuntimeLiveSessionPorts } from '@jini-ai/core/contracts/agents/live-chat-session';
 import { codexResumeOverrides } from './live-launch.js';
 import { codexLiveFrames } from './live-stream.js';
+import { CodexPersonalApprovals, codexAskingThreadParams, codexCanAsk, codexThreadAsks } from './personal-tool-approval.js';
 
 type Platform = { child: ChildProcess; stderr: Buffer; signal: NodeJS.Signals };
 type Ports = RuntimeLiveSessionPorts<Platform>;
@@ -28,6 +30,9 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
   private sink: LiveTurnSink<Platform> | undefined;
   private owner = false;
   private ownerApprovalPolicy: unknown;
+  private personal: PersonalToolBinding | undefined;
+  private asks = false;
+  private readonly approvals = new CodexPersonalApprovals();
   private usage: Frame = {};
   private readonly streamedItems = new Set<unknown>();
   private cancelPending = false;
@@ -103,6 +108,9 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
     const message = ownerTurn ? 'Interactive approval is unavailable (CODEX_LIVE_APPROVAL_DECLINED).'
       : 'No owner turn can authorize this request (CODEX_LIVE_OWNER_REQUIRED).';
     switch (frame.method) {
+      case 'mcpServer/elicitation/request':
+        if (this.asks) return void this.elicit(frame);
+        return this.send({ id: frame.id, error: { code: -32601, message } });
       case 'item/commandExecution/requestApproval':
       case 'item/fileChange/requestApproval':
         return this.send({ id: frame.id, result: { decision: 'decline' } });
@@ -111,6 +119,17 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
       default:
         return this.send({ id: frame.id, error: { code: -32601, message } });
     }
+  }
+
+  private async elicit(frame: Frame) {
+    const params = frame.params as Frame;
+    // Codex can omit the turn id here; the thread and an open owner turn still have to match.
+    const open = () => this.owner && !this.closing && params.threadId === this.threadId;
+    const { principalId, chatId } = this.ports.chat;
+    const approved = open() && (params.turnId == null || params.turnId === this.turnId) && !!this.personal
+      && await this.approvals.approve({ binding: this.personal, params, callId: `${this.runId}:${String(frame.id)}`,
+        turn: { conversationId: chatId, principalId, turnId: this.runId } });
+    if (!this.closing) this.send({ id: frame.id, result: { action: approved ? 'accept' : 'decline', content: null, _meta: null } });
   }
 
   private receive(frame: Frame) {
@@ -147,8 +166,11 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
   private emit(frame: Frame) { this.sink?.stdout(JSON.stringify(frame) + '\n'); }
 
   private async initialize(resume: string | null | undefined, args: readonly string[]) {
+    let server: Frame | undefined;
     try {
-      await this.rpc('initialize', { clientInfo: { name: 'jini', version: '1' } });
+      // Granular approval policies are behind the experimental API opt-in.
+      server = await this.rpc('initialize', { clientInfo: { name: 'jini', version: '1' },
+        ...(this.personal ? { capabilities: { experimentalApi: true } } : {}) });
     } catch {
       if (this.closeRequested) throw this.closedError();
       // No prompt was submitted, so the daemon can still safely run the original exec invocation.
@@ -156,7 +178,7 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
       return false;
     }
     this.send({ method: 'initialized' });
-    const result = await (resume ? this.resumeThread(resume, args) : this.rpc('thread/start', {}));
+    const result = await this.openThread(resume, args, server?.userAgent);
     const thread = result?.thread as Frame | undefined;
     if (typeof thread?.id !== 'string') throw new Error('Codex app-server returned no thread ID (CODEX_LIVE_THREAD_ID_MISSING).');
     this.threadId = thread.id;
@@ -167,11 +189,37 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
     return true;
   }
 
-  private resumeThread(threadId: string, args: readonly string[]) {
+  /** Asks for approvals when this Codex can; otherwise, or if it refuses, opens the thread as before. */
+  private async openThread(resume: string | null | undefined, args: readonly string[], userAgent: unknown) {
+    const asking = this.personal && codexCanAsk({ userAgent }) ? await this.askingParams() : undefined;
+    if (asking) {
+      try {
+        const result = await (resume ? this.resumeThread(resume, args, asking) : this.rpc('thread/start', asking));
+        this.asks = codexThreadAsks({ approvalPolicy: result.approvalPolicy });
+        return result;
+      } catch {
+        if (this.closeRequested) throw this.closedError();
+        this.ports.warn({ message: 'Codex refused the approval settings for personal tools. Starting without them (CODEX_LIVE_PERSONAL_APPROVAL_UNSUPPORTED).' });
+      }
+    }
+    return resume ? this.resumeThread(resume, args) : this.rpc('thread/start', {});
+  }
+
+  private async askingParams() {
+    try {
+      const read = await this.rpc('config/read', { includeLayers: false });
+      return codexAskingThreadParams({ config: read.config, hostServerName: this.ports.requiredServerName });
+    } catch {
+      this.ports.warn({ message: 'Codex could not list the personal MCP servers (CODEX_LIVE_PERSONAL_APPROVAL_UNSUPPORTED).' });
+      return undefined;
+    }
+  }
+
+  private resumeThread(threadId: string, args: readonly string[], optional: Frame = {}) {
     const overrides = codexResumeOverrides({ args });
     // The launch translation already refuses such arguments; never resume without them.
     if (!overrides) throw new Error('Codex resume cannot apply the launch policy (CODEX_LIVE_RESUME_POLICY_UNSUPPORTED).');
-    return this.rpc('thread/resume', { threadId, ...overrides });
+    return this.rpc('thread/resume', { threadId, ...overrides, ...optional });
   }
 
   private async updateHome(home: NonNullable<LiveBinding['staged']['home']>) {
@@ -186,6 +234,7 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
     this.idleTimer?.();
     this.runId = input.runId;
     this.bound = true;
+    this.personal = staged.personalTools;
     let cancelled = false;
     const unsubscribe = this.ports.onCancelRequested({ runId: input.runId, listener: () => {
       cancelled = true;
@@ -200,6 +249,7 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
       const ownerMessageId = randomUUID();
       return { child: this.child, turn: {
         ownerMessageId, sessionId: this.threadId,
+        ...(this.personal && this.asks ? { personalToolApproval: 'supported' as const } : {}),
         attach: (sink: LiveTurnSink<Platform>) => this.attach(sink),
         dispatch: (prompt: { prompt: string; imagePaths: readonly string[] }) => { void this.dispatch({ ...prompt, ownerMessageId }); },
         complete: () => this.complete(0), peer() {}, stop: () => this.interrupt(),
@@ -299,6 +349,7 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
     if (!sink) return;
     this.sink = undefined;
     this.owner = false;
+    this.approvals.endTurn();
     this.turnId = undefined;
     this.cancelPending = false;
     this.cancelInterruptTimer?.();
