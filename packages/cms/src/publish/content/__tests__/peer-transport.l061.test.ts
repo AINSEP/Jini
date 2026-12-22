@@ -41,6 +41,17 @@ test("peer failures preserve the live error id and safe typed disk refusal", asy
     });
   }
 });
+test("a peer's ERR- incident id is shown, and no other text is", async () => {
+  for (const [errorId, shown] of [["ERR-1234-5678-9ABC-DEF0", true], ["ERR-1234-5678-9ABC-DEF0 SECRET", false], ["ERR-1234-5678-9ABC-WXYZ", false]] as const) {
+    const deps = client({ reply: () => response({ status: 500, bodyText: JSON.stringify({ errorId }) }) });
+    await assert.rejects(callPeer({ deps, request: { method: "POST", path: "/route" } }), error => {
+      assert.ok(error instanceof PublishContentPeerTransportError);
+      assert.equal(error.message.includes(`(error id ${errorId})`), shown);
+      assert.equal(error.message.includes(errorId), shown);
+      return true;
+    });
+  }
+});
 function client({ reply }: { reply: (request: HttpRequest) => HttpResponse }, _options = {}) {
   const calls: HttpRequest[] = [];
   const httpClient: PeerHttpClient = { send: async (request) => { calls.push(request); return reply(request); } };

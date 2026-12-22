@@ -1,5 +1,6 @@
 import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 import { isNonArrayRecord } from "@jini-ai/core";
+import { isIncidentId } from "@jini-ai/core/errors/reporter";
 import { PublishContentPeerTransportError } from "./peer-transport-error.js";
 import type { PeerCallDeps, PeerEgressRefusal, PeerRequest, PeerTransportCredential, PeerTransportHost } from "./peer-transport.js";
 import { peerHostname, peerUrl } from "./peer-url.js";
@@ -110,10 +111,11 @@ function peerRefusalMessage({ status, bodyText, baseUrl, request }: { status: nu
   return `the peer refused ${request.method} ${request.path} with HTTP ${status}${reason ? `. ${reason}` : ""}`;
 }
 
-/** UUIDs are the incident envelope contract; do not turn an arbitrary peer field into prose. */
+/** Only the two incident id shapes (UUID, `ERR-…`) pass; an arbitrary peer field never becomes prose. */
 function peerIncidentId({ body }: { body: unknown }, _options = {}): string | undefined {
   if (typeof body !== "object" || body === null || !("errorId" in body)) return undefined;
-  if (typeof body.errorId !== "string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(body.errorId)) return undefined;
+  if (typeof body.errorId !== "string") return undefined;
+  if (!isIncidentId(body.errorId) && !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(body.errorId)) return undefined;
   return `(error id ${body.errorId})`;
 }
 
