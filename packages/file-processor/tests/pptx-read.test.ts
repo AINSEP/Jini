@@ -73,6 +73,12 @@ describe('readPptx', () => {
     expect(slides[1]).toMatchObject({ hidden: true, shapes: [{ style: { bold: true }, text: ['R&D | Spend'] }] });
   });
 
+  it('reports the alignment each paragraph sets itself', async () => {
+    const slide = String(templateParts['ppt/slides/slide2.xml']).replace('<a:p><a:r><a:t>Q4 results', '<a:p><a:pPr algn="ctr"/><a:r><a:t>Q4 results');
+    const { slides } = await readPptx({ bytes: await pptxTemplate({ 'ppt/slides/slide2.xml': slide }) });
+    expect(slides[0]!.shapes[0]).toMatchObject({ text: ['Q4 results'], align: ['center'] });
+  });
+
   it('stops when the caller cancels', async () => {
     await expect(readPptx({ bytes: await pptxTemplate() }, { signal: AbortSignal.abort() })).rejects.toMatchObject({ name: 'AbortError' });
   });

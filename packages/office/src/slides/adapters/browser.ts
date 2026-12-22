@@ -1,3 +1,4 @@
+import type { Browser, BrowserContext } from 'playwright';
 import { slideSize } from '../schema.js';
 import type { OpenSlideCapture } from '../slide-ports.js';
 import { bindSlideScreenshot, slideReady } from '../screenshot-port.js';
@@ -6,17 +7,28 @@ import { readSlideText, slideTextScript } from '../text-layer.js';
 type Cdp = (method: string, params?: Record<string, unknown>) => Promise<Record<string, unknown>>;
 type RenderPage = { send: Cdp; close: () => Promise<void> };
 
-async function browserPage(executablePath?: string): Promise<RenderPage> {
+/** An executable path, an open browser that stays the host's to close, or a launcher whose browser the capture closes. */
+type BrowserSource = string | { readonly browser: Browser } | { readonly launch: () => Promise<Browser> } | undefined;
+
+async function openBrowser(source: BrowserSource): Promise<Browser> {
+  if (typeof source === 'object') return 'browser' in source ? source.browser : source.launch();
   const { chromium } = await import('playwright');
-  const browser = await chromium.launch({ ...(executablePath && { executablePath }), timeout: 15_000 });
+  return chromium.launch({ ...(source && { executablePath: source }), timeout: 15_000 });
+}
+
+async function browserPage(source: BrowserSource): Promise<RenderPage> {
+  const browser = await openBrowser(source);
+  const borrowed = typeof source === 'object' && 'browser' in source;
+  let context: BrowserContext | undefined;
+  let closing: Promise<void> | undefined;
+  const close = () => closing ??= borrowed ? Promise.resolve(context?.close()) : browser.close();
   try {
-    const context = await browser.newContext({ serviceWorkers: 'block' });
+    context = await browser.newContext({ serviceWorkers: 'block' });
     await context.route('**/*', (route) => route.abort());
     const page = await context.newPage();
     const session = await context.newCDPSession(page);
-    let closing: Promise<void> | undefined;
-    return { send: (method, params) => session.send(method as never, params as never), close: () => closing ??= browser.close() };
-  } catch (error) { await browser.close(); throw error; }
+    return { send: (method, params) => session.send(method as never, params as never), close };
+  } catch (error) { await close(); throw error; }
 }
 
 
@@ -25,8 +37,8 @@ function decoded(data: unknown) {
   return new Uint8Array(Buffer.from(data, 'base64'));
 }
 
-export const createBrowserSlideCapture = (executablePath?: string): OpenSlideCapture => async ({ scale, signal }) => {
-  const { send, close } = await browserPage(executablePath);
+export const createBrowserSlideCapture = (source?: BrowserSource): OpenSlideCapture => async ({ scale, signal }) => {
+  const { send, close } = await browserPage(source);
   try {
     signal?.throwIfAborted();
     await send('Emulation.setDeviceMetricsOverride', { ...slideSize, deviceScaleFactor: scale, mobile: false });
