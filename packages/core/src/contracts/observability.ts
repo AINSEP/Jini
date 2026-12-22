@@ -11,7 +11,7 @@ import type { AiTraceSink } from './ai-trace/types.js';
  * watcher. Inputs carry ids and fixed labels only; adapters own redaction of anything raw.
  */
 export interface RequestTrackingInput { method: string; path: string; }
-export interface RequestTrackingOptions { requestId?: string; }
+export interface RequestTrackingOptions { requestId?: string; /** The caller's W3C parent, when the request carried one. */ traceparent?: string; }
 /** The mount-aware pattern is available only after routing; raw paths are known at request start.
  * Use a fixed 'unmatched' label for misses: attacker-controlled paths would make grouping unbounded. */
 export interface RequestTrackingOutcome { statusCode: number; routePattern: string; }
@@ -54,6 +54,13 @@ export interface OperationTrackingOutcome { outcome: string; failed: boolean; at
 export interface OperationTracker extends TrackerScope { end(outcome: OperationTrackingOutcome): void; traceIds?(): TraceIds | undefined; }
 /** Correlation assigned by an active tracing implementation; readers never generate IDs. */
 export interface TraceIds { readonly traceId: string; readonly spanId: string; }
+const TRACEPARENT = /^00-(?!0{32})([0-9a-f]{32})-(?!0{16})([0-9a-f]{16})-[0-9a-f]{2}$/;
+/** The ids of a version-00 W3C `traceparent`, which is untrusted input. Undefined for anything else,
+ * including the all-zero ids the standard forbids. */
+export function traceIdsFromTraceparent({ traceparent }: { traceparent: string | undefined }): TraceIds | undefined {
+ const match = TRACEPARENT.exec(traceparent ?? '');
+ return match ? { traceId: match[1]!, spanId: match[2]! } : undefined;
+}
 /** Work that already happened, measured where it ran (a browser page, a child process). Calling a
  * tracker's start and end back to back would time the delivery instead, so the times are handed over.
  * `kind` and `name` are fixed labels, bounded like every other signal: a route pattern, never a raw path. */

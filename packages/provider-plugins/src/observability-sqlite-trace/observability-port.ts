@@ -1,8 +1,9 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomBytes } from 'node:crypto';
 import { URL } from 'node:url';
-import type {
-  AgentRunStatus, ErrorReport, FinishedOperation, ObservabilityPort, OperationAttributes, TraceIds,
+import {
+  traceIdsFromTraceparent,
+  type AgentRunStatus, type ErrorReport, type FinishedOperation, type ObservabilityPort, type OperationAttributes, type TraceIds,
 } from '@jini-ai/core/contracts/observability';
 import type { BudgetRecord, GuardIncidentRecord, SpanEnd } from './contract.js';
 import { assertBudget, assertGuardIncident, describeGuardIncident, guardAttributes, guardDetails } from './memory-events.js';
@@ -29,7 +30,9 @@ export interface SqliteTraceObservabilityPort extends ObservabilityPort {
 }
 
 type MintId = NonNullable<SqliteTraceObservabilityOptions['mintId']>;
-type SpanAttributes = { kind: string; name: string; attributes?: OperationAttributes | undefined; detached?: boolean };
+type SpanAttributes = {
+  kind: string; name: string; attributes?: OperationAttributes | undefined; detached?: boolean; traceparent?: string | undefined;
+};
 type SpanOutcome = Omit<SpanEnd, 'spanId' | 'endedAt'>;
 /** Every query a request ran, kept ones and dropped ones alike. */
 type QueryTotals = { count: number; ms: number };
@@ -78,9 +81,10 @@ function definedAttributes({ entries }: { readonly entries: Readonly<Record<stri
 function createSpanStarter({ store, now, mint, context }: {
   store: SqliteTraceStore; now: () => number; mint: MintId; context: AsyncLocalStorage<TraceIds>;
 }): StartSpan {
-  return ({ kind, name, attributes, detached }) => {
+  return ({ kind, name, attributes, detached, traceparent }) => {
     // An explicit owner or a whole-log cut must bypass ambient run attribution.
-    const parent = detached ? undefined : context.getStore();
+    // A parent the caller named wins over the ambient one.
+    const parent = detached ? undefined : traceIdsFromTraceparent({ traceparent }) ?? context.getStore();
     const ids: TraceIds = {
       traceId: parent?.traceId ?? mintHex({ bytes: TRACE_ID_BYTES, mint }),
       spanId: mintHex({ bytes: SPAN_ID_BYTES, mint }),
@@ -132,8 +136,8 @@ function createFilteredSpanStarter({ store, now, mint, context, slowerThanMs }: 
 }
 
 function requestTracking({ span, totals }: { span: StartSpan; totals: RequestScope }): ObservabilityPort['trackRequest'] {
-  return ({ method, path }, { requestId } = {}) => {
-    const tracked = span({ kind: 'http.request', name: `${method} ${path}`, attributes: definedAttributes({ entries: {
+  return ({ method, path }, { requestId, traceparent } = {}) => {
+    const tracked = span({ kind: 'http.request', traceparent, name: `${method} ${path}`, attributes: definedAttributes({ entries: {
       'http.method': method, 'http.target': path, 'http.request_id': requestId,
     } }) });
     const queries: QueryTotals = { count: 0, ms: 0 };
@@ -214,8 +218,8 @@ function outboundTracking({ span }: { span: StartSpan }): ObservabilityPort['tra
 }
 
 function runTracking({ span }: { span: StartSpan }): ObservabilityPort['trackAgentRun'] {
-  return ({ runId }, { conversationId, agentName } = {}) => {
-    const tracked = span({ kind: 'agent.run', name: agentName === undefined ? 'invoke_agent' : `invoke_agent ${agentName}`,
+  return ({ runId }, { conversationId, agentName, traceparent } = {}) => {
+    const tracked = span({ kind: 'agent.run', traceparent, name: agentName === undefined ? 'invoke_agent' : `invoke_agent ${agentName}`,
       attributes: definedAttributes({ entries: { 'agent.run.id': runId, 'gen_ai.agent.name': agentName, 'gen_ai.conversation.id': conversationId } }) });
     return {
       run: tracked.run,
@@ -230,8 +234,8 @@ function runTracking({ span }: { span: StartSpan }): ObservabilityPort['trackAge
 }
 
 function operationTracking({ span }: { span: StartSpan }): ObservabilityPort['trackOperation'] {
-  return ({ name, attributes }) => {
-    const tracked = span({ kind: 'operation', name, attributes });
+  return ({ name, attributes, traceparent }) => {
+    const tracked = span({ kind: 'operation', name, attributes, traceparent });
     return { run: tracked.run, traceIds: () => tracked.ids, end: tracked.end };
   };
 }
@@ -242,12 +246,6 @@ function slowQueryThreshold({ recordDbQueries }: { recordDbQueries: 'all' | 'fai
   return recordDbQueries === 'failed' ? Number.POSITIVE_INFINITY : recordDbQueries;
 }
 
-/** W3C `version-traceid-spanid-flags`; anything else starts a new trace. */
-function parentFrom({ traceparent }: { traceparent: string | undefined }): TraceIds | undefined {
-  const match = /^00-([0-9a-f]{32})-([0-9a-f]{16})-[0-9a-f]{2}$/.exec(traceparent ?? '');
-  return match ? { traceId: match[1]!, spanId: match[2]! } : undefined;
-}
-
 /** Work measured elsewhere keeps its own times. It joins only the trace its `traceparent` names:
  * the caller's async context is that of the delivery, not of the work. */
 function finishedRecording({ store, mint, keepDbQuery }: {
@@ -255,7 +253,7 @@ function finishedRecording({ store, mint, keepDbQuery }: {
 }): NonNullable<ObservabilityPort['recordFinished']> {
   return ({ kind, name, startedAt, durationMs, outcome, failed, attributes, traceparent }) => {
     if (kind === 'db.query' && !keepDbQuery({ failed, durationMs })) return;
-    const parent = parentFrom({ traceparent });
+    const parent = traceIdsFromTraceparent({ traceparent });
     const spanId = mintHex({ bytes: SPAN_ID_BYTES, mint });
     const traceId = parent?.traceId ?? mintHex({ bytes: TRACE_ID_BYTES, mint });
     // The time columns are strict integers; a monotonic clock reports fractions of a millisecond.
