@@ -30,6 +30,8 @@
  * 2. The retired plugin was ENABLED (explicitly, or by the "absent means active" default while its
  *    package is installed): the successor is switched on — unless an operator explicitly turned the
  *    successor off, which is left exactly as it is and reported in the outcome. No silent override.
+ *    An operator's OFF is carried onto untouched enabled defaults, except where an active
+ *    predecessor shares the successor. The carried OFF is preserved on later boots.
  * 3. The retired plugin's package(s) and activation record are removed through `uninstall.ts`
  *    (`retiredBundled: true` skips only its bundled refusal). A record with no package left is
  *    deleted directly.
@@ -37,7 +39,7 @@
  *
  * A malformed or unreadable activation record for the retired id stops that id's retirement with a
  * `failed` outcome and changes nothing: whether the operator had it enabled cannot be established,
- * so neither enabling the successor nor deleting the record is safe. The next boot retries.
+ * so neither switching the successor nor deleting the record is safe. The next boot retries.
  *
  * Out of scope on purpose: nothing a retired plugin could own survives it. Agent Plugins have no
  * per-plugin settings store (a workspace's `data/<pluginId>` directory has no production writer),
@@ -50,7 +52,7 @@
  */
 /** Extracted from the host plugin lifecycle. Effects are supplied per host context. */
 import { describeErrorForLog } from "@jini-ai/core";
-import type {  BundledAgentPluginEnableOutcome } from "./activation.js";
+import type { AgentPluginActivationVerdict, BundledAgentPluginEnableOutcome } from "./activation.js";
 import { createActivationModule } from "./activation.js";
 import { createBundledDigestsModule } from "./bundled-digests.js";
 import { createResolveAgentPluginRefsModule } from "./resolve-agent-plugin-refs.js";
@@ -58,9 +60,11 @@ import { createUninstallModule } from "./uninstall.js";
 import type { AgentPluginLifecyclePorts } from "./ports.js";
 import type { AgentPluginLayout } from "@jini-ai/core/contracts/site/agent-plugins-lifecycle";
 
-/** What happened to the successor. `not-needed`: the retired plugin was off, so the successor was
- *  left as it was. The other three are {@link BundledAgentPluginEnableOutcome}. */
-export type RetiredAgentPluginSuccessorOutcome = BundledAgentPluginEnableOutcome | "not-needed";
+/** What happened to the successor. For a legacy system off, `not-needed`: the retired plugin was
+ * off, so the successor was left as it was. It also covers an off decision that did not change the
+ * successor. `disabled-by-retirement` records a carried operator off. The other three are
+ * {@link BundledAgentPluginEnableOutcome}. */
+export type RetiredAgentPluginSuccessorOutcome = BundledAgentPluginEnableOutcome | "disabled-by-retirement" | "not-needed";
 
 /** `successorId` is the (first) successor; `successorIds` is present only when the map entry lists
  *  several, and then names every one in map order. */
@@ -109,18 +113,21 @@ export interface RetireBundledAgentPluginsOptional {
  *
  * @returns One outcome per retired id, in map order.
  * @throws Nothing.
- * @complexity O(r) retired ids, each one `createResolveAgentPluginRefsModule(ports).listInstalledPlugins` walk plus a few small file writes.
+ * @complexity Each of the r retired ids needs one
+ * `createResolveAgentPluginRefsModule(ports).listInstalledPlugins` walk plus a few small file writes.
+ * Successor decisions also scan the retirement map per successor to resolve shared predecessors.
  */
 async function retireBundledAgentPlugins({ ports, required }: {
   ports: AgentPluginLifecyclePorts;
   required: RetireBundledAgentPluginsRequired;
 }, optional: RetireBundledAgentPluginsOptional = {}): Promise<readonly RetiredAgentPluginOutcome[]> {
   const outcomes: RetiredAgentPluginOutcome[] = [];
-  for (const [pluginId, successor] of optional.retired ?? ports.retiredBundledPlugins) {
+  const retired = optional.retired ?? ports.retiredBundledPlugins;
+  for (const [pluginId, successor] of retired) {
     const successorIds: readonly string[] = typeof successor === "string" ? [successor] : successor;
     const ids = { successorId: successorIds[0] ?? "", ...(typeof successor === "string" ? {} : { successorIds }) };
     try {
-      outcomes.push(await retireOne({ ports, required, optional, pluginId, ids }));
+      outcomes.push(await retireOne({ ports, required, optional, pluginId, ids, retired }));
     } catch (error) {
       outcomes.push({ pluginId, ...ids, status: "failed", reason: describeErrorForLog({ err: error }) });
     }
@@ -130,12 +137,13 @@ async function retireBundledAgentPlugins({ ports, required }: {
 
 // The successor first: if a later step fails, the operator keeps the capability, and the next boot
 // (which finds this step already done) retries only what is left.
-async function retireOne({ ports, required, optional, pluginId, ids }: {
+async function retireOne({ ports, required, optional, pluginId, ids, retired }: {
   ports: AgentPluginLifecyclePorts;
   required: RetireBundledAgentPluginsRequired;
   optional: RetireBundledAgentPluginsOptional;
   pluginId: string;
   ids: RetiredAgentPluginSuccessors;
+  retired: ReadonlyMap<string, string | readonly string[]>;
 }): Promise<RetiredAgentPluginOutcome> {
   const workspaceLayout = required.layout.forWorkspace({ workspaceId: required.workspaceId });
   const workspaceRoot = workspaceLayout.root;
@@ -157,18 +165,28 @@ async function retireOne({ ports, required, optional, pluginId, ids }: {
     return { pluginId, ...ids, status: "failed", reason: `'${pluginId}' is kept until every successor is usable: ${unusable}` };
   }
 
-  const successors = await switchOnSuccessors({ ports, workspaceRoot, pluginId, successorIds, wasActive: verdict.verdict === "active" }, { now: optional.now });
-  const successor = successors[ids.successorId] ?? "not-needed";
-
-  let removedDigests: readonly string[] = [];
-  if (installed.length > 0) {
-    removedDigests = (await createUninstallModule(ports).uninstallAgentPlugin({ layout: required.layout, workspaceId: required.workspaceId, pluginId }, { retiredBundled: true })).removedDigests;
-  } else {
-    await createActivationModule(ports).deleteAgentPluginActivation({ workspaceRoot, pluginId });
-  }
-
+  const successors = await switchSuccessors({
+    ports, workspaceRoot, pluginId, successorIds, verdict: verdict.verdict, retired, allInstalled, now: optional.now,
+  });
+  const removedDigests = await removeRetiredPlugin(ports, required, workspaceRoot, pluginId, installed.length > 0);
   const ledgerEntryRemoved = await createBundledDigestsModule(ports).removeBundledAgentPluginDigest({ workspaceRoot, pluginId });
-  return { pluginId, ...ids, status: "retired", removedDigests, activationRemoved: hasRecord, ledgerEntryRemoved, successor, ...(ids.successorIds ? { successors } : {}) };
+  return {
+    pluginId, ...ids, status: "retired", removedDigests, activationRemoved: hasRecord, ledgerEntryRemoved,
+    successor: successors[ids.successorId] ?? "not-needed", ...(ids.successorIds ? { successors } : {}),
+  };
+}
+
+async function removeRetiredPlugin(
+  ports: AgentPluginLifecyclePorts, required: RetireBundledAgentPluginsRequired,
+  workspaceRoot: string, pluginId: string, installed: boolean,
+): Promise<readonly string[]> {
+  // A record can outlive its package after an interrupted uninstall.
+  if (!installed) {
+    await createActivationModule(ports).deleteAgentPluginActivation({ workspaceRoot, pluginId });
+    return [];
+  }
+  const { layout, workspaceId } = required;
+  return (await createUninstallModule(ports).uninstallAgentPlugin({ layout, workspaceId, pluginId }, { retiredBundled: true })).removedDigests;
 }
 
 /** Step 1: nothing installed and no record — only a leftover ledger entry can remain to drop. */
@@ -180,23 +198,47 @@ async function dropLeftoverLedgerEntry(ports: AgentPluginLifecyclePorts,
   return { pluginId, ...ids, status: "retired", removedDigests: [], activationRemoved: false, ledgerEntryRemoved, successor: "not-needed", ...(ids.successorIds ? { successors: {} } : {}) };
 }
 
-/** Step 2: each successor's outcome — switched on only when the retired plugin was active. */
-async function switchOnSuccessors({ ports, workspaceRoot, pluginId, successorIds, wasActive }: {
+/** Step 2: each successor's outcome — switched on only when the retired plugin was active.
+ * An operator off may instead switch an untouched successor off. */
+async function switchSuccessors({
+  ports, workspaceRoot, pluginId, successorIds, verdict, retired, allInstalled, now,
+}: {
   ports: AgentPluginLifecyclePorts;
   workspaceRoot: string;
   pluginId: string;
   successorIds: readonly string[];
-  wasActive: boolean;
-}, { now }: {
-  now?: RetireBundledAgentPluginsOptional["now"];
-} = {}): Promise<Record<string, RetiredAgentPluginSuccessorOutcome>> {
-  const successors: Record<string, RetiredAgentPluginSuccessorOutcome> = {};
+  verdict: Exclude<AgentPluginActivationVerdict["verdict"], "undetermined">;
+  retired: ReadonlyMap<string, string | readonly string[]>;
+  allInstalled: readonly { readonly pluginId: string }[];
+  now: RetireBundledAgentPluginsOptional["now"];
+}): Promise<Record<string, RetiredAgentPluginSuccessorOutcome>> {
+  const activation = createActivationModule(ports);
+  const actor = `system:retire-${pluginId}`;
+  const decisions: Record<string, RetiredAgentPluginSuccessorOutcome> = {};
+  const wasActive = verdict === "active";
+  const wasOperatorDisabled = !wasActive && await activation.isAgentPluginDisabledByOperator(workspaceRoot, pluginId);
   for (const successorId of successorIds) {
-    successors[successorId] = wasActive
-      ? await createActivationModule(ports).enableBundledAgentPluginUnlessOperatorDisabled({ workspaceRoot, pluginId: successorId, actor: `system:retire-${pluginId}`, ...(now !== undefined ? { now } : {}) })
-      : "not-needed";
+    decisions[successorId] = "not-needed";
+    // Legacy system off never expresses an operator choice to transfer.
+    if (!wasActive && !wasOperatorDisabled) continue;
+    const peers = sharedPredecessors(retired, pluginId, successorId);
+    const target = { workspaceRoot, pluginId: successorId, actor, now };
+    decisions[successorId] = wasActive
+      ? await activation.enableBundledAgentPluginUnlessOperatorDisabled({ ...target, preserveSharedDefault: peers.length > 0 })
+      : await activation.disableBundledAgentPluginOnRetirement({
+        ...target,
+        sharedPredecessors: peers.map((peer) => ({ pluginId: peer, installed: allInstalled.some((item) => item.pluginId === peer) })),
+      });
   }
-  return successors;
+  return decisions;
+}
+
+function sharedPredecessors(
+  retired: ReadonlyMap<string, string | readonly string[]>, pluginId: string, successorId: string,
+): string[] {
+  return [...retired].filter(([peer, successors]) =>
+    peer !== pluginId && (typeof successors === "string" ? successors === successorId : successors.includes(successorId)),
+  ).map(([peer]) => peer);
 }
 
 /** Why one of `successorIds` cannot take over yet, or `undefined` when every one is installed at the

@@ -2,8 +2,10 @@ import { executeCommand } from "../../core/index.js";
 import type { MutationActor } from "@jini-ai/core/contracts/events";
 import { MissingMutationActorError } from "../../core/mutation-actor.js";
 import type { JsonObject } from "@jini-ai/core/primitives";
+import { redactSecrets } from "@jini-ai/core/redaction";
+import { TOOL_PERMISSION_REFUSAL } from "@jini-ai/core/tool-permissions";
 
-import { PublishContentApplyRowError } from "../transfer/index.js";
+import { BLOCKED_PUBLISH_ITEM_MESSAGE, PublishContentApplyRowError } from "../transfer/index.js";
 import { contentHash, CONTENT_HASH_VERSION } from "./content-hash.js";
 import { addressHeldByOther, addressHeldInTrash, changedSincePlan, notWired, trashedAtDestination } from "./precheck-reasons.js";
 import type { PublishContentContributor, PublishContentDeps, PublishContentHandler, PublishContentReference, MediaSourceReplacement } from "./type-registry.js";
@@ -122,10 +124,17 @@ export interface RepoPublishTypeConfig<Row, Ports, P> {
     /** Defaults to `Import <type> '<id>' via publish-content`. `ctx.existing` is not read yet. */
     readonly summary?: (ctx: RepoWriteContext<Row, Ports, P>, optional?: {}) => string | Promise<string>;
   };
-  /** `blocked` keeps the error's message; `conflict` wraps it in {@link changedSincePlan}. Anything
-   *  else rethrows and aborts the run. `conflict` is matched first, so `blocked` may name a base class
-   *  (e.g. Jini's `ToolInputError`) that a conflict class also extends. */
-  readonly errors?: { readonly blocked?: readonly ErrorClass[]; readonly conflict?: readonly ErrorClass[] };
+  /** `blocked` keeps the error's message after redaction. `conflict` wraps fixed guidance in
+   * {@link changedSincePlan}. Anything else rethrows and aborts the run. `conflict` is matched first,
+   * so `blocked` may name a base class (e.g. Jini's `ToolInputError`) that a conflict class also extends.
+   * `blockedWithoutDetails` also takes precedence over `blocked` to keep private diagnostics out.
+   * A permission refusal (`TOOL_PERMISSION_REFUSAL`) listed under `blocked` is treated the same way;
+   * the marker alone does not block an unlisted error. */
+  readonly errors?: {
+    readonly blocked?: readonly ErrorClass[];
+    readonly blockedWithoutDetails?: readonly ErrorClass[];
+    readonly conflict?: readonly ErrorClass[];
+  };
   /** Builds every conflict this type reports (the version checks and `errors.conflict`). Defaults to a
    *  plain `PublishContentApplyRowError`; a migrated type may keep its own exported subclass. */
   readonly conflictError?: (required: { message: string }, optional?: Record<string, never>) => PublishContentApplyRowError;
@@ -192,6 +201,30 @@ function fieldsWhere({ fields, keep }: { fields: Record<string, FieldDisposition
   return Object.entries<FieldDisposition>(fields).filter(([, d]) => keep(d)).map(([field]) => field);
 }
 
+/** Whether a host listed the error's class; an absent list matches nothing. */
+function isListedError({ err, classes }: { err: Error; classes: readonly ErrorClass[] | undefined }, _optional = {}): boolean {
+  return classes?.some((cls) => err instanceof cls) ?? false;
+}
+
+function mappedBlockedError({ err, errors }: {
+  err: Error;
+  errors: RepoPublishTypeConfig<never, never, never>["errors"];
+}): PublishContentApplyRowError | undefined {
+  const listed = isListedError({ err, classes: errors?.blocked });
+  // A permission refusal's message can hold a principal id and the authorizer's private reason,
+  // so a host that lists its class only in `blocked` must still not show it.
+  const refusal = listed && TOOL_PERMISSION_REFUSAL in err;
+  // Match private subclasses before the public allowlist, which may name their base class.
+  if (refusal || isListedError({ err, classes: errors?.blockedWithoutDetails })) {
+    return new PublishContentApplyRowError({ rowOutcome: "blocked", message: BLOCKED_PUBLISH_ITEM_MESSAGE }, { cause: err });
+  }
+  if (listed) {
+    const message = err.message.trim() ? redactSecrets({ input: err.message }) : BLOCKED_PUBLISH_ITEM_MESSAGE;
+    return new PublishContentApplyRowError({ rowOutcome: "blocked", message }, { cause: err });
+  }
+  return undefined;
+}
+
 function createRepoCodec<Row, Ports, P>({ config }: { config: RepoPublishTypeConfig<Row, Ports, P> }, _optional = {}): RepoCodec<Row, Ports, P> {
   const { entityType } = config;
   const packedFields = fieldsWhere({ fields: config.fields, keep: (d) => d !== "local" });
@@ -216,11 +249,10 @@ function createRepoCodec<Row, Ports, P>({ config }: { config: RepoPublishTypeCon
 
   function toRowError({ err, id }: { err: unknown; id: string }, _optional = {}): unknown {
     if (err instanceof PublishContentApplyRowError || !(err instanceof Error)) return err;
-    if (config.errors?.conflict?.some((cls) => err instanceof cls)) {
+    if (isListedError({ err, classes: config.errors?.conflict })) {
       return conflict({ id, detail: "refresh the plan before applying again" });
     }
-    if (config.errors?.blocked?.some((cls) => err instanceof cls)) return new PublishContentApplyRowError({ rowOutcome: "blocked", message: "This item could not be applied. Check its requirements on the destination." });
-    return err;
+    return mappedBlockedError({ err, errors: config.errors }) ?? err;
   }
 
   return {

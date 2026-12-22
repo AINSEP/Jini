@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { statusForError } from '@jini-ai/core/contracts/server';
 import { injectedRecordingReporter } from './fakes/route-host.js';
 import { createToolRegistry, type Principal } from '@jini-ai/core';
 import {
@@ -119,4 +120,12 @@ it.each([
   const output = { batch: true, results };
   const { response } = await callRoute({ executionId: 'x', status: 'completed', output });
   expect(response).toEqual({ ok: true, value: { result: { executionId: 'x', status: outcome, outcome, isError: true, output } } });
+});
+
+it('returns a permission refusal without recording an incident', async () => {
+  const error = 'You are not allowed to do this. Required permission: settings.write.';
+  const { response, onInternalError } = await callRoute({ executionId: 'x', status: 'failed', errorKind: 'forbidden', error });
+  expect(response).toEqual({ ok: false, error: { code: 'FORBIDDEN', message: error } });
+  expect(response.ok ? undefined : statusForError({ error: response.error })).toBe(403);
+  expect(onInternalError).not.toHaveBeenCalled();
 });

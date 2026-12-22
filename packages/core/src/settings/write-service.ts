@@ -162,7 +162,8 @@ export async function authorizeDefinitionsManage(
   });
   if (!authResult.allowed) {
     throw new ForbiddenError(
-      `principal '${callerPrincipalId}' is not authorized for 'settings.definitions.manage' (${authResult.reason})`
+      `principal '${callerPrincipalId}' is not authorized for 'settings.definitions.manage' (${authResult.reason})`,
+      { permission: "settings.definitions.manage" },
     );
   }
 }

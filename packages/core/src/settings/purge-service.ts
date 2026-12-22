@@ -63,7 +63,8 @@ async function assertPurgeAuthorized({ deps, input }: PurgeContext): Promise<voi
   });
   if (!authResult.allowed) {
     throw new ForbiddenError(
-      `principal '${input.callerPrincipalId}' is not authorized for 'settings.definitions.manage' (${authResult.reason})`
+      `principal '${input.callerPrincipalId}' is not authorized for 'settings.definitions.manage' (${authResult.reason})`,
+      { permission: "settings.definitions.manage" },
     );
   }
 }

@@ -9,6 +9,7 @@ import type { CmsPublishPorts } from "@jini-ai/cms/publish/content/publish-ports
 
 import {
   ContentTypeNotFoundError,
+  ForbiddenError,
   deprecateContentType,
   reactivateContentType,
   toContentTypeOutbox,
@@ -62,7 +63,12 @@ export const contributeContentTypePublish = (required: ContentTypePublishDeps, _
     validate: async ({ entity, existing }) =>
       seededKeyRefusal({ key: entity.id }) ?? (existing?.status === "tombstone" ? tombstonedAtDestination({ entityType: "content-type", id: entity.id }) : null),
     write: createContentTypeWriter(required),
-    errors: { conflict: [VersionConflictError, ContentTypeNotFoundError], blocked: [ToolInputError] },
+    errors: {
+      conflict: [VersionConflictError, ContentTypeNotFoundError],
+      // Permission refusals include principal IDs and authorizer diagnostics.
+      blockedWithoutDetails: [ForbiddenError],
+      blocked: [ToolInputError],
+    },
   });
 };
 

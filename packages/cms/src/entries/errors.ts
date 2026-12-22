@@ -1,3 +1,4 @@
+import { TOOL_PERMISSION_REFUSAL } from "@jini-ai/core/tool-permissions";
 import type { OwningContentType } from "./types.js";
 
 /**
@@ -8,10 +9,12 @@ import type { OwningContentType } from "./types.js";
  * `content-types` package's own convention.
  *
  * Architectural role:
- * `features/entries` domain logic. No dependencies.
+ * `features/entries` domain logic. Uses the shared permission-refusal marker.
  */
 
 export class ForbiddenError extends Error {
+  readonly [TOOL_PERMISSION_REFUSAL] = "admin.collections.manage";
+
   constructor({ message }: { message: string }, _optional: Record<string, never> = {}) {
     super(message);
     this.name = "ForbiddenError";

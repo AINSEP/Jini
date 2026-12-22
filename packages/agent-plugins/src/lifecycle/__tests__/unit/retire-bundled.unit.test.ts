@@ -560,3 +560,142 @@ test("a step that throws a secret-bearing Error is reported by its class only", 
     await forceRemove(cwd);
   }
 });
+
+test("an operator's off decision follows a rename and survives another boot", async () => {
+  const { cwd, layout, workspaceLayout } = await freshLayout();
+  try {
+    const workspaceRoot = workspaceLayout.root;
+    const sourceRoot = path.join(cwd, "bundled-source");
+    await installPackage(layout, RETIRED, "archive-fly");
+    await setAgentPluginActivation({ workspaceRoot, pluginId: RETIRED, enabled: false, actor: "test:operator" }, { origin: "bundled" });
+    await writeBundledSource(path.join(sourceRoot, SUCCESSOR), SUCCESSOR);
+
+    const first = await seedBundledAgentPlugins({ layout, workspaceId: WORKSPACE_ID, sourceRoot });
+    const [outcome] = first.retirements;
+    assert.equal(outcome?.status === "retired" && outcome.successor, "disabled-by-retirement");
+    const activations = await readAgentPluginActivations(workspaceRoot);
+    assert.equal(Object.hasOwn(activations.plugins, RETIRED), false);
+    assert.equal(activations.plugins[SUCCESSOR]?.enabled, false);
+
+    const second = await seedBundledAgentPlugins({ layout, workspaceId: WORKSPACE_ID, sourceRoot });
+    assert.deepEqual(second.retirements, [{ pluginId: RETIRED, successorId: SUCCESSOR, status: "absent" }]);
+    assert.deepEqual(await readAgentPluginActivations(workspaceRoot), activations);
+  } finally {
+    await forceRemove(cwd);
+  }
+});
+
+test("a legacy system off does not change a successor's default", async () => {
+  const { cwd, layout, workspaceLayout } = await freshLayout();
+  try {
+    await seedPreRetirementWorkspace(layout, workspaceLayout.root);
+    const before = (await readAgentPluginActivations(workspaceLayout.root)).plugins[SUCCESSOR];
+    assert.equal(before?.enabled, true);
+
+    const [outcome] = await retireBundledAgentPlugins({ layout, workspaceId: WORKSPACE_ID });
+
+    assert.equal(outcome?.status === "retired" && outcome.successor, "not-needed");
+    assert.deepEqual((await readAgentPluginActivations(workspaceLayout.root)).plugins[SUCCESSOR], before);
+  } finally {
+    await forceRemove(cwd);
+  }
+});
+
+test("a split preserves both explicit choices and carries off to each default successor", async () => {
+  const { cwd, layout, workspaceLayout } = await freshLayout();
+  const workspaceRoot = workspaceLayout.root;
+  const successors = [SUCCESSOR, "default-two", "operator-on", "operator-off"];
+  try {
+    await seedPreRetirementWorkspace(layout, workspaceRoot);
+    await setAgentPluginActivation({ workspaceRoot, pluginId: RETIRED, enabled: false, actor: "test:operator" });
+    for (const pluginId of successors.slice(1)) {
+      await seedSuccessor(layout, workspaceRoot, pluginId);
+      await recordBundledAgentPluginIfAbsent({ workspaceRoot, pluginId }, { enabled: true });
+    }
+    await setAgentPluginActivation({ workspaceRoot, pluginId: "operator-on", enabled: true, actor: "test:other-operator" });
+    await setAgentPluginActivation({ workspaceRoot, pluginId: "operator-off", enabled: false, actor: "test:other-operator" });
+    const before = (await readAgentPluginActivations(workspaceRoot)).plugins;
+
+    const [outcome] = await retireBundledAgentPlugins({ layout, workspaceId: WORKSPACE_ID }, { retired: new Map([[RETIRED, successors]]) });
+
+    assert.deepEqual(outcome?.status === "retired" && outcome.successors, {
+      [SUCCESSOR]: "disabled-by-retirement",
+      "default-two": "disabled-by-retirement",
+      "operator-on": "not-needed",
+      "operator-off": "not-needed",
+    });
+    const after = (await readAgentPluginActivations(workspaceRoot)).plugins;
+    assert.equal(after[SUCCESSOR]?.enabled, false);
+    assert.equal(after["default-two"]?.enabled, false);
+    assert.deepEqual(after["operator-on"], before["operator-on"]);
+    assert.deepEqual(after["operator-off"], before["operator-off"]);
+  } finally {
+    await forceRemove(cwd);
+  }
+});
+
+for (const activeFirst of [false, true]) {
+  test(`an active predecessor keeps its shared successor on (active first: ${activeFirst})`, async () => {
+    const { cwd, layout, workspaceLayout } = await freshLayout();
+    const workspaceRoot = workspaceLayout.root;
+    const active = "active-predecessor";
+    try {
+      await seedPreRetirementWorkspace(layout, workspaceRoot);
+      await installPackage(layout, active, "archive-active");
+      await setAgentPluginActivation({ workspaceRoot, pluginId: RETIRED, enabled: false, actor: "test:operator" });
+      const predecessors = activeFirst ? [active, RETIRED] : [RETIRED, active];
+      const retired = new Map(predecessors.map((pluginId) => [pluginId, SUCCESSOR]));
+
+      const outcomes = await retireBundledAgentPlugins({ layout, workspaceId: WORKSPACE_ID }, { retired });
+
+      assert.deepEqual(outcomes.map((outcome) => [outcome.pluginId, outcome.status]), predecessors.map((pluginId) => [pluginId, "retired"]));
+      const offOutcome = outcomes.find((outcome) => outcome.pluginId === RETIRED);
+      assert.equal(offOutcome?.status === "retired" && offOutcome.successor, "not-needed");
+      assert.equal((await readAgentPluginActivations(workspaceRoot)).plugins[SUCCESSOR]?.enabled, true);
+    } finally {
+      await forceRemove(cwd);
+    }
+  });
+}
+
+test("a failed split keeps the retired decision and retries only the remaining successor write", async () => {
+  const { cwd, layout, workspaceLayout } = await freshLayout();
+  const workspaceRoot = workspaceLayout.root;
+  const other = "other-successor";
+  const retired = new Map([[RETIRED, [SUCCESSOR, other]]]);
+  try {
+    await seedPreRetirementWorkspace(layout, workspaceRoot);
+    await seedSuccessor(layout, workspaceRoot, other);
+    await recordBundledAgentPluginIfAbsent({ workspaceRoot, pluginId: other }, { enabled: true });
+    await setAgentPluginActivation({ workspaceRoot, pluginId: RETIRED, enabled: false, actor: "test:operator" });
+    let writes = 0;
+    const [failed] = await retireBundledAgentPlugins({ layout, workspaceId: WORKSPACE_ID }, {
+      retired,
+      now: () => {
+        writes += 1;
+        if (writes === 2) throw new Error("interrupted write");
+        return new Date("2026-01-02T03:04:05Z");
+      },
+    });
+
+    assert.equal(failed?.status, "failed");
+    const partial = (await readAgentPluginActivations(workspaceRoot)).plugins;
+    assert.equal(partial[RETIRED]?.enabled, false);
+    assert.equal(partial[SUCCESSOR]?.enabled, false);
+    assert.equal(partial[other]?.enabled, true);
+
+    const [retry] = await retireBundledAgentPlugins({ layout, workspaceId: WORKSPACE_ID }, { retired });
+    assert.deepEqual(retry?.status === "retired" && retry.successors, { [SUCCESSOR]: "not-needed", [other]: "disabled-by-retirement" });
+    const after = (await readAgentPluginActivations(workspaceRoot)).plugins;
+    assert.deepEqual(after[SUCCESSOR], partial[SUCCESSOR]);
+    assert.equal(after[other]?.enabled, false);
+    assert.equal(Object.hasOwn(after, RETIRED), false);
+
+    // A later active predecessor must respect the carried operator decision.
+    await installPackage(layout, "later-predecessor", "archive-later");
+    const [later] = await retireBundledAgentPlugins({ layout, workspaceId: WORKSPACE_ID }, { retired: new Map([["later-predecessor", SUCCESSOR]]) });
+    assert.equal(later?.status === "retired" && later.successor, "left-disabled-by-operator");
+  } finally {
+    await forceRemove(cwd);
+  }
+});

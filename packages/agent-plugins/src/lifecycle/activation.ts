@@ -373,9 +373,13 @@ function assertTargetEntryReadable(workspaceRoot: string, current: RawPluginsBag
  */
 const SEED_ACTOR = "system:seed";
 
+function isEnabledBundledDefault(entry: AgentPluginActivationRecord | undefined): boolean {
+  return entry?.enabled === true && entry.origin === "bundled" && entry.updatedBy === SEED_ACTOR;
+}
+
 /**
  * Whether a raw entry is a legacy system-disabled record untouched by an operator.
- *  @complexity O(1).
+ * @complexity O(1).
  */
 function isLegacySystemDisabled(entry: unknown): boolean {
   return isPlainObject(entry) && entry.enabled === false && (entry.updatedBy === SEED_ACTOR || entry.updatedBy === "system:soon-lock");
@@ -848,7 +852,18 @@ function createOperatorActivationWrites(args: ActivationWritePhases, _optional: 
   return { assertAgentPluginActivationsWritable, setAgentPluginActivation, reconcileAgentPluginActivation, deleteAgentPluginActivation };
 }
 
-/** Bundled writers: the boot seeder's no-overwrite record and the retire path's conditional enable. */
+function mightBeActivePredecessor(
+  current: RawPluginsBag,
+  { pluginId, installed }: { readonly pluginId: string; readonly installed: boolean },
+): boolean {
+  // With no record, an installed predecessor is active. With an unreadable record,
+  // leave the shared successor alone because that predecessor's intent is unknown.
+  if (!Object.hasOwn(current, pluginId)) return installed;
+  return normalizeActivationEntry(pluginId, current[pluginId])?.enabled !== false;
+}
+
+/** Bundled writers: the boot seeder's no-overwrite record and the retire path's conditional enable.
+ * The seeder is bound here; the conditional retirement writers below share the same phases. */
 function createBundledActivationWrites(args: ActivationWritePhases, _optional: Record<string, never> = {}) {
   const { readPluginsBagStrict } = args.reads;
   const { lockedActivationsWrite } = args.lock;
@@ -901,6 +916,14 @@ function createBundledActivationWrites(args: ActivationWritePhases, _optional: R
     });
   }
 
+  return { recordBundledAgentPluginIfAbsent };
+}
+
+function createRetirementActivationWrites(args: ActivationWritePhases) {
+  const { readPluginsBagStrict } = args.reads;
+  const { lockedActivationsWrite } = args.lock;
+  const { writeActivationDecision } = args.durable;
+
   /**
    * Switches a bundled plugin ON unless an operator has explicitly turned it off — for
    * `retire-bundled.ts`, which moves a retired plugin's users onto its successor.
@@ -908,7 +931,8 @@ function createBundledActivationWrites(args: ActivationWritePhases, _optional: R
    * Enables when there is no record, or the record is the seeder's own untouched disabled one (the
    * same exception {@link recordBundledAgentPluginIfAbsent} makes). A disabled record anyone else wrote
    * is an operator decision and is left exactly as it is; the caller reports it rather than
-   * overriding it. Decided and written inside one locked turn, so a toggle racing the boot cannot be
+   * overriding it. An enabled default shared across retirements is marked as used before the active
+   * predecessor is removed. Decided and written inside one locked turn, so a toggle racing the boot cannot be
    * overwritten by a decision made on a stale read.
    *
    * @throws {Error} If `pluginId` does not match the Agent Plugins name grammar.
@@ -922,6 +946,7 @@ function createBundledActivationWrites(args: ActivationWritePhases, _optional: R
     readonly pluginId: string;
 
     readonly actor: string;
+    readonly preserveSharedDefault?: boolean | undefined;
     readonly now?: ((required: Record<string, never>) => Date) | undefined;
   }): Promise<BundledAgentPluginEnableOutcome> {
     assertPluginId(required.pluginId);
@@ -929,9 +954,14 @@ function createBundledActivationWrites(args: ActivationWritePhases, _optional: R
 
     return lockedActivationsWrite(workspaceRoot, async (lock) => {
       const current = await readPluginsBagStrict(workspaceRoot);
-      if (Object.hasOwn(current, pluginId) && !isLegacySystemDisabled(current[pluginId])) {
-        assertTargetEntryReadable(workspaceRoot, current, pluginId);
-        return normalizeActivationEntry(pluginId, current[pluginId])?.enabled === true ? "already-enabled" : "left-disabled-by-operator";
+      assertTargetEntryReadable(workspaceRoot, current, pluginId);
+      const entry = normalizeActivationEntry(pluginId, current[pluginId]);
+      if (entry?.enabled === false && !isLegacySystemDisabled(entry)) return "left-disabled-by-operator";
+      const wasEnabled = entry?.enabled === true;
+      // Mark a shared default before removing the active predecessor. Another retirement
+      // may run after that predecessor's package and record are gone, including on a retry.
+      if (wasEnabled && !(required.preserveSharedDefault && isEnabledBundledDefault(entry))) {
+        return "already-enabled";
       }
 
       await writeActivationDecision(
@@ -940,11 +970,36 @@ function createBundledActivationWrites(args: ActivationWritePhases, _optional: R
         { origin: "bundled", ...(required.now !== undefined ? { now: required.now } : {}) },
         lock,
       );
-      return "enabled";
+      return wasEnabled ? "already-enabled" : "enabled";
     });
   }
 
-  return { recordBundledAgentPluginIfAbsent, enableBundledAgentPluginUnlessOperatorDisabled };
+  return { enableBundledAgentPluginUnlessOperatorDisabled };
+}
+
+function createRetirementDisableWrite({ reads, lock, durable }: ActivationWritePhases) {
+  /** Carry an operator's off decision only onto an untouched enabled bundled default. */
+  return async function disableBundledAgentPluginOnRetirement(required: {
+    readonly workspaceRoot: string;
+    readonly pluginId: string;
+    readonly actor: string;
+    readonly sharedPredecessors: readonly { readonly pluginId: string; readonly installed: boolean }[];
+    readonly now?: ((required: Record<string, never>) => Date) | undefined;
+  }): Promise<"disabled-by-retirement" | "not-needed"> {
+    const { workspaceRoot, pluginId, actor, sharedPredecessors } = required;
+    assertPluginId(pluginId);
+    return lock.lockedActivationsWrite(workspaceRoot, async (heldLock) => {
+      const current = await reads.readPluginsBagStrict(workspaceRoot);
+      assertTargetEntryReadable(workspaceRoot, current, pluginId);
+      if (!isEnabledBundledDefault(normalizeActivationEntry(pluginId, current[pluginId]))) return "not-needed";
+      // An active predecessor may still be waiting to retire. Retain the default in its favor.
+      if (sharedPredecessors.some((peer) => mightBeActivePredecessor(current, peer))) return "not-needed";
+
+      await durable.writeActivationDecision(current, { workspaceRoot, pluginId, enabled: false, actor },
+        { origin: "bundled", now: required.now }, heldLock);
+      return "disabled-by-retirement";
+    });
+  };
 }
 
 function buildModule(ports: ActivationPorts) {
@@ -952,8 +1007,10 @@ function buildModule(ports: ActivationPorts) {
   const phases: ActivationWritePhases = { reads, lock: createActivationLock({ ports }), durable: createDurableActivationWrites({ ports }) };
   const { readAgentPluginActivations, isAgentPluginRecordedAsBundled, isAgentPluginDisabledByOperator, resolveAgentPluginActivation } = reads;
   const { assertAgentPluginActivationsWritable, setAgentPluginActivation, reconcileAgentPluginActivation, deleteAgentPluginActivation } = createOperatorActivationWrites(phases);
-  const { recordBundledAgentPluginIfAbsent, enableBundledAgentPluginUnlessOperatorDisabled } = createBundledActivationWrites(phases);
-  return { reconcileAgentPluginActivation, isAgentPluginActive, filterActiveAgentPlugins, readAgentPluginActivations, assertAgentPluginActivationsWritable, isAgentPluginRecordedAsBundled, isAgentPluginDisabledByOperator, resolveAgentPluginActivation, normalizeActivations, setAgentPluginActivation, recordBundledAgentPluginIfAbsent, enableBundledAgentPluginUnlessOperatorDisabled, deleteAgentPluginActivation };
+  const bundled = createBundledActivationWrites(phases);
+  const retirement = createRetirementActivationWrites(phases);
+  const disableBundledAgentPluginOnRetirement = createRetirementDisableWrite(phases);
+  return { reconcileAgentPluginActivation, isAgentPluginActive, filterActiveAgentPlugins, readAgentPluginActivations, assertAgentPluginActivationsWritable, isAgentPluginRecordedAsBundled, isAgentPluginDisabledByOperator, resolveAgentPluginActivation, normalizeActivations, setAgentPluginActivation, ...bundled, ...retirement, disableBundledAgentPluginOnRetirement, deleteAgentPluginActivation };
 }
 
 const instances = new WeakMap<ActivationPorts, ReturnType<typeof buildModule>>();
