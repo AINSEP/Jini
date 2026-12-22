@@ -28,8 +28,8 @@ export type AgentPluginScopes = Readonly<Record<string, AgentPluginScopeEntry>>;
 
 /**
  * The scope record exists but cannot be read, parsed or shape-checked, so nothing was rewritten and
- * every scoped capability check is denied. It extends the activation record's error so a host that
- * already handles that one handles this too. `message` names the host path: server-side logs only.
+ * every scoped capability check is denied. It is not a subclass of the activation record's error, so
+ * a handler that must cover both checks both. `message` names the host path: server-side logs only.
  */
 export class AgentPluginScopeActivationsUnreadableError extends Error {
   readonly filePath: string;

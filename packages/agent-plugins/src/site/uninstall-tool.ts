@@ -199,9 +199,12 @@ function uninstallRefusedResult({ pluginId, error, copy, report }: { pluginId: s
         "keeps happening, the server log names the lock file.",
     };
   }
+  if (error instanceof AgentPluginScopeActivationsUnreadableError) {
+    report({ pluginId, reason: "activations-unreadable", error });
+    return scopeRecordRefusedResult({ pluginId });
+  }
   if (!(error instanceof AgentPluginActivationsUnreadableError)) throw toModelFacingUninstallError({ error });
   report({ pluginId, reason: "activations-unreadable", error });
-  if (error instanceof AgentPluginScopeActivationsUnreadableError) return scopeRecordRefusedResult({ pluginId });
   return {
     uninstalled: false,
     cancelled: false,
