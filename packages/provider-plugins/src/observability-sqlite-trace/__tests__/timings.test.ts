@@ -22,16 +22,23 @@ it('reports nearest-rank percentiles that match a hand-worked list', async () =>
     }
     await store.flush({});
 
+    const now = () => 2_000;
     // Nearest rank over n=20: p50 is the 10th value, p90 the 18th, p95 the 19th, p99 the 20th.
-    expect((await readTraceTimings({ path })).rows).toEqual([expect.objectContaining({
+    expect((await readTraceTimings({ path, now })).rows).toEqual([expect.objectContaining({
       kind: 'http.request', name: 'GET /a/:id', count: 20, failed: 1,
       p50Ms: 100, p90Ms: 180, p95Ms: 190, p99Ms: 200, maxMs: 200, totalMs: 2100, lastSeenAt: 1_020,
     })]);
-    expect((await readSlowestTraces({ path }, { limit: 2 })).map(trace => trace.span.durationMs)).toEqual([200, 190]);
-    expect(await readTraceTimingExamples({ path }, { kind: 'http.request', name: 'GET /a/:id', limit: 1 })).toEqual([
+    expect((await readSlowestTraces({ path, now }, { limit: 2 })).map(trace => trace.span.durationMs)).toEqual([200, 190]);
+    expect(await readTraceTimingExamples({ path, now }, { kind: 'http.request', name: 'GET /a/:id', limit: 1 })).toEqual([
       expect.objectContaining({ at: 1_020, durationMs: 200, outcome: '200', failed: false,
         attributes: { 'http.method': 'GET', 'http.route': '/a/:id' } }),
     ]);
+
+    // Without `since` only the last 24 hours count, and these rows are from 1970.
+    expect((await readTraceTimings({ path })).rows).toEqual([]);
+    expect((await readTraceTimings({ path }, { since: 0 })).rows).toEqual([expect.objectContaining({ count: 20 })]);
+    expect(await readTraceTimings({ path, maxSamples: 5 }, { since: 0 }))
+      .toEqual({ rows: [expect.objectContaining({ count: 5, p50Ms: 180, lastSeenAt: 1_020 })], truncated: true });
   } finally {
     await store.close({});
     await rm(directory, { recursive: true, force: true });

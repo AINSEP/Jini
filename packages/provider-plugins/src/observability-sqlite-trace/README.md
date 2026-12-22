@@ -414,8 +414,12 @@ const slowest = await readSlowestTraces({ path }, { limit: 5 });
 const examples = await readTraceTimingExamples({ path }, { kind: rows[0]!.kind, name: rows[0]!.name, limit: 10 });
 ```
 
+Each read covers the 24 hours before `until` (or now). Pass `since` for another start, `0` for all
+time. One percentile report ranks at most the newest 200,000 rows of its window and sets `truncated`
+when it left some out.
+
 The same reports from a shell: `node trace-run.mjs <trace.sqlite> --timings` (or `--slowest`), with
-`--since`, `--until`, `--kind`, `--name`, `--limit`, `--sort` and `--json`. For the assistant, pass
+`--since` (`--since 0` for all time), `--until`, `--kind`, `--name`, `--limit`, `--sort` and `--json`. For the assistant, pass
 `createTraceTimingsReader({ path })` as `traceTimings` to the observability tools.
 
 - Percentiles are nearest-rank: the smallest recorded duration at or above that share of the rows.

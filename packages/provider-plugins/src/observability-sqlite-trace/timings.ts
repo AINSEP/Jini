@@ -1,7 +1,8 @@
 /**
  * @file Duration reports over one trace file: percentiles per kind and name, and the slowest spans
  * with what ran under them. Both reads open the file read-only and let SQLite do the ranking, so a
- * large file is never loaded into the process.
+ * large file is never loaded into the process. Every read covers one time window: the 24 hours
+ * before `until` (or now) unless `since` says otherwise; `since: 0` reads everything.
  */
 import { existsSync } from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
@@ -17,6 +18,16 @@ const MAX_GROUPS = 500;
 const DEFAULT_SLOWEST = 10;
 const MAX_SLOWEST = 100;
 const MAX_CHILDREN = 200;
+const DEFAULT_WINDOW_MS = 24 * 60 * 60 * 1000;
+/** The most rows one percentile report ranks; older rows in the window are left out. */
+const MAX_SAMPLES = 200_000;
+
+export interface TraceTimingSource {
+  path: string;
+  /** Epoch milliseconds, for the default window. */
+  now?: () => number;
+  maxSamples?: number;
+}
 
 export class TraceTimingError extends Error {
   constructor(readonly code: 'sqlite_trace_file_not_found' | 'sqlite_trace_not_a_trace_file' | 'sqlite_trace_invalid_timing_query', message: string) {
@@ -37,10 +48,14 @@ const SPAN_NAME = `CASE WHEN kind = 'http.request' THEN
     coalesce(json_extract(${ATTRIBUTES}, '$."http.method"') || ' ', '') || coalesce(json_extract(${ATTRIBUTES}, '$."http.route"'), '(unmatched)')
   ELSE name END`;
 
-/** Every finished, timed piece of work. A budget row marks a cut, not work, so it has no duration. */
+// The window goes into each branch, so the time index is used whether or not SQLite pushes a filter down.
+const IN_WINDOW = 'started_at BETWEEN (SELECT since FROM bounds) AND (SELECT until FROM bounds)';
+
+/** Every finished, timed piece of work in the window. A budget row marks a cut, not work, so it has no
+ * duration. Binds the window's two ends first. */
 function samples({ hasAbandoned }: { hasAbandoned: boolean }): string {
-  const finished = 'started_at IS NOT NULL AND ended_at IS NOT NULL';
-  return `samples(kind, name, started_at, duration, failed, outcome, attributes, trace_id) AS (
+  const finished = `${IN_WINDOW} AND ended_at IS NOT NULL`;
+  return `bounds(since, until) AS (VALUES (?, ?)), samples(kind, name, started_at, duration, failed, outcome, attributes, trace_id) AS (
     SELECT kind, ${SPAN_NAME}, started_at, max(ended_at - started_at, 0), failed, outcome, attributes, trace_id
       FROM spans WHERE ${finished} AND kind <> 'budget'
     UNION ALL SELECT 'tool_call', name, started_at, max(ended_at - started_at, 0), is_error, NULL, '{}', trace_id
@@ -65,11 +80,16 @@ function epoch({ value, name }: { value: number | undefined; name: 'since' | 'un
   throw new TraceTimingError('sqlite_trace_invalid_timing_query', `Trace timing ${name} must be epoch milliseconds.`);
 }
 
-/** Conditions over `kind`, `name` and `started_at`, shared by both reads. */
-function conditions({ since, until, kinds, nameContains }: TraceTimingFilter): { sql: string; params: SqlValue[] } {
+/** The inclusive start and end of the rows a read covers. */
+function windowOf({ since, until }: TraceTimingFilter, now: () => number = Date.now): [number, number] {
+  const start = epoch({ value: since, name: 'since' });
+  const end = epoch({ value: until, name: 'until' });
+  return [start ?? (end ?? now()) - DEFAULT_WINDOW_MS, end ?? Number.MAX_SAFE_INTEGER];
+}
+
+/** Conditions over `kind` and `name`, shared by both reads. */
+function conditions({ kinds, nameContains }: TraceTimingFilter): { sql: string; params: SqlValue[] } {
   const entries: ReadonlyArray<readonly [string, SqlValue | undefined]> = [
-    ['started_at >= ?', epoch({ value: since, name: 'since' })],
-    ['started_at <= ?', epoch({ value: until, name: 'until' })],
     ['kind IN (SELECT value FROM json_each(?))', kinds?.length ? JSON.stringify(kinds) : undefined],
     ['instr(name, ?) > 0', nameContains || undefined],
   ];
@@ -109,27 +129,33 @@ function timingRow(row: SqliteTraceRow): TraceTimingRow {
 
 /**
  * Count, failures and nearest-rank percentiles per kind and name, largest first by `sort`
- * (default `p95`). Rows still running are left out.
- * @complexity O(n log n) in SQLite over the matching rows; at most `limit` rows reach the process.
+ * (default `p95`). Rows still running are left out. `truncated` is set when `limit` cut groups off
+ * or the window held more rows than one report ranks (the newest are kept).
+ * @complexity O(n log n) in SQLite over the window's rows; at most `limit` rows reach the process.
  */
-export async function readTraceTimings({ path }: { path: string }, query: TraceTimingsQuery = {}): Promise<TraceTimingsReport> {
+export async function readTraceTimings(source: TraceTimingSource, query: TraceTimingsQuery = {}): Promise<TraceTimingsReport> {
+  const { path, now, maxSamples = MAX_SAMPLES } = source;
   const limit = boundedLimit({ limit: query.limit, fallback: DEFAULT_GROUPS, max: MAX_GROUPS });
   const sort = SORT_COLUMNS.get(query.sort ?? 'p95');
   if (sort === undefined) {
     throw new TraceTimingError('sqlite_trace_invalid_timing_query', `Trace timing sort must be one of ${[...SORT_COLUMNS.keys()].join(', ')}.`);
   }
   const where = conditions(query);
-  const rows = await withTraceFile(path, (run, shape) => run(`WITH ${samples(shape)}, ranked AS (
+  const window = windowOf(query, now);
+  const rows = await withTraceFile(path, (run, shape) => run(`WITH ${samples(shape)}, recent AS (
+      SELECT kind, name, started_at, duration, failed FROM samples ${where.sql} ORDER BY started_at DESC LIMIT ?
+    ), ranked AS (
       SELECT kind, name, started_at, duration, failed,
         row_number() OVER (PARTITION BY kind, name ORDER BY duration) AS position,
         count(*) OVER (PARTITION BY kind, name) AS total
-      FROM samples ${where.sql}
+      FROM (SELECT * FROM recent ORDER BY started_at DESC LIMIT ?)
     )
-    SELECT kind, name, count(*) AS total_count, sum(failed) AS failed_count,
+    SELECT (SELECT count(*) FROM recent) AS sampled, kind, name, count(*) AS total_count, sum(failed) AS failed_count,
       ${percentile(50)} AS p50, ${percentile(90)} AS p90, ${percentile(95)} AS p95, ${percentile(99)} AS p99,
       max(duration) AS max_ms, sum(duration) AS total_ms, max(started_at) AS last_seen
-    FROM ranked GROUP BY kind, name ORDER BY ${sort} DESC, kind, name LIMIT ?`, [...where.params, limit + 1]));
-  return { rows: rows.slice(0, limit).map(timingRow), truncated: rows.length > limit };
+    FROM ranked GROUP BY kind, name ORDER BY ${sort} DESC, kind, name LIMIT ?`,
+  [...window, ...where.params, maxSamples + 1, maxSamples, limit + 1]));
+  return { rows: rows.slice(0, limit).map(timingRow), truncated: rows.length > limit || Number(rows[0]?.sampled) > maxSamples };
 }
 
 const SPAN_COLUMNS = `app, scenario, "commit", trace_id, span_id, parent_span_id, kind, ${SPAN_NAME} AS name, started_at,
@@ -158,13 +184,15 @@ function descendants(query: Query, root: SqliteTraceRow): SqliteTraceRow[] {
 
 /**
  * The slowest finished spans, slowest first, each with the spans under it.
- * @complexity O(n log limit) in SQLite, then one indexed tree walk per returned span.
+ * @complexity O(n log limit) in SQLite over the window, then one indexed tree walk per returned span.
  */
-export async function readSlowestTraces({ path }: { path: string }, filter: TraceTimingFilter = {}): Promise<readonly SlowTrace[]> {
+export async function readSlowestTraces({ path, now }: TraceTimingSource, filter: TraceTimingFilter = {}): Promise<readonly SlowTrace[]> {
   const limit = boundedLimit({ limit: filter.limit, fallback: DEFAULT_SLOWEST, max: MAX_SLOWEST });
   const where = conditions(filter);
-  return withTraceFile(path, query => query(`SELECT * FROM (SELECT ${SPAN_COLUMNS} FROM spans WHERE ended_at IS NOT NULL AND kind <> 'budget')
-      ${where.sql} ORDER BY duration DESC, started_at, span_id LIMIT ?`, [...where.params, limit]).map(root => {
+  const window = windowOf(filter, now);
+  return withTraceFile(path, query => query(`SELECT * FROM (SELECT ${SPAN_COLUMNS} FROM spans
+        WHERE started_at BETWEEN ? AND ? AND ended_at IS NOT NULL AND kind <> 'budget')
+      ${where.sql} ORDER BY duration DESC, started_at, span_id LIMIT ?`, [...window, ...where.params, limit]).map(root => {
     const children = descendants(query, root);
     return {
       traceId: root.trace_id === null ? null : String(root.trace_id), span: timedSpan(root),
@@ -191,22 +219,23 @@ function example(row: SqliteTraceRow): TraceTimingExample {
 
 /**
  * The slowest finished occurrences behind one report row, slowest first.
- * @complexity O(n log limit) in SQLite over the matching rows.
+ * @complexity O(n log limit) in SQLite over the window's rows.
  */
-export async function readTraceTimingExamples({ path }: { path: string }, query: TraceTimingExampleQuery): Promise<readonly TraceTimingExample[]> {
+export async function readTraceTimingExamples(
+  { path, now }: TraceTimingSource, query: TraceTimingExampleQuery,
+): Promise<readonly TraceTimingExample[]> {
   const limit = boundedLimit({ limit: query.limit, fallback: DEFAULT_SLOWEST, max: MAX_SLOWEST });
-  const where = conditions({ kinds: [query.kind], ...(query.since === undefined ? {} : { since: query.since }),
-    ...(query.until === undefined ? {} : { until: query.until }) });
+  const window = windowOf(query, now);
   return withTraceFile(path, (run, shape) => run(`WITH ${samples(shape)}
-    SELECT * FROM samples ${where.sql} AND name = ? ORDER BY duration DESC, started_at LIMIT ?`,
-  [...where.params, query.name, limit]).map(example));
+    SELECT * FROM samples WHERE kind = ? AND name = ? ORDER BY duration DESC, started_at LIMIT ?`,
+  [...window, query.kind, query.name, limit]).map(example));
 }
 
 /** The reads bound to one file, for a host to hand to the timing tools. */
-export function createTraceTimingsReader({ path }: { path: string }): TraceTimingsReader {
+export function createTraceTimingsReader(source: TraceTimingSource): TraceTimingsReader {
   return {
-    readTimings: query => readTraceTimings({ path }, query),
-    readSlowest: filter => readSlowestTraces({ path }, filter),
-    readExamples: query => readTraceTimingExamples({ path }, query),
+    readTimings: query => readTraceTimings(source, query),
+    readSlowest: filter => readSlowestTraces(source, filter),
+    readExamples: query => readTraceTimingExamples(source, query),
   };
 }

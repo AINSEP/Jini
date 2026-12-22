@@ -206,7 +206,8 @@ export function recordFinishedOperation({ port, operation }: { port: Observabili
 /* ---------- timing reports over a local trace store ---------- */
 export type TraceTimingSort = 'count' | 'failed' | 'p50' | 'p90' | 'p95' | 'p99' | 'max' | 'total' | 'lastSeen';
 export interface TraceTimingFilter {
- /** Epoch milliseconds, inclusive, compared with each row's start. */
+ /** Epoch milliseconds, inclusive, compared with each row's start. Without `since` a reader covers
+  * the 24 hours before `until` (or now); `0` reads everything. */
  since?: number;
  until?: number;
  /** Span kinds (`http.request`, `db.query`, ...) plus `tool_call`, `turn` and `run`. */
@@ -235,7 +236,7 @@ export interface TraceTimingRow {
 }
 export interface TraceTimingsReport {
  rows: readonly TraceTimingRow[];
- /** True when the limit cut groups off. */
+ /** True when the limit cut groups off, or the reader left out older rows to stay bounded. */
  truncated: boolean;
 }
 export interface TimedTraceSpan {
