@@ -310,3 +310,36 @@ describe('opencode-log characterization (pinned before the complexity refactor)'
     expect(readOpenCodeServiceFailure({ env: { XDG_DATA_HOME: dir } })).toBeNull();
   });
 });
+
+describe('readOpenCodeServiceFailure for one session', () => {
+  let home: string;
+  beforeEach(() => {
+    home = mkdtempSync(path.join(tmpdir(), 'opencode-session-'));
+    mkdirSync(path.join(home, 'opencode', 'log'), { recursive: true });
+  });
+  afterEach(() => rmSync(home, { recursive: true, force: true }));
+
+  const since = Date.parse('2030-01-01T00:00:00.000Z');
+  const line = (error: string, { at = '2030-01-01T00:00:05.000Z', session = 'ses_mine', small = false } = {}) =>
+    `timestamp=${at} level=ERROR run=abc message="stream error" providerID=p modelID=m session.id=${session} small=${small} agent=build mode=primary error.error=${JSON.stringify(error)}`;
+  const read = (...lines: string[]) => {
+    writeFileSync(path.join(home, 'opencode', 'log', 'opencode.log'), lines.join('\n'), 'utf8');
+    return readOpenCodeServiceFailure({ env: { XDG_DATA_HOME: home } }, { sessionId: 'ses_mine', since });
+  };
+
+  it.each([
+    ['ApiError: Usage limit reached for this plan', 'RATE_LIMITED'],
+    ['ApiError: Your balance is empty', 'RATE_LIMITED'],
+    ['ApiError: Invalid API key', 'AGENT_AUTH_REQUIRED'],
+  ])('reads "%s"', (error, code) => {
+    expect(read(line(error))).toEqual({ code, message: error, statusCode: null });
+  });
+
+  it('ignores other sessions, earlier runs, side requests and text outside the keyword gate', () => {
+    expect(read(line('Rate limit', { session: 'ses_other' }))).toBeNull();
+    expect(read(line('Rate limit', { session: 'ses_mine2' }))).toBeNull();
+    expect(read(line('Rate limit', { at: '2029-12-31T23:59:59.000Z' }))).toBeNull();
+    expect(read(line('Rate limit', { small: true }))).toBeNull();
+    expect(read(line('something odd in session.id=ses_mine'))).toBeNull();
+  });
+});

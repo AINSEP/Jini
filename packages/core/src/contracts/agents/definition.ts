@@ -14,6 +14,7 @@
 import type { AgentModelDiscoveryPort, ModelCatalogSnapshot, RuntimeEnv, RuntimeModelOption, RuntimeReasoningOption } from './model-catalog.js';
 import type { NativeToolPolicyInput } from './native-tool-policy.js';
 import type { LiveChatCapability } from './live-chat.js';
+import type { AgentServiceFailureCode } from './launch.js';
 
 export type RuntimeModelSource = 'live' | 'fallback';
 
@@ -672,6 +673,14 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
    * Absent: this adapter's lost-session errors stay unclassified.
    */
   isLostSessionError?: (required: { line: string; sessionId: string }) => boolean;
+  /**
+   * For a CLI that can fail without saying why on its streams: looks the reason up where the CLI
+   * did record it. Called synchronously at close, only for a failed run with no error yet, with
+   * the environment the child was launched with, its session id and its start time (epoch ms).
+   * Return null unless the reason is certainly this run's; the caller redacts `message`.
+   */
+  readRunFailure?: (required: { env: Readonly<Record<string, string | undefined>>; sessionId: string; since: number }) =>
+    { code: AgentServiceFailureCode; message: string } | null;
   // ACP-runtime analogue of capture-style resume: the agent talks an
   // ACP-shaped JSON-RPC protocol and can restore sessions when its handshake
   // advertises `session/resume` or `session/load`. The caller persists the

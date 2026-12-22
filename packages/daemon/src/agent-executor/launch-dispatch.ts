@@ -58,12 +58,13 @@ function runInputOptions({ scope, input, def, mcpBridge, httpMcp, modelCatalog }
   };
 }
 
-export function wireRunInput({ warm, scope, input, def, streamFormat, child, modelCatalog, cleanupStagedFiles, writtenMcpJsonPath, mcpBridge, httpMcp, resolveBridgeProbeEntry, newMessageId, scratchSession }: { warm?: import('./live-chat/session.js').LiveTurn; scope: ExecutorScope;
+export function wireRunInput({ warm, scope, input, def, streamFormat, child, modelCatalog, cleanupStagedFiles, writtenMcpJsonPath, mcpBridge, httpMcp, resolveBridgeProbeEntry, newMessageId, scratchSession, childEnv }: { warm?: import('./live-chat/session.js').LiveTurn; scope: ExecutorScope;
   input: AgentExecutorRunInput; def: RuntimeAgentDef; streamFormat: SupportedStreamFormat; child: ChildProcess;
   modelCatalog: ModelCatalogSnapshot | undefined; cleanupStagedFiles: () => Promise<void>;
   writtenMcpJsonPath: string | undefined; mcpBridge: McpBridgeDelivery | null; httpMcp: boolean;
   newMessageId: () => string;
   scratchSession?: boolean | undefined;
+  childEnv?: NodeJS.ProcessEnv | undefined;
   resolveBridgeProbeEntry: () => Parameters<typeof wireChildLifecycle>[0]['bridgeProbeEntry'];
 }, _options = {}): StdinCloseHandle | null {
   const formatForStdin = { streamFormat };
@@ -73,7 +74,7 @@ export function wireRunInput({ warm, scope, input, def, streamFormat, child, mod
         continuation: scope.options.continuation,
         ...runInputOptions({ scope, input, def, mcpBridge, httpMcp, modelCatalog }),
         runId: input.runId,
-        warm, scratchSession,
+        warm, scratchSession, childEnv,
         def,
         streamFormat: formatForStdin.streamFormat,
         child,

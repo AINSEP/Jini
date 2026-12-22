@@ -1,3 +1,4 @@
+import { readOpenCodeServiceFailure } from '../../opencode-log.js';
 import { probeOpenCodeConfiguredSettings, verifyOpenCodeLaunchModel } from './model-discovery.js';
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
 import { DEFAULT_MODEL_OPTION, nonDefaultFlag, parseLineSeparatedModels } from '../shared.js';
@@ -86,6 +87,11 @@ export const opencodeAgentDef = {
     // opencode 1.18.31 `run -s <unknown>` prints `Error: Session not found` to stderr. It names no
     // id, so only a whole line in the CLI's own error shape counts.
     isLostSessionError: ({ line }) => /^(?:Error: )?Session not found(?::|$)/.test(line),
+    // A provider failure in headless `run` can reach only OpenCode's own log.
+    readRunFailure: ({ env, sessionId, since }) => {
+      const failure = readOpenCodeServiceFailure({ env }, { sessionId, since });
+      return failure && { code: failure.code, message: failure.message };
+    },
     streamFormat: 'json-event-stream',
     liveChat: { transport: 'acp', peerTurns: 'record-only', acpArgs: () => ['acp'] },
     resumesSessionViaAcpLoad: true,

@@ -132,7 +132,7 @@ function wireSpawnedInput({ scope, staged, child, warm, scratchSession }: {
     writtenMcpJsonPath: resources.writtenMcpJsonPath ?? privateBridgeConfigPath({ resources, mcpBridge }),
     mcpBridge, httpMcp: resources.preparedHttpMcp !== null, newMessageId: randomUUID,
     resolveBridgeProbeEntry: () => bridgeProbeEntryForRun({ scope, mcpBridge }, {}),
-    scratchSession,
+    scratchSession, childEnv: staged.childEnv,
   }, {});
 }
 

@@ -1,7 +1,8 @@
 import { afterSettled } from '@jini-ai/core/errors/idioms';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { redactSecrets } from '@jini-ai/core';
-import type { RunProtocolEvent } from '@jini-ai/protocol';
+import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
+import type { RunErrorPayload, RunProtocolEvent } from '@jini-ai/protocol';
 import type { TerminalRunOutcome } from '../close-status.js';
 import type { RunLifecycle } from '../run-lifecycle.js';
 
@@ -59,6 +60,34 @@ function failureReason(agentName: string, seen: OutputSeen): string {
   return seen.error ? `${agentName} ended with an error.` : `${agentName} returned no assistant text or tool activity. Please retry.`;
 }
 
+interface SettleOptions {
+  /** Looks up why a run failed when its stream did not say; see `RuntimeAgentDef.readRunFailure`. */
+  explain?: (() => ReturnType<NonNullable<RuntimeAgentDef['readRunFailure']>>) | undefined;
+}
+
+/** The looked-up reason as a redacted error event. A run that already has one is not looked up; a failing lookup adds nothing. */
+function explainedError({ agentName, seen, explain }: { agentName: string; seen: OutputSeen; explain: SettleOptions['explain'] }): RunErrorPayload | null {
+  if (seen.error || seen.diagnostic) return null;
+  try {
+    const found = explain?.();
+    if (!found) return null;
+    const message = redactSecrets({ input: `${agentName} failed: ${found.message}`.slice(0, 1200) });
+    return { message, error: { code: found.code, message } };
+  } catch {
+    return null;
+  }
+}
+
+/** The error still to emit when a run closes as failed, or null when its reason is already known. */
+function closingError({ agentName, seen, keeps, explain }: { agentName: string; seen: OutputSeen; keeps: boolean; explain: SettleOptions['explain'] }): RunErrorPayload | null {
+  const found = explainedError({ agentName, seen, explain });
+  if (found) return found;
+  // The parser already emitted the redacted reason. A second error could mask it in clients.
+  const alreadyReported = seen.noReply || (seen.error && !seen.diagnostic);
+  if (keeps || alreadyReported) return null;
+  return { message: redactSecrets({ input: failureReason(agentName, seen).slice(0, 1200) }) };
+}
+
 /**
  * Observe canonical run events, including delegated MCP tools, and reject empty successes.
  * Diagnostics are bounded to 8 KiB; raw progress and private thinking are not assistant output.
@@ -68,7 +97,7 @@ function failureReason(agentName: string, seen: OutputSeen): string {
 export function observeRunOutput(
   { lifecycle, runId, agentName }: { lifecycle: RunLifecycle; runId: string; agentName: string },
   { plainStdout = false }: { plainStdout?: boolean } = {},
-): { settle(input: { status: TerminalRunOutcome }, options?: Record<string, never>): Promise<TerminalRunOutcome> } {
+): { settle(input: { status: TerminalRunOutcome }, options?: SettleOptions): Promise<TerminalRunOutcome> } {
   const seen: OutputSeen = { text: false, tool: false, error: false, noReply: false, diagnostic: undefined };
   const tails = { stdout: '', stderr: '' };
   const subscription = lifecycle.stream({ runId, onEvent: event => {
@@ -80,18 +109,19 @@ export function observeRunOutput(
     return null;
   });
 
+  // A watchdog can already have settled the run; its terminal state must still win.
+  const report = (data: RunErrorPayload) => afterSettled({ promise: lifecycle.emit({ runId, input: { event: 'error', data } }) });
+
   return {
-    async settle({ status }, _options = {}) {
+    async settle({ status }, { explain } = {}) {
       const observer = await subscription;
       // Without observation, missing events cannot prove an empty run; keep its real outcome.
       if (observer?.kind !== 'ok') return status;
       observer.unsubscribe();
-      if (keepsOutcome(status, seen)) return status;
-      // The parser already emitted the redacted reason. A second error could mask it in clients.
-      if (seen.noReply || (seen.error && !seen.diagnostic)) return 'failed';
-      const message = redactSecrets({ input: failureReason(agentName, seen).slice(0, 1200) });
-      // A watchdog can already have settled the run; its terminal state must still win.
-      await afterSettled({ promise: lifecycle.emit({ runId, input: { event: 'error', data: { message } } }) });
+      const keeps = keepsOutcome(status, seen);
+      if (keeps && status !== 'failed') return status;
+      const closing = closingError({ agentName, seen, keeps, explain });
+      if (closing) await report(closing);
       return 'failed';
     },
   };
