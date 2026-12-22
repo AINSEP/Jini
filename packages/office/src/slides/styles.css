@@ -247,10 +247,22 @@
 .jini-office-slides-editor[data-fullscreen='true'] .jini-office-slide-stage .jini-office-slide-preview {
   width: min(100%, calc(max(240px, 100dvh - 190px) * 16 / 9));
 }
+/* Below 740px the details move under the rest, and the page scrolls as a whole. */
 @container jini-office-slides-content (max-width: 740px) {
   .jini-office-slides-editor { height: auto; min-height: 100%; }
-  .jini-office-slide-workspace { grid-template-columns: 1fr; }
   .jini-office-slides-editor .jini-office-slide-stage { position: static; }
+  .jini-office-slide-properties { border-inline: 0; border-block-start: 1px solid var(--jini-office-slides-border, var(--jini-border, GrayText)); }
+  /* The unsaved block sticks to the bottom of the screen. */
+  .jini-office-slides-editor .jini-office-slide-properties { position: static; max-height: none; overflow: visible; }
+  .jini-office-slide-unsaved { inset-block-end: 0; }
+}
+/* A medium width keeps the strip beside the slide, with the details across both. */
+@container jini-office-slides-content (min-width: 480px) and (max-width: 740px) {
+  .jini-office-slide-workspace { grid-template-columns: 136px minmax(0, 1fr); }
+  .jini-office-slide-properties { grid-column: 1 / -1; }
+}
+@container jini-office-slides-content (max-width: 479.98px) {
+  .jini-office-slide-workspace { grid-template-columns: 1fr; }
   /* The slide comes first. Only its place on screen changes: the stage holds nothing to tab to, so
      keyboard order still matches what is seen, and a screen reader meets the slide list before the slide. */
   .jini-office-slides-editor .jini-office-slide-stage { order: -1; }
@@ -259,10 +271,6 @@
   .jini-office-slide-thumbnail { width: 120px; }
   /* The sorter is a vertical list, so a narrow page scrolls it in place instead of sideways. */
   .jini-office-slide-filmstrip .jini-sortable { max-block-size: 40dvh; overflow-y: auto; }
-  .jini-office-slide-properties { border-inline: 0; border-block-start: 1px solid var(--jini-office-slides-border, var(--jini-border, GrayText)); }
-  /* One column scrolls with the page, so the unsaved block sticks to the bottom of the screen. */
-  .jini-office-slides-editor .jini-office-slide-properties { position: static; max-height: none; overflow: visible; }
-  .jini-office-slide-unsaved { inset-block-end: 0; }
 }
 @media (max-width: 680px) {
   .jini-office-slide-presenter-body { grid-template-columns: 1fr; }
