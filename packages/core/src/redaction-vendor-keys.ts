@@ -1,0 +1,83 @@
+/** Provider key formats recognized by shape alone, with no label or header context. Shared by the
+ * batch vendor-only redactors and the vendor-key stream, so there is one list. */
+import { SECRET_SHAPE_PATTERNS, PEM_PATTERN_NAME } from './secret-shapes.js';
+
+export interface VendorKeyRule {
+  readonly kind: string;
+  readonly pattern: RegExp;
+  readonly replacement: string;
+  /** The literal starts of every match. The stream holds text only from one of these (or part of one). */
+  readonly prefixes: readonly string[];
+}
+
+/**
+ * Applied first, so no later rule can erase a block's delimiters. A block with no END line is masked
+ * through the end of the text; another key type's END line does not close it.
+ */
+export const PRIVATE_KEY_RULE: VendorKeyRule = {
+  kind: 'private_key',
+  pattern: /-----BEGIN ([A-Z ]*)PRIVATE KEY-----[\s\S]*?(?:-----END \1PRIVATE KEY-----|$)/g,
+  replacement: '[REDACTED:private_key]',
+  prefixes: ['-----BEGIN '],
+};
+
+const SHAPE_PREFIXES: Readonly<Record<string, readonly string[]>> = {
+  'Google API key (AIza)': ['AIza'],
+  'Anthropic API key (sk-ant-)': ['sk-ant-'],
+  'generic sk- secret key (OpenAI-shaped)': ['sk-'],
+  'GitHub personal access token (classic, ghp_)': ['ghp_'],
+  'GitHub OAuth token (gho_)': ['gho_'],
+  'GitHub fine-grained PAT': ['github_pat_'],
+  'npm access token': ['npm_'],
+  'Slack token': ['xoxb-', 'xoxa-', 'xoxp-', 'xoxr-', 'xoxs-'],
+  'AWS access key ID': ['AKIA'],
+  'Fastmail app password (fm2_)': ['fm2_'],
+};
+
+const SHAPE_RULES: readonly VendorKeyRule[] = SECRET_SHAPE_PATTERNS
+  .filter(({ name }) => name !== PEM_PATTERN_NAME)
+  .map(({ name, pattern }) => {
+    const prefixes = SHAPE_PREFIXES[name];
+    // A shape with no listed start would be silently missed by the stream.
+    if (!prefixes) throw new Error(`No literal prefix is listed for the secret shape "${name}" (ERR_VENDOR_KEY_PREFIX_MISSING)`);
+    return { kind: 'credential', pattern: new RegExp(pattern.source, `${pattern.flags}g`), replacement: '[REDACTED:credential]', prefixes };
+  });
+
+function rule(kind: string, pattern: RegExp, prefixes: readonly string[]): VendorKeyRule {
+  return { kind, pattern, replacement: `[REDACTED:${kind}]`, prefixes };
+}
+
+/** Vendor token formats, in the order they apply. Every match lies inside one run of `A-Za-z0-9_.+/=-`;
+ * the stream relies on that, so a new format outside this alphabet needs the stream changed too. */
+export const VENDOR_KEY_RULES: readonly VendorKeyRule[] = [
+  ...SHAPE_RULES,
+  rule('stripe_key', /(?<!\w)(?:sk|rk)_(?:live|test)_[0-9A-Za-z]{16,}/g, ['sk_live_', 'sk_test_', 'rk_live_', 'rk_test_']),
+  rule('stripe_key', /(?<!\w)whsec_[A-Za-z0-9]{24,}/g, ['whsec_']),
+  // Covers `ghs_`/`ghu_`/`ghr_` and lengths the exact-length shape entries miss.
+  rule('github_token', /(?<!\w)gh[pousr]_[A-Za-z0-9]{30,}/g, ['ghp_', 'gho_', 'ghu_', 'ghs_', 'ghr_']),
+  rule('openai_key', /(?<![A-Za-z0-9_-])sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}/g, ['sk-']),
+  // The `sk-ant-` shape needs 90+ trailing characters, right for a committed key but wrong for output:
+  // an upstream 401 often echoes a TRUNCATED key, which the hyphens keep the plain `sk-` shape from covering.
+  rule('anthropic_key', /(?<![A-Za-z0-9_-])sk-ant-[A-Za-z0-9_-]{20,}/g, ['sk-ant-']),
+  rule('google_api_key', /(?<![A-Za-z0-9_.-])AQ\.[A-Za-z0-9_-]{20,}/g, ['AQ.']),
+  rule('aws_access_key', /(?<![0-9A-Z])ASIA[0-9A-Z]{16}(?![0-9A-Z])/g, ['ASIA']),
+  rule('jwt', /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, ['eyJ']),
+];
+
+/** Dotted vendor formats, applied after {@link VENDOR_KEY_RULES}. */
+export const DOTTED_VENDOR_KEY_RULES: readonly VendorKeyRule[] = [
+  rule('google_oauth', /ya29\.[\w-]{20,}/g, ['ya29.']),
+  rule('sendgrid_key', /SG\.[\w-]{16,}\.[\w-]{16,}/g, ['SG.']),
+];
+
+export const ALL_VENDOR_KEY_RULES: readonly VendorKeyRule[] = [PRIVATE_KEY_RULE, ...VENDOR_KEY_RULES, ...DOTTED_VENDOR_KEY_RULES];
+
+/**
+ * Masks every vendor-shaped key and private key block; labels, headers and prose are left alone.
+ * @param required The complete text. @returns The redacted text.
+ * @complexity O(r*n) for r fixed rules.
+ * @example redactVendorKeys({ text: 'use AKIAABCDEFGHIJKLMNOP' }); // 'use [REDACTED:credential]'
+ */
+export function redactVendorKeys({ text }: { text: string }, _optional: Record<string, never> = {}): string {
+  return ALL_VENDOR_KEY_RULES.reduce((result, { pattern, replacement }) => result.replace(pattern, replacement), text);
+}

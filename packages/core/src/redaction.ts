@@ -9,5 +9,8 @@ export {
   GENERATED_MARKER_RE, LABELED_SECRET_RE, OPAQUE_TOKEN_RE, NON_SECRET_TOKEN_RE,
   type SecretRedactionPattern, type SecretRedactionOptions,
 } from './redaction-patterns.js';
+export {
+  PRIVATE_KEY_RULE, VENDOR_KEY_RULES, DOTTED_VENDOR_KEY_RULES, redactVendorKeys, type VendorKeyRule,
+} from './redaction-vendor-keys.js';
 export * from './failure-record.js';
 export { redactDiagnosticDetail } from './diagnostic-redaction.js';
