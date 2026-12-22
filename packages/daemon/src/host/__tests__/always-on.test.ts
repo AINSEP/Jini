@@ -57,6 +57,13 @@ async function setup(multiPrincipal = false, agentId = 'claude', mailbox = true)
     applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {},
     capabilities: () => ({ sessionName: true, replayUserMessages: true }),
   });
+  // A background turn has a session id and no conversation.
+  const plan = required.turn.plan;
+  required.turn.plan = async args => {
+    const value = await plan(args);
+    if (args.input.prompt !== 'background') return value;
+    return { ...value, runOptions: { ...value.runOptions, newSessionId: '00000000-0000-4000-8000-000000000001' } };
+  };
   const hold = vi.fn();
   if (multiPrincipal) required.run.executorOptions = { liveChats: { multiPrincipal } };
   if (!mailbox || agentId === 'aider') {
@@ -96,6 +103,17 @@ it('reuses a process only within a conversation, rotates stdio credentials and d
   expect(b!.exitCode).toBeNull();
   await host.close({});
   await vi.waitFor(() => expect(b!.exitCode).toBe(0));
+});
+
+it('keeps live chats on when a turn without a conversation follows one with it', async () => {
+  const { host, turn, children, lines } = await setup();
+  await turn('a');
+  const { runId } = await host.startTurn({ agentId: 'claude', prompt: 'background' }, { model: 'model-a' });
+  expect((await host.lifecycle.waitForTerminal({ runId })).state).toBe('succeeded');
+  await turn('a');
+  // The fixture's principal is 'owner': a derived 'local-owner' would have locked this third turn out.
+  expect(children).toHaveLength(2);
+  expect(lines('turns').map(Number)).toEqual([children[0]!.pid, children[1]!.pid, children[0]!.pid]);
 });
 
 it('runs hosted turns one-shot even for the same conversation', async () => {

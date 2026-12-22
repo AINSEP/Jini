@@ -35,7 +35,7 @@ export interface ResolveRunInputContext {
 }
 
 export interface ResolvedRunInput {
-  /** Trusted owner identity from the resolver. Ordinary jobs omit this. */
+  /** Trusted owner identity from the resolver. Ordinary jobs omit this. `false` also says the job is not a live chat. */
   readonly liveChat?: NonNullable<AgentExecutorRunInput['liveChat']>;
   readonly agentId: string;
   readonly prompt: string;
@@ -127,7 +127,7 @@ export function createDefaultRunStartHandler(
     // Keep absent optional fields absent on the runtime port; permission mode now defaults restricted,
     // where absent now selects the daemon's fail-closed restricted default.
     await options.agentExecutor.run({ runId: context.run.id, agentId: resolved.agentId, prompt: resolved.prompt, cwd: resolved.cwd }, {
-      ...(resolved.liveChat ? { liveChat: resolved.liveChat } : {}),
+      ...(resolved.liveChat !== undefined ? { liveChat: resolved.liveChat } : {}),
       ...(resolved.env !== undefined ? { env: resolved.env } : {}), ...(resolved.permissionMode !== undefined ? { permissionMode: resolved.permissionMode } : {}),
       ...(resolved.model !== undefined ? { model: resolved.model } : {}), ...(resolved.reasoning !== undefined ? { reasoning: resolved.reasoning } : {}),
       ...(resolved.credentialEnv !== undefined ? { credentialEnv: resolved.credentialEnv } : {}),

@@ -35,7 +35,7 @@ type LiveStatus = Extract<RunAgentPayload, { type: 'live_chat_status' }>;
 
 /** The run's live-chat identity: `liveChat`, or the deprecated `warmChat` with `siteName` as the label. */
 export function liveChatOf(input: Pick<AgentExecutorRunInput, 'liveChat' | 'warmChat'>): LiveChatRunInput | undefined {
-  if (input.liveChat) return input.liveChat;
+  if (input.liveChat !== undefined) return input.liveChat || undefined;
   if (!input.warmChat) return undefined;
   const { siteName, ...chat } = input.warmChat;
   return { ...chat, label: siteName };
@@ -77,6 +77,30 @@ function retireAfterTurn(state: RegistryState, entry: LiveSession): Promise<void
   });
   // A settings tool must be able to reply on an active session before retirement.
   return active ? Promise.resolve() : retired;
+}
+
+/** Retire one key's process once no turn is launching on it or running in it. */
+function retireOnLock(state: RegistryState, key: string): Promise<void> {
+  const retire = () => {
+    // Looked up late: a turn that was launching may have replaced the process.
+    const entry = state.entries.get(key);
+    return entry ? retireAfterTurn(state, entry) : Promise.resolve();
+  };
+  const launching = state.turns.get(key);
+  if (!launching) return retire();
+  void launching.then(retire);
+  return Promise.resolve();
+}
+
+/**
+ * A second principal turns Always on off. Peer mail closes at once; admitted turns finish and their
+ * processes stop afterwards. Unlike shutdown, nothing waits for or interrupts a running turn.
+ */
+async function lockChats(state: RegistryState) {
+  const keys = new Set(state.entries.keys());
+  for (const key of state.turns.keys()) keys.add(key);
+  await Promise.all(Array.from(keys, key => retireOnLock(state, key)));
+  await releaseClosedChats(state, { shutdown: true });
 }
 
 /** Shutdown closes the relay and inbox; a full close releases the matching peer addresses. */
@@ -259,6 +283,8 @@ async function launchLive(state: RegistryState, { scope, staged, spawn, chat, ad
   if (state.live.legacy) refuseOverlap(state, launch.key);
   const { entry: previous, release } = await waitForTurn(state, { scope, key: launch.key, runId: input.runId });
   try {
+    // Always on was locked while this turn launched or queued: run it one-shot.
+    if (state.locked) return void await previous?.stop();
     const reused = previous && await tryReuse({ previous, ...sessionBinding({ input, launch, staged }) });
     if (reused) {
       await emitStatus({ scope, runId: input.runId, status: awakeStatus({ status, launch, input }) });
@@ -332,7 +358,7 @@ async function preparePrompt(state: RegistryState, { input, def }: {
 function deriveLiveChat(state: RegistryState, input: AgentExecutorRunInput): LiveChatRunInput | undefined {
   // An explicit identity (including the legacy alias) takes precedence. Hosted executors must
   // supply their own principal, even when the run has a session id.
-  if (input.liveChat || input.warmChat || state.live.multiPrincipal || !state.live.allow) return;
+  if (input.liveChat !== undefined || input.warmChat || state.live.multiPrincipal || !state.live.allow) return;
   // The host supplies the same id as newSessionId on creation and resumeSessionId on continuation.
   const chatId = input.resumeSessionId || input.newSessionId;
   if (chatId) return { workspaceId: input.cwd, principalId: 'local-owner', chatId };
@@ -348,7 +374,7 @@ function notePrincipal(state: RegistryState, chat: LiveChatRunInput) {
   state.principal ??= chat.principalId;
   if (state.principal === chat.principalId) return;
   state.logger.warn({ message: 'Always on disabled after seeing a second principal. Set liveChats.multiPrincipal on hosted daemons.' });
-  state.locked = closeChats(state, { shutdown: true });
+  state.locked = lockChats(state);
 }
 
 /**
