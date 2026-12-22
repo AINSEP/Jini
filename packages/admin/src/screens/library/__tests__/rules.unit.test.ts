@@ -53,7 +53,7 @@ describe("libraryFileProblem", () => {
     expect(libraryFileProblem({ name: "notes.md", size: 0 })).toBe("empty");
   });
 
-  it("defaults to the 50 MiB the server accepts for a document, not the old 10 MiB", () => {
+  it("defaults to the 100 MiB the server accepts for a document, not the old 10 MiB", () => {
     expect(LIBRARY_MAX_BYTES).toBe(100 * 1024 * 1024);
   });
 
