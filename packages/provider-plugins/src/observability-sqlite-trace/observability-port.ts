@@ -31,6 +31,9 @@ export interface SqliteTraceObservabilityPort extends ObservabilityPort {
 type MintId = NonNullable<SqliteTraceObservabilityOptions['mintId']>;
 type SpanAttributes = { kind: string; name: string; attributes?: OperationAttributes | undefined; detached?: boolean };
 type SpanOutcome = Omit<SpanEnd, 'spanId' | 'endedAt'>;
+/** Every query a request ran, kept ones and dropped ones alike. */
+type QueryTotals = { count: number; ms: number };
+type RequestScope = AsyncLocalStorage<QueryTotals>;
 type StartSpan = (required: SpanAttributes) => {
   ids: TraceIds;
   run<T>(work: () => T): T;
@@ -128,16 +131,19 @@ function createFilteredSpanStarter({ store, now, mint, context, slowerThanMs }: 
   };
 }
 
-function requestTracking({ span }: { span: StartSpan }): ObservabilityPort['trackRequest'] {
+function requestTracking({ span, totals }: { span: StartSpan; totals: RequestScope }): ObservabilityPort['trackRequest'] {
   return ({ method, path }, { requestId } = {}) => {
     const tracked = span({ kind: 'http.request', name: `${method} ${path}`, attributes: definedAttributes({ entries: {
       'http.method': method, 'http.target': path, 'http.request_id': requestId,
     } }) });
+    const queries: QueryTotals = { count: 0, ms: 0 };
     return {
       ...(requestId === undefined ? {} : { requestId }),
-      run: tracked.run,
+      // A second scope, so a query inside a nested operation still counts towards its request.
+      run: work => tracked.run(() => totals.run(queries, work)),
       end: ({ statusCode, routePattern }) => tracked.end({ outcome: String(statusCode), failed: statusCode >= 500,
-        attributes: { 'http.status_code': statusCode, 'http.route': routePattern } }),
+        attributes: { 'http.status_code': statusCode, 'http.route': routePattern,
+          'db.query_count': queries.count, 'db.query_time_ms': queries.ms } }),
     };
   };
 }
@@ -157,16 +163,36 @@ function queryLabel(value: string | undefined): string | undefined {
   return value !== undefined && /^[a-z_][a-z0-9_.-]{0,127}$/i.test(value) ? value : undefined;
 }
 
-function databaseTracking({ span }: { span: StartDbSpan }): ObservabilityPort['trackDbQuery'] {
+/** Adds one query to the request it started in; the returned function counts it once. */
+function countQuery({ totals, now }: { totals: RequestScope; now: () => number }): () => void {
+  const request = totals.getStore();
+  if (!request) return () => {};
+  const startedAt = now();
+  let counted = false;
+  return () => {
+    if (counted) return;
+    counted = true;
+    request.count += 1;
+    request.ms += now() - startedAt;
+  };
+}
+
+function databaseTracking({ span, totals, now }: {
+  span: StartDbSpan; totals: RequestScope; now: () => number;
+}): ObservabilityPort['trackDbQuery'] {
   return ({ system }) => {
+    const count = countQuery({ totals, now });
     const tracked = span({ kind: 'db.query', name: 'db', attributes: definedAttributes({ entries: { 'db.system': queryLabel(system) } }) });
     return {
       run: tracked.run,
-      end: ({ operation, table, error }) => tracked.end({ outcome: queryLabel(operation) ?? 'statement', failed: error !== undefined,
-        // The query outcome may carry SQL, binds, or an error message that echoes SQL.
-        attributes: { ...definedAttributes({ entries: { 'db.operation': queryLabel(operation), 'db.table': queryLabel(table) } }),
-          ...sqliteErrorAttributes(system, error) },
-        errorType: queryLabel(errorTypeOf({ error })) }),
+      end: ({ operation, table, error }) => {
+        count();
+        tracked.end({ outcome: queryLabel(operation) ?? 'statement', failed: error !== undefined,
+          // The query outcome may carry SQL, binds, or an error message that echoes SQL.
+          attributes: { ...definedAttributes({ entries: { 'db.operation': queryLabel(operation), 'db.table': queryLabel(table) } }),
+            ...sqliteErrorAttributes(system, error) },
+          errorType: queryLabel(errorTypeOf({ error })) });
+      },
     };
   };
 }
@@ -306,13 +332,14 @@ export function createSqliteTraceObservabilityPort({ store }: { readonly store: 
   const recordDbQueries = options.recordDbQueries ?? 'all';
   const slowerThanMs = slowQueryThreshold({ recordDbQueries });
   const dbSpan = recordDbQueries === 'all' ? span : createFilteredSpanStarter({ store, now, mint, context, slowerThanMs });
+  const totals = new AsyncLocalStorage<QueryTotals>();
   return {
     activeTraceIds: () => context.getStore(),
     supportsMetric: false,
     // The schema has no metrics table; a no-op is the port's documented adapter behavior.
     metric: () => {},
-    trackRequest: requestTracking({ span }),
-    trackDbQuery: databaseTracking({ span: dbSpan }),
+    trackRequest: requestTracking({ span, totals }),
+    trackDbQuery: databaseTracking({ span: dbSpan, totals, now }),
     trackOutboundCall: outboundTracking({ span }),
     trackAgentRun: runTracking({ span }),
     trackOperation: operationTracking({ span }),
