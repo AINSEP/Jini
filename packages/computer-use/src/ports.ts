@@ -19,7 +19,10 @@ export interface ComputerUsePorts {
   activeChanged(active: boolean): void;
   /** Called once per app when a control session starts. */
   granted(appName: string): void;
-  /** Wraps an operation on a granted app when the caller supplied a `caller`; the host decides what to check. */
+  /**
+   * Wraps an operation on a granted app whenever `run` received a `caller`. The host decides which callers
+   * need a check (typically only an AI agent) and calls `run` directly for the others.
+   */
   authorize<T>(input: { app: string; operation: ComputerTool; caller: unknown }, run: () => Promise<T>): Promise<T>;
   /** Absent on a host without native controls: no session can start there. */
   controls?: ComputerControls | undefined;
