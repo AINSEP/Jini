@@ -6,7 +6,7 @@ const releases: Record<string, readonly [asset: string, sha256: string]> = {
   'darwin-arm64': ['darwin-universal.tar.gz', '9b1e14517427551e21fefc18d716453518098e7dab44d0867ebf18595737dc85'],
   'darwin-x64': ['darwin-universal.tar.gz', '9b1e14517427551e21fefc18d716453518098e7dab44d0867ebf18595737dc85'],
   'win32-arm64': ['windows-arm64-binary.zip', '6c9b544171c09f50ddb4909dd0a138a84dc2d01fec0c103ad14aaf7853e16f23'],
-  'win32-x64': ['windows-x86_64-binary.zip', '5ab51cd689cbf5065c923cd092f36ea836bb4bbee3ac4181db39d0e4d2eb2bd'],
+  'win32-x64': ['windows-x86_64-binary.zip', 'e588382f657eb35c76fa036ef13f6d24e47d254772a31b3b7e78c36e9fb6fe26'],
 };
 
 export const supported = Object.hasOwn(releases, `${process.platform}-${process.arch}`);
