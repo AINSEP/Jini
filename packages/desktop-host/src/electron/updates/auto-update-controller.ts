@@ -50,6 +50,9 @@ export interface UpdateMessages {
   promptFailed: (args: { message: string }) => string;
   checkFailed: (args: { message: string }) => string;
   presenceWriteFailed: (args: { message: string }) => string;
+  /** Optional, like `installTimedOut`: a host table without it gets the default copy. */
+  installStarted?: (args: { version: string }) => string;
+  installTimedOut?: (args: { version: string; ms: number }) => string;
 }
 export interface AutoUpdateControllerEffects {
   updater: UpdaterLike;
@@ -77,12 +80,14 @@ export interface AutoUpdateControllerOptions {
 }
 
 /** Default update copy is replaceable as a whole by the host. */
-export const defaultUpdateMessages: UpdateMessages = {
+export const defaultUpdateMessages: Required<UpdateMessages> = {
   downloaded: ({ version }) => `auto-update: ${version} downloaded`,
   error: ({ message }) => `auto-update: ${message}`,
   promptFailed: ({ message }) => `auto-update: prompt failed: ${message}`,
   checkFailed: ({ message }) => `auto-update: check failed: ${message}`,
   presenceWriteFailed: ({ message }) => `auto-update: presence write failed: ${message}`,
+  installStarted: ({ version }) => `auto-update: installing ${version}`,
+  installTimedOut: ({ version, ms }) => `auto-update: ${version} did not install within ${ms}ms; quitting without it`,
 };
 
 /** Reference timings preserve boot/network contention and missed-heartbeat tolerance. */
@@ -249,16 +254,25 @@ function tick(ctx: UpdateCtx): void {
   if (shouldCheckNow({ isOwner, lastCheckAt: state.lastCheckAt, now: time, busy: state.checking || state.readyVersion !== null, intervalMs: ctx.timing.checkIntervalMs })) check(ctx);
 }
 /** Hand off installation with native flags; false lets the current quit proceed on a sync failure.
- * Logs failures and cancels their fallback; successful handoffs retain it. @complexity O(1).
+ * Logs the handoff, a fired fallback and failures; only a failure cancels the fallback. @complexity O(1).
  */
 function startInstall({ ctx, silent, relaunch }: { ctx: UpdateCtx; silent: boolean; relaunch: boolean }): boolean {
   const { deps, handles, timers } = ctx;
   const { updater } = deps;
   ctx.state.installStarted = true;
   updater.autoRunAppAfterInstall = relaunch;
+  // Both callers require a downloaded update, so the version is set.
+  const version = ctx.state.readyVersion!;
+  const ms = ctx.timing.stageTimeoutMs;
+  const quitWithoutUpdate = (): void => {
+    if (ctx.state.stopped) return;
+    deps.log({ message: ctx.messages.installTimedOut?.({ version, ms }) ?? defaultUpdateMessages.installTimedOut({ version, ms }) });
+    deps.quit();
+  };
   // Arm before the handoff so a synchronous failure cannot leave the held quit hanging.
-  const fallback = timers.setTimeout({ callback: () => { if (!ctx.state.stopped) deps.quit(); }, ms: ctx.timing.stageTimeoutMs });
+  const fallback = timers.setTimeout({ callback: quitWithoutUpdate, ms });
   fallback.unref?.(); handles.push(fallback);
+  deps.log({ message: ctx.messages.installStarted?.({ version }) ?? defaultUpdateMessages.installStarted({ version }) });
   try {
     if (isNativeUpdater(updater)) updater.quitAndInstall(silent, relaunch);
     else updater.quitAndInstall({}, { isSilent: silent, isForceRunAfter: relaunch });
