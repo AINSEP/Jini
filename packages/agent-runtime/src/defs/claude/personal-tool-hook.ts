@@ -24,17 +24,37 @@ const list = (value: unknown): Frame[] => (Array.isArray(value) ? value.map(reco
 const idPart = (name: string): string => name.replace(/[^\w-]/g, '_');
 
 /**
- * The person's own tool call in a hook request, or undefined for a built-in tool or one of the
- * host's own server, which the host's rules already cover.
+ * An MCP call that may be the person's own, or undefined for a built-in tool or one that can only be
+ * the host's. Server names may themselves hold `__`, so a host-prefixed id with another `__` after
+ * the prefix is returned too, for {@link resolveHookCall} to settle against the known servers.
  */
 export function personalHookCall({ request, hostServerName }: { request: Frame; hostServerName: string }): PersonalHookCall | undefined {
   const input = record(request.input);
   const match = typeof input.tool_name === 'string' ? /^mcp__(.+?)__(.+)$/.exec(input.tool_name) : null;
   if (!match) return;
   const [toolId, serverName, toolName] = match as unknown as [string, string, string];
-  if (serverName === idPart(hostServerName)) return;
+  const hostPrefix = `mcp__${idPart(hostServerName)}__`;
+  const rest = toolId.slice(hostPrefix.length);
+  if (toolId.startsWith(hostPrefix) && !rest.startsWith('_') && !rest.includes('__')) return;
   const callId = [request.tool_use_id, input.tool_use_id].find(value => typeof value === 'string' && value) as string | undefined;
   return { callId: callId ?? toolId, toolId, serverName, toolName, input: record(input.tool_input) };
+}
+
+/**
+ * Names the server by the longest known name the tool id starts with. Undefined only when that is the
+ * host server and it lists the tool; an unknown server stays personal.
+ */
+export function resolveHookCall(
+  { call, body, hostServerName }: { call: PersonalHookCall; body: Frame | undefined; hostServerName: string },
+): PersonalHookCall | undefined {
+  const server = list(body?.mcpServers)
+    .filter(entry => call.toolId.startsWith(`mcp__${idPart(String(entry.name))}__`))
+    .sort((left, right) => String(right.name).length - String(left.name).length)[0];
+  if (!server) return call;
+  const serverName = String(server.name);
+  const toolName = call.toolId.slice(`mcp__${idPart(serverName)}__`.length);
+  if (serverName === hostServerName && list(server.tools).some(tool => tool.name === toolName)) return;
+  return { ...call, serverName, toolName };
 }
 
 function annotationsOf(value: unknown): PersonalToolAnnotations {
