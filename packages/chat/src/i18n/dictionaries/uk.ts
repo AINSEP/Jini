@@ -41,6 +41,8 @@ export const UK: ChatDictionary = {
   "Close": "Закрити",
   "Code agent": "Агент програмування",
   "Collapse todos": "Згорнути завдання",
+  "Current todo: {todo}": "Поточне завдання: {todo}",
+  "All todos are done": "Усі завдання виконано",
   "Composer commands": "Команди редактора",
   "Confirm": "Підтвердити",
   "Connecting to the assistant…": "Підключення до помічника…",

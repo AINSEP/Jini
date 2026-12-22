@@ -9,7 +9,7 @@ it.each<{ name: string; todos: TodoItem[]; runStreaming: boolean; expanded: stri
   { name: 'stopped plan', todos: [{ content: 'stopped', status: 'stopped' }], runStreaming: false, expanded: 'false', count: '0/1', markers: ['!'] },
   { name: 'completed plan', todos: [{ content: 'done', status: 'completed' }], runStreaming: false, expanded: 'false', count: '1/1', markers: ['✓'] },
   { name: 'completed streaming plan', todos: [{ content: 'done', status: 'completed' }], runStreaming: true, expanded: 'true', count: '1/1', markers: ['✓'] },
-  { name: 'multiple active items', todos: [{ content: 'one', status: 'in_progress' }, { content: 'two', status: 'in_progress' }], runStreaming: false, expanded: 'true', count: '2/2', markers: ['◐', '◐'] },
+  { name: 'multiple active items', todos: [{ content: 'one', status: 'in_progress' }, { content: 'two', status: 'in_progress' }], runStreaming: false, expanded: 'true', count: '0/2', markers: ['◐', '◐'] },
 ])('keeps the default state and markers for $name', ({ todos, runStreaming, expanded, count, markers }) => {
   const { container } = render(<TodoCard todos={todos} runStreaming={runStreaming} />);
   expect(screen.getByRole('button', { name: /Todos/ })).toHaveAttribute('aria-expanded', expanded);

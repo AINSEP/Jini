@@ -41,6 +41,8 @@ export const HI: ChatDictionary = {
   "Close": "बंद करें",
   "Code agent": "कोडिंग एजेंट",
   "Collapse todos": "कामों की सूची समेटें",
+  "Current todo: {todo}": "मौजूदा कार्य: {todo}",
+  "All todos are done": "सभी कार्य पूरे हो गए हैं",
   "Composer commands": "संदेश संपादक के आदेश",
   "Confirm": "पुष्टि करें",
   "Connecting to the assistant…": "सहायक से कनेक्ट हो रहा है…",

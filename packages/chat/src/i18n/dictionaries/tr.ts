@@ -41,6 +41,8 @@ export const TR: ChatDictionary = {
   "Close": "Kapat",
   "Code agent": "Kodlama aracısı",
   "Collapse todos": "Yapılacakları daralt",
+  "Current todo: {todo}": "Şu anki görev: {todo}",
+  "All todos are done": "Tüm yapılacaklar tamamlandı",
   "Composer commands": "Mesaj düzenleyici komutları",
   "Confirm": "Onayla",
   "Connecting to the assistant…": "Asistana bağlanılıyor…",

@@ -732,6 +732,7 @@ After `runProgram` rejects, read the bounded stderr from `stderr` on the origina
 | `@jini-ai/chat/react/conversations` | Store, select and delete conversations | `createConversationController`, `useStoredConversations`, `useConversationDeleteConfirmation` |
 | `@jini-ai/chat/react/embed` | Mount an embeddable chat widget with host copy and header. | `EmbedChatWidget`, `mountEmbedChat` |
 | `@jini-ai/chat/react/styles/reference.css` | Optional reference stylesheet. | stylesheet |
+| `@jini-ai/chat/react/styles/todo-card.css` | Optional styles for the to-do card: toggle, scrolling list, status marks and done button. | stylesheet |
 | `@jini-ai/chat/server/ag-ui/run-input` | Bound AG-UI history, IDs, forwarded agent and tab binding. | `resolveAgUiRunInput`, `resolveAgUiMessages` |
 | `@jini-ai/chat/server/durable-runs` | Recover interrupted runs and retain the failed attempt’s saved exit code and signal in its terminal notice. | `createDurableRecovery` |
 | `@jini-ai/chat/server/turn-dedupe` | Deduplicate turns per scope, user turn and provider attempt. | `createTurnDedupe`, `TurnDedupePort`, `TurnAdmission` |

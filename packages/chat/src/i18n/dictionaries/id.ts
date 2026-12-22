@@ -41,6 +41,8 @@ export const ID: ChatDictionary = {
   "Close": "Tutup",
   "Code agent": "Agen pemrograman",
   "Collapse todos": "Ciutkan daftar tugas",
+  "Current todo: {todo}": "Tugas saat ini: {todo}",
+  "All todos are done": "Semua tugas sudah selesai",
   "Composer commands": "Perintah penulisan",
   "Confirm": "Konfirmasi",
   "Connecting to the assistant…": "Menghubungkan ke asisten…",

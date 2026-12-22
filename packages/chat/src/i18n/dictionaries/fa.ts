@@ -41,6 +41,8 @@ export const FA: ChatDictionary = {
   "Close": "بستن",
   "Code agent": "عامل برنامه‌نویسی",
   "Collapse todos": "جمع کردن کارها",
+  "Current todo: {todo}": "کار فعلی: {todo}",
+  "All todos are done": "همهٔ کارها انجام شده است",
   "Composer commands": "فرمان‌های کادر نوشتن",
   "Confirm": "تأیید",
   "Connecting to the assistant…": "در حال اتصال به دستیار…",

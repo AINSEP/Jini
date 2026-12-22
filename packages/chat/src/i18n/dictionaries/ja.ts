@@ -41,6 +41,8 @@ export const JA: ChatDictionary = {
   "Close": "閉じる",
   "Code agent": "コーディングエージェント",
   "Collapse todos": "タスクを折りたたむ",
+  "Current todo: {todo}": "現在のタスク: {todo}",
+  "All todos are done": "すべてのタスクが完了しました",
   "Composer commands": "入力欄のコマンド",
   "Confirm": "確認",
   "Connecting to the assistant…": "アシスタントに接続中…",

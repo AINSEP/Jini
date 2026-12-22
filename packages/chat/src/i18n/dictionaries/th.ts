@@ -41,6 +41,8 @@ export const TH: ChatDictionary = {
   "Close": "ปิด",
   "Code agent": "เอเจนต์เขียนโค้ด",
   "Collapse todos": "ย่อรายการสิ่งที่ต้องทำ",
+  "Current todo: {todo}": "รายการปัจจุบัน: {todo}",
+  "All todos are done": "รายการสิ่งที่ต้องทำเสร็จครบแล้ว",
   "Composer commands": "คำสั่งช่องเขียนข้อความ",
   "Confirm": "ยืนยัน",
   "Connecting to the assistant…": "กำลังเชื่อมต่อกับผู้ช่วย…",

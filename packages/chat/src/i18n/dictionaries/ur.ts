@@ -41,6 +41,8 @@ export const UR: ChatDictionary = {
   "Close": "بند کریں",
   "Code agent": "کوڈنگ ایجنٹ",
   "Collapse todos": "کاموں کی فہرست سمیٹیں",
+  "Current todo: {todo}": "موجودہ کام: {todo}",
+  "All todos are done": "تمام کام مکمل ہو گئے ہیں",
   "Composer commands": "پیغام ایڈیٹر کے احکامات",
   "Confirm": "تصدیق کریں",
   "Connecting to the assistant…": "معاون سے رابطہ ہو رہا ہے…",

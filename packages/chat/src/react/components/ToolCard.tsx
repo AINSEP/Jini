@@ -193,7 +193,7 @@ function renderToolCardBody(args: ToolCardBodyArgs): ReactNode {
   const { use, card, fileCtx } = args;
   const name = use.name;
   // The timeline folds correlated wrapper events. A remaining wrapper may be the only record of the call.
-  if (isTodoWriteToolName({ name: name })) return <TodoCard todos={parseTodoWriteInput({ input: use.input })} runStreaming={card.runStreaming} />;
+  if (isTodoWriteToolName({ name: name })) return <TodoCard todos={parseTodoWriteInput({ input: use.input })} runStreaming={card.runStreaming} announceOnMount={card.runStreaming && !card.result} />;
   // Jini tool ids are dotted and wrapper names are `execute_*delegated_tool`, so neither ever
   // collides with a family name — the search/describe cards can sit in the same table as the rest
   // even though they are looked up ahead of the Jini-id check below.

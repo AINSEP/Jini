@@ -314,6 +314,16 @@ colors, controls, keyboard focus, and bounded scrolling. Bind its
 `--jini-chat-settings-*` custom properties to the host theme when needed; no
 reference or host stylesheet is required for the settings presentation.
 
+## Optional to-do card presentation
+
+Import `@jini-ai/chat/react/styles/todo-card.css` to style `TodoCard`: the toggle, the list, status
+marks and the done button. A long list scrolls inside the card; set `--jini-todo-list-max-height` on
+an ancestor to change where. Without the file, a collapsed card's list is hidden only by host CSS.
+
+`defaultExpanded` sets whether a card starts open. A polite live region announces a change of the
+current step, or that everything is done; `announceOnMount` also announces a plan that just arrived.
+A card placed in `leadingAccessories` gets a taller, scrolling pinned zone from the chat pane's styles.
+
 ## Wiring
 
 `AgentEvent` and `ToolResultMediaBlock` are declared in `@jini-ai/core/contracts/site/chat-core`;

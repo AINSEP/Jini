@@ -602,6 +602,18 @@ export const CHAT_PANE_STYLES = `
   flex: none;
   min-width: max-content;
 }
+/* A pinned to-do card needs more than the one row above, which cut its list off: the zone grows and
+   scrolls on its own, and the card takes the width instead of its longest item's. */
+.jini-chat-pane .jini-composer-leading:has(.op-todo) {
+  --jini-todo-list-max-height: min(160px, 26dvh);
+  align-items: flex-start;
+  max-height: min(240px, 40dvh);
+  overflow-y: auto;
+}
+.jini-chat-pane .jini-composer-leading > :is(.op-todo, :has(.op-todo)) {
+  flex: 1 1 240px;
+  min-width: 0;
+}
 @media (prefers-reduced-motion: reduce) {
   .jini-chat-pane .jini-composer-leading { transition: none; }
 }

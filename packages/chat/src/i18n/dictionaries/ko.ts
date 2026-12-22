@@ -41,6 +41,8 @@ export const KO: ChatDictionary = {
   "Close": "닫기",
   "Code agent": "코딩 에이전트",
   "Collapse todos": "할 일 접기",
+  "Current todo: {todo}": "현재 할 일: {todo}",
+  "All todos are done": "모든 할 일을 완료했습니다",
   "Composer commands": "메시지 입력 명령",
   "Confirm": "확인",
   "Connecting to the assistant…": "어시스턴트에 연결 중…",
