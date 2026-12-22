@@ -4,6 +4,7 @@
  * `use-page-editor.hooks.ts` (its size ratchet), no behavior change.
  */
 
+import { withServerDetail } from "../../server-detail.js";
 import type { PageEditorPort } from "@jini-ai/core/contracts/site/content-editor-ports";
 
 export interface PageSavePlan {
@@ -161,7 +162,7 @@ export function applySaveFailure<Row extends { slug: string; status: "draft" | "
     return;
   }
   // A server or network failure already raised the shared failure notice (plain words, copyable details); repeating its raw message here would show it twice.
-  if (isUnexpectedServerFailure({ error: e }, {})) { setters.setError(t({ locale, key: "Not saved. Your edits are still here." })); return; }
+  if (isUnexpectedServerFailure({ error: e }, {})) { setters.setError(withServerDetail({ line: t({ locale, key: "Not saved. Your edits are still here." }), error: e })); return; }
   setters.setError(e instanceof Error ? e.message : refusalMessage({ base: t({ locale, key: "failed to save page" }), e }));
 }
 

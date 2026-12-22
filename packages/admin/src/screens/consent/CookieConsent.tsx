@@ -1,4 +1,5 @@
 import { withoutUndefined } from "@jini-ai/core/records";
+import { LoadFailure } from "../../react/components/LoadFailure.js";
 import type { agentHandle } from "@jini-ai/core/agent-handles";
 import type { ConsentFieldProblem, ConsentSettingsView } from "@jini-ai/core/contracts/site/cookie-consent-react";
 
@@ -213,10 +214,10 @@ export function CookieConsent({ tabId, port, useTranslate, errors, ui, delays, h
       </div>
       <Notices page={page} t={t} />
       <TabBar ariaLabel={t("Cookie Consent")} tabs={tabsFor(t)} activeId={activeTab} onChange={(next) => navigate({ routePath: `/consent?tab=${next}` }, { replace: true })} containerHandle="consent-tab-bar" />
-      {page.loadError && <p className="jini-notice jini-notice-error" role="alert">{page.loadError}</p>}
+      {page.loadError && <LoadFailure message={t("Could not load cookie consent.")} detail={page.loadError} onRetry={page.reload} t={t} className="jini-notice jini-notice-error" />}
       {isConsentLoading({ page }) && <p className="jini-card-lead">{t("Loading…")}</p>}
       {page.value && activeTab === "overview" && (
-        <ConsentOverviewTab liveEnabled={page.liveEnabled} hasUnpublished={page.hasUnpublished} readiness={readiness.readiness} readinessError={readiness.error} t={t} />
+        <ConsentOverviewTab liveEnabled={page.liveEnabled} hasUnpublished={page.hasUnpublished} readiness={readiness.readiness} readinessError={readiness.error} onRetryReadiness={readiness.reload} t={t} />
       )}
       {page.value && activeTab !== "overview" && <EditorTab tab={activeTab} page={page} port={port} translation={translation} delays={delays} errors={errors} ui={ui} hooks={hooks} agentHandle={handleAttrs} />}
     </div>

@@ -42,7 +42,13 @@ function useVisitorCredentialState(deps: VisitorCredentialFormDependencies, _opt
   // `editConfig` — see `VisitorCredentialFormController.dirty`.
   const [dirty, setDirty] = useState(false);
 
-  // Hydrate from the server once. This is what makes the screen honest across sessions: without it
+  const [attempt, setAttempt] = useState(0);
+  const reload = () => {
+    setLoadState({ status: "loading" });
+    setAttempt((count) => count + 1);
+  };
+
+  // Hydrate from the server once per attempt. This is what makes the screen honest across sessions: without it
   // an operator who saved a key last week reopens the tab, sees an empty key field, and reasonably
   // concludes nothing was ever stored. The KEY cannot come back (the route is write-only by design),
   // so what hydrates is everything else — provider, base URL, model (`hydrateVisitorCredentialConfig`)
@@ -64,11 +70,11 @@ function useVisitorCredentialState(deps: VisitorCredentialFormDependencies, _opt
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [attempt]);
 
   return {
     apiRef, config, setConfig, discovery, setDiscovery, connectionTest, setConnectionTest, stored, setStored,
-    loadState, saveState, setSaveState, settingsSaveState, setSettingsSaveState, dirty, setDirty,
+    loadState, saveState, setSaveState, settingsSaveState, setSettingsSaveState, dirty, setDirty, reload,
   };
 }
 
@@ -178,7 +184,7 @@ export function useVisitorCredentialForm(
   useTypedKeyDiscovery({ ...inputs, presetSuppliedEndpoint });
   const handlers = visitorCredentialHandlers({ s, deps, port: port.current, writes, storedKeyIsForOtherEndpoint });
   return {
-    loadState: s.loadState, config, preset, discovery: s.discovery, connectionTest: s.connectionTest, stored,
+    loadState: s.loadState, reload: s.reload, config, preset, discovery: s.discovery, connectionTest: s.connectionTest, stored,
     saveState: s.saveState, settingsSaveState: s.settingsSaveState, dirty: s.dirty, ...handlers,
   };
 }

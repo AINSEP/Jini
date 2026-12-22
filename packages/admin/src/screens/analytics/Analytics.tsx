@@ -1,4 +1,5 @@
 
+import { LoadFailure } from "../../react/components/LoadFailure.js";
 import { DataTable } from "../../react/components/DataTable.js";
 import { adminHref } from "../../shell/lib/router.js";
 import type { AnalyticsController } from "./hooks/use-analytics.hooks.js";
@@ -32,9 +33,9 @@ export interface AnalyticsProps {
 }
 
 export function Analytics({ useAnalyticsHook }: AnalyticsProps, _optional: Record<string, never> = {}) {
-  const { hits, error, t } = useAnalyticsHook();
+  const { hits, error, t, reload } = useAnalyticsHook();
 
-  if (error) return <div className="jini-notice jini-notice-error">{error}</div>;
+  if (error) return <LoadFailure message={t({ key: "Could not load analytics." })} detail={error} onRetry={reload} t={(key) => t({ key })} className="jini-notice jini-notice-error" />;
   if (!hits) return <div className="jini-notice">{t({ key: "Loading recent hits…" })}</div>;
 
   return (
@@ -79,7 +80,7 @@ export function Analytics({ useAnalyticsHook }: AnalyticsProps, _optional: Recor
             ),
           },
           { key: "kind", header: t({ key: "Kind" }), cell: (hit) => (hit.eventName ? `${t({ key: "event:" })} ${hit.eventName}` : hit.kind) },
-          { key: "time", header: t({ key: "Time" }), cell: (hit) => formatTimestamp({ iso: hit.occurredAt }, { viewerTimeZone: VIEWER_TIME_ZONE }) },
+          { key: "time", cellClassName: "date-cell", header: t({ key: "Time" }), cell: (hit) => formatTimestamp({ iso: hit.occurredAt }, { viewerTimeZone: VIEWER_TIME_ZONE }) },
         ]}
       />
     </div>

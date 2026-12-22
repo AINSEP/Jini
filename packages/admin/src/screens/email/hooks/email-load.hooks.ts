@@ -1,3 +1,4 @@
+import { loadFailureReason } from "../../../react/components/load-failure-reason.js";
 import { formatIncidentCopy, isIncidentId, tryRecordFailureReference, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { useAdminRecoveryReporter } from "../../../core/react/bind-react.js";
 import { useCallback, useEffect, useState } from "react";
@@ -22,6 +23,12 @@ export function errorMessage(
   { fallback = "Something went wrong. Try again." }: { fallback?: string } = {},
 ): string {
   if (error instanceof ApiError && error.message) return error.message;
+  return fallback;
+}
+
+/** A failed read's reason: the server's message with its code, or `fallback`. Pure. */
+export function readReason({ error, ApiError }: { error: unknown; ApiError: EmailLoadApiError }, { fallback = "Something went wrong. Try again." }: { fallback?: string } = {}): string {
+  if (error instanceof ApiError && error.message) return loadFailureReason({ error, fallback });
   return fallback;
 }
 
@@ -50,7 +57,7 @@ function readFailure<T>(
 ): LoadView<T> {
   if (isForbidden({ error, ApiError })) return { kind: "forbidden" };
   if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
-    return { kind: "error", message: errorMessage({ error, ApiError }, { fallback }) };
+    return { kind: "error", message: readReason({ error, ApiError }, { fallback }) };
   }
   // Only the injected API transport's incident envelope may reuse an upstream ID.
   const reference = upstreamReference({ error, ApiError }) ?? tryRecordFailureReference({

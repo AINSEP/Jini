@@ -1,4 +1,5 @@
 import { agentHandle, buildAgentListHandles } from "@jini-ai/core/agent-handles";
+import { LoadFailure } from "../../react/components/LoadFailure.js";
 import type { CollectionsListParts } from "./collections-screen-parts.js";
 import { renderCollectionsTable } from "./CollectionsTable.js";
 import { EditFieldsDialog } from "./EditFieldsDialog.js";
@@ -88,10 +89,10 @@ export function Collections(props: CollectionsProps) {
   const controller = props.useCollectionsHook();
   const {
     types, error, setShowNewDialog, setPendingLifecycle, setEditingFieldsFor, actionError, runLifecycle,
-    copiedKey, copyFallback, copyEmbedCode, t, locale,
+    copiedKey, copyFallback, copyEmbedCode, t, locale, load,
   } = controller;
 
-  if (error && !types) return <div className="jini-notice jini-notice-error">{error}</div>;
+  if (error && !types) return <LoadFailure message={t({ key: "Could not load content types." })} detail={error} onRetry={load} t={(key) => t({ key })} className="jini-notice jini-notice-error" />;
   if (!types) return <div className="jini-notice">{t({ key: "Loading content types…" })}</div>;
 
   // Content type keys are stable and unique (the server's own primary key for this resource), so

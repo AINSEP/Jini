@@ -15,7 +15,8 @@
 }
 
 .jini-load-failure p { margin: 0; max-width: 60ch; }
-.jini-load-failure-message { overflow-wrap: anywhere; }
+.jini-load-failure-message,
+.jini-load-failure-detail { overflow-wrap: anywhere; }
 
 .jini-load-failure-reference {
   display: flex;

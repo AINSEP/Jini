@@ -158,7 +158,7 @@ function DnsSection(props: { controller: EmailSenderController; locale: string; 
   ) : null;
   return (
     <Section id="dns" title={t({ locale, key: "DNS" })} hideTitle={props.hideTitle} actions={check}>
-      <Loaded view={controller.dns} locale={locale}>
+      <Loaded view={controller.dns} locale={locale} retry={controller.reloadDns}>
         {(status) => <DnsBody status={status} locale={locale} />}
       </Loaded>
       {controller.checkError ? <p className="jini-field-error" role="alert">{t({ locale, key: controller.checkError })}</p> : null}
@@ -176,7 +176,7 @@ function SenderSection(props: { controller: EmailSenderController; warnings?: re
           <span className="jini-field-hint">{t({ locale, key: SENDER_WARNING[warning] ?? warning })}</span>
         </div>
       ))}
-      <Loaded view={controller.sender} locale={locale}>
+      <Loaded view={controller.sender} locale={locale} retry={controller.reloadSender}>
         {() => <SenderForm controller={controller} locale={locale} />}
       </Loaded>
     </Section>

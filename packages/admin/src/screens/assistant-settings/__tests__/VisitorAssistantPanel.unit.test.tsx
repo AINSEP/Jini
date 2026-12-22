@@ -41,7 +41,7 @@ describe("VisitorAssistantPanel", () => {
     const { rerender } = render(<VisitorAssistantPanel {...props} useVisitorCredentialFormHook={() => credential({ loadState: { status: "loading" } })} />);
     expect(screen.getByRole("status").textContent).toBe("Loading saved settings…");
     rerender(<VisitorAssistantPanel {...props} useVisitorCredentialFormHook={() => credential({ loadState: { status: "error", message: "boom" } })} />);
-    expect(screen.getByRole("alert").textContent).toBe("boom");
+    expect(screen.getByRole("alert").textContent).toBe("Could not load saved settings.boom");
   });
 });
 

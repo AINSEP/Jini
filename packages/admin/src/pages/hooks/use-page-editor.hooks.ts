@@ -129,6 +129,8 @@ export interface PageEditorController {
   /** `null` until the initial load settles. */
   page: AdminPost | null;
   error: string | null;
+  /** Reads the page again after a failed first load. */
+  reload?: (() => unknown) | undefined;
   message: string | null;
   title: string;
   setTitle: (value: string) => void;

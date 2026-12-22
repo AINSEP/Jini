@@ -1,4 +1,5 @@
 import { useFetchQuery, useFetchMutation, useCachedLoader, useInvalidate } from "../../react/kit.js";
+import { loadFailureReason } from "../../react/components/load-failure-reason.js";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { buildPageRowMenuHandleMap } from "../pages-list-rules.js";
@@ -42,6 +43,8 @@ export interface PagesController<Row extends PageListRow = PageListRow> {
   /** `null` until the initial load settles — the caller renders a loading state. */
   pages: Row[] | null;
   error: string | null;
+  /** Re-reads the list; the failed-load box's Try again. */
+  reload?: (() => unknown) | undefined;
   creating: boolean;
   /** In-flight row action (Publish/Unpublish, or the confirmed Delete) — one at a time. */
   rowSavingId: string | null;
@@ -109,6 +112,7 @@ export function usePages<Row extends PageListRow>(deps: PagesDependencies<Row>):
   const {
     port, navigate, t, locale, pages, setPages, write, setError, error, creating, setCreating, rowSavingId, setRowSavingId, pendingDelete, setPendingDelete,
     rowMenuHandleById,
+    load,
   } = usePagesState({ deps });
   const { createPage, togglePagePublish, removePage } = createPageActions({
     setCreating, setError, write, port, navigate, t, setRowSavingId, setPages, pendingDelete, setPendingDelete, pageAdminPath: deps.pageAdminPath,
@@ -127,6 +131,7 @@ export function usePages<Row extends PageListRow>(deps: PagesDependencies<Row>):
     t,
     locale,
     rowMenuHandleById,
+    reload: load,
   };
 }
 
@@ -254,7 +259,7 @@ function usePagesState<Row extends PageListRow>(
   const key = useMemo(() => ["pages", "list"] as const, []);
   const fetchList = useCallback(async () => {
     try { return (await port.listPages()).posts.map(entry => entry.post); }
-    catch (error) { throw new Error(error instanceof Error ? error.message : t("failed to load pages")); }
+    catch (error) { throw new Error(loadFailureReason({ error, fallback: t("failed to load pages") })); }
   }, [port, t]);
   // Mount reads and content-refresh invalidations can overlap. The shared cache revokes the
   // older request's ownership before starting the newer read, so a late success or failure
@@ -289,6 +294,6 @@ function usePagesState<Row extends PageListRow>(
   const rowMenuHandleById = usePageRowMenuHandleMap({ pages });
   return {
     port, navigate, t, locale, pages, setPages, write, setError, error, creating, setCreating, rowSavingId, setRowSavingId, pendingDelete, setPendingDelete,
-    rowMenuHandleById,
+    rowMenuHandleById, load,
   };
 }

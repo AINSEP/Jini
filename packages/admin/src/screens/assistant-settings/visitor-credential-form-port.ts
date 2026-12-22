@@ -84,6 +84,8 @@ export interface VisitorProviderGroup {
 export interface VisitorCredentialFormController {
   /** Defaults are not server truth until the initial read succeeds. */
   loadState: { status: "loading" } | { status: "ready" } | { status: "error"; message: string };
+  /** Re-reads after a failed load; the box's Try again. */
+  reload?: (() => unknown) | undefined;
   config: ByokConfig;
   /** Every edit that originates from a CONTROL goes through here, so `dirty` reflects the operator
    *  and never hydration or discovery. */

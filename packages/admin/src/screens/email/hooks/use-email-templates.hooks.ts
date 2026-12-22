@@ -15,6 +15,8 @@ export function templateEditorPath({ id }: { id: string }, _options = {}): strin
 }
 
 export interface EmailTemplatesController {
+  /** Re-reads after a failed load; the box's Try again. */
+  reload?: (() => unknown) | undefined;
   view: LoadView<{ templates: EmailTemplateSummary[] }>;
   error: string | null;
   creating: boolean;
@@ -102,7 +104,7 @@ export function useEmailTemplates(
   }, [api, pendingTrash, view, setData]);
 
   return useMemo(() => ({
-    view, error, creating, create, renaming, startRename, setRenameName, confirmRename, pendingTrash, setPendingTrash, trashing, confirmTrash,
-  }), [view, error, creating, create, renaming, startRename, setRenameName, confirmRename, pendingTrash, trashing, confirmTrash]);
+    view, reload, error, creating, create, renaming, startRename, setRenameName, confirmRename, pendingTrash, setPendingTrash, trashing, confirmTrash,
+  }), [view, reload, error, creating, create, renaming, startRename, setRenameName, confirmRename, pendingTrash, trashing, confirmTrash]);
 }
 

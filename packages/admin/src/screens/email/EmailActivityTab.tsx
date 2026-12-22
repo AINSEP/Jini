@@ -88,7 +88,7 @@ function ActivityRow(props: { item: MailActivityItem; controller: EmailActivityC
       </div>
       {detail ? (
         <div className="jini-admin-email-activity-detail">
-          <Loaded view={detail} locale={locale}>
+          <Loaded view={detail} locale={locale} retry={controller.reloadDetail}>
             {(data) => (
               <dl className="jini-admin-email-facts">
                 <div className="jini-admin-email-fact"><dt className="jini-field-label">{t({ locale, key: "Provider" })}</dt><dd>{data.activity.providerId}</dd></div>
@@ -279,7 +279,7 @@ function FeedbackSetup(props: { controller: EmailActivityController; locale: str
   const { controller, locale } = props;
   return (
     <Section id="feedback" title={t({ locale, key: "Bounce and spam reports" })} hideTitle={props.hideTitle}>
-      <Loaded view={controller.feedback} locale={locale}>
+      <Loaded view={controller.feedback} locale={locale} retry={controller.reloadFeedback}>
         {(report) => (!report.available || report.providers.length === 0 ? (
           <p className="jini-field-hint">{t({ locale, key: "No active provider reports bounces here." })}</p>
         ) : (

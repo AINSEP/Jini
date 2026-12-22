@@ -34,7 +34,8 @@ describe("loaded entries and errors", () => {
   it.each([null, [], [entry]])("shows load errors with entries %j", (entries) => {
     const controller: CollectionEntriesController = { contentType, entries, error: "entries unavailable", t: ({ key }, _optional = {}) => key };
     render(<CollectionEntries contentTypeKey="recipe" useCollectionEntriesHook={() => controller} />);
-    expect(screen.getByText("entries unavailable")).toHaveClass("jini-notice", "jini-notice-error");
+    expect(screen.getByRole("alert")).toHaveClass("jini-notice", "jini-notice-error");
+    expect(screen.getByRole("alert").textContent).toBe("Could not load entries.entries unavailable");
     if (entries?.length) expect(screen.getByRole("link", { name: "My Recipe" })).toBeInTheDocument();
     if (entries === null) expect(screen.queryByRole("link", { name: /new entry/i })).not.toBeInTheDocument();
   });

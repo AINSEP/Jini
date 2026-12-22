@@ -1,4 +1,5 @@
 import type { ComponentType, KeyboardEventHandler, ComponentProps } from "react";
+import { LoadFailure } from "../react/components/LoadFailure.js";
 import type { Translate } from "@jini-ai/core/text";
 import type { PageEditorController } from "./hooks/use-page-editor.hooks.js";
 import type { PageEditorView } from "./page-editor-rules.js";
@@ -105,7 +106,7 @@ export function PageEditor({ slug: routeSlug, hooks, kit, deps }: PageEditorProp
   // Above the early returns below: `use*` has to be called unconditionally for the rules-of-hooks
   // lint even though this one holds no state of its own.
   const { onKeyDown: onViewTabsKeyDown } = useTabBarKeyboardHook({ tabs: VIEW_TABS, activeId: view, onChange: (id) => setView(id as PageEditorView) });
-  if (error && !page) return <div className="notice error">{error}</div>;
+  if (error && !page) return <LoadFailure message={t("Could not load this page.")} detail={error} onRetry={editor.reload} t={t} />;
   if (!page) return <div className="notice">{t("Loading editor…")}</div>;
   return (
     <div className="page content-editor-page">
