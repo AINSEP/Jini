@@ -1,0 +1,80 @@
+import type { IRouter } from "express";
+
+import type { formatErrorForLog } from "@jini-ai/core";
+import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import type { Clock, HttpClientPort, IdGenerator } from "@jini-ai/core/primitives";
+import type { SettingsRepoPort } from "@jini-ai/core/settings";
+import type { KyselyKernel } from "@jini-ai/db/kernel";
+
+import type { CommerceServer } from "../catalog/index.js";
+import type { commerceStorefrontFor } from "../catalog/sql/repo.js";
+import type { CommerceWorkerOptional, PaymentProviderConfigReader, WebhookReceiver, createKernelProviderRegistry } from "../payments/kernel.js";
+import type { PaymentsMigrationRunner } from "../payments/ledger/sql/migrations/index.js";
+import type { CommerceHostScope } from "./worker.js";
+
+/** Everything the store takes from the application it is mounted in. */
+export interface CommerceModuleHost {
+  kernel: KyselyKernel<unknown>;
+  scope: CommerceHostScope;
+  settings: { repo: SettingsRepoPort; ready: Promise<unknown> };
+  /** May throw when the answer cannot be read: checkout then pauses and recorded payments still drain. */
+  isEnabled(): Promise<boolean>;
+  /** Read on every use, so a provider that is disabled or detached stops being offered at once. */
+  paymentProviders(): Parameters<typeof createKernelProviderRegistry>[0]["items"];
+  providerConfig: PaymentProviderConfigReader;
+  httpClient: HttpClientPort;
+  clock: Clock;
+  idGen: IdGenerator;
+  /** The ledger table has no default: a live database records the catalog history under the host's name. */
+  migrations: { run: PaymentsMigrationRunner<KyselyKernel<unknown>, unknown>; catalogLedgerTable: string };
+  worker: { owner: boolean; lockDirectory: string };
+}
+
+export interface CommerceModuleOptional {
+  ownership?: CommerceWorkerOptional["withOwnership"];
+  /** Receives the start of the first database work; by default it starts at once. */
+  deferBackgroundWork?: (required: { start: () => void }) => void;
+  warn?: (message: string) => void;
+  reporter?: Pick<ErrorReporter, "record">;
+  trackOperation?: ObservabilityPort["trackOperation"];
+  redaction?: Parameters<typeof formatErrorForLog>[1];
+}
+
+export interface CommerceStorefrontStatus {
+  active: boolean;
+  ready: boolean;
+  reason: string | null;
+  webhookUrl?: string | null;
+  checkoutOrigin?: string | null;
+}
+
+/** Routes supply only the authenticated member and order; scope and configuration stay private. */
+export interface CommerceRuntime {
+  forRequest(): Pick<CommerceRuntime, "activate" | "checkoutOrigin" | "createOrder" | "pay" | "readOrder">;
+  createOrder: CommerceServer["createOrder"];
+  pay: CommerceServer["pay"];
+  readOrder: CommerceServer["readOrder"];
+  activate: CommerceServer["activate"];
+  storefrontStatus(): Promise<CommerceStorefrontStatus>;
+  checkoutOrigin(): Promise<string | null>;
+  resolveReceiver(): WebhookReceiver | null;
+}
+
+type Product = Awaited<ReturnType<ReturnType<typeof commerceStorefrontFor>["listProducts"]>>[number];
+export interface CommerceReadiness { active: boolean; ready: boolean }
+
+/** Answers empty while the store is off, not ready or failing, so the rest of the site stays up. */
+export interface CommerceCatalogReader {
+  listProducts(required?: Record<string, never>, optional?: { readiness?: CommerceReadiness }): Promise<Product[]>;
+  findProduct(required: { idOrSlug: string }, optional?: { readiness?: CommerceReadiness }): Promise<Product | null>;
+}
+
+export interface CommerceModule {
+  runtime: CommerceRuntime;
+  catalog: CommerceCatalogReader;
+  /** Mount before any body parser: providers sign the bytes they sent. */
+  registerWebhooks(router: IRouter, optional?: { prefix?: string }): void;
+  /** Waits for a running settlement pass. Safe to call twice. */
+  close(): Promise<void>;
+}

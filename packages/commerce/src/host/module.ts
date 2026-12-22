@@ -1,0 +1,77 @@
+import { formatErrorForLog } from "@jini-ai/core";
+
+import { registerPaymentsWebhookRoute } from "../http/payments-webhook.js";
+import { createCommerceBinding, type CommerceBindings } from "./binding.js";
+import { createCommerceCatalogReader } from "./catalog-reader.js";
+import { createCommerceParts, type CommerceParts } from "./parts.js";
+import { createCommerceRuntime } from "./runtime.js";
+import { createSettlement } from "./settlement.js";
+import type { CommerceModule, CommerceModuleHost, CommerceModuleOptional } from "./types.js";
+import { createCommerceHostWorker } from "./worker.js";
+
+type Worker = ReturnType<typeof createCommerceHostWorker>;
+
+/** The first database work: finds what an earlier run left and starts draining it. */
+async function warm(
+  { parts, bindings, worker }: { parts: CommerceParts; bindings: CommerceBindings; worker: Worker },
+  optional: Pick<CommerceModuleOptional, "redaction">,
+): Promise<void> {
+  const { storage, isActive, warn } = parts;
+  try {
+    await storage.probe();
+    if (await isActive()) await (await bindings.resolve())?.server.activate();
+    else if (storage.state.payments) await storage.ensurePaymentSchema();
+    if (!storage.state.payments) return;
+    await bindings.resolve();
+    await worker.kick();
+  } catch (error) {
+    warn(`Commerce is unavailable; the rest of the site remains online. Cause: ${formatErrorForLog({ error }, optional.redaction)}`);
+  }
+}
+
+/** Starts the warm-up now or when the host says, and closes in an order that lets a pass finish. */
+function createLifecycle(
+  context: { parts: CommerceParts; bindings: CommerceBindings; worker: Worker },
+  optional: CommerceModuleOptional,
+): () => Promise<void> {
+  let warming: Promise<void> | undefined;
+  let closing: Promise<void> | undefined;
+  const start = (): void => {
+    if (!closing) warming ??= warm(context, optional);
+  };
+  if (optional.deferBackgroundWork) optional.deferBackgroundWork({ start });
+  else start();
+  const shutdown = async (): Promise<void> => {
+    await warming;
+    await context.worker.close();
+    // The running pass still resolves its payment context while it drains, so mark closed after it.
+    context.parts.storage.state.closed = true;
+    await context.parts.storage.settled();
+  };
+  return () => closing ??= shutdown();
+}
+
+/** Mounts the store as one module. It starts its own settlement worker; `close` stops it. */
+export function createCommerceModule(host: CommerceModuleHost, optional: CommerceModuleOptional = {}): CommerceModule {
+  const parts = createCommerceParts({ host }, optional);
+  const kick = (): void => { void worker.kick(); };
+  const bindings = createCommerceBinding({ parts, kick });
+  const worker = createCommerceHostWorker({
+    kernel: host.kernel, scope: host.scope, ...host.worker,
+    active: parts.isActive, warn: parts.warn,
+    ...createSettlement({ parts, bindings }),
+  }, {
+    ownership: optional.ownership,
+    reporter: optional.reporter,
+    observability: optional.trackOperation && { trackOperation: optional.trackOperation },
+  });
+  const runtime = createCommerceRuntime({ parts, bindings, kick });
+  return {
+    runtime,
+    catalog: createCommerceCatalogReader({ parts, bindings }, optional),
+    registerWebhooks: (router, options = {}) => {
+      registerPaymentsWebhookRoute({ app: router, deps: { resolveReceiver: runtime.resolveReceiver } }, { prefix: options.prefix ?? "/api" });
+    },
+    close: createLifecycle({ parts, bindings, worker }, optional),
+  };
+}

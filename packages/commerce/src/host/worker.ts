@@ -36,10 +36,10 @@ export interface CommerceHostWorkerRequired {
 }
 
 export interface CommerceHostWorkerOptional {
-  ownership?: Ownership;
-  reporter?: Reporter;
-  observability?: Pick<ObservabilityPort, "trackOperation">;
-  schedule?: CommerceWorkerOptional["schedule"];
+  ownership?: Ownership | undefined;
+  reporter?: Reporter | undefined;
+  observability?: Pick<ObservabilityPort, "trackOperation"> | undefined;
+  schedule?: CommerceWorkerOptional["schedule"] | undefined;
 }
 
 class SettlementPassFailure extends Error {
