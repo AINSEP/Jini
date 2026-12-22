@@ -92,6 +92,16 @@ function ancestors(element: Element, root: Element) {
   return chain;
 }
 
+/** A coloured, thick, offset or wavy underline. PowerPoint would draw a plain one instead. */
+function isCustomLine(element: Element) {
+  const style = getComputedStyle(element);
+  const plain = { textDecorationColor: style.color, textDecorationStyle: 'solid', textDecorationThickness: 'auto', textUnderlineOffset: 'auto' };
+  return Object.entries(plain).some(([name, value]) => {
+    const actual = (style as unknown as Record<string, string | undefined>)[name];
+    return Boolean(actual) && actual !== value;
+  });
+}
+
 /** Returns the elements in this block that draw its underline, or undefined when it must stay a picture. */
 function underlines(element: Element, block: Element, root: Element): Element[] | undefined {
   const found: Element[] = [];
@@ -100,7 +110,7 @@ function underlines(element: Element, block: Element, root: Element): Element[] 
     if (/line-through|overline/u.test(line)) return undefined;
     if (!line.includes('underline')) continue;
     // A decoration declared outside the block may also run under text that is not extracted.
-    if (!block.contains(next)) return undefined;
+    if (!block.contains(next) || isCustomLine(next)) return undefined;
     found.push(next);
   }
   return found;
@@ -114,6 +124,16 @@ function hasPseudoText(element: Element) {
   });
 }
 
+/** Inline text with its own background, border or wide gap. Those cannot follow words that PowerPoint may set wider. */
+function isInlineBox(element: Element) {
+  const style = getComputedStyle(element) as unknown as Record<string, string | undefined>;
+  const size = (name: string) => Math.abs(parseFloat(style[name] || '0'));
+  return !/^(rgba\(0, 0, 0, 0\)|transparent|)$/u.test(style.backgroundColor ?? '') ||
+    !/^(none|)$/u.test(style.backgroundImage ?? '') ||
+    ['Top', 'Right', 'Bottom', 'Left'].some((side) => size(`border${side}Width`) > 0) ||
+    ['marginLeft', 'marginRight', 'paddingLeft', 'paddingRight'].some((name) => size(name) > 4);
+}
+
 /** True when something besides this block's own text takes up room among its lines. */
 function isMixed(element: Element): boolean {
   if (hasPseudoText(element)) return true;
@@ -122,7 +142,7 @@ function isMixed(element: Element): boolean {
     if (style.display === 'none' || /^(absolute|fixed)$/u.test(style.position)) return false;
     if (child.localName === 'br') return false;
     if (/^(img|svg|canvas|video|input|select|textarea|iframe|math)$/iu.test(child.localName)) return true;
-    return !isInline(style.display) || Boolean(style.cssFloat) && style.cssFloat !== 'none' || isMixed(child);
+    return !isInline(style.display) || Boolean(style.cssFloat) && style.cssFloat !== 'none' || isInlineBox(child) || isMixed(child);
   });
 }
 
@@ -340,8 +360,8 @@ async function separateSlideText() {
   return { boxes: found.map((entry) => entry.box), pictureText: measured.includes(undefined) };
 }
 
-const helpers = [isInline, ownBlock, textBlocks, words, hasEffect, isShifted, hasTextEffect, ancestors, underlines, hasPseudoText,
-  isMixed, textRects, isClipped, isCovered, linesOf, startsEvenly, tallest, pitchOf, isEvenlySpaced, toColor, transformed, toPiece, collapsed, sameStyle, toRuns, span, geometry,
+const helpers = [isInline, ownBlock, textBlocks, words, hasEffect, isShifted, hasTextEffect, ancestors, isCustomLine, underlines, hasPseudoText,
+  isInlineBox, isMixed, textRects, isClipped, isCovered, linesOf, startsEvenly, tallest, pitchOf, isEvenlySpaced, toColor, transformed, toPiece, collapsed, sameStyle, toRuns, span, geometry,
   readable, measure, hideText];
 
 /** Evaluates to a promise of the slide's text. `__name` stands in for a helper some TS loaders inject. */
