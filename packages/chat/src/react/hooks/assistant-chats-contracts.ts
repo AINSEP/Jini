@@ -124,5 +124,5 @@ export interface AssistantChatsClient {
   attemptSave(required: Omit<SaveFailureInput, "error"> & { port: AssistantChatsPort }, optional?: Record<string, never>): Promise<AttemptResult>;
   summarizeFlushOutcomes(required: { results: readonly { message: ChatMessage; outcome: SaveOutcome }[]; isConversationStillActive: boolean }, optional?: Record<string, never>): { idsToRelease: string[]; shouldRefresh: boolean };
   resolveRememberedConversation(required: { remembered: string | null; conversations: readonly AssistantConversation[]; listFailed: boolean }, optional?: Record<string, never>): "restore" | "forget" | "keep";
-  useAssistantChats(required: { port: AssistantChatsPort }, optional?: { lastConversation?: import("./last-conversation-store.js").LastConversationStore }): UseAssistantChats;
+  useAssistantChats(required: { port: AssistantChatsPort }, optional?: { lastConversation?: import("./last-conversation-store.js").LastConversationStore; pickConversation?: import("./pick-conversation.js").PickConversation }): UseAssistantChats;
 }

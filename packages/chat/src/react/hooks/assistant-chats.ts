@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ChatMessage } from "../../core/messages.js";
 import type { LastConversationStore } from "./last-conversation-store.js";
+import type { PickConversation } from "./pick-conversation.js";
 import { activeRunStub, messageWriteKey, persistableMessages } from "../../core/assistant-client/messages.js";
 import type { AssistantConversation } from "../../core/assistant-client/messages.js";
 import type { AssistantChatsPort, AssistantChatsClientPorts, AssistantChatsClient, UseAssistantChats, SaveOutcome } from "./assistant-chats-contracts.js";
 import { useForkFromMessage } from "./fork-from-message.js";
 import { createAssistantSaveAttempts, type SaveWithRetry } from './assistant-chat-save-attempts.js';
+
+/** `lastConversation` reopens the remembered chat; `pickConversation` chooses one when none is. */
+type AssistantChatsOptions = { lastConversation?: LastConversationStore; pickConversation?: PickConversation };
 
 /** Bind effects once; the returned hook captures its conversation port at mount.
  * Existing race guards and retry ordering remain in the composed conversation hooks. */
@@ -17,7 +21,7 @@ export function createAssistantChatsClient({ ports }: { ports: AssistantChatsCli
     attemptSave: ({ port, conversationId, message, attempt, isDisposed }: { port: AssistantChatsPort; conversationId: string; message: ChatMessage; attempt: number; isDisposed: () => boolean }, _options: Record<string, never> = {}) => attempts.attemptSave(port, conversationId, message, attempt, isDisposed),
     summarizeFlushOutcomes: ({ results, isConversationStillActive }: { results: Parameters<typeof summarizeFlushOutcomes>[0]; isConversationStillActive: boolean }, _options: Record<string, never> = {}) => summarizeFlushOutcomes(results, isConversationStillActive),
     resolveRememberedConversation: (required: Parameters<typeof resolveRememberedConversation>[0], _options: Record<string, never> = {}) => resolveRememberedConversation(required),
-    useAssistantChats: ({ port }: { port: AssistantChatsPort }, options: { lastConversation?: LastConversationStore } = {}) => useAssistantChats({ port, ports, saveWithRetry: attempts.saveWithRetry }, options),
+    useAssistantChats: ({ port }: { port: AssistantChatsPort }, options: AssistantChatsOptions = {}) => useAssistantChats({ port, ports, saveWithRetry: attempts.saveWithRetry }, options),
   };
 }
 
@@ -451,7 +455,9 @@ function useAssistantChatSelection({ switchSeqRef, writtenRef, setInitialMessage
   return select;
 }
 
-function useRestoreAssistantChat({ lastConversationRef, switchSeqRef, activeIdRef, adoptingRef, refresh, select }: Pick<ChatState, "lastConversationRef" | "switchSeqRef" | "activeIdRef" | "adoptingRef"> & { refresh: ChatList["refresh"]; select: ReturnType<typeof useAssistantChatSelection> }): void {
+function useRestoreAssistantChat({ lastConversationRef, switchSeqRef, activeIdRef, adoptingRef, refresh, select, pickConversation }: Pick<ChatState, "lastConversationRef" | "switchSeqRef" | "activeIdRef" | "adoptingRef"> & { refresh: ChatList["refresh"]; select: ReturnType<typeof useAssistantChatSelection>; pickConversation: PickConversation | undefined }): void {
+  // Captured once at mount, like the port and the store.
+  const pickRef = useRef(pickConversation);
   /**
    * The mount-time list read, which also reopens the conversation this browser was last on.
    *
@@ -466,17 +472,20 @@ function useRestoreAssistantChat({ lastConversationRef, switchSeqRef, activeIdRe
    */
   useEffect(() => {
     const store = lastConversationRef.current;
-    if (!store) {
+    const pick = pickRef.current;
+    if (!store && !pick) {
       void refresh();
       return;
     }
-    const remembered = store.read();
+    const remembered = store?.read() ?? null;
     const intentAtMount = switchSeqRef.current;
     void refresh().then(({ conversations, failed }) => {
       const decision = resolveRememberedConversation({ remembered, conversations, listFailed: failed });
-      if (decision === "forget") forgetRemembered(store, remembered);
+      if (store && decision === "forget") forgetRemembered(store, remembered);
       const untouched = switchSeqRef.current === intentAtMount && activeIdRef.current === null && adoptingRef.current === null;
-      if (decision === "restore" && untouched) select(remembered as string);
+      if (!untouched || failed) return;
+      const target = decision === "restore" ? remembered : (pick?.({ conversations }) ?? null);
+      if (target !== null) select(target);
     });
   }, [refresh, select, lastConversationRef, switchSeqRef, activeIdRef, adoptingRef]);
 }
@@ -897,13 +906,13 @@ function useAssistantMessageChanges({ activeIdRef, flush, ensureConversationId, 
 
 function useAssistantChats(
   { port, ports, saveWithRetry }: { port: AssistantChatsPort; ports: AssistantChatsClientPorts; saveWithRetry: SaveWithRetry },
-  { lastConversation }: { lastConversation?: LastConversationStore } = {},
+  { lastConversation, pickConversation }: AssistantChatsOptions = {},
 ): UseAssistantChats {
   const state = useAssistantChatState(port, { ...(lastConversation === undefined ? {} : { lastConversation }) });
   const { conversations, activeId, paneKey, initialMessages } = state;
   const list = useAssistantChatList(state);
   const select = useAssistantChatSelection(state);
-  useRestoreAssistantChat({ ...state, refresh: list.refresh, select });
+  useRestoreAssistantChat({ ...state, refresh: list.refresh, select, pickConversation });
   const create = useCreateAssistantChat({ ...state, markListMutated: list.markListMutated });
   const remove = useRemoveAssistantChat({ ...state, refresh: list.refresh, conversationsRef: list.conversationsRef, select });
   const rename = useRenameAssistantChat({ ...state, ...list });
