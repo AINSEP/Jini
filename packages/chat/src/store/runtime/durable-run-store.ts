@@ -410,7 +410,7 @@ async function advanceRun({ deps, args: { run, nextRunId, now, events } }: { dep
     if (!current || !mayAdvance({ current, run })) return false;
     const projection = continuationEvents({ current, incoming: events }, {});
     const content = runContentFromEvents({ events: projection });
-    if (!await casAdvanceProjection({ kernel, run, nextRunId, content, projection })) return false;
+    if (!await casAdvanceProjection({ kernel, run, nextRunId, content, projection, now })) return false;
     await writeAttemptMetadata({ kernel, ...advancedAttempt({ run, current, now, projection }) });
     return true;
   });

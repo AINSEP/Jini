@@ -14,7 +14,7 @@ import { pageLimit, decodeCursor, encodeCursor } from './cursor.js';
 import { sqliteReadVersion } from './read-version.js';
 import {
   CONVERSATION_UPDATED_AT, MESSAGE_POSITION, assertHistoryListInputs, assertHistoryReadBounds, messageEventsColumn,
-  ordinalId, toConversation, toHistoryMessage,
+  messageVersionColumn, ordinalId, toConversation, toHistoryMessage,
   type ConversationRow, type MessageEventsMode, type MessageRow,
 } from './store-rows.js';
 
@@ -98,6 +98,8 @@ export function ownedMessages(
         "m.ended_at",
       ])
       .select(messageEventsColumn({ includeEvents }).as('events_json'))
+      // The metadata projection carries each row's change marker; a full read needs none.
+      .select(messageVersionColumn({ includeVersion: includeEvents === false }).as('version'))
       .where("m.conversation_id", "=", conversationId)
       .where("c.scope_id", "=", scopeId)
       .where("c.owner_kind", "=", ownerKind)

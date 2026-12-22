@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS ai_chat_messages (
   created_at      BIGINT NOT NULL,
   started_at      BIGINT,
   ended_at        BIGINT,
+  updated_at      BIGINT NOT NULL DEFAULT 0,
   UNIQUE (conversation_id, position)
 );
 

@@ -1,4 +1,5 @@
 /** C1 boundaries beyond the characterization suites: generic conflicts and immutable binding. */
+import { sql } from 'kysely';
 import assert from 'node:assert/strict';
 import { beforeEach, afterEach, describe, expect, it } from 'vitest';
 import type { Fixture } from './fixtures.js';
@@ -31,6 +32,33 @@ export function chatAdditionalContract({ name, makeFixture }: { name: string; ma
   expect(result).toEqual({id:'m',role:'assistant',agentId:'original',agentName:'Original',content:'final',createdAt:11,runId:'r',runStatus:'succeeded',startedAt:22,endedAt:33});
   expect(f.readRows()).toBe(3); // owner + position + directly written row, no transcript scan
   expect((await s.get({ id: 'c' }))?.messageCount).toBe(2);
+ });
+ it('preserves existing messages through the host version migration',async()=>{
+  const s=f.make(ALICE,{nowMs:()=>42});
+  await s.create({id:'c'});
+  await f.kernel.execute(sql`ALTER TABLE ai_chat_messages DROP COLUMN updated_at`);
+  await f.kernel.execute(sql`INSERT INTO ai_chat_messages (id,conversation_id,role,content,position,created_at)
+    VALUES ('a','c','assistant','original',0,10)`);
+  const type=f.kernel.dialect==='sqlite'?sql`INTEGER`:sql`BIGINT`;
+  await f.kernel.execute(sql`ALTER TABLE ai_chat_messages ADD COLUMN updated_at ${type} NOT NULL DEFAULT 0`);
+  const metadata=()=>s.messages({conversationId:'c'},{includeEvents:false});
+  expect(await metadata()).toMatchObject([{id:'a',content:'original',createdAt:10,version:'0'}]);
+  await s.appendMessage({conversationId:'c',message:{id:'a',role:'assistant',content:'updated'}});
+  expect(await metadata()).toMatchObject([{id:'a',content:'updated',createdAt:10,version:'42'}]);
+ });
+ it('metadata reads carry a per-message version that only that message moves, even in one clock tick',async()=>{
+  const s=f.make(ALICE,{nowMs:()=>42});await s.create({id:'c'});
+  await s.appendMessage({conversationId:'c',message:{id:'a',role:'assistant',content:'first',createdAt:10}});
+  await s.appendMessage({conversationId:'c',message:{id:'b',role:'user',content:'second',createdAt:11}});
+  const versions=async()=>Object.fromEntries((await s.messages({conversationId:'c'},{includeEvents:false})).map(m=>[m.id,m.version]));
+  expect(await versions()).toEqual({a:'10',b:'11'});
+  await s.appendMessage({conversationId:'c',message:{id:'a',role:'assistant',content:'rewritten'}});
+  expect(await versions()).toEqual({a:'42',b:'11'});
+  // A frozen clock must not let a second write reuse the first write's marker.
+  await s.appendMessage({conversationId:'c',message:{id:'a',role:'assistant',content:'rewritten again'}});
+  expect(await versions()).toEqual({a:'43',b:'11'});
+  // A full read returns the message itself, so it carries no separate marker.
+  expect((await s.messages({conversationId:'c'})).every(m=>m.version===undefined)).toBe(true);
  });
  it('malformed optional JSON leaves readable text and no damaged optional values',async()=>{
   const s=f.make(ALICE);await s.create({id:'c'});await s.appendMessage({ conversationId: 'c', message: {id:'m',role:'user',content:'readable'} });

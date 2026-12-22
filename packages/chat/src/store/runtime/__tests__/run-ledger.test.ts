@@ -36,7 +36,7 @@ async function setup(message: Partial<ChatMessage> = {}, { dropRunId = false }: 
     attempt_started_at, last_progress_at, session_confirmed, attempt_base_json) VALUES ('a1', 'daemon', '{}', 3, 9, 1, 1, 0, '[]')`);
   return createChatRunLedger({ kernel: f.kernel, isDaemonRunId });
 }
-interface Row { content: string; events_json: string | null; run_status: string | null; ended_at: number | null; run_id: string | null }
+interface Row { updated_at: number; content: string; events_json: string | null; run_status: string | null; ended_at: number | null; run_id: string | null }
 const row = (): Row => f.rows<Row>('SELECT * FROM ai_chat_messages WHERE id = ?', 'a1')[0]!;
 const events = (): AgentEvent[] => JSON.parse(row().events_json ?? 'null');
 const recoveryCount = () => f.rows<{ recovery_count: number }>('SELECT recovery_count FROM assistant_run_attempts')[0]!.recovery_count;
@@ -80,6 +80,20 @@ describe('checkpoint memory bound (cause 3)', () => {
     expect(parse).not.toHaveBeenCalled();
     expect(recoveryCount()).toBe(0);
     expect(events()).toEqual([{ kind: 'text', text: 'saved' }, toolUse('t1'), toolResult('t1')]);
+  });
+
+  it('moves the message change marker on each checkpoint, even within one clock tick, and holds it on an identical one', async () => {
+    await setup();
+    const ledger = createChatRunLedger({ kernel: f.kernel, isDaemonRunId }, { now: () => 50 });
+    const marker = () => f.rows<{ updated_at: number }>('SELECT updated_at FROM ai_chat_messages WHERE id = ?', 'a1')[0]!.updated_at;
+    expect(marker()).toBe(50);
+    expect(await ledger.checkpoint(progress())).toBe(true);
+    expect(marker()).toBe(51);
+    expect(await ledger.checkpoint(progress({ content: 'saved even more', events: [{ kind: 'text', text: 'saved even more' }] }))).toBe(true);
+    expect(marker()).toBe(52);
+    // An identical checkpoint is accepted without rewriting the row, so its marker stands.
+    expect(await ledger.checkpoint(progress({ content: 'saved even more', events: [{ kind: 'text', text: 'saved even more' }] }))).toBe(true);
+    expect(marker()).toBe(52);
   });
 
   it('does not rewrite the row for an identical checkpoint, and still accepts it', async () => {
@@ -273,6 +287,7 @@ describe('settle', () => {
     expect(row()).toMatchObject({ content: 'saved and done', run_status: 'succeeded', ended_at: 500 });
     expect(events()).toEqual([{ kind: 'text', text: 'saved and done' }, toolUse('t1')]);
     expect(f.rows<{ updated_at: number }>('SELECT updated_at FROM ai_chats')[0]!.updated_at).toBe(500);
+    expect(f.rows<{ updated_at: number }>('SELECT updated_at FROM ai_chat_messages WHERE id = ?', 'a1')[0]!.updated_at).toBe(500);
     expect(await ledger.settle({ ...settlement, content: 'again', events: [] })).toBe(false);
   });
 
@@ -369,10 +384,12 @@ describe('watch-owned checkpoint deltas', () => {
   }
 
   it('extends coalesced Unicode text with one delta UPDATE and no saved JSON read/parse', async () => {
-    const ledger = await setup();
+    await setup();
+    const ledger = createChatRunLedger({ kernel: f.kernel, isDaemonRunId }, { now: () => 50 });
     state = undefined;
     await save(ledger, progress({ content: 'saved 😀', events: [{ kind: 'text', text: 'saved 😀' }] }));
     expect(receipt()?.length).toBe([...row().events_json!].length);
+    expect(row().updated_at).toBe(51);
     const queries: string[] = [];
     const runQuery = f.kernel.run.bind(f.kernel);
     vi.spyOn(f.kernel, 'run').mockImplementation(async work => { queries.push(work.toString()); return runQuery(work); });
@@ -381,6 +398,7 @@ describe('watch-owned checkpoint deltas', () => {
     expect(parse).not.toHaveBeenCalled();
     expect(queries.filter(query => query.includes('selectFrom'))).toHaveLength(0);
     expect(queries.filter(query => query.includes('updateTable("ai_chat_messages")'))).toHaveLength(1);
+    expect(row().updated_at).toBe(52);
     expect(row().events_json).toBe(JSON.stringify([{ kind: 'text', text: 'saved 😀 more' }]));
   });
 

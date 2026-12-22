@@ -110,7 +110,7 @@ describe('history read allocation boundaries', () => {
       transformQuery: ({ node }) => { queries.push(JSON.stringify(node)); return node; },
       transformResult: async ({ result }) => result,
     }))));
-    expect(await store.messages({ conversationId: 'c' }, { includeEvents: false })).toEqual([answer('a', 1)]);
+    expect(await store.messages({ conversationId: 'c' }, { includeEvents: false })).toEqual([{ ...answer('a', 1), version: '1' }]);
     expect(parse.mock.calls.some(([value]) => value === saved)).toBe(false);
     expect(queries.some(query => query.includes('m.events_json') || query.includes('"kind":"ColumnNode","column":{"kind":"IdentifierNode","name":"events_json"}'))).toBe(false);
   });
