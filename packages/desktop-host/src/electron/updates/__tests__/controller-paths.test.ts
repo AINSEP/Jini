@@ -62,6 +62,31 @@ it('logs only the error class for a failed check, never its message or stack', (
   for (const text of ['boom', 'SECRETSECRET', 'controller-paths']) expect(h.logs.join('\n')).not.toContain(text);
 });
 
+it('logs the install handoff and the fallback quit, so an update that never installed says so', () => {
+  const native = nativeUpdater();
+  const logs: string[] = [];
+  const events: string[] = [];
+  const scheduled: Array<() => void> = [];
+  const controller = createAutoUpdateController({
+    updater: native.updater, platform: 'darwin', pid: 1, now: () => 5,
+    presence: { readLive: () => [], write: () => {}, remove: () => {} },
+    promptUpdateReady: async () => false, explainOthersOpen: () => {}, quit: () => { events.push('quit'); },
+    log: ({ message }) => { logs.push(message); },
+  }, {
+    timers: { setTimeout: ({ callback }) => { scheduled.push(callback); return {}; }, setInterval: () => ({}), clear: () => {} },
+    timing: { stageTimeoutMs: 23 },
+  });
+  native.emitter.emit('update-downloaded', { version: '9.0.0' });
+  expect(controller.beforeFinalQuit()).toBe(true);
+  scheduled[0]!();
+  expect(logs).toEqual([
+    'auto-update: 9.0.0 downloaded',
+    'auto-update: installing 9.0.0',
+    'auto-update: 9.0.0 did not install within 23ms; quitting without it',
+  ]);
+  expect(events).toEqual(['quit']);
+});
+
 it('ignores downloads, errors, restart clicks and a second quit once it has quit', () => {
   const native = nativeUpdater();
   const h = host(native.updater);
