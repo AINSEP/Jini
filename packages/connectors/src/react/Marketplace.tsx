@@ -2,14 +2,29 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { marketplaceListings } from '../catalog/marketplace.js';
 import { createRegistryClient, type RegistryClient, type RegistryPage } from '../catalog/registry-client.js';
 import { ConnectorError } from '../core/errors.js';
-import type { ConnectorFolderPort, ConnectorFolderRow, ConnectorListing, ConnectorsCopy } from '../ports/index.js';
-import { ConnectorFailure } from './AddConnectorDialog.js';
+import type { ConnectorFolderPort, ConnectorFolderRow, ConnectorListing } from '../ports/index.js';
+import { ConnectorFailure } from './ConnectorFilesForm.js';
+import type { ResolvedConnectorsCopy } from './copy.js';
 
 function createBrowserRegistryClient(fetchEndpoint: typeof globalThis.fetch = globalThis.fetch): RegistryClient {
   return createRegistryClient({ fetch: ({ url, signal }) => fetchEndpoint(url, { signal: signal ?? null }) });
 }
 const emptyRows: readonly ConnectorFolderRow[] = [];
 const emptyFolder: ConnectorFolderPort = { list: () => emptyRows, subscribe: () => () => undefined };
+
+export function useFolderRows(folder: ConnectorFolderPort = emptyFolder): readonly ConnectorFolderRow[] {
+  return useSyncExternalStore(folder.subscribe, folder.list, folder.list);
+}
+
+export function FolderFailures({ rows }: { rows: readonly ConnectorFolderRow[] }) {
+  return (
+    <>
+      {rows.map((row) => 'code' in row
+        ? <p role="alert" key={row.file}>{row.file}: {row.message} <code>{row.code}</code></p>
+        : null)}
+    </>
+  );
+}
 
 export interface MarketplaceProps {
   readonly folder?: ConnectorFolderPort;
@@ -24,17 +39,19 @@ function registryFailure(cause: unknown): ConnectorError {
 }
 
 export function Marketplace({
-  folder = emptyFolder,
+  folder,
   registry,
   fetchEndpoint,
   copy,
+  curated = [],
   renderListings,
 }: MarketplaceProps & {
-  copy: ConnectorsCopy;
+  copy: ResolvedConnectorsCopy;
+  curated?: readonly ConnectorListing[];
   renderListings: (listings: readonly ConnectorListing[]) => React.ReactNode;
 }) {
   const client = useMemo(() => registry ?? createBrowserRegistryClient(fetchEndpoint), [registry, fetchEndpoint]);
-  const folderRows = useSyncExternalStore(folder.subscribe, folder.list, folder.list);
+  const folderRows = useFolderRows(folder);
   const [search, setSearch] = useState('');
   const [pages, setPages] = useState<RegistryPage[]>([]);
   const [cursor, setCursor] = useState<string>();
@@ -64,7 +81,7 @@ export function Marketplace({
   }, [client, search, cursor]);
 
   const next = pages.at(-1)?.nextCursor;
-  const listings = marketplaceListings({ folder: folderRows, registry: pages.flatMap((page) => page.listings), search });
+  const listings = marketplaceListings({ curated, folder: folderRows, registry: pages.flatMap((page) => page.listings), search });
   return (
     <div>
       <input type="search" aria-label={copy.searchPlaceholder} placeholder={copy.searchPlaceholder} value={search}
@@ -76,16 +93,14 @@ export function Marketplace({
           setSearch(event.target.value);
         }} />
       <ConnectorFailure error={failure} />
-      {folderRows.map((row) => 'code' in row
-        ? <p role="alert" key={row.file}>{row.file}: {row.message} <code>{row.code}</code></p>
-        : null)}
+      <FolderFailures rows={folderRows} />
       {busy ? <p role="status">{copy.loadingState}</p> : null}
       {renderListings(listings)}
       {next ? <button type="button" disabled={busy || cursor === next} onClick={() => {
         setBusy(true);
         setFailure(undefined);
         setCursor(next);
-      }}>Load more</button> : null}
+      }}>{copy.loadMoreAction}</button> : null}
     </div>
   );
 }

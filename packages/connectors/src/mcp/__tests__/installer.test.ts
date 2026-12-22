@@ -445,6 +445,17 @@ describe('createMcpFederationInstaller list and disconnect', () => {
     ]);
   });
 
+  it('turns a stored connector off and on without dropping its tool grants', async () => {
+    const { installer, repo } = setup({ allowedToolNames: ['search'] });
+    await installer.connect({ listing: listing() });
+    await installer.setEnabled!(DOCS_ID, false);
+    expect((await installer.list())[0]?.status).toBe('disabled');
+    await installer.setEnabled!(DOCS_ID, true);
+    expect((await installer.list())[0]?.status).toBe('connected');
+    const row = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: DOCS_ID });
+    expect(row?.allowedToolNames).toBe(JSON.stringify(['search']));
+  });
+
   it('disconnects a stored connector', async () => {
     const { installer } = setup();
     await installer.connect({ listing: listing() });

@@ -119,15 +119,18 @@ export interface UseConnectorInstallerResult {
   readonly error: Error | undefined;
   connect(request: { readonly listing: ConnectorListing } | { readonly url: string }): Promise<ConnectResult>;
   disconnect(id: string): Promise<void>;
+  /** Present only when the installer port can turn a connection on or off. */
+  setEnabled?(id: string, enabled: boolean): Promise<void>;
   refresh(): void;
 }
 
-type InstallerAction = 'list' | 'connect' | 'disconnect';
+type InstallerAction = 'list' | 'connect' | 'disconnect' | 'toggle';
 
 const ACTION_FAILURES = {
   list: ['CONNECTOR_LIST_FAILED', 'Could not load installed connectors.'],
   connect: ['CONNECTOR_CONNECT_FAILED', 'Could not connect this connector.'],
   disconnect: ['CONNECTOR_DISCONNECT_FAILED', 'Could not disconnect this connector.'],
+  toggle: ['CONNECTOR_TOGGLE_FAILED', 'Could not turn this connector on or off.'],
 } as const;
 
 const CONNECTION_MESSAGES: Partial<Record<ConnectorError['code'], string>> = {
@@ -281,11 +284,11 @@ function installerActions(
   activeGeneration: { readonly current: InstallerGeneration | undefined },
   setState: (update: (state: InstallerState) => InstallerState) => void,
   refresh: () => void,
-): Pick<UseConnectorInstallerResult, 'connect' | 'disconnect'> {
+): Pick<UseConnectorInstallerResult, 'connect' | 'disconnect' | 'setEnabled'> {
   const { installer } = generation;
 
   async function run<T>(
-    action: 'connect' | 'disconnect',
+    action: 'connect' | 'disconnect' | 'toggle',
     target: string,
     perform: () => Promise<T>,
     apply: (state: InstallerState, result: T) => InstallerState,
@@ -311,7 +314,17 @@ function installerActions(
     }
   }
 
+  const toggle = installer.setEnabled === undefined ? {} : {
+    setEnabled(id: string, enabled: boolean) {
+      // The refresh that follows a success reads the stored state back.
+      return run('toggle', id, async () => installer.setEnabled?.(id, enabled), (state) => ({
+        ...state, error: undefined, failure: undefined,
+      }));
+    },
+  };
+
   return {
+    ...toggle,
     connect(request) {
       const targetId = 'listing' in request ? request.listing.id : request.url;
       return run('connect', targetId, () => installer.connect(request), (state, result) =>

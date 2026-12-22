@@ -1,0 +1,74 @@
+/** @file The page's tab contract and its accessible tab list. Hosts add, drop, reorder or replace tabs. */
+
+import type { ComponentType, ReactNode } from 'react';
+import type { SaveConnectorFiles } from '../catalog/connector-file.js';
+import type { ConnectorListing, InstalledConnector } from '../ports/index.js';
+import type { ConnectorCardProps } from './ConnectorCard.js';
+import type { ResolvedConnectorsCopy } from './copy.js';
+import type { UseConnectorCatalogResult, UseConnectorInstallerResult } from './hooks.js';
+import type { MarketplaceProps } from './Marketplace.js';
+
+export interface ConnectorsTabContext {
+  readonly catalog: UseConnectorCatalogResult;
+  readonly installer: UseConnectorInstallerResult;
+  readonly copy: ResolvedConnectorsCopy;
+  readonly curated: readonly ConnectorListing[];
+  readonly marketplace?: MarketplaceProps | undefined;
+  readonly saveConnectorFiles?: SaveConnectorFiles | undefined;
+  readonly components: { readonly Card: ComponentType<ConnectorCardProps> };
+  readonly cardActions?: ((listing: ConnectorListing, installed?: InstalledConnector) => ReactNode) | undefined;
+}
+
+export interface ConnectorsTab {
+  readonly id: string;
+  readonly label: string | ((copy: ResolvedConnectorsCopy) => string);
+  readonly icon?: ReactNode;
+  readonly render: (context: ConnectorsTabContext) => ReactNode;
+}
+
+function destination(key: string, index: number, count: number): number | undefined {
+  const destinations: Record<string, number> = {
+    ArrowLeft: (index - 1 + count) % count,
+    ArrowRight: (index + 1) % count,
+    Home: 0,
+    End: count - 1,
+  };
+  return destinations[key];
+}
+
+export function ConnectorTabBar({ tabs, activeId, panelId, copy, onSelect }: {
+  tabs: readonly ConnectorsTab[];
+  activeId: string;
+  panelId: string;
+  copy: ResolvedConnectorsCopy;
+  onSelect: (id: string) => void;
+}) {
+  return (
+    <div role="tablist" aria-label={copy.viewsLabel} className="jini-connectors-tabs">
+      {tabs.map(({ id, label, icon }, index) => (
+        <button
+          key={id}
+          id={`${panelId}-${id}`}
+          type="button"
+          role="tab"
+          className="jini-connectors-tabs__tab"
+          aria-selected={id === activeId}
+          tabIndex={id === activeId ? 0 : -1}
+          aria-controls={panelId}
+          onClick={() => onSelect(id)}
+          onKeyDown={(event) => {
+            const target = tabs[destination(event.key, index, tabs.length) ?? -1];
+            // Only tab navigation keys should move focus and activate a different panel.
+            if (target === undefined) return;
+            event.preventDefault();
+            onSelect(target.id);
+            event.currentTarget.ownerDocument.getElementById(`${panelId}-${target.id}`)?.focus();
+          }}
+        >
+          {icon === undefined ? null : <span aria-hidden="true">{icon}</span>}
+          {typeof label === 'function' ? label(copy) : label}
+        </button>
+      ))}
+    </div>
+  );
+}

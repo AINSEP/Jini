@@ -19,22 +19,39 @@
       "./folder": "node",
       "./tools": "universal",
       "./react": "browser",
-      "./samples/*": "universal"
+      "./samples/*": "universal",
+      "./react/styles.css": "browser"
     },
     "isolation": {
-      "shared": ["src/catalog"]
+      "shared": [
+        "src/catalog"
+      ]
     },
     "optionalPeerEntries": {
-      "@jini-ai/mcp": ["./mcp"],
-      "react": ["./react"]
+      "@jini-ai/mcp": [
+        "./mcp"
+      ],
+      "react": [
+        "./react"
+      ],
+      "@jini-ai/ui-kit": [
+        "./react"
+      ],
+      "react-dom": [
+        "./react"
+      ]
     },
     "optionalPeers": {
       "@jini-ai/mcp": "opt-in: federation-backed connector installs; import @jini-ai/connectors/mcp — @jini-ai/mcp is needed to connect listings to the hosted federation store. Install @jini-ai/mcp to enable this feature.",
-      "react": "opt-in: react connector browser; import @jini-ai/connectors/react — React connector UI could not load react. Install react to enable this feature, or check its installed version."
+      "react": "opt-in: react connector browser; import @jini-ai/connectors/react — React connector UI could not load react. Install react to enable this feature, or check its installed version.",
+      "@jini-ai/ui-kit": "opt-in: react connector browser; import @jini-ai/connectors/react — React connector UI could not load @jini-ai/ui-kit. Install @jini-ai/ui-kit to enable this feature, or check its installed version.",
+      "react-dom": "opt-in: react connector browser; import @jini-ai/connectors/react — React connector UI could not load react-dom. Install react-dom to enable this feature, or check its installed version."
     }
   },
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "**/*.css"
+  ],
   "exports": {
     "./ports": {
       "types": "./dist/ports/index.d.ts",
@@ -66,6 +83,7 @@
       "import": "./dist/react/index.js",
       "default": "./dist/react/index.js"
     },
+    "./react/styles.css": "./src/react/styles.css",
     "./samples/*": "./samples/*"
   },
   "typesVersions": {
@@ -92,6 +110,7 @@
   },
   "files": [
     "dist",
+    "src/react/styles.css",
     "skills",
     "samples",
     "README.md",
@@ -121,19 +140,28 @@
   },
   "peerDependencies": {
     "@jini-ai/mcp": "workspace:^",
-    "react": "^18.3.0 || ^19.0.0"
+    "@jini-ai/ui-kit": "workspace:^",
+    "react": "^18.3.0 || ^19.0.0",
+    "react-dom": "^18.3.0 || ^19.0.0"
   },
   "peerDependenciesMeta": {
     "@jini-ai/mcp": {
       "optional": true
     },
+    "@jini-ai/ui-kit": {
+      "optional": true
+    },
     "react": {
+      "optional": true
+    },
+    "react-dom": {
       "optional": true
     }
   },
   "devDependencies": {
     "@jini-ai/core": "workspace:^",
     "@jini-ai/mcp": "workspace:^",
+    "@jini-ai/ui-kit": "workspace:^",
     "@testing-library/react": "^16.3.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",

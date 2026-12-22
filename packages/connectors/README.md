@@ -15,10 +15,12 @@ TypeScript `moduleResolution: "node"` consumers, which ignore `exports`.
 | Import subpath | Runtime | What it is |
 |---|---|---|
 | `./ports` | universal | The interfaces a host binds: `ConnectorInstaller`, `RegistryFetch`, `ListingCache`, `Clock`, `ConnectorCatalogPort`, `ConnectorsCopy`, and the listing/result data types. Types only. |
-| `./catalog` | universal | `createRegistryClient` over the MCP registry, zod-validated pages with cache fallback, `normalizeEntry`, `filterListings`, `mergeCurated`, `listingFromUrl`. |
+| `./catalog` | universal | `createRegistryClient` over the MCP registry, zod-validated pages with cache fallback, `normalizeEntry`, `filterListings`, `curatedFromConfig`, `mergeCurated`, `listingFromUrl`. |
 | `./mcp` | node | `createMcpFederationInstaller`: `ConnectorInstaller` over `@jini-ai/mcp`'s hosted federation store and the host's OAuth sign-in service. |
 | `./tools` | universal | `find_connector` / `connect_connector` catalog, handlers, risk map and target-bound approval. Installs run directly by default. Hosts with an explicit confirmation policy can supply `askHuman`. Use `deliverAuthUrl` to send private OAuth links directly to the person. |
-| `./react` | browser | `ConnectorsPage`, `ConnectorCard`, `useConnectorCatalog`, `useConnectorInstaller` and the optional `ConnectorUiProvider`. |
+| `./react` | browser | `ConnectorsPage`, `defaultConnectorsTabs`, `ConnectorCard`, `useConnectorCatalog`, `useConnectorInstaller` and the optional `ConnectorUiProvider`. |
+| `./react/styles.css` | browser | Page and dialog styles on the `--jini-*` theme tokens. |
+| `./samples/connectors/*.json` | universal | Example server.json definitions a host may copy or pass in. No source file imports them. |
 
 ## Ports first
 
@@ -75,10 +77,20 @@ listing id or URL it is about.
 use the two tools, to prefer verified remote connectors, and to point at the
 `google-workspace` and `composio` plugins when the registry has no verified entry.
 
-## Built-in connectors and the drop folder
+## Curated connectors and the drop folder
 
-`curatedConnectors` from `./catalog` loads the verified definitions shipped in
-`connectors/*.json`. The JSON files use the MCP Registry server.json format.
+No vendor is built in. The host chooses its curated listings and passes them in
+as MCP Registry server.json entries or `mcpServers` blocks:
+
+```ts
+import { curatedFromConfig } from '@jini-ai/connectors/catalog';
+import linear from '@jini-ai/connectors/samples/connectors/linear.json' with { type: 'json' };
+import notion from '@jini-ai/connectors/samples/connectors/notion.json' with { type: 'json' };
+
+const curated = curatedFromConfig({ entries: [linear, notion] });
+```
+
+An invalid entry throws a `ConnectorError` that names it.
 
 Import `createConnectorFolder` and `writeConnectorFile` from the Node-only
 `@jini-ai/connectors/folder` subpath. Pass an existing directory to
@@ -93,16 +105,38 @@ the path of the atomically published server.json. Client stdio commands use
 `_meta["ai.jini/stdio"]` to retain their command, arguments and environment.
 Treat the folder as private when imported configurations contain credentials.
 
-## Add connector and Marketplace
+## The page, its tabs and Add connector
 
-Pass `saveConnectorFiles` to `ConnectorsPage` to enable the Add connector
-dialog. It previews HTTPS URLs, server.json and Claude Desktop or Cursor
-`mcpServers` blocks. Bind the port to your host's file writer. For a Node host,
-call `writeConnectorFile(folderPath, server)` for each submitted server. The
-Marketplace reads the folder snapshot after the watcher sees the save.
+```tsx
+import { ConnectorsPage, defaultConnectorsTabs } from '@jini-ai/connectors/react';
+import '@jini-ai/connectors/react/styles.css';
+
+<ConnectorsPage catalog={catalog} installer={installer} copy={copy} curated={curated}
+  tabs={[...defaultConnectorsTabs, { id: 'approvals', label: 'Always allow', render: () => <Approvals /> }]} />
+```
+
+The default tab lists added connectors, each with status, sign-in, remove and,
+when the installer implements `setEnabled`, an on/off switch. **Add connector**
+opens one search box and a paste field.
+
+- `tabs` is an ordered list of `{ id, label, icon?, render(context) }`. Spread,
+  reorder, drop or add. The context carries the catalog and installer state,
+  `copy`, `curated`, `marketplace`, the card component and card actions. The tab
+  list is hidden when there is only one tab. `activeTabId` and `onTabChange` let
+  a host route on it.
+- `components.Card` replaces the card, `cardActions(listing, installed?)` adds
+  actions to it and `headerActions` adds to the page header.
+- Labels beyond the required copy keys are optional and default to English.
+- The page uses `@jini-ai/ui-kit` and `react-dom` for its switch and dialog.
+
+Pass `saveConnectorFiles` to turn the paste field into the file form. It previews
+HTTPS URLs, server.json and Claude Desktop or Cursor `mcpServers` blocks. Bind
+the port to your host's file writer. For a Node host, call
+`writeConnectorFile(folderPath, server)` for each submitted server. Search reads
+the folder snapshot after the watcher sees the save.
 
 Pass `marketplace={{ folder, registry }}` to connect a folder and optionally
 override the default public MCP Registry client. Custom registry clients can
 set `verifiedNamespaces` for publishers the host has independently verified.
-Marketplace includes community and local entries, takes the newest version
+The registry search includes community and local entries, takes the newest version
 per server, labels each source and puts verified entries first.

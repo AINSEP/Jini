@@ -16,3 +16,7 @@ export type { ConnectorsPageHookInjection, ConnectorsPageProps } from './Connect
 export { AddConnectorDialog } from './AddConnectorDialog.js';
 export type { AddConnectorDialogProps } from './AddConnectorDialog.js';
 export type { MarketplaceProps } from './Marketplace.js';
+export type { ConnectorsTab, ConnectorsTabContext } from './tabs.js';
+export { connectorsTab, defaultConnectorsTabs } from './default-tabs.js';
+export { defaultConnectorLabels } from './copy.js';
+export type { ResolvedConnectorsCopy } from './copy.js';

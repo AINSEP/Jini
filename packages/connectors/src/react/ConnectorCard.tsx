@@ -4,8 +4,10 @@
  * invents a label.
  */
 
+import { Switch } from '@jini-ai/ui-kit/react';
 import type { ReactNode } from 'react';
 import type { ConnectorListing, ConnectorsCopy } from '../ports/index.js';
+import { resolveCopy, sourceLabel, type ResolvedConnectorsCopy } from './copy.js';
 
 export type ConnectorCardState = 'idle' | 'connecting' | 'connected' | 'needs_auth' | 'disabled';
 
@@ -20,6 +22,12 @@ export interface ConnectorCardProps {
   readonly authUrl?: string | undefined;
   readonly onConnect?: ((listing: ConnectorListing) => void) | undefined;
   readonly onDisconnect?: ((installedId: string) => void) | undefined;
+  /** Whether to badge the publisher; off for a stored connection with no catalog entry. */
+  readonly showTrust?: boolean | undefined;
+  /** Turns the stored connection on or off; the switch appears only with `installedId`. */
+  readonly onToggle?: ((installedId: string, enabled: boolean) => void) | undefined;
+  /** Host-supplied actions, rendered after the built-in ones. */
+  readonly actions?: ReactNode;
 }
 
 function resumeSignIn({ listing, copy, onConnect }: Pick<ConnectorCardProps, 'listing' | 'copy' | 'onConnect'>): ReactNode {
@@ -28,6 +36,15 @@ function resumeSignIn({ listing, copy, onConnect }: Pick<ConnectorCardProps, 'li
   return (
     <button type="button" className="jini-connectors-card__action" onClick={() => onConnect(listing)}>
       {copy.needsAuthStatus}
+    </button>
+  );
+}
+
+function removeAction({ copy, installedId, onDisconnect }: Pick<ConnectorCardProps, 'copy' | 'installedId' | 'onDisconnect'>): ReactNode {
+  if (installedId === undefined) return null;
+  return (
+    <button type="button" className="jini-connectors-card__action" onClick={() => onDisconnect?.(installedId)}>
+      {copy.disconnectAction}
     </button>
   );
 }
@@ -50,19 +67,21 @@ function cardActions({
         {state === 'disabled'
           ? <a className="jini-connectors-card__status" href={copy.settingsLink}>{copy.settingsLabel}</a>
           : <span className="jini-connectors-card__status">{copy.connectedStatus}</span>}
-        {installedId === undefined ? null : (
-          <button type="button" className="jini-connectors-card__action" onClick={() => onDisconnect?.(installedId)}>
-            {copy.disconnectAction}
-          </button>
-        )}
+        {removeAction({ copy, installedId, onDisconnect })}
       </>
     );
   }
   if (state === 'needs_auth') {
-    return authUrl === undefined ? resumeSignIn({ listing, copy, onConnect }) : (
-      <a className="jini-connectors-card__action" href={authUrl} target="_blank" rel="noreferrer noopener">
-        {copy.needsAuthStatus}
-      </a>
+    return (
+      <>
+        {authUrl === undefined ? resumeSignIn({ listing, copy, onConnect }) : (
+          <a className="jini-connectors-card__action" href={authUrl} target="_blank" rel="noreferrer noopener">
+            {copy.needsAuthStatus}
+          </a>
+        )}
+        {/* A stored connection stays removable even when its sign-in never finishes. */}
+        {removeAction({ copy, installedId, onDisconnect })}
+      </>
     );
   }
   return (
@@ -72,41 +91,66 @@ function cardActions({
   );
 }
 
-const sourceLabel: Record<ConnectorListing['source'], string> = {
-  curated: 'Curated',
-  folder: 'Your folder',
-  registry: 'Registry',
-  url: 'Pasted URL',
-};
+function TrustBadge({ listing, copy }: { listing: ConnectorListing; copy: ConnectorsCopy }) {
+  return (
+    <span
+      className={`jini-connectors-badge jini-connectors-badge--${listing.verifiedPublisher ? 'verified' : 'community'}`}
+      data-verified={listing.verifiedPublisher ? 'true' : 'false'}
+    >
+      {listing.verifiedPublisher ? copy.verifiedBadge : copy.communityBadge}
+    </span>
+  );
+}
+
+function EnabledSwitch({ listing, copy, state, installedId, onToggle }: {
+  listing: ConnectorListing;
+  copy: ResolvedConnectorsCopy;
+  state: ConnectorCardState;
+  installedId: string | undefined;
+  onToggle: ConnectorCardProps['onToggle'];
+}) {
+  // There is nothing to switch until a connection is stored.
+  if (onToggle === undefined || installedId === undefined) return null;
+  return (
+    <Switch
+      label={copy.enabledLabel}
+      attrs={{ 'aria-label': `${copy.enabledLabel}: ${listing.title}` }}
+      checked={state !== 'disabled'}
+      disabled={state === 'connecting'}
+      onCheckedChange={({ checked }) => onToggle(installedId, checked)}
+    />
+  );
+}
 
 export function ConnectorCard({
   listing,
   copy,
   state = 'idle',
   showSource = false,
+  showTrust = true,
   installedId,
   authUrl,
   onConnect,
   onDisconnect,
+  onToggle,
+  actions,
 }: ConnectorCardProps) {
+  const labels = resolveCopy(copy);
   return (
     <article className="jini-connectors-card" data-connector-id={listing.id} data-state={state}>
       <header className="jini-connectors-card__header">
         <h3 className="jini-connectors-card__title">{listing.title}</h3>
         <span className="jini-connectors-card__publisher">{listing.publisher}</span>
-        <span
-          className={`jini-connectors-badge jini-connectors-badge--${listing.verifiedPublisher ? 'verified' : 'community'}`}
-          data-verified={listing.verifiedPublisher ? 'true' : 'false'}
-        >
-          {listing.verifiedPublisher ? copy.verifiedBadge : copy.communityBadge}
-        </span>
-        {showSource ? <span className="jini-connectors-card__source">{sourceLabel[listing.source]}</span> : null}
+        {showTrust ? <TrustBadge listing={listing} copy={copy} /> : null}
+        {showSource ? <span className="jini-connectors-card__source">{sourceLabel(listing.source, labels)}</span> : null}
       </header>
       {listing.description === '' ? null : (
         <p className="jini-connectors-card__description">{listing.description}</p>
       )}
       <footer className="jini-connectors-card__actions">
+        <EnabledSwitch listing={listing} copy={labels} state={state} installedId={installedId} onToggle={onToggle} />
         {cardActions({ listing, copy, state, installedId, authUrl, onConnect, onDisconnect })}
+        {actions}
       </footer>
     </article>
   );

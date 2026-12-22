@@ -54,6 +54,8 @@ export interface ConnectorInstaller {
   connect(request: { readonly listing: ConnectorListing } | { readonly url: string }): Promise<ConnectResult>;
   list(): Promise<InstalledConnector[]>;
   disconnect(id: string): Promise<void>;
+  /** Turns a stored connection on or off. The on/off switch is shown only when this exists. */
+  setEnabled?(id: string, enabled: boolean): Promise<void>;
 }
 
 /** The subset of a `fetch` response the registry client reads. */
@@ -100,6 +102,26 @@ export interface ConnectorsCopy {
   readonly invalidUrl: string;
   readonly retryAction?: string;
   readonly checkSignInAction?: string;
+  // The remaining keys have English defaults in the React subpath.
+  readonly connectorsTabLabel?: string;
+  /** Accessible name of the tab list. */
+  readonly viewsLabel?: string;
+  readonly addConnectorAction?: string;
+  readonly noneAddedState?: string;
+  /** Label of the on/off switch on an added connector. */
+  readonly enabledLabel?: string;
+  readonly closeAction?: string;
+  readonly configInputLabel?: string;
+  readonly previewAction?: string;
+  readonly localCommandLabel?: string;
+  readonly savingAction?: string;
+  readonly saveToFolderAction?: string;
+  readonly cancelAction?: string;
+  readonly loadMoreAction?: string;
+  readonly curatedSourceLabel?: string;
+  readonly folderSourceLabel?: string;
+  readonly registrySourceLabel?: string;
+  readonly urlSourceLabel?: string;
 }
 
 /** One catalog read: free-text query, whether community publishers are allowed, and whether local entries are. */

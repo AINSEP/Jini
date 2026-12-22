@@ -1,0 +1,129 @@
+/** @file The "Add connector" dialog: one search box, then paste a URL (or a JSON definition). */
+
+import { Dialog } from '@jini-ai/ui-kit/react';
+import { useId, useState, type FormEvent } from 'react';
+import { marketplaceListings } from '../catalog/marketplace.js';
+import { CatalogResults, ConnectorGrid } from './ConnectorGrid.js';
+import { ConnectorFilesForm } from './ConnectorFilesForm.js';
+import { InstallerAlert } from './InstallerAlert.js';
+import { FolderFailures, Marketplace, useFolderRows } from './Marketplace.js';
+import type { ConnectorsTabContext } from './tabs.js';
+
+/** Searches the host's catalog port, adding curated and folder listings when there are any. */
+function CatalogSearch({ context }: { context: ConnectorsTabContext }) {
+  const { catalog, copy, curated, marketplace } = context;
+  const rows = useFolderRows(marketplace?.folder);
+  const extra = curated.length > 0 || rows.length > 0;
+  const listings = extra
+    ? marketplaceListings({ curated, folder: rows, registry: catalog.listings, search: catalog.query })
+    : catalog.listings;
+  return (
+    <>
+      <div className="jini-connectors-page__controls">
+        <input
+          type="search"
+          className="jini-connectors-page__search"
+          value={catalog.query}
+          onChange={(event) => catalog.setQuery(event.target.value)}
+          placeholder={copy.searchPlaceholder}
+          aria-label={copy.searchPlaceholder}
+        />
+        <label className="jini-connectors-page__community">
+          <input
+            type="checkbox"
+            checked={catalog.includeCommunity}
+            onChange={(event) => catalog.setIncludeCommunity(event.target.checked)}
+          />
+          {copy.showCommunityLabel}
+        </label>
+      </div>
+      <FolderFailures rows={rows} />
+      <CatalogResults context={context} listings={listings} showSource={extra} />
+    </>
+  );
+}
+
+/** A host-supplied registry client (with its own paging) replaces the catalog as the search source. */
+function ConnectorSearch({ context }: { context: ConnectorsTabContext }) {
+  const { marketplace, copy, curated } = context;
+  if (marketplace?.registry === undefined && marketplace?.fetchEndpoint === undefined) return <CatalogSearch context={context} />;
+  return (
+    <Marketplace {...marketplace} copy={copy} curated={curated} renderListings={(listings) => (
+      <ConnectorGrid context={context} listings={listings} showSource />
+    )} />
+  );
+}
+
+function UrlConnectStatus({ context }: { context: ConnectorsTabContext }) {
+  const { installer, copy } = context;
+  const pending = installer.urlConnect;
+  if (pending === undefined) return null;
+  if (pending.result.status === 'connected') return <p role="status">{copy.connectedStatus}</p>;
+  // Only a sign-in result can carry a link.
+  const authUrl = pending.result.status === 'needs_auth' ? pending.result.authUrl : undefined;
+  const busy = installer.pendingIds?.has(pending.targetId) ?? false;
+  const resume = () => { void installer.connect({ url: pending.targetId }).catch(() => undefined); };
+  return (
+    <div className="jini-connectors-page__url-status">
+      {authUrl === undefined ? null : (
+        <a href={authUrl} target="_blank" rel="noreferrer noopener">{copy.needsAuthStatus}</a>
+      )}
+      <button type="button" disabled={busy} onClick={resume}>
+        {authUrl === undefined ? copy.needsAuthStatus : copy.checkSignInAction}
+      </button>
+    </div>
+  );
+}
+
+function ConnectorsUrlForm({ context }: { context: ConnectorsTabContext }) {
+  const { installer, copy } = context;
+  const [url, setUrl] = useState('');
+  const urlInputId = useId();
+  const submit = (event: FormEvent<HTMLFormElement>): void => {
+    event.preventDefault();
+    const trimmed = url.trim();
+    if (trimmed === '') return;
+    void installer.connect({ url: trimmed }).then(
+      () => setUrl(''),
+      () => undefined,
+    );
+  };
+  return (
+    <>
+      <form className="jini-connectors-page__url" onSubmit={submit}>
+        <label htmlFor={urlInputId}>{copy.pasteUrlLabel}</label>
+        <input
+          id={urlInputId}
+          className="jini-connectors-page__url-input"
+          value={url}
+          onChange={(event) => setUrl(event.target.value)}
+          placeholder={copy.urlPlaceholder}
+        />
+        <button type="submit" className="jini-connectors-page__url-submit">{copy.connectAction}</button>
+      </form>
+      <UrlConnectStatus context={context} />
+    </>
+  );
+}
+
+export function AddConnector({ context, open, onOpenChange }: {
+  context: ConnectorsTabContext;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const { copy, installer, saveConnectorFiles } = context;
+  return (
+    <>
+      <button type="button" className="jini-connectors-add" onClick={() => onOpenChange(true)}>{copy.addConnectorAction}</button>
+      {open ? (
+        <Dialog open title={copy.addConnectorAction} closeLabel={copy.closeAction} className="jini-connectors-dialog" onClose={() => onOpenChange(false)}>
+          <InstallerAlert installer={installer} copy={copy} />
+          <ConnectorSearch context={context} />
+          {saveConnectorFiles === undefined
+            ? <ConnectorsUrlForm context={context} />
+            : <ConnectorFilesForm save={saveConnectorFiles} copy={copy} onDone={() => onOpenChange(false)} />}
+        </Dialog>
+      ) : null}
+    </>
+  );
+}

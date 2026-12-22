@@ -16,7 +16,10 @@ import type { KeyringPort, SecretSealerPort } from '@jini-ai/core/contracts/vaul
 import type { ExternalMcpServerRecord, ExternalMcpServerRepoPort, SaveExternalMcpServerInput } from '@jini-ai/core/contracts/hosted-mcp';
 import type { ExternalMcpOAuthService } from '@jini-ai/core/contracts/site/api-connections-hosted-mcp';
 import {
+  applyExternalMcpAccess,
   deleteExternalMcpServer,
+  externalMcpAccessSnapshot,
+  readExternalMcpToolGrants,
   externalMcpRecordHasStaticAccessToken,
   ExternalMcpValidationError,
   joinArgs,
@@ -288,6 +291,21 @@ export function createMcpFederationInstaller(deps: McpFederationInstallerDeps): 
         auth: CONNECTOR_AUTH_MODE[resolveExternalMcpAuthMode(row)],
         status: connectionStatus(row),
       }));
+    },
+
+    // Only the access columns are written, so credentials and tool grants survive the switch.
+    async setEnabled(id: string, enabled: boolean): Promise<void> {
+      const existing = await findExisting(id);
+      if (existing === null) throw notInstalled({ id });
+      await applyExternalMcpAccess({
+        repo: deps.repo,
+        clock: deps.clock,
+        workspaceId: deps.workspaceId,
+        serverId: id,
+        expected: externalMcpAccessSnapshot({ record: existing }),
+        access: { enabled, ...readExternalMcpToolGrants(existing) },
+        principalId: deps.principalId,
+      });
     },
 
     async disconnect(id: string): Promise<void> {
