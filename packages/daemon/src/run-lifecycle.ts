@@ -1,4 +1,5 @@
 import { createRunFailureTrace } from './run-failure-trace.js';
+import { guardedSecretsRead, type ExactSecretsReader } from './run-exact-secrets.js';
 import type { DelegatedResultCorrelation } from './delegated-result-correlation.js';
 /**
  * `RunLifecycle` — start/stream/cancel/resume a run keyed on an opaque
@@ -155,6 +156,12 @@ export interface RunLifecycle {
    */
   settleEmits?(args: { readonly runId: string }): Promise<void>;
   /**
+   * The exact values to mask in `runId`'s failure text, for a driver that composes such text itself
+   * (an MCP bridge probe's stderr). `undefined` means the host's read failed: leave that text out.
+   * Present only when the lifecycle was given {@link CreateRunLifecycleInput.readExactSecrets}.
+   */
+  exactSecretsFor?(args: { readonly runId: string }): readonly string[] | undefined;
+  /**
    * Idempotent terminal transition; a second call while already terminal is a no-op that returns the existing status unchanged.
    * With the tool-result media offload on, it first waits (at most the put timeout) for emits called
    * before it, so their results are logged ahead of 'end'; one still saving after that is refused.
@@ -234,10 +241,18 @@ export interface CreateRunLifecycleInput {
    * See `tool-result-media-offload.ts`; mount `runRoutes` with the same options to serve the references.
    */
   readonly toolResultMedia?: ToolResultMediaStoreOptions;
+  /**
+   * The exact secret values this host knows (keys, tokens, passwords), masked in a run's failure text
+   * and stderr on top of the built-in patterns. Called at each use, so a rotated value is picked up;
+   * it must be cheap and synchronous. When it throws, the run goes on, the failure text is left out
+   * and `onInternalError` hears of it (`source: 'exact-secrets'`). While set, the end of a stderr
+   * chunk that could be the start of a secret is logged with the next chunk or at finish.
+   */
+  readonly readExactSecrets?: ExactSecretsReader;
 }
 
 export interface RunLifecycleInternalErrorContext {
-  readonly source: 'failure-trace' | 'inactivity-timeout' | 'slow-run-notice' | 'event-log-drop' | 'tool-result-media';
+  readonly source: 'failure-trace' | 'inactivity-timeout' | 'slow-run-notice' | 'event-log-drop' | 'tool-result-media' | 'exact-secrets';
   readonly runId: string;
   readonly error: unknown;
 }
@@ -281,6 +296,19 @@ function queueHooks({ queue, requireRun }: { readonly queue: RunEmitQueue | unde
   };
 }
 
+/** The host's exact-secret read bound per run, on each record and on the lifecycle; nothing when the host supplied none. */
+function secretReads({ read, reportInternalError }: { readonly read: ExactSecretsReader | undefined; readonly reportInternalError: (context: RunLifecycleInternalErrorContext) => void }): {
+  readonly recordExtras: (runId: string) => Pick<RunRecord, 'readSecrets'>;
+  readonly exposed: Pick<RunLifecycle, 'exactSecretsFor'>;
+} {
+  if (read === undefined) return { recordExtras: () => ({}), exposed: {} };
+  const bind = (runId: string) => guardedSecretsRead(
+    { read: () => read({ runId }) },
+    { onError: (error) => reportInternalError({ source: 'exact-secrets', runId, error }) },
+  );
+  return { recordExtras: (runId) => ({ readSecrets: bind(runId) }), exposed: { exactSecretsFor: ({ runId }) => bind(runId)() } };
+}
+
 /**
  * Creates the in-process `RunLifecycle` reference implementation.
  *
@@ -289,11 +317,12 @@ function queueHooks({ queue, requireRun }: { readonly queue: RunEmitQueue | unde
  * @param input.maxTerminalRuns - See {@link CreateRunLifecycleInput.maxTerminalRuns}.
  * @param input.dropEventsOnEviction - See {@link CreateRunLifecycleInput.dropEventsOnEviction}.
  * @param input.toolResultMedia - See {@link CreateRunLifecycleInput.toolResultMedia}.
+ * @param input.readExactSecrets - See {@link CreateRunLifecycleInput.readExactSecrets}.
  * @returns A `RunLifecycle` backed by an in-memory run registry plus the injected `EventLog`.
  * @complexity Per-call complexities documented on each method; the registry itself is a `Map` keyed by `runId` (O(1) lookup). Memory is bounded: non-terminal runs are O(n) in concurrently-live runs, and terminal runs are capped at `maxTerminalRuns` (each additionally bounded in retention time by `terminalRetentionMs`) rather than growing for the life of the process.
  * @overallScore 100/100
  */
-export function createRunLifecycle(requiredArgs: Pick<CreateRunLifecycleInput, "eventLog">, optionalArgs: Pick<CreateRunLifecycleInput, "onInternalError" | "terminalRetentionMs" | "maxTerminalRuns" | "slowRunThresholdMs" | "dropEventsOnEviction" | "delegatedResultCorrelation" | "toolResultMedia"> = {}): RunLifecycle {
+export function createRunLifecycle(requiredArgs: Pick<CreateRunLifecycleInput, "eventLog">, optionalArgs: Pick<CreateRunLifecycleInput, "onInternalError" | "terminalRetentionMs" | "maxTerminalRuns" | "slowRunThresholdMs" | "dropEventsOnEviction" | "delegatedResultCorrelation" | "toolResultMedia" | "readExactSecrets"> = {}): RunLifecycle {
   const input: CreateRunLifecycleInput = { ...requiredArgs, ...optionalArgs };
   const { eventLog, terminalRetentionMs, maxTerminalRuns, slowRunThresholdMs, runs, idempotencyIndex, terminalRunOrder } = createRunRegistry(input);
   const requireRun = createRunLookup({ runs });
@@ -314,13 +343,14 @@ export function createRunLifecycle(requiredArgs: Pick<CreateRunLifecycleInput, "
   const untrackTerminalRun = createTerminalRunUntracker({ removeFromTerminalOrder });
   const handleInactivityTimeout = createInactivityTimeoutHandler({ reportInternalError, getLifecycle: () => lifecycle });
   const handleSlowRunNotice = createSlowRunNoticeHandler({ reportInternalError, getLifecycle: () => lifecycle });
-  const rehydrateOne = createRunRecordRehydrator({ runs, eventLog, idempotencyIndex, trackTerminalRun });
+  const { recordExtras, exposed } = secretReads({ read: input.readExactSecrets, reportInternalError });
+  const rehydrateOne = createRunRecordRehydrator({ runs, eventLog, idempotencyIndex, trackTerminalRun, recordExtras });
   const prepared = mediaPreparer({ input, reportInternalError });
   const { sealEmits, settleEmits } = queueHooks({ queue: prepared.prepared?.queue, requireRun });
   const lifecycle: RunLifecycle = {
     readFailureTrace,
     rehydrate: createRunRehydrateMethod({ eventLog, rehydrateOne, getLifecycle: () => lifecycle }),
-    start: createRunStartMethod({ idempotencyIndex, requireRun, runs, appendStartOrRollback, handleInactivityTimeout, slowRunThresholdMs, handleSlowRunNotice }),
+    start: createRunStartMethod({ idempotencyIndex, requireRun, runs, appendStartOrRollback, handleInactivityTimeout, slowRunThresholdMs, handleSlowRunNotice, recordExtras }),
     get: createRunGetMethod({ runs }),
     list: createRunListMethod({ runs }),
     cancel: createRunCancelMethod({ requireRun }),
@@ -328,6 +358,7 @@ export function createRunLifecycle(requiredArgs: Pick<CreateRunLifecycleInput, "
     emit: createRunEmitMethod({ requireRun, appendEvent, ...prepared }),
     finish: createRunFinishMethod({ requireRun, eventLog, trackTerminalRun, ...(sealEmits === undefined ? {} : { sealEmits }) }),
     settleEmits,
+    ...exposed,
     resume: createRunResumeMethod({ requireRun, untrackTerminalRun, slowRunThresholdMs, handleSlowRunNotice }),
     suspendSlowRunNotice: createRunSuspendSlowRunNoticeMethod({ runs }),
     resumeSlowRunNotice: createRunResumeSlowRunNoticeMethod({ runs, slowRunThresholdMs, handleSlowRunNotice }),

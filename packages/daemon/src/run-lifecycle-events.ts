@@ -1,4 +1,5 @@
-import { runErrorPayload, safeStderr } from './run-failure.js';
+import { runErrorPayload, safeStderrChunk, takeHeldStderr } from './run-failure.js';
+import { keepTextEnd } from '@jini-ai/core/redaction';
 import { RUN_PROTOCOL_VERSION, isTerminalRunState } from '@jini-ai/protocol';
 import type { RunProtocolEvent } from '@jini-ai/protocol';
 import type { EventLog, EventLogEntry } from './event-log.js';
@@ -89,18 +90,36 @@ export function notifySubscribers(record: RunRecord, event: RunProtocolEvent): v
   }
 }
 
+/** Rolling stderr kept until the run ends. Larger than what a failure record shows, so the final mask sees it whole. */
+const STDERR_TAIL_CHARS = 16_384;
+
 export function createRunEventWriter({ eventLog }: { eventLog: EventLog }) {
   return async function appendEvent({ runId, record, event, data }: { runId: string; record: RunRecord; event: string; data: unknown }): Promise<RunProtocolEvent> {
-    if (event === 'error') data = runErrorPayload(data as import('@jini-ai/protocol').RunErrorPayload, runId);
-    const chunk = event === 'stderr' ? (data as { chunk: string }).chunk : undefined;
-    if (chunk !== undefined) data = { chunk: safeStderr(chunk) };
+    if (event === 'error') {
+      data = runErrorPayload(data as import('@jini-ai/protocol').RunErrorPayload, runId, record.readSecrets === undefined ? [] : record.readSecrets());
+    }
+    const stderr = event === 'stderr' ? safeStderrChunk(record, (data as { chunk: string }).chunk) : undefined;
+    if (stderr !== undefined) data = { chunk: stderr.shown };
     const entry = await eventLog.append({ runId, event, data });
-    if (chunk !== undefined) record.stderrTail = ((record.stderrTail ?? '') + chunk).slice(-16_384);
+    if (stderr !== undefined) keepStderrTail(record, stderr.kept);
     const runEvent = toRunEvent({ runId, entry });
     if (runEvent.kind === 'error' && runEvent.payload.failure) record.lastFailure = runEvent.payload.failure;
     notifySubscribers(record, runEvent);
     return runEvent;
   };
+}
+
+function keepStderrTail(record: RunRecord, chunk: string): void {
+  record.stderrTail = keepTextEnd({ text: (record.stderrTail ?? '') + chunk, max: STDERR_TAIL_CHARS });
+}
+
+/** Logs the stderr still held back, before the run's 'end'. */
+export async function flushHeldStderr({ runId, record, eventLog }: { readonly runId: string; readonly record: RunRecord; readonly eventLog: EventLog }): Promise<void> {
+  const stderr = takeHeldStderr(record);
+  if (stderr === undefined) return;
+  const entry = await eventLog.append({ runId, event: 'stderr', data: { chunk: stderr.shown } });
+  keepStderrTail(record, stderr.kept);
+  notifySubscribers(record, toRunEvent({ runId, entry }));
 }
 
 /** An event's data as a preparer rewrote it, and how to undo what the rewrite saved if the event is then refused. */

@@ -4,7 +4,7 @@ import type { RunCancelRequest, RunEndPayload, RunStatus } from '@jini-ai/protoc
 import type { TerminalRunOutcome } from './close-status.js';
 import type { EventLog } from './event-log.js';
 import type { FinishRunInput, ResumeRunResult, RunLifecycle, Unsubscribe } from './run-lifecycle.js';
-import { notifySubscribers, toRunEvent } from './run-lifecycle-events.js';
+import { flushHeldStderr, notifySubscribers, toRunEvent } from './run-lifecycle-events.js';
 import type { RunRecord, createRunLookup } from './run-lifecycle-registry.js';
 import { toPublicStatus } from './run-lifecycle-registry.js';
 import type { createSlowRunNoticeHandler, createTerminalRunTracker, createTerminalRunUntracker } from './run-lifecycle-timers.js';
@@ -104,6 +104,8 @@ async function commitFinish({ record, finishInput, eventLog, trackTerminalRun, s
   // No queue, no extra tick: 'end' is appended exactly as it was before the offload existed.
   const unseal = sealEmits === undefined ? undefined : await sealEmits(record);
   try {
+    // Only when something is held, so a run without held stderr gets no extra tick.
+    if (record.heldStderr !== undefined) await flushHeldStderr({ runId: finishInput.runId, record, eventLog });
     const endPayload: RunEndPayload = {
       ...terminalEvidence(record, finishInput),
       code: finishInput.code,

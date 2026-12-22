@@ -4,6 +4,7 @@ import { failureReason, fromChildExit, fromThrown, redactSecrets, redactValue, t
 import type { RunEndPayload, RunErrorPayload, RunProcessExitCause } from '@jini-ai/protocol';
 import type { RunRecord } from './run-lifecycle-registry.js';
 import type { FinishRunInput } from './run-lifecycle.js';
+import { SECRETS_UNREADABLE_NOTE, splitAtPartialSecret } from './run-exact-secrets.js';
 
 export function processExitCause(value: unknown): RunProcessExitCause | undefined {
   const candidate = { value };
@@ -16,37 +17,105 @@ export function processExitCause(value: unknown): RunProcessExitCause | undefine
   return { kind, stage, code, signal };
 }
 
-/** Normalize before durable append, including legacy errors from injected drivers. */
-export function runErrorPayload(data: RunErrorPayload, runId: string): RunErrorPayload {
-  const failure = fromThrown({ error: data.failure ?? data.error ?? data }, { runId, code: 'AGENT_EXECUTION_FAILED' });
-  const message = fromThrown({ error: data.message }).vendorMessage ?? failure.vendorMessage ?? failure.code;
-  const cause = processExitCause(data.cause);
-  const safePayload = { message, failure, ...(cause === undefined ? {} : { cause }) };
-  return data.error ? { ...safePayload, error: safeApiError(data.error, message) } : safePayload;
+/** The run's exact secrets: none when the host supplied no read, `undefined` when its read failed. */
+function secretsOf(record: RunRecord): readonly string[] | undefined {
+  return record.readSecrets === undefined ? [] : record.readSecrets();
 }
 
-function safeApiError(error: NonNullable<RunErrorPayload['error']>, message: string) {
-  const { details, retryable, requestId } = error;
-  const typed = fromThrown({ error });
+/** A failure record without its free text, for when that text cannot be checked against the secrets. */
+function withoutText(failure: FailureRecord): FailureRecord {
+  const { vendorMessage: _message, stderrTail: _tail, ...facts } = failure;
+  return facts;
+}
+
+/** Masks a record again with the secrets as they are now, or drops its text when they are unreadable. */
+function scrubbed(failure: FailureRecord, secrets: readonly string[] | undefined): FailureRecord {
+  if (secrets === undefined) return withoutText(failure);
+  return secrets.length === 0 ? failure : fromThrown({ error: failure }, { exactSecrets: secrets });
+}
+
+function safeMessage(message: string, failure: FailureRecord, secrets: readonly string[] | undefined): string {
+  if (secrets === undefined) return failure.code;
+  return fromThrown({ error: message }, { exactSecrets: secrets }).vendorMessage ?? failure.vendorMessage ?? failure.code;
+}
+
+/**
+ * Normalize before durable append, including legacy errors from injected drivers. `secrets` is
+ * `undefined` when the host's read failed: the free text is then left out.
+ */
+export function runErrorPayload(data: RunErrorPayload, runId: string, secrets: readonly string[] | undefined): RunErrorPayload {
+  const exactSecrets = secrets ?? [];
+  const raw = fromThrown({ error: data.failure ?? data.error ?? data }, { runId, code: 'AGENT_EXECUTION_FAILED', exactSecrets });
+  const failure = secrets === undefined ? withoutText(raw) : raw;
+  const message = safeMessage(data.message, failure, secrets);
+  const cause = processExitCause(data.cause);
+  const safePayload = { message, failure, ...(cause === undefined ? {} : { cause }) };
+  return data.error ? { ...safePayload, error: safeApiError(data.error, message, secrets) } : safePayload;
+}
+
+function safeApiError(error: NonNullable<RunErrorPayload['error']>, message: string, secrets: readonly string[] | undefined) {
+  const { retryable, requestId } = error;
+  const exactSecrets = secrets ?? [];
+  const typed = fromThrown({ error }, { exactSecrets });
+  // Unreadable secrets: the vendor's text and its details stay out.
+  const text = secrets === undefined ? undefined : typed.vendorMessage;
+  const details = secrets === undefined ? undefined : error.details;
   return {
-    code: typed.code, message: typed.vendorMessage ?? message,
+    code: typed.code, message: text ?? message,
     ...(retryable === undefined ? {} : { retryable }),
-    ...(requestId === undefined ? {} : { requestId: safeStderr(requestId) }),
-    ...(details === undefined ? {} : { details: redactValue({ value: details }, { redactPii: false }) }),
+    ...(requestId === undefined ? {} : { requestId: safeStderr(requestId, exactSecrets) }),
+    ...(details === undefined ? {} : { details: redactValue({ value: details }, { redactPii: false, exactSecrets }) }),
   };
 }
 
 /** Hold a bounded rolling tail until close. Re-scrub the joined chunks before the final cut. */
-export function safeStderr(chunk: string): string {
-  return redactSecrets({ input: chunk }, { redactPii: false,
+export function safeStderr(chunk: string, exactSecrets: readonly string[] = []): string {
+  return redactSecrets({ input: chunk }, { redactPii: false, exactSecrets,
     extraPatterns: [{ name: 'daemon_token', regex: /JINI_DAEMON_TOKEN\s*=\s*\S+/gi }] });
+}
+
+/** One piece of stderr: `shown` goes to the event log, `kept` to the run's rolling tail. */
+export interface StderrPiece {
+  readonly shown: string;
+  /** Only the exact secrets are masked here: the patterns run again over the joined tail, where a shape split over chunks is whole. */
+  readonly kept: string;
+}
+
+function stderrPiece(text: string, secrets: readonly string[] | undefined): StderrPiece {
+  if (secrets === undefined) return { shown: SECRETS_UNREADABLE_NOTE, kept: text };
+  const kept = secrets.length === 0 ? text : redactSecrets({ input: text }, { exactSecrets: secrets, policy: 'exact-only' });
+  return { shown: safeStderr(text, secrets), kept };
+}
+
+/**
+ * One stderr chunk, ready to log. An end that could be the start of an exact secret is held on the
+ * record for the next chunk, or for {@link takeHeldStderr} when the run ends.
+ */
+export function safeStderrChunk(record: RunRecord, chunk: string): StderrPiece {
+  const secrets = secretsOf(record);
+  const text = (record.heldStderr ?? '') + chunk;
+  delete record.heldStderr;
+  if (secrets === undefined) return stderrPiece(text, secrets);
+  const { ready, held } = splitAtPartialSecret({ text, secrets });
+  if (held !== '') record.heldStderr = held;
+  return stderrPiece(ready, secrets);
+}
+
+/** What stderr is still held, ready to log, or `undefined` when nothing is. */
+export function takeHeldStderr(record: RunRecord): StderrPiece | undefined {
+  const held = record.heldStderr;
+  if (held === undefined) return undefined;
+  delete record.heldStderr;
+  return stderrPiece(held, secretsOf(record));
 }
 
 export function terminalEvidence(record: RunRecord, input: FinishRunInput): Pick<RunEndPayload, 'failure' | 'reason'> {
   if (input.status !== 'failed') return {};
-  const exit = fromChildExit({ exitCode: input.code, signal: input.signal, stderrTail: record.stderrTail ?? '' }, { runId: input.runId });
+  const secrets = secretsOf(record);
+  const exit = fromChildExit({ exitCode: input.code, signal: input.signal, stderrTail: record.stderrTail ?? '' },
+    { runId: input.runId, exactSecrets: secrets ?? [] });
   // Probe diagnostics belong to the failing bridge. A later SIGTERM can be cleanup of its parent.
-  const failure: FailureRecord = { ...exit, ...record.lastFailure };
+  const failure = scrubbed({ ...exit, ...record.lastFailure }, secrets);
   return { failure, reason: failureReason({ failure }) };
 }
 
@@ -55,6 +124,6 @@ export function statusEvidence(record: RunRecord): Pick<RunEndPayload, 'failure'
   if (record.status.state !== 'failed') return {};
   const data = record.terminalEndEntry?.data as RunEndPayload | undefined;
   if (!data?.failure) return {};
-  const failure = fromThrown({ error: data.failure }, { runId: record.status.id });
+  const failure = scrubbed(fromThrown({ error: data.failure }, { runId: record.status.id }), secretsOf(record));
   return { failure, reason: failureReason({ failure }) };
 }

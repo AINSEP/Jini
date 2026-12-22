@@ -58,6 +58,12 @@ function runInputOptions({ scope, input, def, mcpBridge, httpMcp, modelCatalog }
   };
 }
 
+/** The probe's stderr is masked with the same exact secrets as the run's failure text. */
+function bridgeProbeOptions(lifecycle: ExecutorScope['lifecycle'], runId: string): { readExactSecrets?: () => readonly string[] | undefined } {
+  const read = lifecycle.exactSecretsFor;
+  return read === undefined ? {} : { readExactSecrets: () => read.call(lifecycle, { runId }) };
+}
+
 export function wireRunInput({ warm, scope, input, def, streamFormat, child, modelCatalog, cleanupStagedFiles, writtenMcpJsonPath, mcpBridge, httpMcp, resolveBridgeProbeEntry, newMessageId, scratchSession, childEnv }: { warm?: import('./live-chat/session.js').LiveTurn; scope: ExecutorScope;
   input: AgentExecutorRunInput; def: RuntimeAgentDef; streamFormat: SupportedStreamFormat; child: ChildProcess;
   modelCatalog: ModelCatalogSnapshot | undefined; cleanupStagedFiles: () => Promise<void>;
@@ -83,7 +89,7 @@ export function wireRunInput({ warm, scope, input, def, streamFormat, child, mod
         bufferedStdoutMaxBytes: scope.bufferedStdoutMaxBytes,
         expectsJiniBridge: writtenMcpJsonPath !== undefined || httpMcp === true,
         bridgeProbeEntry: resolveBridgeProbeEntry(),
-        probeMcpBridge: scope.options.probeMcpBridge ?? (({ entry }) => probeMcpBridge({ entry, spawn: scope.runtime.spawn, hostEnv: scope.hostEnv })),
+        probeMcpBridge: scope.options.probeMcpBridge ?? (({ entry }) => probeMcpBridge({ entry, spawn: scope.runtime.spawn, hostEnv: scope.hostEnv }, bridgeProbeOptions(scope.lifecycle, input.runId))),
       })
     : null;
 

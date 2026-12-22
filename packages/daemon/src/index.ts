@@ -82,6 +82,7 @@ export * from './event-log.js';
 export * from './close-status.js';
 export * from './idle-monitor.js';
 export * from './run-lifecycle.js';
+export type { ExactSecretsReader } from './run-exact-secrets.js';
 export { formatRunLogLine } from './run-log-lines.js';
 export { createDaemonRunServices, type DaemonRunServices } from './run-services.js';
 export {
