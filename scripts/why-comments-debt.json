@@ -2,6 +2,10 @@
   "version": 1,
   "allow": [
     {
+      "id": "eecdc9577b10",
+      "reason": "Obsolete: toolPermission is no longer checked (any signed-in user may run ordinary plugin tools), so the comment requiring hosts to name it would be false. The deprecation note on the field states the current contract."
+    },
+    {
       "id": "9347221c7061",
       "reason": "Isolation is no longer the default: cliIsolation now defaults to inherit-user, so this test's no-staging expectation follows the new default rather than isolation being off."
     },
