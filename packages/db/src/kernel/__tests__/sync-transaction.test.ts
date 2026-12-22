@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, test } from "vitest";
-import { withSyncSqliteTransaction } from "../sqlite/sync-transaction.js";
+import { withSyncSqliteTransaction } from "../../core/sync-transaction.js";
 
 describe("synchronous SQLite transactions", () => {
   test("rolls back a failed savepoint and lets the outer transaction commit", () => {
