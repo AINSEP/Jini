@@ -329,12 +329,22 @@ describe('antigravityAgentDef reasoning-effort declaration', () => {
   // `reasoningOptions` here instead would be a lie: it would offer
   // `gemini-3.1-pro-medium`, which does not exist and which `agy --model`
   // rejects outright.
-  it('declares reasoning-in-model-id with exactly the three recognized suffixes', () => {
+  it('declares reasoning-in-model-id with the four suffixes `agy models` uses, most expensive last', () => {
     expect(antigravityAgentDef.reasoningInModelId?.levels).toEqual([
       { id: 'high', label: 'High' },
       { id: 'medium', label: 'Medium' },
       { id: 'low', label: 'Low' },
+      { id: 'xhigh', label: 'XHigh' },
     ]);
+  });
+
+  it('lists the current Gemini families offline, with XHigh only where agy has it', () => {
+    const ids = antigravityAgentDef.fallbackModels.map((model) => model.id);
+    for (const base of ['gemini-4-neon', 'gemini-4-carbon', 'gemini-helium', 'gemini-4-hydrogen']) {
+      expect(ids).toEqual(expect.arrayContaining([`${base}-high`, `${base}-medium`, `${base}-low`]));
+    }
+    expect(ids.filter((id) => id.endsWith('-xhigh'))).toEqual(['gemini-4-neon-xhigh', 'gemini-helium-xhigh', 'gemini-4-hydrogen-xhigh']);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 
   // Mutually exclusive with `reasoningOptions` on purpose — a def carrying
