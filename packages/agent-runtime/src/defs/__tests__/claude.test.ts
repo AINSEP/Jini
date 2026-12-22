@@ -48,6 +48,8 @@ describe('claudeAgentDef shape', () => {
       'opus',
       'haiku',
       // The 2026-10-07 picker refresh adds current IDs ahead of retained pinned selections.
+      'claude-opus-5-6',
+      'claude-sonnet-5-6',
       'claude-opus-5-5',
       'claude-sonnet-5-5',
       'claude-haiku-5-5',

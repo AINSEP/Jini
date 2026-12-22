@@ -1,3 +1,11 @@
+## 0.7.45
+
+- Report a lost Claude, Codex or OpenCode CLI session as `details.kind: 'resume_failed'` on the run error, the kind ACP agents already use. Agent definitions can classify it with `isLostSessionError`.
+
+- Tool descriptions for `media_convert_video`, `publish_content_publish` and `source_control_execute_commit` no longer say the call waits for approval. The host decides that, so the text is now true with or without an approval card. `@jini-ai/core` documents what each `approval.confirmation` value means for hosts.
+
+- Accept and read UTF-16 text files that start with a byte order mark, such as tab-separated CSV exports from spreadsheet apps and ad platforms. `detectUnicodeEncoding` in `@jini-ai/core/text` names the encoding.
+
 ## 0.7.44
 
 - Codex resume now applies the launch's approval policy and sandbox. `LiveBinding.launch` carries the invocation arguments.

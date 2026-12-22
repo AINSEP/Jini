@@ -17,7 +17,7 @@ import type { SlideAssets } from './slide-ports.js';
 import type { DeckStore } from './store.js';
 import { designedDeckGuidance } from './guidance.js';
 import type { SlideDocuments } from './slide-ports.js';
-import type { SlideRenderer } from './slide-ports.js';
+import type { PptxSummary, SlideRenderer } from './slide-ports.js';
 
 export const deckGuidance = designedDeckGuidance + ' For structured outline decks, use deck.create with title, bullets, two-column, chart or image slides. ' +
   'For existing decks use deck.list by title, or use the open record ID on the Slides page. Read slide IDs and revision with deck.get, ' +
@@ -115,8 +115,10 @@ function registerDeckNavigation({ registry, store, navigate, setWorkspace }: Por
 }
 
 function registerDeckExport({ registry, store, exportFile, documents, renderer }: Ports & { registry: SlideToolRegistry }) {
-  const exportedFile = officeExportFile.extend({ revision: z.number().int().positive() });
-  registry.register(command({ id: 'deck.export', description: 'Export a slide deck to PDF or PPTX, or export one slide to PNG, and save the file to the Library.\nUse when: The user asks to download, export, or share a presentation as PDF or PowerPoint, or render a single slide as a PNG image.\nDon\'t use when: Confirming the saved deck state — use deck.save instead; presenting slides on screen — use deck.present instead.\nArguments: format (required: "pptx", "pdf", or "png"), id (optional deck slug or UUID from deck.list; defaults to the active deck), revision (optional positive integer from deck.get or prior edit), slideId (optional slide UUID, valid only when format is "png"; defaults to the first slide).\nReturns: For agent callers, exported Library file metadata (including path and Library reference) plus revision; for user callers, { name, bytes } or full SlideDeck for structured PPTX.\nSide effects: Renders the deck and saves a new exported file into the Library linked to the current chat. Does not modify the slide deck itself.\nFails when: Throws CommandRefusal with code INPUT if no deck is open/found, revision mismatches, slideId is passed with pdf/pptx, slideId is not found, or the host has no structured renderer; BUSY while undoing; or UNAVAILABLE if disabled.\nKeywords: export presentation, download pdf slides, save powerpoint pptx. Examples: "Export this deck as a PDF"; "Save slide 2 as a PNG image".',
+  const slideCount = z.number().int().nonnegative().optional();
+  const exportedFile = officeExportFile.extend({ revision: z.number().int().positive(),
+    editableSlides: slideCount, pictureSlides: slideCount });
+  registry.register(command({ id: 'deck.export', description: 'Export a slide deck to PDF or PPTX, or export one slide to PNG, and save the file to the Library.\nUse when: The user asks to download, export, or share a presentation as PDF or PowerPoint, or render a single slide as a PNG image.\nDon\'t use when: Confirming the saved deck state — use deck.save instead; presenting slides on screen — use deck.present instead.\nArguments: format (required: "pptx", "pdf", or "png"), id (optional deck slug or UUID from deck.list; defaults to the active deck), revision (optional positive integer from deck.get or prior edit), slideId (optional slide UUID, valid only when format is "png"; defaults to the first slide).\nReturns: For agent callers, exported Library file metadata (including path and Library reference) plus revision; for user callers, { name, bytes } or full SlideDeck for structured PPTX. In PPTX of designed (HTML) decks the text is editable; charts, drawings and special text effects stay pictures. Agent results count editableSlides and pictureSlides; slides counted in pictureSlides have no editable text, so tell the user.\nSide effects: Renders the deck and saves a new exported file into the Library linked to the current chat. Does not modify the slide deck itself.\nFails when: Throws CommandRefusal with code INPUT if no deck is open/found, revision mismatches, slideId is passed with pdf/pptx, slideId is not found, or the host has no structured renderer; BUSY while undoing; or UNAVAILABLE if disabled.\nKeywords: export presentation, download pdf slides, save powerpoint pptx. Examples: "Export this deck as a PDF"; "Save slide 2 as a PNG image".',
     input: deckExport, output: z.union([fullDeck, z.strictObject({ name: z.string(), bytes: z.custom<Uint8Array>((value) => value instanceof Uint8Array) }),
       exportedFile]), outputSchema: z.toJSONSchema(exportedFile),
     risk: 'local-reversible', apply: async (input, caller) => {
@@ -127,7 +129,9 @@ function registerDeckExport({ registry, store, exportFile, documents, renderer }
       const designed = isHtmlDeck(deck);
       // Preserve the renderer's editable PowerPoint export for decks without authored HTML.
       if (!designed && caller.actor === 'user') return deck;
-      const bytes = designed ? await renderer.render(deck, documents, format, index, caller.signal)
+      let summary: PptxSummary | undefined;
+      const onPptxSummary = (counts: PptxSummary) => { summary = counts; };
+      const bytes = designed ? await renderer.render(deck, documents, format, index, caller.signal, { onPptxSummary })
         : await renderStructuredDeck(deck, format, slideId, caller);
       if (caller.actor === 'user') return { name, bytes };
       // Rendering may take long enough for another writer to supersede the selected revision.
@@ -136,7 +140,7 @@ function registerDeckExport({ registry, store, exportFile, documents, renderer }
         chatId: caller.chatScope?.libraryChatId, signal: caller.signal,
         source: { id: deck.id, expectedRevision: deck.revision },
       });
-      return { ...file, revision: deck.revision };
+      return { ...file, revision: deck.revision, ...summary };
     } }));
 }
 

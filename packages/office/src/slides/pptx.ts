@@ -2,8 +2,10 @@ import { OfficeError } from '../core/errors.js';
 import { PDFDocument } from 'pdf-lib';
 import PptxGenJS from 'pptxgenjs';
 import { slideSize, type SlideDeck } from '../slides.js';
+import { addSlideText, writePptx } from './pptx-text.js';
 import type { SlideFailure as DocumentFailure } from './slide-ports.js';
-import type { OpenSlideCapture, PdfMerger, SlideCapture, SlideDocuments, SlideRenderer } from './slide-ports.js';
+import type { OpenSlideCapture, PdfMerger, SlideCapture, SlideDocuments, SlideRenderOptions, SlideRenderer } from './slide-ports.js';
+import type { SlideText } from './text-layer.js';
 
 const pdfMerger: PdfMerger = async ({ title, pages }) => {
   const result = await PDFDocument.create();
@@ -30,20 +32,42 @@ async function* printPages(deck: SlideDeck, documents: SlideDocuments, page: Sli
   }
 }
 
-async function makePptx(deck: SlideDeck, documents: SlideDocuments, page: SlideCapture) {
+/** Loads a slide ready for its picture. Text that could not be separated stays in that picture. */
+async function loadSlide(html: string, page: SlideCapture, report?: DocumentFailure): Promise<SlideText> {
+  await page.load(html);
+  // A host that cannot separate text makes every slide a picture.
+  if (!page.separateText) return { boxes: [], pictureText: true };
+  try {
+    return await page.separateText();
+  } catch (error) {
+    // Some of the text may already be hidden. A cancelled capture throws again here.
+    await page.load(html);
+    report?.({ operation: 'deck.pptx-text', error });
+    return { boxes: [], pictureText: true };
+  }
+}
+
+async function makePptx(deck: SlideDeck, documents: SlideDocuments, page: SlideCapture, { report, onPptxSummary }:
+  SlideRenderOptions & { report?: DocumentFailure | undefined }) {
   // Node ESM and the explicit TS loader expose the same package through different interop wrappers.
   const PowerPoint = (typeof PptxGenJS === 'function' ? PptxGenJS : (PptxGenJS as { default: unknown }).default) as typeof import('pptxgenjs').default;
   const result = new PowerPoint();
   result.layout = 'LAYOUT_16x9';
   result.title = deck.title;
+  const summary = { editableSlides: 0, pictureSlides: 0 };
   for (const [index, { content }] of deck.slides.entries()) {
     const slide = result.addSlide();
-    await page.load(await documents(deck, index));
+    const { boxes, pictureText } = await loadSlide(await documents(deck, index), page, report);
     const png = pngBase64((await page.captureScreenshot({})).bytes);
     slide.addImage({ data: `data:image/png;base64,${png}`, x: 0, y: 0, w: 10, h: 5.625, altText: content.title });
+    addSlideText(slide, boxes);
     if (content.notes) slide.addNotes(content.notes);
+    if (boxes.length) summary.editableSlides++;
+    else if (pictureText) summary.pictureSlides++;
   }
-  return new Uint8Array(await result.write({ outputType: 'nodebuffer', compression: true }) as Buffer);
+  const bytes = await writePptx(result);
+  onPptxSummary?.(summary);
+  return bytes;
 }
 
 function assertCaptureActive(signal?: AbortSignal) {
@@ -79,6 +103,7 @@ export function createSlideRenderer({ open, merge = pdfMerger, report }: {
         load: (html) => check(() => page.load(html)),
         captureScreenshot: (...args) => check(() => page.captureScreenshot(...args)),
         print: () => check(() => page.print()),
+        ...(page.separateText && { separateText: () => check(() => page.separateText!()) }),
         close,
       }));
     } catch (error) {
@@ -94,10 +119,10 @@ export function createSlideRenderer({ open, merge = pdfMerger, report }: {
       await page.load(html);
       return pngBase64((await page.captureScreenshot({})).bytes);
     }),
-    render: (deck, documents, format, index, signal) =>
+    render: (deck, documents, format, index, signal, options) =>
       withPage(format === 'pdf' ? 1 : 2, signal, async (page) => {
         if (format === 'pdf') return merge({ title: deck.title, pages: printPages(deck, documents, page) });
-        if (format === 'pptx') return makePptx(deck, documents, page);
+        if (format === 'pptx') return makePptx(deck, documents, page, { ...options, report });
         await page.load(await documents(deck, index));
         const { bytes: png } = await page.captureScreenshot({});
         if (!png.length) throw new OfficeError('bad-format', 'Slide capture returned no image.');

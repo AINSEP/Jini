@@ -54,7 +54,7 @@ describe("browserTimeoutSchedule", () => {
   });
 });
 
-test("a message-less checkpoint poll keys its ETag by run id and a failed poll returns null without moving it", async () => {
+test("a message-less checkpoint poll keys its ETag by run id and a failed poll rejects without moving it", async () => {
   const request = vi.fn<typeof fetch>()
     .mockResolvedValueOnce(new Response(JSON.stringify({ message: { id: "m" } }), { headers: { ETag: "e1" } }))
     .mockResolvedValueOnce(new Response(null, { status: 304 }))
@@ -66,7 +66,7 @@ test("a message-less checkpoint poll keys its ETag by run id and a failed poll r
   // Another run's poll does not borrow this run's ETag.
   expect(await ports.read({ runId: "s" }, { recover: false })).toBeNull();
   expect(request).toHaveBeenLastCalledWith("/runs/s/checkpoint", { method: "GET", credentials: "same-origin" });
-  expect(await ports.read({ runId: "r" }, { recover: false })).toBeNull();
+  await expect(ports.read({ runId: "r" }, { recover: false })).rejects.toThrow("HTTP 503");
   expect(request).toHaveBeenLastCalledWith("/runs/r/checkpoint", { method: "GET", credentials: "same-origin", headers: { "If-None-Match": "e1" } });
   expect(await ports.read({ runId: "r" }, { recover: false })).toBeNull();
   expect(request).toHaveBeenLastCalledWith("/runs/r/checkpoint", { method: "GET", credentials: "same-origin", headers: { "If-None-Match": "e1" } });

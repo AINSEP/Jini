@@ -1,3 +1,4 @@
+import type { LostSessionWatch } from './lost-session.js';
 import { observeStartupPayload } from './startup-timing.js';
 import { fromChildExit } from '@jini-ai/core/redaction';
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
@@ -57,10 +58,11 @@ function createStreamHandlerForDef({ def, streamFormat, streams, strategies }: {
   }
 }
 
-export function createChildStreamHandler({ ctx, signals, bridge, enqueueEmit, input, modelReceipt }: {
+export function createChildStreamHandler({ ctx, signals, bridge, enqueueEmit, input, modelReceipt, lostSession }: {
   ctx: WireChildLifecycleContext; signals: ChildRunSignals; bridge: ChildBridgeState;
   enqueueEmit: ReturnType<typeof createRunEventQueue>['enqueueEmit'];
   input: ReturnType<typeof createChildInput>; modelReceipt: ReturnType<typeof createModelReceiptTracker>;
+  lostSession: LostSessionWatch;
 }, _options = {}): StreamHandler | null {
   const { runId, def, streamFormat, lifecycle } = ctx;
   if (streamFormat === 'plain') return null;
@@ -92,7 +94,7 @@ export function createChildStreamHandler({ ctx, signals, bridge, enqueueEmit, in
       });
     }
     if (translation.kind === 'error') {
-      enqueueEmit(() => lifecycle.emit({ runId: runId, input: { event: 'error', data: translation.payload } }));
+      enqueueEmit(() => lifecycle.emit({ runId: runId, input: { event: 'error', data: lostSession.tag(translation.payload) } }));
     }
     if (translation.kind === 'turn-end') {
       input.handleTurnEnd(translation.stopReason);

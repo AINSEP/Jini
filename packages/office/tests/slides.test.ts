@@ -3,6 +3,11 @@ import { createChatDeckSpec } from '../src/slides/react/chat-deck.js';
 import { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
+import JSZip from 'jszip';
+import { parseHTML } from 'linkedom';
+import { createSlideRenderer } from '../src/slides/pptx.js';
+import type { PptxSummary, SlideCapture } from '../src/slides/slide-ports.js';
+import { readSlideText, slideTextScript, type SlideText } from '../src/slides/text-layer.js';
 import { blankSlide, createDeckStore, createDeckPort, createMemoryDeckPersistence, pointsFrom, slidesHash, deckIdFromHash, presentationFromHash } from '../src/slides.js';
 import { deckChannels, chatDeckComponentId } from '../src/slides/compatibility.js';
 import { createSlideDocuments, compileSlideCss, sanitizeSlide, sanitizeStyle } from '../src/slides/html.js';
@@ -221,5 +226,212 @@ describe('Slides SQLite workspace storage', () => {
     expect(overlays.get(markup)).toBeUndefined();
     expect(otherOverlays.get(markup)?.note).toBe('Other workspace');
     expect(changed).toHaveBeenCalledTimes(3);
+  });
+});
+
+const titleBox: SlideText = { pictureText: false, boxes: [{
+  x: 96, y: 48, w: 480, h: 60, align: 'left', lineHeight: 60,
+  runs: [{ text: 'Quarterly review', font: '"DM Sans", sans-serif', size: 48, bold: true, italic: false, underline: false,
+    color: '1C1F1D', alpha: 1, spacing: 0 }],
+}] };
+
+it('keeps underlined and struck text in slide HTML', () => {
+  const html = '<p><u>one</u> <s>two</s> <ins>three</ins> <del>four</del></p>';
+  expect(sanitizeSlide({ layout: 'html', html, title: '', notes: '', section: '', footnote: '', chrome: true })).toMatchObject({ html });
+});
+
+describe('Editable PowerPoint text', () => {
+  const deck = { id: 'deck', revision: 1, title: 'Deck', theme: 'paper' as const, canUndo: false,
+    slides: [{ id: 'one', content: blankSlide('title') }] };
+  async function exportDeck(separateText?: SlideCapture['separateText'], signal?: AbortSignal) {
+    const load = vi.fn(async () => {});
+    const report = vi.fn();
+    const summaries: PptxSummary[] = [];
+    const renderer = createSlideRenderer({ report, open: async () => ({ load, ...(separateText && { separateText }),
+      captureScreenshot: async () => ({ bytes: new Uint8Array([1]), mime: 'image/png', width: 1920, height: 1080 }),
+      print: async () => new Uint8Array(), close: async () => {} }) });
+    const bytes = await renderer.render(deck, async () => '<p>Slide</p>', 'pptx', 0, signal,
+      { onPptxSummary: (summary) => summaries.push(summary) });
+    const xml = await (await JSZip.loadAsync(bytes)).file('ppt/slides/slide1.xml')!.async('string');
+    return { xml, load, report, summaries };
+  }
+  const pictures = (xml: string) => xml.match(/<p:pic>/gu)?.length;
+
+  it('adds native text over the slide picture', async () => {
+    const { xml, summaries } = await exportDeck(async () => titleBox);
+    expect(xml).toContain('<a:t>Quarterly review</a:t>');
+    expect(xml).toContain('<a:off x="914400" y="457200"/>');
+    expect(xml).toContain('<a:srgbClr val="1C1F1D"/>');
+    expect(xml).toContain('typeface="DM Sans"');
+    expect(pictures(xml)).toBe(1);
+    expect(summaries).toEqual([{ editableSlides: 1, pictureSlides: 0 }]);
+  });
+
+  it('writes the paragraph settings once, before the first run', async () => {
+    const [box] = titleBox.boxes;
+    const [run] = box!.runs;
+    const { xml } = await exportDeck(async () => ({ pictureText: false, boxes: [{ ...box!, runs: [
+      { ...run!, text: 'Plain\nand ' }, { ...run!, text: 'slanted', italic: true }] }] }));
+    const paragraph = xml.match(/<a:p>.*?<\/a:p>/su)![0];
+    expect(paragraph.match(/<a:pPr\b/gu)).toHaveLength(1);
+    expect(paragraph).toMatch(/^<a:p><a:pPr\b[^>]*algn="l"/u);
+    expect([...paragraph.matchAll(/<a:t>(.*?)<\/a:t>|(<a:br\/>)/gu)].map(([, text, br]) => text ?? br)).toEqual(['Plain', '<a:br/>', 'and ', 'slanted']);
+  });
+
+  it.each([
+    ['ui-monospace, SFMono-Regular, Menlo, monospace', 'Courier New'],
+    ["ui-serif, 'New York', Georgia, serif", 'Times New Roman'],
+    ["ui-sans-serif, system-ui, 'Segoe UI', sans-serif", 'Arial'],
+    ["'Space Grotesk', ui-sans-serif, sans-serif", 'Space Grotesk'],
+  ])('writes the font stack %s as %s', async (font, face) => {
+    const [box] = titleBox.boxes;
+    const { xml } = await exportDeck(async () => ({ pictureText: false, boxes: [{ ...box!, runs: [{ ...box!.runs[0]!, font }] }] }));
+    expect(xml).toContain(`<a:latin typeface="${face}"`);
+  });
+
+  it('drops control characters that XML does not allow', async () => {
+    const [box] = titleBox.boxes;
+    const { xml } = await exportDeck(async () => ({ pictureText: false, boxes: [{ ...box!, runs: [{ ...box!.runs[0]!, text: 'One\u000BTwo\tThree' }] }] }));
+    expect(xml).toContain('<a:t>One Two\tThree</a:t>');
+  });
+
+  it('keeps the exact width of justified text', async () => {
+    const { xml } = await exportDeck(async () => ({ pictureText: false, boxes: [{ ...titleBox.boxes[0]!, align: 'justify' }] }));
+    expect(xml).toContain('<a:ext cx="4572000" cy="571500"/>');
+  });
+
+  it('keeps a picture-only export for a host that cannot separate text', async () => {
+    const { xml, load, summaries } = await exportDeck();
+    expect(xml).not.toContain('<a:t>Quarterly review</a:t>');
+    expect(pictures(xml)).toBe(1);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(summaries).toEqual([{ editableSlides: 0, pictureSlides: 1 }]);
+  });
+
+  it('counts a slide without any text in neither number', async () => {
+    const { summaries } = await exportDeck(async () => ({ boxes: [], pictureText: false }));
+    expect(summaries).toEqual([{ editableSlides: 0, pictureSlides: 0 }]);
+  });
+
+  it('reloads and exports a picture when reading the text fails', async () => {
+    const error = new Error('script failed');
+    const { xml, load, report, summaries } = await exportDeck(async () => { throw error; });
+    expect(pictures(xml)).toBe(1);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(report).toHaveBeenCalledWith({ operation: 'deck.pptx-text', error });
+    expect(summaries).toEqual([{ editableSlides: 0, pictureSlides: 1 }]);
+  });
+
+  it('still cancels while text is being read', async () => {
+    const controller = new AbortController();
+    const failing = async (): Promise<SlideText> => { controller.abort(); throw new Error('page closed'); };
+    await expect(exportDeck(failing, controller.signal)).rejects.toMatchObject({ code: 'cancelled' });
+  });
+
+});
+
+describe('Editable PowerPoint export tool', () => {
+  it('returns the slide counts with an exported HTML deck', async () => {
+    using db = new DatabaseSync(':memory:');
+    const store = openSlideDecks({ db, changed: () => {} });
+    const saved = store.create({ title: 'Html', slides: [{ ...blankSlide('html'), layout: 'html', html: '<p>Hi</p>',
+      section: '', footnote: '', chrome: false }] });
+    const registrations = new Map<string, (input: unknown) => unknown>();
+    const renderer = { capture: async () => '', render: async (...args: unknown[]) => {
+      (args[5] as { onPptxSummary(summary: PptxSummary): void }).onPptxSummary({ editableSlides: 1, pictureSlides: 0 });
+      return new Uint8Array();
+    } };
+    registerDeckCommands({
+      registry: { register: (tool) => registrations.set(tool.id, (input) => tool.apply(tool.input.parse(input), { actor: 'agent' })) },
+      store, documents: async () => '', renderer,
+      assets: { chart: async () => ({ series: 'Value', points: [] }), image: async () => new Uint8Array() },
+      exportFile: async () => ({ libraryId: saved.id, name: 'Html.pptx', reference: 'output', path: 'Html.pptx' }),
+      navigate: () => {}, setWorkspace: () => {},
+    });
+    await expect(registrations.get('deck.export')!({ id: saved.id, format: 'pptx' }))
+      .resolves.toMatchObject({ editableSlides: 1, pictureSlides: 0 });
+  });
+});
+
+// linkedom has no layout or styles, so both are stubbed: data-style and data-rect describe each element.
+async function readText(body: string) {
+  const { document } = parseHTML(`<html><head></head><body><div class="jini-office-slide">${body}</div></body></html>`);
+  const rectOf = (element: Element) => {
+    const [left = 0, top = 0, width = 960, height = 540] = element.getAttribute('data-rect')?.split(' ').map(Number) ?? [];
+    return { left, top, width, height, right: left + width, bottom: top + height };
+  };
+  for (const element of [document.body, ...document.querySelectorAll('*')]) {
+    Object.assign(element, { getBoundingClientRect: () => rectOf(element as unknown as Element) });
+  }
+  Object.assign(document, {
+    elementFromPoint: () => document.querySelector('.jini-office-slide'),
+    createRange: () => {
+      let parent: Element;
+      return { selectNodeContents: (node: Node) => { parent = node.parentNode as Element; },
+        getClientRects: () => [rectOf(parent)] };
+    },
+  });
+  const computed = (element: Element, pseudo?: string) => pseudo ? { content: 'none' } : {
+    display: /^(span|b|u|br)$/u.test(element.localName) ? 'inline' : 'block',
+    fontFamily: 'Arial', fontSize: '20px', fontWeight: element.localName === 'b' ? '700' : '400', color: 'rgb(16, 32, 48)',
+    whiteSpace: 'normal', textAlign: 'start', textTransform: 'none',
+    textDecorationLine: element.localName === 'u' ? 'underline' : 'none',
+    ...Object.fromEntries(element.getAttribute('data-style')?.split(';').map((rule) => rule.split(':')) ?? []),
+  };
+  const run = new Function('document', 'getComputedStyle', 'requestAnimationFrame', `return ${slideTextScript}`);
+  const result = readSlideText(await run(document, computed, (done: () => void) => done()));
+  return { ...result, html: document.body.innerHTML };
+}
+
+describe('Slide text script', () => {
+  it('returns one box per block with a run per style and hides only that text', async () => {
+    const { boxes, pictureText, html } = await readText(
+      '<p data-rect="10 20 300 24">Hello   <b data-rect="70 20 50 24">bold</b> <u data-rect="130 20 60 24">line</u><br>  <span data-rect="10 44 40 24">next</span> </p>');
+    expect(pictureText).toBe(false);
+    expect(boxes).toHaveLength(1);
+    expect(boxes[0]!.runs.map(({ text, bold, underline }) => [text, bold, underline])).toEqual(
+      [['Hello ', false, false], ['bold', true, false], [' ', false, false], ['line', false, true], ['\nnext', false, false]]);
+    expect(boxes[0]!.runs[0]!.color).toBe('102030');
+    expect(html).toContain('<jini-hide');
+    expect(html).toContain('text-decoration-color');
+    expect(html).toMatch(/transition:\s*none/u);
+  });
+
+  it('sizes a line by its largest text, whichever comes first', async () => {
+    const { boxes } = await readText('<p data-style="lineHeight:24px"><span data-rect="0 60 20 26" data-style="lineHeight:28px">$</span>' +
+      '<b data-rect="20 20 80 78" data-style="lineHeight:60px">42</b></p>');
+    expect(boxes[0]).toMatchObject({ y: 29, h: 60, lineHeight: 60, wrap: false });
+  });
+
+  it.each([[true, ' '], [false, '<br>']])('sets wrap to %s for two lines joined by "%s"', async (wrap, join) => {
+    const { boxes } = await readText(`<p><span data-rect="0 0 90 20">One</span>${join}<span data-rect="0 20 90 20">two</span></p>`);
+    expect(boxes[0]!.wrap).toBe(wrap);
+  });
+
+  it('keeps text that was only moved, such as a centred box, editable', async () => {
+    const { boxes } = await readText('<p data-style="transform:matrix(1, 0, 0, 1, -50, 0)">Moved</p>');
+    expect(boxes[0]!.runs[0]!.text).toBe('Moved');
+  });
+
+  it.each([
+    ['drawing text', '<svg><text>Axis</text></svg>'],
+    ['turned text', '<p data-style="transform:matrix(0, 1, -1, 0, 0, 0)">Turned</p>'],
+    ['lines pushed aside by a float', '<p data-rect="80 0 200 20">Beside<br><b data-rect="10 24 200 20">below</b></p>'],
+    ['faded ancestors', '<div data-style="opacity:0.5"><p>Faded</p></div>'],
+    ['gradient text', '<p data-style="backgroundClip:text">Shiny</p>'],
+    ['a superscript', '<p>x<span data-style="verticalAlign:super">2</span></p>'],
+    ['a superscript raised by an offset', '<p>x<span data-style="position:relative;top:-9px"><b>2</b></span></p>'],
+    ['lines of different heights', '<p><b data-rect="0 0 90 60">Big</b><br><span data-rect="0 60 90 20">small</span><br><span data-rect="0 80 90 20">small</span></p>'],
+    ['a highlighted phrase', '<p>Some <span data-style="backgroundColor:rgb(255, 240, 0)">marked</span> words</p>'],
+    ['a wide gap between words', '<p>Some <span data-style="marginLeft:64px">spaced</span> words</p>'],
+    ['a coloured underline', '<p>Some <u data-style="textDecorationColor:rgb(255, 0, 0)">lined</u> words</p>'],
+    ['a shadow', '<p data-style="textShadow:1px 1px black">Shadow</p>'],
+    ['a box inside a sentence', '<p>Before <span data-style="display:inline-block">badge</span> after</p>'],
+    ['clipped text', '<div data-rect="0 0 50 20" data-style="overflowX:hidden"><p data-rect="0 0 200 20">Truncated</p></div>'],
+  ])('leaves %s in the picture', async (_name, body) => {
+    const { boxes, pictureText, html } = await readText(body);
+    expect(boxes).toEqual([]);
+    expect(pictureText).toBe(true);
+    expect(html).not.toContain('<jini-hide');
   });
 });

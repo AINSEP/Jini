@@ -58,6 +58,18 @@ export type TurnResult = {
   readonly diagnostics: readonly ProjectDiagnostic[];
 };
 export interface ProjectSnapshot { readonly revisionId: string }
+/** A saved file that is not valid UTF-8. `sha256` is the lowercase hex digest of its exact bytes. */
+export interface RevisionBinary {
+  readonly path: string;
+  readonly sha256: string;
+  readonly size: number;
+}
+/** Every file of one saved revision, once: UTF-8 files in `parts`, all others in `binaries`, sorted by path. */
+export interface RevisionContents {
+  readonly revisionId: string;
+  readonly parts: Readonly<Record<string, string>>;
+  readonly binaries: readonly RevisionBinary[];
+}
 export interface FileTreeProject {
   readonly target: EditTarget;
   readonly history: EditHistory;
@@ -70,5 +82,14 @@ export interface FileTreeProject {
   applyEdits(input: { readonly edits: readonly ProposedEdit[] }, options?: { readonly label?: string }): Promise<readonly ApplyOutcome[]>;
   snapshot(): Promise<ProjectSnapshot>;
   restore(input: { readonly snapshot: ProjectSnapshot }, options?: { readonly label?: string }): Promise<RevisionToken>;
+  /** Reads a saved revision without capturing or changing the working tree.
+   * @throws ProjectError SNAPSHOT_EXPIRED when the revision is no longer retained.
+   */
+  readRevision(input: { readonly revisionId: string }): Promise<RevisionContents>;
+  /** Returns a copy of one file's exact bytes, text or binary, as saved in that revision.
+   * @throws ProjectError SNAPSHOT_EXPIRED when the revision is no longer retained.
+   * @throws ProjectError INVALID_PATH when the revision has no file at that path.
+   */
+  readBytes(input: { readonly revisionId: string; readonly relativePath: string }): Promise<Uint8Array>;
   close(): Promise<void>;
 }

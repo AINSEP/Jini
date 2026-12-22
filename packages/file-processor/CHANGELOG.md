@@ -1,4 +1,8 @@
-## Unreleased
+## 0.7.45
+
+- Read PowerPoint files. `@jini-ai/file-processor/read/pptx` adds `pptxExtractor` for file readers and `readPptx`, which returns slides, notes, theme colors and fonts, layouts with placeholder positions, and embedded pictures.
+
+- Accept and read UTF-16 text files that start with a byte order mark, such as tab-separated CSV exports from spreadsheet apps and ad platforms. `detectUnicodeEncoding` in `@jini-ai/core/text` names the encoding.
 
 - Document the six opt-in format adapter subpaths and their individual peer install commands.
 - The package installs `yauzl` for ZIP inspection. Hosts still install Mammoth or ExcelJS when opting into their document adapters.

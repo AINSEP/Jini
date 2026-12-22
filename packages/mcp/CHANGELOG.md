@@ -1,3 +1,7 @@
+## 0.7.45
+
+- Changing access for an external connection id that does not exist now says so and names the fields that create a connection.
+
 ## 0.7.44
 
 - Say in `external_mcp_test_connection` that, without live probing, a passing result means only that the saved configuration resolves.

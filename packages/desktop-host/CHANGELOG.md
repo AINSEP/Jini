@@ -1,3 +1,7 @@
+## 0.7.45
+
+- Log the update install handoff, and log again when the fallback timer quits the app. The new message-table entries are optional.
+
 ## 0.7.44
 
 - `createFileLogger` now creates the log folder and reports the first failed write, with its error code, through diagnostics or the console.

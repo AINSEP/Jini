@@ -49,6 +49,11 @@ better-sqlite3 connection or use `openNodeSqlite` from `@jini-ai/db/sqlite`
 as the optional Node adapter. Existing `openSlideDecks({ db, changed })` and
 `openSlideMarkups(db)` calls still initialize the schema and use `default`.
 
+PowerPoint export of HTML slide decks places native text boxes over a picture of
+each slide. Charts, drawings and special text effects stay in the picture, along
+with the rest of their text block. A custom `SlideCapture` needs the optional
+`separateText` method for editable text; without it each slide is one picture.
+
 To delete a saved deck, call
 `decks.deleteDeck({ deckId, workspaceId, expectedRevision })`. A revision
 mismatch throws an `OfficeError` with code `stale-delete-revision`. The delete
@@ -119,7 +124,7 @@ The signing adapter accepts an injected draft repository and file library. The c
 
 ### Document adapters
 
-- `@jini-ai/office/docs/docx` reads editable DOCX HTML and legacy Word text and writes DOCX bytes.
+- `@jini-ai/office/docs/docx` reads editable DOCX HTML, legacy Word text, Markdown and UTF-8 plain text, and writes DOCX bytes.
 - `@jini-ai/office/docs/print` produces PDF bytes and HTML or Markdown downloads.
 - `@jini-ai/office/docs/tiptap` exports the browser editor and its imperative mount adapter.
 - `@jini-ai/office/docs/styles.css` supplies optional document and editor styles.

@@ -221,6 +221,23 @@ describe('mountJsonRoute reporter mode', () => {
     expect(h.log).toEqual(['start', 'end', 'write 422']);
   });
 
+  it('an opted-in host policy that rethrows the error it was given leaves the record to Express', async () => {
+    const h = harness();
+    const original = { status: 422 };
+    const nextError = vi.fn();
+    const post = await h.mount({ handle: () => { throw original; }, ports: { onError: ({ error }) => { throw error; } } }, {
+      mountOptions: { preserveHostErrorRouting: true },
+      errorMiddleware: (error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+        nextError(error);
+        res.status(422).json({ host: 'refused' });
+      },
+    });
+    const response = await post();
+    expect(response.status).toBe(422);
+    expect(nextError.mock.calls[0]?.[0]).toBe(original);
+    expect([h.calls.record, h.entries.length, h.reports.length]).toEqual([0, 0, 0]);
+  });
+
   it('an opted-in pre-header JSON or buffered raw write failure uses the existing host writer once', async () => {
     const h = harness();
     const reportInternalError = createReporterRouteInternalError({ reporter: h.errors.reporter });

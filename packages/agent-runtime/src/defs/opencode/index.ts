@@ -83,6 +83,9 @@ export const opencodeAgentDef = {
     // `sessionID` captured from the stream, not a daemon-minted id.
     resumesSessionViaCli: true,
     capturesSessionIdFromStream: true,
+    // opencode 1.18.31 `run -s <unknown>` prints `Error: Session not found` to stderr. It names no
+    // id, so only a whole line in the CLI's own error shape counts.
+    isLostSessionError: ({ line }) => /^(?:Error: )?Session not found(?::|$)/.test(line),
     streamFormat: 'json-event-stream',
     liveChat: { transport: 'acp', peerTurns: 'record-only', acpArgs: () => ['acp'] },
     resumesSessionViaAcpLoad: true,
