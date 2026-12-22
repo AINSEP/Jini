@@ -65,3 +65,75 @@ test('routes the shared Office catalog to the spreadsheet editor with an opaque 
   assert.equal(root.childElementCount, 0);
   window.close();
 });
+
+test('reopens the workbook after an outside change, once the open cell edit is saved', async () => {
+  const { window } = new JSDOM(fragment);
+  const timers = new Set();
+  Object.assign(window, {
+    ResizeObserver: class { observe() {} disconnect() {} },
+    matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+    setTimeout: callback => { timers.add(callback); return callback; },
+    clearTimeout: callback => timers.delete(callback),
+  });
+  for (const size of ['clientWidth', 'clientHeight']) Object.defineProperty(window.HTMLElement.prototype, size, { value: 100 });
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const tick = () => {
+    const due = [...timers];
+    timers.clear();
+    for (const callback of due) callback();
+    return settle();
+  };
+  const root = window.document.querySelector('section');
+  const title = () => root.querySelector('[data-title]').textContent;
+  const target = { ref: 'budget' };
+  let revision = 1;
+  let opened = 0;
+  let unsubscribed = 0;
+  let editing = false;
+  let grid;
+  let notify;
+  const snapshot = () => ({ title: 'Budget ' + revision, revision, pending: 0, canUndo: false, charts: [],
+    workbook: { format: 'xlsx', worksheets: [{ name: 'Data', rows: 1, columns: 1, cells: [] }] } });
+  const app = mountOfficeSpreadsheets({ root }, {
+    target,
+    appearance: () => ({ locale: 'en', dark: false }),
+    bindings: {
+      open: async () => { opened++; return snapshot(); },
+      patch: async () => { revision++; return snapshot(); },
+    },
+    loadGrid: async () => options => {
+      grid = options;
+      return { selection: () => undefined, capture: () => ({}), editing: () => editing, setDark() {}, setLocale() {}, dispose() {} };
+    },
+    subscribe: (subscribed, changed) => {
+      assert.deepEqual(subscribed, target);
+      notify = changed;
+      return () => { unsubscribed++; };
+    },
+  });
+  await app.ready;
+  await settle();
+  revision = 2;
+  notify();
+  await settle();
+  assert.equal(title(), 'Budget 2');
+
+  editing = true;
+  grid.onEditing();
+  notify();
+  await tick();
+  assert.equal(opened, 2);
+  editing = false;
+  await tick();
+  assert.equal(title(), 'Budget 3');
+  await tick();
+  assert.equal(opened, 3);
+
+  grid.onEditing();
+  notify();
+  app.destroy();
+  await tick();
+  assert.equal(opened, 3);
+  assert.equal(unsubscribed, 1);
+  window.close();
+});

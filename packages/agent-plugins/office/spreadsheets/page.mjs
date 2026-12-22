@@ -165,6 +165,22 @@ function editorTransport(invoke) {
   };
 }
 
+/** Reopens the workbook after a change made outside this page. */
+function followChanges({ state, target, subscribe, refresh, view }) {
+  let timer;
+  const changed = () => {
+    view.clearTimeout(timer);
+    // Let a running request or an unfinished save settle first. After a failed save, `refresh` keeps the edits on screen.
+    if (state.loading || (state.dirty && !state.failed)) timer = view.setTimeout(changed, 400);
+    else refresh();
+  };
+  const unsubscribe = subscribe?.(target, changed);
+  return () => {
+    view.clearTimeout(timer);
+    unsubscribe?.();
+  };
+}
+
 function translateControls(root, t) {
   for (const element of root.querySelectorAll('[data-action], summary')) element.textContent = t(element.textContent.trim());
   root.setAttribute('aria-label', t('Spreadsheets'));
@@ -199,9 +215,12 @@ export function mountOfficeSpreadsheets({ root, invoke, page }, options = {}) {
     t, mountChart: options.mountChart, report, signal });
   actions({ root, state, bindings, target, change: editor.change, save: editor.save, report, signal });
   renderChrome(root, state, t, bindings);
-  return { ready: refresh(), refresh, destroy() {
+  const ready = refresh();
+  const unfollow = followChanges({ state, target, subscribe: options.subscribe, refresh, view: root.ownerDocument.defaultView });
+  return { ready, refresh, destroy() {
     if (signal.aborted) return;
     listeners.abort();
+    unfollow();
     editor.destroy();
   } };
 }
