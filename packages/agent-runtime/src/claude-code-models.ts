@@ -34,7 +34,8 @@ import { defaultRuntimeState, type AgentRuntimeState } from './runtime-state.js'
  * `scripts/check-model-fallback-freshness.ts` so the freshness guard and the runtime can never
  * disagree about what that cache says.
  */
-import { execFile } from 'node:child_process';
+import { execFile, type ChildProcess, type ExecFileOptions, type SpawnOptions } from 'node:child_process';
+import { killProbeTree } from './probe-tree.js';
 import { observeDiscoveryProcess } from './discovery-policy.js';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -212,22 +213,28 @@ function runInitializeProbe(bin: string, env: RuntimeEnv): Promise<string | null
     try {
       const { platform, fallbackComSpec } = ambientCommandShell({});
       const invocation = planCommandInvocation({ command: bin, platform, env }, { args: [...CLAUDE_CODE_INITIALIZE_ARGS], fallbackComSpec });
-      const child = execFile(
-        invocation.command,
-        invocation.args,
-        {
-          env: env as NodeJS.ProcessEnv,
-          // Neutral cwd, same reason as `invocation.ts#execAgentFile`: a metadata probe must never
-          // pick up (or write into) a project directory.
-          cwd: os.tmpdir(),
-          timeout: CLAUDE_CODE_INIT_TIMEOUT_MS,
-          maxBuffer: 8 * 1024 * 1024,
-          windowsHide: true,
-          windowsVerbatimArguments: invocation.windowsVerbatimArguments,
-        },
+      const ownGroup = process.platform !== 'win32';
+      // execFile forwards `detached` to spawn at runtime, but its typings omit it.
+      const options: ExecFileOptions & Pick<SpawnOptions, 'detached'> = {
+        env: env as NodeJS.ProcessEnv,
+        // Neutral cwd, same reason as `invocation.ts#execAgentFile`: a metadata probe must never
+        // pick up (or write into) a project directory.
+        cwd: os.tmpdir(),
+        timeout: CLAUDE_CODE_INIT_TIMEOUT_MS,
+        maxBuffer: 8 * 1024 * 1024,
+        detached: ownGroup,
+        windowsHide: true,
+        windowsVerbatimArguments: invocation.windowsVerbatimArguments,
+      };
+      let child: ChildProcess | undefined;
+      // Armed before execFile's own timeout, which stops only the direct child.
+      const treeTimer = setTimeout(() => killProbeTree({ child, signal: 'SIGTERM' }, { ownGroup }), CLAUDE_CODE_INIT_TIMEOUT_MS);
+      treeTimer.unref();
+      child = execFile(invocation.command, invocation.args, options, (_err, stdout) => {
+        clearTimeout(treeTimer);
         // A timeout or non-zero exit still hands back what was captured; the parser decides.
-        (_err, stdout) => resolve(stdout),
-      );
+        resolve(String(stdout));
+      });
       void observeDiscoveryProcess(child);
       child.stdin?.on('error', () => {});
       child.stdin?.end(CLAUDE_CODE_INITIALIZE_REQUEST);
