@@ -11,7 +11,8 @@ const positiveInteger = z.number().int().positive();
 const jobSettings = z.object({
   job: z.object({ kind: text, input: z.unknown() }).nullish(),
   limits: z.object({ timeMs: positiveInteger.optional(), tokens: positiveInteger.optional(), costMicros: positiveInteger.optional() }).nullish(),
-  grants: z.object({ browser: z.enum(['none', 'read', 'full']).optional(), denyTools: z.array(text).optional() }).nullish(),
+  grants: z.object({ browser: z.enum(['none', 'read', 'full']).optional(), denyTools: z.array(text).optional(),
+    actions: z.array(z.object({ toolId: text, input: z.record(z.string(), z.unknown()) })).max(20).optional() }).nullish(),
   delivery: z.object({
     channels: z.array(text), severity: z.enum(['low', 'normal', 'high', 'critical']),
     meta: z.record(z.string(), z.string()).optional(),
@@ -109,11 +110,19 @@ function changesSpend(previous: Routine, next: Routine): boolean {
   return next.spend?.autoPay === true && scheduleZone(previous.schedule) !== scheduleZone(next.schedule);
 }
 
-/** An agent's proposed change needs approval only for a protected job or changed spending authority. */
+const approvesActions = ({ grants }: Pick<RoutineUpdateInput, 'grants'>) => (grants?.actions?.length ?? 0) > 0;
+
+/** The person approved these actions for one job at one time, so changing either needs a new decision. */
+function changesApprovedActions(previous: Routine, next: Routine): boolean {
+  return approvesActions(next) && (['grants', 'job', 'prompt', 'schedule'] as const)
+    .some(key => !isDeepStrictEqual(next[key] ?? null, previous[key] ?? null));
+}
+
+/** An agent's proposed change needs approval only for a protected job, changed spending authority or pre-approved actions. */
 export function routineApprovalRequired(input: RoutineCreateInput | RoutineUpdateInput, scheduler: ValidationScheduler, previous?: Routine): boolean {
-  if (!previous) return input.spend?.autoPay === true || protectedHandler(scheduler, input.job) !== undefined;
+  if (!previous) return input.spend?.autoPay === true || approvesActions(input) || protectedHandler(scheduler, input.job) !== undefined;
   const next = { ...previous, ...input };
-  if (changesSpend(previous, next)) return true;
+  if (changesSpend(previous, next) || changesApprovedActions(previous, next)) return true;
   const handler = protectedHandler(scheduler, next.job);
   return handler !== undefined && changesRunningJob(previous, next, handler);
 }

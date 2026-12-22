@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { assertCompatiblePeerRanges } from '../lib/peer-range-compatibility.js';
+import { assertCompatiblePeerRanges, assertDistributionPeersCurrent } from '../lib/peer-range-compatibility.js';
 import { checkPeerRanges } from '../check-peer-ranges.js';
 
 const cms053 = { name: '@jini-ai/cms', version: '0.5.3', peerDependencies: { parse5: '^7.3.0' },
@@ -89,4 +89,11 @@ describe('public workspace peer compatibility', () => {
         'parse5: @jini-ai/cms (^7.3.0) and @jini-ai/cms-forms (^8.0.1) have no common version');
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
+});
+
+it('names a provider distribution peer range left behind by a version bump', () => {
+  const core = { name: '@jini-ai/core', version: '1.0.1' };
+  const distribution = (range: string) => ({ name: '@jini-ai/provider-plugins', peerDependencies: { '@jini-ai/core': range } });
+  expect(() => assertDistributionPeersCurrent({ packages: [core, distribution('^1.0.0')] })).toThrow('@jini-ai/core: ^1.0.0 must be ^1.0.1');
+  expect(() => assertDistributionPeersCurrent({ packages: [core, distribution('^1.0.1')] })).not.toThrow();
 });

@@ -40,6 +40,9 @@ Descriptors use the existing `{ id, module, label? }` provider contribution shap
 Service IDs may contain hyphens. When contributing directly to a core provider registry,
 choose IDs in that registry's stricter `[a-z][a-z0-9_]{0,63}` grammar; loading a service
 preserves the registry’s tool identity and discovery contract.
+For a channel, `parseChannelServicesFile` is the parser and `asPluginChannelService` the validator:
+the created adapter must have `bind()`.
+
 Modules default-export a synchronous `{ create({ scope }) }` factory. The factory returns
 an adapter implementing the host's contract; the injected validator checks that adapter.
 Factories receive only captured host scope. Bind additional host capabilities in the

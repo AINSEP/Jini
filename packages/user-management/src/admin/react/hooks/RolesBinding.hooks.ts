@@ -10,8 +10,8 @@ import { rolesModule } from '../../roles.module.js';
 export function createRolesBinding({ module }: {
     module: typeof rolesModule;
 }, _optional: Record<string, never> = {}) {
-    const pages = { roles: { Page: recoverableLazy(() => import('../pages/RolesPage.js'), 'The Roles page could not open.'), tabs: {
-                roles: recoverableLazy(() => import('../tabs/RolesTab.js'), 'The Roles tab could not open.'), policies: recoverableLazy(() => import('../tabs/PoliciesTab.js'), 'The Policies tab could not open.'),
+    const pages = { roles: { Page: recoverableLazy({ load: () => import('../pages/RolesPage.js'), title: 'The Roles page could not open.' }), tabs: {
+                roles: recoverableLazy({ load: () => import('../tabs/RolesTab.js'), title: 'The Roles tab could not open.' }), policies: recoverableLazy({ load: () => import('../tabs/PoliciesTab.js'), title: 'The Policies tab could not open.' }),
             } } };
     function Provider({ admin, children }: {
         admin: AdminInstance;

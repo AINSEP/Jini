@@ -1,4 +1,4 @@
-import { trimCharsEnd } from "../../primitives/index.js";
+import { trimCharsEnd } from "../../primitives/trim-chars.js";
 import type { RuntimePlatform } from "./platform.js";
 
 export type CommandInvocation = {

@@ -1,4 +1,4 @@
-import type { SurfaceEmitter } from '@jini-ai/core';
+import type { SurfaceEmitter, ToolMetadata, ToolRegistration } from '@jini-ai/core';
 import { z } from 'zod';
 import type { DeckExportFormat, SlideDeck } from './schema.js';
 
@@ -28,7 +28,9 @@ export interface SlideTool<Input extends z.ZodType> {
   inputSchema?: object;
   outputSchema?: object;
   uiOnly?: boolean;
-  risk: 'read' | 'local-reversible';
+  risk: 'read' | 'local-reversible' | 'destructive';
+  approval?: ToolMetadata;
+  summarizeApproval?: ToolRegistration['summarizeApproval'];
   guidanceCapabilities?: string[];
   example?: z.input<Input>;
   apply(input: z.output<Input>, caller: CommandCaller): unknown;

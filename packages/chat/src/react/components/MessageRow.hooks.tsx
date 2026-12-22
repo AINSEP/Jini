@@ -1,6 +1,6 @@
 import type { Logger } from '@jini-ai/core/primitives';
 import React, { type ReactNode } from 'react';
-import { splitOnQuestionForms } from '../../core/index.js';
+import { SLOW_RUN_EVENT_NAME, splitOnQuestionForms } from '../../core/index.js';
 import type { ChatMessage } from '../../core/index.js';
 import type { ToolTimelineRow } from '../hooks/useToolTimeline.js';
 import type { ExtEventGroup } from '../hooks/useExtEventGroups.js';
@@ -11,6 +11,7 @@ import { retriedToolRowIds, type ToolCallDisplay } from '../tool-call-display.js
 import type { usageLayout } from './MessageRow.usage.js';
 import type { MessageRowProps, UsageSummary as UsageSummaryComponent, ThinkingBlock as ThinkingBlockComponent, AssistantMessageFooter as AssistantMessageFooterComponent } from './MessageRow.js';
 import { MidRunUserMessage, MID_RUN_USER_MESSAGE_EXT_EVENT_NAME } from './MidRunUserMessage.js';
+import { SlowRunNotice } from './SlowRunNotice.js';
 import { ExtEventErrorBoundary, useChatExtensionReporter, type ChatExtensionReporter } from './ExtEventErrorBoundary.js';
 import { Markdown } from './Markdown.js';
 import { ToolCard } from './ToolCard.js';
@@ -125,6 +126,7 @@ function createExtGroupRenderer({
     const transcriptRow = group.name === MID_RUN_USER_MESSAGE_EXT_EVENT_NAME;
     const renderer = registry.get({ name: group.name });
     if (!renderer && group.name === MID_RUN_USER_MESSAGE_EXT_EVENT_NAME) return <MidRunUserMessage key={group.slot} events={group.events} runStreaming={runInProgress} transcriptRow />;
+    if (!renderer && group.name === SLOW_RUN_EVENT_NAME && answeredCards.runStreaming && !runSucceeded && !awaitingAnswer) return <SlowRunNotice key={group.slot} events={group.events} />;
     if (!renderer) return null;
     const answerText = answeredCards.answerText(group.slot);
     const renderNode = (): ReactNode => renderer({

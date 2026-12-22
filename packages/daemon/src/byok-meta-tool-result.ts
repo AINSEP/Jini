@@ -133,6 +133,14 @@ function withRepairText(result: ByokMetaToolResult, notes: readonly string[] | u
   return { ...result, content: typeof content === "string" ? `${content}\n${text}` : [...content, { type: "text", text }] };
 }
 
+function deniedText({ result, toolId }: { result: Awaited<ReturnType<ToolExecutor["execute"]>>; toolId: string }): string {
+  return (result.errorCode && result.error) || `tool "${toolId}" was denied for this caller`;
+}
+
+function failedText({ result, toolId }: { result: Awaited<ReturnType<ToolExecutor["execute"]>>; toolId: string }): string {
+  return result.inputRecovery ? commandRecoveryText({ recovery: result.inputRecovery }) : result.error ?? `tool "${toolId}" failed`;
+}
+
 /** Maps one `ToolExecutor.execute` outcome onto the meta-tool result shape — split out of
  *  `runExecuteDelegatedTool` so its per-case branching does not also count against that
  *  function's own complexity. */
@@ -141,7 +149,7 @@ export function mapToolExecutionResult({ result, toolId }: { result: Awaited<Ret
     case "completed":
       return withRepairText(completedResult({ output: result.output }), result.normalizationNotes);
     case "denied":
-      return err({ content: `tool "${toolId}" was denied for this caller` });
+      return err({ content: deniedText({ result, toolId }) });
     case "confirmation-denied":
       return err({ content: `tool "${toolId}" requires human confirmation, which BYOK mode cannot supply yet` });
     case "timed-out":
@@ -149,7 +157,7 @@ export function mapToolExecutionResult({ result, toolId }: { result: Awaited<Ret
     case "cancelled":
       return err({ content: `tool "${toolId}" was cancelled` });
     case "failed":
-      return err({ content: result.inputRecovery ? commandRecoveryText({ recovery: result.inputRecovery }) : result.error ?? `tool "${toolId}" failed` });
+      return err({ content: failedText({ result, toolId }) });
     default: return result.status satisfies never;
   }
 }

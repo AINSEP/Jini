@@ -1,7 +1,7 @@
 import { requireOwnerFactor } from './mfa/service.js';
 import type { OwnerMfaDeps } from './mfa/ports.js';
 import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
-import { resetUserPassword } from './admin-crud-service.js';
+import { resetUserPassword, validateUserPasswordReset } from './admin-crud-service.js';
 import { inIdentityTransaction } from './identity-transaction.js';
 import { IdentityValidationError, OwnerRecoveryFailureError, OwnerRecoveryStoreMissingError, OwnerRequiredError } from '../core/errors.js';
 
@@ -86,18 +86,35 @@ export async function issueRecoveryCodes(required: Required<OwnerScope & { passw
  * @throws OwnerRequiredError or IdentityValidationError; any failure rolls back all writes.
  * @complexity O(s) time/space for the existing reset transition's s owner sessions, plus one kit delete.
  */
-export async function resetOwnerPassword(required: Required<OwnerScope & { password: string }>, _options: Options = {}): Promise<void> {
+export async function resetOwnerPassword(
+  required: Required<OwnerScope & { password: string }>,
+  { beforeReset }: { beforeReset?: (() => Promise<unknown>) | undefined } = {},
+): Promise<void> {
   const { deps, input } = required;
-  requireCodes(deps, ['clear'], 'the owner password was not reset');
-  await inIdentityTransaction({ transactions: deps.auth.repos.transactions, workspaceId: input.workspaceId, execute: async () => {
-    await requireOwner(required);
-    await resetUserPassword({ deps: deps.auth, input: { ...input, callerPrincipalId: input.principalId, seededOwnerPrincipalId: deps.seededOwnerPrincipalId } });
+  const reset = { deps: deps.auth, input: { ...input, callerPrincipalId: input.principalId, seededOwnerPrincipalId: deps.seededOwnerPrincipalId } };
+  if (beforeReset) {
+    // Database backups require a closed transaction. Repeat the checks in the write transaction
+    // because owner state and authorization can change while the backup runs.
+    await inOwnerResetTransaction(required, () => validateUserPasswordReset(reset));
+    await beforeReset();
+  }
+  await inOwnerResetTransaction(required, async () => {
+    await resetUserPassword(reset);
     const fresh = await deps.auth.repos.users.findByPrincipalId({ workspaceId: input.workspaceId, principalId: input.principalId });
     if (!fresh || !await deps.auth.hasher.verify({ hash: fresh.passwordHash, password: input.password })) {
       throw new OwnerRecoveryFailureError({ code: 'owner-reset-verification' });
     }
     await deps.auth.mfaStore?.clear({ workspaceId: input.workspaceId, principalId: input.principalId });
     await deps.codes.clear({ workspaceId: input.workspaceId, principalId: input.principalId });
+  });
+}
+
+function inOwnerResetTransaction(required: Required<OwnerScope>, execute: () => Promise<void>): Promise<void> {
+  const { deps, input } = required;
+  requireCodes(deps, ['clear'], 'the owner password was not reset');
+  return inIdentityTransaction({ transactions: deps.auth.repos.transactions, workspaceId: input.workspaceId, execute: async () => {
+    await requireOwner(required);
+    await execute();
   } });
 }
 

@@ -12,6 +12,8 @@ export interface AgentPluginPackageRow {
   /** Source folder relative to the repository root (always `packages/agent-plugins/<name>`). */
   readonly sourceDir: string;
   readonly subpaths?: Readonly<Record<string, string>>;
+  /** Names from `subpaths` whose file only runs in Node; every other export of a row is universal. */
+  readonly nodeSubpaths?: readonly string[];
 }
 
 /** The package that ships every agent plugin, and its workspace folder. */
@@ -50,6 +52,12 @@ export function isPublishedAgentPluginFile(required: { path: string; pluginId?: 
   return !/\.(?:test|spec)\.[^/]*$/.test(path) && !path.endsWith('.tsbuildinfo');
 }
 
+/** The runtime each export of a row must declare in the package's `jini.entries`. */
+export function agentPluginEntryRuntimes(row: AgentPluginPackageRow, _optional: Record<string, never> = {}): Record<string, 'node' | 'universal'> {
+  const nodeEntries = new Set((row.nodeSubpaths ?? []).map(name => `./${row.name}/${name}`));
+  return Object.fromEntries(Object.keys(agentPluginExports(row)).map(key => [key, nodeEntries.has(key) ? 'node' : 'universal']));
+}
+
 function assertRow(row: AgentPluginPackageRow): void {
   if (!localName.test(row.name) || reservedNames.has(row.name)) throw new TypeError(`Invalid agent plugin name: ${row.name}`);
   // The source sits directly under the agent-plugins root: the published folder is the source folder.
@@ -74,19 +82,33 @@ export function defineAgentPluginPackages(
 
 const sourceRow = (name: string): AgentPluginPackageRow => ({ name, sourceDir: `${sourceRoot}${name}` });
 
+const OFFICE_SUBPATHS = {
+  docs: 'docs/page.mjs', spreadsheets: 'spreadsheets/page.mjs', slides: 'slides/page.mjs',
+  pdf: 'pdf/page.mjs', export: 'export/page.mjs', notes: 'notes/page.mjs', stickies: 'stickies/page.mjs',
+  'styles.css': 'ui/styles.css',
+};
+
+/** Rows that publish aliases beyond the manifest and folder wildcard. */
+const SUBPATHS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  office: OFFICE_SUBPATHS,
+  scheduler: { 'notify/core': 'notify/core.mjs', 'notify/macos': 'notify/macos.mjs' },
+};
+
+/** Aliases that load Node built-ins or native addons, so a browser bundle must not treat them as universal. */
+const NODE_SUBPATHS: Readonly<Record<string, readonly string[]>> = { scheduler: ['notify/macos'] };
+
 /** Reviewed rows, in name order. INT is the only editor; a row lands with its complete source folder
  * and its exports/files entries in packages/agent-plugins/package.json. */
 export const agentPluginPackages = defineAgentPluginPackages({ rows: [
-  'ai-engineering', 'ainsep-browser', 'calendar', 'calendly', 'charts-echarts', 'charts-recharts', 'cloudflare', 'commerce', 'composio', 'database',
-  'design-taste', 'diagrams', 'expo-rn', 'ffmpeg-transcode', 'fly', 'formspree', 'github', 'github-pages', 'google-forms', 'google-login', 'google-workspace',
-  'higgsfield-media', 'jev', 'kuinetic', 'langfuse', 'meilisearch', 'netlify', 'opentelemetry', 'operations', 'posthog', 'railway', 'react',
-  'render', 'resend', 's3-compatible', 'sentry', 'shadcn-ui', 'shopify', 'site-compliance', 'site-import', 'slide-design', 'software-engineering',
-  'spreadsheets', 'stripe', 'supabase', 'ui-ux-design', 'vercel', 'notion', 'security-guidance', 'web-search', 'apply-to-jobs', 'home-assistant', 'meetings', 'computer-use', 'weather', 'wordpress',
-].map(sourceRow).concat({
-  ...sourceRow('office'),
-  subpaths: {
-    docs: 'docs/page.mjs', spreadsheets: 'spreadsheets/page.mjs', slides: 'slides/page.mjs',
-    pdf: 'pdf/page.mjs', export: 'export/page.mjs', notes: 'notes/page.mjs', stickies: 'stickies/page.mjs',
-    'styles.css': 'ui/styles.css',
-  },
+  'ai-engineering', 'ainsep-browser', 'apply-to-jobs', 'calendar', 'calendly', 'charts-echarts', 'charts-recharts', 'cloudflare', 'commerce',
+  'composio', 'computer-use', 'database', 'design-taste', 'diagrams', 'discord', 'email', 'expo-rn', 'ffmpeg-transcode', 'fly', 'formspree',
+  'github', 'github-pages', 'gmail', 'google-forms', 'google-login', 'google-workspace', 'higgsfield-media', 'home-assistant', 'jev', 'kuinetic',
+  'langfuse', 'meetings', 'meilisearch', 'netlify', 'notion', 'office', 'opentelemetry', 'operations', 'posthog', 'railway', 'react', 'render',
+  'resend', 's3-compatible', 'scheduler', 'security-guidance', 'sentry', 'shadcn-ui', 'shopify', 'signal', 'site-compliance', 'site-import', 'slack',
+  'slide-design', 'software-engineering', 'spreadsheets', 'stripe', 'supabase', 'telegram', 'ui-ux-design', 'vercel', 'weather', 'web-search',
+  'whatsapp', 'wordpress',
+].map(name => {
+  const subpaths = SUBPATHS[name];
+  const nodeSubpaths = NODE_SUBPATHS[name];
+  return { ...sourceRow(name), ...(subpaths ? { subpaths } : {}), ...(nodeSubpaths ? { nodeSubpaths } : {}) };
 }) });

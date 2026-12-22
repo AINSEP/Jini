@@ -1,5 +1,5 @@
 import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
-import { PublishContentPeerTransportError } from '../../../publish/content/peer-transport-error.js';
+import { PublishContentPeerTransportError, type PeerTransportErrorCode } from '../../../publish/content/peer-transport-error.js';
 import { PublishContentPeerCredentialMissingError, PublishContentPeerNotFoundError, PublishContentPeerSecretStoreUnconfiguredError } from '../../../publish/content/peers.js';
 import { PublishTrustHandshakeError } from '../../../publish/trust/handshake-error.js';
 import { knownMappedErrorResponse, mapRouteErrors, type mappedErrorResponse, type MappedErrorClass, type RouteRefusal } from './route-helpers.js';
@@ -207,17 +207,31 @@ export const PEER_ACTION_ERRORS: readonly MappedErrorClass[] = [
   [PublishContentPeerSecretStoreUnconfiguredError, 503, "SECRET_STORE_UNCONFIGURED"],
 ];
 
+const PEER_TRANSPORT_COPY: Partial<Record<PeerTransportErrorCode, string>> = {
+  PEER_CANNOT_OVERWRITE: "The destination runs an older version that cannot overwrite content. Update it before publishing again.",
+  PEER_UNREACHABLE: "Could not reach the publishing destination. Check that it is online and reachable.",
+  PEER_RESPONSE_INVALID: "The publishing destination returned an invalid response. Check that the destination is a compatible site.",
+};
+
+interface PeerActionErrorOptions {
+  reporter?: Pick<ErrorReporter, "record"> | undefined;
+  /** Host-authored guidance for locating the outbound address policy. */
+  egressHint?: string;
+}
+
 /** A peer action's typed failure as its refusal, or `undefined` for the redacted 500. Manual
  *  publishing (`modules/publish-content-backstop.ts`) maps its failures through this too.
  *  @complexity O(t) in the table length. */
-export function knownPeerActionRefusal({ err }: { err: unknown }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): RouteRefusal | undefined {
+export function knownPeerActionRefusal({ err }: { err: unknown }, { reporter, egressHint = "Check the publishing host’s outbound address policy." }: PeerActionErrorOptions = {}): RouteRefusal | undefined {
   if (err instanceof PublishContentPeerTransportError) {
     // 502: this instance is fine and the request was well-formed; the PEER (or the path to it) is
-    // what failed. A 500 here would send an operator looking in the wrong server's logs — and for
-    // `EGRESS_REFUSED` specifically, the message is the `devHostAllowlist` diagnosis, which is only
-    // actionable if it reaches them intact. The fixed copy points to the same control without echoing the address.
-    const message = err.code === "EGRESS_REFUSED" ? "The destination address is blocked. Check the allowed development hosts in publishing settings."
-      : "Could not complete the request to the destination. Check the destination and connection.";
+    // what failed. A 500 here would send an operator looking in the wrong server's logs. For
+    // `EGRESS_REFUSED` specifically, the `devHostAllowlist` diagnosis is only actionable if it
+    // reaches them. The fixed copy points to the same control without echoing the address; the
+    // host can name its configuration source.
+    const message = err.code === "EGRESS_REFUSED"
+      ? `The destination address is blocked. ${egressHint}`
+      : PEER_TRANSPORT_COPY[err.code] ?? "Could not complete the request to the destination. Check the destination and connection.";
     const copy = recordFailureCopy({ error: err, message, operation: "publish.peer", step: "Contact publishing destination" }, { reporter });
     return { status: 502, body: { error: copy, code: err.code } };
   }
@@ -251,8 +265,8 @@ export function acceptOverwriteEntityKeys({ res, raw, mayOverwrite }: { res: { s
  *  @complexity O(1). */
 export function respondWithPeerActionError(required: Omit<Parameters<typeof mappedErrorResponse>[0], "table"> & {
   json: (body: unknown, status: number) => void;
-}, optional: Parameters<typeof mappedErrorResponse>[1] = {}): void {
-  const known = knownPeerActionRefusal({ err: required.err }, { reporter: optional.reporter });
+}, optional: Parameters<typeof mappedErrorResponse>[1] & PeerActionErrorOptions = {}): void {
+  const known = knownPeerActionRefusal({ err: required.err }, optional);
   if (known) { required.json(known.body, known.status); return; }
   // The mapper needs the registered template to distinguish preparation from an uncertain send.
   // Concrete request paths and mounted base URLs can contain private IDs and never enter copy.
@@ -289,9 +303,9 @@ export function registerPublishContentPeerPushRoutes(required: {
   confirm: Parameters<typeof peerPushConfirmRoute.handle>[0]["deps"]["confirm"];
   execute: Parameters<typeof peerPushExecuteRoute.handle>[0]["deps"]["execute"];
   canPublishToLive: () => boolean; liveSiteRefusal: RouteRefusal; operation: string;
-}, _optional = {}): void {
+}, optional: PeerActionErrorOptions = {}): void {
   const preflight = { readHeaders: [] as const, check: () => required.canPublishToLive() ? undefined : required.liveSiteRefusal };
-  const failure = (facts: Pick<Parameters<typeof respondWithPeerActionError>[0], "err" | "json" | "incident" | "discloseDetails" | "method" | "route">) => respondWithPeerActionError({ ...facts, operation: required.operation });
+  const failure = (facts: Pick<Parameters<typeof respondWithPeerActionError>[0], "err" | "json" | "incident" | "discloseDetails" | "method" | "route">) => respondWithPeerActionError({ ...facts, operation: required.operation }, optional);
   required.mount({ spec: peerPushPlanRoute, preflight,
     requestDeps: facts => ({ openPeer: required.openPeer, plan: required.plan, requireOverwriteSession: facts.requireOverwriteSession }),
     failure,

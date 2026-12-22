@@ -4,6 +4,7 @@ import { copyFile, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import type { Frame, LiveBinding, LiveTurnSink, RuntimeLiveSession, RuntimeLiveSessionPorts } from '@jini-ai/core/contracts/agents/live-chat-session';
+import { codexResumeOverrides } from './live-launch.js';
 import { codexLiveFrames } from './live-stream.js';
 
 type Platform = { child: ChildProcess; stderr: Buffer; signal: NodeJS.Signals };
@@ -145,7 +146,7 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
 
   private emit(frame: Frame) { this.sink?.stdout(JSON.stringify(frame) + '\n'); }
 
-  private async initialize(resume: string | null | undefined) {
+  private async initialize(resume: string | null | undefined, args: readonly string[]) {
     try {
       await this.rpc('initialize', { clientInfo: { name: 'jini', version: '1' } });
     } catch {
@@ -155,14 +156,22 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
       return false;
     }
     this.send({ method: 'initialized' });
-    const result = await (resume ? this.rpc('thread/resume', { threadId: resume }) : this.rpc('thread/start', {}));
+    const result = await (resume ? this.resumeThread(resume, args) : this.rpc('thread/start', {}));
     const thread = result?.thread as Frame | undefined;
     if (typeof thread?.id !== 'string') throw new Error('Codex app-server returned no thread ID (CODEX_LIVE_THREAD_ID_MISSING).');
     this.threadId = thread.id;
     // Reassert the owner approval policy on every turn. Keep the thread's sandbox profile,
     // since app-server's legacy sandbox response cannot describe every permission profile.
+    // The sandbox is set when the thread starts or resumes, so turns do not repeat it.
     this.ownerApprovalPolicy = result.approvalPolicy;
     return true;
+  }
+
+  private resumeThread(threadId: string, args: readonly string[]) {
+    const overrides = codexResumeOverrides({ args });
+    // The launch translation already refuses such arguments; never resume without them.
+    if (!overrides) throw new Error('Codex resume cannot apply the launch policy (CODEX_LIVE_RESUME_POLICY_UNSUPPORTED).');
+    return this.rpc('thread/resume', { threadId, ...overrides });
   }
 
   private async updateHome(home: NonNullable<LiveBinding['staged']['home']>) {
@@ -173,7 +182,7 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
     await this.rpc('config/mcpServer/reload');
   }
 
-  async bind({ input, staged }: LiveBinding) {
+  async bind({ input, staged, launch }: LiveBinding) {
     this.idleTimer?.();
     this.runId = input.runId;
     this.bound = true;
@@ -183,7 +192,7 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
       void this.stop();
     } });
     try {
-      const ready = !cancelled && await this.prepare(staged.home, input.resumeSessionId);
+      const ready = !cancelled && await this.prepare(staged.home, input.resumeSessionId, launch.invocation.args);
       // A cancelled handshake must never hand the prompt to a replacement child.
       if (cancelled) throw this.ports.launchError('The Codex message was cancelled before dispatch.', 'LIVE_CHAT_CANCELLED');
       if (!ready) return;
@@ -215,9 +224,9 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
     }
   }
 
-  private async prepare(home: LiveBinding['staged']['home'], resume: string | null | undefined) {
+  private async prepare(home: LiveBinding['staged']['home'], resume: string | null | undefined, args: readonly string[]) {
     if (this.threadId) return this.refreshExisting(home);
-    if (!await this.initialize(resume)) {
+    if (!await this.initialize(resume, args)) {
       await this.stop();
       return false;
     }

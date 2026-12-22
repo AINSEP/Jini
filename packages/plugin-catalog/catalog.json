@@ -202,7 +202,7 @@
       "ui/calendar.mjs": "sha256-4bd18f8c1d180a41fb73578fa272cab065b642f9090cafb11db6001f13f40c4d",
       "ui/copy.mjs": "sha256-8a8e6f98a7a45250eeb168a113d43b26cb9ec022587c186accaa746644e9bd75",
       "ui/drag.mjs": "sha256-8ac55ecc975f244221818c4757d849855254ff5f2d110d71fd1e58da44795f04",
-      "ui/fragment.mjs": "sha256-115adb600a6df320f49a41ea3ff4fccf73815ddc5907aec1ecde1b18ca5cbc6c",
+      "ui/fragment.mjs": "sha256-5db9a614bd41ec647590f51cd65ad34b8d0d0d2985fadf60a1b7358cef20a10b",
       "ui/pickers.mjs": "sha256-ce0ced3f713ec35e0d99e5affa041515d1bf82d1e9846a34c54a490ed17e8f47"
     }
   },
@@ -1552,7 +1552,7 @@
       "slides/chunk-SQZWMIXK.bundle.mjs": "sha256-71e9c1cf64534cc04a517255e6ee77a7f5aaebbd098e56621761fe103d514dbd",
       "slides/chunk-ZGHFY7XH.bundle.mjs": "sha256-c9d9eaadc554917b3747d7c54b51c776030d98c2ff7e54686b7e9c4b7e8f3411",
       "slides/page.mjs": "sha256-2343f9122e45a9b5f53cbd6e4a0ab153a757813ea8dac66ed35a38ba853ab2b6",
-      "slides/slides.bundle.mjs": "sha256-fa49af16ad24425ac447f565886e88f66f710b9246f11ae63953199bd662b23b",
+      "slides/slides.bundle.mjs": "sha256-0f9039861fc427faeb97d3b007f06551b95fe967228174ccd9f34fef3da8f903",
       "slides/styles.css": "sha256-2ea229c284627d5b8c305ef18964e6e183db2d84f468fd8dfbed7e384e33883b",
       "spreadsheets/copy.mjs": "sha256-f1da68d25f614b753c52d1bb524b7895f626e0bc58e1df73c1c1b73efa3236b0",
       "spreadsheets/fragment.mjs": "sha256-f38fcfc7325a5c771ed8fdfeffe3838cdf43fa1e28628a08145e48efd5d3dbb7",
@@ -1603,7 +1603,7 @@
       "ui/copy.mjs": "sha256-3ace7ef18a87c131b8d3f1be41821a4793d420eb27009f473dfab4cd2351232c",
       "ui/office-built.html": "sha256-bf60f4795fd58bd57c8576c69b3983df668b521db7dc556cb59cc3ed50614edb",
       "ui/office.html": "sha256-8ad3c497567bf65a2a6cdcfa1c6996db907d7470d63289034284f1e753280705",
-      "ui/office.mjs": "sha256-2407d52babd28e9755db064f700204a0fcf701e659e191c93117408efb5485fc",
+      "ui/office.mjs": "sha256-98c7b8f5c185685813dfd66a17290b0735c0164b72a9d5cd7c7127d0b0730afa",
       "ui/styles.css": "sha256-42d3680cdbc6e872a81e05d9bbbaf97d69dd45269519cd8852b095abfd077ba1"
     }
   },

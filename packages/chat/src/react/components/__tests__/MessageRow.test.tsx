@@ -676,6 +676,24 @@ describe('MessageRow', () => {
       expect(seen[seen.length - 1]).toBe(false);
     });
 
+    it('shows a slow run as a status until output resumes or the run ends, and leaves it to a host renderer', () => {
+      const detail = 'Still working — this turn is taking longer than usual.';
+      const slow = { kind: 'ext' as const, name: 'slow_running', data: { type: 'slow_running', detail } };
+      const events: ChatMessage['events'] = [{ kind: 'text', text: 'Checking.' }, slow];
+      const message: ChatMessage = { id: 's1', role: 'assistant', content: 'Checking.', runId: 'r', events, runStatus: 'running' };
+      const { rerender } = render(<MessageRow message={message} runStreaming runSucceeded={false} />);
+      expect(screen.getAllByText(detail)).toHaveLength(1);
+      const resumed: ChatMessage = { ...message, content: 'Checking. Found it.', events: [...events, { kind: 'text', text: ' Found it.' }] };
+      rerender(<MessageRow message={resumed} runStreaming runSucceeded={false} />);
+      expect(screen.queryByText(detail)).toBeNull();
+      rerender(<MessageRow message={{ ...message, runStatus: 'failed' }} runStreaming={false} runSucceeded={false} />);
+      expect(screen.queryByText(detail)).toBeNull();
+      registerExtEventRenderer({ name: 'slow_running', renderer: () => <p>host notice</p> });
+      rerender(<MessageRow message={{ ...message }} runStreaming runSucceeded={false} />);
+      expect(screen.getByText('host notice')).toBeTruthy();
+      expect(screen.queryByText(detail)).toBeNull();
+    });
+
     // host stuck-chat investigation, 2026-09-27: the second choice card of a run rendered inside
     // the FIRST surface's slot, far above the spinning tool row, so nobody could answer it.
     it('renders a keyed surface at its own position and hands each slot only its own events', () => {

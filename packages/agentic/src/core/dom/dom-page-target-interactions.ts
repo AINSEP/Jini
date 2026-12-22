@@ -1,3 +1,4 @@
+import { joinRegionParts, type RegionPart } from './region-text-parts.js';
 import { ToolInputError } from '@jini-ai/core';
 import type { FieldDescriptor } from '@jini-ai/core/agent-handles';
 import type { ReorderPageList } from '@jini-ai/core/contracts/site/agentic-dom';
@@ -105,16 +106,25 @@ function visibleFieldText({ scope, element }: { scope: DomTargetScope; element: 
   return '';
 }
 
-function regionText({ scope, element }: { scope: DomTargetScope; element: Element }): string {
-  if (!publicElement({ element })) return '';
+const EXACT_TEXT = 'pre,[contenteditable]:not([contenteditable="false"])';
+
+function regionParts({ scope, element, exact }: { scope: DomTargetScope; element: Element; exact: boolean }): RegionPart[] {
+  if (!publicElement({ element })) return [];
   // Use current values, never textarea defaults or the list of unselected options.
-  if (element.matches('input,textarea,select')) return visibleFieldText({ scope, element });
-  if (element.hasAttribute('contenteditable') && protectedField({ scope, element })) return '';
-  const text = Array.from(element.childNodes, node => {
-    if (node instanceof Element) return regionText({ scope, element: node });
-    return node instanceof Text ? node.data : '';
-  }).join('');
-  return element.matches(BLOCK_TEXT) ? ` ${text} ` : text;
+  if (element.matches('input,textarea,select')) return [{ text: visibleFieldText({ scope, element }), exact: true }];
+  if (element.hasAttribute('contenteditable') && protectedField({ scope, element })) return [];
+  const keep = exact || element.matches(EXACT_TEXT);
+  if (keep && element instanceof HTMLBRElement) return [{ text: '\n', exact: true }];
+  const parts = Array.from(element.childNodes).flatMap((node): RegionPart[] => {
+    if (node instanceof Element) return regionParts({ scope, element: node, exact: keep });
+    return node instanceof Text ? [{ text: node.data, exact: keep }] : [];
+  });
+  return element.matches(BLOCK_TEXT) ? blockParts({ parts, keep }) : parts;
+}
+
+function blockParts({ parts, keep }: { parts: RegionPart[]; keep: boolean }): RegionPart[] {
+  const edge: RegionPart = keep ? { boundary: true } : { text: ' ', exact: false };
+  return [edge, ...parts, edge];
 }
 
 function inProtectedEditor({ scope, element }: { scope: DomTargetScope; element: Element }): boolean {
@@ -128,7 +138,9 @@ function inProtectedEditor({ scope, element }: { scope: DomTargetScope; element:
 function readRegion({ scope, handle, visitor }: { scope: DomTargetScope; handle: string; visitor: boolean }): string {
   const element = scope.region(handle);
   if (inProtectedEditor({ scope, element })) return '';
-  return visitor ? publishedText({ element }) : regionText({ scope, element });
+  // Published visitor text never includes field or editor values, so it is all layout whitespace.
+  if (visitor) return joinRegionParts({ parts: [{ text: publishedText({ element }), exact: false }] });
+  return joinRegionParts({ parts: regionParts({ scope, element, exact: element.closest(EXACT_TEXT) !== null }) });
 }
 
 function bindTrustedTargetInteractions(

@@ -8,12 +8,14 @@ import type { FrameHandler, JsonObject, ParserState, StreamEventHandler, UsageFi
 export type CodexStreamState = {
   toolUses: Set<string>;
   errorEmitted: boolean;
+  /** First `error` line not yet known to be fatal: the turn can still complete after it. */
+  unsettledError: string | null;
   previousEventWasAgentMessage: boolean;
   lastAgentMessageEndedWithNewline: boolean;
 };
 
 export function createCodexStreamState(): CodexStreamState {
-  return { toolUses: new Set<string>(), errorEmitted: false, previousEventWasAgentMessage: false, lastAgentMessageEndedWithNewline: false };
+  return { toolUses: new Set<string>(), errorEmitted: false, unsettledError: null, previousEventWasAgentMessage: false, lastAgentMessageEndedWithNewline: false };
 }
 
 function parseJsonObjectsFromContent(value: string): JsonObject[] {
@@ -116,11 +118,18 @@ function resetCodexAgentMessageBoundary(state: ParserState): void {
   state.codex.lastAgentMessageEndedWithNewline = false;
 }
 
-/** Emits a Codex `error` only for the first error of the stream; later ones are dropped. */
+/** Emits a Codex `error` only for the first error of the stream; later ones are dropped.
+ * An earlier unsettled error is the first one, so its text wins. */
 function emitCodexErrorOnce(message: string, onEvent: StreamEventHandler, state: ParserState): void {
   if (state.codex.errorEmitted) return;
   state.codex.errorEmitted = true;
-  onEvent({ type: 'error', message });
+  onEvent({ type: 'error', message: state.codex.unsettledError ?? message });
+  state.codex.unsettledError = null;
+}
+
+/** The stream ended without a completed turn, so an unsettled error is what stopped it. */
+export function flushCodexError({ onEvent, state }: { onEvent: StreamEventHandler; state: ParserState }, _options = {}): void {
+  if (state.codex.unsettledError !== null) emitCodexErrorOnce(state.codex.unsettledError, onEvent, state);
 }
 
 function codexMcpToolName(item: JsonObject): string {
@@ -345,7 +354,9 @@ function handleCodexError(obj: JsonObject, onEvent: StreamEventHandler, state: P
     onEvent({ type: 'status', label: message });
     return true;
   }
-  emitCodexErrorOnce(message, onEvent, state);
+  // Codex also reports errors the turn survives, such as a helper agent that could not start a
+  // tool server. Hosts end the run on `error`, so wait for `turn.failed`, or the end of the stream.
+  if (!state.codex.errorEmitted) state.codex.unsettledError ??= message;
   return true;
 }
 
@@ -382,7 +393,12 @@ const CODEX_USAGE_FIELDS: UsageFields = [
   ['cached_input_tokens', 'cached_read_tokens'],
 ];
 
-function handleCodexTurnCompleted(obj: JsonObject, onEvent: StreamEventHandler): boolean {
+function handleCodexTurnCompleted(obj: JsonObject, onEvent: StreamEventHandler, state: ParserState): boolean {
+  if (state.codex.unsettledError !== null) {
+    // The turn finished anyway. Keep the text in the run record without failing the answer.
+    onEvent({ type: 'status', label: state.codex.unsettledError });
+    state.codex.unsettledError = null;
+  }
   const usage = getRecord({ value: obj.usage });
   if (!usage) return false;
   onEvent({ type: 'usage', usage: pickUsage({ source: usage, fields: CODEX_USAGE_FIELDS }) });

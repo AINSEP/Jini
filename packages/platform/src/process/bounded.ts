@@ -116,11 +116,23 @@ function checkExit(request: ProgramRequest, code: number | null, signal: NodeJS.
   throw new ProgramFailure(request.label + ' exited with code ' + code + '.', stderr);
 }
 
+export interface ProgramRun extends Promise<string> {
+  /** Bounded stderr on rejection after launch. Read this after awaiting the original promise. */
+  readonly stderr?: string;
+}
+
 /**
  * Default: Run an absolute executable with an empty PATH, a deadline, capped stdout, and POSIX process-group cleanup.
  * Set request.env.PATH to supply the child process's search path.
  */
-export async function runProgram(request: ProgramRequest): Promise<string> {
+export function runProgram(request: ProgramRequest): ProgramRun {
+  let stderr: string | undefined;
+  const execution = executeProgram(request, text => { stderr = text; });
+  // Keep diagnostics on this invocation so a frozen, primitive or reused reason stays intact.
+  return Object.defineProperty(execution, 'stderr', { get: () => stderr }) as ProgramRun;
+}
+
+async function executeProgram(request: ProgramRequest, failed: (stderr: string) => void): Promise<string> {
   request.signal.throwIfAborted();
   if (!Number.isSafeInteger(request.maxStdout) || request.maxStdout < 0) throw new RangeError('Invalid stdout limit.');
   // Node silently schedules out-of-range delays for one millisecond.
@@ -163,6 +175,7 @@ export async function runProgram(request: ProgramRequest): Promise<string> {
       // Closing all pipes does not imply the POSIX process group is empty.
       if (stopped || drainExpired || (posix && code === 0)) signalChild(child, 'SIGKILL');
       if (stopped) {
+        failed(stderr.toString('utf8'));
         reject(stopped.reason);
         return;
       }
@@ -170,6 +183,7 @@ export async function runProgram(request: ProgramRequest): Promise<string> {
         checkExit(request, code, signal, stderr.toString('utf8'));
         resolve(output.result());
       } catch (error) {
+        failed(stderr.toString('utf8'));
         reject(error);
       }
     }

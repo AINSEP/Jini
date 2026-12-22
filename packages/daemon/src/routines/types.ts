@@ -1,7 +1,7 @@
 import type { RoutineSchedule, RoutineJobFields, RoutineRunEntry } from "@jini-ai/core/contracts/site/routines";
 import type { RoutineSpendLedger } from './spending.js';
 export type { Weekday, RoutineSchedule, RoutineJob, RoutineJobFields, RoutineLimits, RoutineDelivery,
-  RoutineGrants, RoutineSpend, RoutineAnchor, RoutineWarning, RoutineRunEntry } from "@jini-ai/core/contracts/site/routines";
+  RoutineApprovedAction, RoutineGrants, RoutineSpend, RoutineAnchor, RoutineWarning, RoutineRunEntry } from "@jini-ai/core/contracts/site/routines";
 /**
  * Domain types for the routine scheduler ({@link ./scheduler.js}) and its HTTP-facing
  * CRUD+history counterpart, {@link RoutineStore} (`./routine-store.js`). Mirrors OD's

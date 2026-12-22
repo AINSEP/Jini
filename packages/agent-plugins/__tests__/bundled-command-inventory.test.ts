@@ -18,6 +18,7 @@ it('accounts for every shipped executable tool manifest in the bundled command c
   // checks every projected registry descriptor. Changes to the inventory must add coverage there too.
   // Office exercises its installed modules and workspace projection in office/__tests__/office.test.mjs.
   // Calendar's installed modules and projected examples are covered by calendar/__tests__/tools.test.mjs.
+  // Scheduler runs every declared module against a recording scheduler in scheduler/__tests__.
   // The migrated bundles also load their real declarations in the tests below.
   expect(manifests.sort()).toEqual([
     'apply-to-jobs/jini-agent-tools.json',
@@ -25,13 +26,14 @@ it('accounts for every shipped executable tool manifest in the bundled command c
     'google-workspace/jini-agent-tools.json',
     'notion/jini-agent-tools.json',
     'office/jini-agent-tools.json',
+    'scheduler/jini-agent-tools.json',
     'security-guidance/jini-agent-tools.json',
     'weather/jini-agent-tools.json',
     'web-search/jini-agent-tools.json',
   ]);
 });
 
-const migratedPlugins = ['apply-to-jobs', 'notion', 'security-guidance', 'weather', 'web-search'];
+const migratedPlugins = ['apply-to-jobs', 'notion', 'scheduler', 'security-guidance', 'weather', 'web-search'];
 
 it.each(migratedPlugins)('loads the executable tool declarations for %s', async (plugin) => {
   const root = new URL(`../${plugin}/`, import.meta.url);

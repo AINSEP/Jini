@@ -100,6 +100,21 @@ describe('agent plugin content imports', () => {
       .toEqual(['imports a module that is neither node:*, @jini-ai/* nor relative: sharp']);
   });
 
+  it('lets only the reviewed generated bundle leave exactly React to its host', () => {
+    const supplied = ['react', 'react/jsx-runtime', 'react-dom/client'].map(name => `import '${name}';`).join('\n');
+    const bundle = 'packages/agent-plugins/office/pdf/ui/pdf.bundle.mjs';
+    const other = 'packages/agent-plugins/office/pdf/ui/other.bundle.mjs';
+    plugin('office');
+    write({ file: bundle, content: `${supplied}\nimport 'react-dom';\nimport 'left-pad';` });
+    write({ file: other, content: supplied });
+    const refused = (file: string, specifier: string) => ({ rule: 'P2-agent-plugin-content', file,
+      reason: `imports a module that is neither node:*, @jini-ai/* nor relative: ${specifier}` });
+    expect(checkAgentPluginContent({ repoRoot: root })).toEqual([
+      refused(other, 'react'), refused(other, 'react/jsx-runtime'), refused(other, 'react-dom/client'),
+      refused(bundle, 'react-dom'), refused(bundle, 'left-pad'),
+    ]);
+  });
+
   it('does not read import-like text in strings as a module reference', () => {
     expect(moduleSpecifiers({ file: 'x.mjs', source: "const text = \"import('left-pad')\";\nexport default text;" })).toEqual([]);
   });

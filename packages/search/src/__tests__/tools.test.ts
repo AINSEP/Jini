@@ -65,6 +65,19 @@ function rememberedStore(granted: string[] = []) {
 }
 
 describe('search tool registrations', () => {
+  it.each([
+    ['search_reindex', 'Rebuild the search index'],
+    ['search_set_provider', 'Change the search provider'],
+  ])('applies reviewed approval copy and keeps authored search metadata for %s', (id, title) => {
+    const { registrations } = setup();
+    const descriptor = registrations.find(entry => entry.descriptor.id === id)!.descriptor;
+    expect(descriptor.metadata).toMatchObject({
+      approval: { class: 'publish', confirmation: 'plan' },
+      title, summary: expect.stringMatching(/\S/),
+      search: catalog.find(entry => entry.name === id)!.metadata!.search,
+    });
+  });
+
   it('registers four underscore-named tools with closed input schemas and corroborated risk', () => {
     const { registrations } = setup();
     expect(registrations.map(r => [r.descriptor.id, r.descriptor.readOnly, r.descriptor.sideEffects])).toEqual([
