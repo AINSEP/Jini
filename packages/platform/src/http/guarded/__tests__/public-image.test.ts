@@ -54,3 +54,11 @@ test.each([
   await expect(fetchPublicImage({ url: 'https://example.com/a' }, { maxBytes: 8, ports: ports([response]).ports }))
     .rejects.toMatchObject({ code });
 });
+
+test('says an unreachable server plainly and keeps the network error as the cause', async () => {
+  const cause = new Error('connect ECONNREFUSED 93.184.216.34:443');
+  const { ports: fake } = ports([]);
+  const transport = { requestPinned: async (): Promise<HttpResponse> => { throw cause; } };
+  await expect(fetchPublicImage({ url: 'https://example.com/a' }, { ports: { ...fake, transport } }))
+    .rejects.toMatchObject({ code: 'unreachable', message: 'The image server could not be reached. Check the address and try again.', cause });
+});

@@ -63,8 +63,7 @@ function requestFailure(error: unknown): PublicImageError {
   if (error instanceof FetchTimeoutError) {
     return new PublicImageError({ code: 'timed-out', message: 'The image took too long to download.' }, { cause: error });
   }
-  const detail = error instanceof Error ? error.message : String(error);
-  return new PublicImageError({ code: 'unreachable', message: `The image could not be downloaded: ${detail}` }, { cause: error });
+  return new PublicImageError({ code: 'unreachable', message: 'The image server could not be reached. Check the address and try again.' }, { cause: error });
 }
 
 function checkedImage(response: HttpResponse, maxBytes: number): PublicImage {
