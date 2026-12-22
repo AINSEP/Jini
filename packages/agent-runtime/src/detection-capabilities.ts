@@ -7,6 +7,12 @@ function deniedCapabilities(flags: Readonly<Record<string, string>>): RuntimeCap
   return Object.fromEntries(Object.values(flags).map(key => [key, false]));
 }
 
+/** Whether the help text lists this exact flag: `--auto` must not match `--auto-something`. O(n). */
+function listsFlag({ help, flag }: { help: string; flag: string }): boolean {
+  const literal = flag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?<![\\w-])${literal}(?![\\w-])`).test(help);
+}
+
 /** Runs the def's `--help` probe and maps each advertised flag to its capability key; throws on a failed probe. */
 async function readCapabilities(
   { helpArgs, capabilityFlags, launchPath, env }: { helpArgs: readonly string[]; capabilityFlags: Readonly<Record<string, string>>; launchPath: string; env: NodeJS.ProcessEnv },
@@ -15,7 +21,7 @@ async function readCapabilities(
   const { stdout } = await execAgentFile({ command: launchPath, args: [...helpArgs] }, { options: { env, timeout: 5000, maxBuffer: 4 * 1024 * 1024 } });
   const caps: RuntimeCapabilityMap = {};
   for (const [flag, key] of Object.entries(capabilityFlags)) {
-    caps[key] = String(stdout).includes(flag);
+    caps[key] = listsFlag({ help: String(stdout), flag });
   }
   return caps;
 }

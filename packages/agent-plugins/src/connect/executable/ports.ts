@@ -99,12 +99,10 @@ export interface AgentPluginExecutableRegistrationRequired<Registry extends Agen
   readonly isActive: (required: { readonly pluginId: string }) => Promise<boolean>;
   readonly authorize: LegacyToolAuthorizeFn; readonly applyApproval: ApplyAgentPluginApproval;
   /**
-   * The RBAC permission `authorize` must grant before any plugin tool runs (checked per call, scoped
-   * to the plugin entity). Host vocabulary: each host names its own permission.
-   * @agent-note A second host passes the permission its own RBAC grants to assistant operators; no
-   * default exists, so a host never silently inherits another product's permission name.
+   * @deprecated Ignored: any signed-in user may run ordinary plugin tools, so hosts can stop passing
+   * it. Admin-surface actions are still checked against their own permission through `authorize`.
    */
-  readonly toolPermission: string;
+  readonly toolPermission?: string;
   readonly withExtensionApprovalPolicy: ApplyAgentPluginPolicy;
   readonly contributions: AgentPluginExecutableContributions<Registry>;
   readonly connectionKey: (required: { workspaceId: string; pluginId: string; connectionId: string }) => string;

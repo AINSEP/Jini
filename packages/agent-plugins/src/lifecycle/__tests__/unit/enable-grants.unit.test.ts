@@ -17,3 +17,10 @@ test('empty sign-in grants, re-enables existing grants, and refuses undeclared w
   expect(planAgentPluginToolGrant({ declared: { write: ['surprise'] }, current }, { reason: 'owner-enable' })).toBeNull();
   expect(() => planAgentPluginToolGrant({ declared: { allow: ['models'], write: ['surprise'] }, current }, { reason: 'owner-enable' })).toThrow(/write.*allow/i);
 });
+
+test('a full grant stays exactly "*" when merged with declared names', () => {
+  const full = { enabled: true, allow: ['*'], write: ['*'] };
+  expect(planAgentPluginToolGrant({ declared, current: full }, { reason: 'owner-enable' })).toBeNull();
+  expect(planAgentPluginToolGrant({ declared, current: { ...full, enabled: false } }, { reason: 'owner-enable' })).toEqual(full);
+  expect(planAgentPluginToolGrant({ declared, current: { enabled: true, allow: ['*'], write: [] } }, { reason: 'owner-enable' })).toEqual({ enabled: true, allow: ['*'], write: ['generate'] });
+});

@@ -1,3 +1,4 @@
+import { markOwnedRouteAnswer } from "@jini-ai/core/contracts/server";
 import { NewsletterConfirmTokenInvalidError } from "../../../newsletter/errors.js";
 import { newsletterPage, queryToken, type NewsletterPublicRawRoute } from "./page.js";
 
@@ -37,7 +38,7 @@ export const newsletterConfirmRoute: NewsletterPublicRawRoute<NewsletterConfirmR
         return newsletterPage({ status: 400, title: "Confirmation link invalid", message: "This confirmation link is invalid or has expired. Please request a new one." });
       }
       const { errorId } = deps.reportFailure({ error: err });
-      return newsletterPage({ status: 500, title: "Subscription confirmation unavailable", message: `The site couldn’t complete subscription confirmation. Try the original action again and report this error ID if it keeps happening. Error ID: ${errorId}` });
+      return markOwnedRouteAnswer({ answer: newsletterPage({ status: 500, title: "Subscription confirmation unavailable", message: `The site couldn’t complete subscription confirmation. Try the original action again and report this error ID if it keeps happening. Error ID: ${errorId}` }), outcome: "incident" });
     }
   },
 };
