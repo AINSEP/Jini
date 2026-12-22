@@ -2996,6 +2996,10 @@
     {
       "id": "bf592870a059",
       "reason": "Obsolete: consent no longer refuses or blocks a deployment (the check only authorizes, problems are warnings), so no host refusal is awaited."
+    },
+    {
+      "id": "2b1f50b30adf",
+      "reason": "Reworded in place: the side table keyed by descriptor object it described is gone; the header now says the explanation travels on the descriptor."
     }
   ]
 }
