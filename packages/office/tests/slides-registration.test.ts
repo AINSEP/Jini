@@ -44,3 +44,11 @@ it('registers whole-deck deletion for confirmation and checks the revision at ex
     .resolves.toEqual({ id: deck.id, deleted: true });
   expect(store.list()).toEqual([]);
 });
+
+it('preserves the native image command’s frontend scope in the registry', () => {
+  const { registry, hostTools, registerAgentTools } = fixture();
+  expect(hostTools.get('deck.image')).toBe(true);
+  registerAgentTools();
+  expect(registry.list({}).find(({ id }) => id === 'deck.image')?.metadata?.callerScope)
+    .toBe('authenticated-frontend');
+});

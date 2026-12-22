@@ -286,6 +286,8 @@ export function registerSlidesTools({
           // The executor must wait for the host before running a destructive command.
           ...(tool.risk === 'destructive' && { requiresConfirmation: true, sideEffects: 'mutates-durable-state' as const }),
           ...(tool.approval && { metadata: tool.approval }),
+          // Keep the native bridge callable while letting hosts filter it out of model discovery.
+          ...(tool.uiOnly && { metadata: { ...tool.approval, callerScope: 'authenticated-frontend' as const } }),
           ...(tool.outputSchema && { outputSchema: tool.outputSchema }),
         }),
         ...(tool.summarizeApproval && { summarizeApproval: tool.summarizeApproval }),
