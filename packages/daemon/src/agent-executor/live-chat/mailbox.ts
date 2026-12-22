@@ -389,6 +389,11 @@ function pendingRows({ db, addresses, time, limit }: { db: Store; addresses: rea
     .map(row => ({ ...toPeerMail(row), recipient: String(row.recipient) }));
 }
 
+function dropAddress({ db, lease, address }: { db: Store; lease: string; address: string }) {
+  db.prepare('DELETE FROM peers WHERE name=? AND lease=?').run(address, lease);
+  db.prepare('DELETE FROM peer_state WHERE name=? AND lease=?').run(address, lease);
+}
+
 function dropLeases({ db, lease }: { db: Store; lease: string }) {
   db.prepare('DELETE FROM peers WHERE lease=?').run(lease);
   db.prepare('DELETE FROM peer_state WHERE lease=?').run(lease);
@@ -442,10 +447,7 @@ export function createMailboxInbox({ directory = join(homedir(), '.jini-mailbox'
   function release({ address }: { address: string }) {
     if (!held.has(address)) return;
     releasing.add(address);
-    transaction({ work: () => {
-      db.prepare('DELETE FROM peers WHERE name=? AND lease=?').run(address, lease);
-      db.prepare('DELETE FROM peer_state WHERE name=? AND lease=?').run(address, lease);
-    } });
+    transaction({ work: () => dropAddress({ db, lease, address }) });
     held.delete(address);
     releasing.delete(address);
   }
