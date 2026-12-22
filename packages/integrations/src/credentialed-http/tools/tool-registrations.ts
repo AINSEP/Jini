@@ -211,6 +211,8 @@ async function saveSetToken(
   // forward as a captured literal, that concurrent change would be silently overwritten with the
   // value the username held before the form opened. `existing.id` is still safe to reuse — it names
   // WHICH row to update and cannot go stale the way a plaintext column value can.
+  // Publish metadata is loaded before the row is read; the cache is dropped only once the new token is sealed.
+  const invalidate = await operations.publish.prepareInvalidation({});
   const current = await operations.sets.describe({ id: existing.id });
   if (!current) throw new CustomCredentialNotFoundError(operations.messages.notFoundId({ id: existing.id }));
   // Half-migrated credentials keep the username only in their sealed connection. Resolve that
@@ -222,7 +224,7 @@ async function saveSetToken(
   if (signal.aborted) throw new ToolInputError({ message: operations.messages.runEnded });
   const connection = { token: cleanedToken, ...(username !== undefined ? { username } : {}) };
   await probeCardBeforeSave({ card: pluginCard, baseUrl: current.baseUrl, connection, routeDeps, operations, probe, signal }, { replacing: true });
-  return await operations.sets.replace(
+  const saved = await operations.sets.replace(
     {
       id: existing.id,
       signal, principalId, guardRepo: operations.policy.guardRepo,
@@ -236,6 +238,8 @@ async function saveSetToken(
       connection,
     }
   );
+  invalidate({ after: saved });
+  return saved;
 }
 
 /** Reads optional non-secret prefill hints from the model-issued call.
