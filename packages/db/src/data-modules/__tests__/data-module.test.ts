@@ -7,7 +7,10 @@ import { expect, onTestFinished, test, vi } from "vitest";
 
 import { listColumns, listIndexes, listTables } from "../../kernel/index.js";
 import { sqliteKernel } from "../../kernel/sqlite/index.js";
-import { checkNamespaceAdoption, declareDataModule, getPluginIdentity, type DataModuleDecl, type PluginCoreTables } from "../index.js";
+import {
+  checkNamespaceAdoption, declareDataModule, ensureMigrationJournal, findIncompleteJournalEntries, getPluginIdentity,
+  recoverIncompleteDataModuleMigrations, type DataModuleDecl, type PluginCoreTables,
+} from "../index.js";
 
 const provenance = { sourceUrl: "builtin://notes", publisher: "first-publisher" };
 const table = { name: "notes", columns: [
@@ -222,6 +225,38 @@ test("duplicate DDL rolls back the entire file-backed attempt and retains its fo
     try { expect(recovered.prepare("SELECT value FROM base").all()).toEqual([{ value: "before" }]); }
     finally { recovered.close(); }
   } finally { clock.mockRestore(); }
+});
+
+test("a rollback whose journal write fails keeps the DDL error, and a later boot keeps later writes", async () => {
+  const { db, raw, dbPath, report } = database(true);
+  raw.exec("CREATE TABLE base(value TEXT)");
+  await ensureMigrationJournal({ store: db });
+  raw.exec(`CREATE TRIGGER refuse_rollback BEFORE UPDATE ON _plugin_migration_journal WHEN NEW.phase = 'ROLLED_BACK'
+    BEGIN SELECT RAISE(ABORT, 'journal write refused'); END`);
+  const result = await declareDataModule({ db, dbPath, decl: { ...decl, tables: [table, table] } }, { report });
+  expect(result.error?.code).toBe("DDL_FAILED");
+  expect(report.error.mock.calls).toEqual([
+    [{ message: expect.stringContaining("could not be created or altered") }, { error: expect.objectContaining({ message: expect.stringContaining("already exists") }) }],
+    [{ message: expect.stringContaining("JOURNAL_WRITE_FAILED") }, { error: expect.objectContaining({ message: expect.stringContaining("journal write refused") }) }],
+  ]);
+
+  raw.exec("DROP TRIGGER refuse_rollback; INSERT INTO base VALUES ('written after the failure')");
+  expect(await recoverIncompleteDataModuleMigrations({ store: db })).toMatchObject({ recovered: 1, entries: [{ action: "rolled-back" }] });
+  expect(raw.prepare("SELECT value FROM base").all()).toEqual([{ value: "written after the failure" }]);
+  expect(await findIncompleteJournalEntries({ store: db })).toEqual([]);
+});
+
+test("a journal entry whose opening checkpoint fails is left terminal", async () => {
+  const { db, dbPath, report } = database(true);
+  const refused = new Error("checkpoint refused");
+  const query: typeof db.query = async statement => {
+    const text = await db.run(k => statement.compile(k).sql);
+    if (text.includes("wal_checkpoint")) throw refused;
+    return db.query(statement);
+  };
+  await expect(declareDataModule({ db: { ...db, query }, dbPath, decl }, { report })).rejects.toBe(refused);
+  expect(await db.run(k => k.selectFrom("_plugin_migration_journal").select("phase").execute())).toEqual([{ phase: "ROLLED_BACK" }]);
+  expect(await listTables({ kernel: db })).not.toContain(fq);
 });
 
 test("a failed catalog read is reported without revealing native SQL or applying DDL", async () => {
