@@ -4174,6 +4174,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/ui-kit/react` | `KitProvider`, `Button`, `Select`, `ConfirmDialog`, `Tabs`, `Menu`, `Overlay`, `createKit`, `createStrictKit`, `extendKit`, `describeKit`, `useKit`, `useKitComponent`, `useOverlayContainer`, `IconButton`, `TextField`, `TextArea`, `Checkbox`, `Switch`, `Dialog`, `Notice`, `Spinner`, `Badge`, `useConfirmController`, `BaseProps`, `ActionPort`, `ValuePort`, `ButtonProps`, `IconButtonProps`, `TextFieldProps`, `TextAreaProps`, `SelectOption`, `SelectProps`, `CheckboxProps`, `SwitchProps`, `DialogProps`, `ConfirmDialogProps`, `ConfirmController`, `ConfirmViewProps`, `TabItem`, `TabsProps`, `MenuItem`, `MenuProps`, `ToastProps`, `TooltipProps`, `NoticeProps`, `SpinnerProps`, `BadgeProps`, `ReactKitProps`, `ReactKit`, `GuardMode`, `KitViolation`, `ResolvedKit`, `KitProviderProps`, `KitContextValue`, `SecretInput`, `SecretInputProps`, `useSecretReveal`, `SecretRevealRequired`, `SecretRevealOptional`, `useToast`, `ToastRegion`, `Toast`, `Tooltip`, `recoverableLazy` | browser | Tovu, OM, DIFM, Jenzi, Sanaa |
 | `@jini-ai/ui-kit/react/native` | `nativeKit`, `useNativeDialog` | browser | Tovu, OM, DIFM, Jenzi |
 | `@jini-ai/ui-kit/react/native/styles.css` | stylesheet | browser | Jenzi |
+| `@jini-ai/ui-kit/react/native/dialog.css` | stylesheet | browser | — |
 | `@jini-ai/ui-kit/react/testing` | `runKitConformance`, `kitConformanceScenarios`, `reactConformanceDriver`, `KitScenario`, `ConformanceAction`, `ConformanceExpectation`, `KitConformanceResult`, `KitConformanceDriver` | browser | — |
 | `@jini-ai/ui-kit/react/ui-binding` | `uiKit` | browser | Sanaa |
 
@@ -4185,6 +4186,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/ui-kit/react` | Injectable component facades, provider, overlays, guarded confirmation. |
 | `@jini-ai/ui-kit/react/native` | Native default implementations of the 16 implemented kit controls. |
 | `@jini-ai/ui-kit/react/native/styles.css` | Optional native Button variant styles and hidden-state rules. |
+| `@jini-ai/ui-kit/react/native/dialog.css` | Optional layout and theme styles for the native Dialog and ConfirmDialog, narrow screens included. |
 
 ## `@jini-ai/user-management`
 
