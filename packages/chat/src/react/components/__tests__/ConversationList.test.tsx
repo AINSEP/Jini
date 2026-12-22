@@ -458,3 +458,29 @@ describe('host-supported conversation actions', () => {
     expect(screen.getByTestId('conversation-select-c1')).toBeInTheDocument();
   });
 });
+
+describe('keyboard', () => {
+  it('walks the chats with the arrow keys and gives focus back to the trigger on Escape', async () => {
+    const { user } = setup();
+    await openMenu(user);
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getByTestId('conversation-select-c1')).toHaveFocus();
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}');
+    expect(screen.getByTestId('conversation-select-c3')).toHaveFocus();
+    await user.keyboard('{ArrowUp}{ArrowUp}{ArrowUp}');
+    expect(screen.getByTestId('conversation-search')).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByTestId('conversation-menu')).toBeNull();
+    expect(screen.getByTestId('conversation-trigger')).toHaveFocus();
+  });
+
+  it('leaves arrow keys to the rename field while a title is being edited', async () => {
+    const { user } = setup();
+    await openMenu(user);
+    await user.dblClick(screen.getByTestId('conversation-select-c1'));
+    const field = screen.getByTestId('conversation-rename-c1');
+    field.focus();
+    await user.keyboard('{ArrowDown}');
+    expect(field).toHaveFocus();
+  });
+});

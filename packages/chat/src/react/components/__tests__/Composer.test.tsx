@@ -1005,6 +1005,7 @@ describe('Composer', () => {
       );
       await userEvent.click(screen.getByTestId('composer-workdir-trigger'));
       await userEvent.type(screen.getByTestId('composer-workdir-input'), '{Escape}');
+      expect(screen.getByTestId('composer-workdir-trigger')).toHaveFocus();
       expect(screen.queryByTestId('composer-workdir-panel')).not.toBeInTheDocument();
       expect(onChangeWorkingDirectory).not.toHaveBeenCalled();
     });
