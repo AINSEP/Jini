@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomBytes } from 'node:crypto';
 import { URL } from 'node:url';
 import type {
-  AgentRunStatus, ErrorReport, ObservabilityPort, OperationAttributes, TraceIds,
+  AgentRunStatus, ErrorReport, FinishedOperation, ObservabilityPort, OperationAttributes, TraceIds,
 } from '@jini-ai/core/contracts/observability';
 import type { BudgetRecord, GuardIncidentRecord, SpanEnd } from './contract.js';
 import { assertBudget, assertGuardIncident, describeGuardIncident, guardAttributes, guardDetails } from './memory-events.js';
@@ -210,6 +210,35 @@ function operationTracking({ span }: { span: StartSpan }): ObservabilityPort['tr
   };
 }
 
+/** Queries at or under this duration are dropped unless they failed; -1 keeps every one. */
+function slowQueryThreshold({ recordDbQueries }: { recordDbQueries: 'all' | 'failed' | number }): number {
+  if (recordDbQueries === 'all') return -1;
+  return recordDbQueries === 'failed' ? Number.POSITIVE_INFINITY : recordDbQueries;
+}
+
+/** W3C `version-traceid-spanid-flags`; anything else starts a new trace. */
+function parentFrom({ traceparent }: { traceparent: string | undefined }): TraceIds | undefined {
+  const match = /^00-([0-9a-f]{32})-([0-9a-f]{16})-[0-9a-f]{2}$/.exec(traceparent ?? '');
+  return match ? { traceId: match[1]!, spanId: match[2]! } : undefined;
+}
+
+/** Work measured elsewhere keeps its own times. It joins only the trace its `traceparent` names:
+ * the caller's async context is that of the delivery, not of the work. */
+function finishedRecording({ store, mint, keepDbQuery }: {
+  store: SqliteTraceStore; mint: MintId; keepDbQuery: (required: Pick<FinishedOperation, 'failed' | 'durationMs'>) => boolean;
+}): NonNullable<ObservabilityPort['recordFinished']> {
+  return ({ kind, name, startedAt, durationMs, outcome, failed, attributes, traceparent }) => {
+    if (kind === 'db.query' && !keepDbQuery({ failed, durationMs })) return;
+    const parent = parentFrom({ traceparent });
+    const spanId = mintHex({ bytes: SPAN_ID_BYTES, mint });
+    const traceId = parent?.traceId ?? mintHex({ bytes: TRACE_ID_BYTES, mint });
+    // The time columns are strict integers; a monotonic clock reports fractions of a millisecond.
+    const start = Math.round(startedAt);
+    store.recordSpan({ spanId, traceId, parentSpanId: parent?.spanId ?? null, kind, name, startedAt: start, attributes });
+    store.finishSpan({ spanId, endedAt: start + Math.max(0, Math.round(durationMs)), outcome, failed, attributes });
+  };
+}
+
 function errorReporter({ store, now, mint, scope }: {
   store: SqliteTraceStore; now: () => number; mint: MintId; scope: AsyncLocalStorage<TraceIds>;
 }): ObservabilityPort['reportError'] {
@@ -275,8 +304,8 @@ export function createSqliteTraceObservabilityPort({ store }: { readonly store: 
   const context = new AsyncLocalStorage<TraceIds>();
   const span = createSpanStarter({ store, now, mint, context });
   const recordDbQueries = options.recordDbQueries ?? 'all';
-  const dbSpan = recordDbQueries === 'all' ? span : createFilteredSpanStarter({ store, now, mint, context,
-    slowerThanMs: recordDbQueries === 'failed' ? Number.POSITIVE_INFINITY : recordDbQueries });
+  const slowerThanMs = slowQueryThreshold({ recordDbQueries });
+  const dbSpan = recordDbQueries === 'all' ? span : createFilteredSpanStarter({ store, now, mint, context, slowerThanMs });
   return {
     activeTraceIds: () => context.getStore(),
     supportsMetric: false,
@@ -287,6 +316,8 @@ export function createSqliteTraceObservabilityPort({ store }: { readonly store: 
     trackOutboundCall: outboundTracking({ span }),
     trackAgentRun: runTracking({ span }),
     trackOperation: operationTracking({ span }),
+    recordFinished: finishedRecording({ store, mint,
+      keepDbQuery: ({ failed, durationMs }) => failed || durationMs > slowerThanMs }),
     reportError: errorReporter({ store, now, mint, scope: context }),
     recordBudget: budgetRecording({ span }),
     recordGuardIncident: guardRecording({ store, now, mint, scope: context }),

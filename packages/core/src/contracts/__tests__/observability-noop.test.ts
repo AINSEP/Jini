@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
-import { createNoopObservabilityPort, isNoopObservabilityPort } from "../observability.js";
+import { createNoopObservabilityPort, isNoopObservabilityPort, recordFinishedOperation } from "../observability.js";
 
 /**
  * @file The no-op port is the default almost every self-hosted install actually runs
@@ -80,4 +80,19 @@ test("disabled trackers execute scoped work exactly once and share the signal tr
   assert.equal(agent, db);
   assert.equal(operation, db);
   assert.equal(db.end({ operation: "select", table: "items" }), undefined);
+});
+
+test("finished work reaches a port without recordFinished as an operation carrying its duration", () => {
+  const ended: unknown[] = [];
+  const started: unknown[] = [];
+  const port = {
+    ...createNoopObservabilityPort({}),
+    trackOperation: (input: unknown) => {
+      started.push(input);
+      return { run: <T>(work: () => T): T => work(), end: (outcome: unknown) => { ended.push(outcome); } };
+    },
+  };
+  recordFinishedOperation({ port, operation: { kind: "db.query", name: "db", startedAt: 1, durationMs: 42, outcome: "select", failed: false } });
+  assert.deepEqual(started, [{ name: "db", attributes: { duration_ms: 42 } }]);
+  assert.deepEqual(ended, [{ outcome: "select", failed: false, attributes: { duration_ms: 42 } }]);
 });

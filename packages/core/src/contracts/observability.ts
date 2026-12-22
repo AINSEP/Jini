@@ -169,6 +169,8 @@ const NOOP_TRACKER: RequestTracker = Object.freeze({ end(): void {}, run });
 // One frozen tracker serves every non-request signal too: their end() outcomes differ only in type.
 const NOOP_SIGNAL_TRACKER: DbQueryTracker & OutboundCallTracker & AgentRunTracker & OperationTracker = Object.freeze({ end(): void {}, run });
 // One frozen port, built at module load: identity is the test for "telemetry is off", so no registry of built ports is kept.
+// No `recordFinished`: a host that spreads this port and replaces the trackers must still receive
+// finished work through the fallback to `trackOperation`.
 const NOOP_PORT: ObservabilityPort = Object.freeze({
  supportsMetric: false,
  activeTraceIds: () => undefined,
@@ -179,7 +181,6 @@ const NOOP_PORT: ObservabilityPort = Object.freeze({
  trackAgentRun: () => NOOP_SIGNAL_TRACKER,
  trackOperation: () => NOOP_SIGNAL_TRACKER,
  reportError: () => false,
- recordFinished: () => {},
  metric: () => {},
 });
 /** Creates disabled telemetry; every request shares one frozen tracker without allocation. */

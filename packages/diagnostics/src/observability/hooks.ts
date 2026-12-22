@@ -1,7 +1,7 @@
 import type { Clock } from "@jini-ai/core/primitives";
 import type { RequestIdGenerator, RequestLogPort, RequestMetricsPort } from './ports.js';
 import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
-import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
+import { createNoopObservabilityPort, recordFinishedOperation } from '@jini-ai/core/contracts/observability';
 export interface RequestHookOptions {
  logger?: RequestLogPort; metrics?: RequestMetricsPort; tracing?: ObservabilityPort;
 }
@@ -39,6 +39,8 @@ export function createHookObservabilityPort(
   trackOutboundCall: (input) => signals.trackOutboundCall(input),
   trackAgentRun: (input, options) => signals.trackAgentRun(input, options),
   trackOperation: (input) => signals.trackOperation(input),
+  // Already measured elsewhere, so it is not a request this process served: no log or request metric.
+  recordFinished: (operation) => recordFinishedOperation({ port: signals, operation }),
   metric: (input, options = {}) => signals.metric(input, options),
   reportError: (report) => signals.reportError(report),
  };

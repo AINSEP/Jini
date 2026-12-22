@@ -35,3 +35,8 @@ it('hands store failures to onFailure and contains a throwing reporter', () => {
     expect(onFailure.mock.calls).toEqual([[{ error }], [{ error }]]);
   } finally { warn.mockRestore(); }
 });
+
+it('passes the capture policy to the store', () => {
+  expect(open({ capture: 'metadata' })[0].capture).toBe('metadata');
+  expect(open({})[0].capture).toBe('full');
+});

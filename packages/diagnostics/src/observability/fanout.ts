@@ -8,6 +8,7 @@ import type {
 import {
   createNoopObservabilityPort,
   isNoopObservabilityPort,
+  recordFinishedOperation,
 } from '@jini-ai/core/contracts/observability';
 
 type Tracker<O> = Partial<TrackerScope> & Pick<OperationTracker, 'traceIds'> & { end(outcome: O): void };
@@ -88,6 +89,10 @@ export function combineObservabilityPorts({ ports }: { ports: readonly Observabi
   trackOutboundCall: (...args) => fanOut(live, 'trackOutboundCall', args, failed),
   trackAgentRun: (...args) => fanOut(live, 'trackAgentRun', args, failed),
   trackOperation: (...args) => fanOut(live, 'trackOperation', args, failed),
+  recordFinished: (operation) => {
+   // A provider without recordFinished gets the helper's fallback, so no adapter loses the duration.
+   for (const port of live) { try { recordFinishedOperation({ port, operation }); } catch { failed(); /* keep reaching the rest */ } }
+  },
   metric: (input, options = {}) => {
    for (const port of live) { try { void Promise.resolve(port.metric(input, options)).catch(failed); } catch { failed(); /* keep reaching the rest */ } }
   },
