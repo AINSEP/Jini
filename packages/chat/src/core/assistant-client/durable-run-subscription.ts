@@ -131,8 +131,10 @@ function deliverFrame(ctx: FollowCtx, kind: string, data: string, nextCursor: st
   if (outcome.terminal || outcome.error) { s.recoveryPending = true; void readSaved(ctx).catch(() => undefined); return; }
   // With the checkpoint-capable hook, render only durable projections. Replaying a daemon
   // prefix into a seeded bubble would duplicate its text; the server folds those deltas once.
-  if (env.handlers.onCheckpoint) return;
-  for (const event of outcome.events) env.handlers.onEvent(event);
+  // Tool results are the exception: they merge by call id, and Stop detaches before the next
+  // checkpoint read, which would leave an already finished call without its result.
+  const events = env.handlers.onCheckpoint ? outcome.events.filter(event => event.kind === 'tool_result') : outcome.events;
+  for (const event of events) env.handlers.onEvent(event);
 }
 
 async function readSaved(ctx: FollowCtx) {

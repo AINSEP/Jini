@@ -43,6 +43,14 @@ function fakeSource() {
   return { source, listeners, closed: () => closed };
 }
 
+test("a finished tool result is delivered before the next checkpoint read, so detaching cannot lose it", () => {
+  const h = harness();
+  h.streams[0]!.frame("agent", JSON.stringify({ payload: { type: "text_delta", delta: "Scrolled." } }), "1");
+  h.streams[0]!.frame("agent", JSON.stringify({ payload: { type: "tool_result", toolUseId: "call-1", content: "done", isError: false } }), "2");
+  h.abort.abort();
+  expect(h.events).toEqual([{ kind: "tool_result", toolUseId: "call-1", content: "done", isError: false }]);
+});
+
 test("404 or a lost connection never terminalizes the run or asks the user to resend", async () => {
   const h = harness();
   h.streams[0]!.dropped(); await Promise.resolve(); await Promise.resolve();
