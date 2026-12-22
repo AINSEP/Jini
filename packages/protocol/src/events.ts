@@ -102,8 +102,10 @@ export type RunAgentPayload =
    * pool is full, so this run ends its process; `unavailable`: the runtime can not stay up (`reason` says why).
    * `peerTurns` says how peers are handled: `gated` (answered with tools off) or `record-only`.
    * `model` and `effort` are what the process answering this run launched with, on `awake` only.
+   * `notApplied` names each requested setting the launch could not carry, with its own code.
    */
-  | { type: 'live_chat_status'; state: 'awake' | 'asleep' | 'busy' | 'unavailable'; peerTurns: 'gated' | 'record-only'; address?: string; reason?: string; model?: string; effort?: string }
+  | { type: 'live_chat_status'; state: 'awake' | 'asleep' | 'busy' | 'unavailable'; peerTurns: 'gated' | 'record-only'; address?: string; reason?: string; model?: string; effort?: string;
+      notApplied?: { setting: 'model' | 'effort'; code: 'LIVE_CHAT_MODEL_NOT_APPLIED' | 'LIVE_CHAT_EFFORT_NOT_APPLIED'; reason: string }[] }
   | { type: 'text_delta'; delta: string }
   | { type: 'thinking_start' }
   | { type: 'thinking_delta'; delta: string }

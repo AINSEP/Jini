@@ -128,8 +128,12 @@ function crashLooping(state: RegistryState, key: string) {
   return recent.length >= LIVE_CHAT_CRASH_LIMIT;
 }
 
-function awakeStatus({ status, launch, input }: { status: Pick<LiveStatus, 'peerTurns' | 'address'>; launch: LiveLaunch; input: AgentExecutorRunInput }) {
-  const selection = effectiveLaunchSelection({ args: launch.invocation.args ?? [], model: input.model, reasoning: input.reasoning });
+function awakeStatus({ status, launch, input, transport }: {
+  status: Pick<LiveStatus, 'peerTurns' | 'address'>; launch: LiveLaunch; input: AgentExecutorRunInput; transport: LiveChatTransport;
+}) {
+  // ACP selects the model and effort over its protocol, so its argv does not show what is applied.
+  const selection = effectiveLaunchSelection({ args: launch.invocation.args ?? [], model: input.model, reasoning: input.reasoning },
+    { fromArgv: transport !== 'acp' });
   return { ...status, ...selection, state: 'awake' as const };
 }
 
@@ -266,8 +270,9 @@ async function reportStartFailure({ scope, runId, status, error }: { scope: Exec
 
 /** Start a process for the chat in a free pool slot. Undefined when the pool is full or the process
  *  did not start: run one-shot. */
-async function startLive(state: RegistryState, { scope, staged, spawn, chat, adapter, launch, status }: Admission & {
+async function startLive(state: RegistryState, { scope, staged, spawn, chat, adapter, launch, status, transport }: Admission & {
   chat: LiveChatRunInput; adapter: LiveChatAdapter; launch: LiveLaunch; status: Pick<LiveStatus, 'peerTurns' | 'address'>;
+  transport: LiveChatTransport;
 }): Promise<BoundLiveTurn | undefined> {
   const { input } = staged.prepared.admitted;
   if (state.disposed || state.entries.has(launch.key)) throw new LiveChatLaunchError('The chat changed during launch. Reopen it and send your message again.', 'LIVE_CHAT_CHANGED');
@@ -294,7 +299,7 @@ async function startLive(state: RegistryState, { scope, staged, spawn, chat, ada
   else {
     await scratch.settle();
     await state.relay?.hold({ address: launch.name, chat, state: 'awake', aliases: [legacyPeerName(launch)] }).catch(() => state.logger.warn({ message: 'The chat’s peer address could not be marked awake.' }));
-    await emitStatus({ scope, runId: input.runId, status: awakeStatus({ status, launch, input }) });
+    await emitStatus({ scope, runId: input.runId, status: awakeStatus({ status, launch, input, transport }) });
   }
   return bound;
 }
@@ -321,10 +326,10 @@ async function launchLive(state: RegistryState, { scope, staged, spawn, chat, ad
     if (state.locked) return void await previous?.stop();
     const reused = previous && await tryReuse({ previous, ...sessionBinding({ input, launch, staged }) });
     if (reused) {
-      await emitStatus({ scope, runId: input.runId, status: awakeStatus({ status, launch, input }) });
+      await emitStatus({ scope, runId: input.runId, status: awakeStatus({ status, launch, input, transport: capability.transport }) });
       return reused;
     }
-    return await startLive(state, { scope, staged, spawn, chat, adapter, launch, status });
+    return await startLive(state, { scope, staged, spawn, chat, adapter, launch, status, transport: capability.transport });
   } finally { release(); }
 }
 

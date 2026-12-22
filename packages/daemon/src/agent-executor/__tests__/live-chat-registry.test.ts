@@ -94,6 +94,12 @@ describe('effective launch selection', () => {
     expect(effectiveLaunchSelection({ args: ['acp'], model: 'picked', reasoning: 'medium' })).toEqual({ model: 'picked', effort: 'medium' });
     expect(effectiveLaunchSelection({ ...none, args: [] })).toEqual({});
   });
+
+  it('reports a requested setting the launch argv cannot carry instead of claiming it', () => {
+    const selection = effectiveLaunchSelection({ args: ['-x', '--mode', 'deep'], model: 'deep', reasoning: 'high' }, { fromArgv: true });
+    expect(selection).toEqual({ model: 'deep', notApplied: [{ setting: 'effort', code: 'LIVE_CHAT_EFFORT_NOT_APPLIED',
+      reason: expect.stringContaining('"high"') }] });
+  });
 });
 
 describe('live chat registry', () => {
