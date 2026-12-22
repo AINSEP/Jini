@@ -76,6 +76,24 @@ describe("createCloseQuitWaits", () => {
     expect(preventDefault).toHaveBeenCalledTimes(2);
   });
 
+  it("holds no close after a drain whose quit was aborted", async () => {
+    const quit = vi.fn();
+    const beforeClose = vi.fn(async () => {});
+    const waits = createCloseQuitWaits({ quit }, { beforeClose });
+    const { window, state } = fakeWindow();
+    waits.watch({ window });
+    waits.onBeforeQuit({ event: { preventDefault: () => {} } });
+    await vi.waitFor(() => expect(quit).toHaveBeenCalled());
+    // The page aborted that quit, so the window is still open when the person quits again.
+    const preventDefault = vi.fn();
+    waits.onBeforeQuit({ event: { preventDefault } });
+    window.close();
+
+    expect(preventDefault).not.toHaveBeenCalled();
+    expect(state.destroyed).toBe(true);
+    expect(beforeClose).toHaveBeenCalledTimes(1);
+  });
+
   it("proceeds and reports a code when a hook fails or overruns", async () => {
     const codes: string[] = [];
     const quit = vi.fn();

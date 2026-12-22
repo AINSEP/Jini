@@ -111,7 +111,8 @@ function save({ waits, window, state }: { waits: Waits; window: WaitableWindow; 
 }
 
 function onClose({ waits, window, state, event }: { waits: Waits; window: WaitableWindow; state: WindowState; event: { preventDefault(): void } }): void {
-  if (waits.installing || window.isCrashed()) return;
+  // Drained means saves and services are over, so a page that aborted the quit must not be held again.
+  if (waits.installing || waits.phase === "drained" || window.isCrashed()) return;
   if (state.released) {
     state.released = false;
     return;
@@ -147,7 +148,6 @@ async function drain({ waits }: { waits: Waits }): Promise<void> {
     }).done;
   }
   waits.phase = "drained";
-  for (const state of waits.windows.values()) state.released = true;
   waits.required.quit();
 }
 

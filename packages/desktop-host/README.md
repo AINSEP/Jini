@@ -52,7 +52,9 @@ keeps an app window open until the host has saved; `beforeQuit` holds the quit u
 stopped, after every `beforeClose`. Each has a deadline (10 s and 15 s by default); a failure or an
 overrun reports a `ShutdownWaitError` with a `code` and proceeds. They need `app.onBeforeQuit`;
 `beforeClose` also needs `app.onBeforeQuitForUpdate` and `onClose` on the windows. An update install
-and a crashed renderer are never held, so save before asking the updater to install.
+and a crashed renderer are never held, so save before asking the updater to install. If that install fails, closes stay unheld until the app
+restarts. Once a quit has finished its waits, closes are no longer held either, even if a page's
+`beforeunload` then aborts the quit.
 
 ## Argument convention
 
