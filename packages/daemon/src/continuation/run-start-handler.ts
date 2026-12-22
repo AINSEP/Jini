@@ -35,8 +35,7 @@ export interface ResolveRunInputContext {
 }
 
 export interface ResolvedRunInput {
-  /** Trusted owner identity from the resolver. Ordinary jobs omit this. */
-  // `false` also says the job is not a live chat.
+  /** Trusted owner identity from the resolver. Ordinary jobs omit this. `false` also says the job is not a live chat. */
   readonly liveChat?: NonNullable<AgentExecutorRunInput['liveChat']>;
   readonly agentId: string;
   readonly prompt: string;
