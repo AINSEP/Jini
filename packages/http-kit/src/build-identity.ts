@@ -2,9 +2,9 @@
  * Serves the identity of the build the server is running, so a browser tab that loaded an older
  * build can find out (`@jini-ai/ui/build-identity` is the matching client).
  */
-import {
-  defineJsonRoute, jsonResponse, ok, type JsonRouteSpec, type ServerRoute,
-} from '@jini-ai/core/contracts/server';
+import { jsonResponse, ok, type ServerRoute } from '@jini-ai/core/contracts/server';
+import { defineJsonRoute } from './adapter.js';
+import type { JsonRouteSpec } from './types.js';
 
 export interface BuildIdentityHttpDeps {
   /** An opaque string the host chooses (commit, release, artifact hash). Only equality is compared. */
