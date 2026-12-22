@@ -174,6 +174,7 @@ interface SetupOptions {
   localLaunch?: McpFederationInstallerDeps['localLaunch'];
   headerToken?: McpFederationInstallerDeps['headerToken'];
   checkUrl?: McpFederationInstallerDeps['checkUrl'];
+  redirectUri?: McpFederationInstallerDeps['redirectUri'];
   allowedToolNames?: readonly string[];
 }
 
@@ -194,6 +195,7 @@ function setup(options: SetupOptions = {}) {
     ...(options.localLaunch === undefined ? {} : { localLaunch: options.localLaunch }),
     ...(options.headerToken === undefined ? {} : { headerToken: options.headerToken }),
     ...(options.checkUrl === undefined ? {} : { checkUrl: options.checkUrl }),
+    ...(options.redirectUri === undefined ? {} : { redirectUri: options.redirectUri }),
     ...(options.allowedToolNames === undefined ? {} : { allowedToolNames: options.allowedToolNames }),
   });
   return { installer, repo, oauth };
@@ -441,6 +443,14 @@ describe('createMcpFederationInstaller host address check and sign-in codes', ()
     const error = await captureError(installer.connect({ url: 'https://mcp.example/sse' }));
     expect([error.code, error.message]).toEqual(['CONNECTOR_URL_REFUSED', 'Ask your admin first.']);
     expect(await repo.listByWorkspaceId(WORKSPACE)).toEqual([]);
+  });
+
+  it("passes the host's callback address to the sign-in service", async () => {
+    const { installer, oauth } = setup({ redirectUri: ({ serverId }) => `https://host.example/callback/${serverId}` });
+    await installer.connect({ listing: listing({ auth: 'oauth' }) });
+    expect(oauth?.beginConnect).toHaveBeenCalledWith({
+      serverId: DOCS_ID, delivery: 'hosted', redirectUri: `https://host.example/callback/${DOCS_ID}`,
+    });
   });
 
   it("keeps the sign-in service's OAuth code in the typed field", async () => {

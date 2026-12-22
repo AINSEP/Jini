@@ -56,6 +56,11 @@ export interface McpFederationInstallerDeps {
    * Plain http is accepted only where `ports.allowLanHttp` approves the address.
    */
   readonly checkUrl?: (input: { url: string }) => string | undefined | Promise<string | undefined>;
+  /**
+   * The host's public OAuth callback for a connection, from its own configuration and
+   * never from caller input. Redirect-based sign-in fails without it; device codes do not need it.
+   */
+  readonly redirectUri?: (input: { serverId: string }) => string | undefined | Promise<string | undefined>;
   /** Enable local (stdio) listings; refused by default. */
   readonly allowLocal?: boolean;
   /** Launch command for an allowed local listing. Without one the listing is refused. */
@@ -232,9 +237,12 @@ export function createMcpFederationInstaller(deps: McpFederationInstallerDeps): 
 
   async function beginOAuth({ serverId }: { serverId: string }): Promise<ConnectResult> {
     if (deps.oauth === undefined) return { status: 'needs_auth', serverId };
-    const start = await deps.oauth.beginConnect({ serverId, delivery: 'hosted' }).catch((error: unknown) => {
-      throw signInError(error);
-    });
+    const redirectUri = await deps.redirectUri?.({ serverId });
+    const start = await deps.oauth
+      .beginConnect({ serverId, delivery: 'hosted', ...(redirectUri === undefined ? {} : { redirectUri }) })
+      .catch((error: unknown) => {
+        throw signInError(error);
+      });
     return { status: 'needs_auth', serverId, authUrl: authUrlOf({ start }) };
   }
 
