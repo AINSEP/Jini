@@ -532,9 +532,10 @@ describe('listProviderModels', () => {
   });
 
   it('uses the default DNS lookup when none is supplied', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, text: async () => JSON.stringify({ data: [{ id: 'a' }] }) }));
-    const input: ProviderModelsInput = { protocol: 'openai', baseUrl: 'https://api.openai.com/v1', apiKey: 'k' };
+    const fetchFn = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ data: [{ id: 'a' }] })));
+    const input: ProviderModelsInput = { protocol: 'openai', baseUrl: 'https://api.openai.com/v1', apiKey: 'k', fetchFn };
     const result = await (({ protocol, baseUrl, apiKey, ...optionalArgs }: Parameters<typeof listProviderModels>[0] & NonNullable<Parameters<typeof listProviderModels>[1]>) => listProviderModels({ protocol, baseUrl, apiKey }, optionalArgs))(input);
-    expect(result.ok).toBe(true);
+    expect(result).toMatchObject({ ok: true, models: [{ id: 'a' }] });
+    expect(fetchFn).toHaveBeenCalledOnce();
   });
 });
