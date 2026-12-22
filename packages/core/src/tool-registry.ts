@@ -32,6 +32,7 @@ import type { JsonValue } from './primitives/json.js';
 import { normalizeToolInput, type ToolInputNormalizer } from './tool-input-normalization.js';
 import type { CommandInspection } from './tool-command-validation.js';
 import type { ToolApprovalFormatter } from './tool-approval-presentation.js';
+import { warnIfApprovalPolicyMissing } from './approval-mark.js';
 
 /** A structural run reference — anything with a stable `id` satisfies this (e.g. `@jini-ai/protocol`'s `RunStatus`). No import needed to satisfy it; see the module doc. */
 export interface RunRef {
@@ -389,6 +390,7 @@ export function createToolRegistry(_required: Record<string, never>): ToolRegist
       registerCommand(state, registration.descriptor);
       registrations.set(registration.descriptor.id, registration);
       state.revision++;
+      warnIfApprovalPolicyMissing({ registration });
     },
     has({ toolId }: { toolId: string }): boolean {
       return registrations.has(toolId);

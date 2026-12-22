@@ -34,7 +34,7 @@
 
 import type { JsonValue } from './primitives/json.js';
 import { CATEGORY, STRUCTURED_SECRET_FIELD_RE, looksLikeKeySecret, type SecretRedactionOptions } from './redaction-patterns.js';
-import { collectSpans, firstPiiCategory } from './redaction-collectors.js';
+import { collectCardSpans, collectSpans, firstPiiCategory } from './redaction-collectors.js';
 import { mergeSpans } from './redaction-spans.js';
 import { EXACT_SECRET_MARKER } from './redaction-exact-secrets.js';
 
@@ -53,6 +53,17 @@ import { EXACT_SECRET_MARKER } from './redaction-exact-secrets.js';
  */
 export function redactSecrets({ input }: { input: string }, options: SecretRedactionOptions = {}): string {
   return redactSecretsWithCounts({ input }, options).redacted;
+}
+
+/** Masks only Luhn-valid card numbers, leaving every other secret and PII shape as written. */
+export function redactCardNumbers({ input }: { input: string }): string {
+  let redacted = '';
+  let cursor = 0;
+  for (const { start, end, category } of collectCardSpans({ text: input })) {
+    redacted += `${input.slice(cursor, start)}[REDACTED:${category}]`;
+    cursor = end;
+  }
+  return redacted + input.slice(cursor);
 }
 
 /** Scrub keys and strings in the value's JSON form, including the output of toJSON. */

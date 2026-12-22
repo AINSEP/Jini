@@ -181,3 +181,9 @@ it('keeps UPPER_SNAKE diagnostic codes but masks credential-shaped and labelled 
   const result = sanitizeUntrustedText({ text: `TOOL_OPERATION_DENIED DEFINITION_NOT_FOUND api_key=TOOL_OPERATION_DENIED Bearer DEFINITION_NOT_FOUND AKIAABCDEFGHIJKLMNOP ${jwt} ${opaque}` });
   expect(result).toBe('TOOL_OPERATION_DENIED DEFINITION_NOT_FOUND api_key=[redacted] Bearer [redacted] [redacted] [redacted] [redacted]');
 });
+
+it('removes only colour sequences when asked for sgrOnly', () => {
+  const esc = String.fromCharCode(0x1b);
+  expect(stripControlSequences({ text: `${esc}[1;31mred${esc}[0m${esc}[2K${esc}[>4m\b` }, { sgrOnly: true }))
+    .toBe(`red${esc}[2K${esc}[>4m\b`);
+});

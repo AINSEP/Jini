@@ -1017,6 +1017,31 @@ describe('RunLifecycle — inactivity watchdog', () => {
     vi.useRealTimers();
   });
 
+  it('waits while the person is asked, then counts a timeout after final usage as success', async () => {
+    const { lifecycle } = makeLifecycle();
+    const onChange = vi.fn();
+    const { run } = await lifecycle.start({ contextRef: 'ctx-1' }, { inactivityTimeoutMs: 1_000,
+      watchdog: { pauseWhileSuspended: true, succeedAfterUsage: true, idleWarning: { afterMs: 500, onChange } } });
+    lifecycle.suspendSlowRunNotice({ runId: run.id });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect((await lifecycle.get({ runId: run.id }))?.state).toBe('running');
+    lifecycle.resumeSlowRunNotice({ runId: run.id });
+    await vi.advanceTimersByTimeAsync(500);
+    await lifecycle.emit({ runId: run.id, input: { event: 'agent', data: { type: 'usage' } } });
+    expect(onChange.mock.calls).toEqual([[true], [false]]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect((await lifecycle.get({ runId: run.id }))?.state).toBe('succeeded');
+  });
+
+  it('applies the startup limit until counted activity arrives', async () => {
+    const { lifecycle } = makeLifecycle();
+    const { run } = await lifecycle.start({ contextRef: 'ctx-1' }, { inactivityTimeoutMs: 10_000,
+      watchdog: { startupTimeoutMs: 1_000, isActivity: ({ event }) => event === 'agent' } });
+    await lifecycle.emit({ runId: run.id, input: { event: 'stderr', data: { chunk: 'booting' } } });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect((await lifecycle.get({ runId: run.id }))?.state).toBe('failed');
+  });
+
   it('finishes a watchdog-killed run permanently with an explicit exclusion notice', async () => {
     const { lifecycle } = makeLifecycle();
     const { run } = await lifecycle.start({ contextRef: 'ctx-1' }, { inactivityTimeoutMs: 1_000 });

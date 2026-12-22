@@ -192,7 +192,7 @@ export function createRunRehydrateMethod({ eventLog, rehydrateOne, getLifecycle 
 }
 
 export function createRunStartMethod({ idempotencyIndex, requireRun, runs, appendStartOrRollback, handleInactivityTimeout, slowRunThresholdMs, handleSlowRunNotice }: { idempotencyIndex: Map<string, string>; requireRun: ReturnType<typeof createRunLookup>; runs: Map<string, RunRecord>; appendStartOrRollback: ReturnType<typeof createRunStartAppender>; handleInactivityTimeout: ReturnType<typeof createInactivityTimeoutHandler>; slowRunThresholdMs: number | undefined; handleSlowRunNotice: ReturnType<typeof createSlowRunNoticeHandler> }): RunLifecycle["start"] {
-  return async function start(requiredArgs: Pick<StartRunInput, "contextRef">, optionalArgs: Pick<StartRunInput, "agentId" | "idempotencyKey" | "runId" | "inactivityTimeoutMs"> = {}): Promise<StartRunResult> {
+  return async function start(requiredArgs: Pick<StartRunInput, "contextRef">, optionalArgs: Pick<StartRunInput, "agentId" | "idempotencyKey" | "runId" | "inactivityTimeoutMs" | "watchdog"> = {}): Promise<StartRunResult> {
     const startInput: StartRunInput = { ...requiredArgs, ...optionalArgs };
     // Synchronous on purpose: `resolveIdempotentReplayRunId` does no I/O, and the common case
     // (no idempotencyKey, or a fresh one) must reach `runs.set()` below in the same synchronous
@@ -220,9 +220,9 @@ export function createRunStartMethod({ idempotencyIndex, requireRun, runs, appen
 
     await appendStartOrRollback(runId, record, startInput);
 
-    armWatchdogIfConfigured({ record: record, timeoutMs: startInput.inactivityTimeoutMs, onTimeout: () => {
-      void handleInactivityTimeout(runId);
-    } });
+    armWatchdogIfConfigured({ record: record, timeoutMs: startInput.inactivityTimeoutMs, onTimeout: (expiry) => {
+      void handleInactivityTimeout(runId, expiry);
+    } }, startInput.watchdog);
     armSlowRunWatchdogIfConfigured({ record: record, timeoutMs: slowRunThresholdMs, onTimeout: () => {
       void handleSlowRunNotice(runId);
     } });

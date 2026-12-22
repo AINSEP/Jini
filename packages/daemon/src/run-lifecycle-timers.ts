@@ -2,6 +2,7 @@ import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { isTerminalRunState } from '@jini-ai/protocol';
 import { createInactivityWatchdog } from './close-status.js';
 import type { InactivityWatchdog } from './close-status.js';
+import { createRunWatchdog, type RunWatchdogExpiry, type RunWatchdogOptions } from './run-watchdog.js';
 import type { EventLog } from './event-log.js';
 import type { CreateRunLifecycleInput, RunLifecycle, RunLifecycleInternalErrorContext } from './run-lifecycle.js';
 import type { RunRecord } from './run-lifecycle-registry.js';
@@ -23,10 +24,11 @@ export function computeRetentionDelayMs({ terminalAt, retentionMs, now }: { read
  * plain `{watchdog}` shape (not `Pick<RunRecord, 'watchdog'>`) purely so this function can be
  * exported without naming the private `RunRecord` type in a public signature.
  */
-export function armWatchdogIfConfigured({ record, timeoutMs, onTimeout }: { readonly record: { watchdog: InactivityWatchdog | undefined }; readonly timeoutMs: number | undefined; readonly onTimeout: () => void }
+export function armWatchdogIfConfigured({ record, timeoutMs, onTimeout }: { readonly record: { watchdog: InactivityWatchdog | undefined }; readonly timeoutMs: number | undefined; readonly onTimeout: (expiry?: RunWatchdogExpiry) => void },
+  options: RunWatchdogOptions = {}
 ): void {
-  if (timeoutMs === undefined) return;
-  record.watchdog = createInactivityWatchdog({ timeoutMs, onTimeout });
+  if (timeoutMs === undefined && options.startupTimeoutMs === undefined && !options.idleWarning) return;
+  record.watchdog = createRunWatchdog({ timeoutMs, onTimeout }, options);
 }
 
 /**
@@ -161,8 +163,15 @@ export function createInactivityTimeoutHandler({ reportInternalError, getLifecyc
    * time it advances the timers, `finish()` has already cancelled the watchdog, so the callback
    * never runs at all. It still correctly asserts that no second `finish()` happens.
    */
-  return async function handleInactivityTimeout(runId: string): Promise<void> {
+  return async function handleInactivityTimeout(runId: string, { completed }: RunWatchdogExpiry = { completed: false }): Promise<void> {
     try {
+      // The answer is already in: stop whatever is still running and keep the success.
+      if (completed) {
+        await getLifecycle().cancel({ runId, reason: 'inactivity-watchdog' })
+          .catch(error => { reportInternalError({ source: 'inactivity-timeout', runId, error }); });
+        await getLifecycle().finish({ runId, status: 'succeeded', code: null, signal: null, resumable: false });
+        return;
+      }
       // A deliberate inactivity kill is permanent for this attempt, not an auto-resume signal.
       await getLifecycle().emit({ runId, input: { event: 'agent', data: { type: 'status', label: 'Stopped by inactivity watchdog', detail: 'inactivity-watchdog' } } });
       // `finish()` alone only closes the record. Cancel listeners are what stop the run's processes,
@@ -218,6 +227,7 @@ export function createRunSuspendSlowRunNoticeMethod({ runs }: { runs: Map<string
     if (!record || isTerminalRunState({ state: record.status.state })) return;
     record.slowRunSuspensions += 1;
     record.slowRunWatchdog?.cancel({});
+    record.watchdog?.setPaused?.(true);
   };
 }
 
@@ -228,6 +238,7 @@ export function createRunResumeSlowRunNoticeMethod({ runs, slowRunThresholdMs, h
     // Re-arm only when the LAST open suspension closes (see `RunRecord.slowRunSuspensions`).
     if (record.slowRunSuspensions > 0) record.slowRunSuspensions -= 1;
     if (record.slowRunSuspensions > 0) return;
+    record.watchdog?.setPaused?.(false);
     // Suspension cancels permanently. Resuming must create a new window, never revive that handle.
     record.slowRunWatchdog?.cancel({});
     armSlowRunWatchdogIfConfigured({ record, timeoutMs: slowRunThresholdMs, onTimeout: () => {

@@ -1,6 +1,7 @@
 import { statusEvidence } from './run-failure.js';
 import type { RunCancelRequest, RunProtocolEvent, RunState, RunStatus } from '@jini-ai/protocol';
 import type { InactivityWatchdog } from './close-status.js';
+import type { RunWatchdog } from './run-watchdog.js';
 import type { EventLogEntry } from './event-log.js';
 import type { CreateRunLifecycleInput, RunLifecycle } from './run-lifecycle.js';
 
@@ -25,7 +26,7 @@ export interface RunRecord {
   subscribers: Set<(event: RunProtocolEvent) => void>;
   terminalWaiters: Array<(status: RunStatus) => void>;
   terminalEndEntry: EventLogEntry | undefined;
-  watchdog: InactivityWatchdog | undefined;
+  watchdog: RunWatchdog | undefined;
   /**
    * Separate, non-terminating timer for the slow-run notice — reuses the same reset-on-activity
    * primitive as `watchdog` above, but its `onTimeout` emits a `'slow_running'` agent event instead
