@@ -17,6 +17,7 @@ export {
   registerInstalledAgentPluginTools,
   type AgentPluginSkillDetail, type AgentPluginToolSource, type AgentPluginToolIdentity, type AgentPluginToolGate,
 } from './skill-tool.js';
+export { listInstalledAgentPluginSkills, type InstalledAgentPluginSkill } from './list-skills.js';
 export {
   agentPluginSearchToolCatalog, agentPluginSearchDerivedRisk, loadAgentPluginSearchCandidates, buildAgentPluginSearchRegistrations,
   type AgentPluginSearchToolDeps as AgentPluginSearchToolInput, type IdentifiedAgentPluginSearchCandidate,

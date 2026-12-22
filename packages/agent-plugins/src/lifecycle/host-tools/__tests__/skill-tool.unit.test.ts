@@ -10,6 +10,7 @@ import { createAgentPluginLifecycle } from '../../index.js';
 import { createAgentPluginLayout } from '../../layout.js';
 import { ports as nativePorts } from '../../__tests__/test-support.js';
 import { buildAgentPluginToolRegistrations, createAgentPluginToolGate, loadInstalledAgentPluginToolSources, registerInstalledAgentPluginTools, summarizeSkillMarkdown, type AgentPluginToolSource, type AgentPluginSkillDetail } from '../skill-tool.js';
+import { listInstalledAgentPluginSkills } from '../list-skills.js';
 import type { AgentPluginHostToolPorts, ApplyHostToolApprovalPolicy, HostGuidancePort } from '../ports.js';
 
 const workspaceId = 'skill-workspace';
@@ -349,5 +350,15 @@ test('the "Use when" line comes from the plugin, on one limited line', async () 
     expect(await useWhen('Audit\nbillable hours.')).toBe('Use when: Audit billable hours.');
     expect((await useWhen('word '.repeat(100))).length).toBeLessThanOrEqual('Use when: '.length + 160);
     expect(await useWhen()).toMatch(/^Use when: (?!Planning\.).+/);
+  } finally { await f.close(); }
+});
+
+test('lists the skills of installed plugins with their plugin and summary', async () => {
+  const f = await fixture();
+  try {
+    await expect(listInstalledAgentPluginSkills({ workspaceId, ports: f.ports })).resolves.toEqual([
+      { id: 'studio-docs/citation-format', name: 'citation-format', description: 'Use short citations', pluginId },
+      { id: 'studio-docs/studio-docs', name: pluginId, description: 'Draft a project brief.', pluginId },
+    ]);
   } finally { await f.close(); }
 });
