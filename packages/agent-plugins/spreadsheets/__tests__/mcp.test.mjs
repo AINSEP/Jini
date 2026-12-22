@@ -104,10 +104,15 @@ test('the installed launcher advertises tools and requires the generic granted a
   });
   const pipe = await load(client, 'pipe.csv', 'Label|Value\n"North|East"|3\n', 'pipe');
   assert.deepEqual(pipe.columns, [{ name: 'Label', type: 'text' }, { name: 'Value', type: 'number' }]);
+  const utf16 = Buffer.from('\uFEFFCampaign\tClicks\r\nCafé\t12\r\n', 'utf16le');
+  assert.deepEqual(await load(client, 'ads.csv', utf16, 'ads'), {
+    table: 'ads', rowCount: 1, columns: [{ name: 'Campaign', type: 'text' }, { name: 'Clicks', type: 'number' }],
+  });
+  assert.deepEqual((await call(client, 'spreadsheet_describe', { table: 'ads' })).sample, [{ Campaign: 'Café', Clicks: 12 }]);
   const profile = await call(client, 'spreadsheet_describe', { table: 'sales' });
   assert.deepEqual(profile.sample, [{ ID: '001', Revenue: 12 }, { ID: '002', Revenue: 24 }]);
   assert.equal(profile.columns[1].mean, 18);
-  assert.deepEqual(await call(client, 'spreadsheet_tables'), { tables: [{ name: 'sales', rowCount: 2 }, { name: 'pipe', rowCount: 1 }] });
+  assert.deepEqual(await call(client, 'spreadsheet_tables'), { tables: [{ name: 'sales', rowCount: 2 }, { name: 'pipe', rowCount: 1 }, { name: 'ads', rowCount: 1 }] });
 });
 
 test('the installed spreadsheet tool accepts a granted 100 MiB CSV and refuses one byte over the limit', async t => {

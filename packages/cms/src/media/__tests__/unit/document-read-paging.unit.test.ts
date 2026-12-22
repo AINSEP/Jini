@@ -6,17 +6,17 @@ import { InMemoryMediaRepo, InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo } 
 import { InMemoryBlobStore } from '../../blob-store.memory.js';
 import type { DocumentTextExtractorPort } from '../../document-text.js';
 
-async function fixture(extractor?: DocumentTextExtractorPort) {
+async function fixture(extractor?: DocumentTextExtractorPort, encoding: BufferEncoding = 'utf8') {
   let id = 0;
   const blobStore = new InMemoryBlobStore();
   const deps = { mediaRepo: new InMemoryMediaRepo({}), blobRepo: new InMemoryAssetBlobRepo({}),
     renditionRepo: new InMemoryAssetRenditionRepo({}), blobStore,
     createHash, clock: { nowMs: () => 0 }, idGen: { newId: () => `document-${++id}` },
     documentTextExtractors: extractor ? [extractor] : [] };
-  const text = 'é'.repeat(40_000);
+  const text = (encoding === 'utf8' ? '' : '\uFEFF') + 'é'.repeat(40_000);
   const { media } = await uploadMedia({ deps, input: { workspaceId: 'site', filename: extractor ? 'guide.pdf' : 'guide.txt',
     kind: 'document', contentType: extractor ? 'application/pdf' : 'text/plain',
-    bytes: Buffer.from(extractor ? '%PDF-1.7\nfixture' : text), createdByPrincipal: 'owner' } });
+    bytes: Buffer.from(extractor ? '%PDF-1.7\nfixture' : text, encoding), createdByPrincipal: 'owner' } });
   const get = vi.spyOn(blobStore, 'get');
   return { deps, input: { workspaceId: 'site', id: media.id }, get, media, text };
 }
@@ -26,6 +26,16 @@ test('following text byte offsets loads the source once and preserves UTF-8', as
   const first = await read(f);
   const second = await read({ ...f, input: { ...f.input, offset: first.nextOffset! } });
   expect(first.text + second.text).toBe(f.text);
+  expect(second.nextOffset).toBeNull();
+  expect(f.get).toHaveBeenCalledOnce();
+});
+
+test('UTF-16 text is paged as UTF-8 without losing characters', async () => {
+  const f = await fixture(undefined, 'utf16le'), read = createDocumentTextReader({});
+  const first = await read(f);
+  const second = await read({ ...f, input: { ...f.input, offset: first.nextOffset! } });
+  expect(first.text + second.text).toBe(f.text);
+  expect(first.totalBytes).toBe(Buffer.byteLength(f.text));
   expect(second.nextOffset).toBeNull();
   expect(f.get).toHaveBeenCalledOnce();
 });
