@@ -1,4 +1,4 @@
-import type { ObservabilityPort, OperationAttributes, OperationTrackingInput, OperationTrackingOutcome, ErrorReport, MetricInput, MetricOptions, RequestTrackingInput, RequestTrackingOutcome, RequestTrackingOptions, AgentRunTrackingInput, AgentRunTrackingOptions, AgentRunTrackingOutcome, DbQueryTrackingInput, DbQueryTrackingOutcome, OutboundCallTrackingInput, OutboundCallTrackingOutcome } from '@jini-ai/core/contracts/observability';
+import type { FinishedOperation, ObservabilityPort, OperationAttributes, OperationTrackingInput, OperationTrackingOutcome, ErrorReport, MetricInput, MetricOptions, RequestTrackingInput, RequestTrackingOutcome, RequestTrackingOptions, AgentRunTrackingInput, AgentRunTrackingOptions, AgentRunTrackingOutcome, DbQueryTrackingInput, DbQueryTrackingOutcome, OutboundCallTrackingInput, OutboundCallTrackingOutcome } from '@jini-ai/core/contracts/observability';
 import { redactSecrets } from '@jini-ai/core/redaction';
 import { describeReportedError } from './errors.js';
 import { errorType, redactLabel, redactOperationAttributes } from './otel.js';
@@ -10,12 +10,17 @@ export { browserObservabilityBatchBytes, browserObservabilityBatchSize };
 const queueCapacity = browserObservabilityBatchSize * 4;
 type QueuedEvent = { json: string; bytes: number };
 
+/** When the work ran and how long it took, measured in the page: `startedAt` is epoch milliseconds,
+ * `durationMs` comes from the monotonic clock. */
+export type BrowserTiming = { startedAt: number; durationMs: number };
+
 export type BrowserObservabilityEvent =
-  | { type: 'operation'; input: OperationTrackingInput; outcome: OperationTrackingOutcome }
-  | { type: 'request'; input: RequestTrackingInput; outcome: RequestTrackingOutcome; requestId?: string }
-  | { type: 'db'; input: DbQueryTrackingInput; outcome: Omit<DbQueryTrackingOutcome, 'error'> & { error?: string } }
-  | { type: 'outbound'; input: OutboundCallTrackingInput; outcome: Omit<OutboundCallTrackingOutcome, 'error'> & { error?: string } }
-  | { type: 'agent'; input: AgentRunTrackingInput; options: AgentRunTrackingOptions; outcome: Omit<AgentRunTrackingOutcome, 'error'> & { error?: string } }
+  | { type: 'operation'; input: OperationTrackingInput; outcome: OperationTrackingOutcome; timing: BrowserTiming }
+  | { type: 'request'; input: RequestTrackingInput; outcome: RequestTrackingOutcome; requestId?: string; timing: BrowserTiming }
+  | { type: 'db'; input: DbQueryTrackingInput; outcome: Omit<DbQueryTrackingOutcome, 'error'> & { error?: string }; timing: BrowserTiming }
+  | { type: 'outbound'; input: OutboundCallTrackingInput; outcome: Omit<OutboundCallTrackingOutcome, 'error'> & { error?: string }; timing: BrowserTiming }
+  | { type: 'agent'; input: AgentRunTrackingInput; options: AgentRunTrackingOptions; outcome: Omit<AgentRunTrackingOutcome, 'error'> & { error?: string }; timing: BrowserTiming }
+  | { type: 'finished'; input: Pick<FinishedOperation, 'kind' | 'name' | 'attributes' | 'traceparent'>; outcome: Pick<FinishedOperation, 'outcome' | 'failed'>; timing: BrowserTiming }
   | { type: 'error'; error: { message: string; stack?: string }; context: Omit<ErrorReport['context'], 'exactSecrets'> }
   | { type: 'metric'; input: MetricInput; options: MetricOptions };
 
@@ -71,6 +76,14 @@ function createBrowserDelivery(path: string, send: typeof fetch) {
   return { enqueue, flush };
 }
 
+/** Starts timing now; the returned function reads what has passed. The monotonic clock is not moved
+ * by a wall clock change during the work. */
+function startTiming(): () => BrowserTiming {
+  const startedAt = Date.now();
+  const from = performance.now();
+  return () => ({ startedAt, durationMs: Math.max(0, performance.now() - from) });
+}
+
 function safeLabel(text: string, exactSecrets: readonly string[]): string {
   return redactLabel({ text: redactSecrets({ input: text }, { exactSecrets }) }).slice(0, 256);
 }
@@ -105,46 +118,65 @@ export function createBrowserObservabilityPort(
   // Lifecycle outcomes need a safe error class for grouping. Detailed incidents use reportError.
   const errorOutcome = (error: unknown) => error === undefined ? {} : { error: label(errorType({ error })) };
   const run = <T>(work: () => T) => work();
-  const trackOperation: ObservabilityPort['trackOperation'] = ({ name, attributes, traceparent }) => ({
-    run,
-    end: ({ outcome, failed, attributes: outcomeAttributes }) => {
-      enqueue({
-        type: 'operation', input: { name: label(name), attributes: attrs(attributes), ...(traceparent ? { traceparent: label(traceparent) } : {}) },
-        outcome: { outcome: label(outcome), failed, attributes: attrs(outcomeAttributes) },
-      });
-    },
-  });
-  return {
-    flush, supportsMetric: true, trackOperation,
-    trackRequest: ({ method }, { requestId }: RequestTrackingOptions = {}) => ({
+  const trackOperation: ObservabilityPort['trackOperation'] = ({ name, attributes, traceparent }) => {
+    const elapsed = startTiming();
+    return {
+      run,
+      end: ({ outcome, failed, attributes: outcomeAttributes }) => {
+        enqueue({
+          type: 'operation', input: { name: label(name), attributes: attrs(attributes), ...(traceparent ? { traceparent: label(traceparent) } : {}) },
+          outcome: { outcome: label(outcome), failed, attributes: attrs(outcomeAttributes) }, timing: elapsed(),
+        });
+      },
+    };
+  };
+  const recordFinished = ({ kind, name, startedAt, durationMs, outcome, failed, attributes, traceparent }: FinishedOperation) => {
+    enqueue({
+      type: 'finished',
+      input: { kind: label(kind), name: label(name), attributes: attrs(attributes), ...(traceparent ? { traceparent: label(traceparent) } : {}) },
+      outcome: { outcome: label(outcome), failed }, timing: { startedAt, durationMs },
+    });
+  };
+  const trackRequest: ObservabilityPort['trackRequest'] = ({ method }, { requestId }: RequestTrackingOptions = {}) => {
+    const elapsed = startTiming();
+    return {
       ...(requestId ? { requestId } : {}),
       end: ({ statusCode, routePattern }) => {
         // Retain the route pattern and omit the original URL, which can contain user data.
         const route = label(routePattern.split(/[?#]/, 1)[0]!);
-        enqueue({ type: 'request', input: { method: label(method), path: route }, outcome: { statusCode, routePattern: route }, ...(requestId ? { requestId: label(requestId) } : {}) });
+        enqueue({ type: 'request', input: { method: label(method), path: route }, outcome: { statusCode, routePattern: route }, ...(requestId ? { requestId: label(requestId) } : {}), timing: elapsed() });
       },
-    }),
-    trackDbQuery: ({ system }) => ({
+    };
+  };
+  const trackDbQuery: ObservabilityPort['trackDbQuery'] = ({ system }) => {
+    const elapsed = startTiming();
+    return {
       run,
       end: ({ operation, table, error }) => {
         enqueue({ type: 'db', input: { system: label(system) }, outcome: {
           operation: label(operation), ...(table === undefined ? {} : { table: label(table) }), ...errorOutcome(error),
-        } });
+        }, timing: elapsed() });
       },
-    }),
-    trackOutboundCall: ({ method, url }) => ({
+    };
+  };
+  const trackOutboundCall: ObservabilityPort['trackOutboundCall'] = ({ method, url }) => {
+    const elapsed = startTiming();
+    return {
       run,
       end: ({ statusCode, error }) => {
         enqueue({ type: 'outbound', input: { method: label(method), url: label(browserOutboundOrigin(url)) }, outcome: {
           ...(statusCode === undefined ? {} : { statusCode }), ...errorOutcome(error),
-        } });
+        }, timing: elapsed() });
       },
-    }),
-    trackAgentRun: ({ runId }, { traceparent, conversationId, agentName }: AgentRunTrackingOptions = {}) => ({
+    };
+  };
+  const trackAgentRun: ObservabilityPort['trackAgentRun'] = ({ runId }, { traceparent, conversationId, agentName }: AgentRunTrackingOptions = {}) => {
+    const elapsed = startTiming();
+    return {
       run,
       end: ({ status, usage, error }) => {
         enqueue({
-          type: 'agent', input: { runId: label(runId) },
+          type: 'agent', input: { runId: label(runId) }, timing: elapsed(),
           options: {
             ...(traceparent === undefined ? {} : { traceparent: label(traceparent) }),
             ...(conversationId === undefined ? {} : { conversationId: label(conversationId) }),
@@ -159,7 +191,11 @@ export function createBrowserObservabilityPort(
           }), ...errorOutcome(error) },
         });
       },
-    }),
+    };
+  };
+  return {
+    flush, supportsMetric: true, recordFinished,
+    trackOperation, trackRequest, trackDbQuery, trackOutboundCall, trackAgentRun,
     reportError: report => enqueue(browserError(report, exactSecrets)),
     metric: ({ name, value }, { kind, unit, attributes }: MetricOptions = {}) => {
       enqueue({ type: 'metric', input: { name: label(name), value }, options: { ...(kind ? { kind } : {}), ...(unit ? { unit: label(unit) } : {}), attributes: attrs(attributes) } });
