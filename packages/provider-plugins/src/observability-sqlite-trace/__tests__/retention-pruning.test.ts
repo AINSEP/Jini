@@ -123,16 +123,17 @@ test.each([
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   const transaction = db.transaction;
   db.transaction = input => { now += passMs; return transaction(input); };
-  const serialize = vi.fn(<T>(work: () => Promise<T>) => work());
+  const serialized = vi.fn();
+  const serialize = <T>(work: () => Promise<T>) => { serialized(); return work(); };
   const report = vi.fn();
   const maintenance = createRetentionMaintenance({ tags, retention: { maxAgeMs: 60_000, maxBytes: 4_096 }, serialize, report });
   // Each batch takes passMs, so the 50 ms budget allows three fast batches or one slow one.
   try {
     await maintenance.start(db);
     await vi.advanceTimersByTimeAsync(pauseMs - 1);
-    expect(serialize).toHaveBeenCalledTimes(1);
+    expect(serialized).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(1);
-    expect(serialize).toHaveBeenCalledTimes(2);
+    expect(serialized).toHaveBeenCalledTimes(2);
     expect(report).not.toHaveBeenCalled();
   } finally {
     await maintenance.stop();
