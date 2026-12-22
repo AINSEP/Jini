@@ -43,6 +43,14 @@ function waitForSlidePaint(webContents: Window['webContents']) {
   });
 }
 
+// Each load resets the page zoom. Wait until it applies again and is drawn, or the picture shows a smaller slide.
+const zoomReady = `new Promise((done) => {
+  const until = Date.now() + 5000;
+  const check = () => Math.abs(innerWidth - ${slideSize.width}) <= 1 || Date.now() > until
+    ? requestAnimationFrame(() => requestAnimationFrame(() => done(true))) : setTimeout(check, 10);
+  check();
+})`;
+
 export const createElectronSlideCapture = (BrowserWindow: typeof Window): OpenSlideCapture => async ({ scale, signal }) => {
   signal?.throwIfAborted();
   const width = slideSize.width * scale;
@@ -68,6 +76,7 @@ export const createElectronSlideCapture = (BrowserWindow: typeof Window): OpenSl
       window.setContentSize(width, height);
       webContents.setZoomFactor(scale);
       await webContents.executeJavaScript(slideReady);
+      await webContents.executeJavaScript(zoomReady);
     },
     captureScreenshot: bindSlideScreenshot({ scale, signal, capture: async () => {
       await waitForSlidePaint(webContents);
