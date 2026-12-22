@@ -2897,6 +2897,9 @@
       "id": "7986724c0871",
       "reason": "Obsolete: the hand-written token pattern it explained is gone. es-module-lexer finds the specifiers now, and the new comment says why."
     },
-    { "id": "ecc72a44ba06", "reason": "Obsolete: ChatPane has a `reporter` prop now, so the test passes one instead of wrapping the queue hook." }
+    { "id": "ecc72a44ba06", "reason": "Obsolete: ChatPane has a `reporter` prop now, so the test passes one instead of wrapping the queue hook." },
+    { "id": "c210bea29f2a", "reason": "Obsolete: the collapse button draws a panel icon with a chevron per state, so nothing is flipped by CSS any more. The new comment explains the inline transform." },
+    { "id": "f0741a59002b", "reason": "Obsolete: the rule it stated was wrong, because the dialog's own padding also targets the dialog. The new comment states the press-and-release rule." },
+    { "id": "dc8ed3d687ca", "reason": "Obsolete: the Add server button is removed while the form is open, so its aria-expanded no longer mirrors this flag. The new comment says so." }
   ]
 }
