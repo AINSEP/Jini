@@ -176,7 +176,11 @@ interface SetupOptions {
   checkUrl?: McpFederationInstallerDeps['checkUrl'];
   redirectUri?: McpFederationInstallerDeps['redirectUri'];
   allowedToolNames?: readonly string[];
+  fetchFn?: McpFederationInstallerDeps['http']['fetchFn'];
 }
+
+const answering = (status: number, headers: Record<string, string> = { 'content-type': 'application/json' }) =>
+  async () => new Response(null, { status, headers });
 
 function setup(options: SetupOptions = {}) {
   const ports = createPorts();
@@ -190,6 +194,7 @@ function setup(options: SetupOptions = {}) {
     keyring,
     clock,
     ports,
+    http: { fetchFn: options.fetchFn ?? answering(200), guard: { assertSafeUrl: ({ raw }) => new URL(raw) } },
     ...(oauth === null ? {} : { oauth }),
     ...(options.allowLocal === undefined ? {} : { allowLocal: options.allowLocal }),
     ...(options.localLaunch === undefined ? {} : { localLaunch: options.localLaunch }),
@@ -635,10 +640,42 @@ describe('hosted connector creation and resume', () => {
     const { installer, repo, oauth } = setup();
     await installer.connect({ listing: listing() });
     const before = await repo.listByWorkspaceId(WORKSPACE);
-    await expect(installer.connect({ listing: listing({ auth: 'oauth' }) })).rejects.toMatchObject({
+    await expect(installer.connect({ listing: listing({ auth: 'headers', requiredHeaders: ['Authorization'] }) })).rejects.toMatchObject({
       code: 'CONNECTOR_AUTH_MODE_CONFLICT',
     });
     expect(oauth?.beginConnect).not.toHaveBeenCalled();
     expect(await repo.listByWorkspaceId(WORKSPACE)).toEqual(before);
+  });
+});
+
+describe('asking a server how it signs people in', () => {
+  const pasted = { url: 'https://mcp.example/sse' };
+
+  it('starts sign-in for a pasted address that challenges', async () => {
+    const { installer } = setup({ fetchFn: answering(401, { 'www-authenticate': 'Bearer realm="mcp"' }) });
+    await expect(installer.connect(pasted)).resolves.toMatchObject({
+      status: 'needs_auth',
+      authUrl: expect.stringContaining('https://auth.example/start'),
+    });
+  });
+
+  it('connects a pasted address that answers without sign-in', async () => {
+    const { installer, oauth } = setup();
+    await expect(installer.connect(pasted)).resolves.toMatchObject({ status: 'connected' });
+    expect(oauth?.beginConnect).not.toHaveBeenCalled();
+  });
+
+  it('saves nothing for an unreachable address', async () => {
+    const { installer, repo } = setup({ fetchFn: async () => { throw new Error('ECONNREFUSED'); } });
+    await expect(installer.connect(pasted)).rejects.toMatchObject({ code: 'CONNECTOR_UNREACHABLE' });
+    expect(await repo.listByWorkspaceId(WORKSPACE)).toEqual([]);
+  });
+
+  it('upgrades a credential-free row saved as needing no sign-in', async () => {
+    const { installer, repo } = setup();
+    await installer.connect({ listing: listing() });
+    await expect(installer.connect({ listing: listing({ auth: 'oauth' }) })).resolves.toMatchObject({ status: 'needs_auth' });
+    const row = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: DOCS_ID });
+    expect(row).toMatchObject({ authMode: 'oauth', label: 'Docs' });
   });
 });

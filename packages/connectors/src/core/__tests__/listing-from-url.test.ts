@@ -14,7 +14,7 @@ describe('connectorListingFromUrl', () => {
       version: '0.0.0',
       transport: 'remote',
       remoteUrl: 'https://mcp.example/v1/sse',
-      auth: 'none',
+      auth: 'unknown',
       requiredHeaders: [],
       verifiedPublisher: false,
       source: 'url',

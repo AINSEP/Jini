@@ -45,7 +45,7 @@ export interface ConnectorToolView {
   readonly version: string;
   readonly transport: 'remote' | 'local';
   readonly url: string | null;
-  readonly auth: 'oauth' | 'headers' | 'none';
+  readonly auth: 'oauth' | 'headers' | 'none' | 'unknown';
   readonly requiredHeaders: readonly string[];
   readonly verifiedPublisher: boolean;
   readonly source: ConnectorListing['source'];

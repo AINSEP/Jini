@@ -19,11 +19,9 @@ function entryName(entry: unknown): string {
   return typeof mcpServers === 'object' && mcpServers !== null ? Object.keys(mcpServers).join(', ') : 'unnamed';
 }
 
-function curatedListing({ server, listing }: ConnectorFilePreview, verified: boolean): ConnectorListing {
-  // A stated auth mode wins. Otherwise a remote with no headers signs people in through the server itself.
-  const stated = server._meta?.['ai.jini/auth'] !== undefined;
-  const signsIn = !stated && listing.transport === 'remote' && listing.auth === 'none';
-  return { ...listing, ...(signsIn ? { auth: 'oauth' as const } : {}), source: 'curated', verifiedPublisher: verified };
+// A stated auth mode is used as given; an unstated one is left for the installer to ask the server.
+function curatedListing({ listing }: ConnectorFilePreview, verified: boolean): ConnectorListing {
+  return { ...listing, source: 'curated', verifiedPublisher: verified };
 }
 
 function curatedEntry(entry: unknown, index: number, verified: boolean): ConnectorListing[] {

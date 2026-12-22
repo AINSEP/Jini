@@ -22,8 +22,11 @@ export interface ConnectorListing {
   readonly transport: 'remote' | 'local';
   /** The remote endpoint, present for a remote listing that names one. */
   readonly remoteUrl?: string;
-  /** How the connector authenticates: a browser OAuth flow, operator-supplied headers, or nothing. */
-  readonly auth: 'oauth' | 'headers' | 'none';
+  /**
+   * How the connector authenticates: a browser OAuth flow, operator-supplied headers, nothing,
+   * or not stated, in which case the installer asks the server before saving.
+   */
+  readonly auth: 'oauth' | 'headers' | 'none' | 'unknown';
   /** Header names the remote requires, in declaration order, without their values. */
   readonly requiredHeaders: readonly string[];
   /** Whether the host has verified this publisher. */
