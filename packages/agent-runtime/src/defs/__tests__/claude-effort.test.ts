@@ -9,6 +9,8 @@ describe('claudeDefaultEffort', () => {
     ['claude-opus-4-7', 'xhigh'],
     ['claude-opus-4.7', 'xhigh'],
     ['claude-fable-5-2', 'medium'],
+    ['claude-opus-5-6', 'medium'],
+    ['claude-sonnet-5-6', 'medium'],
     ['claude-opus-5-5', 'medium'],
     ['claude-sonnet-5-5', 'medium'],
     ['claude-haiku-5-5', 'medium'],
