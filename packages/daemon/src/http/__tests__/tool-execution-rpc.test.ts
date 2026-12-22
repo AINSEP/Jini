@@ -449,8 +449,8 @@ async function agentEvents(lifecycle: ReturnType<typeof createRunLifecycle>, run
   return payloads.flatMap((payload) => translateRunAgentPayload({ payload }) ?? []);
 }
 
-/** A raw request so status codes and headers are observable directly. */
 /**
+ * A raw request so status codes and headers are observable directly.
  * `holdBody` declares `body`'s length but sends the headers only, for answers the server gives without
  * reading: it closes this `Connection: close` socket right after answering, so a client still uploading
  * can get a reset in place of the answer.
@@ -498,7 +498,8 @@ describe('remote tool RPC — body parser and gate order', () => {
     const response = await rawRequest(baseUrl, { method: 'POST', path: '/internal/tool-executions', body, holdBody: true });
     expect(response.status).toBe(401);
     expect(executeCalls).not.toHaveBeenCalled();
-    // The same request, authenticated, is refused for its declared size: the 401 above is the gate's, not the limit's.
+    // The same body, authenticated, is read and refused for its size: the 401 above is the gate's, not the limit's.
+    // (Its declared length alone is over the limit, so none of it has to be sent.)
     expect((await rawRequest(baseUrl, { method: 'POST', path: '/internal/tool-executions', token: TOKEN, body, holdBody: true })).status).toBe(413);
   });
 
