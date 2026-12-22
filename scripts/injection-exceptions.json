@@ -138,10 +138,10 @@
       "owner": "mcp",
       "target": "daemon",
       "specGlob": "@jini-ai/daemon/live-chat/node",
-      "kind": "export-from",
+      "kind": "dynamic",
       "ownerQuestion": "PR #144 finding 2: MCP re-exports the daemon mailbox instead of generating a copy",
       "approved": "2026-12-16",
-      "note": "Share mailbox storage through the public Node entry only."
+      "note": "Share mailbox storage through the public Node entry only. Loaded on use by jini-mcp mailbox, so the daemon stays an optional peer."
     }
   ]
 }

@@ -69,9 +69,9 @@ describe('Q2 forwarders retired from scripts/injection-exceptions.json', () => {
     ]);
   });
 
-  it('allows the MCP mailbox re-export without granting general daemon access', () => {
+  it('allows the MCP mailbox load without granting general daemon access', () => {
     const leaf: Edge = { owner: 'mcp', target: 'daemon', spec: '@jini-ai/daemon/live-chat/node',
-      kind: 'export-from', file: 'packages/mcp/src/server/mailbox.ts' };
+      kind: 'dynamic', file: 'packages/mcp/src/bin/mailbox.ts' };
     const peer = { ...leaf, spec: '@jini-ai/daemon', kind: 'manifest-peer', file: 'packages/mcp/package.json' };
     const findings = injectedEdgeFindings({
       edges: [leaf, peer, { ...peer, kind: 'manifest-dependencies' }, { ...leaf, kind: 'import' },

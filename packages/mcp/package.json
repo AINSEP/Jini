@@ -43,12 +43,14 @@
     "optionalPeerEntries": {
       "zod": ["./zod"],
       "kysely": ["./federation/hosted/external-mcp-repo"],
-      "react": ["./react/external-mcp/*", "./react/external-mcp/ExternalMcpSettingsPanel"]
+      "react": ["./react/external-mcp/*", "./react/external-mcp/ExternalMcpSettingsPanel"],
+      "@jini-ai/daemon": ["./bin"]
     },
     "optionalPeers": {
       "zod": "opt-in: Zod command input conversion; import @jini-ai/mcp/zod — Install Zod 4 or Zod 3.25.1+ and import schemas from zod/v4.",
       "kysely": "opt-in: hosted MCP SQL; import @jini-ai/mcp/federation/hosted/external-mcp-repo — Install kysely to use the hosted MCP SQL repository.",
-      "react": "opt-in: react browser bindings; import @jini-ai/mcp/react/external-mcp/*, import @jini-ai/mcp/react/external-mcp/ExternalMcpSettingsPanel — React browser bindings could not load react. Install react to enable this feature, or check its installed version."
+      "react": "opt-in: react browser bindings; import @jini-ai/mcp/react/external-mcp/*, import @jini-ai/mcp/react/external-mcp/ExternalMcpSettingsPanel — React browser bindings could not load react. Install react to enable this feature, or check its installed version.",
+      "@jini-ai/daemon": "opt-in: local peer mailbox; import @jini-ai/mcp/bin — Local peer mailbox could not load @jini-ai/daemon. Install @jini-ai/daemon to run jini-mcp mailbox."
     }
   },
   "type": "module",
@@ -244,6 +246,9 @@
     "react": "^18.3.0 || ^19.0.0"
   },
   "peerDependenciesMeta": {
+    "@jini-ai/daemon": {
+      "optional": true
+    },
     "zod": {
       "optional": true
     },
