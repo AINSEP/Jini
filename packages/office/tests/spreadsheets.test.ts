@@ -130,6 +130,33 @@ describe('spreadsheet compatibility', () => {
     expect((await sources.read(sourceRef))?.row).toBe('amount\n3\n');
   });
 
+  it('styles, merges and freezes cells and renames, moves and deletes tabs with their formulas', async () => {
+    const port = fixture();
+    let book = await port.create({ ref, title: 'Budget' });
+    const apply = async (patch: Parameters<typeof port.edit>[0]['patch']) => {
+      book = await port.edit({ ref, expectedRevision: book.revision, patch });
+      return JSON.parse(book.workbook.grid ?? '{}');
+    };
+    await apply({ op: 'sheet.add_sheet', name: 'Totals' });
+    await apply({ op: 'sheet.set_range', sheet: 'Totals', range: 'A1', values: [['=Sheet1!A1+1']] });
+    let grid = await apply({ op: 'sheet.format', sheet: 'Sheet1', range: 'A2:B2', style: { bold: true }, merge: true,
+      columnWidth: 160, hideRows: true, freeze: { rows: 1, columns: 0 } });
+    const tab = grid.sheets[grid.sheetOrder[0]];
+    expect(tab.cellData[1][1].s).toEqual({ bl: 1 });
+    expect(tab.mergeData).toEqual([{ startRow: 1, startColumn: 0, endRow: 1, endColumn: 1 }]);
+    expect(tab.columnData[1]).toEqual({ w: 160 });
+    expect(tab.rowData[1]).toEqual({ hd: 1 });
+    expect(tab.freeze).toEqual({ ySplit: 1, xSplit: 0, startRow: 1, startColumn: -1 });
+
+    await expect(apply({ op: 'sheet.manage_sheet', action: 'delete', sheet: 'Sheet1' })).rejects.toMatchObject({ code: 'invalid-range' });
+    grid = await apply({ op: 'sheet.manage_sheet', action: 'rename', sheet: 'Sheet1', name: "Bob's Q1" });
+    expect(grid.sheets[grid.sheetOrder[1]].cellData[0][0].f).toBe("='Bob''s Q1'!A1+1");
+    await apply({ op: 'sheet.manage_sheet', action: 'move', sheet: 'Totals', position: 0 });
+    expect(book.workbook.worksheets.map(sheet => sheet.name)).toEqual(['Totals', "Bob's Q1"]);
+    await apply({ op: 'sheet.manage_sheet', action: 'delete', sheet: 'Totals' });
+    expect(book.workbook.worksheets.map(sheet => sheet.name)).toEqual(["Bob's Q1"]);
+  });
+
   it('exposes the frozen IDs and applies a saved edit to the active selection', async () => {
     const workbooks = fixture();
     await workbooks.create({ ref, title: 'Budget' });
@@ -143,7 +170,7 @@ describe('spreadsheet compatibility', () => {
     );
     expect(tools.map(tool => tool.id).sort()).toEqual([
       'sheet.add_chart', 'sheet.add_rows', 'sheet.add_sheet', 'sheet.create', 'sheet.duplicate', 'sheet.format',
-      'sheet.inspect', 'sheet.list', 'sheet.listLocal', 'sheet.open', 'sheet.openLocal', 'sheet.query', 'sheet.read_range',
+      'sheet.inspect', 'sheet.list', 'sheet.listLocal', 'sheet.manage_sheet', 'sheet.open', 'sheet.openLocal', 'sheet.query', 'sheet.read_range',
       'sheet.recalc', 'sheet.rename', 'sheet.saveResult', 'sheet.setRange', 'sheet.set_range', 'sheet.trash', 'sheet.undo',
     ]);
     const caller = { runId: 'spreadsheet-test', signal: new AbortController().signal };

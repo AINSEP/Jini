@@ -36,6 +36,13 @@ export const chartInput = z.strictObject({
 });
 export const rangeInput = z.strictObject({ sheet: sheetName.optional(), range: a1Range });
 
+const hexColor = z.string().regex(/^#[0-9a-f]{6}$/iu);
+const cellStyle = z.strictObject({
+  bold: z.boolean(), italic: z.boolean(), underline: z.boolean(), strikethrough: z.boolean(),
+  fontSize: z.number().min(6).max(96), fontFamily: z.string().trim().min(1).max(80), color: hexColor, background: hexColor,
+  align: z.enum(['left', 'center', 'right']), verticalAlign: z.enum(['top', 'middle', 'bottom']), wrap: z.boolean(),
+}).partial();
+
 export const sheetPatchSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('sheet.capture'), grid: z.string().min(2).max(6_000_000) }),
   z.strictObject({ op: z.literal('sheet.edit'), edits: z.array(edit) }),
@@ -44,10 +51,19 @@ export const sheetPatchSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('sheet.add_sheet'), name: sheetName }),
   chartInput.extend({ op: z.literal('sheet.add_chart') }),
   z.strictObject({ op: z.literal('sheet.format'), sheet: sheetName.optional(),
-    range: z.union([a1Range, z.string().regex(/^[A-Z]{1,3}:[A-Z]{1,3}$/iu)]),
-    format: z.enum(['currency', 'number', 'percent', 'date', 'general']),
+    range: z.union([a1Range, z.string().regex(/^[A-Z]{1,3}:[A-Z]{1,3}$/iu), z.string().regex(/^[1-9][0-9]{0,6}:[1-9][0-9]{0,6}$/u)]),
+    format: z.enum(['currency', 'number', 'percent', 'date', 'general']).optional(),
     currency: z.enum(['USD', 'EUR', 'GBP', 'JPY', 'CAD', 'AUD']).optional(),
+    style: cellStyle.optional(),
+    merge: z.boolean().optional(),
+    columnWidth: z.number().int().min(20).max(2_000).optional(),
+    rowHeight: z.number().int().min(10).max(1_000).optional(),
+    hideColumns: z.boolean().optional(),
+    hideRows: z.boolean().optional(),
+    freeze: z.strictObject({ rows: z.number().int().min(0).max(1_000), columns: z.number().int().min(0).max(1_000) }).optional(),
   }),
+  z.strictObject({ op: z.literal('sheet.manage_sheet'), action: z.enum(['rename', 'delete', 'move']), sheet: sheetName.optional(),
+    name: sheetName.optional(), position: z.number().int().min(0).optional() }),
   z.strictObject({ op: z.literal('sheet.recalc') }),
 ]);
 
@@ -138,7 +154,7 @@ function rangeReply(workbook: Awaited<ReturnType<WorkbookPort['open']>>, data: {
 
 function defaults(op: SheetPatch['op'], selected: Resolved) {
   if (op === 'sheet.add_sheet' || op === 'sheet.recalc') return {};
-  if (op === 'sheet.add_rows') return { sheet: selected.sheet };
+  if (op === 'sheet.add_rows' || op === 'sheet.manage_sheet') return { sheet: selected.sheet };
   return { range: selected.range, sheet: selected.sheet };
 }
 
@@ -220,7 +236,8 @@ export function buildSpreadsheetTools(host: SpreadsheetToolHost): SpreadsheetToo
     editTool(host, 'sheet.add_rows', 'Append rows to a worksheet.'),
     editTool(host, 'sheet.add_sheet', 'Add a named worksheet tab.'),
     editTool(host, 'sheet.add_chart', 'Plot two adjacent columns as a chart.'),
-    editTool(host, 'sheet.format', 'Apply a number format to cells or columns.'),
+    editTool(host, 'sheet.format', 'Format, style, merge, size, hide or freeze cells, rows and columns.'),
+    editTool(host, 'sheet.manage_sheet', 'Rename, delete or reorder a worksheet tab.'),
     editTool(host, 'sheet.recalc', 'Recalculate workbook formulas.'),
   ];
 }
