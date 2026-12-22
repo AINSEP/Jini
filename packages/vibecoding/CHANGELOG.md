@@ -1,4 +1,6 @@
-## Unreleased
+## 0.7.45
+
+- Read saved binary files back from a file-tree project. `readRevision({ revisionId })` returns the revision's UTF-8 files as `parts` and every other file as `{ path, sha256, size }` in `binaries`. `readBytes({ revisionId, relativePath })` returns a file's exact bytes. They throw `SNAPSHOT_EXPIRED` when the revision is no longer retained, and `readBytes` throws `INVALID_PATH` when the revision has no file at that path. `target.snapshot()` is unchanged. A host that implements `FileTreeProject` itself must add both methods.
 
 - The Node HTML entry gets `parse5` from Vibe Coding dependencies. React remains a host choice.
 
@@ -7,7 +9,6 @@
 ## Unreleased
 
 - Record per-turn text changes and verify conditional Undo through host ports. Identified edit-history turns support conflict-safe Undo/Redo.
-- Read saved binary files back: `FileTreeProject.readRevision` lists a revision's text and binary files, and `readBytes` returns any file's exact bytes.
 
 ## 0.7.6
 
