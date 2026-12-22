@@ -1,4 +1,5 @@
 import { loadOptionalPeer } from '@jini-ai/core/optional-peer';
+import { detectUnicodeEncoding } from '@jini-ai/core/text';
 import { MEDIA_MAX_DOCUMENT_BYTES } from '@jini-ai/core/contracts/site/media-upload-limits';
 import { MediaValidationError } from './types.js';
 import { DOCUMENT_CONTENT_TYPES, documentContentType } from './document-types.js';
@@ -18,11 +19,12 @@ export interface DocumentArchiveReaderPort {
 
 function invalid(message: string): never { throw new MediaValidationError({ message }); }
 
-/** Fatal decoding and control checks reject binary content disguised with a text extension. */
+/** Fatal decoding and control checks reject binary content disguised with a text extension.
+ * A UTF-16 byte order mark selects that encoding: spreadsheet and ad-platform exports use it. */
 export function decodeDocumentUtf8(required: { bytes: Uint8Array }, _optional: Record<string, never> = {}): string {
   let text: string;
-  try { text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(required.bytes); }
-  catch { return invalid('document text must be valid UTF-8'); }
+  try { text = new TextDecoder(detectUnicodeEncoding({ bytes: required.bytes }), { fatal: true, ignoreBOM: true }).decode(required.bytes); }
+  catch { return invalid('document text must be valid UTF-8, or UTF-16 with a byte order mark'); }
   if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/u.test(text)) invalid('document text contains binary controls');
   return text;
 }

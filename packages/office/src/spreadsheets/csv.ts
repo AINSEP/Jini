@@ -1,3 +1,4 @@
+import { detectUnicodeEncoding } from '@jini-ai/core/text';
 import { OfficeError } from '../core/errors.js';
 import { parse } from 'csv-parse/sync';
 import { stringify } from 'csv-stringify/sync';
@@ -5,7 +6,7 @@ import { checkSheetSize } from './limits.js';
 import type { SheetCell, SheetEdit, SheetResult, SheetValue } from './ports.js';
 
 export function readCsv({ bytes }: { bytes: Uint8Array }, detectCsvDelimiter: (text: string) => string) {
-  const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  const text = new TextDecoder(detectUnicodeEncoding({ bytes }), { fatal: true }).decode(bytes);
   const records: string[][] = parse(text, {
     bom: true, relax_column_count: true, delimiter: detectCsvDelimiter(text),
   });

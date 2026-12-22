@@ -1,3 +1,4 @@
+import { detectUnicodeEncoding } from '@jini-ai/core/text';
 import type { AssetBlobRepoPort, BlobStorePort, MediaRepoPort } from './ports.js';
 import { MediaNotFoundError, MediaValidationError, type MediaRecord } from './types.js';
 import { decodeDocumentUtf8, MAX_DOCUMENT_BYTES } from './document-ingress.js';
@@ -227,9 +228,14 @@ function pageEnd({ bytes, offset }: { bytes: Uint8Array; offset: number }, _opti
   return end;
 }
 
+/** Page offsets count UTF-8 bytes, so UTF-16 text is converted once, before paging. */
+function utf8Bytes(source: Uint8Array): Uint8Array {
+  return detectUnicodeEncoding({ bytes: source }) === 'utf-8' ? source : new TextEncoder().encode(decodeDocumentUtf8({ bytes: source }));
+}
+
 /** Source bytes are discarded after binary extraction; only the bounded text is retained. */
 async function prepareDocumentText({ deps, media, extractor, signal }: { deps: DocumentReadDeps; media: MediaRecord; extractor: DocumentTextExtractorPort | undefined; signal: AbortSignal }): Promise<PreparedDocumentText> {
   const source = await loadDocumentBytes(deps, { workspaceId: media.workspaceId, sha256: media.source.sha256 });
   signal.throwIfAborted();
-  return extractor ? extractDocumentBytes({ extractor, source, signal }) : { bytes: source, metadata: {} };
+  return extractor ? extractDocumentBytes({ extractor, source, signal }) : { bytes: utf8Bytes(source), metadata: {} };
 }

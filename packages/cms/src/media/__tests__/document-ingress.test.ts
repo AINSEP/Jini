@@ -113,7 +113,7 @@ test('refuses invalid declared, compressed and observed sizes', async () => {
 
 test('refuses package members that are not UTF-8 and maps reader failures to the application', async () => {
   const [types, ...rest] = office('docx');
-  await refuses('a.docx', [{ ...types!, data: Buffer.from([0xc3, 0x28]) }, ...rest], 'document text must be valid UTF-8');
+  await refuses('a.docx', [{ ...types!, data: Buffer.from([0xc3, 0x28]) }, ...rest], 'document text must be valid UTF-8, or UTF-16 with a byte order mark');
   await refuses('a.xlsx', [{ path: 'x', data: 'x' }, { path: 'x', kind: 'weird' }], 'XLSX contains duplicate archive paths');
   const failing: DocumentArchiveReaderPort = { entries: async function* () { yield* []; throw new Error('zip'); } };
   await assert.rejects(validateDocumentIngress({ filename: 'a.pptx', bytes: archiveBytes }, { archiveReader: failing }), /valid PowerPoint file/);
@@ -139,6 +139,18 @@ test('refuses Office packages with DTDs, bad XML, wrong roots, macros or missing
   await refuses('a.docx', office('docx', { main: '<w:body xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>' }), missing);
   await refuses('a.docx', office('docx', { main: '<document/>' }), missing);
   await refuses('a.docx', office('docx', { mainNs: 'urn:other' }), missing);
+});
+
+test('admits UTF-16 text with a byte order mark and still refuses binary bytes behind one', async () => {
+  const little = Buffer.from('\uFEFFCampaign\tClicks\r\nCafé\t12\r\n', 'utf16le');
+  const big = Buffer.from(little).swap16();
+  for (const bytes of [little, big]) {
+    assert.deepEqual(await validateDocumentIngress({ filename: 'report.csv', bytes }), { contentType: 'text/csv' });
+  }
+  assert.deepEqual(await validateDocumentIngress({ filename: 'a.json', bytes: Buffer.from('\uFEFF{"a":1}', 'utf16le') }), { contentType: 'application/json' });
+  await assert.rejects(validateDocumentIngress({ filename: 'report.csv', bytes: little.subarray(0, -1) }), /must be valid UTF-8, or UTF-16/);
+  await assert.rejects(validateDocumentIngress({ filename: 'report.csv', bytes: Buffer.from('\uFEFFa\u0000b', 'utf16le') }), /binary controls/);
+  await assert.rejects(validateDocumentIngress({ filename: 'report.csv', bytes: little.subarray(2) }), MediaValidationError);
 });
 
 test('display filenames keep the immutable original extension', () => {
