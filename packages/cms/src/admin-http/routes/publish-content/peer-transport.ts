@@ -299,9 +299,9 @@ export function registerPublishContentPeerPushRoutes(required: {
   confirm: Parameters<typeof peerPushConfirmRoute.handle>[0]["deps"]["confirm"];
   execute: Parameters<typeof peerPushExecuteRoute.handle>[0]["deps"]["execute"];
   canPublishToLive: () => boolean; liveSiteRefusal: RouteRefusal; operation: string;
-}, _optional = {}): void {
+}, optional: PeerActionErrorOptions = {}): void {
   const preflight = { readHeaders: [] as const, check: () => required.canPublishToLive() ? undefined : required.liveSiteRefusal };
-  const failure = (facts: Pick<Parameters<typeof respondWithPeerActionError>[0], "err" | "json" | "incident" | "discloseDetails" | "method" | "route">) => respondWithPeerActionError({ ...facts, operation: required.operation });
+  const failure = (facts: Pick<Parameters<typeof respondWithPeerActionError>[0], "err" | "json" | "incident" | "discloseDetails" | "method" | "route">) => respondWithPeerActionError({ ...facts, operation: required.operation }, optional);
   required.mount({ spec: peerPushPlanRoute, preflight,
     requestDeps: facts => ({ openPeer: required.openPeer, plan: required.plan, requireOverwriteSession: facts.requireOverwriteSession }),
     failure,
