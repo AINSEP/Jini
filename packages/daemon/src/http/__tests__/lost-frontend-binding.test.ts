@@ -49,12 +49,12 @@ async function rejection(promise: Promise<unknown>): Promise<unknown> {
 describe('createLostFrontendBindings', () => {
   it("words the denial of a run with no tab the host's way, on a copied descriptor, and leaves a policy refusal alone", async () => {
     const lost = createLostFrontendBindings({ messages });
-    lost.noteBindError({ runId: 'run-1', error: unknownTokenError });
     const control = createFrontendControl({
       capabilities: [{ id: 'page.click', description: 'Activate one control.' }],
-      resolveBindToken: () => undefined,
+      resolveBindToken: ({ request }) => (JSON.parse(request.contextRef) as { bindToken?: string }).bindToken,
       setTimer: () => ({ cancel: () => undefined }),
-    }, { policy: { authorize: () => 'allow' } });
+    }, { policy: { authorize: () => 'allow' }, onBindError: (context) => lost.noteBindError(context) });
+    const start = (runId: string, contextRef: string) => control.bindOnStarted({ request: { contextRef }, run: { id: runId }, lifecycle: {} } as never);
     const registry = createToolRegistry({});
     for (const registration of control.toolRegistrations) {
       const wrapped = lost.wrap({ registration });
@@ -64,8 +64,13 @@ describe('createLostFrontendBindings', () => {
     const executor = createToolExecutor({ registry });
     const call = (runId: string, toolId: string) => executor.execute({ principal: { id: 'principal-1' }, run: { id: runId }, toolId, input: {} });
 
+    start('run-1', '{"bindToken":"stale"}');
     await expect(call('run-1', 'page.click')).resolves.toMatchObject({ status: 'denied', error: messages.lostBinding });
-    await expect(call('run-2', 'page.click')).resolves.toMatchObject({ status: 'denied', error: `frontend_disconnected (retryable): ${messages.unboundDetail}` });
+    const noToken = ['{}', '{"bindToken":""}', '{"bindToken":7}', '{"bindToken":null}', 'not json'];
+    for (const [index, contextRef] of noToken.entries()) {
+      start(`none-${index}`, contextRef);
+      await expect(call(`none-${index}`, 'page.click')).resolves.toMatchObject({ status: 'denied', error: `frontend_disconnected (retryable): ${messages.unboundDetail}` });
+    }
     const refused = await call('run-1', 'app.publish');
     expect(refused.status).toBe('denied');
     expect(refused).not.toHaveProperty('errorCode');

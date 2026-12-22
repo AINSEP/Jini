@@ -169,7 +169,8 @@ function createBindOnStarted({ registry, options }: { readonly registry: Fronten
       reportBindError({ runId: run.id, error });
       return;
     }
-    if (bindToken === undefined) return;
+    // An empty or non-string value from a parsed request is no token, not a stale one.
+    if (typeof bindToken !== 'string' || bindToken === '') return;
 
     let release: () => void;
     try {
