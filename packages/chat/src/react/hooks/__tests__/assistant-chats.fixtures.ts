@@ -5,6 +5,7 @@ import type { AssistantConversation } from '../../../core/assistant-client/messa
 import { createAssistantChatsClient } from '../assistant-chats.js';
 import type { AssistantChatsPort } from '../assistant-chats-contracts.js';
 import type { LastConversationStore } from '../last-conversation-store.js';
+import type { PickConversation } from '../pick-conversation.js';
 
 /**
  * Hand-written fakes for `useAssistantChats` tests: an in-memory conversation backend whose every
@@ -94,9 +95,9 @@ export async function settle(): Promise<void> {
 
 export async function mount(
   port: FakePort,
-  { client = makeClient().client, lastConversation }: { client?: ReturnType<typeof makeClient>['client']; lastConversation?: LastConversationStore } = {},
+  { client = makeClient().client, lastConversation, pickConversation }: { client?: ReturnType<typeof makeClient>['client']; lastConversation?: LastConversationStore; pickConversation?: PickConversation } = {},
 ) {
-  const hook = renderHook(() => client.useAssistantChats({ port }, lastConversation ? { lastConversation } : {}));
+  const hook = renderHook(() => client.useAssistantChats({ port }, { ...(lastConversation ? { lastConversation } : {}), ...(pickConversation ? { pickConversation } : {}) }));
   await waitFor(() => expect(port.listConversations).toHaveBeenCalled());
   await settle();
   return hook;

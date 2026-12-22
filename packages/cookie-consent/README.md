@@ -73,9 +73,19 @@ const scripts = [
 
 Pass them as `client.scripts`. Omitted `consent` runs automatically, including external URLs, with no warning. Several categories mean all must be effectively allowed: `api.allows({ consent: ['analytics', 'marketing'] })`. Grants wait for durable receipts; scripts start in eligible array order once. Withdrawal cancels pending starts and reloads when arbitrary executed code cannot be stopped.
 
-A document renderer emits `head` and `body` during construction. No consent code scans or rewrites finished pages or stored HTML. Existing unmanaged executable content remains unmanaged and must be disclosed in admin; full-document themes need an authored runtime slot before adoption. Provider-authored inert frames/templates remain supported.
+A document renderer emits `head` and `body` during construction. No consent code changes a finished page or stored HTML on its own. The one exception is a helper the host calls itself, `holdTrackerTags` (below). Other unmanaged executable content remains unmanaged and must be disclosed in admin; full-document themes need an authored runtime slot before adoption. Provider-authored inert frames/templates remain supported.
+
+### Known trackers
+
+`KNOWN_TRACKERS` (`./trackers`) lists tracker hosts. A declared script for one is held for its category even without `consent`, and with the banner off it stays paused until the owner's `hostChoices` say `keep`.
+
+`holdTrackerTags({ html }, { choices })` (`./site/hold-trackers`) does the same for tags pasted into page HTML. It wraps each matching `<script>`, `<noscript>`, `<iframe>`, `<img>`, `<embed>`, `<object>` or fetching `<link>` element in the inert `<template>` the client activates. The element's bytes are unchanged, and nothing else in the page is changed, moved or serialized again. An inline script matches only when it contains a listed loader URL, and is held as a whole. It runs after consent instead of at page load, so other code that calls a function the snippet defines (such as `fbq()` or `hj()`) fails until then. Tags built at run time from pieces, and inline event attributes, are not detected.
 
 Shared cached documents contain declarations and policy snapshots, never visitor choices or region. A live host can include `context: '/_consent/context'` in its page config. Before reading cookies, the core requests that URL once with `no-store`; the host reads published settings only and responds with `{ enabled, policy, regionMode }`, resolving trusted region and setting the region cookie there. A changed policy reloads the document before installing consent. Static exports omit `context`, use `evidence: { mode: 'local' }`, and explicitly copy local declared URLs and both runtime assets; JSON URLs are invisible to an HTML asset crawl.
+
+## Cookie list
+
+`cookieListHtml({ config, updatedAt }, { held })` (`./site/cookie-list`) returns a section for the privacy page: the choice cookie, the known trackers in `held` or `hostChoices`, and the declared scripts, each with when it loads. It does not detect cookies that code sets itself. The date is written in UTC; the features asset rewrites it in the viewer's time zone.
 
 ## Plugin slots
 

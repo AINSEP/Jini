@@ -174,8 +174,8 @@ export function createPostAgentToolCatalog(required: {
   postIdExample?: string;
   tiptapDocSchema: Readonly<Record<string, unknown>> & { readonly description: string };
   copy: { contentPostRead: string; navigate: string; menuRead: string; updateMenuTree: string; fetchPublishedPage: string; postPreview: string; trashRestoreItem: string };
-}, _optional = {}): AgentToolDefinition[] {
-  return [postSearchDefinition(required), postListDefinition(required), postGetDefinition(required), postCreateDefinition(required), postUpdateDefinition(required), postDeleteDefinition(required)];
+}, { maxTitleLength = MAX_TITLE_LENGTH }: { maxTitleLength?: number | undefined } = {}): AgentToolDefinition[] {
+  return [postSearchDefinition(required), postListDefinition(required), postGetDefinition(required), postCreateDefinition(required, { maxTitleLength }), postUpdateDefinition(required), postDeleteDefinition(required)];
 }
 
 function postSearchDefinition(required: Parameters<typeof createPostAgentToolCatalog>[0], _optional = {}): AgentToolDefinition {
@@ -312,7 +312,7 @@ Fails when: The entry is missing, you requested a page id that belongs to a post
   });
 }
 
-function postCreateDefinition(required: Parameters<typeof createPostAgentToolCatalog>[0], _optional = {}): AgentToolDefinition {
+function postCreateDefinition(required: Parameters<typeof createPostAgentToolCatalog>[0], { maxTitleLength }: { maxTitleLength: number }): AgentToolDefinition {
   const { featuredImageSchema, tiptapDocSchema, copy } = required;
   return defineTool({
     name: "content_post_create",
@@ -333,7 +333,7 @@ Fails when: An explicit slug is invalid, reserved, or already taken, the input i
       required: ["title"],
       properties: {
         kind: { ...POST_KIND_SCHEMA, default: "post", description: `${POST_KIND_SCHEMA.description} Optional; defaults to 'post' when omitted. Send 'page' explicitly for a page.` },
-        title: { type: "string", maxLength: MAX_TITLE_LENGTH, description: `Human-readable title, up to ${MAX_TITLE_LENGTH} characters. An empty/whitespace-only title defaults to 'Untitled'.` },
+        title: { type: "string", maxLength: maxTitleLength, description: `Human-readable title, up to ${maxTitleLength} characters. An empty/whitespace-only title defaults to 'Untitled'.` },
         slug: {
           type: "string",
           pattern: SLUG_OR_ROOT_PATTERN.source,
@@ -394,7 +394,8 @@ function postUpdateInputSchema({ featuredImageSchema, postIdSchema, tiptapDocSch
     properties: {
       id: { description: "The id of the post or page.", ...postIdSchema },
       kind: { ...POST_KIND_SCHEMA, description: `${POST_KIND_SCHEMA.description} Optional; omit to derive kind from the id.` },
-      title: { type: "string", minLength: 1, maxLength: MAX_TITLE_LENGTH, description: "Optional — omit to leave the title unchanged. Non-empty when sent (unlike create, an empty title is rejected here rather than defaulted)." },
+      // No maxLength: an unchanged over-long title must still save, so the server checks the limit.
+      title: { type: "string", minLength: 1, description: "Optional — omit to leave the title unchanged. Non-empty when sent (unlike create, an empty title is rejected here rather than defaulted). A new title over the site's length limit is refused with the limit." },
       slug: {
         type: "string",
         pattern: SLUG_OR_ROOT_PATTERN.source,

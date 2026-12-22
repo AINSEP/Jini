@@ -32,6 +32,7 @@ function executePostToolUpdate({ routeDeps, ctx, id, merged, patch, featuredMedi
       beforeSaveHook: routeDeps.pluginBeforeSaveHook,
       slugChangeCapture: routeDeps.slugChangeCapture,
       reservedSegments: routeDeps.reservedSegments,
+      maxTitleLength: routeDeps.maxTitleLength,
       postPublicPath: routeDeps.postPublicPath,
       isDeepStrictEqual: routeDeps.isDeepStrictEqual,
     },

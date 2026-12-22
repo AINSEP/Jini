@@ -54,3 +54,15 @@ it("publishes the optional assistant element handle without changing the localiz
   rerender(<ChatFab {...props} />);
   expect(button.getAttribute("data-agent-element")).toBeNull();
 });
+
+it("reserves page space only when asked, and releases it on unmount", () => {
+  const props = { open: false, positionStorageKey: KEY, onToggle: vi.fn(), avoidBottomPx: 0, avoidRightPx: 0, useFab: () => fakeFab() };
+  const reserved = () => document.documentElement.style.getPropertyValue("--jini-chat-fab-reserve");
+  const plain = render(<ChatFab {...props} />);
+  expect(reserved()).toBe("");
+  plain.unmount();
+  const reserving = render(<ChatFab {...props} reserveSpace />);
+  expect(reserved()).toBe("96px");
+  reserving.unmount();
+  expect(reserved()).toBe("");
+});

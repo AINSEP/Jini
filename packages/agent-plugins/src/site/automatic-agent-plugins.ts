@@ -142,7 +142,7 @@ export function bindAutomaticGuidanceResolver<Layout extends Pick<AgentPluginWor
   );
 }
 
-type HostGuidanceOptions = Pick<AgentPluginGuidanceSelectionOptions, 'isEnabled' | 'useFirstDeclaredSkill'>;
+type HostGuidanceOptions = Pick<AgentPluginGuidanceSelectionOptions, 'isEnabled' | 'useFirstDeclaredSkill' | 'inactiveMessage'>;
 
   /** One logical turn's controller wired to the existing catalog, resolver, consent card and settings ports. */
   function createEntry({ mode, context, turnId, runId }: { mode: ChatAgentPlugins; context: AutomaticPluginRun; turnId: string; runId: string }, { deps, askAgentPluginChoice, lateAnswers }: Pick<ScopedRunState, 'deps' | 'askAgentPluginChoice' | 'lateAnswers'>): Entry {

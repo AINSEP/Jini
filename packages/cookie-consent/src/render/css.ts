@@ -203,7 +203,8 @@ ${root}:not([hidden]){display:block!important;${rootColors}background-image:none
 ${root}[hidden]{display:none!important}
 ${root} :is(h2,p,label,legend,fieldset,details,.jini-consent-actions){background:transparent!important}
 ${root} :is(h2,p,label,legend,details,.jini-consent-actions){color:inherit!important}
-${root} .jini-consent-actions{display:grid!important}
+${root} .jini-consent-actions{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr))!important}
+${root} .jini-consent-actions > button[data-consent-action][data-consent-action][data-consent-action]{display:inline-flex!important;visibility:visible!important;opacity:1!important;position:static!important;box-sizing:border-box!important;width:100%!important;height:auto!important;margin:0!important;align-self:stretch!important;justify-self:stretch!important;grid-area:auto!important;font-size:inherit!important;zoom:1!important;scale:none!important;translate:none!important}
 ${root} :is(button,a,summary){visibility:visible!important;opacity:1!important;transform:none!important;clip-path:none!important;filter:none!important;pointer-events:auto!important;color:inherit!important}
 ${root} :is(a,summary){background:transparent!important;border:0!important}
 ${root} .jini-consent-actions button{background:var(--consent-button-bg)!important;border:1px solid var(--consent-button-border)!important}

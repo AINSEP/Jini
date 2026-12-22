@@ -1,4 +1,5 @@
 import type { ByokRuntimeSummary } from './byok-runtime-types.js';
+import type { ChatMessageOrigin } from '../../../core/message-origin.js';
 import type { ChatPaneTransportInput, useChatPaneTransport } from './hooks/useChatPaneTransport.hooks.js';
 import type { ChatPaneReadiness } from './readiness.js';
 import type { useQueuedMessages } from './hooks/useQueuedMessages.hooks.js';
@@ -185,6 +186,12 @@ export interface ChatPaneRunContextInput {
   prompt: string;
   selection: ChatPaneAgentSelection;
   workingDirectory: string | null;
+  /**
+   * `'composer'` when the person typed and sent these words; `'programmatic'` when code wrote or
+   * sent any of them. The pane always sets it; treat an absent value as `'programmatic'`. Optional
+   * only so hosts that build this input themselves keep compiling.
+   */
+  origin?: ChatMessageOrigin;
 }
 
 export type ChatPaneRunContext =
@@ -192,7 +199,7 @@ export type ChatPaneRunContext =
   | ((input: ChatPaneRunContextInput) => RunContext | undefined);
 
 /**
- * Imperative access to the composer's draft text — published on `composerHandle.current` by
+ * Imperative access to the composer's draft text and the current run — published on `composerHandle.current` by
  * `ChatPane` itself once mounted (`null` before mount and after unmount).
  */
 export interface ChatPaneComposerHandle {
@@ -204,8 +211,18 @@ export interface ChatPaneComposerHandle {
    * exposes no other prop for pushing text into an in-progress draft from outside.
    */
   insertText: (text: string) => void;
+  /**
+   * `insertText` for dictation the person started: the draft keeps its origin instead of becoming
+   * `'programmatic'`. Never use it for text code chose.
+   */
+  insertDictation?: (text: string) => void;
   /** Stage directory references without changing the text draft. */
   addFolders: (input: { folders: readonly string[] }, options?: {}) => void;
+  /**
+   * Stops the current run exactly as the composer's Stop button does, so queued messages behave the
+   * same way too. Does nothing when no run is active. Call it before unmounting the pane.
+   */
+  stopRun: () => void;
 }
 
 /**
@@ -413,6 +430,8 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
   showThinking?: boolean;
   /** Render host controls beside Copy in each visible message action row. */
   renderMessageActions?: ((message: ChatMessage) => ReactNode) | undefined;
+  /** Host text under the named user messages (for example a failed save), keyed by message id. */
+  messageNotices?: Readonly<Record<string, string>> | undefined;
   /** Shows a split-arrow "fork" button beside Copy on each message. The host opens a new chat seeded
    * with a short summary and a link back to this one. Omit it and no button renders. */
   onForkFromMessage?: ((input: { messageId: string; sessionId: string }) => void) | undefined;
@@ -425,8 +444,13 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
     options?: ChatPaneAttachmentUploadOptions,
   ) => Promise<ChatAttachment[]>;
   attachmentAccept?: string;
+  /** Says what can be attached: the attach button's tooltip and accessible description, and a line
+   * under "Attach files" in the add menu. Shown as given, so pass it already translated. */
+  attachmentDescription?: string;
   disabled?: boolean;
   runtimePickerPlacement?: RuntimePickerPlacement;
+  /** Passed to the runtime picker as `modelMenuFooter`. */
+  runtimeModelMenuFooter?: ReactNode;
   /**
    * `footerAccessories` AND `leadingAccessories` are both excluded here for the same reason:
    * `ChatPane` itself always owns both ends of the composer's slot row. The footer is always the
@@ -482,4 +506,6 @@ export interface AgentRuntimePickerProps {
   /** Changes the API reasoning option through the host’s runtime binding. */
   onByokReasoningChange?: (id: string) => void;
   agentIconBasePath?: string;
+  /** A host control shown under the model choices in the composer bar's model menu. */
+  modelMenuFooter?: ReactNode;
 }

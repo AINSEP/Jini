@@ -44,6 +44,8 @@ import { resolveSystemPromptOverlayDelivery } from './launch-arguments.js';
 import { defaultLiveChats, resolveLiveChatsOptions } from './live-chat/options.js';
 import { createLiveChatRegistry, type LiveChatRegistry } from './live-chat/registry.js';
 import { handoffLaunch } from './launch-child.js';
+import { createChatAttachments } from './live-chat/chat-attachments.js';
+import { liveChatControls, sweepEndedAttachmentFolders, useChatAttachmentFolder } from './live-chat/launch-attachments.js';
 import { computeRuntimeContext, enforceFilesystemRuntime, prepareLaunchInvocation, sessionRuntimeContext, stageLaunchConfiguration } from './launch-configuration.js';
 import { prepareLaunchMcp, withPrivateMcpJsonPath, type LaunchMcpResources } from './launch-mcp.js';
 import { createFilesystemCleanup, defaultCleanupFailureSink } from './event-cleanup.js';
@@ -143,6 +145,7 @@ export interface ExecutorScope {
   readonly failBeforeSpawn: FailBeforeSpawn;
   readonly cleanupFilesystemTemp: (required: { runId: string }, optional?: NoOptions) => Promise<void>;
   readonly filesystemTemps: Map<string, string[]>;
+  readonly chatAttachments: ReturnType<typeof createChatAttachments>;
   readonly liveRunInputs: Map<string, StdinCloseHandle['sendUserMessage']>;
   readonly liveRunRelays: Map<string, RunMessageRelay>;
   readonly shouldWarnAcpModelControl: (agentId: string, sessionId: string) => boolean;
@@ -408,6 +411,7 @@ async function admitLaunch({ scope, context }: {
   await prepareLaunchWorkspace(scope, input, def);
   // Resolve peer mail with the same workspace that will identify the live process.
   if (scope.warm) input.prompt = await scope.warm.preparePrompt({ input, def });
+  await useChatAttachmentFolder({ scope, input, def });
 
   // Computed once, before anything downstream ever looks at "the prompt" or "the allowed
   // dirs" — a no-op (`{prompt: input.prompt, extraAllowedDirs: input.extraAllowedDirs}`,
@@ -628,12 +632,13 @@ function createExecutorScope({ options }: { options: CreateAgentExecutorOptions 
   const liveRunRelays = new Map<string, RunMessageRelay>();
   // One warning per agent/session across spawned turns. Bound retention in long-lived daemons.
   const warnedAcpSessions = new Set<string>();
+  sweepEndedAttachmentFolders({ enabled: Boolean(liveChats), logger });
   return {
     options, logger, lifecycle, agentRuntime, runtime, hostEnv, failBeforeSpawn, cleanupFilesystemTemp,
     ...(liveChats ? { warm: createLiveChatRegistry(liveChats, {
       logger, supportsLiveWire: def => Boolean(agentRuntime.strategies.for({ def }).liveChatWire),
     }) } : {}),
-    filesystemTemps, liveRunInputs, liveRunRelays,
+    filesystemTemps, chatAttachments: createChatAttachments(), liveRunInputs, liveRunRelays,
     shouldWarnAcpModelControl: (agentId, sessionId) => {
       const key = JSON.stringify([agentId, sessionId]);
       if (warnedAcpSessions.has(key)) return false;
@@ -711,5 +716,5 @@ export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOption
     },
   });
 
-  return { run, ...messaging, ...(scope.warm ? { closeLiveChats: scope.warm.close, closeWarmSessions: scope.warm.close } : {}) };
+  return { run, ...messaging, ...liveChatControls({ scope }) };
 }

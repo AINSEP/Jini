@@ -17,12 +17,10 @@ export { formatTraceparent, parseTraceparent, type TraceIdsLike } from './trace-
 export {
   createPageTimings,
   type CreatePageTimingsOptions,
-  type FinishedTiming,
   type LongTask,
   type PageNavigationEntry,
   type PagePerformance,
   type PageTimingClock,
   type PageTimings,
-  type PageTimingSink,
   type PageView,
 } from './page-timings.js';

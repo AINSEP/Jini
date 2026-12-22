@@ -147,6 +147,8 @@ it("reuses the dialog but reseeds the draft on an asset switch before saving to 
   ]);
   await user.click(first.getByRole("button", { name: "Cancel" }));
   expect(onCancel).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: "click" }));
+  await user.click(first.getByRole("button", { name: "Close" }));
+  expect(onCancel).toHaveBeenCalledTimes(2);
   rerender(view(null));
   expect(screen.queryByRole("dialog")).toBeNull();
 });

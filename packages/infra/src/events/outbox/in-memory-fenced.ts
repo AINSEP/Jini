@@ -119,6 +119,16 @@ export class InMemoryFencedOutbox<E> implements FencedOutboxControlPort<E>, Fenc
     if (transaction) this.#joinInsert({ id, transaction });
     return { status: 'inserted' };
   }
+  async nextDueAt({ scopes }: { scopes: readonly string[] }, _options: Empty = {}): Promise<string | null> {
+    const times = [...this.rows.values()]
+      .filter(row => scopes.includes(row.scope) && !this.#uncommitted.has(row.id))
+      .map(row => this.#dueTime(row)).filter(time => time !== undefined);
+    return times.sort()[0] ?? null;
+  }
+  #dueTime(row: InMemoryFencedRow<E>): string | undefined {
+    if (row.status === 'pending') return row.nextAttemptAt;
+    return row.status === 'leased' || row.status === 'dispatching' ? row.leaseExpiresAt : undefined;
+  }
   async recoverExpired(input: { scope: string; nowIso: string; limit: number }, _options: Empty = {}): Promise<number> {
     const expired = [...this.rows.values()].filter(candidate => candidate.scope === input.scope
       && ['leased', 'dispatching'].includes(candidate.status) && candidate.leaseExpiresAt <= input.nowIso).slice(0, input.limit);

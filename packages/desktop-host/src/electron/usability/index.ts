@@ -4,3 +4,4 @@ export * from "./zoom-menu.js";
 export * from "./spellcheck-menu.js";
 export * from "./window-bounds-store.js";
 export * from "./workspace-menu.js";
+export * from "./window-actions.js";

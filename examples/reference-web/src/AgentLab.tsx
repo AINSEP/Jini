@@ -216,7 +216,7 @@ export function AgentLab() {
         <LabNav current={view} onNavigate={(id) => setView(id as LabView)} />
 
         {view === 'agent-lab' && (
-        <section data-agent-page="agent-lab">
+        <section data-agent-page="agent-lab" className="lab-page">
       <header
         data-agent-element="lab-header"
         data-agent-role="region"

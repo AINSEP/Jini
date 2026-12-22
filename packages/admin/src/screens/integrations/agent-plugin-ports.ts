@@ -36,4 +36,7 @@ export interface AgentPluginsPort {
   /** `AGENT_PLUGIN_FILES` — the read-only package-files listing behind the row's eye button
    *  (`use-agent-plugin-details-modal.hooks.ts`). */
   getAgentPluginFiles(required: { pluginId: string }, optional?: Record<string, never>): Promise<AgentPluginFiles>;
+  /** Reads one file the listing returned without text. A `null` content keeps the listing's notice;
+   *  so does a host that does not supply this. */
+  getAgentPluginFileContent?(required: { pluginId: string; relativePath: string }, optional?: Record<string, never>): Promise<{ content: string | null }>;
 }

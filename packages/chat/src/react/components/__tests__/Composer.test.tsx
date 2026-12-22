@@ -14,7 +14,7 @@ function ComposerHarness({ onSend }: { onSend: (draft: string) => void }) {
 
 function DiscoveryHarness({ slots, attachmentPicker }: {
   slots?: ComposerSlots;
-  attachmentPicker?: { onFiles: (files: File[]) => void | Promise<void>; accept?: string };
+  attachmentPicker?: { onFiles: (files: File[]) => void | Promise<void>; accept?: string; description?: string };
 }) {
   const composer = useComposer();
   return (
@@ -1005,6 +1005,7 @@ describe('Composer', () => {
       );
       await userEvent.click(screen.getByTestId('composer-workdir-trigger'));
       await userEvent.type(screen.getByTestId('composer-workdir-input'), '{Escape}');
+      expect(screen.getByTestId('composer-workdir-trigger')).toHaveFocus();
       expect(screen.queryByTestId('composer-workdir-panel')).not.toBeInTheDocument();
       expect(onChangeWorkingDirectory).not.toHaveBeenCalled();
     });
@@ -1144,5 +1145,25 @@ describe('Add context dismissal', () => {
     fireEvent.drop(screen.getByTestId('pane-drop'), { dataTransfer: { types: ['Files'], files: [file] } });
     expect(await screen.findByText('dropped.txt')).toBeInTheDocument();
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+});
+
+describe('Composer attach description', () => {
+  const attachButton = (description?: string) => {
+    render(<DiscoveryHarness attachmentPicker={{ onFiles: vi.fn(), ...(description ? { description } : {}) }} />);
+    return screen.getByRole('button', { name: 'Attach files' });
+  };
+
+  it('is the paperclip tooltip and its accessible description', () => {
+    const button = attachButton('Images up to 5 MB');
+    expect(button.getAttribute('title')).toBe('Images up to 5 MB');
+    expect(document.getElementById(button.getAttribute('aria-describedby')!)?.textContent).toBe('Images up to 5 MB');
+  });
+
+  it('adds nothing when absent', () => {
+    const button = attachButton();
+    expect(button.getAttribute('title')).toBe('Attach files');
+    expect(button.hasAttribute('aria-describedby')).toBe(false);
+    expect(document.querySelector('.jini-composer-attach-description')).toBeNull();
   });
 });

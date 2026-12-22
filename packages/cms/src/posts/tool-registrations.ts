@@ -66,6 +66,7 @@ function executePostToolCreate({ routeDeps, ctx, kind, title, slug, bodyJson, st
       outbox: routeDeps.outbox,
       authorAccounts: routeDeps.userRepo,
       reservedSegments: routeDeps.reservedSegments,
+      maxTitleLength: routeDeps.maxTitleLength,
     },
     input: {
       workspaceId: routeDeps.workspaceId,

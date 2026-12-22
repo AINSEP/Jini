@@ -53,7 +53,9 @@ describe('renderBanner modes', () => {
 describe('banner markup', () => {
   test('identical for every visitor: both region variants and the GPC note are always in the markup', () => {
     const { body } = renderBanner(config());
-    expect(body).toContain('data-consent-action="reject" data-consent-only="opt-in"');
+    // Reject is offered in every region, in the same row as Accept.
+    expect(body).toContain('<div class="jini-consent-actions"><button type="button" data-consent-action="reject">');
+    expect(body).not.toContain('data-consent-only="opt-in"');
     expect(body).toContain('data-consent-action="do-not-sell" class="jini-consent-link" data-consent-only="opt-out"');
     expect(body).toContain('<p data-consent-gpc>');
     expect(body).toContain('<p role="alert" data-consent-error hidden>');

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { testBundledPackage } from '../../__tests__/test-bundled-skill-plugin.mjs';
 
-const bundle = testBundledPackage({ url: import.meta.url, name: 'react', version: '0.1.1' });
+const bundle = testBundledPackage({ url: import.meta.url, name: 'react', version: '0.1.2' });
 
 test('React routes web architecture and shared design without bundling mobile or UI skills', async () => {
   const { manifest, names, router, read } = await bundle();

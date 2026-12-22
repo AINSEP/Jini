@@ -7,11 +7,11 @@
   "skills": {
     "advanced-frontend-architecture": {
       "files": {
-        "SKILL.md": "5428953efec44718104e39ad83fb3ee207cb882037335082ce5f7300a00c6907",
-        "references/architecture-catalog.md": "c27a248bc4b2ef2eb9eafdf2a03d113e572659e83c9705367c5966691c805855",
-        "references/frontend-implementation-patterns.md": "77ab03494efafccf93835175a351c47554a14139cb730d5ef830ede4bc45eaa2",
-        "references/frontend-selection-scorecard.md": "e8c6df73a111ca2c8a71a8aa68bd402417d3a35e5e24baaff179787c602b7704",
-        "references/handoff-contract.md": "0879c9295c64482cb74622bffb30f50f846bab7c070f6dfdd25a18d445f910a3"
+        "SKILL.md": "e52dadbd7910c995e23d839835392b4a51f50f385b064d2530617cf4f3b3ad20",
+        "references/architecture-catalog.md": "3bb7fde1691e78145b53f3dae055d765668afb8053d4d468d3fb28a0a0dee68c",
+        "references/frontend-implementation-patterns.md": "837363d0dd968b55ceb7cc06614b87c00edbd7da6eabc7d2f5b6ba3b8b5e9903",
+        "references/frontend-selection-scorecard.md": "7370979adeb81fe273cce12cbf0e15904674637fdc58f396e7a3c5370fa5b2ce",
+        "references/handoff-contract.md": "1c6fb51358a387f274984bc812cc122cea40d3f63eed8183c3021f1c3add3efa"
       },
       "origin": "ads-skill",
       "rewrites": 10,
@@ -29,7 +29,7 @@
     },
     "feature-slice-design": {
       "files": {
-        "SKILL.md": "8301b746075cf3923f211d181d07b7f7c873ab51194c9bb50e6e8460d2520032",
+        "SKILL.md": "f0ad72e99c1b485f8d9e528d53b1ce05187d438ab5c11b037896382f7b814446",
         "references/data-flow-patterns.md": "9b9a7f7bcec574439f45afcaf845b42c410a068d674247087199a0ffc9854fc0",
         "references/framework-integration-patterns.md": "702e27778d8520a3d00bb27651ff2b340d9c3d133085ab7d0450d9b9eee7b5bb",
         "references/framework-neutral-examples.md": "20db3c7917b25afd3aa62a3d3066c7161c047f9fa8a411acf86c25f7ac91309b",
@@ -46,11 +46,11 @@
     },
     "frontend-react-orcbash": {
       "files": {
-        "SKILL.md": "de57bc7d500017fc23b11202835515e5a3f16974339e2a80c8a6fe70f632a51f",
-        "references/feature-slice-drop-in-template.md": "9e23bbc805b2674a030c061a9abffc5df9c58ee808881212a99eaf619eeae12a",
-        "references/post-feature-example.md": "ae1fd093c2c3ca8494d30c5b8f074d9a652c6ebdd5c390e03bf44c72238a31a6",
+        "SKILL.md": "2fa5a70e3b035b47a565c73f90c400bb44e62e2ff24877e81c2a349b04589e97",
+        "references/feature-slice-drop-in-template.md": "a8abb858b973727b9abe900c41d6aec77b1604e6d66ce4a2ba830441a060f958",
+        "references/post-feature-example.md": "1e2fb77a9ac08f804b773061c7bc353634ebd4d3e0135a458f6db7aec4d6d4af",
         "references/state-manager-zustand.md": "84f9bd1085a8b724580081cdbb3ebe15d0e626b2c2addefeac9eb1c9c33a91f8",
-        "references/typedoc-return-types-example.md": "0f939fa992f682aaad69f0270f9cf97ff4764cb816d604ddebcfe7a4c446b3e1"
+        "references/typedoc-return-types-example.md": "12370887a8771b6ceaaeb56dc4cb9abe1a3e84032595ecf1470879d421ca1e6d"
       },
       "origin": "ads-skill",
       "rewrites": 4,
@@ -59,7 +59,7 @@
     },
     "react": {
       "files": {
-        "SKILL.md": "cb038b6fa63f7fe59c1366574b65b8f166f20bf173d2017f75f2bd2a30fd4610"
+        "SKILL.md": "18649e555862bf9fa0dafcfe0e3bd2eba90570b81b96dd45d71b81c5c1f12a31"
       },
       "origin": "router",
       "rewrites": 0,

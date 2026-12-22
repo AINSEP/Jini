@@ -236,7 +236,8 @@ export function useConsentPreviewScale({ previewScale }: { previewScale: Consent
 
 /** Readiness for Overview: the server checks the draft (else the live settings) as if it were on.
  * Reloads whenever `refresh` changes. */
-export function useConsentReadiness({ port, refresh, t, errors }: { port: ConsentRevisionsPort; refresh: string; t: Translate; errors: ConsentErrors }, _optional = {}): { readiness: ConsentReadiness | null; error: string | null } {
+export function useConsentReadiness({ port, refresh, t, errors }: { port: ConsentRevisionsPort; refresh: string; t: Translate; errors: ConsentErrors }, _optional = {}): { readiness: ConsentReadiness | null; error: string | null; reload?: (() => unknown) | undefined } {
+  const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<{ readiness: ConsentReadiness | null; error: string | null }>({ readiness: null, error: null });
   const translator = useRef({ t, errors });
   translator.current = { t, errors };
@@ -250,6 +251,6 @@ export function useConsentReadiness({ port, refresh, t, errors }: { port: Consen
       error => { if (alive && currentRefresh.current === refresh) setState({ readiness: null, error: errors.describe({ error, fallback: t("Couldn't check readiness.") }) }); },
     );
     return () => { alive = false; };
-  }, [port, refresh]); // Refresh triggers the read; translation and error-reader changes must not restart it.
-  return state;
+  }, [port, refresh, attempt]); // Refresh or Try again triggers the read; translation and error-reader changes must not restart it.
+  return { ...state, reload: () => setAttempt(count => count + 1) };
 }

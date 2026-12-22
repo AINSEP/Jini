@@ -3,6 +3,7 @@ import type { MediaGridSize } from "./grid-size.js";
 import type { MediaController } from "./hooks/use-media.hooks.js";
 import type { MediaContentTabId } from "./hooks/use-media-tabs.hooks.js";
 import type { MediaProps } from "./Media.js";
+import { MediaDropZone } from "./MediaDropZone.js";
 import { EditMediaModal } from "./MediaEditChildren.js";
 import { MediaLightbox } from "./MediaLightbox.js";
 import { MediaToolbar, MediaOrderControls } from "./MediaToolbar.js";
@@ -30,10 +31,10 @@ export function MediaLibraryPanel(props: MediaLibraryProps, _optional = {}) {
   const [gridSize, setGridSize] = props.hooks.useMediaGridSizeHook({ storageKey: props.deps.MEDIA_GRID_SIZE_STORAGE_KEY });
   const gridProps = { ...props, gridSize, setGridSize };
   const { kit, deps, hooks, error, conversionNotice, editingItem, onMetadataSaved, setEditingId,
-    activeTab, hasUntypedActive, hasMore, loadingMore, loadMoreError, loadMore, t } = props;
+    activeTab, hasUntypedActive, hasMore, loadingMore, loadMoreError, loadMore, takeFiles, t } = props;
   const { MediaLoadMore } = kit;
   return (
-    <>
+    <MediaDropZone takeFiles={takeFiles} t={t}>
       {error ? <div className="notice error">{error}</div> : null}
       {/* Success belongs on the page because the upload dialog closes after a successful upload. */}
       <UploadConversionStatus deps={deps} notice={conversionNotice} t={t} />
@@ -46,7 +47,7 @@ export function MediaLibraryPanel(props: MediaLibraryProps, _optional = {}) {
       <MediaLibraryGrid {...gridProps} />
       <MediaLoadMore hasMore={hasMore} loading={loadingMore} error={loadMoreError} onLoadMore={() => void loadMore()} t={t} />
       <MediaLibraryOverlays {...gridProps} />
-    </>
+    </MediaDropZone>
   );
 }
 

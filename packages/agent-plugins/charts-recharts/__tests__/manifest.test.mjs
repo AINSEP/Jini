@@ -65,13 +65,14 @@ test('the skill teaches discovery, the data shapes, chart.spec and the never-pas
   assert.match(skill, /Never paste Recharts, React, SVG or HTML chart code/);
 });
 
-test('the skill lists exactly the kinds the provider declares and its single-series limit', async () => {
+test('the skill lists exactly the kinds the provider declares and what it draws', async () => {
   const skill = await readSkill();
   const provider = await readJson(providerManifestPath);
   const [declaration] = provider.browserProviders;
   assert.match(skill, new RegExp(`Recharts draws ${declaration.kinds.map(kind => `\`${kind}\``).join(', ').replace(/, (?=[^,]*$)/, ' and ')} only`));
   assert.match(skill, new RegExp(`\`spec\\.provider: "${declaration.id.replace('.', '\\.')}"\``));
-  assert.match(skill, /exactly \*\*one\*\* series/);
+  assert.match(skill, /a pie has exactly one series/);
+  assert.match(skill, /Bar and line charts take several series and negative values/);
 });
 
 test('the shipped text is host-neutral', async () => {

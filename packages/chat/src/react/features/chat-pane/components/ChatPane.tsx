@@ -120,13 +120,19 @@ export function useComposerHandlePublisher(
   // render, same as its counterpart.
   const composerDraftRef = useRef(pane.composer.draft);
   composerDraftRef.current = pane.composer.draft;
+  // Same reason: `stopRun` must see the run that is live when it is called.
+  const conversationRef = useRef(pane.conversation);
+  conversationRef.current = pane.conversation;
   useEffect(() => {
     if (!composerHandle) return undefined;
+    const appended = (text: string) => appendComposerDiscovery({ draft: composerDraftRef.current, insertText: text });
     composerHandle.current = {
       addFolders: pane.composer.addFolders,
-      insertText: (text) => {
-        pane.composer.setDraft(appendComposerDiscovery({ draft: composerDraftRef.current, insertText: text }));
-      },
+      insertText: (text) => pane.composer.setDraft(appended(text)),
+      insertDictation: (text) => (pane.composer.typeDraft ?? pane.composer.setDraft)(appended(text)),
+      // `cancel` marks an idle conversation canceled too, hence the guard the Stop button gets by
+      // only showing while streaming.
+      stopRun: () => { if (conversationRef.current.isStreaming) conversationRef.current.cancel(); },
     };
     return () => {
       composerHandle.current = null;
@@ -259,6 +265,7 @@ export function ChatPane({ useAgentHandleHook = useAgentHandle, useTHook = useT,
       executionMode={p.executionMode} apiModeAvailable={p.apiModeAvailable} {...definedProps({ source: {
         onExecutionModeChange: p.onExecutionModeChange, byokRuntime: p.byokRuntime, onByokModelChange: p.onByokModelChange,
         onByokReasoningChange: p.onByokReasoningChange, nativeToolPolicy: p.nativeToolPolicy,
+        modelMenuFooter: p.runtimeModelMenuFooter,
       } })} />
   ) }, { leadingAccessory: p.leadingAccessory });
   return <ChatPaneLayout p={p} pane={pane} surface={surface} runtimeView={runtimeView} base={base} unavailable={unavailable}

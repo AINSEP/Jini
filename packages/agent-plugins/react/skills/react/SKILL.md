@@ -7,6 +7,10 @@ description: Build and review browser-based React applications, from composition
 
 Use when the application runs in a browser and uses React. Choose evidence-based browser checks and cover responsive, keyboard and loading/error states.
 
+## Feature structure
+
+Every feature uses Orc-BASH: load `frontend-react-orcbash`. It is not optional and not scored against other structures.
+
 ## Route the work
 
 - Architecture: browser boundaries and composable components — `advanced-frontend-architecture`, `feature-slice-design`, `frontend-react-orcbash`, `vercel-composition-patterns`, `vercel-react-best-practices`

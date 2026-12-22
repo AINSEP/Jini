@@ -462,8 +462,12 @@ export function useAdminKit(): AdminKit {
   return kit;
 }
 
+/** For a slot with a built-in fallback: null instead of a throw when nothing provides a kit. */
+export function useOptionalAdminKit(): AdminKit | null { return useContext(AdminKitContext); }
+
 /* ---------- same-name facades: moved/repointed code changes only its import line ---------- */
-function slot<K extends keyof AdminKitComponents>(name: K): AdminKitComponents[K] & ComponentType<ComponentProps<AdminKitComponents[K]> & { useAdminKitHook?: typeof useAdminKit }> {
+type RequiredSlot = Exclude<keyof AdminKitComponents, 'LoadFailureNotice'>;
+function slot<K extends RequiredSlot>(name: K): AdminKitComponents[K] & ComponentType<ComponentProps<AdminKitComponents[K]> & { useAdminKitHook?: typeof useAdminKit }> {
   const Slot = forwardRef<unknown, ComponentProps<AdminKitComponents[K]> & { useAdminKitHook?: typeof useAdminKit }>(function AdminKitSlot({ useAdminKitHook = useAdminKit, ...props }, ref) {
     const Impl = useAdminKitHook().components[name] as ComponentType<Record<string, unknown>>;
     return <Impl {...(props as Record<string, unknown>)} ref={ref} />;

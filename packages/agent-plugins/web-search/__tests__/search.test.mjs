@@ -68,3 +68,26 @@ test('rejects private and wildcard domain filters before making a network call',
   }
   assert.deepEqual(calls, []);
 });
+
+const humanCheck = { name: 'SearchHumanCheckError', code: 'SEARCH_HUMAN_CHECK', message: /asked for a human check/ };
+
+test('reports a human check by its 202 status or by the markers in the page', async () => {
+  const pages = [
+    new Response('<html><body>Select all squares containing a duck</body></html>', { status: 202 }),
+    new Response('<form id="challenge-form" action="//duckduckgo.com/anomaly.js?sv=html" method="POST"></form>'),
+    new Response('<div class="anomaly-modal__title">Unfortunately, bots use DuckDuckGo too.</div>'),
+  ];
+  for (const response of pages) {
+    const { capabilities } = fixture(response);
+    await assert.rejects(tool.invoke({ input: { query: 'ducks' }, capabilities }), humanCheck);
+  }
+});
+
+test('keeps results that only mention captchas or the challenge markup', async () => {
+  const { capabilities } = fixture(new Response(`
+    <a class="result__a" href="https://project.org/captcha">How a challenge-form and anomaly-modal work</a>
+    <a class="result__snippet">Select all squares containing a duck: a captcha explained.</a>
+  `));
+  const { results } = await tool.invoke({ input: { query: 'captcha' }, capabilities });
+  assert.equal(results.length, 1);
+});

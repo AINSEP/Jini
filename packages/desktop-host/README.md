@@ -41,6 +41,8 @@ regular dependency, for the DI tokens.
 factories, and `createElectronRenderService({ createBrowserWindow, capturePool })` for URL capture.
 Create one `createElectronUrlCapturePool({})` per host process and inject it into every capture
 service. Electron test fixtures live under `src/electron/__tests__` and are excluded from publication.
+Bind `app.onWillQuit` (and keep the native session's `flushStorageData`) so window storage is saved
+before quit. Hosts that open sessions elsewhere add them to `createStorageFlush` from `./shutdown`.
 
 **`./tauri`** — `createTauriDesktopHost`, per-port factories, standalone sidecar launching and fakes.
 Recent directories explicitly reject with `NotImplementedError` because Tauri has no equivalent API.
@@ -103,7 +105,7 @@ same published handles and guarded executor as a web host.
 | `./app-version` | Framework-free `useSyncExternalStore`-shaped controllers for a window's version brand (`createAppVersionLoader`) and its "check for updates" action (`createUpdateCheck`). The main-process half is `registerAppVersionBridge` under `./electron`. | none |
 | `./electron` | Electron assembly, per-port factories and native URL capture. | none — `electron` is injected, not imported |
 | `./tauri` | Tauri assembly, per-port factories and fakes; recent directories are unsupported. | none — the Tauri API is injected, not imported |
-| `./shutdown` | Pending teardown tracking, quit/drain decisions and signal routing. | none |
+| `./shutdown` | Pending teardown tracking, quit/drain decisions, signal routing and storage flush before quit. | none |
 | `./electron/navigation-policy` | Window/renderer origin boundaries and guest admission. | none |
 | `./electron/updates` | Updater policy/controller, the manual "Check for updates" (`createUpdateCheckNow`) and file-backed multi-instance presence. | none |
 | `./electron/preferences` | JSON preference reads/writes through an injected durable-file port, bounded/choice values, save-before-apply native checkbox and radio items with in-place refresh, and a trusted preference IPC pair. | none |

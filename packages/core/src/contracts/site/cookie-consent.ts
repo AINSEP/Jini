@@ -69,7 +69,13 @@ export interface ConsentConfig {
   bannerMode?: BannerMode;
   /** Defaults to holding non-necessary declared scripts when the banner is off. */
   heldWhenConsentOff?: boolean;
+  /** Owner decisions for known tracker hosts. A host without one stays held until consent. */
+  hostChoices?: Readonly<Record<string, ConsentHostChoice>>;
+  /** Present while `enabled` is automatic, not an owner's choice; absent counts as the owner's. */
+  enabledSource?: 'default';
 }
+
+export interface ConsentHostChoice { choice: 'keep' | 'ask' | 'remove'; category?: Exclude<Category, 'necessary'> | undefined }
 
 /** Internal delivery evidence; never an analytics property or visitor identity. */
 export interface ConsentAnalyticsProof { receiptId: string; policyVersion: string }

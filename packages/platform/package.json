@@ -24,6 +24,7 @@
       "./secrets/credential-sets/contracts": "universal",
       "./secrets/testing": "node",
       "./http/guarded": "node",
+      "./http/public-image": "node",
       "./http/multipart": "node",
       "./mail": "node",
       "./mail/senders": "universal",
@@ -94,7 +95,8 @@
         "src/fetch-with-timeout.ts",
         "src/http/guarded/errors.ts",
         "src/web/html-resource.ts",
-        "src/fs/errno.ts"
+        "src/fs/errno.ts",
+        "src/fs/atomic-write.ts"
       ]
     },
     "optionalPeerEntries": {
@@ -168,6 +170,11 @@
       "types": "./dist/http/guarded/index.d.ts",
       "import": "./dist/http/guarded/index.js",
       "default": "./dist/http/guarded/index.js"
+    },
+    "./http/public-image": {
+      "types": "./dist/http/public-image.d.ts",
+      "import": "./dist/http/public-image.js",
+      "default": "./dist/http/public-image.js"
     },
     "./mail": {
       "types": "./dist/mail/index.d.ts",

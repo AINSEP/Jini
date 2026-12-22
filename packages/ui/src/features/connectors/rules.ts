@@ -314,31 +314,21 @@ export function fallbackLogoPaletteIndex({ seed, paletteSize }: { seed: string; 
   return Math.abs(hash) % paletteSize;
 }
 
+/** Whole visible characters, so an emoji or accented letter is never cut in half. Runtimes without
+ * `Intl.Segmenter` fall back to whole code points. */
+function visibleCharacters({ text }: { text: string }): string[] {
+  if (typeof Intl.Segmenter !== 'function') return Array.from(text);
+  return Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text), part => part.segment);
+}
+
 export function fallbackLogoInitials({ name }: { name: string }, _optional: Record<string, never> = {}): string {
   const cleaned = name.trim();
   if (!cleaned) return '?';
   const parts = cleaned.split(/\s+/u);
-  if (parts.length === 1) {
-    const single = parts[0]!;
-    // `single` is `parts[0]` when `parts.length === 1` — i.e. the whole
-    // already-`.trim()`-ed `cleaned` string as one word, which the earlier
-    // `!cleaned` check already proved non-empty. `single[0]` is therefore
-    // always a defined character; only `single[1]` (absent for a
-    // single-character name) is a real optional case. The `single[0] ?? ''`
-    // fallback this used to have was dead code for every real input,
-    // removed rather than tested around (same pattern as this file's other
-    // `?? ''`/`?.[0] ?? ''` precedents just below).
-    return single[0]!.toUpperCase() + (single[1] ?? '').toLowerCase();
-  }
-  // `cleaned` was already `.trim()`-ed above, so splitting on `\s+` can
-  // never produce a leading empty segment — combined with the
-  // `parts.length === 1` early return above, `parts[0]` and `parts[1]` are
-  // both guaranteed non-empty strings here. The `?.[0] ?? ''` defensive
-  // fallbacks this used to have were dead code for every real input,
-  // removed rather than tested around.
-  const first = parts[0]![0]!;
-  const second = parts[1]![0]!;
-  return (first + second).toUpperCase();
+  // `cleaned` is trimmed and not empty, so every part has at least one character and `first[0]` exists.
+  const first = visibleCharacters({ text: parts[0]! });
+  if (parts.length === 1) return first[0]!.toUpperCase() + (first[1] ?? '').toLowerCase();
+  return (first[0]! + visibleCharacters({ text: parts[1]! })[0]!).toUpperCase();
 }
 
 /** Restricts the catalog to a single provider tab's `match` predicate, defaulting to the first tab. */

@@ -6,7 +6,9 @@ type Edit = { text: string; revision: number };
 type EditorProps = {
   ui: StickyEditorUi;
   note: StickyNote; save: (input: Edit) => Promise<StickyNote>;
-  close?: () => Promise<unknown>; convert?: () => Promise<unknown>;
+  close?: () => Promise<unknown>; convert?: (() => Promise<unknown>) | undefined;
+  /** Attaches the host's draft controls. Defaults to whether `convert` is given. */
+  draftControls?: boolean | undefined;
 };
 
 function useStickyDraft({ note, save, ui }: EditorProps) {
@@ -51,7 +53,9 @@ function editorKeys(event: KeyboardEvent<HTMLTextAreaElement>, draft: Draft) {
 
 const canSave = ({ changed, busy, stale }: Draft) => changed && !busy && !stale;
 
-function EditActions({ draft, convert, note, ui }: { ui: StickyEditorUi; draft: Draft; convert: EditorProps['convert']; note: StickyNote }) {
+function EditActions({ draft, convert, draftControls, note, ui }: {
+  ui: StickyEditorUi; draft: Draft; convert: EditorProps['convert']; draftControls: boolean; note: StickyNote;
+}) {
   const t = ui.useT();
   const { IconButton, draftControl } = ui;
   const { busy, stale, changed, error, text } = draft;
@@ -59,14 +63,14 @@ function EditActions({ draft, convert, note, ui }: { ui: StickyEditorUi; draft: 
   return <div className="jini-office-sticky-edit-actions">
     <IconButton icon="check-line" label={t('Save sticky text')} disabled={!canSave(draft)} onClick={() => { void draft.commit(); }} />
     {changed && <IconButton icon="arrow-go-back-line" label={t('Discard unsaved changes')} disabled={busy} onClick={draft.discard}
-      {...(convert ? draftControl?.('discard', note, t('Discard unsaved changes')) : {})} />}
+      {...(draftControls ? draftControl?.('discard', note, t('Discard unsaved changes')) : {})} />}
     {convert && <IconButton icon="task-line" label={t('Convert sticky to To-do')} disabled={busy || stale || !text.trim()}
       onClick={() => { void draft.commit(convert); }} />}
     {message && <span role="alert">{t(message)}</span>}
   </div>;
 }
 
-export function StickyEditor({ note, save, close, convert, ui, useDraft = useStickyDraft }: EditorProps & { useDraft?: typeof useStickyDraft }) {
+export function StickyEditor({ note, save, close, convert, draftControls = !!convert, ui, useDraft = useStickyDraft }: EditorProps & { useDraft?: typeof useStickyDraft }) {
   const t = ui.useT();
   const { IconButton, draftControl } = ui;
   const draft = useDraft({ note, save, ui });
@@ -76,10 +80,10 @@ export function StickyEditor({ note, save, close, convert, ui, useDraft = useSti
       <IconButton icon="close-line" label={t('Close and unpin sticky')} disabled={draft.busy || draft.stale} onClick={() => { void draft.commit(close); }} />
     </header>}
     <textarea aria-label={t('Sticky text')} placeholder={t('Write a quick reminder…')}
-      {...(convert ? draftControl?.('text', note, t('Sticky text')) : {})}
+      {...(draftControls ? draftControl?.('text', note, t('Sticky text')) : {})}
       ref={(el) => { if (close && el && el.ownerDocument.activeElement === el.ownerDocument.body) el.focus(); }}
       value={draft.text} readOnly={draft.busy}
       onChange={(event) => draft.update(event.target.value)} onKeyDown={(event) => editorKeys(event, draft)} />
-    <EditActions ui={ui} draft={draft} convert={convert} note={note} />
+    <EditActions ui={ui} draft={draft} convert={convert} draftControls={draftControls} note={note} />
   </div>;
 }

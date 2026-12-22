@@ -33,6 +33,16 @@ describe("Trash header copy", () => {
     expect(screen.getByRole("cell", { name: "44" })).toBeInTheDocument();
   });
 
+  it("says an entry without a deadline is kept until deleted", () => {
+    const kept: AdminTrashItemDto = {
+      id: "trash-kept", entityType: "post", entityId: "kept", title: "Kept post", subtitle: null,
+      trashedAt: "2026-11-25T00:00:00.000Z", purgeAfter: "9999-12-31T23:59:59.999Z",
+      daysRemaining: null, actorPrincipalId: "user-1", actorPluginId: null, actorUsername: "owner",
+    };
+    render(<Trash useTrashHook={() => emptyController({ items: [kept] })} translateAdminNavLabel={({ key }) => key} />);
+    expect(screen.getByRole("cell", { name: "Kept until deleted" })).toBeInTheDocument();
+  });
+
   it("says each item shows its remaining days, not the retired fixed 30-day claim", () => {
     render(<Trash useTrashHook={emptyController as never} translateAdminNavLabel={(({ key }: { key: string }) => key) as never} />);
     expect(screen.getByText("Each item shows how many days it has left.")).toBeInTheDocument();

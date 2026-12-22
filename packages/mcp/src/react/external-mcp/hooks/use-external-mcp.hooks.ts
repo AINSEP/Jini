@@ -11,7 +11,7 @@ export interface ExternalMcpController {
     updateSource: (id: string, patch: { label?: string; enabled?: boolean; fields?: Record<string, string> }) => Promise<Awaited<ReturnType<ExternalMcpController["dependencies"]["port"]["fetchSources"]>>[number] | null>;
     testSource: (id: string | undefined) => Promise<{ ok: boolean; message?: string; latencyMs?: number }>;
   } };
-  /** Set once any write succeeds — federation only re-reads the roster at daemon boot. */
+  /** Set once a write needs a restart: any save, or a delete the running assistant did not apply. */
   restartRequired: boolean;
 }
 

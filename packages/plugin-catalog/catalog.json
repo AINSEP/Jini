@@ -159,13 +159,14 @@
     "version": "0.7.46",
     "description": "Stores calendar events in this workspace, expands their recurrence, and shows them in the host’s calendar page.",
     "expectedDigests": {
-      "README.md": "sha256-dc4bfd8ba6b30ba595d432b9e5a39ee9e852432cc69f65cc1ad3dc73509b6be5",
+      "README.md": "sha256-75abce86233e2ce1d9ec84267ef556890080e2f19bdca0bdcd4ca0a08b53f1de",
       "exports/events-calendar.css": "sha256-8d78e49c076d40d9536d2f6435114ef70babb42ce4a5eeb1efe8a6039c4c8175",
       "exports/events-calendar.html": "sha256-b9ab8172567b99b317b8224156aeb0293bde9570ca98685889dd4bd5dfe5437b",
-      "jini-agent-tools.json": "sha256-9495134b523c543cd2a3667f1ce2f72c520ee7626303e5b8dbbec8b26634f7d4",
+      "jini-agent-tools.json": "sha256-32312a6f5178a250ece7404118fead631735a99c05d97f5b543133a7adedac9c",
       "jini-calendar-sources.json": "sha256-1fee4b66e5c3accdeefb731ec648cfc22ced77323e8ffda9245ce819b6caec3c",
       "lib/event-source.mjs": "sha256-8e6358106148a5d7432269a7f082cad346faf0a4134350ee6c0df528f5ad9c2d",
       "lib/export.mjs": "sha256-e14f2b51bcfef0b7e1395576063eef516e8245434a3acf7f2cbeaff584d4c000",
+      "lib/identity.mjs": "sha256-794cdb55255547c9031034b1af391c0b283279d5042f1ef690d3f0382654f448",
       "lib/range.mjs": "sha256-87b3f73ea36beebdd379bf151d6cf0af6cc71d751a8e1330e194c7c2587bbdaa",
       "lib/recurrence-rule.mjs": "sha256-6efe72a9c9503f150cd59b698cbc156764f8573c0fff1e0b574cec3100f0a7e8",
       "lib/recurrence.mjs": "sha256-6b7a92127c4d04af97aaf5aaec5263a81a5d5ff4d968cc189251160a691af2ee",
@@ -174,35 +175,35 @@
       "lib/sqlite-store.mjs": "sha256-4e705ed42e680e8f91de243f645054a495171cd5c10fce86addce6271f27e763",
       "lib/store.mjs": "sha256-6fdf0986b9488b0f020f0519429fa3b39f4d637afbd90f0c31f53861380667f1",
       "lib/timing.mjs": "sha256-bf6c0ac8bb44311193a012539ee5f346cc15d1496aa8fd4149544551e5b3486e",
-      "lib/types.d.ts": "sha256-1d01af459a9dffade3eeafaadc218ef26d6deb31493f5368653ded39de84f70b",
-      "lib/validate.mjs": "sha256-cf0a4c4407e83bc4913e81e6de4788eec611eeb10bce6ebc9bb4699805287d48",
+      "lib/types.d.ts": "sha256-1c0cc95f14cdc433e493409933c5c30b126561e357b8ee193835a85b85ab2773",
+      "lib/validate.mjs": "sha256-40bd99dca3d2a79b0797f40e5ac094b42d48840d06e0185424fe7e4969838c9b",
       "mcp.json": "sha256-8c185b5361e47926eb9ee21c6539cef19836f7b25c6f08a018f56079668cdc35",
       "plugin.json": "sha256-1e54775c4044f6e55560050d5cfbdd03810261d3914f42679b6aac7ed3d42070",
       "providers/event-source.mjs": "sha256-7ce9cbe9011bf5a221cce3a3c602466624723ee0cf656ad8272a7e5e9ff5d463",
       "providers/remote/availability.mjs": "sha256-922ae7be99f042a22a2b2928d355cc5eecfeab48f76cd428e16d8053d67f1991",
-      "providers/remote/events.mjs": "sha256-1308a1a0b64b5901433b1ff16ae6e2668a8dc3e94e0b04fc0ca0827f39872f38",
+      "providers/remote/events.mjs": "sha256-56f327dafcdd6d9f464d09276c913a9932f006f23b962f31ef0ee89e3518f635",
       "providers/remote/http.mjs": "sha256-41a88e4ef04aef1d89db6708bc9e0046b039d572ac503d29c552abebfde3facf",
       "providers/remote/time.mjs": "sha256-3c5e628fa67337db9f922252cf5139239a6aea882e85f89a3e9edd0642bff0f3",
-      "providers/remote/tools.mjs": "sha256-555545021390fdf946d24ac81574c766ed0a903c8d9a99891bf651e21ed099db",
+      "providers/remote/tools.mjs": "sha256-c08be638829798c2e3abef621bcc3ed74acac60617f4093c7a8c8941560d4e48",
       "rpc.mjs": "sha256-eb28368fb4871cf96b5381fd0fc05ae631b8bf5e3d58ac969f673fcd2bbaf11a",
-      "skills/calendar/SKILL.md": "sha256-552b55fb1bd0a431981f7f0c165a0905cb19d60d3d0eb7354e067bfd8c74b2d4",
+      "skills/calendar/SKILL.md": "sha256-f61a58597e6f4470bba0550752d6ef39c64ff33e6c24c0f6ff26c26e3b95e62d",
       "skills/calendar/references/event-source.md": "sha256-cf0c61129a3af2684b67175b4ff182c04bcb74bfb73a7dd45bceb446424788ec",
       "skills/calendar/references/recurrence.md": "sha256-1a6637d8e26d230df590626da6b5cff52ec8653a6fbce4af8338628c1225e0aa",
       "skills/calendar/references/store.md": "sha256-6ca5a65c159a1949ccf3b045346ac52c1e862f45ac16702147b6796b88cfc152",
       "skills/find-a-meeting-time/SKILL.md": "sha256-00ba1b765569d75308d87b7f1f007b67684da7cab4544e0cea7f6f7a3bede536",
       "skills/plan-my-day/SKILL.md": "sha256-c5030a897330304849afa1026c9ce30236a5aa7922c7977533e0e2b3d473c3e9",
       "tools/create-event.mjs": "sha256-8313cacd8f1a0a88a5eb548dcf29e35b131cba7c46cbaf6bc6e9d04bce0b54a4",
-      "tools/delete-event.mjs": "sha256-5e7bfe6089fcdd5d27573d1c5459a9876fdaab7070055717a5a6331f7ac8c62d",
+      "tools/delete-event.mjs": "sha256-456a80bd2148fb560c382e4c082a5118c336fdf291aa7f0fb18e10dcf25c2b67",
       "tools/get-event.mjs": "sha256-022f0a0a68c17572e7a14078eac3ef085f8f30352904f81d8f795648cb80c093",
       "tools/list-events.mjs": "sha256-f6c2f74d2e44874e63345d60ebefa30c5e16016942271cce54caf0d01c1af541",
-      "tools/update-event.mjs": "sha256-6dcaedde86c52878bee34ce1a2bbee80dfd8ce90068cde4297f772984d91a5dd",
-      "ui/actions.mjs": "sha256-ce9c9a57d1ae8a6da8ca693ef7bf13fa075d48ecd5a04ccf09294cf54652446f",
-      "ui/calendar.css": "sha256-c00faf799e1bc8b4fd4d36a578f198999fb5453ae73cd5d6a23dfeb6bc7c1655",
+      "tools/update-event.mjs": "sha256-251d7db8f1e3b7d94f390c2163f6d77380044a5a9c2b21198b244d3d58388d26",
+      "ui/actions.mjs": "sha256-5692735d5734ce7c85fb25c99bb16d0bc19c906eeb1f1bb151500df440ee77c6",
+      "ui/calendar.css": "sha256-26e908a182e481809ba30d2741be3be8a2bd81aeed64a64a120b69771e310d39",
       "ui/calendar.html": "sha256-fd5836be7d12227f6e5e86427c85be4360b08ac816d311b45b01e6cabbebf77c",
-      "ui/calendar.mjs": "sha256-4bd18f8c1d180a41fb73578fa272cab065b642f9090cafb11db6001f13f40c4d",
-      "ui/copy.mjs": "sha256-8a8e6f98a7a45250eeb168a113d43b26cb9ec022587c186accaa746644e9bd75",
-      "ui/drag.mjs": "sha256-8ac55ecc975f244221818c4757d849855254ff5f2d110d71fd1e58da44795f04",
-      "ui/fragment.mjs": "sha256-5db9a614bd41ec647590f51cd65ad34b8d0d0d2985fadf60a1b7358cef20a10b",
+      "ui/calendar.mjs": "sha256-0639129a6abfa9a31b1ccf25b77e7a307e6e4126096dc126e350ed3c8bab48a6",
+      "ui/copy.mjs": "sha256-1e6176d0baa716c20775c96e5de872e3b7c23b9a98865569dae369fe1044165e",
+      "ui/drag.mjs": "sha256-a8cba26eaacdb9b7446b1da6bb164215e5a53450257fb86af19708368c8d584c",
+      "ui/fragment.mjs": "sha256-5acaba84f94345137894f2c15f30761ff665561e4ab734f1811530f49ec6e812",
       "ui/pickers.mjs": "sha256-ce0ced3f713ec35e0d99e5affa041515d1bf82d1e9846a34c54a490ed17e8f47"
     }
   },
@@ -290,7 +291,7 @@
     "description": "Teaches the assistant to draw bar, line and pie charts in chat with the Recharts chart provider: finding the chart components with search_components, the data shape each one takes, what Recharts draws and what falls back to a table, and the generic chart.spec entry for several series. Know-how only: no code, no MCP server; the Recharts provider plugin (charts-recharts) draws the charts and switches this plugin on and off.",
     "expectedDigests": {
       "plugin.json": "sha256-98d4ed64928c844ac5919a628b32b8e4611738ac1288c140ea7be48922fce159",
-      "skills/charts-recharts/SKILL.md": "sha256-c45e9cdd4b4b36addf6e418189458746558065e7fedbd4c390ba1bbdb1bc8553"
+      "skills/charts-recharts/SKILL.md": "sha256-84ce81aa6612f7ff2c85b05c555476cf5d550bfc6713cc86b692de4e9d5e708d"
     }
   },
   {
@@ -307,7 +308,7 @@
     "version": "0.7.46",
     "description": "Recharts",
     "expectedDigests": {
-      "client/provider.js": "sha256-84b0f29d48ae164c34b3e8d0f1f8416a3dbc4a1e36ae89cdde76a9200edd614d",
+      "client/provider.js": "sha256-4efe8397e334162bd0268c57d718f80f3deeaed7a0404f500ecd096de84142af",
       "client/styles.css": "sha256-f4879c6f90dd11d7e5f549a3f663b9379d73272ed0c5c9205666183c77707062",
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
@@ -765,7 +766,7 @@
   {
     "kind": "agent",
     "path": "expo-rn",
-    "pluginVersion": "0.1.3",
+    "pluginVersion": "0.1.4",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -776,12 +777,12 @@
     "version": "0.7.46",
     "description": "Build, test, debug and release native phone apps with Expo and React Native. The plugin works on its own.",
     "expectedDigests": {
-      "CHANGELOG.md": "sha256-a1d1f470300c8cb3f9e70025eee636ac207c92af4ce2b4846f55b37c2cdda24f",
+      "CHANGELOG.md": "sha256-120ba119322762af769a9c50a494137f345d2555d2b9544f0aceed58899dd0c0",
       "LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "NOTICE": "sha256-e04420b9d7f06503800b53ff86ea3a31218bc0b67a7dae7641134168d8653529",
       "README.md": "sha256-906a68c5e29b0204d4792f9e2a1b052dae846e9d085da88599ffaecf1f2782e8",
       "THIRD_PARTY_NOTICES.md": "sha256-5fcb5aa51b7970df3d09d660778ef58798d1b27783ed2dc69151d2d711542518",
-      "plugin.json": "sha256-17aebdf5a6cfeadd9fe18efdeb044824d61eef06934c581d6d2d5d9fee07ccbc",
+      "plugin.json": "sha256-570e40e531fefe9fa82c281828937b240065cb0b1f499695301ed1b1d210b7eb",
       "skills/eas-app-stores/SKILL.md": "sha256-d313c7799b893378f490e5e0092baa98851772f723c5136d11c5e1e76ce213ea",
       "skills/eas-app-stores/agents/openai.yaml": "sha256-8dbb55d5571607b73dbe33710d5881c6fde148de3d743451cd22dcf4ab79507a",
       "skills/eas-app-stores/references/app-store-metadata.md": "sha256-49f2c37146e0283c5180920800983dda465a641aa66db64c1ab937d6623876a7",
@@ -870,7 +871,7 @@
       "skills/expo-overview/SKILL.md": "sha256-514d4f8df9187d94b3d68545397a0b51a8ef2bdec7d23ae3b051aa52ad32125b",
       "skills/expo-overview/agents/openai.yaml": "sha256-a488fa6e5659f702b5e27d4bcc1ab601cc64c0fc001404d64fcdef1627f81494",
       "skills/expo-overview/references/launch-without-dev-menu.md": "sha256-77108a76b757756c96a3457c4fcba41254243e50822fa755a50f910f3d67bbc5",
-      "skills/expo-project-structure/SKILL.md": "sha256-1ffc3cb1b7c41c881b4b8c359496b28db5a2c3f7cbef5b4122db069ceac78880",
+      "skills/expo-project-structure/SKILL.md": "sha256-1c3650da413cfc57a6a465e5687f1d031632a2954c4012ddbc6f93bec49de0dd",
       "skills/expo-project-structure/agents/openai.yaml": "sha256-cd7a9387766af254f9d8f691c332606e71273b8dd1c99c949f0934ed693878e0",
       "skills/expo-rn/SKILL.md": "sha256-d112467d98b156768de7df9196eec5d27daff3cca199d82fbd4cdae0d170facf",
       "skills/expo-router/SKILL.md": "sha256-876ce36e44c6d8d63faf8ffe20eca460339f0157a78479afdcf8fae1b24dd678",
@@ -945,7 +946,7 @@
       "skills/vercel-react-native-skills/rules/ui-safe-area-scroll.md": "sha256-3dd776caef2344d73529010940b50042861d06d31a192122a4df64bc06aed0e8",
       "skills/vercel-react-native-skills/rules/ui-scrollview-content-inset.md": "sha256-89e4bbe5e9a602660f4155e9d4c0dee09db1adf21c73f47213cd67ec896e5a13",
       "skills/vercel-react-native-skills/rules/ui-styling.md": "sha256-cdef4d8b1a097b844e5992ab78e66a2dc604faf1e90f8d325a0eb116e8ef6a7e",
-      "sources.json": "sha256-02f54b8bca42c0f1efef025cb5ac0aca977c28b7bb9343982da34d044a605636"
+      "sources.json": "sha256-a38ac0eebc150a79bcb1646c6e492f77d0eca36bed04d1574392c358846ee6e8"
     }
   },
   {
@@ -1097,17 +1098,19 @@
     "version": "0.7.46",
     "description": "Read a connected Gmail inbox and prepare or send reviewed drafts.",
     "expectedDigests": {
-      "README.md": "sha256-aac784c7f2456878230c55193b55ab4014b4a7efab8591438a2ed77e84642045",
-      "client.mjs": "sha256-ad34f0d547be8f9444a70ebaf1bf282ef135cdafda548d5c38152572e2e990e6",
-      "drafts.mjs": "sha256-743357024978860a2153cc003417c52aa547c20f9501878b2ecf66f8c06683ab",
-      "mailbox.mjs": "sha256-d9021f1df338c772ff4b5cd58bb24a118dd3195e3a705828cb9521610ec8dbbb",
+      "README.md": "sha256-c795a5d52432d6db308bbd9912bbdb6bdee1ab86c978834d90900b45a971cfcf",
+      "attach.mjs": "sha256-b9f75b23953c48f981b0053595b957d08cbe949f18aa9e1954551cc31175f53e",
+      "client.mjs": "sha256-18b5ce9cc2306b6978baf535d52d29330ea2bf5f83a949df09c28e7511972fd2",
+      "drafts.mjs": "sha256-b04a75df6c4b9df368984e777bed901e8cd2d08dbd09cf516a831fe272b01358",
+      "mailbox.mjs": "sha256-f3453c4df0312c0114757c4e34b57d01a8081c5d81c0e331cfc98b5a34b770ca",
+      "manage.mjs": "sha256-41b6fd38d3dc6e6524823f80f305b2ff326833d598b5670e53d48e71d8cbd0e1",
       "mcp.json": "sha256-199be5974cd6176a15ea95e73728e1e11573b6a69278ae588248a4e809c0ecc1",
-      "message.mjs": "sha256-7ef6d75e562281a393f28eaafc7356342aabd39ae8fb018303119099ea37ad4e",
+      "message.mjs": "sha256-f7af4d1feea993158a9f4c8912e45f85a4aa69e99efa4688f2636a5c5084cd1c",
       "plugin.json": "sha256-cb49bce415a99838c170b39f9f4d2f96a5187983fb333951d88f0b622eb96de4",
-      "rpc.mjs": "sha256-3513df765a711f012ce0b8df1e74c9fa4395b7df3ae6d05c068ec2ed1ff31356",
-      "skills/draft-reply/SKILL.md": "sha256-ab997aa8f5e490156f7831ba14295b437ece10ec93f321e2596a5bae3a913784",
+      "rpc.mjs": "sha256-8f3d25f345c5e8bf35f2f60860280e104a4d5f81b769cdf2c6ed814a54349945",
+      "skills/draft-reply/SKILL.md": "sha256-fe8cfec3f377bf01c3f6628a27bd2f23753f404cf8eb98b6370b358a9d8de297",
       "skills/inbox-triage/SKILL.md": "sha256-cbd5d43fec92d7744dbe9ba2147a587e9486449821770acc7544f6c3042277b2",
-      "tools.mjs": "sha256-d38bd068a3004f0adb4e101769feab2a6d0e3c2c29d860455e5c8709cdb0047b"
+      "tools.mjs": "sha256-c1a2bb735ba447bb8999445786282f161ce3992e2e29320f6dc505f6953357b2"
     }
   },
   {
@@ -1554,7 +1557,7 @@
       "licenses/_sentry_server-utils/LICENSE": "sha256-f3df0b92efcd9d8cc0de5a36c151569a12a647d65b851abbb696ef7b13dee10b",
       "licenses/_sentry_server-utils/LICENSE-SOURCE": "sha256-dabf27713f74b53ed1b4f6412fa417dfa1b757da97f94ea243bbdb05503c168d",
       "licenses/_sentry_server-utils/package-license.json": "sha256-fc86dcf64159ae72833f6c8655f0841c714aed8b67a241e76ca00a2bfb0bd9b7",
-      "server/index.mjs": "sha256-6c9d607f8c557cfb559a234e447390b849259acb237196f4fe40bb624e05952f"
+      "server/index.mjs": "sha256-433c405804ee57865324307dc1d33716ad1c4dd380b9f7b339393435836655a5"
     }
   },
   {
@@ -1571,14 +1574,14 @@
     "version": "0.7.46",
     "description": "SQLite trace",
     "expectedDigests": {
-      "README.md": "sha256-b9278fa697811264bce4067f92165ba692885bb7a30e18ce97b833dff6dfddf5",
+      "README.md": "sha256-5d3fe65abacfdffde09c5f4a73a42d076c84f644e441ede2a94c6bf8f146c782",
       "licenses/_jini-ai_core/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_core/package-license.json": "sha256-559da3dbf9643360dce6cbb9a6a38d8ab5d9b7509cf5d4646445ed50f7fd06e3",
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
       "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-ffa28b5edc6c0988cc11e75a49ca27683cc57bc589cff0227582d9ad2556cc67",
-      "server/index.mjs": "sha256-2fab04eec2bbef42f7db4818f0326b318a6183975bac06c96d094fa675960fbb",
-      "trace-run.mjs": "sha256-1ec71ddc6a4d48cdcce96393d39855db2a3df55de3699ae882b44b6f39c1b9f6"
+      "server/index.mjs": "sha256-abed35ecb467cd1dd09ec47cc716098ff0817612b2ef2d9006f33541ef3fcf8f",
+      "trace-run.mjs": "sha256-60644e7dc334cf944249acd91fa80f27df2cbff564acb27a289e13d775959eac"
     }
   },
   {
@@ -1595,17 +1598,17 @@
     "version": "0.7.46",
     "description": "Mount Office pages, edit slides, and connect workspace document and spreadsheet catalogs.",
     "expectedDigests": {
-      "README.md": "sha256-e256db28211b1be13c29af52ef6dd320a8e8b909530e103f31efcecbaad6d369",
-      "docs/page.mjs": "sha256-7869574daf329076a21f6d2e8e5b07fc324ed6f74d54761c4c8525d12836ab29",
+      "README.md": "sha256-2e1e86321c1b4c4cc1cda325343b06b028c43606bc2779dd834caf6f0bf896a5",
+      "docs/page.mjs": "sha256-6e64bd913516409b9ee59c517559e6934f28a2d264e110a81f44711a81799445",
       "export/page.mjs": "sha256-9051eafc054d1aa89ed3d5759cac6ccae45a8c96d33a02342b6df5bdbd218c91",
       "jini-agent-tools.json": "sha256-26911bf2275b86f0613373c040969e60c58b20fc77bec9194d3515c557709753",
       "notes/page.mjs": "sha256-a54dd06877efa8e9f0fee0d46e668ee0b2c18948263ebbed005406e14f370171",
-      "pdf/README.md": "sha256-b8f1e24fe49eb7db530e94c187e2eba0a3f2fa9eb2a6730f9d8bf96458bfd875",
+      "pdf/README.md": "sha256-7171a5bfe2f650b605cec7203cb13d945eebc99b0d8928093bf140fce4217272",
       "pdf/page.mjs": "sha256-618fe277d937551736794d2c7f9769d78bf548b233b0089e497f1e404dd91e9f",
       "pdf/src/bridge.ts": "sha256-7dbea50c1e708676b38335e028add26d881f4333e95c355010b33033453bd48f",
       "pdf/src/mount.tsx": "sha256-6a7e156b98d64ee259ef47c8eff5ba6f613edcf0d2539b3e77ba0bccf42a21c7",
       "pdf/src/pdf/PdfFields.tsx": "sha256-cb58004765772299c837bff509187f2e590f272671ca71291cdcc0013e4cf192",
-      "pdf/src/pdf/PdfFile.tsx": "sha256-7f822698e6b490e8b0f2672f92bd77a626342bc6a2e9d6fccd49aafea8ea901e",
+      "pdf/src/pdf/PdfFile.tsx": "sha256-b9e1f080420864ebf097d49d9b45b6b92b70599bd109ea89930becda63245d4a",
       "pdf/src/pdf/PdfLink.tsx": "sha256-ac9a8ff1a1fa83342adebee6c2623c659e39ee6c23af0cc050ca8126b99f0c0f",
       "pdf/src/pdf/PdfSigningPage.tsx": "sha256-eadf869a1dad1f0a5833c6e48b3dc25b474c63e1ae8a8e3bbe61e9900a25bce4",
       "pdf/src/pdf/PdfSigningWorkspace.tsx": "sha256-b5495d57a2af38f4483c57ba7550642acc6347e3a6c6edff10328b7ec582a282",
@@ -1621,24 +1624,24 @@
       "pdf/src/pdf/signing-images.tsx": "sha256-839c81fd854f6a5e9f23529f320b3b79b2c05837ba277a6bf604f787f43d3938",
       "pdf/src/pdf/signing-state.ts": "sha256-db84d47284d0252ac6ccd5cb648ec87ef0cb7e7d645b447121745131b11876a6",
       "pdf/src/pdf/view-state.ts": "sha256-1f91d0f7c0d1ebdf7342f439864bf3d2c7e82bca0d25b48f4f13dbeea5d50963",
-      "pdf/src/pdfs/PdfsPage.tsx": "sha256-b7e7554e9f69e44cfd8be516e700b966ad9f38ef26b5dcc0e3e09a118681bf52",
-      "pdf/src/pdfs/pdfs-i18n.ts": "sha256-408617459766fd499758934e97139bf9ee32c9a267dc8d5a45b71bc2241468ac",
-      "pdf/src/ports.ts": "sha256-b11377bba917926049e44c1637b87a0938fff65564ca2becaeb57e27b05b7e52",
+      "pdf/src/pdfs/PdfsPage.tsx": "sha256-5597c71201620ef001c8eafa98289409a7bb628dbd5188627d8e131c15ee6b87",
+      "pdf/src/pdfs/pdfs-i18n.ts": "sha256-0ada0c5da558fa79ab99a39a051c531fc1ef8355644f8159ff279a43412453f5",
+      "pdf/src/ports.ts": "sha256-579fe71fc6c33cc9a5dec5bb809c7d88801c25aaddb0915ed36b15e02ceda7e2",
       "pdf/tsconfig.json": "sha256-69bb388f358599be5f24275be84e5d8aa25bde6ad99142f0996fea3732a8b1bb",
-      "pdf/ui/pdf.bundle.mjs": "sha256-77605ab803c13febaa02bb070abd65528acfd166418855e62713ea01c12069ff",
+      "pdf/ui/pdf.bundle.mjs": "sha256-14ebd2315a3b653857b1df6cecc7bb42020cdcaeb8df7c47569eb540e99c387f",
       "plugin.json": "sha256-2cada55c0c5f4011ee2803cd07b37c5a730364cf2ba55bb077d593dd59c342ab",
-      "slides/chunk-H7WLJ2I4.bundle.mjs": "sha256-881470ee6091d72f54364668ce246f923475f597bff9c8693140f1ae3013b1ce",
+      "slides/chunk-KJBIS3ER.bundle.mjs": "sha256-799c70db2a4ab862c2044f68bcb89d26d3670c6da60d4ae9ef67c0bebfcff466",
+      "slides/chunk-S27FL5SX.bundle.mjs": "sha256-613bb99469e682b72b4a2f92e7ef74c6e44906da91b83994a116fb75b456dfbf",
       "slides/chunk-SQZWMIXK.bundle.mjs": "sha256-71e9c1cf64534cc04a517255e6ee77a7f5aaebbd098e56621761fe103d514dbd",
       "slides/chunk-UXKLK3NE.bundle.mjs": "sha256-7689367dc3563be988c7b4a2c32d8e7568cd4b724645f8b14da9b45c48cd856f",
-      "slides/chunk-ZGHFY7XH.bundle.mjs": "sha256-c9d9eaadc554917b3747d7c54b51c776030d98c2ff7e54686b7e9c4b7e8f3411",
       "slides/page.mjs": "sha256-2343f9122e45a9b5f53cbd6e4a0ab153a757813ea8dac66ed35a38ba853ab2b6",
-      "slides/slides.bundle.mjs": "sha256-c04880df1ddb6e3fff9a63605e257ef71ddc1b85624f4739efba48d03d8a4ac3",
-      "slides/styles.css": "sha256-fa7147d42a3248639a246b82ef33d35a2fe9127775596694a625d8737ee90cf2",
-      "spreadsheets/copy.mjs": "sha256-f1da68d25f614b753c52d1bb524b7895f626e0bc58e1df73c1c1b73efa3236b0",
-      "spreadsheets/fragment.mjs": "sha256-f38fcfc7325a5c771ed8fdfeffe3838cdf43fa1e28628a08145e48efd5d3dbb7",
+      "slides/slides.bundle.mjs": "sha256-d26762071a777dcd1838c281036f55b17670e8d72487b484079b296dd35bcf54",
+      "slides/styles.css": "sha256-4bf582cc07b043611842d3e0322afcc383ddea1d7ad35db0012e388099e64af9",
+      "spreadsheets/copy.mjs": "sha256-0bac1387bdd4b9a4e92a5e77949cd8fb419148f214a7dccff2a26bbe96d05a31",
+      "spreadsheets/fragment.mjs": "sha256-03419f1ba4a0b4e4f3e51d4ffcdc274b5b9e126212485b3b28abff0e9a365bd8",
       "spreadsheets/grid.mjs": "sha256-b99ed6b2e40fb43d45e666d45166dd92252c148c0c9d553112f94070cad0570a",
       "spreadsheets/list.mjs": "sha256-9917566c1469f5f79e4831988d0b5759ad02e51d5fab8241ca0c1a58b928e807",
-      "spreadsheets/page.mjs": "sha256-c23cc947f155d36dd7c07adab2d858a0b96c1653f429cb754d5beb776c63781d",
+      "spreadsheets/page.mjs": "sha256-207d544c443090db1a88a5349ff33ca0fca3e6580dd5a3caf228dbfed4197352",
       "spreadsheets/preview.mjs": "sha256-bced10242db03296a432ae57aa292b1b58fbdf122efc2edb752c21c3a5a35e2d",
       "stickies/page.mjs": "sha256-877e977149889e139d66ca50c6406962f064407fb70a60db1aa0d80b95bdcf02",
       "tools/catalog.mjs": "sha256-e36f3d6b2824116c43e51802d60215ad1323aac1adf780f15f71c818e3b35cef",
@@ -1684,10 +1687,10 @@
       "ui/file-controls.mjs": "sha256-5c806f7742bec8679ee19364a586d0765802e62ee1bdd87c4b80cdeb236ffdc1",
       "ui/file-list.mjs": "sha256-e6745191989fc8ade86b0744eb6cdea4969afd7de980b7584034a6137b2972ae",
       "ui/file-row.mjs": "sha256-e144e6ce5b423fcd2e548ec16c49999a687332a05e36caf906ec64e6ecb737c9",
-      "ui/office-built.html": "sha256-f6ab3bd404326d3b2440702c1691faa24e664f9cf944da6ae9679b8d096f967a",
+      "ui/office-built.html": "sha256-e4aa62b8760efefbb8d11663db575cbdce951ce9d18f4d89b3239c8f87329c06",
       "ui/office.html": "sha256-3c839bf2d3bd8116dc851b469d5361ec391f8f2d4df9553bfa1f0128791f03d8",
-      "ui/office.mjs": "sha256-d20f39a75cd205e600535e14d52dc666329143c0acd271f205f616087ca56972",
-      "ui/styles.css": "sha256-c905240907677bfe6e89ee9deef031ae6afe6882c87c182ed692fb32864063a5"
+      "ui/office.mjs": "sha256-687a2ae91225d8d5fc22470e0f28f3b81843966a6dcd236e2d3667302874f148",
+      "ui/styles.css": "sha256-ca651ad765c851f397df78743a53ad9a3a0af0ccfbc26eee8f99ab149cab5dc9"
     }
   },
   {
@@ -1819,7 +1822,7 @@
   {
     "kind": "agent",
     "path": "react",
-    "pluginVersion": "0.1.1",
+    "pluginVersion": "0.1.2",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -1830,19 +1833,19 @@
     "version": "0.7.46",
     "description": "Build and review browser-based React applications, from composition and frontend architecture to theming and search visibility.",
     "expectedDigests": {
-      "CHANGELOG.md": "sha256-d7156df77e448319331dedf252afe83f94c934af4130ebecaac38689dc2c74be",
+      "CHANGELOG.md": "sha256-2f2091df5778c435ed2e40d795dfea996149363513c9402c3ac4e92686586942",
       "LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "NOTICE": "sha256-b814fb310105cc9353a2fa9b136c6c8057c970ef558045202436032c261ee1ba",
       "README.md": "sha256-bd9fd1942e00e139a819d5bccb540894951006739c273aef37e6b8822ec56c52",
       "THIRD_PARTY_NOTICES.md": "sha256-5e4a9eed983fc49a876c9a7085a2cd7a8275f14a9c900c0334c0b69af4b2a498",
-      "plugin.json": "sha256-efd29759da5ceb5fb4d4a241f0fda8435b6921cc6ee0107882b2e62d2d7e72cf",
-      "skills/advanced-frontend-architecture/SKILL.md": "sha256-5428953efec44718104e39ad83fb3ee207cb882037335082ce5f7300a00c6907",
-      "skills/advanced-frontend-architecture/references/architecture-catalog.md": "sha256-c27a248bc4b2ef2eb9eafdf2a03d113e572659e83c9705367c5966691c805855",
-      "skills/advanced-frontend-architecture/references/frontend-implementation-patterns.md": "sha256-77ab03494efafccf93835175a351c47554a14139cb730d5ef830ede4bc45eaa2",
-      "skills/advanced-frontend-architecture/references/frontend-selection-scorecard.md": "sha256-e8c6df73a111ca2c8a71a8aa68bd402417d3a35e5e24baaff179787c602b7704",
-      "skills/advanced-frontend-architecture/references/handoff-contract.md": "sha256-0879c9295c64482cb74622bffb30f50f846bab7c070f6dfdd25a18d445f910a3",
+      "plugin.json": "sha256-63fd74f13f8c070176c0bd3003daacf7e7403f3018d45f017da5af79db841656",
+      "skills/advanced-frontend-architecture/SKILL.md": "sha256-e52dadbd7910c995e23d839835392b4a51f50f385b064d2530617cf4f3b3ad20",
+      "skills/advanced-frontend-architecture/references/architecture-catalog.md": "sha256-3bb7fde1691e78145b53f3dae055d765668afb8053d4d468d3fb28a0a0dee68c",
+      "skills/advanced-frontend-architecture/references/frontend-implementation-patterns.md": "sha256-837363d0dd968b55ceb7cc06614b87c00edbd7da6eabc7d2f5b6ba3b8b5e9903",
+      "skills/advanced-frontend-architecture/references/frontend-selection-scorecard.md": "sha256-7370979adeb81fe273cce12cbf0e15904674637fdc58f396e7a3c5370fa5b2ce",
+      "skills/advanced-frontend-architecture/references/handoff-contract.md": "sha256-1c6fb51358a387f274984bc812cc122cea40d3f63eed8183c3021f1c3add3efa",
       "skills/browser-live-analysis/SKILL.md": "sha256-f0507f8a54ef111615c1ed4b571c3efabdf925b8bbe886b3364ba177e5543349",
-      "skills/feature-slice-design/SKILL.md": "sha256-8301b746075cf3923f211d181d07b7f7c873ab51194c9bb50e6e8460d2520032",
+      "skills/feature-slice-design/SKILL.md": "sha256-f0ad72e99c1b485f8d9e528d53b1ce05187d438ab5c11b037896382f7b814446",
       "skills/feature-slice-design/references/data-flow-patterns.md": "sha256-9b9a7f7bcec574439f45afcaf845b42c410a068d674247087199a0ffc9854fc0",
       "skills/feature-slice-design/references/framework-integration-patterns.md": "sha256-702e27778d8520a3d00bb27651ff2b340d9c3d133085ab7d0450d9b9eee7b5bb",
       "skills/feature-slice-design/references/framework-neutral-examples.md": "sha256-20db3c7917b25afd3aa62a3d3066c7161c047f9fa8a411acf86c25f7ac91309b",
@@ -1851,12 +1854,12 @@
       "skills/feature-slice-design/references/rendering-boundaries.md": "sha256-7a76fd530db3ae2cd415d307a46ddf701b9fdf13bbd34aabec8e7e884f415d63",
       "skills/feature-slice-design/references/state-boundary-patterns.md": "sha256-3f374335ee000ae7e0c85a057f552906e46d2e5c57b449f75eba4302ed174ab7",
       "skills/feature-slice-design/references/testing-placement.md": "sha256-26bd464187022799bbcf13ed04da48e86c7e077624dc2a2ca1ebd1fc4e953623",
-      "skills/frontend-react-orcbash/SKILL.md": "sha256-de57bc7d500017fc23b11202835515e5a3f16974339e2a80c8a6fe70f632a51f",
-      "skills/frontend-react-orcbash/references/feature-slice-drop-in-template.md": "sha256-9e23bbc805b2674a030c061a9abffc5df9c58ee808881212a99eaf619eeae12a",
-      "skills/frontend-react-orcbash/references/post-feature-example.md": "sha256-ae1fd093c2c3ca8494d30c5b8f074d9a652c6ebdd5c390e03bf44c72238a31a6",
+      "skills/frontend-react-orcbash/SKILL.md": "sha256-2fa5a70e3b035b47a565c73f90c400bb44e62e2ff24877e81c2a349b04589e97",
+      "skills/frontend-react-orcbash/references/feature-slice-drop-in-template.md": "sha256-a8abb858b973727b9abe900c41d6aec77b1604e6d66ce4a2ba830441a060f958",
+      "skills/frontend-react-orcbash/references/post-feature-example.md": "sha256-1e2fb77a9ac08f804b773061c7bc353634ebd4d3e0135a458f6db7aec4d6d4af",
       "skills/frontend-react-orcbash/references/state-manager-zustand.md": "sha256-84f9bd1085a8b724580081cdbb3ebe15d0e626b2c2addefeac9eb1c9c33a91f8",
-      "skills/frontend-react-orcbash/references/typedoc-return-types-example.md": "sha256-0f939fa992f682aaad69f0270f9cf97ff4764cb816d604ddebcfe7a4c446b3e1",
-      "skills/react/SKILL.md": "sha256-cb038b6fa63f7fe59c1366574b65b8f166f20bf173d2017f75f2bd2a30fd4610",
+      "skills/frontend-react-orcbash/references/typedoc-return-types-example.md": "sha256-12370887a8771b6ceaaeb56dc4cb9abe1a3e84032595ecf1470879d421ca1e6d",
+      "skills/react/SKILL.md": "sha256-18649e555862bf9fa0dafcfe0e3bd2eba90570b81b96dd45d71b81c5c1f12a31",
       "skills/role-web-design/SKILL.md": "sha256-f50e8ecf95c56421f72ea51aef12660e552a4f36302813fdc311e3aa2c30a59e",
       "skills/seo-geo/.claude-plugin/plugin.json": "sha256-ea32b12d6775f115c9abbfbf18747439fe5aa49a7ad5bb1fe958291b37880d64",
       "skills/seo-geo/SKILL.md": "sha256-acd971f97968ca28986481c442797c0fe6d40f0710510cb9d8ed977edeab9e23",
@@ -1962,7 +1965,7 @@
       "skills/vercel-react-best-practices/rules/server-serialization.md": "sha256-f4c7d68b29c82381baad059c4a7f09e868e71ec9c3115a26ad3ae7d24c0dfe1f",
       "skills/web-performance/SKILL.md": "sha256-dbf7cc16ac2bfb1c47a56843543709b2e9e73a77a222c1c950f6f9d25779098d",
       "skills/web-performance/references/web-performance-targets.md": "sha256-5fe5bce162ab3c03e1f216d4cbc4e66bc4f2fa70a2d2ae9de24ae99a3ab99a35",
-      "sources.json": "sha256-8d35b2740e44b8bf84be728ba8982bef797d910347611e12f238d165d91bb2d6"
+      "sources.json": "sha256-15e2f9ad19ea80666085b1cac7e517f807e277c2bf7eac9acddb90a78877a1fb"
     }
   },
   {
@@ -2040,7 +2043,7 @@
   {
     "kind": "agent",
     "path": "scheduler",
-    "pluginVersion": "0.1.1",
+    "pluginVersion": "0.1.2",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -2051,8 +2054,8 @@
     "version": "0.7.46",
     "description": "Create reminders and schedule workspace jobs.",
     "expectedDigests": {
-      "README.md": "sha256-18ea579133b4b2fe4ca735771cea0650edb0ace21f9dfb6e3153de25505b625e",
-      "jini-agent-tools.json": "sha256-82e2daf8b2209ea7a43815475911de327993525901129335e80c9bd6bdd62c31",
+      "README.md": "sha256-fd4567622fc4f956ecc56fc45216d81d114f1ff224eb91e6dd3b76aaf81ee2b8",
+      "jini-agent-tools.json": "sha256-b362caec08e3dfb287ceb202b87671b50f62e313936c1ad78f95486135575161",
       "jini-calendar-sources.json": "sha256-cd19e8de9bc398dfc0c117d08e7ce8cb76074813ed5b797a99f1bb4ea7d60000",
       "lib/anchors.mjs": "sha256-c7591327dac7f23cb525beade6937efc8bfa4cff0d5f8d8fba0d0e9b48b81e69",
       "lib/handlers.mjs": "sha256-b8f1ca95c8492d945ab00323db77a795652fcf7c3fab07213bf619e94e66a821",
@@ -2064,21 +2067,23 @@
       "notify/macos.mjs": "sha256-91410fd1b62362277361afab8319c67cd12874c4a633174a7e4c49f0843051fe",
       "notify/native/binding.gyp": "sha256-13c1f3e2ec552fa44249c0c3ab90b76b29db662aec01d1fe44f9412721864f23",
       "notify/native/notification.mm": "sha256-3d086cf350a2d5c95def680d01d39e6257fd35d69edbc23fb83480409714e4be",
-      "plugin.json": "sha256-2bcbdc8d228a5651cdea44c07e229138ae3717ca6508c3aeae983a87d20721b6",
+      "plugin.json": "sha256-d410cc4e6354fa4fd52764f502fc33bd04c73528e2a455d3bfc8ded2e669f28c",
       "providers/event-source.mjs": "sha256-09f5f69cf523408682629e5f73a12611f0f62e45c6c89a13e541ac8f8d3c099e",
       "skills/scheduler/SKILL.md": "sha256-aa99535f390ad44cbf4419c3e321c1d2b7444ab94ed4ff929115d36ff084d102",
       "source-map.md": "sha256-5b136fa1e657c4cf4d26b5f111b9a4b0073357937eb0ae1119ad893cdaa0141d",
-      "tools/cancel.mjs": "sha256-28e9521bb13005171c8a3daa54bf18fdadc6825fd4104cc53368b700deb5dac8",
+      "tools/cancel.mjs": "sha256-753a6da136d6339651399f8258a887223b591a275dfbb56a59455096eb3bd181",
       "tools/context.mjs": "sha256-b6a769301aa5fecc12d7da7654a8313428aedebb55d6d43adf8463fe8043d492",
       "tools/create.mjs": "sha256-a5176d9447db300e4016e4efc5afdab700b332c807c606df4f8ef833ca8e4d63",
+      "tools/delete.mjs": "sha256-a92f9d34f8d32da600eab31bd0447f591ce2975dcc2412c9b8f0cce7493015b9",
       "tools/history.mjs": "sha256-08388d926d5af19dca2fe72cb8e4aca68c48efbd4bcf3013a04fd2ecb71dc0fa",
       "tools/list.mjs": "sha256-dd54cf01b096fa6ce0e410c50de5372e3f29c82e8fe116c01d5a4c6498ff2204",
       "tools/pause.mjs": "sha256-2f0650047199e989dbbddc6ffdbd04c73f107c74ddf2b60947b53fc7a54c9708",
       "tools/resume.mjs": "sha256-28101bb437d323764af802e412302a023320e33ca534a156274348c6a08aa83e",
       "tools/update.mjs": "sha256-5d4a6069c6ffe69fe9ff3ec356f23dccebd28140ccece4b2e00164f3ebb756c4",
+      "ui/copy.mjs": "sha256-2754879b0b45644423dbf764ef166ab932465ad2464e5671edac83fc67043554",
       "ui/scheduler.css": "sha256-9abf9762bac5ddaf8f34863fde75f040b2e19f1e0369068648f5a4060324da8a",
-      "ui/scheduler.html": "sha256-ec1c4815ad0645dadbf1091fd2fdf1e5cf18099b8b110f4d581116981817ba56",
-      "ui/scheduler.mjs": "sha256-fca0897f07585ecd40562f9f861a370eefe208c44fb44c57d61c3054208a785c"
+      "ui/scheduler.html": "sha256-b6dbcd3f322280c67a1327cf9c69c75f5f3524523b954de7db6d809b5c824432",
+      "ui/scheduler.mjs": "sha256-8343f8ba53ccb7e7e1aa76db8ce9bf1abf0854280ebd95e504d533a1aba2754a"
     }
   },
   {
@@ -2298,7 +2303,7 @@
   {
     "kind": "agent",
     "path": "software-engineering",
-    "pluginVersion": "0.4.4",
+    "pluginVersion": "0.4.5",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -2309,12 +2314,12 @@
     "version": "0.7.46",
     "description": "Plan, implement, debug, test and review software changes with explicit boundaries and honest verification.",
     "expectedDigests": {
-      "CHANGELOG.md": "sha256-1bd5c2e18ddc13d589699e7cd8f3e91012aa97c3387167aa7944eafa7e29f4a3",
+      "CHANGELOG.md": "sha256-a6edb82c6fc58d5f7316ceef2852b798b4d24c33daa68ddfa39fb16f26e3047e",
       "LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "NOTICE": "sha256-b5dfb3b93cd57ce4bf29b2714de23b3ad3f7f9d582dcd8d3d610ad4534692f91",
       "README.md": "sha256-e1fb4131c256b8aee257182b0709746999d5ab40e9dac8c582bb342b5023fed8",
       "THIRD_PARTY_NOTICES.md": "sha256-455804c03bff37f06e377520fc1d055b70170629b3c0b540193ee492d12e0ffd",
-      "plugin.json": "sha256-3f8c2b36e54b9f00035ad8d21d09a8e59702027b9f45f51caceafb6998cc135f",
+      "plugin.json": "sha256-dcc77ec39382eeed34caa5e7a652ff836dca8a9d27a635f6de4332a1c5f0e025",
       "skills/adversarial-test-design/SKILL.md": "sha256-684a91d16af88e8ccad1f3774f1bbfb1336f325b3ac2a45f33ed6504741527aa",
       "skills/adversarial-test-design/references/testing-mistakes.md": "sha256-5f705d802c10dbd721500f68aad31b0194d2efbfac120d5a69045322ba6f9fff",
       "skills/api-contracts/SKILL.md": "sha256-fa0005b294c3b614223d62ca15cbc93a3f96dabd506e47967431148ccc631dca",
@@ -2385,7 +2390,7 @@
       "skills/non-functional-requirements-discovery/SKILL.md": "sha256-503dc7f3a950a364ac1e4be1e6746109f1a23469b2b0e06c6b0135a434e2ecee",
       "skills/non-functional-requirements-discovery/references/category-deepening.md": "sha256-6cae2a2568527202e53b7a2288a993303a262a9185c803983eab72b57805357f",
       "skills/non-functional-requirements-discovery/references/example-records.md": "sha256-40fbcea47f1799582c25e26034222f540d126dec02d48f9668bfbe6894bc2c57",
-      "skills/orc-bash/SKILL.md": "sha256-a6aa967b5783372e92f72e59fe4e197f2315aeba668c6c0d20f3bc559feaa386",
+      "skills/orc-bash/SKILL.md": "sha256-d7e52f26c08efe5fa6148dc49655f66565c5fa5af006e48abbba7e0b301ff44d",
       "skills/package-extensibility/SKILL.md": "sha256-77ff3129cabbcedd12b2aed41c210b6527714e44414f90b09d8c5549591c2d3f",
       "skills/package-extensibility/references/deviation-ledger.md": "sha256-aab4df73408768798c936d52f9f12619a59809e73b92d8e4d657bf7f1a85fdb8",
       "skills/package-extensibility/references/diagnostics.md": "sha256-06437cf981f0ee2c5b013f35c1ec158f8ad0baa3ee7c1ed00299fb0f199325bc",
@@ -2475,7 +2480,7 @@
       "skills/testable-design-patterns/references/testability-patterns-example.md": "sha256-b5243fd28c0e579c93baa93651cb3ec9777c195aab3a6389964f4813e8aba72e",
       "skills/vibe-coding/SKILL.md": "sha256-1ac26120cb480fda96613be239d787a8b24c5ddeab771873e1e7b5840b995a66",
       "skills/vibe-coding/references/product-validation.md": "sha256-896fb9173b1d0d631946a7712709bc7e03dac1acf4f31b70a14c4547a337d5bc",
-      "sources.json": "sha256-1833646eb4f0ece1bc50be270f9425d37adbc0a205a1fde31f3fd2b125e9d7e0"
+      "sources.json": "sha256-1f268b69af845f816f133cf0ffc9dc8e18ce541b76461c7917e92fde0a9a0628"
     }
   },
   {
@@ -2492,12 +2497,12 @@
     "version": "0.7.46",
     "description": "Analyze chat spreadsheets, combine tables, and export results.",
     "expectedDigests": {
-      "README.md": "sha256-448b5b39dbbd471b8a4c4da242764d9dde4b165bc41b6ab63fd0a3dab3cbcbe0",
+      "README.md": "sha256-ea629b36ad2de087cfa5a0775b510e2a78bb149815f4840be496e7c32ba35d6d",
       "lib/aggregate.ts": "sha256-1557e1c7f3a7db705794fb6e9a3528f5e60824f84017a1094dd41a5c12c92096",
       "lib/csv.ts": "sha256-96cb009610a7821dc1b50ad96f4d2cd52b63ff2160f6f632719007031c0899a7",
       "lib/derive.ts": "sha256-8bf501bfabf796665e60e2c7d24baab85fcf7297ece886acb2e1cbbe251e6528",
       "lib/describe.ts": "sha256-f7ca01c63e06e86a102eeabff3d8be55adb56dfb47e55f1ee14f195989b28f94",
-      "lib/engine.ts": "sha256-9a5c47897b951ceca8e423ac31ff17c375b28aa3eb68bdfaf72f7630072c9044",
+      "lib/engine.ts": "sha256-14dd30e64b7ef33e4689c40cf7d6bfb2bf769567b6d67d46fa44ff73f4deec81",
       "lib/exceljs-workbook.d.ts": "sha256-38cafb545831f1822dce79d302f32451aabbcc8b10a67ba4682a80bc18a32bcb",
       "lib/export-chunks.ts": "sha256-95ecab1b333a3c7c76b94f88fc30d26a20da43535a9f1dfac96090c0c8f9b3be",
       "lib/export.ts": "sha256-5283205320b2bbd752079840f55e160e4eaea93b49e924e271a3b6b6043c86d9",
@@ -2512,9 +2517,10 @@
       "lib/query.ts": "sha256-80b9fa210f24ec6d0bc6d8379b95f8e815180fbec0f65d8844d303d319198930",
       "lib/server.ts": "sha256-452f08f4c63d411e9d99ecdb5e7c5f4cfd9faabf2b9679bbd1435203e729653c",
       "lib/shape.ts": "sha256-2c0af9f6abf0c43e04a9f0c272a5e9a5dbd405246fe099c21d0f440a54d49a4a",
+      "lib/signals.ts": "sha256-e7d51f8d3b25fbc85d0a13378f8dc5fe64c17ee0918ea1dcb6780da6441e4538",
       "lib/sqlite.ts": "sha256-e1bb290c935b19eaae4da5e3174c995661228c07f4bf0eac19a79dec06a41413",
       "lib/stdio.ts": "sha256-3904df497e6d055aceeee28f35243c7dada19a89438d136cc705f3a067cd5cdb",
-      "lib/tools.ts": "sha256-13d708bb32a03da2a149c9189b1174c291bf3a02f675fb7d93b19b0c75115cb2",
+      "lib/tools.ts": "sha256-5d6c4828e323c4573a8deaec9ebb6a03ba5179ed4f20a869add10a0a84bec838",
       "lib/types.ts": "sha256-94cb7983a90353020f537a7c85cd6212056d3e30a00265be43ae5dcfc8d2cafb",
       "lib/workbook-size.ts": "sha256-ab6e122706063776662760e6e8a72bfb36bf54c28ec8edbc606ca51abcb6ab49",
       "lib/xls.ts": "sha256-23d319265428bb12965634ab46b38d41db888c67dabe7faebb21a2733868cf1f",
@@ -2523,9 +2529,9 @@
       "plugin.json": "sha256-32e49a76973f6386b286b6ae4a62cd8f7605e2605b65c2d8fce03ca7f64c2353",
       "runtime/THIRD-PARTY.txt": "sha256-2e712405ca333af4e024d700266aff3cd86aff03f0f49c7f38344c6781fdadaa",
       "runtime/import-worker.cjs": "sha256-a5909f487f0c9fd0100f406319f302f2ca68ff18834f8d4858860662b307f1c6",
-      "runtime/server.cjs": "sha256-24decfa032196e1435da670bb5b47c77954b3510ac49f576a13c21891db3f93a",
+      "runtime/server.cjs": "sha256-cabbabf6d5cee9b7d83ab48bbf0b8ffa72f4f03a26d92d966c8ae19aa76fd32d",
       "runtime/sqlite-worker.cjs": "sha256-3f23a22e6b2d21d2849caf1a1bfb30dc7cd243bdde52e08e3cefd30b07700950",
-      "skills/spreadsheets/SKILL.md": "sha256-156e6a440f1e955cb8c3e2accb66cd1b22064967097f3b3a9adfaff61c83df9f",
+      "skills/spreadsheets/SKILL.md": "sha256-db91ff1fa5f383f888abbba4c2a03556aa6a2ce4c1789fb040fb24fc37efae12",
       "skills/spreadsheets/references/recipes.md": "sha256-4872424ff83b798488d46c4893c76d5f7f12c1701d562ee60407f61682ba88a7",
       "tsconfig.api.json": "sha256-4a5c9200520a64f018bd2c0bac66e1587f7b3b8d6a71c52e59552dc24de1caad",
       "tsconfig.json": "sha256-50591dff3fd163da3f5ea3834274b035a04faf3310b12c02065d22df752dbdea",
@@ -2708,7 +2714,7 @@
   {
     "kind": "agent",
     "path": "web-search",
-    "pluginVersion": "0.1.2",
+    "pluginVersion": "0.1.3",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -2721,8 +2727,8 @@
     "expectedDigests": {
       "README.md": "sha256-19dbb81b2acef9f0c17f6cbf025088a0a90d6097d701e5f96984a7f33d78a654",
       "jini-agent-tools.json": "sha256-9d5b6d126e6462a611ab12149b27e5f0b7fa57d2b9acc7bc7c85f974912a2833",
-      "plugin.json": "sha256-23ae352502a88f94ee257aadb7b8dd7a5b471881b025dfa7790ecca67b84b85a",
-      "providers.mjs": "sha256-6ea323602360b303572b50d243f9a2adc7b32eef55eba8dfe75e4df40ecda325",
+      "plugin.json": "sha256-9148bb32be3fcdfa6ffa315e3e13018bbb09a940b34fd25206073f4503efd273",
+      "providers.mjs": "sha256-df00901ba51fe2f8356cd593ee42fd1a04fdd4755685964e408291688f1040f7",
       "rpc.mjs": "sha256-01e683a23bcfc92ee310553b1111a815dc229a61989c95ff793a42a0bae2eeb3",
       "search.mjs": "sha256-f1797d1eab8ad472c6337850caf679d70afbc288a0e6135b195ca28c6d0563f7",
       "skills/compare-products/SKILL.md": "sha256-b15f258c4726a2d26ad009c8a95347620aad86094ac688b83e4a742ddaab33b3",
@@ -2800,7 +2806,7 @@
       "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-ffa28b5edc6c0988cc11e75a49ca27683cc57bc589cff0227582d9ad2556cc67",
       "licenses/zod/LICENSE": "sha256-3f1189b28e3866e0d979968d466b78f813f76827cfdca1fbb124cc0a5c8841f8",
       "licenses/zod/package-license.json": "sha256-1f058089c31eda730028ccdafd8bb40f818b259dbd0c8f204f1eef44976c69fd",
-      "server/index.mjs": "sha256-d96106975adcc436722378e26768979901c57532954b3bf2a77f08349a4a48b5"
+      "server/index.mjs": "sha256-57c1f091daf168da976bf6023e1370a8cc2a5ebab4507889f8eb71a8d49b9d07"
     }
   }
 ]

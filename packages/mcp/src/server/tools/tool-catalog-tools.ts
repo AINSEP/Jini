@@ -125,12 +125,12 @@ const describePurpose = 'Get the full instructions and accepted arguments for a 
 function searchDescription(instruction: string, guidance = ''): string {
   return [
     searchPurpose,
-    'Use when: You know the task but need to find a tool that can do it.',
-    "Don't use when: You already have the tool id and need its full instructions. Use describe_tool.",
-    `Arguments: Describe the action and what it acts on in a full phrase. ${guidance}`.trimEnd(),
-    `Returns: Ranked tool ids with short descriptions and argument previews. Supply all required arguments on the first call. If unsure, call describe_tool ${instruction}.`,
-    'Side effects: Reads the tool directory without running any of the tools or granting access.',
-    'Fails when: The search phrase is missing or the directory is unavailable. If matched is false, stop and follow the hint. Otherwise try a higher limit or different wording if needed.',
+    'Use when: You know the task, not the tool.',
+    "Don't use when: You have the tool id: use describe_tool.",
+    `Arguments: query is a full phrase for the action and its object. ${guidance}`.trimEnd(),
+    `Returns: Ranked tool ids with short descriptions and argument previews. Send all required arguments on the first call; if unsure, call describe_tool ${instruction}.`,
+    'Side effects: None; runs no tool.',
+    'Fails when: No query or no directory. If matched is false, stop and follow the hint; else try a higher limit or new wording.',
   ].join('\n');
 }
 
@@ -174,7 +174,7 @@ const daemonSearchTool: McpToolDef = {
       query: {
         type: 'string',
         description:
-          'Describe what the tool you need DOES, the way its own documentation would describe it — a full phrase, not a keyword bag. Name the thing being acted on and the action, and include likely synonyms for both. Example: for a request like "how many people visited last week", write "retrieve site traffic and visitor analytics counts for a date range" rather than "visitors last week". Descriptive phrasing retrieves substantially better than terse keywords, because the catalog is matched on tool descriptions. Required.',
+          'Required. A full phrase saying what the tool DOES (action, thing acted on, synonyms), not keywords, e.g. "retrieve site traffic and visitor analytics counts for a date range".',
       },
       // Bounds mirror the daemon's `parseCatalogSearchInput`
       // (`MAX_SEARCH_LIMIT = 25`, integers only,
@@ -196,15 +196,14 @@ const daemonSearchTool: McpToolDef = {
         minimum: 1,
         maximum: 25,
         clamp: true,
-        description:
-          `Max hits to return (1-25). Optional, defaults to ${DEFAULT_TOOL_SEARCH_LIMIT}. If the result says matched is false, stop and follow the hint. Otherwise, if none of the candidates fit, a HIGHER limit (try 25) or different phrasing may find a tool below the default cutoff.`,
+        description: `1-25, default ${DEFAULT_TOOL_SEARCH_LIMIT}. Raise if nothing fits, unless matched is false.`,
       },
       max_results: {
         type: 'integer',
         minimum: 1,
         maximum: 25,
         clamp: true,
-        description: 'Alias of limit (1-25). Supply only one value when using both names.',
+        description: 'Alias of limit.',
       },
     },
     required: ['query'],
@@ -245,12 +244,12 @@ async function callInstructions({ descriptor, ctx, mode }: { descriptor: ToolDes
 function describeDescription(fallback = ''): string {
   return [
     describePurpose,
-    'Use when: You have a tool id and need to check its inputs, permissions, or effects before using it.',
-    "Don't use when: You need to find which tool handles a task. Use search_tools.",
-    'Arguments: Use the exact id from a search result. The names toolId, tool_id, and name are also accepted.',
-    `Returns: The tool description, argument rules, and change information when available. Follow the call field for execution. If callAs is none, the result is informational.${fallback}`,
-    'Side effects: May make the tool directly callable in this session. It does not run the tool or grant permission.',
-    'Fails when: The id is missing, the tool is unavailable to you, or its details cannot be loaded.',
+    'Use when: You need a known tool\'s inputs, permissions or effects.',
+    "Don't use when: You still need to find a tool: use search_tools.",
+    'Arguments: id from a search result; toolId, tool_id and name also work.',
+    `Returns: Its description, argument rules and change information. Follow the call field to run it; callAs none means information only.${fallback}`,
+    'Side effects: May make the tool directly callable; runs nothing, grants no permission.',
+    'Fails when: The id is missing, or the tool is unavailable or cannot be loaded.',
   ].join('\n');
 }
 
@@ -308,10 +307,10 @@ const daemonDescribeTool: McpToolDef = {
   inputSchema: {
     type: 'object',
     properties: {
-      id: arg.string({ description: 'Tool id returned by search_tools. Supply id, toolId, tool_id, or name.' }),
-      toolId: arg.string({ description: 'Another name for id, used by the tool execution commands.' }),
+      id: arg.string({ description: 'Tool id from search_tools.' }),
+      toolId: arg.string({ description: 'Alias of id.' }),
       tool_id: arg.string({ description: 'Alias of id in snake case.' }),
-      name: arg.string({ description: 'Another name for id.' }),
+      name: arg.string({ description: 'Alias of id.' }),
     },
     anyOf: [{ required: ['id'] }, { required: ['toolId'] }, { required: ['tool_id'] }, { required: ['name'] }],
     additionalProperties: false,

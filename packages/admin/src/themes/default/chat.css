@@ -5,15 +5,15 @@
   --jini-theme-chat-panel: light-dark(#fdfcfa, var(--jini-bg-panel, #242424));
   --jini-theme-chat-text: light-dark(#1a1916, var(--jini-text, #f0f0f0));
   --jini-theme-chat-text-strong: light-dark(#0d0c0a, var(--jini-text, #f0f0f0));
-  --jini-theme-chat-muted: light-dark(#74716b, var(--jini-text-muted, #b3b3b3));
-  --jini-theme-chat-faint: light-dark(#b3b0a8, var(--jini-text-muted, #b3b3b3));
+  --jini-theme-chat-muted: light-dark(#6e6b65, var(--jini-text-muted, #b3b3b3));
+  --jini-theme-chat-faint: light-dark(#8a877f, var(--jini-text-muted, #b3b3b3));
   --jini-theme-chat-border: light-dark(#e1e5eb, var(--jini-border, #454545));
   --jini-theme-chat-border-strong: light-dark(#c9d0da, var(--jini-border-strong));
   --jini-theme-chat-border-soft: light-dark(#edf0f4, var(--jini-border, #454545));
   --jini-theme-chat-subtle: light-dark(#f4f5f7, color-mix(in srgb, var(--jini-theme-chat-panel) 90%, var(--jini-theme-chat-text)));
   --jini-theme-chat-accent: light-dark(#c96442, var(--jini-accent, #e0e0e0));
   --jini-theme-chat-accent-soft: light-dark(#fbeee5, var(--jini-theme-chat-subtle));
-  --jini-theme-chat-danger: light-dark(#e5484d, var(--jini-danger, #ff8b80));
+  --jini-theme-chat-danger: light-dark(#c9363b, var(--jini-danger, #ff8b80));
   --jini-theme-chat-radius: 8px;
   --jini-theme-chat-radius-lg: 12px;
   --jini-theme-chat-user-bubble: #1a1b1c;

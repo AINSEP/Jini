@@ -40,6 +40,12 @@ test('serves the shipped Calendar declaration and assets only in the active auth
     readFragment: readAgentPluginHtmlFragment,
     readAsset: readAgentPluginAsset,
   } });
+  registerAgentPluginPageRoutes({ app, ports: {
+    resolveWorkspace: async () => 'workspace',
+    findTrustedPluginPackages: lifecycle.findTrustedPluginPackages,
+    readFragment: readAgentPluginHtmlFragment,
+    readAsset: readAgentPluginAsset,
+  } }, { basePath: '/versioned', versionedAssets: true });
   const server = app.listen(0, '127.0.0.1');
   t.after(() => server.close());
   await once(server, 'listening');
@@ -59,6 +65,15 @@ test('serves the shipped Calendar declaration and assets only in the active auth
     assert.equal(asset.headers.get('x-content-type-options'), 'nosniff');
     assert.ok((await asset.text()).length > 0);
   }
+  const versionedPage = await (await fetch(origin + '/versioned/calendar')).json();
+  const versioned = '/versioned/calendar/versions/' + packed.sha256 + '/assets/ui/calendar.js';
+  assert.ok(versionedPage.value.assets.includes(versioned));
+  const kept = await fetch(origin + versioned);
+  assert.equal(kept.status, 200);
+  assert.equal(kept.headers.get('cache-control'), 'private, max-age=31536000, immutable');
+  const otherRevision = await fetch(origin + versioned.replace(packed.sha256, '0'.repeat(64)));
+  assert.equal(otherRevision.status, 404);
+  assert.equal(otherRevision.headers.get('cache-control'), 'no-store');
   workspaceZone = undefined;
   const withoutZone = await fetch(origin + page, owner);
   assert.equal(withoutZone.status, 200);

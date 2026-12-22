@@ -39,6 +39,11 @@ export interface OutboxRecord<Event extends EventEnvelope = EventEnvelope> exten
 }
 export interface OutboxClaim { id: string; claimToken?: string }
 export interface OutboxPort<Event extends EventEnvelope = EventEnvelope> {
+  /**
+   * Optional cheap read for `checkOutboxDue`: the earliest time `claimPending` would return a row
+   * (a pending row's next attempt or a processing lease's expiry), or null when none is waiting.
+   */
+  nextDueAt?(required: Empty): Promise<string | null>;
   enqueue(required: { event: Event }): Promise<void>;
   /**
    * Atomically claim due pending rows and expired processing leases, excluding terminal rows.
@@ -185,6 +190,11 @@ export type FencedOutboxTransition = {
  * Enqueueing is the separate, opt-in `FencedEnqueuePort`.
  */
 export interface FencedOutboxPort<E> extends Partial<FencedOutboxControls<E>> {
+  /**
+   * Optional cheap read for `checkOutboxDue`: across the given scopes, the earliest next attempt of a
+   * pending row or lease expiry of a leased or dispatching row; null when none is waiting.
+   */
+  nextDueAt?(input: { scopes: readonly string[] }, options?: Empty): Promise<string | null>;
   /**
    * Recover at most limit expired rows in scope. A leased row never passed the beginDispatch fence,
    * so it was provably never sent: return it to pending. Only dispatching rows become uncertain.

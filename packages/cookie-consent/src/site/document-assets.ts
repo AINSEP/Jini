@@ -24,8 +24,8 @@ export async function siteConsentDocumentAssets(required: {
   const config = await required.readPolicy();
   if (staticDocument) return staticDocumentAssets({ config, required, scripts });
   const allScripts = [...scripts, ...await required.readDeclarations()];
-  if (required.preview() || !config || !required.hasConsent) return { head: renderScriptAssets({ scripts: allScripts.filter(script => script.consent === undefined) }), body: '' };
-  if (siteBannerMode({ config }) === 'off') return { head: renderScriptAssets({ scripts: scriptsDeliveredWhenConsentOff({ scripts: allScripts, config }) }), body: '' };
+  if (required.preview() || !config || !required.hasConsent) return { head: renderScriptAssets({ scripts: allScripts.filter(script => script.consent === undefined) }, { choices: config?.hostChoices }), body: '' };
+  if (siteBannerMode({ config }) === 'off') return { head: renderScriptAssets({ scripts: scriptsDeliveredWhenConsentOff({ scripts: allScripts, config }) }, { choices: config.hostChoices }), body: '' };
   return renderDocumentConsent({ required, config, scripts: allScripts });
 }
 
@@ -37,7 +37,7 @@ async function staticDocumentAssets({ config, required, scripts }: {
   if (!config || required.preview()) return { head: '', body: '' };
   if (siteBannerMode({ config }) === 'off') {
     const allScripts = [...scripts, ...await required.readDeclarations()];
-    return { head: renderScriptAssets({ scripts: scriptsDeliveredWhenConsentOff({ scripts: allScripts, config }) }), body: '' };
+    return { head: renderScriptAssets({ scripts: scriptsDeliveredWhenConsentOff({ scripts: allScripts, config }) }, { choices: config.hostChoices }), body: '' };
   }
   return { head: `<script src="${required.loaderSrc}" defer data-jini-consent-loader></script>`, body: '' };
 }

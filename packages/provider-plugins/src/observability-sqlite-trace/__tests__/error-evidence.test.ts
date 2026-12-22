@@ -1,0 +1,33 @@
+import { expect, it } from 'vitest';
+import { createSqliteTraceStore } from '../store.js';
+import { createSqliteTraceObservabilityPort } from '../observability-port.js';
+import { openTestTraceDatabase } from './trace-database.js';
+
+const tags = { app: 'test', scenario: 'errors', commit: 'one' };
+
+async function storedError({ errorText }: { errorText: 'type' | 'redacted' }) {
+  using database = openTestTraceDatabase();
+  const { db } = database;
+  const store = createSqliteTraceStore({ open: () => db, path: ':memory:', tags, capture: 'metadata', errorText });
+  const cause = new RangeError('private cause');
+  const error = Object.assign(new TypeError('private request\n    at private (/words:1:1)', { cause }), { code: 'E_BAD' });
+  createSqliteTraceObservabilityPort({ store }).reportError({
+    error: new AggregateError([error], 'private group'), context: { operation: 'dispatch', incidentId: 'error-1' },
+  });
+  await store.flush({});
+  const [row] = await db.query({ sql: 'SELECT message, stack FROM errors' });
+  return { message: String(row?.message), stack: String(row?.stack) };
+}
+
+it('keeps types, codes and code locations without any message in metadata capture', async () => {
+  const { message, stack } = await storedError({ errorText: 'type' });
+  expect(message).toBe('AggregateError');
+  expect(stack).toContain('Member 1: TypeError [E_BAD]');
+  expect(stack).toContain('Caused by: RangeError');
+  expect(stack).toContain('error-evidence.test.ts');
+  expect(stack).not.toContain('private');
+});
+
+it('keeps the message when the host asks for redacted error text', async () => {
+  expect((await storedError({ errorText: 'redacted' })).message).toBe('private group');
+});

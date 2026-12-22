@@ -7,6 +7,7 @@ import type { MediaGridOrder, MediaGridPage, MediaGridTab } from "@jini-ai/core/
 import type { MediaRecord } from "../../../media/types.js";
 import { toAdminMediaListResponse } from "../../http/media.js";
 import { daysRemaining } from "../../../core/days-remaining.js";
+import { TRASH_KEEP_FOREVER } from "../../../trash/keep-forever.js";
 import { authorizeMedia, type MediaRoutePrincipal } from "./shared.js";
 
 /**
@@ -32,7 +33,7 @@ export interface MediaGridEnrichment {
 export interface MediaGridRouteDeps {
   workspaceId: string;
   clock: { nowIso(): string };
-  retentionDays: number;
+  retentionDays: number | "forever";
   readTrashDeadlines: (required: { workspaceId: string; ids: readonly string[] }, _optional?: Record<string, never>) => Promise<ReadonlyMap<string, string>>;
   /** Up to `limit + 1` rows after `after` in the tab and order; the extra row only says another page follows. */
   readPage: (
@@ -184,10 +185,10 @@ export const mediaGridRoute = defineJsonRoute<MediaGridRouteInput, MediaGridPage
     const now = deps.clock.nowIso();
     return ok({ value: {
       ...page,
-      retentionDays: deps.retentionDays,
+      ...(deps.retentionDays === "forever" ? {} : { retentionDays: deps.retentionDays }),
       media: page.media.map(row => {
         const until = deadlines.get(row.id);
-        return until === undefined ? row : { ...row, trashDaysRemaining: daysRemaining({ now, until }) };
+        return until === undefined ? row : { ...row, trashDaysRemaining: until === TRASH_KEEP_FOREVER ? null : daysRemaining({ now, until }) };
       }),
     } });
   },

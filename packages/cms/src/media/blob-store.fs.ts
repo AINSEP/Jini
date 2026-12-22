@@ -11,11 +11,15 @@
  * Deliberately NOT built: the S3 adapter (deferred), the presign
  * surface, per-generation storage epochs (see `blob-key.ts` file header).
  */
-import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, stat, statfs } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import type { BlobStorePort, PutBlobInput } from "./ports.js";
 import { computeBlobStorageKey } from "./blob-key.js";
+import { createBlobFile, replaceBlobFile } from "./blob-file-write.js";
+import { replacesDamagedBlob } from "./blob-repair.js";
+import { reportingDiskFull } from "./disk-space.js";
+import { removeStaleBlobTemporaries } from "./blob-temporaries.js";
 
 export interface LocalFsBlobStoreDeps {
   /** Root directory blob storage keys are resolved relative to. */
@@ -24,52 +28,63 @@ export interface LocalFsBlobStoreDeps {
 
 export class LocalFsBlobStore implements BlobStorePort {
   private readonly rootDir: string;
+  /** Settles when the opening sweep of crash leftovers ends. It never rejects, and the store is
+   * usable before it does. */
+  readonly staleTemporariesRemoved: Promise<void>;
   // Storage keys include workspace + content hash: immutable bytes make successful sizes
   // reusable for this process. Promises coalesce concurrent reads of the same hash as well.
   private readonly sizesByKey = new Map<string, Promise<number | null>>();
 
   constructor(deps: LocalFsBlobStoreDeps) {
     this.rootDir = deps.rootDir;
+    this.staleTemporariesRemoved = removeStaleBlobTemporaries({ rootDir: deps.rootDir });
   }
 
   private resolvePath(storageKey: string): string {
     return join(this.rootDir, storageKey);
   }
 
+  private reportingDiskFull<T>(input: PutBlobInput, work: () => Promise<T>): Promise<T> {
+    return reportingDiskFull({ neededBytes: input.bytes.byteLength, work }, {
+      freeBytes: async () => {
+        const { bavail, bsize } = await statfs(this.rootDir);
+        return bavail * bsize;
+      },
+    });
+  }
+
   async put(input: PutBlobInput): Promise<{ storageKey: string }> {
     const storageKey = computeBlobStorageKey(input);
     const path = this.resolvePath(storageKey);
-    await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, input.bytes);
+    await this.reportingDiskFull(input, async () => {
+      await mkdir(dirname(path), { recursive: true });
+      // Replaces by rename, so a failed write cannot destroy the file already there.
+      await replaceBlobFile({ filePath: path, content: input.bytes });
+    });
     this.sizesByKey.delete(storageKey);
     return { storageKey };
   }
 
   /**
-   * `"wx"` (`O_CREAT | O_EXCL`) makes the create-only guarantee a kernel-enforced atomic op, not
-   * this method's own logic: of any two concurrent `open()`s racing for the same path, exactly one
-   * succeeds and the other gets `EEXIST` — there is no window between "check" and "write" for a
-   * concurrent writer to land in. This also means a writer that has only just started (already
-   * created/truncated the file via a plain `"w"` `writeFile`, but not yet finished writing bytes)
-   * blocks a same-key `putIfAbsent` just as effectively as a fully-written file would: the path
-   * exists from the first internal write syscall, well before that writer's promise resolves.
+   * Create-only is kernel-enforced (`link`, or `"wx"` without hard links), not this method's own
+   * logic: of two concurrent writers of one key exactly one creates it, with no window between
+   * "check" and "write". The bytes are complete before the key appears, so a write that fails
+   * partway (disk full) leaves no partial file to block every retry.
    *
-   * @complexity O(1) syscalls beyond the write itself (one `mkdir`, one `writeFile`).
+   * @complexity O(1) syscalls beyond the write itself.
    */
   async putIfAbsent(input: PutBlobInput): Promise<{ storageKey: string; written: boolean }> {
     const storageKey = computeBlobStorageKey(input);
     const path = this.resolvePath(storageKey);
-    await mkdir(dirname(path), { recursive: true });
-    try {
-      await writeFile(path, input.bytes, { flag: "wx" });
-      this.sizesByKey.delete(storageKey);
-      return { storageKey, written: true };
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === "EEXIST") {
-        return { storageKey, written: false };
-      }
-      throw err;
-    }
+    const { created } = await this.reportingDiskFull(input, async () => {
+      await mkdir(dirname(path), { recursive: true });
+      return createBlobFile({ filePath: path, content: input.bytes });
+    });
+    // Also drops a size cached while the file was short.
+    this.sizesByKey.delete(storageKey);
+    // A repair still reports `written: false`, so no rollback removes a key this call did not create.
+    if (!created && await replacesDamagedBlob({ input, storedSize: await this.sizeOf({ storageKey }) })) await this.put(input);
+    return { storageKey, written: created };
   }
 
   async get(input: { storageKey: string }): Promise<Uint8Array> {
@@ -97,8 +112,8 @@ export class LocalFsBlobStore implements BlobStorePort {
   /**
    * `ENOENT` (the path genuinely does not exist) resolves to `false`. Any other `stat()` failure
    * (`EACCES` permission denied, `ENOTDIR`, `EIO`, ...) is rethrown raw — same "catch the one
-   * known code, rethrow everything else" shape {@link putIfAbsent}'s `EEXIST` handling above
-   * already uses — instead of collapsing into `false`: a caller branching on `exists()` must not
+   * known code, rethrow everything else" shape
+   * `createBlobFile`'s `EEXIST` handling uses — instead of collapsing into `false`: a caller branching on `exists()` must not
    * mistake "this stat failed" for "the object was deleted".
    */
   async exists(input: { storageKey: string }): Promise<boolean> {

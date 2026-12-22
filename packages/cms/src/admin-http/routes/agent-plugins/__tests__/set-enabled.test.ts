@@ -103,6 +103,12 @@ describe("agentPluginSetEnabledRoute", () => {
     await expect(run(deps([], { notifyPluginLowered: async () => { throw new Error("roster down"); } }), false)).rejects.toThrow("roster down");
   });
 
+  it("treats nothing as not ready when the host binds no notReady predicate", async () => {
+    const { notReady: _notReady, ...isError } = TEST_ERROR_PREDICATES;
+    const error = new NotReadyTestError("soon", "AGENT_PLUGIN_NOT_READY");
+    await expect(run(deps([], { isError, setEnabled: async () => { throw error; } }))).rejects.toBe(error);
+  });
+
   it("fails closed without an authorizer or an authenticated principal", async () => {
     await expect(agentPluginSetEnabledRoute.handle({ input: { pluginId: "acme", enabled: true }, deps: deps(), context: PRINCIPAL })).rejects.toThrow(/no authorizer/);
     await expect(agentPluginSetEnabledRoute.handle({ input: { pluginId: "acme", enabled: true }, deps: deps(), context: undefined, authorize: recordingAuthorize().authorize })).rejects.toThrow(/no authenticated principal/);

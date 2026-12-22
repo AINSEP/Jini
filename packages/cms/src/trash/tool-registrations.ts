@@ -34,6 +34,7 @@ import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core/tool-
 import { loadTrashUsernames, type TrashUserLister } from "./presentation.js";
 import { buildTrashAgentToolCatalog } from "./agent-tools.js";
 import { SYSTEM_ACTOR_PRINCIPAL_ID, type TrashEntityType, type TrashItem, type TrashPort } from "./ports.js";
+import { TRASH_KEEP_FOREVER } from "./write-service.js";
 
 const DEFAULT_LIST_LIMIT = 25;
 const MAX_LIST_LIMIT = 100;
@@ -83,6 +84,7 @@ function resolveActorDisplay(item: TrashItem, usernameByPrincipalId: ReadonlyMap
  *  Exposes the row's id as `trashItemId` for `trash_purge_item`; `trash_restore_item` still takes
  *  the entity's id as `entityId`. */
 function toTrashToolView({ item, now, usernameByPrincipalId, daysRemaining }: { item: TrashItem; now: string; usernameByPrincipalId: ReadonlyMap<string, string>; daysRemaining: TrashToolPolicy["daysRemaining"] }, _optional = {}) {
+  const forever = item.purgeAfter === TRASH_KEEP_FOREVER;
   return {
     trashItemId: item.id,
     entityType: item.entityType,
@@ -91,8 +93,8 @@ function toTrashToolView({ item, now, usernameByPrincipalId, daysRemaining }: { 
     subtitle: item.displaySubtitle,
     deletedAt: item.trashedAt,
     deletedBy: resolveActorDisplay(item, usernameByPrincipalId),
-    permanentlyRemovedAfter: item.purgeAfter,
-    daysRemaining: daysRemaining({ now, until: item.purgeAfter }),
+    permanentlyRemovedAfter: forever ? null : item.purgeAfter,
+    daysRemaining: forever ? null : daysRemaining({ now, until: item.purgeAfter }),
   };
 }
 

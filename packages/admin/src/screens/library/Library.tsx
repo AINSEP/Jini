@@ -1,4 +1,5 @@
 import { createRenameKeyDown, createPreviewKeyDown, goToLibraryTab, resolveLibraryTabId, resolveLibraryTabs } from "./Library.hooks.js";
+import { LoadFailure } from "../../react/components/LoadFailure.js";
 import { useLayoutEffect, useRef, useState } from "react";
 import { DataTable } from "../../react/components/DataTable.js";
 import { RowMenu, type RowMenuItem } from "../../react/components/RowMenu/RowMenu.js";
@@ -220,8 +221,8 @@ function RenameField({ item, controller }: { item: AdminMedia; controller: Libra
 }
 
 export function DocumentsTab({ controller }: { controller: LibraryController }) {
-  const { t, documents, listError, userNames, trashingId } = controller;
-  if (listError) return <div className="jini-notice jini-notice-error">{listError}</div>;
+  const { t, documents, listError, userNames, trashingId, reload } = controller;
+  if (listError) return <LoadFailure message={t("Couldn't load documents.")} detail={listError} onRetry={reload} t={t} className="jini-notice jini-notice-error" />;
   if (!documents) return <div className="jini-notice">{t("Loading documents…")}</div>;
   return (
     <section className="jini-library-documents" aria-label={t("Documents")}>
@@ -251,7 +252,7 @@ export function DocumentsTab({ controller }: { controller: LibraryController }) 
           },
           { key: "type", header: t("Type"), cell: (item) => <span className="jini-library-type">{documentTypeLabel(item)}</span> },
           { key: "size", header: t("Size"), cellClassName: "library-num", cell: (item) => formatLibraryBytes({ bytes: item.byteSize }) },
-          { key: "uploaded", header: t("Upload date"), cellClassName: "library-num", cell: (item) => formatTimestamp({ iso: item.createdAt }, { viewerTimeZone: VIEWER_TIME_ZONE }) },
+          { key: "uploaded", header: t("Upload date"), cellClassName: "library-num date-cell", cell: (item) => formatTimestamp({ iso: item.createdAt }, { viewerTimeZone: VIEWER_TIME_ZONE }) },
           {
             key: "by",
             header: t("Uploaded by"),

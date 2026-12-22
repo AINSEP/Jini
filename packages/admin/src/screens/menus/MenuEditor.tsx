@@ -1,3 +1,4 @@
+import { LoadFailure } from "../../react/components/LoadFailure.js";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import type { MenuEditorController } from "./hooks/use-menu-editor.hooks.js";
 import { MenuEditorHeader } from "./MenuEditorHeader.js";
@@ -115,9 +116,9 @@ function MenuItemTree({ editor, rowHooks }: { editor: MenuEditorController; rowH
 export function MenuEditor(props: MenuEditorProps, _optional: Record<string, never> = {}) {
   const { menuId, tabStrip, rowHooks, menusHref } = props;
   const editor = props.useMenuEditorHook({ menuId });
-  const { isNew, menu, title, setTitle, slug, setSlug, mode, changeMode, html, setHtml, error, loading, t } = editor;
+  const { isNew, menu, title, setTitle, slug, setSlug, mode, changeMode, html, setHtml, error, loading, t, reload } = editor;
 
-  if (error && !isNew && !menu) return <div className="jini-notice jini-notice-error">{error}</div>;
+  if (error && !isNew && !menu) return <LoadFailure message={t("Could not load this menu.")} detail={error} onRetry={reload} t={t} className="jini-notice jini-notice-error" />;
   if (loading) return <div className="jini-notice">{t("Loading menu…")}</div>;
 
   return (

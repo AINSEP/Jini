@@ -5,6 +5,7 @@ import { createErrorCatalog } from '@jini-ai/core/errors/catalog';
 import { createErrorReporter } from '@jini-ai/core/errors/reporter';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { mountRecoveringRenderer, type RendererRoot } from '@jini-ai/ui/browser';
+import { HostProviders } from './host-providers.js';
 
 export function mountReferenceRenderer({ app, title }: { app: ReactNode; title: string }): RendererRoot {
   const reporter = createErrorReporter({
@@ -16,7 +17,7 @@ export function mountReferenceRenderer({ app, title }: { app: ReactNode; title: 
     versions: { app: 'reference-web', jini: 'reference-web' },
   });
   return mountRecoveringRenderer({
-    document, createRoot, app, title, reporter,
+    document, createRoot, app: <HostProviders>{app}</HostProviders>, title, reporter,
     renderIncident: { step: 'Open reference application', operation: 'reference.render' },
     bootIncident: { step: 'Mount reference application', operation: 'reference.boot' },
   }, {

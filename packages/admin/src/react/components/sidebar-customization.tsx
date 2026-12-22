@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode } from 'react';
 import { useAdminKit } from '../kit.js';
 import { Sidebar, type SidebarCustomization, type SidebarCustomizationContentProps } from './Sidebar.js';
-import { SidebarLinks } from './SidebarLinks.js';
+import { SidebarLinks, type SidebarLinksOptions } from './SidebarLinks.js';
 import { SidebarSortableNav } from './SidebarSortableNav.js';
 import type { SidebarAgentOptions } from './sidebar-commands.js';
 import type { SidebarCustomizationKit, SortableTranslate } from './sidebar-customization-kit.js';
@@ -13,7 +13,7 @@ export type { SidebarAgentOptions } from './sidebar-commands.js';
 export type { SidebarCustomizationKit } from './sidebar-customization-kit.js';
 export type { SidebarPreferences, SidebarPreferencesPort } from './sidebar-preferences.js';
 
-export interface SidebarCustomizationOptions {
+export interface SidebarCustomizationOptions extends SidebarLinksOptions {
   readonly port: SidebarPreferencesPort;
   readonly getGroupId?: SidebarGroupId;
   readonly translate?: SortableTranslate;
@@ -40,7 +40,9 @@ function SidebarCustomizationContent({
       {state.notice && <p className="jini-admin-sidebar-notice" role="alert">{state.notice}</p>}
       <Sidebar.Footer>
         <div className="jini-admin-sidebar-controls">
-          {!sidebar.collapsed && <SidebarLinks groups={groups} state={state} translate={translate} />}
+          {!sidebar.collapsed && <SidebarLinks groups={groups} state={state} translate={translate}
+            {...(options.linksScroll === undefined ? {} : { linksScroll: options.linksScroll })}
+            {...(options.Checkbox === undefined ? {} : { Checkbox: options.Checkbox })} />}
           <Sidebar.RailToggle {...(expandLabel === undefined ? {} : { expandLabel })}
             {...(collapseLabel === undefined ? {} : { collapseLabel })} useSidebarHook={useSidebarHook} />
         </div>

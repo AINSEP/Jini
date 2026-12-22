@@ -226,3 +226,21 @@ it("uses the injected page retry after failure and the ordinary loader otherwise
   expect(list.loadMore).toHaveBeenCalledTimes(1);
   expect(list.retryLoadMore).toHaveBeenCalledTimes(1);
 });
+
+it("applies the picker's type and size limits to files handed over by a drop", async () => {
+  const { result, uploadMedia, readFileAsBase64 } = mediaHookSetup({});
+  act(() => result.current.takeFiles([new File(["text"], "notes.txt", { type: "text/plain" })]));
+  expect(result.current.uploadError).toBe("This file type can't be uploaded here.");
+  expect(result.current.uploadOpen).toBe(true);
+  expect(result.current.canUpload).toBe(false);
+  act(() => result.current.takeFiles([new File(["x".repeat(2048)], "big.png", { type: "image/png" })]));
+  expect(result.current.selectedFileName).toBe("big.png");
+  expect(result.current.uploadError).toBeNull();
+  await act(() => result.current.upload());
+  expect(result.current.uploadError).toContain("limit");
+  expect(readFileAsBase64).not.toHaveBeenCalled();
+  act(() => result.current.takeFiles([new File(["asset"], "cover.png", { type: "image/png" })]));
+  await act(() => result.current.upload());
+  expect(uploadMedia).toHaveBeenCalledTimes(1);
+  expect(result.current.uploadOpen).toBe(false);
+});

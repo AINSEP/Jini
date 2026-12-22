@@ -168,6 +168,24 @@ async function recoverStart<Scope>(
   return requestId;
 }
 
+/**
+ * The turn's live chat, always under the host's own principal. Left unsaid for a turn without a
+ * conversation, the executor would derive `local-owner` from its session id: a second principal.
+ */
+function liveChatFor(
+  { principalId, auditWorkspaceId, conversationId, plan, hostAllow }: {
+    principalId: string; auditWorkspaceId: string; conversationId: string | undefined; plan: TurnPlan; hostAllow: boolean;
+  },
+  _optional: Pad = {},
+): Pick<RunOptions, 'liveChat'> {
+  if (conversationId) {
+    return { liveChat: { workspaceId: auditWorkspaceId, principalId, chatId: conversationId, alwaysOn: resolveAlwaysOn({ hostAllow }).value } };
+  }
+  // Same workspace and chat ids the executor would derive, and only where it would derive them.
+  const chatId = plan.runOptions.resumeSessionId || plan.runOptions.newSessionId;
+  return hostAllow && chatId ? { liveChat: { workspaceId: plan.cwd, principalId, chatId } } : {};
+}
+
 async function dispatchTurn<Scope, Signals, Message>(
   { deps, run, input, plan }: { deps: TurnDependencies<Scope, Signals, Message>; run: HostRun<Scope>; input: TurnInput; plan: TurnPlan },
   { model, reasoning, attachments = {} }: TurnOptions<Scope> = {},
@@ -176,10 +194,7 @@ async function dispatchTurn<Scope, Signals, Message>(
   const hostAllow = liveChats?.allow !== false && !liveChats?.multiPrincipal;
   const options: RunOptions = {
     ...plan.runOptions,
-    ...(run.conversationId ? { liveChat: {
-      workspaceId: identity.auditWorkspaceId, principalId: identity.principal.id, chatId: run.conversationId,
-      alwaysOn: resolveAlwaysOn({ hostAllow }).value,
-    } } : {}),
+    ...liveChatFor({ principalId: identity.principal.id, auditWorkspaceId: identity.auditWorkspaceId, conversationId: run.conversationId, plan, hostAllow }),
     ...(model === undefined ? {} : { model }),
     ...(reasoning === undefined ? {} : { reasoning }),
     ...pickDefined({ source: attachments, keys: ['imagePaths', 'imageContents', 'extraAllowedDirs', 'readOnlyExtraDirs', 'uploadRoot'] }),

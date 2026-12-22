@@ -1,3 +1,4 @@
+import type { TerminalRunOutcome } from '../close-status.js';
 import type { RunLifecycle } from '../run-lifecycle.js';
 import type { RunByteJournal } from '../continuation/journal.js';
 import { appendSerialTask } from '@jini-ai/core/primitives';
@@ -9,7 +10,9 @@ import { StringDecoder } from 'node:string_decoder';
 import type { JournalEntry, RunAgentPayload } from '@jini-ai/protocol';
 
 // Omit absent metadata so all child transports hand the lifecycle the same finish options.
-export function childFinishOptions(sessionRef: string | undefined, reason: string | undefined) {
+export function childFinishOptions(sessionRef: string | undefined, reason: string | undefined, status?: TerminalRunOutcome) {
+  // Cancel wins over a turn cap: a host offers "Continue" from the reason.
+  if (status === 'cancelled') reason = undefined;
   return {
     ...(sessionRef !== undefined ? { sessionRef } : {}),
     ...(reason !== undefined ? { reason } : {}),

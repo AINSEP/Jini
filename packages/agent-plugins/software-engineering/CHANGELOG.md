@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.5
+
+- Orc-BASH is now required for web and phone apps built with component UIs, with one layout (`core/<feature>/`).
+
 ## 0.4.4
 
 - Document how to run the shared static checks on generated application source.

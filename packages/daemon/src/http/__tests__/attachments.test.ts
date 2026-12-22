@@ -2611,3 +2611,27 @@ describe('handleAttachmentUpload', () => {
     expect(onInternalError).not.toHaveBeenCalled();
   });
 });
+
+describe('folder paths on uploads', () => {
+  const send = (url: string, relativePath: string) =>
+    fetch(`${url}?${new URLSearchParams({ batch: 'folders', name: 'a.txt', relativePath })}`, { method: 'POST', body: 'x' });
+
+  it('keeps same-named files from different folders apart', async () => {
+    const { url, store } = await harness();
+    const refs = [];
+    for (const folder of ['one', 'two']) {
+      const body = (await (await send(url, `${folder}/a.txt`)).json()) as { attachment: StoredAttachment };
+      expect(body.attachment.relativePath).toBe(`${folder}/a.txt`);
+      refs.push(body.attachment);
+    }
+    const claim = await store.claim({ attachments: refs, runId: 'run' });
+    expect(claim.attachments.map((attachment) => attachment.relativePath)).toEqual(['one/a.txt', 'two/a.txt']);
+  });
+
+  it.each(['../a.txt', 'one/../../a.txt', '/etc/a.txt', 'C:\\a.txt', 'one\n/a.txt'])('refuses %j', async (relativePath) => {
+    const { url } = await harness();
+    const response = await send(url, relativePath);
+    expect(response.status).toBe(400);
+    expect(JSON.stringify(await response.json())).toContain('folder path must be relative');
+  });
+});

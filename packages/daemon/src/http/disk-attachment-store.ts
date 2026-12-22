@@ -4,7 +4,7 @@ import { dirname, resolve } from 'node:path';
 import { AttachmentRejectedError, BATCH_ID_PATTERN } from './attachment-types.js';
 import type { StoredAttachment, AttachmentStore } from '@jini-ai/core/contracts/site/daemon-http';
 import type { CreateDiskAttachmentStoreOptions } from './attachment-store-types.js';
-import { reserveAttachmentRecords, verifyClaimedAttachments, isUnclaimedOrClaimedBy, type AttachmentRecord } from './attachment-records.js';
+import { reserveAttachmentRecords, verifyClaimedAttachments, isUnclaimedOrClaimedBy, describeAttachment, type AttachmentRecord } from './attachment-records.js';
 import { stagedPathsByAttachment } from './attachment-staging.js';
 import { formatByteLimit } from '@jini-ai/core/text';
 import { prepareAttachmentStorage, SIDECAR_DIRECTORY_NAME, attachmentSidecarFileName, writePersistedAttachment, type TimestampedAttachmentRecord } from './attachment-persistence.js';
@@ -114,6 +114,7 @@ function registerAttachmentRecord({ records, maxAttachments, maxBatchBytes, maxS
     ctimeMs: info.ctimeMs,
     createdAt: Date.now(),
     ...(input.ownerId === undefined ? {} : { ownerId: input.ownerId }),
+    ...(input.relativePath === undefined ? {} : { relativePath: input.relativePath }),
   };
   records.set(id, record);
   return { id, record };
@@ -174,7 +175,7 @@ function createAttachmentRegisterMethod({ resolveBatchDirectory, records, maxAtt
       // The first `await` after the synchronous quota window closes, so it cannot reopen the race
       // the comment above guards. Rolls `records` back itself on failure — see `persistRecord`.
       await persistRecord(record);
-      return { path: id, name: record.name, kind: record.kind, size: record.size };
+      return { path: id, ...describeAttachment({ record }) };
     } catch (error) {
       // A file this store refused to take ownership of must not be left behind. `rm` is
       // deliberately non-recursive (never recurse over an attacker-influenced path) and its own
@@ -200,7 +201,7 @@ function createAttachmentClaimMethod({ records, maxAttachments, stagedPathsByRec
       const batchDirectory = await verifyClaimedAttachments({ claimed });
       return {
         attachments: claimed.map((record) => {
-          const attachment = { path: record.filePath, name: record.name, kind: record.kind, size: record.size };
+          const attachment = { path: record.filePath, ...describeAttachment({ record }) };
           const aliases = new Set<string>();
           stagedPathsByAttachment.set(attachment, aliases);
           stagedPathsByRecord.set(record, aliases);
@@ -235,7 +236,7 @@ function createAttachmentResolveForRunMethod({ findRecord }: { findRecord: ({ re
       if (reservedNow) delete record.claimedRunId;
       throw error;
     }
-    return { path: record.filePath, name: record.name, kind: record.kind, size: record.size };
+    return { path: record.filePath, ...describeAttachment({ record }) };
   };
 }
 
@@ -248,7 +249,7 @@ function createAttachmentListPendingForOwnerMethod({ records }: { records: Map<s
       .filter((record) => record.ownerId !== undefined && record.ownerId === ownerId
         && isUnclaimedOrClaimedBy({ claimedRunId: record.claimedRunId, runId }))
       .sort((a, b) => a.createdAt - b.createdAt)
-      .map((record) => ({ ref: record.id, name: record.name, kind: record.kind, size: record.size, createdAt: record.createdAt }));
+      .map((record) => ({ ref: record.id, ...describeAttachment({ record }), createdAt: record.createdAt }));
   };
 }
 

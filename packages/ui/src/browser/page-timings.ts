@@ -1,22 +1,5 @@
-import type { ObservabilityPort, OperationAttributes } from '@jini-ai/core/contracts/observability';
+import { recordFinishedOperation, type FinishedOperation, type ObservabilityPort } from '@jini-ai/core/contracts/observability';
 import { settleTracker } from '@jini-ai/core/errors/idioms';
-
-/** One measurement that already has its duration. `startedAt` is epoch milliseconds. */
-export interface FinishedTiming {
-  readonly kind: string;
-  readonly name: string;
-  readonly startedAt: number;
-  readonly durationMs: number;
-  readonly outcome: string;
-  readonly failed: boolean;
-  readonly attributes?: OperationAttributes | undefined;
-  readonly traceparent?: string | undefined;
-}
-
-/** A port without `recordFinished` records nothing. */
-export type PageTimingSink = Pick<ObservabilityPort, 'trackOperation'> & {
-  recordFinished?(input: FinishedTiming): void;
-};
 
 export interface PageTimingClock {
   /** Monotonic milliseconds, for durations. */
@@ -65,7 +48,7 @@ export interface PageTimings {
 }
 
 export interface CreatePageTimingsOptions {
-  readonly observability: PageTimingSink;
+  readonly observability: ObservabilityPort;
   readonly clock?: PageTimingClock | undefined;
   readonly performance?: PagePerformance | undefined;
 }
@@ -107,7 +90,7 @@ const browserClock: PageTimingClock = { now: () => globalThis.performance.now(),
 
 const whole = (ms: number): number => Math.max(0, Math.round(ms));
 
-function pageLoadTiming({ entry, timeOrigin }: { entry: PageNavigationEntry; timeOrigin: number }): FinishedTiming {
+function pageLoadTiming({ entry, timeOrigin }: { entry: PageNavigationEntry; timeOrigin: number }): FinishedOperation {
   const load = whole(entry.loadEventEnd - entry.startTime);
   return {
     kind: 'page',
@@ -141,11 +124,11 @@ export function createPageTimings(
   _optional: Record<string, never> = {},
 ): PageTimings {
   let disposed = false;
-  const record = (build: () => FinishedTiming | undefined) => {
+  const record = (build: () => FinishedOperation | undefined) => {
     if (disposed) return;
     settleTracker({ end: () => {
-      const timing = build();
-      if (timing !== undefined) observability.recordFinished?.(timing);
+      const operation = build();
+      if (operation !== undefined) recordFinishedOperation({ port: observability, operation });
     } });
   };
 

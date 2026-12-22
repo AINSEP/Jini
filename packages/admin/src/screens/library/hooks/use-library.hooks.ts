@@ -58,6 +58,8 @@ export interface LibraryPreviewState {
 export interface LibraryController {
   documents: AdminMedia[] | undefined;
   listError: string | null;
+  /** Re-reads the documents; the failed-load box's Try again. */
+  reload?: (() => unknown) | undefined;
   permissions: LibraryPermissions;
   userNames: ReadonlyMap<string, string>;
   uploads: LibraryUploadRow[];
@@ -241,7 +243,7 @@ function useLibraryData({ port, useContentRefreshSubscription }: Pick<LibraryDep
     () => (users.data ? new Map(users.data.users.map((user) => [user.principalId, user.username])) : NO_USERS),
     [users.data],
   );
-  return { list, permissions, userNames };
+  return { list, permissions, userNames, reload: invalidateList };
 }
 
 type LibraryPreview = ReturnType<typeof useLibraryPreview>;
@@ -320,7 +322,7 @@ function useLibraryRowActions({ port, t, describeApiError, preview, closePreview
 }
 
 export function useLibrary({ port, locale, t, describeApiError, readFileAsBase64, maxUploadBytes = LIBRARY_MAX_BYTES, renderMarkdownToSafeHtml, useContentRefreshSubscription }: LibraryDependencies): LibraryController {
-  const { list, permissions, userNames } = useLibraryData({ port, useContentRefreshSubscription });
+  const { list, permissions, userNames, reload } = useLibraryData({ port, useContentRefreshSubscription });
   const { uploads, addFiles, clearUploads, uploadedCount } = useLibraryUploads({ port: port, t: t, describeApiError, readFileAsBase64, maxBytes: maxUploadBytes });
   const { preview, openPreview, closePreview } = useLibraryPreview({ port: port, t: t, describeApiError, renderMarkdownToSafeHtml });
   const rowActions = useLibraryRowActions({ port, t, describeApiError, preview, closePreview });
@@ -330,6 +332,7 @@ export function useLibrary({ port, locale, t, describeApiError, readFileAsBase64
     listError: list.error ? describeApiError({ e: list.error, fallback: t("Couldn't load documents.") }) : null,
     permissions,
     userNames,
+    reload,
     uploads,
     uploadedCount,
     addFiles,

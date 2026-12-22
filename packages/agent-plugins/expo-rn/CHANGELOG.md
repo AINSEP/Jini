@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.4
+
+- `expo-project-structure` now keeps features in `core/<feature>/` with Orc-BASH; the app folder holds routes, screens, navigation, config, server routes and platform-only files.
+
 ## 0.1.0
 
 - Initial portable plugin. Develop standalone native phone apps with iPhone-first testing.

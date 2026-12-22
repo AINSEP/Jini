@@ -1,5 +1,6 @@
 /** Accepted composer input has one identity across optimistic display, replay and recall. */
 import { omitKeys } from '@jini-ai/core/records';
+import type { ChatMessageOrigin } from './message-origin.js';
 import { questionAnswerFromResult, questionAnswerLabel } from './question-answer.js';
 import type { ChatAttachment, ChatMessage } from './messages.js';
 import { MID_RUN_USER_MESSAGE_EVENT_NAME } from './turn-usage.js';
@@ -8,6 +9,8 @@ import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 export interface AcceptedChatInput {
   id: string;
   text: string;
+  /** Who wrote the words; absent (and in every older record) means `'programmatic'`. */
+  origin?: ChatMessageOrigin;
   /** Standalone questions have no owning tool id; a receipt answers the preceding document at its URI. */
   surfaceUri?: string;
   /** The card's answer without its title; text retains the complete user bubble. */

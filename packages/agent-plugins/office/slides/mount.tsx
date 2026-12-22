@@ -72,11 +72,15 @@ function toolbarLayout({ buttons, menu }: NonNullable<MountOptions['toolbar']>) 
   </>;
 }
 
+/** The surrounding app already names this page, so the list keeps its heading for screen readers only. */
+const ListHeading: DocumentsUi['PageHeading'] = ({ title, actions }) =>
+  <header className="jini-office-slide-toolbar is-title-hidden"><h1>{title}</h1>{actions}</header>;
+
 export function mountSlides(options: MountOptions) {
   const root = createRoot(options.root);
   const { invoke, toolbar } = options;
   const host = invoke && { invoke, decks: bindTransport(invoke, options.onChanged) };
-  const overrides = { SlideSorter: createSlideSorter(options.root), ...options.ui };
+  const overrides = { SlideSorter: createSlideSorter(options.root), PageHeading: ListHeading, ...options.ui };
   root.render(host
     ? <SlidesPage bridge={{ ...options.library, decks: host.decks, deleteDeck: options.deleteDeck, onLeaveSave: options.onLeaveSave, guardClose: options.guardClose }}
       onRequestDelete={options.onRequestDelete} editor={toolbar && toolbarLayout(toolbar)}

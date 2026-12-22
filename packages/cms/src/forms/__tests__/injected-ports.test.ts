@@ -182,5 +182,5 @@ test("failed mailer results keep provider messages out of the log text, give the
   expect(diagnostic).not.toContain("provider secret");
   expect(diagnostic).toContain("UPSTREAM_FAILED");
   expect(JSON.stringify(warn.mock.calls.map(([entry]) => entry))).not.toContain("req-42");
-  expect(warn.mock.calls.map(([, optional]) => (optional as { error?: Error }).error?.message)).toEqual(['requestId=req-42 password="provider secret"', 'requestId=req-42 password="provider secret"']);
+  expect(warn.mock.calls.map(([, optional]) => (optional as { error?: Error }).error?.message)).toEqual(Array(2).fill('requestId=req-42 password="[REDACTED:labeled_secret]"'));
 });

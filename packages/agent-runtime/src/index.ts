@@ -138,7 +138,7 @@ export * from './model-registry.js';
 export * from './prompt-augmenter.js';
 export { DeleteApprovalError, readDeleteRevision } from './delete-approval.js';
 export type { DeleteTargetKind, ResolvedDeleteTarget, DeleteApprovalProposal, DeleteApprovalDecision,
-  DeleteContext, DeleteApprovalPort, DeleteScope } from './delete-approval.js';
+  DeleteContext, DeleteApprovalPort, DeleteScope, DeleteProposalCall } from './delete-approval.js';
 export { prepareDeleteMessage, createMcpDeleteHook } from './delete-message.js';
 export type { DeleteBinding, DeleteCall, DeleteAction, DeleteExecutor, DeleteOutcome } from './delete-message.js';
 export { createNativeDeleteHook } from './native-delete-hook.js';

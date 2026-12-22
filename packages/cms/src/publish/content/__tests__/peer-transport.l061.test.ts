@@ -27,9 +27,11 @@ const credential: PeerTransportCredential = { id: "peer", label: "Live", baseUrl
 test("peer failures preserve the live error id and safe typed disk refusal", async () => {
   const errorId = "b206dadf-1111-4444-8888-123456789abc";
   const message = "The server's disk is almost full (12 MB free, needs 62 MB) — free space or grow the disk.";
+  const mediaMessage = "The server ran out of disk space while saving this file (needs 3 MB). Free space or grow the disk.";
   for (const [status, body, expected] of [
     [500, { code: "INTERNAL_ERROR", error: "SECRET SQL", errorId }, `error id ${errorId}`],
     [507, { code: "INSUFFICIENT_STORAGE", error: message, errorId }, message],
+    [507, { code: "MEDIA_STORAGE_FULL", error: mediaMessage, errorId }, mediaMessage],
   ] as const) {
     const deps = client({ reply: () => response({ status, bodyText: JSON.stringify(body) }) });
     await assert.rejects(callPeer({ deps, request: { method: "POST", path: "/route" } }), error => {
@@ -37,6 +39,17 @@ test("peer failures preserve the live error id and safe typed disk refusal", asy
       assert.ok(error.message.includes(expected));
       assert.ok(error.message.includes(errorId));
       assert.ok(!error.message.includes("SECRET SQL"));
+      return true;
+    });
+  }
+});
+test("a peer's ERR- incident id is shown, and no other text is", async () => {
+  for (const [errorId, shown] of [["ERR-1234-5678-9ABC-DEF0", true], ["ERR-1234-5678-9ABC-DEF0 SECRET", false], ["ERR-1234-5678-9ABC-WXYZ", false]] as const) {
+    const deps = client({ reply: () => response({ status: 500, bodyText: JSON.stringify({ errorId }) }) });
+    await assert.rejects(callPeer({ deps, request: { method: "POST", path: "/route" } }), error => {
+      assert.ok(error instanceof PublishContentPeerTransportError);
+      assert.equal(error.message.includes(`(error id ${errorId})`), shown);
+      assert.equal(error.message.includes(errorId), shown);
       return true;
     });
   }

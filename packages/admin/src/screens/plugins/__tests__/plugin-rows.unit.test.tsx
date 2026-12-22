@@ -55,6 +55,7 @@ it("expands owner-facing details, preserves separate inspect and state controls,
   const uninstall = row.getByRole("button", { name: "Uninstall Data Check — unavailable" });
   expect(uninstall).toBeDisabled();
   expect(uninstall).toHaveAccessibleDescription("Bundled packages stay on disk.");
+  expect(row.getByRole("button", { name: "Inspect package files — Data Check" }).getAttribute("title")).toBe("Inspect package files");
   await user.click(row.getByRole("button", { name: "Inspect package files — Data Check" }));
   expect(inspect).toHaveBeenCalledTimes(1);
   expect(summary).toHaveAttribute("aria-expanded", "false");

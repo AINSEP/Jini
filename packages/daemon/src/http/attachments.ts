@@ -99,6 +99,7 @@
  * correlation-id-bearing generic `INTERNAL_ERROR`, with the real error reaching a host-owned sink —
  * the same `reportInternalError` shape `media.ts`/`delegated-tools.ts` use.
  */
+import { isSafeUploadRelativePath, UNSAFE_UPLOAD_PATH_MESSAGE } from '@jini-ai/core/text';
 import { markOwnedRouteAnswer } from '@jini-ai/core/contracts/server';
 import { open, rm, type FileHandle } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
@@ -299,7 +300,7 @@ async function openAttachmentUpload(
  * register, answer. Throws for the caller to map; the caller owns the slot and the `finally` tidy.
  */
 async function storeAttachmentUpload(
-  { request, locals, deps, batchId, name, maxAttachmentBytes }: { readonly request: Request & { readonly body: ReadableStream<Uint8Array> }; readonly locals: Record<string, unknown>; readonly deps: AttachmentsHttpDeps; readonly batchId: string; readonly name: string; readonly maxAttachmentBytes: number },
+  { request, locals, deps, batchId, name, relativePath, maxAttachmentBytes }: { readonly request: Request & { readonly body: ReadableStream<Uint8Array> }; readonly locals: Record<string, unknown>; readonly deps: AttachmentsHttpDeps; readonly batchId: string; readonly name: string; readonly relativePath: string | undefined; readonly maxAttachmentBytes: number },
   _optional: Record<string, never> = {},
 ): Promise<Response> {
   await deps.store.pruneExpired({});
@@ -321,9 +322,18 @@ async function storeAttachmentUpload(
       kind: detectAttachmentKind({ body: upload.signature }),
       size: upload.size,
       ...(ownerId === undefined ? {} : { ownerId }),
+      ...(relativePath === undefined ? {} : { relativePath }),
     }
   });
   return jsonResponse({ status: 201, body: { attachment } satisfies AttachmentUploadResponse });
+}
+
+/** The batch and the optional folder path an upload names. */
+function uploadTarget({ query }: { readonly query: ReturnType<typeof readQuery> }): { batchId: string; relativePath: string | undefined } {
+  return {
+    batchId: typeof query.batch === 'string' ? query.batch : '',
+    relativePath: typeof query.relativePath === 'string' && query.relativePath !== '' ? query.relativePath : undefined,
+  };
 }
 
 /**
@@ -339,14 +349,17 @@ export async function handleAttachmentUpload(
   const query = readQuery({ request });
   const name = sanitizeAttachmentName({ requestedName: query.name });
   const maxAttachmentBytes = deps.maxAttachmentBytesFor?.({ name }) ?? deps.maxAttachmentBytes ?? 100 * 1024 * 1024;
-  const batchId = typeof query.batch === 'string' ? query.batch : '';
+  const { batchId, relativePath } = uploadTarget({ query });
   // Every refusal below goes through `respondToUploadFailure`, so the reason -> status/code mapping
   // lives in exactly one place rather than being partly inlined here.
   const refusal = refusalBeforeUpload({ request, state, maxConcurrentUploads });
   if (refusal !== undefined) return respondToUploadFailure({ host, error: refusal, batchId, source: 'attachment-upload' });
+  if (relativePath !== undefined && !isSafeUploadRelativePath({ path: relativePath })) {
+    return failureAnswer({ status: 400, error: createApiError({ code: 'BAD_REQUEST', message: UNSAFE_UPLOAD_PATH_MESSAGE }) });
+  }
   state.activeUploads += 1;
   try {
-    return await storeAttachmentUpload({ request: request as Request & { readonly body: ReadableStream<Uint8Array> }, locals, deps, batchId, name, maxAttachmentBytes });
+    return await storeAttachmentUpload({ request: request as Request & { readonly body: ReadableStream<Uint8Array> }, locals, deps, batchId, name, relativePath, maxAttachmentBytes });
   } catch (error) {
     return respondToUploadFailure({ host, error, batchId, source: 'attachment-upload' });
   } finally {

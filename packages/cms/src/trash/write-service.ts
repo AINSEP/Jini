@@ -11,6 +11,7 @@
  * Domains do not import this file. They receive {@link RemoveEntity} through their own dependency
  * object, pre-bound at the composition root with their `entityType` — see `bindRemoveEntity`.
  */
+import { TRASH_KEEP_FOREVER } from "./keep-forever.js";
 import type { IdGenerator } from "@jini-ai/core/primitives";
 import type {
   ForgetRemovedEntity,
@@ -86,9 +87,14 @@ export interface TrashServiceOptional {
  * instead of silently stamping some other number.
  */
 export interface TrashRetentionPolicy {
-  /** Days a removed entity stays restorable; stamped once into `purgeAfter` at removal. */
-  retentionDays: number;
+  /**
+   * Days a removed entity stays restorable; stamped once into `purgeAfter` at removal.
+   * `"forever"` keeps it until someone deletes it permanently.
+   */
+  retentionDays: number | "forever";
 }
+
+export { TRASH_KEEP_FOREVER };
 
 /** `createTrashService`'s second argument: the required retention policy plus optional hooks. */
 export type TrashServiceOptions = TrashRetentionPolicy & TrashServiceOptional;
@@ -111,11 +117,13 @@ export class TrashAdapterMissingError extends Error {
 export function computePurgeAfter({ at }: { at: string; }, policy: TrashRetentionPolicy): string {
   // Also guards untyped callers: a missing policy or window is `undefined`, which is not a number.
   const retentionDays = policy?.retentionDays;
-  if (typeof retentionDays !== "number" || !Number.isFinite(retentionDays) || retentionDays < 0) throw new RangeError("trash retentionDays must be non-negative and finite");
+  const forever = retentionDays === "forever";
+  if (!forever && (typeof retentionDays !== "number" || !Number.isFinite(retentionDays) || retentionDays < 0)) throw new RangeError("trash retentionDays must be non-negative and finite");
   const base = new Date(at);
   if (Number.isNaN(base.getTime())) {
     throw new RangeError(`trash: 'at' is not a parseable timestamp (received ${JSON.stringify(at)})`);
   }
+  if (retentionDays === "forever") return TRASH_KEEP_FOREVER;
   return new Date(base.getTime() + retentionDays * 24 * 60 * 60 * 1000).toISOString();
 }
 
@@ -123,7 +131,7 @@ export function computePurgeAfter({ at }: { at: string; }, policy: TrashRetentio
 function buildTrashRow(
   { deps, retentionDays, required, marker, priorMarker }: {
     deps: TrashServiceDeps;
-    retentionDays: number;
+    retentionDays: TrashRetentionPolicy["retentionDays"];
     required: Parameters<TrashPort["trash"]>[0];
     marker: Extract<TrashMarkerResult, { ok: true }>;
     priorMarker: string | null | undefined;
@@ -155,7 +163,7 @@ function buildTrashRow(
  *
  * @complexity O(1) — one marker UPDATE plus one index INSERT, both inside one transaction.
  */
-function createTrashHandlers({ deps, optional, retentionDays }: { deps: TrashServiceDeps; optional: TrashServiceOptional; retentionDays: number }, _options: Record<string, never> = {}): TrashPort["trash"] {
+function createTrashHandlers({ deps, optional, retentionDays }: { deps: TrashServiceDeps; optional: TrashServiceOptional; retentionDays: TrashRetentionPolicy["retentionDays"] }, _options: Record<string, never> = {}): TrashPort["trash"] {
   return async function trash(required, trashOptional = {}): Promise<TrashMarkerResult> {
     const entityType = required.entityType;
     // Resolve on every call so newly registered adapters remain available.

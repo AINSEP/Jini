@@ -98,6 +98,11 @@ function queries<Row, Ref extends string>(kernel: OfficeSqliteKernel, entity: st
         WHERE ${where(ref)} AND revision = ${revision} RETURNING *`);
       return saved && decode<Row, Ref>(saved);
     },
+    async delete(ref: Ref) {
+      // History first: it references the row.
+      await kernel.execute(sql`DELETE FROM office_history WHERE ${where(ref)}`);
+      await kernel.execute(sql`DELETE FROM office_rows WHERE ${where(ref)}`);
+    },
     async appendHistory(ref: Ref, entry: Uint8Array) {
       await kernel.execute(sql`INSERT INTO office_history(entity, ref, entry)
         VALUES (${entity}, ${key(ref)}, ${entry})`);
@@ -153,6 +158,11 @@ function configureTransaction<Row, Ref extends string>(
     }),
     readHistory: ref => run(() => query.readHistory(ref)),
     setTrash: (ref, expected, trashed) => change(ref, expected, sql`trashed = ${Number(trashed)}`),
+    delete: (ref, expected) => run(async () => {
+      matchRevision(ref, expected, (await load(ref)).revision);
+      assertActive();
+      await query.delete(ref);
+    }),
   };
 }
 

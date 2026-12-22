@@ -88,6 +88,33 @@ export function fromChildExit(input: {
   return record(input, { ...options, code: options.code || code });
 }
 
+const SIGNAL_WORDS: ReadonlyMap<string, string> = new Map([
+  ['SIGKILL', 'was force-killed'],
+  ['SIGTERM', 'was asked to stop'],
+  ['SIGINT', 'was interrupted'],
+  ['SIGHUP', 'was sent a hangup'],
+  ['SIGABRT', 'aborted'],
+  ['SIGSEGV', 'crashed on an invalid memory access'],
+  ['SIGBUS', 'crashed on an invalid memory access'],
+  ['SIGILL', 'crashed on an invalid instruction'],
+  ['SIGFPE', 'crashed on an arithmetic error'],
+]);
+
+/** A child's exit in plain words, to follow the process's name ("The worker was force-killed
+ * (SIGKILL)"). It says what was observed, never why: SIGKILL can mean out of memory but does not
+ * prove it. */
+export function describeChildExit(input: { exitCode?: number | null; signal?: string | null }): string {
+  if (input.signal) return describeSignal(input.signal);
+  if (input.exitCode == null) return 'ended without reporting an exit code or signal';
+  return input.exitCode === 0 ? 'exited normally (exit code 0)' : `exited with an error (exit code ${input.exitCode})`;
+}
+
+function describeSignal(signal: string): string {
+  // Only a signal's own spelling is echoed; anything else is not safe to show as one.
+  if (!/^SIG[A-Z0-9]{1,12}$/.test(signal)) return 'was stopped by an unrecognised signal';
+  return `${SIGNAL_WORDS.get(signal) ?? 'was stopped by a signal'} (${signal})`;
+}
+
 function exitLabel(exitCode: number | null | undefined): string {
   return exitCode == null || exitCode === 0 ? 'AGENT_TERMINATED_UNKNOWN' : `AGENT_EXIT_${exitCode}`;
 }

@@ -1,3 +1,4 @@
+import type { ConsentConfig } from '@jini-ai/core/contracts/site/cookie-consent';
 import { observed } from "@jini-ai/core/errors/idioms";
 import { ensureSettingDefinitions, getEffective, type EnsureSettingDefinitionsDeps, type SettingsRepoPort, type SettingDefinitionSpec } from '@jini-ai/core/settings';
 
@@ -58,17 +59,28 @@ async function readSetting({ settingsRepo, workspaceId }: Deps, key: keyof SiteC
   return getEffective({ deps: { repo: settingsRepo }, namespace: SITE_CONSENT_NAMESPACE, key, scopeContext: { workspaceId } });
 }
 
-/** Resolve whether consent applies, honoring an explicit owner choice over the product default.
+/** `hasHeldItems` says whether the site has anything waiting for consent (a held tracker, a declared
+ * script with a purpose, a form or embed). Read only while the owner has made no on/off choice. */
+type HeldItems = { hasHeldItems?: (() => Promise<boolean>) | undefined };
+
+/** Resolve whether consent applies, honoring an explicit owner choice. Without one, consent switches on
+ * when the host reports a held item; a host that passes no read keeps the product default.
  * The privacy link is not a precondition for activation; publishing still requires one (validation.ts).
  * @throws Error when the stored flag is not a boolean (never guesses on or off).
  * @complexity O(1), one ledger read. */
-export async function resolveSiteConsentActivation(deps: Deps, _options = {}): Promise<SiteConsentActivation> {
+export async function resolveSiteConsentActivation(deps: Deps, { hasHeldItems }: HeldItems = {}): Promise<SiteConsentActivation> {
   const enabled = await readSetting(deps, 'enabled');
   if (enabled !== null && enabled.sourceLayer !== 'default') {
     if (typeof enabled.value !== 'boolean') throw new Error('Invalid cookie consent setting: enabled.');
     return { enabled: enabled.value, source: 'owner' };
   }
-  return { enabled: SITE_CONSENT_DEFAULTS.enabled, source: 'default' };
+  return { enabled: hasHeldItems ? await hasHeldItems() : SITE_CONSENT_DEFAULTS.enabled, source: 'default' };
+}
+
+/** For a stored policy: an automatic on/off follows the site's held items now; an owner's choice stands.
+ * @example siteConsentEnabled({ config: published.config, hasHeldItems }) */
+export function siteConsentEnabled({ config, hasHeldItems }: { config: Pick<ConsentConfig, 'enabled' | 'enabledSource'>; hasHeldItems: boolean }, _optional = {}): boolean {
+  return config.enabledSource === 'default' ? hasHeldItems : config.enabled;
 }
 
 /** Read every non-flag value with type and length checks. @complexity O(1), twelve ledger reads. */
@@ -85,11 +97,11 @@ async function readValues(deps: Deps): Promise<Omit<SiteConsentSettings, 'enable
 
 /** Bind workspace settings to the mechanism. Missing definitions use the product default.
  * Malformed values throw rather than bypass an enabled policy. @complexity O(1), thirteen reads. */
-export function createSiteConsentConfig({ settingsRepo, workspaceId }: Deps, _options = {}) {
+export function createSiteConsentConfig({ settingsRepo, workspaceId }: Deps, held: HeldItems = {}) {
   return {
     async get(_input: Record<string, never> = {}, _optional = {}): Promise<SiteConsentSettings> {
       // Disabling remains a working rollback even if another consent setting is malformed.
-      const activation = await resolveSiteConsentActivation({ settingsRepo, workspaceId });
+      const activation = await resolveSiteConsentActivation({ settingsRepo, workspaceId }, held);
       if (!activation.enabled) return { ...SITE_CONSENT_OFF, reopen: 'link' };
       const values = await readValues({ settingsRepo, workspaceId });
       if (!SITE_CONSENT_REGION_MODES.includes(values.regionMode)) throw new Error('Choose automatic, opt-in, or opt-out cookie consent region mode.');
@@ -103,7 +115,7 @@ export function createSiteConsentConfig({ settingsRepo, workspaceId }: Deps, _op
 /** Authoring reads retain saved copy even while consent is disabled; public rollback still uses get().
  * @example readSiteConsentAuthoringSettings({ settingsRepo, workspaceId })
  * @complexity O(1), one bounded set of existing ledger reads; performs no writes. */
-export async function readSiteConsentAuthoringSettings(deps: Deps, _options = {}): Promise<SiteConsentSettings> {
-  const activation = await resolveSiteConsentActivation(deps);
+export async function readSiteConsentAuthoringSettings(deps: Deps, held: HeldItems = {}): Promise<SiteConsentSettings> {
+  const activation = await resolveSiteConsentActivation(deps, held);
   return { ...await readValues(deps), enabled: activation.enabled };
 }

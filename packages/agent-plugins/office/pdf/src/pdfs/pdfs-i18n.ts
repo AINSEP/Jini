@@ -3,6 +3,7 @@ export const pdfsEs = {
   'PDF': 'PDF',
   'Drop in PDFs to read, fill and sign them.':
     'Suelta archivos PDF para leerlos, rellenarlos y firmarlos.',
+  'Drop in PDFs to read and fill them.': 'Suelta archivos PDF para leerlos y rellenarlos.',
   'Loading PDFs…': 'Cargando PDF…',
   'Assistant draft': 'Borrador del asistente',
   'Back to all PDFs': 'Volver a todos los PDF',
@@ -11,6 +12,7 @@ export const pdfsEs = {
   'Download {name}': 'Descargar {name}',
   'Drop PDFs here': 'Suelta los PDF aquí',
   'Drop a PDF above to read, fill or sign it.': 'Suelta un PDF arriba para leerlo, rellenarlo o firmarlo.',
+  'Drop a PDF above to read or fill it.': 'Suelta un PDF arriba para leerlo o rellenarlo.',
   'Importing PDFs…': 'Importando PDF…',
   'Move to Trash': 'Mover a la papelera',
   'Move {name} to Trash': 'Mover {name} a la papelera',
@@ -20,7 +22,6 @@ export const pdfsEs = {
   'No PDFs yet': 'Aún no hay PDF',
   'Open the signed copy': 'Abrir la copia firmada',
   'Open {name}': 'Abrir {name}',
-  'Pages unknown': 'Páginas desconocidas',
   'Ready to finish': 'Listo para finalizar',
   'Release to add these PDFs': 'Suelta para añadir estos PDF',
   'Rename PDF': 'Cambiar el nombre del PDF',

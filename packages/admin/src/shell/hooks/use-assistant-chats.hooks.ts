@@ -23,9 +23,12 @@ export interface ChatLibraryPort {
   saveMessage(required: { conversationId: string; message: ChatMessage }, optional: Record<string, never>): Promise<void>;
 }
 
+/** Structural slice of the chat library's picker for when no chat is remembered. */
+export type PickConversation = (required: { conversations: readonly AssistantConversation[] }) => string | null;
+
 /** Structural slice of the chat library's client: the host builds it with its error classifier, sleep and reporter. */
 export interface AssistantChatsClient {
-  useAssistantChats(required: { port: ChatLibraryPort }, optional?: { lastConversation?: LastConversationStore | undefined }): ChatLibraryChats;
+  useAssistantChats(required: { port: ChatLibraryPort }, optional?: { lastConversation?: LastConversationStore | undefined; pickConversation?: PickConversation | undefined }): ChatLibraryChats;
 }
 
 /** The chat library's own result: the same state as {@link UseAssistantChats}, with object-shaped actions plus an optional pad. */
@@ -96,12 +99,13 @@ export function sharedPort(port: AssistantChatsPort): ChatLibraryPort {
  * @param input.port - The host's chats port (HTTP in production, a fake in tests).
  * @param input.client - The chat client carrying the host's error classifier, sleep and reporter (required; Jini ships no default).
  * @param input.lastConversation - Remembers the last open conversation per signed-in user; omitted, none is remembered.
+ * @param input.pickConversation - Chooses the chat to open when none is remembered; omitted, an empty new chat.
  */
 export function useAssistantChats(
-  { port, client, lastConversation }: { port: AssistantChatsPort; client: AssistantChatsClient; lastConversation?: LastConversationStore },
+  { port, client, lastConversation, pickConversation }: { port: AssistantChatsPort; client: AssistantChatsClient; lastConversation?: LastConversationStore; pickConversation?: PickConversation },
   _optional: Record<string, never> = {},
 ): UseAssistantChats {
-  const chats = client.useAssistantChats({ port: sharedPort(port) }, { lastConversation });
+  const chats = client.useAssistantChats({ port: sharedPort(port) }, { lastConversation, pickConversation });
   // Keep the action callbacks stable while forwarding to the library's object-shaped boundary.
   const actions = useMemo(() => ({
     select: ({ id }: { id: string }, _options = {}) => chats.select({ id }, {}),

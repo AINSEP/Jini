@@ -57,6 +57,7 @@
       "./themes/preview/refresh": "node",
       "./themes/preview/watcher": "node",
       "./trash/adapters/directory": "node",
+      "./trash/adapters/file-registry": "node",
       "./themes/files/read-content": "node",
       "./themes/files/moves": "node",
       "./themes/files/trash": "node",
@@ -1154,6 +1155,7 @@
         "src/admin-http/http/entity-not-live.ts",
         "src/public-http/routes/site/seo-route-shared.ts",
         "src/publish/content/precheck-reasons.ts",
+        "src/trash/keep-forever.ts",
         "src/publish/transfer/apply-errors.ts",
         "src/seo/html-plain-text.ts",
         "src/seo/absolute-url.ts",
@@ -1722,6 +1724,11 @@
       "types": "./dist/themes/preview/watcher.node.d.ts",
       "import": "./dist/themes/preview/watcher.node.js",
       "default": "./dist/themes/preview/watcher.node.js"
+    },
+    "./trash/adapters/file-registry": {
+      "types": "./dist/trash/adapters/file-registry.node.d.ts",
+      "import": "./dist/trash/adapters/file-registry.node.js",
+      "default": "./dist/trash/adapters/file-registry.node.js"
     },
     "./trash/adapters/directory": {
       "types": "./dist/trash/adapters/directory.node.d.ts",

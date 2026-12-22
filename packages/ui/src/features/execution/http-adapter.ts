@@ -1,4 +1,9 @@
-import type { ByokConfig, ExecutionCardAgent, ExecutionPort } from '@jini-ai/core/contracts/execution';
+import {
+  createAgentsRescanSignal,
+  type ByokConfig,
+  type ExecutionCardAgent,
+  type ExecutionPort,
+} from '@jini-ai/core/contracts/execution';
 
 /** Decoded HTTP operations; hosts retain auth, URLs and transport validation. */
 export interface ExecutionProbeTransport {
@@ -83,6 +88,7 @@ export interface CreateExecutionPortOptions {
 
 /** Create one adapter per host transport. Keep it outside React mounts so detection is shared.
  * Failed detections remain retryable; rescans always replace the cache with a fresh request.
+ * A rescan is announced to other inventory holders, and one announced elsewhere drops the cache.
  * Transport errors reject; connection/CLI outcomes may resolve ok:false.
  * @complexity O(1) local work per operation, excluding transport.
  * @example const adapter = createExecutionHttpAdapter({ transport }, {});
@@ -160,6 +166,14 @@ export function createExecutionHttpAdapter(
     return inFlight;
   }
 
+  const rescanSignal = createAgentsRescanSignal();
+  const rescanListeners = new Set<() => void>();
+  // Subscribed for the adapter's lifetime: the cache must drop even while no panel is mounted.
+  rescanSignal.subscribe({ onRescan: () => {
+    cachedDetection = null;
+    for (const onRescan of rescanListeners) onRescan();
+  } });
+
   /** Test seam. Module state persists across cases in a file, so a suite that
    *  asserts on detection has to be able to start from cold. */
   function resetLocalAgentDetectionCache(_required: Record<string, never> = {}, _optional: Record<string, never> = {}): void {
@@ -175,7 +189,13 @@ export function createExecutionHttpAdapter(
       async rescanLocalAgents() {
         // Explicit operator action: always re-probe, and make the fresh result
         // the new baseline for subsequent mounts.
-        return cacheDetection(requestAgentDetection({ force: true }));
+        const rescanned = cacheDetection(requestAgentDetection({ force: true }));
+        rescanned.then(() => rescanSignal.announce(), () => {});
+        return rescanned;
+      },
+      subscribeAgentsRescan({ onRescan }) {
+        rescanListeners.add(onRescan);
+        return () => { rescanListeners.delete(onRescan); };
       },
       ...createExecutionProbes(transport, options),
     };

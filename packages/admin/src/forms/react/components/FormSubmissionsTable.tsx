@@ -31,7 +31,7 @@ export function FormSubmissionsTable(
         rows={rows}
         rowKey={(s) => s.id}
         columns={[
-          { key: "submitted-at", header: t("Submitted at"), cell: (s) => <FormSubmissionDate date={formatDate({ iso: s.submittedAt })} /> },
+          { key: "submitted-at", cellClassName: "date-cell", header: t("Submitted at"), cell: (s) => <FormSubmissionDate date={formatDate({ iso: s.submittedAt })} /> },
           { key: "source-ip", header: t("Source IP"), cell: (s) => s.sourceIp },
           ...answerColumns,
           {

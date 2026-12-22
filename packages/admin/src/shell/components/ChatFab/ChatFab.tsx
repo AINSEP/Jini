@@ -1,5 +1,5 @@
 import { agentHandle } from "@jini-ai/core/agent-handles";
-import { useFabPosition } from "./ChatFab.hooks.js";
+import { useFabPageReserve, useFabPosition } from "./ChatFab.hooks.js";
 
 import { interpolate, localeEntry } from '@jini-ai/core/text';
 /** The locale every un-parameterized call gets. */
@@ -51,6 +51,12 @@ interface ChatFabProps {
   /** Publishes the FAB itself as agent-addressable via `agentHandle()` (`@jini-ai/agentic`). Omit
    *  to leave it untagged — every existing render then stays byte-identical. */
   agentHandle?: string;
+  /**
+   * Opt-in: publishes `--jini-chat-fab-reserve` on the document root so the page can keep its last
+   * content clear of the button, e.g. `padding-bottom: var(--jini-chat-fab-reserve, 0px)`.
+   */
+  reserveSpace?: boolean;
+  useFabPageReserveHook?: typeof useFabPageReserve;
 }
 
 const FAB_ACTION_TEMPLATE: Record<string, { open: string; close: string }> = {
@@ -85,6 +91,19 @@ function fabActionLabel({ locale, action, label }: { locale: string; action: "op
   return interpolate({ template: forms[action], vars: { label } });
 }
 
+function FabIcon({ open }: { open: boolean }) {
+  return open ? (
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+      <path d="M5 5 15 15M15 5 5 15" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  ) : (
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+      <path d="M9 1.8 10.6 6 15 7.2 10.6 8.4 9 12.6 7.4 8.4 3 7.2 7.4 6Z" fill="currentColor" />
+      <circle cx="14" cy="13.5" r="1.7" fill="currentColor" />
+    </svg>
+  );
+}
+
 /**
  * Floating toggle for the global assistant dock (ADR-049), and — per MSG-09 — draggable to
  * wherever the operator wants it out of the way. A fixed-position
@@ -110,7 +129,10 @@ export function ChatFab({
   useFab = useFabPosition,
   locale = DEFAULT_LOCALE,
   agentHandle: handle,
+  reserveSpace = false,
+  useFabPageReserveHook = useFabPageReserve,
 }: ChatFabProps) {
+  useFabPageReserveHook({ enabled: reserveSpace });
   const fab = useFab({ dockOpen: open, avoidBottomPx, avoidRightPx, storageKey: positionStorageKey });
   const actionLabel = fabActionLabel({ locale, action: open ? "close" : "open", label });
 
@@ -130,16 +152,7 @@ export function ChatFab({
       title={actionLabel}
       {...(handle ? agentHandle({ handle }, { role: "button", label: "Toggle the assistant dock" }) : {})}
     >
-      {open ? (
-        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-          <path d="M5 5 15 15M15 5 5 15" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-        </svg>
-      ) : (
-        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-          <path d="M9 1.8 10.6 6 15 7.2 10.6 8.4 9 12.6 7.4 8.4 3 7.2 7.4 6Z" fill="currentColor" />
-          <circle cx="14" cy="13.5" r="1.7" fill="currentColor" />
-        </svg>
-      )}
+      <FabIcon open={open} />
     </button>
   );
 }

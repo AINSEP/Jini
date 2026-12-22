@@ -133,7 +133,9 @@ describe("Pages — injected host seams", () => {
     renderPages(() => ({ ...controller(), pages: [] }));
     expect(screen.getByText("No pages yet.")).toBeVisible();
     expect(screen.getByText("Create your first page to get started.")).toBeVisible();
-    expect(screen.getByRole("button", { name: "New Page" })).toBeEnabled();
+    const buttons = screen.getAllByRole("button", { name: "New Page" });
+    expect(buttons.map((button) => button.getAttribute("data-agent-element"))).toEqual(["pages-new", "pages-new-empty"]);
+    for (const button of buttons) expect(button).toBeEnabled();
   });
 
   it("opens the selected row's editor through the host path when Edit is selected", async () => {

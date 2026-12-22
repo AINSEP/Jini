@@ -116,6 +116,10 @@ function useAgentDetection({ port, autoDetect, alive, detectionTimer }: {
     runDetection(() => port.detectLocalAgents());
   }, [autoDetect, port, runDetection]);
 
+  useEffect(() => port.subscribeAgentsRescan?.({
+    onRescan: () => runDetection(() => port.detectLocalAgents()),
+  }), [port, runDetection]);
+
   const rescan = useCallback(() => {
     const rescanFn = port.rescanLocalAgents;
     if (!rescanFn) return;

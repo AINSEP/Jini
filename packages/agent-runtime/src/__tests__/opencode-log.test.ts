@@ -323,7 +323,10 @@ describe('readOpenCodeServiceFailure for one session', () => {
   const line = (error: string, { at = '2030-01-01T00:00:05.000Z', session = 'ses_mine', small = false } = {}) =>
     `timestamp=${at} level=ERROR run=abc message="stream error" providerID=p modelID=m session.id=${session} small=${small} agent=build mode=primary error.error=${JSON.stringify(error)}`;
   const read = (...lines: string[]) => {
-    writeFileSync(path.join(home, 'opencode', 'log', 'opencode.log'), lines.join('\n'), 'utf8');
+    const file = path.join(home, 'opencode', 'log', 'opencode.log');
+    writeFileSync(file, lines.join('\n'), 'utf8');
+    // A log last written before the run started is skipped, so date it inside this 2030 run.
+    utimesSync(file, new Date(since + 10_000), new Date(since + 10_000));
     return readOpenCodeServiceFailure({ env: { XDG_DATA_HOME: home } }, { sessionId: 'ses_mine', since });
   };
 

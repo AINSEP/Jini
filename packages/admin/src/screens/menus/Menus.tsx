@@ -1,3 +1,4 @@
+import { LoadFailure } from "../../react/components/LoadFailure.js";
 import type { ReactNode } from "react";
 import { ConfirmDialog } from "../../react/components/ConfirmDialog/ConfirmDialog.js";
 import { DataTable } from "../../react/components/DataTable.js";
@@ -25,9 +26,9 @@ interface MenusProps {
 
 export function Menus(props: MenusProps, _optional: Record<string, never> = {}) {
   const { publishAction, newMenuHref, menuHref } = props;
-  const { menus, error, pendingTrash, trashing, requestTrash, confirmTrash, cancelTrash, t } = props.useMenusHook();
+  const { menus, error, pendingTrash, trashing, requestTrash, confirmTrash, cancelTrash, t, reload } = props.useMenusHook();
 
-  if (error && !menus) return <div className="jini-notice jini-notice-error">{error}</div>;
+  if (error && !menus) return <LoadFailure message={t("Could not load menus.")} detail={error} onRetry={reload} t={t} className="jini-notice jini-notice-error" />;
   if (!menus) return <div className="jini-notice">{t("Loading menus…")}</div>;
 
   return (

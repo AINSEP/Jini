@@ -2,6 +2,7 @@ import { createRef } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RichTextEditor, WordProcessor, type WordProcessorHandle } from './index.js';
+import { menuShift } from './tool-primitives.js';
 
 beforeEach(() => {
   // jsdom has no geometry for ProseMirror's selection scrolling.
@@ -19,6 +20,27 @@ function stubResizeObserver() {
 }
 
 describe('document editor', () => {
+  it('moves the less used buttons into More tools when the editor is narrow', async () => {
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(private report: (entries: { contentRect: { width: number } }[]) => void) {}
+      observe() { this.report([{ contentRect: { width: 500 } }]); }
+      unobserve() {}
+      disconnect() {}
+    });
+    render(<WordProcessor html="<p>Draft</p>" label="Draft" Glyph={() => null} onChange={vi.fn()} onSelection={vi.fn()} />);
+    const more = await screen.findByRole('button', { name: 'More tools' });
+    expect(screen.queryByRole('button', { name: 'Strikethrough' })).toBeNull();
+    fireEvent.click(more);
+    expect(screen.getByRole('button', { name: 'Strikethrough' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Clear formatting' })).toBeVisible();
+  });
+
+  it('moves a menu back inside the window from either edge', () => {
+    expect(menuShift({ left: 300, right: 420, width: 390 })).toBe(-38);
+    expect(menuShift({ left: -20, right: 200, width: 390 })).toBe(28);
+    expect(menuShift({ left: 20, right: 200, width: 390 })).toBe(0);
+  });
+
   it('round-trips Markdown source edits into the rich text view without emitting twice', async () => {
     const onChange = vi.fn();
     render(<RichTextEditor initialMarkdown="# Original" onChange={onChange} />);

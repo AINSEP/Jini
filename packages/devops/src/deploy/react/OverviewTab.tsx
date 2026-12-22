@@ -124,7 +124,7 @@ function OverviewPathCard({
 /** The two-path comparison — see this file's header for why it leads the tab.
  *
  *  Both availability pills are `status-neutral`, deliberately. "Available here" is not a success
- *  state and "Not wired up yet" is not a failure, so neither earns `status-ok`/`status-warning`;
+ *  state and "Not available yet" is not a failure, so neither earns `status-ok`/`status-warning`;
  *  the words carry the difference, which is also what keeps the distinction legible without color
  *  perception. "Available here" (was "Available from a terminal") because the Static Site tab's
  *  Build static export button runs the export from this admin; the terminal is no longer the only way. */
@@ -149,10 +149,10 @@ function OverviewPathChoice({ t, staticSiteCapabilities, fullSiteCapabilities, c
       <OverviewPathCard
         icon={<FullSiteIcon lineIcon={lineIcon} />}
         heading={t("Full Site")}
-        statusLabel={t("Not wired up yet")}
+        statusLabel={t("Not available yet")}
         getLine={t(copy.fullSiteGetLine)}
         capabilities={fullSiteCapabilities}
-        costLine={t("Needs a host to run on — provider setup is planned, not wired up yet.")}
+        costLine={t("Setting one up from here isn't available yet.")}
         detailsHref="/admin/deployment?tab=dockerfile"
         detailsLabel={t("View the Dockerfile")}
         cardHandleId="deployment-overview-full-path-card"

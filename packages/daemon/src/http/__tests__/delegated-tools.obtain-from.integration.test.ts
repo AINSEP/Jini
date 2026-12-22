@@ -5,7 +5,7 @@ import { createInMemoryEventLog, createRunLifecycle, createToolExecutor, type Ru
 import { delegatedToolExecuteRoute, type DelegatedToolsHttpDeps } from '../delegated-tools.js';
 
 const PRINCIPAL: Principal = { id: 'obtain-from-principal' };
-const MISSING_TEXT = 'Invalid command arguments. Resend the corrected input shown in the command contract.';
+const MISSING_TEXT = 'Invalid command arguments. Missing required field "/themeId". Resend the corrected input shown in the command contract.';
 
 const schemaOf = (themeId: Record<string, unknown>) => ({
   type: 'object', additionalProperties: false, required: ['themeId'], properties: { themeId },

@@ -211,7 +211,7 @@ describe("injected hook seam (useMenuEditorHook)", () => {
   it("shows only the error when an existing menu failed to load", () => {
     const controller = fakeController({ loading: false, isNew: false, menu: null, error: "menu not found" });
     const { container } = render(<MenuEditor {...host} menuId="m1" useMenuEditorHook={() => controller} />);
-    expect(container.textContent).toBe("menu not found");
+    expect(container.textContent).toBe("Could not load this menu.menu not found");
     expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
   });
 

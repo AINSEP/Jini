@@ -95,11 +95,11 @@ describe('acquireSiteSession and siteSession', () => {
     expect(self.interlock.siteSession({ partition: P })).toEqual({ partition: P });
   });
 
-  it('registers one heartbeat and unregisters idempotently without resurrecting its holder', async () => {
+  it('registers without any timer and unregisters idempotently without resurrecting its holder', async () => {
     const w = world(), self = proc(w);
     expect(self.interlock.registerHolder()).toEqual({ state: 'registered' });
     expect(self.interlock.registerHolder()).toEqual({ state: 'registered' });
-    expect(w.scheduler.timers.map(timer => timer.ms)).toEqual([5000]);
+    expect(w.scheduler.timers).toEqual([]);
     self.interlock.unregisterHolder();
     self.interlock.unregisterHolder();
     w.scheduler.tick();
@@ -107,7 +107,7 @@ describe('acquireSiteSession and siteSession', () => {
     expect(await self.interlock.readHoldersStrict()).toEqual({ state: 'ok', value: [] });
     await expect(self.interlock.acquireSiteSession({ partition: P, subjectDir: '/s' }))
       .rejects.toThrow('Cannot write to the settings folder (/profile/partition-interlock).');
-    expect(w.scheduler.timers.map(timer => timer.cancelled)).toEqual([true]);
+    expect(w.scheduler.timers).toEqual([]);
   });
 
   it('rejects unmanaged acquisition before publishing an intent or invalidating retirement', async () => {
@@ -219,7 +219,7 @@ describe('acquireSiteSession and siteSession', () => {
     expect(await self.interlock.readHoldersStrict()).toMatchObject({ state: 'ok', value: [{ intents: [], held: [DIR] }] });
   });
 
-  it('refuses an open without a durable intent and omits the failed intent from the next heartbeat', async () => {
+  it('refuses an open without a durable intent and omits the failed intent from the repair publish', async () => {
     const w = world(), self = proc(w);
     self.interlock.registerHolder();
     const unavailable = Object.assign(new Error('cannot publish intent'), { code: 'ENOSPC' });
@@ -282,25 +282,45 @@ describe('acquireSiteSession and siteSession', () => {
     expect(reports).toHaveLength(1);
   });
 
-  it('reports a failed heartbeat, keeps its previous record, and publishes on the next tick', async () => {
+  it('repairs the record after a failed publish, then writes nothing more while idle', async () => {
     const { reporter, reports } = recordingReporter();
     const w = world(), self = proc(w, { reporter });
     self.interlock.registerHolder();
     const file = '/profile/partition-interlock/holders/100-64ab.json';
-    const original = await w.fs.readFile({ path: file });
+    let renames = 0, failing = true;
     w.fs.gate = async (op, target) => {
-      if (op === 'rename' && target === file) throw Object.assign(new Error('read-only holder'), { code: 'EROFS' });
+      if (op !== 'rename' || target !== file) return;
+      renames += 1;
+      if (failing && renames > 1) throw Object.assign(new Error('read-only holder'), { code: 'EROFS' });
     };
+    await self.interlock.acquireSiteSession({ partition: P, subjectDir: '/s' });
+    expect(w.scheduler.timers.map(timer => timer.ms)).toEqual([5000]);
     w.scheduler.tick();
     await flush();
-    expect(self.logs).toEqual([{ event: 'heartbeat-failed', detail: 'Could not refresh the open partition record. (error ERR-1111-1111-1111-0001)' }]);
-    expect(reports).toHaveLength(1);
-    expect(await w.fs.readFile({ path: file })).toBe(original);
+    expect(self.logs.map(entry => entry.event)).toEqual(['held-publish-failed', 'record-repair-failed']);
+    expect(reports.length).toBeGreaterThan(0);
 
-    w.fs.gate = async () => {};
+    failing = false;
     w.scheduler.tick();
     await flush();
-    expect(await self.interlock.readHoldersStrict()).toMatchObject({ state: 'ok', value: [{ pid: 100, seq: 2, intents: [], held: [] }] });
+    expect(await self.interlock.readHoldersStrict()).toMatchObject({ state: 'ok', value: [{ pid: 100, intents: [], held: [DIR] }] });
+    expect(w.scheduler.timers.map(timer => timer.cancelled)).toEqual([true]);
+    const settled = renames;
+    w.scheduler.tick();
+    await flush();
+    expect(renames).toBe(settled);
+  });
+
+  it('stops repairing after a bounded number of failures', async () => {
+    const w = world(), self = proc(w);
+    self.interlock.registerHolder();
+    w.fs.gate = async (op, target) => {
+      if (op === 'rename' && target.endsWith('/100-64ab.json')) throw Object.assign(new Error('read-only holder'), { code: 'EROFS' });
+    };
+    await expect(self.interlock.acquireSiteSession({ partition: P, subjectDir: '/s' })).rejects.toThrow(PartitionOpenRefusedError);
+    for (let i = 0; i < 8; i += 1) { w.scheduler.tick(); await flush(); }
+    expect(self.logs.filter(entry => entry.event === 'record-repair-failed')).toHaveLength(5);
+    expect(w.scheduler.timers.map(timer => timer.cancelled)).toEqual([true]);
   });
 
   it('T-2a.1 opening a site waits while a pass holds the lock', async () => {

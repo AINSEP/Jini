@@ -60,6 +60,8 @@ export interface PluginsDependencies {
 }
 
 export interface PluginsController {
+  /** Re-reads after a failed load; the box's Try again. */
+  reload?: (() => unknown) | undefined;
   install?: PluginInstallController;
   canInstallFolder?: boolean;
   /** `null` until the initial load settles — the caller renders a loading state. */
@@ -159,6 +161,7 @@ export function usePlugins({ port, locale, t, installPort, translate, isApiError
     canInstallFolder,
     plugins,
     error,
+    reload,
     rowError,
     rowSavingId,
     onToggleEnabled,

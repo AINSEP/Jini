@@ -165,24 +165,55 @@ it('reports held scripts as warnings for the effective off policy and honors the
   expect((await h.service.read(editor)).effective).toMatchObject({ heldWhenConsentOff: false });
 });
 
-it('allows default-only and explicit off deployments but refuses invalid or unavailable enforcement', async () => {
+it('never refuses a deployment and reports invalid or unavailable enforcement as warnings', async () => {
   const h = site();
   const request = { ...editor, permission: 'deployments.publish' as const };
-  h.ports.defaultOnly.mockResolvedValueOnce(true);
-  expect(await h.service.deploymentCheck(request)).toBeNull();
-  expect(h.ports.readLegacy).not.toHaveBeenCalled();
   h.ports.readLegacy.mockResolvedValueOnce({ ...config, enabled: false, title: '' });
-  expect(await h.service.deploymentCheck(request)).toBeNull();
-  expect(await h.service.deploymentCheck(request)).toBeNull();
+  expect(await h.service.deploymentWarnings(request)).toEqual([]);
+  expect(await h.service.deploymentWarnings(request)).toEqual([]);
 
   h.ports.readLegacy.mockResolvedValueOnce({ ...config, privacyPolicyUrl: '/missing' });
-  expect(await h.service.deploymentCheck(request)).toMatchObject({
-    code: 'CONSENT_BLOCKED', blockingProblems: [{ code: 'PRIVACY_PAGE_MISSING' }],
-  });
+  expect(await h.service.deploymentWarnings(request)).toMatchObject([{ code: 'PRIVACY_PAGE_MISSING' }]);
   const error = new Error('consent store unavailable');
   h.ports.readLegacy.mockRejectedValueOnce(error);
-  expect(await h.service.deploymentCheck(request)).toMatchObject({
-    code: 'CONSENT_BLOCKED', blockingProblems: [{ code: 'CONSENT_UNAVAILABLE' }],
-  });
-  expect(h.ports.reportConsentFailure.mock.calls).toEqual([[{ message: 'The consent policy could not be verified; deployment remains blocked.', error }]]);
+  expect(await h.service.deploymentWarnings(request)).toMatchObject([{ code: 'CONSENT_UNAVAILABLE' }]);
+  expect(h.ports.reportConsentFailure.mock.calls).toEqual([[{ message: 'The consent policy could not be verified; publishing continues.', error }]]);
+
+  h.ports.readLegacy.mockResolvedValue({ ...config, privacyPolicyUrl: '/missing' });
+  expect(await h.service.deploymentCheck(request)).toBeNull();
+  expect(h.ports.deploymentRefusal).not.toHaveBeenCalled();
+});
+
+it('publishes a tracker choice without changing on/off or publishing the owner draft', async () => {
+  const h = site();
+  h.ports.defaultOnly.mockResolvedValue(true);
+  await h.service.saveDraft({ ...editor, config: { ...config, title: 'Unpublished title' }, expectedDraftId: null });
+  const decision = { ...editor, host: 'hotjar.com', choice: 'keep' } as const;
+  expect(await h.service.decideHost(decision)).toEqual({ changed: true, revisionId: 'revision-2' });
+  const { published, draft } = await h.store.read({});
+  expect(published?.config).toMatchObject({ enabled: true, enabledSource: 'default', title: 'Example privacy', hostChoices: { 'hotjar.com': { choice: 'keep' } } });
+  expect(draft?.config).toMatchObject({ title: 'Unpublished title', hostChoices: { 'hotjar.com': { choice: 'keep' } } });
+  expect(await h.service.decideHost(decision)).toEqual({ changed: false, revisionId: 'revision-2' });
+  expect((await h.store.read({})).draft?.id).toBe('revision-3');
+});
+
+it('keeps an owner on/off through a choice and refuses an unknown host', async () => {
+  const h = site();
+  h.ports.readLegacy.mockResolvedValue({ ...config, enabled: false });
+  await h.service.decideHost({ ...editor, host: 'clarity.ms', choice: 'ask', category: 'analytics' });
+  const { published } = await h.store.read({});
+  expect(published?.config.enabled).toBe(false);
+  expect(published?.config).not.toHaveProperty('enabledSource');
+  await expect(h.service.decideHost({ ...editor, host: 'unlisted.test', choice: 'keep' })).rejects.toThrow('Unknown tracker host: unlisted.test.');
+});
+
+it('marks a changed on/off as the owner choice and keeps tracker choices the editor did not send', async () => {
+  const h = site();
+  h.ports.defaultOnly.mockResolvedValue(true);
+  await h.service.decideHost({ ...editor, host: 'hotjar.com', choice: 'remove' });
+  const automatic = { ...config, enabledSource: 'default' as const };
+  await h.service.saveDraft({ ...editor, config: automatic, expectedDraftId: 'revision-1' });
+  expect((await h.store.read({})).draft?.config).toMatchObject({ enabledSource: 'default', hostChoices: { 'hotjar.com': { choice: 'remove' } } });
+  await h.service.saveDraft({ ...editor, config: { ...automatic, enabled: false }, expectedDraftId: 'revision-2' });
+  expect((await h.store.read({})).draft?.config).not.toHaveProperty('enabledSource');
 });

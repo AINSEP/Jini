@@ -62,8 +62,9 @@ export async function addSource({ input, deps, port, locale, lastKnown, setResta
 
 export async function removeSource({ id, port, lastKnown, setRestartRequired }: { id: string; port: ExternalMcpPort; lastKnown: { current: Map<string, SourceConfigItem> }; setRestartRequired: (value: boolean) => void; }, _optional = {}): Promise<boolean> {
   try {
-    await port.deleteExternalMcpServer({ serverId: id });
-    setRestartRequired(true);
+    const { restartRequired } = await port.deleteExternalMcpServer({ serverId: id });
+    // Never cleared here: an earlier save may still be waiting for a restart.
+    if (restartRequired) setRestartRequired(true);
     lastKnown.current.delete(id);
     return true;
   } catch {

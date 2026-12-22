@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import type { ChatAttachment, ChatMessage } from '@jini-ai/chat';
 import { acceptedInputEvent, projectAcceptedInputEvents, type AcceptedChatInput } from '../../../../core/accepted-input.js';
 import { isAwaitingAnswer } from '../../../../core/run-activity.js';
+import type { ChatMessageOrigin } from '../../../../core/message-origin.js';
 import type { UserTextRedaction } from '../../../../core/user-text-redaction.js';
 import type { UseComposerResult } from '../../../hooks/useComposer.js';
 import { findMidRunMessageRunId, isChatPaneQueueableBlocker, type ChatPaneSendBlocker } from '../rules.js';
@@ -35,11 +36,11 @@ function useEnqueueTurn({ state, controllers, composerState, options, recordAcce
   const { composer } = controllers;
   const { latestComposerRef } = composerState;
   return useCallback((
-    { turn, inputs, attachments = composer.attachments }: {
-      turn: UserTextRedaction; inputs?: QueuedChatInput[]; attachments?: ChatAttachment[];
+    { turn, inputs, origin, attachments = composer.attachments }: {
+      turn: UserTextRedaction; inputs?: QueuedChatInput[]; origin?: ChatMessageOrigin | undefined; attachments?: ChatAttachment[];
     }, _options = {},
   ) => {
-    const accepted: QueuedChatInput[] = inputs ?? [newQueuedInput({ turn, attachments, folders: composer.folders ?? [] })];
+    const accepted: QueuedChatInput[] = inputs ?? [newQueuedInput({ turn, attachments, folders: composer.folders ?? [] }, { origin })];
     const sameConversation = queuedConversationIdRef.current === options.conversationId;
     queuedConversationIdRef.current = options.conversationId;
     for (const controller of activeUploadsRef.current) {
@@ -59,7 +60,7 @@ function useAnswerWaitingQuestion({ state, composerState, enqueueTurn, recordAcc
   const { guard, typedAnswerGenerationRef, deliveringTypedAnswerRef, mountedRef, setTypedAnswerNotice, answeredQuestionIdRef } = state;
   const { latestComposerRef } = composerState;
   return useCallback(async (
-    { deliver, questionId, text }: { deliver: DeliverTypedAnswer; questionId: string; text: string },
+    { deliver, questionId, text, origin }: { deliver: DeliverTypedAnswer; questionId: string; text: string; origin: ChatMessageOrigin },
   ) => {
     const safeText = guard.redactText(text);
     const generation = typedAnswerGenerationRef.current;
@@ -74,9 +75,9 @@ function useAnswerWaitingQuestion({ state, composerState, enqueueTurn, recordAcc
     }
     if (outcome === 'not-pending') {
       // MOVE: A definitive refusal accepted no answer; the existing queue owns one normal-send fallback.
-      enqueueTurn({ turn: guard.redact({ text: safeText }, {}), attachments: [] });
+      enqueueTurn({ turn: guard.redact({ text: safeText }, {}), origin, attachments: [] });
     } else {
-      recordAcceptedInput({ inputs: [{ id: `answer:${questionId}`, text: safeText }],
+      recordAcceptedInput({ inputs: [{ id: `answer:${questionId}`, text: safeText, ...personOrigin({ origin }) }],
         bubble: { text: safeText, toolUseId: questionId } });
     }
     answeredQuestionIdRef.current = questionId;
@@ -99,13 +100,14 @@ function useClearDeliveredDraft({ composerState }: PaneEnvironment, _optional = 
 function useRetainAcceptedMidRunInput({ options, state, recordAcceptedInput }: PaneEnvironment & Pick<PanePrompt, 'recordAcceptedInput'>, _optional = {}) {
   const { queuedConversationIdRef, setQueuedInputs } = state;
   return useCallback((
-    { outcome, inputs, turn, attachments, afterInputId, atEventCount }: {
+    { outcome, inputs, turn, origin, attachments, afterInputId, atEventCount }: {
+      origin: ChatMessageOrigin | undefined;
       outcome: 'delivered' | { readonly delivery: 'delivered'; readonly id: string };
       inputs: QueuedChatInput[] | undefined; turn: UserTextRedaction;
       attachments: ChatAttachment[]; afterInputId: string | undefined; atEventCount: number;
     }, _options = {},
   ) => {
-    const accepted = inputs ?? [{ id: createChatLocalId({}), text: turn.text, attachments,
+    const accepted = inputs ?? [{ id: createChatLocalId({}), text: turn.text, attachments, ...personOrigin({ origin }),
       ...(turn.secretRedacted ? { secretRedaction: { secretRedacted: true as const, count: turn.count } } : {}) }];
     const id = typeof outcome === 'object' ? outcome.id : accepted[0]!.id;
     // A known HTTP id is already authoritative. Do not let equal text reconcile an unrelated
@@ -130,7 +132,8 @@ function useFinishMidRunSend({ state, restoreQueuedDraft, retainAcceptedMidRunIn
   }, _optional = {}) {
   const { setTypedAnswerNotice } = state;
   return useCallback((
-    { outcome, inputs, turn, attachments, afterInputId, submittedDraft, atEventCount }: {
+    { outcome, inputs, turn, origin, attachments, afterInputId, submittedDraft, atEventCount }: {
+      origin: ChatMessageOrigin | undefined;
       outcome: MidRunMessageDelivery; inputs: QueuedChatInput[] | undefined; turn: UserTextRedaction;
       attachments: ChatAttachment[]; afterInputId: string | undefined; submittedDraft: string; atEventCount: number;
     }, _options = {},
@@ -141,12 +144,12 @@ function useFinishMidRunSend({ state, restoreQueuedDraft, retainAcceptedMidRunIn
       return;
     }
     if (outcome === 'delivered' || typeof outcome === 'object') {
-      retainAcceptedMidRunInput({ outcome, inputs, turn, attachments, afterInputId, atEventCount });
+      retainAcceptedMidRunInput({ outcome, inputs, turn, origin, attachments, afterInputId, atEventCount });
       clearDeliveredDraft({ inputs, submittedDraft });
       consumeDeliveredAttachments({ attachments });
       return;
     }
-    enqueueTurn({ turn, attachments, ...(inputs === undefined ? {} : { inputs }) });
+    enqueueTurn({ turn, origin, attachments, ...(inputs === undefined ? {} : { inputs }) });
     clearDeliveredDraft({ inputs, submittedDraft });
   }, [enqueueTurn, retainAcceptedMidRunInput, clearDeliveredDraft, consumeDeliveredAttachments, restoreQueuedDraft]);
 }
@@ -159,8 +162,8 @@ function useSendIntoRunningTurn({ state, controllers, composerState, finishMidRu
   const { composer, conversation } = controllers;
   const { latestComposerRef } = composerState;
   return useCallback(async (
-    { deliver, runId, turn, inputs, attachments = composer.attachments }: {
-      deliver: DeliverMidRunMessage; runId: string; turn: UserTextRedaction; inputs?: QueuedChatInput[]; attachments?: ChatAttachment[];
+    { deliver, runId, turn, inputs, origin, attachments = composer.attachments }: {
+      deliver: DeliverMidRunMessage; runId: string; turn: UserTextRedaction; inputs?: QueuedChatInput[]; origin?: ChatMessageOrigin; attachments?: ChatAttachment[];
     },
     _options = {},
   ) => {
@@ -178,7 +181,7 @@ function useSendIntoRunningTurn({ state, controllers, composerState, finishMidRu
     deliveringTypedAnswerRef.current = false;
     if (!mountedRef.current || generation !== typedAnswerGenerationRef.current) return;
     // The reply may stream before HTTP 202 resolves. Anchor the bubble to send time, not response time.
-    finishMidRunSend({ outcome, inputs, turn, attachments, afterInputId, submittedDraft, atEventCount: priorEvents.length });
+    finishMidRunSend({ outcome, inputs, turn, origin, attachments, afterInputId, submittedDraft, atEventCount: priorEvents.length });
   }, [composer, conversation, finishMidRunSend]);
 }
 
@@ -192,9 +195,9 @@ function useSendOrdinaryTurn({ state, options, controllers, composerState, queue
   const { sendBlocker, canSend } = composerState;
   const { queuedTurn, queuedInputs } = queue;
   const { conversation, composer } = controllers;
-  return useCallback(async (prompt: string) => {
+  return useCallback(async (prompt: string, { origin }: { origin: ChatMessageOrigin }) => {
     if (!isChatPaneQueueableBlocker({ blocker: sendBlocker })) {
-      if (canSend) await sendComposerPrompt(prompt);
+      if (canSend) await sendComposerPrompt(prompt, { origin });
       return;
     }
     const turn = guard.redact({ text: prompt }, {});
@@ -212,11 +215,11 @@ function useSendOrdinaryTurn({ state, options, controllers, composerState, queue
       messages: conversation.messages,
     });
     if (target !== null) {
-      await sendIntoRunningTurn({ ...target, turn });
+      await sendIntoRunningTurn({ ...target, turn, origin });
       return;
     }
     // MOVE: Queue owns the staged attachments before clearing the draft, so neither can be lost.
-    enqueueTurn({ turn });
+    enqueueTurn({ turn, origin });
     composer.setDraft('');
   }, [
     canSend,
@@ -293,12 +296,17 @@ export function findMidRunTarget(
   return runId === null ? null : { deliver, runId };
 }
 
+/** Records store an origin only when it is the person's; every reader takes absence as code. */
+function personOrigin({ origin }: { origin: ChatMessageOrigin | undefined }, _options = {}): { origin?: 'composer' } {
+  return origin === 'composer' ? { origin } : {};
+}
+
 /** A fresh queued input for one redacted turn; the secret-redaction flag travels with it. */
 function newQueuedInput(
   { turn, attachments, folders }: { turn: UserTextRedaction; attachments: ChatAttachment[]; folders: string[] },
-  _options = {},
+  { origin }: { origin?: ChatMessageOrigin | undefined } = {},
 ): QueuedChatInput {
-  return { id: createChatLocalId({}), text: turn.text, attachments, folders,
+  return { id: createChatLocalId({}), text: turn.text, attachments, folders, ...personOrigin({ origin }),
     ...(turn.secretRedacted ? { secretRedaction: { secretRedacted: true as const, count: turn.count } } : {}) };
 }
 

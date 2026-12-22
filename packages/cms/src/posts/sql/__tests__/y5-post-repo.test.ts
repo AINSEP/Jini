@@ -263,3 +263,21 @@ test("legacy HTML SQL rows carry a doc placeholder without losing explicit prese
     createdByPrincipalId: "author-7", createdByKind: "agent", createdAt: row.updatedAt,
   });
 });
+
+test("listMentioning keeps every row that could reference a key and drops the rest", async () => {
+  const f = await fixture();
+  try {
+    const html = (id: string, bodyHtml: string) => ({ ...row, id, slug: id, bodyFormat: "html" as const, bodyHtml });
+    for (const record of [
+      html("literal", '<img src="/m/my_photo/original">'),
+      html("encoded", '<img src="/m/my%5Fphoto/original">'),
+      html("entity", "<div data-embed-config='{&#34;id&#34;:1}'></div>"),
+      html("wildcard", '<img src="/m/myXphoto/original">'),
+      html("plain", "<p>50% off &#8217;</p>"),
+      html("indexed", "<p>nothing</p>"),
+    ]) await f.repo.save(record);
+    const found = await f.repo.listMentioning({ workspaceId: "site", keys: ["my_photo"], ids: ["indexed"] });
+    expect(found.map(post => post.id).sort()).toEqual(["encoded", "entity", "indexed", "literal"]);
+    expect(await f.repo.listMentioning({ workspaceId: "other", keys: ["my_photo"], ids: ["indexed"] })).toEqual([]);
+  } finally { await f.kernel.close(); }
+});

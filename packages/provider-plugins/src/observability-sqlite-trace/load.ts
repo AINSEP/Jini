@@ -19,6 +19,9 @@ export interface OpenSqliteTraceSettings {
   scenario?: string;
   commit?: string;
   capture?: 'off' | 'metadata' | 'full';
+  errorText?: 'type' | 'redacted';
+  /** Database queries to record: all (default), failed, or failed and slower than this many ms. */
+  recordDbQueries?: 'all' | 'failed' | number;
   maxAgeMs?: number;
   maxBytes?: number;
 }

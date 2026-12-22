@@ -51,6 +51,15 @@ describe('ComposerDiscoveryMenu', () => {
   });
 });
 
+describe('ComposerDiscoveryMenu attach description', () => {
+  it('shows it under Attach files and describes the item with it, keeping the name', () => {
+    menu({ attachmentPicker: { onFiles: vi.fn(), description: 'Images up to 5 MB' } });
+    const attach = screen.getByRole('menuitem', { name: 'Attach files' });
+    expect(attach.textContent).toContain('Images up to 5 MB');
+    expect(document.getElementById(attach.getAttribute('aria-describedby')!)?.textContent).toBe('Images up to 5 MB');
+  });
+});
+
 describe('ComposerSlashMenu', () => {
   it('renders nothing without matches', () => {
     const { container } = render(<ComposerSlashMenu matches={[]} activeIndex={0} onSelect={vi.fn()} t={t} />);

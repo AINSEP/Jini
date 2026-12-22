@@ -104,6 +104,7 @@ function trashColumns(props: {
     },
     {
       key: "deleted",
+      cellClassName: "date-cell",
       header: translate("Deleted"),
       cell: (item) => formatTimestamp({ iso: item.trashedAt }, { viewerTimeZone: VIEWER_TIME_ZONE }),
     },
@@ -120,7 +121,7 @@ function trashColumns(props: {
     {
       key: "days",
       header: translate("Days left"),
-      cell: (item) => item.daysRemaining,
+      cell: (item) => item.daysRemaining ?? translate("Kept until deleted"),
     },
   ];
 }

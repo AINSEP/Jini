@@ -1,21 +1,22 @@
 ---
 name: expo-project-structure
-description: Folder structure for a new Expo app. Use when scaffolding or laying out a new Expo project with Expo Router, or deciding where a file should live in one. For new projects only — never restructure an existing app to match.
+description: Folder structure for an Expo app. Use when scaffolding or laying out an Expo project with Expo Router, or deciding where a file should live. Features use Orc-BASH; never restructure an existing app unasked.
 license: MIT
 ---
 
 # Expo Project Structure
 
-A starting skeleton for a **new** Expo app — one with no committed folder structure yet.
+A skeleton for an Expo app. Features are structured with Orc-BASH (below); this skill places everything else.
 
-**Apply only to new projects.** If the app already has a layout, follow its existing conventions and leave files where they are — a default to start from, never a standard to enforce or migrate toward. When unsure whether a project is new, ask before moving anything.
+**Existing apps:** follow the layout already there and never restructure a whole app unasked. New features still use Orc-BASH, and existing feature code moves when its feature is reworked.
 
-The whole layout, assembled from the rules below:
+The whole layout:
 
 ```
 ├── assets/
 ├── public/                       # static web files stay at the repo root
 ├── scripts/
+├── core/<feature>/               # every feature, shared by web and phone
 ├── src/
 │   ├── app/                       # Expo Router routes ONLY — every file is a route
 │   │   ├── api/                   #   server API routes, grouped here
@@ -25,10 +26,7 @@ The whole layout, assembled from the rules below:
 │   │   ├── _layout.web.tsx         #   platform-specific layout
 │   │   ├── index.tsx
 │   │   └── settings.tsx
-│   ├── components/                 # reusable UI: button, card, table…
-│   │   ├── table/                  #   complex component → folder + index.tsx
-│   │   │   ├── cell.tsx
-│   │   │   └── index.tsx
+│   ├── components/                 # generic, feature-free UI only: button, card
 │   │   ├── bar-chart.tsx
 │   │   ├── bar-chart.web.tsx        #   platform-specific variant
 │   │   └── button.tsx
@@ -37,13 +35,10 @@ The whole layout, assembled from the rules below:
 │   │   │   ├── card.tsx            #   used only by Home — not shared
 │   │   │   └── index.tsx           #   rendered by src/app/index.tsx
 │   │   └── settings.tsx
+│   ├── adapters/                   # platform-only ports: haptics, storage
 │   ├── server/                     # server-only helpers used by app/api
 │   │   ├── auth.ts
 │   │   └── db.ts
-│   ├── utils/                      # standalone helpers + colocated tests
-│   │   ├── format-date.ts
-│   │   └── format-date.test.ts
-│   ├── hooks/                      # reusable hooks: use-theme.ts…
 │   ├── constants.ts
 │   └── theme.ts
 ├── app.json
@@ -57,9 +52,9 @@ Keep app code under `src/` to separate it from config files. Expo Router support
 
 `src/app` is **routes-only**: every file there becomes a route, so nothing else belongs in it. Everything below lives in sibling folders.
 
-## components/ — reusable UI
+## components/ — generic UI
 
-Generic, reused UI (button, card, table) with one named export each. Name files in **kebab-case** (`bar-chart.tsx`), matching the default `create-expo-app` template. When a component grows, give it its own folder with the root in `index.tsx` and **colocate** its private sub-components beside it — the import path (`@/components/table`) stays unchanged.
+Generic, feature-free UI (button, card, table) with one named export each. Nothing that knows about a feature goes here. Name files in **kebab-case** (`bar-chart.tsx`), matching the default `create-expo-app` template. When a component grows, give it its own folder with the root in `index.tsx` and **colocate** its private sub-components beside it — the import path (`@/components/table`) stays unchanged.
 
 ## screens/ — screen bodies
 
@@ -76,22 +71,28 @@ export default function HomeScreen() {
 
 **Colocate** a screen's private components inside its folder, either beside `index.tsx` as `screens/home/card.tsx` or nested as `screens/home/components/card.tsx`. Both shapes are fine. A bonus: the same screen can render under multiple routes.
 
-## features/ — colocate feature code
+## core/ — features (Orc-BASH)
 
-Start a small screen in `src/screens/`. When a feature spans several routes or has its own business rules, API calls, or shared state, keep those pieces together under `src/features/<feature>/`. For example:
+Every feature lives once in `core/<feature>/`, with `logic`, `api`, `state`, `orchestrator` and `hooks` (a file each, or a folder when a layer grows) plus shared types. Only add files for layers the feature has: no transport means no `api` file. A simple feature is small, not exempt. The `frontend-react-orcbash` skill in the `react` plugin (when that plugin is enabled) has the layer contracts; the `orc-bash` skill in the `software-engineering` plugin (when that plugin is enabled) has the neutral version.
+
+Interfaces that several features share (storage, navigation, HTTP) go in a top-level `core/ports.ts`; an interface only one feature uses stays in that feature's folder. `core/ports.ts` holds interfaces only, no implementations.
+
+## The phone face
+
+The app folder is the phone face: routes (`src/app`), screens, navigation, config, server routes, platform-only adapters and platform-specific files. A feature that exists only on phone may live here, in its own folder with the same layers. Shared hooks live in `core/`, so there is no app-wide `hooks/` or `utils/` folder for feature code.
 
 ```text
-src/app/(account)/orders/[id].tsx     # Expo Router reads the route param
-src/features/orders/order-screen.tsx # receives orderId as a prop
-src/features/orders/use-order.ts      # loads the order and exposes UI state
-src/features/orders/order-api.ts      # maps transport data into order types
-src/features/orders/order-rules.ts    # pure decisions and transformations
-src/features/orders/order-rules.test.ts
+src/app/(account)/orders/[id].tsx   # reads the route param
+src/screens/orders/index.tsx        # receives orderId, calls the orchestrator
+core/orders/types.ts
+core/orders/api.ts                  # maps transport data into order types
+core/orders/logic.ts                # pure decisions and transformations
+core/orders/hooks.ts                # lifecycle, dependencies injected
+core/orders/orchestrator.ts         # wires the above, exposes UI state and retry
+core/orders/logic.test.ts
 ```
 
-Let the route pass `orderId` to `OrderScreen`, which calls `useOrder(orderId)` at the top level. Expose typed loading, data, and failure states plus actions such as `retry`. Keep calculations in plain functions and put request mapping in the API module. Keep feature-only hooks beside their feature. Promote a hook to `src/hooks/` when independent features reuse it, for example `use-theme.ts`. Keep feature-specific rules out of shared hooks.
-
-Use the shared `orc-bash` skill when several surfaces need the same rules or when lifecycle effects need explicit test seams. Compose the feature with injected ports, keep business logic pure, map data in the API adapter, give shared state an explicit owner, and let hooks coordinate lifecycle effects. Add files for the seams the feature actually needs. Test pure rules directly and exercise hook composition with fake ports.
+Make sure the app's bundler and TypeScript config can resolve `core/` (path alias, or a workspace package when web and phone are separate apps).
 
 Expo Router still discovers routes, layouts, route groups, dynamic segments, and `+api` handlers from the current `app/` or `src/app/` tree. Keep route files there and import feature code into them.
 
@@ -114,7 +115,7 @@ Small differences: use `Platform.select` / `Platform.OS`. For larger ones, split
 ## Colocate styles and tests
 
 - **Styles:** keep the `StyleSheet.create({ ... })` object at the bottom of the component file rather than in a separate `.styles` file.
-- **Tests:** put `format-date.test.ts` next to `format-date.ts` (preferred over a separate `__tests__/` folder) so tested files are obvious at a glance.
+- **Tests:** put `logic.test.ts` next to `logic.ts` (preferred over a separate `__tests__/` folder) so tested files are obvious at a glance.
 
 ## AI and config files
 

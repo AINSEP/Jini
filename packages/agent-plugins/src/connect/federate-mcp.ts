@@ -272,6 +272,8 @@ export function planAgentPluginMcpFederation(input: {
   const skipped: SkippedAgentPluginMcpServer[] = [];
 
   for (const [serverKey, config] of Object.entries(input.servers)) {
+    // Not planned and not reported as skipped: the host never asked for it (turnOffLoginProxyRows).
+    if (config.loginProxy) continue;
     const result = classifyAgentPluginMcpServerForFederation(serverKey, config, classifyTrust, input.messages);
     if (result.kind === "upsert") toUpsert.push(result.planned);
     else skipped.push({ serverKey, reason: result.reason });
@@ -310,7 +312,7 @@ export async function resolveAgentPluginMcpServers(input: {
   const bundledDigests = await input.lifecycle.readBundledAgentPluginDigests({ workspaceRoot: workspaceLayout.root });
   if (input.bundledOnly && !bundledDigests.has(input.pluginId)) return {};
   const installed = input.lifecycle.preferBundledAgentPluginDigests({
-    installed: await input.lifecycle.listInstalledPlugins({ workspaceRoot: workspaceLayout.root }),
+    installed: await input.lifecycle.listInstalledPlugins({ workspaceRoot: workspaceLayout.root }, { bundled: bundledDigests, pluginId: input.pluginId }),
     bundled: bundledDigests,
   });
   const plugin = installed.find((candidate) => candidate.pluginId === input.pluginId);
@@ -558,10 +560,35 @@ export async function provisionAgentPluginMcpServers(
     else alreadyProvisioned.push(planned.connectionId);
   }
 
+  failed.push(...await turnOffLoginProxyRows({ deps: bound, input, logger: report }));
+
   // Both admin and chat enable use this owner. Even a plugin with no MCP servers contributes
   // guidance, so notify after provisioning settles rather than only after a connection write.
   await deps.notifyRosterChanged?.({}, {});
   return { provisioned, alreadyProvisioned, adopted, skipped: plan.skipped, failed };
+}
+
+/** Turn off the row this plugin created for a login proxy before such servers were left out. A row
+ *  with no owner, another owner or a different command is someone else's and is left alone. */
+async function turnOffLoginProxyRows(
+  { deps, input, logger }: { deps: Pick<AgentPluginMcpPort, "repo">; input: ProvisionAgentPluginMcpServersInput; logger: Pick<Logger, 'warn'> },
+  _options = {},
+): Promise<SkippedAgentPluginMcpServer[]> {
+  const failed: SkippedAgentPluginMcpServer[] = [];
+  for (const [serverKey, config] of Object.entries(input.servers)) {
+    const serverId = deriveAgentPluginConnectionId({ serverKey });
+    if (!config.loginProxy || config.type !== "stdio" || serverId === null) continue;
+    const planned = { connectionId: serverId, serverKey, url: "", authMode: "none" as const, acceptsAccessToken: false, stdio: config };
+    try {
+      await updateAgentPluginMcpRow({ repo: deps.repo, key: { workspaceId: input.workspaceId, serverId }, build: current => (
+        current.enabled && current.provisionedByPluginId === input.pluginId && matchesProvisionedTarget(current, planned)
+          ? { ...current, enabled: false } : null) });
+    } catch (err) {
+      logger.warn({ message: `Turning off login proxy server '${serverKey}' of plugin '${input.pluginId}' failed.` }, { error: err });
+      failed.push({ serverKey, reason: `the unused MCP server row could not be turned off (${describeErrorForLog({ err })})` });
+    }
+  }
+  return failed;
 }
 
 /** Execute one planned write, keeping lookup, adoption and replacement failures isolated. */

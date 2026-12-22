@@ -91,8 +91,8 @@ type PdfSheetProps = ClosableSheet & {
   ui: DocumentsUi; view: PdfView; children: ReactNode; signing?: boolean | undefined; form?: ReactNode | undefined; tools?: SheetTools | undefined;
 };
 
-function pdfSheetTabs({ fileSheet, signing, form }: Pick<PdfSheetProps, 'fileSheet' | 'signing' | 'form'>): readonly PdfViewerTab[] {
-  if (fileSheet) return pdfViewerTabs;
+function pdfSheetTabs({ ui, fileSheet, signing, form }: Pick<PdfSheetProps, 'ui' | 'fileSheet' | 'signing' | 'form'>): readonly PdfViewerTab[] {
+  if (fileSheet) return ui.signingAvailable === false ? ['fields', ...fileDetailsTabs] : pdfViewerTabs;
   if (signing) return pdfSigningPanels;
   return form ? ['fields'] : [];
 }
@@ -108,7 +108,7 @@ function pdfSheetTab({ active, t, fileSheet, tools, form }: Pick<PdfSheetProps, 
 function PdfSheet({ ui, view, fileSheet, title, children, signing, form, tools, onClose }: PdfSheetProps) {
   const t = ui.useT();
   const { panel, panelOpen, sheetHeight } = view.state;
-  const available = pdfSheetTabs({ fileSheet, signing, form });
+  const available = pdfSheetTabs({ ui, fileSheet, signing, form });
   if (!available.length) return children;
   const active = available.find((id) => id === panel) ?? available[0]!;
   const content = pdfSheetTab({ active, t, fileSheet, tools, form });
@@ -137,7 +137,7 @@ function PdfDocumentViewer({ ui, file, edits, viewer, bridge, id, view, info, fi
     },
   };
   const sheet = { ui, fileSheet, title, view, form: fieldList };
-  if (!interactiveForms) return <PdfSheet {...sheet} onClose={onClose}><PdfViewer ui={ui} {...source} /></PdfSheet>;
+  if (!interactiveForms || ui.signingAvailable === false) return <PdfSheet {...sheet} onClose={onClose}><PdfViewer ui={ui} {...source} /></PdfSheet>;
   return <PdfSigningWorkspace ui={ui} bridge={bridge} id={id} values={edits.values} view={view} form={fieldList}>
     {(navigation, tools) => <PdfSheet {...sheet} onClose={onClose} signing tools={tools}><PdfViewer ui={ui} {...source} navigation={navigation} /></PdfSheet>}
   </PdfSigningWorkspace>;
@@ -178,7 +178,7 @@ function FormEditActions({ edits, t, ui }: { edits: Edits; t: ReturnType<Documen
 export default function PdfFile({ ui, usePdfViewHook = usePdfView, usePdfFileHook = usePdfFile, useFormEditsHook = useFormEdits, id, title, bridge, signRoute, onView, fileSheet }: Sheet & { id: string; bridge: PdfBridge; signRoute: boolean; onView?: ((view: PdfViewState) => void) | undefined } & { ui: DocumentsUi; usePdfViewHook?: typeof usePdfView | undefined; usePdfFileHook?: typeof usePdfFile | undefined; useFormEditsHook?: typeof useFormEdits | undefined }) {
   const { useT, selectAssistantObject, clearAssistantObject, diagnostic, RecordBacklinks } = ui;
   const t = useT();
-  const view = usePdfViewHook(ui, bridge, id, signRoute);
+  const view = usePdfViewHook(ui, bridge, id, signRoute && ui.signingAvailable !== false);
   useEffect(() => { onView?.(view.state); }, [onView, view.state]);
   const { file, error } = usePdfFileHook({ bridge, id });
   const linkedSheet = includePdfBacklinks(fileSheet, RecordBacklinks, id);

@@ -1,4 +1,5 @@
 import { createExactRedactionStream } from './redaction-stream-exact.js';
+import { createLineRedactionStream } from './redaction-stream-lines.js';
 import { redactSecrets } from './redact.js';
 import type { SecretRedactionOptions } from './redaction-patterns.js';
 
@@ -7,6 +8,15 @@ const DEFAULT_MAX_HOLD = 4096;
 export interface StreamingRedactionOptions extends SecretRedactionOptions {
   /** Maximum unresolved input in UTF-16 code units. Defaults to 4096. */
   maxHold?: number;
+  /**
+   * Line mode, for output that may never end (a long-running process's stderr). Each finished line
+   * is redacted and returned by the push that completes it, and flush returns the unfinished one.
+   * maxHold then bounds each line: a longer one keeps its start, followed by `[cut]`, and the
+   * stream carries on with the next line. Private key blocks and multi-line exactSecrets are still
+   * masked. Other rules see one line at a time, so a label and its value on different lines, or an
+   * extraPatterns match across lines, is not caught.
+   */
+  lines?: boolean;
 }
 
 export interface StreamingRedactor {
@@ -33,6 +43,9 @@ function validatePolicy(options: StreamingRedactionOptions): void {
   }
   if (options.marker !== undefined && typeof options.marker !== 'string') {
     invalidOption('marker must be a string');
+  }
+  if (options.lines !== undefined && typeof options.lines !== 'boolean') {
+    invalidOption('lines must be a boolean');
   }
 }
 
@@ -80,11 +93,15 @@ export function createStreamingRedactor(options: StreamingRedactionOptions = {})
   validatePolicy(options);
   validateRules(options);
   const limit = holdLimit(options);
+  return closeOnFlush(selectRedactor(options, limit));
+}
+
+function selectRedactor(options: StreamingRedactionOptions, limit: number): StreamingRedactor {
+  if (options.lines === true) return createLineRedactionStream(snapshotRules(options), limit);
   // Exact-only has finite literal rules and can prove when input is safe to release.
-  const redactor = options.policy === 'exact-only'
+  return options.policy === 'exact-only'
     ? createExactRedactionStream(options, limit)
     : createBufferedRedactor(snapshotRules(options), limit);
-  return closeOnFlush(redactor);
 }
 
 /** Fix the policy for the lifetime of the stream, including caller-owned rule arrays. */

@@ -5,7 +5,8 @@ import { deckActions, type DeckActionId } from './deck-actions.js';
 import { deleteSavedDeck, type DeckDeleteControls } from './deck-delete.js';
 import { useDeckAction, useSlideDraft } from './deck-state.js';
 import type { ExportFormat } from './export.js';
-import { limitSave, trackLeaveSave } from './live-decks.js';
+import { limitSave } from '../../core/limit-save.js';
+import { trackLeaveSave } from './live-decks.js';
 import type { DocumentsUi, OfficeBridge } from './ports.js';
 import type { DeckEditorApi, DeckTool } from './useDeckEditor.js';
 

@@ -44,11 +44,14 @@ function noteDiagnostic(
   if (line) seen.diagnostic = line;
 }
 
-/** True when the run's own outcome stands; false when the observed output turns it into a failure. */
-function keepsOutcome(status: TerminalRunOutcome, seen: OutputSeen): boolean {
+/**
+ * True when the run's own outcome stands; false when the observed output turns it into a failure.
+ * A capped run may have nothing to show: its turns were used up, which is not an empty reply.
+ */
+function keepsOutcome(status: TerminalRunOutcome, seen: OutputSeen, terminalReason: string | undefined): boolean {
   if (status === 'cancelled') return true;
   if (seen.diagnostic) return false;
-  return status === 'failed' || (!seen.error && (seen.text || seen.tool));
+  return status === 'failed' || (!seen.error && (seen.text || seen.tool || terminalReason === 'max_tool_turns'));
 }
 
 /** The readable reason recorded when an apparently finished run is turned into a failure. */
@@ -61,6 +64,8 @@ function failureReason(agentName: string, seen: OutputSeen): string {
 }
 
 interface SettleOptions {
+  /** The parser's ending for the run, when it named one (`max_tool_turns` for a turn cap). */
+  terminalReason?: string | undefined;
   /** Looks up why a run failed when its stream did not say; see `RuntimeAgentDef.readRunFailure`. */
   explain?: (() => ReturnType<NonNullable<RuntimeAgentDef['readRunFailure']>>) | undefined;
 }
@@ -113,12 +118,12 @@ export function observeRunOutput(
   const report = (data: RunErrorPayload) => afterSettled({ promise: lifecycle.emit({ runId, input: { event: 'error', data } }) });
 
   return {
-    async settle({ status }, { explain } = {}) {
+    async settle({ status }, { explain, terminalReason } = {}) {
       const observer = await subscription;
       // Without observation, missing events cannot prove an empty run; keep its real outcome.
       if (observer?.kind !== 'ok') return status;
       observer.unsubscribe();
-      const keeps = keepsOutcome(status, seen);
+      const keeps = keepsOutcome(status, seen, terminalReason);
       if (keeps && status !== 'failed') return status;
       const closing = closingError({ agentName, seen, keeps, explain });
       if (closing) await report(closing);

@@ -9,6 +9,7 @@ export * from './worker.js';
 export * from './processed-event-guard.js';
 export * from './subscription.js';
 export * from './drainer.js';
+export * from './due.js';
 export * from './enqueue-only.js';
 export * from './node-scheduler.js';
 export * from './request-digest.js';

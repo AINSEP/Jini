@@ -7,8 +7,8 @@ it('keeps nested array paths in explicit labels and renders long or multiline it
   const value = { rules: [{ displayName: 'First' }, ['line one\nline two', null]] };
   const doc = parse(renderStructuredDetail({ detail: { label: 'Rules', value, labels: { 'rules.0.displayName': 'Localized name' } } }));
   expect([...doc.querySelectorAll('dt')].map(node => node.textContent)).toContain('Localized name');
-  expect(doc.querySelector('.mcpui-detail-code summary')?.textContent).toBe('Text · 2 lines');
-  expect(doc.querySelector('.mcpui-detail-code pre')?.textContent).toBe('line one\nline two');
+  expect(doc.querySelector('.mcpui-detail-code')).toBeNull();
+  expect(doc.querySelector('.mcpui-detail-text')?.textContent).toBe('line one\nline two');
   expect(doc.querySelector('.mcpui-detail-raw pre')?.textContent).toBe(JSON.stringify(value, null, 2));
 });
 
@@ -27,6 +27,6 @@ it.each([
 it('recognizes CSS content without a CSS property name and retains the exact text', () => {
   const css = '.banner { color: red; }';
   const doc = parse(renderStructuredDetail({ detail: { label: 'Style', value: css } }));
-  expect(doc.querySelector('summary')?.textContent).toBe('CSS · 1 line');
+  expect(doc.querySelector('summary')?.textContent).toBe('CSS · 1 line · 23 characters');
   expect(doc.querySelector('pre')?.textContent).toBe(css);
 });

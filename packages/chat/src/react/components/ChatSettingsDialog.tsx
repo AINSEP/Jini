@@ -2,7 +2,7 @@ import { usePersonalCliToolsSetting } from './PersonalCliToolsSwitch.hooks.js';
 import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { TabBar } from '@jini-ai/ui/tab-strip';
 import { closeLightboxDialog, InfoTip, openLightboxDialog } from '@jini-ai/ui/admin-widgets';
-import { useChatSettingsView, type ChatAlwaysOnPort, type ChatHistoryCompactionPort, type ChatPermissionsPort, type ChatSettingsSection } from './ChatSettingsDialog.hooks.js';
+import { useChatSettingsView, type ChatAlwaysOnPort, type ChatHistoryCompactionPort, type ChatPermissionsPort, type ChatSettingsSection, type ChatStopOnExitPort } from './ChatSettingsDialog.hooks.js';
 import { ChatSettingsSegmented } from './ChatSettingsSegmented.js';
 
 /** One switch row, with optional inline description and help beside the control and label.
@@ -45,6 +45,8 @@ export function ChatSettingsDialog({ useChatSettingsViewHook = useChatSettingsVi
   alwaysOn?: ChatAlwaysOnPort;
   /** The host's history compaction setting; absent hides the switch. Its info tip carries `HISTORY_COMPACTION_INFO`. */
   historyCompaction?: ChatHistoryCompactionPort;
+  /** "Stop AI chat when you exit chat assistant" under Agent behavior; absent hides the switch. */
+  stopOnExit?: ChatStopOnExitPort;
   /** A host control after the display groups (the dock's chat cleanup); absent shows nothing extra. */
   displayExtra?: ReactNode;
 }) {
@@ -106,7 +108,7 @@ function renderDisplaySection(section: ReturnType<typeof useChatSettingsView>["d
   </fieldset>;
 }
 
-/** The Display tab's history compaction group: a switch with the warning in its info tip. */
+/** The history compaction group: a switch with the warning in its info tip. */
 function renderHistoryCompaction(view: NonNullable<ReturnType<typeof useChatSettingsView>['historyCompaction']>) {
   return <fieldset className="jini-chat-settings-group">
     <legend className="jini-chat-settings-legend">{view.legend}</legend>
@@ -126,20 +128,58 @@ function renderPermissions(vm: ReturnType<typeof useChatSettingsView>, open: boo
       disabled={vm.master.disabled} onChange={checked => vm.master.onCheckedChange({ checked })}
       description={vm.master.description} descriptionId={vm.master.descriptionId} />
     <div className="jini-chat-settings-capabilities">
-      {vm.capabilities.map(item => <SettingSwitch key={item.key} label={item.control.label} checked={item.control.checked}
-        disabled={item.control.disabled} onChange={checked => item.control.onCheckedChange({ checked })}
-        description={item.description} descriptionId={item.descriptionId} />)}
+      {capabilityRows(vm, 'permissions').map(renderCapability)}
     </div>
     {vm.permissions.busy && <p role="status" className="jini-chat-settings-note">{vm.t('Saving…')}</p>}
     {vm.permissions.error && <p role="alert" className="jini-chat-settings-error">{vm.permissions.error}</p>}
     <PersonalCliToolsSwitch open={open} vm={vm} fetch={personalCliToolsFetch} />
-    {vm.alwaysOn && <div className="jini-chat-settings-always-on">
-      <SettingSwitch label={vm.alwaysOn.label} checked={vm.alwaysOn.checked} disabled={vm.alwaysOn.disabled}
-        onChange={checked => vm.alwaysOn?.onCheckedChange({ checked })}
-        description={vm.alwaysOn.description} descriptionId={vm.alwaysOn.descriptionId} />
-      {vm.alwaysOn.error && <p role="alert" className="jini-chat-settings-error">{vm.alwaysOn.error}</p>}
-    </div>}
   </>;
+}
+
+function capabilityRows(vm: ReturnType<typeof useChatSettingsView>, tab: ReturnType<typeof useChatSettingsView>['tab']) {
+  return vm.capabilities.filter(item => item.tab === tab);
+}
+
+function renderCapability(item: ReturnType<typeof useChatSettingsView>['capabilities'][number]) {
+  return <SettingSwitch key={item.key} label={item.control.label} checked={item.control.checked}
+    disabled={item.control.disabled} onChange={checked => item.control.onCheckedChange({ checked })}
+    description={item.description} descriptionId={item.descriptionId} />;
+}
+
+/** Host rows moved out of Agent permissions, with the permission port's status so a failed save
+ * shows beside the switch that was pressed. */
+function renderMovedRows(vm: ReturnType<typeof useChatSettingsView>) {
+  const rows = capabilityRows(vm, vm.tab);
+  if (rows.length === 0) return null;
+  const { unavailableReason, busy, error } = vm.permissions;
+  return <>
+    {unavailableReason && <p className="jini-chat-settings-note">{vm.t(unavailableReason)}</p>}
+    {rows.map(renderCapability)}
+    {busy && <p role="status" className="jini-chat-settings-note">{vm.t('Saving…')}</p>}
+    {error && <p role="alert" className="jini-chat-settings-error">{error}</p>}
+  </>;
+}
+
+/** How the agent lives between and after messages. */
+function renderBehavior(vm: ReturnType<typeof useChatSettingsView>) {
+  return <>
+    <div className="jini-chat-settings-behavior">
+      {vm.alwaysOn && renderPortSwitch(vm.alwaysOn)}
+      {vm.stopOnExit && renderPortSwitch(vm.stopOnExit)}
+      {renderMovedRows(vm)}
+    </div>
+    {vm.historyCompaction && renderHistoryCompaction(vm.historyCompaction)}
+  </>;
+}
+
+/** A host setting saved through its own port, with that port's save error under it. */
+function renderPortSwitch(view: NonNullable<ReturnType<typeof useChatSettingsView>['stopOnExit']>) {
+  return <div>
+    <SettingSwitch label={view.label} checked={view.checked} disabled={view.disabled}
+      onChange={checked => view.onCheckedChange({ checked })}
+      description={view.description} descriptionId={view.descriptionId} />
+    {view.error && <p role="alert" className="jini-chat-settings-error">{view.error}</p>}
+  </div>;
 }
 
 function PersonalCliToolsSwitch({ open, vm, fetch, usePersonalCliToolsSettingHook = usePersonalCliToolsSetting }: {
@@ -172,9 +212,16 @@ function ChatSettingsBody({ open, personalCliToolsFetch, vm, titleId, closeRef, 
     </header>
     <TabBar tabs={vm.tabs} activeId={vm.tab} onChange={vm.setTab} ariaLabel={vm.t('Chat settings')} />
     <div className="jini-chat-settings-body" role="tabpanel"
-      aria-label={vm.tab === 'display' ? vm.t('Display') : vm.t('Agent permissions')}>
-      {vm.tab === 'display' ? <>{vm.display.map(renderDisplaySection)}
-        {vm.historyCompaction && renderHistoryCompaction(vm.historyCompaction)}{displayExtra}</>
-      : renderPermissions(vm, open, personalCliToolsFetch)}
+      aria-label={vm.t(vm.tabLabel)}>
+      {renderPanel({ vm, open, personalCliToolsFetch, displayExtra })}
     </div>  </>;
+}
+
+function renderPanel({ vm, open, personalCliToolsFetch, displayExtra }: {
+  vm: ReturnType<typeof useChatSettingsView>; open: boolean;
+  personalCliToolsFetch: typeof globalThis.fetch | undefined; displayExtra: ReactNode;
+}) {
+  if (vm.tab === 'permissions') return renderPermissions(vm, open, personalCliToolsFetch);
+  if (vm.tab === 'behavior') return renderBehavior(vm);
+  return <>{vm.display.map(renderDisplaySection)}{renderMovedRows(vm)}{displayExtra}</>;
 }

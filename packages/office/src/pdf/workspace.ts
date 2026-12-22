@@ -43,9 +43,9 @@ export type PdfViewState = { page: number; zoom: number; panel: PdfViewerTab; pa
 export type PdfViewChanges = Partial<Omit<PdfViewState, 'signatureRequest' | 'pageNavigation'>>;
 export const initialPdfView: PdfViewState = { page: 1, zoom: 100, panel: 'fields', panelOpen: false, sheetHeight: viewerSheetSizing.initial, pageNavigation: 0, guided: false, findOpen: false, focusedFieldId: null, focusedFormField: null };
 export type PdfFindInput = { id: string; query?: string; pages?: number[]; includeLines?: boolean };
-/** `ocr` matches come from reading an image-only page and carry a 0 to 1 `confidence`. `ocr-skipped` marks a page OCR did not read, with the `reason`. */
-export type PdfFindMatch = { page: number; text: string; bounds: PdfSigningRect; source: 'text' | 'underscore' | 'rule' | 'ocr' | 'ocr-skipped'; near?: string | undefined; blankId?: string;
-  confidence?: number; reason?: 'limit' | 'timeout' | 'failed' };
+/** `ocr` matches come from reading an image-only page and carry a 0 to 1 `confidence`. `ocr-skipped` marks a page OCR did not read, with the `reason` (`limit`, `timeout` or `failed`). `lines-skipped` says more blank lines exist than are listed, and its `reason` is a sentence saying how many. */
+export type PdfFindMatch = { page: number; text: string; bounds: PdfSigningRect; source: 'text' | 'underscore' | 'rule' | 'checkbox' | 'ocr' | 'ocr-skipped' | 'lines-skipped'; near?: string | undefined; blankId?: string;
+  confidence?: number; reason?: string };
 
 export interface PdfBridge {
   open(input: { id: string }): Promise<unknown>;

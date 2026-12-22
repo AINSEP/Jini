@@ -28,6 +28,9 @@ export interface EmailSenderController {
   checking: boolean;
   checkError: string | null;
   checkAgain: () => Promise<void>;
+  /** Re-reads the sender or the DNS status after a failed load. */
+  reloadSender?: (() => void) | undefined;
+  reloadDns?: (() => void) | undefined;
 }
 
 /** One run of address characters: no whitespace, `@`, brackets, quotes or list separators. */
@@ -63,7 +66,7 @@ export function useEmailSender(required: { api: Pick<EmailApi, "readSender" | "s
   const { api, ApiError } = required;
   const { onChanged } = optional;
   const loadSender = useCallback(async () => readSenderRows((await api.readSender()).data), [api]);
-  const { view: sender, setData: setSender } = useLoad({ ApiError, load: loadSender });
+  const { view: sender, setData: setSender, reload: reloadSender } = useLoad({ ApiError, load: loadSender });
   const loadDns = useCallback(() => api.readDns(), [api]);
   const { view: dns, setData: setDns, reload: reloadDns } = useLoad({ ApiError, load: loadDns });
   const [draft, setDraftState] = useState<SenderValues>({ name: "", email: "" });
@@ -112,7 +115,7 @@ export function useEmailSender(required: { api: Pick<EmailApi, "readSender" | "s
     }
   }, [api, setDns]);
 
-  return useMemo(() => ({ sender, draft, setDraft, dirty, save, saveState, dns, checking, checkError, checkAgain }),
-    [sender, draft, setDraft, dirty, save, saveState, dns, checking, checkError, checkAgain]);
+  return useMemo(() => ({ sender, draft, setDraft, dirty, save, saveState, dns, checking, checkError, checkAgain, reloadSender, reloadDns }),
+    [reloadSender, reloadDns, sender, draft, setDraft, dirty, save, saveState, dns, checking, checkError, checkAgain]);
 }
 

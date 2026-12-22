@@ -80,9 +80,10 @@ function reorder(storage: StickyStorage, id: string, position: number) {
 }
 
 function bindConversion({ get, notes, createTask, storage, changed, windows }: {
-  get: Get; notes: Notes; createTask: CreateTask; storage: StickyStorage; changed: () => void; windows?: StickyWindows | undefined;
+  get: Get; notes: Notes; createTask?: CreateTask | undefined; storage: StickyStorage; changed: () => void; windows?: StickyWindows | undefined;
 }) {
   return ({ id, revision }: { id: string; revision?: number }, { actor }: Pick<Actor, 'actor'> & { actor: 'agent' | 'user' }) => {
+    if (!createTask) throw new OfficeError('missing-capability', 'The host has not connected tasks.');
     const sticky = get(id);
     // Direct hosts can bind task conversion to the revision they reviewed.
     if (revision !== undefined && revision !== sticky.revision) throw new OfficeError('stale-revision', 'The sticky changed before conversion.');
@@ -105,7 +106,7 @@ function bindConversion({ get, notes, createTask, storage, changed, windows }: {
 }
 
 export function createStickies({ storage, transaction, notes, createTask, moveToTrash, changed, windows, desktopAvailable = !!windows }: {
-  storage: StickyStorage; transaction: (input: { work: () => void }) => void; notes: Notes; createTask: CreateTask;
+  storage: StickyStorage; transaction: (input: { work: () => void }) => void; notes: Notes; createTask?: CreateTask;
   moveToTrash: (id: string, caller: Actor) => void; changed: () => void; desktopAvailable?: boolean; windows?: StickyWindows;
 }) {
   const get = (id: string) => {

@@ -11,6 +11,7 @@ import { chatPeerIdentity, legacyPeerName, type LiveChatIdentity } from './ident
 import type { ResolvedLiveChats } from './options.js';
 import { createPeerRelay, type PeerRelay } from './peer-relay.js';
 import { liveChatPoolFullDetail } from './pool.js';
+import { holdScratchCleanup } from './scratch-hold.js';
 import type { BoundLiveTurn, LiveBinding, LiveChatAdapter, LiveLaunch, LiveSession } from './session.js';
 
 /** Trusted host identity for one chat run, plus the chat's resolved "Always on" value. */
@@ -35,7 +36,7 @@ type LiveStatus = Extract<RunAgentPayload, { type: 'live_chat_status' }>;
 
 /** The run's live-chat identity: `liveChat`, or the deprecated `warmChat` with `siteName` as the label. */
 export function liveChatOf(input: Pick<AgentExecutorRunInput, 'liveChat' | 'warmChat'>): LiveChatRunInput | undefined {
-  if (input.liveChat) return input.liveChat;
+  if (input.liveChat !== undefined) return input.liveChat || undefined;
   if (!input.warmChat) return undefined;
   const { siteName, ...chat } = input.warmChat;
   return { ...chat, label: siteName };
@@ -77,6 +78,30 @@ function retireAfterTurn(state: RegistryState, entry: LiveSession): Promise<void
   });
   // A settings tool must be able to reply on an active session before retirement.
   return active ? Promise.resolve() : retired;
+}
+
+/** Retire one key's process once no turn is launching on it or running in it. */
+function retireOnLock(state: RegistryState, key: string): Promise<void> {
+  const retire = () => {
+    // Looked up late: a turn that was launching may have replaced the process.
+    const entry = state.entries.get(key);
+    return entry ? retireAfterTurn(state, entry) : Promise.resolve();
+  };
+  const launching = state.turns.get(key);
+  if (!launching) return retire();
+  void launching.then(retire);
+  return Promise.resolve();
+}
+
+/**
+ * A second principal turns Always on off. Peer mail closes at once; admitted turns finish and their
+ * processes stop afterwards. Unlike shutdown, nothing waits for or interrupts a running turn.
+ */
+async function lockChats(state: RegistryState) {
+  const keys = new Set(state.entries.keys());
+  for (const key of state.turns.keys()) keys.add(key);
+  await Promise.all(Array.from(keys, key => retireOnLock(state, key)));
+  await releaseClosedChats(state, { shutdown: true });
 }
 
 /** Shutdown closes the relay and inbox; a full close releases the matching peer addresses. */
@@ -221,20 +246,53 @@ async function reportPoolFull({ scope, runId, status, limit }: { scope: Executor
   await scope.lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'status', label: 'peer_unavailable', detail } } });
 }
 
-/** Start a process for the chat in a free pool slot. Undefined when the pool is full: run one-shot. */
+/**
+ * Whether a failed start can run one-shot instead. No prompt has been sent at this point. A refusal
+ * (busy, cancelled, closed, tool permissions) still fails the run, and so does the legacy option.
+ */
+function fallsBackOneShot(state: RegistryState, { scope, runId, error }: { scope: ExecutorScope; runId: string; error: unknown }): boolean {
+  if (state.live.legacy || (error instanceof LiveChatLaunchError && error.code !== 'LIVE_CHAT_LAUNCH_FAILED')) return false;
+  const cancel = cancellation(scope, runId);
+  cancel.unsubscribe();
+  return !cancel.cancelled();
+}
+
+async function reportStartFailure({ scope, runId, status, error }: { scope: ExecutorScope; runId: string; status: Pick<LiveStatus, 'peerTurns' | 'address'>; error: unknown }) {
+  const cause = error instanceof Error ? error.message : String(error);
+  const detail = `The agent could not stay on for this chat, so this message runs on its own: ${cause} (LIVE_CHAT_LAUNCH_FAILED)`;
+  await emitStatus({ scope, runId, status: { ...status, state: 'unavailable', reason: detail } });
+  await scope.lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'status', label: 'live_chat_unavailable', detail } } });
+}
+
+/** Start a process for the chat in a free pool slot. Undefined when the pool is full or the process
+ *  did not start: run one-shot. */
 async function startLive(state: RegistryState, { scope, staged, spawn, chat, adapter, launch, status }: Admission & {
   chat: LiveChatRunInput; adapter: LiveChatAdapter; launch: LiveLaunch; status: Pick<LiveStatus, 'peerTurns' | 'address'>;
 }): Promise<BoundLiveTurn | undefined> {
   const { input } = staged.prepared.admitted;
   if (state.disposed || state.entries.has(launch.key)) throw new LiveChatLaunchError('The chat changed during launch. Reopen it and send your message again.', 'LIVE_CHAT_CHANGED');
-  const entry = createEntry(state, { scope, chat, adapter, launch });
+  const scratch = holdScratchCleanup(scope, input.runId);
+  const entry = createEntry(state, { scope: scratch.scope, chat, adapter, launch });
   if (!await state.live.pool.reserve(entry)) {
     state.entries.delete(launch.key);
     await reportPoolFull({ scope, runId: input.runId, status, limit: state.live.pool.limit });
     return;
   }
-  const bound = await startReserved(state, { entry, spawn, ...sessionBinding({ input, launch, staged }) });
-  if (bound) {
+  let bound: BoundLiveTurn | undefined;
+  try {
+    bound = await startReserved(state, { entry, spawn, ...sessionBinding({ input, launch, staged }) });
+  } catch (error) {
+    if (!fallsBackOneShot(state, { scope, runId: input.runId, error })) {
+      await scratch.settle();
+      throw error;
+    }
+    scratch.handBack();
+    await reportStartFailure({ scope, runId: input.runId, status, error });
+    return;
+  }
+  if (!bound) scratch.handBack();
+  else {
+    await scratch.settle();
     await state.relay?.hold({ address: launch.name, chat, state: 'awake', aliases: [legacyPeerName(launch)] }).catch(() => state.logger.warn({ message: 'The chat’s peer address could not be marked awake.' }));
     await emitStatus({ scope, runId: input.runId, status: awakeStatus({ status, launch, input }) });
   }
@@ -259,6 +317,8 @@ async function launchLive(state: RegistryState, { scope, staged, spawn, chat, ad
   if (state.live.legacy) refuseOverlap(state, launch.key);
   const { entry: previous, release } = await waitForTurn(state, { scope, key: launch.key, runId: input.runId });
   try {
+    // Always on was locked while this turn launched or queued: run it one-shot.
+    if (state.locked) return void await previous?.stop();
     const reused = previous && await tryReuse({ previous, ...sessionBinding({ input, launch, staged }) });
     if (reused) {
       await emitStatus({ scope, runId: input.runId, status: awakeStatus({ status, launch, input }) });
@@ -332,7 +392,7 @@ async function preparePrompt(state: RegistryState, { input, def }: {
 function deriveLiveChat(state: RegistryState, input: AgentExecutorRunInput): LiveChatRunInput | undefined {
   // An explicit identity (including the legacy alias) takes precedence. Hosted executors must
   // supply their own principal, even when the run has a session id.
-  if (input.liveChat || input.warmChat || state.live.multiPrincipal || !state.live.allow) return;
+  if (input.liveChat !== undefined || input.warmChat || state.live.multiPrincipal || !state.live.allow) return;
   // The host supplies the same id as newSessionId on creation and resumeSessionId on continuation.
   const chatId = input.resumeSessionId || input.newSessionId;
   if (chatId) return { workspaceId: input.cwd, principalId: 'local-owner', chatId };
@@ -348,7 +408,15 @@ function notePrincipal(state: RegistryState, chat: LiveChatRunInput) {
   state.principal ??= chat.principalId;
   if (state.principal === chat.principalId) return;
   state.logger.warn({ message: 'Always on disabled after seeing a second principal. Set liveChats.multiPrincipal on hosted daemons.' });
-  state.locked = closeChats(state, { shutdown: true });
+  state.locked = lockChats(state);
+}
+
+/** The chat whose stable attachment folder this turn uses; undefined when it gets no live process. */
+function attachmentsKey(state: RegistryState, { input, def }: { input: Pick<AgentExecutorRunInput, 'cwd' | 'agentId' | 'liveChat' | 'warmChat'>; def: RuntimeAgentDef }) {
+  const chat = liveChatOf(input);
+  if (!chat || state.live.legacy || state.locked || !isOn(state, chat)) return;
+  if (!adapterFor(state, def, resolveLiveChatCapability({ def }).transport)) return;
+  return chatPeerIdentity({ cwd: input.cwd, chat, agentId: def.id }).key;
 }
 
 /**
@@ -370,6 +438,7 @@ export function createLiveChatRegistry(live: ResolvedLiveChats, { adapters, supp
       });
     },
     enabled: (chat: LiveChatRunInput) => !state.disposed && isOn(state, chat),
+    attachmentsKey: (input: Parameters<typeof attachmentsKey>[1]) => attachmentsKey(state, input),
     acquire: (input: Admission) => {
       const chat = liveChatOf(input.staged.prepared.admitted.input);
       if (chat) notePrincipal(state, chat);

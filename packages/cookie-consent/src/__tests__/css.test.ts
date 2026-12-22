@@ -157,6 +157,18 @@ describe('parityCss', () => {
     expect(css).not.toContain('--consent-bg:');
   });
 
+  test('locks Accept and Reject to one size, above page CSS that targets one of them', () => {
+    const css = parityCss({ colors: null });
+    const lock = css.match(/#jini-consent \.jini-consent-actions > button(?:\[data-consent-action\]){3}\{([^}]*)\}/)?.[1];
+    for (const declaration of ['display:inline-flex', 'visibility:visible', 'opacity:1', 'position:static', 'width:100%', 'height:auto', 'font-size:inherit', 'zoom:1', 'scale:none']) {
+      expect(lock).toContain(`${declaration}!important`);
+    }
+    expect(css).toContain('grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr))!important');
+    for (const selector of ['#jini-consent button:first-child', '#jini-consent [data-consent-action="reject"]']) {
+      expect(scopedSelector({ selector })).toBeNull();
+    }
+  });
+
   test('region and GPC variants are toggled from <html> attributes, unknown region = opt-in variant', () => {
     const css = parityCss({ colors: { background: '#000000', text: '#ffffff' } });
     expect(css).toContain('html[data-consent-region="opt-out"] #jini-consent [data-consent-only="opt-in"]');

@@ -1,7 +1,7 @@
 import { readDraft, shiftDate, toggleAllDay } from './pickers.mjs';
 
 export function target({ event }) {
-  return { eventId: event.id, etag: event.etag };
+  return { eventId: event.id, etag: event.etag, currentTitle: event.title, currentStart: event.start };
 }
 
 function selected(state) {
@@ -95,7 +95,8 @@ function activate(context, element) {
   const button = activeButton(root, element, state.mode);
   if (!button) return;
   const { action } = button.dataset;
-  const destination = navigationTarget(state, action);
+  if (action === 'day') state.view = 'day';
+  const destination = action === 'day' ? { date: button.dataset.date } : navigationTarget(state, action);
   if (destination) return navigate(context, destination.date);
   switch (action) {
     case 'series':
@@ -109,6 +110,10 @@ function activate(context, element) {
       render();
       root.querySelector('.jini-calendar__panel :is(input, button)')?.focus();
   }
+}
+
+function openHost({ state, host }, button) {
+  if (button) host.openHostEvent?.(state.hostEvents[button.dataset.host].id);
 }
 
 function submit({ state, save, notify }, form) {
@@ -129,6 +134,7 @@ function submit({ state, save, notify }, form) {
 export function bindActions(context) {
   const { listen, state, render } = context;
   listen('click', (event) => activate(context, event.target));
+  listen('click', (event) => openHost(context, event.target.closest('button[data-host]')));
   listen('keydown', (event) => {
     if (event.key === 'Escape' && state.mode) {
       reset(state);

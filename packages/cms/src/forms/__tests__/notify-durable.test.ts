@@ -144,3 +144,22 @@ test('a legacy host logger that throws while reporting a refusal cannot stop the
   await bus.publish({ id: 'e', name: 'form.submission.received', occurredAt: '2026-11-04T00:00:00Z', workspaceId: 'w', payload: { workspaceId: 'w', formDefinitionId: 'f', submissionId: 's' } });
   assert.deepEqual([attempts, logged, sibling], [['a@example.com', 'b@example.com'], 2, 1]);
 });
+
+test('a durable failure is logged and carried as cause with the recipient redacted and its code on the record', async () => {
+  const bus = new InMemoryEventBus(), definitions = new InMemoryFormDefinitionRepo(), submissions = new InMemoryFormSubmissionRepo();
+  await definitions.create({ id: 'f', workspaceId: 'w', slug: 'contact', name: 'Contact', fields: [], notify: { enabled: true, recipients: ['a@example.com'] }, version: 1, status: 'active', createdAt: 'now', updatedAt: 'now' });
+  await submissions.create({ id: 's', workspaceId: 'w', formDefinitionId: 'f', data: {}, sourceIp: null, submittedAt: 'now' });
+  const queued: DomainEvent[] = [], warnings: unknown[] = [];
+  await registerFormNotifySubscriber({ bus, sender: { email: 'sender@example.com' }, logger: { warn: (...args: unknown[]) => { warnings.push(args); } },
+    formDefinitionRepo: definitions, formSubmissionRepo: submissions, outbox: { enqueue: async event => { queued.push(event); } },
+    mailer: { send: async () => ({ ok: false, retryable: true, errorCode: 'MAIL_RATE_LIMITED', message: 'too many for A@example.com' }) } });
+  await bus.publish({ id: 'e', name: 'form.submission.received', occurredAt: '2026-11-04T00:00:00Z', workspaceId: 'w', payload: { workspaceId: 'w', formDefinitionId: 'f', submissionId: 's' } });
+  await assert.rejects(bus.publish(queued[0]!), error => {
+    assert.ok(error instanceof FormNotificationError);
+    assert.equal(error.code, 'rate-limited');
+    assert.equal((error.cause as Error).message, 'too many for [recipient]');
+    assert.equal((error.cause as { code?: string }).code, 'MAIL_RATE_LIMITED');
+    return true;
+  });
+  assert.equal(warnings.length, 1);
+});

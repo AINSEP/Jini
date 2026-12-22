@@ -11,6 +11,14 @@ const messages: ChatMessage[] = [
 ];
 
 describe('MessageList', () => {
+  it('shows a host notice on the one user message it names, until the host removes it', () => {
+    const view = render(<MessageList messages={messages} messageNotices={{ '1': 'Not saved.' }} />);
+    expect(screen.getByText('Not saved.')).toHaveAttribute('role', 'status');
+    expect(screen.getByText('Not saved.').closest('[data-message-id]')).toHaveAttribute('data-message-id', '1');
+    view.rerender(<MessageList messages={messages} messageNotices={{}} />);
+    expect(screen.queryByText('Not saved.')).toBeNull();
+  });
+
   it('shows a repeated host access status once per conversation, including after replay', () => {
     const note = 'This agent has full access to this computer.';
     const turns: ChatMessage[] = ['first', 'second'].map(id => ({ id, role: 'assistant', content: `Reply ${id}`,

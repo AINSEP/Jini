@@ -54,6 +54,17 @@ it("renders the original list error or the fallback when the request rejects wit
   expect(screen.queryByText("Loading menus…")).toBeNull();
 });
 
+it("offers Try again on a failed load, which reads the list again", async () => {
+  const user = userEvent.setup();
+  let fail = true;
+  const port = portFor();
+  mount({ ...port, listMenus: async () => { if (fail) throw new Error("Menu service offline"); return port.listMenus(); } });
+  expect(await screen.findByText("Could not load menus.")).toBeVisible();
+  fail = false;
+  await user.click(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByRole("heading", { name: "Menus" })).toBeVisible();
+});
+
 it("links rows by slug and trashes only the confirmed row, by ID", async () => {
   const user = userEvent.setup();
   const port = portFor();

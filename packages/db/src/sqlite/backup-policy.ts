@@ -1,17 +1,16 @@
 /** Shared disk budget and retention for host-owned SQLite recovery copies. */
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { StorageFullError } from '@jini-ai/core/primitives/errors';
 
 export const DATABASE_COPY_RETENTION = 5;
 const MB = 1024 * 1024;
 const DISK_RESERVE_BYTES = 50 * MB;
 
 /** Safe operator-facing refusal; callers can map it without exposing driver errors or paths. */
-export class DatabaseDiskSpaceError extends Error {
-  readonly code = 'INSUFFICIENT_STORAGE';
-  readonly status = 507;
+export class DatabaseDiskSpaceError extends StorageFullError {
   constructor({ freeBytes, requiredBytes }: { freeBytes: number; requiredBytes: number }) {
-    super(`The server's disk is almost full (${Math.floor(freeBytes / MB)} MB free, needs ${Math.ceil(requiredBytes / MB)} MB) — free space or grow the disk.`);
+    super({ freeBytes, requiredBytes }, { message: `The server's disk is almost full (${Math.floor(freeBytes / MB)} MB free, needs ${Math.ceil(requiredBytes / MB)} MB) — free space or grow the disk.` });
     this.name = 'DatabaseDiskSpaceError';
   }
 }

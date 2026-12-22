@@ -485,6 +485,7 @@ Load the styles once in the browser renderer, before host overrides:
 ```ts
 import "@jini-ai/ui/styles/admin.css";
 import "@jini-ai/ui/settings-dialog.css";
+import "@jini-ai/chat/react/styles/conversation-list.css";
 import "@jini-ai/admin/shell/components/AssistantDock/dock.css";
 ```
 

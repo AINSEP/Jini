@@ -11,6 +11,11 @@ import { requireReadyToFinish } from '../core/pdf-signing-service.js';
 import { resolveBlank } from './signing-placements.js';
 import { publicDraft, registerSigningBatchCommands } from './signing-batch-commands.js';
 
+function cappedSuggestions<T>(all: readonly T[]) {
+  const suggestions = all.slice(0, 200);
+  return { suggestions, ...(all.length > suggestions.length && { omittedSuggestions: all.length - suggestions.length }) };
+}
+
 function editableField(fields: PdfSigningField[], fieldId: string) {
   const field = fields.find(({ id }) => id === fieldId);
   if (!field) throw new CommandRefusal('INPUT', 'The signing field was removed.');
@@ -34,7 +39,7 @@ function fieldAdder({ signing, requireAccess }: PdfSigningCommands) {
 function registerFieldCommands(ports: PdfSigningCommands) {
   const { registry, signing, requireAccess } = ports;
   const add = fieldAdder(ports);
-  const bounds = 'Prefer blankId from pdf.find_text for an existing blank. For a row without a line, use pdf.detect_sign_fields. Custom bounds are fractions of the rotated page from the top-left, with a one-based page. Agent placements are adjusted to avoid printed text.';
+  const bounds = 'Prefer blankId from pdf.find_text for an existing blank. A blankId for a printed checkbox takes only kind checkbox. For a row without a line, use pdf.detect_sign_fields. Custom bounds are fractions of the rotated page from the top-left, with a one-based page. Agent placements are adjusted to avoid printed text.';
   registry.register(command({ output: jsonOutput,
     id: 'pdf.add_field', input: addAgentField, risk: 'local-reversible',
     description: 'Add one empty signing field to a PDF signing draft for review.\nUse when: placing a single signature, initials, date, text, or checkbox field on a PDF draft.\nDon\'t use when: adding multiple fields in one revision — use pdf.add_fields instead; modifying an existing field — use pdf.update_field instead; or filling values and placing blanks in one step — use pdf.fill_fields or pdf.fill_and_sign instead.\nArguments: id (PDF ID), revision (current draft revision from pdf.signing_state), and field (either {blankId, kind, signer?, label?, required?, dateFormat?} or {page, kind, signer, required, x, y, width, height, label?, dateFormat?}; signer may be "" for signature or initials). ' + bounds + '\nReturns: Updated public signing draft (including new revision and fields array with generated field IDs).\nSide effects: Appends one empty field to the signing draft and increments revision; does not fill values or modify the original PDF file.\nFails when: PDF access is denied or input/revision/blankId is invalid (INPUT), or undo is running (BUSY).\nKeywords: add signature field, place signing box, insert PDF field.\nExamples: "Add a signature box on page 2"; "Place a date field on the blank line."',
@@ -121,12 +126,12 @@ function registerSigningDetails({ registry, signing, library, requireAccess }: P
   }));
   registry.register(command({ output: jsonOutput,
     id: 'pdf.detect_sign_fields', input: pdfFileInput, risk: 'read',
-    description: 'Detect candidate signature and signing-date locations from PDF text labels and AcroForm widgets.\nUse when: finding clear writing areas on a PDF (including rows without ruled lines) to place new signing fields.\nDon\'t use when: reading already-placed signing fields and completion status — use pdf.signing_state instead; or searching for specific text or ruled blanks — use pdf.find_text instead.\nArguments: id (PDF Library ID).\nReturns: {documentName, ...publicDraft, suggestions} where each suggestion has kind and normalized bounds ready for pdf.add_fields, alongside current fields and draft revision.\nSide effects: None; read-only.\nFails when: PDF access is denied or id is invalid (INPUT), or command is unavailable (UNAVAILABLE).\nKeywords: find signature lines, detect sign spots, auto-locate signature.\nExamples: "Find where I need to sign on this PDF"; "Detect the signature and date areas in this form."',
+    description: 'Detect candidate signature and signing-date locations from PDF text labels and AcroForm widgets.\nUse when: finding clear writing areas on a PDF (including rows without ruled lines) to place new signing fields.\nDon\'t use when: reading already-placed signing fields and completion status — use pdf.signing_state instead; or searching for specific text or ruled blanks — use pdf.find_text instead.\nArguments: id (PDF Library ID).\nReturns: {documentName, ...publicDraft, suggestions} where each suggestion has kind and normalized bounds ready for pdf.add_fields, alongside current fields and draft revision. At most 200 suggestions are listed; omittedSuggestions counts any left out.\nSide effects: None; read-only.\nFails when: PDF access is denied or id is invalid (INPUT), or command is unavailable (UNAVAILABLE).\nKeywords: find signature lines, detect sign spots, auto-locate signature.\nExamples: "Find where I need to sign on this PDF"; "Detect the signature and date areas in this form."',
     apply: async ({ id }, caller) => {
       requireAccess(id, caller);
       const suggestions = await signing.detect({ id });
       requireAccess(id, caller);
-      return { documentName: library.entry({ id })!.name, ...publicDraft(signing.state({ id }).draft), suggestions };
+      return { documentName: library.entry({ id })!.name, ...publicDraft(signing.state({ id }).draft), ...cappedSuggestions(suggestions) };
     },
   }));
   registry.register(command({ output: jsonOutput,

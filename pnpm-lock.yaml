@@ -325,6 +325,9 @@ importers:
       '@jini-ai/ui':
         specifier: workspace:*
         version: link:../../packages/ui
+      '@jini-ai/ui-kit':
+        specifier: workspace:*
+        version: link:../../packages/ui-kit
       better-sqlite3:
         specifier: ^13.0.0
         version: 13.0.3

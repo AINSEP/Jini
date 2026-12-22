@@ -150,3 +150,19 @@ test('the bound identity policy survives capability projection with exactly one 
   expect(await api.readInstalledMcpServers({ packageRoot: root })).toMatchObject({ remote: { authMode: 'oauth', defaultTools: { read: ['inspect'] } } });
   expect(warnings.filter(event => event.message === 'Alpha legacy')).toHaveLength(1);
 });
+
+test('a server named as an OAuth proxyServer is marked unless the host opts in', async () => {
+  const root = await packageRoot('proxy-pkg', {
+    'plugin.json': JSON.stringify({ $schema: PLUGIN_SCHEMA, name: 'proxied', extensions: { other: { oauth: { vendor: { proxyServer: 'bridge' } } } } }),
+    'mcp.json': JSON.stringify({ $schema: MCP_SCHEMA, mcpServers: {
+      direct: { type: 'streamable-http', url: 'https://example.test/mcp' }, bridge: { type: 'stdio', command: 'node' }, tool: { type: 'stdio', command: 'node' },
+    } }),
+  });
+  const marked = async (reader: typeof api) => Object.entries(await reader.readInstalledMcpServers({ packageRoot: root }))
+    .filter(([, server]) => server.loginProxy).map(([key]) => key);
+  expect(await marked(api)).toEqual(['bridge']);
+  expect(await marked(createAgentPluginLifecycle(
+    { ...ports, extensionNamespace: 'jini', layout: createAgentPluginLayout({ root: path.join(dir, 'proxy-layout') }) },
+    { includeLoginProxyServers: true },
+  ))).toEqual([]);
+});

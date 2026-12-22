@@ -42,7 +42,7 @@ export function Section(props: { id: string; title: string; hideTitle?: boolean;
  * The loading / 403 / failed line for a read that has not loaded; renders `children(data)` once it
  * has. A failed read says so and offers Retry when given one — never an empty list.
  */
-export function Loaded<T>(props: { view: LoadView<T>; locale: string; retry?: () => void; children: (data: T) => ReactNode }) {
+export function Loaded<T>(props: { view: LoadView<T>; locale: string; retry?: (() => unknown) | undefined; children: (data: T) => ReactNode }) {
   const { view, locale } = props;
   if (view.kind === "loaded") return <>{props.children(view.data)}</>;
   if (view.kind === "loading") return <p className="jini-field-hint" role="status">{t({ locale, key: "Loading…" })}</p>;
@@ -51,7 +51,7 @@ export function Loaded<T>(props: { view: LoadView<T>; locale: string; retry?: ()
     <div className="jini-admin-email-row" role="alert">
       <Chip tone="warning">{t({ locale, key: "Couldn't load" })}</Chip>
       <span className="jini-field-hint">{t({ locale, key: view.message })}</span>
-      {props.retry ? <button type="button" className="btn-secondary" onClick={props.retry}>{t({ locale, key: "Retry" })}</button> : null}
+      {props.retry ? <button type="button" className="btn-secondary" onClick={() => { void props.retry?.(); }}>{t({ locale, key: "Retry" })}</button> : null}
     </div>
   );
 }

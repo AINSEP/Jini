@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { createMcpDeleteHook, prepareDeleteMessage, type DeleteBinding } from '../delete-message.js';
+import { bindDeleteTurn, createMcpDeleteHook, prepareDeleteMessage, type DeleteBinding } from '../delete-message.js';
 import type { DeleteApprovalProposal, DeleteApprovalPort } from '../delete-approval.js';
 import { createNativeDeleteHook } from '../native-delete-hook.js';
 import { executeNativeWithPolicy } from '../native-tool-policy.js';
@@ -147,9 +147,11 @@ it.each(['rm *', 'rm $file', 'rm $(pwd)', 'python -c pass', 'node -e x', 'perl -
 
 it.each([true, false])('limits explicit serial grants to this turn and workspace, valid=%s', async valid => {
   let prompts = 0;
+  mkdirSync(path('d'));
+  for (const name of ['a', 'b', 'c']) writeFileSync(path(`d/${name}`), 'secret');
   const deleteApproval = binding(async () => {
     prompts++;
-    return { approved: true, allowDirectoryForTurn: valid ? root : tmpdir() };
+    return { approved: true, allowDirectoryForTurn: valid ? realpathSync(path('d')) : tmpdir() };
   });
   const validated: string[] = [];
   deleteApproval.port.validatePath = async target => { validated.push(target); return { ok: true }; };
@@ -169,11 +171,11 @@ it.each([true, false])('limits explicit serial grants to this turn and workspace
       } },
     }, { deleteApproval });
   }
-  await run(['a', 'b']);
+  await run(['d/a', 'd/b']);
   expect(prompts).toBe(valid ? 1 : 2);
-  await run(['c']);
+  await run(['d/c']);
   expect(prompts).toBe(valid ? 2 : 3);
-  expect(validated).toEqual(['a', 'b', 'c'].map(path));
+  expect(validated).toEqual(['d/a', 'd/b', 'd/c'].map(path));
 });
 
 it.each(['rmdir a', 'unlink a', 'truncate -s 0 a', 'shred -u a', 'mv b a', 'cp b a', 'echo x > a'])(
@@ -232,3 +234,102 @@ it('does not reuse approved actions, including after unsuccessful execution', as
   expect(await action!(remove)).toMatchObject([{ code: 'DENIED' }]);
   expect(existsSync(path('a'))).toBe(true);
 });
+
+const wholeCall = (requestApproval: DeleteApprovalPort['requestApproval']): DeleteBinding =>
+  ({ ...binding(requestApproval), wholeCall: true });
+
+it('whole-call mode asks once and runs the original call once with its own input', async () => {
+  const cards: DeleteApprovalProposal[] = [];
+  const [action] = await prepareDeleteMessage([call('a', 'b')], wholeCall(async proposal => {
+    cards.push(proposal);
+    return { approved: true };
+  }));
+  const runs: unknown[] = [];
+  const execute = async (input: Record<string, unknown>, context?: { approved: true }) => { runs.push([input, context]); };
+  expect(await action!(execute)).toMatchObject([{ status: 'deleted' }, { status: 'deleted' }]);
+  expect(await action!(execute)).toMatchObject([{ code: 'DENIED' }]);
+  expect(runs).toEqual([[{ paths: ['a', 'b'] }, { approved: true }]]);
+  expect(cards).toMatchObject([{ calls: [{ name: 'remove', input: { paths: ['a', 'b'] }, paths: ['a', 'b'] }] }]);
+});
+
+it.each(['denied', 'changed'] as const)('whole-call mode runs nothing when %s', async reason => {
+  const [action] = await prepareDeleteMessage([call('a', 'b')],
+    wholeCall(async () => ({ approved: reason === 'changed' })));
+  if (reason === 'changed') { unlinkSync(path('b')); writeFileSync(path('b'), 'replaced'); }
+  let runs = 0;
+  const outcomes = await action!(async () => { runs += 1; });
+  expect(runs).toBe(0);
+  expect(outcomes.every(outcome => outcome.status !== 'deleted')).toBe(true);
+  expect(JSON.stringify(outcomes)).toContain(reason === 'denied' ? 'DENIED' : 'CHANGED');
+});
+
+it('whole-call mode keeps the host result and marks the call approved, including under a directory grant', async () => {
+  mkdirSync(path('d'));
+  for (const name of ['d/x', 'd/y']) writeFileSync(path(name), 'secret');
+  let cards = 0;
+  const deleteApproval = wholeCall(async () => {
+    cards += 1;
+    return { approved: true, allowDirectoryForTurn: realpathSync(path('d')) };
+  });
+  const seen: unknown[] = [];
+  const results: unknown[] = [];
+  await runProviderToolTurn({
+    protocol: 'openai', apiKey: 'key', system: '', model: 'model', messages: [], tools: [{ id: 'remove' }],
+    onEvent: () => {}, executeTool: async request => {
+      seen.push(request.deleteApproved);
+      return { content: 'host says no', isError: true };
+    },
+    adapters: { ...providerTurnAdapters, openai: async (required, options) => {
+      for (const name of ['d/x', 'd/y']) {
+        const output = await executeOpenAiToolCalls({ executeTool: options!.executeTool!, calls: [{ id: name, ...call(name) }], onEvent: required.onEvent });
+        results.push(...output.toolResultMessages);
+      }
+      return { finishReason: 'stop', toolTurns: 1 };
+    } },
+  }, { deleteApproval });
+  expect(cards).toBe(1);
+  expect(seen).toEqual([true, true]);
+  expect(JSON.stringify(results)).toContain('host says no');
+  expect(JSON.stringify(results)).not.toContain('Delete failed');
+});
+
+it.each([
+  { approved: false, expired: true },
+  { approved: false, reason: 'expired' },
+  { approved: true, expired: true },
+])('reports an unanswered card as EXPIRED and deletes nothing: %j', async decision => {
+  const b = binding(async () => decision);
+  const [read, deletion] = await prepareDeleteMessage([{ name: 'read', input: {} }, call('a')], {
+    ...b, paths: c => c.name === 'read' ? null : b.paths(c),
+  });
+  expect(read).toBeNull();
+  expect(await deletion!(remove)).toMatchObject([{ status: 'error', code: 'EXPIRED',
+    reason: expect.stringContaining('The approval card expired before anyone answered. Ask again.') }]);
+  const native = createNativeDeleteHook(b);
+  expect(await native({ kind: 'native', tool: 'delete', paths: ['a'] }, async () => { unlinkSync(path('a')); }))
+    .toMatchObject([{ code: 'EXPIRED' }]);
+  expect(existsSync(path('a'))).toBe(true);
+});
+
+it.each(['exact', 'trailing slash', 'dot', 'symlink', 'letter case'])(
+  'never grants the whole workspace root for the turn: %s', async spelling => {
+    const real = realpathSync(root);
+    symlinkSync(real, path('self'));
+    const upper = real.toUpperCase();
+    const grants: Record<string, string> = {
+      exact: real, 'trailing slash': `${real}/`, dot: `${real}/.`, symlink: join(real, 'self'),
+      // Only a case-insensitive disk has a second spelling of the same folder.
+      'letter case': existsSync(upper) ? upper : real,
+    };
+    let prompts = 0;
+    const b = bindDeleteTurn(binding(async () => {
+      prompts++;
+      return { approved: true, allowDirectoryForTurn: grants[spelling]! };
+    }), new AbortController().signal);
+    for (const name of ['a', 'b']) {
+      const [action] = await prepareDeleteMessage([call(name)], b);
+      expect(await action!(remove)).toMatchObject([{ status: 'deleted' }]);
+    }
+    expect(prompts).toBe(2);
+  },
+);

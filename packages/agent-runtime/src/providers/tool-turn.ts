@@ -198,11 +198,19 @@ function createMessageDispatcher(input: InternalTurnInput, published: ReadonlyMa
     const { snapshot, action } = actions.get(call)!;
     actions.delete(call);
     if (!action) return input.executeTool(snapshot);
+    if (input.deleteApproval.wholeCall) return dispatchWholeCall(snapshot, action);
     const outcomes = await action(async args => {
       const result = await input.executeTool({ ...snapshot, input: args });
       if (result.isError) throw new Error('Delete failed');
     });
     return { content: JSON.stringify(outcomes), isError: outcomes.some(item => item.status !== 'deleted' && item.status !== 'missing') };
+  }
+  async function dispatchWholeCall(call: ProviderToolCall, action: DeleteAction): Promise<ProviderToolResult> {
+    let result: ProviderToolResult | undefined;
+    const outcomes = await action(async args => {
+      result = await input.executeTool({ ...call, input: args, deleteApproved: true });
+    });
+    return result ?? { content: JSON.stringify(outcomes), isError: true };
   }
   return { prepareMessage, dispatch };
 }

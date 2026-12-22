@@ -39,11 +39,11 @@ type Selection = { from: number; to: number; text: string };
 const documentHooks = { useEditor, useEditorState, useDocumentHandle };
 
 type Props = {
-  hooks?: typeof documentHooks;
-  fetchImage?: typeof fetch;
-  html: string; readOnly?: boolean; label: string; imageSource?: EditorImageSource; Glyph: EditorIcon;
-  handle?: Ref<WordProcessorHandle | null>;
-  allowLocalLink?: (href: string) => boolean;
+  hooks?: typeof documentHooks | undefined;
+  fetchImage?: typeof fetch | undefined;
+  html: string; readOnly?: boolean | undefined; label: string; imageSource?: EditorImageSource | undefined; Glyph: EditorIcon;
+  handle?: Ref<WordProcessorHandle | null> | undefined;
+  allowLocalLink?: ((href: string) => boolean) | undefined;
   onChange: (html: string) => void; onSelection: (selection: Selection | null) => void;
 };
 
@@ -104,12 +104,15 @@ function ImageUpload({ editor, input }: { editor: Editor; input: React.RefObject
       report('Choose a PNG, JPEG, GIF, or WebP image up to 2 MB.');
       return;
     }
+    const field = input.current;
+    const isCurrent = () => field !== null && input.current === field && !editor.isDestroyed;
     const reader = new FileReader();
     reader.onload = () => {
-      if (!editor.isDestroyed) editor.chain().focus().setImage({ src: String(reader.result), alt: image.name }).run();
+      if (!isCurrent()) return;
+      editor.chain().focus().setImage({ src: String(reader.result), alt: image.name }).run();
       report('');
     };
-    reader.onerror = () => report('Could not read the image.');
+    reader.onerror = () => { if (isCurrent()) report('Could not read the image.'); };
     reader.readAsDataURL(image);
   };
   return <>

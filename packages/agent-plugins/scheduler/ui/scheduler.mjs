@@ -1,43 +1,48 @@
-const markup = `  <header><h2>Scheduler</h2><button type="button" data-new>New schedule</button></header>
+import { schedulerTranslator } from './copy.mjs';
+
+const escapes = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const escapeHtml = value => String(value).replace(/[&<>"']/g, character => escapes[character]);
+
+const markup = (h) => `  <header><h2>${h('Scheduler')}</h2><button type="button" data-new>${h('New schedule')}</button></header>
   <p role="status" data-status></p>
-  <ul data-list aria-label="Schedules"></ul>
+  <ul data-list aria-label="${h('Schedules')}"></ul>
   <form data-editor hidden>
     <h3 data-editor-title></h3>
-    <label>Name <input name="name" required></label>
-    <label>Job <select name="job" required></select></label>
-    <label>Job input <textarea name="input" required></textarea></label>
-    <label>Repeat <select name="kind">
-      <option value="once">Once</option><option value="hourly">Hourly</option>
-      <option value="daily">Daily</option><option value="weekdays">Weekdays</option>
-      <option value="weekly">Weekly</option><option value="cron">Cron</option>
+    <label>${h('Name')} <input name="name" required></label>
+    <label>${h('Job')} <select name="job" required></select></label>
+    <label>${h('Job input')} <textarea name="input" required></textarea></label>
+    <label>${h('Repeat')} <select name="kind">
+      <option value="once">${h('Once')}</option><option value="hourly">${h('Hourly')}</option>
+      <option value="daily">${h('Daily')}</option><option value="weekdays">${h('Weekdays')}</option>
+      <option value="weekly">${h('Weekly')}</option><option value="cron">${h('Cron')}</option>
     </select></label>
-    <label data-field="timezone">Time zone <input name="timezone" required></label>
-    <label data-field="at">Date and time <input type="datetime-local" name="at" step="0.001" required></label>
-    <label data-field="minute">Minute of the hour <input type="number" min="0" max="59" name="minute" required></label>
-    <label data-field="time">Time <input type="time" name="time" required></label>
-    <label data-field="weekday">Day <select name="weekday">
-      <option value="0">Sunday</option><option value="1">Monday</option><option value="2">Tuesday</option>
-      <option value="3">Wednesday</option><option value="4">Thursday</option>
-      <option value="5">Friday</option><option value="6">Saturday</option>
+    <label data-field="timezone">${h('Time zone')} <input name="timezone" required></label>
+    <label data-field="at">${h('Date and time')} <input type="datetime-local" name="at" step="0.001" required></label>
+    <label data-field="minute">${h('Minute of the hour')} <input type="number" min="0" max="59" name="minute" required></label>
+    <label data-field="time">${h('Time')} <input type="time" name="time" required></label>
+    <label data-field="weekday">${h('Day')} <select name="weekday">
+      <option value="0">${h('Sunday')}</option><option value="1">${h('Monday')}</option><option value="2">${h('Tuesday')}</option>
+      <option value="3">${h('Wednesday')}</option><option value="4">${h('Thursday')}</option>
+      <option value="5">${h('Friday')}</option><option value="6">${h('Saturday')}</option>
     </select></label>
-    <label data-field="expression">Cron expression <input name="expression" required></label>
+    <label data-field="expression">${h('Cron expression')} <input name="expression" required></label>
     <output data-preview aria-live="polite"></output>
-    <label>Missed runs <select name="missedRun"><option value="catch-up-one">Run once on return</option><option value="skip">Skip</option></select></label>
-    <details>
-      <summary>Run limits and spending</summary>
-      <label>Model cost per run (USD) <input name="cost" type="number" min="0.000001" step="0.000001" placeholder="Use job default"></label>
-      <label><span><input name="autoPay" type="checkbox"> Allow auto-pay</span></label>
-      <label>Spending cap <input name="spendCap" type="number" min="0" step="0.000001"></label>
-      <label>Spending currency <input name="currency" placeholder="USD"></label>
-      <label>Cap period <select name="period">
-        <option value="run">Per run</option><option value="day">Per day</option>
-        <option value="week">Per week</option><option value="month">Per month</option>
+    <label>${h('Missed runs')} <select name="missedRun"><option value="catch-up-one">${h('Run once on return')}</option><option value="skip">${h('Skip')}</option></select></label>
+    <details data-limits>
+      <summary>${h('Run limits and spending')}</summary>
+      <label>${h('Model cost per run (USD)')} <input name="cost" type="number" min="0.000001" step="0.000001" placeholder="${h('Use job default')}"></label>
+      <label><span><input name="autoPay" type="checkbox"> ${h('Allow auto-pay')}</span></label>
+      <label>${h('Spending cap')} <input name="spendCap" type="number" min="0" step="0.000001"></label>
+      <label>${h('Spending currency')} <input name="currency" placeholder="USD"></label>
+      <label>${h('Cap period')} <select name="period">
+        <option value="run">${h('Per run')}</option><option value="day">${h('Per day')}</option>
+        <option value="week">${h('Per week')}</option><option value="month">${h('Per month')}</option>
       </select></label>
     </details>
-    <div><button type="submit">Save</button><button type="button" data-close-editor>Close</button></div>
+    <div><button type="submit">${h('Save')}</button><button type="button" data-close-editor>${h('Close')}</button></div>
   </form>
-  <aside data-history hidden aria-label="Run history">
-    <header><h3>Run history</h3><button type="button" data-close-history>Close</button></header>
+  <aside data-history hidden aria-label="${h('Run history')}">
+    <header><h3>${h('Run history')}</h3><button type="button" data-close-history>${h('Close')}</button></header>
     <ol data-runs></ol>
   </aside>
 `;
@@ -47,8 +52,8 @@ const fields = {
   weekdays: ['time', 'timezone'], weekly: ['time', 'weekday', 'timezone'], cron: ['expression', 'timezone'],
 };
 
-function format(at, timeZone) {
-  return at == null ? 'No upcoming run' : new Intl.DateTimeFormat(undefined, {
+function format(at, timeZone, { t, locale }) {
+  return at == null ? t('No upcoming run') : new Intl.DateTimeFormat(locale, {
     dateStyle: 'medium', timeStyle: 'short', timeZone,
   }).format(at);
 }
@@ -94,22 +99,27 @@ function loadJobFields(form, job) {
   form.elements.input.value = JSON.stringify(job?.input ?? { text: '' }, null, 2);
 }
 
-function preserveLegacyJob(form, row) {
+function preserveLegacyJob(form, row, t) {
   // Legacy prompt rows have no job descriptor. A metadata edit must preserve that representation.
   form.elements.job.querySelector('[data-legacy]')?.remove();
   if (!row || row.job) return;
-  const option = textElement(form.ownerDocument, 'option', 'Existing agent prompt');
+  const option = textElement(form.ownerDocument, 'option', t('Existing agent prompt'));
   option.value = 'agent-prompt';
   option.dataset.legacy = '';
   form.elements.job.prepend(option);
   form.elements.job.value = option.value;
 }
 
+function microsToUnits(micros) {
+  return micros == null ? '' : micros / 1_000_000;
+}
+
 function loadLimits(form, row) {
+  if (!form.querySelector('[data-limits]')) return;
   const { limits, spend } = row;
-  form.elements.cost.value = limits?.costMicros == null ? '' : limits.costMicros / 1_000_000;
+  form.elements.cost.value = microsToUnits(limits?.costMicros);
   form.elements.autoPay.checked = spend?.autoPay === true;
-  form.elements.spendCap.value = spend?.capMicros == null ? '' : spend.capMicros / 1_000_000;
+  form.elements.spendCap.value = microsToUnits(spend?.capMicros);
   form.elements.currency.value = spend?.currency ?? '';
   form.elements.period.value = spend?.per ?? 'run';
 }
@@ -130,7 +140,9 @@ function editorSpend(values, previous) {
     ...(currency ? { currency } : {}), per: values.get('period') };
 }
 
-function editRunSettings(values, previous = {}) {
+function editRunSettings(form, values, previous = {}) {
+  // Without the section the page has no say in limits or spending, so the patch must not mention them.
+  if (!form.querySelector('[data-limits]')) return {};
   const limits = editorLimits(values, previous.limits);
   const spend = editorSpend(values, previous.spend);
   const changes = {};
@@ -157,8 +169,13 @@ function textElement(doc, tag, text) {
 }
 
 /** The host supplies the same framework-free rules used by its React picker. */
-export function mountScheduler({ root, invoke, rules }) {
-  root.innerHTML = markup;
+export function mountScheduler({ root, invoke, rules }, { showRunLimits = true, locale, translate } = {}) {
+  const language = locale ?? (root.closest('[lang]')?.lang || undefined);
+  const t = schedulerTranslator({ locale: language, translate });
+  const dates = { t, locale: language };
+  root.setAttribute('aria-label', t('Scheduler'));
+  root.innerHTML = markup(key => escapeHtml(t(key)));
+  if (!showRunLimits) root.querySelector('[data-limits]').remove();
   const doc = root.ownerDocument;
   const abort = new AbortController();
   const find = selector => root.querySelector(selector);
@@ -176,10 +193,10 @@ export function mountScheduler({ root, invoke, rules }) {
   }
   async function perform(action) {
     try { status.textContent = ''; await action(); }
-    catch (error) { status.textContent = error.message; }
+    catch (error) { status.textContent = t(error.message); }
   }
   function button(label, action) {
-    const element = textElement(doc, 'button', label);
+    const element = textElement(doc, 'button', t(label));
     element.type = 'button';
     element.addEventListener('click', () => void perform(action), { signal: abort.signal });
     return element;
@@ -187,24 +204,24 @@ export function mountScheduler({ root, invoke, rules }) {
   function edit(row) {
     editing = row;
     initialize(form, row, context, rules);
-    preserveLegacyJob(form, row);
-    find('[data-editor-title]').textContent = row ? 'Edit schedule' : 'New schedule';
+    preserveLegacyJob(form, row, t);
+    find('[data-editor-title]').textContent = t(row ? 'Edit schedule' : 'New schedule');
     form.hidden = false;
     form.elements.name.focus();
   }
   async function showHistory(row) {
     const entries = await call('history', { id: row.id });
     find('[data-runs]').replaceChildren(...entries.map(run => textElement(doc, 'li',
-      `${format(run.startedAt, context.timeZone)} · ${run.status} · ${run.error ?? run.summary ?? ''}`)));
-    if (!entries.length) find('[data-runs]').append(textElement(doc, 'li', 'No runs yet'));
+      `${format(run.startedAt, context.timeZone, dates)} · ${t(run.status)} · ${run.error ?? run.summary ?? ''}`)));
+    if (!entries.length) find('[data-runs]').append(textElement(doc, 'li', t('No runs yet')));
     history.hidden = false;
   }
   function renderRow(row) {
     const item = doc.createElement('li');
     const { id, revision: expectedRevision } = row;
     item.append(textElement(doc, 'strong', row.name),
-      textElement(doc, 'span', format(row.nextRunAt, context.timeZone)),
-      textElement(doc, 'span', row.lastRun?.status ?? 'No runs yet'),
+      textElement(doc, 'span', format(row.nextRunAt, context.timeZone, dates)),
+      textElement(doc, 'span', t(row.lastRun?.status ?? 'No runs yet')),
       button(row.enabled ? 'Pause' : 'Resume', async () => {
         await call(row.enabled ? 'pause' : 'resume', { id, expectedRevision });
         await refresh();
@@ -214,12 +231,12 @@ export function mountScheduler({ root, invoke, rules }) {
   async function refresh() {
     const { schedules } = await call('list', {});
     find('[data-list]').replaceChildren(...schedules.map(renderRow));
-    if (!schedules.length) status.textContent = 'No schedules yet';
+    if (!schedules.length) status.textContent = t('No schedules yet');
   }
   async function save() {
     const values = new FormData(form);
     const schedule = scheduleFrom(form, rules, editing?.schedule);
-    const patch = { name: values.get('name'), missedRun: values.get('missedRun'), ...editRunSettings(values, editing),
+    const patch = { name: values.get('name'), missedRun: values.get('missedRun'), ...editRunSettings(form, values, editing),
       job: { kind: values.get('job'), input: JSON.parse(values.get('input')) } };
     // Avoid revalidating an unchanged completed once schedule on metadata updates.
     if (schedule !== editing?.schedule) patch.schedule = schedule;
@@ -234,7 +251,7 @@ export function mountScheduler({ root, invoke, rules }) {
     preview.textContent = '';
     if (form.elements.kind.value !== 'cron') return;
     const result = rules.cronPreview({ expression: form.elements.expression.value, timezone: form.elements.timezone.value, now: new Date() });
-    preview.textContent = !result.error ? result.runs.map(at => format(at, form.elements.timezone.value)).join(' · ') : result.error;
+    preview.textContent = !result.error ? result.runs.map(at => format(at, form.elements.timezone.value, dates)).join(' · ') : t(result.error);
   }
 
   find('[data-new]').addEventListener('click', () => edit(), { signal: abort.signal });

@@ -1,3 +1,4 @@
+import { LoadFailure } from "../../react/components/LoadFailure.js";
 import { useId, type ComponentType } from "react";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import type { PublicAssistantSettings } from "@jini-ai/core/contracts/site/api-ai-assistant-api-types";
@@ -51,7 +52,7 @@ export function VisitorAssistantPanel(props: VisitorAssistantPanelProps) {
   const moreInfo = createVisitorMoreInfo({ t });
 
   if (credential.loadState.status === "loading") return <p role="status">{t("Loading saved settings…")}</p>;
-  if (credential.loadState.status === "error") return <p role="alert">{t(credential.loadState.message)}</p>;
+  if (credential.loadState.status === "error") return <LoadFailure message={t("Could not load saved settings.")} detail={t(credential.loadState.message)} onRetry={credential.reload} t={t} />;
 
   return (
     <div className="jini-visitor-assistant">

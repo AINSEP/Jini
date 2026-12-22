@@ -131,6 +131,32 @@ const ROUTINE_COPY = {
   bn: ['রুটিন তৈরি করুন', 'রুটিন বিরতি দিন', 'রুটিন আবার চালু করুন', 'রুটিন মুছুন', 'সময়সূচি', 'প্রম্পট', 'এজেন্ট', 'মডেল'],
 } as const satisfies Record<keyof typeof APPROVAL_COPY, readonly string[]>;
 
+/** Text for the rows an approval card builds from tool input. `{count}` is replaced with a number. */
+const INPUT_ROW_COPY = {
+  en: ['Not shown above', 'Hidden value, {count} character', 'Hidden value, {count} characters', '{count} more field', '{count} more fields'],
+  es: ['No se muestra arriba', 'Valor oculto, caracteres: {count}', 'Valor oculto, caracteres: {count}', 'Campos adicionales: {count}', 'Campos adicionales: {count}'],
+  id: ['Tidak ditampilkan di atas', 'Nilai disembunyikan, {count} karakter', 'Nilai disembunyikan, {count} karakter', '{count} bidang lainnya', '{count} bidang lainnya'],
+  de: ['Oben nicht angezeigt', 'Verborgener Wert, Zeichen: {count}', 'Verborgener Wert, Zeichen: {count}', 'Weitere Felder: {count}', 'Weitere Felder: {count}'],
+  'zh-CN': ['上方未显示', '已隐藏的值，{count} 个字符', '已隐藏的值，{count} 个字符', '另有 {count} 个字段', '另有 {count} 个字段'],
+  'zh-TW': ['上方未顯示', '已隱藏的值，{count} 個字元', '已隱藏的值，{count} 個字元', '另有 {count} 個欄位', '另有 {count} 個欄位'],
+  'pt-BR': ['Não exibido acima', 'Valor oculto, caracteres: {count}', 'Valor oculto, caracteres: {count}', 'Campos adicionais: {count}', 'Campos adicionais: {count}'],
+  ru: ['Не показано выше', 'Скрытое значение, символов: {count}', 'Скрытое значение, символов: {count}', 'Ещё полей: {count}', 'Ещё полей: {count}'],
+  fa: ['در بالا نمایش داده نشده', 'مقدار پنهان، تعداد نویسه: {count}', 'مقدار پنهان، تعداد نویسه: {count}', 'فیلدهای بیشتر: {count}', 'فیلدهای بیشتر: {count}'],
+  ar: ['غير معروض أعلاه', 'قيمة مخفية، عدد الأحرف: {count}', 'قيمة مخفية، عدد الأحرف: {count}', 'حقول إضافية: {count}', 'حقول إضافية: {count}'],
+  ja: ['上に表示されていない項目', '非表示の値、{count} 文字', '非表示の値、{count} 文字', 'ほかに {count} 項目', 'ほかに {count} 項目'],
+  ko: ['위에 표시되지 않음', '숨겨진 값, {count}자', '숨겨진 값, {count}자', '추가 필드 {count}개', '추가 필드 {count}개'],
+  pl: ['Niepokazane powyżej', 'Ukryta wartość, liczba znaków: {count}', 'Ukryta wartość, liczba znaków: {count}', 'Pozostałe pola: {count}', 'Pozostałe pola: {count}'],
+  hu: ['Fent nem látható', 'Rejtett érték, {count} karakter', 'Rejtett érték, {count} karakter', 'További {count} mező', 'További {count} mező'],
+  fr: ['Non affiché ci-dessus', 'Valeur masquée, caractères : {count}', 'Valeur masquée, caractères : {count}', 'Champs supplémentaires : {count}', 'Champs supplémentaires : {count}'],
+  uk: ['Не показано вище', 'Приховане значення, символів: {count}', 'Приховане значення, символів: {count}', 'Ще полів: {count}', 'Ще полів: {count}'],
+  tr: ['Yukarıda gösterilmeyen', 'Gizli değer, {count} karakter', 'Gizli değer, {count} karakter', '{count} alan daha', '{count} alan daha'],
+  th: ['ไม่ได้แสดงด้านบน', 'ค่าที่ซ่อนไว้ {count} อักขระ', 'ค่าที่ซ่อนไว้ {count} อักขระ', 'อีก {count} ฟิลด์', 'อีก {count} ฟิลด์'],
+  it: ['Non mostrato sopra', 'Valore nascosto, caratteri: {count}', 'Valore nascosto, caratteri: {count}', 'Altri campi: {count}', 'Altri campi: {count}'],
+  hi: ['ऊपर नहीं दिखाया गया', 'छिपा हुआ मान, वर्ण: {count}', 'छिपा हुआ मान, वर्ण: {count}', 'और फ़ील्ड: {count}', 'और फ़ील्ड: {count}'],
+  ur: ['اوپر نہیں دکھایا گیا', 'پوشیدہ قدر، حروف: {count}', 'پوشیدہ قدر، حروف: {count}', 'مزید فیلڈز: {count}', 'مزید فیلڈز: {count}'],
+  bn: ['উপরে দেখানো হয়নি', 'লুকানো মান, অক্ষর: {count}', 'লুকানো মান, অক্ষর: {count}', 'আরও ফিল্ড: {count}', 'আরও ফিল্ড: {count}'],
+} as const satisfies Record<keyof typeof APPROVAL_COPY, readonly string[]>;
+
 /** Translate approval chrome and registered catalog copy, falling back to English or the key.
  * @complexity O(k) time for bounded copy-key lookup, O(1) space; no effects. */
 export function approvalText({ locale, key }: { locale: string; key: string }, _optional = {}): string {
@@ -139,13 +165,18 @@ export function approvalText({ locale, key }: { locale: string; key: string }, _
   return familyText({ locale, key });
 }
 
-/** Chrome, action and routine copy share one lookup: the first family that knows the key wins, an unknown key stays verbatim. */
+function localeCopy(table: Readonly<Record<string, readonly string[]>> & { readonly en: readonly string[] }, locale: string): readonly string[] {
+  return (Object.hasOwn(table, locale) ? table[locale] : undefined) ?? table.en;
+}
+
+/** Chrome, action, routine and input row copy share one lookup: the first family that knows the key wins, an unknown key stays verbatim. */
 function familyText({ locale, key }: { locale: string; key: string }): string {
-  const copy = (Object.hasOwn(APPROVAL_COPY, locale) ? APPROVAL_COPY[locale as keyof typeof APPROVAL_COPY] : undefined) ?? APPROVAL_COPY.en;
-  const actionCopy = (Object.hasOwn(ACTION_COPY, locale) ? ACTION_COPY[locale as keyof typeof ACTION_COPY] : undefined) ?? ACTION_COPY.en;
-  const routineCopy = (Object.hasOwn(ROUTINE_COPY, locale) ? ROUTINE_COPY[locale as keyof typeof ROUTINE_COPY] : undefined) ?? ROUTINE_COPY.en;
+  const copy = localeCopy(APPROVAL_COPY, locale);
+  const actionCopy = localeCopy(ACTION_COPY, locale);
+  const routineCopy = localeCopy(ROUTINE_COPY, locale);
+  const rowCopy = localeCopy(INPUT_ROW_COPY, locale);
   // One table per key family; the first family that knows the key wins, an unknown key stays verbatim.
-  const families: readonly (readonly [readonly string[], readonly string[]])[] = [[copy, KEYS], [actionCopy, ACTION_COPY.en], [routineCopy, ROUTINE_COPY.en]];
+  const families: readonly (readonly [readonly string[], readonly string[]])[] = [[copy, KEYS], [actionCopy, ACTION_COPY.en], [routineCopy, ROUTINE_COPY.en], [rowCopy, INPUT_ROW_COPY.en]];
   for (const [values, keys] of families) {
     const index = keys.indexOf(key);
     if (index >= 0) return values[index] ?? key;

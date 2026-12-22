@@ -28,6 +28,7 @@
     "@jini-ai/protocol": "workspace:*",
     "@jini-ai/provider-plugins": "workspace:*",
     "@jini-ai/ui": "workspace:*",
+    "@jini-ai/ui-kit": "workspace:*",
     "better-sqlite3": "^13.0.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"

@@ -21,6 +21,8 @@ function initInteractiveHtmlEditor(
     fromElement: false,
     components: sourcePlan.html,
     storageManager: { type: 'none' },
+    // GrapesJS defaults this to `true` and, off localhost, posts usage data to app.grapesjs.com.
+    telemetry: false,
     panels: { defaults: [] },
     blockManager: { blocks: [] },
     richTextEditor: { actions: RTE_ACTIONS },

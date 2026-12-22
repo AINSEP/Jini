@@ -37,6 +37,8 @@ export interface CollectionEntriesController {
   contentType: AdminContentType | null | undefined;
   entries: AdminEntry[] | null;
   error: string | null;
+  /** Re-reads the entries; the failed-load box's Try again. */
+  reload?: (() => unknown) | undefined;
   /** Bound translator — `CollectionEntries.tsx`'s only source of UI copy; see this file's own
    *  header. */
   t: (required: { key: string }, optional?: Record<string, never>) => string;
@@ -73,6 +75,6 @@ export function useCollectionEntries(
   const entries: AdminEntry[] | null = list.data?.entries ?? null;
   const error = list.error ? kit.describeApiError({ e: list.error, fallback: kit.translate({ locale: locale, key: "failed to load entries" }) }) : null;
 
-  return { contentType, entries, error, t };
+  return { contentType, entries, error, t, reload: list.refetch };
 }
 
