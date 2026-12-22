@@ -88,3 +88,9 @@ describe('whole-number y ticks', () => {
     expect(wholeNumberTicks({ data: rows(values), valueKey: 'count' })).toEqual({ allowDecimals: true });
   });
 });
+
+it('formats a total and its parts to the same precision', () => {
+  const format = { notation: 'standard', precision: 0 } as const;
+  expect(formatChartValue({ value: 1234.56 }, { notation: 'compact', format })).toBe('1,235');
+  expect(formatChartValue({ value: 1234.56 }, { format })).toBe('1,235');
+});
