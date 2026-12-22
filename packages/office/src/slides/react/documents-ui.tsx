@@ -5,9 +5,22 @@ import { DefaultDialogClose, DefaultEmptyState, DefaultFileDropHint, DefaultGlyp
 import type { DocumentsUi } from './ports.js';
 import { slidesEs } from './slides-i18n.js';
 
+/**
+ * The page can show another route than the address, because a tab opens the deck list without changing
+ * the hash. A link to the hash already in the address fires no `hashchange`, so its click counts as one.
+ */
 const subscribeHash = (change: () => void) => {
+  const followed = ({ target, defaultPrevented, ctrlKey, metaKey, shiftKey }: MouseEvent) => {
+    if (defaultPrevented || ctrlKey || metaKey || shiftKey) return;
+    const link = (target as Element).closest('a');
+    if (link?.hash && link.getAttribute('href') === window.location.hash) change();
+  };
   window.addEventListener('hashchange', change);
-  return () => window.removeEventListener('hashchange', change);
+  document.addEventListener('click', followed);
+  return () => {
+    window.removeEventListener('hashchange', change);
+    document.removeEventListener('click', followed);
+  };
 };
 
 function deliverDownload(blob: Blob, name: string) {

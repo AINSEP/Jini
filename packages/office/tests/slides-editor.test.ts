@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import type { JSDOM } from 'jsdom';
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -656,4 +657,29 @@ it('opens the export menu towards the side that has room', async () => {
     expect(await alignedToStart(-100)).toBe(true);
     expect(await alignedToStart(180)).toBe(false);
   } finally { measure.mockRestore(); }
+});
+
+it('opens a deck from the list when the address already names it', async () => {
+  const fake = fakeHost();
+  const { decks } = fake.bridge;
+  const summary = { id: uuid(1), revision: 1, title: 'Deck 1', theme: 'paper', slideCount: 3 };
+  const { request } = decks;
+  decks.request = (async (input: DeckRequest) => input.type === 'list' ? [summary] : request(input)) as DecksBridge['request'];
+  window.location.hash = slidesHash(uuid(1));
+  await settle();
+  const ui = createDocumentsUi({ decks, invoke: fake.ui.invoke as never }, { initialHash: slidesHash() });
+  await render(createElement(SlidesPage, { ui, bridge: fake.bridge }));
+  await press(host.querySelector<HTMLElement>('.jini-office-slide-tile')!);
+  expect(titleInput().value).toBe('One');
+  window.location.hash = '';
+});
+
+it('counts dialog padding in its width, so the full-window presenter fits', async () => {
+  const style = document.head.appendChild(document.createElement('style'));
+  style.textContent = await readFile(new URL('../src/slides/styles.css', import.meta.url), 'utf8');
+  try {
+    await render(editor(fakeHost()));
+    await press(button('Rename'));
+    expect(window.getComputedStyle(host.querySelector('dialog')!).boxSizing).toBe('border-box');
+  } finally { style.remove(); }
 });
