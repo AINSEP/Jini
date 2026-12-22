@@ -77,6 +77,8 @@ export interface UpdatePostInput {
 
 export interface UpdatePostDeps {
   reservedSegments: ReadonlySet<string>;
+  /** The host's title length limit; `MAX_TITLE_LENGTH` (200) when omitted. */
+  maxTitleLength?: number | undefined;
   postPublicPath: import("./post-slugs.js").PostPublicPathResolver;
   isDeepStrictEqual: typeof isDeepStrictEqual;
   clock: ClockPort;
@@ -124,7 +126,7 @@ export interface UpdatePostOptional {}
 function validateUpdatePostInput(
   input: UpdatePostInput,
   existing: PostRecord,
-  reservedSegments: ReadonlySet<string>
+  { reservedSegments, maxTitleLength }: Pick<UpdatePostDeps, "reservedSegments" | "maxTitleLength">
 ): { title: string; slug: string } {
   const title = input.title.trim();
   assertOptionalBoolean({ value: input.slugFromTitle, name: "slugFromTitle" });
@@ -136,7 +138,7 @@ function validateUpdatePostInput(
   // An UNCHANGED title or slug is not re-validated: a row stored before these bounds existed (or a
   // slug derived before `derivePostSlugBase` bounded it) would otherwise refuse every unrelated edit —
   // a body-only save, and in the Page editor the HTML save that follows its metadata write.
-  if (title !== existing.title) assertTitleWithinLimit({ trimmedTitle: title });
+  if (title !== existing.title) assertTitleWithinLimit({ trimmedTitle: title }, { maxTitleLength });
   // `existing.kind` is immutable (PostKind's own doc: "Fixed at creation; v1 has no post<->page
   // conversion path"), so the row's real kind — not any caller-supplied value, `UpdatePostInput`
   // carries none — is what gates the same root-slug exception `resolveExplicitSlug` applies on create.
@@ -251,7 +253,7 @@ export async function updatePost(
   if (!isPublicPost(existing) || isTrashed(existing)) throw new PostNotFoundError(`post '${input.id}' was not found`);
   assertExpectedVersion({ existing, expectedVersion: input.expectedVersion });
 
-  const fields = validateUpdatePostInput(input, existing, deps.reservedSegments);
+  const fields = validateUpdatePostInput(input, existing, deps);
   const title = fields.title;
   let slug = fields.slug;
   // Validated here, before any further repo access, so a bad date writes nothing; normalized again

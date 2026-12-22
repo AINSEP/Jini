@@ -28,6 +28,8 @@ import type { RuntimeMode } from "@jini-ai/core/contracts/site/core-runtime-mode
 export interface PostToolDeps {
   copyBodyJsonWithFreshEmbedPlacements: typeof import("../widgets/duplicate-embeds.js").copyBodyJsonWithFreshEmbedPlacements;
   reservedSegments: ReadonlySet<string>;
+  /** The host's title length limit (200 when omitted); give `createPostAgentToolCatalog` the same value. */
+  maxTitleLength?: number | undefined;
   postPublicPath: import("./post-slugs.js").PostPublicPathResolver;
   isDeepStrictEqual: typeof isDeepStrictEqual;
   contentReadPermission: string;
@@ -95,7 +97,7 @@ export interface PostToolDeps {
 
 /** Ports and vocabulary fixed by the host binding, separate from each request's repositories. */
 export type PostToolHost = Pick<PostToolDeps,
-  "reservedSegments" | "postPublicPath" | "isDeepStrictEqual" | "copyBodyJsonWithFreshEmbedPlacements" |
+  "reservedSegments" | "maxTitleLength" | "postPublicPath" | "isDeepStrictEqual" | "copyBodyJsonWithFreshEmbedPlacements" |
   "contentPostReadToolId" | "contentReadPermission" | "contentWritePermission" | "assistantActorPluginId" |
   "catalog" | "executeCommand" | "processOutbox" | "withPluginHookRefusals" | "postToolViewDeps" |
   "headerNavigationView" | "readPostTemplateOptions" | "findMediaByIdOrSlug" | "featuredImageRefusals"

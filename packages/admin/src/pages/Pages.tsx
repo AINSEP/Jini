@@ -8,6 +8,7 @@ import { useState, type ComponentType, type ReactNode } from "react";
 
 import { adminHref, navigate } from "../shell/lib/router.js";
 import { TabBar } from "../react/kit.js";
+import { ListTitleLink } from "../react/components/ListTitleLink.js";
 import { pageRowMenuItems } from "./pages-list-rules.js";
 import type { PagesController } from "./hooks/use-pages.hooks.js";
 import type { PageListRow } from "./hooks/pages-port.hooks.js";
@@ -270,12 +271,12 @@ function pagesLinkColumns<Row extends PageListRow, Theme extends PagesThemeTabCo
       // one. `adminHref` (`lib/router.ts`) turns the bare route path into a real `<a href>`.
       // Now: `pageAdminPath` is a host rule and `adminHref` is `shell/lib/router.ts`.
       cell: (page: Row) => (
-        <a
+        <ListTitleLink
+          title={page.title}
+          untitled={t("Untitled")}
           href={adminHref({ routePath: pageAdminPath(page) })}
           {...agentHandle({ handle: `${rowMenuHandleById.get(page.id)}-edit` }, { role: "link", label: "Open this page's editor" })}
-        >
-          {page.title}
-        </a>
+        />
       ),
     },
     {

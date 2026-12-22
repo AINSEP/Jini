@@ -42,7 +42,7 @@ export const PAGES_DICT: Record<string, Record<string, string>> = mergeLocaleOve
   base: { ...PAGES_LOCALES_A, ...PAGES_LOCALES_B, ...PAGES_LOCALES_C, ...PAGES_LOCALES_D },
 }, { overlays: [
   selectTranslations({ dictionary: ADMIN_COMMON_I18N, keys: ["Edit", "Delete", "Creating…", "Title", "Status", "Updated", "More"] }),
-  selectTranslations({ dictionary: POSTS_LIST_I18N, keys: ["Content", "Unpublish", "Slug", 'Actions for "{title}"'] }),
+  selectTranslations({ dictionary: POSTS_LIST_I18N, keys: ["Content", "Unpublish", "Slug", "Untitled", 'Actions for "{title}"'] }),
   selectTranslations({ dictionary: POSTS_TRASH_DIALOG_I18N, keys: ["Move", "Move to trash?", "Move to trash", "to trash? It will disappear from the site and from this list."] }),
   POSTS_LIST_SORT_I18N,
 ] });

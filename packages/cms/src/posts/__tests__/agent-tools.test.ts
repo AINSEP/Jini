@@ -47,3 +47,11 @@ it.each([
   expect(update.inputExample).toMatchObject({ id: expected, expectedVersion: 1 });
   expect(compileCommandValidator({ id: update.name, inputSchema: update.inputSchema, inputExample: update.inputExample! }, { generateExample: false }).validate(update.inputExample)).toEqual([]);
 });
+
+it("publishes the host's title limit on create and leaves the update limit to the server", () => {
+  const catalog = createPostAgentToolCatalog({ editGuidance: "Edit by ID", featuredImageSchema: { description: "Asset" }, postIdSchema: { type: "string" }, tiptapDocSchema: { description: "Document" },
+    copy: { contentPostRead: "articles.inspect", navigate: "browser.go", menuRead: "nav.read", updateMenuTree: "nav.write", fetchPublishedPage: "page.fetch", postPreview: "article.preview", trashRestoreItem: "trash.restore" } }, { maxTitleLength: 80 });
+  const title = (name: string) => (catalog.find(tool => tool.name === name)!.inputSchema as { properties: { title: Record<string, unknown> } }).properties.title;
+  expect(title("content_post_create")).toMatchObject({ maxLength: 80 });
+  expect(title("content_post_update")).not.toHaveProperty("maxLength");
+});
