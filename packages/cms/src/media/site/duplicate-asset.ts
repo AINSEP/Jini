@@ -10,7 +10,7 @@ import { rollbackUploadedMedia, uploadMedia } from "../index.js";
 
 import type { DuplicateResourceHandlerContributor } from "@jini-ai/core/contracts/site/assistant-tool-contributions";
 import type { MediaPublicUrlDeps } from "./contracts.js";
-import { MAX_DOCUMENT_BYTES as MAX_UPLOAD_BYTES } from "../index.js";
+import { MEDIA_MAX_UPLOAD_BYTES } from "@jini-ai/core/contracts/site/media-upload-limits";
 
 /**
  * @file `content_duplicate`'s `"media"` resource — the third resource, and the only one whose rows
@@ -190,7 +190,7 @@ async function uploadDuplicateMedia({ routeDeps, source, bytes, contentType, inp
       credit: source.credit,
       createdByPrincipal: input.principalId,
     },
-  }, { maxUploadBytes: caps.maxUploadBytes ?? MAX_UPLOAD_BYTES, maxVideoUploadBytes: caps.maxVideoUploadBytes });
+  }, { maxUploadBytes: caps.maxUploadBytes ?? MEDIA_MAX_UPLOAD_BYTES, maxVideoUploadBytes: caps.maxVideoUploadBytes });
 
   return created;
 }
