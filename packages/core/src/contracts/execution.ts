@@ -479,7 +479,7 @@ export interface AgentsRescanSignal {
   subscribe(required: { onRescan: (required: { isLatest: () => boolean }) => void }): () => void;
 }
 
-export interface RescanChannel {
+interface RescanChannel {
   postMessage(message: null): void;
   close(): void;
   onmessage: (() => void) | null;
