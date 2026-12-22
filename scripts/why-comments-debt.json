@@ -2840,6 +2840,14 @@
     {
       "id": "1f2281b39eb6",
       "reason": "The default transport changed from the global fetch to pinnedFetch; the comment was updated in place to say so."
+    },
+    {
+      "id": "2329e4077c45",
+      "reason": "Reworded beside the same function: an untouched row is now recognized by its edit version, not by being disabled with empty tool lists."
+    },
+    {
+      "id": "7f94d018807d",
+      "reason": "expectedVersion no longer defaults to 0; a missing one is a 400, and the test comment keeps the part that is still true."
     }
   ]
 }

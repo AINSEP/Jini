@@ -425,8 +425,9 @@ function stdioSaveFields({ args = [], cwd, env }: NonNullable<PlannedAgentPlugin
 
 /** Whether a row this same plugin provisioned still sits at an endpoint or auth mode the plugin no
  *  longer declares AND nobody has edited or signed in to it. Such a row holds nothing an operator
- *  chose, only provisioning's own defaults. It is re-provisioned from the current declaration (rule
- *  1b in this file's header).
+ *  chose, only provisioning's own defaults plus, at most, a registered OAuth client minted for the
+ *  OLD endpoint, which must not carry over to the new one. It is re-provisioned from the current
+ *  declaration (rule 1b in this file's header).
  *  @complexity O(1) plus two short JSON parses. */
 function isStaleUntouchedProvisioning({ existing, planned, projections }: { existing: AgentPluginMcpRecord; planned: PlannedAgentPluginMcpUpsert; projections: AgentPluginMcpProjections }, _options = {}): boolean {
   // Saved tokens (OAuth or a pasted access token) mean someone signed in: the row may differ from
