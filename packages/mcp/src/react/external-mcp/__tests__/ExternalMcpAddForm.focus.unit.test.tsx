@@ -15,7 +15,7 @@ it("focuses the first field on open and closes on Escape without cancelling the 
   render(<ExternalMcpAddFormSection {...props} />);
 
   const field = screen.getByRole("textbox", { name: "Name" });
-  expect(field).toHaveFocus();
+  expect(document.activeElement).toBe(field);
   fireEvent.keyDown(field, { key: "Escape" });
   expect(onClose).toHaveBeenCalledOnce();
   expect(onCancel).not.toHaveBeenCalled();

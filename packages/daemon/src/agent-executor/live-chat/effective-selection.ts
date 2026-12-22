@@ -1,4 +1,4 @@
-/** Argv spellings of the model and effort: plain flags, or the `-c key="value"` pairs of Codex app-server. */
+/** Argv spellings of the model and effort: plain flags, or the `-c key="value"` pairs of a config-override CLI. */
 const MODEL_KEYS = { flags: ['--model'], config: 'model' };
 const EFFORT_KEYS = { flags: ['--effort', '--thinking'], config: 'model_reasoning_effort' };
 

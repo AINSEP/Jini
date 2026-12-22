@@ -98,11 +98,18 @@ function savedFailureReason(events: ChatMessage['events']): string | null {
 
 const VISIBLE_REASON_LIMIT = 200;
 
+type SavedFailure = NonNullable<ReturnType<typeof savedFailureRecord>>;
+
+function reportedFailureLine({ failure }: { failure: SavedFailure }): string | undefined {
+  const { vendorMessage, stderrTail } = failure;
+  return vendorMessage?.split('\n', 1)[0]?.trim()
+    || stderrTail?.split('\n').findLast((entry) => entry.trim())?.trim();
+}
+
 /** The one line that says what went wrong, from whatever the record has. */
-function visibleFailureLine({ failure }: { failure: NonNullable<ReturnType<typeof savedFailureRecord>> }): string | undefined {
-  const { vendorMessage, stderrTail, status, exitCode, signal } = failure;
-  const line = vendorMessage?.split('\n', 1)[0]?.trim()
-    || stderrTail?.split('\n').findLast((entry) => entry.trim())?.trim()
+function visibleFailureLine({ failure }: { failure: SavedFailure }): string | undefined {
+  const { status, exitCode, signal } = failure;
+  const line = reportedFailureLine({ failure })
     || (status && `HTTP ${status}`)
     || (exitCode === undefined ? signal : `exit ${exitCode}`);
   return line && line.length > VISIBLE_REASON_LIMIT ? `${line.slice(0, VISIBLE_REASON_LIMIT)}…` : line;

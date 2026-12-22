@@ -217,7 +217,7 @@ describe('useSourceConfigList', () => {
       const port = fakePort({ fetchSources: vi.fn().mockResolvedValue([SEED]), updateSource });
       const { result } = renderHook(() => useSourceConfigList({ port }));
       await waitFor(() => expect(result.current.sources).toEqual([SEED]));
-      let updatePromise!: Promise<void>;
+      let updatePromise!: ReturnType<typeof result.current.update>;
       act(() => {
         updatePromise = result.current.update('a', { enabled: false });
       });

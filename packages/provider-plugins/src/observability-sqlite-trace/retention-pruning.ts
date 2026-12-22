@@ -214,6 +214,10 @@ interface Pass extends Omit<Batch, 'pressure' | 'pressureBatchSize'> {
   keepGoing: () => boolean;
 }
 
+function passIsDone({ bytes, target, pressure, selected }: { bytes: number; target: number; pressure: boolean; selected: number }) {
+  return bytes <= target && (pressure || selected < BATCH_SIZE);
+}
+
 async function prunePass(pass: Pass) {
   const { db, maxBytes, usedBytes, includeStandalone, children } = pass;
   let { bytes } = pass;
@@ -232,8 +236,7 @@ async function prunePass(pass: Pass) {
       // Escalate bounded batches when many small rows contribute to excess storage.
       pressureBatchSize = Math.min(pressureBatchSize * 2, BATCH_SIZE);
     }
-    if (bytes <= target && (pressure || selected.length < BATCH_SIZE)) break;
-    if (!pass.keepGoing()) break;
+    if (passIsDone({ bytes, target, pressure, selected: selected.length }) || !pass.keepGoing()) break;
   }
   return { removed, overBudget: bytes > maxBytes };
 }

@@ -49,7 +49,7 @@ function MicStatus({ view, label }: { view: MicButtonView; label: string }): Rea
   );
 }
 
-function pointerBindings(actions: HoldActions, keepHoldOutside: boolean) {
+function pointerBindings(actions: HoldActions, keepHoldOutside = false) {
   if (keepHoldOutside) return primaryPointerHoldHandlers(actions);
   const pointer = { trigger: "pointer" };
   const release = () => actions.endHold(pointer);
@@ -62,7 +62,7 @@ function pointerBindings(actions: HoldActions, keepHoldOutside: boolean) {
 }
 
 export function PushToTalkMicButton({
-  source, onTranscript, notice, keepHoldOutside = false, appName, describeUnavailable, resolveTextarea,
+  source, onTranscript, notice, keepHoldOutside, appName, describeUnavailable, resolveTextarea,
   useTHook = useIdentityTranslation,
   usePushToTalkHook = usePushToTalk,
   useMicButtonViewHook = useMicButtonView,
