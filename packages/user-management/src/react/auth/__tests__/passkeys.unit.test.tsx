@@ -93,6 +93,7 @@ test('passkey settings render the credentials of the injected hook and revoke th
   }));
   render(<PasskeySettings port={{} as never} translate={translate} usePasskeySettingsHook={useFake as never} />);
   expect(screen.getByRole('heading', { name: 'Passkeys' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Remove passkey 1' })).toHaveClass('jini-btn-danger');
   await user.click(screen.getByRole('button', { name: 'Add passkey' }));
   expect(action).toHaveBeenCalledWith();
 });
