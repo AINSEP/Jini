@@ -11,8 +11,8 @@
  * ```
  *
  * There is no default for `workingDirectoryAccess` or `composerSlots`, since both depend on the
- * host: a desktop host passes its preload bridge (see `examples/reference-desktop`), and a browser
- * host can use `createBrowserWorkingDirectoryAccess` from `@jini-ai/admin`.
+ * host: a desktop host passes a `ChatPaneWorkingDirectoryAccess` backed by its own preload bridge
+ * (see `examples/reference-desktop/src/preload.cts`).
  */
 import { createDaemonAttachmentUploader } from './create-daemon-attachment-uploader.js';
 import { createDaemonRuntimeAccess, type DaemonConnection } from './create-daemon-runtime-access.js';
