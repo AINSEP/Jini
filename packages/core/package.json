@@ -339,6 +339,7 @@
         "./fetch": "fetch",
         "./settings": "settings",
         "./operator-locale": "settings",
+        "./recoverable-lazy": "stale-chunk",
         "./provider-registry": "providers",
         "./provider-entry": "providers",
         "./provider-entry/testkit": "providers",
