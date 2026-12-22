@@ -60,7 +60,8 @@ function StickyCard({ note, native, busy, focus, remove, ui, useSortableHook = u
       <StickyActions ui={ui} note={note} native={native} busy={action.busy} run={action.run} remove={remove} />
     </header>
     <StickyEditor ui={ui} note={note} save={(input) => invoke('stickies.update', { id: note.id, ...input })}
-      convert={async () => {
+      draftControls
+      convert={ui.tasksAvailable === false ? undefined : async () => {
         const { id } = await invoke('stickies.to_todo', { id: note.id });
         ui.navigate((await invoke('task.open', { id })).href);
       }} />
