@@ -69,7 +69,9 @@ function DeckOverlays({ ui, deck, bridge, write, presentation, controller }: Pic
 
 function DeckSession({ ui, deck, bridge, write, presentation, onRequestDelete, children, useDeckControllerHook = useDeckController,
   useSlideDropHook = useSlideDrop, useEditorFullscreenHook = ui.useFullscreen ?? useEditorFullscreen }: SessionProps) {
-  const { fullscreen, toggle } = useEditorFullscreenHook();
+  // The slides root also holds the drag preview, so it goes full screen when there is one around the editor.
+  const { fullscreen, toggle, fallback } = useEditorFullscreenHook(() => root.current
+    && (root.current.closest('.jini-office-slides-root') ?? root.current));
   const controller = useDeckControllerHook({ ui, deck, bridge, write, onRequestDelete, fullscreen, toggleFullscreen: toggle });
   const { editor, action, state, run, root, openTool } = controller;
   const { library } = bridge;
@@ -80,6 +82,7 @@ function DeckSession({ ui, deck, bridge, write, presentation, onRequestDelete, c
   const notices = <DeckNotices ui={ui} action={action} droppable={Boolean(library)} over={drop.over} />;
   return <DeckContext.Provider value={{ editor, internals }}>
     <section className="jini-office-slides-editor" ref={root} tabIndex={-1} data-fullscreen={fullscreen ? 'true' : undefined}
+      data-fullscreen-fallback={fullscreen && fallback ? '' : undefined}
       {...drop.handlers}>
       {withNotices(children === undefined ? defaultLayout : children, notices)}
       <DeckOverlays ui={ui} deck={deck} bridge={bridge} write={write} presentation={presentation} controller={controller} />

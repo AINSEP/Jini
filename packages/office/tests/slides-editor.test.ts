@@ -438,3 +438,31 @@ it('hands the sorter a drag preview with no controls and no page data', async ()
   expect(preview.querySelector('.jini-office-slide-thumbnail-cover strong')?.textContent).toBe('Two');
   expect(host.querySelector('output')!.querySelector('button, [data-record-id], [data-record-kind]')).toBeNull();
 });
+
+async function toggleFullscreen(request: ((this: Element) => Promise<void>) | undefined) {
+  Object.defineProperty(window.HTMLElement.prototype, 'requestFullscreen', { configurable: true, value: request });
+  await render(editor(fakeHost()));
+  await press(button('Full screen'));
+  delete (window.HTMLElement.prototype as { requestFullscreen?: unknown }).requestFullscreen;
+  return host.querySelector<HTMLElement>('.jini-office-slides-editor')!;
+}
+
+it.each([['the editor', ''], ['the slides root around it', 'jini-office-slides-root']])(
+  'asks the browser to make %s full screen', async (_, containerClass) => {
+    host.className = containerClass;
+    const requested: Element[] = [];
+    const section = await toggleFullscreen(async function (this: Element) { requested.push(this); });
+    expect(requested).toEqual([containerClass ? host : section]);
+    expect(section.getAttribute('data-fullscreen')).toBe('true');
+    expect(section.hasAttribute('data-fullscreen-fallback')).toBe(false);
+    host.className = '';
+  });
+
+it.each([['refuses', () => Promise.reject(new Error('refused'))], ['cannot do it', undefined]])(
+  'covers the window when the browser %s, until Escape', async (_, request) => {
+    const section = await toggleFullscreen(request);
+    expect(section.hasAttribute('data-fullscreen-fallback')).toBe(true);
+    await act(async () => { section.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    expect(section.hasAttribute('data-fullscreen')).toBe(false);
+    expect(section.hasAttribute('data-fullscreen-fallback')).toBe(false);
+  });

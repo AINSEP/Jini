@@ -239,6 +239,14 @@
 .jini-office-slide-nav span { min-width: 3.25em; text-align: center; font-variant-numeric: tabular-nums; }
 [dir='rtl'] .jini-office-slide-nav button svg { transform: scaleX(-1); }
 
+/* Full screen: the requested element, or one that covers the window where the browser refuses. */
+.jini-office-slides-root:fullscreen, .jini-office-slides-editor:fullscreen { overflow: auto; background: var(--jini-office-slides-surface, var(--jini-surface, Canvas)); color: var(--jini-office-slides-fg, var(--jini-text, CanvasText)); }
+.jini-office-slides-root:has(> .jini-office-slides-editor[data-fullscreen-fallback]), .jini-office-slides-editor[data-fullscreen-fallback] {
+  position: fixed; inset: 0; z-index: 1000; overflow: auto; background: var(--jini-office-slides-surface, var(--jini-surface, Canvas)); color: var(--jini-office-slides-fg, var(--jini-text, CanvasText));
+}
+.jini-office-slides-editor[data-fullscreen='true'] .jini-office-slide-stage .jini-office-slide-preview {
+  width: min(100%, calc(max(240px, 100dvh - 190px) * 16 / 9));
+}
 @container jini-office-slides-content (max-width: 740px) {
   .jini-office-slides-editor { height: auto; min-height: 100%; }
   .jini-office-slide-workspace { grid-template-columns: 1fr; }

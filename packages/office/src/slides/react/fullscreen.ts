@@ -1,18 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-export function useEditorFullscreen() {
+/**
+ * Full screen for one element, or for the whole page without `target`.
+ * `fallback` is true when the browser refused, so the styles have to cover the window instead.
+ */
+export function useEditorFullscreen(target?: () => Element | null): { fullscreen: boolean; toggle(): void; fallback?: boolean } {
   const [fullscreen, setFullscreen] = useState(false);
-  const native = useRef(false);
+  const [fallback, setFallback] = useState(false);
+  const native = useRef<Element | null>(null);
   const mounted = useRef(true);
+  const leave = useCallback((element: Element | null) => {
+    if (element && document.fullscreenElement === element) void document.exitFullscreen().catch(() => {});
+  }, []);
   const exit = useCallback(() => {
     setFullscreen(false);
-    if (native.current && document.fullscreenElement) void document.exitFullscreen().catch(() => {});
-  }, []);
+    setFallback(false);
+    leave(native.current);
+  }, [leave]);
   useEffect(() => {
     mounted.current = true;
     const changed = () => {
-      if (native.current && !document.fullscreenElement) {
-        native.current = false;
+      if (native.current && document.fullscreenElement !== native.current) {
+        native.current = null;
         setFullscreen(false);
       }
     };
@@ -20,16 +29,29 @@ export function useEditorFullscreen() {
     return () => {
       mounted.current = false;
       document.removeEventListener('fullscreenchange', changed);
-      if (native.current && document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+      leave(native.current);
     };
-  }, []);
+  }, [leave]);
+  // The browser only handles Escape for real full screen. A dialog or menu keeps its own Escape.
+  useEffect(() => {
+    if (!fallback) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented && !(event.target as Element).closest?.('dialog')) exit();
+    };
+    document.addEventListener('keydown', escape);
+    return () => document.removeEventListener('keydown', escape);
+  }, [fallback, exit]);
   const enter = () => {
     setFullscreen(true);
-    if (document.fullscreenElement || !document.documentElement.requestFullscreen) return;
-    void document.documentElement.requestFullscreen().then(() => {
-      if (mounted.current) native.current = true;
-      else if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
-    }).catch(() => {});
+    const element = target?.() ?? document.documentElement;
+    // A page that is already full screen has nothing more to ask for.
+    if (element === document.documentElement && document.fullscreenElement) return;
+    const refused = () => { if (mounted.current) setFallback(true); };
+    if (!element.requestFullscreen) return refused();
+    void element.requestFullscreen().then(() => {
+      if (mounted.current) native.current = element;
+      else leave(element);
+    }).catch(refused);
   };
-  return { fullscreen, toggle: fullscreen ? exit : enter };
+  return { fullscreen, toggle: fullscreen ? exit : enter, fallback };
 }
