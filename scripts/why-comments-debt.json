@@ -2844,6 +2844,18 @@
     {
       "id": "89c0eb8dde8e",
       "reason": "Rewritten in place: startInstall now also logs the handoff and a fired fallback, and the comment above it still says that only a failure cancels the fallback."
+    },
+    {
+      "id": "760ac5b9fc57",
+      "reason": "The spreadsheet list now uses the shared file list, which owns the check for a tab switched away while a request is in flight."
+    },
+    {
+      "id": "c11abebf3664",
+      "reason": "Rewritten in place: only a replaced original still belongs to the route. A policy that rethrows the same error is no longer recorded twice."
+    },
+    {
+      "id": "97e1d6db5201",
+      "reason": "The escaping moved to textParagraphs with its reason; the note that the legacy reader exposes text stays at the call."
     }
   ]
 }
