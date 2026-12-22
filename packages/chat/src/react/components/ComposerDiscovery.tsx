@@ -7,6 +7,7 @@ import type { ComposerDiscoveryMatch } from './composer-discovery.js';
 interface AttachmentPicker {
   onFiles: (files: File[]) => void | Promise<void>;
   accept?: string;
+  description?: string;
   uploading?: boolean;
 }
 
@@ -33,6 +34,8 @@ export interface ComposerDiscoveryMenuProps {
 /** Generic grouped add-menu; the host owns all inventory labels and items. */
 export function ComposerDiscoveryMenu(props: ComposerDiscoveryMenuProps) {
   const inputId = useId();
+  const descriptionId = useId();
+  const attachDescription = props.attachmentPicker?.description;
   const hasItems = props.groups.some((group) => group.items.length > 0);
   if (!hasItems) return null;
 
@@ -83,6 +86,8 @@ export function ComposerDiscoveryMenu(props: ComposerDiscoveryMenuProps) {
                 {...agentHandleProps({}, { base: props.base, action: 'attach', role: 'button', label: props.t('Attach files') })}
                 className="jini-composer-discovery-item"
                 aria-controls={inputId}
+                aria-describedby={attachDescription ? descriptionId : undefined}
+                title={attachDescription || undefined}
                 disabled={props.disabled || props.attachmentPicker.uploading}
                 onClick={() => {
                   props.onClose();
@@ -90,6 +95,8 @@ export function ComposerDiscoveryMenu(props: ComposerDiscoveryMenuProps) {
                 }}
               >
                 {props.t(props.attachmentPicker.uploading ? 'Attaching files…' : 'Attach files')}
+                {/* Hidden from the item's name; `aria-describedby` still reads it. */}
+                {attachDescription ? <small id={descriptionId} className="jini-composer-discovery-note" aria-hidden="true">{attachDescription}</small> : null}
               </button>
             </div>
           ) : null}

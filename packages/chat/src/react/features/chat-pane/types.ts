@@ -432,6 +432,9 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
     options?: ChatPaneAttachmentUploadOptions,
   ) => Promise<ChatAttachment[]>;
   attachmentAccept?: string;
+  /** Says what can be attached: the attach button's tooltip and accessible description, and a line
+   * under "Attach files" in the add menu. Shown as given, so pass it already translated. */
+  attachmentDescription?: string;
   disabled?: boolean;
   runtimePickerPlacement?: RuntimePickerPlacement;
   /** Passed to the runtime picker as `modelMenuFooter`. */

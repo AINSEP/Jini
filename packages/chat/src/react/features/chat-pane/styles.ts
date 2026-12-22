@@ -497,7 +497,8 @@ export const CHAT_PANE_STYLES = `
   border-color: color-mix(in srgb, var(--jini-chat-accent) 68%, var(--jini-chat-border));
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--jini-chat-accent) 10%, transparent);
 }
-.jini-chat-pane__drop-announcement {
+.jini-chat-pane__drop-announcement,
+.jini-chat-pane .jini-composer-attach-description {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -869,6 +870,10 @@ export const CHAT_PANE_STYLES = `
   border: 0;
   border-radius: 7px;
   cursor: pointer;
+}
+.jini-chat-pane .jini-composer-discovery-note {
+  color: var(--jini-chat-muted);
+  font-size: 11px;
 }
 .jini-chat-pane .jini-composer-discovery-item:hover {
   background: var(--jini-chat-panel);
