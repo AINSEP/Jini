@@ -232,6 +232,7 @@ interface RuntimeBarMenusProps {
   onChange: (selection: ChatPaneAgentSelection) => void;
   modelLabel: string;
   t: (key: string) => string;
+  modelMenuFooter: ReactNode;
 }
 
 /**
@@ -241,7 +242,7 @@ interface RuntimeBarMenusProps {
  * selection, so nothing else changed. Either one renders nothing when the agent publishes no
  * choices for it, rather than an empty menu.
  */
-export function RuntimeBarMenus({ base, selectedAgent, value, onChange, modelLabel, t }: RuntimeBarMenusProps): ReactNode {
+export function RuntimeBarMenus({ base, selectedAgent, value, onChange, modelLabel, t, modelMenuFooter }: RuntimeBarMenusProps): ReactNode {
   if (!selectedAgent) return null;
   // Raw catalog ids (an offline fallback list's rows) read as friendly names in the bar and its list.
   const models = concreteModelOptions(selectedAgent).map((row) => ({ ...row, label: friendlyModelLabel({ label: row.label }) }));
@@ -258,7 +259,7 @@ export function RuntimeBarMenus({ base, selectedAgent, value, onChange, modelLab
           label={t('Model')} valueLabel={modelName}
           // The agent icon sits right beside it, so the bar drops the vendor word and caps the rest.
           triggerLabel={shortModelLabel({ label: modelLabel, agentId: selectedAgent.id })}
-          value={selectedModelId} options={models} note={pickerCatalogNote(selectedAgent, t)} width={260}
+          value={selectedModelId} options={models} note={pickerCatalogNote(selectedAgent, t)} width={260} footer={modelMenuFooter}
           onSelect={(model) => onChange(value.reasoning ? resolveChatPaneSelection({
             agents: [selectedAgent], requested: { ...value, model },
           }) : { agentId: value.agentId, model })}

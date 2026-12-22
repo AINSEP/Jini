@@ -122,3 +122,16 @@ it('supports a missing selection even when an option has an empty id', async () 
   expect(onSelect.mock.calls).toEqual([['high']]);
   expect(trigger).toHaveFocus();
 });
+
+describe('RuntimeDropUp footer', () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it('Tab from a choice reaches the host control and keeps the menu open', () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(rect(400));
+    render(<RuntimeDropUp {...props} footer={<button type="button">Model settings</button>} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Model: GPT-5.6-Terra' }));
+    fireEvent.keyDown(screen.getByRole('menuitemradio', { name: 'GPT-5.6-Terra' }), { key: 'Tab' });
+    expect(screen.getByRole('button', { name: 'Model settings' })).toHaveFocus();
+    expect(screen.getByRole('menu', { name: 'Model' })).toBeInTheDocument();
+  });
+});

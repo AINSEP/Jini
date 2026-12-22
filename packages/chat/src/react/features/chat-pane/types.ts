@@ -427,6 +427,8 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
   attachmentAccept?: string;
   disabled?: boolean;
   runtimePickerPlacement?: RuntimePickerPlacement;
+  /** Passed to the runtime picker as `modelMenuFooter`. */
+  runtimeModelMenuFooter?: ReactNode;
   /**
    * `footerAccessories` AND `leadingAccessories` are both excluded here for the same reason:
    * `ChatPane` itself always owns both ends of the composer's slot row. The footer is always the
@@ -482,4 +484,6 @@ export interface AgentRuntimePickerProps {
   /** Changes the API reasoning option through the host’s runtime binding. */
   onByokReasoningChange?: (id: string) => void;
   agentIconBasePath?: string;
+  /** A host control shown under the model choices in the composer bar's model menu. */
+  modelMenuFooter?: ReactNode;
 }
