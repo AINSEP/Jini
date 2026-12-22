@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { createBrowserSlideCapture } from '../src/slides/capture.js';
+import { createBrowserSlideCapture, readSlideText, slideTextScript } from '../src/slides/capture.js';
 
 it('closes only its own context in a browser the host already opened', async () => {
   const session = { send: vi.fn(async () => ({ frameTree: { frame: { id: 'frame' } } })) };
@@ -9,4 +9,9 @@ it('closes only its own context in a browser the host already opened', async () 
   await capture.close();
   expect(context.close).toHaveBeenCalledOnce();
   expect(browser.close).not.toHaveBeenCalled();
+});
+
+it('reads the text a host capture gets from the text script', () => {
+  expect(slideTextScript).toContain('.jini-office-slide');
+  expect(() => readSlideText('not slide text')).toThrow();
 });

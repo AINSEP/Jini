@@ -3652,7 +3652,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/office/slides/html` | `createSlideDocuments`, `sanitizeSlide`, `sanitizeStyle`, `SlideDocuments`, `sanitizeSlideHtml`, `compileSlideCss` | node | unscanned |
 | `@jini-ai/office/slides/sqlite` | `openSlideDecks`, `openSlideMarkups`, `sqliteDeckPersistence`, `ensureSchema`, `slidesMigrations`, `SlidesSqlitePort` | node | unscanned |
 | `@jini-ai/office/slides/pptx` | `createSlideRenderer` | node | unscanned |
-| `@jini-ai/office/slides/capture` | `createBrowserSlideCapture` | node | unscanned |
+| `@jini-ai/office/slides/capture` | `createBrowserSlideCapture`, `slideTextScript`, `readSlideText`, `SlideText`, `SlideTextBox`, `SlideTextRun` | node | unscanned |
 | `@jini-ai/office/slides/capture-electron` | `createElectronSlideCapture` | node | unscanned |
 | `@jini-ai/office/slides/tools` | `registerDeckCommands`, `registerSlideReview`, `registerSlidesTools`, `deckGuidance`, `SlideToolRegistry`, `SlideTool`, `CommandCaller` | node | unscanned |
 | `@jini-ai/office/slides/compatibility` | `deckChannels`, `chatDeckComponentId`, `SlideIds`, `resolveSlideIds` | universal | unscanned |
