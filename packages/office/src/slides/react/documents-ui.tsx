@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { OfficeError } from '../../core/errors.js';
 import type { DecksBridge } from '../../slides.js';
 import { DefaultDialogClose, DefaultEmptyState, DefaultFileDropHint, DefaultGlyph, DefaultIconButton, DefaultPageHeading } from './default-controls.js';
+import { slideError } from './live-decks.js';
 import type { DocumentsUi } from './ports.js';
 import { slidesEs } from './slides-i18n.js';
 
@@ -40,7 +41,7 @@ function useLibraryQuery<T>({ read }: { read: () => Promise<T> }) {
     void read().then(data => {
       if (active) setResult({ data });
     }, (error: unknown) => {
-      if (active) setResult({ error: error instanceof Error ? error.message : 'Could not read Library files.' });
+      if (active) setResult({ error: slideError(error, 'Could not read Library files.') });
     });
     return () => { active = false; };
   }, [read]);
