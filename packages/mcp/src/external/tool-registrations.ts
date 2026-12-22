@@ -77,8 +77,7 @@ async function saveSubmittedExternalMcpConfiguration(
   if (values.id !== undefined && values.id !== save.id) {
     throw new routeDeps.ExternalMcpValidationError("The server ID must match the connection form. Nothing was saved.", "id");
   }
-  const params = { ...values, id: save.id, transport: save.transport, authMode: save.authMode, enabled: save.enabled ?? true,
-    allowedToolNames: save.allowedToolNames ?? "", writeAllowedToolNames: save.writeAllowedToolNames ?? "" };
+  const params = submittedSaveParams({ values, save });
   const saveInput = buildSaveExternalMcpServerInputFromFormParams({ params, workspaceId: routeDeps.workspaceId, principalId });
   await requireMcpSaveApprover({ routeDeps, surfaces, principalId, id: save.id });
   const current = await currentMcpSaveRecord({ routeDeps, id: save.id, expected });
@@ -101,6 +100,19 @@ async function saveSubmittedExternalMcpConfiguration(
   const { connection, connectionCode } = await probeSavedExternalMcpConfiguration({
     server, routeDeps, locale,
   });
+  return savedMcpResult({ routeDeps, expected, server, connection, connectionCode, locale });
+}
+
+/** The reviewed routing fields override whatever the form submitted. */
+function submittedSaveParams({ values, save }: { values: Readonly<Record<string, unknown>>; save: ExternalMcpSaveInput }) {
+  return { ...values, id: save.id, transport: save.transport, authMode: save.authMode, enabled: save.enabled ?? true,
+    allowedToolNames: save.allowedToolNames ?? "", writeAllowedToolNames: save.writeAllowedToolNames ?? "" };
+}
+
+function savedMcpResult({ routeDeps, expected, server, connection, connectionCode, locale }: {
+  routeDeps: ExternalMcpToolDeps; expected: ExternalMcpAccessSnapshot | null; server: ExternalMcpServerView<HostedMcpTokenHint>;
+  connection: string; connectionCode: string; locale: string;
+}): Record<string, unknown> {
   const hint = [routeDeps.formatCredentialHint({ hint: server.accessTokenHint ?? null, locale }), routeDeps.formatCredentialHints({ hints: server.envTokenHints, locale })].filter(Boolean).join(' · ');
   const hintPrefix = hint ? `${hint}. ` : '';
   const savedOff = expected === null && server.transport === 'stdio' && !server.enabled;

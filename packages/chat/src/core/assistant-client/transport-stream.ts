@@ -104,26 +104,33 @@ export function handleByokFrame(
   _optional: Record<string, never> = {},
 ): void {
   if (frame.event === "agent") {
-    const payload = JSON.parse(frame.data) as RunAgentPayload;
-    const translated = runEvents.translateRunAgentPayload({ payload }, {});
-    if (translated) {
-      ctx.collected.push(translated);
-      ctx.handlers.onEvent(translated);
-    }
+    handleAgentFrame({ data: frame.data, ctx });
   } else if (frame.event === "error") {
     reportProviderFailure(ctx, JSON.parse(frame.data));
   } else {
     if (frame.event !== "end") return;
-    const notice = runEvents.terminalReasonNotice({ reason: runEvents.readTerminalReason({ raw: frame.data, wrapped: false }, {}), notice: transport.ports.notices.toolStepLimit }, {});
-    if (notice) {
-      ctx.collected.push(notice);
-      ctx.handlers.onEvent(notice);
-    }
-    const outcome = providerOutcome(frame.data);
-    // A later "stop" does not erase an error already reported in this turn.
-    ctx.handlers.onTurnState?.(ctx.providerFailed && outcome === 'succeeded' ? 'failed' : outcome);
-    ctx.finish();
+    handleEndFrame({ transport, data: frame.data, ctx });
   }
+}
+
+function emitByokEvent(ctx: ByokFrameContext, event: AgentEvent): void {
+  ctx.collected.push(event);
+  ctx.handlers.onEvent(event);
+}
+
+function handleAgentFrame({ data, ctx }: { data: string; ctx: ByokFrameContext }): void {
+  const payload = JSON.parse(data) as RunAgentPayload;
+  const translated = runEvents.translateRunAgentPayload({ payload }, {});
+  if (translated) emitByokEvent(ctx, translated);
+}
+
+function handleEndFrame({ transport, data, ctx }: { transport: TransportCtx; data: string; ctx: ByokFrameContext }): void {
+  const notice = runEvents.terminalReasonNotice({ reason: runEvents.readTerminalReason({ raw: data, wrapped: false }, {}), notice: transport.ports.notices.toolStepLimit }, {});
+  if (notice) emitByokEvent(ctx, notice);
+  const outcome = providerOutcome(data);
+  // A later "stop" does not erase an error already reported in this turn.
+  ctx.handlers.onTurnState?.(ctx.providerFailed && outcome === 'succeeded' ? 'failed' : outcome);
+  ctx.finish();
 }
 
 function providerStatus(value: unknown) {
