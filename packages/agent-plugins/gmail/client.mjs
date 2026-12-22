@@ -35,6 +35,7 @@ export function createMailboxClient({ accessToken, fetch, signal }) {
       await response.body?.cancel();
       throw new MailError(failures.get(response.status) ?? 'Mailbox API returned HTTP ' + response.status + '.');
     }
-    return response.json();
+    // Deleting answers with no content.
+    return response.status === 204 ? {} : response.json();
   };
 }

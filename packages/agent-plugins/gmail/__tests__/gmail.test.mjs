@@ -11,11 +11,12 @@ const draft = { id: 'd1', message: { id: 'm1', threadId: 't1' } };
 const headers = values => Object.entries(values).map(([name, value]) => ({ name, value }));
 const reviewed = { ...draft, message: { ...draft.message, payload: { headers: headers(review) } } };
 
-function harness(responses, { accessToken = 'access-fixture', approve = false } = {}) {
+function harness(responses, { accessToken = 'access-fixture', approve = false, files } = {}) {
   const seen = [];
   const approvals = [];
   const tools = createMailboxTools({
     accessToken,
+    files,
     authorizeWrite(name) {
       approvals.push(name);
       return approve;
@@ -174,6 +175,7 @@ test('requires a host credential and denies every unapproved write before contac
   assert.deepEqual(service.tools.map(tool => [tool.name, tool.annotations.readOnlyHint]), [
     ['mail.search', true], ['mail.list_unread', true], ['mail.read_thread', true],
     ['mail.create_draft', false], ['mail.update_draft', false], ['mail.send_draft', false],
+    ['mail.list_drafts', true], ['mail.read_draft', true], ['mail.delete_draft', false],
   ]);
   assert.equal(service.tools.some(tool => 'accessToken' in tool.inputSchema.properties), false);
   const read = await service.call('mail.list_unread', {});
@@ -245,4 +247,42 @@ test('every part that is not the shown text is named in the attachments', async 
   const result = await service.call('mail.send_draft', { ...version, ...review, body: 'Hello' });
   assert.equal(result.content[0].text, 'The attachments differ from the approved review. The draft now has: '
     + '"image/png" (image/png, 7 bytes); "message/rfc822" (message/rfc822, 9 bytes). Review the draft again.');
+});
+
+test('lists drafts and reads one with its send review', async () => {
+  const listed = harness([{ drafts: [{ id: 'd1' }] }, reviewed]);
+  const list = await listed.call('mail.list_drafts', {});
+  assert.deepEqual(list.structuredContent.drafts.map(row => [row.draftId, row.messageId, row.to, row.subject]),
+    [['d1', 'm1', recipient, 'Status']]);
+  const read = await harness([reviewed]).call('mail.read_draft', { draftId: 'd1' });
+  assert.equal(read.structuredContent.sendReview.subject, 'Status');
+});
+
+test('a draft is deleted only when the recipients and subject match', async () => {
+  const service = harness([reviewed, reviewed, new Response(null, { status: 204 })], { approve: true });
+  const refused = await service.call('mail.delete_draft', { ...version, to: recipient, subject: 'Other' });
+  assert.match(refused.content[0].text, /was not deleted/);
+  const deleted = await service.call('mail.delete_draft', { ...version, to: recipient, subject: 'Status' });
+  assert.equal(deleted.structuredContent.deleted, true);
+  assert.equal(service.seen.at(-1).method, 'DELETE');
+});
+
+test('a host file is attached around the saved draft', async () => {
+  const raw = Buffer.from('To: to@example.test\r\nContent-Type: text/plain\r\n\r\nHello').toString('base64url');
+  const saved = { ...draft, message: { ...draft.message, raw } };
+  const files = { read: async () => ({ name: 'a.pdf', mimeType: 'application/pdf', bytes: Buffer.from('pdf') }) };
+  const service = harness([saved, draft, reviewed], { approve: true, files });
+  const result = await service.call('mail.attach_file', { ...version, fileId: 'f1', fileName: 'a.pdf' });
+  assert.equal(result.structuredContent.messageId, 'm1');
+  const wire = Buffer.from(JSON.parse(service.seen[1].body).message.raw, 'base64url').toString();
+  assert.match(wire, /multipart\/mixed[\s\S]*Content-Type: text\/plain\r\n\r\nHello[\s\S]*filename\*=UTF-8''a\.pdf/);
+});
+
+test('an oversized or unconfigured file is not attached', async () => {
+  assert.equal(harness([]).tools.some(tool => tool.name === 'mail.attach_file'), false);
+  const files = { read: async () => ({ name: 'a.bin', bytes: Buffer.alloc(3 * 1024 * 1024 + 1) }) };
+  const service = harness([{ ...draft, message: { ...draft.message, raw: 'eA' } }], { approve: true, files });
+  const result = await service.call('mail.attach_file', { ...version, fileId: 'f1', fileName: 'a.bin' });
+  assert.match(result.content[0].text, /attachment limit is 3145728 bytes/);
+  assert.equal(service.seen.length, 1);
 });

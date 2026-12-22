@@ -1,7 +1,7 @@
 import { MailError } from './client.mjs';
 import { displayHeader, encodeMessage, excerpt, header, htmlText, messageIds, partText, replyThread } from './message.mjs';
 
-const draftPath = id => 'drafts/' + encodeURIComponent(id);
+export const draftPath = id => 'drafts/' + encodeURIComponent(id);
 const reviewFields = ['from', 'to', 'cc', 'bcc', 'subject'];
 
 async function readReplyContext(request, replyToMessageId) {
@@ -18,7 +18,7 @@ async function readReplyContext(request, replyToMessageId) {
   };
 }
 
-async function readVersion(request, { draftId, messageId }, format) {
+export async function readVersion(request, { draftId, messageId }, format) {
   const draft = await request({ path: draftPath(draftId), query: { format } });
   // Saving another revision changes the provider's current message ID.
   if (draft.message?.id !== messageId) throw new MailError('This draft changed. Review the current version before editing or sending.');
@@ -72,7 +72,7 @@ function reviewText(payload) {
   return { body: shownBody(lines(text)), htmlVersion: htmlNote(plain, html) };
 }
 
-function reviewDraft(payload) {
+export function reviewDraft(payload) {
   const fields = reviewFields.map(name => [name, displayHeader(header(payload, name))]);
   fields.push(['attachments', listAttachments(payload)]);
   // A confirmation must show every recipient and the complete subject.

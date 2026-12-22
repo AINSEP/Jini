@@ -11,8 +11,14 @@ let approvedTool = process.env.JINI_GMAIL_APPROVED_TOOL;
 delete process.env.JINI_GMAIL_ACCESS_TOKEN;
 delete process.env.JINI_GMAIL_APPROVED_TOOL;
 
+// A host that can hand over files by ID names a module exporting a `files` port.
+const filesUrl = process.env.JINI_GMAIL_FILES_MODULE;
+if (filesUrl && !filesUrl.startsWith('file:')) throw new Error('The files module must be a file URL.');
+const files = filesUrl ? (await import(filesUrl)).files : undefined;
+
 const tools = createMailboxTools({
   accessToken,
+  files,
   authorizeWrite(name) {
     // A scoped approval only authorizes the matching tool once in this process.
     if (name !== approvedTool) return false;
