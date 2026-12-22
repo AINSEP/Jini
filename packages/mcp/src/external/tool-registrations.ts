@@ -103,7 +103,16 @@ async function saveSubmittedExternalMcpConfiguration(
   });
   const hint = [routeDeps.formatCredentialHint({ hint: server.accessTokenHint ?? null, locale }), routeDeps.formatCredentialHints({ hints: server.envTokenHints, locale })].filter(Boolean).join(' · ');
   const hintPrefix = hint ? `${hint}. ` : '';
-  return { saved: true, server, connection: connectionCode, message: `${hintPrefix}${connection}` };
+  const savedOff = expected === null && server.transport === 'stdio' && !server.enabled;
+  return { saved: true, server, connection: connectionCode, message: `${hintPrefix}${connection}`, ...(savedOff ? { note: SAVED_OFF_NOTE } : {}) };
+}
+
+const SAVED_OFF_NOTE = 'Saved turned off because it runs a local command. The person turns it on in the external MCP server settings.';
+
+/** A new local command cannot be saved on before the host has approved its stored target, so an
+ * omitted `enabled` means off there. An explicit `true` is still refused by the save check. */
+function defaultNewStdioOff({ save, isNew }: { save: ExternalMcpSaveInput; isNew: boolean }, _optional = {}): ExternalMcpSaveInput {
+  return isNew && save.transport === 'stdio' && save.enabled === undefined ? { ...save, enabled: false } : save;
 }
 
 /** Report reachability after a durable save; probe failure does not undo that save. */
@@ -167,7 +176,7 @@ function externalMcpSaveHandler({ routeDeps, surfaces }: { routeDeps: ExternalMc
         const record = await routeDeps.externalMcpServerRepo.findByServerId({ workspaceId: routeDeps.workspaceId, serverId: modelInput.id });
         const views = await routeDeps.listExternalMcpServerViews({ deps: { repo: routeDeps.externalMcpServerRepo, sealer: routeDeps.siteAssistantSecretSealer }, workspaceId: routeDeps.workspaceId });
         const existing = views.find(view => view.serverId === modelInput.id);
-        const save = mergeExternalMcpSavePrefill({ input: modelInput, existing });
+        const save = defaultNewStdioOff({ save: mergeExternalMcpSavePrefill({ input: modelInput, existing }), isNew: record === null });
         requireKnownMcpSave({ routeDeps, record, input: buildSaveExternalMcpServerInputFromFormParams({ params: { ...save, enabled: save.enabled ?? true }, workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id }) });
         return { save, expected: record ? routeDeps.externalMcpAccessSnapshot({ record }) : null, isUpdate: existing !== undefined, locale, principalId: ctx.principal.id };
       },
