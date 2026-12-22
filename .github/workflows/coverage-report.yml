@@ -92,14 +92,22 @@ jobs:
             buildOutcome: process.env.BUILD_OUTCOME,
           }));
           NODE
+      # upload-artifact's glob follows symlinks, and pnpm's workspace links under node_modules form
+      # cycles: `packages/**` spent 35-50 minutes searching and hit the job timeout. Collect the files
+      # without entering node_modules, keeping the packages/<name>/coverage layout the report reads.
+      - name: Collect coverage files
+        if: ${{ always() }}
+        run: |
+          mkdir -p coverage-upload
+          cp coverage-shard-status.json coverage-upload/
+          find packages -name node_modules -prune -o -path '*/coverage/coverage-final.json' -print0 |
+            xargs -0 -r cp --parents -t coverage-upload
       - name: Upload coverage even after a failed suite or setup
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
           name: coverage-shard-${{ matrix.id }}
-          path: |
-            coverage-shard-status.json
-            packages/**/coverage/coverage-final.json
+          path: coverage-upload/
           if-no-files-found: warn
 
   report:
