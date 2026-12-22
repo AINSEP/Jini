@@ -166,7 +166,8 @@ async function readinessStep(ctx: RunContext<Pick<SiteUpdatePorts, 'readiness' |
       return null;
     }
     const errorId = stepIncident({ ports: ctx.ports, failure: readiness.reason, step: 'Check migration readiness' });
-    const summary = `${errorId}: The database is not ready for this update. Check migration readiness before trying again.`;
+    const summary = withReason(`${errorId}: The database is not ready for this update.`, readiness.reason)
+      + ' Check migration readiness before trying again.';
     log(ctx, 'readiness', 'blocked', summary);
     return finish(ctx, { outcome: 'blocked', summary, backupId, errorId });
   } catch (error) {
@@ -177,7 +178,15 @@ async function readinessStep(ctx: RunContext<Pick<SiteUpdatePorts, 'readiness' |
   }
 }
 
-interface RollbackCause { what: string; summary: string; errorId?: string }
+/** Adds a port's owner-facing reason as its own sentence, without doubling its full stop. */
+function withReason(text: string, reason: string): string {
+  const trimmed = reason.trim();
+  if (!trimmed) return text;
+  return `${text} ${/[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`}`;
+}
+
+/** `reason` is the failed check's owner-facing words; absent when only an incident holds the cause. */
+interface RollbackCause { what: string; summary: string; reason?: string; errorId?: string }
 
 /**
  * Puts the kept previous version back. Deliberately NOT gated on, nor given, the run's abort signal:
@@ -193,7 +202,7 @@ async function rollbackStep(ctx: RunContext<Pick<FinishSiteUpdatePorts, 'ids' | 
     return finish(ctx, { outcome: 'rolled-back', summary: cause.summary, backupId, ...idPart });
   } catch (error) {
     const errorId = stepIncident({ ports: ctx.ports, failure: error, step: 'Roll back site update' }, { errorId: cause.errorId });
-    const summary = `${errorId}: ${cause.what} and going back to ${to} also failed. Restore backup ${backupId} by hand.`;
+    const summary = withReason(`${errorId}: ${cause.what} and going back to ${to} also failed. Restore backup ${backupId} by hand.`, cause.reason ?? '');
     log(ctx, 'rollback', 'failed', summary);
     return finish(ctx, { outcome: 'rollback-failed', summary, backupId, errorId });
   }
@@ -203,21 +212,25 @@ async function verifyStep(ctx: RunContext<FinishSiteUpdatePorts>, backupId: stri
   const { plan } = ctx;
   try {
     const verification = await ctx.ports.site.verifyUpdate({ plan }, { signal: ctx.signal });
-    if (verification.status !== 'healthy') return verifyFailedStep(ctx, backupId, verification.reason);
+    if (verification.status !== 'healthy') return verifyFailedStep(ctx, backupId, { kind: 'unhealthy', reason: verification.reason });
   } catch (error) {
     // A live check that cannot run proves nothing about the new version, so it counts as a failure.
-    return verifyFailedStep(ctx, backupId, error);
+    return verifyFailedStep(ctx, backupId, { kind: 'threw', error });
   }
   log(ctx, 'verify', 'done', `The live site works on ${plan.toVersion}.`);
   const notes = plan.notes.trim() ? ` What changed: ${plan.notes.trim()}` : '';
   return finish(ctx, { outcome: 'updated', summary: `Updated from ${plan.fromVersion} to ${plan.toVersion}.${notes}`, changes: plan, backupId });
 }
 
-function verifyFailedStep(ctx: RunContext<FinishSiteUpdatePorts>, backupId: string, failure: unknown): Promise<SiteUpdateRunResult> {
-  const errorId = stepIncident({ ports: ctx.ports, failure, step: 'Verify the updated site' });
+/** An unhealthy answer carries words for the owner; a thrown error is raw and goes to the incident only. */
+type VerifyFailure = { kind: 'unhealthy'; reason: string } | { kind: 'threw'; error: unknown };
+
+function verifyFailedStep(ctx: RunContext<FinishSiteUpdatePorts>, backupId: string, failure: VerifyFailure): Promise<SiteUpdateRunResult> {
+  const reason = failure.kind === 'unhealthy' ? failure.reason : '';
+  const errorId = stepIncident({ ports: ctx.ports, failure: failure.kind === 'unhealthy' ? failure.reason : failure.error, step: 'Verify the updated site' });
   log(ctx, 'verify', 'failed', `${errorId}: The new version did not pass its live check.`);
-  const summary = `${errorId}: The new version did not pass its live check, so the site was rolled back to ${ctx.plan.fromVersion}.`;
-  return rollbackStep(ctx, backupId, { what: 'The new version failed its live check', summary, errorId });
+  const summary = withReason(`${errorId}: The new version did not pass its live check, so the site was rolled back to ${ctx.plan.fromVersion}.`, reason);
+  return rollbackStep(ctx, backupId, { what: 'The new version failed its live check', summary, reason, errorId });
 }
 
 async function deployStep(ctx: RunContext, backupId: string): Promise<SiteUpdateRunResult> {
