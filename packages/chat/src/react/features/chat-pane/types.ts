@@ -109,6 +109,9 @@ export interface ChatPaneRuntimeAccess {
   daemonOnline: () => Promise<boolean>;
 }
 
+/** The host-wired props whose absence hides a `ChatPane` control. */
+export type ChatPaneControlProp = 'runtimeAccess' | 'uploadAttachments' | 'workingDirectoryAccess' | 'composerSlots';
+
 export type ChatPaneActivity = 'unavailable' | 'ready' | 'queued' | 'streaming' | 'failed';
 export type ChatPaneVariant = 'workspace' | 'embed';
 export type RuntimePickerPlacement = 'up' | 'down';
@@ -461,6 +464,11 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
    * into a compile error instead of a debugging session.
    */
   composerSlots?: Omit<ComposerSlots, 'footerAccessories' | 'leadingAccessories'>;
+  /**
+   * Control props left out on purpose. In development, `ChatPane` warns once per mount about any
+   * other of them that is missing.
+   */
+  omittedControls?: readonly ChatPaneControlProp[];
   header?: ReactNode;
   /**
    * Content for the composer's pinned-context zone — the space above the input that a host

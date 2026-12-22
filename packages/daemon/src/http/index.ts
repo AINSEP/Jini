@@ -355,6 +355,8 @@ export { isUnchangedAttachment } from './attachment-records.js';
 export { stageAttachmentClaim } from './attachment-staging.js';
 export { writeBoundedAttachmentBody } from './attachment-body.js';
 export { attachmentCleanupRoutes, attachmentUploadRoutes } from './attachment-routes.js';
+export type { ChatPaneOwnerIdFor, ChatPaneRouteLists, ChatPaneRoutesDeps } from './chat-pane-routes.js';
+export { chatPaneRoutes } from './chat-pane-routes.js';
 export type { RunWithToolContext } from './tool-execution-stream.js';
 export type {
   AuthorizeToolRun,

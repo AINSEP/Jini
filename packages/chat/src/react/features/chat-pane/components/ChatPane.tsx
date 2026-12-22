@@ -17,6 +17,7 @@ import { useChatPane, type UseChatPaneResult } from '../hooks/useChatPane.hooks.
 import { useChatPaneAgentControl } from '../hooks/useChatPaneAgentControl.hooks.js';
 import { useChatPaneComposerPlaceholder } from '../hooks/useChatPaneComposerPlaceholder.hooks.js';
 import { useChatPaneSurface } from '../hooks/useChatPaneSurface.hooks.js';
+import { useMissingControlWarning } from '../hooks/useMissingControlWarning.hooks.js';
 import {
   useChatPaneFileDrop,
 } from '../hooks/useChatPaneFileDrop.hooks.js';
@@ -233,6 +234,7 @@ export function ChatPane({ useAgentHandleHook = useAgentHandle, useTHook = useT,
   useChatPaneTransportHook = useChatPaneTransport, useChatPaneHook = useChatPane, useComposerHandlePublisherHook = useComposerHandlePublisher,
   useChatPaneAgentControlHook = useChatPaneAgentControl, useChatPaneFileDropHook,
   useChatPaneControlsHeightHook, useChatPaneSuggestionHook, useChatPaneNewTabLinksHook, useChatPaneTranscriptPropsHook, ...props }: ChatPaneProps) {
+  useMissingControlWarning({ props });
   const p = applyChatPaneDefaults(props);
   const transport = useChatPaneTransportHook(p);
   const base = useAgentHandleHook({ agentHandle: p.agentHandle });
