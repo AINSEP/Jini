@@ -159,3 +159,13 @@ test('a batch dates only the owner\'s own Date signed boxes', () => {
   const other = { ...empty, fields: [{ ...date, signer: 'Alex Tenant', id: 'field-1' }] };
   expect(() => planSigningBatch(other, saved, { values: [{ fieldId: 'field-1', value: '2026-12-22' }] }, at)).toThrow('Only the owner');
 });
+
+test('signature detection lists 200 suggestions and counts the rest', async () => {
+  const { db, signing, run } = await fixture();
+  try {
+    vi.spyOn(signing, 'detect').mockResolvedValue(Array.from({ length: 205 }, () => ({ ...position, kind: 'signature' as const })));
+    const { output } = await run('pdf.detect_sign_fields', { id });
+    expect(output).toMatchObject({ omittedSuggestions: 5 });
+    expect((output as { suggestions: unknown[] }).suggestions).toHaveLength(200);
+  } finally { db.close(); }
+});
