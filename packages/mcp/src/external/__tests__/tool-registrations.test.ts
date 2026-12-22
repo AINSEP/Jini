@@ -647,4 +647,6 @@ test('a new stdio server saved without enabled is saved turned off', async () =>
   const f = configurationFixture({ status: 'submitted', values: { command: 'node' } }, { saveExternalMcpServer });
   await expect(f.save({ transport: 'stdio', command: 'node' })).resolves.toMatchObject({ saved: true, note: expect.stringContaining('turned off') });
   expect(saveExternalMcpServer.mock.calls[0]?.[1]).toMatchObject({ enabled: false });
+  await expect(f.save({ transport: 'stdio', command: 'node', enabled: true })).rejects.toThrow('Save the connection then discover its tools.');
+  expect(saveExternalMcpServer).toHaveBeenCalledTimes(1);
 });
