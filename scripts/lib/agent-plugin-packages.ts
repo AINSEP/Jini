@@ -12,6 +12,8 @@ export interface AgentPluginPackageRow {
   /** Source folder relative to the repository root (always `packages/agent-plugins/<name>`). */
   readonly sourceDir: string;
   readonly subpaths?: Readonly<Record<string, string>>;
+  /** Names from `subpaths` whose file only runs in Node; every other export of a row is universal. */
+  readonly nodeSubpaths?: readonly string[];
 }
 
 /** The package that ships every agent plugin, and its workspace folder. */
@@ -50,6 +52,12 @@ export function isPublishedAgentPluginFile(required: { path: string; pluginId?: 
   return !/\.(?:test|spec)\.[^/]*$/.test(path) && !path.endsWith('.tsbuildinfo');
 }
 
+/** The runtime each export of a row must declare in the package's `jini.entries`. */
+export function agentPluginEntryRuntimes(row: AgentPluginPackageRow, _optional: Record<string, never> = {}): Record<string, 'node' | 'universal'> {
+  const nodeEntries = new Set((row.nodeSubpaths ?? []).map(name => `./${row.name}/${name}`));
+  return Object.fromEntries(Object.keys(agentPluginExports(row)).map(key => [key, nodeEntries.has(key) ? 'node' : 'universal']));
+}
+
 function assertRow(row: AgentPluginPackageRow): void {
   if (!localName.test(row.name) || reservedNames.has(row.name)) throw new TypeError(`Invalid agent plugin name: ${row.name}`);
   // The source sits directly under the agent-plugins root: the published folder is the source folder.
@@ -86,6 +94,9 @@ const SUBPATHS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   scheduler: { 'notify/core': 'notify/core.mjs', 'notify/macos': 'notify/macos.mjs' },
 };
 
+/** Aliases that load Node built-ins or native addons, so a browser bundle must not treat them as universal. */
+const NODE_SUBPATHS: Readonly<Record<string, readonly string[]>> = { scheduler: ['notify/macos'] };
+
 /** Reviewed rows, in name order. INT is the only editor; a row lands with its complete source folder
  * and its exports/files entries in packages/agent-plugins/package.json. */
 export const agentPluginPackages = defineAgentPluginPackages({ rows: [
@@ -98,5 +109,6 @@ export const agentPluginPackages = defineAgentPluginPackages({ rows: [
   'whatsapp', 'wordpress',
 ].map(name => {
   const subpaths = SUBPATHS[name];
-  return subpaths ? { ...sourceRow(name), subpaths } : sourceRow(name);
+  const nodeSubpaths = NODE_SUBPATHS[name];
+  return { ...sourceRow(name), ...(subpaths ? { subpaths } : {}), ...(nodeSubpaths ? { nodeSubpaths } : {}) };
 }) });
