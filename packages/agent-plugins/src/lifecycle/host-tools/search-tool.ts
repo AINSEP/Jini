@@ -9,6 +9,7 @@ import type { AgentPluginActivations } from "../activation.js";
 import { readInstalledAgentPluginIdentity, type PluginMaturity } from "./identity.js";
 import { readInstalledSkillDetail, type AgentPluginSkillDetail } from "./skill-tool.js";
 import type { AgentPluginHostToolPorts, HostSearchToolNames, HostToolMessages, RequireHostToolPermission } from "./ports.js";
+import { readScopeOffPlugins, resolvePluginScope, type AgentPluginScopeContext, type AgentPluginScopeResolver } from "./scope.js";
 import type { InstalledAgentPlugin } from "@jini-ai/core/contracts/site/agent-plugins-lifecycle";
 
 /**
@@ -273,8 +274,31 @@ type AgentPluginSearchHostDeps = {
 };
 type SearchCatalogOptions = {
   list?: (required: { workspaceId: string }) => Promise<readonly SearchCandidate[]>;
-  isEnabled?: CheckAgentPluginEnablement<{ workspaceId: string }>;
+  isEnabled?: CheckAgentPluginEnablement<{ workspaceId: string; pluginScope?: string | undefined }>;
+  /** Plugins switched off for the calling run's scope are listed with `enabled: false`. */
+  scopeFor?: AgentPluginScopeResolver | undefined;
 };
+
+/** What one call's scope switches off. */
+interface SearchScope { readonly pluginScope?: string | undefined; isOff(pluginId: string): boolean }
+
+/** A scope that cannot be established reports every plugin as off, and says so in the log. */
+async function readSearchScope(
+  { workspaceId, ports }: AgentPluginSearchHostDeps,
+  { context, scopeFor }: { context: AgentPluginScopeContext; scopeFor: AgentPluginScopeResolver | undefined },
+): Promise<SearchScope> {
+  try {
+    const pluginScope = await resolvePluginScope({ context, scopeFor });
+    if (pluginScope === undefined) return { isOff: () => false };
+    if (!hasWorkspaceStore(ports)) throw new TypeError('A plugin scope was given but the workspace plugin store is not bound.');
+    const off = await readScopeOffPlugins({ activations: ports.activations, workspaceRoot: ports.layout.forWorkspace({ workspaceId }).root, pluginScope });
+    return { pluginScope, isOff: pluginId => off.has(pluginId) };
+  } catch (error) {
+    const logger = (hasWorkspaceStore(ports) ? ports.report : undefined) ?? createConsoleLogger({ prefix: '[agent-plugins]' });
+    logger.warn({ message: 'Plugin search shows every plugin as off: the plugin scope could not be established.' }, { error });
+    return { isOff: () => true };
+  }
+}
 
 /** List the existing catalog for blank input; otherwise delegate ranking to its Jini owner.
  * Does not mutate candidates. Listing assigns score zero because no query was scored.
@@ -291,10 +315,16 @@ function selectAgentPluginSearchCandidates(
   return lifecycle.rankInstalledAgentPlugins({ query, candidates, limit: candidates.length }) as readonly RankedAgentPluginSearchCandidate[];
 }
 
-async function readSearchCatalog({ workspaceId, ports }: AgentPluginSearchHostDeps, { list, isEnabled }: SearchCatalogOptions = {}): Promise<readonly SearchCandidate[]> {
+async function readSearchCatalog(
+  { workspaceId, ports }: AgentPluginSearchHostDeps,
+  { list, isEnabled, scope }: Pick<SearchCatalogOptions, 'list' | 'isEnabled'> & { scope: SearchScope },
+): Promise<readonly SearchCandidate[]> {
   const installed = list ? await list({ workspaceId }) : await readWorkspaceCatalog({ workspaceId, ports });
-  if (!isEnabled) return installed;
-  return Promise.all(installed.map(async candidate => ({ ...candidate, enabled: await isEnabled({ workspaceId, pluginId: candidate.pluginId }) })));
+  const { pluginScope } = scope;
+  return Promise.all(installed.map(async candidate => {
+    const enabled = isEnabled ? await isEnabled({ workspaceId, pluginId: candidate.pluginId, pluginScope }) : candidate.enabled;
+    return { ...candidate, enabled: enabled && !scope.isOff(candidate.pluginId) };
+  }));
 }
 
 function hasWorkspaceStore(ports: AgentPluginSearchHostDeps['ports']): ports is AgentPluginHostToolPorts {
@@ -326,7 +356,8 @@ export function buildAgentPluginSearchRegistrations(routeDeps: AgentPluginSearch
       const query = optionalString({ input, key: "query" }) ?? "";
       const { offset, limit } = readAgentPluginSearchWindow({ input });
       await routeDeps.requirePermission({ workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: routeDeps.ports.permissions.use }, { entityType: "workspace", entityId: routeDeps.workspaceId });
-      const candidates = await readSearchCatalog(routeDeps, options);
+      const scope = await readSearchScope(routeDeps, { context: ctx, scopeFor: options.scopeFor });
+      const candidates = await readSearchCatalog(routeDeps, { ...options, scope });
       const ranked = selectAgentPluginSearchCandidates({ query, candidates, lifecycle: routeDeps.ports.lifecycle });
       return projectAgentPluginSearchPage({ candidates: ranked, offset, limit, totalInstalled: candidates.length });
     },
