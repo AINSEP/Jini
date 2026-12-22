@@ -33,7 +33,7 @@ function selectionOf({ agentId, model, reasoning }: {
 }
 
 export function isSelectableAgent(agent: ChatPaneAgent): boolean {
-  return !isRetiredAgentId({ id: agent.id }) && agent.available !== false;
+  return !agent.retiredReason && !isRetiredAgentId({ id: agent.id }) && agent.available !== false;
 }
 
 /** A concrete custom model passes through when the agent accepts one; anything else must be on the picker list. */
@@ -380,7 +380,8 @@ export function orderChatPaneAgents({ agents }: { agents: readonly ChatPaneAgent
 ): ChatPaneAgent[] {
   return [...agents].sort((left, right) => {
     const availability =
-      Number(left.available === false) - Number(right.available === false);
+      Number(left.available === false || Boolean(left.retiredReason))
+      - Number(right.available === false || Boolean(right.retiredReason));
     return availability
       || left.name.localeCompare(right.name, undefined, { sensitivity: 'base' });
   });

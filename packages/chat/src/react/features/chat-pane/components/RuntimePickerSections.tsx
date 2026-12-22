@@ -157,8 +157,8 @@ export function RuntimeAgentList({
           key={agent.id}
           base={base}
           agent={agent}
-          status={runtimeAgentStatus({ agent }, { t })}
-          active={agent.id === value.agentId}
+          status={agent.retiredReason || runtimeAgentStatus({ agent }, { t })}
+          active={agent.id === value.agentId && !agent.retiredReason}
           noteId={agent.fullCliAccessNote ? `${noteIdPrefix}-${agent.id}-note` : undefined}
           onChange={onChange}
           agentIconBasePath={agentIconBasePath}
@@ -194,6 +194,7 @@ function RuntimeAgentRow({ base, agent, status, active, noteId, onChange, agentI
         aria-current={active ? 'true' : undefined}
         aria-label={`${agent.name} · ${status}`}
         {...(noteId ? { 'aria-describedby': noteId } : {})}
+        disabled={Boolean(agent.retiredReason)}
         onClick={() => onChange(defaultChatPaneSelection({ agent: agent }))}
       >
         <AgentIcon
@@ -213,7 +214,7 @@ function RuntimeAgentRow({ base, agent, status, active, noteId, onChange, agentI
             {t('No tools')}
           </span>
         ) : null}
-        <span className="jini-runtime-agent__status" title={runtimeAgentStatusDetail({ agent }, { t })}>
+        <span className="jini-runtime-agent__status" title={agent.retiredReason || runtimeAgentStatusDetail({ agent }, { t })}>
           {active ? t('selected') : status}
         </span>
         {active ? (

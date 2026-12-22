@@ -97,6 +97,9 @@ async function selectAgentAction(pane: UseChatPaneResult, input: Record<string, 
   if (agent.available === false) {
     throw new ToolInputError({ message: `agent "${agentId}" is not available on this machine` });
   }
+  if (agent.retiredReason) {
+    throw new ToolInputError({ message: `agent "${agentId}" is retired: ${agent.retiredReason}` });
+  }
   const model = optionalStringField(input, 'model');
   const reasoning = optionalStringField(input, 'reasoning');
   pane.setSelection(definedProps({ source: { agentId, model, reasoning } }));

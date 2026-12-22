@@ -178,7 +178,7 @@ export interface UseAgentRuntimePickerResult {
   position: CSSProperties | undefined;
   triggerRef: RefObject<HTMLButtonElement | null>;
   popoverRef: RefObject<HTMLDivElement | null>;
-  /** Unavailable agents removed, then ordered — what the radio group renders. */
+  /** Unavailable agents removed, then ordered, listed retired ones last: what the radio group renders. */
   orderedAgents: readonly ChatPaneAgent[];
   selectedAgent: ChatPaneAgent | undefined;
   modelLabel: string;
@@ -219,10 +219,10 @@ export function useAgentRuntimePicker({
   const popoverRef = useRef<HTMLDivElement | null>(null);
 
   const orderedAgents = useMemo(
-    () => orderChatPaneAgents({ agents: agents.filter(isSelectableAgent) }),
+    () => orderChatPaneAgents({ agents: agents.filter((agent) => Boolean(agent.retiredReason) || isSelectableAgent(agent)) }),
     [agents],
   );
-  const selectedAgent = orderedAgents.find((agent) => agent.id === value.agentId);
+  const selectedAgent = orderedAgents.find((agent) => agent.id === value.agentId && !agent.retiredReason);
 
   const { modelLabel, runtimeSummary, triggerTitle } = runtimePickerLabels({ selectedAgent, value, t, executionMode, byokRuntime });
 
