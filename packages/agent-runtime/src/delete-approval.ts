@@ -30,6 +30,9 @@ export interface DeleteApprovalDecision {
   /** Optional canonical ancestor of an approved provider target, for this turn only. */
   readonly allowDirectoryForTurn?: string;
   readonly reason?: string;
+  /** The card timed out with no answer. Refuses the delete whatever `approved` says; a `reason` of
+   * exactly `'expired'` (the engine's approval answer) means the same. */
+  readonly expired?: boolean;
 }
 export interface DeleteContext {
   readonly turnId: string;
@@ -48,13 +51,22 @@ export interface DeleteScope extends DeleteContext {
   readonly port: DeleteApprovalPort;
 }
 export class DeleteApprovalError extends Error {
-  constructor(readonly code: 'INVALID_PATH' | 'DENIED' | 'CANCELLED' | 'CHANGED', readonly path: string, reason: string) {
+  constructor(readonly code: 'INVALID_PATH' | 'DENIED' | 'EXPIRED' | 'CANCELLED' | 'CHANGED', readonly path: string, reason: string) {
     super(`${code}: ${path}: ${reason}`);
   }
 }
 
 function checkActive(signal: AbortSignal) {
   if (signal.aborted) throw new DeleteApprovalError('CANCELLED', '', 'Turn ended');
+}
+
+function assertApproved(answer: DeleteApprovalDecision | undefined) {
+  // Only an explicit boolean grant authorizes work across the host boundary.
+  if (answer?.approved === true && answer.expired !== true) return;
+  if (answer?.expired === true || answer?.reason === 'expired') {
+    throw new DeleteApprovalError('EXPIRED', '', 'The approval card expired before anyone answered. Ask again.');
+  }
+  throw new DeleteApprovalError('DENIED', '', answer?.reason ?? 'Approval denied');
 }
 
 /** Do not depend on the host settling a withdrawn card. */
@@ -72,8 +84,7 @@ export async function askDeleteApproval(proposal: DeleteApprovalProposal, scope:
       return port.requestApproval(structuredClone(proposal), { signal, turnId, workspaceRoot });
     })]);
     checkActive(signal);
-    // Only an explicit boolean grant authorizes work across the host boundary.
-    if (answer?.approved !== true) throw new DeleteApprovalError('DENIED', '', answer?.reason ?? 'Approval denied');
+    assertApproved(answer);
   } catch (error) {
     checkActive(signal);
     if (error instanceof DeleteApprovalError) throw error;

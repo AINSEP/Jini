@@ -1,4 +1,4 @@
-import { realpath } from 'node:fs/promises';
+import { realpath, stat } from 'node:fs/promises';
 import { withinWorkspace, askDeleteApproval, assertDeleteFresh, DeleteApprovalError, resolveDeleteTarget,
   type DeleteScope, type ResolvedDeleteTarget } from './delete-approval.js';
 
@@ -121,8 +121,8 @@ export async function prepareDeleteMessage(calls: readonly DeleteCall[], binding
     try {
       if (proposal.targets.length) await askDeleteApproval(proposal, binding);
     } catch (error) {
-      // Only a denial leaves independent, positively classified non-deletes runnable.
-      const denied = error instanceof DeleteApprovalError && error.code === 'DENIED';
+      // Only a denial or an unanswered card leaves independent, positively classified non-deletes runnable.
+      const denied = error instanceof DeleteApprovalError && (error.code === 'DENIED' || error.code === 'EXPIRED');
       return groups.map(group => denied && group === null ? null : async () => [failure(error)]);
     }
     return groups.map(group => group ? consumeOnce(group, binding) : null);
@@ -175,5 +175,13 @@ export function bindDeleteTurn(binding: DeleteBinding, signal: AbortSignal): Del
 async function validGrant(directory: string, root: string, paths: readonly string[]) {
   // A malformed or unrelated extension never broadens the signed-off target set.
   return withinWorkspace(await realpath(root), directory) && await realpath(directory) === directory &&
+    !await sameDirectory(root, directory) &&
     paths.some(path => path !== directory && withinWorkspace(directory, path));
+}
+
+/** A grant on the root would cover the whole workspace. Compared by identity, not by spelling, so
+ * letter case on a case-insensitive disk cannot disguise it. */
+async function sameDirectory(left: string, right: string) {
+  const [a, b] = await Promise.all([stat(left, { bigint: true }), stat(right, { bigint: true })]);
+  return a.dev === b.dev && a.ino === b.ino;
 }

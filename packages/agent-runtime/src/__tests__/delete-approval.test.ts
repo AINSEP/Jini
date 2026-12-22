@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameS
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { createMcpDeleteHook, prepareDeleteMessage, type DeleteBinding } from '../delete-message.js';
+import { bindDeleteTurn, createMcpDeleteHook, prepareDeleteMessage, type DeleteBinding } from '../delete-message.js';
 import type { DeleteApprovalProposal, DeleteApprovalPort } from '../delete-approval.js';
 import { createNativeDeleteHook } from '../native-delete-hook.js';
 import { executeNativeWithPolicy } from '../native-tool-policy.js';
@@ -147,9 +147,11 @@ it.each(['rm *', 'rm $file', 'rm $(pwd)', 'python -c pass', 'node -e x', 'perl -
 
 it.each([true, false])('limits explicit serial grants to this turn and workspace, valid=%s', async valid => {
   let prompts = 0;
+  mkdirSync(path('d'));
+  for (const name of ['a', 'b', 'c']) writeFileSync(path(`d/${name}`), 'secret');
   const deleteApproval = binding(async () => {
     prompts++;
-    return { approved: true, allowDirectoryForTurn: valid ? root : tmpdir() };
+    return { approved: true, allowDirectoryForTurn: valid ? realpathSync(path('d')) : tmpdir() };
   });
   const validated: string[] = [];
   deleteApproval.port.validatePath = async target => { validated.push(target); return { ok: true }; };
@@ -169,11 +171,11 @@ it.each([true, false])('limits explicit serial grants to this turn and workspace
       } },
     }, { deleteApproval });
   }
-  await run(['a', 'b']);
+  await run(['d/a', 'd/b']);
   expect(prompts).toBe(valid ? 1 : 2);
-  await run(['c']);
+  await run(['d/c']);
   expect(prompts).toBe(valid ? 2 : 3);
-  expect(validated).toEqual(['a', 'b', 'c'].map(path));
+  expect(validated).toEqual(['d/a', 'd/b', 'd/c'].map(path));
 });
 
 it.each(['rmdir a', 'unlink a', 'truncate -s 0 a', 'shred -u a', 'mv b a', 'cp b a', 'echo x > a'])(
@@ -290,3 +292,44 @@ it('whole-call mode keeps the host result and marks the call approved, including
   expect(JSON.stringify(results)).toContain('host says no');
   expect(JSON.stringify(results)).not.toContain('Delete failed');
 });
+
+it.each([
+  { approved: false, expired: true },
+  { approved: false, reason: 'expired' },
+  { approved: true, expired: true },
+])('reports an unanswered card as EXPIRED and deletes nothing: %j', async decision => {
+  const b = binding(async () => decision);
+  const [read, deletion] = await prepareDeleteMessage([{ name: 'read', input: {} }, call('a')], {
+    ...b, paths: c => c.name === 'read' ? null : b.paths(c),
+  });
+  expect(read).toBeNull();
+  expect(await deletion!(remove)).toMatchObject([{ status: 'error', code: 'EXPIRED',
+    reason: expect.stringContaining('The approval card expired before anyone answered. Ask again.') }]);
+  const native = createNativeDeleteHook(b);
+  expect(await native({ kind: 'native', tool: 'delete', paths: ['a'] }, async () => { unlinkSync(path('a')); }))
+    .toMatchObject([{ code: 'EXPIRED' }]);
+  expect(existsSync(path('a'))).toBe(true);
+});
+
+it.each(['exact', 'trailing slash', 'dot', 'symlink', 'letter case'])(
+  'never grants the whole workspace root for the turn: %s', async spelling => {
+    const real = realpathSync(root);
+    symlinkSync(real, path('self'));
+    const upper = real.toUpperCase();
+    const grants: Record<string, string> = {
+      exact: real, 'trailing slash': `${real}/`, dot: `${real}/.`, symlink: join(real, 'self'),
+      // Only a case-insensitive disk has a second spelling of the same folder.
+      'letter case': existsSync(upper) ? upper : real,
+    };
+    let prompts = 0;
+    const b = bindDeleteTurn(binding(async () => {
+      prompts++;
+      return { approved: true, allowDirectoryForTurn: grants[spelling]! };
+    }), new AbortController().signal);
+    for (const name of ['a', 'b']) {
+      const [action] = await prepareDeleteMessage([call(name)], b);
+      expect(await action!(remove)).toMatchObject([{ status: 'deleted' }]);
+    }
+    expect(prompts).toBe(2);
+  },
+);
