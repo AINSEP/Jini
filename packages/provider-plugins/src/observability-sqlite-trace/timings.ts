@@ -7,8 +7,8 @@
 import { existsSync } from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
 import type {
-  OperationAttributes, SlowTrace, TimedTraceSpan, TraceTimingExample, TraceTimingExampleQuery, TraceTimingFilter, TraceTimingRow, TraceTimingSort, TraceTimingsQuery,
-  TraceTimingsReader, TraceTimingsReport,
+  OperationAttributes, SlowTrace, TimedTraceSpan, TraceSpans, TraceSpansQuery, TraceTimingExample, TraceTimingExampleQuery, TraceTimingFilter,
+  TraceTimingRow, TraceTimingSort, TraceTimingsQuery, TraceTimingsReader, TraceTimingsReport,
 } from '@jini-ai/core/contracts/observability';
 import type { SqliteTraceRow, SqlValue } from './contract.js';
 import { checkTraceSchema } from './node-database.js';
@@ -18,6 +18,8 @@ const MAX_GROUPS = 500;
 const DEFAULT_SLOWEST = 10;
 const MAX_SLOWEST = 100;
 const MAX_CHILDREN = 200;
+const DEFAULT_TRACE_SPANS = 200;
+const MAX_TRACE_SPANS = 1_000;
 const DEFAULT_WINDOW_MS = 24 * 60 * 60 * 1000;
 /** The most rows one percentile report ranks; older rows in the window are left out. */
 const MAX_SAMPLES = 200_000;
@@ -231,9 +233,21 @@ export async function readTraceTimingExamples(
   [...window, query.kind, query.name, limit]).map(example));
 }
 
+/**
+ * The spans of one trace, oldest first. A trace id is exact, so no time window applies.
+ * @complexity O(k log k) for the trace's k spans, by the trace-id index.
+ */
+export async function readTraceSpans({ path }: TraceTimingSource, query: TraceSpansQuery): Promise<TraceSpans> {
+  const limit = boundedLimit({ limit: query.limit, fallback: DEFAULT_TRACE_SPANS, max: MAX_TRACE_SPANS });
+  const rows = await withTraceFile(path, run => run(
+    `SELECT ${SPAN_COLUMNS} FROM spans WHERE trace_id = ? ORDER BY started_at, span_id LIMIT ?`, [query.traceId, limit + 1]));
+  return { spans: rows.slice(0, limit).map(timedSpan), truncated: rows.length > limit };
+}
+
 /** The reads bound to one file, for a host to hand to the timing tools. */
-export function createTraceTimingsReader(source: TraceTimingSource): TraceTimingsReader {
+export function createTraceTimingsReader(source: TraceTimingSource): Required<TraceTimingsReader> {
   return {
+    readTraceSpans: query => readTraceSpans(source, query),
     readTimings: query => readTraceTimings(source, query),
     readSlowest: filter => readSlowestTraces(source, filter),
     readExamples: query => readTraceTimingExamples(source, query),

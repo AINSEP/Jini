@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { createSqliteTraceObservabilityPort } from '../observability-port.js';
-import { readSlowestTraces, readTraceTimingExamples, readTraceTimings } from '../reader.js';
+import { readSlowestTraces, readTraceSpans, readTraceTimingExamples, readTraceTimings } from '../reader.js';
 import { createSqliteTraceStore } from '../store.js';
 import { openTestTraceDatabase } from './trace-database.js';
 
@@ -39,6 +39,10 @@ it('reports nearest-rank percentiles that match a hand-worked list', async () =>
     expect((await readTraceTimings({ path }, { since: 0 })).rows).toEqual([expect.objectContaining({ count: 20 })]);
     expect(await readTraceTimings({ path, maxSamples: 5 }, { since: 0 }))
       .toEqual({ rows: [expect.objectContaining({ count: 5, p50Ms: 180, lastSeenAt: 1_020 })], truncated: true });
+
+    const [slowest] = await readSlowestTraces({ path, now }, { limit: 1 });
+    expect(await readTraceSpans({ path }, { traceId: slowest!.traceId! }))
+      .toEqual({ spans: [slowest!.span], truncated: false });
   } finally {
     await store.close({});
     await rm(directory, { recursive: true, force: true });

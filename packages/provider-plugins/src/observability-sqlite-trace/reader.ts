@@ -357,5 +357,5 @@ export async function listSessionTraces(
 }
 
 export { pruneCompletedTraces } from './retention-pruning.js';
-export { createTraceTimingsReader, readSlowestTraces, readTraceTimingExamples, readTraceTimings, TraceTimingError } from './timings.js';
+export { createTraceTimingsReader, readSlowestTraces, readTraceSpans, readTraceTimingExamples, readTraceTimings, TraceTimingError } from './timings.js';
 export type { TraceTimingSource } from './timings.js';

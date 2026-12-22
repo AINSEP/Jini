@@ -147,6 +147,8 @@ const RETENTION_INDEXES = [
   // Timing reports read one time window, across every tag tuple. Not partial: the column is never
   // null, and SQLite would not use a partial index for a range on it.
   'CREATE INDEX IF NOT EXISTS spans_by_started ON spans (started_at)',
+  // A drill-down has a trace id and no tags, which `spans_by_trace` cannot search.
+  'CREATE INDEX IF NOT EXISTS spans_by_trace_id ON spans (trace_id)',
 ];
 
 /** Runs the versioned migrations once per file, inside one transaction. */

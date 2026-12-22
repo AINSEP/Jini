@@ -283,7 +283,21 @@ export interface TraceTimingExample {
   attributes: OperationAttributes;
   traceId: string | null;
 }
+/** The spans stored under one trace id, oldest first. A span whose parent is not in the list is one of
+ * its roots; `parentSpanId` rebuilds the tree. */
+export interface TraceSpans {
+ spans: readonly TimedTraceSpan[];
+ /** True when the limit cut spans off; the oldest are kept. */
+ truncated: boolean;
+}
+export interface TraceSpansQuery {
+ traceId: string;
+ /** Bounded by the reader. */
+ limit?: number;
+}
 export interface TraceTimingsReader {
+ /** One trace for a drill-down, whatever its age. Absent on a reader that cannot look one up. */
+ readTraceSpans?(query: TraceSpansQuery): Promise<TraceSpans>;
  readExamples(query: TraceTimingExampleQuery): Promise<readonly TraceTimingExample[]>;
  readTimings(query?: TraceTimingsQuery): Promise<TraceTimingsReport>;
  readSlowest(filter?: TraceTimingFilter): Promise<readonly SlowTrace[]>;
