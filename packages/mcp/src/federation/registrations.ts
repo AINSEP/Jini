@@ -1,6 +1,6 @@
 import { pluginAttachmentMetadata, type FederationChatAttachmentPorts } from "./chat-attachments.js";
 import type { FederationMessages } from "./messages.js";
-import { ToolInputError, type ToolExecutionContext, type ToolExecutionOptions, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
+import { ToolInputError, type Principal, type RunRef, type ToolExecutionContext, type ToolExecutionOptions, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
 import { McpAuthFailedError } from "./mcp-protocol.js";
 import { listToolsWithin } from "./list-tools-deadline.js";
 import type {
@@ -119,6 +119,8 @@ export interface FederationDeps {
    * @param call - The tool's identity as admitted (remote name, declared annotations) plus the
    *   connection's origin, so the gate can tell a preset (no row to compare against) from a roster
    *   connection (re-checked against its current row every call).
+   * @param run - The calling run, with `principal`, for a gate that resolves something per call (a
+   *   plugin scope). The host's adapter must pass both on to that gate.
    * @returns `"current-grants-checked"` only when it checked this call against the roster row's current
    *   allowlist and write list; anything else keeps the admitted-grants check ({@link FederatedGateVerdict}).
    * @throws Whatever the composition root's terminal error is — for OAuth connections,
@@ -126,7 +128,7 @@ export interface FederationDeps {
    * model in words not to retry. For a revoked roster connection,
    * a host module's `ExternalMcpConnectionRevokedError`.
    */
-  readonly assertConnectionUsable?: ((required: { connectionId: string; call: FederatedCallTarget }) => void | FederatedGateVerdict | Promise<void | FederatedGateVerdict>) | undefined;
+  readonly assertConnectionUsable?: ((required: { connectionId: string; call: FederatedCallTarget; run?: RunRef; principal?: Principal }) => void | FederatedGateVerdict | Promise<void | FederatedGateVerdict>) | undefined;
   /**
    * Called when a live call throws {@link McpAuthFailedError} — the remote itself rejected our
    * authentication (HTTP 401), discovered mid-session rather than at boot. HTTP 403 is a call-level
@@ -357,7 +359,7 @@ async function assertCallAllowed({ ctx, deps, config, call }: {
 }): Promise<void> {
   // Liveness AND revocation first — see `FederationDeps.assertConnectionUsable` for why this
   // precedes the permission check rather than following it.
-  const verdict = await deps.assertConnectionUsable?.({ connectionId: config.connectionId, call });
+  const verdict = await deps.assertConnectionUsable?.({ connectionId: config.connectionId, call, run: ctx.run, principal: ctx.principal });
 
   // "May write" against the grants this connection was admitted with — for every connection whose
   // CURRENT grants no host gate re-reads: a preset has no roster row, so the revocation gate skips

@@ -68,3 +68,13 @@ test("preset provenance still refuses an OAuth source awaiting reauthorization",
   await expect(gate("service", { ...call, origin: { kind: "preset" } }))
     .rejects.toThrow(new Error("reauth required"));
 });
+
+test("a plugin off for the run's scope refuses its connection, as does a call with no run to resolve", async () => {
+  const gate = hostedGate({ read: async () => ({ ...hostedRow, provisionedByPluginId: "plugin-documents" }),
+    isPluginEnabled: async (_pluginId, options) => options?.pluginScope !== "app-b", scopeFor: ({ run }) => run.id });
+  const inRun = (id: string) => ({ run: { id }, principal: { id: "owner" } });
+
+  await expect(gate("service", call, inRun("app-a"))).resolves.toBe("current-grants-checked");
+  await expect(gate("service", call, inRun("app-b"))).rejects.toThrow("enable plugin");
+  await expect(gate("service", call)).rejects.toThrow("enable plugin");
+});
