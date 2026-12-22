@@ -49,7 +49,7 @@ export function SchemaForm(props: SchemaFormProps): ReactNode {
   const prefix = idPrefix ?? generated;
   const problems = allProblems({ ...props, translate });
   const shape = readShape({ schema, root: schema }).schema;
-  const properties = isRecord(shape['properties']) ? Object.keys(shape['properties']) : [];
+  const properties = isRecord(shape['properties']) ? Object.keys(shape['properties']).filter(key => !hidden.includes(key)) : [];
   const loose = looseProblems({ problems, drawn: properties });
   return <SchemaFormContext.Provider value={{ idPrefix: prefix, translate, bindings, schemaFor, problems }}>
     <ProblemList id={`${prefix}-problems`} problems={loose} />
