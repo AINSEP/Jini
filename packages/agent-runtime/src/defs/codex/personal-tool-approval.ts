@@ -2,7 +2,8 @@
  * @module codex/personal-tool-approval
  * What a Codex app-server thread needs to put the person's own MCP tool calls in front of the host's
  * approval port: granular approvals that allow only MCP prompts, and "prompt" mode on every
- * personal server. All of it goes in the thread request, so the person's config file is not touched.
+ * personal server, app (connector) and plugin server. All of it goes in the thread request, so the
+ * person's config file is not touched.
  */
 import {
   askPersonalToolApproval, type PersonalToolBinding, type PersonalToolCall,
@@ -32,27 +33,126 @@ function withoutNulls(value: unknown): unknown {
   return Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== null).map(([key, entry]) => [key, withoutNulls(entry)]));
 }
 
-/** A per-tool mode outranks the server's default, so each one is set to "prompt" as well. */
+/** A per-tool setting outranks the default, so a configured mode or reviewer is overridden too. */
 function promptingTools(tools: Frame) {
-  const set = Object.entries(tools).filter(([, tool]) => table(tool).approval_mode != null);
+  const set = Object.entries(tools).filter(([, tool]) => table(tool).approval_mode != null || table(tool).approvals_reviewer != null);
   if (!set.length) return;
-  return { ...table(withoutNulls(tools)), ...Object.fromEntries(set.map(([name, tool]) => [name, { ...table(withoutNulls(tool)), approval_mode: 'prompt' }])) };
+  return { ...table(withoutNulls(tools)), ...Object.fromEntries(set.map(([name, tool]) => [name, askingTool(table(withoutNulls(tool)))])) };
+}
+
+const askingTool = (tool: Frame): Frame => ({
+  ...tool,
+  ...(tool.approval_mode != null ? { approval_mode: 'prompt' } : {}),
+  ...(tool.approvals_reviewer != null ? { approvals_reviewer: 'user' } : {}),
+});
+
+/** Overrides are dotted paths, so a name with a dot (or a quote) can not be one segment of them. */
+const writable = (name: string) => /^[A-Za-z0-9_@-]+$/.test(name);
+
+/** Sets "prompt" over a mode, and the person over a reviewer, wherever one of them is configured. */
+function askThere(overrides: Frame, path: string, settings: unknown) {
+  const { approvals_reviewer: reviewer, default_tools_approval_mode: mode } = table(settings);
+  if (reviewer != null) overrides[`${path}.approvals_reviewer`] = 'user';
+  if (mode != null) overrides[`${path}.default_tools_approval_mode`] = 'prompt';
+}
+
+/** False when a server name can not be written as a config path. */
+function askServers(overrides: Frame, config: Frame, hostServerName: string) {
+  return Object.entries(table(config.mcp_servers)).every(([name, server]) => {
+    if (name === hostServerName) return true;
+    if (!writable(name)) return false;
+    overrides[`mcp_servers.${name}.default_tools_approval_mode`] = 'prompt';
+    const tools = promptingTools(table(table(server).tools));
+    if (tools) overrides[`mcp_servers.${name}.tools`] = tools;
+    return true;
+  });
+}
+
+/** An app's per-tool and per-account settings both outrank its default, so each one is overridden. */
+function askApp(overrides: Frame, path: string, app: unknown) {
+  askThere(overrides, path, app);
+  const tools = promptingTools(table(table(app).tools));
+  if (tools) overrides[`${path}.tools`] = tools;
+  return Object.entries(table(table(app).links)).every(([link, settings]) => {
+    if (!writable(link)) return false;
+    askThere(overrides, `${path}.links.${link}`, settings);
+    return true;
+  });
+}
+
+/**
+ * Apps named in the config. `_default` covers every other one. A plugin's app settings are
+ * overridden where they are: a top-level entry made for such an app would turn on one that
+ * `_default` turns off.
+ */
+function askApps(overrides: Frame, config: Frame) {
+  overrides['apps._default.default_tools_approval_mode'] = 'prompt';
+  askThere(overrides, 'apps._default', table(config.apps)._default);
+  const top = Object.entries(table(config.apps)).filter(([id]) => id !== '_default').every(([id, app]) => {
+    if (!writable(id)) return false;
+    overrides[`apps.${id}.default_tools_approval_mode`] = 'prompt';
+    return askApp(overrides, `apps.${id}`, app);
+  });
+  return top && Object.entries(table(config.plugins)).every(([plugin, settings]) =>
+    Object.entries(table(table(settings).apps)).every(([id, app]) =>
+      writable(plugin) && writable(id) && askApp(overrides, `plugins.${plugin}.apps.${id}`, app)));
+}
+
+export type CodexPluginServer = { plugin: string; server: string };
+
+function askPluginServers(overrides: Frame, config: Frame, servers: readonly CodexPluginServer[]) {
+  return servers.every(({ plugin, server }) => {
+    if (!writable(plugin) || !writable(server)) return false;
+    const path = `plugins.${plugin}.mcp_servers.${server}`;
+    overrides[`${path}.default_tools_approval_mode`] = 'prompt';
+    const configured = table(table(table(config.plugins)[plugin]).mcp_servers)[server];
+    const tools = promptingTools(table(table(configured).tools));
+    if (tools) overrides[`${path}.tools`] = tools;
+    return true;
+  });
 }
 
 /**
  * The `thread/start` and `thread/resume` fields that make Codex ask. `config` is the `config/read`
- * result. Undefined when a server name can not be written as a config path.
+ * result. Undefined when a name can not be written as a config path.
  */
-export function codexAskingThreadParams({ config, hostServerName }: { config: unknown; hostServerName: string }): Frame | undefined {
+export function codexAskingThreadParams({ config, hostServerName, pluginServers = [] }: {
+  config: unknown; hostServerName: string; pluginServers?: readonly CodexPluginServer[];
+}): Frame | undefined {
   const overrides: Frame = {};
-  for (const [name, server] of Object.entries(table(table(config).mcp_servers))) {
-    if (name === hostServerName) continue;
-    if (!/^[A-Za-z0-9_-]+$/.test(name)) return;
-    overrides[`mcp_servers.${name}.default_tools_approval_mode`] = 'prompt';
-    const tools = promptingTools(table(table(server).tools));
-    if (tools) overrides[`mcp_servers.${name}.tools`] = tools;
+  const read = table(config);
+  const covered = askServers(overrides, read, hostServerName) && askApps(overrides, read)
+    && askPluginServers(overrides, read, pluginServers);
+  return covered ? { approvalPolicy: ASKING_POLICY, approvalsReviewer: 'user', config: overrides } : undefined;
+}
+
+type Rpc = (method: string, params: Frame) => Promise<unknown>;
+
+const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+
+/** The MCP server names one installed plugin contributes; `config/read` does not list them. */
+async function serversOf({ rpc, marketplace, plugin }: { rpc: Rpc; marketplace: Frame; plugin: Frame }) {
+  const where = marketplace.path
+    ? { marketplacePath: marketplace.path, pluginName: plugin.name }
+    : { remoteMarketplaceName: marketplace.name, pluginName: plugin.remotePluginId ?? plugin.name };
+  const read = table(await rpc('plugin/read', where));
+  return list(table(read.plugin).mcpServers).map(server => ({ plugin: String(plugin.id), server: String(server) }));
+}
+
+/** `complete` is false when a marketplace or a plugin could not be read. */
+export async function listCodexPluginServers({ rpc, cwd }: { rpc: Rpc; cwd: string | undefined }) {
+  try {
+    const installed = table(await rpc('plugin/installed', cwd ? { cwds: [cwd] } : {}));
+    const reads = list(installed.marketplaces).map(table).flatMap(marketplace => list(marketplace.plugins).map(table)
+      .filter(plugin => plugin.installed && plugin.enabled)
+      .map(plugin => serversOf({ rpc, marketplace, plugin })));
+    const settled = await Promise.allSettled(reads);
+    const servers = settled.flatMap(result => (result.status === 'fulfilled' ? result.value : []));
+    const complete = !list(installed.marketplaceLoadErrors).length && settled.every(result => result.status === 'fulfilled');
+    return { servers, complete };
+  } catch {
+    return { servers: [], complete: false };
   }
-  return { approvalPolicy: ASKING_POLICY, approvalsReviewer: 'user', config: overrides };
 }
 
 /** Whether the thread took the asking policy; managed requirements can replace it. */

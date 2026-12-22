@@ -7,7 +7,9 @@ import type { PersonalToolBinding } from '@jini-ai/core';
 import type { Frame, LiveBinding, LiveTurnSink, RuntimeLiveSession, RuntimeLiveSessionPorts } from '@jini-ai/core/contracts/agents/live-chat-session';
 import { codexResumeOverrides } from './live-launch.js';
 import { codexLiveFrames } from './live-stream.js';
-import { CodexPersonalApprovals, codexAskingThreadParams, codexCanAsk, codexThreadAsks } from './personal-tool-approval.js';
+import {
+  CodexPersonalApprovals, codexAskingThreadParams, codexCanAsk, codexThreadAsks, listCodexPluginServers,
+} from './personal-tool-approval.js';
 
 type Platform = { child: ChildProcess; stderr: Buffer; signal: NodeJS.Signals };
 type Ports = RuntimeLiveSessionPorts<Platform>;
@@ -32,6 +34,7 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
   private ownerApprovalPolicy: unknown;
   private personal: PersonalToolBinding | undefined;
   private asks = false;
+  private unlistedPlugins = false;
   private cwd: string | undefined;
   private readonly approvals = new CodexPersonalApprovals();
   private usage: Frame = {};
@@ -210,7 +213,10 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
     try {
       // Without the working folder, servers from the project's own config are left out.
       const read = await this.rpc('config/read', { includeLayers: false, cwd: this.cwd });
-      return codexAskingThreadParams({ config: read.config, hostServerName: this.ports.requiredServerName });
+      const plugins = await listCodexPluginServers({ rpc: (method, params) => this.rpc(method, params), cwd: this.cwd });
+      this.unlistedPlugins = !plugins.complete;
+      if (this.unlistedPlugins) this.ports.warn({ message: 'Codex could not list every plugin MCP server (CODEX_LIVE_PLUGIN_APPROVAL_UNSUPPORTED).' });
+      return codexAskingThreadParams({ config: read.config, hostServerName: this.ports.requiredServerName, pluginServers: plugins.servers });
     } catch {
       this.ports.warn({ message: 'Codex could not list the personal MCP servers (CODEX_LIVE_PERSONAL_APPROVAL_UNSUPPORTED).' });
       return undefined;
@@ -252,7 +258,7 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
       const ownerMessageId = randomUUID();
       return { child: this.child, turn: {
         ownerMessageId, sessionId: this.threadId,
-        ...(this.personal && this.asks ? { personalToolApproval: 'supported' as const } : {}),
+        ...(this.personal && this.asks && !this.unlistedPlugins ? { personalToolApproval: 'supported' as const } : {}),
         attach: (sink: LiveTurnSink<Platform>) => this.attach(sink),
         dispatch: (prompt: { prompt: string; imagePaths: readonly string[] }) => { void this.dispatch({ ...prompt, ownerMessageId }); },
         complete: () => this.complete(0), peer() {}, stop: () => this.interrupt(),
