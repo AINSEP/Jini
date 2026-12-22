@@ -114,9 +114,11 @@ test('creates a reviewed event with its proposed ID, time zone, attendees, and s
 });
 
 test('uses If-Match for patches and refuses a provider-reported stale event', async () => {
-  const input = { calendarId: 'primary', eventId: 'abcde', etag: '"version1"', sendUpdates: 'none', title: 'Revised' };
+  const input = { calendarId: 'primary', eventId: 'abcde', etag: '"version1"', sendUpdates: 'none', title: 'Revised',
+    currentTitle: event.summary, currentStart: event.start.dateTime ?? event.start.date };
   const fetch = async (url, options) => {
     assert.equal(url.pathname, '/calendar/v3/calendars/primary/events/abcde');
+    if (options.method === 'GET') return respond({ ...event, etag: '"version1"' });
     assert.equal(options.headers['if-match'], '"version1"');
     assert.equal(options.method, 'PATCH');
     assert.deepEqual(JSON.parse(options.body), { summary: 'Revised' });
@@ -127,6 +129,8 @@ test('uses If-Match for patches and refuses a provider-reported stale event', as
   assert.equal(result.event.title, 'Revised');
   assert.equal(result.event.etag, '"version2"');
   await assert.rejects(() => updateEvent(input, { token, fetch: async () => new Response(null, { status: 412 }) }), /has changed/u);
+  await assert.rejects(() => updateEvent({ ...input, currentTitle: 'Other' }, { token, fetch }), /does not match/u);
+  await assert.rejects(() => updateEvent({ ...input, scope: 'series' }, { token, fetch }), /a single event/u);
 });
 
 test('a tool argument cannot approve a remote write', async () => {
@@ -147,14 +151,16 @@ test('host approval and credential permit a single patch without exposing the pr
   const tool = tools.find(tool => tool.name === 'calendar_update_remote_event');
   let requests = 0;
   const reply = await tool.handler({
-    args: { calendarId: 'primary', eventId: 'abcde', etag: '"version1"', sendUpdates: 'none', title: 'New title' },
+    args: { calendarId: 'primary', eventId: 'abcde', etag: '"version1"', sendUpdates: 'none', title: 'New title',
+      currentTitle: event.summary, currentStart: event.start.dateTime ?? event.start.date },
     ctx: { fetchImpl: async (_url, options) => {
       requests += 1;
       assert.equal(options.headers.authorization, 'Bearer ' + token);
+      if (options.method === 'GET') return respond({ ...event, etag: '"version1"' });
       return respond({ ...event, summary: token });
     } },
   });
-  assert.equal(requests, 1);
+  assert.equal(requests, 2);
   assert.equal(reply.structuredContent.event.title, '[redacted]');
   assert.doesNotMatch(JSON.stringify(reply), /provider-test-token/u);
 });

@@ -1,7 +1,7 @@
 import { readDraft, shiftDate, toggleAllDay } from './pickers.mjs';
 
 export function target({ event }) {
-  return { eventId: event.id, etag: event.etag };
+  return { eventId: event.id, etag: event.etag, currentTitle: event.title, currentStart: event.start };
 }
 
 function selected(state) {

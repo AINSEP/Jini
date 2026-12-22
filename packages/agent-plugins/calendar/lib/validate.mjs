@@ -53,12 +53,15 @@ export function eventTime(value) {
 const publicCodes = new Set([
   'NOT_FOUND', 'CHANGED', 'INVALID_INPUT', 'INVALID_TIME_ZONE', 'INVALID_TIME',
   'INVALID_SPAN', 'INVALID_RANGE', 'TIME_GAP', 'TIME_AMBIGUOUS', 'INVALID_RECURRENCE',
-  'DUPLICATE_EXCEPTION', 'UNSUPPORTED_RECURRENCE',
+  'DUPLICATE_EXCEPTION', 'UNSUPPORTED_RECURRENCE', 'EVENT_MISMATCH',
 ]);
 
 function safeCode(error) {
   return error?.name === 'CalendarRefusal' && publicCodes.has(error.code) ? error.code : 'CALENDAR_UNAVAILABLE';
 }
+
+const mismatch = 'currentTitle or currentStart does not match this event, so nothing was changed. '
+  + 'Read it again with calendar_get_event, giving occurrenceStart for one date of a repeating event.';
 
 // A module URL can be shared by multiple workspaces. Bind the store on the
 // loaded contribution before projection, never in process-global state.
@@ -75,7 +78,8 @@ export function calendarTool(run, describeAffectedResources) {
           return await run({ ...context, zone, input, signal });
         } catch (error) {
           if (signal?.aborted) return { error: 'ABORTED' };
-          return { error: safeCode(error) };
+          const code = safeCode(error);
+          return { error: code, ...(code === 'EVENT_MISMATCH' ? { message: mismatch } : {}) };
         }
       },
     };

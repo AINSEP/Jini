@@ -1,5 +1,6 @@
 const messages = new Map([
   ['CHANGED', 'This event changed. Refresh the calendar before editing it again.'],
+  ['EVENT_MISMATCH', 'This event no longer matches what is shown. Refresh the calendar and try again.'],
   ['NOT_FOUND', 'This event no longer exists. Refresh the calendar.'],
   ['INVALID_SPAN', 'Choose an end after the start.'],
   ['TIME_GAP', 'That time is skipped by a clock change. Choose a different time.'],

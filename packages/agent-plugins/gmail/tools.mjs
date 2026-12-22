@@ -1,6 +1,8 @@
+import { maxAttachmentBytes } from './attach.mjs';
 import { createMailboxClient, MailError } from './client.mjs';
 import { createDraft, sendDraft, updateDraft } from './drafts.mjs';
 import { listMessages, readThread } from './mailbox.mjs';
+import { attachFile, deleteDraft, listDrafts, readDraft } from './manage.mjs';
 
 const text = (maxLength, minLength = 0) => ({ type: 'string', minLength, maxLength });
 const range = (maximum, defaultValue) => ({ type: 'integer', minimum: 1, maximum, default: defaultValue });
@@ -34,6 +36,16 @@ function descriptors() {
     { name: 'mail.send_draft', description: 'Send a reviewed draft using both IDs and the exact sendReview fields.\nUse when: A draft has been reviewed and you have its current draftId and messageId plus the exact sender, recipients (from, to, cc, bcc) and subject shown in the review (plus body, and attachments and htmlVersion when the review has them); the user expects the message to be sent now.\nDon\'t use when: You still need to change the draft — use mail.update_draft instead. To save a new draft, use mail.create_draft instead.\nArguments: draftId, messageId, from, to, cc, bcc and subject are all required; they must match the current draft version and the approved review exactly. attachments is required when the draft has attachments and lists each name, type and size. body is required when the draft has text: pass sendReview.body unchanged, including its "[cut, N more characters]" marker when the text is long. htmlVersion is required when sendReview has a non-empty one; it says whether an HTML version exists and whether its text differs.\nReturns: sent: true, messageId (the sent message ID) and threadId.\nSide effects: Sends the email from the mailbox — irreversible and external. Requires host approval for this write. Do not retry blindly after an error.\nFails when: Host approval fails with `This mailbox change requires approval.`; MailError `This draft changed. Review the current version before editing or sending.`; `The sender, recipients, or subject differ from the approved review. Review the draft again.`; `The attachments differ from the approved review. The draft now has: <list>. Review the draft again.`; `The message text differs from the approved review. The draft now reads: <text>. Review the draft again.`; `The HTML note differs from the approved review. The draft now has: <note> Review the draft again.`; `The mailbox did not return the reviewed draft contents.`; a send failure ends with `Check Sent and Drafts before retrying.`; `Connect the mailbox before using this tool.`; HTTP 401/403/404 messages; unexpected failures return `The mailbox request failed. Check the mailbox before retrying a write.`\nKeywords: send email, send draft, deliver message, mail it\nExample requests: "Send the draft I just reviewed.", "Go ahead and send that email."',
       properties: { ...version, ...reviewed }, required: ['draftId', 'messageId', 'from', 'to', 'cc', 'bcc', 'subject'],
       run: sendDraft, write: true, external: true },
+    { name: 'mail.list_drafts', description: 'List saved drafts.\nUse when: You need to find a saved draft and its current IDs.\nDon\'t use when: You want received mail — use mail.search instead.\nArguments: limit defaults to 8 and is at most 10; pageToken continues from a previous nextPageToken.\nReturns: drafts (draftId, messageId, threadId, to, subject, date, snippet) and nextPageToken.\nSide effects: None — read-only.\nFails when: the mailbox is not connected or refuses the request.\nKeywords: drafts, unsent mail, saved email\nExample requests: "Which drafts have I not sent?"',
+      properties: page, required: [], run: listDrafts },
+    { name: 'mail.read_draft', description: 'Read one draft with the fields needed to review and send it.\nUse when: You need what a saved draft says before sending, changing or deleting it.\nDon\'t use when: You do not have the draft ID — use mail.list_drafts instead.\nArguments: draftId is required.\nReturns: draftId, messageId, threadId and sendReview (sender, recipients, subject, attachments, message text and HTML note, or null when they cannot be shown).\nSide effects: None — read-only.\nFails when: the draft is not found or the mailbox refuses the request.\nKeywords: read draft, review draft\nExample requests: "Show me the draft to Sam."',
+      properties: { draftId: id }, required: ['draftId'], run: readDraft },
+    { name: 'mail.delete_draft', description: 'Permanently delete a draft.\nUse when: The user wants a saved draft discarded.\nDon\'t use when: You want to change it — use mail.update_draft instead.\nArguments: draftId, messageId, to and subject are required; cc and bcc when the draft has them. Pass them exactly as sendReview shows them.\nReturns: deleted: true and draftId.\nSide effects: Deletes the draft; it does not go to the trash. Requires host approval for this write.\nFails when: `This mailbox change requires approval.`; `This draft changed. Review the current version before editing or sending.`; `The recipients or subject do not match this draft, so it was not deleted.`\nKeywords: delete draft, discard email\nExample requests: "Throw away that draft."',
+      properties: { ...version, to: text(480), cc: text(480), bcc: text(480), subject: text(480) },
+      required: ['draftId', 'messageId', 'to', 'subject'], run: deleteDraft, write: true, destructive: true },
+    { name: 'mail.attach_file', description: 'Attach a file the host holds to a draft.\nUse when: The user wants one of their files added to a saved draft.\nDon\'t use when: You only have a path or a web address; this takes a file ID from the host.\nArguments: draftId and messageId identify the draft; fileId is the host file ID; fileName must be that file name.\nReturns: draftId, messageId (the new current version), threadId and sendReview.\nSide effects: Changes the draft; requires host approval for this write. Does not send.\nFails when: `This mailbox change requires approval.`; `This draft changed. Review the current version before editing or sending.`; the file is unavailable, differently named, or over the ' + maxAttachmentBytes + ' byte limit.\nKeywords: attach file, add attachment\nExample requests: "Attach the report to that draft."',
+      properties: { ...version, fileId: text(512, 1), fileName: text(200, 1) },
+      required: ['draftId', 'messageId', 'fileId', 'fileName'], run: attachFile, write: true, needsFiles: true },
   ];
 }
 
@@ -43,13 +55,13 @@ function toolFailure(error) {
   return { isError: true, content: [{ type: 'text', text: message }] };
 }
 
-function makeHandler({ descriptor, accessToken, authorizeWrite }) {
+function makeHandler({ descriptor, accessToken, authorizeWrite, files }) {
   return async ({ args, ctx }) => {
     // The scope and approval come from the host alone, never from tool arguments.
     if (descriptor.write && !authorizeWrite(descriptor.name)) return toolFailure(new MailError('This mailbox change requires approval.'));
     try {
       const request = createMailboxClient({ accessToken, fetch: ctx.fetchImpl, signal: ctx.signal });
-      return { content: [], structuredContent: await descriptor.run(request, args) };
+      return { content: [], structuredContent: await descriptor.run(request, args, { files, signal: ctx.signal }) };
     } catch (error) {
       return toolFailure(error);
     }
@@ -57,12 +69,13 @@ function makeHandler({ descriptor, accessToken, authorizeWrite }) {
 }
 
 /** Publish credential-free tool schemas for a host-scoped mailbox grant. */
-export function createMailboxTools({ accessToken, authorizeWrite }) {
-  return descriptors().map(descriptor => ({
+export function createMailboxTools({ accessToken, authorizeWrite, files }) {
+  // Attaching is offered only when the host can hand over files by ID.
+  return descriptors().filter(descriptor => files || !descriptor.needsFiles).map(descriptor => ({
     name: descriptor.name,
     description: descriptor.description,
     inputSchema: { type: 'object', properties: descriptor.properties, required: descriptor.required, additionalProperties: false },
-    annotations: { readOnlyHint: !descriptor.write, destructiveHint: descriptor.external === true, openWorldHint: true },
-    handler: makeHandler({ descriptor, accessToken, authorizeWrite }),
+    annotations: { readOnlyHint: !descriptor.write, destructiveHint: descriptor.external === true || descriptor.destructive === true, openWorldHint: true },
+    handler: makeHandler({ descriptor, accessToken, authorizeWrite, files }),
   }));
 }

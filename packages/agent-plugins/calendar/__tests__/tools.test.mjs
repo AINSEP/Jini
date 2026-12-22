@@ -76,20 +76,23 @@ test('workspace today, list filter, moves, switches, etag conflicts and deletion
     (await call('list_events', { range: { ...range, end: '2026-04-28T08:00Z' } })).error,
     'INVALID_RANGE'
   );
-  const ref = { eventId: event.id, etag: event.etag };
+  const ref = { eventId: event.id, etag: event.etag, currentTitle: 'Review', currentStart: event.start };
+  assert.equal((await call('delete_event', { ...ref, currentTitle: 'Other' })).error, 'EVENT_MISMATCH');
+  assert.equal((await call('update_event', { ...ref, title: 'x', currentStart: '2026-03-08T10:00:00.000Z' })).error, 'EVENT_MISMATCH');
   const moved = await call('update_event', { ...ref, start: '2026-03-09T10:00' });
   assert.equal(moved.event.end, '2026-03-09T18:00:00.000Z');
   assert.equal((await call('update_event', { ...ref, title: 'stale' })).error, 'CHANGED');
   const changed = await call('update_event', {
     ...ref,
     etag: moved.event.etag,
+    currentStart: moved.event.start,
     start: '2026-03-09',
     end: '2026-03-10',
     allDay: true,
   });
   assert.equal(changed.event.allDay, true);
   assert.equal((await call('delete_event', { eventId: event.id })).error, 'INVALID_INPUT');
-  assert.deepEqual(await call('delete_event', { ...ref, etag: changed.event.etag }), { deleted: true });
+  assert.deepEqual(await call('delete_event', { ...ref, etag: changed.event.etag, currentStart: changed.event.start }), { deleted: true });
   assert.equal((await call('get_event', { eventId: event.id })).error, 'NOT_FOUND');
 });
 
@@ -102,7 +105,7 @@ test('lookup uses original start and removal of recurrence leaves a single maste
   assert.equal((await call('get_event', { eventId, occurrenceStart })).event.originalStart, occurrenceStart);
   assert.equal((await call('list_events')).events.length, 1);
   assert.equal(
-    (await call('update_event', { eventId, etag: event.etag, recurrence: null })).event.recurrence,
+    (await call('update_event', { eventId, etag: event.etag, currentTitle: 'Daily', currentStart: event.start, recurrence: null })).event.recurrence,
     undefined
   );
   assert.deepEqual((await call('list_events')).events, []);
@@ -161,7 +164,8 @@ test('one occurrence can be edited, moved, cancelled and restored without changi
   const recurrence = { timing: { kind: 'daily', time: '09:00' }, timeZone: zone };
   const { event } = await call('create_event', { title: 'Daily', start: '2026-03-01T09:00', recurrence });
   const occurrenceStart = '2026-03-08T16:00:00.000Z';
-  const ref = { eventId: event.id, occurrenceStart, etag: event.etag, scope: 'occurrence' };
+  const ref = { eventId: event.id, occurrenceStart, etag: event.etag, scope: 'occurrence',
+    currentTitle: 'Daily', currentStart: occurrenceStart };
   const edit = { ...ref, title: 'Only today', location: 'Hall', start: '2026-03-08T11:00' };
   for (const input of [edit, ref]) {
     const schema = declaration.tools.find(tool => tool.name === (input.title ? 'calendar_update_event' : 'calendar_delete_event')).inputSchema;
@@ -179,14 +183,15 @@ test('one occurrence can be edited, moved, cancelled and restored without changi
   assert.equal((await call('get_event', { eventId: event.id, occurrenceStart })).event.location, 'Hall');
   assert.equal((await call('get_event', { eventId: event.id, occurrenceStart: '2026-03-09T16:00Z' })).event.title, 'Daily');
   assert.equal((await call('delete_event', ref)).error, 'CHANGED');
-  const current = { ...ref, etag: moved.event.etag };
+  const current = { ...ref, etag: moved.event.etag, currentTitle: 'Only today', currentStart: moved.event.start };
   assert.equal((await call('delete_event', { ...current, scope: 'series' })).error, 'INVALID_INPUT');
   assert.deepEqual(await call('delete_event', current), { deleted: true });
   assert.deepEqual(await call('list_events'), { events: [] });
   const master = (await call('get_event', { eventId: event.id })).event;
   const restored = await context.store.removeException({ id: event.id, etag: master.etag, originalStart: occurrenceStart });
   assert.equal((await call('list_events')).events[0].start, occurrenceStart);
-  assert.deepEqual(await call('delete_event', { eventId: event.id, scope: 'series', etag: restored.etag }), { deleted: true });
+  assert.deepEqual(await call('delete_event', { eventId: event.id, scope: 'series', etag: restored.etag,
+    currentTitle: 'Daily', currentStart: event.start }), { deleted: true });
 });
 
 test('list collects bounded rows before doing one global sort and limit', async t => {
