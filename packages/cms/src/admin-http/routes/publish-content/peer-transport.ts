@@ -224,7 +224,11 @@ interface PeerActionErrorOptions {
  *  @complexity O(t) in the table length. */
 export function knownPeerActionRefusal({ err }: { err: unknown }, { reporter, egressHint = "Check the publishing host’s outbound address policy." }: PeerActionErrorOptions = {}): RouteRefusal | undefined {
   if (err instanceof PublishContentPeerTransportError) {
-    // Fixed copy keeps peer addresses and upstream response text out of the refusal.
+    // 502: this instance is fine and the request was well-formed; the PEER (or the path to it) is
+    // what failed. A 500 here would send an operator looking in the wrong server's logs. For
+    // `EGRESS_REFUSED` specifically, the `devHostAllowlist` diagnosis is only actionable if it
+    // reaches them. The fixed copy points to the same control without echoing the address; the
+    // host can name its configuration source.
     const message = err.code === "EGRESS_REFUSED"
       ? `The destination address is blocked. ${egressHint}`
       : PEER_TRANSPORT_COPY[err.code] ?? "Could not complete the request to the destination. Check the destination and connection.";
