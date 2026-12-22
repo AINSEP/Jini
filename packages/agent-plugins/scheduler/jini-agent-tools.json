@@ -12,6 +12,17 @@
         "required": [],
         "additionalProperties": false
       },
+      "metadata": {
+        "title": "Read scheduler context",
+        "search": {
+          "keywords": "scheduler clock time zone current now job types handlers schemas context",
+          "queries": [
+            "What time zone does the scheduler use and what time is it now?",
+            "Which scheduled job types can this workspace run?",
+            "Show the scheduler job handler schemas before I build a schedule."
+          ]
+        }
+      },
       "purpose": "Read the current time, workspace time zone and registered job schemas."
     },
     {
@@ -453,6 +464,17 @@
         },
         "additionalProperties": false
       },
+      "metadata": {
+        "title": "Create a schedule or reminder",
+        "search": {
+          "keywords": "schedule create new reminder remind later recurring daily weekly job timer alarm",
+          "queries": [
+            "Remind me tomorrow at 9am to send the invoice.",
+            "Create a schedule that runs this agent job every Monday morning.",
+            "Set up a recurring daily job that checks for new signups."
+          ]
+        }
+      },
       "purpose": "Create a scheduled job or a reminder."
     },
     {
@@ -475,6 +497,17 @@
         "required": [],
         "additionalProperties": false
       },
+      "metadata": {
+        "title": "List schedules",
+        "search": {
+          "keywords": "schedules list saved scheduled jobs reminders upcoming next run overview show all",
+          "queries": [
+            "List all my saved schedules.",
+            "Which reminders and scheduled jobs are set up in this workspace?",
+            "Show every schedule with its next run time."
+          ]
+        }
+      },
       "purpose": "List saved schedules."
     },
     {
@@ -496,6 +529,17 @@
         },
         "required": [],
         "additionalProperties": false
+      },
+      "metadata": {
+        "title": "Read schedule run history",
+        "search": {
+          "keywords": "schedule run history past runs results outcome failed succeeded log previous",
+          "queries": [
+            "Show the run history for my scheduled job.",
+            "Did the last scheduled runs succeed or fail?",
+            "What happened the previous times this schedule ran?"
+          ]
+        }
       },
       "purpose": "Read recent scheduled run history."
     },
@@ -823,6 +867,17 @@
         ],
         "additionalProperties": false
       },
+      "metadata": {
+        "title": "Update a schedule",
+        "search": {
+          "keywords": "schedule update edit change modify reschedule rename time frequency job settings",
+          "queries": [
+            "Change my schedule to run at 8am instead.",
+            "Edit the name and frequency of an existing scheduled job.",
+            "Reschedule my reminder to Friday afternoon."
+          ]
+        }
+      },
       "purpose": "Change a saved schedule."
     },
     {
@@ -847,6 +902,17 @@
         ],
         "additionalProperties": false
       },
+      "metadata": {
+        "title": "Pause a schedule",
+        "search": {
+          "keywords": "schedule pause suspend hold disable temporarily stop job reminder for now",
+          "queries": [
+            "Pause my daily scheduled job for now.",
+            "Temporarily suspend this schedule without deleting it.",
+            "Hold the weekly scheduled report while I am away."
+          ]
+        }
+      },
       "purpose": "Pause a saved schedule."
     },
     {
@@ -870,6 +936,17 @@
           "id"
         ],
         "additionalProperties": false
+      },
+      "metadata": {
+        "title": "Resume a schedule",
+        "search": {
+          "keywords": "schedule resume unpause restart enable reactivate paused job reminder continue again",
+          "queries": [
+            "Resume the paused schedule.",
+            "Turn my suspended scheduled job back on.",
+            "Unpause the weekly report schedule so it runs again."
+          ]
+        }
       },
       "purpose": "Resume a paused schedule."
     },
@@ -898,6 +975,17 @@
           "id"
         ],
         "additionalProperties": false
+      },
+      "metadata": {
+        "title": "Cancel a schedule or run",
+        "search": {
+          "keywords": "schedule cancel delete remove reminder job stop running run permanently",
+          "queries": [
+            "Cancel my reminder about the invoice.",
+            "Delete this scheduled job permanently.",
+            "Stop the scheduled run that is in progress right now."
+          ]
+        }
       },
       "purpose": "Cancel an active run or delete a schedule."
     }
