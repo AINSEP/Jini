@@ -121,11 +121,13 @@ async function readImages({ zip, surfaces }: { zip: JSZip; surfaces: readonly Pp
   return images;
 }
 
+type Pictured = 'backgroundImage' | 'shapes';
+
 /** Drop links to pictures that were left out, such as SVG or EMF drawings. */
-function withImages<Surface extends PptxSurface>({ surface, paths }: { surface: Surface; paths: ReadonlySet<string> }): Surface {
+function withImages<Surface extends PptxSurface>({ surface, paths }: { surface: Surface; paths: ReadonlySet<string> }): Omit<Surface, Pictured> & Pick<PptxSurface, Pictured> {
   const { backgroundImage, shapes, ...rest } = surface;
   return { ...rest, ...(backgroundImage && paths.has(backgroundImage) && { backgroundImage }),
-    shapes: shapes.map(({ image, ...shape }) => ({ ...shape, ...(image && paths.has(image) && { image }) })) } as Surface;
+    shapes: shapes.map(({ image, ...shape }) => ({ ...shape, ...(image && paths.has(image) && { image }) })) };
 }
 
 async function readPresentation(zip: JSZip, { signal }: FileOperationOptions): Promise<PptxPresentation> {
