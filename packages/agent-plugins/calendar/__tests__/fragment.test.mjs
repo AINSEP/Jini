@@ -319,6 +319,8 @@ test('the month grid marks both adjacent months as outside, including today', ()
     '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06',
   ]);
   assert.equal(fragment.querySelector('[data-today="true"]').dataset.outside, 'true');
+  assert.equal(fragment.querySelector('[data-day="2026-10-31"] strong').textContent, '31 Oct');
+  assert.equal(fragment.querySelector('[data-day="2026-11-21"] strong').textContent, '21');
 });
 
 test('week start defaults to the display locale or navigator language', (t) => {
