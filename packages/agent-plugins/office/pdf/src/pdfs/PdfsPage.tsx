@@ -50,9 +50,10 @@ function SigningBadge({ ui, signing: { pending, fields, signedCopyId } }: Pick<P
 function StatusBadges({ ui, entry }: { entry: PdfListEntry } & { ui: DocumentsUi }) {
   const { useT, Glyph } = ui;
   const t = useT();
+  const signing = ui.signingAvailable !== false;
   return <span className="jini-office-pdfs-badges">
-    {entry.signed && <span className="jini-office-pdfs-badge" data-tone="success"><Glyph name="quill-pen-line" size={14} />{t('Signed copy')}</span>}
-    <SigningBadge ui={ui} signing={entry.signing} />
+    {signing && entry.signed && <span className="jini-office-pdfs-badge" data-tone="success"><Glyph name="quill-pen-line" size={14} />{t('Signed copy')}</span>}
+    {signing && <SigningBadge ui={ui} signing={entry.signing} />}
     {entry.status === 'draft' && <span className="jini-office-pdfs-badge"><Glyph name="draft-line" size={14} />{t('Assistant draft')}</span>}
     {entry.status === 'shared' && <span className="jini-office-pdfs-badge" data-tone="accent"><Glyph name="sparkling-2-line" size={14} />{t('Shared with the assistant')}</span>}
   </span>;
@@ -226,7 +227,8 @@ function PdfResults({ ui, entries, query, ...tools }: { entries?: PdfListEntry[]
   const needle = query.trim().toLowerCase();
   const shown = needle ? entries.filter(({ name }) => name.toLowerCase().includes(needle)) : entries;
   if (!shown.length) return <EmptyState title={entries.length ? t('No PDFs match your search') : t('No PDFs yet')}
-    hint={entries.length ? t('Try another name.') : t('Drop a PDF above to read, fill or sign it.')} />;
+    hint={entries.length ? t('Try another name.')
+      : t(ui.signingAvailable === false ? 'Drop a PDF above to read or fill it.' : 'Drop a PDF above to read, fill or sign it.')} />;
   return <ul className="jini-office-pdfs-rows" aria-label={t('PDFs')}>
     {shown.map((entry) => <PdfRow ui={ui} key={entry.id} entry={entry} {...tools} />)}
   </ul>;
@@ -246,7 +248,7 @@ function PageNotices({ ui, notices }: { notices: string[] } & { ui: DocumentsUi 
 function PdfOpen({ ui, id, signRoute, entry, notices, ...tools }: { id: string; signRoute: boolean; entry?: PdfListEntry | undefined; notices: string[] } & Omit<Parameters<typeof EntryTools>[0], 'entry'> & { ui: DocumentsUi }) {
   const { useT, IconButton } = ui;
   const t = useT();
-  const signedCopy = entry?.signing.signedCopyId;
+  const signedCopy = ui.signingAvailable === false ? undefined : entry?.signing.signedCopyId;
   return <section className="jini-office-pdfs-open">
     <header className="jini-office-pdfs-open-head">
       <IconButton label={t('Go back')} icon="arrow-left-line" onClick={() => { if (ui.openPdfRoute) ui.openPdfRoute(); else void ui.invoke('files.back', { fromViewer: true }); }} />
@@ -290,7 +292,7 @@ export default function PdfsPage(ports: Ports & { ui: DocumentsUi; usePdfListHoo
       if (!action.busy) imports.drop(Array.from(event.dataTransfer.files));
     }}>
     {id ? <PdfOpen ui={ui} id={id} signRoute={hash.split('?')[0]?.endsWith('/sign') === true} entry={entries?.find((entry) => entry.id === id)} notices={notices} {...tools} /> : <section className="jini-office-pdfs-list">
-      <PageHeading title={t('PDFs')} description={t('Drop in PDFs to read, fill and sign them.')}
+      <PageHeading title={t('PDFs')} description={t(ui.signingAvailable === false ? 'Drop in PDFs to read and fill them.' : 'Drop in PDFs to read, fill and sign them.')}
         actions={<IconButton className="jini-office-button is-primary jini-office-pdfs-pick" label={t('Choose PDFs to import')} icon="add-line"
           disabled={action.busy} onClick={imports.pick} />} />
       <PageNotices ui={ui} notices={notices} />
