@@ -25,6 +25,8 @@ interface FollowState {
   recoveryPending: boolean;
   /** Set after a failed read is reported, until one applies cleanly again. */
   readFailureReported: boolean;
+  /** Tool call ids that a checkpoint has delivered to the host. */
+  readonly shownCalls: Set<string>;
   dropped: boolean;
   reconnectDelayMs: number;
   stopStream: (() => void) | undefined;
@@ -144,9 +146,9 @@ function deliverFrame(ctx: FollowCtx, kind: string, data: string, nextCursor: st
   if (outcome.terminal || outcome.error) { s.recoveryPending = true; readAndReport(ctx); return; }
   // With the checkpoint-capable hook, render only durable projections. Replaying a daemon
   // prefix into a seeded bubble would duplicate its text; the server folds those deltas once.
-  // Tool results are the exception: they merge by call id, and Stop detaches before the next
-  // checkpoint read, which would leave an already finished call without its result.
-  const events = env.handlers.onCheckpoint ? outcome.events.filter(event => event.kind === 'tool_result') : outcome.events;
+  // The exception is a result for a call that a checkpoint already delivered: Stop detaches
+  // before the next read. Any other result waits, so it never lands ahead of its own call.
+  const events = env.handlers.onCheckpoint ? outcome.events.filter(event => event.kind === 'tool_result' && s.shownCalls.has(event.toolUseId)) : outcome.events;
   for (const event of events) env.handlers.onEvent(event);
 }
 
@@ -184,6 +186,7 @@ function applySavedMessage(ctx: FollowCtx, message: ChatMessage) {
   s.messageId = message.id;
   if (isTerminalRunStatus({ status: message.runStatus })) { finish(ctx, message); return; }
   env.handlers.onCheckpoint?.(message);
+  for (const event of message.events ?? []) if (event.kind === 'tool_use') s.shownCalls.add(event.id);
   if (message.runId && message.runId !== s.runId) {
     s.runId = message.runId;
     s.cursor = "";
@@ -202,7 +205,7 @@ export function followDurableRun(
 ): () => void {
   const s: FollowState = {
     streamEpoch: 0, runId: initialRunId, cursor: "", stopped: false, reading: false, recoveryPending: true,
-    readFailureReported: false, dropped: false, reconnectDelayMs: 0, stopStream: undefined, stopTimer: undefined, messageId: binding?.messageId,
+    readFailureReported: false, shownCalls: new Set(), dropped: false, reconnectDelayMs: 0, stopStream: undefined, stopTimer: undefined, messageId: binding?.messageId,
     abortListener: () => stopFollowing(ctx),
   };
   const ctx: FollowCtx = { s, env: { handlers, signal, binding, ports, notices, bindings, report } };

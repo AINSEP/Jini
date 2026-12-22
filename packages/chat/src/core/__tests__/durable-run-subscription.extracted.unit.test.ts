@@ -43,12 +43,24 @@ function fakeSource() {
   return { source, listeners, closed: () => closed };
 }
 
-test("a finished tool result is delivered before the next checkpoint read, so detaching cannot lose it", () => {
+const call: AgentEvent = { kind: "tool_use", id: "call-1", name: "scroll", input: {} };
+const resultFrame = JSON.stringify({ payload: { type: "tool_result", toolUseId: "call-1", content: "done", isError: false } });
+
+test("the result of a checkpointed call is delivered before the next read, so detaching cannot lose it", async () => {
   const h = harness();
+  h.save({ id: "answer", role: "assistant", content: "", runStatus: "running", events: [call] });
+  await h.tick();
   h.streams[0]!.frame("agent", JSON.stringify({ payload: { type: "text_delta", delta: "Scrolled." } }), "1");
-  h.streams[0]!.frame("agent", JSON.stringify({ payload: { type: "tool_result", toolUseId: "call-1", content: "done", isError: false } }), "2");
+  h.streams[0]!.frame("agent", resultFrame, "2");
   h.abort.abort();
   expect(h.events).toEqual([{ kind: "tool_result", toolUseId: "call-1", content: "done", isError: false }]);
+});
+
+test("a result whose call no checkpoint has delivered waits for the checkpoint that has both", () => {
+  const h = harness();
+  h.streams[0]!.frame("agent", resultFrame, "1");
+  h.abort.abort();
+  expect(h.events).toEqual([]);
 });
 
 test("404 or a lost connection never terminalizes the run or asks the user to resend", async () => {
