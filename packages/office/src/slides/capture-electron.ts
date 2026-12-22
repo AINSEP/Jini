@@ -19,29 +19,26 @@ async function loadSlide(window: Window, url: string) {
   if (!prefix || url.length < 2_000_000) return window.loadURL(url);
   const shell = Buffer.from(`<!doctype html><title>Slide ${window.id}</title>`).toString('base64');
   await window.loadURL('data:text/html;base64,' + shell);
-  const debug = window.webContents.debugger;
+  await withDebugger(window, async (send) => {
+    const { frameTree } = await send('Page.getFrameTree') as { frameTree: { frame: { id: string } } };
+    await send('Page.setDocumentContent', { frameId: frameTree.frame.id, html: Buffer.from(url.slice(prefix.length), 'base64').toString('utf8') });
+  });
+}
+
+async function withDebugger<T>({ webContents: { debugger: debug } }: Window, work: (send: Window['webContents']['debugger']['sendCommand']) => Promise<T>) {
   debug.attach('1.3');
   try {
-    const { frameTree } = await debug.sendCommand('Page.getFrameTree') as { frameTree: { frame: { id: string } } };
-    await debug.sendCommand('Page.setDocumentContent', { frameId: frameTree.frame.id, html: Buffer.from(url.slice(prefix.length), 'base64').toString('utf8') });
+    return await work((...args) => debug.sendCommand(...args));
   } finally {
     if (debug.isAttached()) debug.detach();
   }
 }
 
-function waitForSlidePaint(webContents: Window['webContents']) {
-  return new Promise<void>((resolve, reject) => {
-    const cleanup = () => {
-      webContents.removeListener('paint', painted);
-      webContents.removeListener('destroyed', destroyed);
-    };
-    const painted = () => { cleanup(); resolve(); };
-    const destroyed = () => { cleanup(); reject(new Error('The slide render window closed before painting.')); };
-    webContents.once('paint', painted);
-    webContents.once('destroyed', destroyed);
-    webContents.invalidate();
-  });
-}
+/** Chromium draws a new frame for this. The window's last painted frame can still show text that was just hidden. */
+const freshPicture = (window: Window) => withDebugger(window, async (send) => {
+  const { data } = await send('Page.captureScreenshot', { format: 'png' }) as { data: string };
+  return new Uint8Array(Buffer.from(data, 'base64'));
+});
 
 // Each load resets the page zoom. Wait until it applies again and is drawn, or the picture shows a smaller slide.
 const zoomReady = `new Promise((done) => {
@@ -78,10 +75,7 @@ export const createElectronSlideCapture = (BrowserWindow: typeof Window): OpenSl
       await webContents.executeJavaScript(slideReady);
       await webContents.executeJavaScript(zoomReady);
     },
-    captureScreenshot: bindSlideScreenshot({ scale, signal, capture: async () => {
-      await waitForSlidePaint(webContents);
-      return webContents.capturePage().then((image) => image.toPNG());
-    } }),
+    captureScreenshot: bindSlideScreenshot({ scale, signal, capture: () => freshPicture(window) }),
     // Page zoom leaves layout in CSS pixels, so the measured boxes stay on the 960x540 slide at any scale.
     separateText: async () => readSlideText(await webContents.executeJavaScript(slideTextScript)),
     print: () => webContents.printToPDF({
