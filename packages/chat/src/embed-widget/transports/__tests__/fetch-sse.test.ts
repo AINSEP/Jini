@@ -121,6 +121,21 @@ function makeHandlers(): {
   return { handlers, events, errors, doneCount: () => doneCount, doneEvents: () => doneEvents, donePromise };
 }
 
+it('reports one typed outcome, and incomplete when the stream closes without an end frame', async () => {
+  fetchPort = async () => streamResponse([sseFrame('text', { delta: 'partial' })]);
+  const outcomes: string[] = [];
+  const transport = createFetchSseTransport({ endpoint: CHAT_URL, agentId: 'agent', fetch: (url, init) => fetchPort(url, init),
+    ids: () => 'outcome-run', decode: decodeSseStream, requestBuilder: buildJsonChatRequest,
+    frameMapper: ({ frame }) => mapJsonChatSseFrame({ frame, directiveEventName: 'page', streamError: 'failure' }),
+    maxHistoryMessages: 2, maxHistoryMessageChars: 10,
+    copy: { noUserMessage: 'none', missingBody: 'none', requestFailed: () => 'none' },
+  }, { onSettled: ({ outcome }) => outcomes.push(outcome.kind) });
+  const { handlers, donePromise } = makeHandlers();
+  await transport.startRun(baseInput([userMessage('hi')]), handlers);
+  await donePromise;
+  assert.deepEqual(outcomes, ['incomplete']);
+});
+
 describe("createTransport", () => {
   let savedFetch: typeof fetch;
   let transport: ChatTransport;
