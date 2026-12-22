@@ -1,7 +1,10 @@
+import { recordFailureCopy } from '@jini-ai/core/errors/reporter';
 import { useCallback, useState } from "react";
 
+import { useFetchQuery } from "../../../react/kit.js";
+
 import type { AgentPluginsPort } from "../../integrations/agent-plugin-ports.js";
-import type { PluginRules } from "../rules.js";
+import type { PackageFileView, PluginRules } from "../rules.js";
 import { usePluginPackageFiles, type PluginPackageFilesController } from "./use-plugin-package-files.hooks.js";
 
 import { type Translate } from '@jini-ai/core/text';
@@ -26,7 +29,7 @@ export type AgentPluginDetailsModalController = Pick<PluginPackageFilesControlle
 
 interface AgentPluginDetailsModalDependencies {
   readonly pluginId: string;
-  readonly port: Pick<AgentPluginsPort, "getAgentPluginFiles">;
+  readonly port: Pick<AgentPluginsPort, "getAgentPluginFiles" | "getAgentPluginFileContent">;
   readonly t: Translate;
   readonly rules: Pick<PluginRules, "describeApiError" | "packageFilesRead" | "packageFilesViewState">;
 }
@@ -38,7 +41,27 @@ interface AgentPluginDetailsModalDependencies {
  * {@link usePluginPackageFiles}.
  */
 export function useAgentPluginDetailsModal({ pluginId, port, t, rules }: AgentPluginDetailsModalDependencies): PluginPackageFilesController {
-  return usePluginPackageFiles({ pluginId, queryRoot: "agent-plugins", port: { getPluginFiles: ({ id }, _optional = {}) => port.getAgentPluginFiles({ pluginId: id }) }, t, rules });
+  const listed = usePluginPackageFiles({ pluginId, queryRoot: "agent-plugins", port: { getPluginFiles: ({ id }, _optional = {}) => port.getAgentPluginFiles({ pluginId: id }) }, t, rules });
+  return { ...listed, selectedFile: useHostFileContent({ pluginId, port, t, file: listed.selectedFile }) };
+}
+
+/** Fills in the selected file's text through the host's reader, one read per selected file. */
+function useHostFileContent({ pluginId, port, t, file }:
+  Pick<AgentPluginDetailsModalDependencies, "pluginId" | "port" | "t"> & { file: PackageFileView | null }): PackageFileView | null {
+  const relativePath = file?.relativePath ?? "";
+  const fetch = useCallback(async () => {
+    try { return await port.getAgentPluginFileContent!({ pluginId, relativePath }); }
+    catch (error) {
+      throw new Error(recordFailureCopy({
+        error, operation: "admin.agent-plugin-file", step: "Read a plugin package file", message: t("This file could not be read."),
+      }));
+    }
+  }, [port, pluginId, relativePath, t]);
+  const query = useFetchQuery({ key: ["agent-plugins", "file-content", pluginId, relativePath], fetch },
+    { enabled: Boolean(port.getAgentPluginFileContent) && file?.content === null, staleTime: 0 });
+  if (file?.content !== null) return file;
+  if (typeof query.data?.content === "string") return { relativePath, content: query.data.content };
+  return query.error ? { relativePath, content: null, unavailableReason: query.error.message } : file;
 }
 
 /** The shell owns the selected tab; its onView callback keeps host copy aligned with it. */

@@ -2,6 +2,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { createRecordingReporter } from "@jini-ai/core/errors/testing";
+import { useAgentPluginDetailsModal } from "../hooks/use-agent-plugin-details-modal.hooks.js";
 import { usePluginPackageFiles } from "../hooks/use-plugin-package-files.hooks.js";
 import type { PackageFilesListing } from "../rules.js";
 import { makeRules } from "./plugin-rules-fixture.js";
@@ -53,4 +54,15 @@ it("separates site and agent packages with the same id and displays a described 
   expect(result.current.site.selectedFile).toEqual({ relativePath: "plugin.json", content: "Site manifest" });
   expect(sitePort.getPluginFiles).toHaveBeenCalledWith({ id: "notes" });
   expect(agentPort.getPluginFiles).toHaveBeenCalledWith({ id: "notes" });
+});
+
+it("reads a names-only file through the host's content reader", async () => {
+  const getAgentPluginFiles = vi.fn(async () => ({ truncated: false, files: [
+    { relativePath: "plugin.json", sizeBytes: 2, content: null, omitted: "unreadable" as const },
+  ] }));
+  const getAgentPluginFileContent = vi.fn(async () => ({ content: "{}" }));
+  const port = { getAgentPluginFiles, getAgentPluginFileContent };
+  const { result } = renderHook(() => useAgentPluginDetailsModal({ pluginId: "notes", port, t: english, rules }), { wrapper: PluginQueryHarness });
+  await waitFor(() => expect(result.current.selectedFile).toEqual({ relativePath: "plugin.json", content: "{}" }));
+  expect(getAgentPluginFileContent).toHaveBeenCalledWith({ pluginId: "notes", relativePath: "plugin.json" });
 });
