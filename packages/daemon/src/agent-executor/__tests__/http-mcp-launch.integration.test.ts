@@ -81,14 +81,17 @@ it.each([
     const servers = parse(f.config).mcp_servers as Record<string, Record<string, unknown>>;
     expect(servers.jini!.default_tools_approval_mode).toBe('approve');
     expect(servers.jini).toHaveProperty(stdio ? 'command' : 'url');
-    expect(f.argv).toContain('sandbox_mode="read-only"');
-    expect(f.argv).toContain('approval_policy="never"');
+    // A resume spawns twice (app-server, then the exec fallback). Every process must be restricted.
+    for (const [, args, options] of f.spawn.mock.calls) {
+      expect(args).toContain('sandbox_mode="read-only"');
+      expect(args).toContain('approval_policy="never"');
+      expect(args).toContain('features.shell_tool=false');
+      expect(args).toContain('features.apply_patch_freeform=false');
+      expect(args).toContain('web_search="disabled"');
+      expect(args).toContain(`sqlite_home=${JSON.stringify(join(f.codexSessionStoreDir!, 'sqlite'))}`);
+      expect(options.env.CODEX_HOME).toContain(join(f.codexSessionStoreDir!, 'run-homes'));
+    }
     expect(f.argv.includes('resume')).toBe(resume);
-    expect(f.argv).toContain('features.shell_tool=false');
-    expect(f.argv).toContain('features.apply_patch_freeform=false');
-    expect(f.argv).toContain('web_search="disabled"');
-    expect(f.environment.CODEX_HOME).toContain(join(f.codexSessionStoreDir!, 'run-homes'));
-    expect(f.argv).toContain(`sqlite_home=${JSON.stringify(join(f.codexSessionStoreDir!, 'sqlite'))}`);
     const launches = f.spawn.mock.calls.map(([, args]) => args[1] === 'resume' ? 'exec resume' : args[0]);
     expect(launches).toEqual(resume ? ['app-server', 'exec resume'] : ['exec']);
     expect(f.appServerRequests).toEqual(resume ? ['initialize'] : []);
