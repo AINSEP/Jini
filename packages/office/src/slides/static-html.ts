@@ -3,8 +3,8 @@ import { libraryAsset, type DeckStyle, type SlideContent } from '../slides.js';
 
 // Only passive layout and SVG geometry. In particular there are no browsing contexts, forms,
 // navigable links, animations that can change URL attributes, or user-supplied meta directives.
-const tags: ReadonlySet<string> = new Set(`article aside b blockquote br caption code col colgroup dd div dl dt em figcaption figure footer
-  h1 h2 h3 h4 h5 h6 header hgroup hr i img li main mark nav ol p pre section small span strong style sub sup table tbody td th thead time tr ul
+const tags: ReadonlySet<string> = new Set(`article aside b blockquote br caption code col colgroup dd del div dl dt em figcaption figure footer
+  h1 h2 h3 h4 h5 h6 header hgroup hr i img ins li main mark nav ol p pre s section small span strong style sub sup table tbody td th thead time tr u ul
   svg g defs desc title circle ellipse line path polygon polyline rect text tspan linearGradient radialGradient stop clipPath mask pattern`.split(/\s+/u));
 const attributes: ReadonlySet<string> = new Set(`id class style role title lang dir alt width height span colspan rowspan scope src xmlns viewBox
   preserveAspectRatio x y x1 x2 y1 y2 cx cy fx fy r rx ry d points transform fill fill-rule fill-opacity stroke stroke-width
