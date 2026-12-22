@@ -273,6 +273,22 @@ describe('Editable PowerPoint text', () => {
     expect([...paragraph.matchAll(/<a:t>(.*?)<\/a:t>|(<a:br\/>)/gu)].map(([, text, br]) => text ?? br)).toEqual(['Plain', '<a:br/>', 'and ', 'slanted']);
   });
 
+  it.each([
+    ['ui-monospace, SFMono-Regular, Menlo, monospace', 'Courier New'],
+    ["ui-serif, 'New York', Georgia, serif", 'Times New Roman'],
+    ["ui-sans-serif, system-ui, 'Segoe UI', sans-serif", 'Arial'],
+    ["'Space Grotesk', ui-sans-serif, sans-serif", 'Space Grotesk'],
+  ])('writes the font stack %s as %s', async (font, face) => {
+    const [box] = titleBox.boxes;
+    const { xml } = await exportDeck(async () => ({ pictureText: false, boxes: [{ ...box!, runs: [{ ...box!.runs[0]!, font }] }] }));
+    expect(xml).toContain(`<a:latin typeface="${face}"`);
+  });
+
+  it('keeps the exact width of justified text', async () => {
+    const { xml } = await exportDeck(async () => ({ pictureText: false, boxes: [{ ...titleBox.boxes[0]!, align: 'justify' }] }));
+    expect(xml).toContain('<a:ext cx="4572000" cy="571500"/>');
+  });
+
   it('keeps a picture-only export for a host that cannot separate text', async () => {
     const { xml, load, summaries } = await exportDeck();
     expect(xml).not.toContain('<a:t>Quarterly review</a:t>');

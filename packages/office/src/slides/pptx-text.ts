@@ -12,13 +12,16 @@ function fontFace(families: string) {
   // The PowerPoint writer does not escape font names, so characters special to XML must not reach it.
   const names = families.split(',').map((name) => name.replace(/["'<>&\\]/gu, '').trim()).filter(Boolean);
   const named = names.find((name) => !generic.test(name));
-  if (named) return named;
+  // A stack that starts with a generic name wants the system's own font. The names after it exist on few computers.
+  if (named && !generic.test(names[0]!)) return named;
   if (names.some((name) => /mono/iu.test(name))) return 'Courier New';
   return names.some((name) => /^(ui-)?serif$/iu.test(name)) ? 'Times New Roman' : 'Arial';
 }
 
 /** A little spare width, so a substituted font does not wrap early. It never crosses the slide edge. */
 function widened({ x, w, align }: SlideTextBox) {
+  // Justified lines fill the box, so extra width would show.
+  if (align === 'justify') return { x, w };
   const slack = Math.max(4, w * 0.03);
   if (align === 'right') {
     const extra = Math.max(0, Math.min(slack, x));
