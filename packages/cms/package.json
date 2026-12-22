@@ -57,6 +57,7 @@
       "./themes/preview/refresh": "node",
       "./themes/preview/watcher": "node",
       "./trash/adapters/directory": "node",
+      "./trash/adapters/file-registry": "node",
       "./themes/files/read-content": "node",
       "./themes/files/moves": "node",
       "./themes/files/trash": "node",
@@ -1720,6 +1721,11 @@
       "types": "./dist/themes/preview/watcher.node.d.ts",
       "import": "./dist/themes/preview/watcher.node.js",
       "default": "./dist/themes/preview/watcher.node.js"
+    },
+    "./trash/adapters/file-registry": {
+      "types": "./dist/trash/adapters/file-registry.node.d.ts",
+      "import": "./dist/trash/adapters/file-registry.node.js",
+      "default": "./dist/trash/adapters/file-registry.node.js"
     },
     "./trash/adapters/directory": {
       "types": "./dist/trash/adapters/directory.node.d.ts",
@@ -5911,6 +5917,7 @@
     "@cfworker/json-schema": "^4.1.1"
   },
   "peerDependencies": {
+    "@jini-ai/platform": "workspace:^",
     "react": "^18.3.0 || ^19.0.0",
     "react-dom": "^18.3.0 || ^19.0.0",
     "express": "^4.21.0 || ^5.0.0",
@@ -5919,6 +5926,9 @@
     "jsdom": ">=25.0.1 <30"
   },
   "peerDependenciesMeta": {
+    "@jini-ai/platform": {
+      "optional": true
+    },
     "jsdom": {
       "optional": true
     },
