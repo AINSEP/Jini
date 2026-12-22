@@ -48,6 +48,7 @@ function stripLeadingLatinFiller(input: string): string {
   if (!verb) return input;
   return request.slice(verb[0].length)
     .replace(/^(?:this|that)\s+into\s+/i, '')
+    .replace(/^(?:me|us)\s+(?=(?:an|a|the|some)\s)/i, '')
     .replace(/^(?:an|a|the|this|that|my|me)\s+/i, '');
 }
 

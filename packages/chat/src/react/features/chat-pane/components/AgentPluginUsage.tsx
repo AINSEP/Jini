@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { ChatMessage } from '../../../../core/messages.js';
 import { AGENT_PLUGIN_STATE_CHANGED, readAgentPluginChatState, writeAgentPluginChatState, type AgentPluginUsage as Usage } from '../../../../core/agent-plugin-chat-state.js';
+import { humanizeToolName } from '../../../../core/run-activity.js';
 import { useT } from '../../../hooks/context.js';
 
 type AgentPluginChatState = ReturnType<typeof readAgentPluginChatState>;
@@ -29,6 +30,11 @@ function resolveAgentPluginStrip(
   return { id, state, plugins };
 }
 
+/** A producer that only knows the id repeats it as the name; show that as words. */
+function pluginLabel({ id, name }: Usage['plugins'][number]): string {
+  return name && name !== id ? name : humanizeToolName({ name: id.replaceAll('-', ' ') });
+}
+
 /** One per-chat usage strip; removing a name persists its exclusion for future turns. */
 export function AgentPluginUsage({ conversationId, messages, useTHook = useT }: { conversationId?: string | null; messages: readonly ChatMessage[] } & { useTHook?: typeof useT }) {
   const t = useTHook();
@@ -45,7 +51,7 @@ export function AgentPluginUsage({ conversationId, messages, useTHook = useT }: 
   return <div role="status" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, padding: '6px 12px', fontSize: 12 }}>
     <span>{t('Using:')}</span>
     {plugins.map(plugin => <span key={plugin.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, border: '1px solid currentColor', borderRadius: 12, padding: '1px 7px' }}>
-      {plugin.name}<button type="button" aria-label={`${t('Stop using')} ${plugin.name}`} title={t('Stops future use in this chat. Guidance already loaded stays in the current context.')}
+      {pluginLabel(plugin)}<button type="button" aria-label={`${t('Stop using')} ${pluginLabel(plugin)}`} title={t('Stops future use in this chat. Guidance already loaded stays in the current context.')}
         onClick={() => writeAgentPluginChatState({ conversationId: id, state: { ...state, excluded: [...state.excluded, plugin.id] } })}
         style={{ background: 'none', border: 0, color: 'inherit', cursor: 'pointer', padding: '0 2px', fontSize: 16 }}>×</button>
     </span>)}

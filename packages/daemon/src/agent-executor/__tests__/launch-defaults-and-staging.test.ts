@@ -160,14 +160,14 @@ it('streams the typed native-policy failure once without spawning any CLI', asyn
   const executor = createAgentExecutor({ lifecycle, hostEnv: {}, runtime: runtimeFixture({ spawn: recordingSpawn(createFakeChild(4303), calls) }), agentRuntime: agentRuntimeFixture({ getAgentDef: () => def }) });
   const { run } = await lifecycle.start({ contextRef: 'native-policy' });
   await expect(executor.run({ runId: run.id, agentId: def.id, prompt: 'hi', cwd: scratch }, { nativeToolAccess: false }))
-    .rejects.toMatchObject({ code: 'NATIVE_TOOL_POLICY_UNSUPPORTED' });
+    .rejects.toMatchObject({ code: 'NATIVE_TOOL_APPROVAL_REQUIRED' });
   expect(calls).toEqual([]);
   const replay = await eventLog.replay({ runId: run.id, afterCursor: null });
   expect(replay.kind).toBe('ok');
   if (replay.kind !== 'ok') throw new Error('missing launch events');
   const failures = replay.entries.filter(entry => entry.event === 'error');
   expect(failures).toHaveLength(1);
-  expect(failures[0]!.data).toMatchObject({ error: { code: 'NATIVE_TOOL_POLICY_UNSUPPORTED' }, message: expect.stringContaining('choose another installed agent') });
+  expect(failures[0]!.data).toMatchObject({ error: { code: 'NATIVE_TOOL_APPROVAL_REQUIRED' }, message: expect.stringContaining('choose another installed agent') });
   expect((await lifecycle.waitForTerminal({ runId: run.id })).state).toBe('failed');
 });
 

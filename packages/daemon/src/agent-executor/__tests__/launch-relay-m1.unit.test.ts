@@ -51,7 +51,7 @@ it('names an unknown disabled capability in the refusal before any model probe o
   const { run } = await lifecycle.start({ contextRef: 'm1-unknown-switch' });
   await expect(executor.run({ runId: run.id, agentId: definition.id, cwd: '/fixture', prompt: 'Hello' }, {
     nativeCapabilities: JSON.parse('{"futureSwitch":false}'),
-  })).rejects.toMatchObject({ code: 'NATIVE_TOOL_POLICY_UNSUPPORTED',
+  })).rejects.toMatchObject({ code: 'NATIVE_TOOL_APPROVAL_REQUIRED',
     message: expect.stringContaining('futureSwitch') });
   expect(spawn).not.toHaveBeenCalled();
   expect(resolveModelForLaunch).not.toHaveBeenCalled();

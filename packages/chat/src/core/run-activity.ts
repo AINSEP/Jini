@@ -82,8 +82,10 @@ function stringField(data: unknown, key: string): string | undefined {
   return typeof value === 'string' && value ? value : undefined;
 }
 
-/** `"page.fill"` → `"Page Fill"`, `"mcp__supabase__list_projects"` → `"List Projects"`. Display only. */
-export function humanizeToolName({ name }: { name: string }, { input }: { input?: (unknown) | undefined } = {}): string {
+/** `"page.fill"` → `"Page Fill"`, `"mcp__supabase__list_projects"` → `"List Projects"`. A host's
+ * `title` for the call wins. Display only. */
+export function humanizeToolName({ name }: { name: string }, { input, title }: { input?: (unknown) | undefined; title?: string | undefined } = {}): string {
+  if (title?.trim()) return title.trim();
   // A transport wrapper's real tool id is in `input.toolId`.
   const real = delegatedIdentity({ name, input });
   const bare = real.startsWith('mcp__') ? real.split('__').slice(2).join('__') || real : real;
@@ -249,7 +251,7 @@ function openToolSignal(
   return {
     activity: {
       kind: 'running-tool',
-      tool: newestOpen.title?.trim() || humanizeToolName({ name: call.name }, { input: call.input }),
+      tool: humanizeToolName({ name: call.name }, { input: call.input, title: newestOpen.title }),
       ...withoutUndefined({ source: { reportedSeconds: reported } }),
     },
     key,

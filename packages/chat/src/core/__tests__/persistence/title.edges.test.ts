@@ -25,6 +25,7 @@ describe('title regex edges (F3)', () => {
     ['quotes removed', 'Build "a" landing page', 'Landing page'],
     ['whitespace runs collapse', 'Build   a \t landing    page', 'Landing page'],
     ['filler: please can you', 'please can you build a landing page', 'Landing page'],
+    ['filler: make us an', 'Make us an Instagram ad', 'Instagram ad'],
     ['filler: turn this into', 'turn this into a pricing table', 'Pricing table'],
     ['filler only at the start', 'pricing page to build a widget', 'Pricing page to build a widget'],
     ['first clause only', 'Landing page! then more', 'Landing page'],

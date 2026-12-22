@@ -58,6 +58,8 @@ export interface ToolCardProps {
  * because each card renders its own badge and all of them must agree.
  */
 const RetriedContext = createContext(false);
+/** The host's title for this call, read by the shared row head. */
+const ToolTitleContext = createContext<string | undefined>(undefined);
 
 /** A Jini registry tool id: dotted, lowercase, snake_case segments — `page.fill`, `daemon.db.vacuum`, `chat.send_message`. Never matches an agent-vendor tool name (`Bash`, `Write`, `mcp__jini__execute_delegated_tool`), which is the point — this is how a canonical delegated-tool event is told apart from everything else. */
 const JINI_TOOL_ID_PATTERN = /^[a-z][a-z_]*(\.[a-z][a-z_]*)+$/;
@@ -81,8 +83,10 @@ export function ToolCard({ use, result, runStreaming, runSucceeded, projectFileN
   // stable identifier (unique per call within a message), never reused, so this handle is never
   // ambiguous the way a repeated literal handle would be.
   return (
-    <div data-agent-element={`tool-call-${use.id}`} data-agent-role="region" data-agent-label={`A ${humanizeToolName({ name: name })} tool call the AI made`}>
-      <RetriedContext.Provider value={retried}>{content}</RetriedContext.Provider>
+    <div data-agent-element={`tool-call-${use.id}`} data-agent-role="region" data-agent-label={`A ${humanizeToolName({ name: name }, { title: use.title })} tool call the AI made`}>
+      <ToolTitleContext.Provider value={use.title}>
+        <RetriedContext.Provider value={retried}>{content}</RetriedContext.Provider>
+      </ToolTitleContext.Provider>
     </div>
   );
 }
@@ -216,7 +220,7 @@ function ToolRowHead({ name, input, result, runStreaming, runSucceeded, useTHook
   const target = useMemo(() => toolRowTarget({ input: input, resultContent: resultIsError ? undefined : resultContent }), [input, resultContent, resultIsError]);
   const summary = target ? headSummary({ text: target }) : undefined;
   const prefix = `${t('Tool call')} · `;
-  const toolName = humanizeToolName({ name: name });
+  const toolName = humanizeToolName({ name: name }, { title: useContext(ToolTitleContext) });
   const isRunning = runStreaming && !result;
   // Name and target each carry their full text as a tooltip: on a narrow dock the name truncates
   // first and the target is capped (styles.ts `.op-title`/`.op-meta`), so either can be cut.
