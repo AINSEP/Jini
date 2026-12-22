@@ -218,6 +218,14 @@ describe('LocalCliAgentCard — diagnostics', () => {
     openSpy.mockRestore();
   });
 
+  it('offers Install for a missing CLI that reports no diagnostics', async () => {
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+    renderCard({ agent: agent({ installed: false, installUrl: 'https://example.com/install' }) });
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Install' }));
+    expect(openSpy).toHaveBeenCalledWith('https://example.com/install', '_blank', 'noopener,noreferrer');
+    openSpy.mockRestore();
+  });
+
   it('does not render an openInstall/openDocs button when the agent has no matching URL', () => {
     renderCard({
       agent: agent({
