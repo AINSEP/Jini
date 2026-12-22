@@ -116,19 +116,43 @@ function readRawCursor({ cursor }: { cursor: unknown }, _optional = {}): string 
   return cursor ?? null;
 }
 
+/** Also cuts a page by output size. */
+export interface ListPageByteBudget {
+  /**
+   * Most UTF-8 bytes of serialised (JSON) rows in one page; separators and the envelope are not
+   * counted. Only whole rows are returned. A single row larger than this is returned alone rather
+   * than refused, so a scan always moves on.
+   */
+  readonly maxBytes?: number | undefined;
+}
+
+/** How many of the rows fit the budget; at least one when there is one. */
+function rowsWithinBytes({ rows, maxBytes }: { rows: readonly unknown[]; maxBytes: number }, _options = {}): number {
+  const encoder = new TextEncoder();
+  let used = 0;
+  let count = 0;
+  for (const row of rows) {
+    used += encoder.encode(JSON.stringify(row)).length;
+    if (count > 0 && used > maxBytes) break;
+    count += 1;
+  }
+  return count;
+}
+
 /**
  * Cuts a page from a query that fetched `limit + 1` rows in keyset order. The extra row only proves
  * more exist; it is never returned.
  *
- * @complexity O(limit).
+ * @complexity O(limit), plus the serialised size of the page when `maxBytes` is given.
  */
 export function pageFromOverfetch<T>(
   required: { rows: readonly T[]; limit: number; positionOf: (row: T) => ListPosition },
-  _optional: Record<string, never> = {},
+  { maxBytes }: ListPageByteBudget = {},
 ): ListPage<T> {
-  const items = required.rows.slice(0, required.limit);
+  const counted = required.rows.slice(0, required.limit);
+  const items = maxBytes === undefined ? counted : counted.slice(0, rowsWithinBytes({ rows: counted, maxBytes }));
   const last = items[items.length - 1];
-  const hasMore = required.rows.length > required.limit;
+  const hasMore = required.rows.length > items.length;
   return { items, nextCursor: hasMore && last !== undefined ? encodeListCursor({ position: required.positionOf(last) }) : null };
 }
 
@@ -157,13 +181,13 @@ function compareUnequal(a: ListPosition[number] | undefined, b: ListPosition[num
  */
 export function pageFromArray<T>(
   required: { rows: readonly T[]; limit: number; cursor: string | null; positionOf: (row: T) => ListPosition; shape: ListPositionShape },
-  _optional: Record<string, never> = {},
+  optional: ListPageByteBudget = {},
 ): ListPage<T> {
   // The shape comes from the caller, never from a row, so an empty list still validates the cursor.
   const marker = required.cursor === null ? null : decodeListCursor({ cursor: required.cursor, shape: required.shape });
   const sorted = [...required.rows].sort((a, b) => comparePositions(required.positionOf(a), required.positionOf(b)));
   const after = marker === null ? sorted : sorted.filter((row) => comparePositions(required.positionOf(row), marker) > 0);
-  return pageFromOverfetch({ rows: after.slice(0, required.limit + 1), limit: required.limit, positionOf: required.positionOf });
+  return pageFromOverfetch({ rows: after.slice(0, required.limit + 1), limit: required.limit, positionOf: required.positionOf }, optional);
 }
 
 /**
