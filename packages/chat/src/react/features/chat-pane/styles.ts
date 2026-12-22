@@ -179,6 +179,8 @@ export const CHAT_PANE_STYLES = `
 .jini-message-assistant > * + .jini-message-ext-events,
 .jini-message-assistant > * + .jini-message-extension,
 .jini-message-assistant > .jini-message-extension + *,
+.jini-message-assistant > * + :is(.jini-message-tools, .jini-tool-group),
+.jini-message-assistant > :is(.jini-message-tools, .jini-tool-group) + *,
 .jini-message-ext-events > .jini-message-extension + .jini-message-extension {
   margin-block-start: var(--jini-chat-extension-card-gap, 0.75rem);
 }
