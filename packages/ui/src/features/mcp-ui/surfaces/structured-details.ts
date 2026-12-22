@@ -36,29 +36,63 @@ function scalarText({ value }: { value: unknown }, _options = {}): string {
   return String(value);
 }
 
-/** Classifies content for a disclosure, preserving the original text bytes in the body. */
-function codeKind({ value, path, format }: { value: string; path: string; format?: SurfaceDetail['format'] }, _options = {}): string | undefined {
-  const hasDeclaration = value.split('}').slice(0, -1).some(part => {
-    const open = part.indexOf('{');
-    return open >= 0 && part.indexOf(':', open + 1) >= 0;
-  });
-  if (/css$/i.test(path) || (hasDeclaration && !/^\s*[\[{]/.test(value))) return 'CSS';
-  if (/^\s*</.test(value)) return 'HTML';
-  if (/^\s*[\[{]/.test(value)) return 'JSON';
-  if (format === 'code') return 'Code';
-  return /[\r\n]/.test(value) ? 'Text' : undefined;
+/** How much of a plain string is shown before the rest goes behind Show more. */
+const PREVIEW_CHARACTERS = 400;
+const PREVIEW_LINES = 8;
+
+function isJson({ value }: { value: string }, _options = {}): boolean {
+  if (!/^\s*[[{]/.test(value)) return false;
+  try {
+    JSON.parse(value);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
-/** Escapes all text once at the HTML sink. Long prose uses a three-line summary. */
-function renderText({ value, path, format }: { value: string; path: string; format?: SurfaceDetail['format'] }, _options = {}): string {
+/** A whole stylesheet: opens with a selector and ends with a closed rule. Prose that merely holds braces is not. */
+function isCss({ value }: { value: string }, _options = {}): boolean {
+  if (!/^\s*(?:[.#:*@\[]|(?:html|body|div|span|h[1-6])\b)[^{}]*\{/i.test(value)) return false;
+  return value.trimEnd().endsWith('}') && /\{[^{}]*:[^{}]*\}/.test(value);
+}
+
+/** Only content that is clearly code may stay closed; anything that could be a message is shown. */
+function codeKind({ value, path, format }: { value: string; path: string; format?: SurfaceDetail['format'] }, _options = {}): string | undefined {
+  if (/css$/i.test(path) || isCss({ value })) return 'CSS';
+  if (/^\s*<(?:!doctype\b|!--|[a-z][a-z0-9-]*(?:\s|\/?>))/i.test(value)) return 'HTML';
+  if (isJson({ value })) return 'JSON';
+  return format === 'code' ? 'Code' : undefined;
+}
+
+function counted({ count, noun }: { count: number; noun: string }, _options = {}): string {
+  return `${count} ${noun}${count === 1 ? '' : 's'}`;
+}
+
+/** Where the open preview stops: the character or line limit, never inside a surrogate pair. */
+function previewEnd({ value }: { value: string }, _options = {}): number {
+  const lineBreak = [...value.matchAll(/\r\n|\r|\n/g)][PREVIEW_LINES - 1];
+  const end = Math.min(value.length, PREVIEW_CHARACTERS, lineBreak?.index ?? value.length);
+  return /[\uD800-\uDBFF]/.test(value.charAt(end - 1)) ? end - 1 : end;
+}
+
+/** Plain text is open, line breaks kept. A cut states how much is hidden beside Show more. */
+function renderProse({ value }: { value: string }, _options = {}): string {
   const text = escapeHtml({ text: value });
-  const kind = codeKind({ value, path, format });
-  if (kind) {
-    const lines = value.split(/\r\n|\r|\n/).length;
-    return disclosure({ summary: `${kind} · ${lines} ${lines === 1 ? 'line' : 'lines'}`, body: `<pre class="mcpui-code">${text}</pre>`, kind: 'mcpui-detail-code' });
+  const end = previewEnd({ value });
+  if (end >= value.length) {
+    return value.length <= 80 && !/[\r\n]/.test(value) ? text : `<span class="mcpui-detail-text" style="white-space:pre-wrap">${text}</span>`;
   }
-  if (value.length <= 80) return text;
-  return `<details class="mcpui-detail-disclosure mcpui-detail-long"><summary aria-expanded="false"><span class="mcpui-detail-preview">${text}</span><span class="mcpui-detail-more">Show more</span><span class="mcpui-detail-less">Show less</span></summary><div class="mcpui-detail-full">${text}</div></details>`;
+  const cut = counted({ count: Array.from(value.slice(end)).length, noun: 'more character' });
+  return `<details class="mcpui-detail-disclosure mcpui-detail-long"><summary aria-expanded="false"><span class="mcpui-detail-preview">${escapeHtml({ text: value.slice(0, end) })}</span><span class="mcpui-detail-cut">${cut}</span> <span class="mcpui-detail-more">Show more</span><span class="mcpui-detail-less">Show less</span></summary><div class="mcpui-detail-full">${text}</div></details>`;
+}
+
+/** Escapes all text once at the HTML sink. Code is closed under its kind and length. */
+function renderText({ value, path, format }: { value: string; path: string; format?: SurfaceDetail['format'] }, _options = {}): string {
+  const kind = codeKind({ value, path, format });
+  if (!kind) return renderProse({ value });
+  const lines = counted({ count: value.split(/\r\n|\r|\n/).length, noun: 'line' });
+  const length = counted({ count: Array.from(value).length, noun: 'character' });
+  return disclosure({ summary: `${kind} · ${lines} · ${length}`, body: `<pre class="mcpui-code">${escapeHtml({ text: value })}</pre>`, kind: 'mcpui-detail-code' });
 }
 
 /** Arrays keep scalar items compact; nested or long items use readable bullet rows. */

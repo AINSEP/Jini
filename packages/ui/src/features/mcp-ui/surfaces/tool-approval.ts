@@ -56,6 +56,21 @@ export function toolApprovalPresentation(
   };
 }
 
+/** A message body must be readable without opening anything, so long or multi-line input strings become
+ * open details when the host supplies none. @complexity O(n) in the input size. */
+function proseDetails(
+  { value, path = '' }: { value: unknown; path?: string },
+  { labels }: { labels: Readonly<Record<string, string>> },
+): SurfaceDetail[] {
+  if (typeof value === 'string') {
+    if (!path || (value.length <= 80 && !/[\r\n]/.test(value))) return [];
+    const key = path.split('.').filter((part) => !/^\d+$/.test(part)).pop() ?? path;
+    return [{ label: surfaceDetailLabel({ key, path, labels }), value }];
+  }
+  if (value === null || typeof value !== 'object') return [];
+  return Object.entries(value).flatMap(([key, item]) => proseDetails({ value: item, path: path ? `${path}.${key}` : key }, { labels }));
+}
+
 /** Shared operator-language presentation for policy approvals and domain-owned tool plans. */
 export function toolApprovalConfirmation({ descriptor, input, locale, details = [], danger = false }: {
   descriptor: Parameters<typeof toolApprovalPresentation>[0]['descriptor']; input: unknown; locale: string;
@@ -65,7 +80,8 @@ export function toolApprovalConfirmation({ descriptor, input, locale, details = 
   const presentation = toolApprovalPresentation({ descriptor }, { text: ({ key }) => approvalText({ locale, key }) });
   return {
     toolId, errorCode: 'TOOL_APPROVAL', title: presentation.title,
-    ...(presentation.summary ? { description: presentation.summary } : {}), details, danger,
+    ...(presentation.summary ? { description: presentation.summary } : {}), danger,
+    details: details.length ? details : proseDetails({ value: input }, { labels: presentation.labels }),
     detailDisclosure: { label: approvalText({ locale, key: 'Details' }), details: [
       { label: approvalText({ locale, key: 'Input' }), value: input ?? {}, labels: presentation.labels,
         description: `${approvalText({ locale, key: 'Technical name' })}: ${toolId}` },
