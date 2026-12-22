@@ -20,7 +20,7 @@ import { ContinueNotices } from './ContinueNotices.js';
 import { MessageRow, type MessageRowProps } from './MessageRow.js';
 import { QueuedUserMessage, type PendingPrompt, type QueuedUserMessageProps } from './QueuedUserMessage.js';
 
-export interface MessageListProps extends Pick<MessageRowProps, 'projectFileNames' | 'onRequestOpenFile' | 'renderAttachment' | 'renderMessageActions' | 'onFork' | 'showUsageTotal' | 'showUsageLine' | 'toolCallDisplay' | 'showThinking' | 'sendingLabel'>, Pick<QueuedUserMessageProps, 'useTHook' | 'useAttachmentGalleryHook'> {
+export interface MessageListProps extends Pick<MessageRowProps, 'projectFileNames' | 'onRequestOpenFile' | 'onRetryTool' | 'renderAttachment' | 'renderMessageActions' | 'onFork' | 'showUsageTotal' | 'showUsageLine' | 'toolCallDisplay' | 'showThinking' | 'sendingLabel'>, Pick<QueuedUserMessageProps, 'useTHook' | 'useAttachmentGalleryHook'> {
   messages: ChatMessage[];
   isStreaming?: boolean;
   /** Mirrors `useConversation().scrollIntent` — when `true`, this component scrolls to the bottom on mount/update. */

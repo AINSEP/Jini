@@ -51,6 +51,8 @@ export interface ToolCardProps {
   onRequestOpenFile?: (name: string) => void;
   /** A later call of the same tool in this turn succeeded (`retriedToolRowIds`): a failure shows a neutral "Retried" badge, not red. */
   retried?: boolean;
+  /** Shows a retry button under a failed call once its run stops streaming; omit it and none renders. */
+  onRetry?: ((required: { toolUseId: string; name: string }) => void) | undefined;
 }
 
 /**
@@ -62,7 +64,7 @@ const RetriedContext = createContext(false);
 /** A Jini registry tool id: dotted, lowercase, snake_case segments — `page.fill`, `daemon.db.vacuum`, `chat.send_message`. Never matches an agent-vendor tool name (`Bash`, `Write`, `mcp__jini__execute_delegated_tool`), which is the point — this is how a canonical delegated-tool event is told apart from everything else. */
 const JINI_TOOL_ID_PATTERN = /^[a-z][a-z_]*(\.[a-z][a-z_]*)+$/;
 
-export function ToolCard({ use, result, runStreaming, runSucceeded, projectFileNames, onRequestOpenFile, retried = false, report, useToolRendererRegistryHook = useToolRendererRegistry, useCopyToClipboardHook = useCopyToClipboard }: ToolCardProps & { useToolRendererRegistryHook?: typeof useToolRendererRegistry; useCopyToClipboardHook?: typeof useCopyToClipboard }) {
+export function ToolCard({ use, result, runStreaming, runSucceeded, projectFileNames, onRequestOpenFile, retried = false, onRetry, report, useToolRendererRegistryHook = useToolRendererRegistry, useCopyToClipboardHook = useCopyToClipboard }: ToolCardProps & { useToolRendererRegistryHook?: typeof useToolRendererRegistry; useCopyToClipboardHook?: typeof useCopyToClipboard }) {
   const registry = useToolRendererRegistryHook();
   // Resolve vendor dialects for rendering only; tool ids and stored events stay intact.
   const presentation = toolPresentation(use);
@@ -83,8 +85,16 @@ export function ToolCard({ use, result, runStreaming, runSucceeded, projectFileN
   return (
     <div data-agent-element={`tool-call-${use.id}`} data-agent-role="region" data-agent-label={`A ${humanizeToolName({ name: name })} tool call the AI made`}>
       <RetriedContext.Provider value={retried}>{content}</RetriedContext.Provider>
+      {onRetry && result?.isError === true && !retried && !runStreaming
+        ? <RetryButton onClick={() => onRetry({ toolUseId: use.id, name })} />
+        : null}
     </div>
   );
+}
+
+function RetryButton({ onClick, useTHook = useT }: { onClick: () => void; useTHook?: typeof useT }) {
+  const t = useTHook();
+  return <button type="button" className="jini-op-retry" onClick={onClick}>{t('Retry')}</button>;
 }
 
 const CHOICE_TOOL_NAME = 'assistant_ask_choice';

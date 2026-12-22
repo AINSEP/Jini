@@ -15,6 +15,17 @@ vi.mock('../../../core/tool-output.js', async (importOriginal) => {
 afterEach(() => clearToolRenderers({}));
 
 describe('ToolCard', () => {
+  it('offers retry on a failed call only when the host handles it', async () => {
+    const use = { kind: 'tool_use' as const, id: 'failed', name: 'Bash', input: { command: 'false' } };
+    const result = { kind: 'tool_result' as const, toolUseId: use.id, content: 'exit 1', isError: true };
+    const onRetry = vi.fn();
+    const { rerender } = render(<ToolCard use={use} result={result} />);
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+    rerender(<ToolCard use={use} result={result} onRetry={onRetry} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(onRetry).toHaveBeenCalledWith({ toolUseId: 'failed', name: 'Bash' });
+  });
+
   it.each([
     ['null prototype', Object.create(null) as unknown],
     ['throwing coercion', { toString() { throw new Error('coercion failed'); } }],
