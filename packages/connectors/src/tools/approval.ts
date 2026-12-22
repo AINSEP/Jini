@@ -38,15 +38,17 @@ function inputRecord({ input }: { input: unknown }): Record<string, unknown> {
  *
  * @throws {ToolInputError} When the input is not an object.
  * @throws {ConnectorError} `CONNECTOR_NOT_FOUND` when the id is not in the
- *   catalog, `CONNECTOR_INVALID_URL` when a URL is not https.
+ *   catalog, `CONNECTOR_INVALID_URL` when a URL is not https and the host's plain-http rule does not allow it.
  * @complexity O(catalog lookup).
  */
 export async function previewConnectorConnect({
   catalog,
   input,
+  allowPlainHttp,
 }: {
   catalog: ConnectorCatalogPort;
   input: unknown;
+  allowPlainHttp?: (input: { url: string }) => boolean;
 }): Promise<ConnectorApprovalPreview> {
   const record = requireInputRecord({ input });
   const id = optionalString({ input: record, key: 'id' });
@@ -54,7 +56,7 @@ export async function previewConnectorConnect({
   const listing = id !== undefined
     ? await findConnectorListing({ catalog, id })
     : url !== undefined
-      ? connectorListingFromUrl({ url })
+      ? connectorListingFromUrl({ url }, { allowPlainHttp: allowPlainHttp?.({ url: url.trim() }) === true })
       : undefined;
   if (listing === undefined) {
     throw new ConnectorError({

@@ -69,7 +69,11 @@ the host sets `allowLocal` and supplies a launch command.
 One typed class, `ConnectorError`, with a stable code:
 `CONNECTOR_REGISTRY_UNAVAILABLE`, `CONNECTOR_INVALID_URL`,
 `CONNECTOR_LOCAL_NOT_ALLOWED`, `CONNECTOR_ID_CONFLICT`, `CONNECTOR_NOT_FOUND`. Every message names the
-listing id or URL it is about.
+listing id or URL it is about. Sign-in failures keep the OAuth service's `OAUTH_*`
+code. `createMcpFederationInstaller` takes an optional `checkUrl`: a returned
+string refuses a typed address (`CONNECTOR_URL_REFUSED`) and is shown as written.
+Plain http is accepted only where the store's `allowLanHttp` approves it; give the
+tool handlers the same rule as `allowPlainHttp`.
 
 ## Agent skill
 
@@ -89,6 +93,11 @@ import notion from '@jini-ai/connectors/samples/connectors/notion.json' with { t
 
 const curated = curatedFromConfig({ entries: [linear, notion] });
 ```
+
+Only pass definitions your code ships: these listings are marked verified unless
+you pass `{ verified: false }`. An entry states its auth mode with
+`_meta["ai.jini/auth"]` (`auth` in a client block); without one, a remote with no
+headers signs in with OAuth.
 
 An invalid entry throws a `ConnectorError` that names it.
 
@@ -121,13 +130,26 @@ opens one search box and a paste field.
 
 - `tabs` is an ordered list of `{ id, label, icon?, render(context) }`. Spread,
   reorder, drop or add. The context carries the catalog and installer state,
-  `copy`, `curated`, `marketplace`, the card component and card actions. The tab
-  list is hidden when there is only one tab. `activeTabId` and `onTabChange` let
-  a host route on it.
-- `components.Card` replaces the card, `cardActions(listing, installed?)` adds
-  actions to it and `headerActions` adds to the page header.
+  `copy`, `curated`, `marketplace`, the card component, card actions, the scope
+  id, the error-text function and `slots`. The tab list is hidden when there is
+  only one tab. `tabId` and `onTabChange` let a host route on it. Keep tab ids
+  stable: the first tab is the default and also catches unknown ids.
+- `components.Card` replaces the card, `cardActions(listing, installed, { state,
+  busy })` adds actions to it and `headerActions` adds to the page header.
+- `chrome="panel"` drops the header (and `headerActions`) so the page sits in a
+  host's own frame. `slots.beforeList` puts host content above the list.
+- `targetServerId` highlights and scrolls to one stored connection.
+- `scopeId` is passed to the installer calls, so an installer that honours it can
+  keep a connector on for one app and off for another. The MCP federation
+  installer ignores it.
+- `errorText(code, error)` words a failure in the host's language; returning
+  `undefined` keeps the built-in text.
+- When a sign-in is outstanding, the page re-reads on window focus and says which
+  connector signed in.
+- With `curated` or `marketplace`, `catalog` may be left out. Host entries come
+  first and hide registry rows naming the same server or endpoint.
 - Labels beyond the required copy keys are optional and default to English.
-- The page uses `@jini-ai/ui-kit` and `react-dom` for its switch and dialog.
+- The React subpath needs `@jini-ai/ui-kit` (a required peer) and `react-dom`.
 
 Pass `saveConnectorFiles` to turn the paste field into the file form. It previews
 HTTPS URLs, server.json and Claude Desktop or Cursor `mcpServers` blocks. Bind

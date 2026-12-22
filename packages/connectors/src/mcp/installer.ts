@@ -29,7 +29,7 @@ import {
   saveExternalMcpServer,
 } from '@jini-ai/mcp/federation/hosted';
 import type { HostedMcpStorePorts } from '@jini-ai/mcp/federation/hosted';
-import { ConnectorError } from '../core/errors.js';
+import { CONNECTOR_ERROR_CODES, ConnectorError, type ConnectorErrorCode } from '../core/errors.js';
 import { connectorListingFromUrl } from '../core/listing-from-url.js';
 import { connectorServerId } from '../core/server-id.js';
 import { normalizeConnectorEndpoint } from '../core/url.js';
@@ -51,6 +51,11 @@ export interface McpFederationInstallerDeps {
   readonly ports: HostedMcpStorePorts;
   /** The host's sign-in service, when OAuth connectors are offered. */
   readonly oauth?: Pick<ExternalMcpOAuthService, 'beginConnect' | 'disconnect'> | undefined;
+  /**
+   * The host's say on a typed address. A returned string refuses it and is shown as written.
+   * Plain http is accepted only where `ports.allowLanHttp` approves the address.
+   */
+  readonly checkUrl?: (input: { url: string }) => string | undefined | Promise<string | undefined>;
   /** Enable local (stdio) listings; refused by default. */
   readonly allowLocal?: boolean;
   /** Launch command for an allowed local listing. Without one the listing is refused. */
@@ -88,6 +93,14 @@ function authUrlOf({ start }: { start: OAuthStart }): string {
   return start.kind === 'redirect_required'
     ? start.authorizationUrl
     : start.verificationUriComplete ?? start.verificationUri;
+}
+
+// Keeps the sign-in service's code in the typed field instead of only inside the message.
+function signInError(error: unknown): unknown {
+  const code = (error as { code?: unknown } | null)?.code;
+  const known = CONNECTOR_ERROR_CODES.find((item): item is ConnectorErrorCode => item === code && item.startsWith('OAUTH_'));
+  if (known === undefined) return error;
+  return new ConnectorError({ code: known, message: (error as Error).message, cause: error });
 }
 
 // An existing row can be resumed only for the same canonical endpoint or local command and arguments.
@@ -219,7 +232,9 @@ export function createMcpFederationInstaller(deps: McpFederationInstallerDeps): 
 
   async function beginOAuth({ serverId }: { serverId: string }): Promise<ConnectResult> {
     if (deps.oauth === undefined) return { status: 'needs_auth', serverId };
-    const start = await deps.oauth.beginConnect({ serverId, delivery: 'hosted' });
+    const start = await deps.oauth.beginConnect({ serverId, delivery: 'hosted' }).catch((error: unknown) => {
+      throw signInError(error);
+    });
     return { status: 'needs_auth', serverId, authUrl: authUrlOf({ start }) };
   }
 
@@ -265,9 +280,18 @@ export function createMcpFederationInstaller(deps: McpFederationInstallerDeps): 
     return { command: launch.command.trim(), args: [...(launch.args ?? [])] };
   }
 
+  // Typed addresses only: the host may refuse one, or admit plain http through its LAN policy.
+  async function listingForAddress(url: string): Promise<ConnectorListing> {
+    const refusal = await deps.checkUrl?.({ url });
+    if (refusal !== undefined) throw new ConnectorError({ code: 'CONNECTOR_URL_REFUSED', message: refusal });
+    const address = url.trim();
+    const allowPlainHttp = URL.canParse(address) && deps.ports.allowLanHttp?.({ url: new URL(address).href }) === true;
+    return connectorListingFromUrl({ url }, { allowPlainHttp });
+  }
+
   return {
     async connect(request: { listing: ConnectorListing } | { url: string }): Promise<ConnectResult> {
-      const listing = 'listing' in request ? normalizeConnectorEndpoint(request.listing) : connectorListingFromUrl({ url: request.url });
+      const listing = 'listing' in request ? normalizeConnectorEndpoint(request.listing) : await listingForAddress(request.url);
       const launch = resolveLaunch(listing);
       // Only remote transports have HTTP header requirements.
       if (listing.transport === 'remote') assertSupportedHeaders(listing);

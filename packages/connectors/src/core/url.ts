@@ -19,7 +19,10 @@ import type { ConnectorListing } from '../ports/index.js';
  *   https URL or contains embedded credentials.
  * @complexity O(n) in the URL length.
  */
-export function assertConnectorHttpsUrl({ url }: { readonly url: string }): URL {
+export function assertConnectorHttpsUrl(
+  { url }: { readonly url: string },
+  { allowPlainHttp = false }: { readonly allowPlainHttp?: boolean } = {},
+): URL {
   const trimmed = url.trim();
   let parsed: URL;
   try {
@@ -30,7 +33,8 @@ export function assertConnectorHttpsUrl({ url }: { readonly url: string }): URL 
       message: 'connector endpoint must be an absolute HTTPS URL',
     });
   }
-  if (parsed.protocol !== 'https:') {
+  // The only exception is one the host approved for this address.
+  if (parsed.protocol !== 'https:' && !(allowPlainHttp && parsed.protocol === 'http:')) {
     throw new ConnectorError({
       code: 'CONNECTOR_INVALID_URL',
       message: `connector endpoint '${displayConnectorEndpoint({ url: parsed.href }) ?? 'URL'}' must use https`,

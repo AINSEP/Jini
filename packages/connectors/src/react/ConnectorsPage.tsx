@@ -5,22 +5,24 @@
  * The default tab lists added connectors and offers one "Add connector" action.
  */
 
-import { useId, useState, type ComponentType, type ReactNode } from 'react';
+import { useId, useMemo, useState, type ComponentType, type ReactNode } from 'react';
 import type { SaveConnectorFiles } from '../catalog/connector-file.js';
 import type {
   ConnectorCatalogPort,
   ConnectorInstaller,
   ConnectorListing,
   ConnectorsCopy,
-  InstalledConnector,
 } from '../ports/index.js';
 import { ConnectorCard, type ConnectorCardProps } from './ConnectorCard.js';
 import { useOptionalConnectorUiPorts } from './context.js';
 import { resolveCopy, type ResolvedConnectorsCopy } from './copy.js';
 import { defaultConnectorsTabs } from './default-tabs.js';
+import type { ConnectorErrorText } from './error-text.js';
 import { useConnectorCatalog, useConnectorInstaller } from './hooks.js';
 import type { MarketplaceProps } from './Marketplace.js';
-import { ConnectorTabBar, type ConnectorsTab, type ConnectorsTabContext } from './tabs.js';
+import { withScope } from './scope.js';
+import { useSignInNotice } from './sign-in.js';
+import { ConnectorTabBar, type ConnectorCardActions, type ConnectorsSlots, type ConnectorsTab, type ConnectorsTabContext } from './tabs.js';
 
 export { connectorAuthCard, settledConnectorCard } from './card-resolution.js';
 
@@ -34,12 +36,21 @@ export interface ConnectorsPageProps {
   readonly curated?: readonly ConnectorListing[];
   /** Ordered tabs; defaults to `defaultConnectorsTabs`. The tab list is hidden when there is only one. */
   readonly tabs?: readonly ConnectorsTab[];
-  /** Controls the selected tab, for hosts that route on it. */
-  readonly activeTabId?: string | undefined;
+  /** Controls the selected tab, for hosts that route on it. The first tab is the default and catches unknown ids. */
+  readonly tabId?: string | undefined;
   readonly onTabChange?: (id: string) => void;
   readonly components?: { readonly Card?: ComponentType<ConnectorCardProps> };
-  readonly cardActions?: (listing: ConnectorListing, installed?: InstalledConnector) => ReactNode;
+  readonly cardActions?: ConnectorCardActions;
   readonly headerActions?: ReactNode;
+  /** `panel` drops the header (and `headerActions`) for a host that has its own frame. Defaults to `page`. */
+  readonly chrome?: 'page' | 'panel';
+  /** The stored connection to highlight and scroll to. */
+  readonly targetServerId?: string | undefined;
+  /** App or area the installer calls are for; see `ConnectorScope`. */
+  readonly scopeId?: string | undefined;
+  /** The host's wording for a failure code. */
+  readonly errorText?: ConnectorErrorText;
+  readonly slots?: ConnectorsSlots;
 }
 
 /**
@@ -51,6 +62,7 @@ export interface ConnectorsPageHookInjection {
   readonly useCatalogHook?: typeof useConnectorCatalog;
   readonly useInstallerHook?: typeof useConnectorInstaller;
   readonly usePortsHook?: typeof useOptionalConnectorUiPorts;
+  readonly useSignInHook?: typeof useSignInNotice;
 }
 
 function ConnectorsHeader({ copy, actions }: { copy: ConnectorsCopy; actions: ReactNode }) {
@@ -63,15 +75,15 @@ function ConnectorsHeader({ copy, actions }: { copy: ConnectorsCopy; actions: Re
   );
 }
 
-function ConnectorPanels({ context, tabs, activeTabId, onTabChange }: {
+function ConnectorPanels({ context, tabs, tabId, onTabChange }: {
   context: ConnectorsTabContext;
   tabs: readonly ConnectorsTab[];
-  activeTabId: string | undefined;
+  tabId: string | undefined;
   onTabChange: ((id: string) => void) | undefined;
 }) {
   const [selected, setSelected] = useState<string>();
   const panelId = useId();
-  const wanted = activeTabId ?? selected;
+  const wanted = tabId ?? selected;
   const active = tabs.find((tab) => tab.id === wanted) ?? tabs[0];
   if (active === undefined) return null;
   // One tab needs no tab list.
@@ -102,6 +114,10 @@ function tabContext(
     saveConnectorFiles: props.saveConnectorFiles,
     components: { Card: props.components?.Card ?? ConnectorCard },
     cardActions: props.cardActions,
+    scopeId: props.scopeId,
+    targetServerId: props.targetServerId,
+    errorText: props.errorText,
+    slots: props.slots,
   };
 }
 
@@ -109,6 +125,37 @@ function requirePageCopy(copy: ConnectorsCopy | undefined): ConnectorsCopy {
   // Standalone consumers must supply the same required copy as provider consumers.
   if (copy === undefined) throw new Error('ConnectorsPage: pass copy or render inside ConnectorUiProvider.');
   return copy;
+}
+
+/** Stands in when search comes only from curated entries or a registry client. */
+const noCatalog: ConnectorCatalogPort = {
+  list: async () => ({ listings: [], nextCursor: null, dropped: 0, stale: false }),
+  find: async () => undefined,
+};
+
+function catalogPort(props: ConnectorsPageProps, provided: ConnectorCatalogPort | undefined): ConnectorCatalogPort | undefined {
+  const searchable = props.curated !== undefined || props.marketplace !== undefined;
+  return props.catalog ?? provided ?? (searchable ? noCatalog : undefined);
+}
+
+function PageFrame({ chrome, copy, actions, children }: {
+  chrome: 'page' | 'panel';
+  copy: ConnectorsCopy;
+  actions: ReactNode;
+  children: ReactNode;
+}) {
+  if (chrome === 'panel') return <div className="jini-connectors-page jini-connectors-page--panel">{children}</div>;
+  return (
+    <section className="jini-connectors-page">
+      <ConnectorsHeader copy={copy} actions={actions} />
+      {children}
+    </section>
+  );
+}
+
+function SignInNotice({ titles, copy }: { titles: readonly string[]; copy: ResolvedConnectorsCopy }) {
+  if (titles.length === 0) return null;
+  return <p role="status" className="jini-connectors-page__signed-in">{copy.signedInStatus}: {titles.join(', ')}</p>;
 }
 
 /**
@@ -119,21 +166,25 @@ export function ConnectorsPage({
   useCatalogHook = useConnectorCatalog,
   useInstallerHook = useConnectorInstaller,
   usePortsHook = useOptionalConnectorUiPorts,
+  useSignInHook = useSignInNotice,
   ...props
 }: ConnectorsPageProps & ConnectorsPageHookInjection = {}) {
   const ports = usePortsHook();
   const copy = resolveCopy(requirePageCopy(props.copy ?? ports?.copy));
-  const catalog = useCatalogHook({ catalog: props.catalog });
-  const installer = useInstallerHook({ installer: props.installer });
+  const catalog = useCatalogHook({ catalog: catalogPort(props, ports?.catalog) });
+  const port = props.installer ?? ports?.installer;
+  const scoped = useMemo(() => port && withScope(port, props.scopeId), [port, props.scopeId]);
+  const installer = useInstallerHook({ installer: scoped });
+  const signedIn = useSignInHook(installer);
   return (
-    <section className="jini-connectors-page">
-      <ConnectorsHeader copy={copy} actions={props.headerActions} />
+    <PageFrame chrome={props.chrome ?? 'page'} copy={copy} actions={props.headerActions}>
+      <SignInNotice titles={signedIn} copy={copy} />
       <ConnectorPanels
         context={tabContext(props, { catalog, installer, copy })}
         tabs={props.tabs ?? defaultConnectorsTabs}
-        activeTabId={props.activeTabId}
+        tabId={props.tabId}
         onTabChange={props.onTabChange}
       />
-    </section>
+    </PageFrame>
   );
 }

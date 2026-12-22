@@ -11,7 +11,8 @@ function ConnectorsView({ context }: { context: ConnectorsTabContext }) {
   return (
     <>
       {/* The open dialog covers the page, so the alert moves into it. */}
-      {adding ? null : <InstallerAlert installer={context.installer} copy={context.copy} />}
+      {adding ? null : <InstallerAlert installer={context.installer} copy={context.copy} errorText={context.errorText} />}
+      {context.slots?.beforeList}
       <InstalledList context={context} />
       <AddConnector context={context} open={adding} onOpenChange={setAdding} />
     </>

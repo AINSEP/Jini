@@ -40,3 +40,12 @@ it('ranks official Notion and publisher-verified servers above third-party match
     ['com.other/notion', false, 'registry'],
   ]);
 });
+
+it('drops a registry row that repeats a host endpoint under another name', async () => {
+  const client = createRegistryClient({ fetch: async () => Response.json({ servers: [
+    remote('io.copy/linear', '9.0.0', 'https://mcp.linear.app/mcp'),
+  ] }) });
+  const page = await client.list({ search: 'linear' });
+  expect(marketplaceListings({ curated, search: 'linear', registry: page.listings }).map(({ source }) => source))
+    .toEqual(['curated']);
+});

@@ -4,14 +4,20 @@ import { ConnectorError } from '../core/errors.js';
 import type { ConnectorListing } from '../ports/index.js';
 import { resolveCard } from './card-resolution.js';
 import type { ResolvedConnectorsCopy } from './copy.js';
+import { failureText, type ConnectorErrorText } from './error-text.js';
 import type { ConnectorsTabContext } from './tabs.js';
 
-function CatalogFailure({ error, copy, onRetry }: { error: Error | undefined; copy: ResolvedConnectorsCopy; onRetry: () => void }) {
+function CatalogFailure({ error, copy, errorText, onRetry }: {
+  error: Error | undefined;
+  copy: ResolvedConnectorsCopy;
+  errorText: ConnectorErrorText | undefined;
+  onRetry: () => void;
+}) {
   return (
     <div className="jini-connectors-page__error" role="alert">
       <span>{copy.errorState}</span>{' '}
       {/* A typed failure carries text and a code a person can report; a raw exception may hold private detail. */}
-      {error instanceof ConnectorError ? <><span>{error.message}</span> <code>{error.code}</code>{' '}</> : null}
+      {error instanceof ConnectorError ? <><span>{failureText(error, errorText)}</span> <code>{error.code}</code>{' '}</> : null}
       <button type="button" onClick={onRetry}>{copy.retryAction}</button>
     </div>
   );
@@ -42,7 +48,10 @@ export function ConnectorGrid({ context, listings, showSource = false }: {
             onDisconnect={(id) => {
               void installer.disconnect(id).catch(() => undefined);
             }}
-            actions={cardActions?.(listing, installer.installed.find((row) => row.id === card.installedId))}
+            actions={cardActions?.(listing, installer.installed.find((row) => row.id === card.installedId), {
+              state: card.state,
+              busy: card.state === 'connecting',
+            })}
           />
         );
       })}
@@ -57,7 +66,7 @@ export function CatalogResults({ context, listings, showSource }: {
 }) {
   const { catalog, copy } = context;
   if (catalog.status === 'loading') return <p className="jini-connectors-page__status">{copy.loadingState}</p>;
-  if (catalog.status === 'error') return <CatalogFailure error={catalog.error} copy={copy} onRetry={catalog.reload} />;
+  if (catalog.status === 'error') return <CatalogFailure error={catalog.error} copy={copy} errorText={context.errorText} onRetry={catalog.reload} />;
   if (listings.length === 0) return <p className="jini-connectors-page__empty">{copy.emptyState}</p>;
   return <ConnectorGrid context={context} listings={listings} showSource={showSource} />;
 }

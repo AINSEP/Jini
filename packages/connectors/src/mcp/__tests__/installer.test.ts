@@ -173,6 +173,7 @@ interface SetupOptions {
   allowLocal?: boolean;
   localLaunch?: McpFederationInstallerDeps['localLaunch'];
   headerToken?: McpFederationInstallerDeps['headerToken'];
+  checkUrl?: McpFederationInstallerDeps['checkUrl'];
   allowedToolNames?: readonly string[];
 }
 
@@ -192,6 +193,7 @@ function setup(options: SetupOptions = {}) {
     ...(options.allowLocal === undefined ? {} : { allowLocal: options.allowLocal }),
     ...(options.localLaunch === undefined ? {} : { localLaunch: options.localLaunch }),
     ...(options.headerToken === undefined ? {} : { headerToken: options.headerToken }),
+    ...(options.checkUrl === undefined ? {} : { checkUrl: options.checkUrl }),
     ...(options.allowedToolNames === undefined ? {} : { allowedToolNames: options.allowedToolNames }),
   });
   return { installer, repo, oauth };
@@ -430,6 +432,22 @@ describe('createMcpFederationInstaller connect', () => {
     const error = await captureError(installer.connect({ url: 'http://mcp.example/sse' }));
     expect(error.code).toBe('CONNECTOR_INVALID_URL');
     expect(await repo.listByWorkspaceId(WORKSPACE)).toEqual([]);
+  });
+});
+
+describe('createMcpFederationInstaller host address check and sign-in codes', () => {
+  it("refuses an address with the host's own message before writing", async () => {
+    const { installer, repo } = setup({ checkUrl: () => 'Ask your admin first.' });
+    const error = await captureError(installer.connect({ url: 'https://mcp.example/sse' }));
+    expect([error.code, error.message]).toEqual(['CONNECTOR_URL_REFUSED', 'Ask your admin first.']);
+    expect(await repo.listByWorkspaceId(WORKSPACE)).toEqual([]);
+  });
+
+  it("keeps the sign-in service's OAuth code in the typed field", async () => {
+    const failure = Object.assign(new Error('provider refused'), { code: 'OAUTH_ACCESS_DENIED' });
+    const { installer } = setup({ oauth: { beginConnect: async () => { throw failure; }, disconnect: async () => undefined } });
+    const error = await captureError(installer.connect({ listing: listing({ auth: 'oauth' }) }));
+    expect(error.code).toBe('OAUTH_ACCESS_DENIED');
   });
 });
 

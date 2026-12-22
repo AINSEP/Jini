@@ -34,9 +34,6 @@
       "react": [
         "./react"
       ],
-      "@jini-ai/ui-kit": [
-        "./react"
-      ],
       "react-dom": [
         "./react"
       ]
@@ -44,7 +41,6 @@
     "optionalPeers": {
       "@jini-ai/mcp": "opt-in: federation-backed connector installs; import @jini-ai/connectors/mcp — @jini-ai/mcp is needed to connect listings to the hosted federation store. Install @jini-ai/mcp to enable this feature.",
       "react": "opt-in: react connector browser; import @jini-ai/connectors/react — React connector UI could not load react. Install react to enable this feature, or check its installed version.",
-      "@jini-ai/ui-kit": "opt-in: react connector browser; import @jini-ai/connectors/react — React connector UI could not load @jini-ai/ui-kit. Install @jini-ai/ui-kit to enable this feature, or check its installed version.",
       "react-dom": "opt-in: react connector browser; import @jini-ai/connectors/react — React connector UI could not load react-dom. Install react-dom to enable this feature, or check its installed version."
     }
   },
@@ -146,9 +142,6 @@
   },
   "peerDependenciesMeta": {
     "@jini-ai/mcp": {
-      "optional": true
-    },
-    "@jini-ai/ui-kit": {
       "optional": true
     },
     "react": {
