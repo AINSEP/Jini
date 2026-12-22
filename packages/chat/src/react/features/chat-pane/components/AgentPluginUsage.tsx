@@ -48,12 +48,11 @@ export function AgentPluginUsage({ conversationId, messages, useTHook = useT }: 
   const strip = resolveAgentPluginStrip({ messages }, { conversationId });
   if (!strip) return null;
   const { id, state, plugins } = strip;
-  return <div role="status" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, padding: '6px 12px', fontSize: 12 }}>
+  return <div role="status" className="jini-chat-plugin-usage">
     <span>{t('Using:')}</span>
-    {plugins.map(plugin => <span key={plugin.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, border: '1px solid currentColor', borderRadius: 12, padding: '1px 7px' }}>
+    {plugins.map(plugin => <span key={plugin.id} className="jini-chat-plugin-usage__chip">
       {pluginLabel(plugin)}<button type="button" aria-label={`${t('Stop using')} ${pluginLabel(plugin)}`} title={t('Stops future use in this chat. Guidance already loaded stays in the current context.')}
-        onClick={() => writeAgentPluginChatState({ conversationId: id, state: { ...state, excluded: [...state.excluded, plugin.id] } })}
-        style={{ background: 'none', border: 0, color: 'inherit', cursor: 'pointer', padding: '0 2px', fontSize: 16 }}>×</button>
+        onClick={() => writeAgentPluginChatState({ conversationId: id, state: { ...state, excluded: [...state.excluded, plugin.id] } })}>×</button>
     </span>)}
   </div>;
 }

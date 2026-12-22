@@ -95,6 +95,33 @@ export const CHAT_PANE_STYLES = `
   overflow: hidden;
   overflow: clip;
 }
+/* The strip is an extra row. In the three-track grid it took the flexible one and pushed the body
+   over it, so a pane that shows it stacks as a column instead. */
+.jini-chat-pane:where(:has(> .jini-chat-plugin-usage)) { display: flex; flex-direction: column; }
+.jini-chat-pane > .jini-chat-pane__body { flex: 1 1 0; }
+.jini-chat-plugin-usage {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  font-size: 12px;
+  color: var(--jini-chat-muted);
+  background: var(--jini-chat-panel);
+  border-bottom: 1px solid var(--jini-chat-border-soft);
+}
+.jini-chat-plugin-usage__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  color: var(--jini-chat-text);
+  background: var(--jini-chat-subtle);
+  border: 1px solid var(--jini-chat-border);
+  border-radius: 12px;
+}
+.jini-chat-plugin-usage button { background: none; border: 0; color: inherit; cursor: pointer; padding: 0 2px; font-size: 16px; }
 .jini-chat-pane .jini-message-list {
   height: 100%;
   overflow-y: auto;
