@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fromChildExit, fromHttpResponse, fromThrown, failureReason } from '../index.js';
+import { describeChildExit, fromChildExit, fromHttpResponse, fromThrown, failureReason } from '../index.js';
 
 describe('failure evidence', () => {
   it('retains nested vendor codes and HTTP status without copying request data', async () => {
@@ -55,5 +55,18 @@ describe('failure evidence', () => {
 
   it('does not let a throwing getter replace the original failure', () => {
     expect(fromThrown({ error: { code: 'BROKEN', get message() { throw new Error('secret'); } } })).toEqual({ code: 'BROKEN' });
+  });
+});
+
+describe('describeChildExit', () => {
+  it.each([
+    [{ signal: 'SIGKILL' }, 'was force-killed (SIGKILL)'],
+    [{ exitCode: null, signal: 'SIGPIPE' }, 'was stopped by a signal (SIGPIPE)'],
+    [{ signal: 'password=x' }, 'was stopped by an unrecognised signal'],
+    [{ exitCode: 0, signal: null }, 'exited normally (exit code 0)'],
+    [{ exitCode: 2 }, 'exited with an error (exit code 2)'],
+    [{}, 'ended without reporting an exit code or signal'],
+  ])('puts %o in plain words', (exit, words) => {
+    expect(describeChildExit(exit)).toBe(words);
   });
 });
