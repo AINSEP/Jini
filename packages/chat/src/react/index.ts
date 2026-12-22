@@ -385,7 +385,7 @@ export { cacheAttachmentPreviewSource } from './hooks/attachment-preview-cache.j
 export { readCachedAttachmentBatchId, writeCachedAttachmentBatchId } from './hooks/composer-draft-cache.js';
 
 export { createAssistantChatsClient } from "./hooks/assistant-chats.js";
-export type { AssistantChatsPort, AssistantChatsClientPorts, AssistantChatsClient, UseAssistantChats } from "./hooks/assistant-chats-contracts.js";
+export type { AssistantChatsPort, AssistantChatsClientPorts, AssistantChatsClient, UseAssistantChats, UseAssistantChatsOptions, MessageSaveResult, MessageSaveReport } from "./hooks/assistant-chats-contracts.js";
 
 export { useFabPosition } from "./hooks/fab-position.js";
 export type { FabPositionInput, FabPositionResult } from "./hooks/fab-position.js";

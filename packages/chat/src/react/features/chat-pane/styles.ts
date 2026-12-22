@@ -357,6 +357,7 @@ export const CHAT_PANE_STYLES = `
   border-left: 2px solid var(--jini-chat-border-soft);
 }
 .jini-chat-pane .jini-message-actions--user { justify-content: flex-end; }
+.jini-chat-pane .jini-message-notice { align-self: flex-end; font-size: 12px; color: var(--jini-chat-danger, #e5484d); }
 .jini-chat-pane .jini-message-action-btn {
   display: inline-flex;
   align-items: center;

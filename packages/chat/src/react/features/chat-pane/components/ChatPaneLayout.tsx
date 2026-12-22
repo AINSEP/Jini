@@ -106,6 +106,7 @@ interface ChatPaneTranscriptProps {
   renderMessageActions: ChatPaneProps['renderMessageActions'];
   onForkFromMessage: ChatPaneProps['onForkFromMessage'];
   approvalCardsByMessageId: ChatPaneProps['approvalCardsByMessageId'];
+  messageNotices: ChatPaneProps['messageNotices'];
   onContinueRun: (() => void) | undefined;
   emptyState: ReactNode;
   embed: boolean;
@@ -121,7 +122,7 @@ interface ChatPaneTranscriptProps {
 
 function ChatPaneTranscript({
   pane,
-  sendingLabel, renderMessageActions, onForkFromMessage, approvalCardsByMessageId,
+  sendingLabel, renderMessageActions, onForkFromMessage, approvalCardsByMessageId, messageNotices,
   onContinueRun,
   emptyState,
   embed,
@@ -145,7 +146,7 @@ function ChatPaneTranscript({
   return (
     <MessageList
       messages={pane.conversation.messages}
-      {...definedProps({ source: { sendingLabel, renderMessageActions, approvalCardsByMessageId, onFork: bindFork({ onForkFromMessage, sessionId: pane.conversation.conversationId }) } })}
+      {...definedProps({ source: { sendingLabel, renderMessageActions, approvalCardsByMessageId, messageNotices, onFork: bindFork({ onForkFromMessage, sessionId: pane.conversation.conversationId }) } })}
       isStreaming={pane.conversation.isStreaming}
       scrollIntent={pane.conversation.scrollIntent}
       onScrolled={pane.conversation.acknowledgeScroll}
@@ -196,7 +197,7 @@ export function ChatPaneLayout({ p, pane, surface, runtimeView, base, unavailabl
       {p.header ?? defaultHeader(p.title, pane.reset, t)}
       {p.agentPluginsMode !== 'off' && <AgentPluginUsage conversationId={pane.conversation.conversationId} messages={pane.conversation.messages} />}
       <div className="jini-chat-pane__body">
-        <ChatPaneTranscript pane={pane} sendingLabel={p.sendingLabel} approvalCardsByMessageId={p.approvalCardsByMessageId} onContinueRun={onContinueRun}
+        <ChatPaneTranscript pane={pane} sendingLabel={p.sendingLabel} approvalCardsByMessageId={p.approvalCardsByMessageId} messageNotices={p.messageNotices} onContinueRun={onContinueRun}
           emptyState={p.emptyState} embed={surface.embed}
           suggestions={p.suggestions} onSelectSuggestion={selectSuggestion} pendingPrompts={pendingPrompts}
           projectFileNameSet={projectFileNameSet} toolCallDisplay={p.toolCallDisplay}

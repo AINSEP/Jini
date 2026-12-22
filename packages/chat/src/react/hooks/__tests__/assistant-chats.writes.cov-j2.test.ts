@@ -1,4 +1,4 @@
-import { act } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { ChatMessage } from '../../../core/messages.js';
 import { StatusError, conv, createFakePort, deferred, makeClient, memoryStore, mount, reply, settle, userTurn } from './assistant-chats.fixtures.js';
@@ -178,12 +178,42 @@ describe('persistUserTurn', () => {
     const { result, writes, port } = await mountOn('new-chat', {});
     port.saveMessage.mockRejectedValueOnce(new StatusError(422));
     await act(async () => {
-      await expect(result.current.persistUserTurn({ conversationId: 'new-chat', message: userTurn('u1') })).resolves.toBeUndefined();
+      await expect(result.current.persistUserTurn({ conversationId: 'new-chat', message: userTurn('u1') })).resolves.toEqual({ outcome: 'permanent', reason: 'HTTP 422', code: 'HTTP_422' });
     });
     // Same conversation as the failed write: only releasing the dedup key lets this retry through.
     act(() => result.current.onMessagesChange({ messages: [userTurn('u1')] }));
     await settle();
     expect(writes()).toEqual(['new-chat/u1', 'new-chat/u1']);
+  });
+});
+
+describe('save reports', () => {
+  it('tells the host about a failed save and then about the later flush that succeeds', async () => {
+    const { client } = makeClient();
+    const { port } = createFakePort({ conversations: [conv('a')] });
+    const reports: unknown[] = [];
+    port.saveMessage.mockRejectedValueOnce(new StatusError(422));
+    const { result } = renderHook(() => client.useAssistantChats({ port }, { onMessageSave: (report) => { reports.push(report); } }));
+    await settle();
+    act(() => result.current.select({ id: 'a' }));
+    await settle();
+    await act(async () => { await result.current.persistUserTurn({ conversationId: 'a', message: userTurn('u1') }); });
+    act(() => result.current.onMessagesChange({ messages: [userTurn('u1')] }));
+    await settle();
+    expect(reports).toEqual([
+      { conversationId: 'a', messageId: 'u1', result: { outcome: 'permanent', reason: 'HTTP 422', code: 'HTTP_422' } },
+      { conversationId: 'a', messageId: 'u1', result: { outcome: 'saved' } },
+    ]);
+  });
+
+  it('keeps answering with the failure for a turn a flush could not save', async () => {
+    const { result, port } = await mountOn('a');
+    port.saveMessage.mockRejectedValueOnce(new StatusError(422));
+    act(() => result.current.onMessagesChange({ messages: [userTurn('u1')] }));
+    await settle();
+    let saved: unknown;
+    await act(async () => { saved = await result.current.persistUserTurn({ conversationId: 'a', message: userTurn('u1') }); });
+    expect(saved).toEqual({ outcome: 'permanent', reason: 'HTTP 422', code: 'HTTP_422' });
   });
 });
 
