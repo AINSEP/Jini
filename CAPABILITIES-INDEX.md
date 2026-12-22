@@ -686,7 +686,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/admin/shell/components/AssistantDock/hooks/useOverflowDetection.hooks` | `useOverflowDetection`, `UseOverflowDetectionResult` | browser | — |
 | `@jini-ai/admin/shell/components/AssistantDock/local-cli-selection-echo` | `isSelectionNormalizationEcho` | browser | Jenzi |
 | `@jini-ai/admin/shell/components/ChatFab/ChatFab` | `ChatFab` | browser | Tovu, OM, Jenzi |
-| `@jini-ai/admin/shell/components/ChatFab/ChatFab.hooks` | `useFabPosition`, `FAB_EDGE_MARGIN`, `FabPositionResult` | browser | OM |
+| `@jini-ai/admin/shell/components/ChatFab/ChatFab.hooks` | `useFabPosition`, `useFabPageReserve`, `FAB_EDGE_MARGIN`, `FAB_RESERVE_VARIABLE`, `FabPositionResult` | browser | OM |
 | `@jini-ai/admin/shell/components/CodeView/preview-modal-icons` | `CODE_PREVIEW_MODAL_ICONS` | browser | Tovu |
 | `@jini-ai/admin/shell/components/ConfirmActionDialog` | `ConfirmActionDialog` | browser | Tovu, Jenzi |
 | `@jini-ai/admin/shell/components/DevicePreview/DevicePreview.hooks` | `useDevicePreviewDevice`, `usePreviewPaneWidth`, `devicePreviewScale`, `DEVICE_PREVIEW_WIDTHS`, `DevicePreviewDevice`, `DEVICE_PREVIEW_OPTIONS`, `DEVICE_PREVIEW_HEIGHT`, `DEVICE_PREVIEW_DEFAULT_PANE_WIDTH`, `devicePreviewFrameStyles`, `devicePreviewButtonHandleProps`, `defaultDevicePreviewDevice` | browser | Tovu |

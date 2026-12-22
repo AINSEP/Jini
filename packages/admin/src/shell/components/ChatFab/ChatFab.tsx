@@ -1,5 +1,5 @@
 import { agentHandle } from "@jini-ai/core/agent-handles";
-import { useFabPosition } from "./ChatFab.hooks.js";
+import { useFabPageReserve, useFabPosition } from "./ChatFab.hooks.js";
 
 import { interpolate, localeEntry } from '@jini-ai/core/text';
 /** The locale every un-parameterized call gets. */
@@ -51,6 +51,11 @@ interface ChatFabProps {
   /** Publishes the FAB itself as agent-addressable via `agentHandle()` (`@jini-ai/agentic`). Omit
    *  to leave it untagged — every existing render then stays byte-identical. */
   agentHandle?: string;
+  /**
+   * Opt-in: publishes `--jini-chat-fab-reserve` on the document root so the page can keep its last
+   * content clear of the button, e.g. `padding-bottom: var(--jini-chat-fab-reserve, 0px)`.
+   */
+  reserveSpace?: boolean;
 }
 
 const FAB_ACTION_TEMPLATE: Record<string, { open: string; close: string }> = {
@@ -110,7 +115,9 @@ export function ChatFab({
   useFab = useFabPosition,
   locale = DEFAULT_LOCALE,
   agentHandle: handle,
+  reserveSpace = false,
 }: ChatFabProps) {
+  useFabPageReserve({ enabled: reserveSpace });
   const fab = useFab({ dockOpen: open, avoidBottomPx, avoidRightPx, storageKey: positionStorageKey });
   const actionLabel = fabActionLabel({ locale, action: open ? "close" : "open", label });
 
