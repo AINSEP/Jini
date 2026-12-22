@@ -529,6 +529,8 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 
 [README](packages/platform/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aiplatform)
 
+After `runProgram` rejects, read the bounded stderr from `stderr` on the original run promise.
+
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/platform/installer` | Download SHA-256-pinned HTTPS files and publish checked tar.gz installations. | `installPinnedRelease`, `downloadPinnedRelease`, `ReleaseInstallError` |

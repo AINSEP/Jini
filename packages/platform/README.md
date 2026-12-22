@@ -342,7 +342,10 @@ have been removed.
 
 ### Confined native programs
 
-Use `runProgram` from `@jini-ai/platform/process` to run an absolute executable with literal arguments and an empty PATH. It bounds stdout and runtime, retains only a stderr tail for unexpected failures, and signals the whole process group on POSIX.
+Use `runProgram` from `@jini-ai/platform/process` to run an absolute executable with literal arguments and an empty PATH. It bounds stdout and runtime, retains the last 8 KiB of stderr on failure after launch, and signals the whole process group on POSIX.
+
+Keep the original promise from `runProgram(request)`. If it rejects, read `execution.stderr` from that promise after awaiting it. The rejection reason is preserved by identity, even for a frozen object or primitive abort reason. If validation or pre-launch cancellation prevents the run, `execution.stderr` is undefined. `ProgramFailure.stderr` remains available on unexpected exits.
+
 
 Use `createConfinement` and `runConfined` from `@jini-ai/platform/sandbox` to apply OS isolation and sample memory and files under writable directories. Create job directories under the configured work root and pass their paths in the launch scope. The host controls the executable, installer, staging directories, and sandbox options. Resource watches sample usage and do not enforce hard quotas.
 
