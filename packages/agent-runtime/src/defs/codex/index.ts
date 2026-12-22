@@ -512,6 +512,9 @@ export const codexAgentDef = {
     // cache. Capture-style: the resume handle is the `thread.started.thread_id`
     // captured from the stream, not a caller-minted id.
     resumesSessionViaCli: true,
+    // codex-cli 0.177.3 `exec resume` prints this to stderr. The id must match because a helper
+    // thread of the same run can report a missing rollout of its own.
+    isLostSessionError: ({ line, sessionId }) => line.includes(`no rollout found for thread id ${sessionId}`),
     capturesSessionIdFromStream: true,
     streamFormat: 'json-event-stream',
     eventParser: 'codex',

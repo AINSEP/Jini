@@ -344,6 +344,9 @@ export const claudeAgentDef = {
     runtimeCapabilities: ['webSearch', 'webFetch', 'fileWrite', 'shell'],
     systemPromptDelivery: { strategy: 'append-flag', flag: '--append-system-prompt', capabilityKey: 'appendSystemPrompt' },
     resumesSessionViaCli: true,
+    // Claude Code 2.1.354 prints this to stderr (and in the error result frame) and exits 1.
+    // Matching the id as well keeps unrelated stderr that quotes the sentence out.
+    isLostSessionError: ({ line, sessionId }) => line.includes(`No conversation found with session ID: ${sessionId}`),
     // Stream-json keeps one process per chat and a PreToolUse owner-turn hook disables every tool for peer turns.
     liveChat: { transport: 'claude-stream-json', peerTurns: 'gated' },
     // See this file's module doc's "Image delivery" section — the CLI reads
