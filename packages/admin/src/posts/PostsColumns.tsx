@@ -1,5 +1,6 @@
 import { DataTable, type DataTableColumn } from "../react/components/DataTable.js";
 import { RowMenu } from "../react/components/RowMenu/RowMenu.js";
+import { ListTitleLink } from "../react/components/ListTitleLink.js";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import { formatTimestamp } from "@jini-ai/core/text";
 import type { PostsProps } from "./Posts.js";
@@ -18,10 +19,8 @@ function postColumns(input: ColumnsInput, _options = {}): DataTableColumn<AdminP
       // DataTable owns header buttons and aria-sort; the host owns comparators and labels.
       sort: { compare: deps.sorting.compareAdminPostsByTitle, label: (direction) => deps.sorting.columnSortLabel({ t, columnName: t("Title"), direction }) },
       cell: (post) => (
-        <a href={deps.postAdminPath({ slug: post.slug })}
-          {...agentHandle({ handle: `${rowMenuHandleById.get(post.id)}-edit` }, { role: "link", label: "Open this post's editor" })}>
-          {post.title}
-        </a>
+        <ListTitleLink title={post.title} untitled={t("Untitled")} href={deps.postAdminPath({ slug: post.slug })}
+          {...agentHandle({ handle: `${rowMenuHandleById.get(post.id)}-edit` }, { role: "link", label: "Open this post's editor" })} />
       ),
     },
     {

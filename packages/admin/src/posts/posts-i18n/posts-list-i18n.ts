@@ -17,6 +17,7 @@ export const POSTS_LIST_I18N: Record<string, Record<string, string>> = {
     "Create your first post to get started.": "Crea tu primera entrada para comenzar.",
     "Loading posts…": "Cargando entradas…",
     "Slug": "Slug",
+    Untitled: "Sin título",
     "Actions for \"{title}\"": "Acciones para \"{title}\"",
   },
   id: {
@@ -30,6 +31,7 @@ export const POSTS_LIST_I18N: Record<string, Record<string, string>> = {
     "Create your first post to get started.": "Buat postingan pertama Anda untuk memulai.",
     "Loading posts…": "Memuat postingan…",
     "Slug": "Slug",
+    Untitled: "Tanpa judul",
     "Actions for \"{title}\"": "Tindakan untuk \"{title}\"",
   },
   de: {
@@ -43,6 +45,7 @@ export const POSTS_LIST_I18N: Record<string, Record<string, string>> = {
     "Create your first post to get started.": "Erstelle deinen ersten Beitrag, um loszulegen.",
     "Loading posts…": "Beiträge werden geladen…",
     "Slug": "Slug",
+    Untitled: "Ohne Titel",
     "Actions for \"{title}\"": "Aktionen für \"{title}\"",
   },
   "zh-CN": {
@@ -56,6 +59,7 @@ export const POSTS_LIST_I18N: Record<string, Record<string, string>> = {
     "Create your first post to get started.": "创建您的第一篇文章以开始使用。",
     "Loading posts…": "正在加载文章…",
     "Slug": "别名",
+    Untitled: "无标题",
     "Actions for \"{title}\"": "\"{title}\"的操作",
   },
   "zh-TW": {
@@ -69,6 +73,7 @@ export const POSTS_LIST_I18N: Record<string, Record<string, string>> = {
     "Create your first post to get started.": "建立您的第一篇文章以開始使用。",
     "Loading posts…": "正在載入文章…",
     "Slug": "代稱",
+    Untitled: "無標題",
     "Actions for \"{title}\"": "\"{title}\"的操作",
   },
   "pt-BR": {
@@ -82,6 +87,7 @@ export const POSTS_LIST_I18N: Record<string, Record<string, string>> = {
     "Create your first post to get started.": "Crie sua primeira publicação para começar.",
     "Loading posts…": "Carregando publicações…",
     "Slug": "Slug",
+    Untitled: "Sem título",
     "Actions for \"{title}\"": "Ações para \"{title}\"",
   },
   ru: {
@@ -95,6 +101,7 @@ export const POSTS_LIST_I18N: Record<string, Record<string, string>> = {
     "Create your first post to get started.": "Создайте свою первую запись, чтобы начать.",
     "Loading posts…": "Загрузка записей…",
     "Slug": "Ярлык",
+    Untitled: "Без названия",
     "Actions for \"{title}\"": "Действия для \"{title}\"",
   },
   fa: {
@@ -108,6 +115,7 @@ export const POSTS_LIST_I18N: Record<string, Record<string, string>> = {
     "Create your first post to get started.": "برای شروع، اولین نوشتهٔ خود را ایجاد کنید.",
     "Loading posts…": "در حال بارگذاری نوشته‌ها…",
     "Slug": "نامک",
+    Untitled: "بدون عنوان",
     "Actions for \"{title}\"": "عملیات مربوط به \"{title}\"",
   },
   ar: {
@@ -121,6 +129,7 @@ export const POSTS_LIST_I18N: Record<string, Record<string, string>> = {
     "Create your first post to get started.": "أنشئ منشورك الأول للبدء.",
     "Loading posts…": "جارٍ تحميل المنشورات…",
     "Slug": "الاسم اللطيف",
+    Untitled: "بدون عنوان",
     "Actions for \"{title}\"": "إجراءات لـ\"{title}\"",
   },
   ja: {
@@ -134,6 +143,7 @@ export const POSTS_LIST_I18N: Record<string, Record<string, string>> = {
     "Create your first post to get started.": "最初の投稿を作成して始めましょう。",
     "Loading posts…": "投稿を読み込み中…",
     "Slug": "スラッグ",
+    Untitled: "無題",
     "Actions for \"{title}\"": "\"{title}\"の操作",
   },
   ko: {
@@ -147,6 +157,7 @@ export const POSTS_LIST_I18N: Record<string, Record<string, string>> = {
     "Create your first post to get started.": "시작하려면 첫 게시물을 만드세요.",
     "Loading posts…": "게시물을 불러오는 중…",
     "Slug": "슬러그",
+    Untitled: "제목 없음",
     "Actions for \"{title}\"": "\"{title}\" 작업",
   },
   pl: {
@@ -160,6 +171,7 @@ export const POSTS_LIST_I18N: Record<string, Record<string, string>> = {
     "Create your first post to get started.": "Utwórz swój pierwszy wpis, aby zacząć.",
     "Loading posts…": "Ładowanie wpisów…",
     "Slug": "Slug",
+    Untitled: "Bez tytułu",
     "Actions for \"{title}\"": "Działania dla \"{title}\"",
   },
   hu: {
@@ -173,6 +185,7 @@ export const POSTS_LIST_I18N: Record<string, Record<string, string>> = {
     "Create your first post to get started.": "Hozd létre első bejegyzésedet a kezdéshez.",
     "Loading posts…": "Bejegyzések betöltése…",
     "Slug": "Slug",
+    Untitled: "Cím nélkül",
     "Actions for \"{title}\"": "Műveletek: \"{title}\"",
   },
   fr: {
@@ -186,6 +199,7 @@ export const POSTS_LIST_I18N: Record<string, Record<string, string>> = {
     "Create your first post to get started.": "Créez votre premier article pour commencer.",
     "Loading posts…": "Chargement des articles…",
     "Slug": "Slug",
+    Untitled: "Sans titre",
     "Actions for \"{title}\"": "Actions pour \"{title}\"",
   },
   uk: {
@@ -199,6 +213,7 @@ export const POSTS_LIST_I18N: Record<string, Record<string, string>> = {
     "Create your first post to get started.": "Створіть свій перший допис, щоб почати.",
     "Loading posts…": "Завантаження дописів…",
     "Slug": "Ярлик",
+    Untitled: "Без назви",
     "Actions for \"{title}\"": "Дії для \"{title}\"",
   },
   tr: {
@@ -212,6 +227,7 @@ export const POSTS_LIST_I18N: Record<string, Record<string, string>> = {
     "Create your first post to get started.": "Başlamak için ilk gönderinizi oluşturun.",
     "Loading posts…": "Gönderiler yükleniyor…",
     "Slug": "Kısa ad",
+    Untitled: "Başlıksız",
     "Actions for \"{title}\"": "\"{title}\" için işlemler",
   },
   th: {
@@ -225,6 +241,7 @@ export const POSTS_LIST_I18N: Record<string, Record<string, string>> = {
     "Create your first post to get started.": "สร้างโพสต์แรกของคุณเพื่อเริ่มต้น",
     "Loading posts…": "กำลังโหลดโพสต์…",
     "Slug": "ชื่อ URL",
+    Untitled: "ไม่มีชื่อเรื่อง",
     "Actions for \"{title}\"": "การดำเนินการสำหรับ \"{title}\"",
   },
   it: {
@@ -238,6 +255,7 @@ export const POSTS_LIST_I18N: Record<string, Record<string, string>> = {
     "Create your first post to get started.": "Crea il tuo primo articolo per iniziare.",
     "Loading posts…": "Caricamento degli articoli…",
     "Slug": "Slug",
+    Untitled: "Senza titolo",
     "Actions for \"{title}\"": "Azioni per \"{title}\"",
   },
   hi: {
@@ -251,6 +269,7 @@ export const POSTS_LIST_I18N: Record<string, Record<string, string>> = {
     "Create your first post to get started.": "शुरू करने के लिए अपनी पहली पोस्ट बनाएं।",
     "Loading posts…": "पोस्ट लोड हो रही हैं…",
     "Slug": "स्लग",
+    Untitled: "शीर्षक रहित",
     "Actions for \"{title}\"": "\"{title}\" के लिए कार्रवाइयां",
   },
   ur: {
@@ -264,6 +283,7 @@ export const POSTS_LIST_I18N: Record<string, Record<string, string>> = {
     "Create your first post to get started.": "شروع کرنے کے لیے اپنی پہلی پوسٹ بنائیں۔",
     "Loading posts…": "پوسٹس لوڈ ہو رہی ہیں…",
     "Slug": "سلگ",
+    Untitled: "بلا عنوان",
     "Actions for \"{title}\"": "\"{title}\" کے لیے کارروائیاں",
   },
   bn: {
@@ -277,6 +297,7 @@ export const POSTS_LIST_I18N: Record<string, Record<string, string>> = {
     "Create your first post to get started.": "শুরু করতে আপনার প্রথম পোস্টটি তৈরি করুন।",
     "Loading posts…": "পোস্ট লোড হচ্ছে…",
     "Slug": "স্লাগ",
+    Untitled: "শিরোনামহীন",
     "Actions for \"{title}\"": "\"{title}\" এর জন্য কার্যক্রম",
   },
 };
