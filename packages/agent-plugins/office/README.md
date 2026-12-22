@@ -44,6 +44,9 @@ seconds. A failed save shows at the top of the Office page, or goes to
 `onSaveFailed({ piece, code, message, id, title })` when the host passes one to
 `mountOffice`; `id` and `title` are missing when the page did not name its file.
 `OFFICE_SAVE_TIMEOUT` means the save was still running, so it may have worked.
+Slides, Docs and Spreadsheets all do this. Their save must outlive the page, so do
+not tie it to a signal that aborts when the page closes. A document that changed
+elsewhere fails with `revision-conflict` instead of being overwritten.
 Closing the browser tab or the app window does not wait for this save.
 
 For PDFs, import `loadPdfPage` from the declared `pdf/page.js` asset and set

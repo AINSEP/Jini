@@ -121,6 +121,9 @@ export function mountSheetGrid({ container, name, document, onChange, onEditing,
       return { sheet: active.getSheetName(), range: active.getSelection()?.getActiveRange()?.getA1Notation() };
     };
     const selected = bindSelectionChanges(univerAPI, workbook, onSelection);
+    const finishEditing = async (_input: Record<string, never>) => {
+      if (workbook.isCellEditing() && !await workbook.endEditingAsync(true)) throw new OfficeError('invalid-data', 'Finish the active cell edit to save.');
+    };
     const context = univer.__getInjector().get(IContextService);
     const focus = followGridFocus({ container, cellEditorId: DOCS_NORMAL_EDITOR_UNIT_ID_KEY,
       setAutoFocus: (enabled) => context.setContextValue(DISABLE_AUTO_FOCUS_KEY, !enabled) });
@@ -137,8 +140,9 @@ export function mountSheetGrid({ container, name, document, onChange, onEditing,
       activeSheet: () => workbook.getActiveSheet().getSheetName(),
       editing: () => workbook.isCellEditing(),
       capture: () => JSON.stringify(workbook.save()),
-      edits: async (_input: Record<string, never>) => {
-        if (workbook.isCellEditing() && !await workbook.endEditingAsync(true)) throw new OfficeError('invalid-data', 'Finish the active cell edit to save.');
+      finishEditing,
+      edits: async (input: Record<string, never>) => {
+        await finishEditing(input);
         const snapshot = workbook.save();
         return document.worksheets.flatMap((sheet, index) => {
           const id = snapshot.sheetOrder[index] ?? idFor({ index });
