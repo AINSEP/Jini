@@ -6,6 +6,7 @@ import type { AgentExecutorRunInput } from '../contracts.js';
 import type { ExecutorScope, StagedLaunch } from '../launch.js';
 import { streamSessionAdapter } from './adapters/stream-session.js';
 import { legacyLiveChatBusyMessage, LiveChatLaunchError, toWarmChatError } from './errors.js';
+import { effectiveLaunchSelection } from './effective-selection.js';
 import { chatPeerIdentity, legacyPeerName, type LiveChatIdentity } from './identity.js';
 import type { ResolvedLiveChats } from './options.js';
 import { createPeerRelay, type PeerRelay } from './peer-relay.js';
@@ -100,6 +101,11 @@ function crashLooping(state: RegistryState, key: string) {
   const recent = (state.crashes.get(key) ?? []).filter(at => at > state.now() - LIVE_CHAT_CRASH_WINDOW_MS);
   state.crashes.set(key, recent);
   return recent.length >= LIVE_CHAT_CRASH_LIMIT;
+}
+
+function awakeStatus({ status, launch, input }: { status: Pick<LiveStatus, 'peerTurns' | 'address'>; launch: LiveLaunch; input: AgentExecutorRunInput }) {
+  const selection = effectiveLaunchSelection({ args: launch.invocation.args ?? [], model: input.model, reasoning: input.reasoning });
+  return { ...status, ...selection, state: 'awake' as const };
 }
 
 function emitStatus({ scope, runId, status }: { scope: ExecutorScope; runId: string; status: Omit<LiveStatus, 'type'> }) {
@@ -230,7 +236,7 @@ async function startLive(state: RegistryState, { scope, staged, spawn, chat, ada
   const bound = await startReserved(state, { entry, spawn, ...sessionBinding({ input, launch, staged }) });
   if (bound) {
     await state.relay?.hold({ address: launch.name, chat, state: 'awake', aliases: [legacyPeerName(launch)] }).catch(() => state.logger.warn({ message: 'The chat’s peer address could not be marked awake.' }));
-    await emitStatus({ scope, runId: input.runId, status: { ...status, state: 'awake' } });
+    await emitStatus({ scope, runId: input.runId, status: awakeStatus({ status, launch, input }) });
   }
   return bound;
 }
@@ -255,7 +261,7 @@ async function launchLive(state: RegistryState, { scope, staged, spawn, chat, ad
   try {
     const reused = previous && await tryReuse({ previous, ...sessionBinding({ input, launch, staged }) });
     if (reused) {
-      await emitStatus({ scope, runId: input.runId, status: { ...status, state: 'awake' } });
+      await emitStatus({ scope, runId: input.runId, status: awakeStatus({ status, launch, input }) });
       return reused;
     }
     return await startLive(state, { scope, staged, spawn, chat, adapter, launch, status });

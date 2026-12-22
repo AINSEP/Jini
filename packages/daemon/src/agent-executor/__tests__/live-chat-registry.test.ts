@@ -3,6 +3,7 @@ import type { ChildProcess } from 'node:child_process';
 import { describe, expect, it, vi } from 'vitest';
 import type { ExecutorScope, StagedLaunch } from '../launch.js';
 import { DEFAULT_DORMANT_LEASE_MS, DEFAULT_LIVE_CHAT_IDLE_MS, type ResolvedLiveChats } from '../live-chat/options.js';
+import { effectiveLaunchSelection } from '../live-chat/effective-selection.js';
 import { LiveChatLaunchError, toWarmChatError } from '../live-chat/errors.js';
 import { chatPeerIdentity, legacyPeerName } from '../live-chat/identity.js';
 import { createLiveChatPool } from '../live-chat/pool.js';
@@ -79,6 +80,17 @@ function harness({ limit = 4, inbox, allow = true, legacy = false, multiPrincipa
 
 const chatA: LiveChatRunInput = { workspaceId: 'w', principalId: 'ana', chatId: 'a' };
 const chatB: LiveChatRunInput = { workspaceId: 'w', principalId: 'ana', chatId: 'b' };
+
+describe('effective launch selection', () => {
+  it('reads flags and Codex config pairs from the argv, then falls back to the run input', () => {
+    const none = { model: undefined, reasoning: undefined };
+    expect(effectiveLaunchSelection({ ...none, args: ['-p', '--model', 'opus', '--effort', 'high'] })).toEqual({ model: 'opus', effort: 'high' });
+    expect(effectiveLaunchSelection({ ...none, args: ['app-server', '-c', 'model="gpt"', '-c', 'model_reasoning_effort="low"'] }))
+      .toEqual({ model: 'gpt', effort: 'low' });
+    expect(effectiveLaunchSelection({ args: ['acp'], model: 'picked', reasoning: 'medium' })).toEqual({ model: 'picked', effort: 'medium' });
+    expect(effectiveLaunchSelection({ ...none, args: [] })).toEqual({});
+  });
+});
 
 describe('live chat registry', () => {
   it('falls back to the per-turn launcher and reports missing live support once per runtime', async () => {
