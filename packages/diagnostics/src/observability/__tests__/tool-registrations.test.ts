@@ -68,7 +68,7 @@ test("the timing tools pass parsed filters to the reader and need system.read", 
   const report = { rows: [], truncated: false };
   const registrations = buildObservabilityRegistrations({ workspaceId: "site", testErrorMessage,
     authorize: async input => { permissions.push(input.permission); return { allowed: true, reason: "matched" }; },
-    traceTimings: { readTimings: query => { queries.push(query); return report; }, readSlowest: () => [] } });
+    traceTimings: { readTimings: async query => { queries.push(query); return report; }, readSlowest: async () => [], readExamples: async () => [] } });
   const tool = registrations.find(entry => entry.descriptor.id === "observability_read_timings")!;
   assert.deepEqual(await tool.handler(context({ sinceIso: "2026-01-01T00:00:00Z", sort: "max" })), report);
   assert.deepEqual(queries, [{ since: Date.parse("2026-01-01T00:00:00Z"), sort: "max" }]);

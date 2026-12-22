@@ -335,10 +335,12 @@ environment variable for this: the host decides whether to open a trace, and wit
 'metadata'` it keeps names and durations without prompts or messages.
 
 ```ts
-import { readTraceTimings, readSlowestTraces } from '@jini-ai/provider-plugins/observability-sqlite-trace/reader';
+import { readTraceTimings, readSlowestTraces, readTraceTimingExamples } from '@jini-ai/provider-plugins/observability-sqlite-trace/reader';
 
-const { rows, truncated } = readTraceTimings({ path }, { sort: 'p95', kinds: ['http.request'], limit: 20 });
-const slowest = readSlowestTraces({ path }, { limit: 5 });
+const { rows, truncated } = await readTraceTimings({ path }, { sort: 'p95', kinds: ['http.request'], limit: 20 });
+const slowest = await readSlowestTraces({ path }, { limit: 5 });
+// The slowest occurrences behind one row.
+const examples = await readTraceTimingExamples({ path }, { kind: rows[0]!.kind, name: rows[0]!.name, limit: 10 });
 ```
 
 The same reports from a shell: `node trace-run.mjs <trace.sqlite> --timings` (or `--slowest`), with

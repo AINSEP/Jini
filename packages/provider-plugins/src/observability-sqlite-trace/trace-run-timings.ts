@@ -47,9 +47,9 @@ function table(rows: readonly (readonly string[])[]): string {
   return rows.map(row => row.map((cell, column) => cell.padEnd(widths[column]!)).join('  ').trimEnd()).join('\n') + '\n';
 }
 
-function timingsText({ path, values }: TimingInvocation, json: boolean): string {
+async function timingsText({ path, values }: TimingInvocation, json: boolean): Promise<string> {
   const sort = values.sort as TraceTimingSort | undefined;
-  const report = readTraceTimings({ path }, { ...filterOf(values), ...(sort === undefined ? {} : { sort }) });
+  const report = await readTraceTimings({ path }, { ...filterOf(values), ...(sort === undefined ? {} : { sort }) });
   if (json) return `${JSON.stringify(report, null, 2)}\n`;
   const header = ['kind', 'count', 'failed', 'p50', 'p90', 'p95', 'p99', 'max', 'total', 'name'];
   const rows = report.rows.map(row => [row.kind, String(row.count), String(row.failed),
@@ -61,8 +61,8 @@ function timingsText({ path, values }: TimingInvocation, json: boolean): string 
 const spanLine = (span: TimedTraceSpan) =>
   `${milliseconds(span.durationMs)}ms ${span.kind} ${clean(span.name)}${span.failed ? ' [ERROR]' : ''}`;
 
-function slowestText({ path, values }: TimingInvocation, json: boolean): string {
-  const traces = readSlowestTraces({ path }, filterOf(values));
+async function slowestText({ path, values }: TimingInvocation, json: boolean): Promise<string> {
+  const traces = await readSlowestTraces({ path }, filterOf(values));
   if (json) return `${JSON.stringify({ traces }, null, 2)}\n`;
   return traces.map(trace => [`${spanLine(trace.span)} trace ${clean(trace.traceId)}`,
     ...trace.children.map(child => `  ${spanLine(child)}`),
@@ -70,6 +70,6 @@ function slowestText({ path, values }: TimingInvocation, json: boolean): string 
 }
 
 /** The whole report as text: both reads are bounded, so it is small enough to build at once. */
-export function timingReport(invocation: TimingInvocation): string {
+export function timingReport(invocation: TimingInvocation): Promise<string> {
   return invocation.values.timings ? timingsText(invocation, invocation.json) : slowestText(invocation, invocation.json);
 }

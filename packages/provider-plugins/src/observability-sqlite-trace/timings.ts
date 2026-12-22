@@ -6,7 +6,7 @@
 import { existsSync } from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
 import type {
-  SlowTrace, TimedTraceSpan, TraceTimingFilter, TraceTimingRow, TraceTimingSort, TraceTimingsQuery,
+  OperationAttributes, SlowTrace, TimedTraceSpan, TraceTimingExample, TraceTimingExampleQuery, TraceTimingFilter, TraceTimingRow, TraceTimingSort, TraceTimingsQuery,
   TraceTimingsReader, TraceTimingsReport,
 } from '@jini-ai/core/contracts/observability';
 import type { SqliteTraceRow, SqlValue } from './contract.js';
@@ -40,15 +40,15 @@ const SPAN_NAME = `CASE WHEN kind = 'http.request' THEN
 /** Every finished, timed piece of work. A budget row marks a cut, not work, so it has no duration. */
 function samples({ hasAbandoned }: { hasAbandoned: boolean }): string {
   const finished = 'started_at IS NOT NULL AND ended_at IS NOT NULL';
-  return `samples(kind, name, started_at, duration, failed) AS (
-    SELECT kind, ${SPAN_NAME}, started_at, max(ended_at - started_at, 0), failed
+  return `samples(kind, name, started_at, duration, failed, outcome, attributes, trace_id) AS (
+    SELECT kind, ${SPAN_NAME}, started_at, max(ended_at - started_at, 0), failed, outcome, attributes, trace_id
       FROM spans WHERE ${finished} AND kind <> 'budget'
-    UNION ALL SELECT 'tool_call', name, started_at, max(ended_at - started_at, 0), is_error
+    UNION ALL SELECT 'tool_call', name, started_at, max(ended_at - started_at, 0), is_error, NULL, '{}', trace_id
       FROM tool_calls WHERE ${finished}${hasAbandoned ? ' AND abandoned = 0' : ''}
     UNION ALL SELECT 'turn', coalesce(nullif(model, ''), 'model'), started_at, max(ended_at - started_at, 0),
-      error_code IS NOT NULL OR error_message IS NOT NULL FROM turns WHERE ${finished}
+      error_code IS NOT NULL OR error_message IS NOT NULL, stop_reason, '{}', trace_id FROM turns WHERE ${finished}
     UNION ALL SELECT 'run', coalesce(nullif(agent_id, ''), nullif(model, ''), 'run'), started_at, max(ended_at - started_at, 0),
-      coalesce(outcome = 'failed', 0) FROM runs WHERE ${finished}
+      coalesce(outcome = 'failed', 0), outcome, '{}', trace_id FROM runs WHERE ${finished}
   )`;
 }
 
@@ -173,10 +173,40 @@ export async function readSlowestTraces({ path }: { path: string }, filter: Trac
   }));
 }
 
-/** The two reads bound to one file, for a host to hand to the timing tools. */
+function attributesOf(text: unknown): OperationAttributes {
+  try {
+    const parsed = JSON.parse(String(text)) as Record<string, unknown> | null;
+    return Object.fromEntries(Object.entries(parsed ?? {})
+      .filter((entry): entry is [string, string | number] => ['string', 'number'].includes(typeof entry[1])));
+  } catch { return {}; } // A damaged row still has its times.
+}
+
+function example(row: SqliteTraceRow): TraceTimingExample {
+  return {
+    at: Number(row.started_at), durationMs: Number(row.duration), outcome: row.outcome === null ? null : String(row.outcome),
+    failed: Number(row.failed) === 1, attributes: attributesOf(row.attributes),
+    traceId: row.trace_id === null ? null : String(row.trace_id),
+  };
+}
+
+/**
+ * The slowest finished occurrences behind one report row, slowest first.
+ * @complexity O(n log limit) in SQLite over the matching rows.
+ */
+export async function readTraceTimingExamples({ path }: { path: string }, query: TraceTimingExampleQuery): Promise<readonly TraceTimingExample[]> {
+  const limit = boundedLimit({ limit: query.limit, fallback: DEFAULT_SLOWEST, max: MAX_SLOWEST });
+  const where = conditions({ kinds: [query.kind], ...(query.since === undefined ? {} : { since: query.since }),
+    ...(query.until === undefined ? {} : { until: query.until }) });
+  return withTraceFile(path, (run, shape) => run(`WITH ${samples(shape)}
+    SELECT * FROM samples ${where.sql} AND name = ? ORDER BY duration DESC, started_at LIMIT ?`,
+  [...where.params, query.name, limit]).map(example));
+}
+
+/** The reads bound to one file, for a host to hand to the timing tools. */
 export function createTraceTimingsReader({ path }: { path: string }): TraceTimingsReader {
   return {
     readTimings: query => readTraceTimings({ path }, query),
     readSlowest: filter => readSlowestTraces({ path }, filter),
+    readExamples: query => readTraceTimingExamples({ path }, query),
   };
 }

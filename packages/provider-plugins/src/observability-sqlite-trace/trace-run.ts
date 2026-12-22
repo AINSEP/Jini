@@ -286,7 +286,7 @@ async function printMemory(db: Pick<SqliteTraceDatabase, 'query'>, by: TraceTime
 
 async function printReport(invocation: TimingInvocation): Promise<void> {
   let text: string;
-  try { text = timingReport(invocation); } catch (error) {
+  try { text = await timingReport(invocation); } catch (error) {
     // A bad flag value is a usage failure with its own text.
     if (error instanceof TypeError) throw new TraceCliUsageError(`${error.message}\n${USAGE}`);
     throw error;

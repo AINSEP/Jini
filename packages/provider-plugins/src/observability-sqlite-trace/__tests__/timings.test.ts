@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { createSqliteTraceObservabilityPort } from '../observability-port.js';
-import { readSlowestTraces, readTraceTimings } from '../reader.js';
+import { readSlowestTraces, readTraceTimingExamples, readTraceTimings } from '../reader.js';
 import { createSqliteTraceStore } from '../store.js';
 import { openTestTraceDatabase } from './trace-database.js';
 
@@ -23,11 +23,15 @@ it('reports nearest-rank percentiles that match a hand-worked list', async () =>
     await store.flush({});
 
     // Nearest rank over n=20: p50 is the 10th value, p90 the 18th, p95 the 19th, p99 the 20th.
-    expect(readTraceTimings({ path }).rows).toEqual([expect.objectContaining({
+    expect((await readTraceTimings({ path })).rows).toEqual([expect.objectContaining({
       kind: 'http.request', name: 'GET /a/:id', count: 20, failed: 1,
       p50Ms: 100, p90Ms: 180, p95Ms: 190, p99Ms: 200, maxMs: 200, totalMs: 2100, lastSeenAt: 1_020,
     })]);
-    expect(readSlowestTraces({ path }, { limit: 2 }).map(trace => trace.span.durationMs)).toEqual([200, 190]);
+    expect((await readSlowestTraces({ path }, { limit: 2 })).map(trace => trace.span.durationMs)).toEqual([200, 190]);
+    expect(await readTraceTimingExamples({ path }, { kind: 'http.request', name: 'GET /a/:id', limit: 1 })).toEqual([
+      expect.objectContaining({ at: 1_020, durationMs: 200, outcome: '200', failed: false,
+        attributes: { 'http.method': 'GET', 'http.route': '/a/:id' } }),
+    ]);
   } finally {
     await store.close({});
     await rm(directory, { recursive: true, force: true });
