@@ -2933,6 +2933,8 @@
     { "id": "f1ab94178ba5", "reason": "Obsolete: a removed source no longer keeps its snapshot. Its session is closed and the snapshot dropped, and the test's new comment says so." },
     {"id": "3f6a5debca50", "reason": "Obsolete: putIfAbsent now links a complete temporary file into place, so a half-written file no longer occupies the key. The new doc comment states the kernel-enforced create-only guarantee."},
     {"id": "e4efceb5d6d9", "reason": "Obsolete: repairing an incomplete blob takes more than one object-store call. The complexity note says so."},
-    {"id": "e6e8eff7abfb", "reason": "Rewritten in place: create-only now goes through createFileAtomicAsync (link, or wx without hard links), and the new comment keeps that exactly one racing writer gets the key."}
+    {"id": "e6e8eff7abfb", "reason": "Rewritten in place: create-only now goes through createFileAtomicAsync (link, or wx without hard links), and the new comment keeps that exactly one racing writer gets the key."},
+    { "id": "f1ab94178ba5", "reason": "Obsolete: a removed source no longer keeps its snapshot. Its session is closed and the snapshot dropped, and the test's new comment says so." },
+    { "id": "1144ead74316", "reason": "Long prose no longer uses a three-line summary; the escaping half is kept in the current renderText comment." }
   ]
 }

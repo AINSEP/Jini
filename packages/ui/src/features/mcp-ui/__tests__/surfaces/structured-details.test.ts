@@ -39,10 +39,9 @@ describe('structured surface details', () => {
   });
 
   it.each([
-    ['customCss', '.banner {\n  color: red;\n}', 'CSS · 3 lines'],
-    ['template', '<div>Hello</div>', 'HTML · 1 line'],
-    ['arguments', '{"enabled":true}', 'JSON · 1 line'],
-    ['description', 'First\nSecond', 'Text · 2 lines'],
+    ['customCss', '.banner {\n  color: red;\n}', 'CSS · 3 lines · 25 characters'],
+    ['template', '<div>Hello</div>', 'HTML · 1 line · 16 characters'],
+    ['arguments', '{"enabled":true}', 'JSON · 1 line · 16 characters'],
   ])('collapses %s into a labeled, escaped monospace block', (key, value, label) => {
     const doc = parse(renderDetailList({ details: [{ label: 'Details', value: { [key]: value } }] }));
     const disclosure = doc.querySelector('details.mcpui-detail-code');
@@ -59,14 +58,15 @@ describe('structured surface details', () => {
     expect(doc.querySelector('summary')?.textContent).toBe('Show more (3 items)');
     expect(doc.querySelector('details ul')?.querySelectorAll(':scope > li')).toHaveLength(3);
     expect(doc.querySelector('details ul')?.textContent).toContain('Item 7');
-    const scalarDoc = parse(renderDetailList({ details: [{ label: 'Items', value: Array.from({ length: 20 }, () => 'A long item') }] }));
+    const scalarDoc = parse(renderDetailList({ details: [{ label: 'Items', value: Array.from({ length: 40 }, () => 'A long item') }] }));
     expect(scalarDoc.querySelector('.mcpui-detail-preview')).not.toBeNull();
   });
 
   it('clamps long single-line text with an accessible disclosure and preserves the entire value', () => {
     const value = 'A long description '.repeat(40);
     const doc = parse(renderDetailList({ details: [{ label: 'Description', value }] }));
-    expect(doc.querySelector('.mcpui-detail-preview')?.textContent).toBe(value);
+    expect(doc.querySelector('.mcpui-detail-preview')?.textContent).toBe(value.slice(0, 400));
+    expect(doc.querySelector('.mcpui-detail-cut')?.textContent).toBe('360 more characters');
     expect(doc.querySelector('summary')?.textContent).toContain('Show more');
     expect(doc.querySelector('.mcpui-detail-full')?.textContent).toBe(value);
     expect(doc.querySelector('.mcpui-detail-raw pre')?.textContent).toBe(JSON.stringify(value, null, 2));
@@ -74,7 +74,7 @@ describe('structured surface details', () => {
 
   it('supports an explicit code format, even for one-line non-HTML code', () => {
     const doc = parse(renderDetailList({ details: [{ label: 'Query', value: 'select 1', format: 'code' }] }));
-    expect(doc.querySelector('summary')?.textContent).toBe('Code · 1 line');
+    expect(doc.querySelector('summary')?.textContent).toBe('Code · 1 line · 8 characters');
     expect(doc.querySelector('pre')?.textContent).toBe('select 1');
   });
 
