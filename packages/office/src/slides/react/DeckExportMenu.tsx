@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { deckActions, knownActions, type DeckActionId } from './deck-actions.js';
 import { useDeckEditor, useDeckInternals } from './useDeckEditor.js';
 
@@ -21,6 +21,15 @@ function useActionMenu() {
     if (restoreFocus) root.current?.querySelector<HTMLElement>('button')?.focus();
     setOpen(false);
   };
+  // A wrapped toolbar can put the button at the start of a line, where a list that ends at it is cut off.
+  useLayoutEffect(() => {
+    const list = root.current?.querySelector('[role="menu"]');
+    const editor = root.current?.closest('.jini-office-slides-editor');
+    if (!list || !editor) return;
+    const { left, right } = list.getBoundingClientRect();
+    const bounds = editor.getBoundingClientRect();
+    list.toggleAttribute('data-align-start', left < bounds.left || right > bounds.right);
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     root.current?.querySelector<HTMLElement>(entries)?.focus();

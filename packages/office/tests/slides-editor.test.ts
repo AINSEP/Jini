@@ -636,3 +636,24 @@ it('follows edits and a rename in a deck opened by its slug', async () => {
   expect(host.textContent).not.toContain('Opening deck');
   expect(into.current!.deck).toMatchObject({ title: 'Plan', slug: 'plan' });
 });
+
+it('opens the export menu towards the side that has room', async () => {
+  const measure = vi.spyOn(window.Element.prototype, 'getBoundingClientRect');
+  let left = 0;
+  measure.mockImplementation(function rect(this: Element) {
+    const box = this.getAttribute('role') === 'menu' ? { left, right: left + 160 } : { left: 12, right: 368 };
+    return box as DOMRect;
+  });
+  try {
+    await render(editor(fakeHost()));
+    const alignedToStart = async (at: number) => {
+      left = at;
+      await press(button('Export'));
+      const aligned = host.querySelector('[role="menu"]')!.hasAttribute('data-align-start');
+      await press(button('Export'));
+      return aligned;
+    };
+    expect(await alignedToStart(-100)).toBe(true);
+    expect(await alignedToStart(180)).toBe(false);
+  } finally { measure.mockRestore(); }
+});

@@ -356,6 +356,7 @@
   border: 1px solid var(--jini-office-slides-border, var(--jini-border, GrayText)); border-radius: var(--jini-office-slides-r-md, var(--jini-radius-md, .375rem));
   box-shadow: var(--jini-office-slides-shadow-md, var(--jini-shadow-md, none));
 }
+.jini-office-slide-menu-list[data-align-start] { inset-inline: 0 auto; }
 .jini-office-slide-menu-item {
   border: 0; border-radius: var(--jini-office-slides-r-xs, var(--jini-radius-xs, .375rem)); background: transparent; cursor: pointer; font: inherit; text-align: start;
   padding: var(--jini-office-slides-space-2, var(--jini-space-2, 0.5rem)) var(--jini-office-slides-space-3, var(--jini-space-3, 0.75rem)); color: var(--jini-office-slides-fg, var(--jini-text, CanvasText));
