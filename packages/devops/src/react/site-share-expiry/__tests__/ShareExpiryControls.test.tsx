@@ -60,3 +60,25 @@ it('sends numeric expiry choices, clears to Never, and requests hiding expired l
     view.unmount();
   }
 });
+
+it('offers Dismiss only for an expired link and writes the date out in the given language', () => {
+  const props = {
+    useShareExpiry: () => ({ change: vi.fn(), acknowledge: vi.fn(), setShowExpired: vi.fn() }),
+    kit: { Button: 'button' as const, Select: 'select' as const },
+    copy: { never: 'Never', days: (days: number) => `${days} days`, expired: 'Expired', showExpired: 'Show expired', acknowledge: 'Dismiss' },
+    choices: [7] as const,
+    expiresAt: '2026-01-15T12:00:00Z',
+    locale: 'en-US',
+  };
+  const view = render(<ShareExpiryControls {...props} status="active" />);
+  try {
+    expect(view.queryByRole('button', { name: 'Dismiss' })).toBeNull();
+    expect(view.container.querySelector('time')!.textContent).toContain('Jan 15, 2026');
+    view.rerender(<ShareExpiryControls {...props} status="expired" />);
+    expect(view.getByRole('button', { name: 'Dismiss' })).toBeTruthy();
+    view.rerender(<ShareExpiryControls {...props} status="expired" expiresAt="soon" />);
+    expect(view.container.querySelector('time')!.textContent).toBe('soon');
+  } finally {
+    view.unmount();
+  }
+});
