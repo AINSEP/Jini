@@ -20,7 +20,7 @@ export * from './tool-metadata.js';
 export { ApprovalChangedError, type ApprovalPrecondition, type ApprovalPreconditionPort } from './approval-precondition.js';
 export {
   askPersonalToolApproval, PERSONAL_TOOL_APPROVAL_TIMEOUT_MS,
-  type PersonalToolAnnotations, type PersonalToolApprovalPort, type PersonalToolApprovalSupport,
+  type PersonalToolAnnotations, type PersonalToolApprovalPort, type PersonalToolApprovalSupport, type PersonalToolBinding,
   type PersonalToolCall, type PersonalToolContext, type PersonalToolDecision,
 } from './personal-tool-approval.js';
 export { commandInputIssue, commandInputRecovery, commandIssueSummary, commandRecoveryText, commandValueAt, describeCommandInput, readCommandInputRecovery,

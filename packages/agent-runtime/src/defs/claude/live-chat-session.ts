@@ -2,6 +2,8 @@ import type { ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { StringDecoder } from 'node:string_decoder';
+import { askPersonalToolApproval, PERSONAL_TOOL_APPROVAL_TIMEOUT_MS, type PersonalToolBinding } from '@jini-ai/core';
+import { personalHookCall, toolHints, type PersonalHookCall, type ToolHints } from './personal-tool-hook.js';
 import type { BoundLiveTurn as RuntimeBoundLiveTurn, Frame, LiveBinding, LiveChatLaunchError, LiveTurnSink as RuntimeLiveTurnSink, RuntimeLiveSession, RuntimeLiveSessionPorts } from '@jini-ai/core/contracts/agents/live-chat-session';
 
 type LivePlatform = { child: ChildProcess; stderr: Buffer; signal: NodeJS.Signals };
@@ -13,7 +15,7 @@ type LiveSessionPorts = RuntimeLiveSessionPorts<LivePlatform>;
 type Peer = { id: string; uuid: string; sender: string; text: string };
 
 /** One control request's outcome: Claude's refusal text, if any, and its per-server errors. */
-type ControlReply = { ok: boolean; error?: string; errors: Record<string, string> };
+type ControlReply = { ok: boolean; error?: string; errors: Record<string, string>; body?: Frame | undefined };
 
 /**
  * Claude Code's `mcp_set_servers` spreads `args` for every stdio server, so an entry written as
@@ -39,6 +41,9 @@ function serverErrors(value: unknown): Record<string, string> {
 /** How long an owner turn waits for an interrupted peer turn to end before the process is replaced. */
 const PEER_INTERRUPT_BARRIER_MS = 2_000;
 const IDLE_SHUTDOWN_GRACE_MS = 250;
+/** Past the approval wait, so the adapter has always answered before Claude gives up on its hook. */
+const APPROVAL_HOOK_TIMEOUT_SECONDS = (PERSONAL_TOOL_APPROVAL_TIMEOUT_MS + 60_000) / 1_000;
+const PEER_TOOLS_REFUSAL = 'Tools are disabled for peer messages. Ask the chat owner to send a new request.';
 
 function ownerGate({ setOwner }: Pick<LiveSessionPorts, 'setOwner'>) {
   let active = false;
@@ -75,7 +80,11 @@ class ClaudeStreamJsonSession implements LiveSession {
   private owner = false;
   private denied = true;
   private failed = false;
-  private pending: { id: string; settle(reply: ControlReply): void } | undefined;
+  private readonly pending = new Map<string, (reply: ControlReply) => void>();
+  private personal: PersonalToolBinding | undefined;
+  /** Hook requests waiting on a person, by request id. */
+  private readonly asking = new Map<string, AbortController>();
+  private hints: Promise<ToolHints> | undefined;
   private peerTurn: Peer | undefined;
   private peerDone: Promise<void> | undefined;
   private resolvePeer: (() => void) | undefined;
@@ -181,30 +190,66 @@ class ClaudeStreamJsonSession implements LiveSession {
   private control(request: Frame) {
     return new Promise<ControlReply>(resolve => {
       const id = randomUUID();
-      const cancel = this.ports.live.scheduler.schedule({ delayMs: 15_000, callback: () => this.pending?.settle({ ok: false, error: 'no answer within 15 s', errors: {} }) });
-      this.pending = { id, settle: reply => { this.pending = undefined; cancel(); resolve(reply); } };
+      const cancel = this.ports.live.scheduler.schedule({ delayMs: 15_000, callback: () => this.pending.get(id)?.({ ok: false, error: 'no answer within 15 s', errors: {} }) });
+      this.pending.set(id, reply => { this.pending.delete(id); cancel(); resolve(reply); });
       this.send({ type: 'control_request', request_id: id, request });
     });
   }
 
   private settleControl(frame: Frame) {
     const response = frame.response as Frame | undefined;
-    if (!this.pending || !response || response.request_id !== this.pending.id) return;
+    const settle = response && this.pending.get(response.request_id as string);
+    if (!response || !settle) return;
     const body = response.response as Frame | undefined;
     const error = typeof response.error === 'string' ? response.error : undefined;
-    this.pending.settle({ ok: response.subtype === 'success', ...(error ? { error } : {}), errors: serverErrors(body?.errors) });
+    settle({ ok: response.subtype === 'success', ...(error ? { error } : {}), errors: serverErrors(body?.errors), body });
+  }
+
+  private toolsOpen() {
+    return this.owner && !this.denied && !!this.sink && !this.closing;
+  }
+
+  private respond(requestId: unknown, response: Frame) {
+    this.send({ type: 'control_response', response: { subtype: 'success', request_id: requestId, response } });
+  }
+
+  private hookResult(refusal: string | undefined): Frame {
+    return refusal ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: refusal } } : {};
   }
 
   // PreToolUse runs before native, personal and delegated tools, including bypass mode.
   // Only a replay of our fresh owner UUID opens it. A peer never acquires the next run's grant.
   private handleControl(frame: Frame) {
     const request = frame.request as Frame | undefined;
-    const allowed = this.owner && !this.denied && !!this.sink && !this.closing;
-    const reason = 'Tools are disabled for peer messages. Ask the chat owner to send a new request.';
-    const result = request?.subtype === 'hook_callback' && request.callback_id === 'owner-turn'
-      ? allowed ? {} : { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }
-      : { behavior: 'deny', message: reason };
-    this.send({ type: 'control_response', response: { subtype: 'success', request_id: frame.request_id, response: result } });
+    const allowed = this.toolsOpen();
+    if (request?.subtype !== 'hook_callback' || request.callback_id !== 'owner-turn') {
+      return this.respond(frame.request_id, { behavior: 'deny', message: PEER_TOOLS_REFUSAL });
+    }
+    const call = allowed && this.personal ? personalHookCall({ request, hostServerName: this.ports.requiredServerName }) : undefined;
+    if (call) return void this.askPersonal(String(frame.request_id), call, this.personal!);
+    this.respond(frame.request_id, this.hookResult(allowed ? undefined : PEER_TOOLS_REFUSAL));
+  }
+
+  /** Read once per turn. Without hints a call is still judged by its name and input. */
+  private readHints(): Promise<ToolHints> {
+    return this.hints ??= this.control({ subtype: 'mcp_status' }).then(reply => toolHints({ body: reply.body }));
+  }
+
+  private async askPersonal(requestId: string, { toolId, ...call }: PersonalHookCall, { approval, preapproved }: PersonalToolBinding) {
+    const turn = new AbortController();
+    this.asking.set(requestId, turn);
+    const { principalId, chatId } = this.ports.chat;
+    const turnId = this.runId;
+    const hint = (await this.readHints()).get(toolId);
+    const decision = await askPersonalToolApproval({ port: approval, call: { ...call, ...hint }, context: {
+      conversationId: chatId, principalId, turnId, signal: turn.signal,
+      ...(preapproved ? { preapproved: () => preapproved({ executionId: call.callId, toolId, input: call.input }) } : {}),
+    } });
+    this.asking.delete(requestId);
+    if (this.closing) return;
+    // A late yes must not run a tool in a turn that has since ended or been handed to a peer.
+    const stillOpen = !turn.signal.aborted && this.toolsOpen();
+    this.respond(requestId, this.hookResult(!decision.approved ? decision.reason : stillOpen ? undefined : PEER_TOOLS_REFUSAL));
   }
 
   /**
@@ -261,6 +306,7 @@ class ClaudeStreamJsonSession implements LiveSession {
     if (!frame || this.closing) return;
     if (frame.type === 'control_response') return this.settleControl(frame);
     if (frame.type === 'control_request') return this.handleControl(frame);
+    if (frame.type === 'control_cancel_request') return this.asking.get(String(frame.request_id))?.abort();
     if (frame.type === 'user' && !this.acceptReplay(frame)) return;
     if (typeof frame.session_id === 'string' && frame.session_id) this.sessionId = frame.session_id;
     this.route(frame, line + '\n');
@@ -313,6 +359,8 @@ class ClaudeStreamJsonSession implements LiveSession {
     if (current) this.ports.live.revoke?.({ runId: this.runId });
     this.denied = true;
     this.owner = false;
+    for (const turn of this.asking.values()) turn.abort();
+    this.asking.clear();
     this.ports.clearRun({ runId: this.runId });
     return current;
   }
@@ -358,7 +406,7 @@ class ClaudeStreamJsonSession implements LiveSession {
     this.cancelTimer?.();
     this.barrier?.cancel();
     this.barrier = undefined;
-    this.pending?.settle({ ok: false, error: 'the chat closed', errors: {} });
+    for (const settle of this.pending.values()) settle({ ok: false, error: 'the chat closed', errors: {} });
     const current = this.takeSink();
     if (this.child) await this.detachChild(exited, current === undefined);
     this.releaseIo?.();
@@ -398,7 +446,8 @@ class ClaudeStreamJsonSession implements LiveSession {
    */
   private async acceptPolicy({ servers }: LiveBinding['launch'], runId: string): Promise<true | LiveChatLaunchError> {
     if (!this.initialized && !this.closing) {
-      const reply = await this.control({ subtype: 'initialize', hooks: { PreToolUse: [{ hookCallbackIds: ['owner-turn'] }] } });
+      const timeout = this.personal ? { timeout: APPROVAL_HOOK_TIMEOUT_SECONDS } : {};
+      const reply = await this.control({ subtype: 'initialize', hooks: { PreToolUse: [{ hookCallbackIds: ['owner-turn'], ...timeout }] } });
       this.initialized = reply.ok;
       if (!reply.ok) return this.refused('the permission hook', reply);
     }
@@ -429,6 +478,7 @@ class ClaudeStreamJsonSession implements LiveSession {
     };
     return { child: this.child, turn: {
       ownerMessageId: this.ownerMessageId, sessionId: reuse ? this.sessionId : undefined,
+      ...(this.personal ? { personalToolApproval: 'supported' as const } : {}),
       complete: () => this.complete(), peer: event => this.peer(event), stop: () => this.stop(),
       attach: value => { this.sink = value; this.binding = false; this.claimed = false; },
     } };
@@ -450,6 +500,8 @@ class ClaudeStreamJsonSession implements LiveSession {
     this.runId = input.runId;
     this.ownerMessageId = randomUUID();
     this.failed = false;
+    this.personal = staged.personalTools;
+    this.hints = undefined;
     const unsubscribe = this.ports.onCancelRequested({ runId: this.runId, listener: () => { void this.stop(); } });
     try {
       if (this.settling) await this.settling;

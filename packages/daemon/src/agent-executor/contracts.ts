@@ -187,6 +187,8 @@ export interface AgentExecutorRunInput extends AgentConfigHomeOptions {
   readonly liveChat?: import('./live-chat/registry.js').LiveChatRunInput | false;
   /** @deprecated One-release alias of `liveChat`, with `siteName` as the label. */
   readonly warmChat?: { workspaceId: string; principalId: string; chatId: string; siteName: string };
+  /** The run's scheduled grant. A call approved with the schedule runs without a second card. */
+  readonly approvedSchedule?: Pick<import('@jini-ai/core').RunRef, 'scheduled' | 'actionGate'>;
   /** Optional argv-fit alternatives; `prompt` stays the base (history, context, mandatory content). */
   readonly argvPromptVariants?: ArgvPromptVariants;
   /** Host-selected mandatory filesystem boundary; no user grant may widen it. */
@@ -626,6 +628,13 @@ export interface FailureClassificationContext {
 export type ClassifyFailure = (context: FailureClassificationContext) => boolean | Promise<boolean>;
 
 export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
+  /**
+   * Asked before the person's own MCP tools spend, post, send or delete, so the host can show a card
+   * (`createPersonalToolApprovalGate` from `@jini-ai/mcp/federation/approvals`). Omit to leave those
+   * calls to the CLI. Only live-chat turns of a runtime that supports it can ask: a one-shot run
+   * cannot, and says so with a `personal_tool_approval_unsupported` status.
+   */
+  readonly personalToolApproval?: import('@jini-ai/core').PersonalToolApprovalPort;
   /** Keep each chat's agent up between turns ("Always on") and relay the local peer mailbox. */
   readonly liveChats?: import('./live-chat/options.js').LiveChatsOptions;
   /** @deprecated One-release alias of `liveChats` (one-hour idle, legacy `persist` record shape). Ignored when `liveChats` is set. */
