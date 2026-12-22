@@ -586,6 +586,9 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/admin/screens/widgets` | `WidgetsLibrary`, `WidgetRegions`, `WidgetRegionEditor`, `WidgetsModulePanelHook`, `WidgetsPanelPageId`, `WidgetsPanelProps`, `WidgetInstanceEditor` | browser | Tovu |
 | `@jini-ai/admin/screens/widgets/api/widgets-api` | `createWidgetsApi`, `WidgetsRequestFn`, `CreateWidgetsApiArgs` | universal | Tovu |
 | `@jini-ai/admin/screens/widgets/api/widgets-api.types` | `AdminWidgetType`, `AdminWidget`, `AdminWidgetWhereUsedReference`, `AdminWidgetWhereUsed` | universal | Tovu |
+| `@jini-ai/admin/screens/app-identity/AppIdentity` | `AppIdentity`, `AppIdentityController`, `AppIdentityProps` | browser | — |
+| `@jini-ai/admin/screens/app-identity/hooks/use-app-identity.hooks` | `useAppIdentity`, `AppIdentityPort` | browser | — |
+| `@jini-ai/admin/screens/app-identity/rules` | `AppIdentity` (value type), `EMPTY_APP_IDENTITY`, `appIdentityProblem`, `isAppIdentityDirty`, `trimAppIdentity`, `describeAppIdentityError` | universal | — |
 | `@jini-ai/admin/screens/workspace/Workspace` | `Workspace`, `WorkspaceController`, `WorkspaceProps` | browser | Tovu |
 | `@jini-ai/admin/screens/workspace/hooks/use-workspace.hooks` | `useWorkspace`, `WorkspaceTranslate`, `WorkspaceErrorDescriber`, `WorkspaceDependencies` | browser | Tovu |
 | `@jini-ai/admin/screens/workspace/hooks/workspace-port.hooks` | `WorkspacePort` | universal | Tovu |

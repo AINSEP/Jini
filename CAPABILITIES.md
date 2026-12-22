@@ -863,6 +863,7 @@ After `runProgram` rejects, read the bounded stderr from `stderr` on the origina
 |`screens/taxonomy/hooks`|`use-taxonomy-html-embed.hooks` `use-taxonomy.hooks` `use-term-detail-panel.hooks` `use-term-list-reveal.hooks` `use-term-picker.hooks`|
 |`screens/taxonomy/taxonomy-i18n`|`create-taxonomy-dictionary` `taxonomy-detail-i18n` `taxonomy-hooks-i18n` `taxonomy-merge-i18n` `taxonomy-screen-i18n` `taxonomy-term-picker-i18n`|
 |`screens/trash`|`Trash` `api/trash-api` `hooks/trash-port.hooks` `hooks/use-trash.hooks` `rules` `trash-i18n/create-trash-dictionary`|
+|`screens/app-identity`|App name, icon and web address settings. `AppIdentity` `hooks/use-app-identity.hooks` `rules`|
 |`screens/workspace`|`Workspace` `hooks/use-workspace.hooks` `hooks/workspace-port.hooks` `rules`|
 |`security`|`access-token-categories` `access-token-providers` `access-token-rows` `adapters/http` `adapters/memory` `api/security-api` `api/security-api.types` `conformance` `custom-credential-forms` `react` `react/live/Security`|
 |`security`|`react/live/security-panel-bindings` `security-i18n`|
