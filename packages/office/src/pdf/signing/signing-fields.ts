@@ -181,27 +181,27 @@ type Owned = ReturnType<typeof ownerFields>;
 type Placement = NonNullable<SigningBatch['placements']>[number];
 
 /** The value a newly placed field starts with. A batch never dates another signer's box. */
-function placedValue(field: PdfSigningField, initialValue: Placement['initialValue'], owned: Owned, at: string) {
+function placedValue(field: PdfSigningField, { initialValue, caption }: Pick<Placement, 'initialValue' | 'caption'>, owned: Owned, at: string) {
   if (field.kind !== 'date') return initialValue;
   if (!owned(field)) {
     if (initialValue !== undefined) throw new CommandRefusal('INPUT', notOwnersDate);
     return;
   }
-  return initialValue ?? (dateSignedLabel.test(field.label ?? 'Date signed') ? localSigningDate(at) : undefined);
+  return initialValue ?? (dateSignedLabel.test(field.label ?? caption ?? 'Date signed') ? localSigningDate(at) : undefined);
 }
 
 function placedFields({ current, batch, owned, at, locale }: {
   current: PdfSigningDraft; batch: SigningBatch; owned: (fields: PdfSigningField[]) => Owned; at: string; locale?: string | undefined;
 }): PdfSigningField[] {
   const existingBlanks = new Set(current.fields.flatMap(({ blank }) => blank ? [blank.id] : []));
-  const placed = (batch.placements ?? []).map(({ initialValue, ...properties }) => {
+  const placed = (batch.placements ?? []).map(({ initialValue, caption, ...properties }) => {
     if (properties.blank && existingBlanks.has(properties.blank.id)) throw new CommandRefusal('INPUT', 'A field already uses that blank. Use its fieldId instead.');
     if (properties.blank) existingBlanks.add(properties.blank.id);
-    return { field: { ...properties, id: randomUUID() }, initialValue };
+    return { field: { ...properties, id: randomUUID() }, initialValue, caption };
   });
   const isOwned = owned([...current.fields, ...placed.map(({ field }) => field)]);
-  return placed.map(({ field, initialValue }) => {
-    const value = placedValue(field, initialValue, isOwned, at);
+  return placed.map(({ field, ...start }) => {
+    const value = placedValue(field, start, isOwned, at);
     if (isMark(field.kind)) {
       if (!batch.marks || value !== undefined) throw new CommandRefusal('INPUT', 'Leave signature or initials blanks out of fill-only requests, and never supply a signature as text.');
       return field;

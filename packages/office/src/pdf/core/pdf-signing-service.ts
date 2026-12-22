@@ -2,7 +2,7 @@ import { CommandRefusal } from '../command-errors.js';
 import type { PdfInspection, PdfPageLayout, PdfSigningSuggestion, PdfSigningFieldInput, PdfSigningField } from '../index.js';
 import type { PdfSigningBridge, PdfSigningDraft, PdfSigningFillValue, PdfSigningTarget } from '../workspace.js';
 
-export type SigningBatch = { values?: PdfSigningFillValue[] | undefined; placements?: (PdfSigningFieldInput & { initialValue?: string | boolean | undefined })[] | undefined; marks?: { fieldId?: string | undefined } };
+export type SigningBatch = { values?: PdfSigningFillValue[] | undefined; placements?: (PdfSigningFieldInput & { initialValue?: string | boolean | undefined; caption?: string | undefined })[] | undefined; marks?: { fieldId?: string | undefined } };
 export type SigningBatchTarget = PdfSigningTarget & { batch: SigningBatch; expectedAppearance?: string | undefined } & Pick<Parameters<PdfSigningBridge['finish']>[0], 'values' | 'includeCertificate'> & { chatId?: string | undefined };
 
 export type SigningFieldUpdates = Map<string, { before: PdfSigningField; after: PdfSigningField }>;

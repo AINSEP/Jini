@@ -2,7 +2,8 @@ import { PDFDocument, rgb } from 'pdf-lib';
 import { expect, test } from 'vitest';
 import { createNodePdf } from '../src/pdf/adapters/node.js';
 import { blankId, createBlankCache } from '../src/pdf/signing/signing-blanks.js';
-import { resolveBlank } from '../src/pdf/tools/signing-placements.js';
+import { planSigningBatch } from '../src/pdf/signing/signing-fields.js';
+import { blankCaption, resolveBlank } from '../src/pdf/tools/signing-placements.js';
 
 test('a flat page reports outlined and typed checkboxes, and only a checkbox field fits one', async () => {
   const document = await PDFDocument.create();
@@ -37,4 +38,24 @@ test('a page with too many blanks lists 200 and counts the rest', async () => {
   if (layout.kind !== 'ok') throw new Error('layout failed');
   expect(layout.value[0]!.lines).toHaveLength(200);
   expect(layout.value[0]!.omittedLines).toBe(5);
+});
+
+test('a date placed on a blank without a label is judged by the text printed beside it', async () => {
+  const document = await PDFDocument.create();
+  const page = document.addPage([600, 800]);
+  page.drawText('Date of birth: __________', { x: 60, y: 700, size: 10 });
+  page.drawText('Name: __________ Date: __________', { x: 60, y: 600, size: 10 });
+  const layout = await createNodePdf().layout({ bytes: await document.save() });
+  if (layout.kind !== 'ok') throw new Error('layout failed');
+  const blanks = createBlankCache();
+  blanks.remember('file', layout.value);
+  const signing = { blank: blanks.read } as unknown as Parameters<typeof resolveBlank>[0];
+  const lines = layout.value[0]!.lines.filter(({ source }) => source === 'underscore');
+  const placements = [lines[0]!, lines[2]!].map((line) => {
+    const id = blankId('file', 1, line);
+    return { ...resolveBlank(signing, 'file', { blankId: id, kind: 'date', signer: '', required: true }), caption: blankCaption(signing, 'file', id) };
+  });
+  const saved = { kind: 'type', name: 'Sam Rivera', initials: 'SR', font: 'Allura' } as const;
+  const { draft } = planSigningBatch({ revision: 1, signer: null, fields: [], appearances: {} }, saved, { placements }, '2026-12-22T12:00:00.000Z');
+  expect(draft.fields.map(({ value }) => Boolean(value))).toEqual([false, true]);
 });

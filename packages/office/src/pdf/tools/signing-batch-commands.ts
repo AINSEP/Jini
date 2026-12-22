@@ -5,7 +5,7 @@ import { signingFinishBlocker, type SigningBatch, type SigningBatchPlan, type Si
 import { command, jsonOutput, type CommandCaller } from './command.js';
 import type { PdfSigningCommands } from './command-ports.js';
 import { formReviewRows } from './form-review.js';
-import { resolveBlank } from './signing-placements.js';
+import { blankCaption, resolveBlank } from './signing-placements.js';
 import { applySavedSignature, fillAndSign, fillSigningFields } from './signing-schemas.js';
 
 export function publicDraft({ revision, signer, fields, signedCopy }: PdfSigningDraft) {
@@ -60,7 +60,8 @@ function readBatch({ signing, library, requireAccess }: PdfSigningCommands, targ
 }
 
 function batchValues(signing: PdfSigningCommands['signing'], input: ReturnType<typeof fillSigningFields.parse>) {
-  return { values: input.values, placements: input.placements?.map((placement) => resolveBlank(signing, input.id, placement)) };
+  const placements = input.placements?.map((placement) => ({ ...resolveBlank(signing, input.id, placement), caption: blankCaption(signing, input.id, placement.blankId) }));
+  return { values: input.values, placements };
 }
 
 export function registerSigningBatchCommands(ports: PdfSigningCommands) {

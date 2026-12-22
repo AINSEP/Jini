@@ -6,13 +6,21 @@ export function blankId(id: string, page: number, { x, y, width }: PdfLayoutLine
 }
 
 type Position = Pick<PdfSigningFieldInput, 'page' | 'x' | 'y' | 'width' | 'height' | 'blank'>;
-type LocatedBlank = { position: Position; page: PdfPageLayout; checkbox: boolean };
+type LocatedBlank = { position: Position; page: PdfPageLayout; checkbox: boolean; caption?: string | undefined };
 
 function lineSize({ text, height = 792 }: PdfPageLayout, line: PdfLayoutLine) {
   const gap = (run: PdfPageLayout['text'][number]) => Math.abs(run.y + run.height - line.y) +
     Math.max(0, line.x - run.x - run.width, run.x - line.x - line.width) / 4;
   const nearest = [...text].filter(({ height }) => height > 0).sort((a, b) => gap(a) - gap(b))[0];
   return nearest && gap(nearest) < 0.06 ? Math.min(30, Math.max(5, nearest.height * height)) : 11;
+}
+
+/** The printed words that introduce one underscore blank; a text run can hold several. */
+function captionOf(page: PdfPageLayout, line: PdfLayoutLine) {
+  if (line.source !== 'underscore' || !line.near) return;
+  const index = page.lines.filter(({ source, near, y }) => source === line.source && near === line.near && y === line.y).indexOf(line);
+  const parts = line.near.split(/_{3,}/u).map((part) => part.trim());
+  return parts[index] || parts[index + 1] || undefined;
 }
 
 function onLine(id: string, page: PdfPageLayout, line: PdfLayoutLine): Position | undefined {
@@ -38,7 +46,7 @@ export function createBlankCache() {
       if (!files.has(id) && files.size >= 24) files.delete(files.keys().next().value!);
       for (const page of layout) for (const line of page.lines) {
         const position = onLine(id, page, line);
-        if (position && found.size < 12_000) found.set(position.blank!.id, { position, page, checkbox: line.source === 'checkbox' });
+        if (position && found.size < 12_000) found.set(position.blank!.id, { position, page, checkbox: line.source === 'checkbox', caption: captionOf(page, line) });
       }
       files.set(id, found);
       return layout;
