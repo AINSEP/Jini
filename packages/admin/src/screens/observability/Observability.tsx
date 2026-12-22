@@ -8,6 +8,7 @@ import type { QueriesTabController } from "./hooks/use-queries-tab.hooks.js";
 import { RecentErrorsPanel, type RecentErrorItemHook, type RecentServerErrorsHook } from "./recent-errors-panel.js";
 import { ToolGapsPanel, type ToolGapsRead } from "./tool-gaps-panel.js";
 import { QueriesPanel, type QueryCachePanel } from "./queries-panel.js";
+import { SpeedPanel, type SpeedRead } from "./speed-panel.js";
 
 import { type Translate } from '@jini-ai/core/text';
 const OTEL_DOCS_URL = "https://opentelemetry.io/docs/";
@@ -222,12 +223,24 @@ export interface ObservabilityProps {
   QueriesPanelComponent?: ComponentType<{ readOnly: boolean; t: Translate }>;
   /** The host-bound tool-gap read. */
   readToolGaps: ToolGapsRead;
+  /** The host-bound duration reads; the Speed tab is shown only when the host supplies them. */
+  readSpeed?: SpeedRead | undefined;
   useAdminThemeBoundaryHook: ObservabilityThemeBoundaryHook;
   useObservabilityTabHook: ObservabilityTabHook;
   /** The host's admin-kit values read (its `useAdminKitValues`). */
   useAdminKitValuesHook: ObservabilityKitValuesHook;
   /** The host's page-layout classes; see {@link ObservabilityLayoutClassNames}. */
   layoutClassNames: ObservabilityLayoutClassNames;
+}
+
+/** The Speed tab, present only when the host binds the duration reads. */
+function speedTabs({ readSpeed, t, locale }: { readSpeed: SpeedRead | undefined; t: Translate; locale: string | undefined }): SettingsDialogTab[] {
+  if (!readSpeed) return [];
+  return [{
+    id: 'speed', label: t('Speed'), icon: <GaugeIcon />,
+    title: t('Observability'), subtitle: t('What is slow, slowest first.'),
+    panel: <SpeedPanel t={t} read={readSpeed} locale={locale} />,
+  }];
 }
 
 /** The owner-only Queries tab, present only when the host's visibility hook allows it. */
@@ -315,6 +328,7 @@ export function Observability(props: ObservabilityProps) {
       title: t('Observability'), subtitle: t('Native CLI fallbacks recorded for the owner.'),
       panel: <ToolGapsPanel t={t} read={readToolGaps} locale={locale} />,
     },
+    ...speedTabs({ readSpeed: props.readSpeed, t, locale }),
     ...queriesTabs({ queriesTab, t, QueryCachePanel, QueriesPanelComponent }),
   ];
 

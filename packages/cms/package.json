@@ -508,6 +508,7 @@
       "./admin-http/routes/system/observability-status": "universal",
       "./admin-http/routes/system/tool-gaps": "universal",
       "./admin-http/routes/system/server-logs": "universal",
+      "./admin-http/routes/system/timings": "universal",
       "./settings/site/admin-interface": "universal",
       "./settings/site/chart-provider": "universal",
       "./settings/site/form-delivery": "universal",
@@ -4039,6 +4040,11 @@
       "types": "./dist/admin-http/routes/system/server-logs.d.ts",
       "import": "./dist/admin-http/routes/system/server-logs.js",
       "default": "./dist/admin-http/routes/system/server-logs.js"
+    },
+    "./admin-http/routes/system/timings": {
+      "types": "./dist/admin-http/routes/system/timings.d.ts",
+      "import": "./dist/admin-http/routes/system/timings.js",
+      "default": "./dist/admin-http/routes/system/timings.js"
     },
     "./settings/site/admin-interface": {
       "types": "./dist/settings/site/admin-interface.d.ts",

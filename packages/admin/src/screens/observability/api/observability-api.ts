@@ -2,13 +2,19 @@ import type { AdminRequestFn } from "../../../contracts/admin-request.js";
 import { querySuffix } from "@jini-ai/core/admin-runtime";
 import type { ToolGapEntry } from "@jini-ai/core/contracts/site/daemon-tool-audit";
 import type { ServerLogFilters, ServerLogsResult } from "@jini-ai/core/contracts/site/platform-server-logs";
-import type { AdminObservabilityStatus, AdminTelemetryTestResult } from "./observability-api.types.js";
+import type { FinishedOperation } from "@jini-ai/core/contracts/observability";
+import type { AdminObservabilityStatus, AdminSlowestTimings, AdminTelemetryTestResult, AdminTimings } from "./observability-api.types.js";
 
 interface ObservabilityApiDependencies {
   /** The host's authenticated admin request. */
   request: AdminRequestFn;
   /** The workspace every `system/*` route is scoped under. */
   workspaceId: string;
+}
+
+/** The set filters as a query string, without the leading `?`. */
+function searchText(query: object): string {
+  return new URLSearchParams(Object.entries(query).filter(([, value]) => value !== undefined).map(([key, value]) => [key, String(value)])).toString();
 }
 
 /** The admin API calls of the observability feature, bound to the host's request and workspace. */
@@ -25,14 +31,21 @@ export function createObservabilityApi({ request, workspaceId }: ObservabilityAp
     sendObservabilityTestError: () => request<AdminTelemetryTestResult>({ path: `/workspaces/${workspaceId}/system/observability/test-error` }, { init: { method: "POST" } }),
     /** Owner-only filter over native CLI fallback entries in the existing audit store. */
     getToolGaps: () => request<{ entries: ToolGapEntry[] }>({ path: `/workspaces/${workspaceId}/system/tool-gaps` }),
+    /** How long work of each kind and name took, slowest first (`system.read`-gated). */
+    getTimings: (query: { since?: number } = {}) =>
+      request<AdminTimings>({ path: `/workspaces/${workspaceId}/system/timings${querySuffix({ query: searchText(query) })}` }),
+    /** The slowest recorded examples of one kind and name. */
+    getSlowestTimings: (query: { kind: string; name: string; since?: number }) =>
+      request<AdminSlowestTimings>({ path: `/workspaces/${workspaceId}/system/timings/slowest${querySuffix({ query: searchText(query) })}` }),
+    /** Stores one browser measurement; a page-timing sink's `recordFinished` sends it here. */
+    recordTiming: (operation: FinishedOperation) =>
+      request<void>({ path: "/telemetry/timings" }, { init: { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(operation) } }),
     /** Recent captured server log lines (`routes/system/server-logs.ts`, `system.read`-gated) — the
      *  Observability "Recent errors" tab.
      * Now: the route is the host's `system/server-logs` route.
      */
     getServerLogs: (query: ServerLogFilters = {}) => {
-      const params = new URLSearchParams(Object.entries(query).filter(([, value]) => value !== undefined).map(([key, value]) => [key, String(value)]));
-      const qs = params.toString();
-      return request<ServerLogsResult>({ path: `/workspaces/${workspaceId}/system/server-logs${querySuffix({ query: qs })}` });
+      return request<ServerLogsResult>({ path: `/workspaces/${workspaceId}/system/server-logs${querySuffix({ query: searchText(query) })}` });
     },
   };
 }
