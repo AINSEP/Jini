@@ -2523,7 +2523,7 @@
       "plugin.json": "sha256-28c9b90ff21d51ca8f732ef54f9cdcafc11d89fc07ec6e1a005927cf069df464",
       "runtime/THIRD-PARTY.txt": "sha256-2e712405ca333af4e024d700266aff3cd86aff03f0f49c7f38344c6781fdadaa",
       "runtime/import-worker.cjs": "sha256-a5909f487f0c9fd0100f406319f302f2ca68ff18834f8d4858860662b307f1c6",
-      "runtime/server.cjs": "sha256-ae58f8df4f464126afae06cc9c1a150437aedaa15c185a31fb2d535aac9208ae",
+      "runtime/server.cjs": "sha256-02f059f72d07bf7ea839e870e6449f5a9c006aa351f5069221004fa3a00e1b50",
       "runtime/sqlite-worker.cjs": "sha256-3f23a22e6b2d21d2849caf1a1bfb30dc7cd243bdde52e08e3cefd30b07700950",
       "skills/spreadsheets/SKILL.md": "sha256-ce971fee224aea35b58a3c26932e898de5539845ce8fe3cb1d229881c97c9d4c",
       "skills/spreadsheets/references/recipes.md": "sha256-4872424ff83b798488d46c4893c76d5f7f12c1701d562ee60407f61682ba88a7",
