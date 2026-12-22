@@ -51,6 +51,8 @@ export interface ComposerProps {
   attachmentPicker?: {
     onFiles: (files: File[]) => void | Promise<void>;
     accept?: string;
+    /** What can be attached: the attach control's tooltip and accessible description. */
+    description?: string;
     uploading?: boolean;
   };
   /**
@@ -265,8 +267,9 @@ function ComposerAttachButton({ base, attachmentPicker, hidden, disabled, inputR
   t: Translate;
 }) {
   const inputId = useId();
+  const descriptionId = useId();
   if (!attachmentPicker || hidden) return null;
-  const uploading = attachmentPicker.uploading;
+  const { uploading, description } = attachmentPicker;
   const label = t(uploading ? 'Attaching files…' : 'Attach files');
   return (
     <div className="jini-composer-attachment-picker">
@@ -288,8 +291,9 @@ function ComposerAttachButton({ base, attachmentPicker, hidden, disabled, inputR
         className="jini-composer-attach"
         disabled={disabled || uploading}
         aria-controls={inputId}
+        aria-describedby={description ? descriptionId : undefined}
         onClick={() => inputRef.current?.click()}
-        title={label}
+        title={(!uploading && description) || label}
         aria-label={label}
       >
         <RemixIcon
@@ -298,6 +302,7 @@ function ComposerAttachButton({ base, attachmentPicker, hidden, disabled, inputR
           {...(uploading ? { className: 'jini-composer-spinner' } : {})}
         />
       </button>
+      {description ? <span id={descriptionId} className="jini-composer-attach-description">{description}</span> : null}
     </div>
   );
 }

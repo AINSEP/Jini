@@ -364,6 +364,18 @@ describe('ChatPane', () => {
     expect(transport.calls[0]?.input.attachments).toEqual([uploaded]);
   });
 
+  it('passes the attachment description to the attach button', () => {
+    renderWithChatSurfaces(
+      <ChatPane
+        transport={createFakeChatTransport()}
+        agents={agents}
+        uploadAttachments={vi.fn(async () => [])}
+        attachmentDescription="Images up to 5 MB"
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Attach files' })).toHaveAccessibleDescription('Images up to 5 MB');
+  });
+
   it('accepts file drops across the composer area and ignores non-file drags', async () => {
     const transport = createFakeChatTransport();
     const uploadAttachments = vi.fn(async (files: File[]) => files.map((file) => ({

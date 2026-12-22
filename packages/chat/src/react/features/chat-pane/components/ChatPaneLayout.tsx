@@ -222,7 +222,7 @@ function ChatPaneControls({ p, pane, surface, runtimeView, base, unavailable, fi
         fileDrop={fileDrop} inventory={inventory} t={t} />
       <ChatPaneComposerArea report={p.report} agentHandle={base ? `${base}-composer` : false} fileDrop={fileDrop}
         uploadAttachments={surface.uploadAttachments} pane={pane} disabled={p.disabled} unavailable={unavailable}
-        placeholder={composerPlaceholder} slots={slots} attachmentAccept={p.attachmentAccept}
+        placeholder={composerPlaceholder} slots={slots} attachmentAccept={p.attachmentAccept} attachmentDescription={p.attachmentDescription}
         workingDirectoryAccess={p.workingDirectoryAccess} workingDirectoryControlPlacement={surface.workingDirectoryControlPlacement}
         catalogStalled={runtimeView.catalogStalled || inventory.runtimeInventoryError !== null}
         onRetryCatalog={runtimeView.scanningAgents ? undefined : runtimeView.rescanAgents} t={t} />
