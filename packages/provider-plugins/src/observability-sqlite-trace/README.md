@@ -310,8 +310,10 @@ Set `maxAgeMs` or `maxBytes` in provider settings to enable retention. An omitte
 age limit defaults to seven days and an omitted byte limit to 50 MiB. Retention
 runs after the first committed batch and hourly while the connection is open.
 Under sustained byte pressure, it continues in bounded passes while it can remove eligible rows.
-Within the provider's tag partition it prunes expired completed work first,
-then the oldest eligible rows under pressure. It measures live SQLite pages,
+Both limits cover the whole file, whichever app, scenario or commit wrote a row:
+it prunes expired completed work first, then the oldest eligible rows under
+pressure. A run still owns only the rows that share its tags. `pruneCompletedTraces`
+stays bound to the tags it is given. Retention measures live SQLite pages,
 allowing SQLite to reuse free pages; the WAL is recycled when no other
 connection is using it and is not counted. Active traces and the database's
 minimum footprint can keep it above the configured budget.

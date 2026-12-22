@@ -85,7 +85,7 @@ export function createRetentionMaintenance({ tags, retention, serialize, report 
     const startedAt = performance.now();
     const { overBudget, removed } = await serializeTraceAccess(db, () => withLockWait(db, MAINTENANCE_LOCK_WAIT_MS, async () => {
       const result = await pruneHeld({ db, tags, ...retention, nowMs: Date.now(), usedBytes: measureUsedBytes(db),
-        includeStandalone: true, keepGoing: () => performance.now() - startedAt < PASS_BUDGET_MS });
+        includeStandalone: true, everyTag: true, keepGoing: () => performance.now() - startedAt < PASS_BUDGET_MS });
       if (result.removed > 0) await reclaim(db);
       return result;
     }));
