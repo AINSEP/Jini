@@ -36,7 +36,7 @@ export interface ChatSecretScrubResult {
   readonly titles: number;
   /** Message rows rewritten (text, events or both), or that a dry run would rewrite. */
   readonly messages: number;
-  /** Saved attempt bases rewritten, or that a dry run would rewrite. */
+  /** Attempt rows rewritten (saved request, base or both), or that a dry run would rewrite. */
   readonly attempts: number;
   /** Event-log rows rewritten, or that a dry run would rewrite. */
   readonly events: number;
@@ -63,7 +63,7 @@ export interface ChatSecretScrubOptions {
 
 /** The transcript tables plus the two a host may also have: durable runs and the run event log. */
 type ScrubDatabase = ChatDatabase & {
-  assistant_run_attempts: { message_id: string; attempt_base_json: string };
+  assistant_run_attempts: { message_id: string; accepted_json: string; attempt_base_json: string };
   jini_event_log_entries: { run_id: string; cursor: number; data: string };
 };
 type Kernel = StorageKernel<Kysely<ScrubDatabase>, ScrubDatabase>;
@@ -158,31 +158,68 @@ const scrubMessages: ScrubPage = async ({ pass, at, batchSize }) => {
   return last && { table: at.table, afterId: last.id };
 };
 
-/** One stored JSON value of a run record, and how to replace it while it is still the one read. */
+/** One run record: what cleaning it found, and how to replace it while it is still the one read. */
 interface RunRecord {
-  readonly json: string;
   readonly active: boolean;
-  readonly write: (next: string) => Promise<unknown>;
+  readonly readable: boolean;
+  readonly changed: boolean;
+  readonly write: () => Promise<unknown>;
 }
 
 async function scrubRecord({ pass, record, count }: { pass: Pass; record: RunRecord; count: 'attempts' | 'events' }): Promise<void> {
-  const { clean, dryRun, tally } = pass;
+  const { dryRun, tally } = pass;
   tally.scanned++;
   if (record.active) { tally.skipped++; return; }
-  const { json, readable } = cleanEvents({ json: record.json, clean });
-  if (!readable) tally.skipped++;
-  if (json === null || json === record.json) return;
-  if (dryRun || await record.write(json)) tally[count]++;
+  if (!record.readable) tally.skipped++;
+  if (!record.changed) return;
+  if (dryRun || await record.write()) tally[count]++;
   else tally.skipped++;
 }
 
-function writeAttemptBase({ kernel, id, read, next }: { kernel: Kernel; id: string; read: string; next: string }) {
-  return kernel.run(db => db.updateTable('assistant_run_attempts').set({ attempt_base_json: next })
-    .where('message_id', '=', id)
-    .where('attempt_base_json', '=', read)
+/** The saved request. `contextRef` is itself JSON, so it is cleaned as a tree: a pattern run over
+ * the encoded string could cut across its quoting. */
+function cleanRequest({ json, clean }: { json: string; clean: Clean }): { json: string; readable: boolean } {
+  let request: unknown;
+  try {
+    request = JSON.parse(json);
+  } catch {
+    return { json, readable: false };
+  }
+  const { contextRef, ...rest } = (request ?? {}) as { contextRef?: unknown };
+  if (typeof contextRef !== 'string') {
+    const events = cleanEvents({ json, clean });
+    return { json: events.json ?? json, readable: events.readable };
+  }
+  const context = cleanEvents({ json: contextRef, clean });
+  const nextRef = context.readable ? context.json : clean(contextRef);
+  const next = JSON.stringify({ ...(cleanTree(rest, clean) as object), contextRef: nextRef });
+  const unchanged = next === JSON.stringify({ ...rest, contextRef });
+  return { json: unchanged ? json : next, readable: true };
+}
+
+interface AttemptText { message_id: string; accepted_json: string; attempt_base_json: string }
+
+function writeAttempt({ kernel, row, next }: { kernel: Kernel; row: AttemptText; next: Omit<AttemptText, 'message_id'> }) {
+  return kernel.run(db => db.updateTable('assistant_run_attempts').set(next)
+    .where('message_id', '=', row.message_id)
+    .where('accepted_json', '=', row.accepted_json)
+    .where('attempt_base_json', '=', row.attempt_base_json)
     .where(eb => eb.not(eb.exists(eb.selectFrom('ai_chat_messages as m').select(sql.lit(1).as('one'))
       .whereRef('m.id', '=', 'assistant_run_attempts.message_id').where('m.run_status', 'in', ACTIVE))))
     .returning('message_id').executeTakeFirst());
+}
+
+function attemptRecord({ pass, row, status }: { pass: Pass; row: AttemptText; status: string | null }): RunRecord {
+  const { kernel, clean } = pass;
+  const request = cleanRequest({ json: row.accepted_json, clean });
+  const base = cleanEvents({ json: row.attempt_base_json, clean });
+  const next = { accepted_json: request.json, attempt_base_json: base.json ?? row.attempt_base_json };
+  return {
+    active: (ACTIVE as readonly (string | null)[]).includes(status),
+    readable: request.readable && base.readable,
+    changed: next.accepted_json !== row.accepted_json || next.attempt_base_json !== row.attempt_base_json,
+    write: () => writeAttempt({ kernel, row, next }),
+  };
 }
 
 /** Only hosts with durable runs have this table. */
@@ -191,13 +228,10 @@ const scrubAttempts: ScrubPage = async ({ pass, at, batchSize }) => {
   if (!await hasTable({ kernel, name: 'assistant_run_attempts' })) return undefined;
   const rows = await kernel.run(db => db.selectFrom('assistant_run_attempts as a')
     .leftJoin('ai_chat_messages as m', 'm.id', 'a.message_id')
-    .select(['a.message_id', 'a.attempt_base_json', 'm.run_status'])
+    .select(['a.message_id', 'a.accepted_json', 'a.attempt_base_json', 'm.run_status'])
     .where('a.message_id', '>', at.afterId).orderBy('a.message_id').limit(batchSize).execute());
-  for (const { message_id: id, attempt_base_json: read, run_status: status } of rows) {
-    await scrubRecord({ pass, count: 'attempts', record: {
-      json: read, active: (ACTIVE as readonly (string | null)[]).includes(status),
-      write: next => writeAttemptBase({ kernel, id, read, next }),
-    } });
+  for (const { run_status: status, ...row } of rows) {
+    await scrubRecord({ pass, count: 'attempts', record: attemptRecord({ pass, row, status }) });
   }
   const last = rows.at(-1);
   return last && { table: at.table, afterId: last.message_id };
@@ -223,9 +257,10 @@ const scrubEvents: ScrubPage = async ({ pass, at, batchSize }) => {
     .orderBy('run_id').orderBy('cursor').limit(batchSize).execute());
   const active = await activeRunIds({ kernel, runIds: [...new Set(rows.map(row => row.run_id))] });
   for (const { run_id: runId, cursor, data } of rows) {
+    const { json: next, readable } = cleanEvents({ json: data, clean: pass.clean });
     await scrubRecord({ pass, count: 'events', record: {
-      json: data, active: active.has(runId),
-      write: next => kernel.run(db => db.updateTable('jini_event_log_entries').set({ data: next })
+      active: active.has(runId), readable, changed: next !== data,
+      write: () => kernel.run(db => db.updateTable('jini_event_log_entries').set({ data: next ?? data })
         .where('run_id', '=', runId).where('cursor', '=', cursor).where('data', '=', data)
         .returning('cursor').executeTakeFirst()),
     } });
@@ -247,7 +282,7 @@ function nextCursor({ at, last }: { at: ChatSecretScrubCursor; last: ChatSecretS
 
 /**
  * Removes pasted keys from stored chat titles, message text and message events (error rows
- * included), then from saved attempt bases and the SQLite run event log where the database has
+ * included), then from saved run requests, attempt bases and the SQLite run event log where the database has
  * them. An event log in its own database file is scrubbed by a second call with that file's
  * kernel and `cursor: { table: 'events', afterId: '' }`. Privileged: it spans every owner, so call it from host composition, never a request
  * handler. Nothing runs it automatically. Running it again changes nothing further.

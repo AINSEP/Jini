@@ -61,15 +61,16 @@ it('removes keys from saved attempt bases and the run event log, leaving an acti
     await store.create({ id: 'c' });
     await store.appendMessage({ conversationId: 'c', message: { id: 'done', role: 'assistant', content: '', runId: 'r1', runStatus: 'succeeded' } });
     await store.appendMessage({ conversationId: 'c', message: { id: 'live', role: 'assistant', content: '', runId: 'r2', runStatus: 'running' } });
-    await fixture.kernel.query(sql`create table assistant_run_attempts (message_id text primary key, attempt_base_json text not null)`);
+    await fixture.kernel.query(sql`create table assistant_run_attempts (message_id text primary key, accepted_json text not null, attempt_base_json text not null)`);
     await fixture.kernel.query(sql`create table jini_event_log_entries (run_id text not null, cursor integer not null, data text not null, primary key (run_id, cursor))`);
     const json = JSON.stringify([{ kind: 'text', text: KEY }]);
-    await fixture.kernel.query(sql`insert into assistant_run_attempts values ('done', ${json}), ('live', ${json})`);
+    const accepted = JSON.stringify({ agentId: 'a', contextRef: JSON.stringify({ prompt: `use ${KEY}` }) });
+    await fixture.kernel.query(sql`insert into assistant_run_attempts values ('done', ${accepted}, ${json}), ('live', ${accepted}, ${json})`);
     await fixture.kernel.query(sql`insert into jini_event_log_entries values ('r1', 1, ${json}), ('r1', 2, ${json}), ('r2', 1, ${json})`);
 
     expect(await scrubStoredChatSecrets({ kernel: fixture.kernel }, { batchSize: 1 }))
       .toMatchObject({ attempts: 1, events: 2, skipped: 3, cursor: null });
-    const left = await fixture.kernel.query(sql<{ id: string }>`select message_id as id from assistant_run_attempts where instr(attempt_base_json, ${KEY}) > 0
+    const left = await fixture.kernel.query(sql<{ id: string }>`select message_id as id from assistant_run_attempts where instr(attempt_base_json, ${KEY}) > 0 or instr(accepted_json, ${KEY}) > 0
       union all select run_id as id from jini_event_log_entries where instr(data, ${KEY}) > 0`);
     expect(JSON.stringify(left)).toContain('live');
     expect(JSON.stringify(left)).toContain('r2');
