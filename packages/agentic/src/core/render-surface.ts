@@ -37,7 +37,7 @@ export interface RenderUiToolRegistrationPolicy {
   readonly derivedRisk: DerivedRiskByToolId;
 }
 
-/** A fact about the channel, kept apart from the host's note: only refusals are ever reported back. */
+/** A fact about the channel, kept apart from the host's note: the renderer reported nothing in time. */
 const UNCONFIRMED_RENDER = 'The visual was sent to the chat. Do not send it again. Nothing confirms it was drawn, so do not state that the user can see it.';
 const TABLE_RENDER = 'A chart could not be drawn, so the user sees its data as a table. Do not send it again, and do not say a chart is shown.';
 

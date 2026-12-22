@@ -141,7 +141,7 @@ function renderEmptySurface({ refusalNotice, t }: { refusalNotice: string | null
 }
 
 /** Registered against `ext-event-renderer-registry.ts`'s `'a2ui'` name — see module doc. */
-export function A2uiSurfaceCard({ events, runId, onAgentAction, onDataModelChange, clock, registry: registryProp, hooks = defaultA2uiSurfaceCardHooks }: A2uiSurfaceCardProps & { hooks?: A2uiSurfaceCardHooks | undefined }) {
+export function A2uiSurfaceCard({ events, runId, runStreaming, onAgentAction, onDataModelChange, clock, registry: registryProp, hooks = defaultA2uiSurfaceCardHooks }: A2uiSurfaceCardProps & { hooks?: A2uiSurfaceCardHooks | undefined }) {
   const t = hooks.useT();
   const surfaces = hooks.useChatSurfaces();
   const registry = registryProp ?? surfaces.interactiveUi.defaultRegistry;
@@ -150,7 +150,7 @@ export function A2uiSurfaceCard({ events, runId, onAgentAction, onDataModelChang
     events, runId, onAgentAction, registry, t, clock, a2ui: surfaces.a2ui,
   });
   const cardRef = useRef<HTMLDivElement>(null);
-  const expectDraw = useRenderReceipt({ interpreter, surfaceId, mounted: Boolean(root), refusedRef, cardRef, runId, onAgentAction, clock });
+  const expectDraw = useRenderReceipt({ interpreter, surfaceId, runStreaming, mounted: Boolean(root), refusedRef, cardRef, runId, onAgentAction, clock });
 
   if (!root) return renderEmptySurface({ refusalNotice, t });
 

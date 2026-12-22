@@ -7,6 +7,8 @@ import type { A2uiSurfaceCardProps } from './A2uiSurfaceCard.js';
 export interface UseRenderReceiptInput {
   readonly interpreter: A2uiInterpreter;
   readonly surfaceId: string | undefined;
+  /** An ended run has no tool call left to hear a receipt, so reopening a chat posts none. */
+  readonly runStreaming: boolean;
   /** Whether this render drew a root component. */
   readonly mounted: boolean;
   /** Set while the latest applied message was refused; that refusal is relayed instead. */
@@ -24,8 +26,8 @@ function reportOf(outcomes: readonly (ChartDrawOutcome | undefined)[]): A2uiRend
 }
 
 /** The drawn surface that asked for a receipt and has not had one from this card. */
-function unreportedSurfaceOf({ interpreter, surfaceId, mounted }: UseRenderReceiptInput, sent: string | undefined): string | undefined {
-  if (!mounted || !surfaceId || surfaceId === sent) return undefined;
+function unreportedSurfaceOf({ interpreter, surfaceId, mounted, runStreaming }: UseRenderReceiptInput, sent: string | undefined): string | undefined {
+  if (!runStreaming || !mounted || !surfaceId || surfaceId === sent) return undefined;
   const properties = interpreter.getSurface({ surfaceId })?.surfaceProperties;
   return properties?.[A2UI_RENDER_RECEIPT_PROPERTY] === true ? surfaceId : undefined;
 }

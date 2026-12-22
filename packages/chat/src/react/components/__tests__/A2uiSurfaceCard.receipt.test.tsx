@@ -10,8 +10,8 @@ const surface = (surfaceProperties: Record<string, unknown>) => [{ version: 'v1.
   components: [{ id: 'root', component: 'Text', text: 'hi' }],
 } }];
 
-const card = (events: unknown[], onAgentAction: (runId: string | undefined, message: unknown) => void) =>
-  <A2uiSurfaceCard name="a2ui" clock={testClock} events={events} runStreaming runSucceeded={false} runId="run-1" onAgentAction={onAgentAction} />;
+const card = (events: unknown[], onAgentAction: (runId: string | undefined, message: unknown) => void, runStreaming = true) =>
+  <A2uiSurfaceCard name="a2ui" clock={testClock} events={events} runStreaming={runStreaming} runSucceeded={false} runId="run-1" onAgentAction={onAgentAction} />;
 
 describe('A2uiSurfaceCard render receipt', () => {
   it('reports a drawn surface once, and only when the surface asks', async () => {
@@ -27,6 +27,7 @@ describe('A2uiSurfaceCard render receipt', () => {
 
     const notAsked = vi.fn();
     renderWithChatSurfaces(card(surface({}), notAsked));
+    renderWithChatSurfaces(card(events, notAsked, false));
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(notAsked).not.toHaveBeenCalled();
   });
