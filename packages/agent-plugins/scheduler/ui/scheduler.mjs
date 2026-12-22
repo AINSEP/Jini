@@ -23,7 +23,7 @@ const markup = `  <header><h2>Scheduler</h2><button type="button" data-new>New s
     <label data-field="expression">Cron expression <input name="expression" required></label>
     <output data-preview aria-live="polite"></output>
     <label>Missed runs <select name="missedRun"><option value="catch-up-one">Run once on return</option><option value="skip">Skip</option></select></label>
-    <details>
+    <details data-limits>
       <summary>Run limits and spending</summary>
       <label>Model cost per run (USD) <input name="cost" type="number" min="0.000001" step="0.000001" placeholder="Use job default"></label>
       <label><span><input name="autoPay" type="checkbox"> Allow auto-pay</span></label>
@@ -106,6 +106,7 @@ function preserveLegacyJob(form, row) {
 }
 
 function loadLimits(form, row) {
+  if (!form.querySelector('[data-limits]')) return;
   const { limits, spend } = row;
   form.elements.cost.value = limits?.costMicros == null ? '' : limits.costMicros / 1_000_000;
   form.elements.autoPay.checked = spend?.autoPay === true;
@@ -130,7 +131,9 @@ function editorSpend(values, previous) {
     ...(currency ? { currency } : {}), per: values.get('period') };
 }
 
-function editRunSettings(values, previous = {}) {
+function editRunSettings(form, values, previous = {}) {
+  // Without the section the page has no say in limits or spending, so the patch must not mention them.
+  if (!form.querySelector('[data-limits]')) return {};
   const limits = editorLimits(values, previous.limits);
   const spend = editorSpend(values, previous.spend);
   const changes = {};
@@ -157,8 +160,9 @@ function textElement(doc, tag, text) {
 }
 
 /** The host supplies the same framework-free rules used by its React picker. */
-export function mountScheduler({ root, invoke, rules }) {
+export function mountScheduler({ root, invoke, rules }, { showRunLimits = true } = {}) {
   root.innerHTML = markup;
+  if (!showRunLimits) root.querySelector('[data-limits]').remove();
   const doc = root.ownerDocument;
   const abort = new AbortController();
   const find = selector => root.querySelector(selector);
@@ -219,7 +223,7 @@ export function mountScheduler({ root, invoke, rules }) {
   async function save() {
     const values = new FormData(form);
     const schedule = scheduleFrom(form, rules, editing?.schedule);
-    const patch = { name: values.get('name'), missedRun: values.get('missedRun'), ...editRunSettings(values, editing),
+    const patch = { name: values.get('name'), missedRun: values.get('missedRun'), ...editRunSettings(form, values, editing),
       job: { kind: values.get('job'), input: JSON.parse(values.get('input')) } };
     // Avoid revalidating an unchanged completed once schedule on metadata updates.
     if (schedule !== editing?.schedule) patch.schedule = schedule;
