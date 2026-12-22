@@ -2796,6 +2796,10 @@
     {
       "id": "114af6b0fb5d",
       "reason": "Document ingress now has a configurable payload limit and archive bounds that vary by extension. The replacement comment preserves extension and MIME validation."
+    },
+    {
+      "id": "96853d185188",
+      "reason": "Egress refusal copy now uses a neutral default or host-authored hint. The replacement comment keeps the 502 rationale and explains how the copy protects the destination address."
     }
   ]
 }
