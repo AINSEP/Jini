@@ -6,7 +6,7 @@ import { pinnedFetch, type PinnedFetch } from '../connection-guard.js';
 import { testProviderConnection, type SupportedConnectionTestProtocol } from '../connection-test.js';
 import { runGoogleToolTurn, type GoogleTurnEvent } from '../google-messages.js';
 
-const probe = { protocol: 'openai' as const, baseUrl: 'https://provider.example/v1', apiKey: 'fixture-key', model: ' fixture-model ' };
+const probe = { protocol: 'openai' as const, baseUrl: 'https://provider.example/v1', apiKey: 'fixture-key', model: ' fixture-model ', fetchFn: (url: string | URL | Request, init?: RequestInit) => fetch(url, init) };
 const dnsLookup = async () => [{ address: '8.8.8.8', family: 4 }];
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -78,11 +78,11 @@ describe('J5 behavior pins before cleanup', () => {
     expect((await testProviderConnection(probe, { dnsLookup })).detail).toBe('Provider returned a 2xx response without assistant text');
   });
 
-  it('keeps DNS pinning and redirect policy absent from the smoke fetch (reported, not fixed)', async () => {
+  it('refuses redirects and adds no dispatcher on a host-supplied smoke fetch', async () => {
     const fetchFake = vi.fn().mockResolvedValue(new Response('{"choices":[{"text":"ok"}]}'));
     vi.stubGlobal('fetch', fetchFake);
     await testProviderConnection(probe, { dnsLookup });
-    expect(fetchFake.mock.calls[0]![1].redirect).toBeUndefined();
+    expect(fetchFake.mock.calls[0]![1].redirect).toBe('error');
     expect(fetchFake.mock.calls[0]![1].dispatcher).toBeUndefined();
   });
 
