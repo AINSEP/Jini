@@ -194,13 +194,57 @@ export interface RunListResponse {
   readonly runs: readonly RunStatus[];
 }
 
-function parseRunList(input: RouteInputContext): Result<{ contextRef?: string }> {
-  const value = input.query.contextRef;
+/** Most runs one `GET /api/runs` answer may be asked to carry. */
+export const RUN_LIST_MAX_LIMIT = 1000;
+
+export interface RunListRequest {
+  readonly contextRef?: string;
+  readonly limit?: number;
+  /** By start time. Omitted, runs keep the lifecycle's own order. */
+  readonly order?: 'newest' | 'oldest';
+}
+
+function parseRunListContextRef(value: unknown): Result<Pick<RunListRequest, 'contextRef'>> {
   if (value === undefined) return ok({ value: {} });
   if (typeof value !== 'string' || value.length === 0) {
     return err({ error: validationError({ message: 'contextRef must be a non-empty string when provided' }, { issues: [{ path: 'contextRef', message: 'non-empty string when provided' }] }) });
   }
   return ok({ value: { contextRef: value } });
+}
+
+function parseRunListLimit(value: unknown): Result<Pick<RunListRequest, 'limit'>> {
+  if (value === undefined) return ok({ value: {} });
+  const limit = typeof value === 'string' && /^\d+$/u.test(value) ? Number(value) : 0;
+  if (limit >= 1 && limit <= RUN_LIST_MAX_LIMIT) return ok({ value: { limit } });
+  const message = `limit must be a whole number from 1 to ${RUN_LIST_MAX_LIMIT}`;
+  return err({ error: validationError({ message }, { issues: [{ path: 'limit', message }] }) });
+}
+
+function parseRunListOrder(value: unknown): Result<Pick<RunListRequest, 'order'>> {
+  if (value === undefined) return ok({ value: {} });
+  if (value === 'newest' || value === 'oldest') return ok({ value: { order: value } });
+  const message = 'order must be "newest" or "oldest"';
+  return err({ error: validationError({ message }, { issues: [{ path: 'order', message }] }) });
+}
+
+function parseRunList(input: RouteInputContext): Result<RunListRequest> {
+  const contextRef = parseRunListContextRef(input.query.contextRef);
+  if (!contextRef.ok) return contextRef;
+  const limit = parseRunListLimit(input.query.limit);
+  if (!limit.ok) return limit;
+  const order = parseRunListOrder(input.query.order);
+  if (!order.ok) return order;
+  return ok({ value: { ...contextRef.value, ...limit.value, ...order.value } });
+}
+
+function orderRuns({ runs, order, limit }: { readonly runs: readonly RunStatus[] } & Pick<RunListRequest, 'order' | 'limit'>): readonly RunStatus[] {
+  // The lifecycle lists in creation order, so reversing first keeps newest-first right for equal start times.
+  const ordered = order === undefined
+    ? runs
+    : order === 'oldest'
+      ? [...runs].sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0))
+      : [...runs].reverse().sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0));
+  return limit === undefined ? ordered : ordered.slice(0, limit);
 }
 
 function parseRunId(input: RouteInputContext): Result<string> {
@@ -241,8 +285,11 @@ export const runStartRoute = defineJsonRoute<RunCreateRequest, RunStartResponse,
   }
 }, { requireSameOrigin: true, successStatus: 201 });
 
-/** `GET /api/runs` — lists runs, optionally scoped to a `contextRef` query parameter. */
-export const runListRoute = defineJsonRoute<{ contextRef?: string }, RunListResponse, RunHttpDeps>({ method: 'get', path: '/api/runs', parse: parseRunList, handle: async ({ input, deps }) => ok({ value: { runs: await deps.lifecycle.list({}, input.contextRef === undefined ? {} : { contextRef: input.contextRef }) } }) });
+/** `GET /api/runs` — lists runs, with optional `contextRef`, `limit` and `order` query parameters. */
+export const runListRoute = defineJsonRoute<RunListRequest, RunListResponse, RunHttpDeps>({ method: 'get', path: '/api/runs', parse: parseRunList, handle: async ({ input, deps }) => {
+  const runs = await deps.lifecycle.list({}, input.contextRef === undefined ? {} : { contextRef: input.contextRef });
+  return ok({ value: { runs: orderRuns({ runs, order: input.order, limit: input.limit }) } });
+} });
 
 export const runStatusRoute = defineJsonRoute<string, RunStatusResponse, RunHttpDeps>({
   method: 'get', path: '/api/runs/:runId', parse: parseRunId, handle: async ({ input: runId, deps }) => {

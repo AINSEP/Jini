@@ -161,6 +161,18 @@ describe('runListRoute.handle', () => {
     expect((result as any).value.runs.map((r: { id: string }) => r.id)).toEqual([run1.id]);
   });
 
+  it('returns the newest runs first, cut to limit', async () => {
+    const deps = makeDeps();
+    await deps.lifecycle.start({ contextRef: 'ctx-1' });
+    const { run: second } = await deps.lifecycle.start({ contextRef: 'ctx-2' });
+    const parsed = runListRoute.parse({ body: {}, query: { limit: '1', order: 'newest' }, params: {} });
+    expect(parsed).toEqual({ ok: true, value: { limit: 1, order: 'newest' } });
+    const result = await runListRoute.handle({ input: { limit: 1, order: 'newest' }, deps });
+    expect((result as any).value.runs.map((r: { id: string }) => r.id)).toEqual([second.id]);
+    expect(runListRoute.parse({ body: {}, query: { limit: '0' }, params: {} }).ok).toBe(false);
+    expect(runListRoute.parse({ body: {}, query: { order: 'random' }, params: {} }).ok).toBe(false);
+  });
+
   it('returns an empty list for a contextRef with no runs', async () => {
     const deps = makeDeps();
     const result = await runListRoute.handle({ input: { contextRef: 'never-started' }, deps });
