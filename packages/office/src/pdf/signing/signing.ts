@@ -1,3 +1,4 @@
+import { requireImmediateCheck } from '../deferred.js';
 import { CommandRefusal } from '../command-errors.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { StaleInverseError } from '../command-errors.js';
@@ -157,7 +158,7 @@ export function createPdfSigning({ store, library, api, changed, dateLocale }: {
     update: draftUpdater({ store, library, inspect, changed, dateLocale }),
     applyBatch: batchApplier({ store, library, plan, changed }),
     finishBatch: (input, actor, authorize, signal) => finish(input, actor, signal, { draft: plan(input).draft,
-      recheck: () => { authorize(); checkSaved(input.expectedAppearance); } }),
+      recheck: () => { requireImmediateCheck(authorize()); checkSaved(input.expectedAppearance); } }),
     adopt: ({ appearance }: Parameters<PdfSigningBridge['adopt']>[0]) => {
       checkAppearance(appearance);
       store.adopt(appearance);

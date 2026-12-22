@@ -1,4 +1,5 @@
 import { CommandRefusal } from '../command-errors.js';
+import { requireImmediateCheck } from '../deferred.js';
 import type { LibraryItem, LibraryLink } from './library-ports.js';
 import type { PdfLibraryEntry } from '../workspace.js';
 import type { DocumentLibrary } from './library-ports.js';
@@ -67,7 +68,7 @@ export function createPdfLibrary({ library }: { library: DocumentLibrary }) {
       id, name: pdfFileName({ name }),
       authorize: (item) => {
         if (item.mime !== pdfMime) throw new CommandRefusal('INPUT', 'PDF library item is unavailable.');
-        authorize?.();
+        requireImmediateCheck(authorize?.());
       },
     })),
     add: async ({ files: incoming, status, link }: { files: readonly NewFile[]; status: 'local' | 'draft'; link?: LibraryLink | undefined }) => {
@@ -79,3 +80,19 @@ export function createPdfLibrary({ library }: { library: DocumentLibrary }) {
 }
 
 export type PdfLibrary = ReturnType<typeof createPdfLibrary>;
+
+/**
+ * What the PDF commands read and write. `PdfLibrary` is one; a host with an asynchronous database can write its own.
+ * An asynchronous `rename` must await `authorize` inside the write and leave the name unchanged when it rejects.
+ */
+export type PdfToolLibrary = Pick<PdfLibrary, 'read' | 'add' | 'share'> & {
+  entry(input: { id: string }): PdfLibraryEntry | undefined | Promise<PdfLibraryEntry | undefined>;
+  list(): PdfLibraryEntry[] | Promise<PdfLibraryEntry[]>;
+  rename(input: { id: string; name: string; authorize?: () => void | Promise<void> }): Promise<PdfLibraryEntry>;
+};
+
+export async function requirePdfEntry(library: Pick<PdfToolLibrary, 'entry'>, id: string) {
+  const entry = await library.entry({ id });
+  if (!entry) throw new CommandRefusal('INPUT', 'The PDF is unavailable in this session.');
+  return entry;
+}

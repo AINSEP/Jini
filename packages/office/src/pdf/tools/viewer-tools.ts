@@ -1,14 +1,15 @@
 import { CommandRefusal } from './command.js';
+import { isPending } from '../deferred.js';
 import { jsonOutput, command, nativeOutput } from './command.js';
 import { type CommandCaller, type DesktopRegistry } from './command.js';
 import type { PdfApi } from '../index.js';
 import type { PdfAssetRequest } from '../index.js';
 import { z } from 'zod';
 import { adoptSignature, updateSigning } from './signing-schemas.js';
-import type { PdfSigningService } from '../core/pdf-signing-service.js';
+import type { AsyncPdfSigningService, PdfSigningService } from '../core/pdf-signing-service.js';
 import { type PdfBridge } from '../workspace.js';
 import { pdfEdits, pdfFileInput } from './schemas.js';
-import type { PdfLibrary } from '../core/pdf-library.js';
+import type { PdfToolLibrary } from '../core/pdf-library.js';
 import { createPdfCatalog } from '../core/pdf-catalog.js';
 import { registerPdfPageCommands } from './page-commands.js';
 import type { DocumentFailure } from '../core/library-ports.js';
@@ -21,9 +22,10 @@ export interface PdfCommandPorts {
   /** Renders pages and reads scans with OCR; omit to leave out page images and OCR search. */
   pageReader?: PdfPageReader;
   registry: DesktopRegistry;
-  library: PdfLibrary;
+  library: PdfToolLibrary;
   api: PdfApi;
-  signing: PdfSigningService;
+  /** Register one set of commands for each signing scope: viewer state and signature requests are kept per set. */
+  signing: PdfSigningService | AsyncPdfSigningService;
   importPdfs: () => Promise<{ name: string; bytes: Uint8Array }[]>;
   exportPdf: (input: { name: string; bytes: Uint8Array }) => Promise<boolean>;
   loadAsset: (input: PdfAssetRequest) => Promise<Uint8Array>;
@@ -72,10 +74,13 @@ export function registerPdfCommands(ports: PdfCommandPorts) {
   const empty = z.strictObject({});
   const { registry } = ports;
   const catalog = createPdfCatalog({ library: ports.library, api: ports.api, signing: ports.signing, report: ports.report });
+  // Stays synchronous over a synchronous library, so checks made inside a write still take effect there.
   const requireAccess = (id: string, caller: CommandCaller) => {
-    if (!ports.library.entry({ id }) || !ports.canAccess(id, caller)) {
-      throw new CommandRefusal('INPUT', 'The PDF is unavailable in this session.');
-    }
+    const allow = (entry: unknown) => {
+      if (!entry || !ports.canAccess(id, caller)) throw new CommandRefusal('INPUT', 'The PDF is unavailable in this session.');
+    };
+    const entry = ports.library.entry({ id });
+    return isPending(entry) ? entry.then(allow) : allow(entry);
   };
   const show = (caller: CommandCaller, page: string) => {
     if (caller.chatScope?.openPage) caller.chatScope.openPage(page);
@@ -121,7 +126,7 @@ function bindSigningCommands({ signing, registry, invokeAsUser }: PdfCommandPort
         default:
           return signing.update({ ...target, change });
       }
-      return signing.state({ id }).draft;
+      return (await signing.state({ id })).draft;
     } }));
   registry.register(command({ ...nativeOutput, id: 'pdf.signingAdopt', description: 'Save or remove the user\'s reusable signing appearance (drawn/typed signature or initials) in the PDF signing workspace.\nUse when: the user saves a new reusable signature style or removes an existing one during human signing.\nDon\'t use when: filling text/date fields or opening the signing workspace from chat — use pdf.start_signing instead.\nArguments: adoptSignature payload specifying the appearance to adopt or remove.\nReturns: the updated saved signing appearance state from signing.adopt.\nSide effects: stores or deletes the user\'s reusable signature appearance (bulk risk, humanStep "human-signature"); does not alter PDF files.\nFails when: CommandRefusal(\'INPUT\') on invalid appearance input; CommandRefusal(\'BUSY\') during undo.\nKeywords: save signature, adopt signature, remove saved signature. Example requests: "save my signature for future PDFs"; "delete my saved reusable signature".',
     input: adoptSignature, risk: 'bulk', humanStep: { reason: 'human-signature', hint: 'Save or remove your reusable signature in the PDF signing workspace.', assistedBy: 'pdf.start_signing' }, apply: signing.adopt }));

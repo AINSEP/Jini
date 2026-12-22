@@ -3645,7 +3645,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/office/pdf/fonts` | `pdfSignatureFontFiles` | universal | — |
 | `@jini-ai/office/pdf/worker` | side-effect module | browser | — |
 | `@jini-ai/office/pdf/fonts/*` | files under this path | universal | — |
-| `@jini-ai/office/pdf/tools` | `registerSigningCommands`, `registerPdfAgentCommands`, `runPdfCommand`, `PdfToolRegistry`, `PdfCommandDefinition`, `CommandCaller`, `registerPdfCommands`, `PdfCommandPorts`, `createViews`, `createPdfPageReader`, `bindPdfToolCommands`, `PdfToolHost` | node | — |
+| `@jini-ai/office/pdf/tools` | `PdfToolLibrary`, `registerSigningCommands`, `registerPdfAgentCommands`, `runPdfCommand`, `PdfToolRegistry`, `PdfCommandDefinition`, `CommandCaller`, `registerPdfCommands`, `PdfCommandPorts`, `createViews`, `createPdfPageReader`, `bindPdfToolCommands`, `PdfToolHost` | node | — |
 | `@jini-ai/office/pdf/signing` | `createPdfSigning`, `createAsyncPdfSigning`, `AsyncPdfSigningService`, `AsyncPdfSigningStore`, `PdfSigningPublication`, `PdfSigningAudit`, `PdfSigningScope`, `PdfSigningSource`, `PdfSigningLibraryIdError`, `createPdfLibrary`, `createPdfSigningPort`, `PdfSigningRepository`, `PdfSigningService`, `SigningBatchTarget`, `PdfLibrary`, `DocumentLibrary`, `CommandRefusal` | node | — |
 | `@jini-ai/office/pdf/signing-sqlite` | `signingStore`, `PdfSigningRepository` | node | — |
 | `@jini-ai/office/pdf/styles.css` | asset | universal | — |
