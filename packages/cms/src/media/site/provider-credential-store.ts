@@ -158,9 +158,9 @@ export interface MediaProviderCredentialPolicy {
   normalizeCredentialToken(required: { value: unknown; field?: string; hosted?: boolean }, optional?: Record<string, never>): string;
 }
 
-/** Structurally `MediaProviderRegistry['findProvider']` — only the id is read. */
+/** Structurally `MediaProviderRegistry['findProvider']` — only the id is read. `label` names the provider in a refusal. */
 export interface MediaProviderIdCatalog {
-  findProvider(required: { id: string }): { readonly id: string } | null;
+  findProvider(required: { id: string }): { readonly id: string; readonly label?: string } | null;
 }
 
 /** Writes use only `replaceWorkspace`; new envelopes are prepared through the vault port. */
@@ -279,12 +279,16 @@ async function migrateLegacyProviderKeys(deps: MediaProviderCredentialSaveDeps, 
 export function buildProviderUpsertRow(input: {
   workspaceId: UUID; providerId: string; entry: MediaProviderCredentialInput;
   existing: MediaProviderCredentialRecord | undefined; fresh: VaultPutRecord | undefined; now: ISODateTime; vaultPolicy: MediaCredentialVaultPolicy;
+  catalog?: MediaProviderIdCatalog | undefined;
 }, _options = {}): MediaProviderCredentialRecord {
   const { workspaceId, providerId, entry, existing, fresh, now, vaultPolicy } = input;
   const credential = fresh ? mediaVaultRecord({ row: fresh, policy: vaultPolicy }) : existing;
   // Only a new provider must bring a key. A stored keyless row (migrated or recovered, metadata
   // only) is re-sent by every whole-map save, so refusing it would block every other provider's edit.
-  if (!credential) throw new MediaProviderCredentialValidationError('Enter a token. Spaces alone are not a token.');
+  if (!credential) {
+    const name = input.catalog?.findProvider({ id: providerId })?.label ?? providerId;
+    throw new MediaProviderCredentialValidationError(`${name} needs a key before its settings can be saved.`);
+  }
   const row: MediaProviderCredentialRecord = { workspaceId, providerId,
     baseUrl: trimmedOrNull({ value: entry.baseUrl }), model: trimmedOrNull({ value: entry.model }),
     sealed: credential.sealed, keyTail: credential.keyTail, aadVersion: credential.aadVersion,
@@ -358,7 +362,7 @@ export async function saveMediaProviderCredentials(
     const upserts = entries.map(([providerId, entry]) => {
       const existing = existingByProviderId.get(providerId);
       return buildProviderUpsertRow({ workspaceId: input.workspaceId, providerId, entry,
-        existing, now, vaultPolicy: deps.vaultPolicy,
+        existing, now, vaultPolicy: deps.vaultPolicy, catalog: deps.providerCatalog,
         // Repository rows are concrete objects; a canonical row shadows migrated legacy keys.
         fresh: sealedByProviderId.get(providerId) ?? (existing ? undefined : migratedByProviderId.get(providerId)) });
     });
@@ -409,7 +413,7 @@ export async function patchMediaProvider(
   await deps.repo.replaceWorkspace({ workspaceId, plan: ({ existing: existingRows }) => {
     const existing = existingRows.find((row) => row.providerId === providerId);
     const entry = mergedPatchEntry({ fields, existing });
-    return { upserts: [buildProviderUpsertRow({ workspaceId, providerId, entry, existing, fresh, now, vaultPolicy: deps.vaultPolicy })], tombstoneProviderIds: [] };
+    return { upserts: [buildProviderUpsertRow({ workspaceId, providerId, entry, existing, fresh, now, vaultPolicy: deps.vaultPolicy, catalog: deps.providerCatalog })], tombstoneProviderIds: [] };
   } });
   return getMediaProviderCredentialsModel({ deps, workspaceId });
 }

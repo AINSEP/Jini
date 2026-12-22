@@ -118,7 +118,7 @@ describe('ProjectLocationsTab', () => {
 
     await userEvent.click(screen.getByRole('button', { name: /Delete/ }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not save project locations.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not save project locations. disk full');
     // The optimistic removal is rolled back once the save fails.
     expect(await screen.findByText('/home/op/work')).toBeInTheDocument();
   });

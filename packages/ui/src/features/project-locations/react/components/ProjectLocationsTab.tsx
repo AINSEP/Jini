@@ -69,6 +69,11 @@ type TabState = ReturnType<typeof useProjectLocationsTab>;
 type ResolvedLabels = Required<ProjectLocationsTabLabels>;
 type DefaultControlLabel = ReturnType<typeof createDefaultControlLabel>;
 
+/** The fixed label followed by why it failed; an emptied label still hides the notice. */
+function withReason({ label, reason }: { label: string; reason: string }): string {
+  return label && reason ? `${label} ${reason}` : label;
+}
+
 function resolveNotices({ result, labels, t }: {
   result: TabState['result'];
   labels: ResolvedLabels;
@@ -81,7 +86,7 @@ function resolveNotices({ result, labels, t }: {
     'default-saved': labels.defaultSavedLabel,
   };
   const errorNoticeByStatus: Partial<Record<typeof result.status, string>> = {
-    'save-error': labels.saveErrorLabel,
+    'save-error': withReason({ label: labels.saveErrorLabel, reason: result.status === 'save-error' ? result.message : '' }),
     'load-error': labels.loadErrorLabel,
     'scan-error': labels.scanErrorLabel,
   };

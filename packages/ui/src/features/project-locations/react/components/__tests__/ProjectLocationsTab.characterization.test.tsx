@@ -68,8 +68,20 @@ describe('ProjectLocationsTab characterization', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 
+  it('follows the save-error label with the reason, and hides both for an empty label', () => {
+    state.result = { status: 'save-error', message: 'disk full' };
+    const { rerender } = render(<ProjectLocationsTab port={port} />);
+    expect(screen.getByRole('alert').textContent).toBe('Could not save project locations. disk full');
+    rerender(<ProjectLocationsTab port={port} labels={{ saveErrorLabel: 'Host error' }} />);
+    expect(screen.getByRole('alert').textContent).toBe('Host error disk full');
+    rerender(<ProjectLocationsTab port={port} labels={{ saveErrorLabel: '' }} />);
+    expect(screen.queryByRole('alert')).toBeNull();
+    state.result = { status: 'save-error', message: '' };
+    rerender(<ProjectLocationsTab port={port} />);
+    expect(screen.getByRole('alert').textContent).toBe('Could not save project locations.');
+  });
+
   it.each([
-    { status: 'save-error', key: 'saveErrorLabel', fallback: 'Could not save project locations.' },
     { status: 'scan-error', key: 'scanErrorLabel', fallback: 'Could not scan the new folder for existing projects.' },
   ] as const)('renders the fallback and overridden $key without exposing the port error', ({ status, key, fallback }) => {
     state.result = { status, message: 'Private host detail' };
