@@ -285,14 +285,15 @@ describe('page.read_text', () => {
       .resolves.toMatchObject({ text: '' });
   });
 
-  it('pages a multiline textarea value as normalized display text and warns it is not an editing source', async () => {
+  it('pages a multiline textarea value with its line breaks and spacing and warns it is not an editing source', async () => {
     node<HTMLTextAreaElement>('notes').value = '  Alpha\n    Beta\n  Gamma  ';
     const { execute } = page();
     const read = (cursor?: number) => execute({
       capabilityId: 'page.read_text', input: { handle: 'notes', maxChars: 10, ...(cursor === undefined ? {} : { cursor }) },
     });
-    await expect(read()).resolves.toEqual({ text: 'Alpha Beta', nextCursor: 10, untrustedFields: ['text'] });
-    await expect(read(10)).resolves.toEqual({ text: ' Gamma', untrustedFields: ['text'] });
+    await expect(read()).resolves.toEqual({ text: '  Alpha\n  ', nextCursor: 10, untrustedFields: ['text'] });
+    await expect(read(10)).resolves.toEqual({ text: '  Beta\n  G', nextCursor: 20, untrustedFields: ['text'] });
+    await expect(read(20)).resolves.toEqual({ text: 'amma  ', untrustedFields: ['text'] });
     const readText = PAGE_CAPABILITIES.find(({ id }) => id === 'page.read_text');
     expect(readText?.description).toMatch(/whitespace/i);
     expect(readText?.description).toMatch(/line breaks/i);
