@@ -1,4 +1,4 @@
-import { marked } from 'marked';
+import { Marked, type Tokens } from 'marked';
 import sanitizeHtml from 'sanitize-html';
 import Turndown from 'turndown';
 
@@ -31,13 +31,44 @@ export function cleanDocument(html: string) {
   });
 }
 
+const box = (checked: boolean | undefined) => checked ? '☒ ' : '☐ ';
+
+// The editor keeps a tick on the list item, and cleaning removes checkbox inputs. A checkbox left in a
+// mixed or numbered list stays as a box character, because those lists cannot hold editor tasks.
+const markdownReader = new Marked({ gfm: true, renderer: {
+  checkbox: ({ checked }) => box(checked),
+  list(token: Tokens.List) {
+    if (token.ordered || !token.items.every((item) => item.task)) return false;
+    const items = token.items.map((item) => this.listitem(item).replace(/[☒☐] */u, '')
+      .replace(/^<li>/u, `<li data-type="taskItem" data-checked="${Boolean(item.checked)}">`));
+    return `<ul data-type="taskList">${items.join('')}</ul>`;
+  },
+} });
+
 export function fromMarkdown(markdown: string) {
-  return cleanDocument(marked.parse(markdown, { async: false, gfm: true }));
+  return cleanDocument(markdownReader.parse(markdown, { async: false }));
+}
+
+/** Word and PDF writers ignore checklist attributes, so the tick has to be part of the text. */
+export function showTasks(html: string) {
+  return html
+    .replace(/<label\b[^>]*>\s*<input\b[^>]*type="checkbox"[^>]*>(?:\s*<span><\/span>)?\s*<\/label>/gu, '')
+    .replace(/<li\b[^>]*\bdata-checked="(true|false)"[^>]*>(?:\s|<span><\/span>|<div>|<p\b[^>]*>)*/gu,
+      (opening, checked: string) => opening + box(checked === 'true'));
 }
 
 export function toMarkdown(html: string) {
   const converter = new Turndown({ headingStyle: 'atx', bulletListMarker: '-' });
   converter.keep(['table', 'u', 'span', 's', 'sub', 'sup', 'mark', 'section']);
   converter.remove((node) => node.nodeName === 'DIV' && node.hasAttribute('data-page-size'));
+  converter.addRule('task', {
+    filter: (node) => node.nodeName === 'LI' && node.hasAttribute('data-checked'),
+    replacement: (content, node) => {
+      const tick = (node as HTMLElement).getAttribute('data-checked') === 'true' ? 'x' : ' ';
+      // Nested items follow their parent directly and are indented under it.
+      const text = content.trim().replace(/\n\s*\n(?=\s*- )/gu, '\n').replace(/\n/gu, '\n  ');
+      return `- [${tick}] ${text}\n`;
+    },
+  });
   return converter.turndown(html);
 }

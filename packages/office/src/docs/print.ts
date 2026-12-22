@@ -1,6 +1,6 @@
 import type { OfficeFile } from '../export.js';
 import { renderedFile, resolveDocumentImages, runFormat, type DocHtmlWriter, type DocRenderSource } from './format.js';
-import { toMarkdown } from './transforms.js';
+import { showTasks, toMarkdown } from './transforms.js';
 
 const stylesheet = '[data-page-break]{break-after:page}[data-columns="2"]{columns:2}[data-columns="3"]{columns:3}[data-paragraph-style="title"]{font-size:2em;font-weight:bold}[data-paragraph-style="subtitle"]{font-size:1.35em}';
 const encoder = new TextEncoder();
@@ -18,7 +18,8 @@ export function bindPrint({ pdfHtmlExporter }: { pdfHtmlExporter: DocHtmlWriter 
         const page = '<!doctype html><meta charset="utf-8"><title>' + title + '</title><style>' + stylesheet + '</style>' + html;
         return renderedFile(source.title, format, 'text/html;charset=utf-8', encoder.encode(page));
       }
-      const { mime, bytes } = await pdfHtmlExporter.write({ document: { title: source.title, html }, limits: {} }, { signal: source.signal });
+      const document = { title: source.title, html: showTasks(html) };
+      const { mime, bytes } = await pdfHtmlExporter.write({ document, limits: {} }, { signal: source.signal });
       return renderedFile(source.title, format, mime, bytes);
     });
   };
