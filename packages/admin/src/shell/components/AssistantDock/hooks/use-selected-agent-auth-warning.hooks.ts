@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-/** Structural slice of the host's execution port: the two local-agent detection calls. */
+/** Structural slice of the host's execution port: local-agent detection. */
 export interface AuthDetectionPort<TAgent> {
   detectLocalAgents(): Promise<readonly TAgent[]>;
   rescanLocalAgents?(): Promise<readonly TAgent[]>;
+  subscribeAgentsRescan?(required: { onRescan: () => void }): () => void;
 }
 
 /** Structural slice of the chat pane's runtime access: only its Rescan is wrapped. */
@@ -65,6 +66,10 @@ export function useSelectedAgentAuthWarning<TAgent, TAccess extends RescannableR
   useEffect(() => {
     if (mode === "local-cli") scanRef.current(() => port.detectLocalAgents());
   }, [mode, agentId, port]);
+
+  useEffect(() => port.subscribeAgentsRescan?.({
+    onRescan: () => { if (mode === "local-cli") scanRef.current(() => port.detectLocalAgents()); },
+  }), [mode, port]);
 
   const wrappedAccess = useMemo<TAccess>(() => ({
     ...runtimeAccess,

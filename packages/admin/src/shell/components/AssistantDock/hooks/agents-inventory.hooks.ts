@@ -1,4 +1,5 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { createAgentsRescanSignal, type AgentsRescanSignal } from "@jini-ai/core/contracts/execution";
 import { orFallback } from "@jini-ai/core/errors/idioms";
 import type { ChatPaneAgent } from "../../../../react/kit.js";
 
@@ -157,6 +158,9 @@ export function replaceAgents({ loader, agents, clock, writeAgentsSnapshot, resu
   return agents;
 }
 
+/** This dock's end of the rescan signal: it announces its own rescans and hears everyone else's. */
+const agentsRescan = createAgentsRescanSignal();
+
 /** A rescan: the POST's answer replaces the cached list; when the POST gives no usable answer, a
  *  cache-bypassing GET does instead. When both fail it rejects without touching the cache, so a
  *  failed rescan never overwrites a good inventory (`ChatPane` keeps showing the last good list). */
@@ -170,7 +174,31 @@ export async function rescanAgentsInto(
   });
   // An empty rescan is normal during daemon restart; the fresh GET below retries it.
   const rescanned = inventory === null ? null : await orFallback({ work: () => readAgentsResponse({ inventory, label: `POST ${agentsUrl}/rescan` }), fallback: null, step: "Decode rescanned agents" });
-  return replaceAgents({ loader, agents: rescanned ?? (await fetchAgents({ request, agentsUrl, fetchTimeoutMs, ApiError })), clock, writeAgentsSnapshot, resumeCapableAgentIds });
+  const agents = replaceAgents({ loader, agents: rescanned ?? (await fetchAgents({ request, agentsUrl, fetchTimeoutMs, ApiError })), clock, writeAgentsSnapshot, resumeCapableAgentIds });
+  agentsRescan.announce();
+  return agents;
+}
+
+/** Reads the inventory again after a rescan elsewhere. It calls `fetchAgents` rather than the
+ *  loader, which would join a GET that started before that rescan and bring the old list back.
+ *  Returns the unsubscribe. */
+export function refreshAgentsOnRescan(
+  { loader, fetchAgents, clock, onRefreshed, signal }: {
+    loader: CachedLoader<ChatPaneAgent[]>; fetchAgents: () => Promise<ChatPaneAgent[]>; clock: () => number;
+    onRefreshed: () => void; signal: AgentsRescanSignal;
+  },
+  _optional: Record<string, never> = {},
+): () => void {
+  return signal.subscribe({ onRescan: ({ isLatest }) => {
+    fetchAgents().then(agents => {
+      if (!isLatest()) return;
+      loader.replace({ value: agents });
+      rememberAgentsDeadline({ agents: loader.peek() ?? agents, clock });
+      onRefreshed();
+    }, (error: unknown) => {
+      console.warn("Could not reload the agent list after a rescan", error);
+    });
+  } });
 }
 
 /** Shares GET ownership through Jini's boot-scoped cache; accepted snapshot deadlines govern reads.
@@ -187,7 +215,12 @@ export function useAgentsLoader(
   const { queryScope } = useBootScope();
   const key = useMemo(() => [...AGENTS_QUERY_KEY, queryScope], [queryScope]);
   const loader = useLoader({ key, fetch: fetchAgents }, { staleTime: AGENTS_STALE_TIME_MS });
-  return useMemo(() => createAgentsLoader({ loader, clock }), [loader, clock]);
+  const [revision, setRevision] = useState(0);
+  useEffect(() => refreshAgentsOnRescan({
+    loader, fetchAgents, clock, signal: agentsRescan, onRefreshed: () => setRevision(value => value + 1),
+  }), [loader, fetchAgents, clock]);
+  // A new identity per refresh makes the runtime access new, so a mounted pane re-reads at once.
+  return useMemo(() => createAgentsLoader({ loader, clock }), [loader, clock, revision]);
 }
 
 /** {@link useAgentsLoader}'s deadline rules over any `CachedLoader` — the hook passes the provider's,
