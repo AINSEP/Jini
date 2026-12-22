@@ -23,10 +23,21 @@ function editor(day, event, scope) {
   </form>`;
 }
 
-function details(event, deleting, scope) {
+function detailDates(event, locale, timeZone) {
+  // All-day dates are civil dates stored with an exclusive end. UTC keeps the date unchanged.
+  const options = event.allDay
+    ? { dateStyle: 'medium', timeZone: 'UTC' }
+    : { dateStyle: 'medium', timeStyle: 'short', timeZone: event.timeZone ?? timeZone };
+  const format = new Intl.DateTimeFormat(locale, options);
+  const end = event.allDay ? shiftDate({ date: event.end, days: -1 }) : event.end;
+  const first = format.format(new Date(event.start));
+  return event.allDay && end === event.start ? first : `${first} – ${format.format(new Date(end))}`;
+}
+
+function details(event, deleting, scope, locale, timeZone) {
   return `<aside class="jini-calendar__panel">
     <h3>${escape(event.title)}</h3>
-    <div>${escape(event.start)} – ${escape(event.end)}${event.allDay ? ' (exclusive)' : ''}</div>
+    <div>${escape(detailDates(event, locale, timeZone))}</div>
     <strong>${escape(event.location)}</strong>
     <div class="jini-calendar__notes">${escape(event.notes)}</div>
     ${deleting
@@ -57,14 +68,14 @@ function displayEvent(event, wall) {
   };
 }
 
-function panelContent({ mode, draftDate, date, current, scope }) {
+function panelContent({ mode, draftDate, date, current, scope, event, locale, timeZone }) {
   if (mode === 'choose') return `<aside class="jini-calendar__panel">
     <h3>Apply change to</h3>
     <button type="button" data-action="occurrence">This occurrence</button>
     <button type="button" data-action="series">Whole series</button>
     <button type="button" data-action="cancel">Cancel</button></aside>`;
   if (mode === 'new' || mode === 'edit') return editor(draftDate ?? date, current, scope);
-  return current ? details(current, mode === 'delete', scope) : '';
+  return event ? details(event, mode === 'delete', scope, locale, timeZone) : '';
 }
 
 function statusText(pending, count) {
@@ -127,8 +138,9 @@ export function renderCalendarFragment({
 }) {
   const wall = wallClock({ timeZone });
   const entries = events.map((event) => displayEvent(event, wall));
-  const current = entries.find((event) =>
+  const selectedIndex = events.findIndex((event) =>
     event.id === selected && (!originalStart || originalStart === event.originalStart));
+  const current = entries[selectedIndex];
   const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' });
   const weekdayNarrow = new Intl.DateTimeFormat(locale, { weekday: 'narrow', timeZone: 'UTC' });
   const heading = calendarHeading({ locale, view, days, date });
@@ -145,7 +157,7 @@ export function renderCalendarFragment({
         ${weekdayLabel(day, weekday, weekdayNarrow)} <strong>${Number(day.slice(8))}</strong>
       </button>${content}</div>`;
   }).join('');
-  const panel = panelContent({ mode, draftDate, date, scope,
+  const panel = panelContent({ mode, draftDate, date, scope, event: events[selectedIndex], locale, timeZone,
     current: master && mode === 'edit' ? displayEvent(master, wall) : current });
   return `${calendarToolbar(view, heading, pending)}
     <div class="jini-calendar__legend">Workspace calendar · ${escape(timeZone)}</div>
