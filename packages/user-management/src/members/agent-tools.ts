@@ -181,9 +181,25 @@ Use when: Blocking or suspending a member's access while keeping their record ou
 Don't use when: Moving a member to Trash (use members_delete), or disabling an admin operator user (use identity_user_disable).
 Arguments: Pass memberId (obtain from members_list or members_get_by_id).
 Returns: {member} containing id, email, status ("disabled"), createdAt, updatedAt, version, and optional name and emailVerifiedAt.
-Side effects: Sets status to disabled, records credentialsRevokedAt, increments version, and revokes all live sessions; idempotent if already disabled (no agent-callable re-enable tool exists for members).
+Side effects: Sets status to disabled, records credentialsRevokedAt, increments version, and revokes all live sessions; idempotent if already disabled (reverse with members_enable).
 Fails when: Caller lacks member.manage (MEMBERS_FORBIDDEN), memberId is invalid (ToolInputError), or no member with that id exists (MEMBERS_NOT_FOUND).
 Keywords: disable member, suspend visitor, block member access. Example requests: "Disable this member so they can't log in anymore." "Suspend a subscriber's account and end their active sessions."`,
+    sideEffects: DURABLE_MUTATION,
+    authorization: { permission: MEMBER_MANAGE_PERMISSION },
+    inputSchema: MEMBER_ID_ONLY_INPUT_SCHEMA,
+  },
+  {
+    name: "members_enable",
+    inputExample: { memberId: EXAMPLE_MEMBER_ID },
+    purpose: "Re-enable a disabled site visitor member account so they can sign in again.",
+    description: `Re-enables a disabled site visitor member so they can sign in again.
+Use when: Restoring access for a member who was disabled.
+Don't use when: Restoring a member from Trash (use trash_restore_item), or enabling an admin operator user.
+Arguments: Pass memberId (obtain from members_list or members_get_by_id).
+Returns: {member} containing id, email, status ("active", or "pending" if they never verified their email or had a password), createdAt, updatedAt, version, and optional name and emailVerifiedAt.
+Side effects: Changes a disabled member's status and increments version; does not send email or restore revoked sessions. A member who is not disabled is returned unchanged.
+Fails when: Caller lacks member.manage (MEMBERS_FORBIDDEN), memberId is invalid (ToolInputError), no member with that id exists (MEMBERS_NOT_FOUND), or the member changed concurrently (MEMBERS_CONFLICT).
+Keywords: enable member, unblock visitor, restore member access. Example requests: "Re-enable this member." "Let this suspended subscriber sign in again."`,
     sideEffects: DURABLE_MUTATION,
     authorization: { permission: MEMBER_MANAGE_PERMISSION },
     inputSchema: MEMBER_ID_ONLY_INPUT_SCHEMA,

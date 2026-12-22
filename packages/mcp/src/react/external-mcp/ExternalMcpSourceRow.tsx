@@ -42,7 +42,8 @@ function ExternalMcpConnectionCard({ hooks, kit, deps, ...props }: {
       onRemove={() => onRequestRemove(source.id)}
       onTest={() => void list.test(source.id)}
       onRefresh={() => void list.refresh(source.id)}
-      onUpdate={(patch) => void list.update(source.id, patch)}
+      onUpdate={(patch) => list.update(source.id, patch)}
+      fieldSpecsForDraft={(draft) => deps.buildExternalMcpFieldSpecs(draft, { t: tBuiltIn })}
       {...(testResult ? { testResult } : {})}
     />
   );

@@ -52,7 +52,7 @@ export function SourceConfigList<TSource extends SourceConfigItem>({
       addForm={sourceConfigDraftViewProps({ list, addForm }, { addLabel })}
       onRefresh={(id) => void list.refresh(id)} onRemove={(id) => void list.remove(id)}
       onTrustChange={(id, trust) => void list.setTrust(id, trust)} onTest={(id) => void list.test(id)}
-      onUpdate={(id, patch) => void list.update(id, patch)}
+      onUpdate={(id, patch) => list.update(id, patch)}
       {...(trustOptions ? { trustOptions } : {})} {...(title ? { title } : {})}
       {...(subtitle ? { subtitle } : {})} {...(emptyMessage ? { emptyMessage } : {})}
       {...(agentHandle ? { agentHandle } : {})}

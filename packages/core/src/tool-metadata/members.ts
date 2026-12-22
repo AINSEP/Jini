@@ -28,6 +28,19 @@ export const toolMetadata = {
     },
     approval: { class: 'edit', confirmation: 'direct' },
   },
+  "members_enable": {
+    search: {
+      keywords: "member enable unblock unban reactivate restore access",
+      queries: [
+        "Can you re-enable this member?",
+        "Unblock this subscriber so they can sign in again.",
+        "I disabled a member by mistake, can you undo it?",
+        "How do I give a suspended member their access back?",
+        "Please reactivate this member's account.",
+      ],
+    },
+    approval: { class: 'edit', confirmation: 'direct' },
+  },
   "members_get_by_id": {
     search: {
       keywords: "member lookup find details profile",
