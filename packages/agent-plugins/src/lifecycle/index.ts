@@ -25,6 +25,7 @@ import { createPackagePathsModule } from './package-paths.js';
 import { createResolveAgentPluginRefsModule } from './resolve-agent-plugin-refs.js';
 import { createSearchModule } from './search.js';
 import { createSetEnabledModule } from './set-enabled.js';
+import { createInstalledStateModule } from './installed-state.js';
 import { createTrustedPluginFilesModule } from './trusted-plugin-files.js';
 import { createPluginContributionLoader } from './contribution-loader.js';
 import { createUninstallModule } from './uninstall.js';
@@ -49,6 +50,8 @@ export { BUNDLED_DIGESTS_FILENAME } from './bundled-digests.js';
 export { AgentPluginInstallError } from '../core/install-errors.js';
 export { PackagePathViolation } from './package-paths.js';
 export { AgentPluginNotInstalledError } from './set-enabled.js';
+export type { SetAgentPluginsEnabledInput, SetAgentPluginsEnabledOutcome } from './set-enabled.js';
+export type { InstalledAgentPluginState } from './installed-state.js';
 export { AgentPluginNotFoundError, AgentPluginNotUninstallableError, AgentPluginChangedSincePreviewError } from './uninstall.js';
 export type { AgentPluginOrigin, AgentPluginActivationRecord, AgentPluginActivations, AgentPluginActivationVerdict, SetAgentPluginActivationRequired, SetAgentPluginActivationOptional, BundledAgentPluginEnableOutcome, DeleteAgentPluginActivationRequired } from './activation.js';
 export type { BundledAgentPluginDigests, SeededBundledAgentPluginDigest, InstalledDigestIdentity } from './bundled-digests.js';
@@ -103,6 +106,8 @@ function lifecycleCoreFacade(context: AgentPluginLifecyclePorts, modules: Lifecy
     installAgentPlugin: install.installAgentPlugin,
     installAgentPluginFromUrl: fromUrl.installAgentPluginFromUrl,
     setAgentPluginEnabled: enabled.setAgentPluginEnabled,
+    setAgentPluginsEnabled: enabled.setAgentPluginsEnabled,
+    ...createInstalledStateModule(context),
   };
 }
 

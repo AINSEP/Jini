@@ -33,6 +33,16 @@ function notifyActivationChange({ ports, input, previous, enabled }: {
   }
 }
 
+export interface SetAgentPluginsEnabledInput {
+  readonly workspaceId: string;
+  /** Recorded on every record written, as in the single call. */
+  readonly actor: string;
+  readonly decisions: readonly { readonly pluginId: string; readonly enabled: boolean }[];
+}
+
+/** One decision's result, or what the single call would have thrown for it. */
+export type SetAgentPluginsEnabledOutcome = SetAgentPluginEnabledResult | { readonly pluginId: string; readonly error: unknown };
+
 function buildModule(ports: AgentPluginLifecyclePorts) {
   const { setAgentPluginActivation, readAgentPluginActivations, resolveAgentPluginActivation, enableBundledAgentPluginUnlessOperatorDisabled, isAgentPluginDisabledByOperator } = createActivationModule(ports);
   const { listInstalledPlugins } = createResolveAgentPluginRefsModule(ports);
@@ -80,9 +90,25 @@ function buildModule(ports: AgentPluginLifecyclePorts) {
     return await enableBundledAgentPluginUnlessOperatorDisabled({ workspaceRoot, pluginId: input.pluginId, actor: input.actor }) !== "left-disabled-by-operator";
   }
 
-  async function setEnabledLocked({ input, workspaceRoot, unlessOperatorDisabled }: { readonly input: SetAgentPluginEnabledInput; readonly workspaceRoot: string; readonly unlessOperatorDisabled: boolean }): Promise<SetAgentPluginEnabledResult> {
+  /** The whole listing (compatibility warnings need every plugin's requires/provides) with the named
+   *  plugin re-read: from a batch's one snapshot when it holds one. */
+  async function lockedView({ workspaceRoot, pluginId }: { readonly workspaceRoot: string; readonly pluginId: string }, snapshot?: readonly InstalledAgentPlugin[]) {
+    if (!snapshot) return findInstalled({ workspaceRoot, pluginId });
+    const { installed, plugin } = await findInstalled({ workspaceRoot, pluginId }, { pluginId });
+    return { installed: [...snapshot.filter(candidate => candidate.pluginId !== pluginId), ...installed], plugin };
+  }
+
+  /** Whether the record already says what a batch asks. An "off" only the seeder wrote does not: the
+   *  operator's own "off" still has to be recorded. */
+  async function isRecorded({ input, workspaceRoot, previous }: {
+    readonly input: SetAgentPluginEnabledInput; readonly workspaceRoot: string; readonly previous: AgentPluginActivationVerdict;
+  }): Promise<boolean> {
+    return input.enabled ? previous.verdict === "active" : isAgentPluginDisabledByOperator(workspaceRoot, input.pluginId);
+  }
+
+  async function setEnabledLocked({ input, workspaceRoot, unlessOperatorDisabled }: { readonly input: SetAgentPluginEnabledInput; readonly workspaceRoot: string; readonly unlessOperatorDisabled: boolean }, batch: { readonly snapshot?: readonly InstalledAgentPlugin[] } = {}): Promise<SetAgentPluginEnabledResult> {
     // Re-read under the lock: an uninstall or update may have finished while this call waited.
-    const { installed, plugin } = await findInstalled({ workspaceRoot, pluginId: input.pluginId });
+    const { installed, plugin } = await lockedView({ workspaceRoot, pluginId: input.pluginId }, batch.snapshot);
     // Boot recovery of an unfinished update would overwrite this decision, so it refuses
     // (PLUGIN_UPDATE_PENDING) until a boot recovers it.
     await settleAgentPluginUpdateJournal({ store: createAgentPluginUpdateStore({ ports, workspaceId: input.workspaceId, pluginId: input.pluginId }) });
@@ -91,7 +117,9 @@ function buildModule(ports: AgentPluginLifecyclePorts) {
     // Always a boolean: setAgentPluginActivation asserts the same id grammar its normalizer keeps and
     // writes a boolean `enabled`, so the record it returns holds this entry (the former
     // `?? input.enabled` fallback was unreachable).
-    const enabled = await writeDecision({ input, workspaceRoot, unlessOperatorDisabled, previous });
+    const enabled = batch.snapshot && await isRecorded({ input, workspaceRoot, previous })
+      ? input.enabled
+      : await writeDecision({ input, workspaceRoot, unlessOperatorDisabled, previous });
 
     notifyActivationChange({ ports, input, previous, enabled });
 
@@ -116,7 +144,29 @@ function buildModule(ports: AgentPluginLifecyclePorts) {
       run: () => setEnabledLocked({ input, workspaceRoot, unlessOperatorDisabled: optional.unlessOperatorDisabled === true }) });
   }
 
-  return { setAgentPluginEnabled };
+  /**
+   * {@link setAgentPluginEnabled} for many plugins from one listing, e.g. a host restoring its
+   * switches at start. Decisions run in order, each under its own plugin lock with the same result,
+   * warnings and errors as the single call; a refused one is reported in place and the rest still
+   * run. A plugin whose record already matches is not written again.
+   */
+  async function setAgentPluginsEnabled({ workspaceId, actor, decisions }: SetAgentPluginsEnabledInput, optional: { readonly unlessOperatorDisabled?: boolean } = {}): Promise<readonly SetAgentPluginsEnabledOutcome[]> {
+    const workspaceRoot = ports.layout.forWorkspace({ workspaceId }).root;
+    const snapshot = await listInstalledPlugins(workspaceRoot);
+    const outcomes: SetAgentPluginsEnabledOutcome[] = [];
+    for (const { pluginId, enabled } of decisions) {
+      try {
+        if (!snapshot.some(plugin => plugin.pluginId === pluginId)) throw new AgentPluginNotInstalledError({ pluginId });
+        outcomes.push(await persistentState.withPluginLock({ workspaceRoot, pluginId,
+          run: () => setEnabledLocked({ input: { workspaceId, pluginId, enabled, actor }, workspaceRoot, unlessOperatorDisabled: optional.unlessOperatorDisabled === true }, { snapshot }) }));
+      } catch (error) {
+        outcomes.push({ pluginId, error });
+      }
+    }
+    return outcomes;
+  }
+
+  return { setAgentPluginEnabled, setAgentPluginsEnabled };
 }
 
 const instances = new WeakMap<AgentPluginLifecyclePorts, ReturnType<typeof buildModule>>();

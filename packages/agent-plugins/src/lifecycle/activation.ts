@@ -511,17 +511,24 @@ function createActivationReads(args: { readonly ports: ActivationPorts }, _optio
    * @complexity One file read plus O(1) lookup.
    */
   async function resolveAgentPluginActivation(workspaceRoot: string, pluginId: string): Promise<AgentPluginActivationVerdict> {
+    return (await resolveAgentPluginActivations(workspaceRoot))(pluginId);
+  }
+
+  /** {@link resolveAgentPluginActivation} for many ids from one read of the file. */
+  async function resolveAgentPluginActivations(workspaceRoot: string): Promise<(pluginId: string) => AgentPluginActivationVerdict> {
     const document = await readActivationsDocument(workspaceRoot);
-    if (document.kind === "unreadable") return { verdict: "undetermined", reason: document.reason };
-    if (document.kind === "absent") return { verdict: "active" };
+    return pluginId => {
+      if (document.kind === "unreadable") return { verdict: "undetermined", reason: document.reason };
+      if (document.kind === "absent") return { verdict: "active" };
 
-    if (!Object.hasOwn(document.entries, pluginId)) return { verdict: "active" };
+      if (!Object.hasOwn(document.entries, pluginId)) return { verdict: "active" };
 
-    const record = normalizeActivationEntry(pluginId, document.entries[pluginId]);
-    if (record === undefined) {
-      return { verdict: "undetermined", reason: `${ACTIVATIONS_FILENAME} holds an unreadable record for '${pluginId}'` };
-    }
-    return record.enabled ? { verdict: "active" } : { verdict: "inactive" };
+      const record = normalizeActivationEntry(pluginId, document.entries[pluginId]);
+      if (record === undefined) {
+        return { verdict: "undetermined", reason: `${ACTIVATIONS_FILENAME} holds an unreadable record for '${pluginId}'` };
+      }
+      return record.enabled ? { verdict: "active" } : { verdict: "inactive" };
+    };
   }
 
   /**
@@ -534,7 +541,7 @@ function createActivationReads(args: { readonly ports: ActivationPorts }, _optio
     return Object.hasOwn(bag, pluginId) && normalizeActivationEntry(pluginId, bag[pluginId])?.enabled === false && !isLegacySystemDisabled(bag[pluginId]);
   }
 
-  return { readActivationsDocument, readAgentPluginActivations, readPluginsBagStrict, isAgentPluginRecordedAsBundled, resolveAgentPluginActivation, isAgentPluginDisabledByOperator };
+  return { readActivationsDocument, readAgentPluginActivations, readPluginsBagStrict, isAgentPluginRecordedAsBundled, resolveAgentPluginActivation, resolveAgentPluginActivations, isAgentPluginDisabledByOperator };
 }
 
 /**
@@ -1010,7 +1017,7 @@ function buildModule(ports: ActivationPorts) {
   const bundled = createBundledActivationWrites(phases);
   const retirement = createRetirementActivationWrites(phases);
   const disableBundledAgentPluginOnRetirement = createRetirementDisableWrite(phases);
-  return { reconcileAgentPluginActivation, isAgentPluginActive, filterActiveAgentPlugins, readAgentPluginActivations, assertAgentPluginActivationsWritable, isAgentPluginRecordedAsBundled, isAgentPluginDisabledByOperator, resolveAgentPluginActivation, normalizeActivations, setAgentPluginActivation, ...bundled, ...retirement, disableBundledAgentPluginOnRetirement, deleteAgentPluginActivation };
+  return { reconcileAgentPluginActivation, isAgentPluginActive, filterActiveAgentPlugins, readAgentPluginActivations, assertAgentPluginActivationsWritable, isAgentPluginRecordedAsBundled, isAgentPluginDisabledByOperator, resolveAgentPluginActivation, resolveAgentPluginActivations, normalizeActivations, setAgentPluginActivation, ...bundled, ...retirement, disableBundledAgentPluginOnRetirement, deleteAgentPluginActivation };
 }
 
 const instances = new WeakMap<ActivationPorts, ReturnType<typeof buildModule>>();

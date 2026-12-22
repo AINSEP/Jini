@@ -62,6 +62,7 @@ function harness(layout: Layout) {
     workspaceRoot: layout.forWorkspace({ workspaceId }).root,
     manifests: () => reads.filter(read => read.startsWith('manifest:')).sort(),
     directoriesOf: (pluginId: string) => reads.filter(read => read.startsWith('dir:') && read.includes(`${path.sep}${pluginId}${path.sep}`)).length,
+    directoryReads: (directory: string) => reads.filter(read => read.startsWith('dir:') && read.endsWith(directory.slice(layout.forWorkspace({ workspaceId }).root.length))).length,
     clear: () => { reads.length = 0; },
   };
 }
@@ -106,5 +107,49 @@ test('the installed index is shared, never keeps a failure, and follows a change
     // And removes it: a folder that is gone never comes from the cache.
     await forceRemove(alpha!.packageRoot);
     expect(await names()).toEqual(['beta']);
+  });
+});
+
+test('a batch restore of 40 plugins lists once, reports each decision and writes only real changes', { timeout: 60_000 }, async () => {
+  const ids = Array.from({ length: 40 }, (_, index) => `plugin-${String(index).padStart(2, '0')}`);
+  await withCountedPlugins(ids, async h => {
+    const decisions = [...ids.map(pluginId => ({ pluginId, enabled: pluginId !== 'plugin-00' })), { pluginId: 'missing', enabled: true }];
+    const restore = () => h.api.setAgentPluginsEnabled({ workspaceId, actor: 'operator:alice', decisions });
+
+    const outcomes = await restore();
+    expect(outcomes.slice(0, 2)).toEqual([{ pluginId: 'plugin-00', enabled: false }, { pluginId: 'plugin-01', enabled: true }]);
+    expect(outcomes[40]).toEqual({ pluginId: 'missing', error: expect.any(AgentPluginNotInstalledError) });
+    expect(h.manifests()).toEqual(ids.map(id => `manifest:${id}`));
+    // Its package store is read by the one listing and by its own locked re-read, not once per decision.
+    expect(h.directoryReads(path.join(h.workspaceRoot, 'plugin-05', 'package', 'sha256'))).toBe(2);
+    const recorded = await h.api.readAgentPluginActivations({ workspaceRoot: h.workspaceRoot });
+    expect(Object.keys(recorded.plugins)).toEqual(['plugin-00']);
+
+    await restore();
+    expect(await h.api.readAgentPluginActivations({ workspaceRoot: h.workspaceRoot })).toEqual(recorded);
+  });
+});
+
+test('installed state and the revision follow switches and removals without walking packages', async () => {
+  await withCountedPlugins(['alpha', 'beta'], async h => {
+    const workspaceRoot = h.workspaceRoot;
+    const other = createAgentPluginLifecycle({ ...h.context });
+    const first = await h.api.readAgentPluginsRevision({ workspaceRoot });
+    expect(await other.readAgentPluginsRevision({ workspaceRoot })).toBe(first);
+
+    await other.setAgentPluginEnabled(toggle('alpha', false));
+    const switched = await h.api.readAgentPluginsRevision({ workspaceRoot });
+    expect(switched).not.toBe(first);
+    h.clear();
+    expect(await h.api.isAgentPluginEnabled({ workspaceRoot, pluginId: 'alpha' })).toBe(false);
+    expect(await h.api.isAgentPluginEnabled({ workspaceRoot, pluginId: 'beta' })).toBe(true);
+    expect(await h.api.readAgentPluginsRevision({ workspaceRoot })).toBe(switched);
+    expect(h.manifests()).toEqual([]);
+
+    const state = await h.api.listInstalledAgentPluginsWithState({ workspaceRoot });
+    expect(state.map(({ plugin, verdict }) => [plugin.pluginId, verdict.verdict]).sort()).toEqual([['alpha', 'inactive'], ['beta', 'active']]);
+
+    await forceRemove(state.find(({ plugin }) => plugin.pluginId === 'beta')!.plugin.packageRoot);
+    expect(await h.api.readAgentPluginsRevision({ workspaceRoot })).not.toBe(switched);
   });
 });

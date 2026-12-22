@@ -7,6 +7,11 @@ import type { AgentPluginLifecyclePorts } from './ports.js';
 
 export const INSTALLED_PLUGIN_DIGEST_PATTERN = /^[a-f0-9]{64}$/;
 
+/** Whether a workspace directory name can be a plugin's folder. */
+export function isPluginFolderName(name: string): boolean {
+  return /^[a-z0-9]+(?:[-.][a-z0-9]+)*$/.test(name) && name.length <= 64;
+}
+
 export interface InstalledPackageRoot {
   readonly localId: string;
   readonly archiveDigest: string;
@@ -35,7 +40,7 @@ export async function listInstalledPackageRoots(
   }
   const roots: InstalledPackageRoot[] = [];
   for (const folder of folders) {
-    if (!folder.isDirectory() || !/^[a-z0-9]+(?:[-.][a-z0-9]+)*$/.test(folder.name) || folder.name.length > 64) continue;
+    if (!folder.isDirectory() || !isPluginFolderName(folder.name)) continue;
     if (pluginId !== undefined && folder.name !== pluginId) continue;
     roots.push(...await listFolderRevisions({ effects, workspaceRoot, localId: folder.name }));
   }
