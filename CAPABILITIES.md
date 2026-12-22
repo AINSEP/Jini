@@ -145,7 +145,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Build a visual design canvas with screens and flows | `@jini-ai/canvas` | `createDesignCanvas`, `stepFlow`, `arrangeBoard`. Search for board layout, prototypes, screen flows. |
 | Supply interchangeable auth, storage, or payment providers | `@jini-ai/capability-providers` | `AuthProviderToken`, `StorageProviderToken`, `PaymentsProviderToken`. Search for provider ports, adapters, dependency injection. |
 | Register CLI commands and parse flags | `@jini-ai/cli` | `CommandRegistry`, `parseFlags`, `positionalArgs`. Search for command-line arguments, options, subcommands. |
-| Accept public form submissions and validate field values | `@jini-ai/cms-forms` | `submitForm`, `validateSubmissionPayload`. Search for contact forms, anonymous submissions, field validation. |
+| Accept public form submissions and validate field values | `@jini-ai/cms-forms` | `submitForm`, `validateSubmissionPayload`. To keep forms in the host's own store, implement `FormDefinitionRepoPort` and `FormSubmissionRepoPort`. Search for contact forms, anonymous submissions, field validation or bring your own database. |
 | Start a hosted checkout or pay an order | `@jini-ai/commerce` | `checkout`, `payOrder`. Search for payment provider, storefront, commerce order. |
 | Show cookie consent and manage consent state on a website | `@jini-ai/cookie-consent/site/runtime` | `createSiteConsentRuntime`. Search for privacy preferences, cookie banner, public site consent. |
 | Read an event-stream response incrementally | `@jini-ai/core/primitives` | `decodeSseStream`, `decodeSseFrames`, `parseSseRecord`. Search for SSE, server-sent events, event framing. |
