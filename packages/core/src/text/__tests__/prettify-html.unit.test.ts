@@ -1,13 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { prettifyHtml } from "../lib/prettify-html.js";
+import { prettifyHtml } from "../prettify-html.js";
 
 /**
- * @file `prettifyHtml` — the exact regression shape the owner reported (machine-generated HTML with
- * zero inter-element whitespace, e.g. `</h2><h2 ...>`) plus the adversarial cases that matter most
- * for a function whose output can end up saved as the page's real content: it must never touch text,
- * inline markup, or raw-text-element bodies, since doing so would be a visible content change, not a
- * cosmetic one. See `lib/prettify-html.ts`'s own file header for the full safety argument.
+ * @file `prettifyHtml`: machine-written HTML with no whitespace between tags, plus the cases where
+ * added whitespace would be drawn: text, inline tags, SVG labels and raw bodies.
  */
 describe("prettifyHtml", () => {
   it("returns the empty string unchanged", () => {
@@ -139,4 +136,19 @@ describe("prettifyHtml", () => {
 it("leaves literal comparisons in text but formats adjacent real block elements", () => {
   expect(prettifyHtml({ html: "<div>3 < 4 and 9 > 8</div><section>Next</section>" }))
     .toBe("<div>3 < 4 and 9 > 8</div>\n<section>Next</section>");
+});
+
+it("puts each SVG shape on its own line and leaves labels alone", () => {
+  const input = '<div><svg viewBox="0 0 9 9"><g><rect x="1"></rect><rect x="2"/></g><text x="1"><tspan>Mon</tspan><tspan>day</tspan></text><text>Tue</text></svg></div>';
+  const output = prettifyHtml({ html: input });
+  expect(output).toBe([
+    '<div>', '  <svg viewBox="0 0 9 9">', "    <g>", '      <rect x="1"></rect>', '      <rect x="2"/>', "    </g>",
+    '    <text x="1"><tspan>Mon</tspan><tspan>day</tspan></text>', "    <text>Tue</text>", "  </svg>", "</div>",
+  ].join("\n"));
+  expect(prettifyHtml({ html: output })).toBe(output);
+});
+
+it("adds no space around an icon that sits in a line of text", () => {
+  const input = "<p>Up<svg><path d='M0 0'/></svg><svg><path d='M1 1'/></svg></p>";
+  expect(prettifyHtml({ html: input })).toBe("<p>Up<svg>\n    <path d='M0 0'/>\n  </svg><svg>\n    <path d='M1 1'/>\n  </svg>\n</p>");
 });

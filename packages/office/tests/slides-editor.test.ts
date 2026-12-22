@@ -7,6 +7,7 @@ import {
   createDocumentsUi, DeckEditor, DeckExportMenu, DeckFilmstrip, DeckInspector, DeckStatus, DeckToolbar, SlidesPage,
   useDeckEditor, type DeckActionId, type DeckEditorApi, type DocumentsUi, type OfficeBridge, type SlideSorterProps,
 } from '../src/slides/react/index.js';
+import { SlideCodeField } from '../src/slides/react/SlideCodeField.js';
 
 const { window } = await vi.hoisted(async () => {
   const { JSDOM: Dom } = await import('jsdom');
@@ -493,3 +494,29 @@ it.each([['refuses', () => Promise.reject(new Error('refused'))], ['cannot do it
     expect(section.hasAttribute('data-fullscreen')).toBe(false);
     expect(section.hasAttribute('data-fullscreen-fallback')).toBe(false);
   });
+
+it('shows slide HTML indented, and saves only what is typed', async () => {
+  const changes: string[] = [];
+  const field = (value: string) => createElement(SlideCodeField, { label: 'Slide HTML', value, maxLength: 60, rows: 4, onChange: (html: string) => changes.push(html) });
+  const box = () => host.querySelector('textarea')!;
+  await render(field('<div><p>One</p><p>Two</p></div>'));
+  expect(box().value).toBe('<div>\n  <p>One</p>\n  <p>Two</p>\n</div>');
+  expect(changes).toEqual([]);
+
+  const typed = '<div><p>Three</p></div>';
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')!.set!.call(box(), typed);
+    box().dispatchEvent(new window.Event('input', { bubbles: true }));
+  });
+  await render(field(typed));
+  expect(box().value).toBe(typed);
+  await act(async () => { box().focus(); box().blur(); });
+  expect(box().value).toBe('<div>\n  <p>Three</p>\n</div>');
+  expect(changes).toEqual([typed]);
+
+  await render(field('<p>Another slide</p><p>x</p>'));
+  expect(box().value).toBe('<p>Another slide</p>\n<p>x</p>');
+  const full = '<div><p>Too long to indent within the limit of it</p></div>';
+  await render(field(full));
+  expect(box().value).toBe(full);
+});

@@ -6,6 +6,7 @@ import { HtmlSlideFrame } from './HtmlSlide.js';
 import { SlideModal } from './SlideModal.js';
 import { slideError } from './live-decks.js';
 import { ColorFields, DialogActions, ShapeFields, useSave } from './style-fields.js';
+import { SlideCodeField } from './SlideCodeField.js';
 import type { DeckTool } from './useDeckEditor.js';
 
 type Write = (request: DeckEditRequest) => Promise<SlideDeck>;
@@ -32,10 +33,8 @@ function DeckStyleDialog({ ui, useSaveHook = useSave, deck, write, onClose }: {
       <ColorFields t={t} value={draft.colors} onChange={(colors) => update({ colors })} />
       <ShapeFields t={t} draft={draft} update={update} />
       <label>{t('Voice and tone')}<textarea rows={2} maxLength={600} value={draft.tone} onChange={(event) => update({ tone: event.currentTarget.value })} /></label>
-      <label>{t('Header HTML')}<textarea className="jini-office-slide-code" rows={4} maxLength={maxChromeHtml} spellCheck={false} value={draft.header}
-        onChange={(event) => update({ header: event.currentTarget.value })} /></label>
-      <label>{t('Footer HTML')}<textarea className="jini-office-slide-code" rows={4} maxLength={maxChromeHtml} spellCheck={false} value={draft.footer}
-        onChange={(event) => update({ footer: event.currentTarget.value })} /></label>
+      <SlideCodeField label={t('Header HTML')} value={draft.header} maxLength={maxChromeHtml} rows={6} onChange={(header) => update({ header })} />
+      <SlideCodeField label={t('Footer HTML')} value={draft.footer} maxLength={maxChromeHtml} rows={6} onChange={(footer) => update({ footer })} />
       <p className="jini-office-slide-hint">{t('Header and footer placeholders include page, total, deck, title, section and source. Set data-section on a navigation item to highlight the active section.')}</p>
       {save.error && <p role="alert">{t(save.error)}</p>}
       <DialogActions t={t} busy={save.busy} label={save.busy ? t('Restyling slides…') : t('Save and restyle')} onClose={onClose} />

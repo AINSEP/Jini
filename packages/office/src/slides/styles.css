@@ -291,7 +291,7 @@
 .jini-office-slide-html iframe { position: absolute; inset: 0 auto auto 0; border: 0; transform-origin: top left; pointer-events: none; }
 .jini-office-slide-html-status { display: grid; place-content: center; height: 100%; padding: 4px; color: var(--jini-office-slides-muted, var(--jini-muted, GrayText)); text-align: center; }
 .jini-office-slide-thumbnail .jini-office-slide-html-status { font-size: var(--jini-office-slides-text-2xs, var(--jini-font-size-2xs, .6875rem)); overflow: hidden; overflow-wrap: anywhere; }
-.jini-office-slide-code { font-family: var(--jini-office-font-mono, var(--jini-font-mono, monospace)); font-size: var(--jini-office-slides-text-xs, var(--jini-font-size-xs, .75rem)); overflow-wrap: normal; }
+.jini-office-slide-code { font-family: var(--jini-office-font-mono, var(--jini-font-mono, monospace)); font-size: var(--jini-office-slides-text-xs, var(--jini-font-size-xs, .75rem)); overflow: auto; overflow-wrap: normal; white-space: pre; }
 
 .jini-office-slide-modal.jini-office-slide-tool-dialog {
   color: var(--jini-office-slides-fg, var(--jini-text, CanvasText)); background: var(--jini-office-slides-surface, var(--jini-surface, Canvas)); border: var(--jini-office-slides-border-width, var(--jini-border-width, 1px)) solid var(--jini-office-slides-border, var(--jini-border, GrayText)); border-radius: var(--jini-office-slides-r-md, var(--jini-radius-md, .375rem));
