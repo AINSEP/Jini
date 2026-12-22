@@ -108,7 +108,13 @@ function peerRefusalMessage({ status, bodyText, baseUrl, request }: { status: nu
     },
   });
   if (credentialRefusal) return credentialRefusal;
-  return `the peer refused ${request.method} ${request.path} with HTTP ${status}${reason ? `. ${reason}` : ""}`;
+  return `the peer refused ${request.method} ${peerSafePath({ path: request.path })} with HTTP ${status}${reason ? `. ${reason}` : ""}`;
+}
+
+/** A pull's blob name comes from the peer's manifest, so anything but a sha256 is not repeated.
+ *  @complexity O(path length). */
+function peerSafePath({ path }: { path: string }, _options = {}): string {
+  return path.replace(/\/blobs\/(?!probe$|[a-f0-9]{64}$)[^/]*$/, "/blobs/(unrecognised)");
 }
 
 /** Only the two incident id shapes (UUID, `ERR-…`) pass; an arbitrary peer field never becomes prose. */
