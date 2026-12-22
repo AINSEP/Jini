@@ -26,3 +26,15 @@ test('a flat page reports outlined and typed checkboxes, and only a checkbox fie
     .toMatchObject({ x: 0.1, y: expect.closeTo(0.11, 4), width: 0.02, height: 0.015, initialValue: true });
   expect(() => resolveBlank(signing, 'file', { ...placement, kind: 'text' })).toThrow('This blankId is a printed checkbox.');
 });
+
+test('a page with too many blanks lists 200 and counts the rest', async () => {
+  const document = await PDFDocument.create();
+  const page = document.addPage([600, 800]);
+  for (let index = 0; index < 205; index++) {
+    page.drawRectangle({ x: 20 + (index % 20) * 28, y: 40 + Math.floor(index / 20) * 28, width: 12, height: 12, borderColor: rgb(0, 0, 0), borderWidth: 1 });
+  }
+  const layout = await createNodePdf().layout({ bytes: await document.save() });
+  if (layout.kind !== 'ok') throw new Error('layout failed');
+  expect(layout.value[0]!.lines).toHaveLength(200);
+  expect(layout.value[0]!.omittedLines).toBe(5);
+});

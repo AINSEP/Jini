@@ -20,7 +20,7 @@ const multiply = (m: Matrix, n: Matrix): Matrix => [
 const apply = (m: Matrix, x: number, y: number) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]] as const;
 const round = (value: number) => Math.round(value * 10_000) / 10_000;
 const maxText = 400;
-const maxLines = 120;
+const maxLines = 200;
 
 type TextRun = PdfLayoutText & { fontFamily?: string | undefined };
 
@@ -150,7 +150,7 @@ async function ruleLines({ page, ops }: { page: PDFPageProxy; ops: PdfPathOperat
   const stack: Matrix[] = [];
   let ctm = identity;
   const lines: PdfLayoutLine[] = [];
-  for (let index = 0; index < fnArray.length && lines.length < maxLines; index++) {
+  for (let index = 0; index < fnArray.length; index++) {
     const fn = fnArray[index];
     const args = argsArray[index] as unknown[];
     if (fn === ops.save) stack.push(ctm);
@@ -159,6 +159,10 @@ async function ruleLines({ page, ops }: { page: PDFPageProxy; ops: PdfPathOperat
     else if (fn === ops.constructPath) lines.push(...paintedLines({ viewport, ctm, args, ops }));
   }
   return lines;
+}
+
+function cappedLines(lines: PdfLayoutLine[]) {
+  return { lines: lines.slice(0, maxLines), ...(lines.length > maxLines && { omittedLines: lines.length - maxLines }) };
 }
 
 export async function readPageLayout({ page, ops, forSigning }: { page: PDFPageProxy; ops?: PdfPathOperators | undefined; forSigning?: boolean | undefined }): Promise<PdfPageLayout> {
@@ -171,6 +175,6 @@ export async function readPageLayout({ page, ops, forSigning }: { page: PDFPageP
   const lines = new Map([...underscoreLines(text), ...drawn, ...glyphBoxes(text, height / width)]
     .map((line) => [`${line.source} ${line.x} ${line.y} ${line.width}`, line]));
   return { page: page.pageNumber, height, text: text.map(({ fontFamily: _family, ...run }) => run),
-    lines: [...lines.values()].sort((a, b) => a.y - b.y || a.x - b.x),
+    ...cappedLines([...lines.values()].sort((a, b) => a.y - b.y || a.x - b.x)),
     ...(forSigning && { placementText: runs.flatMap(printedBoxes) }) };
 }
