@@ -10,3 +10,7 @@ it("writes the list heading and search hint in the readable muted ink, not the f
   expect(ruleFor(".admin-chat-dock .jini-conv-heading")).toContain("var(--jini-chat-muted)");
   expect(ruleFor(".admin-chat-dock .jini-conv-search input::placeholder")).toContain("var(--jini-chat-muted)");
 });
+
+it("outlines an unticked box in readable ink in both color schemes", () => {
+  expect(ruleFor('.admin-chat-dock .jini-conv-item-check:not([aria-checked="true"])')).toContain("border-color: var(--jini-chat-muted)");
+});
