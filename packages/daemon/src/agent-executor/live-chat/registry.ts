@@ -10,6 +10,7 @@ import { chatPeerIdentity, legacyPeerName, type LiveChatIdentity } from './ident
 import type { ResolvedLiveChats } from './options.js';
 import { createPeerRelay, type PeerRelay } from './peer-relay.js';
 import { liveChatPoolFullDetail } from './pool.js';
+import { holdScratchCleanup } from './scratch-hold.js';
 import type { BoundLiveTurn, LiveBinding, LiveChatAdapter, LiveLaunch, LiveSession } from './session.js';
 
 /** Trusted host identity for one chat run, plus the chat's resolved "Always on" value. */
@@ -239,20 +240,53 @@ async function reportPoolFull({ scope, runId, status, limit }: { scope: Executor
   await scope.lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'status', label: 'peer_unavailable', detail } } });
 }
 
-/** Start a process for the chat in a free pool slot. Undefined when the pool is full: run one-shot. */
+/**
+ * Whether a failed start can run one-shot instead. No prompt has been sent at this point. A refusal
+ * (busy, cancelled, closed, tool permissions) still fails the run, and so does the legacy option.
+ */
+function fallsBackOneShot(state: RegistryState, { scope, runId, error }: { scope: ExecutorScope; runId: string; error: unknown }): boolean {
+  if (state.live.legacy || (error instanceof LiveChatLaunchError && error.code !== 'LIVE_CHAT_LAUNCH_FAILED')) return false;
+  const cancel = cancellation(scope, runId);
+  cancel.unsubscribe();
+  return !cancel.cancelled();
+}
+
+async function reportStartFailure({ scope, runId, status, error }: { scope: ExecutorScope; runId: string; status: Pick<LiveStatus, 'peerTurns' | 'address'>; error: unknown }) {
+  const cause = error instanceof Error ? error.message : String(error);
+  const detail = `The agent could not stay on for this chat, so this message runs on its own: ${cause} (LIVE_CHAT_LAUNCH_FAILED)`;
+  await emitStatus({ scope, runId, status: { ...status, state: 'unavailable', reason: detail } });
+  await scope.lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'status', label: 'live_chat_unavailable', detail } } });
+}
+
+/** Start a process for the chat in a free pool slot. Undefined when the pool is full or the process
+ *  did not start: run one-shot. */
 async function startLive(state: RegistryState, { scope, staged, spawn, chat, adapter, launch, status }: Admission & {
   chat: LiveChatRunInput; adapter: LiveChatAdapter; launch: LiveLaunch; status: Pick<LiveStatus, 'peerTurns' | 'address'>;
 }): Promise<BoundLiveTurn | undefined> {
   const { input } = staged.prepared.admitted;
   if (state.disposed || state.entries.has(launch.key)) throw new LiveChatLaunchError('The chat changed during launch. Reopen it and send your message again.', 'LIVE_CHAT_CHANGED');
-  const entry = createEntry(state, { scope, chat, adapter, launch });
+  const scratch = holdScratchCleanup(scope, input.runId);
+  const entry = createEntry(state, { scope: scratch.scope, chat, adapter, launch });
   if (!await state.live.pool.reserve(entry)) {
     state.entries.delete(launch.key);
     await reportPoolFull({ scope, runId: input.runId, status, limit: state.live.pool.limit });
     return;
   }
-  const bound = await startReserved(state, { entry, spawn, ...sessionBinding({ input, launch, staged }) });
-  if (bound) {
+  let bound: BoundLiveTurn | undefined;
+  try {
+    bound = await startReserved(state, { entry, spawn, ...sessionBinding({ input, launch, staged }) });
+  } catch (error) {
+    if (!fallsBackOneShot(state, { scope, runId: input.runId, error })) {
+      await scratch.settle();
+      throw error;
+    }
+    scratch.handBack();
+    await reportStartFailure({ scope, runId: input.runId, status, error });
+    return;
+  }
+  if (!bound) scratch.handBack();
+  else {
+    await scratch.settle();
     await state.relay?.hold({ address: launch.name, chat, state: 'awake', aliases: [legacyPeerName(launch)] }).catch(() => state.logger.warn({ message: 'The chat’s peer address could not be marked awake.' }));
     await emitStatus({ scope, runId: input.runId, status: { ...status, state: 'awake' } });
   }
