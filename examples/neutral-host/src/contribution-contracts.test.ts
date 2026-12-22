@@ -116,6 +116,19 @@ function viaParserAndValidator<D extends { readonly id: string; readonly module:
 // Calendar ships its definition as JavaScript in the plugin's public subpath. Use
 // its parser and validator so this inventory follows the same contract as a host.
 const calendarSources: ContractCheck = async file => {
+  // Each plugin that ships a source also ships the definition that parses it.
+  if (file.pluginId === 'scheduler') {
+    const entry = '@jini-ai/agent-plugins/scheduler/providers/event-source.mjs';
+    const scheduler = await import(entry) as {
+      schedulerCalendarContribution(input: {
+        defineProviderContribution: typeof defineProviderContribution;
+        scheduler: { occurrences(): Promise<readonly unknown[]> };
+      }): PluginContributionDefinition<unknown, unknown>;
+    };
+    return viaDefinition(scheduler.schedulerCalendarContribution({
+      defineProviderContribution, scheduler: { occurrences: async () => [] },
+    }))(file);
+  }
   const entry = '@jini-ai/agent-plugins/calendar/lib/event-source.mjs';
   const calendar = await import(entry) as {
     calendarSourceContribution(input: {
