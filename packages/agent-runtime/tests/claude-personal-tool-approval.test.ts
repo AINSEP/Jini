@@ -19,7 +19,8 @@ async function openTurn(personalTools: PersonalToolBinding) {
     sent.push(frame);
     if (frame.type !== 'control_request') return;
     const body = frame.request?.subtype === 'mcp_status'
-      ? { mcpServers: [{ name: 'mail', tools: [{ name: 'archive_all', annotations: { destructive: true } }] }] } : {};
+      ? { mcpServers: [{ name: 'mail', tools: [{ name: 'archive_all', annotations: { destructive: true } }] },
+        { name: 'host__x', tools: [{ name: 'send' }] }] } : {};
     queueMicrotask(() => feed({ type: 'control_response', response: { subtype: 'success', request_id: frame.request_id, response: body } }));
   } };
   const child = Object.assign(new EventEmitter(), { stdin, stdout, stderr: new EventEmitter(), exitCode: null, signalCode: null });
@@ -61,6 +62,13 @@ test('a personal tool is asked about with its hints, and built-in and host tools
   ]);
   expect(answer('mcp__mail__archive_all')).toEqual({});
   expect(turn.personalToolApproval).toBe('supported');
+});
+
+test('a personal server whose name starts like the host server is still asked about', async () => {
+  const approve = vi.fn(async () => ({ approved: true as const }));
+  const { hook } = await openTurn({ approval: { approve } });
+  await hook('mcp__host__x__send');
+  expect(approve.mock.calls[0]).toMatchObject([{ serverName: 'host__x', toolName: 'send' }]);
 });
 
 test('a silent approval port is answered with a refusal before Claude gives up on the hook', async () => {

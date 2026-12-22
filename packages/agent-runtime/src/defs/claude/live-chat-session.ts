@@ -2,8 +2,8 @@ import type { ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { StringDecoder } from 'node:string_decoder';
-import { askPersonalToolApproval, PERSONAL_TOOL_APPROVAL_TIMEOUT_MS, type PersonalToolBinding } from '@jini-ai/core';
-import { personalHookCall, toolHints, type PersonalHookCall, type ToolHints } from './personal-tool-hook.js';
+import { askPersonalToolApproval, PERSONAL_TOOL_APPROVAL_TIMEOUT_MS, type PersonalToolBinding, type PersonalToolContext } from '@jini-ai/core';
+import { personalHookCall, resolveHookCall, toolHints, type PersonalHookCall, type ToolHints } from './personal-tool-hook.js';
 import type { BoundLiveTurn as RuntimeBoundLiveTurn, Frame, LiveBinding, LiveChatLaunchError, LiveTurnSink as RuntimeLiveTurnSink, RuntimeLiveSession, RuntimeLiveSessionPorts } from '@jini-ai/core/contracts/agents/live-chat-session';
 
 type LivePlatform = { child: ChildProcess; stderr: Buffer; signal: NodeJS.Signals };
@@ -84,7 +84,7 @@ class ClaudeStreamJsonSession implements LiveSession {
   private personal: PersonalToolBinding | undefined;
   /** Hook requests waiting on a person, by request id. */
   private readonly asking = new Map<string, AbortController>();
-  private hints: Promise<ToolHints> | undefined;
+  private status: Promise<Frame | undefined> | undefined;
   private peerTurn: Peer | undefined;
   private peerDone: Promise<void> | undefined;
   private resolvePeer: (() => void) | undefined;
@@ -230,26 +230,34 @@ class ClaudeStreamJsonSession implements LiveSession {
     this.respond(frame.request_id, this.hookResult(allowed ? undefined : PEER_TOOLS_REFUSAL));
   }
 
-  /** Read once per turn. Without hints a call is still judged by its name and input. */
-  private readHints(): Promise<ToolHints> {
-    return this.hints ??= this.control({ subtype: 'mcp_status' }).then(reply => toolHints({ body: reply.body }));
+  /** Read once per turn. Without it a call is still judged by its name and input. */
+  private readStatus(): Promise<Frame | undefined> {
+    return this.status ??= this.control({ subtype: 'mcp_status' }).then(reply => reply.body);
   }
 
-  private async askPersonal(requestId: string, { toolId, ...call }: PersonalHookCall, { approval, preapproved }: PersonalToolBinding) {
+  private async askPersonal(requestId: string, hooked: PersonalHookCall, binding: PersonalToolBinding) {
     const turn = new AbortController();
     this.asking.set(requestId, turn);
     const { principalId, chatId } = this.ports.chat;
     const turnId = this.runId;
-    const hint = (await this.readHints()).get(toolId);
-    const decision = await askPersonalToolApproval({ port: approval, call: { ...call, ...hint }, context: {
+    const body = await this.readStatus();
+    const resolved = resolveHookCall({ call: hooked, body, hostServerName: this.ports.requiredServerName });
+    const decision = resolved ? await this.decide(resolved, binding, {
       conversationId: chatId, principalId, turnId, signal: turn.signal,
-      ...(preapproved ? { preapproved: () => preapproved({ executionId: call.callId, toolId, input: call.input }) } : {}),
-    } });
+    }, toolHints({ body })) : { approved: true as const };
     this.asking.delete(requestId);
     if (this.closing) return;
     // A late yes must not run a tool in a turn that has since ended or been handed to a peer.
     const stillOpen = !turn.signal.aborted && this.toolsOpen();
     this.respond(requestId, this.hookResult(!decision.approved ? decision.reason : stillOpen ? undefined : PEER_TOOLS_REFUSAL));
+  }
+
+  private decide({ toolId, ...call }: PersonalHookCall, { approval, preapproved }: PersonalToolBinding,
+    context: PersonalToolContext, hints: ToolHints) {
+    return askPersonalToolApproval({ port: approval, call: { ...call, ...hints.get(toolId) }, context: {
+      ...context,
+      ...(preapproved ? { preapproved: () => preapproved({ executionId: call.callId, toolId, input: call.input }) } : {}),
+    } });
   }
 
   /**
@@ -501,7 +509,7 @@ class ClaudeStreamJsonSession implements LiveSession {
     this.ownerMessageId = randomUUID();
     this.failed = false;
     this.personal = staged.personalTools;
-    this.hints = undefined;
+    this.status = undefined;
     const unsubscribe = this.ports.onCancelRequested({ runId: this.runId, listener: () => { void this.stop(); } });
     try {
       if (this.settling) await this.settling;
