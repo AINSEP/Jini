@@ -1,7 +1,6 @@
 import type { FormEvent, ReactNode } from 'react';
 import { CANVAS_ROOT, canvasParent, type CanvasCatalog, type CanvasDocument, type CanvasNode } from './core/index.js';
 import { canvasChildSlot } from './core/child-slots.js';
-import { isCanvasJsonObject } from './core/document.js';
 import type { CanvasPaletteItem, CanvasSettingsProps } from './ports.js';
 
 export type CanvasText = (text: string) => string;
@@ -70,30 +69,5 @@ export function Palette({ items, add, t }: {
     <label>{t('Component palette')} <select name="component">{items.map(item =>
       <option key={item.component} value={item.component}>{item.label}</option>)}</select></label>
     <button type="submit">{t('Add component')}</button>
-  </form>;
-}
-
-function parseSettings(value: FormDataEntryValue | null): unknown {
-  try { return typeof value === 'string' ? JSON.parse(value) : undefined; }
-  catch { return undefined; }
-}
-
-export function DefaultSettings({ node, apply, close, onInvalid, t }: CanvasSettingsProps & {
-  t: CanvasText; onInvalid: () => void;
-}): ReactNode {
-  const submit = (event: FormEvent<HTMLFormElement>): void => {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const props = parseSettings(form.get('props'));
-    if (!isCanvasJsonObject(props)) return onInvalid();
-    const label = form.get('label');
-    const edit = { kind: 'configure' as const, id: node.id, props, ...(label ? { label: String(label) } : {}) };
-    if (apply(edit)) close();
-  };
-  return <form onSubmit={submit}>
-    <label>{t('Component label')} <input name="label" defaultValue={node.label} /></label>
-    <label>{t('Properties JSON')} <textarea name="props" defaultValue={JSON.stringify(node.props, null, 2)} /></label>
-    <button type="submit">{t('Apply settings')}</button>
-    <button type="button" onClick={close}>{t('Close settings')}</button>
   </form>;
 }

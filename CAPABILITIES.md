@@ -934,7 +934,9 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 | `@jini-ai/canvas/board` | Snap grouped card drags with opt-in scene drivers and show transient alignment lines and adjacent gaps. Observe native drag gaps in the Excalidraw adapter. | `BoardCanvasProps.snap`, `BoardScenePort`, `BoardCardDrag` |
 | `@jini-ai/canvas/adapters/grida-snap` | Bind optional Grida snap and distance math. | `createGridaSnap` |
 | `@jini-ai/canvas/views` | Edit Canvas pages with incoming revision rebases. | `CanvasEditor`, `CanvasIncomingRevisionPort` |
+| `@jini-ai/canvas/views` | Edit a component's props as fields drawn from its catalog schema, bind properties to page data, and follow draft changes. | `CanvasNodeSettings`, `CanvasDataOptions`, `CanvasSchemaFor` |
 | `@jini-ai/canvas/views/core` | Rebase Canvas documents with configurable order for concurrent child appends. | `rebaseCanvas` |
+| `@jini-ai/canvas/views/core` | Read a catalog component's props as JSON Schema and check props with the catalog's own parse. | `canvasPropsSchema`, `canvasPropsProblems` |
 | `@jini-ai/canvas/settings-form` | Let a person edit settings described by a JSON Schema without writing JSON: lists of objects, empty values, host-supplied sub-schemas and rules, and a data picker behind a binding port. | `SchemaForm`, `schemaProblems`, `hasUnparsedInput`, `SchemaBindingPort` |
 | `@jini-ai/canvas/sketch-editor`, `@jini-ai/canvas/adapters/excalidraw` | Save editable drawing SVG through an optional engine and host callback. | `SketchEditor`, `SketchEditorEnginePort`, `SketchExportToSvgOptions`, `SketchSvgExport` |
 | `@jini-ai/canvas/prototype` | Play click, hover and timed prototype links over inert previews with overlay focus and Back. | `PrototypePlayer`, `PrototypePlayerProps`, `PrototypeMeasureRequest`, `PrototypePlayerError` |
