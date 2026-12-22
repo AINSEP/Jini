@@ -15,12 +15,13 @@ export function scriptsDeliveredWhenConsentOff({ scripts, config }: {
   });
 }
 
-/** Known trackers gain their category even when nobody declared one; removed hosts are dropped.
+/** Known trackers gain their category even when nobody declared one; removed hosts are dropped and
+ * kept ones lose any declared category, so they load without asking.
  * @complexity O(scripts × listed hosts). */
 export function holdTrackerScripts({ scripts }: { scripts: readonly DeclaredScript[] }, { choices }: { choices?: HostChoices | undefined } = {}): DeclaredScript[] {
   return scripts.flatMap(script => {
     const hold = trackerHold({ src: script.src }, { choices });
-    if (!hold) return [script];
+    if (!hold) return [matchTracker({ src: script.src }) ? { src: script.src } : script];
     if (hold.category === '') return [];
     return [onlyNecessary(script.consent) ? { ...script, consent: [hold.category] } : script];
   });

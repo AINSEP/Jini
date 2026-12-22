@@ -56,6 +56,13 @@ describe('a declared known tracker', () => {
     expect(declaredScriptDelivery({ scripts }, { choices: choose('remove') })).toEqual({ head: expect.stringContaining('/theme/app.js'), scripts: [] });
   });
 
+  it('loads without asking once kept, although a category was declared and the banner is on', () => {
+    const ads = { src: '/ads.js', consent: ['marketing' as const] };
+    const delivery = declaredScriptDelivery({ scripts: [{ ...gtag, consent: ['analytics'] }, ads] }, { choices: choose('keep') });
+    expect(delivery.head).toContain('googletagmanager');
+    expect(delivery.scripts).toEqual([ads]);
+  });
+
   it('is reported with its own code and host so the host can show a card', () => {
     const report = consentDeclarationReadiness({ html: '', scripts: [gtag, { src: '/ads.js', consent: ['marketing'] }], runtimeSlot: true, bannerMode: 'off' });
     expect(report.warnings.map(({ code, host }) => [code, host])).toEqual([
