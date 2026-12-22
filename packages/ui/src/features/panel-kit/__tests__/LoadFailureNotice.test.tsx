@@ -25,3 +25,9 @@ test('retries once at a time, keeps focus on the button and copies the reference
   expect(writeText).toHaveBeenCalledWith({ text: 'ref-1' });
   expect(screen.getByText('Copied')).toBeTruthy();
 });
+
+test("shows the server's reason inside the same alert as what failed", () => {
+  render(<LoadFailureNotice message="Could not load the list." detail="Database is locked (STORE_BUSY)"
+    onRetry={() => {}} retryLabel="Try again" retryingLabel="Trying again" />);
+  expect(screen.getByRole('alert').textContent).toBe('Could not load the list.Database is locked (STORE_BUSY)');
+});

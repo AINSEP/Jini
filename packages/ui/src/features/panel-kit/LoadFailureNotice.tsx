@@ -13,6 +13,8 @@ export interface LoadFailureReference {
 export interface LoadFailureNoticeProps extends CopyToClipboardOptions {
   /** What could not be loaded, in the host's words. */
   readonly message: string;
+  /** The server's own reason, shown as plain text under `message`. */
+  readonly detail?: string | undefined;
   /** Returning a promise keeps the button busy until it settles. */
   readonly onRetry: () => unknown;
   readonly retryLabel: string;
@@ -31,12 +33,15 @@ export interface LoadFailureNoticeProps extends CopyToClipboardOptions {
  * Each finished retry re-inserts the message, so a second failure with the same words is announced again.
  * Styles: `@jini-ai/ui/load-failure.css`.
  */
-export function LoadFailureNotice({ message, onRetry, retryLabel, retryingLabel, retrying = false, reference,
+export function LoadFailureNotice({ message, detail, onRetry, retryLabel, retryingLabel, retrying = false, reference,
   size = 'inline', className, ...ports }: LoadFailureNoticeProps) {
   const { busy, attempt, retry } = useLoadRetry({ onRetry, retrying });
   return (
     <div className={['jini-load-failure', `jini-load-failure--${size}`, className].filter(Boolean).join(' ')}>
-      <div role="alert"><p key={attempt} className="jini-load-failure-message">{message}</p></div>
+      <div role="alert">
+        <p key={`message-${attempt}`} className="jini-load-failure-message">{message}</p>
+        {detail ? <p key={`detail-${attempt}`} className="jini-load-failure-detail">{detail}</p> : null}
+      </div>
       {reference ? <ReferenceLine reference={reference} ports={ports} /> : null}
       <button type="button" className="jini-load-failure-retry" aria-disabled={busy} onClick={() => void retry()}>
         {busy ? retryingLabel : retryLabel}
