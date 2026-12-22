@@ -2897,6 +2897,18 @@
       "id": "7986724c0871",
       "reason": "Obsolete: the hand-written token pattern it explained is gone. es-module-lexer finds the specifiers now, and the new comment says why."
     },
-    { "id": "ecc72a44ba06", "reason": "Obsolete: ChatPane has a `reporter` prop now, so the test passes one instead of wrapping the queue hook." }
+    { "id": "ecc72a44ba06", "reason": "Obsolete: ChatPane has a `reporter` prop now, so the test passes one instead of wrapping the queue hook." },
+    {
+      "id": "e7ff4f95f006",
+      "reason": "Obsolete: candidates are now read outside the write transaction so that no write waits for the scan, and each delete checks eligibility again. The header of retention-pruning.ts says so. The sentence about an expired batch and younger rows is kept there."
+    },
+    {
+      "id": "5138a5d542f6",
+      "reason": "Replaced: the doc comment on the pruning entry point in retention-pruning.ts now says that the host measures the storage in use."
+    },
+    {
+      "id": "0ca2494e6bc7",
+      "reason": "Obsolete: the function that measured the WAL file is gone. Storage is measured from the pages in use, so databases without a WAL need no special case."
+    }
   ]
 }

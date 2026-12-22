@@ -36,6 +36,7 @@ function checkpoint(db: SqliteTraceDatabase) {
 function measureUsedBytes(db: SqliteTraceDatabase): () => Promise<number> {
   let recycled = false;
   return async () => {
+    // Recycle committed WAL frames before making any pressure decision.
     if (!recycled) await checkpoint(db);
     recycled = true;
     const [pages] = await db.query({
