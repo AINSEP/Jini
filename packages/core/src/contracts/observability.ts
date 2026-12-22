@@ -54,6 +54,20 @@ export interface OperationTrackingOutcome { outcome: string; failed: boolean; at
 export interface OperationTracker extends TrackerScope { end(outcome: OperationTrackingOutcome): void; traceIds?(): TraceIds | undefined; }
 /** Correlation assigned by an active tracing implementation; readers never generate IDs. */
 export interface TraceIds { readonly traceId: string; readonly spanId: string; }
+/** Work that already happened, measured where it ran (a browser page, a child process). Calling a
+ * tracker's start and end back to back would time the delivery instead, so the times are handed over.
+ * `kind` and `name` are fixed labels, bounded like every other signal: a route pattern, never a raw path. */
+export interface FinishedOperation {
+ kind: string;
+ name: string;
+ /** Epoch milliseconds. */
+ startedAt: number;
+ durationMs: number;
+ outcome: string;
+ failed: boolean;
+ attributes?: OperationAttributes;
+ traceparent?: string;
+}
 /**
  * An error worth an incident report (an error tracker's issue; a trace's exception event), as
  * opposed to an expected failure a tracker's outcome already records. `error` is handed over raw:
@@ -90,6 +104,9 @@ export interface ObservabilityPort {
  trackOutboundCall(input: OutboundCallTrackingInput): OutboundCallTracker;
  trackAgentRun(input: AgentRunTrackingInput, options?: AgentRunTrackingOptions): AgentRunTracker;
  trackOperation(input: OperationTrackingInput): OperationTracker;
+ /** Stores already finished work with its own times. Optional, so ports written before it still
+  * satisfy the contract: call {@link recordFinishedOperation}, which falls back for them. */
+ recordFinished?(operation: FinishedOperation): void;
  /** Called inside a tracker's run() it is attributed to that tracker's work. False refuses local admission; void accepts it. */
  reportError(report: ErrorReport): boolean | void | Promise<boolean | void>;
  /** Configuration only; the host owns crash collection, consent and upload lifecycle. */
@@ -162,6 +179,7 @@ const NOOP_PORT: ObservabilityPort = Object.freeze({
  trackAgentRun: () => NOOP_SIGNAL_TRACKER,
  trackOperation: () => NOOP_SIGNAL_TRACKER,
  reportError: () => false,
+ recordFinished: () => {},
  metric: () => {},
 });
 /** Creates disabled telemetry; every request shares one frozen tracker without allocation. */
@@ -172,6 +190,74 @@ export function createNoopObservabilityPort(_required: Record<string, never>): O
  * off, so a disabled install pays no per-query or per-call indirection, not merely no export. */
 export function isNoopObservabilityPort(port: ObservabilityPort): boolean {
  return port === NOOP_PORT;
+}
+
+/** Hands finished work to a port. One without `recordFinished` gets an operation that carries the
+ * measured duration as `duration_ms`, because its own clock only sees this call.
+ * @complexity O(1) plus the number of attributes. */
+export function recordFinishedOperation({ port, operation }: { port: ObservabilityPort; operation: FinishedOperation }): void {
+ if (port.recordFinished) { port.recordFinished(operation); return; }
+ const { name, durationMs, outcome, failed, traceparent } = operation;
+ const attributes = { ...operation.attributes, duration_ms: durationMs };
+ port.trackOperation({ name, attributes, ...(traceparent === undefined ? {} : { traceparent }) }).end({ outcome, failed, attributes });
+}
+
+/* ---------- timing reports over a local trace store ---------- */
+export type TraceTimingSort = 'count' | 'failed' | 'p50' | 'p90' | 'p95' | 'p99' | 'max' | 'total' | 'lastSeen';
+export interface TraceTimingFilter {
+ /** Epoch milliseconds, inclusive, compared with each row's start. */
+ since?: number;
+ until?: number;
+ /** Span kinds (`http.request`, `db.query`, ...) plus `tool_call`, `turn` and `run`. */
+ kinds?: readonly string[];
+ /** Case-sensitive substring of the grouped name. */
+ nameContains?: string;
+ /** Bounded by the reader. */
+ limit?: number;
+}
+export interface TraceTimingsQuery extends TraceTimingFilter { sort?: TraceTimingSort; }
+/** One kind and name. Percentiles are nearest-rank: the smallest recorded duration that at least
+ * that share of the rows does not exceed. */
+export interface TraceTimingRow {
+ kind: string;
+ name: string;
+ count: number;
+ failed: number;
+ p50Ms: number;
+ p90Ms: number;
+ p95Ms: number;
+ p99Ms: number;
+ maxMs: number;
+ totalMs: number;
+ /** Start of the newest row, epoch milliseconds. */
+ lastSeenAt: number;
+}
+export interface TraceTimingsReport {
+ rows: readonly TraceTimingRow[];
+ /** True when the limit cut groups off. */
+ truncated: boolean;
+}
+export interface TimedTraceSpan {
+ spanId: string;
+ parentSpanId: string | null;
+ kind: string;
+ name: string;
+ startedAt: number;
+ /** Null while the work is still running. */
+ durationMs: number | null;
+ failed: boolean;
+}
+/** One slow span with what ran under it (its queries and calls), oldest first. */
+export interface SlowTrace {
+ traceId: string | null;
+ span: TimedTraceSpan;
+ children: readonly TimedTraceSpan[];
+ childrenTruncated: boolean;
+}
+/** The two reads a host hands to the timing tools; a trace store implements it over its own file. */
+export interface TraceTimingsReader {
+ readTimings(query?: TraceTimingsQuery): Promise<TraceTimingsReport>;
+ readSlowest(filter?: TraceTimingFilter): Promise<readonly SlowTrace[]>;
 }
 
 /** Shared limits for the browser-to-host observability transport. */
@@ -188,6 +274,9 @@ export interface LocalTraceOpenOptions {
  /** Tags stored with every record; the store defaults them to `default` and `unknown`. */
  scenario?: string;
  commit?: string;
+ /** `'metadata'` keeps names, times and outcomes but no prompt, result or message text. The store's
+  * default is `'full'`. The host decides; Jini reads no environment variable for it. */
+ capture?: 'full' | 'metadata';
 }
 
 export type LocalTraceOpener = (
