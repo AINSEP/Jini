@@ -166,7 +166,10 @@ loaders: {
 ```
 
 Bind `open` and `patch` to the workspace editor service. Optionally supply
-`download`, `pick`, `ask`, `select`, and a numeric `mountChart` slot. Import
+`download`, `pick`, `ask`, `select`, and a numeric `mountChart` slot. Pass
+`subscribe(target, changed)` to follow edits made outside the page, such as in the
+assistant chat. Call `changed()` after each one; the page reopens the workbook once
+its own save finishes. `subscribe` may return a teardown callback. Import
 `@jini-ai/office/spreadsheets/styles.css` for the editor chrome and
 `@jini-ai/office/spreadsheets/univer.css` for the default grid adapter styles.
 

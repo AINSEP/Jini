@@ -65,3 +65,108 @@ test('routes the shared Office catalog to the spreadsheet editor with an opaque 
   assert.equal(root.childElementCount, 0);
   window.close();
 });
+
+/** One open workbook whose timers, grid and outside changes the test drives by hand. */
+function followedSheet() {
+  const { window } = new JSDOM(fragment);
+  const timers = new Set();
+  Object.assign(window, {
+    ResizeObserver: class { observe() {} disconnect() {} },
+    matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+    setTimeout: callback => { timers.add(callback); return callback; },
+    clearTimeout: callback => timers.delete(callback),
+  });
+  for (const size of ['clientWidth', 'clientHeight']) Object.defineProperty(window.HTMLElement.prototype, size, { value: 100 });
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const tick = () => {
+    const due = [...timers];
+    timers.clear();
+    for (const callback of due) callback();
+    return settle();
+  };
+  const root = window.document.querySelector('section');
+  const target = { ref: 'budget' };
+  const sheet = { window, settle, tick, revision: 1, opened: 0, mounted: 0, unsubscribed: 0, editing: false, patches: [],
+    hold: undefined, grid: undefined, notify: undefined, title: () => root.querySelector('[data-title]').textContent };
+  const snapshot = () => ({ title: 'Budget ' + sheet.revision, revision: sheet.revision, pending: 0, canUndo: false, charts: [],
+    workbook: { format: 'xlsx', worksheets: [{ name: 'Data', rows: 1, columns: 1, cells: [] }] } });
+  sheet.app = mountOfficeSpreadsheets({ root }, {
+    target,
+    appearance: () => ({ locale: 'en', dark: false }),
+    bindings: {
+      open: async () => { sheet.opened++; await sheet.hold; return snapshot(); },
+      patch: async input => { sheet.patches.push(input.revision); sheet.revision++; return snapshot(); },
+    },
+    loadGrid: async () => options => {
+      sheet.mounted++;
+      sheet.grid = options;
+      return { selection: () => undefined, capture: () => ({}), editing: () => sheet.editing, setDark() {}, setLocale() {}, dispose() {} };
+    },
+    subscribe: (subscribed, changed) => {
+      assert.deepEqual(subscribed, target);
+      sheet.notify = changed;
+      return () => { sheet.unsubscribed++; };
+    },
+  });
+  return sheet;
+}
+
+test('reopens the workbook after an outside change, once the open cell edit is saved', async () => {
+  const sheet = followedSheet();
+  await sheet.app.ready;
+  await sheet.settle();
+  sheet.revision = 2;
+  sheet.notify();
+  await sheet.settle();
+  assert.equal(sheet.title(), 'Budget 2');
+
+  sheet.editing = true;
+  sheet.grid.onEditing();
+  sheet.notify();
+  await sheet.tick();
+  assert.equal(sheet.opened, 2);
+  sheet.editing = false;
+  await sheet.tick();
+  assert.equal(sheet.title(), 'Budget 3');
+  await sheet.tick();
+  assert.equal(sheet.opened, 3);
+
+  sheet.grid.onEditing();
+  sheet.notify();
+  sheet.app.destroy();
+  await sheet.tick();
+  assert.equal(sheet.opened, 3);
+  assert.equal(sheet.unsubscribed, 1);
+  sheet.window.close();
+});
+
+test('keeps a cell edit that starts while an outside change is loading', async () => {
+  const sheet = followedSheet();
+  await sheet.app.ready;
+  await sheet.settle();
+  let release;
+  sheet.hold = new Promise(resolve => { release = resolve; });
+  sheet.revision = 2;
+  sheet.notify();
+  sheet.grid.onEditing();
+  release();
+  await sheet.settle();
+  assert.equal(sheet.mounted, 1);
+  assert.equal(sheet.title(), 'Budget 1');
+  await sheet.tick();
+  assert.deepEqual(sheet.patches, [1]);
+  sheet.app.destroy();
+  sheet.window.close();
+});
+
+test('keeps the grid when an outside change left the workbook as it was', async () => {
+  const sheet = followedSheet();
+  await sheet.app.ready;
+  await sheet.settle();
+  sheet.notify();
+  await sheet.settle();
+  assert.equal(sheet.opened, 2);
+  assert.equal(sheet.mounted, 1);
+  sheet.app.destroy();
+  sheet.window.close();
+});

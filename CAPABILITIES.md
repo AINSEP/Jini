@@ -1108,6 +1108,17 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 |`.`|`catalog/sql` `checkout-browser` `http` `http/purchase` `money` `react` `repo` `tools`|
 |`payments`|`client` `kernel` `ledger/sql` `testkit` `tools`|
 
+## capability · `@jini-ai/computer-use`
+
+[README](packages/computer-use/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aicomputer-use)
+
+| Entry point | What it does | Key exports |
+|---|---|---|
+| `@jini-ai/computer-use` | Desktop computer use under a person-granted, audited control session; the host passes its own app in `restrictedApps`. | `createComputerUseService`, `ComputerUseDriver`, `computerMcpTools` |
+| `@jini-ai/computer-use/cua` | Drive the desktop through Cua Driver, and install its pinned release. | `createCuaDriver`, `cuaProviderEntry`, `install` |
+| `@jini-ai/computer-use/sqlite` | Keep the computer-use audit trail and provider choice in SQLite. | `createSqliteComputerAudit`, `createSqliteComputerSettings` |
+| `@jini-ai/computer-use/testing` | Test hosts and drivers without touching a real desktop. | `createFakeComputerDriver`, `createFakeComputerPorts`, `runComputerUseDriverConformance` |
+
 ## capability · `@jini-ai/cookie-consent`
 
 [README](packages/cookie-consent/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aicookie-consent)

@@ -17,9 +17,13 @@ function fakeInbox() {
   const sent: Parameters<PeerInboxPort['send']>[0][] = [];
   let failAck = 0;
   let failRead = 0;
+  let failRelease = 0;
   const inbox: PeerInboxPort = {
     hold: input => { holds.push(input); },
-    release: ({ address }) => { released.push(address); },
+    release: ({ address }) => {
+      if (failRelease > 0) { failRelease -= 1; throw new Error('database is locked'); }
+      released.push(address);
+    },
     pendingFor: ({ addresses }) => {
       if (failRead > 0) { failRead -= 1; throw new Error('database is locked'); }
       return mail.filter(message => addresses.includes(message.recipient));
@@ -34,7 +38,8 @@ function fakeInbox() {
   };
   const deliver = (message: Partial<PeerInboxMessage> & { id: string }) =>
     mail.push({ recipient: 'addr', sender: 'terminal', text: 'hello', hops: 0, automatic: false, ...message });
-  return { inbox, mail, holds, released, acks, sent, deliver, failAckOnce: () => { failAck = 1; }, failReadTimes: (n: number) => { failRead = n; } };
+  return { inbox, mail, holds, released, acks, sent, deliver, failAckOnce: () => { failAck = 1; }, failReadTimes: (n: number) => { failRead = n; },
+    failReleaseTimes: (n: number) => { failRelease = n; } };
 }
 
 function fixture() {
@@ -251,6 +256,20 @@ describe('peer relay (record-only delivery)', () => {
     expect(f.pending()).toEqual([]);
     await f.relay.hold({ address: 'late', chat, state: 'awake' });
     expect(f.holds.map(hold => hold.address)).not.toContain('late');
+  });
+
+  it('closes a chat and the relay while the store is locked, and still releases the other addresses', async () => {
+    const f = fixture();
+    await f.relay.hold({ address: 'addr', chat, state: 'awake', aliases: ['old-addr'] });
+    await f.relay.hold({ address: 'other', chat: { ...chat, chatId: 'd' }, state: 'awake' });
+    f.failReleaseTimes(1);
+    await f.relay.releaseWhere({ chatId: 'c' });
+    expect(f.relay.has('addr')).toBe(false);
+    expect(f.released).toEqual(['old-addr']);
+    expect(f.warnings).toEqual([expect.stringContaining('The peer address addr could not be released yet')]);
+    f.failReleaseTimes(1);
+    await f.relay.close();
+    expect(f.warnings).toHaveLength(2);
   });
 
   it('ignores mail for an address it no longer holds and reads nothing for an unknown chat', async () => {

@@ -275,6 +275,22 @@ describe('daemon peer inbox', () => {
     expect(inbox.pendingFor({ addresses: ['chat'] })).toEqual([]);
   });
 
+  it('drops an address on the next heartbeat when its release met a locked store, unless it was held again', () => {
+    const f = fixture();
+    const inbox = f.inbox();
+    const terminal = f.open('terminal');
+    inbox.hold({ address: 'chat-a', state: 'awake' });
+    inbox.hold({ address: 'chat-b', state: 'awake' });
+    const other = f.raw();
+    other.exec('BEGIN IMMEDIATE');
+    expect(() => inbox.release({ address: 'chat-a' })).toThrow('busy');
+    expect(() => inbox.release({ address: 'chat-b' })).toThrow('busy');
+    other.exec('ROLLBACK');
+    inbox.hold({ address: 'chat-b', state: 'asleep' });
+    inbox.heartbeat();
+    expect(terminal.call({ tool: 'list_peers', input: {} })).toEqual({ self: 'terminal', peers: ['chat-b', 'terminal'], asleep: ['chat-b'] });
+  });
+
   it('releases every lease and its timer on close, and stays closed', () => {
     vi.useFakeTimers();
     onTestFinished(() => { vi.useRealTimers(); });
