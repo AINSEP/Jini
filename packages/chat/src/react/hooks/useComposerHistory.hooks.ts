@@ -1,5 +1,6 @@
 import { acceptedInputsFromMessages, type AcceptedChatInput } from '../../core/accepted-input.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
 import type { ChatMessage } from '../../core/messages.js';
 import {
   composerHistoryKeyAction,
@@ -20,15 +21,59 @@ export interface ComposerHistoryController {
   edit: (required: {}, optional?: {}) => void;
 }
 
+interface ReportOption {
+  /** Where storage failures go; the console by default. Recall itself keeps working. */
+  report?: Pick<Logger, 'error'> | undefined;
+}
+
+/** Reports the first failure of a streak; a success re-arms it. The record carries only the error's
+ *  name, because a store's error text or fields can echo the prompts it was asked to keep. */
+function useStreakReport(operation: 'read' | 'write', report: Pick<Logger, 'error'> | undefined) {
+  const failingRef = useRef(false);
+  return {
+    succeeded() { failingRef.current = false; },
+    failed(error: unknown) {
+      if (failingRef.current) return;
+      failingRef.current = true;
+      const logger = report ?? createConsoleLogger({ prefix: '' });
+      logger.error({ message: `[@jini-ai/chat] composer history ${operation} failed:` }, { meta: { errorName: error instanceof Error ? error.name : typeof error } });
+    },
+  };
+}
+
+/** The storage port as recall uses it: capped the same way both ways, a failed read resolves to an
+ *  empty list, a write never rejects, and a port that throws synchronously counts as a failure. */
+function useReportedStorage(
+  { storage, scope, cap }: { storage: ComposerHistoryStoragePort; scope: string; cap: number },
+  { report }: ReportOption = {},
+) {
+  const readReport = useStreakReport('read', report);
+  const writeReport = useStreakReport('write', report);
+  const options = cap === 100 ? {} : { cap };
+  return {
+    read(): Promise<readonly string[]> {
+      return (async () => storage.read({ scope }, options))().then(
+        (loaded) => { readReport.succeeded(); return loaded; },
+        (error: unknown) => { readReport.failed(error); return []; },
+      );
+    },
+    write(entries: readonly string[]): Promise<void> {
+      return (async () => storage.write({ scope, entries }, options))().then(writeReport.succeeded, writeReport.failed).catch(() => {});
+    },
+  };
+}
+
+interface ComposerHistoryOptions extends ReportOption {
+  cap?: number;
+  messages?: readonly ChatMessage[];
+  scope?: string;
+  storage?: ComposerHistoryStoragePort;
+  conversationId?: string | null;
+}
+
 export function useComposerHistory(
   { setRecalledDraft }: { setRecalledDraft: (text: string) => void },
-  { messages = EMPTY_MESSAGES, scope = 'default', storage = browserComposerHistoryStorage, conversationId, cap = 100 }: {
-    cap?: number;
-    messages?: readonly ChatMessage[];
-    scope?: string;
-    storage?: ComposerHistoryStoragePort;
-    conversationId?: string | null;
-  } = {},
+  { messages = EMPTY_MESSAGES, scope = 'default', storage = browserComposerHistoryStorage, conversationId, cap = 100, report }: ComposerHistoryOptions = {},
 ): ComposerHistoryController {
   const browseRef = useRef(createComposerHistoryState({}));
   const [recent, setRecent] = useState<readonly string[]>([]);
@@ -41,6 +86,7 @@ export function useComposerHistory(
   const inputs = useMemo(() => acceptedInputsFromMessages({ messages }), [messages]);
   const seenRef = useRef(new Set(inputs.flatMap(input => [input.id, ...(input.aliases ?? [])])));
   const writeQueueRef = useRef(Promise.resolve());
+  const reported = useReportedStorage({ storage, scope, cap }, { report });
   const current = inputs.map(input => input.text);
   const entries = pendingRef.current.length > 0 ? normalizeComposerHistory({ entries: recent }, { cap }) : mergeComposerHistory({ recent, current }, { cap });
 
@@ -54,7 +100,7 @@ export function useComposerHistory(
     browseRef.current = createComposerHistoryState({});
     // Read after this hook's outstanding writes so an injected async store cannot return stale
     // entries when a scope is revisited. A remounted hook's default storage writes synchronously.
-    void writeQueueRef.current.then(() => storage.read({ scope }, cap === 100 ? {} : { cap })).catch(() => []).then((loaded) => {
+    void writeQueueRef.current.then(() => reported.read()).then((loaded) => {
       if (cancelled) return;
       // Bootstrap an empty recent store from the already-sent current transcript. This
       // makes opening a new chat useful immediately after installing recall; opening an
@@ -109,7 +155,7 @@ export function useComposerHistory(
   useEffect(() => {
     if (hydratedScope !== scope || hydratedPortRef.current !== storage) return;
     // Serialize writes; a slow earlier write must not overwrite a later prompt.
-    writeQueueRef.current = writeQueueRef.current.then(() => storage.write({ scope, entries: normalizeComposerHistory({ entries: recent }, { cap }) }, cap === 100 ? {} : { cap })).catch(() => {});
+    writeQueueRef.current = writeQueueRef.current.then(() => reported.write(normalizeComposerHistory({ entries: recent }, { cap })));
   }, [hydratedScope, recent, scope, storage, cap]);
 
   const navigate = useCallback((input: ComposerHistoryKeyInput, _optional: {} = {}) => {
