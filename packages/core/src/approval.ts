@@ -4,7 +4,7 @@ import type { ToolExecutionContext, ToolExecutionOptions, ToolHandler, ToolRegis
 import { describeErrorForLog } from './model-facing-tool-errors.js';
 import type { IdGenerator } from './primitives/ids.js';
 import { isNonArrayRecord } from './records.js';
-import { APPROVAL_POLICY_APPLIED } from './approval-mark.js';
+import { markApprovalPolicyApplied } from './approval-mark.js';
 import { revalidateApprovalPrecondition, snapshotApprovalPrecondition, type ApprovalPrecondition, type ApprovalPreconditionPort } from './approval-precondition.js';
 
 /** Host-supplied timer port so the approval wait never touches ambient timers. */
@@ -458,7 +458,7 @@ export function applyApprovalPolicy<TDescription>(
 ): ToolRegistration {
   type PreparedPolicy = { actionClass: string; ask: boolean; snapshot?: unknown; precondition?: ApprovalPrecondition | undefined };
   const preconditionPort = optional?.precondition;
-  return { ...registration, [APPROVAL_POLICY_APPLIED]: true, handler: createApprovalHandler({
+  return markApprovalPolicyApplied({ registration: { ...registration, handler: createApprovalHandler({
     prepare: async ({ ctx }): Promise<PreparedPolicy> => {
       const actionClass = classify({ input: ctx.input });
       const ask = asks({ class: actionClass });
@@ -489,5 +489,5 @@ export function applyApprovalPolicy<TDescription>(
       }
       return registration.handler(executionContext, options);
     },
-  }, optional) };
+  }, optional) } });
 }

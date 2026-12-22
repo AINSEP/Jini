@@ -2,7 +2,12 @@ import { createConsoleLogger } from './primitives/logger.js';
 import type { ToolRegistration } from './tool-registry.js';
 
 /** Set by `applyApprovalPolicy`. Enumerable, so it survives a host spreading the registration to wrap it further. */
-export const APPROVAL_POLICY_APPLIED = Symbol.for('jini.approvalPolicyApplied');
+const APPROVAL_POLICY_APPLIED = Symbol.for('jini.approvalPolicyApplied');
+
+export function markApprovalPolicyApplied({ registration }: { readonly registration: ToolRegistration }): ToolRegistration {
+  const marked = { ...registration, [APPROVAL_POLICY_APPLIED]: true };
+  return marked;
+}
 
 const logger = createConsoleLogger({ prefix: '' });
 
