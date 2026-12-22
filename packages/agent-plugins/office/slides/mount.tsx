@@ -2,8 +2,10 @@ import { createRoot } from 'react-dom/client';
 import { OfficeError } from '@jini-ai/office/storage';
 import {
   createDocumentsUi, DeckFilmstrip, DeckInspector, DeckStage, DeckStatus, DeckToolbar, SlidesPage,
-  type DeckActionId, type DocumentsUi, type OfficeBridge,
+  type DeckActionId, type DocumentsUi, type OfficeBridge, type SlideSorterProps,
 } from '@jini-ai/office/slides/react';
+import { emptySortableOrder } from '@jini-ai/ui/sortable';
+import { SortableGroup, SortableGroups, SortableItem } from '@jini-ai/ui/sortable/react';
 
 type MountOptions = {
   root: HTMLElement;
@@ -38,6 +40,21 @@ function bindTransport(invoke: NonNullable<MountOptions['invoke']>, onChanged?: 
   };
 }
 
+/** Drag to reorder for the filmstrip. There is no default slide order, so no move menu. */
+function createSlideSorter(overlayContainer: Element) {
+  const order = emptySortableOrder();
+  return function SlideSorter({ label, disabled, items, onMove, renderItem, translate }: SlideSorterProps) {
+    return <SortableGroups label={label} disabled={disabled} menu={false} order={order} translate={translate}
+      overlayContainer={overlayContainer} onOrderChange={(next, { command }) => {
+        if (command.type === 'move-item') onMove(command.item, (next.groups[0]?.items.indexOf(command.item) ?? -1) + 1);
+      }}>
+      <SortableGroup id="slides" label={label} header={null}>
+        {items.map((item) => <SortableItem key={item.id} id={item.id} label={item.label}>{renderItem(item.id)}</SortableItem>)}
+      </SortableGroup>
+    </SortableGroups>;
+  };
+}
+
 /** The default layout with the host's choice of built-in toolbar actions. */
 function toolbarLayout({ buttons, menu }: NonNullable<MountOptions['toolbar']>) {
   return <>
@@ -54,9 +71,10 @@ export function mountSlides(options: MountOptions) {
   const root = createRoot(options.root);
   const { invoke, toolbar } = options;
   const host = invoke && { invoke, decks: bindTransport(invoke, options.onChanged) };
+  const overrides = { SlideSorter: createSlideSorter(options.root), ...options.ui };
   root.render(host
     ? <SlidesPage bridge={{ ...options.library, decks: host.decks }} editor={toolbar && toolbarLayout(toolbar)}
-      ui={createDocumentsUi(host, { locale: options.locale, translate: options.translate, initialHash: options.initialHash, overrides: options.ui })} />
+      ui={createDocumentsUi(host, { locale: options.locale, translate: options.translate, initialHash: options.initialHash, overrides })} />
     : <p role="status">Slides are unavailable in this host.</p>);
   return { destroy: () => root.unmount() };
 }

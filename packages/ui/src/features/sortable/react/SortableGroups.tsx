@@ -30,6 +30,10 @@ export interface SortableGroupsProps {
   label: string;
   /** Turns off dragging, the menu and the move keys (for example in a collapsed icon rail). */
   disabled?: boolean | undefined;
+  /** `false` removes the "…" button and the right-click and Shift+F10 menu; dragging and Alt+Arrow stay. */
+  menu?: boolean | undefined;
+  /** Where the drag preview is drawn, for hosts whose styles are scoped to one element. Defaults to `document.body`. */
+  overlayContainer?: Element | undefined;
   translate?: SortableTranslate | undefined;
   /** Replaces the default mouse, touch and keyboard sensors. */
   useSensorsHook?: (() => SensorDescriptor<object>[]) | undefined;
@@ -102,7 +106,7 @@ function useSortableGroups(props: SortableGroupsProps, root: RefObject<HTMLDivEl
   const drag = useDrag({ merged, closed: collected.closed, onDrop: (command, target, before) => commit(command, target, { before }) });
   const [menu, setMenu] = useState<MenuRequest>();
   const nav: SortableNavValue = {
-    groups: drag.groups, items: collected.items, labels: collected.labels, closed: collected.closed, disabled: Boolean(props.disabled),
+    groups: drag.groups, hasMenu: props.menu !== false, items: collected.items, labels: collected.labels, closed: collected.closed, disabled: Boolean(props.disabled),
     translate: t, dropInto: drag.dropInto, dragging: Boolean(drag.active), openMenu: setMenu, commit,
   };
   const closeMenu = (restore: boolean) => {
@@ -168,7 +172,7 @@ export function SortableGroups(props: SortableGroupsProps): ReactNode {
   };
   const accessibility = {
     announcements: dragAnnouncements(collected, nav.translate, release.missedDrop),
-    screenReaderInstructions: dragInstructions(nav.translate),
+    screenReaderInstructions: dragInstructions(nav.translate, nav.hasMenu),
   };
   return <SortableNavContext.Provider value={nav}>
     <div ref={root} role="group" aria-label={props.label} className={['jini-sortable', props.className].filter(Boolean).join(' ')} data-part="root"
@@ -179,7 +183,7 @@ export function SortableGroups(props: SortableGroupsProps): ReactNode {
         </SortableContext>
         {typeof document !== 'undefined' && createPortal(<DragOverlay dropAnimation={null} className="jini-sortable-overlay">
           {drag.active && <DragPreview target={drag.active} nav={nav} root={root} />}
-        </DragOverlay>, document.body)}
+        </DragOverlay>, props.overlayContainer ?? document.body)}
       </DndContext>
       <span className="jini-sortable-status" data-part="status" role="status" aria-live="polite">{status}</span>
     </div>

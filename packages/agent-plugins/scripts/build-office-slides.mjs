@@ -1,5 +1,5 @@
 import { build } from 'esbuild';
-import { copyFile, readFile, readdir, unlink, writeFile } from 'node:fs/promises';
+import { readFile, readdir, unlink, writeFile } from 'node:fs/promises';
 import { basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -62,4 +62,6 @@ const modules = assets.map(({ path }) => basename(path));
 const fragment = await readFile(new URL('../ui/office.html', dir), 'utf8');
 const declared = ['slides/styles.css', ...modules.map(name => `slides/${name}`)];
 await writeFile(new URL('../ui/office-built.html', dir), fragment.replace('slides/page.mjs', ['slides/page.mjs', ...declared].join(' ')));
-await copyFile(new URL('slides/styles.css', officeSource), new URL('styles.css', dir));
+// The filmstrip's drag to reorder needs the sorter's base styles; the Slides rules come after and win.
+const sheets = [new URL('../../ui/src/features/sortable/style.css', import.meta.url), new URL('slides/styles.css', officeSource)];
+await writeFile(new URL('styles.css', dir), (await Promise.all(sheets.map(sheet => readFile(sheet, 'utf8')))).join('\n'));

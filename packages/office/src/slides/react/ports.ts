@@ -33,7 +33,20 @@ export interface AnnotationCanvasPort {
   captureFrameRect(): DOMRect | null;
   onSubmit(detail: AnnotationSubmitDetail): Promise<{ ok: boolean; message?: string }>;
 }
+/** A vertical list whose items can be dragged into a new order. */
+export interface SlideSorterProps {
+  label: string;
+  disabled: boolean;
+  /** In the order to show. */
+  items: { id: string; label: string }[];
+  /** A committed move: the item and its new 1-based position. */
+  onMove(id: string, position: number): void;
+  renderItem(id: string): ReactNode;
+  translate: Translate;
+}
 export interface DocumentsUi extends SlideExportControls {
+  /** Adds drag to reorder to the filmstrip. Without it the slides are a plain list. */
+  SlideSorter?: ComponentType<SlideSorterProps>;
   AnnotationCanvas?: ComponentType<{
     active: boolean; port: AnnotationCanvasPort; toolbarHost: HTMLElement | null;
     onActiveChange(active: boolean): void; children: ReactNode;

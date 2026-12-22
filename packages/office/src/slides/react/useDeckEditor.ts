@@ -20,6 +20,8 @@ export interface DeckEditorApi {
   fullscreen: boolean;
   /** Ignored while an action is pending or a draft is open. */
   selectSlide(slideId: string): void;
+  /** Moves a slide to a 1-based position and selects it. Ignored while pending, with a draft, or in place. */
+  moveSlideTo(slideId: string, position: number): Promise<void>;
   /** Starts or changes the draft. Ignored while an action is pending. */
   editSlide(content: SlideContent): void;
   saveSlide(): Promise<void>;

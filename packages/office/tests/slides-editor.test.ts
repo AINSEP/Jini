@@ -5,14 +5,14 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { blankSlide, slidesHash, type DeckRequest, type DecksBridge, type SlideDeck } from '../src/slides.js';
 import {
   createDocumentsUi, DeckEditor, DeckExportMenu, DeckFilmstrip, DeckInspector, DeckStatus, DeckToolbar, SlidesPage,
-  useDeckEditor, type DeckActionId, type DeckEditorApi, type DocumentsUi, type OfficeBridge,
+  useDeckEditor, type DeckActionId, type DeckEditorApi, type DocumentsUi, type OfficeBridge, type SlideSorterProps,
 } from '../src/slides/react/index.js';
 
 const { window } = await vi.hoisted(async () => {
   const { JSDOM: Dom } = await import('jsdom');
   const dom = new Dom('<!doctype html><body></body>', { url: 'https://example.test/' });
   // React reads the DOM globals when it is first imported.
-  for (const name of ['window', 'document', 'navigator', 'location', 'HTMLElement', 'HTMLButtonElement', 'Node'] as const) {
+  for (const name of ['window', 'document', 'navigator', 'location', 'HTMLElement', 'HTMLButtonElement', 'Node', 'Element', 'MutationObserver'] as const) {
     Object.defineProperty(globalThis, name, { value: name === 'window' ? dom.window : dom.window[name], configurable: true, writable: true });
   }
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -33,10 +33,12 @@ function fakeHost(overrides: Partial<DocumentsUi> = {}) {
   const requests: Array<Record<string, unknown>> = [];
   const downloads: string[] = [];
   let added = 0;
+  const failing = new Set<string>();
   const request = async (input: Record<string, any>) => {
     requests.push(input);
     if (input.type === 'list') return [];
     if (input.type === 'export') return { bytes: [1], name: `deck.${input.format}` };
+    if (failing.has(input.type)) throw new Error('nope');
     const deck = decks.get(input.id)!;
     const slides = [...deck.slides];
     const at = slides.findIndex(({ id }) => id === input.slideId);
@@ -46,6 +48,7 @@ function fakeHost(overrides: Partial<DocumentsUi> = {}) {
     }
     if (input.type === 'remove_slide') slides.splice(at, 1);
     if (input.type === 'move_slide') slides.splice(at + (input.direction === 'up' ? -1 : 1), 0, ...slides.splice(at, 1));
+    if (input.type === 'move_to') slides.splice(input.position - 1, 0, ...slides.splice(at, 1));
     const next = { ...deck, slides, revision: deck.revision + 1 };
     decks.set(next.id, next);
     return next;
@@ -55,7 +58,7 @@ function fakeHost(overrides: Partial<DocumentsUi> = {}) {
   const ui = createDocumentsUi({ decks: bridge, invoke }, {
     overrides: { deliverDownload: (_blob, name) => downloads.push(name), ...overrides },
   });
-  return { ui, bridge: { decks: bridge } as OfficeBridge, requests, downloads };
+  return { ui, bridge: { decks: bridge } as OfficeBridge, requests, downloads, failing, decks };
 }
 
 let host: HTMLElement;
@@ -325,4 +328,104 @@ it('closes a pop-up from its named X button', async () => {
   expect(close.querySelector('svg')).not.toBeNull();
   await press(close);
   expect(host.querySelector('dialog')).toBeNull();
+});
+
+/** Stands in for a drag: one button per drop of an item at a position. */
+function FakeSorter({ label, disabled, items, onMove, renderItem }: SlideSorterProps) {
+  return createElement('section', { 'aria-label': label, 'data-disabled': String(disabled) }, items.map((item) => createElement('div', { key: item.id },
+    renderItem(item.id), items.map((_, at) => createElement('button', {
+      key: at, type: 'button', 'aria-label': `drop ${item.label} at ${at + 1}`, onClick: () => onMove(item.id, at + 1),
+    })))));
+}
+const slideTitles = () => [...host.querySelectorAll('.jini-office-slide-thumbnail-cover strong')].map((title) => title.textContent);
+const current = () => host.querySelector('.jini-office-slide-thumbnail[aria-current] strong')?.textContent;
+const drop = (slide: string, position: number) => press(button(`drop ${slide} at ${position}`));
+
+it('moves a slide to a position in one saved step and selects it', async () => {
+  const fake = fakeHost();
+  const api: { current?: DeckEditorApi } = {};
+  await render(editor(fake, createElement(Probe, { into: api })));
+  await act(async () => api.current!.moveSlideTo(uuid(100), 3));
+  await settle();
+  expect(fake.requests).toEqual([{ type: 'move_to', id: uuid(1), revision: 1, slideId: uuid(100), position: 3 }]);
+  expect(api.current!.slide.id).toBe(uuid(100));
+  expect(api.current!.slideIndex).toBe(2);
+  await act(async () => {
+    await api.current!.moveSlideTo(uuid(100), 3);
+    await api.current!.moveSlideTo(uuid(100), 0);
+    await api.current!.moveSlideTo(uuid(100), 4);
+    await api.current!.moveSlideTo(uuid(999), 1);
+  });
+  await act(async () => api.current!.editSlide(blankSlide('bullets', 'Changed')));
+  await act(async () => api.current!.moveSlideTo(uuid(100), 1));
+  expect(fake.requests).toHaveLength(1);
+});
+
+it('keeps the plain slide list without a sorter', async () => {
+  await render(editor(fakeHost()));
+  expect(host.querySelectorAll('.jini-office-slide-filmstrip ol > li')).toHaveLength(3);
+});
+
+it('reorders through the host sorter and saves nothing for a drop in place', async () => {
+  const fake = fakeHost({ SlideSorter: FakeSorter });
+  await render(editor(fake));
+  expect(host.querySelector('.jini-office-slide-filmstrip ol')).toBeNull();
+  await drop('Slide 2 · Two', 2);
+  expect(fake.requests).toEqual([]);
+  await drop('Slide 1 · One', 3);
+  expect(fake.requests.map(({ type }) => type)).toEqual(['move_to']);
+  expect(slideTitles()).toEqual(['Two', 'Three', 'One']);
+  expect(current()).toBe('One');
+});
+
+it('restores the order and says why when a move cannot be saved', async () => {
+  const fake = fakeHost({ SlideSorter: FakeSorter });
+  fake.failing.add('move_to');
+  await render(editor(fake));
+  await drop('Slide 1 · One', 3);
+  expect(fake.requests.map(({ type }) => type)).toEqual(['move_to']);
+  expect(slideTitles()).toEqual(['One', 'Two', 'Three']);
+  expect(host.textContent).toContain('nope');
+});
+
+it('turns the sorter off while there is an unsaved draft', async () => {
+  const fake = fakeHost({ SlideSorter: FakeSorter });
+  await render(editor(fake));
+  await type(titleInput(), 'Unsaved');
+  expect(host.querySelector('section')!.getAttribute('data-disabled')).toBe('true');
+  await drop('Slide 1 · One', 3);
+  expect(fake.requests).toEqual([]);
+});
+
+it('gives the packaged page a sorter without a move menu', async () => {
+  // jsdom has no CSS.escape, which the sorter uses to find the moved row.
+  vi.stubGlobal('CSS', { escape: (value: string) => value });
+  // A variable path keeps the plugin's page source out of this package's type check.
+  const source = '../../agent-plugins/office/slides/mount.tsx';
+  const { mountSlides } = await import(/* @vite-ignore */ source) as {
+    mountSlides(options: { root: HTMLElement; invoke(tool: string, input: object): Promise<unknown>; initialHash: string }): { destroy(): void };
+  };
+  const fake = fakeHost();
+  const sent: string[] = [];
+  const invoke = async (tool: string, input: object) => {
+    sent.push(tool);
+    if (tool === 'deck.list') return [];
+    if (tool === 'deck.open') return fake.decks.get((input as { id: string }).id);
+    const { id, ...rest } = input as { id: string };
+    return fake.bridge.decks.request({ type: tool.slice('deck.'.length), id, ...rest } as never);
+  };
+  let page!: ReturnType<typeof mountSlides>;
+  await act(async () => { page = mountSlides({ root: host.appendChild(document.createElement('div')), invoke, initialHash: slidesHash(uuid(1)) }); });
+  await settle();
+  expect(host.querySelectorAll('.jini-sortable-item')).toHaveLength(3);
+  expect(host.querySelector('[data-part="menu-button"]')).toBeNull();
+  await act(async () => {
+    thumbnails()[0]!.focus();
+    thumbnails()[0]!.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true }));
+  });
+  await settle();
+  expect(sent.filter((tool) => tool === 'deck.move_to')).toHaveLength(1);
+  expect(slideTitles()).toEqual(['Two', 'One', 'Three']);
+  await act(async () => page.destroy());
+  vi.unstubAllGlobals();
 });

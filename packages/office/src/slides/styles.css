@@ -60,6 +60,17 @@
 .jini-office-slide-thumbnail:hover:enabled { background: var(--jini-office-slides-hover-bg, var(--jini-control-hover-neutral-bg, ButtonFace)); }
 .jini-office-slide-thumbnail[aria-current] { background: var(--jini-office-slides-selected-bg, var(--jini-accent-soft, ButtonFace)); border-color: var(--jini-office-slides-accent, var(--jini-accent, Highlight)); }
 .jini-office-slide-thumbnail:disabled { cursor: default; opacity: .6; }
+/* Drag to reorder, when the host supplies a sorter. */
+.jini-office-slide-filmstrip .jini-sortable { --jini-ui-sortable-accent: var(--jini-office-slides-accent, var(--jini-accent, Highlight)); margin: var(--jini-office-slides-space-3, var(--jini-space-3, 0.75rem)) 0; }
+.jini-office-slide-filmstrip .jini-sortable [data-part='header'] { display: none; }
+.jini-office-slide-filmstrip .jini-sortable .jini-office-slide-thumbnail:enabled { cursor: grab; }
+.jini-office-slide-filmstrip .jini-sortable[data-dragging] .jini-office-slide-thumbnail:enabled { cursor: grabbing; }
+.jini-sortable-overlay {
+  --jini-ui-sortable-surface: var(--jini-office-slides-surface, var(--jini-surface, Canvas));
+  --jini-ui-sortable-text: var(--jini-office-slides-fg, var(--jini-text, CanvasText));
+  --jini-ui-sortable-border: var(--jini-office-slides-border, var(--jini-border, GrayText));
+}
+@media (prefers-reduced-motion: reduce) { .jini-office-slide-filmstrip .jini-sortable-item { transition: none !important; } }
 .jini-office-slide-thumbnail-number { text-align: center; font-variant-numeric: tabular-nums; font-size: var(--jini-office-slides-text-2xs, var(--jini-font-size-2xs, .6875rem)); }
 .jini-office-slide-thumbnail-cover {
   display: flex; flex-direction: column; justify-content: center; gap: 3px;
@@ -152,6 +163,9 @@
   gap: var(--jini-office-slides-space-5, var(--jini-space-5, 1.25rem)); min-height: 0; overflow: auto;
 }
 .jini-office-slide-presenter-body > div { align-self: start; }
+/* The body scrolls, so it keeps room for the slide's focus outline on every side. */
+.jini-office-slide-presenter-body { padding: 4px; }
+.jini-office-slide-presenter-body > div:focus-visible { outline: 2px solid var(--jini-office-slides-accent, var(--jini-accent, Highlight)); outline-offset: 2px; }
 /* Equal side columns keep the slide counter centred whatever the title length. */
 .jini-office-slide-presenter-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
 .jini-office-slide-presenter-toolbar h2 {
@@ -178,7 +192,7 @@
 .jini-office-slide-notes { white-space: pre-wrap; overflow-wrap: anywhere; }
 /* The audience view is what a room sees: the slide on black, with the toolbar only on request. */
 .jini-office-slide-presenter.is-audience { padding: 0; background: #000; overflow: hidden; }
-.jini-office-slide-presenter.is-audience .jini-office-slide-presenter-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; overflow: hidden; }
+.jini-office-slide-presenter.is-audience .jini-office-slide-presenter-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0; overflow: hidden; }
 .jini-office-slide-presenter.is-audience .jini-office-slide-presenter-body > div { display: grid; align-content: center; align-self: stretch; min-height: 0; outline: none; }
 .jini-office-slide-presenter.is-audience .jini-office-slide-presenter-body > div .jini-office-slide-preview {
   width: min(100%, calc(100dvh * 16 / 9)); margin-inline: auto; border: 0;
@@ -188,9 +202,13 @@
   position: absolute; inset: 0 0 auto; z-index: 1; margin: 0; padding: var(--jini-office-slides-space-3, var(--jini-space-3, 0.75rem));
   background: var(--jini-bg, Canvas); opacity: 0;
 }
-.jini-office-slide-presenter.is-audience:has(.jini-office-slide-presenter-body > div:hover) .jini-office-slide-presenter-toolbar,
 .jini-office-slide-presenter.is-audience .jini-office-slide-presenter-toolbar:is(:hover, :has(:focus-visible)) { opacity: 1; }
-@media (hover: none) { .jini-office-slide-presenter.is-audience .jini-office-slide-presenter-toolbar { opacity: 1; } }
+/* Without a pointer the toolbar stays shown, in its own row, and the slide fits the space below it. */
+@media (hover: none) {
+  .jini-office-slide-presenter.is-audience .jini-office-slide-presenter-toolbar { position: static; opacity: 1; }
+  .jini-office-slide-presenter.is-audience .jini-office-slide-presenter-body { container-type: size; }
+  .jini-office-slide-presenter.is-audience .jini-office-slide-presenter-body > div .jini-office-slide-preview { width: min(100%, calc(100cqh * 16 / 9)); }
+}
 .jini-office-slide-embed {
   border: 1px solid var(--jini-office-slides-border, var(--jini-border, GrayText)); border-radius: var(--jini-office-slides-r-md, var(--jini-radius-md, .375rem));
   padding: var(--jini-office-slides-space-3, var(--jini-space-3, 0.75rem)); background: var(--jini-office-slides-surface, var(--jini-surface, Canvas)); max-width: 840px;
@@ -207,6 +225,8 @@
   .jini-office-slide-filmstrip { border-inline: 0; border-block-end: 1px solid var(--jini-office-slides-border, var(--jini-border, GrayText)); }
   .jini-office-slide-filmstrip ol { display: flex; overflow-x: auto; }
   .jini-office-slide-thumbnail { width: 120px; }
+  /* The sorter is a vertical list, so a narrow page scrolls it in place instead of sideways. */
+  .jini-office-slide-filmstrip .jini-sortable { max-block-size: 40dvh; overflow-y: auto; }
   .jini-office-slide-properties { border-inline: 0; border-block-start: 1px solid var(--jini-office-slides-border, var(--jini-border, GrayText)); }
 }
 @media (max-width: 680px) {

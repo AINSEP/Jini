@@ -27,8 +27,10 @@ export function dragAnnouncements(labels: Labels, t: SortableTranslate, missedDr
   };
 }
 
-export function dragInstructions(t: SortableTranslate): ScreenReaderInstructions {
-  return { draggable: t('To move this, press Space, then use the arrow keys. Press Space again to drop it, or Escape to cancel. Shift+F10 opens more move options.') };
+export function dragInstructions(t: SortableTranslate, hasMenu = true): ScreenReaderInstructions {
+  return { draggable: t(hasMenu
+    ? 'To move this, press Space, then use the arrow keys. Press Space again to drop it, or Escape to cancel. Shift+F10 opens more move options.'
+    : 'To move this, press Space, then use the arrow keys. Press Space again to drop it, or Escape to cancel.') };
 }
 
 /** The status after a committed command. `before` is the order the command was applied to. */

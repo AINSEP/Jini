@@ -183,3 +183,21 @@ it.each([
     geometry.mockRestore();
   }
 });
+
+it('offers no move menu when it is turned off, and keeps keyboard moves', () => {
+  const onOrderChange = vi.fn();
+  render(<SortableGroups menu={false} order={sortable.emptySortableOrder()} label="Pages" onOrderChange={onOrderChange}>
+    <SortableGroup id="work" label="Work" header={null}>
+      <SortableItem id="inbox" label="Inbox"><a href="/inbox">Inbox</a></SortableItem>
+      <SortableItem id="tasks" label="Tasks"><a href="/tasks">Tasks</a></SortableItem>
+    </SortableGroup>
+  </SortableGroups>);
+  const item = screen.getByRole('link', { name: 'Inbox' });
+  expect(screen.queryByRole('button', { name: /More options/ })).toBeNull();
+  expect(item).toHaveAttribute('aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowDown');
+  expect(fireEvent.contextMenu(item)).toBe(true);
+  fireEvent.keyDown(item, { key: 'F10', shiftKey: true });
+  expect(screen.queryByRole('menu')).toBeNull();
+  fireEvent.keyDown(item, { key: 'ArrowDown', altKey: true });
+  expect(onOrderChange).toHaveBeenCalledOnce();
+});

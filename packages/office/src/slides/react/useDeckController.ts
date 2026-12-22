@@ -91,9 +91,18 @@ function createActions(latest: Latest, run: Run, rename: () => void): DeckEditor
   };
 }
 
-function createDraftControls(latest: Latest, run: Run): Pick<DeckEditorApi, 'selectSlide' | 'editSlide' | 'saveSlide' | 'discardDraft' | 'setTheme'> {
+function createDraftControls(latest: Latest, run: Run): Pick<DeckEditorApi, 'selectSlide' | 'moveSlideTo' | 'editSlide' | 'saveSlide' | 'discardDraft' | 'setTheme'> {
   const busy = () => latest.current.action.pending || latest.current.action.locked();
   return {
+    moveSlideTo: async (slideId, position) => {
+      const { deck, state, write, dirty } = latest.current;
+      const from = deck.slides.findIndex(({ id }) => id === slideId);
+      if (busy() || dirty || from < 0 || position === from + 1 || !(position >= 1 && position <= deck.slides.length)) return;
+      await run(async () => {
+        await write({ type: 'move_to', id: deck.id, revision: deck.revision, slideId, position });
+        state.select(slideId);
+      });
+    },
     selectSlide: (slideId) => { if (!busy() && !latest.current.dirty) latest.current.state.select(slideId); },
     editSlide: (content) => {
       const { state } = latest.current;
