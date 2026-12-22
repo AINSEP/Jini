@@ -44,8 +44,9 @@ export function resolveNativeToolDenies(required: {
 /** Apply a host-selected launch preset. Omitted preserves the caller's existing policy. */
 export function resolveNativeToolPolicy({ def, policy }: {
   def: { id?: string; name?: string; fullCliAccessOnly?: boolean }; policy: RuntimeBuildOptions;
-}, { preset }: { preset?: 'mcp-only' } = {}): RuntimeBuildOptions {
+}, { preset }: { preset?: 'mcp-only' | 'mcp-only-personal' } = {}): RuntimeBuildOptions {
   if (!preset) return policy;
+  if (preset === 'mcp-only-personal') return mcpOnlyPersonalPolicy({ def, policy });
   // Refuse a preset the selected runtime cannot enforce.
   if (def.id !== 'claude') throw new TypeError('This runtime does not support the MCP-only preset');
   return {
@@ -61,6 +62,30 @@ export function resolveNativeToolPolicy({ def, policy }: {
       autoMemoryEnabled: false,
       permissions: { defaultMode: 'dontAsk' },
     }),
+  };
+}
+
+// Claude tools that run commands but are not listed under the `shell` capability.
+const EXTRA_COMMAND_TOOLS = ['PowerShell', 'Monitor', 'REPL'] as const;
+
+/** The operator's own MCP servers and settings stay; shell, file write, web, subagents and workflows are off.
+ * `nativeToolAccess` stays true because Codex inherits personal settings and MCP only then, so each
+ * capability is turned off on its own. An explicit caller OFF for personal MCP or settings is kept.
+ */
+function mcpOnlyPersonalPolicy({ def, policy }: { def: { id?: string }; policy: RuntimeBuildOptions }): RuntimeBuildOptions {
+  if (def.id !== 'claude' && def.id !== 'codex') throw new TypeError('This runtime does not support the mcp-only-personal preset');
+  return {
+    ...policy,
+    cliParity: false,
+    nativeToolAccess: true,
+    nativeCapabilities: {
+      ...policy.nativeCapabilities,
+      shell: false, fileWrite: false, web: false, workflows: false, subagents: false,
+      userMcp: policy.nativeCapabilities?.userMcp ?? true,
+      userSettings: policy.nativeCapabilities?.userSettings ?? true,
+    },
+    disallowedTools: [...new Set([...(policy.disallowedTools ?? []), ...EXTRA_COMMAND_TOOLS])],
+    chromeIntegration: false,
   };
 }
 

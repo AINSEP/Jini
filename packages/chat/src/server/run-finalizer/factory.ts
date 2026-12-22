@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { AgentRunTrackingOutcome } from "@jini-ai/core/contracts/observability";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 import type { Tracker, TrackerSpan } from "@jini-ai/core/contracts/site/diagnostics-observability";
-import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { createConsoleLogger } from "@jini-ai/core/primitives";
 
 import type { ChatMessage } from "../../core/messages.js";
 import type { DurableRecovery, RecoveryTrigger, RunIdPolicy } from "../../core/durable-runs/ports.js";
@@ -100,13 +100,14 @@ const unrefTimers: RunTimerPort = {
 };
 
 /** Default diagnostic sink; cleanup errors are reduced to their class and code. */
+const consoleLogger = createConsoleLogger({ prefix: "[assistant-run-finalizer]" });
 const consoleRunLog: RunLogPort = {
   error({ operation, runId, error }) {
     // A checkpoint is retried; a watch failure ends observation of this attempt.
-    if (operation === "checkpoint") return console.error(`[assistant-run-finalizer] checkpoint of run ${runId} failed`, describeErrorForLog({ err: error }));
-    return console.error(`[assistant-run-finalizer] watching run ${runId} failed`, describeErrorForLog({ err: error }));
+    const action = operation === "checkpoint" ? "checkpoint of" : "watching";
+    consoleLogger.error({ message: `${action} run ${runId} failed` }, { error });
   },
-  warn: ({ error }) => console.warn("[assistant-run-finalizer] attempt resource cleanup unavailable", describeErrorForLog({ err: error })),
+  warn: ({ error }) => consoleLogger.warn({ message: "attempt resource cleanup unavailable" }, { error }),
 };
 
 /** What a terminal write needs. `ledger` is the host's own object, called as `ledger.settle(...)`. */
@@ -201,7 +202,11 @@ async function endAttempt({ registry, watch }: { registry: Registry; watch: Watc
     if (successor === watch || successor?.daemon !== watch.daemon) watch.daemon.release?.({ runId, principalId: watch.principalId }, {});
     await registry.onAttemptEnded({ runId });
   }
-  catch (error) { reportSafely({ report: () => registry.log.warn({ operation: "attempt-cleanup", runId, error }) }); }
+  catch (error) {
+    // RunLogPort is the host's diagnostic channel and receives the original error object.
+    const entry = { operation: "attempt-cleanup" as const, runId, error };
+    reportSafely({ report: () => registry.log.warn(entry) });
+  }
   finally {
     forgetWatch({ registry, watch });
   }
@@ -224,7 +229,8 @@ function startWatch({ registry, watch }: { registry: Registry; watch: Watch }, _
     } catch (error) {
       // A watch failure does not prove that the daemon run ended.
       reportSafely({ report: () => span?.setOutcome({ status: "abandoned", error }) });
-      reportSafely({ report: () => registry.log.error({ operation: "watch", runId, error }) });
+      const entry = { operation: "watch" as const, runId, error };
+      reportSafely({ report: () => registry.log.error(entry) });
     }
   };
   const done = (registry.tracker

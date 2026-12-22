@@ -2,7 +2,7 @@ import { ScopeContext, type RolesScope } from './RolesScope.hooks.js';
 export { useRolesScope } from './RolesScope.hooks.js';
 export type { RolesScope, RolesTabProps, RolesPageProps } from './RolesScope.hooks.js';
 import { createElement } from 'react';
-import { recoverableLazy } from '@jini-ai/ui-kit/react';
+import { recoverableLazy } from './RecoverableLazy.hooks.js';
 import type { ReactNode } from 'react';
 import type { AdminInstance } from '@jini-ai/core/contracts/admin-module';
 import { rolesModule } from '../../roles.module.js';
