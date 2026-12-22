@@ -42,6 +42,7 @@
       "./resource-monitor": "browser",
       "./zoom": "browser",
       "./app-version": "browser",
+      "./build-identity": "browser",
       "./live-views": "browser",
       "./import-handoff": "browser",
       "./site-card.css": "browser",
@@ -245,6 +246,11 @@
       "types": "./dist/features/app-version/use-app-version.d.ts",
       "import": "./dist/features/app-version/use-app-version.js",
       "default": "./dist/features/app-version/use-app-version.js"
+    },
+    "./build-identity": {
+      "types": "./dist/features/build-identity/index.d.ts",
+      "import": "./dist/features/build-identity/index.js",
+      "default": "./dist/features/build-identity/index.js"
     },
     "./live-views": {
       "types": "./dist/features/live-views/index.d.ts",
