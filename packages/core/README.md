@@ -365,6 +365,21 @@ Use `indexCatalogById({ catalog })`, `requireInputRecord({ input })`,
 unclassified or accidentally unwired tools. Domain-specific authorization decisions and denial
 classes remain in the domain or host; registration policy is pass-through after those gates.
 
+## Approval cards
+
+A tool's `metadata.approval.confirmation` is a declaration. It does not raise a card by itself.
+
+- `'policy'`: the host must wrap the registration with `applyApprovalPolicy`, imported with
+  `import { applyApprovalPolicy } from "@jini-ai/core"`. With no wrapper (or other host gate) the
+  tool runs with no card.
+- `'plan'`: the tool's own flow is expected to ask. Check the registration you install: a direct
+  registration of the same tool can run with no card.
+- `'direct'`: no card unless the host has a rule for the tool, or its handler asks.
+
+`projectToolMetadata` returns `policyConfirmationIds` (`'policy'`, `'plan'` and any entry with a
+`rule`) so a host can find the tools to gate. Separately, `ToolExecutor` asks for every descriptor
+with `requiresConfirmation: true`; plugin-contributed tools get it for any value but `'direct'`.
+
 ## Pure path containment
 
 `@jini-ai/core/primitives` exports `pathContains({ root, target }, { caseSensitive?, separator? })`.

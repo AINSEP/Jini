@@ -27,7 +27,7 @@ Use when: A clip such as a phone’s MOV file will not play on your site and nee
 Don't use when: You want to inspect what a clip shows. Use media_view_video.
 Arguments: Get the original video’s asset id from media_list_assets.
 Returns: Read converted, originalId, convertedId, and media for the outcome and new library item.
-Side effects: After approval, creates a separate MP4 copy titled with (web). It uses H.264 video and AAC sound, up to 1920 pixels wide. The original is kept unchanged.
+Side effects: Creates a separate MP4 copy titled with (web). The site may ask the user to approve this. If the user has not decided yet, don't call it: it can run immediately. It uses H.264 video and AAC sound, up to 1920 pixels wide. The original is kept unchanged.
 Fails when: The asset is unavailable or not a video, the file cannot be converted within the size limits, or the conversion is declined. Conversion can take several minutes.`,
   sideEffects: "mutates-durable-state",
   authorization: { permission: "media.upload" },

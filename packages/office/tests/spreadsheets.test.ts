@@ -97,6 +97,12 @@ describe('spreadsheet compatibility', () => {
     expect(new TextDecoder().decode(sheets.encodeResult({ result }))).toBe('label,active,amount\n"Needs, review",true,2\n\'=1+2,true,4\n');
   });
 
+  it('opens a UTF-16 tab-separated CSV export', async () => {
+    const source = { bytes: new Uint8Array(Buffer.from('\uFEFFCampaign\tClicks\r\nCafé\t12\r\n', 'utf16le')), format: 'csv' as const };
+    expect(await sheets.inspect(source)).toMatchObject({ rowCount: 1,
+      columns: [{ name: 'Campaign', type: 'VARCHAR' }, { name: 'Clicks', type: 'DOUBLE' }] });
+  });
+
   it('publishes a detached CSV copy and rejects a result derived from a stale source revision', async () => {
     const { artifacts, sources, sourceWriteback } = createMemoryOffice<string>();
     const sourceRef = 'library-original' as SourceRef;
