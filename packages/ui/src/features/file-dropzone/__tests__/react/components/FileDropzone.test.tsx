@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { createRef, useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { FileDropzone, defaultFileDropzoneHooks } from '../../../react/components/FileDropzone.js';
+import { FileDropzone, defaultFileDropzoneHooks, type FileDropzonePicker } from '../../../react/components/FileDropzone.js';
 import { I18nProvider, type useT } from '../../../../i18n/index.js';
 
 function file(name: string, type = '', size = 10): File {
@@ -17,6 +17,15 @@ function dataTransfer(files: File[]): DataTransfer {
 const useQuotingT: typeof useT = () => (key) => `«${key}»`;
 
 describe('FileDropzone', () => {
+  it('opens the file dialog through the host pickerRef', () => {
+    const pickerRef = createRef<FileDropzonePicker>();
+    const { container } = render(<FileDropzone onFiles={vi.fn()} pickerRef={pickerRef} />);
+    const click = vi.fn();
+    container.querySelector('input[type="file"]')!.addEventListener('click', click);
+    pickerRef.current!.open();
+    expect(click).toHaveBeenCalledTimes(1);
+  });
+
   it('renders a default prompt with no paste mention when enablePaste is not set', () => {
     render(<FileDropzone onFiles={vi.fn()} />);
     expect(screen.getByText('Drag & drop or browse')).toBeInTheDocument();

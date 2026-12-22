@@ -159,6 +159,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Add an inbox for notifications in a React Native app | `@jini-ai/rn-app-modules/notifications` | `NotificationsInboxView`. Search for mobile notifications, notification center. |
 | Supervise a daemon process across restarts and shutdown | `@jini-ai/sidecar/supervisor` | `createDaemonSupervisor`. Search for child lifecycle, sidecar, daemon restart. |
 | Add a command palette, tabbed dialog, or resource board | `@jini-ai/ui` | `CommandPalette`, `TabbedDialog`, `ResourceBoard`. Search for keyboard commands, modal tabs, item boards. |
+| Let people drop, paste or browse files, with your own "Add files" button too | `@jini-ai/ui` | `FileDropzone`; pass `pickerRef` (`FileDropzonePicker`) to open the file dialog from a control outside the zone. |
 | Add buttons, form controls, menus, and confirmation dialogs | `@jini-ai/ui-kit/react` | `Button`, `TextField`, `Select`, `Menu`, `ConfirmDialog`. Search for React controls, input components, modal confirmation. |
 | Authenticate users, validate sessions, and check permissions | `@jini-ai/user-management/server` | `login`, `validateSession`, `authorize`. Search for identity, roles, grants, access control. |
 | Apply agent edits and undo a turn's changes | `@jini-ai/vibecoding` | `applyEdits`, `createTurnChangeReceipt`, `undoTurnChangeReceipt`. Search for edit history, patch application, undo. |
