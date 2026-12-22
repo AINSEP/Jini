@@ -28,7 +28,7 @@ const hostBinding: PluginRuntimeHostBinding = {
   createInvocationCoreDeps: ({ pluginId, declaredHooks }) => createPluginInvocationBinding({ pluginId, declaredHooks, beforeSaveHook: HOOK }, {}),
   fileLock: { withFileLock: async ({ run }: { run: () => unknown }) => run() } as never,
 };
-const text: PluginRuntimeText = { scaffoldEntry: 'export default {};\n', reloadApprovalRequired: () => 'approval', restoreFailedReason: 'acme restore failed' };
+const text: PluginRuntimeText = { scaffoldEntry: 'export default {};\n', reloadApprovalRequired: ({ added }) => `The owner must approve the new plugin access: ${added.join(', ')}.`, restoreFailedReason: 'acme restore failed' };
 
 const dirs: string[] = [];
 afterEach(async () => { await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true }))); });
@@ -121,14 +121,18 @@ describe('plugin reload rollback pin', () => {
   });
 
   it('a sealed update that widens capabilities is not reloaded until the owner approves, and the approved version keeps running', async () => {
-    const { runtime, source, repo, loads, reloadApprovalRequired } = await sealedTwiceHost(() => false);
+    const errorId = 'ERR-1111-1111-1111-0001';
+    const { reporter, reports } = createRecordingReporter({ ids: [errorId], iso: '2026-11-09T00:00:00.000Z' });
+    const { runtime, source, repo, loads, reloadApprovalRequired } = await sealedTwiceHost(() => false, { reporter });
     const draft = JSON.parse((await source.read({ id: ID, path: 'jini.plugin.json' }, {})).content) as { capabilities: string[] };
     await source.write({ id: ID, path: 'jini.plugin.json', content: JSON.stringify({ ...draft, capabilities: [...draft.capabilities, 'content.read'] }) }, {});
     expect(await source.seal({ id: ID }, {})).toMatchObject({
       installed: true,
       reloaded: false,
-      reloadError: 'The plugin was installed but could not be activated. Review the activation error before enabling it again.',
+      reloadError: 'The owner must approve the new plugin access: capability:content.read. (PLUGIN_RELOAD_APPROVAL_REQUIRED)',
+      reloadErrorId: errorId,
     });
+    expect(reports).toHaveLength(1);
     expect(reloadApprovalRequired.mock.calls).toEqual([[{ added: ['capability:content.read'] }]]);
     expect(loads).toEqual([]);
     expect(runtime.pluginLoadedVersion({ id: ID })).toBe('0.1.0');
