@@ -52,6 +52,30 @@ export function readRange(content: WorkbookContent, name: string | undefined, ra
   return { sheet: tab.name, range, values };
 }
 
+const keyText = (value: unknown) => value === null || value === undefined || typeof value === 'object' ? '' : String(value).trim();
+
+/** The rows whose key columns, taken together, are neither in the worksheet nor earlier in the batch. */
+export function unseenRows(content: WorkbookContent, name: string | undefined, rows: Matrix, keyColumns: readonly string[]) {
+  const tab = worksheet(content, name);
+  const columns = keyColumns.map((letter) => bounds(`${letter}1`).start.column);
+  const keys = rows.map((line, index) => {
+    const key = columns.map((column) => keyText(line[column]));
+    if (key.includes('')) throw new OfficeError('invalid-data', `Row ${index + 1} needs a plain value in every key column.`);
+    return JSON.stringify(key);
+  });
+  const cells = new Map(tab.cells.map((cell) => [cellKey(cell), cell]));
+  const seen = new Set([...new Set(tab.cells.map(({ row }) => row))]
+    .map((row) => JSON.stringify(columns.map((column) => keyText(cells.get(cellKey({ row, column }))?.value)))));
+  const values: Matrix = [];
+  const skippedRows: number[] = [];
+  rows.forEach((line, index) => {
+    if (seen.has(keys[index]!)) skippedRows.push(index + 1);
+    else values.push(line);
+    seen.add(keys[index]!);
+  });
+  return { values, skippedRows };
+}
+
 function overwrite(tab: Worksheet, edits: SheetCell[]) {
   const cells = new Map(tab.cells.map((cell) => [cellKey(cell), cell]));
   for (const cell of edits) {

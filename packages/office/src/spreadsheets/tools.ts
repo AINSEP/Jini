@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { RevisionMatch, SourceRef } from '../storage.js';
 import { OfficeError } from '../core/errors.js';
 import type { SheetLimits } from './limits.js';
-import { bounds, readRange } from './ranges.js';
+import { bounds, readRange, unseenRows } from './ranges.js';
 import type { EditorTarget, WorkbookPort } from './repository.js';
 import type { SheetPatch } from './model.js';
 import type { SheetEdit, SheetFormat } from './ports.js';
@@ -179,6 +179,24 @@ function editTool(host: SpreadsheetToolHost, op: SheetPatch['op'], description: 
   }, 'local-reversible');
 }
 
+function addRowsTool(host: SpreadsheetToolHost): SpreadsheetTool {
+  const append = editTool(host, 'sheet.add_rows', 'Append rows to a worksheet.');
+  const schema = versioned.extend({ sheet: sheetName.optional(), values: rows,
+    keyColumns: z.array(z.string().regex(/^[A-Z]{1,3}$/iu)).min(1).optional()
+      .describe('Column letters that together identify a row. Rows already in the worksheet, or repeated in values, are skipped.') });
+  return define(append.id, append.description, schema, async ({ keyColumns, ...data }, caller) => {
+    if (!keyColumns) return append.execute(data, caller);
+    const selected = await host.resolve(data, caller);
+    const snapshot = await host.workbooks.open(selected);
+    // Skipped rows are judged against this revision, so a batch that adds nothing must not pass a stale one.
+    if (snapshot.revision !== data.revision) throw new OfficeError('stale-revision', 'The spreadsheet changed. Reopen its current revision and retry.');
+    const sheet = data.sheet ?? selected.sheet;
+    const { values, skippedRows } = unseenRows(snapshot, sheet, data.values, keyColumns);
+    const reply = values.length ? await append.execute({ ...data, sheet, values }, caller) as object : editReply(selected, snapshot);
+    return { ...reply, skippedRows };
+  }, append.risk);
+}
+
 // Removing a tab is its own tool so that it alone asks a person; rename and move stay uninterrupted.
 function sheetTabTools(host: SpreadsheetToolHost): SpreadsheetTool[] {
   const manage = sheetPatchSchema.options.find(option => option.shape.op.value === 'sheet.manage_sheet')! as z.ZodObject;
@@ -253,7 +271,7 @@ export function buildSpreadsheetTools(host: SpreadsheetToolHost): SpreadsheetToo
       return editReply(selected, await host.workbooks.undo({ ref: selected.ref, expectedRevision: data.revision }));
     }, 'local-reversible'),
     editTool(host, 'sheet.set_range', 'Write values and formulas to a range.'),
-    editTool(host, 'sheet.add_rows', 'Append rows to a worksheet.'),
+    addRowsTool(host),
     editTool(host, 'sheet.add_sheet', 'Add a named worksheet tab.'),
     editTool(host, 'sheet.add_chart', 'Plot two adjacent columns as a chart.'),
     editTool(host, 'sheet.format', 'Format, style, merge, size, hide or freeze cells, rows and columns.'),
