@@ -98,7 +98,8 @@ Rules:
 - A feature has files only for the layers it really has: no transport means no `api` file. A simple feature is small, not exempt. Create no empty placeholder files.
 - Existing apps: new features follow this layout, and existing code moves when its feature is reworked. Never restructure a whole existing app unasked.
 - Code in `core/` imports no DOM-only or React Native-only API.
-- `types` is the only allowed cross-layer import location.
+- `types` and `core/ports.ts` are the only allowed cross-layer import locations.
+- Interfaces that several features share (storage, navigation, HTTP) go in a top-level `core/ports.ts`; an interface only one feature uses stays in that feature's folder. `core/ports.ts` holds interfaces only, no implementations.
 - `state` usually holds a port interface, an adapter and the concrete store.
 - Different pages can have different orchestrators while reusing the same hook.
 - Cross-feature coordination happens through orchestrators, not by importing one feature's internals into another.

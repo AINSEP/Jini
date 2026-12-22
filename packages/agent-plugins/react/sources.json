@@ -46,7 +46,7 @@
     },
     "frontend-react-orcbash": {
       "files": {
-        "SKILL.md": "d820940a27cca0fa30c5f3e265595b238ad9a9091fd2872fc875804f3930c387",
+        "SKILL.md": "2fa5a70e3b035b47a565c73f90c400bb44e62e2ff24877e81c2a349b04589e97",
         "references/feature-slice-drop-in-template.md": "a8abb858b973727b9abe900c41d6aec77b1604e6d66ce4a2ba830441a060f958",
         "references/post-feature-example.md": "1e2fb77a9ac08f804b773061c7bc353634ebd4d3e0135a458f6db7aec4d6d4af",
         "references/state-manager-zustand.md": "84f9bd1085a8b724580081cdbb3ebe15d0e626b2c2addefeac9eb1c9c33a91f8",

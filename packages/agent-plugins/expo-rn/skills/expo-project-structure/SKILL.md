@@ -75,6 +75,8 @@ export default function HomeScreen() {
 
 Every feature lives once in `core/<feature>/`, with `logic`, `api`, `state`, `orchestrator` and `hooks` (a file each, or a folder when a layer grows) plus shared types. Only add files for layers the feature has: no transport means no `api` file. A simple feature is small, not exempt. The `frontend-react-orcbash` skill in the `react` plugin (when that plugin is enabled) has the layer contracts; the `orc-bash` skill in the `software-engineering` plugin (when that plugin is enabled) has the neutral version.
 
+Interfaces that several features share (storage, navigation, HTTP) go in a top-level `core/ports.ts`; an interface only one feature uses stays in that feature's folder. `core/ports.ts` holds interfaces only, no implementations.
+
 ## The phone face
 
 The app folder is the phone face: routes (`src/app`), screens, navigation, config, server routes, platform-only adapters and platform-specific files. A feature that exists only on phone may live here, in its own folder with the same layers. Shared hooks live in `core/`, so there is no app-wide `hooks/` or `utils/` folder for feature code.
