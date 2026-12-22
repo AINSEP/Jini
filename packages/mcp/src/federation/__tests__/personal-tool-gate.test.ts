@@ -30,6 +30,13 @@ test("reads run without a card and allow-for-this-chat is remembered", async () 
   assert.deepEqual(specs.map(spec => spec.alternatives?.map(option => option.choice)), [["chat"]]);
 });
 
+test("a permanent deletion offers no allow-for-this-chat and asks again", async () => {
+  const { port, specs } = harness();
+  await port.approve(call("delete_file"), context());
+  await port.approve(call("delete_file"), context());
+  assert.deepEqual(specs.map(spec => spec.alternatives), [undefined, undefined]);
+});
+
 test("a payment asks every time and ignores a schedule's approval", async () => {
   const { port, specs } = harness();
   const preapproved = vi.fn(() => true);
