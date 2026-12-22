@@ -231,7 +231,7 @@ export function AgentLab() {
       </header>
 
       <nav
-        data-agent-element="lab-nav"
+        data-agent-element="lab-page-links"
         data-agent-role="region"
         data-agent-label="Links to the other pages"
       >
