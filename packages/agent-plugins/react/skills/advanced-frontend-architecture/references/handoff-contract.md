@@ -88,6 +88,9 @@ src/modules/billing/vertical-slices/issue-refund/
 src/ui/react/billing/issue-refund/
 ```
 
+For React and Expo, the folder map is `core/<feature>/` plus the web and phone
+folders.
+
 Weak:
 
 ```text
@@ -98,7 +101,7 @@ Put domain logic in a clean architecture layer.
 
 | Selected pattern | Implementation skill/reference |
 |---|---|
-| React Orc-BASH | the `frontend-react-orcbash` skill |
+| Any React or Expo app (always listed) | the `frontend-react-orcbash` skill |
 | Feature-Sliced Design | the `feature-slice-design` skill |
 | General ports/adapters | the `hexagonal-architecture` skill in the `software-engineering` plugin (when that plugin is enabled) plus frontend-specific ADR constraints |
 | Backend/service implementation | the `backend-implementation` skill in the `software-engineering` plugin (when that plugin is enabled) |

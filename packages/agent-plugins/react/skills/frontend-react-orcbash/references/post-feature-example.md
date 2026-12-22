@@ -2,7 +2,9 @@
 
 Complete implementation of all 6 layers for a posts feature. The state-manager-specific implementation is intentionally split into a separate reference so the state adapter remains swappable.
 
-## types/post.ts
+All paths under `core/posts/` unless they start with `web/` or `phone/`.
+
+## types.ts
 
 ```typescript
 export interface Post {
@@ -17,10 +19,10 @@ export interface Post {
 }
 ```
 
-## api/postApi.ts
+## api.ts
 
 ```typescript
-import type { Post } from '../types/post';
+import type { Post } from './types';
 
 export const fetchPost = async (
   { postId }: { postId: string },
@@ -41,11 +43,11 @@ export const likePost = async (
 };
 ```
 
-## logic/PostService.ts
+## logic.ts
 
 ```typescript
 import { formatDistanceToNow } from 'date-fns';
-import type { Post } from '../types/post';
+import type { Post } from './types';
 
 export interface FormattedPost extends Post {
   formattedTimestamp: string;
@@ -78,7 +80,7 @@ export const postService = new PostService();
 The interface contract. Orchestrators and hooks depend on this, never on the concrete store.
 
 ```typescript
-import type { Post } from '../types/post';
+import type { Post } from '../types';
 
 export interface PostStatePort {
   post: Post | null;
@@ -105,12 +107,12 @@ When swapping libraries, the invariant is:
 - update the adapter
 - leave hooks, orchestrators, and views alone
 
-## hooks/usePost.ts
+## hooks.ts
 
 ```typescript
 import { useState, useCallback, useMemo } from 'react';
-import type { Post } from '../types/post';
-import type { FormattedPost } from '../logic/PostService';
+import type { Post } from './types';
+import type { FormattedPost } from './logic';
 
 export interface UsePostDependencies {
   post: Post | null;
@@ -216,14 +218,14 @@ export const usePost = (
 };
 ```
 
-## orchestrators/PostPageOrchestrator.ts
+## orchestrator/PostPageOrchestrator.ts
 
 ```typescript
 import { useEffect } from 'react';
-import * as postApi from '../api/postApi';
-import { postService } from '../logic/PostService';
+import * as postApi from '../api';
+import { postService } from '../logic';
 import { usePostStateAdapter } from '../state/PostStateAdapter';   // ← adapter, not store
-import { usePost } from '../hooks/usePost';
+import { usePost } from '../hooks';
 
 export const usePostPageOrchestrator = ({ postId }: { postId: string }) => {
   const state = usePostStateAdapter({ postId });   // all state via adapter
@@ -252,15 +254,15 @@ export const usePostPageOrchestrator = ({ postId }: { postId: string }) => {
 };
 ```
 
-## orchestrators/FeedPageOrchestrator.ts (reuses usePost)
+## orchestrator/FeedPageOrchestrator.ts (reuses usePost)
 
 Each post in the feed uses its own adapter instance, wired identically to PostPageOrchestrator.
 
 ```typescript
-import * as postApi from '../api/postApi';
-import { postService } from '../logic/PostService';
+import * as postApi from '../api';
+import { postService } from '../logic';
 import { usePostStateAdapter } from '../state/PostStateAdapter';   // ← adapter, not store
-import { usePost } from '../hooks/usePost';
+import { usePost } from '../hooks';
 
 // Per-post wiring hook — adapter provides all state for a single post
 const usePostWiring = ({ postId }: { postId: string }) => {
@@ -284,10 +286,12 @@ export const useFeedPageOrchestrator = ({ postIds }: { postIds: string[] }) => {
 
 Feed IDs are typically read from a store slice in the page component, or passed as props from a parent that owns the feed query.
 
-## views/PostPage.tsx
+## web/posts/PostPage.tsx
+
+The screen lives in the web face and calls the shared orchestrator.
 
 ```typescript
-import { usePostPageOrchestrator } from '../orchestrators/PostPageOrchestrator';
+import { usePostPageOrchestrator } from '../../core/posts/orchestrator/PostPageOrchestrator';
 
 export const PostPage = ({
   postId,
@@ -314,24 +318,16 @@ export const PostPage = ({
 };
 ```
 
-## Cross-Platform (Web + Mobile)
+## phone/posts/PostScreen.tsx
 
-The orchestrator is shared. Only the UI layer differs:
+Only the screen differs. Everything in `core/posts/` is reused.
 
 ```typescript
-// views/web/PostPage.tsx
-import { usePostPageOrchestrator } from '../../orchestrators/PostPageOrchestrator';
-export const PostPage = ({ postId }) => {
-  const { post, onLike } = usePostPageOrchestrator(postId);
-  return <button onClick={onLike}>{post?.likes} Likes</button>;
-};
+import { Text, TouchableOpacity } from 'react-native';
+import { usePostPageOrchestrator } from '../../core/posts/orchestrator/PostPageOrchestrator';
 
-// views/mobile/PostPage.tsx
-import { usePostPageOrchestrator } from '../../orchestrators/PostPageOrchestrator';
-export const PostPage = ({ postId }) => {
-  const { post, onLike } = usePostPageOrchestrator(postId);
+export const PostScreen = ({ postId }: { postId: string }) => {
+  const { post, onLike } = usePostPageOrchestrator({ postId });
   return <TouchableOpacity onPress={onLike}><Text>{post?.likes} Likes</Text></TouchableOpacity>;
 };
 ```
-
-80% code reuse — only the UI layer changes between platforms.

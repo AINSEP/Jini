@@ -3,6 +3,9 @@
 Use this reference when `advanced-frontend-architecture` runs Selection Mode or
 needs to re-evaluate an existing architecture.
 
+React and Expo: internal structure is fixed (Orc-BASH) and takes no score. Use
+this scorecard for the other decisions only.
+
 ## Tier 1: Intake Axes
 
 The intake axes narrow candidates and set weights. They are not a final score.
@@ -121,14 +124,14 @@ to explain tie-breaking.
 ## Candidate Disqualification Rules
 
 - Micro-frontends require real independent deploy or autonomous-team pressure.
-- Orc-BASH as an implementation skill requires React.
+- Orc-BASH as an implementation skill requires React or Expo, where it is fixed rather than scored.
 - Article stack requires at least one of: high domain complexity, multi-framework
   shared core, long lifespan with multiple surfaces, or strict guard enforcement.
 - FSD requires willingness to adopt its vocabulary and import rules.
 - Hexagonal frontend requires business logic or I/O seams worth isolating.
-- Framework-native should be the null hypothesis for simple CRUD/admin work.
+- Framework-native should be the null hypothesis for simple CRUD/admin work (outside React and Expo feature structure).
 - Brownfield migrations must preserve existing conventions unless migration risk
-  is explicitly justified.
+  is explicitly justified. In React and Expo, new features still use Orc-BASH.
 
 ## Framework Bias Guard
 

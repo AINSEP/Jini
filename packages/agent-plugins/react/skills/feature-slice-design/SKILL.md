@@ -2,15 +2,17 @@
 name: "feature-slice-design"
 description: "Feature-Sliced Design (FSD) — a framework-agnostic frontend architecture methodology with strict unidirectional layer imports, public API contracts per slice, and standardized decomposition into layers/slices/segments."
 metadata:
-  "last_updated": "2026-06-08"
-  "version": "2.0.0"
+  "last_updated": "2026-12-22"
+  "version": "2.1.0"
 ---
 
 # Skill: Feature-Sliced Design (FSD)
 
 Feature-Sliced Design is a frontend architecture methodology for structuring application code into standardized layers, business-domain slices, and technical segments. It enforces strict unidirectional dependencies and explicit public APIs at every slice boundary.
 
-Use this skill for all frontend application architecture: React, Vue, Svelte, Angular, Solid, or plain TypeScript.
+Use this skill for frontend application architecture in Vue, Svelte, Angular, Solid, or plain TypeScript.
+
+- In React and Expo apps, features are structured with Orc-BASH (the `frontend-react-orcbash` skill), not FSD. Apply FSD there only to existing FSD code that has not yet been reworked.
 
 - Do not apply FSD to backend services, workers, APIs, CLIs, or domain-heavy server code.
 - Do not apply FSD to libraries, backend-only projects, or trivial scripts.
@@ -170,7 +172,7 @@ When the project uses Steiger, run it as part of the test/lint gate.
 
 ## When to Use
 
-- Frontend applications of any framework
+- Frontend applications (React and Expo: see the note above)
 - Projects large enough that team members struggle with coupling
 - When modifications frequently break unrelated parts
 - Growing teams needing shared architectural vocabulary

@@ -2,8 +2,8 @@
 name: "advanced-frontend-architecture"
 description: "Framework-agnostic frontend architecture selector and validator for Software Architect when choosing, scoring, or validating frontend code-organization paradigms and combinations across React, Angular, Vue, Svelte, or plain TypeScript. Covers framework-native conventions, DDD/domain modeling, vertical slices, Feature-Sliced Design, hexagonal frontend ports/adapters, orchestration/Orc-BASH, and the pure-core mirrored-UI article stack. Use for frontend architecture ADR selection, proposal validation, drift/conformance checks, and Architect handoff contracts; not for implementation or default agent loading without eval evidence."
 metadata:
-  "last_updated": "2026-06-23"
-  "version": "2.0.0"
+  "last_updated": "2026-12-22"
+  "version": "3.0.0"
 ---
 
 # Skill: Advanced Frontend Architecture
@@ -16,6 +16,19 @@ reselect architecture during implementation.
 This skill is framework-agnostic. React has richer local implementation
 references in this repo, but React patterns are not defaults and must not leak
 into Angular, Vue, Svelte, or plain TypeScript decisions.
+
+## Fixed Rule: React and Expo
+
+For React and React Native/Expo, Orc-BASH is the fixed internal structure, not a
+candidate to score. Every feature lives once in `core/<feature>/` with the layers
+it really has; web and phone folders hold screens, routes, navigation, config,
+platform-only adapters and one-face features, which use the same layers. New
+features in an existing app follow it, existing code moves when its feature is
+reworked, and a whole app is never restructured unasked. Load the
+`frontend-react-orcbash` skill for the contract.
+
+Selection, scoring and validation still apply to everything else (runtime and
+rendering, topology, data layer), and in full to other frameworks.
 
 ## Operating Modes
 
@@ -89,7 +102,7 @@ Cross-reference implementation skills only after selection:
 5. If the context is ambiguous, state the ambiguity and do the least expensive
    useful pass:
    - trivial/small CRUD: recommend framework-native conventions with a revisit
-     trigger;
+     trigger (React and Expo still use Orc-BASH inside each feature);
    - structural uncertainty: run Selection Mode.
 
 ## Selection Procedure
@@ -124,7 +137,8 @@ Use the four intake axes to filter and route candidates:
 
 Use the cost gate: if the project is simple CRUD, single framework, one small
 team, short-lived, and single deployable, recommend framework-native conventions
-with a revisit trigger instead of running a full scorecard.
+with a revisit trigger instead of running a full scorecard. For React and Expo
+this settles runtime and topology only; features still use Orc-BASH.
 
 ### Step 3: Build Candidate Set
 
@@ -144,7 +158,7 @@ Examples:
 - `SPA + modular monolith + FSD boundaries`
 - `SSR/hybrid + DDD core + vertical slices`
 - `pure modules + hexagonal ports + mirrored ui/<framework> + guards`
-- `React + Orc-BASH for justified orchestration/state/API seams`
+- `React: SPA or SSR/hybrid + modular monolith, Orc-BASH features (fixed)`
 
 Do not score BFF/GraphQL, SSR, or micro-frontends as if they were the same class
 of decision as FSD or vertical slices. Compose them when relevant.
