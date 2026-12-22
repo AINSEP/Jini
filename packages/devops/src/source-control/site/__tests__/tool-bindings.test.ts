@@ -45,6 +45,7 @@ test("the full catalog has both tools and uses the supplied credential guidance 
   expect(catalog.map(tool => tool.name)).toEqual(["source_control_get_capabilities", "source_control_execute_commit"]);
   expect(catalog[0]!.description).toContain("call save_connection with kind source-control");
   expect(catalog[1]!.sideEffects).toBe("mutates-durable-state");
+  expect(catalog[1]!.description).toContain("{committed:false, cancelled:false, code, message} when the commit itself fails");
   const f = fixture();
   expect(f.binding.contributeSourceControlTools().build(f.deps, f.surfaces).map(tool => tool.descriptor.id)).toEqual(f.tools.map(tool => tool.descriptor.id));
 });

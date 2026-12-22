@@ -103,7 +103,7 @@ export function buildListPendingChatAttachmentsTool(deps: {
 Use when: You need the attachment reference for an image, video, document, or other file the user sent.
 Don't use when: You need the contents of an attachment. Use read_file. For a file already saved to the site, use library_list or media_list_assets.
 Arguments: This checks the current message only and takes no arguments.
-Returns: Read attachments for each attachmentRef, filename, type, size, and upload time. An empty list means the current message has no available attachments.
+Returns: Read attachments for each attachmentRef, filename, type, size, and upload time. An empty list means the current message has no available attachments. Pass an attachmentRef to media_promote_chat_attachment, library_save_attachment or media_view_video (video), or to plugins_install or agent_plugins_install (ZIP).
 Side effects: Lists files without claiming, saving, or deleting them.
 Fails when: The attachment list is unavailable for the current session.`,
       inputExample: {},

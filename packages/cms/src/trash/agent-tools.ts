@@ -92,6 +92,7 @@ export function buildTrashAgentToolCatalog({ kinds }: { kinds: readonly TrashEnt
         "Returns: Visible Trash rows newest first, with the original title, who deleted the item, when, and the removal date. Use entityType and entityId to restore, or trashItemId to purge.",
         "Side effects: Reads Trash records without opening or changing the deleted content.",
         "Fails when: Access is denied or the filter or cursor is invalid. The list omits expired items and items you are not allowed to restore.",
+        "Use trash_purge_item or trash_empty for permanent deletion if available to you; otherwise link /admin/trash. Secrets, credentials and MCP connections have no Trash screen. Items here are removed automatically on the date shown.",
       ].join("\n"),
       sideEffects: "none",
       // The entry gate only. Each row is then filtered by the permission that would be needed to
