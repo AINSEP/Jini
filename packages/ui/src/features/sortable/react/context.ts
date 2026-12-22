@@ -14,6 +14,8 @@ export interface SortableNavValue {
   labels: ReadonlyMap<string, string>;
   closed: readonly string[];
   disabled: boolean;
+  /** False when the host turned the move menu off. */
+  hasMenu: boolean;
   translate: SortableTranslate;
   /** A closed group an item is being dragged onto: the item will go first in it. */
   dropInto: string | undefined;

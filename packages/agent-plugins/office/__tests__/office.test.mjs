@@ -10,7 +10,9 @@ import { createAgentPluginLayout, createAgentPluginLifecycle } from '@jini-ai/ag
 import {
   createAgentPluginToolProjection, createIssuedTokenMemories, defineAgentPluginToolContribution,
 } from '@jini-ai/agent-plugins/lifecycle/tools';
+import { JSDOM } from 'jsdom';
 import { createPluginContributionRegistry, pluginToolIdFor } from '@jini-ai/plugins/host';
+import { init, parse } from 'es-module-lexer';
 import { forceRemove } from '../../dist/lifecycle/__tests__/fixtures/force-remove.js';
 import { ports } from '../../dist/lifecycle/__tests__/test-support.js';
 import { emptyCatalog, mountEmptyOffice } from './empty-host.mjs';
@@ -68,6 +70,17 @@ test('serves the active Office fragment and assets through the shared page handl
   assert.match(assets.get('slides/styles.css'), /--jini-office-slides-cover-bg/);
   assert.match(assets.get('slides/page.js'), /import\('\.\/slides\.bundle\.js'\)/);
   assert.ok(assets.get('slides/slides.bundle.js').includes('mountSlides'));
+  // Every import a browser would follow from a served module has to name another served asset.
+  await init;
+  for (const [assetPath, source] of assets) {
+    if (!assetPath.endsWith('.js')) continue;
+    for (const { n } of parse(source, assetPath)[0]) {
+      if (!n || !/^\.{1,2}\//.test(n)) continue;
+      const target = new URL(n, new URL(assetPath, 'http://host/')).pathname.slice(1);
+      assert.ok(!target.endsWith('.mjs'), `${assetPath} still imports ${n}`);
+      assert.ok(assets.has(target), `${assetPath} imports undeclared ${n}`);
+    }
+  }
   for (const { asset } of Object.values(page.subpages)) {
     const served = asset.replace(/\.mjs$/, '.js');
     assert.ok(assets.has(served), served);
@@ -205,4 +218,99 @@ test('retains the legacy catalog inputs alongside uncapped runtime schemas', asy
     delete original.properties.query.maxLength;
     assert.deepEqual(inputSchema, original);
   }
+});
+
+test('the packaged Slides page draws its controls as icons', async t => {
+  const dom = new JSDOM('<main></main>', { url: 'https://example.test/' });
+  const names = ['window', 'document', 'navigator', 'location', 'Element', 'HTMLElement', 'Node', 'MutationObserver'];
+  const before = names.map(name => Object.getOwnPropertyDescriptor(globalThis, name));
+  for (const name of names) {
+    Object.defineProperty(globalThis, name, { value: name === 'window' ? dom.window : dom.window[name], configurable: true });
+  }
+  dom.window.HTMLCanvasElement.prototype.getContext = () => null;
+  const deck = {
+    id: '00000000-0000-4000-8000-000000000001', revision: 1, title: 'Deck', theme: 'paper', canUndo: false,
+    slides: [{ id: '00000000-0000-4000-8000-000000000002', content: { layout: 'bullets', title: 'One', notes: '', bullets: [] } }],
+  };
+  const { mountSlides } = await import('../slides/slides.bundle.mjs');
+  const mounted = mountSlides({ root: dom.window.document.querySelector('main'), initialHash: `#/slides/${deck.id}`, invoke: async () => deck });
+  t.after(() => {
+    mounted.destroy();
+    names.forEach((name, index) => before[index] ? Object.defineProperty(globalThis, name, before[index]) : delete globalThis[name]);
+  });
+  let button;
+  for (let attempt = 0; !button && attempt < 100; attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+    button = dom.window.document.querySelector('button[aria-label="Add slide"]');
+  }
+  assert.ok(button?.querySelector('svg'));
+  assert.equal(button.textContent, '');
+});
+
+test('waits for a closing page to save and shows a failed save', async t => {
+  const failures = [];
+  for (const onSaveFailed of [undefined, failure => failures.push(failure)]) {
+    const saving = Promise.withResolvers();
+    let opened = 0;
+    const loaders = {
+      docs: async () => ({ mount: ({ onLeaveSave }) => {
+        opened += 1;
+        return () => { if (opened === 1) onLeaveSave(saving.promise, { id: 'doc-1', title: 'Plan' }); };
+      } }),
+      slides: async () => ({ mount: () => {} }),
+    };
+    const { root, office } = mountEmptyOffice({ html, subpages: page.subpages, options: { loaders, onSaveFailed } });
+    t.after(office.destroy);
+    await office.ready;
+    await office.open('slides');
+    const reopened = office.open('docs');
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(opened, 1);
+    saving.reject(Object.assign(new Error('Someone else changed it.'), { code: 'revision-conflict' }));
+    await reopened;
+    assert.equal(opened, 2);
+    const alert = root.querySelector('[role="alert"]');
+    assert.equal(alert?.dataset.code, onSaveFailed ? undefined : 'revision-conflict');
+    if (!onSaveFailed) assert.match(alert.textContent, /^Plan: .*not saved.*Someone else changed it/);
+  }
+  assert.deepEqual(failures, [{ piece: 'docs', code: 'revision-conflict', message: 'Someone else changed it.', id: 'doc-1', title: 'Plan' }]);
+});
+
+test('opens a page again when its last save hangs or closing it throws', async t => {
+  const failures = [];
+  const mountPages = closeFirst => {
+    let opened = 0;
+    const loaders = {
+      docs: async () => ({ mount: context => {
+        opened += 1;
+        return opened === 1 ? () => closeFirst(context) : () => {};
+      } }),
+      slides: async () => ({ mount: () => {} }),
+    };
+    const { office } = mountEmptyOffice({ html, subpages: page.subpages, options: { loaders, onSaveFailed: failure => failures.push(failure) } });
+    t.after(office.destroy);
+    return { office, opened: () => opened };
+  };
+
+  const throwing = mountPages(() => { throw new Error('Closing broke.'); });
+  await throwing.office.ready;
+  await throwing.office.open('slides');
+  await throwing.office.open('docs');
+  assert.equal(throwing.opened(), 2);
+  assert.deepEqual(failures.splice(0), [{ piece: 'docs', code: 'OFFICE_SAVE_FAILED', message: 'Closing broke.', id: undefined, title: undefined }]);
+
+  const hanging = Promise.withResolvers();
+  const slow = mountPages(({ onLeaveSave }) => onLeaveSave(hanging.promise));
+  await slow.office.ready;
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  await slow.office.open('slides');
+  const reopened = slow.office.open('docs');
+  t.mock.timers.tick(9_999);
+  assert.equal(slow.opened(), 1);
+  t.mock.timers.tick(1);
+  await reopened;
+  assert.equal(slow.opened(), 2);
+  hanging.reject(new Error('Too late to matter.'));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(failures.map(({ code }) => code), ['OFFICE_SAVE_TIMEOUT']);
 });

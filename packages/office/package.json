@@ -485,6 +485,8 @@
     "@jini-ai/core": "workspace:^"
   },
   "devDependencies": {
+    "@types/jsdom": "^21.1.7",
+    "jsdom": ">=26 <30",
     "@types/sanitize-html": "^2.16.2",
     "@types/turndown": "^5.0.6",
     "@jini-ai/db": "workspace:^",

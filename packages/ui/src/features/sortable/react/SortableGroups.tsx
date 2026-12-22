@@ -30,6 +30,12 @@ export interface SortableGroupsProps {
   label: string;
   /** Turns off dragging, the menu and the move keys (for example in a collapsed icon rail). */
   disabled?: boolean | undefined;
+  /** `false` removes the "…" button and the right-click and Shift+F10 menu; dragging and Alt+Arrow stay. */
+  menu?: boolean | undefined;
+  /** Where the drag preview is drawn, for hosts whose styles are scoped to one element. Defaults to `document.body`. */
+  overlayContainer?: Element | undefined;
+  /** Replaces what follows the pointer during a drag; return nothing to keep the icon and label. Drawn inert and unannounced. */
+  renderPreview?: ((target: SortableTarget) => ReactNode) | undefined;
   translate?: SortableTranslate | undefined;
   /** Replaces the default mouse, touch and keyboard sensors. */
   useSensorsHook?: (() => SensorDescriptor<object>[]) | undefined;
@@ -81,13 +87,19 @@ function useCommit({ props, layout, merged, collected, root }: {
   return { t, status, commit };
 }
 
-function DragPreview({ target, nav, root }: { target: SortableTarget; nav: SortableNavValue; root: RefObject<HTMLDivElement | null> }) {
+// React 18 has no `inert` prop, so the attribute is set on the node.
+const makeInert = (node: HTMLDivElement | null) => node?.setAttribute('inert', '');
+
+function DragPreview({ target, nav, root, content }: {
+  target: SortableTarget; nav: SortableNavValue; root: RefObject<HTMLDivElement | null>; content?: ReactNode;
+}) {
   const icon = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const row = target.kind === 'item' ? rowElement(root.current, sortableHandle(target)) : null;
     const source = row?.querySelector('svg:not([data-part="menu-button"] svg)');
     icon.current?.replaceChildren(...source ? [source.cloneNode(true)] : []);
   }, [root, target]);
+  if (content) return <div ref={makeInert} className="jini-sortable-preview" data-part="preview" data-kind={target.kind} data-custom="" aria-hidden="true">{content}</div>;
   return <div className="jini-sortable-preview" data-part="preview" data-kind={target.kind} aria-hidden="true">
     {target.kind === 'item' && <span data-part="preview-icon" ref={icon} />}
     <span data-part="preview-label">{labelOf(nav, target)}</span>
@@ -102,7 +114,7 @@ function useSortableGroups(props: SortableGroupsProps, root: RefObject<HTMLDivEl
   const drag = useDrag({ merged, closed: collected.closed, onDrop: (command, target, before) => commit(command, target, { before }) });
   const [menu, setMenu] = useState<MenuRequest>();
   const nav: SortableNavValue = {
-    groups: drag.groups, items: collected.items, labels: collected.labels, closed: collected.closed, disabled: Boolean(props.disabled),
+    groups: drag.groups, hasMenu: props.menu !== false, items: collected.items, labels: collected.labels, closed: collected.closed, disabled: Boolean(props.disabled),
     translate: t, dropInto: drag.dropInto, dragging: Boolean(drag.active), openMenu: setMenu, commit,
   };
   const closeMenu = (restore: boolean) => {
@@ -168,7 +180,7 @@ export function SortableGroups(props: SortableGroupsProps): ReactNode {
   };
   const accessibility = {
     announcements: dragAnnouncements(collected, nav.translate, release.missedDrop),
-    screenReaderInstructions: dragInstructions(nav.translate),
+    screenReaderInstructions: dragInstructions(nav.translate, nav.hasMenu),
   };
   return <SortableNavContext.Provider value={nav}>
     <div ref={root} role="group" aria-label={props.label} className={['jini-sortable', props.className].filter(Boolean).join(' ')} data-part="root"
@@ -178,8 +190,8 @@ export function SortableGroups(props: SortableGroupsProps): ReactNode {
           {nav.groups.map(({ id }) => collected.groups.get(id))}
         </SortableContext>
         {typeof document !== 'undefined' && createPortal(<DragOverlay dropAnimation={null} className="jini-sortable-overlay">
-          {drag.active && <DragPreview target={drag.active} nav={nav} root={root} />}
-        </DragOverlay>, document.body)}
+          {drag.active && <DragPreview target={drag.active} nav={nav} root={root} content={props.renderPreview?.(drag.active)} />}
+        </DragOverlay>, props.overlayContainer ?? document.body)}
       </DndContext>
       <span className="jini-sortable-status" data-part="status" role="status" aria-live="polite">{status}</span>
     </div>

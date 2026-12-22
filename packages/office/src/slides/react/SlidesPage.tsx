@@ -1,12 +1,12 @@
-import type { DocumentsUi } from './ports.js';
-import { useCallback, useState } from 'react';
+import type { DocumentsUi, OfficeBridge } from './ports.js';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import type { LibraryBridge } from './ports.js';
 import type { DeckSummary } from '../../slides.js';
 import { libraryFileHref } from './ports.js';
-import type { DeckDeleteControls } from './DeckDeleteControl.js';
-import { DeckEditor, type OfficeBridge } from './DeckEditor.js';
+import type { DeckDeleteControls } from './deck-delete.js';
+import { DeckEditor } from './DeckEditor.js';
 import { DeckTitleDialog } from './DeckTitleDialog.js';
-import { useDeckList } from './live-decks.js';
+import { leaveSaveText, useDeckList } from './live-decks.js';
 import { deckIdFromHash, presentationFromHash, slidesHash } from '../../slides.js';
 import { themes } from './slide-design.js';
 
@@ -80,13 +80,36 @@ function DeckList({ ui, useDeckListHook = useDeckList, usePresentationDropHook =
   </section>;
 }
 
-export default function SlidesPage({ ui, bridge, itemId, onRequestDelete }: { bridge?: OfficeBridge; itemId?: string; ui: DocumentsUi } & Pick<DeckDeleteControls, 'onRequestDelete'>) {
+/** Shows a failed last save on this page, unless the host takes it. */
+function useLeaveSaves(bridge?: OfficeBridge) {
+  const [failure, setFailure] = useState<{ problem: unknown; title: string }>();
+  const observed = useMemo(() => !bridge || bridge.onLeaveSave ? bridge : {
+    ...bridge,
+    onLeaveSave: (saving: Promise<void>, { title }: { title: string }) => {
+      setFailure(undefined);
+      saving.catch((problem: unknown) => setFailure({ problem, title }));
+    },
+  }, [bridge]);
+  return { failure, bridge: observed };
+}
+
+export default function SlidesPage({ ui, bridge: hostBridge, itemId, onRequestDelete, editor, useLeaveSavesHook = useLeaveSaves }: {
+  bridge?: OfficeBridge; itemId?: string; ui: DocumentsUi;
+  /** Replaces the editor layout, like `DeckEditor` children. */
+  editor?: ReactNode;
+  useLeaveSavesHook?: typeof useLeaveSaves;
+} & Pick<DeckDeleteControls, 'onRequestDelete'>) {
   const { useT, usePageHash } = ui;
   const t = useT();
   const hash = usePageHash();
+  const { bridge, failure } = useLeaveSavesHook(hostBridge);
   if (!bridge) return <p role="status">{t('Slides are unavailable.')}</p>;
   const routedId = deckIdFromHash(hash);
   const item = itemId ?? routedId;
-  return item ? <DeckEditor ui={ui} key={item} bridge={bridge} id={item} onRequestDelete={onRequestDelete} presentation={item === routedId ? presentationFromHash(hash) : undefined} />
+  const page = item ? <DeckEditor ui={ui} key={item} bridge={bridge} id={item} onRequestDelete={onRequestDelete} presentation={item === routedId ? presentationFromHash(hash) : undefined}>{editor}</DeckEditor>
     : <DeckList ui={ui} bridge={bridge} />;
+  return <>
+    {failure && <p role="alert">{leaveSaveText({ ...failure, t })}</p>}
+    {page}
+  </>;
 }

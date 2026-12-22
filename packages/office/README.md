@@ -66,6 +66,100 @@ The editor invokes the host delete method only when the callback resolves to
 `true`, using the revision shown when deletion was requested. If the callback
 is omitted, the editor invokes the configured delete method directly.
 
+Closing the editor with an unsaved slide saves it. Set `OfficeBridge.onLeaveSave`
+to receive that save as a promise and the deck's `id` and `title`. The promise
+rejects with the original error, or after ten seconds. Without it, `SlidesPage` shows a failed save itself; a host that renders only `DeckEditor`
+should set it.
+
+### Slides editor (React)
+
+`@jini-ai/office/slides/react` needs React 19. Import the stylesheet once; hosts
+set the page background and may override the `--jini-office-slides-*` variables.
+The smallest setup needs a deck bridge (`decks.request`, `decks.onChanged`) and an
+`invoke` function for `deck.open` and `deck.present`. `createDocumentsUi` supplies
+everything else, including SVG icon buttons. Create it once, outside render.
+
+```tsx
+import '@jini-ai/office/slides/styles.css';
+import { createDocumentsUi, SlidesPage } from '@jini-ai/office/slides/react';
+
+const { decks, invoke } = hostSlides;
+const ui = createDocumentsUi({ decks, invoke });
+
+export const Slides = () => <SlidesPage ui={ui} bridge={{ decks }} />;
+```
+
+Pass `overrides` to replace any default, such as `{ overrides: { IconButton } }`.
+A host `IconButton` receives a translated `label` and a Remix icon name: draw the
+icon and keep the label as the accessible name. Add `library`, `sheets` and
+`deleteDeck` to the bridge to enable file pickers, chart sources and deck deletion.
+
+#### Rearrange the parts
+
+Children of `DeckEditor` replace the default layout. Dialogs, the presenter,
+errors and file drop stay in the editor. Children render once the deck has loaded.
+
+```tsx
+import {
+  DeckEditor, DeckFilmstrip, DeckInspector, DeckStage, DeckStatus, DeckToolbar, type DocumentsUi, type OfficeBridge,
+} from '@jini-ai/office/slides/react';
+
+export function Editor({ ui, bridge, id }: { ui: DocumentsUi; bridge: OfficeBridge; id: string }) {
+  return <DeckEditor ui={ui} bridge={bridge} id={id}>
+    <DeckToolbar buttons={['present', 'undo']} menu={['exportPdf', 'exportPptx']}>
+      <button type="button">Share</button>
+    </DeckToolbar>
+    <div className="jini-office-slide-workspace">
+      <DeckFilmstrip />
+      <DeckStage />
+      <DeckInspector><DeckStatus /></DeckInspector>
+    </div>
+  </DeckEditor>;
+}
+```
+
+- `DeckToolbar` contains `DeckTitle` (All decks link and rename), `DeckThemeControl`
+  (theme picker, or the style and markup tools of an HTML deck) and
+  `DeckExportMenu`. A layout without the toolbar should render the parts it still needs.
+- Keep `DeckStatus` somewhere: it holds the Save and Discard buttons of a draft.
+- `buttons` and `menu` take `DeckActionId` values: `addSlide`, `moveUp`, `moveDown`,
+  `duplicateSlide`, `removeSlide`, `undo`, `fullscreen`, `exportPptx`, `exportPdf`,
+  `exportPng`, `present`, `rename`, `deleteDeck`. Unknown, repeated and unavailable
+  ids are not drawn.
+- With `SlidesPage`, pass the arrangement as its `editor` prop.
+
+#### Build your own screen
+
+`useDeckEditor()` works in any component inside `DeckEditor`. Each action checks
+the draft, pending and deck state when it runs.
+
+```tsx
+import { DeckEditor, DeckStage, useDeckEditor, type DocumentsUi, type OfficeBridge } from '@jini-ai/office/slides/react';
+
+function Controls() {
+  const { deck, slideIndex, selectSlide, draft, saveSlide, actions, canRun, pending } = useDeckEditor();
+  return <nav>
+    {deck.slides.map((slide, index) => <button type="button" key={slide.id} disabled={index === slideIndex}
+      onClick={() => selectSlide(slide.id)}>{index + 1}</button>)}
+    <button type="button" disabled={!canRun('addSlide')} onClick={() => void actions.addSlide()}>New slide</button>
+    <button type="button" disabled={!canRun('present')} onClick={() => void actions.present()}>Play</button>
+    {draft && <button type="button" disabled={pending || draft.stale} onClick={() => void saveSlide()}>Save</button>}
+  </nav>;
+}
+
+export function CustomEditor({ ui, bridge, id }: { ui: DocumentsUi; bridge: OfficeBridge; id: string }) {
+  return <DeckEditor ui={ui} bridge={bridge} id={id}><Controls /><DeckStage /></DeckEditor>;
+}
+```
+
+#### The packaged plugin page
+
+The Slides page of the Office agent plugin bundles its own React, so these parts
+and hooks are for hosts that import `@jini-ai/office/slides/react`. Its
+`mountSlides` accepts `toolbar: { buttons, menu }`. In `ui`, override only members
+that call no React hooks, such as `Glyph`, `composeForAssistant`, `pageEntity` or
+an `IconButton` without hooks.
+
 ## SQLite and object storage
 
 Install the optional `kysely` peer to use the adapter. Pass a SQLite kernel with an owned transaction runner and a private object store. The example uses `@jini-ai/db` for both the kernel and its transaction boundary. The host owns both lifecycles and can reopen with the same database and object-store root.
@@ -96,7 +190,7 @@ The `/testing` entry exports `testRevisionedStoreConformance`, `testOfficeBlobSt
 
 ## Styling
 
-This package currently ships contracts and fixtures. CSS will ship with future Office components, with three levels of customization.
+Office components ship their CSS with three levels of customization.
 
 1. Each piece ships its default CSS as a separate, optional import, such as `@jini-ai/office/spreadsheets/styles.css`. JavaScript never injects the stylesheet.
 2. Default styles read only `--jini-office-*` CSS custom properties for theme values, with fallbacks to the shared Jini tokens. Hosts can restyle the defaults by overriding those variables.

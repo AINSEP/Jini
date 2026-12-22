@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { WorkbookPickerPorts } from './ports.js';
 import { blankSlide, maxSlideHtml, slideLayout, type ChartSource, type SlideContent } from '../../slides.js';
 import { AssetPicker } from './AssetPicker.js';
+import { SlideCodeField } from './SlideCodeField.js';
 import { layoutLabels } from './slide-design.js';
 
 type Update = (slide: SlideContent) => void;
@@ -85,8 +86,7 @@ function LayoutFields({ ui, content, bridge, update }: { content: SlideContent; 
     case 'image':
     case 'chart': return <AssetFields ui={ui} key={content.layout} bridge={bridge} content={content} update={update} />;
     case 'html': return <>
-      <label>{t('Slide HTML')}<textarea className="jini-office-slide-code" value={content.html} maxLength={maxSlideHtml} rows={12} spellCheck={false}
-        onChange={(event) => update({ ...content, html: event.currentTarget.value })} /></label>
+      <SlideCodeField label={t('Slide HTML')} value={content.html} maxLength={maxSlideHtml} rows={16} onChange={(html) => update({ ...content, html })} />
       <label>{t('Section')}<input value={content.section} maxLength={120}
         onChange={(event) => update({ ...content, section: event.currentTarget.value })} /></label>
       <label>{t('Source line')}<input value={content.footnote} maxLength={360}

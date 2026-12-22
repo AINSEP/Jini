@@ -14,7 +14,7 @@ The shared `PageEditorView` type comes from `@jini-ai/cms/react/pages/page-edito
 | `pages/hooks/pages-tab-url.hooks` | `resolvePagesTabFromUrl` / `writePagesTabToUrl` / `PagesTabId` — the Pages screen's `?tab=` deep link. |
 | `pages/Pages.hooks` | `createPagesTabSelect` — tab select handler that also writes the URL. |
 | `pages/lib/page-preview-youtube` | `pagePreviewYoutubeIds` — YouTube ids in page HTML for the preview. |
-| `pages/lib/prettify-html` | `prettifyHtml` — whitespace-only, render-invisible HTML formatter for the editor's HTML tab. |
+| `pages/lib/prettify-html` | `prettifyHtml` — whitespace-only HTML formatter for the editor's HTML tab. Re-exported from `@jini-ai/core/text`. |
 | `pages/lib/embed-placeholder` | `isProtectedEmbedElement`, `createEmbedPlaceholderDescriber`, `EmbedMarkerReaders`, `EmbedMarkerTarget` — the editor canvas's embed-marker protection and card labels. |
 | `pages/Pages` | `Pages` (generic over the host row), `pagesListNotice`, `PagesProps`, `PagesListSorting`, `PagesListPaths`, `PagesThemeTabController` — the list screen, markup only. |
 | `pages/hooks/use-pages.hooks` | `usePages`, `PagesController`, `PagesDependencies` — every piece of list state. |

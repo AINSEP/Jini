@@ -10,6 +10,7 @@ import { sortableHandle, stepSortableCommand, type SortableTarget } from '../ind
 import { labelOf, rowFocusable, useSortableNav, type SortableNavValue } from './context.js';
 
 const KEY_SHORTCUTS = 'Shift+F10 Alt+ArrowUp Alt+ArrowDown';
+const MOVE_SHORTCUTS = 'Alt+ArrowUp Alt+ArrowDown';
 type Listeners = Record<string, ((event: never) => void) | undefined> | undefined;
 
 function keyAction(event: KeyboardEvent): 'menu' | -1 | 1 | undefined {
@@ -28,7 +29,7 @@ function useRowKeys(nav: SortableNavValue, target: SortableTarget, listeners: Li
   const sensorKeyDown = listeners?.['onKeyDown'] as ((event: KeyboardEvent) => void) | undefined;
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     const action = nav.disabled ? undefined : keyAction(event);
-    if (!action) { sensorKeyDown?.(event); return; }
+    if (!action || (action === 'menu' && !nav.hasMenu)) { sensorKeyDown?.(event); return; }
     event.preventDefault();
     event.stopPropagation();
     if (action === 'menu') { nav.openMenu({ target, ...menuAt(event.currentTarget) }); return; }
@@ -36,7 +37,7 @@ function useRowKeys(nav: SortableNavValue, target: SortableTarget, listeners: Li
     if (command) nav.commit(command, target, { focus: true });
   };
   const onContextMenu = (event: MouseEvent<HTMLElement>) => {
-    if (nav.disabled || nav.dragging) return;
+    if (!nav.hasMenu || nav.disabled || nav.dragging) return;
     event.preventDefault();
     event.stopPropagation();
     const keyboard = event.clientX === 0 && event.clientY === 0;
@@ -46,8 +47,8 @@ function useRowKeys(nav: SortableNavValue, target: SortableTarget, listeners: Li
 }
 
 /** Puts the drag instructions and shortcuts on the host's own focusable element in the row. */
-function useDescribeFocusable({ row, describedBy, enabled }: {
-  row: RefObject<HTMLElement | null>; describedBy: string | undefined; enabled: boolean;
+function useDescribeFocusable({ row, describedBy, enabled, shortcuts }: {
+  row: RefObject<HTMLElement | null>; describedBy: string | undefined; enabled: boolean; shortcuts: string;
 }): void {
   useLayoutEffect(() => {
     const container = row.current;
@@ -63,7 +64,7 @@ function useDescribeFocusable({ row, describedBy, enabled }: {
       if (!focusable) return;
       const restoreDescription = describedBy
         ? addFocusableTokens({ focusable, attribute: 'aria-describedby', additions: describedBy }) : undefined;
-      const restoreShortcuts = addFocusableTokens({ focusable, attribute: 'aria-keyshortcuts', additions: KEY_SHORTCUTS });
+      const restoreShortcuts = addFocusableTokens({ focusable, attribute: 'aria-keyshortcuts', additions: shortcuts });
       cleanup = () => { restoreDescription?.(); restoreShortcuts?.(); };
     };
     // Host content can replace the focusable element while the row wrapper stays the same.
@@ -71,7 +72,7 @@ function useDescribeFocusable({ row, describedBy, enabled }: {
     const observer = new MutationObserver(rebind);
     observer.observe(container, { subtree: true, childList: true, attributeFilter: ['href', 'tabindex', 'data-part'] });
     return () => { observer.disconnect(); cleanup?.(); };
-  }, [row, describedBy, enabled]);
+  }, [row, describedBy, enabled, shortcuts]);
 }
 
 function addFocusableTokens({ focusable, attribute, additions }: {
@@ -97,7 +98,7 @@ function addFocusableTokens({ focusable, attribute, additions }: {
 }
 
 function MenuButton({ nav, target }: { nav: SortableNavValue; target: SortableTarget }) {
-  if (nav.disabled || nav.dragging) return null;
+  if (!nav.hasMenu || nav.disabled || nav.dragging) return null;
   const name = nav.translate('More options for {name}', { name: labelOf(nav, target) });
   return <button type="button" className="jini-sortable-menu-button" data-part="menu-button" tabIndex={-1} aria-haspopup="menu" aria-label={name} title={name}
     onClick={(event) => { const rect = event.currentTarget.getBoundingClientRect(); nav.openMenu({ target, x: rect.left, y: rect.bottom + 2 }); }}>
@@ -112,7 +113,7 @@ function useRow(target: SortableTarget) {
   const handle = sortableHandle(target);
   const sortable = useSortable({ id: handle, disabled: nav.disabled, data: target });
   const row = useRef<HTMLElement | null>(null);
-  useDescribeFocusable({ row, describedBy: sortable.attributes['aria-describedby'], enabled: !nav.disabled });
+  useDescribeFocusable({ row, describedBy: sortable.attributes['aria-describedby'], enabled: !nav.disabled, shortcuts: nav.hasMenu ? KEY_SHORTCUTS : MOVE_SHORTCUTS });
   const style = { transform: CSS.Translate.toString(sortable.transform), transition: sortable.transition };
   const handlers = useRowKeys(nav, target, nav.disabled ? undefined : sortable.listeners as Listeners);
   const activator = (node: HTMLElement | null) => { row.current = node; sortable.setActivatorNodeRef(node); };

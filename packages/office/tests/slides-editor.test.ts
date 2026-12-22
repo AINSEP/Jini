@@ -1,0 +1,685 @@
+import { readFile } from 'node:fs/promises';
+import type { JSDOM } from 'jsdom';
+import { act, createElement, type ReactNode } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { blankSlide, slidesHash, type DeckRequest, type DecksBridge, type SlideDeck } from '../src/slides.js';
+import {
+  createDocumentsUi, DeckEditor, DeckExportMenu, DeckFilmstrip, DeckInspector, DeckStatus, DeckToolbar, SlidesPage,
+  useDeckEditor, type DeckActionId, type DeckEditorApi, type DocumentsUi, type OfficeBridge, type SlideSorterProps,
+} from '../src/slides/react/index.js';
+import { SlideCodeField } from '../src/slides/react/SlideCodeField.js';
+
+const { window } = await vi.hoisted(async () => {
+  const { JSDOM: Dom } = await import('jsdom');
+  const dom = new Dom('<!doctype html><body></body>', { url: 'https://example.test/' });
+  // React reads the DOM globals when it is first imported.
+  for (const name of ['window', 'document', 'navigator', 'location', 'HTMLElement', 'HTMLButtonElement', 'Node', 'Element', 'MutationObserver'] as const) {
+    Object.defineProperty(globalThis, name, { value: name === 'window' ? dom.window : dom.window[name], configurable: true, writable: true });
+  }
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  dom.window.HTMLCanvasElement.prototype.getContext = () => null;
+  // jsdom has no modal dialogs.
+  dom.window.HTMLDialogElement.prototype.showModal = function showModal() { this.setAttribute('open', ''); };
+  return { window: dom.window as unknown as JSDOM['window'] };
+});
+
+const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const makeDeck = (id: number, titles: string[]): SlideDeck => ({
+  id: uuid(id), revision: 1, title: `Deck ${id}`, theme: 'paper', canUndo: true,
+  slides: titles.map((title, index) => ({ id: uuid(id * 100 + index), content: blankSlide('bullets', title) })),
+});
+
+function fakeHost(overrides: Partial<DocumentsUi> = {}) {
+  const decks = new Map([makeDeck(1, ['One', 'Two', 'Three']), makeDeck(2, ['Other'])].map((deck) => [deck.id, deck]));
+  const requests: Array<Record<string, unknown>> = [];
+  const downloads: string[] = [];
+  let added = 0;
+  const failing = new Set<string>();
+  const request = async (input: Record<string, any>) => {
+    requests.push(input);
+    if (input.type === 'list') return [];
+    if (input.type === 'export') return { bytes: [1], name: `deck.${input.format}` };
+    if (failing.has(input.type)) throw new Error('nope');
+    const deck = decks.get(input.id)!;
+    const slides = [...deck.slides];
+    const at = slides.findIndex(({ id }) => id === input.slideId);
+    if (input.type === 'add_slide' || input.type === 'duplicate_slide') {
+      const after = slides.findIndex(({ id }) => id === (input.afterSlideId ?? input.slideId));
+      slides.splice(after + 1, 0, { id: uuid(900 + added++), content: input.slide ?? slides[after]!.content });
+    }
+    if (input.type === 'remove_slide') slides.splice(at, 1);
+    if (input.type === 'move_slide') slides.splice(at + (input.direction === 'up' ? -1 : 1), 0, ...slides.splice(at, 1));
+    if (input.type === 'move_to') slides.splice(input.position - 1, 0, ...slides.splice(at, 1));
+    const next = { ...deck, slides, revision: deck.revision + 1 };
+    decks.set(next.id, next);
+    return next;
+  };
+  const bridge: DecksBridge = { request: request as never, onChanged: () => () => {} };
+  const invoke = async (_tool: string, input: object) => decks.get((input as { id: string }).id);
+  const ui = createDocumentsUi({ decks: bridge, invoke }, {
+    overrides: { deliverDownload: (_blob, name) => downloads.push(name), ...overrides },
+  });
+  return { ui, bridge: { decks: bridge } as OfficeBridge, requests, downloads, failing, decks };
+}
+
+let host: HTMLElement;
+let root: Root;
+beforeEach(() => {
+  host = document.body.appendChild(document.createElement('main'));
+  root = createRoot(host);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+});
+
+const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+async function render(node: ReactNode) {
+  await act(async () => root.render(node));
+  await settle();
+}
+type Host = ReturnType<typeof fakeHost>;
+const editor = ({ ui, bridge }: Pick<Host, 'ui' | 'bridge'>, children?: ReactNode, deck = 1) =>
+  createElement(DeckEditor, { ui, bridge, id: uuid(deck), children });
+
+const button = (name: string) => host.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!;
+const buttonNames = (scope: string) => [...host.querySelectorAll(`${scope} button`)].map((item) => item.getAttribute('aria-label'));
+const thumbnails = () => [...host.querySelectorAll<HTMLButtonElement>('.jini-office-slide-thumbnail')];
+async function press(target: HTMLElement) {
+  await act(async () => { target.focus(); target.click(); });
+  await settle();
+}
+async function key(name: string) {
+  await act(async () => { document.activeElement!.dispatchEvent(new window.KeyboardEvent('keydown', { key: name, bubbles: true })); });
+}
+async function type(input: HTMLInputElement, value: string) {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
+  });
+}
+const titleInput = () => host.querySelector<HTMLInputElement>('.jini-office-slide-inspector input')!;
+const menuItems = () => [...host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+function Probe({ into }: { into: { current?: DeckEditorApi } }) {
+  into.current = useDeckEditor();
+  return null;
+}
+
+it('draws every default command as a named icon button without visible text', async () => {
+  await render(editor(fakeHost()));
+  const controls = [...host.querySelectorAll('button:not(.jini-office-slide-thumbnail)')];
+  expect(controls.map((control) => control.getAttribute('aria-label'))).toEqual([
+    'Rename', 'Undo', 'Full screen', 'Present', 'Export', 'Add slide', 'Move up', 'Move down', 'Duplicate slide', 'Remove slide',
+  ]);
+  for (const control of controls) {
+    expect(control.textContent).toBe('');
+    expect(control.querySelector('svg')).not.toBeNull();
+    expect(control.getAttribute('title')).toBe(control.getAttribute('aria-label'));
+  }
+});
+
+it('sends the same requests for each slide command', async () => {
+  const fake = fakeHost();
+  await render(editor(fake));
+  const deck = uuid(1);
+  await press(button('Move down'));
+  await press(button('Move up'));
+  await press(button('Add slide'));
+  await press(button('Duplicate slide'));
+  await press(button('Remove slide'));
+  await press(button('Undo'));
+  expect(fake.requests).toMatchObject([
+    { type: 'move_slide', id: deck, revision: 1, slideId: uuid(100), direction: 'down' },
+    { type: 'move_slide', id: deck, revision: 2, slideId: uuid(100), direction: 'up' },
+    { type: 'add_slide', id: deck, revision: 3, afterSlideId: uuid(100), slide: blankSlide('bullets') },
+    { type: 'duplicate_slide', id: deck, revision: 4, slideId: uuid(900) },
+    { type: 'remove_slide', id: deck, revision: 5, slideId: uuid(901) },
+    { type: 'undo', id: deck, revision: 6 },
+  ]);
+});
+
+it('keeps a moved slide current when no thumbnail was picked', async () => {
+  await render(editor(fakeHost()));
+  await press(button('Move down'));
+  expect(thumbnails()[1]!.getAttribute('aria-current')).toBe('step');
+  expect(titleInput().value).toBe('One');
+});
+
+it('opens the export menu from the keyboard, closes it and returns focus', async () => {
+  const fake = fakeHost();
+  await render(editor(fake));
+  await press(button('Export'));
+  expect(menuItems().map((item) => item.textContent)).toEqual(['PPTX', 'PDF', 'PNG of this slide']);
+  expect(document.activeElement).toBe(menuItems()[0]);
+  await key('ArrowUp');
+  expect(document.activeElement).toBe(menuItems()[2]);
+  await key('ArrowDown');
+  expect(document.activeElement).toBe(menuItems()[0]);
+  await key('Escape');
+  expect(menuItems()).toEqual([]);
+  expect(document.activeElement).toBe(button('Export'));
+  await press(button('Export'));
+  await act(async () => { document.body.dispatchEvent(new window.Event('pointerdown', { bubbles: true })); });
+  expect(menuItems()).toEqual([]);
+});
+
+it.each([[0, 'pptx'], [1, 'pdf'], [2, 'png']] as const)('exports menu entry %i as %s', async (index, format) => {
+  const fake = fakeHost();
+  await render(editor(fake));
+  await press(thumbnails()[1]!);
+  await press(button('Export'));
+  await press(menuItems()[index]!);
+  await vi.waitFor(() => expect(fake.downloads).toEqual([`deck.${format}`]));
+  await settle();
+  expect(fake.requests).toMatchObject([{ type: 'export', id: uuid(1), revision: 1, format }]);
+  expect(fake.requests[0]!.slideId).toBe(format === 'png' ? uuid(101) : undefined);
+  expect(document.activeElement).toBe(button('Export'));
+});
+
+it('keeps the draft when a host re-renders its inline arrangement', async () => {
+  const fake = fakeHost();
+  const clicked = vi.fn();
+  const layout = (note: string) => editor(fake, [
+    createElement(DeckToolbar, { key: 'bar', children: createElement('button', { type: 'button', onClick: clicked }, note) }),
+    createElement(DeckInspector, { key: 'side', children: createElement(DeckStatus) }),
+  ]);
+  await render(layout('Share'));
+  expect(host.querySelector('.jini-office-slide-filmstrip')).toBeNull();
+  await type(titleInput(), 'Unsaved');
+  await render(layout('Share now'));
+  expect(titleInput().value).toBe('Unsaved');
+  await press([...host.querySelectorAll('button')].find((item) => item.textContent === 'Share now')!);
+  expect(clicked).toHaveBeenCalledOnce();
+});
+
+it('orders toolbar buttons and menu entries, ignoring unknown, repeated and unavailable ids', async () => {
+  const buttons = ['present', 'nonsense', 'undo', 'present', 'deleteDeck'] as DeckActionId[];
+  await render(editor(fakeHost(), createElement(DeckToolbar, { buttons, menu: ['exportPdf', 'duplicateSlide', 'exportPdf'] })));
+  expect(buttonNames('.jini-office-slide-toolbar .jini-office-slide-actions')).toEqual(['Present', 'Undo', 'More actions']);
+  await press(button('More actions'));
+  expect(menuItems().map((item) => item.textContent)).toEqual(['PDF', 'Duplicate slide']);
+});
+
+it('refuses actions called directly while a draft is open', async () => {
+  const fake = fakeHost();
+  const api: { current?: DeckEditorApi } = {};
+  await render(editor(fake, [createElement(Probe, { key: 'probe', into: api }), createElement(DeckExportMenu, { key: 'menu' })]));
+  const kept = api.current!.actions;
+  await act(async () => api.current!.editSlide(blankSlide('bullets', 'Changed')));
+  expect(api.current!.canRun('removeSlide')).toBe(false);
+  await act(async () => {
+    for (const action of Object.values(kept)) if (action !== kept.fullscreen) await action();
+  });
+  expect(fake.requests).toEqual([]);
+  expect(api.current!.draft).toMatchObject({ content: { title: 'Changed' }, stale: false });
+});
+
+it('runs one action at a time', async () => {
+  const fake = fakeHost();
+  const api: { current?: DeckEditorApi } = {};
+  await render(editor(fake, createElement(Probe, { into: api })));
+  await act(async () => { await Promise.all([api.current!.actions.addSlide(), api.current!.actions.removeSlide()]); });
+  expect(fake.requests.map(({ type }) => type)).toEqual(['add_slide']);
+});
+
+it('starts a different deck without the previous draft or selection', async () => {
+  const fake = fakeHost();
+  await render(editor(fake));
+  await press(thumbnails()[1]!);
+  await type(titleInput(), 'Unsaved');
+  await render(editor(fake, undefined, 2));
+  await render(editor(fake));
+  expect(titleInput().value).toBe('One');
+  expect(thumbnails()[0]!.getAttribute('aria-current')).toBe('step');
+});
+
+it('moves focus to the current slide when the pressed button becomes disabled', async () => {
+  const fake = fakeHost();
+  await render(editor(fake));
+  await press(button('Remove slide'));
+  expect(document.activeElement).toBe(button('Remove slide'));
+  await press(button('Remove slide'));
+  expect(button('Remove slide').disabled).toBe(true);
+  expect(document.activeElement).toBe(thumbnails()[0]);
+});
+
+it('keeps the host’s own controls and their icon names', async () => {
+  const icons: string[] = [];
+  const toggle = vi.fn();
+  const fake = fakeHost({
+    IconButton: ({ label, icon, ...props }) => {
+      icons.push(icon);
+      return createElement('button', { ...props, 'aria-label': label }, 'host');
+    },
+    Glyph: ({ name }) => { icons.push(name); return null; },
+    useFullscreen: () => ({ fullscreen: true, toggle }),
+  });
+  await render(editor(fake));
+  expect(new Set(icons)).toEqual(new Set(['arrow-left-line', 'edit-line', 'arrow-go-back-line', 'fullscreen-exit-line', 'play-line',
+    'more-2-line', 'add-line', 'arrow-up-line', 'arrow-down-line', 'file-copy-line', 'delete-bin-line']));
+  await press(button('Exit full screen'));
+  expect(toggle).toHaveBeenCalledOnce();
+});
+
+it('deletes through the toolbar only after the host approves', async () => {
+  const fake = fakeHost();
+  const deleteDeck = vi.fn(async () => {});
+  const onRequestDelete = vi.fn(async () => true);
+  window.location.hash = slidesHash(uuid(1));
+  await render(createElement(SlidesPage, { ui: fake.ui, bridge: { ...fake.bridge, deleteDeck }, onRequestDelete }));
+  await press(button('Delete deck'));
+  expect(onRequestDelete).toHaveBeenCalledOnce();
+  expect(deleteDeck.mock.calls).toEqual([[{ deckId: uuid(1), expectedRevision: 1 }]]);
+});
+
+it('lets SlidesPage show a host arrangement', async () => {
+  const fake = fakeHost();
+  window.location.hash = slidesHash(uuid(1));
+  await render(createElement(SlidesPage, { ui: fake.ui, bridge: fake.bridge, editor: createElement(DeckFilmstrip) }));
+  expect(host.querySelector('.jini-office-slide-toolbar')).toBeNull();
+  expect(thumbnails()).toHaveLength(3);
+});
+
+it('explains useDeckEditor outside DeckEditor', async () => {
+  const report = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const failing = createRoot(document.createElement('div'), { onUncaughtError: () => {} });
+  const errors: unknown[] = [];
+  function Outside() {
+    try { useDeckEditor(); } catch (error) { errors.push(error); }
+    return null;
+  }
+  await act(async () => failing.render(createElement(Outside)));
+  expect(String(errors[0])).toContain('inside <DeckEditor>');
+  await act(async () => failing.unmount());
+  report.mockRestore();
+});
+
+it('presents with one exit, named controls and the slide focused', async () => {
+  const fake = fakeHost();
+  await render(editor(fake));
+  button('Present').focus();
+  const presenting = createElement(DeckEditor, { ui: fake.ui, bridge: fake.bridge, id: uuid(1),
+    presentation: { slideId: uuid(100), mode: 'presenter' } });
+  await render(presenting);
+  const dialog = host.querySelector('dialog')!;
+  const control = (name: string) => dialog.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!;
+  const position = () => dialog.querySelector('[aria-live="polite"]')!.textContent;
+  expect([...dialog.querySelectorAll('button')].map((item) => item.getAttribute('aria-label')))
+    .toEqual(['Previous', 'Next', 'Audience view', 'Full screen', 'Exit presentation']);
+  expect(document.activeElement).toBe(dialog.querySelector('[aria-label="Current slide"]'));
+  await key(' ');
+  expect(position()).toBe('2 / 3');
+  await press(control('Next'));
+  expect(position()).toBe('3 / 3');
+  await press(control('Previous'));
+  expect(position()).toBe('2 / 3');
+  await press(control('Full screen'));
+  expect(control('Exit full screen')).not.toBeNull();
+  await press(control('Exit presentation'));
+  expect(window.location.hash).toBe(slidesHash(uuid(1)));
+  await render(editor(fake));
+  expect(document.activeElement).toBe(button('Present'));
+});
+
+it('closes a pop-up from its named X button', async () => {
+  await render(editor(fakeHost()));
+  await press(button('Rename'));
+  const close = host.querySelector('dialog')!.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!;
+  expect(close.textContent).toBe('');
+  expect(close.querySelector('svg')).not.toBeNull();
+  await press(close);
+  expect(host.querySelector('dialog')).toBeNull();
+});
+
+/** Stands in for a drag: one button per drop of an item at a position. */
+function FakeSorter({ label, disabled, items, onMove, renderItem }: SlideSorterProps) {
+  return createElement('section', { 'aria-label': label, 'data-disabled': String(disabled) }, items.map((item) => createElement('div', { key: item.id },
+    renderItem(item.id), items.map((_, at) => createElement('button', {
+      key: at, type: 'button', 'aria-label': `drop ${item.label} at ${at + 1}`, onClick: () => onMove(item.id, at + 1),
+    })))));
+}
+const slideTitles = () => [...host.querySelectorAll('.jini-office-slide-thumbnail-cover strong')].map((title) => title.textContent);
+const current = () => host.querySelector('.jini-office-slide-thumbnail[aria-current] strong')?.textContent;
+const drop = (slide: string, position: number) => press(button(`drop ${slide} at ${position}`));
+
+it('moves a slide to a position in one saved step and selects it', async () => {
+  const fake = fakeHost();
+  const api: { current?: DeckEditorApi } = {};
+  await render(editor(fake, createElement(Probe, { into: api })));
+  await act(async () => api.current!.moveSlideTo(uuid(100), 3));
+  await settle();
+  expect(fake.requests).toEqual([{ type: 'move_to', id: uuid(1), revision: 1, slideId: uuid(100), position: 3 }]);
+  expect(api.current!.slide.id).toBe(uuid(100));
+  expect(api.current!.slideIndex).toBe(2);
+  await act(async () => {
+    await api.current!.moveSlideTo(uuid(100), 3);
+    await api.current!.moveSlideTo(uuid(100), 0);
+    await api.current!.moveSlideTo(uuid(100), 4);
+    await api.current!.moveSlideTo(uuid(999), 1);
+  });
+  await act(async () => api.current!.editSlide(blankSlide('bullets', 'Changed')));
+  await act(async () => api.current!.moveSlideTo(uuid(100), 1));
+  expect(fake.requests).toHaveLength(1);
+});
+
+it('keeps the plain slide list without a sorter', async () => {
+  await render(editor(fakeHost()));
+  expect(host.querySelectorAll('.jini-office-slide-filmstrip ol > li')).toHaveLength(3);
+});
+
+it('reorders through the host sorter and saves nothing for a drop in place', async () => {
+  const fake = fakeHost({ SlideSorter: FakeSorter });
+  await render(editor(fake));
+  expect(host.querySelector('.jini-office-slide-filmstrip ol')).toBeNull();
+  await drop('Slide 2 · Two', 2);
+  expect(fake.requests).toEqual([]);
+  await drop('Slide 1 · One', 3);
+  expect(fake.requests.map(({ type }) => type)).toEqual(['move_to']);
+  expect(slideTitles()).toEqual(['Two', 'Three', 'One']);
+  expect(current()).toBe('One');
+});
+
+it('restores the order and says why when a move cannot be saved', async () => {
+  const fake = fakeHost({ SlideSorter: FakeSorter });
+  fake.failing.add('move_to');
+  await render(editor(fake));
+  await drop('Slide 1 · One', 3);
+  expect(fake.requests.map(({ type }) => type)).toEqual(['move_to']);
+  expect(slideTitles()).toEqual(['One', 'Two', 'Three']);
+  expect(host.textContent).toContain('nope');
+});
+
+it('turns the sorter off while there is an unsaved draft', async () => {
+  const fake = fakeHost({ SlideSorter: FakeSorter });
+  await render(editor(fake));
+  await type(titleInput(), 'Unsaved');
+  expect(host.querySelector('section[data-disabled]')!.getAttribute('data-disabled')).toBe('true');
+  await drop('Slide 1 · One', 3);
+  expect(fake.requests).toEqual([]);
+});
+
+type PackagedPageOptions = {
+  root: HTMLElement; invoke(tool: string, input: object): Promise<unknown>; initialHash: string;
+  deleteDeck?: OfficeBridge['deleteDeck']; onRequestDelete?(deck: SlideDeck): Promise<boolean>;
+};
+async function openPackagedPage(ports: Pick<PackagedPageOptions, 'deleteDeck' | 'onRequestDelete'> = {}) {
+  // jsdom has no CSS.escape, which the sorter uses to find the moved row.
+  vi.stubGlobal('CSS', { escape: (value: string) => value });
+  // A variable path keeps the plugin's page source out of this package's type check.
+  const source = '../../agent-plugins/office/slides/mount.tsx';
+  const { mountSlides } = await import(/* @vite-ignore */ source) as { mountSlides(options: PackagedPageOptions): { destroy(): void } };
+  const fake = fakeHost();
+  const sent: string[] = [];
+  const invoke = async (tool: string, input: object) => {
+    sent.push(tool);
+    if (tool === 'deck.list') return [];
+    if (tool === 'deck.open') return fake.decks.get((input as { id: string }).id);
+    const { id, ...rest } = input as { id: string };
+    return fake.bridge.decks.request({ type: tool.slice('deck.'.length), id, ...rest } as never);
+  };
+  let page!: ReturnType<typeof mountSlides>;
+  await act(async () => { page = mountSlides({ root: host.appendChild(document.createElement('div')), invoke, initialHash: slidesHash(uuid(1)), ...ports }); });
+  await settle();
+  const close = async () => {
+    await act(async () => page.destroy());
+    vi.unstubAllGlobals();
+  };
+  return { sent, close };
+}
+
+it('gives the packaged page a sorter without a move menu', async () => {
+  const { sent, close } = await openPackagedPage();
+  expect(host.querySelectorAll('.jini-sortable-item')).toHaveLength(3);
+  expect(host.querySelector('[data-part="menu-button"]')).toBeNull();
+  await act(async () => {
+    thumbnails()[0]!.focus();
+    thumbnails()[0]!.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true }));
+  });
+  await settle();
+  expect(sent.filter((tool) => tool === 'deck.move_to')).toHaveLength(1);
+  expect(slideTitles()).toEqual(['Two', 'One', 'Three']);
+  await close();
+});
+
+it.each([[true, [[{ deckId: uuid(1), expectedRevision: 1 }]]], [false, []]])(
+  'asks the packaged page\'s host before deleting a deck (approved: %s)', async (approved, deletions) => {
+    const deleteDeck = vi.fn(async () => {});
+    const onRequestDelete = vi.fn(async () => approved);
+    const { close } = await openPackagedPage({ deleteDeck, onRequestDelete });
+    await press(button('Delete deck'));
+    expect(onRequestDelete).toHaveBeenCalledOnce();
+    expect(deleteDeck.mock.calls).toEqual(deletions);
+    await close();
+  });
+
+it('has no delete button in the packaged page without a host port', async () => {
+  const { close } = await openPackagedPage();
+  expect(button('Delete deck')).toBeNull();
+  await close();
+});
+
+it('hands the sorter a drag preview with no controls and no page data', async () => {
+  const fake = fakeHost({ SlideSorter: ({ items, renderPreview }: SlideSorterProps) =>
+    createElement('output', null, renderPreview?.(items[1]!.id)) });
+  await render(editor(fake));
+  const preview = host.querySelector('output > .jini-office-slide-thumbnail')!;
+  expect(preview.querySelector('.jini-office-slide-thumbnail-cover strong')?.textContent).toBe('Two');
+  expect(host.querySelector('output')!.querySelector('button, [data-record-id], [data-record-kind]')).toBeNull();
+});
+
+async function toggleFullscreen(request: ((this: Element) => Promise<void>) | undefined) {
+  Object.defineProperty(window.HTMLElement.prototype, 'requestFullscreen', { configurable: true, value: request });
+  await render(editor(fakeHost()));
+  await press(button('Full screen'));
+  delete (window.HTMLElement.prototype as { requestFullscreen?: unknown }).requestFullscreen;
+  return host.querySelector<HTMLElement>('.jini-office-slides-editor')!;
+}
+
+it.each([['the editor', ''], ['the slides root around it', 'jini-office-slides-root']])(
+  'asks the browser to make %s full screen', async (_, containerClass) => {
+    host.className = containerClass;
+    const requested: Element[] = [];
+    const section = await toggleFullscreen(async function (this: Element) { requested.push(this); });
+    expect(requested).toEqual([containerClass ? host : section]);
+    expect(section.getAttribute('data-fullscreen')).toBe('true');
+    expect(section.hasAttribute('data-fullscreen-fallback')).toBe(false);
+    host.className = '';
+  });
+
+it.each([['refuses', () => Promise.reject(new Error('refused'))], ['cannot do it', undefined]])(
+  'covers the window when the browser %s, until Escape', async (_, request) => {
+    const section = await toggleFullscreen(request);
+    expect(section.hasAttribute('data-fullscreen-fallback')).toBe(true);
+    await act(async () => { section.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    expect(section.hasAttribute('data-fullscreen')).toBe(false);
+    expect(section.hasAttribute('data-fullscreen-fallback')).toBe(false);
+  });
+
+it('shows slide HTML indented, and saves only what is typed', async () => {
+  const changes: string[] = [];
+  const field = (value: string) => createElement(SlideCodeField, { label: 'Slide HTML', value, maxLength: 60, rows: 4, onChange: (html: string) => changes.push(html) });
+  const box = () => host.querySelector('textarea')!;
+  await render(field('<div><p>One</p><p>Two</p></div>'));
+  expect(box().value).toBe('<div>\n  <p>One</p>\n  <p>Two</p>\n</div>');
+  expect(changes).toEqual([]);
+
+  const typed = '<div><p>Three</p></div>';
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')!.set!.call(box(), typed);
+    box().dispatchEvent(new window.Event('input', { bubbles: true }));
+  });
+  await render(field(typed));
+  expect(box().value).toBe(typed);
+  await act(async () => { box().focus(); box().blur(); });
+  expect(box().value).toBe('<div>\n  <p>Three</p>\n</div>');
+  expect(changes).toEqual([typed]);
+
+  await render(field('<p>Another slide</p><p>x</p>'));
+  expect(box().value).toBe('<p>Another slide</p>\n<p>x</p>');
+  const full = '<div><p>Too long to indent within the limit of it</p></div>';
+  await render(field(full));
+  expect(box().value).toBe(full);
+});
+
+const slidesPage = ({ ui, bridge }: Pick<Host, 'ui' | 'bridge'>, itemId?: string) => createElement(SlidesPage, { ui, bridge, ...(itemId ? { itemId } : {}) });
+
+it('saves an open draft once when the editor closes', async () => {
+  const fake = fakeHost();
+  const saves: Promise<void>[] = [];
+  const files: object[] = [];
+  fake.bridge.onLeaveSave = (saving, file) => { saves.push(saving); files.push(file); };
+  await render(editor(fake));
+  await type(titleInput(), 'Kept');
+  await render(null);
+  await Promise.all(saves);
+  expect(files).toEqual([{ id: uuid(1), title: 'Deck 1' }]);
+  expect(fake.requests).toMatchObject([{ type: 'update_slide', id: uuid(1), revision: 1, patch: { title: 'Kept' } }]);
+});
+
+it('sends nothing on closing when there is no draft or it was already saved', async () => {
+  const fake = fakeHost();
+  const onLeaveSave = vi.fn();
+  fake.bridge.onLeaveSave = onLeaveSave;
+  const into: { current?: DeckEditorApi } = {};
+  await render(editor(fake));
+  await render(null);
+  expect(fake.requests).toEqual([]);
+  await render(editor(fake, createElement(Probe, { into })));
+  await act(async () => into.current!.editSlide({ ...into.current!.content, title: 'Saved' }));
+  await act(async () => into.current!.saveSlide());
+  await render(null);
+  expect(fake.requests.map(({ type: kind }) => kind)).toEqual(['update_slide']);
+  expect(onLeaveSave).not.toHaveBeenCalled();
+});
+
+it('hands over a save already running and opens the deck again after it', async () => {
+  const fake = fakeHost();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const { editDeck, invoke } = fake.ui;
+  const events: string[] = [];
+  fake.ui.editDeck = async (request) => { await gate; events.push('saved'); return editDeck(request); };
+  fake.ui.invoke = (tool, input) => { events.push('opened'); return invoke(tool, input); };
+  const into: { current?: DeckEditorApi } = {};
+  await render(editor(fake, createElement(Probe, { into })));
+  await act(async () => into.current!.editSlide({ ...into.current!.content, title: 'Running' }));
+  await act(async () => { void into.current!.saveSlide(); });
+  await render(null);
+  await render(editor(fake));
+  expect(events).toEqual(['opened']);
+  release();
+  await settle();
+  expect(events).toEqual(['opened', 'saved', 'opened']);
+  expect(fake.requests).toHaveLength(1);
+});
+
+it('says on the Slides page why the last save failed', async () => {
+  const fake = fakeHost();
+  fake.failing.add('update_slide');
+  await render(slidesPage(fake, uuid(1)));
+  await type(titleInput(), 'Lost');
+  await render(slidesPage(fake));
+  await settle();
+  expect(host.querySelector('[role="alert"]')!.textContent).toBe('Deck 1: Your last slide changes were not saved. nope');
+});
+
+it('opens the deck again when its last save hangs', async () => {
+  const fake = fakeHost();
+  fake.ui.editDeck = () => new Promise<never>(() => {});
+  await render(slidesPage(fake, uuid(1)));
+  await type(titleInput(), 'Hanging');
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    await act(async () => root.render(slidesPage(fake)));
+    await act(async () => root.render(slidesPage(fake, uuid(1))));
+    expect(titleInput()).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+  } finally { vi.useRealTimers(); }
+  await settle();
+  expect(titleInput().value).toBe('One');
+  expect(host.querySelector('[role="alert"]')!.textContent).toBe('Deck 1: Saving took too long, so your last changes may be missing.');
+});
+
+// The file list links to a deck by its slug, and renaming the deck changes that slug.
+it('follows edits and a rename in a deck opened by its slug', async () => {
+  const fake = fakeHost();
+  const listeners = new Set<() => void>();
+  fake.bridge.decks.onChanged = ({ listener }) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
+  const address = { slug: 'deck-1' };
+  const sluggedDeck = () => ({ ...fake.decks.get(uuid(1))!, ...address });
+  let release = () => {};
+  let reading: Promise<void> | undefined;
+  fake.ui.invoke = (async () => { await reading; return sluggedDeck(); }) as DocumentsUi['invoke'];
+  const { editDeck } = fake.ui;
+  fake.ui.editDeck = async (request) => {
+    await editDeck(request);
+    if (request.type === 'rename') {
+      Object.assign(fake.decks.get(uuid(1))!, { title: request.title });
+      address.slug = 'plan';
+    }
+    return sluggedDeck();
+  };
+  const into: { current?: DeckEditorApi } = {};
+  await render(createElement(DeckEditor, { ui: fake.ui, bridge: fake.bridge, id: 'deck-1' }, createElement(Probe, { into })));
+  await act(async () => into.current!.selectSlide(uuid(101)));
+
+  // The deck is read again after every edit; until that read ends the edit's own reply must show.
+  reading = new Promise((resolve) => { release = resolve; });
+  await act(async () => into.current!.actions.addSlide());
+  expect(into.current!.deck.slides).toHaveLength(4);
+  expect(into.current!.slideIndex).toBe(2);
+  release();
+
+  await act(async () => { await fake.ui.editDeck({ type: 'rename', id: uuid(1), revision: 2, title: 'Plan' }); });
+  await act(async () => { for (const changed of listeners) changed(); });
+  await settle();
+  expect(host.textContent).not.toContain('Opening deck');
+  expect(into.current!.deck).toMatchObject({ title: 'Plan', slug: 'plan' });
+});
+
+it('opens the export menu towards the side that has room', async () => {
+  const measure = vi.spyOn(window.Element.prototype, 'getBoundingClientRect');
+  let left = 0;
+  measure.mockImplementation(function rect(this: Element) {
+    const box = this.getAttribute('role') === 'menu' ? { left, right: left + 160 } : { left: 12, right: 368 };
+    return box as DOMRect;
+  });
+  try {
+    await render(editor(fakeHost()));
+    const alignedToStart = async (at: number) => {
+      left = at;
+      await press(button('Export'));
+      const aligned = host.querySelector('[role="menu"]')!.hasAttribute('data-align-start');
+      await press(button('Export'));
+      return aligned;
+    };
+    expect(await alignedToStart(-100)).toBe(true);
+    expect(await alignedToStart(180)).toBe(false);
+  } finally { measure.mockRestore(); }
+});
+
+it('opens a deck from the list when the address already names it', async () => {
+  const fake = fakeHost();
+  const { decks } = fake.bridge;
+  const summary = { id: uuid(1), revision: 1, title: 'Deck 1', theme: 'paper', slideCount: 3 };
+  const { request } = decks;
+  decks.request = (async (input: DeckRequest) => input.type === 'list' ? [summary] : request(input)) as DecksBridge['request'];
+  window.location.hash = slidesHash(uuid(1));
+  await settle();
+  const ui = createDocumentsUi({ decks, invoke: fake.ui.invoke as never }, { initialHash: slidesHash() });
+  await render(createElement(SlidesPage, { ui, bridge: fake.bridge }));
+  await press(host.querySelector<HTMLElement>('.jini-office-slide-tile')!);
+  expect(titleInput().value).toBe('One');
+  window.location.hash = '';
+});
+
+it('counts dialog padding in its width, so the full-window presenter fits', async () => {
+  const style = document.head.appendChild(document.createElement('style'));
+  style.textContent = await readFile(new URL('../src/slides/styles.css', import.meta.url), 'utf8');
+  try {
+    await render(editor(fakeHost()));
+    await press(button('Rename'));
+    expect(window.getComputedStyle(host.querySelector('dialog')!).boxSizing).toBe('border-box');
+  } finally { style.remove(); }
+});

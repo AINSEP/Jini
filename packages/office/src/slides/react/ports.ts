@@ -1,6 +1,7 @@
 import type { ComponentPropsWithRef, ComponentType, DragEvent, ReactNode } from 'react';
 import type { z } from 'zod';
-import type { ChartData, ChartSource, DeckEditRequest, DeckExportFormat, SlideDeck, deckCapture, deckMarkupSave, deckPresent } from '../../slides.js';
+import type { DeckDeleteControls } from './deck-delete.js';
+import type { ChartData, ChartSource, DecksBridge, DeckEditRequest, DeckExportFormat, SlideDeck, deckCapture, deckMarkupSave, deckPresent } from '../../slides.js';
 
 export type Translate = (text: string, values?: Record<string, string | number>) => string;
 export type LibraryItem = { id: string; name: string };
@@ -8,6 +9,15 @@ export type LibraryPage = { items: LibraryItem[]; more?: boolean };
 export type LibraryImport = { ids?: string[]; failed: { message: string }[] };
 export type LibraryBridge = { request(input: { type: 'list'; filter: { kinds?: string[]; query: string; limit: number; offset?: number } }): Promise<LibraryPage> };
 export type WorkbookPickerPorts = { library?: LibraryBridge; sheets?: { request(input: { type: 'list'; format: 'csv' | 'xlsx'; query: string; offset: number }): Promise<LibraryPage> } };
+export type LeaveSavePort = {
+  /**
+   * Receives the save of a draft that was still open when its editor closed. It rejects with the
+   * original error, or after ten seconds with the code `OFFICE_SAVE_TIMEOUT`. `SlidesPage` shows
+   * the failure itself when the host leaves this out.
+   */
+  onLeaveSave?(saving: Promise<void>, file: { id: string; title: string }): void;
+};
+export type OfficeBridge = WorkbookPickerPorts & LeaveSavePort & { decks: DecksBridge } & Pick<DeckDeleteControls, 'deleteDeck'>;
 export const libraryReference = ({ id }: LibraryItem): `LIB:${string}` => `LIB:${id}`;
 export const libraryFileHref = (id: string) => `#/files/${encodeURIComponent(id)}`;
 
@@ -31,7 +41,22 @@ export interface AnnotationCanvasPort {
   captureFrameRect(): DOMRect | null;
   onSubmit(detail: AnnotationSubmitDetail): Promise<{ ok: boolean; message?: string }>;
 }
+/** A vertical list whose items can be dragged into a new order. */
+export interface SlideSorterProps {
+  label: string;
+  disabled: boolean;
+  /** In the order to show. */
+  items: { id: string; label: string }[];
+  /** A committed move: the item and its new 1-based position. */
+  onMove(id: string, position: number): void;
+  renderItem(id: string): ReactNode;
+  /** A copy of the thumbnail to show under the pointer while dragging: no controls, no page data. */
+  renderPreview?(id: string): ReactNode;
+  translate: Translate;
+}
 export interface DocumentsUi extends SlideExportControls {
+  /** Adds drag to reorder to the filmstrip. Without it the slides are a plain list. */
+  SlideSorter?: ComponentType<SlideSorterProps>;
   AnnotationCanvas?: ComponentType<{
     active: boolean; port: AnnotationCanvasPort; toolbarHost: HTMLElement | null;
     onActiveChange(active: boolean): void; children: ReactNode;

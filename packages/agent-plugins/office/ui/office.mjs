@@ -62,13 +62,23 @@ async function showPage({ panel, route, load, context, signal }) {
   }
 }
 
-function outlet({ root, tabs, available, loaders, context, slidesContext }) {
+function outlet({ root, tabs, available, loaders, context, slidesContext, saves }) {
   let active;
   let destroyed = false;
   function destroy() {
-    active?.controller.abort();
-    active?.dispose?.();
+    const closing = active;
     active = undefined;
+    closing?.controller.abort();
+    if (closing?.dispose) void dispose(closing, closing.dispose);
+  }
+
+  /** A page that throws while closing must not block the next one. */
+  async function dispose(page, close) {
+    try { await close(); }
+    catch (error) {
+      // A page that handed over its save is reported by that save.
+      if (!page.saving) saves.track({ piece: page.piece, saving: Promise.reject(error) });
+    }
   }
 
   async function open(piece, view, params) {
@@ -88,17 +98,22 @@ function outlet({ root, tabs, available, loaders, context, slidesContext }) {
     Object.assign(panel.dataset, { piece, view: mode });
     panel.setAttribute('aria-label', context.t(page.title));
     root.replaceChildren(panel);
-    const mounted = { controller };
+    const mounted = { controller, piece, saving: false };
+    const onLeaveSave = (saving, file) => {
+      mounted.saving = true;
+      saves.track({ piece, saving, file });
+    };
     active = mounted;
     // Only the Slides adapter receives the host's deck deletion ports.
     const pageContext = piece === 'slides' ? { ...context, ...slidesContext } : context;
-    const dispose = await openPage({ panel, load: loaders[piece], route: { piece, view: mode, params }, context: { ...pageContext, open: select }, signal: controller.signal });
+    const close = await openPage({ panel, load: loaders[piece], route: { piece, view: mode, params }, context: { ...pageContext, open: select, onLeaveSave }, saves, signal: controller.signal });
     // A late adapter only owns its detached panel and must release its resources.
-    if (controller.signal.aborted) dispose?.();
-    else mounted.dispose = dispose;
+    if (!controller.signal.aborted) mounted.dispose = close;
+    else if (close) void dispose(mounted, close);
   }
 
   async function select(piece, view, params) {
+    saves.clearNotice();
     for (const [key, tab] of tabs) {
       const selected = key === piece;
       tab.dataset.selected = String(selected);
@@ -109,7 +124,56 @@ function outlet({ root, tabs, available, loaders, context, slidesContext }) {
   return { open: select, destroy() { destroyed = true; destroy(); } };
 }
 
-function openPage({ panel, load, route, context, signal }) {
+const saveLimitMs = 10_000;
+const saveTimeout = 'OFFICE_SAVE_TIMEOUT';
+
+/**
+ * Rejects when a save hangs, so its page can open again. The request itself goes on: it carries the
+ * revision it was based on, so the server refuses it once a newer edit is saved.
+ */
+function limitSave(saving) {
+  let timer;
+  const late = new Promise((_resolve, reject) => {
+    timer = setTimeout(() => reject(Object.assign(new Error('Saving took too long, so your last changes may be missing.'), { code: saveTimeout })), saveLimitMs);
+  });
+  return Promise.race([saving, late]).finally(() => clearTimeout(timer));
+}
+
+function saveFailure(error) {
+  return {
+    code: typeof error?.code === 'string' ? error.code : 'OFFICE_SAVE_FAILED',
+    message: typeof error?.message === 'string' ? error.message : '',
+  };
+}
+
+/** Follows the edits a page was still saving when it closed. */
+function leaveSaves({ root, t, onSaveFailed }) {
+  const pending = new Map();
+  let notice;
+  function failed({ piece, error, file: { id, title } = {} }) {
+    const { code, message } = saveFailure(error);
+    if (onSaveFailed) return onSaveFailed({ piece, code, message, id, title });
+    // A save that ran out of time may still have worked, so only a real failure says "not saved".
+    const reason = code === saveTimeout ? t(message) : `${t('Your last changes were not saved.')} ${t(message)}`;
+    notice?.remove();
+    notice = element(root, 'p', 'jini-office-status', `${title ? `${title}: ` : ''}${reason}`.trim());
+    notice.setAttribute('role', 'alert');
+    notice.dataset.code = code;
+    root.prepend(notice);
+  }
+  return {
+    pending: piece => pending.get(piece)?.size > 0,
+    settled: piece => Promise.allSettled(pending.get(piece) ?? []),
+    clearNotice: () => { notice?.remove(); },
+    track({ piece, saving, file }) {
+      const saves = pending.get(piece) ?? new Set();
+      const reported = limitSave(saving).catch(error => failed({ piece, error, file })).finally(() => saves.delete(reported));
+      pending.set(piece, saves.add(reported));
+    },
+  };
+}
+
+async function openPage({ panel, load, route, context, saves, signal }) {
   if (!load) {
     showStatus(panel, {
       code: 'OFFICE_PAGE_ADAPTER_UNAVAILABLE',
@@ -117,12 +181,17 @@ function openPage({ panel, load, route, context, signal }) {
     }, context.t);
     return;
   }
+  if (saves.pending(route.piece)) {
+    showStatus(panel, { message: 'Saving your last changes…' }, context.t);
+    await saves.settled(route.piece);
+    if (signal.aborted) return;
+  }
   showStatus(panel, { message: 'Opening Office…' }, context.t);
   return showPage({ panel, route, load, context, signal });
 }
 
 export function mountOffice({ root, invoke = unavailableTool }, {
-  locale, translate, loaders = {}, disabledPieces = [], initial = {}, deleteDeck, onRequestDelete,
+  locale, translate, loaders = {}, disabledPieces = [], initial = {}, deleteDeck, onRequestDelete, onSaveFailed,
 } = {}) {
   const resolvedLocale = pageLocale(root, locale);
   const t = officeTranslator({ locale: resolvedLocale, translate });
@@ -130,7 +199,7 @@ export function mountOffice({ root, invoke = unavailableTool }, {
   const content = element(root, 'div', 'jini-office-content');
   const { nav, tabs } = navigation(root, available, t, (piece) => host.open(piece));
   const defaults = invoke === unavailableTool ? {} : { slides: loadSlidesPage };
-  const host = outlet({ root: content, tabs, available, loaders: { ...defaults, ...loaders }, context: { locale: resolvedLocale, t, invoke }, slidesContext: { deleteDeck, onRequestDelete } });
+  const host = outlet({ root: content, tabs, available, loaders: { ...defaults, ...loaders }, context: { locale: resolvedLocale, t, invoke }, slidesContext: { deleteDeck, onRequestDelete }, saves: leaveSaves({ root, t, onSaveFailed }) });
   root.setAttribute('aria-label', t('Office'));
   root.replaceChildren(nav, content);
   return {

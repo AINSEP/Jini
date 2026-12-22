@@ -1,11 +1,15 @@
 import type { DocumentsUi } from './ports.js';
 import { useEffect, useRef, type KeyboardEventHandler, type ReactNode } from 'react';
 
-export function SlideModal({ ui, title, onClose, children, onKeyDown, className = '' }: {
+export function SlideModal({ ui, title, onClose, children, onKeyDown, className = '', closeButton = true, closeDisabled }: {
   title: string; onClose: () => void; children: ReactNode; className?: string;
   onKeyDown?: KeyboardEventHandler<HTMLDialogElement>;
+  /** False when the content draws its own way out. */
+  closeButton?: boolean;
+  closeDisabled?: boolean;
 } & { ui: DocumentsUi }) {
-  const { DialogX } = ui;
+  const { useT, DialogX } = ui;
+  const t = useT();
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const previous = document.activeElement;
@@ -17,7 +21,10 @@ export function SlideModal({ ui, title, onClose, children, onKeyDown, className 
       if (event.key === 'Escape') event.stopPropagation();
       onKeyDown?.(event);
     }}>
-    <DialogX onClose={onClose} />
     {children}
+    {/* Last in the DOM so opening focuses the content; CSS puts it in the top corner. */}
+    {closeButton && <div className="jini-office-slide-modal-close">
+      <DialogX onClose={onClose} label={t('Close')} disabled={closeDisabled ?? false} />
+    </div>}
   </dialog>;
 }

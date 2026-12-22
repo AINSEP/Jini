@@ -57,9 +57,22 @@
   background: transparent; color: var(--jini-office-slides-fg-2, var(--jini-text-secondary, CanvasText)); border: 1px solid transparent; border-radius: var(--jini-office-slides-r-sm, var(--jini-radius-sm, .375rem));
   cursor: pointer;
 }
-.jini-office-slide-thumbnail:hover:enabled { background: var(--jini-office-slides-hover-bg, var(--jini-control-media-bg-hover, ButtonFace)); }
+.jini-office-slide-thumbnail:hover:enabled { background: var(--jini-office-slides-hover-bg, var(--jini-control-hover-neutral-bg, ButtonFace)); }
 .jini-office-slide-thumbnail[aria-current] { background: var(--jini-office-slides-selected-bg, var(--jini-accent-soft, ButtonFace)); border-color: var(--jini-office-slides-accent, var(--jini-accent, Highlight)); }
 .jini-office-slide-thumbnail:disabled { cursor: default; opacity: .6; }
+/* Drag to reorder, when the host supplies a sorter. */
+.jini-office-slide-filmstrip .jini-sortable { --jini-ui-sortable-accent: var(--jini-office-slides-accent, var(--jini-accent, Highlight)); margin: var(--jini-office-slides-space-3, var(--jini-space-3, 0.75rem)) 0; }
+.jini-office-slide-filmstrip .jini-sortable [data-part='header'] { display: none; }
+.jini-office-slide-filmstrip .jini-sortable .jini-office-slide-thumbnail:enabled { cursor: grab; }
+.jini-office-slide-filmstrip .jini-sortable[data-dragging] .jini-office-slide-thumbnail:enabled { cursor: grabbing; }
+.jini-sortable-overlay {
+  --jini-ui-sortable-surface: var(--jini-office-slides-surface, var(--jini-surface, Canvas));
+  --jini-ui-sortable-text: var(--jini-office-slides-fg, var(--jini-text, CanvasText));
+  --jini-ui-sortable-border: var(--jini-office-slides-border, var(--jini-border, GrayText));
+}
+/* The dragged copy is opaque, so the list under the pointer does not show through it. */
+.jini-sortable-overlay .jini-office-slide-thumbnail { margin: 0; background: var(--jini-office-slides-surface, var(--jini-surface, Canvas)); border-color: var(--jini-office-slides-border, var(--jini-border, GrayText)); }
+@media (prefers-reduced-motion: reduce) { .jini-office-slide-filmstrip .jini-sortable-item { transition: none !important; } }
 .jini-office-slide-thumbnail-number { text-align: center; font-variant-numeric: tabular-nums; font-size: var(--jini-office-slides-text-2xs, var(--jini-font-size-2xs, .6875rem)); }
 .jini-office-slide-thumbnail-cover {
   display: flex; flex-direction: column; justify-content: center; gap: 3px;
@@ -68,10 +81,15 @@
 }
 .jini-office-slide-thumbnail-cover strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--jini-office-slides-text-2xs, var(--jini-font-size-2xs, .6875rem)); }
 .jini-office-slide-thumbnail-cover small { font-size: var(--jini-office-slides-text-3xs, var(--jini-font-size-2xs, .625rem)); }
-.jini-office-slide-filmstrip .jini-office-slide-actions { align-items: stretch; flex-direction: column; }
+.jini-office-slide-filmstrip .jini-office-slide-actions { flex-wrap: nowrap; justify-content: center; gap: 2px; }
+.jini-office-slide-filmstrip .jini-office-slide-actions > * { flex: 1 1 0; min-width: 0; padding-inline: 0; }
 
 .jini-office-slide-stage {
   display: flex; flex-direction: column; justify-content: safe center; padding: var(--jini-office-slides-gutter, var(--jini-space-4, 1rem)); min-width: 0; overflow: auto;
+}
+/* The stage stays beside a long details panel. Full screen keeps the slide centred. */
+.jini-office-slides-editor:where(:not([data-fullscreen='true'])) .jini-office-slide-stage {
+  justify-content: flex-start; position: sticky; inset-block-start: 0; align-self: start;
 }
 .jini-office-slide-stage .jini-office-slide-preview {
   width: min(100%, 1250px, calc(max(240px, 100dvh - 190px) * 16 / 9)); margin-inline: auto;
@@ -88,8 +106,36 @@
   background: transparent; border-inline-start: 2px solid var(--jini-office-slides-accent, var(--jini-accent, Highlight)); color: var(--jini-office-slides-fg, var(--jini-text, CanvasText));
 }
 .jini-office-slide-error { margin: 0; padding: var(--jini-office-slides-space-2, var(--jini-space-2, 0.5rem)) var(--jini-office-slides-gutter, var(--jini-space-4, 1rem)); }
+/* The reload notice, boxed like the editor's other notices. */
+.jini-office-slide-notice {
+  display: grid; justify-items: start; gap: var(--jini-office-slides-space-2, var(--jini-space-2, 0.5rem));
+  margin: var(--jini-office-slides-space-3, var(--jini-space-3, 0.75rem)) var(--jini-office-slides-gutter, var(--jini-space-4, 1rem)) 0; padding: var(--jini-office-slides-space-3, var(--jini-space-3, 0.75rem));
+  border: 1px solid var(--jini-office-slides-border, var(--jini-border, GrayText)); border-radius: var(--jini-office-slides-r-md, var(--jini-radius-md, .375rem));
+  background: var(--jini-office-slides-surface, var(--jini-surface, Canvas)); color: var(--jini-office-slides-fg, var(--jini-text, CanvasText));
+}
+.jini-office-slide-notice p { margin: 0; }
+/* Takes no height, so starting and finishing an action never moves the page. */
+.jini-office-slide-progress {
+  position: sticky; inset-block-start: 0; z-index: 5; display: flex; justify-content: center; align-items: flex-start; height: 0; pointer-events: none;
+}
+.jini-office-slide-progress > p {
+  margin: var(--jini-office-slides-space-1, var(--jini-space-1, 0.25rem)) 0 0; padding: var(--jini-office-slides-space-1, var(--jini-space-1, 0.25rem)) var(--jini-office-slides-space-3, var(--jini-space-3, 0.75rem));
+  border: 1px solid var(--jini-office-slides-border, var(--jini-border, GrayText)); border-radius: var(--jini-office-slides-r-md, var(--jini-radius-md, .375rem));
+  background: var(--jini-office-slides-surface, var(--jini-surface, Canvas)); color: var(--jini-office-slides-fg, var(--jini-text, CanvasText));
+}
 .jini-office-slide-properties { border-inline-start: 1px solid var(--jini-office-slides-border, var(--jini-border, GrayText)); }
 .jini-office-slide-properties > .jini-office-slide-actions { margin-block-start: var(--jini-office-slides-space-3, var(--jini-space-3, 0.75rem)); }
+/* A panel no taller than the screen scrolls by itself, even where the host gives the editor no height. */
+.jini-office-slides-editor:where(:not([data-fullscreen='true'])) .jini-office-slide-properties {
+  position: sticky; inset-block-start: 0; max-height: max(320px, calc(100dvh - 190px));
+}
+/* Unsaved edits lock the rest of the editor, so the way out stays at the bottom of the panel. */
+.jini-office-slide-unsaved {
+  position: sticky; inset-block-end: calc(-1 * var(--jini-office-slides-gutter, var(--jini-space-4, 1rem))); z-index: 2; display: grid; gap: var(--jini-office-slides-space-2, var(--jini-space-2, 0.5rem));
+  margin: var(--jini-office-slides-space-3, var(--jini-space-3, 0.75rem)) calc(-1 * var(--jini-office-slides-gutter, var(--jini-space-4, 1rem))) 0; padding: var(--jini-office-slides-space-3, var(--jini-space-3, 0.75rem)) var(--jini-office-slides-gutter, var(--jini-space-4, 1rem));
+  border-block-start: 1px solid var(--jini-office-slides-border, var(--jini-border, GrayText)); background: var(--jini-office-slides-surface, var(--jini-surface, Canvas));
+}
+.jini-office-slide-unsaved .jini-office-slide-conflict { margin: 0; }
 .jini-office-slide-inspector, .jini-office-slide-column-fields {
   display: grid; gap: var(--jini-office-slides-space-3, var(--jini-space-3, 0.75rem)); min-width: 0; padding: 0; margin: 0; border: 0;
 }
@@ -108,13 +154,19 @@
 .jini-office-slide-properties > .jini-office-slide-hint { margin-block-start: var(--jini-office-slides-space-3, var(--jini-space-3, 0.75rem)); }
 .jini-office-slide-reference { overflow-wrap: anywhere; }
 
+/* Padding counts towards the width, or the presenter's exit button leaves the window. */
 .jini-office-slide-modal {
+  box-sizing: border-box;
   color: var(--jini-office-slides-fg, var(--jini-text, CanvasText)); background: var(--jini-office-slides-surface, var(--jini-surface, Canvas)); border: var(--jini-office-slides-border-width, var(--jini-border-width, 1px)) solid var(--jini-office-slides-border, var(--jini-border, GrayText));
   border-radius: var(--jini-office-slides-r-md, var(--jini-radius-md, .375rem)); padding: var(--jini-office-slides-space-5, var(--jini-space-5, 1.25rem)); width: min(520px, calc(100% - 32px)); max-height: calc(100dvh - 32px);
   box-shadow: var(--jini-office-slides-shadow-md, var(--jini-shadow-md, none));
 }
 .jini-office-slide-modal::backdrop { background: var(--jini-office-slides-dialog-scrim, var(--jini-overlay-backdrop, rgb(0 0 0 / .5))); }
 .jini-office-slide-modal h2, .jini-office-slide-modal h3 { margin: 0; font-family: var(--jini-office-font-heading, var(--jini-font-display, system-ui)); }
+.jini-office-slide-modal h2 { min-block-size: 2rem; padding-inline-end: 2.5rem; }
+.jini-office-slide-modal-close {
+  position: absolute; inset-block-start: var(--jini-office-slides-space-5, var(--jini-space-5, 1.25rem)); inset-inline-end: var(--jini-office-slides-space-5, var(--jini-space-5, 1.25rem));
+}
 .jini-office-slide-dialog-header {
   display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
   gap: var(--jini-office-slides-space-3, var(--jini-space-3, 0.75rem)); margin-block-end: var(--jini-office-slides-space-4, var(--jini-space-4, 1.0rem));
@@ -126,14 +178,26 @@
 .jini-office-slide-asset-list .jini-office-button { width: 100%; justify-content: flex-start; text-align: start; overflow-wrap: anywhere; }
 .jini-office-slide-presenter {
   width: 100%; height: 100%; max-width: none; max-height: none; inset: 0; margin: 0; border: 0; border-radius: 0;
-  background: var(--jini-office-slides-surface-2, var(--jini-bg-elevated, Canvas)); padding: var(--jini-office-slides-space-5, var(--jini-space-5, 1.25rem));
+  background: var(--jini-bg, Canvas); padding: var(--jini-office-slides-space-5, var(--jini-space-5, 1.25rem));
 }
 .jini-office-slide-presenter[open] { display: flex; flex-direction: column; }
 .jini-office-slide-presenter-body {
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 28%); flex: 1;
   gap: var(--jini-office-slides-space-5, var(--jini-space-5, 1.25rem)); min-height: 0; overflow: auto;
 }
-.jini-office-slide-presenter-body > div { align-self: safe center; }
+.jini-office-slide-presenter-body > div { align-self: start; }
+/* The body scrolls, so it keeps room for the slide's focus outline on every side. */
+.jini-office-slide-presenter-body { padding: 4px; }
+.jini-office-slide-presenter-body > div:focus-visible { outline: 2px solid var(--jini-office-slides-accent, var(--jini-accent, Highlight)); outline-offset: 2px; }
+/* Equal side columns keep the slide counter centred whatever the title length. */
+.jini-office-slide-presenter-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+.jini-office-slide-presenter-toolbar h2 {
+  min-block-size: 0; padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--jini-office-slides-text-lg, var(--jini-font-size-lg, 1.125rem));
+}
+.jini-office-slide-presenter-actions { display: flex; justify-self: end; gap: var(--jini-office-slides-space-1, var(--jini-space-1, 0.25rem)); }
+.jini-office-slide-presenter-body .jini-office-slide-preview {
+  box-sizing: border-box; border: 1px solid var(--jini-office-slides-border, var(--jini-border, GrayText));
+}
 .jini-office-slide-presenter-body[data-audience] { grid-template-columns: minmax(0, 1fr); }
 .jini-office-slide-presenter-body aside[hidden] { display: none; }
 .jini-office-slide-timer { color: var(--jini-office-slides-muted, var(--jini-muted, GrayText)); font-variant-numeric: tabular-nums; }
@@ -142,10 +206,32 @@
 }
 .jini-office-slide-presenter-body aside {
   display: grid; align-content: start; gap: var(--jini-office-slides-space-3, var(--jini-space-3, 0.75rem)); padding: var(--jini-office-slides-space-4, var(--jini-space-4, 1.0rem));
-  border: 1px solid var(--jini-office-slides-border, var(--jini-border, GrayText)); border-radius: var(--jini-office-slides-r-md, var(--jini-radius-md, .375rem)); background: var(--jini-office-slides-surface, var(--jini-surface, Canvas)); overflow: auto;
+  border: 1px solid var(--jini-office-slides-border, var(--jini-border, GrayText)); border-radius: var(--jini-office-slides-r-md, var(--jini-radius-md, .375rem)); overflow: auto;
+}
+.jini-office-slide-presenter-body aside h3 {
+  color: var(--jini-office-slides-muted, var(--jini-muted, GrayText)); font-size: var(--jini-office-slides-text-sm, var(--jini-font-size-sm, .875rem)); font-weight: var(--jini-office-slides-weight-medium, var(--jini-font-weight-medium, 500));
 }
 .jini-office-slide-presenter-body aside > p { margin: 0; }
 .jini-office-slide-notes { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* The audience view is what a room sees: the slide on black, with the toolbar only on request. */
+.jini-office-slide-presenter.is-audience { padding: 0; background: #000; overflow: hidden; }
+.jini-office-slide-presenter.is-audience .jini-office-slide-presenter-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0; overflow: hidden; }
+.jini-office-slide-presenter.is-audience .jini-office-slide-presenter-body > div { display: grid; align-content: center; align-self: stretch; min-height: 0; outline: none; }
+.jini-office-slide-presenter.is-audience .jini-office-slide-presenter-body > div .jini-office-slide-preview {
+  width: min(100%, calc(100dvh * 16 / 9)); margin-inline: auto; border: 0;
+}
+.jini-office-slide-presenter.is-audience .jini-office-slide-preview :is(canvas, .jini-office-slide-html) { border-radius: 0; box-shadow: none; }
+.jini-office-slide-presenter.is-audience .jini-office-slide-presenter-toolbar {
+  position: absolute; inset: 0 0 auto; z-index: 1; margin: 0; padding: var(--jini-office-slides-space-3, var(--jini-space-3, 0.75rem));
+  background: var(--jini-bg, Canvas); opacity: 0;
+}
+.jini-office-slide-presenter.is-audience .jini-office-slide-presenter-toolbar:is(:hover, :has(:focus-visible)) { opacity: 1; }
+/* Without a pointer the toolbar stays shown, in its own row, and the slide fits the space below it. */
+@media (hover: none) {
+  .jini-office-slide-presenter.is-audience .jini-office-slide-presenter-toolbar { position: static; opacity: 1; }
+  .jini-office-slide-presenter.is-audience .jini-office-slide-presenter-body { container-type: size; }
+  .jini-office-slide-presenter.is-audience .jini-office-slide-presenter-body > div .jini-office-slide-preview { width: min(100%, calc(100cqh * 16 / 9)); }
+}
 .jini-office-slide-embed {
   border: 1px solid var(--jini-office-slides-border, var(--jini-border, GrayText)); border-radius: var(--jini-office-slides-r-md, var(--jini-radius-md, .375rem));
   padding: var(--jini-office-slides-space-3, var(--jini-space-3, 0.75rem)); background: var(--jini-office-slides-surface, var(--jini-surface, Canvas)); max-width: 840px;
@@ -153,19 +239,48 @@
 .jini-office-slide-embed h3 { margin: 0 0 var(--jini-office-slides-space-2, var(--jini-space-2, 0.5rem)); color: var(--jini-office-slides-fg, var(--jini-text, CanvasText)); overflow-wrap: anywhere; }
 .jini-office-slide-embed-controls { margin-block-start: var(--jini-office-slides-space-2, var(--jini-space-2, 0.5rem)); }
 .jini-office-slide-nav span { min-width: 3.25em; text-align: center; font-variant-numeric: tabular-nums; }
+[dir='rtl'] .jini-office-slide-nav button svg { transform: scaleX(-1); }
 
+/* Full screen: the requested element, or one that covers the window where the browser refuses. */
+.jini-office-slides-root:fullscreen, .jini-office-slides-editor:fullscreen { overflow: auto; background: var(--jini-office-slides-surface, var(--jini-surface, Canvas)); color: var(--jini-office-slides-fg, var(--jini-text, CanvasText)); }
+.jini-office-slides-root:has(> .jini-office-slides-editor[data-fullscreen-fallback]), .jini-office-slides-editor[data-fullscreen-fallback] {
+  position: fixed; inset: 0; z-index: 1000; overflow: auto; background: var(--jini-office-slides-surface, var(--jini-surface, Canvas)); color: var(--jini-office-slides-fg, var(--jini-text, CanvasText));
+}
+.jini-office-slides-editor[data-fullscreen='true'] .jini-office-slide-stage .jini-office-slide-preview {
+  width: min(100%, calc(max(240px, 100dvh - 190px) * 16 / 9));
+}
+/* Below 740px the details move under the rest, and the page scrolls as a whole. */
 @container jini-office-slides-content (max-width: 740px) {
   .jini-office-slides-editor { height: auto; min-height: 100%; }
+  .jini-office-slides-editor .jini-office-slide-stage { position: static; }
+  .jini-office-slide-properties { border-inline: 0; border-block-start: 1px solid var(--jini-office-slides-border, var(--jini-border, GrayText)); }
+  /* The unsaved block sticks to the bottom of the screen. */
+  .jini-office-slides-editor .jini-office-slide-properties { position: static; max-height: none; overflow: visible; }
+  .jini-office-slide-unsaved { inset-block-end: 0; }
+}
+/* A medium width keeps the strip beside the slide, with the details across both. */
+@container jini-office-slides-content (min-width: 480px) and (max-width: 740px) {
+  .jini-office-slide-workspace { grid-template-columns: 136px minmax(0, 1fr); }
+  .jini-office-slide-properties { grid-column: 1 / -1; }
+}
+@container jini-office-slides-content (max-width: 479.98px) {
   .jini-office-slide-workspace { grid-template-columns: 1fr; }
-  .jini-office-slide-filmstrip { border-inline: 0; border-block-end: 1px solid var(--jini-office-slides-border, var(--jini-border, GrayText)); }
+  /* The slide comes first. Only its place on screen changes: the stage holds nothing to tab to, so
+     keyboard order still matches what is seen, and a screen reader meets the slide list before the slide. */
+  .jini-office-slides-editor .jini-office-slide-stage { order: -1; }
+  .jini-office-slide-filmstrip { border-inline: 0; border-block-start: 1px solid var(--jini-office-slides-border, var(--jini-border, GrayText)); }
   .jini-office-slide-filmstrip ol { display: flex; overflow-x: auto; }
   .jini-office-slide-thumbnail { width: 120px; }
-  .jini-office-slide-filmstrip .jini-office-slide-actions { flex-direction: row; }
-  .jini-office-slide-properties { border-inline: 0; border-block-start: 1px solid var(--jini-office-slides-border, var(--jini-border, GrayText)); }
+  /* The sorter is a vertical list, so a narrow page scrolls it in place instead of sideways. */
+  .jini-office-slide-filmstrip .jini-sortable { max-block-size: 40dvh; overflow-y: auto; }
 }
 @media (max-width: 680px) {
   .jini-office-slide-presenter-body { grid-template-columns: 1fr; }
   .jini-office-slide-presenter-body aside { overflow: visible; }
+}
+@media (max-width: 520px) {
+  .jini-office-slide-presenter-toolbar { grid-template-columns: auto minmax(0, 1fr); }
+  .jini-office-slide-presenter-toolbar h2 { grid-column: 1 / -1; }
 }
 @media (prefers-reduced-motion: reduce) {
   .jini-office-slide-tile { transition: none; }
@@ -178,7 +293,7 @@
 .jini-office-slide-html iframe { position: absolute; inset: 0 auto auto 0; border: 0; transform-origin: top left; pointer-events: none; }
 .jini-office-slide-html-status { display: grid; place-content: center; height: 100%; padding: 4px; color: var(--jini-office-slides-muted, var(--jini-muted, GrayText)); text-align: center; }
 .jini-office-slide-thumbnail .jini-office-slide-html-status { font-size: var(--jini-office-slides-text-2xs, var(--jini-font-size-2xs, .6875rem)); overflow: hidden; overflow-wrap: anywhere; }
-.jini-office-slide-code { font-family: var(--jini-office-font-mono, var(--jini-font-mono, monospace)); font-size: var(--jini-office-slides-text-xs, var(--jini-font-size-xs, .75rem)); overflow-wrap: normal; }
+.jini-office-slide-code { font-family: var(--jini-office-font-mono, var(--jini-font-mono, monospace)); font-size: var(--jini-office-slides-text-xs, var(--jini-font-size-xs, .75rem)); overflow: auto; overflow-wrap: normal; white-space: pre; }
 
 .jini-office-slide-modal.jini-office-slide-tool-dialog {
   color: var(--jini-office-slides-fg, var(--jini-text, CanvasText)); background: var(--jini-office-slides-surface, var(--jini-surface, Canvas)); border: var(--jini-office-slides-border-width, var(--jini-border-width, 1px)) solid var(--jini-office-slides-border, var(--jini-border, GrayText)); border-radius: var(--jini-office-slides-r-md, var(--jini-radius-md, .375rem));
@@ -222,3 +337,42 @@
 :is(.jini-office-slide-tile-cover, .jini-office-slide-thumbnail-cover)[data-theme="midnight"] { --jini-office-slides-theme-bg: #14243A; --jini-office-slides-theme-ink: #F5F8FF; --jini-office-slides-theme-accent: #88B8FF; }
 :is(.jini-office-slide-tile-cover, .jini-office-slide-thumbnail-cover)[data-theme="fern"] { --jini-office-slides-theme-bg: #EAF2E7; --jini-office-slides-theme-ink: #172C21; --jini-office-slides-theme-accent: #336545; }
 :is(.jini-office-slide-tile-cover, .jini-office-slide-thumbnail-cover)[data-theme="terracotta"] { --jini-office-slides-theme-bg: #FAEEE6; --jini-office-slides-theme-ink: #40251E; --jini-office-slides-theme-accent: #A6402D; }
+
+/* The built-in controls. A host that supplies its own IconButton does not get the default-button class. */
+.jini-office-default-icon-button, :where(.jini-office-slide-toolbar-title) .jini-office-icon-button {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 2rem; min-height: 2rem; padding: var(--jini-office-slides-space-1, var(--jini-space-1, 0.25rem));
+  border: var(--jini-office-slides-border-width, var(--jini-border-width, 1px)) solid transparent; border-radius: var(--jini-office-slides-r-sm, var(--jini-radius-sm, .375rem));
+  background: transparent; color: var(--jini-office-slides-fg-2, var(--jini-text-secondary, CanvasText)); cursor: pointer; font: inherit;
+}
+.jini-office-default-icon-button.is-tonal {
+  width: 100%; border-color: var(--jini-office-slides-border, var(--jini-border, GrayText)); background: var(--jini-office-slides-surface-2, var(--jini-bg-panel, ButtonFace));
+}
+.jini-office-default-icon-button:where(:not(.is-primary)):hover:enabled:not([aria-disabled='true']), :where(.jini-office-slide-toolbar-title) a.jini-office-icon-button:hover {
+  background: var(--jini-office-slides-hover-bg, var(--jini-control-hover-neutral-bg, ButtonFace)); color: var(--jini-office-slides-fg, var(--jini-text, CanvasText));
+}
+.jini-office-default-icon-button:is(:disabled, [aria-disabled='true']) { cursor: default; opacity: .45; }
+.jini-office-slide-menu { position: relative; display: inline-flex; }
+.jini-office-slide-menu-list {
+  position: absolute; inset-block-start: calc(100% + 4px); inset-inline-end: 0; z-index: 10; display: grid; min-width: max-content;
+  padding: var(--jini-office-slides-space-1, var(--jini-space-1, 0.25rem)); background: var(--jini-office-slides-surface, var(--jini-surface, Canvas));
+  border: 1px solid var(--jini-office-slides-border, var(--jini-border, GrayText)); border-radius: var(--jini-office-slides-r-md, var(--jini-radius-md, .375rem));
+  box-shadow: var(--jini-office-slides-shadow-md, var(--jini-shadow-md, none));
+}
+.jini-office-slide-menu-list[data-align-start] { inset-inline: 0 auto; }
+.jini-office-slide-menu-item {
+  border: 0; border-radius: var(--jini-office-slides-r-xs, var(--jini-radius-xs, .375rem)); background: transparent; cursor: pointer; font: inherit; text-align: start;
+  padding: var(--jini-office-slides-space-2, var(--jini-space-2, 0.5rem)) var(--jini-office-slides-space-3, var(--jini-space-3, 0.75rem)); color: var(--jini-office-slides-fg, var(--jini-text, CanvasText));
+}
+.jini-office-slide-menu-item:is(:hover, :focus-visible) { background: var(--jini-office-slides-hover-bg, var(--jini-control-hover-neutral-bg, ButtonFace)); }
+.jini-office-slide-menu-item[aria-disabled='true'] { cursor: default; opacity: .45; }
+
+/* The main action. One class of specificity: it beats a host's plain `button` rule and loses to a host's own primary rule.
+   It stays last, so it also colours the built-in icon button. */
+:where(.jini-office-slides-root, .jini-office-slides-editor, .jini-office-slide-modal, .jini-office-deck-list) .jini-office-button:where(.is-primary) {
+  border: 1px solid var(--jini-office-slides-accent, var(--jini-accent, Highlight)); background: var(--jini-office-slides-accent, var(--jini-accent, Highlight));
+  color: var(--jini-accent-ink, HighlightText); cursor: pointer;
+}
+:where(.jini-office-slides-root, .jini-office-slides-editor, .jini-office-slide-modal, .jini-office-deck-list) .jini-office-button:where(.is-primary):where(:enabled):hover {
+  border-color: var(--jini-accent-hover, var(--jini-office-slides-accent, Highlight)); background: var(--jini-accent-hover, var(--jini-office-slides-accent, Highlight));
+}
+:where(.jini-office-slides-root, .jini-office-slides-editor, .jini-office-slide-modal, .jini-office-deck-list) .jini-office-button:where(.is-primary):where(:disabled) { cursor: default; opacity: .5; }

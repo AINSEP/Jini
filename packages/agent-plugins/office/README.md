@@ -37,6 +37,15 @@ pending work. The route includes the piece, view and optional host-owned params.
 loader renders a coded status at the page boundary. Pass `disabledPieces`
 to omit pieces from the shell or supply the initial route used by the host.
 
+A page that closes with unsaved edits saves them. An adapter passes that save, a
+promise that rejects with the original error, to `onLeaveSave(saving, { id, title })`
+in its mount input. Opening the same piece again waits for it, for at most ten
+seconds. A failed save shows at the top of the Office page, or goes to
+`onSaveFailed({ piece, code, message, id, title })` when the host passes one to
+`mountOffice`; `id` and `title` are missing when the page did not name its file.
+`OFFICE_SAVE_TIMEOUT` means the save was still running, so it may have worked.
+Closing the browser tab or the app window does not wait for this save.
+
 For PDFs, import `loadPdfPage` from the declared `pdf/page.js` asset and set
 `loaders.pdf` to `() => loadPdfPage({ transport, library, ui })`. The adapter lazily
 loads the PDF page and delegates links between the list, viewer and signing
