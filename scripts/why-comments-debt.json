@@ -2842,6 +2842,26 @@
       "reason": "The platform helpers import only the text/line-tail leaf now, so the core/text barrel list whose growth this comment explained is gone."
     },
     {
+      "id": "1f2281b39eb6",
+      "reason": "The default transport changed from the global fetch to pinnedFetch; the comment was updated in place to say so."
+    },
+    {
+      "id": "2329e4077c45",
+      "reason": "Reworded beside the same function: an untouched row is now recognized by its edit version, not by being disabled with empty tool lists."
+    },
+    {
+      "id": "7f94d018807d",
+      "reason": "expectedVersion no longer defaults to 0; a missing one is a 400, and the test comment keeps the part that is still true."
+    },
+    {
+      "id": "6684b9b8d54f",
+      "reason": "The rule changed: only absent and null read as empty now; the new comment on asStringField says so."
+    },
+    {
+      "id": "8a39a8689590",
+      "reason": "The note described the silent clear this change removes."
+    },
+    {
       "id": "89c0eb8dde8e",
       "reason": "Rewritten in place: startInstall now also logs the handoff and a fired fallback, and the comment above it still says that only a failure cancels the fallback."
     },

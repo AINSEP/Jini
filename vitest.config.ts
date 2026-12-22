@@ -9,6 +9,7 @@ export default defineConfig({
   // Run the new shared loader from source; production exports are emitted by the normal build.
   resolve: { alias: { '@jini-ai/core/optional-peer': fileURLToPath(new URL('./packages/core/src/optional-peer.ts', import.meta.url)) } },
   test: {
+    setupFiles: [fileURLToPath(new URL('./scripts/testing/serve-worker-replies.ts', import.meta.url))],
     // These suites use node:test; test:scripts:node runs them with their owning runner.
     exclude: [
       ...configDefaults.exclude,

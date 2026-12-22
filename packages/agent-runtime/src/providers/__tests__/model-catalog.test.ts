@@ -19,6 +19,8 @@ const baseInput = (overrides: Partial<ProviderModelsInput>): ProviderModelsInput
   baseUrl: 'https://api.openai.com/v1',
   apiKey: 'sk-test',
   dnsLookup: noDns,
+  // Looked up per call, so each test's stubbed global answers.
+  fetchFn: (url, init) => fetch(url, init),
   ...overrides,
 });
 

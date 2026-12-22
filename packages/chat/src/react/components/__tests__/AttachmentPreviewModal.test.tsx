@@ -42,7 +42,7 @@ describe('AttachmentPreviewModal', () => {
     const pre = await screen.findByText((_, el) => el?.tagName === 'PRE' && (el.textContent?.length ?? 0) === 200_000);
     expect(pre).toBeInTheDocument();
     const note = screen.getByText('Preview truncated — this file is larger than the preview limit.');
-    expect(pre.nextElementSibling).toBe(note);
+    expect(pre.previousElementSibling).toBe(note);
   });
 
   function openText(name: string, content: string) {
@@ -69,14 +69,14 @@ describe('AttachmentPreviewModal', () => {
     expect(within(table).getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['Ada', 'red,blue']);
   });
 
-  it('caps the table at 200 data rows and puts the truncation note below the scroll region', async () => {
+  it('caps the table at 200 data rows and puts the truncation note above the scroll region', async () => {
     const records = Array.from({ length: 201 }, (_, index) => `entry-${index + 1},value`);
     openText('rows.csv', ['Name,Value', ...records].join('\n'));
     const table = await screen.findByRole('table', { name: 'rows.csv' });
     expect(within(table).getAllByRole('row')).toHaveLength(201);
     expect(within(table).getByRole('cell', { name: 'entry-200' })).toBeInTheDocument();
     expect(within(table).queryByRole('cell', { name: 'entry-201' })).not.toBeInTheDocument();
-    expect(table.parentElement?.nextElementSibling).toBe(screen.getByText('Preview truncated — showing the first 200 data rows.'));
+    expect(table.parentElement?.previousElementSibling).toBe(screen.getByText('Preview truncated — showing the first 200 data rows.'));
   });
 
   it('leaves off the truncation note when exactly 200 rows are available', async () => {
@@ -110,6 +110,23 @@ describe('AttachmentPreviewModal', () => {
     expect(await screen.findByText('The table header has too many columns to preview. Showing plain text.')).toBeInTheDocument();
     expect(screen.getByText((_, el) => el?.tagName === 'PRE' && el.textContent === content)).toBeInTheDocument();
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+
+  it('puts the fallback and truncation notes above the plain text', async () => {
+    openText('wide.csv', `${','.repeat(10_000)}\n${'z'.repeat(200_000)}`);
+    const pre = await screen.findByRole('region', { name: 'Scrollable text preview' });
+    const fallback = screen.getByText('The table header has too many columns to preview. Showing plain text.');
+    const truncated = screen.getByText('Preview truncated — this file is larger than the preview limit.');
+    expect(fallback.nextElementSibling).toBe(truncated);
+    expect(truncated.nextElementSibling).toBe(pre);
+  });
+
+  it.each([['server.log', true], ['notes.md', false]])('keeps one line per row only for line-oriented files (%s)', async (name, noWrap) => {
+    openText(name, 'first\nsecond');
+    const pre = await screen.findByRole('region', { name: 'Scrollable text preview' });
+    expect(pre.classList.contains('is-nowrap')).toBe(noWrap);
+    expect(pre).toHaveAttribute('tabindex', '0');
+    expect(screen.getByRole('dialog')).toHaveClass('is-wide');
   });
 
   it('reports that a cached attachment could not be read as text', async () => {

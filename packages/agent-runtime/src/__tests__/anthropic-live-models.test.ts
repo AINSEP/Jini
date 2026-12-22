@@ -12,6 +12,12 @@ import { claudeAgentDef } from '../defs/claude/index.js';
 import type { RuntimeModelOption } from '@jini-ai/core/contracts/agents';
 import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 
+// These tests stub the global `fetch`, so the default pinned transport is routed back to it.
+vi.mock('../providers/connection-guard.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  pinnedFetch: ({ url, init }: { url: string; init: RequestInit }) => fetch(url, init),
+}));
+
 // Keep the real SSRF guard and model-catalog parser; only DNS is supplied by the fixture.
 vi.mock('node:dns', () => ({
   promises: {

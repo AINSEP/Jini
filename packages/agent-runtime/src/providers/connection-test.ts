@@ -21,9 +21,10 @@ import { redactSecrets } from '@jini-ai/core';
  * directory.
  */
 
-import type { DnsLookupFn, ConnectionTestKind, ConnectionTestProtocol } from '@jini-ai/core/contracts/agents';
+import type { DnsLookupAddress, DnsLookupFn, ConnectionTestKind, ConnectionTestProtocol } from '@jini-ai/core/contracts/agents';
 import { defaultDnsLookup, validateBaseUrlResolved } from './connection-guard.js';
 import { appendVersionedApiPath } from './provider-url.js';
+import { providerRequest, type ProviderHttpResponse } from './provider-request.js';
 import { googleGenerateContentUrl } from './google.js';
 import { buildOpenAIChatTokenParam, buildLegacyMaxTokensParam } from './token-params.js';
 import { trimCharsEnd } from '@jini-ai/core/text';
@@ -48,7 +49,7 @@ export type ProviderConnectionTestInput = ProviderConnectionTestRequest & {
   requestInit?: { dispatcher?: Dispatcher | undefined };
   /** Injectable DNS resolver for the base-URL SSRF guard; defaults to `node:dns`. */
   dnsLookup?: DnsLookupFn;
-  /** Injectable HTTP transport (same port `listProviderModels` takes); defaults to the global `fetch`. */
+  /** Injectable HTTP transport (same port `listProviderModels` takes); defaults to `pinnedFetch`. */
   fetchFn?: typeof fetch;
   /** Hard ceiling on the whole probe; defaults to {@link CONNECTION_TEST_TIMEOUT_MS}. */
   timeoutMs?: number;
@@ -302,7 +303,7 @@ function parseProviderResponse({ rawText }: { rawText: string }, _options = {}):
 
 function inspectProviderResponse(
   { response, data, rawText, call, input, latencyMs, model }: {
-    response: Response; data: unknown; rawText: string; call: ProviderCallShape;
+    response: ProviderHttpResponse; data: unknown; rawText: string; call: ProviderCallShape;
     input: ProviderConnectionTestInput; latencyMs: number; model: string;
   }, _options = {},
 ): ConnectionTestResponse {
@@ -415,7 +416,7 @@ export async function testProviderConnection(requiredArgs: Pick<ProviderConnecti
     };
   }
 
-  return performProviderCall({ input, call, start, model });
+  return performProviderCall({ input, call, start, model, pinnedAddress: validated.pinnedAddress });
 }
 
 function providerFailureDetail({ err, apiKey }: { err: unknown; apiKey: string }, _options = {}): string {
@@ -423,24 +424,23 @@ function providerFailureDetail({ err, apiKey }: { err: unknown; apiKey: string }
 }
 
 async function performProviderCall(
-  { input, call, start, model }: {
+  { input, call, start, model, pinnedAddress }: {
     input: ProviderConnectionTestInput; call: ProviderCallShape; start: number; model: string;
+    pinnedAddress: DnsLookupAddress | undefined;
   }, _options = {},
 ): Promise<ConnectionTestResponse> {
   const deadline = createProviderDeadline({ timeoutMs: input.timeoutMs ?? CONNECTION_TEST_TIMEOUT_MS }, input);
 
   let result: ConnectionTestResponse;
   try {
-    const { dispatcher, ...requestInit } = input.requestInit ?? {};
-    const response = await (input.fetchFn ?? fetch)(call.url, {
-      ...requestInit,
-      // Undici accepts an absent dispatcher, but rejects explicit undefined in its fetch type.
-      ...(dispatcher === undefined ? {} : { dispatcher }),
-      method: 'POST',
-      headers: call.headers,
-      body: JSON.stringify(call.body),
-      signal: deadline.signal,
-    });
+    const response = await providerRequest(
+      {
+        url: call.url,
+        init: { method: 'POST', headers: call.headers, body: JSON.stringify(call.body), signal: deadline.signal },
+        pinnedAddress,
+      },
+      { fetchFn: input.fetchFn, requestInit: input.requestInit },
+    );
     const latencyMs = Date.now() - start;
     const rawText = await response.text().catch(() => '');
     const data = parseProviderResponse({ rawText });

@@ -47,6 +47,8 @@ test('first subclass rule wins and fixed-message guidance never publishes inner 
   assert.equal((classified as ToolInputError).message, 'NARROW: missing');
   const secret = reclassifyToolError({ err: new SecretStoreError('LEAK-secret'), rules });
   assert.equal((secret as ToolInputError).message, 'STORE_UNAVAILABLE: secret store unavailable. Configure the store');
+  const sentence = reclassifyToolError({ err: new MissingRecordError('No such row.'), rules: [{ error: MissingRecordError, code: 'MISSING', guidance: 'List rows' }] });
+  assert.equal((sentence as ToolInputError).message, 'MISSING: No such row. List rows');
   assert.equal((reclassifyToolError({ err: new DeniedError('access denied'), rules }) as Error).message, 'RECORD_FORBIDDEN: access denied');
 });
 

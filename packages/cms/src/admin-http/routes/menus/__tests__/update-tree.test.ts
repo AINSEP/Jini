@@ -14,9 +14,15 @@ describe("menuUpdateTreeRoute", () => {
     expect(menuUpdateTreeRoute.parse(raw({ menuId: "m1" }, { items: [], expectedVersion: "2", title: 7, slug: "s" }))).toEqual({
       ok: true, value: { menuId: "m1", items: [], expectedVersion: 2, title: undefined, slug: "s", authoring: {} },
     });
-    // An HTML-only write may omit `items` (the stored tree is kept); expectedVersion defaults to 0.
-    expect(menuUpdateTreeRoute.parse(raw({}, { mode: "html", html: "<p/>" }))).toEqual({
+    // An HTML-only write may omit `items` (the stored tree is kept).
+    expect(menuUpdateTreeRoute.parse(raw({}, { mode: "html", html: "<p/>", expectedVersion: 0 }))).toEqual({
       ok: true, value: { menuId: "", items: undefined, expectedVersion: 0, title: undefined, slug: undefined, authoring: { mode: "html", html: "<p/>" } },
+    });
+  });
+
+  it.each([undefined, null, "", "abc", -1, 1.5])("refuses expectedVersion %j with a 400 naming the field, not a version conflict", async (expectedVersion) => {
+    expect(await refusalOf(() => menuUpdateTreeRoute.parse(raw({ menuId: "m1" }, { items: [], expectedVersion })))).toEqual({
+      status: 400, body: { error: "'expectedVersion' is required: send the menu's current version, a whole number, as read from GET", code: "VALIDATION_ERROR" },
     });
   });
 

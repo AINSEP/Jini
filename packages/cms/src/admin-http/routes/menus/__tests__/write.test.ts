@@ -60,7 +60,7 @@ describe("menuUpdateTreeRoute", () => {
     expect(await refusalOf(() => menuUpdateTreeRoute.parse(raw({ menuId: "m" }, {})))).toEqual({ status: 400, body: { error: "items must be an array" } });
     expect(menuUpdateTreeRoute.parse(raw({ menuId: "m" }, { html: "<a>x</a>", expectedVersion: "2", title: 5 })))
       .toEqual({ ok: true, value: { menuId: "m", items: undefined, authoring: { html: "<a>x</a>" }, expectedVersion: 2, title: undefined, slug: undefined } });
-    expect(menuUpdateTreeRoute.parse(raw({}, { items: [] }))).toMatchObject({ ok: true, value: { menuId: "", expectedVersion: 0 } });
+    expect(menuUpdateTreeRoute.parse(raw({}, { items: [], expectedVersion: 0 }))).toMatchObject({ ok: true, value: { menuId: "", expectedVersion: 0 } });
   });
 
   it("authorizes update for the menu, plus raw HTML for an HTML write, and answers the new version", async () => {

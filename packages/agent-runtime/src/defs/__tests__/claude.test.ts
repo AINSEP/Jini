@@ -9,6 +9,12 @@ import { claudeAgentDef } from '../claude/index.js';
 import { sanitizeCustomModel } from '../../models.js';
 import { discoveryContext, offlineDiscoveryDeps } from './discovery-fakes.js';
 
+// These tests stub the global `fetch`, so the default pinned transport is routed back to it.
+vi.mock('../../providers/connection-guard.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  pinnedFetch: ({ url, init }: { url: string; init: RequestInit }) => fetch(url, init),
+}));
+
 // Live discovery uses the real SSRF guard with an explicit, offline DNS answer.
 vi.mock('node:dns', () => ({
   promises: {

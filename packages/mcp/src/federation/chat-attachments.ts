@@ -35,14 +35,17 @@ export class PluginAttachmentUnavailableError extends ToolInputError {
   }
 }
 
+function malformedId(): ToolInputError {
+  return new ToolInputError({ message: '[PLUGIN_ATTACHMENT_ID_INVALID] jiniAttachmentId must be the full attachment ID, including its "attachment:" prefix, for example "attachment:<id>".' });
+}
+
 /** Resolve one opaque attachment ID using the invoking execution's grant and store ownership fence. */
 export async function resolvePluginChatAttachment(
   { id, context, ports }: { id: string; context: ToolExecutionContext; ports: FederationChatAttachmentPorts },
 ): Promise<PluginChatAttachment> {
+  if (!id.startsWith('attachment:')) throw malformedId();
   // The store can claim a pending upload. Require the run grant before even looking up the ID.
-  if (!id.startsWith('attachment:') || !ports.grantedRefs(context)?.includes(id)) {
-    throw new PluginAttachmentUnavailableError();
-  }
+  if (!ports.grantedRefs(context)?.includes(id)) throw new PluginAttachmentUnavailableError();
   const stored = await ports.store.resolveForRun({ ref: id, runId: context.run.id }).catch(error => {
     // The local and remote stores both preserve this reason across their lookup boundary.
     if (error?.reason === 'attachment-unknown-or-claimed') throw new PluginAttachmentUnavailableError();
@@ -70,9 +73,7 @@ export async function pluginAttachmentMetadata(
   const id = args.jiniAttachmentId;
   // Plugins opt in by declaring the conventional optional argument on attachment-aware tools.
   if (id === undefined) return undefined;
-  if (typeof id !== 'string') {
-    throw new ToolInputError({ message: '[PLUGIN_ATTACHMENT_ID_INVALID] jiniAttachmentId must be an opaque attachment ID.' });
-  }
+  if (typeof id !== 'string') throw malformedId();
   if (!ports) throw new PluginAttachmentUnavailableError();
   return { 'jini.ai/chatAttachment': await resolvePluginChatAttachment({ id, context, ports }) };
 }

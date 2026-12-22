@@ -39,7 +39,7 @@ describe("externalMcpPutRoute", () => {
 
   it("defaults the plain fields and keeps the tri-state fields absent when not sent", () => {
     expect(parseExternalMcpPutBody({ rawBody: undefined })).toEqual({ transport: "stdio", enabled: true, command: "", args: "", allowedToolNames: "", writeAllowedToolNames: "" });
-    expect(parseExternalMcpPutBody({ rawBody: { enabled: false, command: 1, writeAllowedToolNames: ["x"], oauth: [] } })).toEqual({ transport: "stdio", enabled: false, command: "", args: "", allowedToolNames: "", writeAllowedToolNames: "" });
+    expect(parseExternalMcpPutBody({ rawBody: { enabled: false, command: null, oauth: [] } })).toEqual({ transport: "stdio", enabled: false, command: "", args: "", allowedToolNames: "", writeAllowedToolNames: "" });
     expect(parseExternalMcpPutBody({ rawBody: { oauth: { clientId: 3 } } })).not.toHaveProperty("oauth");
   });
 
@@ -80,6 +80,14 @@ describe("externalMcpPutRoute", () => {
     expect(JSON.stringify(refusal)).not.toContain("ERR-");
     expect(reports).toHaveLength(0);
     await expect(call(d, { expectedVersion: -1 }, recordingAuthorize(["admin.integrations.manage"]).authorize)).rejects.toThrow("denied");
+    expect(saves).toEqual([]);
+  });
+
+  it.each(["command", "args", "allowedToolNames", "writeAllowedToolNames"])("refuses a list sent as %s instead of clearing the stored value", async (key) => {
+    const { d, saves } = deps();
+    expect(await refusalOf(() => call(d, { [key]: ["search", "read"] }))).toEqual({
+      status: 400, body: { error: `'${key}' must be a single string, not a list or other value. Nothing was saved.`, code: "VALIDATION_ERROR" },
+    });
     expect(saves).toEqual([]);
   });
 
