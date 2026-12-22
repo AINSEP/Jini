@@ -237,7 +237,7 @@ const titleBox: SlideText = { pictureText: false, boxes: [{
 
 it('keeps underlined and struck text in slide HTML', () => {
   const html = '<p><u>one</u> <s>two</s> <ins>three</ins> <del>four</del></p>';
-  expect(sanitizeSlide({ ...blankSlide('html'), layout: 'html', html })).toMatchObject({ html });
+  expect(sanitizeSlide({ layout: 'html', html, title: '', notes: '', section: '', footnote: '', chrome: true })).toMatchObject({ html });
 });
 
 describe('Editable PowerPoint text', () => {
