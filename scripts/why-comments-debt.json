@@ -2836,6 +2836,10 @@
     {
       "id": "35c7ab254279",
       "reason": "The platform helpers import only the text/line-tail leaf now, so the core/text barrel list whose growth this comment explained is gone."
+    },
+    {
+      "id": "89c0eb8dde8e",
+      "reason": "Rewritten in place: startInstall now also logs the handoff and a fired fallback, and the comment above it still says that only a failure cancels the fallback."
     }
   ]
 }
