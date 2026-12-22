@@ -72,13 +72,29 @@ function escapeSequenceEnd(text: string, start: number): number {
   return start; // bare ESC (or an unrecognized ESC-prefixed byte): drop just the ESC byte
 }
 
+function stripSgrSequences(text: string): string {
+  let out = '';
+  let copied = 0;
+  for (let i = text.indexOf(String.fromCharCode(ESC)); i >= 0; i = text.indexOf(String.fromCharCode(ESC), i + 1)) {
+    if (text.charCodeAt(i + 1) !== CSI_OPEN) continue;
+    const end = csiEnd(text, i + 2);
+    // Private-mode forms such as `ESC [ > 4 m` end in `m` too but are not colour.
+    if (text[end] !== 'm' || !/^[0-9;:]*$/.test(text.slice(i + 2, end))) continue;
+    out += text.slice(copied, i);
+    copied = end + 1;
+  }
+  return out + text.slice(copied);
+}
+
 /**
  * Strip ANSI/terminal escape sequences (CSI `ESC [ ... final-byte`, OSC `ESC ] ... BEL-or-ST`,
  * and bare ESC-prefixed bytes) plus other C0/C1 control characters from `text`. Written as an
  * explicit char-code scanner rather than a regex literal with hex escapes, so the pattern is
- * plain ASCII source with no embedded control bytes.
+ * plain ASCII source with no embedded control bytes. `sgrOnly` removes just the colour/style
+ * sequences (`ESC [ ... m`) and keeps every other character.
  */
-export function stripControlSequences({ text }: { text: string }): string {
+export function stripControlSequences({ text }: { text: string }, { sgrOnly = false }: { sgrOnly?: boolean } = {}): string {
+  if (sgrOnly) return stripSgrSequences(text);
   let out = '';
   let i = 0;
   while (i < text.length) {
