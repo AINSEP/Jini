@@ -121,7 +121,16 @@ function isRefusedArgumentsError(content: string): boolean {
 /** Redacts the whole text before cutting it to one line, so a secret spanning lines is matched whole. */
 function refusedArgumentsLine(content: string, redact: RedactUserText): string {
   const [line = ''] = redact({ text: content.trimStart() }).text.split('\n');
-  return line.replace(/\s*;?\s*(?:Input schema\b|Accepted arguments:).*$/, '');
+  return cutArgumentContract(line);
+}
+
+/** Drops the contract tail. The marker is found on its own: a pattern that also absorbed the spaces
+ *  before it would backtrack badly on a long run of spaces in a tool's error. */
+function cutArgumentContract(line: string): string {
+  const at = line.search(/Input schema\b|Accepted arguments:/);
+  if (at < 0) return line;
+  const kept = line.slice(0, at).trimEnd();
+  return kept.endsWith(';') ? kept.slice(0, -1).trimEnd() : kept;
 }
 
 /**

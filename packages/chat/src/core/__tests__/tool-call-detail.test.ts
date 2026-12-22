@@ -30,6 +30,12 @@ describe('describeToolCallDetail', () => {
     expect(describeCollapsedToolCall({ input: { path: 3 }, result: { content: raw, isError: true } })).not.toContain('Accepted arguments');
   });
 
+  it('cuts the argument contract from a line with a very long run of spaces without stalling', () => {
+    const line = `invalid arguments for t: change \`path\`:${' '.repeat(50_000)}Expected string`;
+    const detail = describeToolCallDetail({ input: undefined, result: { content: `${line}; Accepted arguments: {}`, isError: true } }, { maxChars: 100_000 });
+    expect(detail.outputText?.split('\n')[1]).toBe(line);
+  });
+
   it('copy diagnostic redacts without changing the C130 display wording', () => {
     const key = 'sk-' + 'AbCdEf0123456789'.repeat(2);
     const raw = `invalid arguments for assistant_ask_choice: change \`options\`: Expected array. token ${key}`;
