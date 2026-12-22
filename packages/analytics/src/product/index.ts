@@ -182,3 +182,22 @@ export function withProductAnalyticsGuards({ inner, consent }: { inner: ProductA
     },
   };
 }
+
+/** The one subject every anonymous event is sent under. */
+export const ANONYMOUS_PRODUCT_USER = "anonymous";
+
+/**
+ * Wraps a provider port so events carry no identity. The caller needs no user or device id: the
+ * event is filed under {@link ANONYMOUS_PRODUCT_USER}, `identify` does nothing, and the provider's
+ * browser script and AI-generation capture are left out. Name and property checks still apply.
+ * @param required The provider port, and `enabled`: the host's off switch, read for every event.
+ * @returns A port whose `capture` sends only while `enabled` answers true. @complexity O(1) to wrap.
+ */
+export function createAnonymousProductAnalytics({ inner, enabled }: { inner: ProductAnalyticsPort; enabled: () => boolean }, _optional: Record<string, never> = {}): ProductAnalyticsPort {
+  if (isNoopProductAnalytics({ port: inner })) return inner;
+  const guarded = withProductAnalyticsGuards({ inner, consent: () => enabled() });
+  return {
+    capture: ({ name, properties }) => guarded.capture({ name, userId: ANONYMOUS_PRODUCT_USER, ...(properties ? { properties } : {}) }),
+    identify: () => {},
+  };
+}
