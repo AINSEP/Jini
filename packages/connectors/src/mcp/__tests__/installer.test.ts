@@ -671,6 +671,14 @@ describe('asking a server how it signs people in', () => {
     expect(await repo.listByWorkspaceId(WORKSPACE)).toEqual([]);
   });
 
+  it('reconnects the saved row when the same endpoint arrives under another listing id', async () => {
+    const { installer } = setup();
+    await installer.connect({ listing: listing() });
+    await expect(installer.connect({ listing: listing({ id: 'com.other/docs' }) }))
+      .resolves.toEqual({ status: 'connected', serverId: DOCS_ID });
+    expect(await installer.list()).toHaveLength(1);
+  });
+
   it('upgrades a credential-free row saved as needing no sign-in', async () => {
     const { installer, repo } = setup();
     await installer.connect({ listing: listing() });

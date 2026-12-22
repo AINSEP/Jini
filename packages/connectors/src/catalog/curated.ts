@@ -56,6 +56,30 @@ export function curatedFromConfig(
 }
 
 /**
+ * `curatedFromConfig` for a page: a bad entry is reported instead of thrown, so
+ * it cannot hide the good ones.
+ *
+ * @returns The readable listings, and one typed error naming each entry that was not.
+ * @complexity O(n) in the number of servers.
+ */
+export function readCuratedConfig(
+  { entries }: { entries: readonly unknown[] },
+  { verified = true }: { verified?: boolean } = {},
+): { listings: ConnectorListing[]; problems: ConnectorError[] } {
+  const listings: ConnectorListing[] = [];
+  const problems: ConnectorError[] = [];
+  entries.forEach((entry, index) => {
+    try {
+      listings.push(...curatedEntry(entry, index, verified));
+    } catch (cause) {
+      if (!(cause instanceof ConnectorError)) throw cause;
+      problems.push(cause);
+    }
+  });
+  return { listings, problems };
+}
+
+/**
  * @param registry - Registry-sourced listings, in registry order.
  * @param curated - Host-supplied listings; their `source` is always `curated`.
  * @returns Registry listings with clashing ids replaced by curated rows, then

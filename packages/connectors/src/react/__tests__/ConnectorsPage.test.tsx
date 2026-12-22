@@ -535,3 +535,47 @@ it('renders host tabs, a replaced card and card actions, and switches an added c
   expect(screen.getByRole('tab', { name: 'Mine', selected: true })).toBe(document.activeElement);
   expect(screen.getByText('Host content')).toBeDefined();
 });
+
+describe('host gaps', () => {
+  const saved = { id: 'saved-elsewhere', title: 'Saved', transport: 'remote' as const, url: 'https://mcp.example/sse', auth: 'none' as const, status: 'connected' as const };
+
+  it('drops the heading and settings link on request', async () => {
+    render(<ConnectorsPage catalog={fakeCatalog()} installer={fakeInstaller()} copy={copy} showTitle={false} showSettingsLink={false} />);
+    expect(screen.queryByRole('heading', { name: copy.pageTitle })).toBeNull();
+    expect(screen.queryByRole('link', { name: copy.settingsLabel })).toBeNull();
+  });
+
+  it("shows the installer's typed text beside the card that failed", async () => {
+    const connect = vi.fn().mockRejectedValue(new ConnectorError({ code: 'CONNECTOR_CHECK_FAILED', message: 'server answered 500' }));
+    page({ installer: fakeInstaller({ connect }) });
+    const card = await cardFor(listing());
+    fireEvent.click(within(card).getByRole('button', { name: copy.connectAction }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('server answered 500');
+    expect(alert.textContent).toContain('CONNECTOR_CHECK_FAILED');
+    expect(card.nextElementSibling).toBe(alert);
+  });
+
+  it('matches a saved server to its card by endpoint after a reload', async () => {
+    page({ installer: fakeInstaller({ list: vi.fn(async () => [saved]) }) });
+    const card = await cardFor(listing());
+    await waitFor(() => expect(within(card).getByRole('button', { name: copy.disconnectAction })).toBeDefined());
+  });
+
+  it('shows bad curated rows and a catalog failure without hiding good entries', async () => {
+    const good = listing({ id: 'com.host/notes', title: 'Notes', source: 'curated', remoteUrl: 'https://notes.example/mcp' });
+    render(
+      <ConnectorsPage
+        catalog={fakeCatalog({ list: vi.fn(async () => { throw new Error('down'); }) })}
+        installer={fakeInstaller()}
+        copy={copy}
+        curated={[good]}
+        curatedProblems={[new ConnectorError({ code: 'CONNECTOR_FILE_INVALID_SERVER', message: 'Connector entry 2 is invalid' })]}
+      />,
+    );
+    openAdd();
+    await screen.findByText(copy.errorState);
+    expect(screen.getByText('Connector entry 2 is invalid')).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Notes' })).toBeDefined();
+  });
+});

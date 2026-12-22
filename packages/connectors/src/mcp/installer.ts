@@ -240,6 +240,13 @@ export function createMcpFederationInstaller(deps: McpFederationInstallerDeps): 
     return connectorListingFromUrl({ url }, { allowPlainHttp });
   }
 
+  // The same endpoint may already be saved under another listing's id; reconnect that row.
+  async function findSaved({ serverId, listing, launch }: InstallTarget): Promise<ConnectorStoreRow | null> {
+    const own = await store.find(serverId);
+    if (own !== null || listing.transport !== 'remote') return own;
+    return (await store.list()).find((existing) => matchesConnectorTarget({ existing, listing, launch })) ?? null;
+  }
+
   return {
     async connect(request: { listing: ConnectorListing } | { url: string }): Promise<ConnectResult> {
       const listing = 'listing' in request ? normalizeConnectorEndpoint(request.listing) : await listingForAddress(request.url);
@@ -251,8 +258,8 @@ export function createMcpFederationInstaller(deps: McpFederationInstallerDeps): 
         ...(listing.source === 'url' && listing.remoteUrl !== undefined ? { endpoint: listing.remoteUrl } : {}),
       });
       const target = { listing, serverId, launch };
-      const existing = await store.find(serverId);
-      if (existing !== null) return resume(existing, target);
+      const existing = await findSaved(target);
+      if (existing !== null) return resume(existing, { ...target, serverId: existing.serverId });
       return save(target);
     },
 
