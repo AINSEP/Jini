@@ -16,3 +16,8 @@ plugins do.
 `seedBundledAgentPlugins` takes `pruneSupersededBundled` (off by default) to remove earlier builds'
 revisions of bundled plugins. A copy is removed only when its files still pack to its own digest, so
 edited and user-installed copies stay, as does everything for a plugin with an unfinished update.
+
+Seeding no longer reads, hashes and packs a bundled plugin when neither its shipped folder nor its
+published copy changed since the last start, judged by a stat stamp of every file in both. Inside an
+`.asar` archive it always packs unless the host passes `sourceVersion`, which must change whenever the
+shipped files do.
