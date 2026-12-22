@@ -392,7 +392,7 @@ it('turns the sorter off while there is an unsaved draft', async () => {
   const fake = fakeHost({ SlideSorter: FakeSorter });
   await render(editor(fake));
   await type(titleInput(), 'Unsaved');
-  expect(host.querySelector('section')!.getAttribute('data-disabled')).toBe('true');
+  expect(host.querySelector('section[data-disabled]')!.getAttribute('data-disabled')).toBe('true');
   await drop('Slide 1 · One', 3);
   expect(fake.requests).toEqual([]);
 });
