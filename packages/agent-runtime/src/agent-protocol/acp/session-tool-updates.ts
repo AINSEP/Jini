@@ -87,6 +87,13 @@ export function updateDsmlSuppressorForToolCall({
   clearDsmlArtifactSuppression({ state });
 }
 
+/** Keeps a call's arguments for its permission request. A `pending` frame can carry an empty
+ * placeholder while the model is still writing them, so it is not evidence of what will run. */
+function recordToolCallInput({ state, update, toolCallId }: { state: AcpSessionState; update: UnknownRecord; toolCallId: string | null }): void {
+  if (!toolCallId || update.status === 'pending' || update.rawInput === undefined) return;
+  state.toolCallInputs.set(toolCallId, update.rawInput);
+}
+
 /** Translates a `tool_call` / `tool_call_update` update: tracks it as real turn output, mirrors artifact writes, and manages DSML suppressor arming. */
 export function handleToolCallUpdate({
   state,
@@ -105,6 +112,7 @@ export function handleToolCallUpdate({
   if (toolCallId && isAcpArtifactWriteLabel({ update })) {
     state.acpArtifactWriteToolCallIds.add(toolCallId);
   }
+  recordToolCallInput({ state, update, toolCallId });
   mirrorArtifactWriteToolEvent({ state, effects, update, toolCallId });
   updateDsmlSuppressorForToolCall({ state, update, toolCallId });
 }

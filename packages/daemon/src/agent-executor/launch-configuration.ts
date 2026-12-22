@@ -451,10 +451,22 @@ export async function stageLaunchConfiguration({ scope, prepared }: { scope: Exe
     def, mcpHome, preparedRunHome: resources.preparedRunHome, preparedConfigDir: resources.preparedConfigDir, preparedSystemPromptOverlayFile: resources.preparedSystemPromptOverlayFile, systemPromptEnvOverrides: overlayDelivery.envOverrides, envContent: boundStrategies.envContent, instructionsDocument: boundStrategies.instructionsDocument,
   }, {}));
 
-  return { baseArgs, childEnv };
+  const personal = await personalApprovalFor({ scope, input, def, env: childEnv });
+  return { baseArgs, childEnv: personal?.env ?? childEnv, personalServers: personal?.servers };
 }
 
-export async function prepareLaunchInvocation({ scope, prepared, baseArgs, childEnv }: { scope: ExecutorScope; prepared: PreparedLaunch; baseArgs: string[]; childEnv: NodeJS.ProcessEnv }, _optional: NoOptions = {}): Promise<StagedLaunch> {
+/** The CLI's own ask rules, when this run can put a card in front of a call over ACP. */
+async function personalApprovalFor({ scope, input, def, env }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef; env: NodeJS.ProcessEnv }) {
+  if (!scope.options.personalToolApproval) return;
+  const { personalApproval } = scope.agentRuntime.strategies.for({ def });
+  if (!personalApproval) return;
+  // Isolated runs load none of the person's servers.
+  if (personalMcpExplicitlyOff(input) || input.cliIsolation === 'app') return;
+  if (def.streamFormat !== 'acp-json-rpc' && !mayStartLive(scope, input, def)) return;
+  return personalApproval({ env, cwd: input.cwd, hostServerName: JINI_MCP_SERVER_KEY });
+}
+
+export async function prepareLaunchInvocation({ scope, prepared, baseArgs, childEnv, personalServers }: { scope: ExecutorScope; prepared: PreparedLaunch; baseArgs: string[]; childEnv: NodeJS.ProcessEnv; personalServers?: StagedLaunch['personalServers'] }, _optional: NoOptions = {}): Promise<StagedLaunch> {
   const { admitted: { input, def, launch, overlay: { overlayDelivery, composePrompt } }, lock: { releaseStagedResources } } = prepared;
 
   // Argv prompt variants are fitted here, after the single `buildArgs` call and its staging: only
@@ -476,5 +488,5 @@ export async function prepareLaunchInvocation({ scope, prepared, baseArgs, child
   // before spawn; a refusal releases staging and fails here, so no process ever starts.
   await confirmArgvPromptSelection({ runId: input.runId, def, variants: input.argvPromptVariants, selectedId, releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn });
 
-  return { prepared, childEnv, invocation };
+  return { prepared, childEnv, invocation, personalServers };
 }

@@ -46,6 +46,7 @@ import { createLiveChatRegistry, type LiveChatRegistry } from './live-chat/regis
 import { handoffLaunch } from './launch-child.js';
 import { createChatAttachments, sweepChatAttachments } from './live-chat/chat-attachments.js';
 import { computeRuntimeContext, enforceFilesystemRuntime, prepareLaunchInvocation, sessionRuntimeContext, stageLaunchConfiguration } from './launch-configuration.js';
+import type { AcpPersonalServer } from './acp-personal-tools.js';
 import { prepareLaunchMcp, withPrivateMcpJsonPath, type LaunchMcpResources } from './launch-mcp.js';
 import { createFilesystemCleanup, defaultCleanupFailureSink } from './event-cleanup.js';
 import { createArgvPromptComposer } from './argv-prompt-variants.js';
@@ -130,6 +131,8 @@ export interface StagedLaunch {
   readonly prepared: PreparedLaunch;
   readonly childEnv: NodeJS.ProcessEnv;
   readonly invocation: CommandInvocation;
+  /** Set when the CLI was told to ask before these servers' tools; it asks over ACP. */
+  readonly personalServers?: readonly AcpPersonalServer[] | undefined;
 }
 
 export interface ExecutorScope {

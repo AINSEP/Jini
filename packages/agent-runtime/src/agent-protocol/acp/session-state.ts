@@ -27,6 +27,7 @@ export function createAcpSessionState({ resumeSessionId = null }: { resumeSessio
     emittedTextBuffer: '',
     emittedToolCall: false,
     emittedConcreteToolEvent: false,
+    toolCallInputs: new Map(),
     dsmlArtifactSuppressor: null,
     dsmlArtifactSuppressorLastSuppressedChars: 0,
     dsmlArtifactSuppressorToolCallId: null,
