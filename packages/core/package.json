@@ -322,6 +322,8 @@
       "./redaction": "universal",
       "./origin-validation": "universal",
       "./tool-exposure": "universal",
+      "./tool-description": "universal",
+      "./tool-arguments": "universal",
       "./contracts/env": "universal",
       "./env/parse-env": "universal",
       "./env/format-env-issue": "universal",
@@ -353,7 +355,9 @@
         "./host-read-vocabulary": "core",
         "./redaction": "core",
         "./origin-validation": "core",
-        "./tool-exposure": "core"
+        "./tool-exposure": "core",
+        "./tool-description": "core",
+        "./tool-arguments": "core"
       },
       "domains": {
         "fetch": [
@@ -1952,6 +1956,16 @@
       "types": "./dist/tool-exposure.d.ts",
       "import": "./dist/tool-exposure.js",
       "default": "./dist/tool-exposure.js"
+    },
+    "./tool-description": {
+      "types": "./dist/tool-description.d.ts",
+      "import": "./dist/tool-description.js",
+      "default": "./dist/tool-description.js"
+    },
+    "./tool-arguments": {
+      "types": "./dist/tool-arguments.d.ts",
+      "import": "./dist/tool-arguments.js",
+      "default": "./dist/tool-arguments.js"
     },
     "./contracts/env": {
       "types": "./dist/contracts/env.d.ts",
