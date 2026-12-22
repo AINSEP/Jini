@@ -193,6 +193,7 @@
       "./site/bundled-contribution-sources": "node",
       "./site/auth-schemes": "node",
       "./site/soon-lock": "node",
+      "./site/bundled-selection": "universal",
       "./react/installed-skills-composer-source": "browser",
       "./react/agent-plugin-install-port": "browser",
       "./react/use-agent-plugins.hooks": "browser",
@@ -240,6 +241,7 @@
         "./site/bundled-contribution-sources": "lifecycle",
         "./site/auth-schemes": "lifecycle",
         "./site/soon-lock": "lifecycle",
+        "./site/bundled-selection": "lifecycle",
         "./react/installed-skills-composer-source": "react",
         "./react/agent-plugin-install-port": "react"
       },
@@ -687,6 +689,11 @@
       "types": "./dist/site/auth-schemes.d.ts",
       "import": "./dist/site/auth-schemes.js",
       "default": "./dist/site/auth-schemes.js"
+    },
+    "./site/bundled-selection": {
+      "types": "./dist/site/bundled-selection.d.ts",
+      "import": "./dist/site/bundled-selection.js",
+      "default": "./dist/site/bundled-selection.js"
     },
     "./site/soon-lock": {
       "types": "./dist/site/soon-lock.d.ts",
