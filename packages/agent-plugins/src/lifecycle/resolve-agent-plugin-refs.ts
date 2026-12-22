@@ -182,7 +182,10 @@ async function readGuidanceActivation({ ports, workspaceRoot, pluginId }: {
 function activationRefusal({ pluginRefId, verdict }: {
   pluginRefId: string;
   verdict: GuidanceActivationVerdict;
-}, { allowInactiveGuidance = false, inactiveMessage }: Pick<AgentPluginGuidanceSelectionOptions, 'allowInactiveGuidance' | 'inactiveMessage'> = {}): string | undefined {
+}, { allowInactiveGuidance = false, inactiveMessage }: {
+  allowInactiveGuidance?: boolean;
+  inactiveMessage?: AgentPluginGuidanceSelectionOptions['inactiveMessage'];
+} = {}): string | undefined {
   if (verdict.verdict === "active") return undefined;
   if (allowInactiveGuidance && verdict.verdict === 'inactive') return undefined;
   if (verdict.verdict === 'host-undetermined') {
