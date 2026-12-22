@@ -59,10 +59,11 @@ it('reloads owner grants and withdraws disabled sources using current schemas an
     newlyAdmittedConnectionIds: [], reports: [], connectFailures: [], removedConnectionIds: ['media'],
   });
   expect(registry.list({})).toEqual([]);
-  // Repeated refreshes while absent must keep the snapshot without reporting another removal.
+  // The removed source's session and snapshot are dropped, and it is reported only once.
+  expect(session.closed).toBe(true);
   expect(await coordinator.reload({})).not.toHaveProperty('removedConnectionIds');
   expect(registry.list({})).toEqual([]);
-  expect(readNames('original-endpoint')).toEqual(['read', 'write']);
+  expect(readNames('original-endpoint')).toBeNull();
   connections = [connection];
   await coordinator.reload({});
   expect(registry.list({})).toHaveLength(2);
@@ -72,7 +73,7 @@ it('reloads owner grants and withdraws disabled sources using current schemas an
   expect(readNames('different-endpoint')).toEqual(['read', 'write']);
   connections = [];
   expect(await coordinator.reload({})).toHaveProperty('removedConnectionIds', ['media']);
-  expect({ connects, lists }).toEqual({ connects: 2, lists: 4 });
+  expect({ connects, lists }).toEqual({ connects: 3, lists: 4 });
 });
 
 it('other registries and preset identities never inherit a roster source’s frozen names', async () => {
