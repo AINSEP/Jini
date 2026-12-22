@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-/** Structural slice of the host's execution port: local-agent detection. */
+/** Structural slice of the host's execution port: the two local-agent detection calls. */
 export interface AuthDetectionPort<TAgent> {
   detectLocalAgents(): Promise<readonly TAgent[]>;
   rescanLocalAgents?(): Promise<readonly TAgent[]>;
