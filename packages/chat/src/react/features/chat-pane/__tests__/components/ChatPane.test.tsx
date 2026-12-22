@@ -897,6 +897,23 @@ describe('ChatPane', () => {
   });
 
   describe('composerHandle', () => {
+    it('stopRun() stops the running reply like the Stop button, and does nothing when idle', async () => {
+      const transport = createFakeChatTransport();
+      transport.stopRun = vi.fn(async () => {});
+      const composerHandle = createRef<ChatPaneComposerHandle | null>();
+      renderWithChatSurfaces(<ChatPane transport={transport} agents={agents} composerHandle={composerHandle} />);
+
+      act(() => composerHandle.current?.stopRun());
+      expect(transport.stopRun).not.toHaveBeenCalled();
+
+      await userEvent.type(screen.getByRole('textbox'), 'go{Enter}');
+      await waitFor(() => expect(transport.calls).toHaveLength(1));
+      act(() => composerHandle.current?.stopRun());
+      await waitFor(() => expect(transport.stopRun).toHaveBeenCalledTimes(1));
+      act(() => composerHandle.current?.stopRun());
+      expect(transport.stopRun).toHaveBeenCalledTimes(1);
+    });
+
     it('publishes insertText once mounted, appends onto an existing draft, and clears on unmount', () => {
       const composerHandle = createRef<ChatPaneComposerHandle | null>();
       const { unmount } = renderWithChatSurfaces(

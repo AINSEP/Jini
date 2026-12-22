@@ -17,7 +17,12 @@ export interface ChatSettingsSection {
 }
 export interface ChatPermissionsPort {
   enabled: boolean; canEdit: boolean; busy?: boolean; error?: string | null; unavailableReason?: string;
-  capabilities: readonly { key: string; label: string; description: string; enabled: boolean }[];
+  capabilities: readonly {
+    key: string; label: string; description: string; enabled: boolean;
+    /** The tab the row shows in; absent means Agent permissions. The "Full CLI access" switch speaks
+     * for the rows below it, so leave a row moved elsewhere out of what that switch changes. */
+    tab?: ChatSettingsTab;
+  }[];
   onChange(input: { key?: string; enabled: boolean }): void;
   personalCliTools?: ChatPersonalCliToolsPort;
 }
@@ -30,6 +35,14 @@ export interface ChatAlwaysOnPort {
   onChange(input: { on: boolean }): void;
 }
 /**
+ * The "Stop AI chat when you exit chat assistant" switch, off unless `on` is true. The host saves the
+ * value and, when it is on, calls `ChatPaneComposerHandle.stopRun()` as its chat assistant closes.
+ */
+export interface ChatStopOnExitPort {
+  on?: boolean; busy?: boolean; error?: string | null;
+  onChange(input: { on: boolean }): void;
+}
+/**
  * The host's chat history compaction setting (`createChatMaintenanceForKernel`'s
  * `historyCompaction`, on by default). The switch's info tip carries `HISTORY_COMPACTION_INFO`.
  */
@@ -37,7 +50,9 @@ export interface ChatHistoryCompactionPort {
   on: boolean; busy?: boolean; error?: string | null;
   onChange(input: { on: boolean }): void;
 }
-type ChatSettingsTab = 'display' | 'permissions';
+/** The chat settings dialog's tabs. */
+export type ChatSettingsTab = 'display' | 'permissions' | 'behavior';
+const TAB_LABELS: Record<ChatSettingsTab, string> = { display: 'Display', permissions: 'Agent permissions', behavior: 'Agent behavior' };
 
 /** Modal visibility only; display and permission state remain owned by the injected ports. */
 export function useChatSettingsDialog(_required: Record<string, never>, _optional: Record<string, never> = {}) {
@@ -53,14 +68,20 @@ export function useChatSettingsView(required: {
   displaySections: readonly ChatSettingsSection[]; permissions: ChatPermissionsPort; t?: (key: string) => string;
   alwaysOn?: ChatAlwaysOnPort | undefined;
   historyCompaction?: ChatHistoryCompactionPort | undefined;
+  stopOnExit?: ChatStopOnExitPort | undefined;
 }, _optional: Record<string, never> = {}) {
   const t = required.t ?? ((key: string) => key), permissions = required.permissions;
   const id = useId();
   const [tab, setTab] = useState<ChatSettingsTab>('display');
   const disabled = !permissions.canEdit || !!permissions.busy;
+  const alwaysOn = alwaysOnView({ port: required.alwaysOn, t, descriptionId: `${id}-always-on` });
+  const historyCompaction = historyCompactionView({ port: required.historyCompaction, t, descriptionId: `${id}-history-compaction` });
+  const stopOnExit = stopOnExitView({ port: required.stopOnExit, t, descriptionId: `${id}-stop-on-exit` });
+  const behaviorRow = permissions.capabilities.some(item => item.tab === 'behavior');
+  const tabs = settingsTabs({ behavior: !!(alwaysOn || historyCompaction || stopOnExit) || behaviorRow, t });
   return { t, permissions,
-    tab, setTab: (next: string) => setTab(next === 'permissions' ? 'permissions' : 'display'),
-    tabs: [{ id: 'display', label: t('Display') }, { id: 'permissions', label: t('Agent permissions') }],
+    ...activeTab({ tab, tabs }), tabs,
+    setTab: (next: string) => setTab(tabs.find(entry => entry.id === next)?.id ?? 'display'),
     display: required.displaySections.map(section => ({ ...section,
       radio: section.items[0]?.role === 'menuitemradio',
       name: `${id}-${section.key}`,
@@ -73,13 +94,26 @@ export function useChatSettingsView(required: {
     master: { label: t('Full CLI access'), checked: permissions.enabled, disabled, descriptionId: `${id}-master`,
       description: t('Turn every capability below on or off at once.'),
       onCheckedChange: ({ checked }: { checked: boolean }) => { if (!disabled) permissions.onChange({ enabled: checked }); } },
-    alwaysOn: alwaysOnView({ port: required.alwaysOn, t, descriptionId: `${id}-always-on` }),
-    historyCompaction: historyCompactionView({ port: required.historyCompaction, t, descriptionId: `${id}-history-compaction` }),
-    capabilities: permissions.capabilities.map(item => ({ ...item, descriptionId: `${id}-${item.key}`,
+    alwaysOn,
+    stopOnExit,
+    historyCompaction,
+    capabilities: permissions.capabilities.map(item => ({ ...item, tab: item.tab ?? 'permissions', descriptionId: `${id}-${item.key}`,
       control: { label: item.label, checked: item.enabled, disabled,
         onCheckedChange: ({ checked }: { checked: boolean }) => { if (!disabled) permissions.onChange({ key: item.key, enabled: checked }); } },
     })),
   };
+}
+
+/** The behavior tab shows only when it has a row, so a host that offers none sees two tabs. */
+function settingsTabs({ behavior, t }: { behavior: boolean; t: (key: string) => string }) {
+  const ids: ChatSettingsTab[] = behavior ? ['display', 'permissions', 'behavior'] : ['display', 'permissions'];
+  return ids.map(id => ({ id, label: t(TAB_LABELS[id]) }));
+}
+
+/** Falls back to Display when the selected tab's last row went away. */
+function activeTab({ tab, tabs }: { tab: ChatSettingsTab; tabs: readonly { id: ChatSettingsTab }[] }) {
+  const active: ChatSettingsTab = tabs.some(entry => entry.id === tab) ? tab : 'display';
+  return { tab: active, tabLabel: TAB_LABELS[active] };
 }
 
 /** The Always on switch, absent when the host offers no port. A host lock shows it off and disabled. */
@@ -90,6 +124,15 @@ function alwaysOnView({ port, t, descriptionId }: { port: ChatAlwaysOnPort | und
     description: port.locked ? t('Your host has turned Always on off for every chat.')
       : t('Keeps the agent ready between messages, in the same folder and at the same peer address, so other agent sessions on this computer can message this chat. A peer can read whatever this chat sends it. The agent sleeps when idle and wakes on your next message.'),
     busy: !!port.busy, error: port.error ?? null,
+    onCheckedChange: ({ checked }: { checked: boolean }) => { if (!disabled) port.onChange({ on: checked }); } };
+}
+
+/** The stop-on-exit switch, absent when the host offers no port; disabled while saving. */
+function stopOnExitView({ port, t, descriptionId }: { port: ChatStopOnExitPort | undefined; t: (key: string) => string; descriptionId: string }) {
+  if (!port) return undefined;
+  const disabled = !!port.busy;
+  return { label: t('Stop AI chat when you exit chat assistant'), checked: !!port.on, disabled, descriptionId,
+    description: t('Stops the current reply when you close the chat assistant.'), error: port.error ?? null,
     onCheckedChange: ({ checked }: { checked: boolean }) => { if (!disabled) port.onChange({ on: checked }); } };
 }
 

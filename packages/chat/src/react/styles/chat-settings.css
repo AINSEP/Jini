@@ -75,7 +75,8 @@
   padding: 1.25rem 1.5rem 1.5rem; overflow-wrap: anywhere;
 }
 .jini-chat-settings-group { display: flex; flex-direction: column; min-width: 0; margin: 0; padding: 0; border: 0; }
-.jini-chat-settings-group + .jini-chat-settings-group { margin-top: 1.25rem; }
+.jini-chat-settings-group + .jini-chat-settings-group,
+.jini-chat-settings-behavior:has(> *) + .jini-chat-settings-group { margin-top: 1.25rem; }
 .jini-chat-settings-legend { padding: 0; margin-bottom: 0.5rem; font-size: var(--jini-font-size-sm, 0.875rem); font-weight: 600; color: var(--jini-chat-settings-fg, var(--jini-chat-settings-default-fg, #1a1916)); }
 /* Tool calls: the shared segmented-control look, built on real radios for keyboard and AT. */
 .jini-chat-settings-segmented {

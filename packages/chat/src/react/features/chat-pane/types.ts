@@ -192,7 +192,7 @@ export type ChatPaneRunContext =
   | ((input: ChatPaneRunContextInput) => RunContext | undefined);
 
 /**
- * Imperative access to the composer's draft text — published on `composerHandle.current` by
+ * Imperative access to the composer's draft text and the current run — published on `composerHandle.current` by
  * `ChatPane` itself once mounted (`null` before mount and after unmount).
  */
 export interface ChatPaneComposerHandle {
@@ -206,6 +206,11 @@ export interface ChatPaneComposerHandle {
   insertText: (text: string) => void;
   /** Stage directory references without changing the text draft. */
   addFolders: (input: { folders: readonly string[] }, options?: {}) => void;
+  /**
+   * Stops the current run exactly as the composer's Stop button does, so queued messages behave the
+   * same way too. Does nothing when no run is active. Call it before unmounting the pane.
+   */
+  stopRun: () => void;
 }
 
 /**
