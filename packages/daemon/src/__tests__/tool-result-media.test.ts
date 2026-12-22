@@ -119,3 +119,17 @@ describe('extractResultMedia', () => {
     expect(remainder).toEqual({ content: [], structuredContent: { ok: true } });
   });
 });
+
+describe('projectToolResultEvent credential masking', () => {
+  it('records a large ordinary result unchanged and masks only credentials', () => {
+    const rows = Array.from({ length: 2000 }, (_, index) => ({
+      id: `row-${index}`, email: `person${index}@example.com`, updatedAt: 1_700_000_000_000 + index, nextPageToken: 'page-2',
+    }));
+    const ordinary = projectToolResultEvent({ result: { executionId: 'e', status: 'completed', output: { rows } } });
+    expect(ordinary.content).toBe(JSON.stringify({ rows }));
+
+    const secret = projectToolResultEvent({ result: { executionId: 'e', status: 'completed', output: { password: 'hunter2', name: 'ok' } } });
+    expect(secret.content).not.toContain('hunter2');
+    expect(secret.content).toContain('"name":"ok"');
+  });
+});

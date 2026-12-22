@@ -1,5 +1,6 @@
 import { planStaticPublish, publishOutputDir, resolvePublishPlan, credentialBindingOf, type StaticPublishPlan } from './adapter-plan.js';
 import { runExportForPublish, buildDeployFilesForPublish } from './adapter-export.js';
+import { findFormsWithoutReceiver } from './forms-warning.js';
 export { planStaticPublish, missingRequiredFieldMessage, unknownTargetMessage, readStaticPublishConfig, publishOutputDir } from './adapter-plan.js';
 export { toDeployFile } from './adapter-export.js';
 export type { StaticPublishPlan } from './adapter-plan.js';
@@ -381,7 +382,7 @@ async function publishStaticSiteSteps({ deps, input, plan }: { deps: StaticPubli
   // The failure text was scrubbed before its incident reference was appended. A second pass could erase it.
   if (outcome.ok === false) return outcome;
   await saveReceiverKey({ deps, outcome, save: forms.save });
-  const reported = publishConsentWarning({ outcome, warning: exportResult.report.consentWarning });
+  const reported = publishFormsWarning({ outcome: publishConsentWarning({ outcome, warning: exportResult.report.consentWarning }), files, forms });
   return finishPublishOutcome({ outcome: reported, credential: credentialResult.credential, target: plan.target });
 }
 
@@ -403,6 +404,13 @@ async function readPluginExportHosts({ deps }: { deps: StaticPublishDeps }, _opt
 /** Keep a successful publication's export warning in the result without changing its status. */
 function publishConsentWarning({ outcome, warning }: { outcome: StaticPublishOutcome; warning: string | undefined }): StaticPublishOutcome {
   return outcome.ok !== false && warning ? { ...outcome, consentWarning: warning } : outcome;
+}
+
+/** Warn, never block, when the published pages have forms that nothing will receive. */
+function publishFormsWarning({ outcome, files, forms }: { outcome: StaticPublishOutcome; files: DeployFile[]; forms: FormReceiverPlan }): StaticPublishOutcome {
+  if (outcome.ok === false || forms.submitUrl || forms.hosting?.forms.length) return outcome;
+  const formsWarning = findFormsWithoutReceiver({ files });
+  return formsWarning ? { ...outcome, formsWarning } : outcome;
 }
 
 /**

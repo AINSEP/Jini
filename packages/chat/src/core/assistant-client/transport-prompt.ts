@@ -1,3 +1,4 @@
+import { toolReplay } from "../durable-runs/continuation.js";
 import { isForkSeed } from '../fork-from-message.js';
 import { buildTranscript, latestUserPromptFromHistory } from "../transcript.js";
 import { transcriptOmissionMarker } from "../transcript-omission.js";
@@ -46,7 +47,9 @@ export function runPrompt({ history }: { history: StartRunInput["history"] }, _o
     const outcome = [message.content.slice(0, 6000), detail].filter(Boolean).join('\n\n');
     return { ...message, content: `[${message.agentName ?? message.agentId ?? 'Assistant'} run ${message.runStatus}; not a completed answer]\n${outcome || 'No assistant reply was produced.'}` };
   });
-  return buildTranscript({ history: recent }, { omittedEarlierMessages: history.length - recent.length });
+  const transcript = buildTranscript({ history: recent }, { omittedEarlierMessages: history.length - recent.length });
+  const replay = toolReplay({ events: recent.flatMap(message => message.events ?? []) });
+  return replay === null ? transcript : `${replay}\n\n${transcript}`;
 }
 
 /**

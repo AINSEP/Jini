@@ -78,3 +78,15 @@ it('intercepts only unmodified links within the explicit admin mount', () => {
   anchor.dispatchEvent(after);
   expect(after.defaultPrevented).toBe(false);
 });
+
+it('keeps history state on replace and notifies after an outside replaceState', () => {
+  window.history.replaceState(null, '', '/console/#/a');
+  const port = createAdminShellNavigation({ location: window.location, window, document, mode: 'hash' });
+  const onChange = vi.fn();
+  const unsubscribe = port.subscribe({ base: '/console', onChange });
+  window.history.replaceState({ scroll: 4 }, '', '/console/#/b');
+  port.navigate({ base: '/console', routePath: '/a' }, { replace: true });
+  expect(window.history.state).toEqual({ scroll: 4 });
+  expect(onChange).toHaveBeenCalledTimes(1);
+  unsubscribe();
+});

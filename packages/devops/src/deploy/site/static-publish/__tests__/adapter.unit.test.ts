@@ -132,6 +132,18 @@ test('prepares the external forms destination, publishes rewritten pages, and sa
   expect(reports).toHaveLength(2);
 });
 
+test('warns, and still publishes, when exported forms have nothing to receive them', async () => {
+  const f = publishFixture();
+  const data = '<form action="/docs/forms/contact/submit"></form><form action="https://other.example.test/forms/x/submit"></form>';
+  const exportSiteBound: StaticPublishInput['exportSiteBound'] = async options => {
+    const report = await f.exportSiteBound(options);
+    return { ...report, routes: { ...report.routes, succeeded: [{ ...report.routes.succeeded[0]!, data }] } };
+  };
+  const result = await publishStaticSite(f.deps, { ...f.input, exportSiteBound });
+  expect(result).toMatchObject({ ok: true, formsWarning: { code: 'FORMS_WITHOUT_RECEIVER', pages: ['index.html'], forms: ['contact'] } });
+  expect(f.publish).toHaveBeenCalledTimes(1);
+});
+
 test('does not publish when the forms destination cannot be prepared', async () => {
   const f = publishFixture();
   const prepare = vi.fn<StaticPublishFormDestinationPort['prepare']>().mockRejectedValue('receiver is not configured');

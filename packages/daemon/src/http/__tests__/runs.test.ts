@@ -161,6 +161,18 @@ describe('runListRoute.handle', () => {
     expect((result as any).value.runs.map((r: { id: string }) => r.id)).toEqual([run1.id]);
   });
 
+  it('returns the newest runs first, cut to limit', async () => {
+    const deps = makeDeps();
+    await deps.lifecycle.start({ contextRef: 'ctx-1' });
+    const { run: second } = await deps.lifecycle.start({ contextRef: 'ctx-2' });
+    const parsed = runListRoute.parse({ body: {}, query: { limit: '1', order: 'newest' }, params: {} });
+    expect(parsed).toEqual({ ok: true, value: { limit: 1, order: 'newest' } });
+    const result = await runListRoute.handle({ input: { limit: 1, order: 'newest' }, deps });
+    expect((result as any).value.runs.map((r: { id: string }) => r.id)).toEqual([second.id]);
+    expect(runListRoute.parse({ body: {}, query: { limit: '0' }, params: {} }).ok).toBe(false);
+    expect(runListRoute.parse({ body: {}, query: { order: 'random' }, params: {} }).ok).toBe(false);
+  });
+
   it('returns an empty list for a contextRef with no runs', async () => {
     const deps = makeDeps();
     const result = await runListRoute.handle({ input: { contextRef: 'never-started' }, deps });
@@ -788,4 +800,24 @@ it('returns the created run if its host lookup has no newer view', async () => {
   expect(get.mock.calls).toEqual([[{ runId: run.id }]]);
   expect(await lifecycle.list({}, { contextRef: 'brief-1' })).toEqual([run]);
   expect(await lifecycle.get({ runId: run.id })).toEqual(run);
+});
+
+describe('runRoutes requireAuth', () => {
+  it('refuses before the handler, and hands an accepted caller to onStarted', async () => {
+    const onStarted = vi.fn();
+    const requireAuth: NonNullable<RunHttpDeps['requireAuth']> = ({ request }) => request.headers.get('x-user') === 'u1'
+      ? { ok: true, caller: { userId: 'u1' } }
+      : { ok: false, error: { code: 'UNAUTHORIZED', message: 'sign in first' } };
+    const lifecycle = makeLifecycle();
+    const routes = runRoutes({ deps: makeDeps({ lifecycle, onStarted, requireAuth }), host: fakeDaemonRouteHost({}, { originPolicy: testOriginPolicy }) });
+    expect(describeRoutes({ routes }).every((route) => route.gates[0] === 'require-auth')).toBe(true);
+    const send = serveRoutes({ routes });
+    const refused = await send(jsonRequest({ path: '/api/runs', method: 'POST' }, { body: { contextRef: 'c' } }));
+    expect(refused.status).toBe(401);
+    expect(await lifecycle.list({})).toEqual([]);
+    const accepted = jsonRequest({ path: '/api/runs', method: 'POST' }, { body: { contextRef: 'c' } });
+    accepted.headers.set('x-user', 'u1');
+    await send(accepted);
+    expect(onStarted).toHaveBeenCalledWith(expect.objectContaining({ caller: { userId: 'u1' } }));
+  });
 });

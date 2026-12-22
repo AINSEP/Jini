@@ -20,6 +20,7 @@ import {
   type ReportRouteInternalError,
   type Result,
   type RouteInputContext,
+  type ServerMiddleware,
 } from '@jini-ai/core/contracts/server';
 import type { DaemonRouteHost } from './route-host.js';
 import { gated, gatedJsonRoute, type DaemonRoute } from './route-table.js';
@@ -35,7 +36,7 @@ import { SSE_CHARSET_HEADERS } from './sse-wire.js';
  * can still find and act on it.
  */
 export interface RunInternalErrorContext {
-  readonly source: 'run-start' | 'run-stream' | 'run-media';
+  readonly source: 'run-auth' | 'run-start' | 'run-stream' | 'run-media';
   readonly runId: string;
   readonly correlationId: string;
   readonly error: unknown;
@@ -52,7 +53,14 @@ export interface RunStartContext {
   readonly run: RunStatus;
   /** The lifecycle this driver must use for emitted events, cancellation observation, and terminal completion. */
   readonly lifecycle: RunLifecycle;
+  /** Who started the run, as {@link RunHttpDeps.requireAuth} identified them. Absent without that hook. */
+  readonly caller?: unknown;
 }
+
+/** A host's verdict on one request: let it through, with whoever it identified, or answer `error`. */
+export type RunAuthDecision =
+  | { readonly ok: true; readonly caller?: unknown }
+  | { readonly ok: false; readonly error: ApiError };
 
 /** Host-owned execution hook. It attaches a driver only after a durable run has been created. */
 export type RunStartHandler = (context: RunStartContext) => Promise<void> | void;
@@ -60,6 +68,11 @@ export type RunStartHandler = (context: RunStartContext) => Promise<void> | void
 export interface RunHttpDeps {
   readonly lifecycle: RunLifecycle;
   readonly onStarted?: RunStartHandler;
+  /**
+   * Checked before every run route mounted by {@link runRoutes}, including the event stream and media.
+   * Omitted, the routes are as open as the host mounts them.
+   */
+  readonly requireAuth?: (required: { readonly request: Request }) => RunAuthDecision | Promise<RunAuthDecision>;
   /**
    * Delivers a message the human sent mid-run into that run's live agent — a host passes its
    * `AgentExecutor.sendUserMessage`. Omitted, every such message reports `'unsupported'`, so the
@@ -79,6 +92,7 @@ export interface RunHttpDeps {
 }
 
 const INTERNAL_ERROR_MESSAGES: Readonly<Record<RunInternalErrorContext['source'], string>> = {
+  'run-auth': 'Your sign-in could not be checked, so nothing was changed. Copy the request ID and report this problem.',
   'run-start': 'The agent could not be started. Check the run status before starting another task. Copy the request ID and report this problem.',
   'run-stream': 'The connection to run updates could not be opened. Check the run status before starting another task. Copy the request ID and report this problem.',
   'run-media': 'The image could not be read from the media store. Copy the request ID and report this problem.',
@@ -194,13 +208,57 @@ export interface RunListResponse {
   readonly runs: readonly RunStatus[];
 }
 
-function parseRunList(input: RouteInputContext): Result<{ contextRef?: string }> {
-  const value = input.query.contextRef;
+/** Most runs one `GET /api/runs` answer may be asked to carry. */
+export const RUN_LIST_MAX_LIMIT = 1000;
+
+export interface RunListRequest {
+  readonly contextRef?: string;
+  readonly limit?: number;
+  /** By start time. Omitted, runs keep the lifecycle's own order. */
+  readonly order?: 'newest' | 'oldest';
+}
+
+function parseRunListContextRef(value: unknown): Result<Pick<RunListRequest, 'contextRef'>> {
   if (value === undefined) return ok({ value: {} });
   if (typeof value !== 'string' || value.length === 0) {
     return err({ error: validationError({ message: 'contextRef must be a non-empty string when provided' }, { issues: [{ path: 'contextRef', message: 'non-empty string when provided' }] }) });
   }
   return ok({ value: { contextRef: value } });
+}
+
+function parseRunListLimit(value: unknown): Result<Pick<RunListRequest, 'limit'>> {
+  if (value === undefined) return ok({ value: {} });
+  const limit = typeof value === 'string' && /^\d+$/u.test(value) ? Number(value) : 0;
+  if (limit >= 1 && limit <= RUN_LIST_MAX_LIMIT) return ok({ value: { limit } });
+  const message = `limit must be a whole number from 1 to ${RUN_LIST_MAX_LIMIT}`;
+  return err({ error: validationError({ message }, { issues: [{ path: 'limit', message }] }) });
+}
+
+function parseRunListOrder(value: unknown): Result<Pick<RunListRequest, 'order'>> {
+  if (value === undefined) return ok({ value: {} });
+  if (value === 'newest' || value === 'oldest') return ok({ value: { order: value } });
+  const message = 'order must be "newest" or "oldest"';
+  return err({ error: validationError({ message }, { issues: [{ path: 'order', message }] }) });
+}
+
+function parseRunList(input: RouteInputContext): Result<RunListRequest> {
+  const contextRef = parseRunListContextRef(input.query.contextRef);
+  if (!contextRef.ok) return contextRef;
+  const limit = parseRunListLimit(input.query.limit);
+  if (!limit.ok) return limit;
+  const order = parseRunListOrder(input.query.order);
+  if (!order.ok) return order;
+  return ok({ value: { ...contextRef.value, ...limit.value, ...order.value } });
+}
+
+function orderRuns({ runs, order, limit }: { readonly runs: readonly RunStatus[] } & Pick<RunListRequest, 'order' | 'limit'>): readonly RunStatus[] {
+  // The lifecycle lists in creation order, so reversing first keeps newest-first right for equal start times.
+  const ordered = order === undefined
+    ? runs
+    : order === 'oldest'
+      ? [...runs].sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0))
+      : [...runs].reverse().sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0));
+  return limit === undefined ? ordered : ordered.slice(0, limit);
 }
 
 function parseRunId(input: RouteInputContext): Result<string> {
@@ -221,13 +279,16 @@ function parseRunCancel(input: RouteInputContext): Result<{ runId: string; reaso
   return ok({ value: { runId: parsedRunId.value, ...(reason === undefined ? {} : { reason }) } });
 }
 
-export const runStartRoute = defineJsonRoute<RunCreateRequest, RunStartResponse, RunHttpDeps>({
-  method: 'post', path: '/api/runs', parse: parseRunCreate, handle: async ({ input, deps }) => {
+/** Where the auth gate leaves the caller for the handler behind it. */
+const RUN_CALLER_LOCAL = 'jiniRunCaller';
+
+export const runStartRoute = defineJsonRoute<RunCreateRequest, RunStartResponse, RunHttpDeps, unknown>({
+  method: 'post', path: '/api/runs', parse: parseRunCreate, handle: async ({ input, deps, context: caller }) => {
     const startInput: StartRunInput = input;
     const started = await deps.lifecycle.start({ contextRef: startInput.contextRef }, { ...startInput });
     if (started.started && deps.onStarted) {
       try {
-        await deps.onStarted({ request: input, run: started.run, lifecycle: deps.lifecycle });
+        await deps.onStarted({ request: input, run: started.run, lifecycle: deps.lifecycle, ...(caller === undefined ? {} : { caller }) });
       } catch (error) {
         await deps.lifecycle.finish({ runId: started.run.id, status: 'failed', code: null, signal: null, resumable: false });
         return err({ error: reportInternalError({ deps, source: 'run-start', error, runId: started.run.id }) });
@@ -239,10 +300,13 @@ export const runStartRoute = defineJsonRoute<RunCreateRequest, RunStartResponse,
     const run = (await deps.lifecycle.get({ runId: started.run.id })) ?? started.run;
     return ok({ value: { run, started: started.started } });
   }
-}, { requireSameOrigin: true, successStatus: 201 });
+}, { requireSameOrigin: true, successStatus: 201, ports: { authenticate: ({ locals }) => locals[RUN_CALLER_LOCAL] } });
 
-/** `GET /api/runs` — lists runs, optionally scoped to a `contextRef` query parameter. */
-export const runListRoute = defineJsonRoute<{ contextRef?: string }, RunListResponse, RunHttpDeps>({ method: 'get', path: '/api/runs', parse: parseRunList, handle: async ({ input, deps }) => ok({ value: { runs: await deps.lifecycle.list({}, input.contextRef === undefined ? {} : { contextRef: input.contextRef }) } }) });
+/** `GET /api/runs` — lists runs, optionally scoped to a `contextRef` query parameter. `limit` and `order` are optional too. */
+export const runListRoute = defineJsonRoute<RunListRequest, RunListResponse, RunHttpDeps>({ method: 'get', path: '/api/runs', parse: parseRunList, handle: async ({ input, deps }) => {
+  const runs = await deps.lifecycle.list({}, input.contextRef === undefined ? {} : { contextRef: input.contextRef });
+  return ok({ value: { runs: orderRuns({ runs, ...input }) } });
+} });
 
 export const runStatusRoute = defineJsonRoute<string, RunStatusResponse, RunHttpDeps>({
   method: 'get', path: '/api/runs/:runId', parse: parseRunId, handle: async ({ input: runId, deps }) => {
@@ -400,13 +464,37 @@ function runMediaRoute({ deps }: { readonly deps: RunHttpDeps }): DaemonRoute {
   });
 }
 
+function requireAuthMiddleware(
+  { requireAuth, deps }: { readonly requireAuth: NonNullable<RunHttpDeps['requireAuth']>; readonly deps: RunHttpDeps },
+): ServerMiddleware {
+  return async ({ request, locals, next }) => {
+    let decision: RunAuthDecision;
+    try {
+      decision = await requireAuth({ request });
+    } catch (error) {
+      return jsonErrorResponse({ error: reportInternalError({ deps, source: 'run-auth', error, runId: 'none' }) });
+    }
+    if (!decision.ok) return jsonErrorResponse({ error: decision.error });
+    locals[RUN_CALLER_LOCAL] = decision.caller;
+    return next();
+  };
+}
+
+/** Puts the host's auth check in front of each route's own gates. */
+function authGated({ routes, deps }: { readonly routes: DaemonRoute[]; readonly deps: RunHttpDeps }): DaemonRoute[] {
+  const { requireAuth } = deps;
+  if (requireAuth === undefined) return routes;
+  const gate = { name: 'require-auth', middleware: requireAuthMiddleware({ requireAuth, deps }) } as const;
+  return routes.map((route) => ({ ...gated({ route, gates: [gate] }), gates: [gate.name, ...route.gates] }));
+}
+
 /**
  * The create/list/status/cancel/message JSON endpoints and the SSE event stream as one run transport, as data.
  * Internal failures go through the host's reporter.
  */
 export function runRoutes({ deps, host }: { readonly deps: Omit<RunHttpDeps, 'reportInternalError'>; readonly host: DaemonRouteHost }, _optional: Record<string, never> = {}): DaemonRoute[] {
   const routeDeps = withHostReporter({ deps, host });
-  return [
+  return authGated({ deps: routeDeps, routes: [
     gatedJsonRoute({ spec: runStartRoute, deps: routeDeps, host }),
     gatedJsonRoute({ spec: runListRoute, deps: routeDeps, host }),
     gatedJsonRoute({ spec: runStatusRoute, deps: routeDeps, host }),
@@ -414,5 +502,5 @@ export function runRoutes({ deps, host }: { readonly deps: Omit<RunHttpDeps, 're
     gatedJsonRoute({ spec: runMessageRoute, deps: routeDeps, host }),
     runEventStreamRoute({ deps: routeDeps, host }),
     runMediaRoute({ deps: routeDeps }),
-  ];
+  ] });
 }

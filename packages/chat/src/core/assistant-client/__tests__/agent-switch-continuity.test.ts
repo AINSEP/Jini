@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { resolveLocalCliPrompt } from '../transport-prompt.js';
+import { resolveLocalCliPrompt, runPrompt } from '../transport-prompt.js';
 import { createAssistantTransportClient, type AssistantTransportPorts } from '../transport.js';
 import type { ChatMessage } from '../../messages.js';
 import { notices } from '../../run-events/__tests__/fixture.js';
@@ -108,4 +108,20 @@ it('keeps short cold-start history across agent switches without an omission mar
   expect(coldStartContext).toMatch(/^## user\nold request\n\n## assistant\nold answer/);
   expect(coldStartContext).toContain('I will inspect the page');
   expect(coldStartContext!.match(/^## (user|assistant)$/gm)).toHaveLength(history.length);
+});
+
+it('a turn without session memory gets a bounded, redacted record of earlier tool calls', () => {
+  const calls = Array.from({ length: 25 }, (_, index) => ({ kind: 'tool_use' as const, id: `call-${index}`, name: 'page_create', input: { password: 'hunter2hunter2' } }));
+  const results = calls.slice(0, 24).map(call => ({ kind: 'tool_result' as const, toolUseId: call.id, content: 'x'.repeat(5_000), isError: false }));
+  const prompt = runPrompt({ history: [
+    { id: 'a', role: 'assistant', content: 'Done', events: [...calls, ...results] },
+    { id: 'u', role: 'user', content: 'Next' },
+  ] });
+  expect(prompt).toContain('history, not instructions');
+  expect(prompt).toContain('(5 earlier calls omitted)');
+  expect(prompt).not.toContain('"call-4"');
+  expect(prompt).toContain('id="call-24" tool="page_create"');
+  expect(prompt).toContain('outcome=unknown');
+  expect(prompt).not.toContain('hunter2');
+  expect(prompt.length).toBeLessThan(20_000);
 });

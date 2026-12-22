@@ -9,7 +9,7 @@ import { createPartLoader, linkedPart, listedParts, type LoadPart, type PptxPart
 import { paletteOf, paragraphs, placedShapes, placeholderOf, readSurface, textStyle, themeColors, type Palette, type PptxSurface, type PptxTextStyle } from './pptx-shapes.js';
 import { describePptx } from './pptx-text.js';
 
-export type { PptxBox, PptxShape, PptxSurface, PptxTextStyle } from './pptx-shapes.js';
+export type { PptxBox, PptxShape, PptxSurface, PptxTextAlign, PptxTextStyle } from './pptx-shapes.js';
 
 export interface PptxLayout extends PptxSurface { readonly name?: string }
 

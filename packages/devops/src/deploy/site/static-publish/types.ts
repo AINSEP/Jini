@@ -35,6 +35,14 @@ export interface StaticPublishConfig {
   readonly [field: string]: string | undefined;
 }
 
+/** Exported forms that post to the site itself while this publish carries nothing to receive them. */
+export interface StaticPublishFormsWarning {
+  readonly code: "FORMS_WITHOUT_RECEIVER";
+  readonly message: string;
+  readonly pages: readonly string[];
+  readonly forms: readonly string[];
+}
+
 /** Every outcome this feature returns to a caller (admin route JSON, agent tool result) — never a
  *  `DeployFile`, never a token, never a raw upstream error body.
  *
@@ -60,6 +68,7 @@ interface AcceptedPublishFields {
   /** Export base path, omitted for a root destination. */
   readonly basePath?: string;
   readonly consentWarning?: string;
+  readonly formsWarning?: StaticPublishFormsWarning;
   /** Provider-reported facts carried into publish history. */
   readonly providerMetadata?: Readonly<Record<string, unknown>>;
 }
