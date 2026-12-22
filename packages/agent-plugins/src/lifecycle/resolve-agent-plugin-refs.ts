@@ -80,6 +80,8 @@ export interface AgentPluginGuidanceSelectionOptions extends AgentPluginSkillReq
   isEnabled?: CheckAgentPluginEnablement<{ workspaceRoot: string }>;
   /** An explicit skill never falls back. Otherwise prefer the eponymous skill, then the first declared skill. */
   useFirstDeclaredSkill?: boolean;
+  /** Host wording for a plugin confirmed switched off, e.g. naming its own plugin tool. The other refusals keep theirs. */
+  inactiveMessage?: (required: { pluginId: string }) => string;
 }
 
 export type { AgentPluginDeliveryMode } from "./types.js";
@@ -135,7 +137,7 @@ async function resolveAgentPluginRefs({ ports, pluginRefIds, workspaceLayout }: 
 // A host-owned enablement reader can replace that record without replacing package trust checks.
 async function resolveAgentPluginSelection(
   { ports, pluginRefIds, workspaceLayout }: { ports: AgentPluginLifecyclePorts; pluginRefIds: readonly string[]; workspaceLayout: Pick<AgentPluginWorkspaceLayout, "packages" | "root"> },
-  { deliveryMode = resolveAgentPluginDeliveryMode(ports), allowInactiveGuidance = false, isEnabled, ...request }: AgentPluginGuidanceSelectionOptions = {},
+  { deliveryMode = resolveAgentPluginDeliveryMode(ports), allowInactiveGuidance = false, isEnabled, inactiveMessage, ...request }: AgentPluginGuidanceSelectionOptions = {},
 ): Promise<ResolveAgentPluginRefsResult> {
   if (pluginRefIds.length === 0) return { ok: true, promptPrefix: "" };
 
@@ -146,7 +148,7 @@ async function resolveAgentPluginSelection(
 
     const activation = await readGuidanceActivation({ ports, workspaceRoot: workspaceLayout.root, pluginId: pluginRefId }, { isEnabled });
     const inactiveRead = allowInactiveGuidance && activation.verdict === 'inactive';
-    const refusal = activationRefusal({ ports, pluginRefId, verdict: activation }, { allowInactiveGuidance });
+    const refusal = activationRefusal({ pluginRefId, verdict: activation }, { allowInactiveGuidance, inactiveMessage });
     if (refusal !== undefined) return { ok: false, reason: refusal };
 
     const resolved = await resolveOnePluginRef({ ports, pluginRefId, packagesDir: workspaceLayout.root, deliveryMode, bundledDigests }, { request });
@@ -177,13 +179,10 @@ async function readGuidanceActivation({ ports, workspaceRoot, pluginId }: {
 // ARE here and the fix is to enable the plugin, not to install it. Telling them to install
 // something already present is the kind of wrong-but-plausible error message that costs an
 // afternoon.
-function activationRefusal({ ports, pluginRefId, verdict }: {
-  ports: AgentPluginLifecyclePorts;
+function activationRefusal({ pluginRefId, verdict }: {
   pluginRefId: string;
   verdict: GuidanceActivationVerdict;
-}, { allowInactiveGuidance = false }: {
-  allowInactiveGuidance?: boolean;
-} = {}): string | undefined {
+}, { allowInactiveGuidance = false, inactiveMessage }: Pick<AgentPluginGuidanceSelectionOptions, 'allowInactiveGuidance' | 'inactiveMessage'> = {}): string | undefined {
   if (verdict.verdict === "active") return undefined;
   if (allowInactiveGuidance && verdict.verdict === 'inactive') return undefined;
   if (verdict.verdict === 'host-undetermined') {
@@ -197,9 +196,10 @@ function activationRefusal({ ports, pluginRefId, verdict }: {
     );
   }
 
-  return (
-    `Agent Plugin '${pluginRefId}' is installed in this workspace but is not enabled — it ships with ${ports.productName} and ` +
-    "stays inactive until an operator turns it on. Enable it before pinning it to a run."
+  // The reader may be an assistant that can switch plugins on itself, so the default must not hand the step to a person.
+  return inactiveMessage?.({ pluginId: pluginRefId }) ?? (
+    `Agent Plugin '${pluginRefId}' is installed in this workspace but is not enabled (it is switched off). Switch it on with ` +
+    "the host's plugin tool if there is one, otherwise ask the person to switch it on, then try again."
   );
 }
 

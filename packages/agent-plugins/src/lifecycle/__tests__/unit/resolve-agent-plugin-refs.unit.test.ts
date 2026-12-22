@@ -270,9 +270,15 @@ test("GUARD: a well-formed file with enabled:false still gives the existing 'not
     assert.deepEqual(result, {
       ok: false,
       reason:
-        "Agent Plugin 'ui-ux-design' is installed in this workspace but is not enabled — it ships with the host and " +
-        "stays inactive until an operator turns it on. Enable it before pinning it to a run.",
+        "Agent Plugin 'ui-ux-design' is installed in this workspace but is not enabled (it is switched off). Switch it on with " +
+        "the host's plugin tool if there is one, otherwise ask the person to switch it on, then try again.",
     });
+
+    const hosted = await createResolveAgentPluginRefsModule(ports).resolveAgentPluginSelection(
+      { pluginRefIds: ["ui-ux-design"], workspaceLayout: layout },
+      { inactiveMessage: ({ pluginId }) => `'${pluginId}' is off. Use the plugin switch tool.` },
+    );
+    assert.deepEqual(hosted, { ok: false, reason: "'ui-ux-design' is off. Use the plugin switch tool." });
   } finally {
     await forceRemove(cwd);
   }
