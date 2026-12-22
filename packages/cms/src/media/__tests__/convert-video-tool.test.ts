@@ -44,7 +44,7 @@ test("media_convert_video is absent when the host provides no transcoder", () =>
   assert.ok(!ids.includes(CONVERT_VIDEO_TOOL_ID));
 });
 
-test("media_convert_video is present with a transcoder and asks the owner for approval", () => {
+test("media_convert_video is present with a transcoder and declares direct edit approval", () => {
   const registration = buildMediaRegistrations(deps(), { videoConversion }).find(r => r.descriptor.id === CONVERT_VIDEO_TOOL_ID);
   assert.ok(registration);
   assert.equal(registration.descriptor.metadata?.approval?.confirmation, "direct");
