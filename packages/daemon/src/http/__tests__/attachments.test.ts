@@ -2091,6 +2091,18 @@ describe('createDiskAttachmentStore — retainAcrossRestarts', () => {
     await expect(stat(staged.filePath)).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
+  it('keeps accepting uploads after the whole upload folder is removed under a running store', async () => {
+    const root = await tempDirectory();
+    const store = await retainingStore(root);
+    await rm(root, { recursive: true, force: true });
+
+    const staged = await stage(store, 'batch-folder-gone-1', 'upload.bin', 'bytes', 'admin-1');
+
+    expect((await stat(resolve(root, SIDECAR_DIRECTORY))).mode & 0o777).toBe(0o700);
+    const restarted = await retainingStore(root);
+    expect(await restarted.listPendingForOwner({ ownerId: 'admin-1' })).toMatchObject([{ ref: staged.attachment.path, name: 'upload.bin' }]);
+  });
+
   it('fails the registration rather than accepting an attachment it could not persist', async () => {
     const root = await tempDirectory();
     const store = await retainingStore(root);
