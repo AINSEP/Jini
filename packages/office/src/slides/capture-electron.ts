@@ -3,6 +3,7 @@ import { slideSize } from '../slides.js';
 import type { OpenSlideCapture } from './slide-ports.js';
 
 import { bindSlideScreenshot, slideReady } from './screenshot-port.js';
+import { readSlideText, slideTextScript } from './text-layer.js';
 
 function protectWindow({ webContents }: Window) {
   webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -72,6 +73,8 @@ export const createElectronSlideCapture = (BrowserWindow: typeof Window): OpenSl
       await waitForSlidePaint(webContents);
       return webContents.capturePage().then((image) => image.toPNG());
     } }),
+    // Page zoom leaves layout in CSS pixels, so the measured boxes stay on the 960x540 slide at any scale.
+    separateText: async () => readSlideText(await webContents.executeJavaScript(slideTextScript)),
     print: () => webContents.printToPDF({
       printBackground: true, pageRanges: '1',
       pageSize: { width: width / 96, height: height / 96 },

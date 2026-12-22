@@ -1,3 +1,4 @@
+import type { SlideText } from './text-layer.js';
 import type { ChartData, ChartSource, DeckExportFormat, SlideContent, SlideDeck } from '../slides.js';
 import type { CapturePageScreenshot, PageScreenshotCapture } from '@jini-ai/core/contracts/site/agentic-dom';
 export type SlideAssets = {
@@ -9,6 +10,8 @@ export type SlideCapture = {
   load(html: string): Promise<void>;
   captureScreenshot(...args: Parameters<CapturePageScreenshot>): Promise<Extract<PageScreenshotCapture, { bytes: Uint8Array }>>;
   print(): Promise<Uint8Array>;
+  /** Returns the loaded slide's text and hides exactly that text, for the next screenshot. */
+  separateText?(): Promise<SlideText>;
   close(): Promise<void>;
 };
 export type OpenSlideCapture = (input: { scale: number; signal?: AbortSignal | undefined }) => Promise<SlideCapture>;
