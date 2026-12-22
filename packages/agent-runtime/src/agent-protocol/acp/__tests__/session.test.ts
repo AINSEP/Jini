@@ -1939,3 +1939,21 @@ describe('attachAcpSession null-id model-selection error', () => {
     expect(controller.hasFatalError()).toBe(true);
   });
 });
+
+describe("the agent's own tool calls", () => {
+  it('are mirrored with redacted input and output, across frames', () => {
+    const child = new FakeAcpChild();
+    const send = vi.fn();
+    const { child: process, prompt, send: _send, ...options } = baseOptions(child, { send });
+    attachAcpSession({ child: process, prompt, send }, options);
+    handshakeToSessionNew(child);
+    const token = `ghp_${'a1'.repeat(18)}`;
+    emitUpdate(child, { sessionUpdate: 'tool_call', toolCallId: 'sh-1', kind: 'execute', title: 'Run', status: 'in_progress',
+      rawInput: { command: `echo ${token}` } });
+    emitUpdate(child, { sessionUpdate: 'tool_call_update', toolCallId: 'sh-1', status: 'completed',
+      content: [{ type: 'content', content: { type: 'text', text: token } }] });
+    const events = send.mock.calls.map(call => call[0].payload).filter(payload => String(payload.type).startsWith('tool_'));
+    expect(events).toMatchObject([{ type: 'tool_use', id: 'sh-1', name: 'Bash' }, { type: 'tool_result', toolUseId: 'sh-1', isError: false }]);
+    expect(JSON.stringify(events)).not.toContain(token);
+  });
+});

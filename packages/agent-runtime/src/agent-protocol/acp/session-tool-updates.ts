@@ -3,6 +3,7 @@ import { createDsmlArtifactTextSuppressor } from './text-suppression.js';
 import type { UnknownRecord } from './types.js';
 import { isAcpCompletedStatus, isAcpTerminalFailureStatus, acpToolCallId, isAcpArtifactWriteLabel, isAcpArtifactWriteUpdate, acpArtifactWritePath } from './updates.js';
 import { type AcpSessionState, type AcpSessionEffects } from './session-types.js';
+import { mirrorNativeToolEvent } from './session-native-tools.js';
 // Mirror artifact-write tool calls into the daemon's canonical
 // tool_use/tool_result event shape so a run-artifacts scanner can see
 // ACP file writes. Without this, an ACP agent that emits only
@@ -106,5 +107,6 @@ export function handleToolCallUpdate({
     state.acpArtifactWriteToolCallIds.add(toolCallId);
   }
   mirrorArtifactWriteToolEvent({ state, effects, update, toolCallId });
+  mirrorNativeToolEvent({ state, effects, update, toolCallId });
   updateDsmlSuppressorForToolCall({ state, update, toolCallId });
 }

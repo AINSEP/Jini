@@ -34,6 +34,7 @@ export function createAcpSessionState({ resumeSessionId = null }: { resumeSessio
     dsmlArtifactSuppressorSawIncrementalProse: false,
     acpArtifactWriteToolCallIds: new Set<string>(),
     acpArtifactRunEventState: new Map(),
+    acpNativeToolCalls: new Map(),
   };
 }
 
