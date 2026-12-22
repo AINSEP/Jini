@@ -18,7 +18,8 @@
       "./mcp": "node",
       "./folder": "node",
       "./tools": "universal",
-      "./react": "browser"
+      "./react": "browser",
+      "./samples/*": "universal"
     },
     "isolation": {
       "shared": ["src/catalog"]
@@ -64,7 +65,8 @@
       "types": "./dist/react/index.d.ts",
       "import": "./dist/react/index.js",
       "default": "./dist/react/index.js"
-    }
+    },
+    "./samples/*": "./samples/*"
   },
   "typesVersions": {
     "*": {
@@ -91,7 +93,7 @@
   "files": [
     "dist",
     "skills",
-    "connectors",
+    "samples",
     "README.md",
     "CHANGELOG.md",
     "LICENSE",

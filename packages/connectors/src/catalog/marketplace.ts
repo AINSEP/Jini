@@ -1,18 +1,19 @@
 import type { ConnectorFolderRow, ConnectorListing } from '../ports/index.js';
-import { curatedConnectors } from './curated.js';
 import { filterListings } from './policy.js';
 
 export function marketplaceListings({
+  curated = [],
   folder = [],
   registry = [],
   search = '',
 }: {
+  readonly curated?: readonly ConnectorListing[];
   readonly folder?: readonly ConnectorFolderRow[];
   readonly registry?: readonly ConnectorListing[];
   readonly search?: string;
 } = {}): ConnectorListing[] {
   const local = folder.flatMap((row) => 'listing' in row ? [row.listing] : []);
-  const officialByName = new Map(curatedConnectors.map((row) => [row.name, row]));
+  const officialByName = new Map(curated.map((row) => [row.name, row]));
   const enriched = registry.map((row) => {
     const official = officialByName.get(row.name);
     // A registry version can inherit curated metadata only when it points to the reviewed endpoint.
@@ -22,7 +23,7 @@ export function marketplaceListings({
     return row;
   });
   const listings = filterListings(
-    { listings: [...curatedConnectors, ...local, ...enriched] },
+    { listings: [...curated, ...local, ...enriched] },
     { includeCommunity: true, allowLocal: true },
   );
   const query = search.trim().toLowerCase();

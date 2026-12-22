@@ -1,4 +1,54 @@
 /**
+ * @file Host-curated listings: built from host configuration and merged over the registry.
+ *
+ * A curated entry is the host's own reviewed catalog row. It wins on an id
+ * clash because the host vouched for that exact id; registry order is otherwise
+ * preserved so a page does not reshuffle when curated entries are added.
+ * No vendor is built in: a host passes the entries it wants to offer.
+ */
+
+import { ConnectorError } from '../core/errors.js';
+import { normalizeConnectorEndpoint } from '../core/url.js';
+import type { ConnectorListing } from '../ports/index.js';
+import { previewConnectorValue } from './connector-file.js';
+
+function entryName(entry: unknown): string {
+  if (typeof entry !== 'object' || entry === null) return 'unnamed';
+  const { name, mcpServers } = entry as { name?: unknown; mcpServers?: unknown };
+  if (typeof name === 'string') return name;
+  return typeof mcpServers === 'object' && mcpServers !== null ? Object.keys(mcpServers).join(', ') : 'unnamed';
+}
+
+function curatedListing(listing: ConnectorListing): ConnectorListing {
+  // A reviewed remote that asks for no headers signs people in through the server itself.
+  const auth = listing.transport === 'remote' && listing.auth === 'none' ? 'oauth' : listing.auth;
+  return { ...listing, auth, source: 'curated', verifiedPublisher: true };
+}
+
+function curatedEntry(entry: unknown, index: number): ConnectorListing[] {
+  try {
+    return previewConnectorValue(entry).map(({ listing }) => curatedListing(listing));
+  } catch (cause) {
+    if (!(cause instanceof ConnectorError)) throw cause;
+    throw new ConnectorError({
+      code: cause.code,
+      message: `Connector entry ${index + 1} ("${entryName(entry)}"): ${cause.message}`,
+      cause,
+    });
+  }
+}
+
+/**
+ * @param entries - MCP `server.json` objects and/or `{ mcpServers }` client blocks.
+ * @returns One `curated`, verified listing per server, in the supplied order.
+ * @throws ConnectorError naming the entry that is not a valid server definition.
+ * @complexity O(n) in the number of servers.
+ */
+export function curatedFromConfig({ entries }: { entries: readonly unknown[] }): ConnectorListing[] {
+  return entries.flatMap(curatedEntry);
+}
+
+/**
  * @file Host-curated listings merged over the registry.
  *
  * A curated entry is the host's own reviewed catalog row. It wins on an id

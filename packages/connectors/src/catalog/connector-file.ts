@@ -92,6 +92,11 @@ export function parseConnectorFile(text: string): ConnectorFilePreview[] {
   } catch (cause) {
     throw new ConnectorError({ code: 'CONNECTOR_FILE_INVALID_JSON', message: 'Expected a valid JSON connector object', cause });
   }
+  return previewConnectorValue(value);
+}
+
+/** The already-parsed form of {@link parseConnectorFile}, for definitions a host holds as objects. */
+export function previewConnectorValue(value: unknown): ConnectorFilePreview[] {
   // A client block may define several independent connectors.
   if (typeof value === 'object' && value !== null && 'mcpServers' in value) {
     const { mcpServers } = parseShape(clientConfig, value);
