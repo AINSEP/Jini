@@ -57,11 +57,20 @@ async function listEvents(invoke, range) {
   }
 }
 
-async function listHostEvents(host, range) {
+async function listHostEvents({ hostEvents, hostEventsTimeoutMs = 10_000 }, range) {
+  // The grid waits for the host, so an unanswered request must not keep it loading forever.
+  let timer;
+  const late = new Promise((_, reject) => {
+    timer = setTimeout(reject, hostEventsTimeoutMs, Object.assign(
+      new Error(`the host did not answer within ${hostEventsTimeoutMs / 1000} seconds`), { code: 'HOST_EVENTS_TIMEOUT' },
+    ));
+  });
   try {
-    return { events: (await host.hostEvents?.(range)) ?? [] };
+    return { events: (await Promise.race([hostEvents?.(range), late])) ?? [] };
   } catch (failure) {
     return { events: [], failure };
+  } finally {
+    clearTimeout(timer);
   }
 }
 

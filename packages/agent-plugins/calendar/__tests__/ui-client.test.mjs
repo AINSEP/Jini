@@ -322,3 +322,10 @@ test('a host event failure keeps its text and code and leaves the calendar event
   assert.equal(find('[role="status"]').textContent, 'Some events could not be loaded: queue offline (QUEUE_DOWN)');
   assert.ok(find('.jini-calendar__event'));
 });
+
+test('a host that never answers is given up on, and the calendar events still show', async (t) => {
+  const { find } = await mount(t, undefined, 'UTC', { hostEvents: () => new Promise(() => {}), hostEventsTimeoutMs: 1 });
+  assert.equal(find('[role="status"]').textContent,
+    'Some events could not be loaded: the host did not answer within 0.001 seconds (HOST_EVENTS_TIMEOUT)');
+  assert.ok(find('.jini-calendar__event'));
+});

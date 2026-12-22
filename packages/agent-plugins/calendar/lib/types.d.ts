@@ -102,6 +102,8 @@ export interface CalendarDisplayOptions {
   viewLabels?: Partial<Record<CalendarView, string>>;
   /** Read-only events the host owns, for the visible range. Asked again on every navigation and refresh. */
   hostEvents?: (range: CalendarBounds) => CalendarHostEvent[] | Promise<CalendarHostEvent[]>;
+  /** How long to wait for hostEvents before drawing without them. Defaults to 10000. */
+  hostEventsTimeoutMs?: number;
   /** Called with the host event's id when a person opens it. */
   openHostEvent?: (id: string) => void;
 }

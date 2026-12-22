@@ -58,8 +58,8 @@ The host closes the database.
    `hostEvents(range)`, returning `{ id, title, start, end?, allDay? }` items (or
    a promise of them) for `range.start` to `range.end`, and `openHostEvent(id)`.
    They are drawn with a dashed outline, cannot be edited or dragged, and opening
-   one only calls `openHostEvent`. The calendar waits for `hostEvents` before it
-   draws a range; call `refresh()` when the host's data changes.
+   one only calls `openHostEvent`. The calendar waits up to 10 seconds
+   (`hostEventsTimeoutMs`) for `hostEvents` before it draws a range; call `refresh()` when the host's data changes.
    Choose this occurrence or the whole series
    before confirming a recurring edit or deletion.
 5. Styling. Load `@jini-ai/ui/styles/plugin-layers.css` before any other stylesheet
