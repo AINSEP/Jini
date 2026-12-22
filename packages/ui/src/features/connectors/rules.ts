@@ -325,6 +325,7 @@ export function fallbackLogoInitials({ name }: { name: string }, _optional: Reco
   const cleaned = name.trim();
   if (!cleaned) return '?';
   const parts = cleaned.split(/\s+/u);
+  // `cleaned` is trimmed and not empty, so every part has at least one character and `first[0]` exists.
   const first = visibleCharacters({ text: parts[0]! });
   if (parts.length === 1) return first[0]!.toUpperCase() + (first[1] ?? '').toLowerCase();
   return (first[0]! + visibleCharacters({ text: parts[1]! })[0]!).toUpperCase();
