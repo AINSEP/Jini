@@ -251,20 +251,24 @@ function checkStyles(patch: Extract<DocumentPatch, { op: 'doc.format' }>) {
   }
 }
 
+function formatBlock(root: HTMLElement, block: Element, patch: Extract<DocumentPatch, { op: 'doc.format' }>) {
+  markText(root, block, 'strong', patch.bold);
+  markText(root, block, 'em', patch.italic);
+  markText(root, block, 'u', patch.underline);
+  if (patch.font) setTypeface(block, 'font-family', patch.font);
+  if (patch.size) setTypeface(block, 'font-size', patch.size);
+  if (patch.color) setTypeface(block, 'color', patch.color);
+  if (patch.highlight) highlight(block, patch.highlight);
+  if (patch.align) setParagraphs(block, 'text-align', patch.align);
+  if (patch.spacing) setParagraphs(block, 'line-height', patch.spacing);
+}
+
 function format(root: HTMLElement, patch: Extract<DocumentPatch, { op: 'doc.format' }>) {
   checkStyles(patch);
   // Zero is reserved for prepending with doc.insert. Formatting uses numbered sections.
   const blocks = patch.section === undefined ? Array.from(root.children) : sectionBlocks(root, patch.section);
   for (const block of blocks) {
-    markText(root, block, 'strong', patch.bold);
-    markText(root, block, 'em', patch.italic);
-    markText(root, block, 'u', patch.underline);
-    if (patch.font) setTypeface(block, 'font-family', patch.font);
-    if (patch.size) setTypeface(block, 'font-size', patch.size);
-    if (patch.color) setTypeface(block, 'color', patch.color);
-    if (patch.highlight) highlight(block, patch.highlight);
-    if (patch.align) setParagraphs(block, 'text-align', patch.align);
-    if (patch.spacing) setParagraphs(block, 'line-height', patch.spacing);
+    formatBlock(root, block, patch);
   }
 }
 

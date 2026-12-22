@@ -14,6 +14,7 @@ export { HISTORY_COMPACTION_INFO } from '../core/history-compaction.js';
 // ChatTransport is a framework-free port owned by chat/core. This compatibility re-export
 // preserves existing imports; new hosts should import the port from chat/core directly.
 export type {
+  ChatMessageOrigin,
   ChatTransport,
   DuplicateRunSettlement,
   FeedbackChange,
@@ -25,6 +26,7 @@ export type {
   TurnTerminalEvent,
   UserTextRedaction,
 } from '../core/index.js';
+export { joinMessageOrigins } from '../core/index.js';
 export {
   RendererRegistry,
 } from './artifact-types.js';

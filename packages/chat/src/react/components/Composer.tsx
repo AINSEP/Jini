@@ -266,6 +266,16 @@ function ComposerAttachmentRow({ base, composer, attachmentPicker }: {
   );
 }
 
+function AttachIcon({ uploading }: { uploading: boolean | undefined }) {
+  return (
+    <RemixIcon
+      name={uploading ? 'refresh-line' : 'add-line'}
+      size={20}
+      {...(uploading ? { className: 'jini-composer-spinner' } : {})}
+    />
+  );
+}
+
 /** The plain paperclip, shown only when there is no "+" discovery menu to carry attaching instead. */
 function ComposerAttachButton({ base, attachmentPicker, hidden, disabled, inputRef, onChange, t }: {
   base: string | undefined;
@@ -306,11 +316,7 @@ function ComposerAttachButton({ base, attachmentPicker, hidden, disabled, inputR
         title={(!uploading && description) || label}
         aria-label={label}
       >
-        <RemixIcon
-          name={uploading ? 'refresh-line' : 'add-line'}
-          size={20}
-          {...(uploading ? { className: 'jini-composer-spinner' } : {})}
-        />
+        <AttachIcon uploading={uploading} />
       </button>
       {description ? <span id={descriptionId} className="jini-composer-attach-description">{description}</span> : null}
     </div>

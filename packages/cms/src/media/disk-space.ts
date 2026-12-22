@@ -1,6 +1,6 @@
 import { MediaDiskSpaceError } from "./types.js";
 
-const DISK_FULL = new Set<unknown>(["ENOSPC", "EDQUOT"]);
+const DISK_FULL: ReadonlySet<unknown> = new Set<unknown>(["ENOSPC", "EDQUOT"]);
 
 /**
  * Runs one blob write, turning a full disk or quota into {@link MediaDiskSpaceError}. `freeBytes` is

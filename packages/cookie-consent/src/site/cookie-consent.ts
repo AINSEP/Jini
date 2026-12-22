@@ -25,6 +25,11 @@ export function siteBannerMode({ config }: { config: Pick<SiteConsentSource, 'en
   return config.enabled ? config.bannerMode ?? 'jini' : 'off';
 }
 
+/** The second link needs both its label and its address. */
+function secondaryLink({ secondaryLinkLabel, secondaryLinkUrl }: SiteConsentSource) {
+  return secondaryLinkLabel && secondaryLinkUrl ? { secondaryLinkLabel, secondaryLinkUrl } : {};
+}
+
 /** One site config → `renderBanner` input. `policy` is the published policy id (owner
  * version + revision), so a new publication asks visitors again. A global opt-out is read as `auto`:
  * EU, UK and unknown visitors always keep Reject. @complexity O(fields). */
@@ -35,7 +40,7 @@ export function toSiteCookieConsent({ config, policy }: { config: SiteConsentSou
     copy: {
       title: config.title, message: config.message, acceptLabel: config.acceptLabel, rejectLabel: config.rejectLabel,
       preferencesLabel: config.preferencesLabel, privacyPolicyUrl: config.privacyPolicyUrl,
-      ...(config.secondaryLinkLabel && config.secondaryLinkUrl ? { secondaryLinkLabel: config.secondaryLinkLabel, secondaryLinkUrl: config.secondaryLinkUrl } : {}),
+      ...secondaryLink(config),
     },
   };
   const requestedPlacement = config.placement;

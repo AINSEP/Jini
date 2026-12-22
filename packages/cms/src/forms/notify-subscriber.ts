@@ -110,6 +110,7 @@ export async function registerFormNotifySubscriber(
   deps: RegisterFormNotifySubscriberDeps,
   _optional: Record<string, never> = {},
 ): Promise<() => Promise<void>> {
+  const logger = guardedLogger({ logger: deps.logger });
   const stopDelivery = await deps.bus.subscribe<FormSubmissionReceivedPayload & { recipient: string }>({
     eventName: FORM_NOTIFY_DELIVERY_EVENT,
     handler: async ({ payload }) => {
@@ -129,7 +130,7 @@ export async function registerFormNotifySubscriber(
           // Legacy hosts have no retry store: isolate errors from sibling handlers. Durable hosts
           // must fail source planning so missing recipient jobs are retried with stable ids.
           if (deps.outbox) throw err;
-          warn({ logger: deps.logger, message: "[forms:notify] subscriber failed:" }, { error: err });
+          logger.warn({ message: "[forms:notify] subscriber failed:" }, { error: err });
         }
       }
     }
@@ -165,8 +166,10 @@ async function handleSubmissionReceived({ deps, event }: { deps: RegisterFormNot
 /** Provider refusals can echo credentials or private input without throwing. The message carries
  * fixed words and IDs only; the refusal travels as the error object to the host's logger.
  * Failure reporting is isolated too, so a logger cannot interrupt sibling event subscribers. */
-function warn({ logger, message }: { logger: Pick<Logger, 'warn'>; message: string }, { error }: { error?: unknown } = {}): void {
-  try { logger.warn({ message }, error === undefined ? {} : { error }); } catch { /* Host logging failure is terminal. */ }
+function guardedLogger({ logger }: { logger: Pick<Logger, 'warn'> }): Pick<Logger, 'warn'> {
+  return { warn: (required, optional) => {
+    try { logger.warn(required, optional?.error === undefined ? {} : optional); } catch { /* Host logging failure is terminal. */ }
+  } };
 }
 
 /** Legacy delivery isolates recipients; durable jobs propagate a safe typed failure to the outbox.
@@ -178,6 +181,7 @@ async function sendNotification({ deps, definition, submission, recipient, paylo
   recipient: string;
   payload: FormSubmissionReceivedPayload;
 }, { durable = false } = {}): Promise<void> {
+  const logger = guardedLogger({ logger: deps.logger });
   let result: MailerSendResult;
   try {
     result = await deps.mailer.send({
@@ -203,13 +207,13 @@ async function sendNotification({ deps, definition, submission, recipient, paylo
     // A send failure is terminal for a legacy delivery: log, never retry inline or alter
     // the persisted submission, and continue so the other recipients can still receive it.
     const error = safeMailError({ error: err, recipient });
-    warn({ logger: deps.logger, message: `[forms:notify] mail send threw for submission '${submissionId}' (recipient address withheld from logs)` }, { error });
+    logger.warn({ message: `[forms:notify] mail send threw for submission '${submissionId}' (recipient address withheld from logs)` }, { error });
     if (!durable) return;
     throw err instanceof FormNotificationError ? err : new FormNotificationError({ submissionId, retryable: true }, { errorCode: errorCodeOf({ error: err }), cause: error });
   }
   if (result.ok) return;
   const error = Object.assign(new Error(scrub({ text: result.message, recipient })), { code: result.errorCode });
-  warn({ logger: deps.logger, message: `[forms:notify] mail send failed for submission '${submissionId}' (recipient address withheld from logs)` }, { error });
+  logger.warn({ message: `[forms:notify] mail send failed for submission '${submissionId}' (recipient address withheld from logs)` }, { error });
   if (!durable) return;
   throw new FormNotificationError({ submissionId, retryable: result.retryable, retryAfterMs: result.retryAfterMs,
     outcome: result.unknown ? "unknown" : "not-applied" }, { errorCode: result.errorCode, cause: error });

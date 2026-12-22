@@ -56,6 +56,7 @@ interface ChatFabProps {
    * content clear of the button, e.g. `padding-bottom: var(--jini-chat-fab-reserve, 0px)`.
    */
   reserveSpace?: boolean;
+  useFabPageReserveHook?: typeof useFabPageReserve;
 }
 
 const FAB_ACTION_TEMPLATE: Record<string, { open: string; close: string }> = {
@@ -116,8 +117,9 @@ export function ChatFab({
   locale = DEFAULT_LOCALE,
   agentHandle: handle,
   reserveSpace = false,
+  useFabPageReserveHook = useFabPageReserve,
 }: ChatFabProps) {
-  useFabPageReserve({ enabled: reserveSpace });
+  useFabPageReserveHook({ enabled: reserveSpace });
   const fab = useFab({ dockOpen: open, avoidBottomPx, avoidRightPx, storageKey: positionStorageKey });
   const actionLabel = fabActionLabel({ locale, action: open ? "close" : "open", label });
 

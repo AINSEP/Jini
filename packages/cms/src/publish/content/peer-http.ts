@@ -144,7 +144,7 @@ function peerBodyRefusalReason(
   return undefined;
 }
 
-const PEER_DISK_REFUSALS = new Map<unknown, RegExp>([
+const PEER_DISK_REFUSALS: ReadonlyMap<unknown, RegExp> = new Map<unknown, RegExp>([
   ["INSUFFICIENT_STORAGE", /^The server's disk is almost full \(\d+ MB free, needs \d+ MB\) — free space or grow the disk\.$/],
   ["MEDIA_STORAGE_FULL", /^The server ran out of disk space while saving this file \(needs \d+ MB(?:, \d+ MB free)?\)\. Free space or grow the disk\.$/],
 ]);

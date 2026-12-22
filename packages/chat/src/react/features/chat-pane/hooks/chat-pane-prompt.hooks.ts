@@ -194,6 +194,11 @@ function useFinishPromptSend({ state, composerState, consumeDeliveredAttachments
   }, [consumeDeliveredAttachments, restoreQueuedDraft, restoreRefusedDraft]);
 }
 
+/** Queued inputs carry their own origins; only a composer send passes one, so anything else is code. */
+function promptOrigin({ inputs, sentOrigin }: { inputs: AcceptedChatInput[] | undefined; sentOrigin: ChatMessageOrigin | undefined }) {
+  return joinMessageOrigins({ origins: inputs ? inputs.map(input => input.origin) : [sentOrigin] });
+}
+
 /** A composer draft was already taken before sending. Only a refusal puts its text back. */
 function useGuardedPrompt({ options, state, controllers, composerState, recordAcceptedInput, finishPromptSend }: PaneEnvironment & {
   recordAcceptedInput: ReturnType<typeof useRecordAcceptedInput>;
@@ -213,8 +218,7 @@ function useGuardedPrompt({ options, state, controllers, composerState, recordAc
     startingPromptRef.current = true;
     const generation = typedAnswerGenerationRef.current;
     const submittedDraft = latestComposerRef.current.draft;
-    // Queued inputs carry their own origins; only a composer send passes one, so anything else is code.
-    const origin = joinMessageOrigins({ origins: inputs ? inputs.map(input => input.origin) : [sentOrigin] });
+    const origin = promptOrigin({ inputs, sentOrigin });
     try {
       const context = resolveRunContext({ context: options.runContext,
         input: { prompt: trimmed, selection, workingDirectory: workingDirectoryState.workingDirectory, origin } });

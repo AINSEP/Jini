@@ -58,12 +58,16 @@ export function matchTracker({ src }: { src: string }, _optional = {}): KnownTra
     (tracker.path === undefined || underPath(url.pathname, tracker.path)));
 }
 
+function ownerChoice(tracker: KnownTracker, choices: HostChoices | undefined) {
+  return choices && Object.hasOwn(choices, tracker.host) ? choices[tracker.host] : undefined;
+}
+
 /** Whether a URL must be held, and for which category. `null` means deliver it as authored.
  * @complexity O(listed hosts). */
 export function trackerHold({ src }: { src: string }, { choices }: { choices?: HostChoices | undefined } = {}): TrackerHold | null {
   const tracker = matchTracker({ src });
   if (!tracker) return null;
-  const owner = choices && Object.hasOwn(choices, tracker.host) ? choices[tracker.host] : undefined;
+  const owner = ownerChoice(tracker, choices);
   if (owner?.choice === 'keep') return null;
   if (owner?.choice === 'remove') return { tracker, category: '' };
   return { tracker, category: owner?.category ?? tracker.category };

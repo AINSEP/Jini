@@ -147,7 +147,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Build a visual design canvas with screens and flows | `@jini-ai/canvas` | `createDesignCanvas`, `stepFlow`, `arrangeBoard`. Search for board layout, prototypes, screen flows. |
 | Supply interchangeable auth, storage, or payment providers | `@jini-ai/capability-providers` | `AuthProviderToken`, `StorageProviderToken`, `PaymentsProviderToken`. Search for provider ports, adapters, dependency injection. |
 | Register CLI commands and parse flags | `@jini-ai/cli` | `CommandRegistry`, `parseFlags`, `positionalArgs`. Search for command-line arguments, options, subcommands. |
-| Accept public form submissions and validate field values | `@jini-ai/cms-forms` | `submitForm`, `validateSubmissionPayload`. To keep forms in the host's own store, implement `FormDefinitionRepoPort` and `FormSubmissionRepoPort`; the admin screens reach your routes through `createFormsApi({ request })`. Search for contact forms, anonymous submissions, field validation or bring your own database. |
+| Accept public form submissions and validate field values | `@jini-ai/cms-forms` | `submitForm`, `validateSubmissionPayload`. To keep forms in the host's own store, implement `FormDefinitionRepoPort` and `FormSubmissionRepoPort`; the admin screens reach your routes through the admin package's forms client. Search for contact forms, anonymous submissions, field validation or bring your own database. |
 | Start a hosted checkout or pay an order | `@jini-ai/commerce` | `checkout`, `payOrder`. Search for payment provider, storefront, commerce order. |
 | Show cookie consent and manage consent state on a website | `@jini-ai/cookie-consent/site/runtime` | `createSiteConsentRuntime`. Search for privacy preferences, cookie banner, public site consent. |
 | Read an event-stream response incrementally | `@jini-ai/core/primitives` | `decodeSseStream`, `decodeSseFrames`, `parseSseRecord`. Search for SSE, server-sent events, event framing. |
@@ -175,13 +175,13 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Return one page of rows plus a next cursor | `@jini-ai/core/list-page`, `@jini-ai/core/keyset-cursor` | `parseListPageRequest`, `pageFromOverfetch`, `pageFromArray` and `listPageForModel`, which tells an agent the list is not complete. The limit counts rows, not bytes. Search for pagination, as many rows as fit, truncated results or load more. |
 | Keep local trace files small | `@jini-ai/provider-plugins/observability-sqlite-trace` | Set `maxAgeMs` and `maxBytes` in the `sqlite_trace` provider settings. Search for trace retention, prune old traces, database growing or log size limit. |
 | Write an error or incident log that rotates by size | `@jini-ai/diagnostics/log-file` | `createDurableIncidentFileSink` writes rotating JSONL and acknowledges each write. Search for rotating log file, log rotation or cap log size. |
-| Keep the selected tab in the page address | `@jini-ai/core/text` | `resolveActiveTabId` reads and checks the tab; admin screens write it back with `navigate({ routePath: '?tab=…' }, { replace: true })`. Search for deep link to a tab, remember tab or tab in URL. |
+| Keep the selected tab in the page address | `@jini-ai/core/text` | `resolveActiveTabId` reads and checks the tab; admin screens write it back by replacing the current route with ?tab=…. Search for deep link to a tab, remember tab or tab in URL. |
 | Show a failed screen or lazy view with a Try again button | `@jini-ai/ui`, `@jini-ai/core/recoverable-lazy` | `KitErrorBoundary` (render errors, `onRetry`) and `createRecoverableLazy` (failed lazy imports). Search for could not load, try again, retry button or error boundary. |
-| List installed plugins and the skills inside them for an agent | `@jini-ai/agent-plugins/lifecycle/host-tools` | `buildAgentPluginSearchRegistrations` adds the `search_agent_plugin_local` tool, which returns each plugin's bundled skills. Search for list plugin skills, what can my plugins do or skill discovery. |
+| List installed plugins and the skills inside them for an agent | `@jini-ai/agent-plugins/lifecycle/host-tools` | `buildAgentPluginSearchRegistrations` adds a local plugin search tool, which returns each plugin's bundled skills. Search for list plugin skills, what can my plugins do or skill discovery. |
 | Give runs on an API key (no CLI) web search | `@jini-ai/agent-plugins/web-search`, `@jini-ai/daemon/http` | Activate the `jini/web-search` plugin for the `web_search` tool, or mount `createResearchSearchRoute` for a host search endpoint. Search for web search for BYOK, internet search or research tool. |
-| Close a person's live chat processes (sign-out, access removed) | `@jini-ai/daemon` | The agent executor's `closeLiveChats` takes `principalId` or `chatId`, with `idleOnly`, `afterTurn` or `shutdown`. Search for end sessions for a user, kill warm sessions or revoke access. |
+| Close a person's live chat processes (sign-out, access removed) | `@jini-ai/daemon` | The agent executor from `createAgentExecutor` closes live chats by principal or chat id: only idle ones, after the current turn, or for a full shutdown. Search for end sessions for a user, kill warm sessions or revoke access. |
 | Fetch a public image or URL safely and check what came back | `@jini-ai/cms/media/import`, `@jini-ai/platform` | `fetchImage` enforces https, type and size rules through your guarded HTTP client; `assertSafePublicUrl` and `createValidatingLookup` block private addresses. Search for SSRF, safe download, remote image import or validate content type. |
-| Let an agent download files and keep a receipt with each SHA-256 | `@jini-ai/cms/media` | `createDownloadToolRegistrations` saves to the library or a folder and returns a `DownloadReceipt` with `sha256`; persist it with `onSaved`. Search for download history, checksum, remember downloads or hash. |
+| Let an agent download files and keep a receipt with each SHA-256 | `@jini-ai/cms/media` | `createDownloadToolRegistrations` saves to the library or a folder and returns a `DownloadReceipt` with the hash; persist it from the saved callback. Search for download history, checksum, remember downloads or hash. |
 | Draft an email for review and send it as a separate approved step | `@jini-ai/agent-plugins/gmail` | The `jini/gmail` tools `mail.create_draft`, `mail.update_draft` and `mail.send_draft`. Search for email draft, approve before sending or send later. |
 | Add checklists to a document editor | `@jini-ai/office/docs/tiptap` | The TipTap document editor includes task lists (the Checklist toolbar button). Search for checkbox list, to-do list or task list in documents. |
 | Restart a crashed daemon and reconnect to it | `@jini-ai/sidecar/supervisor`, `@jini-ai/sidecar/respawn-policy` | `createDaemonSupervisor` with `createRespawnPolicy` for capped restarts. Search for crash recovery, auto restart, watchdog or reconnect. |
@@ -624,7 +624,7 @@ After `runProgram` rejects, read the bounded stderr from `stderr` on the origina
 
 | Prefix | Subpaths |
 |---|---|
-|`.`|`asset-cache` `child-environment` `command` `fetch-with-timeout` `fs/file-lock` `http/guarded` `http/multipart` `image/png-encode` `mail` `net` `process` `proxy-env` `retention` `retention/routes` `secrets` `shell` `system` `toolchain`|
+|`.`|`asset-cache` `child-environment` `command` `fetch-with-timeout` `fs/file-lock` `http/guarded` `http/multipart` `http/public-image` `image/png-encode` `mail` `net` `process` `proxy-env` `retention` `retention/routes` `secrets` `shell` `system` `toolchain`|
 |`.`|`web` `web/tool-registrations`|
 |`mail`|`email-template` `email-template-agent-tools` `email-template-operations` `email-template-tool-registrations` `feedback-setup` `senders` `smtp` `sql` `test-send` `use-readiness`|
 |`object-store`|`site/artifact-provider` `site/registry` `site/setting`|
@@ -754,7 +754,7 @@ After `runProgram` rejects, read the bounded stderr from `stderr` on the origina
 |`.`|`vanilla` `vanilla/style.css`|
 |`browser`|`agent-inventory` `embed-send-bridge` `lazy-loader`|
 |`react`|`admin-execution/ai-agent-presentation` `admin-execution/hooks/use-ai-agent-presentation.hooks` `bridged-chat` `chat-cleanup/ChatCleanupPanel` `chat-cleanup/chat-cleanup.hooks` `chat-pane`|
-|`react`|`components/RoutedA2uiSurfaceCard` `conversation-chat-pane` `styles/chat-settings.css`|
+|`react`|`components/RoutedA2uiSurfaceCard` `conversation-chat-pane` `styles/chat-settings.css` `styles/conversation-list.css`|
 |`server`|`ag-ui` `ag-ui/resume` `chat-cleanup-routes` `durable-runs`|
 
 ## admin · `@jini-ai/admin`
@@ -969,7 +969,7 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 | Prefix | Subpaths |
 |---|---|
 |`.`|`a2ui` `admin-widgets` `admin-widgets.css` `app-version` `browser` `build-identity` `canvas-support` `charts` `charts/browser` `charts/react` `core` `fetch-query` `fetch-query/tanstack` `find` `find-bar` `import-handoff` `interactive-ui`|
-|`.`|`interactive-ui.css` `interactive-ui/manifests` `live-views` `mcp-ui` `number-stepper` `panel-kit` `preview-modal-shell` `react-kit` `react/testing` `remixicon.css` `renderers` `resource-monitor` `settings-dialog.css`|
+|`.`|`interactive-ui.css` `interactive-ui/manifests` `live-views` `load-failure.css` `mcp-ui` `number-stepper` `panel-kit` `preview-modal-shell` `react-kit` `react/testing` `remixicon.css` `renderers` `resource-monitor` `settings-dialog.css`|
 |`.`|`site-card` `site-card.css` `sortable` `sortable/react` `sortable/style.css` `styles/*` `tab-strip` `tabbed-dialog.css` `theme` `visible-interval` `zoom` `diagrams` `diagrams/browser` `diagrams/react`|
 |`mcp-ui`|`cards` `credential-card` `secret-card` `sign-in-card` `surfaces`|
 
@@ -1146,7 +1146,7 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 |`taxonomy`|`publish-ports` `render-entry` `site/content-targets` `site/publish-content` `site/publish-term-ids` `site/tool-metadata` `sql`|
 |`themes`|`layout` `manifest-v2` `preview/refresh` `preview/roster` `preview/watcher` `template-applicability` `theme-slots` `token-aliases`|
 |`themes/files`|`atomic-write` `moves` `original-source` `originals` `read-content` `reviewed-write` `trash`|
-|`trash`|`adapters/directory` `permanent/agent-tools` `permanent/tool-registrations` `sql` `visibility`|
+|`trash`|`adapters/directory` `adapters/file-registry` `permanent/agent-tools` `permanent/tool-registrations` `sql` `visibility`|
 |`trash/site`|`directory-rollback-log` `move-to-trash` `ports` `remove-without-blocker` `scheduler.node` `widget-removal`|
 |`trash/site/adapters`|`marker-sql` `media` `member` `member-credential-sql` `plugin` `post` `redirect` `theme`|
 |`widgets`|`capability-card` `content-markers` `date-label` `document-markers` `html` `html/gallery-render` `html/html-embeds` `html/media-html` `markers` `media-attributes` `media-tags` `page-embed-types` `publish-ports` `resolvers`|

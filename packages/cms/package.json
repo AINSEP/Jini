@@ -1155,6 +1155,7 @@
         "src/admin-http/http/entity-not-live.ts",
         "src/public-http/routes/site/seo-route-shared.ts",
         "src/publish/content/precheck-reasons.ts",
+        "src/trash/keep-forever.ts",
         "src/publish/transfer/apply-errors.ts",
         "src/seo/html-plain-text.ts",
         "src/seo/absolute-url.ts",
@@ -5929,7 +5930,6 @@
     "@cfworker/json-schema": "^4.1.1"
   },
   "peerDependencies": {
-    "@jini-ai/platform": "workspace:^",
     "react": "^18.3.0 || ^19.0.0",
     "react-dom": "^18.3.0 || ^19.0.0",
     "express": "^4.21.0 || ^5.0.0",
@@ -5938,9 +5938,6 @@
     "jsdom": ">=25.0.1 <30"
   },
   "peerDependenciesMeta": {
-    "@jini-ai/platform": {
-      "optional": true
-    },
     "jsdom": {
       "optional": true
     },

@@ -110,12 +110,16 @@ function preserveLegacyJob(form, row, t) {
   form.elements.job.value = option.value;
 }
 
+function microsToUnits(micros) {
+  return micros == null ? '' : micros / 1_000_000;
+}
+
 function loadLimits(form, row) {
   if (!form.querySelector('[data-limits]')) return;
   const { limits, spend } = row;
-  form.elements.cost.value = limits?.costMicros == null ? '' : limits.costMicros / 1_000_000;
+  form.elements.cost.value = microsToUnits(limits?.costMicros);
   form.elements.autoPay.checked = spend?.autoPay === true;
-  form.elements.spendCap.value = spend?.capMicros == null ? '' : spend.capMicros / 1_000_000;
+  form.elements.spendCap.value = microsToUnits(spend?.capMicros);
   form.elements.currency.value = spend?.currency ?? '';
   form.elements.period.value = spend?.per ?? 'run';
 }

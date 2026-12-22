@@ -4,14 +4,13 @@ import type { LeftDraft } from './useNoteSaving.js';
 export type UnsavedNote = LeftDraft & { key: number; problem: unknown };
 
 /** The saves of closed editors. Kept per bridge because the page can be gone before a save fails. */
-type LeftSaves = { pending: Set<Promise<void>>; failed: readonly UnsavedNote[]; listeners: Set<() => void> };
+type LeftSaves = { pending: Set<Promise<void>>; failed: readonly UnsavedNote[]; listeners: Set<() => void>; sequence: number };
 
 const stores = new WeakMap<NotesOperations, LeftSaves>();
 const none: readonly UnsavedNote[] = [];
-let sequence = 0;
 
 function storeOf(bridge: NotesOperations): LeftSaves {
-  const store: LeftSaves = stores.get(bridge) ?? { pending: new Set(), failed: none, listeners: new Set() };
+  const store: LeftSaves = stores.get(bridge) ?? { pending: new Set(), failed: none, listeners: new Set(), sequence: 0 };
   stores.set(bridge, store);
   return store;
 }
@@ -29,7 +28,7 @@ export function trackLeftSave(bridge: NotesOperations, saving: Promise<void>, le
     () => { store.pending.delete(saving); },
     (problem: unknown) => {
       store.pending.delete(saving);
-      publish(store, [...store.failed, { ...left, key: ++sequence, problem }]);
+      publish(store, [...store.failed, { ...left, key: ++store.sequence, problem }]);
     },
   );
 }

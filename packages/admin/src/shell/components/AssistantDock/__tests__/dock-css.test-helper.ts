@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-// dock.css imports the chat package's conversation-list sheet, so the guards read both.
+// A host loads the chat package's conversation-list sheet before dock.css, so the guards read both.
 export const dockStyles = [
   "../../../../../../chat/src/react/styles/conversation-list.css",
   "../dock.css",

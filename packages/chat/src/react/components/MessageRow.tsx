@@ -311,6 +311,19 @@ function resolveDisplayProps(props: MessageRowProps, _options = {}): ResolvedMes
   return { ...props, showUsageTotal, showUsageLine, toolCallDisplay, showThinking, runStreaming, runSending, runSucceeded, questionFormInteractive };
 }
 
+function SentAttachments({ message, onOpen, renderAttachment }: Pick<MessageRowProps, 'message'> & { renderAttachment: MessageRowProps['renderAttachment']; onOpen: ReturnType<typeof useAttachmentGallery>['open'] }) {
+  if (!message.attachments?.length && !message.folders?.length) return null;
+  return (
+    <div className="jini-message-attachments">
+      {/* Images this browser still holds draw as thumbnails; everything else is a filename chip. */}
+      <FolderChips folders={message.folders} />
+      {(message.attachments ?? []).map((a) => (
+        <SentAttachmentButton key={a.path} attachment={a} onOpen={onOpen} renderAttachment={renderAttachment} />
+      ))}
+    </div>
+  );
+}
+
 /** Hooks UserMessageRow calls; defaults to the real ones, a test hands in fakes. */
 const defaultUserMessageRowHooks = { useT, useAttachmentGallery };
 type UserMessageRowHooks = typeof defaultUserMessageRowHooks;
@@ -330,15 +343,7 @@ function UserMessageRow({ message, notice, renderAttachment, renderMessageAction
       data-agent-role="region"
       data-agent-label="A message from the user"
     >
-      {(message.attachments?.length || message.folders?.length) ? (
-        <div className="jini-message-attachments">
-          {/* Images this browser still holds draw as thumbnails; everything else is a filename chip. */}
-          <FolderChips folders={message.folders} />
-          {(message.attachments ?? []).map((a) => (
-            <SentAttachmentButton key={a.path} attachment={a} onOpen={gallery.open} renderAttachment={renderAttachment} />
-          ))}
-        </div>
-      ) : null}
+      <SentAttachments message={message} onOpen={gallery.open} renderAttachment={renderAttachment} />
       <div className="jini-message-content">{message.content}</div>
       {notice ? <div className="jini-message-notice" role="status">{notice}</div> : null}
       <div className="jini-message-actions jini-message-actions--user">

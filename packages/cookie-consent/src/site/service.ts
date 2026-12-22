@@ -95,14 +95,18 @@ async function unpublishedPolicy({ ports }: { ports: ConsentServicePorts }): Pro
   return await ports.defaultOnly({}) ? { ...config, enabledSource: 'default' } : config;
 }
 
+/** The owner's stored on/off, or the host's current answer while it is automatic. */
+async function currentlyEnabled(ports: ConsentServicePorts, stored: ConsentConfig | undefined): Promise<boolean> {
+  return stored && stored.enabledSource === undefined ? stored.enabled : (await ports.readLegacy({})).enabled;
+}
+
 /** Keeps tracker choices an editor did not send, and marks a changed on/off as the owner's. */
 async function keepOwnerChoices({ ports, state, config }: { ports: ConsentServicePorts; state: SiteConsentState; config: ConsentConfig }): Promise<ConsentConfig> {
   const stored = state.draft?.config ?? state.published?.config;
   const next = { ...config };
   if (next.hostChoices === undefined && stored?.hostChoices) next.hostChoices = stored.hostChoices;
   if (next.enabledSource === undefined) return next;
-  const current = stored && stored.enabledSource === undefined ? stored.enabled : (await ports.readLegacy({})).enabled;
-  if (next.enabled !== current) delete next.enabledSource;
+  if (next.enabled !== await currentlyEnabled(ports, stored)) delete next.enabledSource;
   return next;
 }
 

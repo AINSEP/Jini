@@ -560,7 +560,7 @@ export async function provisionAgentPluginMcpServers(
     else alreadyProvisioned.push(planned.connectionId);
   }
 
-  failed.push(...await turnOffLoginProxyRows({ deps: bound, input, report }));
+  failed.push(...await turnOffLoginProxyRows({ deps: bound, input, logger: report }));
 
   // Both admin and chat enable use this owner. Even a plugin with no MCP servers contributes
   // guidance, so notify after provisioning settles rather than only after a connection write.
@@ -571,7 +571,7 @@ export async function provisionAgentPluginMcpServers(
 /** Turn off the row this plugin created for a login proxy before such servers were left out. A row
  *  with no owner, another owner or a different command is someone else's and is left alone. */
 async function turnOffLoginProxyRows(
-  { deps, input, report }: { deps: Pick<AgentPluginMcpPort, "repo">; input: ProvisionAgentPluginMcpServersInput; report: Pick<Logger, 'warn'> },
+  { deps, input, logger }: { deps: Pick<AgentPluginMcpPort, "repo">; input: ProvisionAgentPluginMcpServersInput; logger: Pick<Logger, 'warn'> },
   _options = {},
 ): Promise<SkippedAgentPluginMcpServer[]> {
   const failed: SkippedAgentPluginMcpServer[] = [];
@@ -584,7 +584,7 @@ async function turnOffLoginProxyRows(
         current.enabled && current.provisionedByPluginId === input.pluginId && matchesProvisionedTarget(current, planned)
           ? { ...current, enabled: false } : null) });
     } catch (err) {
-      report.warn({ message: `Turning off login proxy server '${serverKey}' of plugin '${input.pluginId}' failed.` }, { error: err });
+      logger.warn({ message: `Turning off login proxy server '${serverKey}' of plugin '${input.pluginId}' failed.` }, { error: err });
       failed.push({ serverKey, reason: `the unused MCP server row could not be turned off (${describeErrorForLog({ err })})` });
     }
   }

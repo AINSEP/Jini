@@ -73,6 +73,12 @@ function isShortList(value: unknown): value is readonly unknown[] {
   return Array.isArray(value) && value.length > 0 && value.every(isShortScalar);
 }
 
+function singleField({ value, path }: { value: unknown; path: string }): Field[] {
+  if (!path && isEmpty({ value })) return [];
+  const text = typeof value === 'object' ? '' : shownText({ value });
+  return [{ path, value, parts: text ? [text] : [] }];
+}
+
 /** One field per argument, nested ones under dotted paths; a short list stays one comma-joined field.
  * @complexity O(n * depth) in the input size. */
 function fields({ value, path = '' }: { value: unknown; path?: string }, _options = {}): Field[] {
@@ -83,9 +89,7 @@ function fields({ value, path = '' }: { value: unknown; path?: string }, _option
   if (value !== null && typeof value === 'object' && !isEmpty({ value })) {
     return Object.entries(value).flatMap(([key, item]) => fields({ value: item, path: path ? `${path}.${key}` : key }));
   }
-  if (!path && isEmpty({ value })) return [];
-  const text = typeof value === 'object' ? '' : shownText({ value });
-  return [{ path, value, parts: text ? [text] : [] }];
+  return singleField({ value, path });
 }
 
 /** Tags dropped and line breaks kept, for reading only. The result is escaped like any other text. */

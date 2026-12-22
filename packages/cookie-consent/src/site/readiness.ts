@@ -81,6 +81,12 @@ function heldWarning(script: DeclaredScript, choices: HostChoices | undefined): 
     message: 'Tracking is paused until you choose Keep or turn the banner on.' };
 }
 
+function declaredSource(script: DeclaredScript): string {
+  const src = sourceLabel({ value: script.src });
+  if (src === null) throw new Error('Consent readiness has a declaration with no source');
+  return src;
+}
+
 function declarationInventory({ scripts, available, bannerMode, heldWhenConsentOff, hostChoices }: {
   scripts: readonly DeclaredScript[]; available: number;
 } & ConsentDeclarationPolicy, _optional = {}) {
@@ -92,8 +98,7 @@ function declarationInventory({ scripts, available, bannerMode, heldWhenConsentO
     const entries = warning ? 2 : 1;
     if (entries > available) break;
     available -= entries;
-    const src = sourceLabel({ value: script.src });
-    if (src === null) throw new Error('Consent readiness has a declaration with no source');
+    const src = declaredSource(script);
     const declaration = { ...script, src };
     declarations.push(declaration);
     if (warning) warnings.push({ ...warning, source: src });

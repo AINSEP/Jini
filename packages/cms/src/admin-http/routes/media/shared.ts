@@ -63,7 +63,9 @@ export const MEDIA_CONFLICT: MediaErrorMapping = { matches: ({ err }, _o = {}) =
 
 /** A full disk answers 507 with the error's own sizes-only sentence; any other error is left alone. @complexity O(1). */
 export function rejectMediaDiskSpace({ err }: { err: unknown }, _optional: Record<string, never> = {}): void {
-  if (err instanceof MediaDiskSpaceError) rejectRoute({ status: err.status, error: err.message, code: err.code });
+  if (!(err instanceof MediaDiskSpaceError)) return;
+  const { status, message, code } = err;
+  rejectRoute({ status, error: message, code });
 }
 
 /**

@@ -5,7 +5,6 @@
  */
 import { lstat, readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { withFileLock, writeJsonFileAtomicAsync } from "@jini-ai/platform/fs";
 import { InMemoryTrashRepo } from "../repo.memory.js";
 import type { TrashItem, TrashRepoPort } from "../ports.js";
 
@@ -21,6 +20,12 @@ export interface TrashDocumentSource {
    * `hide` already writes the record. Runs under the registry lock.
    */
   insert?(required: { row: TrashItem }): Promise<boolean>;
+}
+
+/** The host's file primitives; `@jini-ai/platform/fs` exports both under these names. */
+export interface FileTrashIo {
+  withFileLock<T>(required: { lockPath: string; run: () => Promise<T> }, optional: { createParent: boolean }): Promise<T>;
+  writeJsonFileAtomicAsync(required: { filePath: string; data: unknown }, optional: { refuseSymlink: boolean }): Promise<unknown>;
 }
 
 export interface FileTrashRepoOptions {
@@ -86,30 +91,30 @@ async function insertNew(sources: readonly TrashDocumentSource[], row: TrashItem
   throw new Error(`trash: no file source stored the record for ${row.entityType} '${row.entityId}'`);
 }
 
-async function removeRecord({ row, source, filePath, value }: Held): Promise<void> {
+async function removeRecord({ row, source, filePath, value }: Held, io: FileTrashIo): Promise<void> {
   const next = source.remove({ value, filePath, row });
   if (next === null) await rm(filePath, { force: true });
-  else await writeJsonFileAtomicAsync({ filePath, data: next }, { refuseSymlink: true });
+  else await io.writeJsonFileAtomicAsync({ filePath, data: next }, { refuseSymlink: true });
 }
 
 /**
- * @param required the record sources, and the lock file that serializes writes. The host must not
+ * @param required the record sources, the host's file primitives, and the lock file that serializes writes. The host must not
  *   already hold that lock when it calls this repository.
  * @complexity O(total bytes of every source file) per call; meant for local, human-sized trash.
  */
 export function createFileTrashRepo(
-  { sources, lockPath }: { sources: readonly TrashDocumentSource[]; lockPath: string },
+  { sources, lockPath, io }: { sources: readonly TrashDocumentSource[]; lockPath: string; io: FileTrashIo },
   options: FileTrashRepoOptions = {},
 ): TrashRepoPort {
   const leases = new Map<string, string>();
   const rows = async () => (await loadAll(sources, options)).map((held) => held.row);
-  const locked = <T>(run: () => Promise<T>) => withFileLock({ lockPath, run }, { createParent: true });
+  const locked = <T>(run: () => Promise<T>) => io.withFileLock({ lockPath, run }, { createParent: true });
 
   // Each removal rereads, because the previous one may have rewritten the same file.
   const removeWhere = (matches: (row: TrashItem) => boolean) => locked(async () => {
     const found = (await loadAll(sources, options)).find((held) => matches(held.row));
     if (!found) return;
-    await removeRecord(found);
+    await removeRecord(found, io);
     leases.delete(found.row.id);
   });
 

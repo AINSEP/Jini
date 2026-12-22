@@ -94,7 +94,7 @@ test('invalid resize is refused and valid resize updates the end only', async (t
   assert.equal(find('[role="status"]').textContent, 'Choose an end after the start.');
   fire(find('[data-resize]'), 'dragstart');
   fire(find('[data-day="2026-03-04"]'), 'drop');
-  assert.deepEqual(calls[1].input, { eventId: 'event', etag: '42', end: '2026-03-04T10:00:00', timeZone: 'UTC' });
+  assert.deepEqual(calls[1].input, { eventId: 'event', etag: '42', currentTitle: item.title, currentStart: item.start, end: '2026-03-04T10:00:00', timeZone: 'UTC' });
 });
 
 test('the editor defaults to one hour, rejects bad spans, and saves exclusive all-day ends', async (t) => {
@@ -198,7 +198,7 @@ test('recurring actions require a scope choice and an explicit save or delete co
   action('series').click();
   assert.equal(calls.length, 3);
   action('confirm-delete').click();
-  assert.deepEqual(calls[3].input, { eventId: item.id, etag: item.etag, scope: 'series' });
+  assert.deepEqual(calls[3].input, { eventId: item.id, etag: item.etag, currentTitle: item.title, currentStart: item.start, scope: 'series' });
 });
 
 test('whole series editing loads the master before confirming a change', async t => {

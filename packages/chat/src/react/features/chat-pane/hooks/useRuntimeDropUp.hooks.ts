@@ -82,6 +82,16 @@ export interface UseRuntimeDropUpResult {
   choose: (apply: () => void) => void;
 }
 
+/** Opening moves focus to the chosen item, or the first one. */
+function useFocusOpenedMenu({ open, position, menuRef }: Pick<UseRuntimeDropUpResult, 'open' | 'position' | 'menuRef'>): void {
+  useEffect(() => {
+    if (!open || !position) return;
+    const menu = menuRef.current;
+    const checked = menu?.querySelector<HTMLElement>(`${MENU_ITEMS}[aria-checked="true"]`);
+    (checked ?? menu?.querySelector<HTMLElement>(MENU_ITEMS))?.focus();
+  }, [open, position, menuRef]);
+}
+
 /**
  * @complexity Time: O(1) per render; key handling is O(n) in the menu's item count.
  */
@@ -137,12 +147,7 @@ export function useRuntimeDropUp({ width }: { width: number }): UseRuntimeDropUp
     };
   }, [open, width]);
 
-  useEffect(() => {
-    if (!open || !position) return;
-    const menu = menuRef.current;
-    const checked = menu?.querySelector<HTMLElement>(`${MENU_ITEMS}[aria-checked="true"]`);
-    (checked ?? menu?.querySelector<HTMLElement>(MENU_ITEMS))?.focus();
-  }, [open, position]);
+  useFocusOpenedMenu({ open, position, menuRef });
 
   // Escape is also handled here, on the menu and the trigger themselves: the document listener
   // above never hears a keydown that something between them and the document stopped (demo

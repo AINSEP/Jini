@@ -1,5 +1,5 @@
 import { OfficeError } from '../core/errors.js';
-import type { IStyleData, IWorkbookData, IWorksheetData } from '@univerjs/core';
+import type { ICellData, IStyleData, IWorkbookData, IWorksheetData } from '@univerjs/core';
 import type { SheetPatch, WorkbookContent } from './model.js';
 import { captureWorkbook, restoreWorkbook } from './workbook.js';
 
@@ -52,12 +52,15 @@ function styleCells(required: { grid: Grid; tab: Tab; area: CellArea; style: Non
   }
 }
 
+function cellHoldsData(cell: ICellData | null | undefined) {
+  return Boolean(cell?.f || (cell?.v ?? '') !== '' || cell?.p);
+}
+
 function holdsData(tab: Tab, { start, end }: CellArea) {
   for (let r = start.row; r <= end.row; r++) {
     for (let c = start.column; c <= end.column; c++) {
       if (r === start.row && c === start.column) continue;
-      const cell = tab.cellData?.[r]?.[c];
-      if (cell?.f || (cell?.v ?? '') !== '' || cell?.p) return true;
+      if (cellHoldsData(tab.cellData?.[r]?.[c])) return true;
     }
   }
   return false;

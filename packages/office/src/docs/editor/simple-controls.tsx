@@ -78,8 +78,8 @@ function LinkFields({ editor }: { editor: Editor }) {
 const fonts = ['Arial', 'Calibri', 'Cambria', 'Georgia', 'Helvetica', 'Verdana', 'Courier New', 'Times New Roman'];
 const aligns = [['left', AlignLeftIcon], ['center', AlignCenterIcon], ['right', AlignRightIcon], ['justify', AlignJustifyIcon]] as const;
 
-function FontSizeButtons({ editor, Glyph }: { editor: Editor; Glyph: EditorIcon }) {
-  const current = useEditorState({ editor, selector: ({ editor: active }) => active.getAttributes('typeface')['size'] as string | null });
+function FontSizeButtons({ editor, Glyph, useEditorStateHook = useEditorState }: { editor: Editor; Glyph: EditorIcon; useEditorStateHook?: typeof useEditorState }) {
+  const current = useEditorStateHook({ editor, selector: ({ editor: active }) => active.getAttributes('typeface')['size'] as string | null });
   const resize = (change: number) => {
     const size = Math.min(96, Math.max(8, (Number.parseInt(current ?? '12', 10) || 12) + change));
     editor.chain().focus().setMark('typeface', { size: size + 'pt' }).run();

@@ -151,6 +151,10 @@ function checkReview(review, input) {
   if (!review?.to || !review.from || reviewFields.some(name => review[name] !== input[name])) {
     throw new MailError('The sender, recipients, or subject differ from the approved review. Review the draft again.');
   }
+  checkReviewedContent(review, input);
+}
+
+function checkReviewedContent(review, input) {
   if ((input.attachments ?? '') !== review.attachments) {
     throw new MailError(`The attachments differ from the approved review. The draft now has: ${review.attachments || 'none'}. Review the draft again.`);
   }

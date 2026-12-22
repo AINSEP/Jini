@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { createAgentsRescanSignal, type AgentsRescanSignal } from "@jini-ai/core/contracts/execution";
 import { orFallback } from "@jini-ai/core/errors/idioms";
+import { createConsoleLogger } from "@jini-ai/core/primitives";
 import type { ChatPaneAgent } from "../../../../react/kit.js";
 
 import type { AdminHttp } from "../../../lib/admin-http/request.js";
@@ -158,6 +159,8 @@ export function replaceAgents({ loader, agents, clock, writeAgentsSnapshot, resu
   return agents;
 }
 
+const logger = createConsoleLogger({ prefix: "admin" });
+
 /** This dock's end of the rescan signal: it announces its own rescans and hears everyone else's. */
 const agentsRescan = createAgentsRescanSignal();
 
@@ -196,7 +199,7 @@ export function refreshAgentsOnRescan(
       rememberAgentsDeadline({ agents: loader.peek() ?? agents, clock });
       onRefreshed();
     }, (error: unknown) => {
-      console.warn("Could not reload the agent list after a rescan", error);
+      logger.warn({ message: "Could not reload the agent list after a rescan" }, { error });
     });
   } });
 }

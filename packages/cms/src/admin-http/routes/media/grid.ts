@@ -7,7 +7,7 @@ import type { MediaGridOrder, MediaGridPage, MediaGridTab } from "@jini-ai/core/
 import type { MediaRecord } from "../../../media/types.js";
 import { toAdminMediaListResponse } from "../../http/media.js";
 import { daysRemaining } from "../../../core/days-remaining.js";
-import { TRASH_KEEP_FOREVER } from "../../../trash/write-service.js";
+import { TRASH_KEEP_FOREVER } from "../../../trash/keep-forever.js";
 import { authorizeMedia, type MediaRoutePrincipal } from "./shared.js";
 
 /**

@@ -75,12 +75,12 @@ function RestoredNote({ bridge, ui, restored, onLeave, close }: {
     onSaved={(note) => { close(); ui.navigate(ui.linkHref({ kind: 'note', id: note.id })); }} />;
 }
 
-export function NotesPage({ bridge, ui }: { bridge?: NotesOperations; ui: NotesUi }) {
+export function NotesPage({ bridge, ui, useUnsavedNotesHook = useUnsavedNotes }: { bridge?: NotesOperations; ui: NotesUi; useUnsavedNotesHook?: typeof useUnsavedNotes }) {
   const { useT, useRecordId, EmptyState } = ui;
   const t = useT();
   const id = useRecordId({ route: 'notes' });
   const [create, setCreate] = useState(false);
-  const unsaved = useUnsavedNotes({ bridge, route: id });
+  const unsaved = useUnsavedNotesHook({ bridge, route: id });
   if (!bridge) return <EmptyState title={t('The host has not connected Office notes.')} />;
   const close = () => { setCreate(false); unsaved.close(); };
   return <div className="jini-office-page jini-office-notes-page">

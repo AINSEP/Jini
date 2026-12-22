@@ -832,6 +832,9 @@
     "isolation": {
       "shared": [
         "src/react/components/DataTable.tsx",
+        "src/react/components/LoadFailure.tsx",
+        "src/react/components/load-failure-reason.ts",
+        "src/react/components/ListTitleLink.tsx",
         "src/react/components/ConfirmDialog",
         "src/react/components/RowMenu",
         "src/react/types.ts",
@@ -5322,8 +5325,7 @@
     "@jini-ai/agentic": "workspace:^",
     "react": "^18.3.0 || ^19.0.0",
     "react-dom": "^18.3.0 || ^19.0.0",
-    "@jini-ai/core": "^0.7.12",
-    "@jini-ai/chat": "workspace:^"
+    "@jini-ai/core": "^0.7.12"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^6.6.3",
@@ -5939,9 +5941,6 @@
     }
   },
   "peerDependenciesMeta": {
-    "@jini-ai/chat": {
-      "optional": true
-    },
     "@jini-ai/agentic": {
       "optional": true
     },

@@ -138,7 +138,7 @@ describe('spreadsheet compatibility', () => {
       return JSON.parse(book.workbook.grid ?? '{}');
     };
     await apply({ op: 'sheet.add_sheet', name: 'Totals' });
-    await apply({ op: 'sheet.set_range', sheet: 'Totals', range: 'A1', values: [['=Sheet1!A1+1']] });
+    await apply({ op: 'sheet.set_range', sheet: 'Totals', range: 'A1', values: [[{ formula: '=Sheet1!A1+1' }]] });
     let grid = await apply({ op: 'sheet.format', sheet: 'Sheet1', range: 'A2:B2', style: { bold: true }, merge: true,
       columnWidth: 160, hideRows: true, freeze: { rows: 1, columns: 0 } });
     const tab = grid.sheets[grid.sheetOrder[0]];

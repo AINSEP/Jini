@@ -36,11 +36,11 @@ function useOnScreen(open: boolean) {
   return panel;
 }
 
-export function ToolMenu({ label, icon, children }: { label: string; icon: ReactNode; children: ReactNode }) {
+export function ToolMenu({ label, icon, children, useOnScreenHook = useOnScreen }: { label: string; icon: ReactNode; children: ReactNode; useOnScreenHook?: typeof useOnScreen }) {
   const text = useContext(EditorCopy)(label);
   const panel = useId();
   const [open, setOpen] = useState(false);
-  const onScreen = useOnScreen(open);
+  const onScreen = useOnScreenHook(open);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   useEffect(() => {

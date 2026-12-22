@@ -31,11 +31,39 @@ export interface ComposerDiscoveryMenuProps {
   style?: CSSProperties | undefined;
 }
 
+/** The menu's own "Attach files" entry; it opens the menu's hidden file input. */
+function DiscoveryAttachItem({ menu, picker, inputId, descriptionId }: {
+  menu: ComposerDiscoveryMenuProps; picker: AttachmentPicker; inputId: string; descriptionId: string;
+}) {
+  return (
+    <div className="jini-composer-discovery-group" role="group" aria-label={menu.t('Files')}>
+      <span className="jini-composer-discovery-group-label">{menu.t('Files')}</span>
+      <button
+        type="button"
+        role="menuitem"
+        {...agentHandleProps({}, { base: menu.base, action: 'attach', role: 'button', label: menu.t('Attach files') })}
+        className="jini-composer-discovery-item"
+        aria-controls={inputId}
+        aria-describedby={picker.description ? descriptionId : undefined}
+        title={picker.description || undefined}
+        disabled={menu.disabled || picker.uploading}
+        onClick={() => {
+          menu.onClose();
+          menu.attachmentInputRef.current?.click();
+        }}
+      >
+        {menu.t(picker.uploading ? 'Attaching files…' : 'Attach files')}
+        {/* Hidden from the item's name; `aria-describedby` still reads it. */}
+        {picker.description ? <small id={descriptionId} className="jini-composer-discovery-note" aria-hidden="true">{picker.description}</small> : null}
+      </button>
+    </div>
+  );
+}
+
 /** Generic grouped add-menu; the host owns all inventory labels and items. */
 export function ComposerDiscoveryMenu(props: ComposerDiscoveryMenuProps) {
   const inputId = useId();
   const descriptionId = useId();
-  const attachDescription = props.attachmentPicker?.description;
   const hasItems = props.groups.some((group) => group.items.length > 0);
   if (!hasItems) return null;
 
@@ -78,27 +106,7 @@ export function ComposerDiscoveryMenu(props: ComposerDiscoveryMenuProps) {
       {props.open ? (
         <div className="jini-composer-discovery-menu" style={props.style} role="menu" aria-label={props.t('Add context')}>
           {props.attachmentPicker ? (
-            <div className="jini-composer-discovery-group" role="group" aria-label={props.t('Files')}>
-              <span className="jini-composer-discovery-group-label">{props.t('Files')}</span>
-              <button
-                type="button"
-                role="menuitem"
-                {...agentHandleProps({}, { base: props.base, action: 'attach', role: 'button', label: props.t('Attach files') })}
-                className="jini-composer-discovery-item"
-                aria-controls={inputId}
-                aria-describedby={attachDescription ? descriptionId : undefined}
-                title={attachDescription || undefined}
-                disabled={props.disabled || props.attachmentPicker.uploading}
-                onClick={() => {
-                  props.onClose();
-                  props.attachmentInputRef.current?.click();
-                }}
-              >
-                {props.t(props.attachmentPicker.uploading ? 'Attaching files…' : 'Attach files')}
-                {/* Hidden from the item's name; `aria-describedby` still reads it. */}
-                {attachDescription ? <small id={descriptionId} className="jini-composer-discovery-note" aria-hidden="true">{attachDescription}</small> : null}
-              </button>
-            </div>
+            <DiscoveryAttachItem menu={props} picker={props.attachmentPicker} inputId={inputId} descriptionId={descriptionId} />
           ) : null}
           {props.groups.map((group) => (
             <ComposerDiscoveryGroupItems key={group.id} group={group} base={props.base} onSelect={props.onSelect} t={props.t} />

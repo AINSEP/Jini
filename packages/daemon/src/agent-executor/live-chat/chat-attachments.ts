@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { copyFile, mkdir, mkdtemp, readdir, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import { isProcessAlive } from '@jini-ai/platform';
+import { isProcessAlive } from '@jini-ai/platform/process';
 
 const PREFIX = 'jini-chat-attachments-';
 const OWNED = /^jini-chat-attachments-(\d+)-/;

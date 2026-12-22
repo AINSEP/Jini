@@ -9,14 +9,15 @@ export interface LoadFailureProps {
   readonly onRetry?: (() => unknown) | undefined;
   readonly t: (key: string) => string;
   readonly className?: string | undefined;
+  readonly useOptionalAdminKitHook?: typeof useOptionalAdminKit;
 }
 
 /**
  * A screen whose read failed: what failed, the server's reason and Try again. Draws the host kit's
  * `LoadFailureNotice` when it has one, so it matches the host's other panels.
  */
-export function LoadFailure({ message, detail, onRetry, t, className = "notice error" }: LoadFailureProps) {
-  const HostNotice = useOptionalAdminKit()?.components.LoadFailureNotice;
+export function LoadFailure({ message, detail, onRetry, t, className = "notice error", useOptionalAdminKitHook = useOptionalAdminKit }: LoadFailureProps) {
+  const HostNotice = useOptionalAdminKitHook()?.components.LoadFailureNotice;
   const reason = detail && detail !== message ? detail : undefined;
   if (HostNotice && onRetry) {
     return <HostNotice message={message} detail={reason} onRetry={onRetry} size="page"

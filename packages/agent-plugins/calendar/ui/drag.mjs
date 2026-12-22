@@ -7,6 +7,14 @@ function movedTime({ start, hour, allDay }) {
   return allDay || hour === undefined ? time : `T${hour.padStart(2, '0')}${time.slice(3)}`;
 }
 
+// The day and hour a card was dropped on; the month view has no hours.
+function dropCell(event) {
+  return {
+    day: event.target.closest('[data-day]')?.dataset.day,
+    hour: event.target.closest('[data-hour]')?.dataset.hour,
+  };
+}
+
 export function bindDrag({ listen, state, save, notify }) {
   const wall = wallClock({ timeZone: state.timeZone });
   let source;
@@ -24,8 +32,7 @@ export function bindDrag({ listen, state, save, notify }) {
     if (source && event.target.closest('[data-day]')) event.preventDefault();
   });
   listen('drop', (event) => {
-    const day = event.target.closest('[data-day]')?.dataset.day;
-    const hour = event.target.closest('[data-hour]')?.dataset.hour;
+    const { day, hour } = dropCell(event);
     if (!day || !source?.handle.isConnected) return;
     event.preventDefault();
     const { item, resizing } = source;

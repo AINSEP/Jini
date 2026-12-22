@@ -45,7 +45,7 @@ test('a date placed on a blank without a label is judged by the text printed bes
   const page = document.addPage([600, 800]);
   page.drawText('Date of birth: __________', { x: 60, y: 700, size: 10 });
   page.drawText('Name: __________ Date: __________', { x: 60, y: 600, size: 10 });
-  const layout = await createNodePdf().layout({ bytes: await document.save() });
+  const layout = await createNodePdf().layout({ bytes: await document.save(), forSigning: true });
   if (layout.kind !== 'ok') throw new Error('layout failed');
   const blanks = createBlankCache();
   blanks.remember('file', layout.value);
@@ -68,7 +68,7 @@ test('a label in its own run names the blank, and an unnamed blank is never date
   page.drawText('Today\'s date:', { x: 60, y: 600, size: 10 });
   page.drawText('__________', { x: 200, y: 600, size: 10 });
   page.drawLine({ start: { x: 60, y: 400 }, end: { x: 200, y: 400 }, thickness: 1 });
-  const layout = await createNodePdf().layout({ bytes: await document.save() });
+  const layout = await createNodePdf().layout({ bytes: await document.save(), forSigning: true });
   if (layout.kind !== 'ok') throw new Error('layout failed');
   const blanks = createBlankCache();
   blanks.remember('file', layout.value);

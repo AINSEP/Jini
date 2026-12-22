@@ -16,6 +16,16 @@ function appendQuery(url, query) {
   }
 }
 
+async function readAnswer(response) {
+  // Error bodies can include message contents and must stay out of tool results.
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new MailError(failures.get(response.status) ?? 'Mailbox API returned HTTP ' + response.status + '.');
+  }
+  // Deleting answers with no content.
+  return response.status === 204 ? {} : response.json();
+}
+
 export function createMailboxClient({ accessToken, fetch, signal }) {
   return async ({ path, query = {}, method = 'GET', body }) => {
     // No credential is available when the host has not issued a scoped grant.
@@ -30,12 +40,6 @@ export function createMailboxClient({ accessToken, fetch, signal }) {
       headers: { Authorization: 'Bearer ' + accessToken, ...(body ? { 'Content-Type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     });
-    // Error bodies can include message contents and must stay out of tool results.
-    if (!response.ok) {
-      await response.body?.cancel();
-      throw new MailError(failures.get(response.status) ?? 'Mailbox API returned HTTP ' + response.status + '.');
-    }
-    // Deleting answers with no content.
-    return response.status === 204 ? {} : response.json();
+    return readAnswer(response);
   };
 }

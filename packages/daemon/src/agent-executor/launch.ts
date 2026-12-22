@@ -44,7 +44,8 @@ import { resolveSystemPromptOverlayDelivery } from './launch-arguments.js';
 import { defaultLiveChats, resolveLiveChatsOptions } from './live-chat/options.js';
 import { createLiveChatRegistry, type LiveChatRegistry } from './live-chat/registry.js';
 import { handoffLaunch } from './launch-child.js';
-import { createChatAttachments, sweepChatAttachments } from './live-chat/chat-attachments.js';
+import { createChatAttachments } from './live-chat/chat-attachments.js';
+import { liveChatControls, sweepEndedAttachmentFolders, useChatAttachmentFolder } from './live-chat/launch-attachments.js';
 import { computeRuntimeContext, enforceFilesystemRuntime, prepareLaunchInvocation, sessionRuntimeContext, stageLaunchConfiguration } from './launch-configuration.js';
 import { prepareLaunchMcp, withPrivateMcpJsonPath, type LaunchMcpResources } from './launch-mcp.js';
 import { createFilesystemCleanup, defaultCleanupFailureSink } from './event-cleanup.js';
@@ -400,22 +401,6 @@ async function prepareLaunchWorkspace(scope: ExecutorScope, input: MutableRunInp
   }
 }
 
-/** Folder-limited runs are left alone: their grants must stay inside the filesystem root. */
-async function useChatAttachmentFolder({ scope, input, def }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef }, _options = {}) {
-  if (def.imageDelivery !== 'prompt-path' || input.filesystemRoot !== undefined) return;
-  const key = scope.warm?.attachmentsKey({ input, def });
-  if (!key) return;
-  try {
-    const staged = await scope.chatAttachments({ key, prompt: input.prompt,
-      imagePaths: input.imagePaths, extraAllowedDirs: input.extraAllowedDirs });
-    if (input.imagePaths) input.imagePaths = staged.imagePaths;
-    input.extraAllowedDirs = staged.extraAllowedDirs;
-    scope.filesystemTemps.set(input.runId, [...(scope.filesystemTemps.get(input.runId) ?? []), ...staged.copies]);
-  } catch (error) {
-    scope.logger.warn({ message: `LIVE_CHAT_ATTACHMENT_FOLDER_FAILED: ${error instanceof Error ? error.message : String(error)}. This message keeps its own upload folder.` });
-  }
-}
-
 async function admitLaunch({ scope, context }: {
   scope: ExecutorScope;
   context: Awaited<ReturnType<typeof prepareRunContext>>;
@@ -622,14 +607,6 @@ export function liveChatBinding(options: NonNullable<Parameters<typeof createAge
   return { liveChats: defaultLiveChats({ ...liveChats, peerTurns: liveChats?.peerTurns ?? peerTurns, ...hooks }) };
 }
 
-/** Runs in the background at start, so folders left by a crashed process do not pile up. */
-function sweepEndedAttachmentFolders({ enabled, logger }: { enabled: boolean; logger: ExecutorScope['logger'] }, _optional = {}) {
-  if (!enabled) return;
-  void sweepChatAttachments().catch(error => {
-    logger.warn({ message: `LIVE_CHAT_ATTACHMENT_SWEEP_FAILED: ${error instanceof Error ? error.message : String(error)}. Folders left by ended processes stay in the temporary directory.` });
-  });
-}
-
 /** Assembly holds injected host services and bounded run/session state. */
 function createExecutorScope({ options }: { options: CreateAgentExecutorOptions }, _optional = {}): ExecutorScope {
   const { lifecycle, agentRuntime, runtime } = options;
@@ -740,15 +717,4 @@ export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOption
   });
 
   return { run, ...messaging, ...liveChatControls({ scope }) };
-}
-
-/** A full shutdown also removes the attachment folders, after the processes that read them have stopped. */
-function liveChatControls({ scope }: { scope: ExecutorScope }, _optional = {}): Pick<AgentExecutor, 'closeLiveChats' | 'closeWarmSessions'> {
-  const { warm } = scope;
-  if (!warm) return {};
-  const close: NonNullable<AgentExecutor['closeLiveChats']> = async input => {
-    await warm.close(input);
-    if (input.shutdown && !input.idleOnly && !input.afterTurn) await scope.chatAttachments.close();
-  };
-  return { closeLiveChats: close, closeWarmSessions: close };
 }

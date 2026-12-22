@@ -479,7 +479,7 @@ export interface AgentsRescanSignal {
   subscribe(required: { onRescan: (required: { isLatest: () => boolean }) => void }): () => void;
 }
 
-interface RescanChannel {
+export interface RescanChannel {
   postMessage(message: null): void;
   close(): void;
   onmessage: (() => void) | null;
@@ -490,17 +490,17 @@ interface RescanChannel {
 const AGENTS_RESCAN_CHANNEL = 'jini:agents-rescanned';
 
 function openRescanChannel(): RescanChannel | null {
-  const Channel = (globalThis as unknown as { BroadcastChannel?: new (name: string) => RescanChannel }).BroadcastChannel;
-  if (!Channel) return null;
+  if (typeof BroadcastChannel === 'undefined') return null;
+  const Channel = BroadcastChannel as unknown as new (name: string) => RescanChannel;
   const channel = new Channel(AGENTS_RESCAN_CHANNEL);
   channel.unref?.();
   return channel;
 }
 
-/** One signal per consumer. Without `BroadcastChannel` it does nothing. */
+/** One signal per consumer. Without `BroadcastChannel` it does nothing. `openChannel` replaces it. */
 export function createAgentsRescanSignal(
   _required: Record<string, never> = {},
-  _optional: Record<string, never> = {},
+  { openChannel = openRescanChannel }: { openChannel?: () => RescanChannel | null } = {},
 ): AgentsRescanSignal {
   const listeners = new Set<(required: { isLatest: () => boolean }) => void>();
   let channel: RescanChannel | null = null;
@@ -513,13 +513,13 @@ export function createAgentsRescanSignal(
     announce() {
       generation += 1;
       // A channel never hears its own messages, so post on the listening one when there is one.
-      const sender = channel ?? openRescanChannel();
+      const sender = channel ?? openChannel();
       sender?.postMessage(null);
       if (sender !== channel) sender?.close();
     },
     subscribe({ onRescan }) {
       listeners.add(onRescan);
-      channel ??= openRescanChannel();
+      channel ??= openChannel();
       if (channel) channel.onmessage = hear;
       return () => {
         listeners.delete(onRescan);

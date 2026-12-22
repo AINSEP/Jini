@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { limitSave } from '../../slides/react/live-decks.js';
+import { limitSave } from '../../core/limit-save.js';
 import type { Note, NoteDraft, NoteLink, NotesMutation } from '../wire.js';
 import type { NotesUi } from './ports.js';
 

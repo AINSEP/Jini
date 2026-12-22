@@ -57,7 +57,10 @@
         "./shell/node-toolchain": "node-toolchain",
         "./electron/memory-sampler": "electron",
         "./bridge-testing": "bridge"
-      }
+      },
+      "shared": [
+        "src/shutdown/storage-flush.ts"
+      ]
     }
   },
   "type": "module",

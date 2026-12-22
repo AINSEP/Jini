@@ -217,7 +217,7 @@ test('search includes a later occurrence with an edited title even at limit one'
   const recurrence = { timing: { kind: 'hourly', minute: 0 }, timeZone: zone };
   const { event } = await call('create_event', { title: 'Daily', start: '2026-03-08T09:00', recurrence });
   await call('update_event', { eventId: event.id, etag: event.etag, scope: 'occurrence',
-    occurrenceStart: '2026-03-08T20:00Z', title: 'Lunch' });
+    occurrenceStart: '2026-03-08T20:00Z', currentTitle: 'Daily', currentStart: '2026-03-08T20:00:00.000Z', title: 'Lunch' });
   const result = await call('list_events', { query: 'Lunch', limit: 1 });
   assert.deepEqual(result.events.map(row => row.title), ['Lunch']);
 });
@@ -229,19 +229,20 @@ test('all-day tool writes omit the workspace zone even when a timed event change
   const captured = bind({ store: { create: ({ event }) => event }, timeZone: zone });
   assert.deepEqual((await captured('create_event', { ...day, timeZone: zone })).event, day);
   const { event } = await call('create_event', { title: 'Timed', start: '2026-03-08T10:00' });
-  const changed = await call('update_event', { eventId: event.id, etag: event.etag, ...day });
+  const changed = await call('update_event', { eventId: event.id, etag: event.etag, currentTitle: 'Timed', currentStart: event.start, ...day });
   assert.equal(Object.hasOwn(changed.event, 'timeZone'), false);
   assert.equal(Object.hasOwn(await context.store.get({ id: event.id }), 'timeZone'), false);
 });
 
 test('updates look up a zone only for unzoned wall times, including end-only edits', async () => {
   const reads = [];
+  const workshop = { title: 'Workshop', start: '2026-03-08T09:00:00.000Z', etag: '42' };
   const store = {
-    get({ id }) { reads.push(id); return { timeZone: 'Asia/Tokyo' }; },
+    get({ id }) { reads.push(id); return { ...workshop, timeZone: 'Asia/Tokyo' }; },
     update({ event }) { return event; },
   };
   const call = bind({ store, timeZone: zone });
-  const ref = { eventId: 'workshop', etag: '42' };
+  const ref = { eventId: 'workshop', etag: '42', currentTitle: workshop.title, currentStart: workshop.start };
   const end = '2026-03-08T10:00';
   for (const patch of [{ end, timeZone: 'UTC' }, { end: end + 'Z' }, { title: 'Later' }]) {
     assert.deepEqual(await call('update_event', { ...ref, ...patch }), { event: patch });
@@ -249,9 +250,10 @@ test('updates look up a zone only for unzoned wall times, including end-only edi
   for (const patch of [{ start: '2026-03-08' }, { allDay: true }]) {
     assert.deepEqual(await call('update_event', { ...ref, ...patch, timeZone: zone }), { event: patch });
   }
-  assert.deepEqual(reads, []);
+  // Each update reads the event once, to check it is the one named; the zone needs no second read.
+  assert.deepEqual(reads, Array(5).fill(ref.eventId));
   assert.deepEqual(await call('update_event', { ...ref, end }), { event: { end, timeZone: 'Asia/Tokyo' } });
-  assert.deepEqual(reads, [ref.eventId]);
+  assert.deepEqual(reads, Array(6).fill(ref.eventId));
 });
 
 for (const timeZone of ['America/Los_Angeles', 'Asia/Tokyo']) {

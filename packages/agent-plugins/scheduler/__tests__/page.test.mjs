@@ -6,6 +6,8 @@ import { mountScheduler } from '../ui/scheduler.mjs';
 async function mount(options) {
   const { window } = new JSDOM('<section></section>');
   globalThis.FormData = window.FormData;
+  // jsdom listeners accept only jsdom's own abort signals.
+  globalThis.AbortController = window.AbortController;
   const root = window.document.querySelector('section');
   const calls = [];
   const row = { id: 'job', revision: 1, name: 'Brief', enabled: true, schedule: { kind: 'hourly', minute: 5 },

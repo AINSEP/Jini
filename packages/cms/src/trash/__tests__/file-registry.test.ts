@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { createFileTrashRepo, listMarkerFiles, type TrashDocumentSource } from "../adapters/file-registry.node.js";
+import { withFileLock, writeJsonFileAtomicAsync } from "@jini-ai/platform/fs";
 import type { TrashItem } from "../ports.js";
 import { computePurgeAfter, TRASH_KEEP_FOREVER } from "../write-service.js";
 
@@ -30,7 +31,7 @@ test("reads existing files in place, never expires them, and removes only the na
   park("a", JSON.stringify({ id: "a", title: "A" }));
   park("b", "not json");
   const unreadable: string[] = [];
-  const repo = createFileTrashRepo({ sources: [source()], lockPath: join(root, ".lock") },
+  const repo = createFileTrashRepo({ sources: [source()], lockPath: join(root, ".lock"), io: { withFileLock, writeJsonFileAtomicAsync } },
     { onUnreadable: ({ filePath }) => unreadable.push(filePath) });
   expect((await repo.list({ workspaceId: "w", now: "2999-01-01T00:00:00.000Z", limit: 10 })).items).toEqual([toRow({ id: "a", title: "A" })]);
   expect(await repo.claimDue({ now: "2999-01-01T00:00:00.000Z", leaseOwner: "s", leaseUntil: "2999-01-02T00:00:00.000Z", limit: 10 })).toEqual([]);

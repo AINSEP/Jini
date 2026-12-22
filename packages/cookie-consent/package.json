@@ -18,6 +18,7 @@
         "./client.min.js": "client",
         "./extensions.min.js": "client",
         "./site/cookie-consent": "render",
+        "./site/cookie-list": "render",
         "./site/http": "render",
         "./site/validation": "render",
         "./site/service": "render",

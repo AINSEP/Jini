@@ -1,7 +1,7 @@
 /* Opt-in dock chrome. ChatPane injects its standalone baseline at mount, after host styles.
    Scope pane overrides to the dock and add specificity only where a later baseline rule ties. */
-/* The conversation list's base styles; this file keeps only what the dock changes. */
-@import "@jini-ai/chat/react/styles/conversation-list.css";
+/* The host loads the conversation list's base styles (@jini-ai/chat/react/styles/conversation-list.css)
+   before this file, which keeps only what the dock changes. */
 
 .admin-chat-dock {
   position: relative;

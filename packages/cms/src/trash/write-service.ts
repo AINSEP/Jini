@@ -11,6 +11,7 @@
  * Domains do not import this file. They receive {@link RemoveEntity} through their own dependency
  * object, pre-bound at the composition root with their `entityType` — see `bindRemoveEntity`.
  */
+import { TRASH_KEEP_FOREVER } from "./keep-forever.js";
 import type { IdGenerator } from "@jini-ai/core/primitives";
 import type {
   ForgetRemovedEntity,
@@ -93,8 +94,7 @@ export interface TrashRetentionPolicy {
   retentionDays: number | "forever";
 }
 
-/** `purgeAfter` of an entry kept until deleted by hand; later than any clock a sweeper compares. */
-export const TRASH_KEEP_FOREVER = "9999-12-31T23:59:59.999Z";
+export { TRASH_KEEP_FOREVER };
 
 /** `createTrashService`'s second argument: the required retention policy plus optional hooks. */
 export type TrashServiceOptions = TrashRetentionPolicy & TrashServiceOptional;

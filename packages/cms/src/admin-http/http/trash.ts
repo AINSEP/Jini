@@ -1,6 +1,6 @@
 import { daysRemaining } from "../../core/days-remaining.js";
 import { SYSTEM_ACTOR_PRINCIPAL_ID, type TrashItem } from "../../trash/ports.js";
-import { TRASH_KEEP_FOREVER } from "../../trash/write-service.js";
+import { TRASH_KEEP_FOREVER } from "../../trash/keep-forever.js";
 
 /**
  * @file The admin Trash screen's row shape, moved with the list route.

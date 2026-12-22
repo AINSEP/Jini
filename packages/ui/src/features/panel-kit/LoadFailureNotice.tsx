@@ -25,6 +25,7 @@ export interface LoadFailureNoticeProps extends CopyToClipboardOptions {
   /** `page` stands in for a whole view; `inline` sits inside one. */
   readonly size?: 'page' | 'inline';
   readonly className?: string;
+  readonly useLoadRetryHook?: typeof useLoadRetry;
 }
 
 /**
@@ -34,8 +35,8 @@ export interface LoadFailureNoticeProps extends CopyToClipboardOptions {
  * Styles: `@jini-ai/ui/load-failure.css`.
  */
 export function LoadFailureNotice({ message, detail, onRetry, retryLabel, retryingLabel, retrying = false, reference,
-  size = 'inline', className, ...ports }: LoadFailureNoticeProps) {
-  const { busy, attempt, retry } = useLoadRetry({ onRetry, retrying });
+  size = 'inline', className, useLoadRetryHook = useLoadRetry, ...ports }: LoadFailureNoticeProps) {
+  const { busy, attempt, retry } = useLoadRetryHook({ onRetry, retrying });
   return (
     <div className={['jini-load-failure', `jini-load-failure--${size}`, className].filter(Boolean).join(' ')}>
       <div role="alert">
@@ -51,8 +52,10 @@ export function LoadFailureNotice({ message, detail, onRetry, retryLabel, retryi
   );
 }
 
-function ReferenceLine({ reference, ports }: { reference: LoadFailureReference; ports: CopyToClipboardOptions }) {
-  const { result, copy } = useReferenceCopy({ ports });
+function ReferenceLine({ reference, ports, useReferenceCopyHook = useReferenceCopy }: {
+  reference: LoadFailureReference; ports: CopyToClipboardOptions; useReferenceCopyHook?: typeof useReferenceCopy;
+}) {
+  const { result, copy } = useReferenceCopyHook({ ports });
   const current = result?.id === reference.id ? result : null;
   return (
     <p className="jini-load-failure-reference">

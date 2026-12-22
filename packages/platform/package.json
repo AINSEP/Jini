@@ -95,7 +95,8 @@
         "src/fetch-with-timeout.ts",
         "src/http/guarded/errors.ts",
         "src/web/html-resource.ts",
-        "src/fs/errno.ts"
+        "src/fs/errno.ts",
+        "src/fs/atomic-write.ts"
       ]
     },
     "optionalPeerEntries": {

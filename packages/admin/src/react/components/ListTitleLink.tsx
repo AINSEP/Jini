@@ -19,9 +19,11 @@ function listTitleText({ title, untitled }: { title: string; untitled: string },
  * bubble on hover or keyboard focus (and stays the link's accessible name). `InfoTip` itself cannot
  * wrap a link: its trigger is its own button.
  */
-export function ListTitleLink({ title, untitled, ...link }: { title: string; untitled: string } & AnchorHTMLAttributes<HTMLAnchorElement>) {
-  const { infoTipBubbleStyle } = useAdminKitValues();
-  const tip = useInfoTip();
+export function ListTitleLink({ title, untitled, useAdminKitValuesHook = useAdminKitValues, useInfoTipHook = useInfoTip, ...link }: {
+  title: string; untitled: string; useAdminKitValuesHook?: typeof useAdminKitValues; useInfoTipHook?: typeof useInfoTip;
+} & AnchorHTMLAttributes<HTMLAnchorElement>) {
+  const { infoTipBubbleStyle } = useAdminKitValuesHook();
+  const tip = useInfoTipHook();
   const { shown, full } = listTitleText({ title, untitled });
   if (full === undefined) return <a {...link}>{shown}</a>;
   const closeOnEscape = (event: KeyboardEvent<HTMLSpanElement>) => {

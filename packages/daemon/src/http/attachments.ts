@@ -328,6 +328,14 @@ async function storeAttachmentUpload(
   return jsonResponse({ status: 201, body: { attachment } satisfies AttachmentUploadResponse });
 }
 
+/** The batch and the optional folder path an upload names. */
+function uploadTarget({ query }: { readonly query: ReturnType<typeof readQuery> }): { batchId: string; relativePath: string | undefined } {
+  return {
+    batchId: typeof query.batch === 'string' ? query.batch : '',
+    relativePath: typeof query.relativePath === 'string' && query.relativePath !== '' ? query.relativePath : undefined,
+  };
+}
+
 /**
  * Handles one upload: rate-limit, batch directory, bounded stream to disk, signature sniff,
  * register. Exported so a host mounting its own path can reuse the whole
@@ -341,12 +349,11 @@ export async function handleAttachmentUpload(
   const query = readQuery({ request });
   const name = sanitizeAttachmentName({ requestedName: query.name });
   const maxAttachmentBytes = deps.maxAttachmentBytesFor?.({ name }) ?? deps.maxAttachmentBytes ?? 100 * 1024 * 1024;
-  const batchId = typeof query.batch === 'string' ? query.batch : '';
+  const { batchId, relativePath } = uploadTarget({ query });
   // Every refusal below goes through `respondToUploadFailure`, so the reason -> status/code mapping
   // lives in exactly one place rather than being partly inlined here.
   const refusal = refusalBeforeUpload({ request, state, maxConcurrentUploads });
   if (refusal !== undefined) return respondToUploadFailure({ host, error: refusal, batchId, source: 'attachment-upload' });
-  const relativePath = typeof query.relativePath === 'string' && query.relativePath !== '' ? query.relativePath : undefined;
   if (relativePath !== undefined && !isSafeUploadRelativePath({ path: relativePath })) {
     return failureAnswer({ status: 400, error: createApiError({ code: 'BAD_REQUEST', message: UNSAFE_UPLOAD_PATH_MESSAGE }) });
   }

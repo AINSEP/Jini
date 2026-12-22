@@ -2,7 +2,9 @@
  * Chromium writes localStorage and IndexedDB to disk lazily, so a write made just before quit can be
  * lost. This collects the sessions a host opened and asks each to write out, once, at quit.
  */
-import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
+import { createConsoleLogger } from '@jini-ai/core/primitives';
+
+const logger = createConsoleLogger({ prefix: 'desktop' });
 
 /** The slice of an Electron `Session` this touches. */
 interface FlushableSession {
@@ -17,7 +19,7 @@ interface StorageFlush {
 }
 
 function logFailure({ error }: { error: unknown }): void {
-  console.warn(`Could not save browser storage before quit. ${describeErrorForLog({ err: error })}`);
+  logger.warn({ message: 'Could not save browser storage before quit.' }, { error });
 }
 
 /** @complexity O(1) to add; flush is O(n) sessions. */

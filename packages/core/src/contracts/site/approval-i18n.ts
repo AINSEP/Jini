@@ -165,12 +165,16 @@ export function approvalText({ locale, key }: { locale: string; key: string }, _
   return familyText({ locale, key });
 }
 
+function localeCopy(table: Readonly<Record<string, readonly string[]>> & { readonly en: readonly string[] }, locale: string): readonly string[] {
+  return (Object.hasOwn(table, locale) ? table[locale] : undefined) ?? table.en;
+}
+
 /** Chrome, action, routine and input row copy share one lookup: the first family that knows the key wins, an unknown key stays verbatim. */
 function familyText({ locale, key }: { locale: string; key: string }): string {
-  const copy = (Object.hasOwn(APPROVAL_COPY, locale) ? APPROVAL_COPY[locale as keyof typeof APPROVAL_COPY] : undefined) ?? APPROVAL_COPY.en;
-  const actionCopy = (Object.hasOwn(ACTION_COPY, locale) ? ACTION_COPY[locale as keyof typeof ACTION_COPY] : undefined) ?? ACTION_COPY.en;
-  const routineCopy = (Object.hasOwn(ROUTINE_COPY, locale) ? ROUTINE_COPY[locale as keyof typeof ROUTINE_COPY] : undefined) ?? ROUTINE_COPY.en;
-  const rowCopy = (Object.hasOwn(INPUT_ROW_COPY, locale) ? INPUT_ROW_COPY[locale as keyof typeof INPUT_ROW_COPY] : undefined) ?? INPUT_ROW_COPY.en;
+  const copy = localeCopy(APPROVAL_COPY, locale);
+  const actionCopy = localeCopy(ACTION_COPY, locale);
+  const routineCopy = localeCopy(ROUTINE_COPY, locale);
+  const rowCopy = localeCopy(INPUT_ROW_COPY, locale);
   // One table per key family; the first family that knows the key wins, an unknown key stays verbatim.
   const families: readonly (readonly [readonly string[], readonly string[]])[] = [[copy, KEYS], [actionCopy, ACTION_COPY.en], [routineCopy, ROUTINE_COPY.en], [rowCopy, INPUT_ROW_COPY.en]];
   for (const [values, keys] of families) {

@@ -13,7 +13,8 @@ export interface CookieListCopy {
 export const DEFAULT_COOKIE_LIST_COPY: Readonly<CookieListCopy> = Object.freeze({
   heading: 'Cookies and services', name: 'Name', category: 'Category', loads: 'When it loads',
   always: 'Always', afterAllow: 'After you allow it', updated: 'Last updated',
-  categoryLabels: DEFAULT_COPY.categoryLabels,
+  // The banner's "(always on)" would repeat the last column here.
+  categoryLabels: { ...DEFAULT_COPY.categoryLabels, necessary: 'Necessary' },
 });
 
 /** The site's saved consent choices, with the scripts it declares. */

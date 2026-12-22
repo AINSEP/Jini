@@ -250,6 +250,16 @@ export async function normalizeToolInput(
 
 const isObjectTool = (schema: unknown): boolean => object(schema) && schema.type === 'object';
 
+/** Runs the tool's own hook on an object input and adds its notes to `notes`. */
+async function applyDomainHook(
+  { opened, registration, notes }: { opened: unknown; registration: NormalizationRegistration; notes: string[] },
+): Promise<unknown> {
+  if (!registration.normalizeInput || !object(opened)) return opened;
+  const result = await registration.normalizeInput({ input: opened });
+  notes.push(...result.notes);
+  return result.input;
+}
+
 /** First pass (open), the optional domain hook, then the final closed-schema pass. */
 async function normalizeWithinGate(
   { input, registration, deferUnknownFields }: { input: unknown; registration: NormalizationRegistration; deferUnknownFields: boolean },
@@ -257,15 +267,12 @@ async function normalizeWithinGate(
   const schema = registration.invocationSchema ?? registration.descriptor.inputSchema;
   // A call with no arguments often arrives with no input at all; validation still reports what is missing.
   input = input === undefined && isObjectTool(schema) ? {} : unwrapToolInputEnvelope({ input, schema });
-  if (!deferUnknownFields && isObjectTool(schema) && !object(input)) throw new ToolInputError({ message: `${registration.descriptor.id}: send one input object containing the tool's fields.` });
+  const needsObject = !deferUnknownFields && isObjectTool(schema);
+  if (needsObject && !object(input)) throw new ToolInputError({ message: `${registration.descriptor.id}: send one input object containing the tool's fields.` });
   const notes: string[] = [];
-  let normalized = walkRoot({ input, schema, notes, validateClosed: false, keysOnly: false });
-  if (registration.normalizeInput && object(normalized)) {
-    const result = await registration.normalizeInput({ input: normalized });
-    normalized = result.input;
-    notes.push(...result.notes);
-  }
-  if (!deferUnknownFields && isObjectTool(schema) && !object(normalized)) throw new ToolInputError({ message: `${registration.descriptor.id}: normalization must produce one input object.` });
+  const opened = walkRoot({ input, schema, notes, validateClosed: false, keysOnly: false });
+  const normalized = await applyDomainHook({ opened, registration, notes });
+  if (needsObject && !object(normalized)) throw new ToolInputError({ message: `${registration.descriptor.id}: normalization must produce one input object.` });
   const final = walkRoot({ input: normalized, schema, notes, validateClosed: !deferUnknownFields, keysOnly: false });
   // After number coercion, so a string "8300" gets the coercion note and then the clamp's note.
   const clamped = clampDeclaredBounds({ input: final, inputSchema: schema });

@@ -46,6 +46,17 @@ export interface MessageListProps extends Pick<MessageRowProps, 'projectFileName
 type TranscriptRowProps = Omit<MessageListProps, 'messages' | 'isStreaming' | 'scrollIntent' | 'onScrolled'
   | 'pendingPrompt' | 'pendingPrompts' | 'onContinueRun' | 'useTHook' | 'useAttachmentGalleryHook'>;
 
+function questionFormProps({ messageId, submittedAnswers, onSubmit }: {
+  messageId: string;
+  submittedAnswers: Record<string, string | string[]> | undefined;
+  onSubmit: MessageListProps['onQuestionFormSubmit'];
+}) {
+  return {
+    ...(submittedAnswers !== undefined ? { questionFormSubmittedAnswers: submittedAnswers } : {}),
+    ...(onSubmit !== undefined ? { onQuestionFormSubmit: (text: string, answers: Record<string, string | string[]>) => onSubmit(messageId, text, answers) } : {}),
+  };
+}
+
 function renderMessageRow(
   { message, isLast, isStreaming, usageSummary, sending, showAccessNotice }: {
     message: ChatMessage;
@@ -73,8 +84,7 @@ function renderMessageRow(
       runSending={sending}
       runSucceeded={message.runStatus === 'succeeded'}
       questionFormInteractive={message.id === activeQuestionFormMessageId}
-      {...(questionFormSubmittedAnswersByMessageId?.[message.id] !== undefined ? { questionFormSubmittedAnswers: questionFormSubmittedAnswersByMessageId[message.id] } : {})}
-      {...(onQuestionFormSubmit !== undefined ? { onQuestionFormSubmit: (text: string, answers: Record<string, string | string[]>) => onQuestionFormSubmit(message.id, text, answers) } : {})}
+      {...questionFormProps({ messageId: message.id, submittedAnswers: questionFormSubmittedAnswersByMessageId?.[message.id], onSubmit: onQuestionFormSubmit })}
     />
   );
 }

@@ -4,8 +4,8 @@ import type { MediaController } from "./hooks/use-media.hooks.js";
 
 /** The library panel as a drop target. Styles are inline so the drop state shows with any host
  *  stylesheet; the Upload button stays the keyboard route. */
-export function MediaDropZone({ takeFiles, t, children }: Pick<MediaController, "takeFiles" | "t"> & { children: ReactNode }, _optional = {}) {
-  const { dragging, dropHandlers } = useMediaFileDrop({ takeFiles });
+export function MediaDropZone({ takeFiles, t, children, useMediaFileDropHook = useMediaFileDrop }: Pick<MediaController, "takeFiles" | "t"> & { children: ReactNode; useMediaFileDropHook?: typeof useMediaFileDrop }, _optional = {}) {
+  const { dragging, dropHandlers } = useMediaFileDropHook({ takeFiles });
   return (
     <div className="media-drop-zone" data-dragging={dragging || undefined} {...dropHandlers}
       style={{ position: "relative", display: "flex", flexDirection: "column", gap: "inherit",

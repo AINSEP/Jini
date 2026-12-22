@@ -16,7 +16,6 @@
     "packages/daemon/src/ai-trace-lifecycle.ts": 6,
     "packages/daemon/src/chat-settings.ts": 1,
     "packages/daemon/src/continuation/continuation-transport.ts": 2,
-    "packages/daemon/src/http/agents.ts": 1,
     "packages/daemon/src/http/delegated-tools.ts": 1,
     "packages/daemon/src/http/host-tools.ts": 5,
     "packages/daemon/src/http/model-proxy.ts": 2,

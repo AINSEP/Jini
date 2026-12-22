@@ -62,18 +62,6 @@
     "value": 4
   },
   {
-    "file": "packages/cms/src/forms/notify-subscriber.ts",
-    "rule": "error-text",
-    "value": 1,
-    "reason": "KEEP: provider refusal text enters only the error bag through the existing guarded typed Logger helper."
-  },
-  {
-    "file": "packages/cms/src/forms/notify-subscriber.ts",
-    "rule": "raw-error",
-    "value": 2,
-    "reason": "KEEP: existing guarded typed Logger helper forwards original caught values in the Logger error bag."
-  },
-  {
     "file": "packages/core/src/optimistic-concurrency.ts",
     "rule": "stored-error-text",
     "value": 1

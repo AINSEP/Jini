@@ -87,14 +87,20 @@ function useDelayedConversationSelection({ onSelect, setOpen }: Pick<Conversatio
   return { scheduleSelect, cancelPendingSelect };
 }
 
+/** Arrows inside the rename field belong to its text cursor. */
+function rowWalkStart({ root, search, from }: { root: HTMLElement; search: HTMLElement | null; from: EventTarget | null }): HTMLElement | null {
+  if (!(from instanceof HTMLElement) || !root.contains(from)) return null;
+  return from === search || !from.matches('input') ? from : null;
+}
+
 /** Up/Down walk the chat rows; Up from the first row returns to the search field. Null: not ours to handle. */
 function arrowTarget({ root, key, from }: { root: HTMLElement; key: string; from: EventTarget | null }): HTMLElement | null {
   if (key !== 'ArrowDown' && key !== 'ArrowUp') return null;
   const rows = [...root.querySelectorAll<HTMLElement>('.jini-conv-item-select')];
   const search = root.querySelector<HTMLElement>('.jini-conv-search input');
-  // Arrows inside the rename field belong to its text cursor.
-  if (!(from instanceof HTMLElement) || !root.contains(from) || (from !== search && from.matches('input'))) return null;
-  const row = from.closest('.jini-conv-item')?.querySelector<HTMLElement>('.jini-conv-item-select');
+  const start = rowWalkStart({ root, search, from });
+  if (!start) return null;
+  const row = start.closest('.jini-conv-item')?.querySelector<HTMLElement>('.jini-conv-item-select');
   const index = row ? rows.indexOf(row) : -1;
   if (key === 'ArrowDown') return rows[Math.min(index + 1, rows.length - 1)] ?? null;
   return index > 0 ? rows[index - 1]! : search;

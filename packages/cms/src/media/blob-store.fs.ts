@@ -13,10 +13,10 @@
  */
 import { mkdir, readFile, rm, stat, statfs } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { createFileAtomicAsync, writeFileAtomicAsync } from "@jini-ai/platform/fs";
 
 import type { BlobStorePort, PutBlobInput } from "./ports.js";
 import { computeBlobStorageKey } from "./blob-key.js";
+import { createBlobFile, replaceBlobFile } from "./blob-file-write.js";
 import { replacesDamagedBlob } from "./blob-repair.js";
 import { reportingDiskFull } from "./disk-space.js";
 import { removeStaleBlobTemporaries } from "./blob-temporaries.js";
@@ -59,7 +59,7 @@ export class LocalFsBlobStore implements BlobStorePort {
     await this.reportingDiskFull(input, async () => {
       await mkdir(dirname(path), { recursive: true });
       // Replaces by rename, so a failed write cannot destroy the file already there.
-      await writeFileAtomicAsync({ filePath: path, content: input.bytes }, { defaultMode: 0o644 });
+      await replaceBlobFile({ filePath: path, content: input.bytes });
     });
     this.sizesByKey.delete(storageKey);
     return { storageKey };
@@ -78,7 +78,7 @@ export class LocalFsBlobStore implements BlobStorePort {
     const path = this.resolvePath(storageKey);
     const { created } = await this.reportingDiskFull(input, async () => {
       await mkdir(dirname(path), { recursive: true });
-      return createFileAtomicAsync({ filePath: path, content: input.bytes });
+      return createBlobFile({ filePath: path, content: input.bytes });
     });
     // Also drops a size cached while the file was short.
     this.sizesByKey.delete(storageKey);
@@ -113,7 +113,7 @@ export class LocalFsBlobStore implements BlobStorePort {
    * `ENOENT` (the path genuinely does not exist) resolves to `false`. Any other `stat()` failure
    * (`EACCES` permission denied, `ENOTDIR`, `EIO`, ...) is rethrown raw — same "catch the one
    * known code, rethrow everything else" shape
-   * `createFileAtomicAsync`'s `EEXIST` handling uses — instead of collapsing into `false`: a caller branching on `exists()` must not
+   * `createBlobFile`'s `EEXIST` handling uses — instead of collapsing into `false`: a caller branching on `exists()` must not
    * mistake "this stat failed" for "the object was deleted".
    */
   async exists(input: { storageKey: string }): Promise<boolean> {

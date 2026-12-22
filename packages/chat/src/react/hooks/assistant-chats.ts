@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createConsoleLogger } from "@jini-ai/core/primitives";
 import type { ChatMessage } from "../../core/messages.js";
 import type { LastConversationStore } from "./last-conversation-store.js";
 import type { PickConversation } from "./pick-conversation.js";
@@ -7,6 +8,8 @@ import type { AssistantConversation } from "../../core/assistant-client/messages
 import type { AssistantChatsPort, AssistantChatsClientPorts, AssistantChatsClient, UseAssistantChats, SaveOutcome, MessageSaveResult, UseAssistantChatsOptions } from "./assistant-chats-contracts.js";
 import { useForkFromMessage } from "./fork-from-message.js";
 import { createAssistantSaveAttempts, type SaveWithRetry } from './assistant-chat-save-attempts.js';
+
+const logger = createConsoleLogger({ prefix: "chat" });
 
 /** Bind effects once; the returned hook captures its conversation port at mount.
  * Existing race guards and retry ordering remain in the composed conversation hooks. */
@@ -452,6 +455,15 @@ function useAssistantChatSelection({ switchSeqRef, writtenRef, setInitialMessage
   return select;
 }
 
+/** The remembered conversation when it still exists, otherwise the host's pick. */
+function chatToReopen({ decision, remembered, conversations, pick }: {
+  decision: ReturnType<typeof resolveRememberedConversation>; remembered: string | null;
+  conversations: Parameters<PickConversation>[0]["conversations"]; pick: PickConversation | undefined;
+}): string | null {
+  if (decision === "restore") return remembered;
+  return pick?.({ conversations }) ?? null;
+}
+
 function useRestoreAssistantChat({ lastConversationRef, switchSeqRef, activeIdRef, adoptingRef, refresh, select, pickConversation }: Pick<ChatState, "lastConversationRef" | "switchSeqRef" | "activeIdRef" | "adoptingRef"> & { refresh: ChatList["refresh"]; select: ReturnType<typeof useAssistantChatSelection>; pickConversation: PickConversation | undefined }): void {
   // Captured once at mount, like the port and the store.
   const pickRef = useRef(pickConversation);
@@ -481,7 +493,7 @@ function useRestoreAssistantChat({ lastConversationRef, switchSeqRef, activeIdRe
       if (store && decision === "forget") forgetRemembered(store, remembered);
       const untouched = switchSeqRef.current === intentAtMount && activeIdRef.current === null && adoptingRef.current === null;
       if (!untouched || failed) return;
-      const target = decision === "restore" ? remembered : (pick?.({ conversations }) ?? null);
+      const target = chatToReopen({ decision, remembered, conversations, pick });
       if (target !== null) select(target);
     });
   }, [refresh, select, lastConversationRef, switchSeqRef, activeIdRef, adoptingRef]);
@@ -650,7 +662,7 @@ function useTrackedAssistantMessageSave({ messagePendingRef, disposedRef, runStu
       try {
         reportRef.current?.({ conversationId, messageId: message.id, result });
       } catch (error) {
-        console.warn("CHAT_SAVE_REPORT_FAILED: onMessageSave threw.", error);
+        logger.warn({ message: "CHAT_SAVE_REPORT_FAILED: onMessageSave threw." }, { error });
       }
       return result;
     })();

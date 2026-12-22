@@ -1,9 +1,9 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { decodeStrictBase64 } from "@jini-ai/core/contracts/site/strict-base64";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
+import { StorageFullError } from "@jini-ai/core/primitives/errors";
 import type { BlobFence, BlobStorageKeyFor } from "@jini-ai/core/contracts/blob-gc";
 
-import { MediaDiskSpaceError } from "../../../media/types.js";
 import { bytesMatchSha256 } from "../../../publish/transfer/blob-staging.js";
 import { blobShaParam } from "./blob-shared.js";
 import { authorizePublishContent, type PublishRoutePrincipal } from "./transport-shared.js";
@@ -64,8 +64,9 @@ async function storeBlob({ deps, sha256, bytes }: { deps: BlobPutRouteDeps; sha2
   try {
     return await deps.blobStore.putIfAbsent({ workspaceId: deps.workspaceId, sha256, bytes });
   } catch (error) {
-    if (error instanceof MediaDiskSpaceError) rejectRoute({ status: error.status, error: error.message, code: error.code });
-    throw error;
+    if (!(error instanceof StorageFullError)) throw error;
+    const { status, message, code } = error;
+    return rejectRoute({ status, error: message, code });
   }
 }
 
