@@ -337,7 +337,7 @@
 .jini-office-default-icon-button.is-tonal {
   width: 100%; border-color: var(--jini-office-slides-border, var(--jini-border, GrayText)); background: var(--jini-office-slides-surface-2, var(--jini-bg-panel, ButtonFace));
 }
-.jini-office-default-icon-button:hover:enabled:not([aria-disabled='true']), :where(.jini-office-slide-toolbar-title) a.jini-office-icon-button:hover {
+.jini-office-default-icon-button:where(:not(.is-primary)):hover:enabled:not([aria-disabled='true']), :where(.jini-office-slide-toolbar-title) a.jini-office-icon-button:hover {
   background: var(--jini-office-slides-hover-bg, var(--jini-control-hover-neutral-bg, ButtonFace)); color: var(--jini-office-slides-fg, var(--jini-text, CanvasText));
 }
 .jini-office-default-icon-button:is(:disabled, [aria-disabled='true']) { cursor: default; opacity: .45; }
@@ -354,3 +354,14 @@
 }
 .jini-office-slide-menu-item:is(:hover, :focus-visible) { background: var(--jini-office-slides-hover-bg, var(--jini-control-hover-neutral-bg, ButtonFace)); }
 .jini-office-slide-menu-item[aria-disabled='true'] { cursor: default; opacity: .45; }
+
+/* The main action. One class of specificity: it beats a host's plain `button` rule and loses to a host's own primary rule.
+   It stays last, so it also colours the built-in icon button. */
+:where(.jini-office-slides-root, .jini-office-slides-editor, .jini-office-slide-modal, .jini-office-deck-list) .jini-office-button:where(.is-primary) {
+  border: 1px solid var(--jini-office-slides-accent, var(--jini-accent, Highlight)); background: var(--jini-office-slides-accent, var(--jini-accent, Highlight));
+  color: var(--jini-accent-ink, HighlightText); cursor: pointer;
+}
+:where(.jini-office-slides-root, .jini-office-slides-editor, .jini-office-slide-modal, .jini-office-deck-list) .jini-office-button:where(.is-primary):where(:enabled):hover {
+  border-color: var(--jini-accent-hover, var(--jini-office-slides-accent, Highlight)); background: var(--jini-accent-hover, var(--jini-office-slides-accent, Highlight));
+}
+:where(.jini-office-slides-root, .jini-office-slides-editor, .jini-office-slide-modal, .jini-office-deck-list) .jini-office-button:where(.is-primary):where(:disabled) { cursor: default; opacity: .5; }
