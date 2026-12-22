@@ -739,6 +739,9 @@ describe('mapping and setup failures', () => {
     assert.deepEqual(map(null, '{"delta":"unknown"}'), {});
     assert.deepEqual(map('page', '{"action":"x"}'), { event: { kind: 'ext', name: 'page', data: { action: 'x' } } });
     assert.equal(map('error', '{}').error!.message, 'failure');
+    const tools = (data: string) => mapJsonChatSseFrame({ frame: { event: 'tool_use', data }, directiveEventName: 'page', streamError: 'failure', toolEvents: true });
+    assert.deepEqual(tools('{"id":"t1","name":"search","input":{"q":1}}'), { event: { kind: 'tool_use', id: 't1', name: 'search', input: { q: 1 } } });
+    assert.deepEqual(tools('{"id":"t1"}'), {});
   });
 });
 

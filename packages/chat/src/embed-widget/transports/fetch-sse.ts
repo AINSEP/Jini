@@ -47,8 +47,10 @@ export function buildJsonChatRequest({ message, history }: FetchSseRequest): Req
   return { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message, history }) };
 }
 /** Maps the text/error/end/directive JSON protocol with required directive vocabulary and copy. O(data). */
-export function mapJsonChatSseFrame({ frame, directiveEventName, streamError }: {
+export function mapJsonChatSseFrame({ frame, directiveEventName, streamError, toolEvents = false }: {
   frame: DecodedSseFrame; directiveEventName: string; streamError: string;
+  /** Also map `tool_use` and `tool_result` frames. Off by default; malformed ones are ignored. */
+  toolEvents?: boolean;
 }): FetchSseFrameResult {
   if (!frame.data) return {};
   const data: unknown = JSON.parse(frame.data);
@@ -59,8 +61,23 @@ export function mapJsonChatSseFrame({ frame, directiveEventName, streamError }: 
       return { event: { kind: 'text', text: obj.delta } };
     case 'error': return { error: new Error(nonEmptyString(obj.message) ?? streamError) };
     case 'end': return mapEndFrame(obj, streamError);
-    default: return frame.event === directiveEventName ? { event: { kind: 'ext', name: directiveEventName, data } } : {};
+    default:
+      if (frame.event === directiveEventName) return { event: { kind: 'ext', name: directiveEventName, data } };
+      return toolEvents ? mapToolFrame(frame.event, obj) : {};
   }
+}
+
+function mapToolFrame(name: string | null, obj: Record<string, unknown>): FetchSseFrameResult {
+  if (name === 'tool_use') {
+    const id = nonEmptyString(obj.id), tool = nonEmptyString(obj.name);
+    return id && tool ? { event: { kind: 'tool_use', id, name: tool, input: obj.input ?? {} } } : {};
+  }
+  if (name === 'tool_result') {
+    const toolUseId = nonEmptyString(obj.toolUseId);
+    return toolUseId && typeof obj.content === 'string'
+      ? { event: { kind: 'tool_result', toolUseId, content: obj.content, isError: obj.isError === true } } : {};
+  }
+  return {};
 }
 const UNSUCCESSFUL_ENDS: ReadonlySet<unknown> = new Set(['failed', 'cancelled', 'canceled']);
 
