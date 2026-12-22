@@ -40,11 +40,14 @@ function rebaseSlide(draft: Draft | undefined, deck: SlideDeck) {
 }
 
 export function useSlideDraft(deck: SlideDeck) {
-  const [selected, select] = useState<string>();
+  // The current slide is held by id, so moves and changes made elsewhere cannot switch it.
+  const [selected, select] = useState(deck.slides[0]!.id);
   const [local, setDraft] = useState<Draft>();
   const draft = rebaseSlide(local, deck);
   const index = Math.max(0, deck.slides.findIndex(({ id }) => id === (draft?.id ?? selected)));
   const slide = deck.slides[index]!;
+  // A removed slide gives way to the first one; hold that one by id too.
+  if (!draft && slide.id !== selected) select(slide.id);
   const isStale = draft !== undefined && draft.revision !== deck.revision;
   const edit = (content: SlideContent) => {
     if (!isStale && JSON.stringify(slide.content) === JSON.stringify(content)) setDraft(undefined);

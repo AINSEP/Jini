@@ -21,6 +21,6 @@ export function DeckNotices({ ui, action, droppable, over }: {
   return <>
     {droppable && <FileDropHint label={t('Drop an image to add a slide')} over={over} busy={action.pending && over} />}
     <DeckActionError action={action} t={t} />
-    {action.pending && <p className="jini-office-slide-error" role="status">{t('Working…')}</p>}
+    {action.pending && <div className="jini-office-slide-progress"><p role="status">{t('Working…')}</p></div>}
   </>;
 }

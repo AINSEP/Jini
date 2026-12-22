@@ -79,7 +79,8 @@ function DeckSession({ ui, deck, bridge, write, presentation, onRequestDelete, c
   };
   const notices = <DeckNotices ui={ui} action={action} droppable={Boolean(library)} over={drop.over} />;
   return <DeckContext.Provider value={{ editor, internals }}>
-    <section className="jini-office-slides-editor" ref={root} tabIndex={-1} {...drop.handlers}>
+    <section className="jini-office-slides-editor" ref={root} tabIndex={-1} data-fullscreen={fullscreen ? 'true' : undefined}
+      {...drop.handlers}>
       {withNotices(children === undefined ? defaultLayout : children, notices)}
       <DeckOverlays ui={ui} deck={deck} bridge={bridge} write={write} presentation={presentation} controller={controller} />
     </section>

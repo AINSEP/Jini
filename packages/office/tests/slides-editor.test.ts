@@ -132,6 +132,13 @@ it('sends the same requests for each slide command', async () => {
   ]);
 });
 
+it('keeps a moved slide current when no thumbnail was picked', async () => {
+  await render(editor(fakeHost()));
+  await press(button('Move down'));
+  expect(thumbnails()[1]!.getAttribute('aria-current')).toBe('step');
+  expect(titleInput().value).toBe('One');
+});
+
 it('opens the export menu from the keyboard, closes it and returns focus', async () => {
   const fake = fakeHost();
   await render(editor(fake));
