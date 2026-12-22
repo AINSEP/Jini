@@ -8,7 +8,7 @@ import type { Express, Request, Response } from 'express';
 import { ClientFacingError, guardSameOrigin, httpFallbackCopy, internalErrorMessage, isRouteReply, recordUnreportedRouteIncident, routeErrorOutcome, routeHandlerReporter, routePolicyVerdict, statusForError, type JsonRouteAuthorize, type RouteReply, type Result, type RouteHostInternalErrorContext, type RouteErrorPorts, type RouteHostContext, type ServerApiError } from '@jini-ai/core/contracts/server';
 import { UNAVAILABLE_ERROR_ID, type DescribedFailure, type OperationVerdict } from '@jini-ai/core/errors/reporter';
 import { reportRouteInternalError } from './internal-error.js';
-import { CLIENT_DISCONNECTED, httpRouteAttributes, recordHttpFailure, runHttpRoute } from './reporter-internal-error.js';
+import { CLIENT_DISCONNECTED, httpRouteAttributes, recordHttpFailure, recordReplacedFailure, runForwardingPolicy, runHttpRoute } from './reporter-internal-error.js';
 import { sendApiError, type ApiErrorResponseWriter } from './response.js';
 import type { RequestWithOriginHeaders } from '@jini-ai/core';
 import type { JsonRoutePorts, JsonRouteSpec, RouteMountOptions, RouteRequestOptIns, RouteDepsSource } from './types.js';
@@ -146,8 +146,8 @@ function hostPolicyAnswer<Input, Output, Deps, Context>(
     onError({ res, error });
   } catch (policyError) {
     if (call.mountOptions.preserveHostErrorRouting) {
-      // Express owns the forwarded policy failure. The original still belongs to this route.
-      recordHttpFailure({ reporter: errors.reporter, error, step: 'Handle HTTP route error' });
+      // Express owns the forwarded policy failure. A replaced original still belongs to this route.
+      recordReplacedFailure({ reporter: errors.reporter, error, policyError, step: 'Handle HTTP route error' });
       return { verdict: FAILED, write: noWrite, forwarded: { error: policyError } };
     }
     recordHttpFailure({ reporter: errors.reporter, error: policyError, step: 'Answer with host error policy' });
@@ -170,7 +170,8 @@ function deliver<Input, Output, Deps, Context>({ call, write }: { readonly call:
     write();
   } catch (writeError) {
     if (!res.headersSent && call.mountOptions.preserveHostErrorRouting && spec.ports?.onError) {
-      spec.ports.onError({ res, error: writeError });
+      const onError = spec.ports.onError;
+      runForwardingPolicy({ policy: () => onError({ res, error: writeError }), reporter: errors.reporter, error: writeError, step: `Write ${spec.method.toUpperCase()} ${spec.path} response` });
       return;
     }
     const errorId = recordHttpFailure({ reporter: errors.reporter, error: writeError, step: `Write ${spec.method.toUpperCase()} ${spec.path} response` });
