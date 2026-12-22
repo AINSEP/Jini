@@ -51,7 +51,8 @@ async function mount(
     const response = await fetch(`http://127.0.0.1:${port}${path}`);
     return { status: response.status, body: await response.text() };
   };
-  return { get, warnings, statusReads: () => statusReads };
+  const cacheControl = async (path: string) => (await fetch(`http://127.0.0.1:${port}${path}`)).headers.get("cache-control");
+  return { get, cacheControl, warnings, statusReads: () => statusReads };
 }
 
 describe("commerce storefront gate", () => {
@@ -98,6 +99,12 @@ describe("commerce storefront gate", () => {
 });
 
 describe("commerce buyer pages", () => {
+  test("are never cached, while the checkout script is for five minutes", async () => {
+    const { cacheControl } = await mount();
+    expect(await cacheControl("/commerce/return")).toBe("no-store");
+    expect(await cacheControl("/commerce/checkout.js")).toBe("public, max-age=300");
+  });
+
   test("render a plain page with no theme", async () => {
     const { get } = await mount();
     const reply = await get("/commerce/return");
