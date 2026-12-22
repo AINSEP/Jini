@@ -8,7 +8,8 @@ const points = (px: number) => px * 0.75;
 const generic = /^(ui-.*|system-ui|sans-serif|serif|monospace|cursive|fantasy|math|emoji|-apple-system|BlinkMacSystemFont)$/iu;
 
 function fontFace(families: string) {
-  const names = families.split(',').map((name) => name.trim().replace(/^["']|["']$/gu, '')).filter(Boolean);
+  // The PowerPoint writer does not escape font names, so characters special to XML must not reach it.
+  const names = families.split(',').map((name) => name.replace(/["'<>&\\]/gu, '').trim()).filter(Boolean);
   const named = names.find((name) => !generic.test(name));
   if (named) return named;
   if (names.some((name) => /mono/iu.test(name))) return 'Courier New';

@@ -59,10 +59,12 @@ function words(items: Node[]) {
 
 function hasEffect(element: Element) {
   const style = getComputedStyle(element) as unknown as Record<string, string | undefined>;
-  const plain = { transform: 'none', rotate: 'none', scale: 'none', translate: 'none', filter: 'none', clipPath: 'none',
+  // Moving text is harmless: the measured position already includes it. Tailwind centres boxes this way.
+  const turned = Boolean(style.transform) && !/^(none|matrix\(1, 0, 0, 1, .*\))$/u.test(style.transform!);
+  const plain = { rotate: 'none', scale: 'none', filter: 'none', clipPath: 'none',
     maskImage: 'none', textShadow: 'none', writingMode: 'horizontal-tb', mixBlendMode: 'normal', fontVariantCaps: 'normal',
     direction: 'ltr' };
-  return /^(svg|math|select|textarea)$/iu.test(element.localName) || Number(style.opacity || 1) < 1 ||
+  return /^(svg|math|select|textarea)$/iu.test(element.localName) || turned || Number(style.opacity || 1) < 1 ||
     Object.entries(plain).some(([name, value]) => Boolean(style[name]) && style[name] !== value);
 }
 
@@ -136,6 +138,19 @@ function isCovered(rects: DOMRect[], block: Element) {
     const hit = document.elementFromPoint(x, rect.top + rect.height / 2);
     return !hit || !block.contains(hit) && !hit.contains(block);
   }));
+}
+
+/** Left-aligned lines must share one left edge. Floats, columns, indents and inside markers break that. */
+function startsEvenly(rects: DOMRect[], block: Element) {
+  if (/^(center|right|end)$/u.test(getComputedStyle(block).textAlign)) return true;
+  // Compared near the baseline: tight lines overlap, and small text beside large text starts lower on the same line.
+  const baseline = (rect: DOMRect) => rect.bottom - rect.height / 5;
+  const starts = rects.filter((rect, index) => {
+    const before = rects[index - 1];
+    return !before || rect.left < before.left ||
+      Math.abs(baseline(rect) - baseline(before)) > Math.min(rect.height, before.height) / 2;
+  });
+  return starts.every((rect) => Math.abs(rect.left - starts[0]!.left) <= 2);
 }
 
 function toColor(value: string) {
@@ -243,7 +258,7 @@ function measure({ block, items }: Block, root: Element) {
   const read = nodes.map((node) => readable(node, block, root));
   if (read.includes(undefined) || isMixed(block)) return undefined;
   const rects = read.flatMap((entry) => entry!.rects);
-  if (!rects.length || isCovered(rects, block)) return undefined;
+  if (!rects.length || isCovered(rects, block) || !startsEvenly(rects, block)) return undefined;
   const underlined = (node: Node) => node.nodeType === 3 && Boolean(underlines(node.parentNode as Element, block, root)?.length);
   const runs = toRuns(items.map((node) => toPiece(node, underlined(node))));
   if (!runs.length) return undefined;
@@ -281,7 +296,7 @@ async function separateSlideText() {
 }
 
 const helpers = [isInline, ownBlock, textBlocks, words, hasEffect, hasTextEffect, ancestors, underlines, hasPseudoText,
-  isMixed, textRects, isClipped, isCovered, toColor, transformed, toPiece, collapsed, sameStyle, toRuns, span, geometry,
+  isMixed, textRects, isClipped, isCovered, startsEvenly, toColor, transformed, toPiece, collapsed, sameStyle, toRuns, span, geometry,
   readable, measure, hideText];
 
 /** Evaluates to a promise of the slide's text. `__name` stands in for a helper some TS loaders inject. */

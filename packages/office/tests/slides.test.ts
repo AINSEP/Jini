@@ -358,9 +358,15 @@ describe('Slide text script', () => {
     expect(html).toContain('text-decoration-color');
   });
 
+  it('keeps text that was only moved, such as a centred box, editable', async () => {
+    const { boxes } = await readText('<p data-style="transform:matrix(1, 0, 0, 1, -50, 0)">Moved</p>');
+    expect(boxes[0]!.runs[0]!.text).toBe('Moved');
+  });
+
   it.each([
     ['drawing text', '<svg><text>Axis</text></svg>'],
-    ['a transform', '<p data-style="transform:matrix(1, 0, 0, 1, 2, 0)">Moved</p>'],
+    ['turned text', '<p data-style="transform:matrix(0, 1, -1, 0, 0, 0)">Turned</p>'],
+    ['lines pushed aside by a float', '<p data-rect="80 0 200 20">Beside<br><b data-rect="10 24 200 20">below</b></p>'],
     ['faded ancestors', '<div data-style="opacity:0.5"><p>Faded</p></div>'],
     ['gradient text', '<p data-style="backgroundClip:text">Shiny</p>'],
     ['a shadow', '<p data-style="textShadow:1px 1px black">Shadow</p>'],
