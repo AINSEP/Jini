@@ -1,9 +1,24 @@
 const publicEndpoint = 'https://html.duckduckgo.com/html/';
 const tokenEndpoint = 'https://api.search.brave.com/res/v1/web/search';
 
-async function responseText(http, url, headers, signal) {
+export class SearchHumanCheckError extends Error {
+  name = 'SearchHumanCheckError';
+  code = 'SEARCH_HUMAN_CHECK';
+  constructor() {
+    super('The search engine asked for a human check. Open the search in a browser, or use a search provider with an API key.');
+  }
+}
+
+// Markup of the challenge page itself. Result text is escaped, so a result cannot contain these tags.
+const humanCheckMarkup = /<[^<>]*(?:id=["']challenge-form["']|class=["'][^"']*anomaly-modal|action=["'][^"']*\/anomaly\.js)/iu;
+
+async function responseText(http, url, headers, signal, { humanCheckStatus } = {}) {
   const timeout = AbortSignal.timeout(8000);
   const response = await http.fetch({ url: url.href }, { headers, signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
+  if (response.status === humanCheckStatus) {
+    await response.body?.cancel();
+    throw new SearchHumanCheckError();
+  }
   if (!response.ok || !response.body) {
     await response.body?.cancel();
     throw new Error(`Search provider returned HTTP ${response.status}.`);
@@ -71,6 +86,7 @@ function htmlCandidates(html) {
       candidates.at(-1).snippet = text;
     }
   }
+  if (!candidates.length && humanCheckMarkup.test(html)) throw new SearchHumanCheckError();
   if (!candidates.length && !/class=["'][^"']*\bno-results\b/iu.test(html)) {
     throw new Error('Search provider returned an unrecognized results page.');
   }
@@ -80,7 +96,7 @@ function htmlCandidates(html) {
 export async function publicSearch({ http, query, signal }) {
   const url = new URL(publicEndpoint);
   url.searchParams.set('q', query);
-  return htmlCandidates(await responseText(http, url, { Accept: 'text/html' }, signal));
+  return htmlCandidates(await responseText(http, url, { Accept: 'text/html' }, signal, { humanCheckStatus: 202 }));
 }
 
 export async function tokenSearch({ capabilities, query, count, connectionRef, signal }) {
