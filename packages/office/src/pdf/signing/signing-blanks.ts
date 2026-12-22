@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { closestOnRow } from '../signing-placement.js';
 import type { PdfLayoutLine, PdfPageLayout, PdfSigningFieldInput } from '../index.js';
 
 export function blankId(id: string, page: number, { x, y, width }: PdfLayoutLine) {
@@ -16,11 +17,19 @@ function lineSize({ text, height = 792 }: PdfPageLayout, line: PdfLayoutLine) {
 }
 
 /** The printed words that introduce one underscore blank; a text run can hold several. */
-function captionOf(page: PdfPageLayout, line: PdfLayoutLine) {
+function captionInRun(page: PdfPageLayout, line: PdfLayoutLine) {
   if (line.source !== 'underscore' || !line.near) return;
   const index = page.lines.filter(({ source, near, y }) => source === line.source && near === line.near && y === line.y).indexOf(line);
   const parts = line.near.split(/_{3,}/u).map((part) => part.trim());
   return parts[index] || parts[index + 1] || undefined;
+}
+
+/** A label is often a separate text run to the left of the line it introduces. */
+function captionOf(page: PdfPageLayout, line: PdfLayoutLine) {
+  const inRun = captionInRun(page, line);
+  if (inRun || line.source === 'checkbox') return inRun;
+  const labels = page.text.filter((run) => run.x < line.x && !/_{3,}/u.test(run.text));
+  return closestOnRow({ ...line, height: 0.012 }, labels)?.text.trim();
 }
 
 function onLine(id: string, page: PdfPageLayout, line: PdfLayoutLine): Position | undefined {

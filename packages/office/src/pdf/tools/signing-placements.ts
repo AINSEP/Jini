@@ -4,9 +4,9 @@ import type { PdfSigningService } from '../core/pdf-signing-service.js';
 import type { z } from 'zod';
 import type { placedBlank } from './signing-schemas.js';
 
-/** The printed text beside a blank, to judge a field that was placed without a label. */
+/** The printed text beside a blank, to judge a field that was placed without a label. Empty when nothing names the blank. */
 export function blankCaption(signing: PdfSigningService, id: string, blankId: string) {
-  return signing.blank(id, blankId)?.caption;
+  return signing.blank(id, blankId)?.caption ?? '';
 }
 
 export function resolveBlank(signing: PdfSigningService, id: string, { blankId, value, ...properties }: z.output<typeof placedBlank>) {

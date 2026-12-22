@@ -175,7 +175,7 @@ export function signingReviewRows(draft: PdfSigningDraft, included?: ReadonlySet
 }
 
 const notOwnersDate = 'Only the owner\'s own Date signed boxes can be dated here. Leave another signer\'s date box for them.';
-const dateSignedLabel = /^(?:date(?:\s+signed)?|signing\s+date)\s*:?\s*$/iu;
+const dateSignedLabel = /^(?:date(?:\s+signed)?|signing\s+date|today['’]s\s+date)\s*:?\s*$/iu;
 
 type Owned = ReturnType<typeof ownerFields>;
 type Placement = NonNullable<SigningBatch['placements']>[number];

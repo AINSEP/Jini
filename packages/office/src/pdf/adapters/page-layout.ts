@@ -1,4 +1,5 @@
 import { StandardFontEmbedder, StandardFonts } from 'pdf-lib';
+import { closestOnRow } from '../signing-placement.js';
 import type { PDFPageProxy } from 'pdfjs-dist';
 import type { PdfLayoutLine, PdfLayoutText, PdfPageLayout, PdfSigningRect } from '../index.js';
 
@@ -109,12 +110,7 @@ function glyphBoxes(runs: readonly TextRun[], aspect: number): PdfLayoutLine[] {
 
 /** The text printed closest to a drawn box on its row, so each box can be told apart by its label. */
 function besideText(box: PdfLayoutLine, runs: readonly TextRun[]) {
-  const top = box.y - (box.height ?? 0);
-  const gap = (run: TextRun) => Math.max(0, run.x - box.x - box.width, box.x - run.x - run.width);
-  let closest: TextRun | undefined;
-  for (const run of runs) {
-    if (run.y < box.y && run.y + run.height > top && (!closest || gap(run) < gap(closest))) closest = run;
-  }
+  const closest = closestOnRow({ ...box, height: box.height ?? 0 }, runs);
   return closest && { near: closest.text.slice(0, 80) };
 }
 
