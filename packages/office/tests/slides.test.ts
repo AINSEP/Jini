@@ -375,7 +375,7 @@ async function readText(body: string) {
 describe('Slide text script', () => {
   it('returns one box per block with a run per style and hides only that text', async () => {
     const { boxes, pictureText, html } = await readText(
-      '<p data-rect="10 20 300 24">Hello   <b data-rect="70 20 50 24">bold</b> <u data-rect="130 20 60 24">line</u><br>  next </p>');
+      '<p data-rect="10 20 300 24">Hello   <b data-rect="70 20 50 24">bold</b> <u data-rect="130 20 60 24">line</u><br>  <span data-rect="10 44 40 24">next</span> </p>');
     expect(pictureText).toBe(false);
     expect(boxes).toHaveLength(1);
     expect(boxes[0]!.runs.map(({ text, bold, underline }) => [text, bold, underline])).toEqual(
@@ -383,6 +383,17 @@ describe('Slide text script', () => {
     expect(boxes[0]!.runs[0]!.color).toBe('102030');
     expect(html).toContain('<jini-hide');
     expect(html).toContain('text-decoration-color');
+  });
+
+  it('sizes a line by its largest text, whichever comes first', async () => {
+    const { boxes } = await readText('<p data-style="lineHeight:24px"><span data-rect="0 60 20 26" data-style="lineHeight:28px">$</span>' +
+      '<b data-rect="20 20 80 78" data-style="lineHeight:60px">42</b></p>');
+    expect(boxes[0]).toMatchObject({ y: 29, h: 60, lineHeight: 60, wrap: false });
+  });
+
+  it.each([[true, ' '], [false, '<br>']])('sets wrap to %s for two lines joined by "%s"', async (wrap, join) => {
+    const { boxes } = await readText(`<p><span data-rect="0 0 90 20">One</span>${join}<span data-rect="0 20 90 20">two</span></p>`);
+    expect(boxes[0]!.wrap).toBe(wrap);
   });
 
   it('keeps text that was only moved, such as a centred box, editable', async () => {
@@ -398,6 +409,7 @@ describe('Slide text script', () => {
     ['gradient text', '<p data-style="backgroundClip:text">Shiny</p>'],
     ['a superscript', '<p>x<span data-style="verticalAlign:super">2</span></p>'],
     ['a superscript raised by an offset', '<p>x<span data-style="position:relative;top:-9px"><b>2</b></span></p>'],
+    ['lines of different heights', '<p><b data-rect="0 0 90 60">Big</b><br><span data-rect="0 60 90 20">small</span><br><span data-rect="0 80 90 20">small</span></p>'],
     ['a shadow', '<p data-style="textShadow:1px 1px black">Shadow</p>'],
     ['a box inside a sentence', '<p>Before <span data-style="display:inline-block">badge</span> after</p>'],
     ['clipped text', '<div data-rect="0 0 50 20" data-style="overflowX:hidden"><p data-rect="0 0 200 20">Truncated</p></div>'],

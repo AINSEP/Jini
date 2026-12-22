@@ -14,6 +14,8 @@ const run = z.object({
 const box = z.object({
   x: z.number(), y: z.number(), w: z.number().positive(), h: z.number().positive(),
   align: z.enum(['left', 'center', 'right', 'justify']), lineHeight: z.number().positive().optional(),
+  /** False when the browser broke no line by itself, so PowerPoint must not either. */
+  wrap: z.boolean().optional(),
   runs: z.array(run).min(1),
 });
 const slideText = z.object({ boxes: z.array(box), pictureText: z.boolean() });
@@ -148,17 +150,44 @@ function isCovered(rects: DOMRect[], block: Element) {
   }));
 }
 
-/** Left-aligned lines must share one left edge. Floats, columns, indents and inside markers break that. */
-function startsEvenly(rects: DOMRect[], block: Element) {
-  if (/^(center|right|end)$/u.test(getComputedStyle(block).textAlign)) return true;
+/** Groups the rectangles of a block into its visual lines. */
+function linesOf(rects: DOMRect[]) {
   // Compared near the baseline: tight lines overlap, and small text beside large text starts lower on the same line.
   const baseline = (rect: DOMRect) => rect.bottom - rect.height / 5;
-  const starts = rects.filter((rect, index) => {
+  const lines: DOMRect[][] = [];
+  for (const [index, rect] of rects.entries()) {
     const before = rects[index - 1];
-    return !before || rect.left < before.left ||
-      Math.abs(baseline(rect) - baseline(before)) > Math.min(rect.height, before.height) / 2;
+    if (!before || rect.left < before.left ||
+      Math.abs(baseline(rect) - baseline(before)) > Math.min(rect.height, before.height) / 2) lines.push([rect]);
+    else lines.at(-1)!.push(rect);
+  }
+  return lines;
+}
+
+/** Left-aligned lines must share one left edge. Floats, columns, indents and inside markers break that. */
+function startsEvenly(lines: DOMRect[][], block: Element) {
+  return /^(center|right|end)$/u.test(getComputedStyle(block).textAlign) ||
+    lines.every((line) => Math.abs(line[0]!.left - lines[0]![0]!.left) <= 2);
+}
+
+function tallest(line: DOMRect[]) {
+  return line.reduce((best, rect) => rect.height > best.height ? rect : best);
+}
+
+/** The largest line height among the words. A block's own value can be far smaller than its large text needs. */
+function pitchOf(nodes: Node[]) {
+  return Math.max(...nodes.map((node) =>
+    parseFloat(getComputedStyle(node.parentNode as Element).lineHeight) || Math.max(...textRects(node).map((rect) => rect.height))));
+}
+
+/** PowerPoint gives every line of a paragraph the same height, so all lines must sit on that grid. */
+function isEvenlySpaced(lines: DOMRect[][], pitch: number) {
+  const middle = (line: DOMRect[]) => tallest(line).top + tallest(line).height / 2;
+  return lines.every((line, index) => {
+    if (!index) return true;
+    const steps = (middle(line) - middle(lines[0]!)) / pitch;
+    return steps > 0.5 && Math.abs(steps - Math.round(steps)) * pitch <= Math.max(3, pitch / 10);
   });
-  return starts.every((rect) => Math.abs(rect.left - starts[0]!.left) <= 2);
 }
 
 function toColor(value: string) {
@@ -232,7 +261,8 @@ function span(left: number, right: number, union: Union, align: string) {
   return { x: middle - half, w: half * 2 };
 }
 
-function geometry(block: Element, rects: DOMRect[], origin: DOMRect) {
+function geometry(block: Element, lines: DOMRect[][], lineHeight: number, origin: DOMRect) {
+  const rects = lines.flat();
   const style = getComputedStyle(block);
   const frame = block.getBoundingClientRect();
   const edge = (...values: string[]) => values.reduce((sum, value) => sum + (parseFloat(value) || 0), 0);
@@ -243,10 +273,8 @@ function geometry(block: Element, rects: DOMRect[], origin: DOMRect) {
   const align = ({ center: 'center', right: 'right', end: 'right', justify: 'justify' } as Record<string, string>)[style.textAlign] ?? 'left';
   const { x, w } = span(frame.left + edge(style.borderLeftWidth, style.paddingLeft),
     frame.right - edge(style.borderRightWidth, style.paddingRight), union, align);
-  const lineHeight = parseFloat(style.lineHeight) || undefined;
-  const leading = lineHeight ? (lineHeight - rects[0]!.height) / 2 : 0;
-  return { x: x - origin.left, y: union.top - leading - origin.top, w, h: union.bottom - union.top + leading * 2, align,
-    ...(lineHeight !== undefined && { lineHeight }) };
+  const leading = (lineHeight - tallest(lines[0]!).height) / 2;
+  return { x: x - origin.left, y: union.top - leading - origin.top, w, h: union.bottom - union.top + leading * 2, align, lineHeight };
 }
 
 /** The lines and underline sources of one text node, or undefined when it must stay a picture. */
@@ -266,12 +294,16 @@ function measure({ block, items }: Block, root: Element) {
   const read = nodes.map((node) => readable(node, block, root));
   if (read.includes(undefined) || isMixed(block)) return undefined;
   const rects = read.flatMap((entry) => entry!.rects);
-  if (!rects.length || isCovered(rects, block) || !startsEvenly(rects, block)) return undefined;
+  if (!rects.length || isCovered(rects, block)) return undefined;
+  const lines = linesOf(rects);
+  const pitch = pitchOf(nodes);
+  if (!startsEvenly(lines, block) || !isEvenlySpaced(lines, pitch)) return undefined;
   const underlined = (node: Node) => node.nodeType === 3 && Boolean(underlines(node.parentNode as Element, block, root)?.length);
   const runs = toRuns(items.map((node) => toPiece(node, underlined(node))));
   if (!runs.length) return undefined;
   const decorated = read.flatMap((entry) => entry!.lines);
-  return { box: { ...geometry(block, rects, root.getBoundingClientRect()), runs }, nodes, decorated };
+  const written = runs.map((next) => next.text).join('').split('\n').filter((line) => line.trim()).length;
+  return { box: { ...geometry(block, lines, pitch, root.getBoundingClientRect()), wrap: lines.length > written, runs }, nodes, decorated };
 }
 
 /** A wrapper of its own hides the words without touching list markers or generated content. */
@@ -304,7 +336,7 @@ async function separateSlideText() {
 }
 
 const helpers = [isInline, ownBlock, textBlocks, words, hasEffect, isShifted, hasTextEffect, ancestors, underlines, hasPseudoText,
-  isMixed, textRects, isClipped, isCovered, startsEvenly, toColor, transformed, toPiece, collapsed, sameStyle, toRuns, span, geometry,
+  isMixed, textRects, isClipped, isCovered, linesOf, startsEvenly, tallest, pitchOf, isEvenlySpaced, toColor, transformed, toPiece, collapsed, sameStyle, toRuns, span, geometry,
   readable, measure, hideText];
 
 /** Evaluates to a promise of the slide's text. `__name` stands in for a helper some TS loaders inject. */

@@ -52,7 +52,7 @@ export function addSlideText(slide: PptxGenJS.Slide, boxes: readonly SlideTextBo
     const { x, w } = widened(box);
     slide.addText(textRuns(box.runs), {
       x: inches(x), y: inches(box.y), w: inches(w), h: inches(box.h), align: box.align,
-      margin: 0, fit: 'none', valign: 'top', wrap: true,
+      margin: 0, fit: 'none', valign: 'top', wrap: box.wrap ?? true,
       ...(box.lineHeight !== undefined && { lineSpacing: points(box.lineHeight) }),
     });
   }
