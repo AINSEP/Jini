@@ -32,6 +32,7 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
   private ownerApprovalPolicy: unknown;
   private personal: PersonalToolBinding | undefined;
   private asks = false;
+  private cwd: string | undefined;
   private readonly approvals = new CodexPersonalApprovals();
   private usage: Frame = {};
   private readonly streamedItems = new Set<unknown>();
@@ -207,7 +208,8 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
 
   private async askingParams() {
     try {
-      const read = await this.rpc('config/read', { includeLayers: false });
+      // Without the working folder, servers from the project's own config are left out.
+      const read = await this.rpc('config/read', { includeLayers: false, cwd: this.cwd });
       return codexAskingThreadParams({ config: read.config, hostServerName: this.ports.requiredServerName });
     } catch {
       this.ports.warn({ message: 'Codex could not list the personal MCP servers (CODEX_LIVE_PERSONAL_APPROVAL_UNSUPPORTED).' });
@@ -235,6 +237,7 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
     this.runId = input.runId;
     this.bound = true;
     this.personal = staged.personalTools;
+    this.cwd = input.cwd;
     let cancelled = false;
     const unsubscribe = this.ports.onCancelRequested({ runId: input.runId, listener: () => {
       cancelled = true;

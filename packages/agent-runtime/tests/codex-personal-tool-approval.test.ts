@@ -1,4 +1,7 @@
+import { EventEmitter } from 'node:events';
 import { expect, test, vi } from 'vitest';
+import type { RuntimeLiveSessionPorts } from '@jini-ai/core/contracts/agents/live-chat-session';
+import { createCodexLiveSession } from '../src/defs/codex/live-chat-session.js';
 import {
   CodexPersonalApprovals, codexAskingThreadParams, codexCanAsk, codexThreadAsks,
 } from '../src/defs/codex/personal-tool-approval.js';
@@ -38,4 +41,27 @@ test('approves only a named tool call whose turn is still open', async () => {
   const late = ask({ serverName: 'mail', _meta: meta }, vi.fn(() => new Promise<never>(() => {})));
   approvals.endTurn();
   expect(await late).toBe(false);
+});
+
+test("reads the config for the thread's working folder, so project servers are included", async () => {
+  const sent: { id?: number; method: string; params?: unknown }[] = [];
+  const stdout = new EventEmitter();
+  const results: Record<string, unknown> = { initialize: { userAgent: 'jini/0.170.0' }, 'config/read': { config: {} },
+    'thread/start': { thread: { id: 'thread-1' } } };
+  const stdin = { write: (line: string) => {
+    const frame = JSON.parse(line) as { id?: number; method: string; params?: unknown };
+    sent.push(frame);
+    if (frame.id !== undefined) queueMicrotask(() => stdout.emit('data', `${JSON.stringify({ id: frame.id, result: results[frame.method] })}\n`));
+  } };
+  const child = Object.assign(new EventEmitter(), { stdin, stdout, stderr: new EventEmitter() });
+  const ports = {
+    requiredServerName: 'jini', observeChild: () => () => {}, onCancelRequested: () => () => {}, adoptScratch: () => undefined,
+    warn: () => {}, live: { scheduler: { schedule: () => () => {} } },
+    scanControl: ({ feed }: { feed(line: string): void }) => ({ scanControlLines: (chunk: string) => chunk.split('\n').filter(Boolean).forEach(feed) }),
+  } as unknown as RuntimeLiveSessionPorts<never>;
+  const session = createCodexLiveSession(ports);
+  session.start({ child: child as never, runId: 'run-1', release: () => {} });
+  await session.bind({ input: { runId: 'run-1', cwd: '/work/project' }, launch: { config: 'c', servers: {}, invocation: { args: [] } },
+    staged: { closeToolConnection: undefined, personalTools: { approval: { approve: async () => ({ approved: true }) } } } });
+  expect(sent.find(frame => frame.method === 'config/read')?.params).toEqual({ includeLayers: false, cwd: '/work/project' });
 });
