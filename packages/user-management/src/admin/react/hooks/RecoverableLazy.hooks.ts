@@ -10,6 +10,6 @@ const bound = createRecoverableLazy({
 });
 
 /** A view whose failed import can be retried, built without reaching into another package's React kit. */
-export function recoverableLazy<P extends object>(load: () => Promise<{ default: ComponentType<P> }>, title: string) {
+export function recoverableLazy<P extends object>({ load, title }: { load: () => Promise<{ default: ComponentType<P> }>; title: string }) {
   return bound(load, title) as LazyExoticComponent<(props: P) => ReactElement>;
 }

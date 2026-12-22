@@ -7,7 +7,7 @@
  *
  * Uses `command` for invocation construction and a bounded shared probe for usage samples.
  */
-import { errorCodeOf } from "@jini-ai/core/primitives";
+import { errorCodeOf } from "@jini-ai/core/primitives/errors";
 import { spawn, type ChildProcess, type ChildProcessByStdio, type StdioOptions } from "node:child_process";
 import type { Readable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";

@@ -59,6 +59,7 @@
     "esbuild": "^0.28.1",
     "eslint": "^10.8.0",
     "eslint-plugin-sonarjs": "^4.2.0",
+    "jsdom": "^26.1.0",
     "knip": "5.64.1",
     "oxlint": "1.95.0",
     "semver": "^7.6.2",

@@ -3,7 +3,7 @@
   "tools": [
     {
       "name": "scheduler_context",
-      "description": "Read the current time, workspace IANA zone and registered job schemas before interpreting a schedule.",
+      "description": "Read the current time, workspace time zone and registered job schemas.\nUse when: You are about to interpret a time or build a schedule.\nDon't use when: You want the saved schedules. Use scheduler_list.\nArguments: None.\nReturns: The current time, IANA time zone and job handlers with their schemas.\nSide effects: Reads the workspace scheduler.\nFails when: the workspace has no scheduler (SCHEDULER_UNAVAILABLE).",
       "effect": "read",
       "module": "tools/context.mjs",
       "inputSchema": {
@@ -11,11 +11,23 @@
         "properties": {},
         "required": [],
         "additionalProperties": false
-      }
+      },
+      "metadata": {
+        "title": "Read scheduler context",
+        "search": {
+          "keywords": "scheduler clock time zone current now job types handlers schemas context",
+          "queries": [
+            "What time zone does the scheduler use and what time is it now?",
+            "Which scheduled job types can this workspace run?",
+            "Show the scheduler job handler schemas before I build a schedule."
+          ]
+        }
+      },
+      "purpose": "Read the current time, workspace time zone and registered job schemas."
     },
     {
       "name": "scheduler_create",
-      "description": "Create a scheduled job or a reminder with either an explicit instant or an event anchor.",
+      "description": "Create a scheduled job or a reminder.\nUse when: The person asks for a reminder or for work to run later or repeatedly.\nDon't use when: You want to change an existing schedule. Use scheduler_update.\nArguments: Either remind, with text and an explicit instant or an event anchor, or name, schedule and job. Call scheduler_context first for job schemas.\nReturns: The saved schedule.\nSide effects: Saves a schedule that will run in this workspace.\nFails when: the workspace has no scheduler (SCHEDULER_UNAVAILABLE), the time has no offset (INVALID_SCHEDULE), or the anchor event is missing (ROUTINE_ANCHOR_MISSING).",
       "effect": "write",
       "module": "tools/create.mjs",
       "inputSchema": {
@@ -451,11 +463,23 @@
           }
         },
         "additionalProperties": false
-      }
+      },
+      "metadata": {
+        "title": "Create a schedule or reminder",
+        "search": {
+          "keywords": "schedule create new reminder remind later recurring daily weekly job timer alarm",
+          "queries": [
+            "Remind me tomorrow at 9am to send the invoice.",
+            "Create a schedule that runs this agent job every Monday morning.",
+            "Set up a recurring daily job that checks for new signups."
+          ]
+        }
+      },
+      "purpose": "Create a scheduled job or a reminder."
     },
     {
       "name": "scheduler_list",
-      "description": "List saved schedules by optional offset and limit.",
+      "description": "List saved schedules.\nUse when: You need the schedules or their IDs.\nDon't use when: You want past runs. Use scheduler_history.\nArguments: Optional offset and limit.\nReturns: A page of saved schedules.\nSide effects: Reads the workspace scheduler.\nFails when: the workspace has no scheduler (SCHEDULER_UNAVAILABLE).",
       "effect": "read",
       "module": "tools/list.mjs",
       "inputSchema": {
@@ -472,11 +496,23 @@
         },
         "required": [],
         "additionalProperties": false
-      }
+      },
+      "metadata": {
+        "title": "List schedules",
+        "search": {
+          "keywords": "schedules list saved scheduled jobs reminders upcoming next run overview show all",
+          "queries": [
+            "List all my saved schedules.",
+            "Which reminders and scheduled jobs are set up in this workspace?",
+            "Show every schedule with its next run time."
+          ]
+        }
+      },
+      "purpose": "List saved schedules."
     },
     {
       "name": "scheduler_history",
-      "description": "Read recent run history, optionally for one schedule, before a sequence cursor.",
+      "description": "Read recent scheduled run history.\nUse when: You need to know what ran and how it ended.\nDon't use when: You want upcoming or saved schedules. Use scheduler_list.\nArguments: Optional schedule id, and before, a sequence cursor for older runs.\nReturns: Recent runs.\nSide effects: Reads the workspace scheduler.\nFails when: the workspace has no scheduler (SCHEDULER_UNAVAILABLE).",
       "effect": "read",
       "module": "tools/history.mjs",
       "inputSchema": {
@@ -493,11 +529,23 @@
         },
         "required": [],
         "additionalProperties": false
-      }
+      },
+      "metadata": {
+        "title": "Read schedule run history",
+        "search": {
+          "keywords": "schedule run history past runs results outcome failed succeeded log previous",
+          "queries": [
+            "Show the run history for my scheduled job.",
+            "Did the last scheduled runs succeed or fail?",
+            "What happened the previous times this schedule ran?"
+          ]
+        }
+      },
+      "purpose": "Read recent scheduled run history."
     },
     {
       "name": "scheduler_update",
-      "description": "Change a saved schedule by ID.",
+      "description": "Change a saved schedule.\nUse when: The person changes the timing, job or settings of a schedule.\nDon't use when: You only need to stop or restart it. Use scheduler_pause or scheduler_resume.\nArguments: id and patch, plus optional expectedRevision.\nReturns: The updated schedule.\nSide effects: Replaces the saved values named in the patch.\nFails when: the workspace has no scheduler (SCHEDULER_UNAVAILABLE), or the schedule or revision does not match.",
       "effect": "write",
       "module": "tools/update.mjs",
       "inputSchema": {
@@ -818,11 +866,23 @@
           "patch"
         ],
         "additionalProperties": false
-      }
+      },
+      "metadata": {
+        "title": "Update a schedule",
+        "search": {
+          "keywords": "schedule update edit change modify reschedule rename time frequency job settings",
+          "queries": [
+            "Change my schedule to run at 8am instead.",
+            "Edit the name and frequency of an existing scheduled job.",
+            "Reschedule my reminder to Friday afternoon."
+          ]
+        }
+      },
+      "purpose": "Change a saved schedule."
     },
     {
       "name": "scheduler_pause",
-      "description": "Pause a saved schedule.",
+      "description": "Pause a saved schedule.\nUse when: The person wants a schedule to stop running for now.\nDon't use when: You want to remove it. Use scheduler_cancel.\nArguments: id, plus optional expectedRevision.\nReturns: The paused schedule.\nSide effects: Stops future runs until it is resumed.\nFails when: the workspace has no scheduler (SCHEDULER_UNAVAILABLE), or the schedule or revision does not match.",
       "effect": "write",
       "module": "tools/pause.mjs",
       "inputSchema": {
@@ -841,11 +901,23 @@
           "id"
         ],
         "additionalProperties": false
-      }
+      },
+      "metadata": {
+        "title": "Pause a schedule",
+        "search": {
+          "keywords": "schedule pause suspend hold disable temporarily stop job reminder for now",
+          "queries": [
+            "Pause my daily scheduled job for now.",
+            "Temporarily suspend this schedule without deleting it.",
+            "Hold the weekly scheduled report while I am away."
+          ]
+        }
+      },
+      "purpose": "Pause a saved schedule."
     },
     {
       "name": "scheduler_resume",
-      "description": "Resume a paused schedule.",
+      "description": "Resume a paused schedule.\nUse when: The person wants a paused schedule to run again.\nDon't use when: You want a new schedule. Use scheduler_create.\nArguments: id, plus optional expectedRevision.\nReturns: The resumed schedule.\nSide effects: Future runs start again.\nFails when: the workspace has no scheduler (SCHEDULER_UNAVAILABLE), or the schedule or revision does not match.",
       "effect": "write",
       "module": "tools/resume.mjs",
       "inputSchema": {
@@ -864,11 +936,23 @@
           "id"
         ],
         "additionalProperties": false
-      }
+      },
+      "metadata": {
+        "title": "Resume a schedule",
+        "search": {
+          "keywords": "schedule resume unpause restart enable reactivate paused job reminder continue again",
+          "queries": [
+            "Resume the paused schedule.",
+            "Turn my suspended scheduled job back on.",
+            "Unpause the weekly report schedule so it runs again."
+          ]
+        }
+      },
+      "purpose": "Resume a paused schedule."
     },
     {
       "name": "scheduler_cancel",
-      "description": "Cancel an active run by run ID, or delete the schedule if no run ID is given.",
+      "description": "Cancel an active run or delete a schedule.\nUse when: The person wants a run stopped or a schedule removed.\nDon't use when: You want to stop it only for now. Use scheduler_pause.\nArguments: id, plus optional expectedRevision. Give runId to cancel that run; without it the schedule is deleted.\nReturns: The cancel or delete result.\nSide effects: Stops the run, or permanently deletes the schedule.\nFails when: the workspace has no scheduler (SCHEDULER_UNAVAILABLE), or the schedule, run or revision does not match.",
       "effect": "write",
       "module": "tools/cancel.mjs",
       "inputSchema": {
@@ -891,7 +975,19 @@
           "id"
         ],
         "additionalProperties": false
-      }
+      },
+      "metadata": {
+        "title": "Cancel a schedule or run",
+        "search": {
+          "keywords": "schedule cancel delete remove reminder job stop running run permanently",
+          "queries": [
+            "Cancel my reminder about the invoice.",
+            "Delete this scheduled job permanently.",
+            "Stop the scheduled run that is in progress right now."
+          ]
+        }
+      },
+      "purpose": "Cancel an active run or delete a schedule."
     }
   ]
 }

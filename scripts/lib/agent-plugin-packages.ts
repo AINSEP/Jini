@@ -74,19 +74,20 @@ export function defineAgentPluginPackages(
 
 const sourceRow = (name: string): AgentPluginPackageRow => ({ name, sourceDir: `${sourceRoot}${name}` });
 
+const OFFICE_SUBPATHS = {
+  docs: 'docs/page.mjs', spreadsheets: 'spreadsheets/page.mjs', slides: 'slides/page.mjs',
+  pdf: 'pdf/page.mjs', export: 'export/page.mjs', notes: 'notes/page.mjs', stickies: 'stickies/page.mjs',
+  'styles.css': 'ui/styles.css',
+};
+
 /** Reviewed rows, in name order. INT is the only editor; a row lands with its complete source folder
  * and its exports/files entries in packages/agent-plugins/package.json. */
 export const agentPluginPackages = defineAgentPluginPackages({ rows: [
-  'ai-engineering', 'ainsep-browser', 'calendar', 'calendly', 'charts-echarts', 'charts-recharts', 'cloudflare', 'commerce', 'composio', 'database',
-  'design-taste', 'diagrams', 'expo-rn', 'ffmpeg-transcode', 'fly', 'formspree', 'github', 'github-pages', 'google-forms', 'google-login', 'google-workspace',
-  'higgsfield-media', 'jev', 'kuinetic', 'langfuse', 'meilisearch', 'netlify', 'opentelemetry', 'operations', 'posthog', 'railway', 'react',
-  'render', 'resend', 's3-compatible', 'sentry', 'shadcn-ui', 'shopify', 'site-compliance', 'site-import', 'slide-design', 'software-engineering',
-  'spreadsheets', 'stripe', 'supabase', 'ui-ux-design', 'vercel', 'notion', 'security-guidance', 'web-search', 'apply-to-jobs', 'home-assistant', 'meetings', 'computer-use', 'weather', 'wordpress',
-].map(sourceRow).concat({
-  ...sourceRow('office'),
-  subpaths: {
-    docs: 'docs/page.mjs', spreadsheets: 'spreadsheets/page.mjs', slides: 'slides/page.mjs',
-    pdf: 'pdf/page.mjs', export: 'export/page.mjs', notes: 'notes/page.mjs', stickies: 'stickies/page.mjs',
-    'styles.css': 'ui/styles.css',
-  },
-}) });
+  'ai-engineering', 'ainsep-browser', 'apply-to-jobs', 'calendar', 'calendly', 'charts-echarts', 'charts-recharts', 'cloudflare', 'commerce',
+  'composio', 'computer-use', 'database', 'design-taste', 'diagrams', 'discord', 'email', 'expo-rn', 'ffmpeg-transcode', 'fly', 'formspree',
+  'github', 'github-pages', 'gmail', 'google-forms', 'google-login', 'google-workspace', 'higgsfield-media', 'home-assistant', 'jev', 'kuinetic',
+  'langfuse', 'meetings', 'meilisearch', 'netlify', 'notion', 'office', 'opentelemetry', 'operations', 'posthog', 'railway', 'react', 'render',
+  'resend', 's3-compatible', 'scheduler', 'security-guidance', 'sentry', 'shadcn-ui', 'shopify', 'signal', 'site-compliance', 'site-import', 'slack',
+  'slide-design', 'software-engineering', 'spreadsheets', 'stripe', 'supabase', 'telegram', 'ui-ux-design', 'vercel', 'weather', 'web-search',
+  'whatsapp', 'wordpress',
+].map(name => name === 'office' ? { ...sourceRow(name), subpaths: OFFICE_SUBPATHS } : sourceRow(name)) });

@@ -11,7 +11,7 @@
  * proxy-config tools; owns no other sibling dependency.
  */
 import { execFileSync } from "node:child_process";
-import { captureLineTail } from "@jini-ai/core/text";
+import { captureLineTail } from "@jini-ai/core/text/line-tail";
 
 export type SystemProxyCommandRunner = (command: string, args: string[]) => string;
 

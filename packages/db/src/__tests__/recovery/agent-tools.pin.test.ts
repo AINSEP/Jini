@@ -31,8 +31,8 @@ describe("createRecoveryAgentToolCatalog pin", () => {
   it("cites the host specification id only when one is passed", () => {
     const deepLink = (citation?: string) => createRecoveryAgentToolCatalog(args, citation === undefined ? {} : { resolveDeepLinkCitation: citation })
       .find((tool) => tool.name === "recovery_resolve_deep_link")!.description;
-    expect(deepLink("SPEC-123")).toContain("deep-link envelope server-side (SPEC-123): looks up");
-    expect(deepLink()).toContain("deep-link envelope server-side: looks up");
+    expect(deepLink("SPEC-123")).toContain("You have a timeline link envelope (SPEC-123) and want");
+    expect(deepLink()).toContain("You have a timeline link envelope and want");
   });
 
   it("never emits a credential value or a secret-bearing input property", () => {

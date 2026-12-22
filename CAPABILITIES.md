@@ -174,9 +174,10 @@ branch and approve the PR with the gap label.
 | I want to… | Entry point | Use | Guard keywords | Guard dependencies | Guard signals |
 |---|---|---|---|---|---|
 | Parse CSV lead imports and other delimited tables | `@jini-ai/file-processor` | `createFileReader` | csv parser, lead import | papaparse | |
+| Write and merge PDF files | `@jini-ai/file-processor/write/pdf` | `pdfExporter` | pdf export library | pdf-lib | |
 | Read spreadsheet tables from Excel workbooks | `@jini-ai/file-processor/read/xlsx` | `xlsxExtractor` | spreadsheets plugin, spreadsheet parser, arquero | | |
 | Serve an MCP tool over stdio JSON-RPC | `@jini-ai/mcp` | `createMcpToolServer` | stdio jsonrpc, mcp tool server |
-| Schedule and persist cron routines | `@jini-ai/daemon` | `RoutineService` | scheduler, croner, node cron | node-cron, croner | setInterval |
+| Schedule and persist cron routines and compute the next occurrence | `@jini-ai/daemon` | `RoutineService` | scheduler, croner, node cron, next occurrence | node-cron, croner | setInterval |
 | Deliver webhooks through a stored destination | `@jini-ai/integrations/webhooks` | `startWebhookDeliveryWorker` | webhook delivery | @slack/webhook | https://hooks.slack.com/services/, https://discord.com/api/webhooks/, https://discordapp.com/api/webhooks/ |
 | Persist and search agent notes and memory | `@jini-ai/memory` | `createNoteStore` | packages memory, agent memory, note store |
 | Capture push-to-talk microphone input | `@jini-ai/voice/react` | `usePushToTalk` | push to talk |

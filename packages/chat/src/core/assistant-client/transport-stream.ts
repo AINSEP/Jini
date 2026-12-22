@@ -7,7 +7,7 @@ import type { RunAgentPayload } from "../run-events/entry.js";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 import type { AssistantTransportPorts } from "./transport.js";
 
-interface ByokFrameContext { collected: AgentEvent[]; handlers: RunHandlers; finish: () => void }
+interface ByokFrameContext { collected: AgentEvent[]; handlers: RunHandlers; finish: () => void; providerFailed?: boolean }
 function reportProviderFailure(ctx: ByokFrameContext, payload: unknown): void {
   const failure = fromThrown({ error: payload }, { code: 'BYOK_FAILED' });
   const label = failure.code === 'BYOK_FAILED' ? failure.vendorMessage ?? 'BYOK turn failed' : failureReason({ failure });
@@ -15,6 +15,7 @@ function reportProviderFailure(ctx: ByokFrameContext, payload: unknown): void {
   ctx.collected.push(notice);
   ctx.handlers.onEvent(notice);
   // An error frame carries evidence; only the provider's end frame settles the turn.
+  ctx.providerFailed = true;
   ctx.handlers.onError(Object.assign(new Error(label), { failure, code: failure.code }));
 }
 
@@ -118,7 +119,9 @@ export function handleByokFrame(
       ctx.collected.push(notice);
       ctx.handlers.onEvent(notice);
     }
-    ctx.handlers.onTurnState?.(providerOutcome(frame.data));
+    const outcome = providerOutcome(frame.data);
+    // A later "stop" does not erase an error already reported in this turn.
+    ctx.handlers.onTurnState?.(ctx.providerFailed && outcome === 'succeeded' ? 'failed' : outcome);
     ctx.finish();
   }
 }
@@ -162,9 +165,11 @@ export async function consumeByokStream(
   { transport, body, ctx }: { transport: TransportCtx; body: ReadableStream<Uint8Array>; ctx: ByokStreamContext },
   _optional: Record<string, never> = {},
 ): Promise<void> {
+  // One context for the whole stream, so an error frame is remembered at the end frame.
+  const frames: ByokFrameContext = { collected: ctx.collected, handlers: ctx.handlers, finish: ctx.finish };
   try {
     for await (const frame of runEvents.readSseFrames({ body }, {})) {
-      handleByokFrame({ transport, frame, ctx: { collected: ctx.collected, handlers: ctx.handlers, finish: ctx.finish } });
+      handleByokFrame({ transport, frame, ctx: frames });
     }
     ctx.finish();
   } catch (error) {

@@ -83,6 +83,6 @@ test("registration is read-only with derived risk none, an empty closed schema, 
   assert.equal(tool.descriptor.metadata, undefined);
   const { description } = tool.descriptor;
   assert.ok(description, "the tool must describe itself");
-  assert.match(description, /public.*content/i);
-  assert.match(description, /coverage/i);
+  assert.match(description, /translate the public site/i);
+  assert.match(description, /may not translate every label/i);
 });
