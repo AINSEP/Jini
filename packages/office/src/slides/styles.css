@@ -154,7 +154,9 @@
 .jini-office-slide-properties > .jini-office-slide-hint { margin-block-start: var(--jini-office-slides-space-3, var(--jini-space-3, 0.75rem)); }
 .jini-office-slide-reference { overflow-wrap: anywhere; }
 
+/* Padding counts towards the width, or the presenter's exit button leaves the window. */
 .jini-office-slide-modal {
+  box-sizing: border-box;
   color: var(--jini-office-slides-fg, var(--jini-text, CanvasText)); background: var(--jini-office-slides-surface, var(--jini-surface, Canvas)); border: var(--jini-office-slides-border-width, var(--jini-border-width, 1px)) solid var(--jini-office-slides-border, var(--jini-border, GrayText));
   border-radius: var(--jini-office-slides-r-md, var(--jini-radius-md, .375rem)); padding: var(--jini-office-slides-space-5, var(--jini-space-5, 1.25rem)); width: min(520px, calc(100% - 32px)); max-height: calc(100dvh - 32px);
   box-shadow: var(--jini-office-slides-shadow-md, var(--jini-shadow-md, none));
