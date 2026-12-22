@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const css = readFileSync(new URL('../../styles/header-actions-menu.css', import.meta.url), 'utf8');
-const component = readFileSync(new URL('../../react/components/HeaderActionsMenu.tsx', import.meta.url), 'utf8');
+const css = readFileSync(path.resolve(__dirname, '../../styles/header-actions-menu.css'), 'utf8');
+const component = readFileSync(path.resolve(__dirname, '../../react/components/HeaderActionsMenu.tsx'), 'utf8');
 
 describe('header actions menu stylesheet', () => {
   it('styles every class the component renders, without outranking a host rule', () => {
