@@ -90,3 +90,17 @@ describe('private key headers', () => {
     expect(lines.redact({ text: 'next line' })).toBe('next line');
   });
 });
+
+// The separator pattern repeats inside a repeated group, so a header with no END line must not backtrack badly.
+describe('private key rules on hostile text', () => {
+  const fillers = [' ', '\r\n', '<', '<a>', '\\', '\\n', '.', 'the key ', '- ', '// ', '"> ', 'Version: ', 'a\n', `${BEGIN} `];
+
+  it.each(fillers)('stays linear on 200 KB of %j after a BEGIN line', filler => {
+    const text = `${BEGIN}${filler.repeat(Math.ceil(200_000 / filler.length))}!`;
+    const started = performance.now();
+    redactVendorKeys({ text });
+    createPrivateKeyLineRedactor({}).redact({ text });
+    // Linear work takes milliseconds; quadratic work on this much text takes far longer.
+    expect(performance.now() - started).toBeLessThan(2000);
+  });
+});
