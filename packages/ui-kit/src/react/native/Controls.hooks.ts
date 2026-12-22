@@ -18,7 +18,7 @@ export function useNativeButton(required: ButtonProps, _optional: Record<string,
 }
 export function useNativeIconButton(required: IconButtonProps, _optional: Record<string, never> = {}) {
   const { onPress, onClick, ...button } = required;
-  const vm = useNativeButton(button);
+  const vm = useNativeButton({ ...button, variant: button.variant ?? 'ghost' });
   return { ...vm, props: {
     ...vm.props,
     'data-jini-part': button.attrs?.['data-jini-part'] ?? 'kit.icon-button',
