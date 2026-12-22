@@ -212,7 +212,7 @@ export function recordFinishedOperation({ port, operation }: { port: Observabili
 
 /* ---------- timing reports over a local trace store ---------- */
 export type TraceTimingSort = 'count' | 'failed' | 'p50' | 'p90' | 'p95' | 'p99' | 'max' | 'total' | 'lastSeen';
-export interface TraceTimingFilter {
+export interface TraceTimingFilter extends TraceLaunchFilter {
  /** Epoch milliseconds, inclusive, compared with each row's start. Without `since` a reader covers
   * the 24 hours before `until` (or now); `0` reads everything. */
  since?: number;
@@ -263,8 +263,7 @@ export interface SlowTrace {
  children: readonly TimedTraceSpan[];
  childrenTruncated: boolean;
 }
-/** The two reads a host hands to the timing tools; a trace store implements it over its own file. */
-export interface TraceTimingExampleQuery {
+export interface TraceTimingExampleQuery extends TraceLaunchFilter {
   kind: string;
   /** The grouped name exactly as a report row gives it. */
   name: string;
@@ -295,7 +294,54 @@ export interface TraceSpansQuery {
  /** Bounded by the reader. */
  limit?: number;
 }
+/** Narrows a read to the launches of one host version or processor architecture. */
+export interface TraceLaunchFilter {
+ /** The host's own version, exactly as it was recorded. */
+ appVersion?: string;
+ /** As `process.arch` names it, e.g. `arm64`. */
+ arch?: string;
+}
+/** `ended_unexpectedly`: no clean stop and its process is gone. `unknown`: it cannot be told. */
+export type TraceLaunchStatus = 'stopped' | 'running' | 'ended_unexpectedly' | 'unknown';
+/** One process start. */
+export interface TraceLaunch {
+ launchId: string;
+ app: string;
+ scenario: string;
+ commit: string;
+ appVersion: string | null;
+ os: string;
+ osVersion: string;
+ arch: string;
+ cpuModel: string | null;
+ computerModel: string | null;
+ memoryBytes: number;
+ nodeVersion: string;
+ electronVersion: string | null;
+ /** Epoch milliseconds, as are the two times after it. */
+ startedAt: number;
+ /** Last sign of life, refreshed about once a minute. */
+ lastSeenAt: number;
+ /** Null without a clean stop. */
+ stoppedAt: number | null;
+ status: TraceLaunchStatus;
+}
+export interface TraceLaunchesQuery extends TraceLaunchFilter {
+ /** A launch is listed when it was alive at any time between these two. */
+ since?: number;
+ until?: number;
+ /** Bounded by the reader. */
+ limit?: number;
+}
+export interface TraceLaunches {
+ /** Newest start first. */
+ launches: readonly TraceLaunch[];
+ truncated: boolean;
+}
+/** The reads a host hands to the timing tools; a trace store implements it over its own file. */
 export interface TraceTimingsReader {
+ /** Absent on a reader that keeps no launch records. */
+ readLaunches?(query?: TraceLaunchesQuery): Promise<TraceLaunches>;
  /** One trace for a drill-down, whatever its age. Absent on a reader that cannot look one up. */
  readTraceSpans?(query: TraceSpansQuery): Promise<TraceSpans>;
  readExamples(query: TraceTimingExampleQuery): Promise<readonly TraceTimingExample[]>;

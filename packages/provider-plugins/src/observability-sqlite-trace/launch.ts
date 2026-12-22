@@ -128,7 +128,7 @@ async function stampRows(db: SqliteTraceDatabase, launchId: string): Promise<voi
 }
 
 /** A launch still beating within this long is taken to be running. */
-const RUNNING_WITHIN_MS = 3 * HEARTBEAT_MS;
+export const RUNNING_WITHIN_MS = 3 * HEARTBEAT_MS;
 
 /** Removes finished launches, keeping this process's own and any other that is still running. */
 export async function clearLaunches(db: SqliteTraceDatabase, { before, now }: { before: number | undefined; now: number }): Promise<void> {

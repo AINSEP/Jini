@@ -454,6 +454,32 @@ The same reports from a shell: `node trace-run.mjs <trace.sqlite> --timings` (or
 `--since` (`--since 0` for all time), `--until`, `--kind`, `--name`, `--limit`, `--sort` and `--json`. For the assistant, pass
 `createTraceTimingsReader({ path })` as `traceTimings` to the observability tools.
 
+All three row reads also take `appVersion` and `arch`, to compare builds or machines. They match
+the launch that wrote the row, so rows with no launch record are left out when either is given.
+
+### Launches and unexpected ends
+
+```ts
+import { readTraceLaunches } from '@jini-ai/provider-plugins/observability-sqlite-trace/reader';
+
+const { launches, truncated } = await readTraceLaunches({ path }, { since: 0, appVersion: '2.1.0' });
+// Newest first: { launchId, appVersion, os, osVersion, arch, computerModel, ..., startedAt,
+//   lastSeenAt, stoppedAt, status }
+```
+
+A launch is listed when it was alive in the window (the same 24-hour default). `status` is:
+
+- `stopped`: `dispose` recorded a clean stop.
+- `running`: no stop recorded, and its process is still there.
+- `ended_unexpectedly`: no stop recorded and the process is gone, or its pid now belongs to a
+  process that started after the launch was last seen.
+- `unknown`: a process holds the pid but its start time cannot be read (Windows, or no `ps`), the
+  launch has not been seen for three minutes, and the machine has not restarted since.
+
+The status is judged from the process list of the machine doing the read, so it is meaningless for a
+file copied from another machine or written from another container. A process killed before its
+queued stop was written also reads as `ended_unexpectedly`.
+
 - Percentiles are nearest-rank: the smallest recorded duration at or above that share of the rows.
 - Work that is still running is left out.
 - Requests group by method and route pattern, never by the raw path.

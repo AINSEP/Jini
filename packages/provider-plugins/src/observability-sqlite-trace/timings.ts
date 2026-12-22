@@ -7,10 +7,12 @@
 import { existsSync } from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
 import type {
-  OperationAttributes, SlowTrace, TimedTraceSpan, TraceSpans, TraceSpansQuery, TraceTimingExample, TraceTimingExampleQuery, TraceTimingFilter,
+  OperationAttributes, SlowTrace, TimedTraceSpan, TraceLaunch, TraceLaunches, TraceLaunchesQuery, TraceLaunchFilter,
+  TraceSpans, TraceSpansQuery, TraceTimingExample, TraceTimingExampleQuery, TraceTimingFilter,
   TraceTimingRow, TraceTimingSort, TraceTimingsQuery, TraceTimingsReader, TraceTimingsReport,
 } from '@jini-ai/core/contracts/observability';
 import type { SqliteTraceRow, SqlValue } from './contract.js';
+import { launchStatus, probeProcess, type ProcessProbe } from './launch-status.js';
 import { checkTraceSchema } from './node-database.js';
 
 const DEFAULT_GROUPS = 50;
@@ -20,6 +22,8 @@ const MAX_SLOWEST = 100;
 const MAX_CHILDREN = 200;
 const DEFAULT_TRACE_SPANS = 200;
 const MAX_TRACE_SPANS = 1_000;
+const DEFAULT_LAUNCHES = 50;
+const MAX_LAUNCHES = 500;
 const DEFAULT_WINDOW_MS = 24 * 60 * 60 * 1000;
 /** The most rows one percentile report ranks; older rows in the window are left out. */
 const MAX_SAMPLES = 200_000;
@@ -29,6 +33,8 @@ export interface TraceTimingSource {
   /** Epoch milliseconds, for the default window. */
   now?: () => number;
   maxSamples?: number;
+  /** How a launch's process is looked up. */
+  processProbe?: ProcessProbe;
 }
 
 export class TraceTimingError extends Error {
@@ -53,11 +59,32 @@ const SPAN_NAME = `CASE WHEN kind = 'http.request' THEN
 // The window goes into each branch, so the time index is used whether or not SQLite pushes a filter down.
 const IN_WINDOW = 'started_at BETWEEN (SELECT since FROM bounds) AND (SELECT until FROM bounds)';
 
+interface FileShape { hasAbandoned: boolean; hasLaunches: boolean }
+
+/** The `launches` rows a version or architecture filter picks. */
+function launchConditions({ appVersion, arch }: TraceLaunchFilter): { sql: string[]; params: SqlValue[] } {
+  const used = Object.entries({ 'app_version = ?': appVersion, 'arch = ?': arch })
+    .filter((entry): entry is [string, string] => Boolean(entry[1]));
+  return { sql: used.map(([sql]) => sql), params: used.map(([, value]) => value) };
+}
+
+/** A CTE naming the picked launches, and the condition that keeps their rows. A file that never
+ * recorded a launch has nothing a filter can match. */
+function launchFilter(filter: TraceLaunchFilter, { hasLaunches }: FileShape): { cte: string; only: string; params: SqlValue[] } {
+  const { sql, params } = launchConditions(filter);
+  if (!sql.length) return { cte: '', only: '', params: [] };
+  if (!hasLaunches) return { cte: '', only: ' AND 0', params: [] };
+  return {
+    cte: `picked(id) AS (SELECT launch_id FROM launches WHERE ${sql.join(' AND ')}), `,
+    only: ' AND launch_id IN (SELECT id FROM picked)', params,
+  };
+}
+
 /** Every finished, timed piece of work in the window. A budget row marks a cut, not work, so it has no
- * duration. Binds the window's two ends first. */
-function samples({ hasAbandoned }: { hasAbandoned: boolean }): string {
-  const finished = `${IN_WINDOW} AND ended_at IS NOT NULL`;
-  return `bounds(since, until) AS (VALUES (?, ?)), samples(kind, name, started_at, duration, failed, outcome, attributes, trace_id) AS (
+ * duration. Binds the window's two ends first, then the launch filter's values. */
+function samples({ hasAbandoned }: FileShape, launches: { cte: string; only: string }): string {
+  const finished = `${IN_WINDOW} AND ended_at IS NOT NULL${launches.only}`;
+  return `bounds(since, until) AS (VALUES (?, ?)), ${launches.cte}samples(kind, name, started_at, duration, failed, outcome, attributes, trace_id) AS (
     SELECT kind, ${SPAN_NAME}, started_at, max(ended_at - started_at, 0), failed, outcome, attributes, trace_id
       FROM spans WHERE ${finished} AND kind <> 'budget'
     UNION ALL SELECT 'tool_call', name, started_at, max(ended_at - started_at, 0), is_error, NULL, '{}', trace_id
@@ -102,7 +129,7 @@ function conditions({ kinds, nameContains }: TraceTimingFilter): { sql: string; 
 type Query = (sql: string, params?: readonly SqlValue[]) => SqliteTraceRow[];
 
 /** Runs `work` on one read snapshot, so a writing app cannot change the data between its queries. */
-async function withTraceFile<T>(path: string, work: (query: Query, shape: { hasAbandoned: boolean }) => T): Promise<T> {
+async function withTraceFile<T>(path: string, work: (query: Query, shape: FileShape) => T): Promise<T> {
   if (!existsSync(path)) throw new TraceTimingError('sqlite_trace_file_not_found', `Trace file not found: ${path}`);
   // Loaded here so that importing the reader's other functions does not load the SQLite module.
   const { DatabaseSync: Database } = process.getBuiltinModule('node:sqlite');
@@ -113,7 +140,8 @@ async function withTraceFile<T>(path: string, work: (query: Query, shape: { hasA
     const query: Query = (sql, params = []) => sqlite.prepare(sql).all(...params);
     const columns = query(`SELECT name FROM pragma_table_info('tool_calls')`).map(row => row.name);
     if (!columns.length) throw new TraceTimingError('sqlite_trace_not_a_trace_file', `File holds no trace tables: ${path}`);
-    return work(query, { hasAbandoned: columns.includes('abandoned') });
+    const hasLaunches = query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'launches'").length > 0;
+    return work(query, { hasAbandoned: columns.includes('abandoned'), hasLaunches });
   } finally {
     sqlite.close();
   }
@@ -144,7 +172,9 @@ export async function readTraceTimings(source: TraceTimingSource, query: TraceTi
   }
   const where = conditions(query);
   const window = windowOf(query, now);
-  const rows = await withTraceFile(path, (run, shape) => run(`WITH ${samples(shape)}, recent AS (
+  const rows = await withTraceFile(path, (run, shape) => {
+    const launches = launchFilter(query, shape);
+    return run(`WITH ${samples(shape, launches)}, recent AS (
       SELECT kind, name, started_at, duration, failed FROM samples ${where.sql} ORDER BY started_at DESC LIMIT ?
     ), ranked AS (
       SELECT kind, name, started_at, duration, failed,
@@ -156,7 +186,8 @@ export async function readTraceTimings(source: TraceTimingSource, query: TraceTi
       ${percentile(50)} AS p50, ${percentile(90)} AS p90, ${percentile(95)} AS p95, ${percentile(99)} AS p99,
       max(duration) AS max_ms, sum(duration) AS total_ms, max(started_at) AS last_seen
     FROM ranked GROUP BY kind, name ORDER BY ${sort} DESC, kind, name LIMIT ?`,
-  [...window, ...where.params, maxSamples + 1, maxSamples, limit + 1]));
+    [...window, ...launches.params, ...where.params, maxSamples + 1, maxSamples, limit + 1]);
+  });
   return { rows: rows.slice(0, limit).map(timingRow), truncated: rows.length > limit || Number(rows[0]?.sampled) > maxSamples };
 }
 
@@ -192,15 +223,22 @@ export async function readSlowestTraces({ path, now }: TraceTimingSource, filter
   const limit = boundedLimit({ limit: filter.limit, fallback: DEFAULT_SLOWEST, max: MAX_SLOWEST });
   const where = conditions(filter);
   const window = windowOf(filter, now);
-  return withTraceFile(path, query => query(`SELECT * FROM (SELECT ${SPAN_COLUMNS} FROM spans
-        WHERE started_at BETWEEN ? AND ? AND ended_at IS NOT NULL AND kind <> 'budget')
-      ${where.sql} ORDER BY duration DESC, started_at, span_id LIMIT ?`, [...window, ...where.params, limit]).map(root => {
-    const children = descendants(query, root);
-    return {
-      traceId: root.trace_id === null ? null : String(root.trace_id), span: timedSpan(root),
-      children: children.slice(0, MAX_CHILDREN).map(timedSpan), childrenTruncated: children.length > MAX_CHILDREN,
-    };
-  }));
+  return withTraceFile(path, (query, shape) => {
+    const launches = launchFilter(filter, shape);
+    const picked = launches.cte ? `WITH ${launches.cte.slice(0, -2)} ` : '';
+    return query(`${picked}SELECT * FROM (SELECT ${SPAN_COLUMNS} FROM spans
+          WHERE started_at BETWEEN ? AND ? AND ended_at IS NOT NULL AND kind <> 'budget'${launches.only})
+        ${where.sql} ORDER BY duration DESC, started_at, span_id LIMIT ?`,
+    [...launches.params, ...window, ...where.params, limit]).map(root => slowTrace(query, root));
+  });
+}
+
+function slowTrace(query: Query, root: SqliteTraceRow): SlowTrace {
+  const children = descendants(query, root);
+  return {
+    traceId: root.trace_id === null ? null : String(root.trace_id), span: timedSpan(root),
+    children: children.slice(0, MAX_CHILDREN).map(timedSpan), childrenTruncated: children.length > MAX_CHILDREN,
+  };
 }
 
 function attributesOf(text: unknown): OperationAttributes {
@@ -228,9 +266,12 @@ export async function readTraceTimingExamples(
 ): Promise<readonly TraceTimingExample[]> {
   const limit = boundedLimit({ limit: query.limit, fallback: DEFAULT_SLOWEST, max: MAX_SLOWEST });
   const window = windowOf(query, now);
-  return withTraceFile(path, (run, shape) => run(`WITH ${samples(shape)}
-    SELECT * FROM samples WHERE kind = ? AND name = ? ORDER BY duration DESC, started_at LIMIT ?`,
-  [...window, query.kind, query.name, limit]).map(example));
+  return withTraceFile(path, (run, shape) => {
+    const launches = launchFilter(query, shape);
+    return run(`WITH ${samples(shape, launches)}
+      SELECT * FROM samples WHERE kind = ? AND name = ? ORDER BY duration DESC, started_at LIMIT ?`,
+    [...window, ...launches.params, query.kind, query.name, limit]).map(example);
+  });
 }
 
 /**
@@ -244,10 +285,46 @@ export async function readTraceSpans({ path }: TraceTimingSource, query: TraceSp
   return { spans: rows.slice(0, limit).map(timedSpan), truncated: rows.length > limit };
 }
 
+const text = (value: unknown) => (value === null ? null : String(value));
+
+function launchRecord(row: SqliteTraceRow): Omit<TraceLaunch, 'status'> & { pid: number } {
+  return {
+    launchId: String(row.launch_id), app: String(row.app), scenario: String(row.scenario), commit: String(row.commit),
+    pid: Number(row.pid), appVersion: text(row.app_version), os: String(row.os), osVersion: String(row.os_version),
+    arch: String(row.arch), cpuModel: text(row.cpu_model), computerModel: text(row.computer_model),
+    memoryBytes: Number(row.memory_bytes), nodeVersion: String(row.node_version),
+    electronVersion: text(row.electron_version), startedAt: Number(row.started_at), lastSeenAt: Number(row.last_seen_at),
+    stoppedAt: row.stopped_at === null ? null : Number(row.stopped_at),
+  };
+}
+
+/**
+ * The process starts recorded in the file that were alive in the window, newest first, each with how
+ * it ended. A file written before launches were recorded has none.
+ * @complexity O(n log limit) in SQLite over the launch rows, then one process lookup per returned
+ * launch that has no clean stop.
+ */
+export async function readTraceLaunches(
+  { path, now = Date.now, processProbe = probeProcess }: TraceTimingSource, query: TraceLaunchesQuery = {},
+): Promise<TraceLaunches> {
+  const limit = boundedLimit({ limit: query.limit, fallback: DEFAULT_LAUNCHES, max: MAX_LAUNCHES });
+  const [since, until] = windowOf(query, now);
+  const picked = launchConditions(query);
+  const where = ['started_at <= ?', 'coalesce(stopped_at, last_seen_at) >= ?', ...picked.sql].join(' AND ');
+  const rows = await withTraceFile(path, (run, { hasLaunches }) => (hasLaunches
+    ? run(`SELECT * FROM launches WHERE ${where} ORDER BY started_at DESC, launch_id LIMIT ?`,
+      [until, since, ...picked.params, limit + 1])
+    : []));
+  const launches = await Promise.all(rows.slice(0, limit).map(launchRecord).map(async ({ pid, ...launch }) => (
+    { ...launch, status: await launchStatus({ ...launch, pid }, { now: now(), probe: processProbe }) })));
+  return { launches, truncated: rows.length > limit };
+}
+
 /** The reads bound to one file, for a host to hand to the timing tools. */
 export function createTraceTimingsReader(source: TraceTimingSource): Required<TraceTimingsReader> {
   return {
     readTraceSpans: query => readTraceSpans(source, query),
+    readLaunches: query => readTraceLaunches(source, query),
     readTimings: query => readTraceTimings(source, query),
     readSlowest: filter => readSlowestTraces(source, filter),
     readExamples: query => readTraceTimingExamples(source, query),
