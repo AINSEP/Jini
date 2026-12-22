@@ -320,6 +320,16 @@ describe('AgentRuntimePicker', () => {
     expect(bubble()).toBeNull();
   });
 
+  it('shows the host footer under the reasoning-effort levels', async () => {
+    const user = userEvent.setup();
+    render(<AgentRuntimePicker agents={agents} value={{ agentId: 'codex', model: 'gpt-5.6-terra', reasoning: 'medium' }}
+      onChange={vi.fn()} effortMenuFooter={<button type="button">Effort settings</button>} />);
+
+    await user.click(screen.getByRole('button', { name: 'Reasoning: Medium' }));
+
+    expect(screen.getByRole('button', { name: 'Effort settings' })).toBeInTheDocument();
+  });
+
   it('picks model and reasoning effort from composer-bar drop-ups that open above the trigger', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
