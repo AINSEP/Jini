@@ -14,7 +14,7 @@ function columnPredicates({ column, keys }: { column: string; keys: readonly str
   return [
     ...keys.map(key => has(`%${key.replace(/[!%_]/g, "!$&")}%`)),
     has("%/m/%!%%"), has("%/media/%!%%"), has("%\\u%"), has("%\\/%"),
-    sql<SqlBool>`(${has("%&#%")} and (${has("%data-%")} or ${has("%DATA-%")} or ${has("%{{media:%")} or ${has("%/m/%")} or ${has("%/media/%")}))`,
+    sql<SqlBool>`(${has("%&#%")} and (lower(${sql.ref(column)}) like '%data-%' or ${has("%{{media:%")} or ${has("%/m/%")} or ${has("%/media/%")}))`,
   ];
 }
 

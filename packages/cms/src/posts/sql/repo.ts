@@ -86,9 +86,12 @@ export class SqlPostRepo implements PostRepoPort, GoLiveCandidatesPort {
 
   /** See `PostRepoPort.listMentioning`. Scans in the database so unrelated bodies are never loaded. */
   async listMentioning(required: { workspaceId: string; keys: readonly string[]; ids: readonly string[] }): Promise<PostRecord[]> {
+    const { keys, ids, workspaceId } = required;
+    if (keys.length === 0 && ids.length === 0) return [];
     const rows = await this.kernel.run((db) =>
-      db.withTables<PostTables>().selectFrom("posts").selectAll().where("workspace_id", "=", required.workspaceId)
-        .where(eb => eb.or([eb("id", "in", [...required.ids]), ...mentionPredicates({ keys: required.keys })])).execute()
+      db.withTables<PostTables>().selectFrom("posts").selectAll().where("workspace_id", "=", workspaceId)
+        // Postgres rejects the empty `in ()` that an asset with no indexed source would produce.
+        .where(eb => eb.or([...(ids.length > 0 ? [eb("id", "in", [...ids])] : []), ...mentionPredicates({ keys })])).execute()
     );
     return rows.map(row => toRecord({ row }));
   }
