@@ -55,7 +55,7 @@ export const siteEvidenceAgentToolCatalog: AgentToolDefinition[] = [
       "consentTransition, limits, pages: [{ path, url, observation }], skipped: [{ path, reason, message }], disclaimer }. " +
       "Skipped reasons are 'invalid-path', 'page-cap', 'deadline', 'browser-unavailable', 'off-origin-redirect' and 'navigation-failed'. " +
       "IT REPORTS EVIDENCE, NOT VERDICTS: there is no pass/fail, no score, and no compliance assessment, " +
-      "and a page in 'skipped' was not inspected at all.\n" +
+      "the absence of an observation is never evidence that something is absent, and a page in 'skipped' was not inspected at all.\n" +
       "Side effects: None — read-only; loads fresh anonymous pages on this site's verified origin only " +
       "(15s per page, 60s total budget), never submits a form or any non-GET request that writes data, never returns cookie " +
       "values, and persists nothing.\n" +

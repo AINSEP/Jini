@@ -46,7 +46,7 @@
     "function": "useComposerHistory",
     "line": 23,
     "rule": "max-lines-per-function",
-    "value": 90
+    "value": 85
   },
   {
     "file": "packages/diagnostics/src/web-evidence/page-structure-script.ts",

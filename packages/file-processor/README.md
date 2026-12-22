@@ -95,6 +95,7 @@ Install the peers for the specific operation you use.
 | `/read/pdf` | `npm install unpdf` | `pdfExtractor` reads selected PDF pages with optional text boxes and scan detection |
 | `/read/docx` | `npm install mammoth` for standard DOCX text or HTML, `npm install word-extractor` for legacy .doc or WordExtractor DOCX text | `docxExtractor` reads paged Word text, `readWordText` reads bounded whole .doc or .docx bodies, and `readDocxHtml` imports rich DOCX as sanitized HTML |
 | `/read/xlsx` | `npm install exceljs` | `xlsxExtractor` reads named sheets, headers and paged display values, and `readXlsx` returns typed cells, formulas, and cached values |
+| `/read/pptx` | nothing | `pptxExtractor` reads slide text, tables and notes, then the theme and layouts. `readPptx` returns the same as data, with positions, colors, fonts and embedded pictures |
 | `/write/pdf` | `npm install pdf-lib`, plus `@pdf-lib/fontkit` for embedded text fonts and `dejavu-fonts-ttf` for the default embedded font | `pdfExporter` writes graphics and selectable Unicode text. `flattenPdf` flattens form fields, and `mergePdfs` combines selected and scaled pages in order |
 | `/write/pptx` | `npm install pptxgenjs` | `pptxExporter` writes metadata, editable styled text, shapes and graphics, images with alt text, and speaker notes |
 | `/write/docx` | `npm install docx` for blocks or `npm install html-to-docx` for rich HTML | `docxExporter` writes headings, paragraphs, bullet lists, tables and images from typed blocks or sanitized rich HTML |

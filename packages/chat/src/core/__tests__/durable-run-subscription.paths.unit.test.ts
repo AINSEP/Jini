@@ -141,6 +141,29 @@ describe("followDurableRun with a binding and checkpoints", () => {
     }
   });
 
+  it("reports a failing checkpoint read once per failure streak and keeps polling", async () => {
+    const fake = fakePorts([]);
+    const { timers } = fake;
+    let failing = true;
+    const ports: DurableSubscriptionPorts = { ...fake.ports, read: async () => {
+      if (failing) throw new Error("store unavailable");
+      return saved({ runStatus: "running" });
+    } };
+    const report = { info: vi.fn() };
+    const stop = followDurableRun({ runId: "run", ports, notices: NOTICES, bindings: new Map(), handlers: handlers() }, { report });
+    const poll = async () => { timers.at(-1)!(); await flush(); };
+    await poll();
+    await poll();
+    expect(report.info).toHaveBeenCalledTimes(1);
+    expect(report.info.mock.calls[0]![1]).toMatchObject({ meta: { runId: "run" }, error: new Error("store unavailable") });
+    failing = false;
+    await poll();
+    failing = true;
+    await poll();
+    expect(report.info).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
   it("ignores a read that lands after the caller stopped", async () => {
     let answer!: (message: ChatMessage) => void;
     const fake = fakePorts([]);

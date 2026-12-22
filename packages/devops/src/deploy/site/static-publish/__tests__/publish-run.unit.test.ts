@@ -8,7 +8,7 @@ import { publishFixture } from "./publish.fixture.js";
 
 test('failed runs settle without entering durable replay history', async () => {
   const historyStore = new InMemoryPublishHistoryStore({ peerKind: "peer", resolvePublishHistoryListLimit: () => 100 });
-  const deps = { publishJobs: createPublishJobStore({}), tracker: { trace: async ({ run }: { run(span: { setOutcome(): void }): Promise<unknown> }) => run({ setOutcome() {} }) } } as unknown as StaticPublishDeps;
+  const deps = { publishJobs: createPublishJobStore({}), tracker: { trace: async ({ run }: { run(span: { setOutcome(): void }): Promise<unknown> }) => run({ setOutcome() {} }) }, warn: vi.fn() } as unknown as StaticPublishDeps;
   const input = { workspaceId: 'ws', projectName: '', config: { target: 'host' }, idGen: { newId: () => 'job' } } as StaticPublishInput;
   let settled!: () => void;
   const finished = new Promise<void>(resolve => { settled = resolve; });
@@ -21,6 +21,22 @@ test('failed runs settle without entering durable replay history', async () => {
 const startedAtIso = '2026-11-25T01:00:00.000Z';
 const clock = { nowIso: () => startedAtIso };
 const newHistory = () => new InMemoryPublishHistoryStore({ peerKind: 'peer', resolvePublishHistoryListLimit: () => 100 });
+
+test.each([
+  { name: 'provider copy', detail: 'PROVIDER_ERROR: Publishing to host failed. Check the provider dashboard before publishing again. Deployment ID: unknown.',
+    arrange: (f: ReturnType<typeof publishFixture>) => { f.publish.mockResolvedValueOnce({ targetId: 'host', url: f.url, status: 'failed', statusMessage: 'private detail' }); } },
+  { name: 'code only for raw export text', detail: 'EXPORT_FAILED',
+    arrange: (f: ReturnType<typeof publishFixture>) => { f.exportSiteBound.mockRejectedValueOnce(new Error('private detail')); } },
+])('a returned failure is logged with target, duration and $name', async ({ detail, arrange }) => {
+  const f = publishFixture();
+  arrange(f);
+  const nowIso = vi.fn().mockReturnValue('2026-11-25T01:00:02.500Z').mockReturnValueOnce(startedAtIso);
+  await new Promise<void>(resolve => {
+    startPublishRun({ deps: f.deps, input: f.input, clock: { nowIso }, historyStore: newHistory() }, { onSettled: () => resolve() });
+  });
+  expect(f.warn).toHaveBeenCalledExactlyOnceWith(`[static-publish] publish to host failed after 2500ms: ${detail}`);
+  expect(getPublishRunSnapshot(f.deps)).toMatchObject({ status: 'errored', result: { ok: false } });
+});
 
 test('publishing settles a scoped job only after storing the actual remote destination', async () => {
   const f = publishFixture();

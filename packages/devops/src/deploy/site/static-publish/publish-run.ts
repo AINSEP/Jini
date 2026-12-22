@@ -145,26 +145,31 @@ function stringField<K extends string>(meta: Readonly<Record<string, unknown>>, 
 
 /**
  * Records a settled outcome's history, if it produced one — best-effort, never throws and never
- * changes what the caller reports. A failed history write (a DB error, a full disk) must not turn an
- * otherwise-successful publish into a reported failure: the caller already has the TRUE outcome from
- * {@link publishStaticSite} and returns it regardless: losing "where did we last publish" is a
- * strictly smaller problem than a hard error on this genuinely non-essential bookkeeping step layered
+ * changes what the caller reports. A failed publish has no history row, so it is logged instead: the
+ * in-memory job that holds it does not survive a restart. A failed history write (a DB error, a full
+ * disk) must not turn an otherwise-successful publish into a reported failure: the caller already has
+ * the TRUE outcome from {@link publishStaticSite} and returns it regardless: losing "where did we last
+ * publish" is a strictly smaller problem than a hard error on this genuinely non-essential bookkeeping step layered
  * on top of a publish that already succeeded.
  *
  * @complexity One registry load, O(f*c) public-field filtering, one history insert.
  */
 async function recordHistoryIfPublished(
-  { deps, historyStore, input, outcome, clock, triggeredBy }: {
+  { deps, historyStore, input, outcome, clock, startedAtIso, triggeredBy }: {
     deps: StaticPublishDeps;
     historyStore: PublishHistoryStore;
     input: StaticPublishInput;
     outcome: StaticPublishOutcome;
     clock: { nowIso(): string };
+    startedAtIso: string;
     triggeredBy: PublishTrigger;
   },
   _options = {},
 ): Promise<void> {
-  if (!outcome.ok) return;
+  if (!outcome.ok) {
+    logFailedPublish({ deps, input, outcome, durationMs: Date.parse(clock.nowIso()) - Date.parse(startedAtIso) });
+    return;
+  }
   const entry = toHistoryEntry({ input, outcome, clock, triggeredBy });
   const credentialId = outcome.credentialId ?? input.credentialId;
   try {
@@ -185,6 +190,22 @@ async function recordHistoryIfPublished(
     // Keep the true publish result; database errors can embed secret parameters.
     deps.warn("[static-publish] destination history write failed after publish", describeErrorForLog({ err: error }));
   }
+}
+
+/**
+ * One line per returned failure. Only two codes carry a message safe to log: the credential source's
+ * documented non-secret reason, and fixed provider copy with its incident reference. The other codes
+ * can quote plugin loader, plugin config or exporter error text, so they log the code alone.
+ */
+function logFailedPublish({ deps, input, outcome, durationMs }: {
+  deps: StaticPublishDeps;
+  input: StaticPublishInput;
+  outcome: Extract<StaticPublishOutcome, { ok: false }>;
+  durationMs: number;
+}, _options = {}): void {
+  const safe = outcome.code === "PROVIDER_ERROR" || outcome.code === "NO_CREDENTIALS_CONFIGURED";
+  const detail = safe ? `${outcome.code}: ${outcome.message}` : outcome.code;
+  deps.warn(`[static-publish] publish to ${input.config.target} failed after ${durationMs}ms: ${detail}`);
 }
 
 function historyDestinationFields({ target, input, outcome }: {
@@ -225,8 +246,11 @@ export function getPublishJobSnapshot({ deps, workspaceId, jobId, requestId }: {
   return deps.publishJobs.get({ scopeId: workspaceId, ...(jobId !== undefined ? { jobId } : {}), ...(requestId !== undefined ? { requestId } : {}) });
 }
 
-function beginRun({ deps, input, clock, jobId }: { deps: StaticPublishDeps; input: StaticPublishInput; clock: { nowIso(): string }; jobId: string }, _options = {}): void {
-  deps.publishJobs.begin({ jobId, ...(input.requestId ? { requestId: input.requestId } : {}), scopeId: input.workspaceId, target: input.config.target, startedAtIso: clock.nowIso() });
+/** Returns the start time it recorded, so a failure can report how long the publish took. */
+function beginRun({ deps, input, clock, jobId }: { deps: StaticPublishDeps; input: StaticPublishInput; clock: { nowIso(): string }; jobId: string }, _options = {}): string {
+  const startedAtIso = clock.nowIso();
+  deps.publishJobs.begin({ jobId, ...(input.requestId ? { requestId: input.requestId } : {}), scopeId: input.workspaceId, target: input.config.target, startedAtIso });
+  return startedAtIso;
 }
 
 function settleWithOutcome({ deps, jobId, outcome, clock }: { deps: StaticPublishDeps; jobId: string; outcome: StaticPublishOutcome; clock: { nowIso(): string } }, _options = {}): void {
@@ -282,13 +306,13 @@ export function startPublishRun(
   } = {},
 ): PublishRunSnapshot {
   const operationId = input.idGen.newId();
-  beginRun({ deps, input, clock, jobId: operationId });
+  const startedAtIso = beginRun({ deps, input, clock, jobId: operationId });
   publishEvent({ deps, input, operationId });
 
   void publishStaticSite(deps, jobInput({ deps, input, jobId: operationId }))
     .then(async (outcome) => {
       // Record first: callers that refresh destinations once the snapshot completes must see this run.
-      await recordHistoryIfPublished({ deps, historyStore, input, outcome, clock, triggeredBy: optional.triggeredBy ?? "admin_ui" });
+      await recordHistoryIfPublished({ deps, historyStore, input, outcome, clock, startedAtIso, triggeredBy: optional.triggeredBy ?? "admin_ui" });
       settleWithOutcome({ deps, jobId: operationId, outcome, clock });
     })
     .catch((err: unknown) => settleWithError({ deps, jobId: operationId, err, clock }))

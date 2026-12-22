@@ -168,7 +168,7 @@ function makeHandlers({ session, generation }: { session: RunStreamSession; gene
     },
     onEvent: ev => {
       if (isStale()) return;
-      setState(previous => ({ ...previous, status: 'streaming', events: [...previous.events, ev] }));
+      setState(previous => ({ ...previous, status: 'streaming', events: appendLiveEvent({ events: previous.events, event: ev }) }));
     },
     onToolInputDelta: (id, _name, delta) => {
       if (isStale()) return;
@@ -197,6 +197,11 @@ function makeHandlers({ session, generation }: { session: RunStreamSession; gene
     },
   });
   return { sink, handlers: sink ? observedRunHandlers<ChatMessage>({ sink, runId: () => refs.runId }, { target: handlers }) : handlers, isDuplicate: () => outcome.duplicate, isTerminal: () => outcome.terminal };
+}
+
+/** A checkpoint or a stream replay can already hold a call's result; keep one per call. */
+function appendLiveEvent({ events, event }: { events: AgentEvent[]; event: AgentEvent }): AgentEvent[] {
+  return event.kind === 'tool_result' ? mergeRunEvents({ saved: events, incoming: [event] }, {}) : [...events, event];
 }
 
 function releaseTerminalRun({ refs }: { refs: RunStreamRefs }, _options = {}): void {

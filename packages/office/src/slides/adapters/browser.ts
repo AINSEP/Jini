@@ -1,6 +1,7 @@
 import { slideSize } from '../schema.js';
 import type { OpenSlideCapture } from '../slide-ports.js';
 import { bindSlideScreenshot, slideReady } from '../screenshot-port.js';
+import { readSlideText, slideTextScript } from '../text-layer.js';
 
 type Cdp = (method: string, params?: Record<string, unknown>) => Promise<Record<string, unknown>>;
 type RenderPage = { send: Cdp; close: () => Promise<void> };
@@ -38,6 +39,12 @@ export const createBrowserSlideCapture = (executablePath?: string): OpenSlideCap
       },
       captureScreenshot: bindSlideScreenshot({ scale, signal, capture: async () => decoded((await send('Page.captureScreenshot', { format: 'png',
         clip: { x: 0, y: 0, ...slideSize, scale: 1 }, captureBeyondViewport: true })).data) }),
+      separateText: async () => {
+        const { result, exceptionDetails } = await send('Runtime.evaluate', { timeout: 15_000, awaitPromise: true,
+          returnByValue: true, expression: slideTextScript }) as { result?: { value?: unknown }; exceptionDetails?: unknown };
+        if (exceptionDetails) throw new Error('Could not read the slide text.', { cause: exceptionDetails });
+        return readSlideText(result?.value);
+      },
       print: async () => decoded((await send('Page.printToPDF', { printBackground: true, preferCSSPageSize: false,
         paperWidth: slideSize.width / 96, paperHeight: slideSize.height / 96,
         marginTop: 0, marginBottom: 0, marginLeft: 0, marginRight: 0, pageRanges: '1' })).data),

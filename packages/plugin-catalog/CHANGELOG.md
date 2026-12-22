@@ -1,3 +1,7 @@
+## 0.7.45
+
+- Refresh the bundled Office and Spreadsheets entries for the shared file lists, live spreadsheet updates and UTF-16 text.
+
 ## 0.7.44
 
 - `mountOffice` forwards `deleteDeck` and `onRequestDelete` to Slides. Calendar event details show local dates and the last included all-day date. Catalog re-pinned.

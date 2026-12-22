@@ -23,6 +23,10 @@ interface FollowState {
   stopped: boolean;
   reading: boolean;
   recoveryPending: boolean;
+  /** Set after a failed read is reported, until one applies cleanly again. */
+  readFailureReported: boolean;
+  /** Tool call ids that a checkpoint has delivered to the host. */
+  readonly shownCalls: Set<string>;
   dropped: boolean;
   reconnectDelayMs: number;
   stopStream: (() => void) | undefined;
@@ -116,7 +120,18 @@ function onDisconnected(ctx: FollowCtx) {
 function scheduleRead(ctx: FollowCtx) {
   const { s, env } = ctx;
   s.stopTimer?.();
-  s.stopTimer = env.ports.schedule({ work: () => void readSaved(ctx).catch(() => undefined), delayMs: s.dropped ? s.reconnectDelayMs : 1_000 }, {});
+  s.stopTimer = env.ports.schedule({ work: () => readAndReport(ctx), delayMs: s.dropped ? s.reconnectDelayMs : 1_000 }, {});
+}
+
+/** Following stays non-fatal: the next poll retries. Only the first failure of a streak is
+ *  reported, so a store that keeps failing does not log on every poll. */
+function readAndReport(ctx: FollowCtx) {
+  void readSaved(ctx).catch((error: unknown) => {
+    const { s, env: { report: logger } } = ctx;
+    if (s.readFailureReported) return;
+    s.readFailureReported = true;
+    logger.info({ message: "[durable-subscription] Could not load or apply the saved reply." }, { meta: { runId: s.runId }, error });
+  });
 }
 
 function deliverFrame(ctx: FollowCtx, kind: string, data: string, nextCursor: string) {
@@ -128,11 +143,13 @@ function deliverFrame(ctx: FollowCtx, kind: string, data: string, nextCursor: st
   }
   const outcome = translateRunFrame({ kind, raw: data, notices: env.notices }, {});
   // An attempt's error/end may be followed by a continuation. Only the row can finalize it.
-  if (outcome.terminal || outcome.error) { s.recoveryPending = true; void readSaved(ctx).catch(() => undefined); return; }
+  if (outcome.terminal || outcome.error) { s.recoveryPending = true; readAndReport(ctx); return; }
   // With the checkpoint-capable hook, render only durable projections. Replaying a daemon
   // prefix into a seeded bubble would duplicate its text; the server folds those deltas once.
-  if (env.handlers.onCheckpoint) return;
-  for (const event of outcome.events) env.handlers.onEvent(event);
+  // The exception is a result for a call that a checkpoint already delivered: Stop detaches
+  // before the next read. Any other result waits, so it never lands ahead of its own call.
+  const events = env.handlers.onCheckpoint ? outcome.events.filter(event => event.kind === 'tool_result' && s.shownCalls.has(event.toolUseId)) : outcome.events;
+  for (const event of events) env.handlers.onEvent(event);
 }
 
 async function readSaved(ctx: FollowCtx) {
@@ -151,6 +168,7 @@ async function readSaved(ctx: FollowCtx) {
     retryRecovery = false;
     if (message === "gone") { stopFollowing(ctx); env.handlers.onDone([]); return; }
     applySavedMessage(ctx, message);
+    s.readFailureReported = false;
   } finally {
     // Recovery must return a body before conditional polls resume: a failed recovery followed
     // by unchanged (304) polls would otherwise leave a quiet run's dropped stream closed.
@@ -168,6 +186,7 @@ function applySavedMessage(ctx: FollowCtx, message: ChatMessage) {
   s.messageId = message.id;
   if (isTerminalRunStatus({ status: message.runStatus })) { finish(ctx, message); return; }
   env.handlers.onCheckpoint?.(message);
+  for (const event of message.events ?? []) if (event.kind === 'tool_use') s.shownCalls.add(event.id);
   if (message.runId && message.runId !== s.runId) {
     s.runId = message.runId;
     s.cursor = "";
@@ -186,7 +205,7 @@ export function followDurableRun(
 ): () => void {
   const s: FollowState = {
     streamEpoch: 0, runId: initialRunId, cursor: "", stopped: false, reading: false, recoveryPending: true,
-    dropped: false, reconnectDelayMs: 0, stopStream: undefined, stopTimer: undefined, messageId: binding?.messageId,
+    readFailureReported: false, shownCalls: new Set(), dropped: false, reconnectDelayMs: 0, stopStream: undefined, stopTimer: undefined, messageId: binding?.messageId,
     abortListener: () => stopFollowing(ctx),
   };
   const ctx: FollowCtx = { s, env: { handlers, signal, binding, ports, notices, bindings, report } };
@@ -194,7 +213,7 @@ export function followDurableRun(
     signal?.addEventListener("abort", s.abortListener);
     openStream(ctx);
     // Polling also covers an attempt that dies before a first frame/connection error arrives.
-    s.stopTimer = ports.schedule({ work: () => void readSaved(ctx).catch(() => undefined), delayMs: 1_000 }, {});
+    s.stopTimer = ports.schedule({ work: () => readAndReport(ctx), delayMs: 1_000 }, {});
   }
   return s.abortListener;
 }

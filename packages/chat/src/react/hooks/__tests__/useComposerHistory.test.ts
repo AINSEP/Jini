@@ -129,3 +129,29 @@ it('retains transcript recall when a queued acceptance arrives before history hy
   act(() => { result.current.history?.navigate(up); });
   expect(result.current.draft).toBe('current conversation');
 });
+
+it('reports a failing history store once per failure streak, without any prompt text', async () => {
+  const report = { error: vi.fn() };
+  let failWrites = true;
+  const write = vi.fn(async () => { if (failWrites) throw new Error('could not store: secret prompt'); });
+  const storage: ComposerHistoryStoragePort = { read: async () => { throw new Error('denied'); }, write };
+  const { rerender } = renderHook(({ messages }: { messages: ChatMessage[] }) => useComposer({ historyStorage: storage, historyMessages: messages, report }), { initialProps: { messages: [] as ChatMessage[] } });
+  const send = async (messages: ChatMessage[]) => {
+    const before = write.mock.calls.length;
+    rerender({ messages });
+    await waitFor(() => expect(write.mock.calls.length).toBeGreaterThan(before));
+    await act(async () => { await Promise.resolve(); });
+  };
+  const first = user('a', 'secret prompt');
+  await send([first]);
+  await send([first, user('b', 'two')]);
+  expect(report.error.mock.calls).toEqual([
+    [{ message: '[@jini-ai/chat] composer history read failed:' }, { meta: { errorName: 'Error' } }],
+    [{ message: '[@jini-ai/chat] composer history write failed:' }, { meta: { errorName: 'Error' } }],
+  ]);
+  failWrites = false;
+  await send([first, user('c', 'three')]);
+  failWrites = true;
+  await send([first, user('d', 'four')]);
+  expect(report.error).toHaveBeenCalledTimes(3);
+});

@@ -7819,3 +7819,53 @@ it.each([
   expect(JSON.stringify(events)).not.toContain('private-child-io-canary');
   expect(record).toHaveBeenCalledTimes(1);
 });
+
+describe('a lost CLI session', () => {
+  const lost = 'no such session sess-1';
+  const def = () => createFakeDef({
+    resumesSessionViaCli: true,
+    isLostSessionError: ({ line, sessionId }) => line === `no such session ${sessionId}`,
+  });
+
+  async function failedRun({ resumeSessionId, emit }: { resumeSessionId?: string; emit: (child: FakeChild) => void }) {
+    const { lifecycle, executor, child } = createHarness({ def: def() });
+    const { run } = await lifecycle.start({ contextRef: 'lost-session' });
+    await executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'hello', cwd: '/work', ...(resumeSessionId ? { resumeSessionId } : {}) });
+    emit(child);
+    child.emit('close', 1, null);
+    expect((await lifecycle.waitForTerminal({ runId: run.id })).state).toBe('failed');
+    return collectEvents(lifecycle, run.id);
+  }
+
+  const resumeFailed = expect.objectContaining({
+    code: 'AGENT_EXECUTION_FAILED', details: { kind: 'resume_failed', sessionId: 'sess-1' },
+  });
+
+  it('tags a stderr-only report and keeps the CLI text and exit code', async () => {
+    const events = await failedRun({ resumeSessionId: 'sess-1', emit: child => child.stderr.emit('data', `\u001b[91m${lost}\u001b[0m\n`) });
+    expect(events.filter(event => event.kind === 'error').map(event => event.payload)).toEqual([
+      expect.objectContaining({ message: lost, error: resumeFailed }),
+    ]);
+    expect(events.at(-1)?.payload).toMatchObject({ failure: { code: 'AGENT_EXIT_1' } });
+  });
+
+  it('tags the parsed error frame once', async () => {
+    const events = await failedRun({ resumeSessionId: 'sess-1', emit: child => {
+      child.stderr.emit('data', `${lost}\n`);
+      child.stdout.emit('data', `{"type":"turn.failed","error":{"message":"${lost}"}}\n`);
+    } });
+    expect(events.filter(event => event.kind === 'error').map(event => event.payload)).toEqual([
+      expect.objectContaining({ message: lost, error: resumeFailed }),
+    ]);
+  });
+
+  it.each([
+    ['a fresh run', undefined, (child: FakeChild) => { child.stderr.emit('data', `${lost}\n`); }],
+    ['assistant text', 'sess-1', (child: FakeChild) => {
+      child.stdout.emit('data', `{"type":"item.completed","item":{"type":"agent_message","text":"${lost}"}}\n`);
+    }],
+  ])('leaves %s unclassified', async (_name, resumeSessionId, emit) => {
+    const events = await failedRun({ ...(resumeSessionId ? { resumeSessionId } : {}), emit });
+    expect(JSON.stringify(events)).not.toContain('resume_failed');
+  });
+});

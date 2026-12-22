@@ -17,6 +17,9 @@ it('projects only this message’s attachments, looking them up with the trusted
   const tool = buildListPendingChatAttachmentsTool({ getStore: () => ({ listPendingForOwner }), getMessageAttachmentRefs });
   expect(tool.descriptor).toMatchObject({ id: 'chat_list_pending_attachments', readOnly: true,
     inputSchema: { type: 'object', properties: {}, additionalProperties: false } });
+  for (const consumer of ['media_promote_chat_attachment', 'library_save_attachment', 'media_view_video', 'plugins_install', 'agent_plugins_install']) {
+    expect(tool.descriptor.description).toContain(consumer);
+  }
   expect(await tool.handler(ctx)).toEqual({ attachments: [
     { attachmentRef: 'attachment:photo', filename: 'Garden.png', kind: 'image', size: 240, uploadedAt: '2026-11-20T12:05:00.000Z' },
   ] });

@@ -1,3 +1,7 @@
+## 0.7.45
+
+- Replacing a saved access token clears the cached publish check made with the old token.
+
 ## 0.7.20
 
 - Align the package version with the 0.7.20 release. No API changes.

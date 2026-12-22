@@ -1,3 +1,13 @@
+## 0.7.45
+
+- Give the Office Docs and Spreadsheets list pages one shared layout with search, All, Recent and Trash filters, and empty, loading and error states. New, rename, duplicate, Trash and restore are opt-in: Docs takes the tool names the host provides (`createDocsPage({ tools })`), and Spreadsheets takes host functions (`createSpreadsheetPageAdapter({ actions })`).
+
+- Let a host tell the open spreadsheet page that its workbook changed elsewhere, so that the page shows the new revision.
+
+- Import Markdown and plain text files into Docs as well as Word files.
+
+- Accept and read UTF-16 text files that start with a byte order mark, such as tab-separated CSV exports from spreadsheet apps and ad platforms. `detectUnicodeEncoding` in `@jini-ai/core/text` names the encoding.
+
 ## 0.7.43
 
 - Remove the `@jini-ai/agent-plugins/spreadsheets/duckdb` export. DuckDB is replaced by SQLite; use the SQLite-backed spreadsheet query entry instead.

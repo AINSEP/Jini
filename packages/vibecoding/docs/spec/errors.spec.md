@@ -34,7 +34,7 @@ Evidence: `src/core/apply.ts`, `src/core/history.ts`, `src/html/regions.ts`, `sr
 | Code / signal | Trigger | Caller action |
 |---|---|---|
 | `CONFLICT` | Another writer's generation (including A→B→A); stale caller token; drift during capture/validation | Another writer's generation clears local stacks; otherwise history is kept. Refresh/capture and retry with a fresh token |
-| `INVALID_PATH` | Nonportable path, exclusion, host-policy refusal, collision or containment/link failure | Correct the path; never bypass policy |
+| `INVALID_PATH` | Nonportable path, exclusion, host-policy refusal, collision or containment/link failure; `readBytes` path absent from that revision | Correct the path; never bypass policy |
 | `INVALID_CHANGE` | Duplicate operations, unknown replacement/deletion, existing create, unmanaged directory/file-alias blocker, binary text read, public pointer transaction | Correct the whole turn; use the byte/snapshot APIs for binary assets |
 | `LIMIT` | Tree/file/turn/depth/traversal bound or exhausted generation | Reduce scope or raise an appropriate host limit |
 | `CANCELLED` | Caller aborts before commit | No candidate selection; retry if desired |
@@ -42,7 +42,7 @@ Evidence: `src/core/apply.ts`, `src/core/history.ts`, `src/html/regions.ts`, `sr
 | `rejected` turn | Validator returns `ok:false` | Feed bounded diagnostics back to the model |
 | `STORAGE` | Filesystem or lock failure | Inspect cause; a journal may already be committed; recover on the next operation/reopen |
 | `CORRUPT` | Invalid current/manifest/object schema, digest, missing referenced storage or root binding | Repair/recover host state; never reset automatically |
-| `SNAPSHOT_EXPIRED` | Snapshot manifest was collected | Choose a retained snapshot |
+| `SNAPSHOT_EXPIRED` | The revision passed to `restore`, `readRevision` or `readBytes` was collected | Choose a retained snapshot, or capture and read the current revision |
 | `CLOSED` | Operation after close | Open a new project |
 | `TypeError` | Nonpositive/noninteger limits or history limit | Correct host configuration |
 

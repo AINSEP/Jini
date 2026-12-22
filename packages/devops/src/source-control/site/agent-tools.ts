@@ -31,7 +31,7 @@ Don't use when: The user is still choosing a supported Git host or checking conn
 Arguments: Use a providerId with commitSupported from source_control_get_capabilities. Confirm repository root or a named folder with the user if the destination is unclear. Folder commits require supportsFolder. Before a real commit, get the user's clear go-ahead for this repository and folder. The site may also show an approval card, but don't count on one: the commit can run immediately.
 Returns: A preview reports fileCount, totalBytes, paths and entryPath with committed: false. On success report commitSha, commitUrl, entryPath, filesDeleted and divergedPaths.
 Side effects: A dry run packages files locally. A real commit writes generated files and can remove unchanged stale paths previously managed there. It preserves unrelated files, edited stale files and paths outside the selected folder. Credentials stay private.
-Fails when: Invalid targets or unknown hosts raise ToolInputError. Unsupported folders, missing credentials or providers, and commit failures return committed: false with the reason or provider outcome.`,
+Fails when: Invalid targets or unknown hosts raise ToolInputError. Returns {committed:false, reason, message} when the credential or provider is unavailable or the folder is unsupported, and {committed:false, cancelled:false, code, message} when the commit itself fails.`,
       // Genuinely consequential (pushes a real commit into someone's actual git history using a
       // write-scoped external credential) — classified accordingly, cross-checked against
       // `sourceControlDerivedRisk` below at build time. Deliberately carries NO `actorClassRule` — see
