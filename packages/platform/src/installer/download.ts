@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
-import { link, mkdir, mkdtemp, open, rm } from 'node:fs/promises';
+import { link, mkdir, open } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { ReleaseInstallError } from './errors.js';
 import { writeAll } from './files.js';
+import { withWorkDir } from './work-dir.js';
 
 /** Which URLs a download may visit. It is checked for the first URL and again for every redirect hop. */
 export type UrlPolicy = (url: URL) => boolean;
@@ -189,15 +190,12 @@ export async function downloadPinnedRelease(pin: ReleasePin, options: DownloadPi
   const target = resolve(options.target);
   options.signal.throwIfAborted();
   await mkdir(dirname(target), { recursive: true, mode: 0o755 });
-  const work = await mkdtemp(join(dirname(target), '.download-'));
-  try {
+  return withWorkDir(dirname(target), '.download-', async work => {
     const staged = join(work, 'download');
     await downloadToStage(pin, { ...options, target: staged });
     options.signal.throwIfAborted();
     // The private file shares the destination filesystem. Linking publishes it without replacing an existing file.
     await link(staged, target);
     return target;
-  } finally {
-    await rm(work, { recursive: true, force: true });
-  }
+  });
 }
