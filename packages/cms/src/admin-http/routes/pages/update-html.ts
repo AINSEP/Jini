@@ -34,8 +34,8 @@ export interface PageUpdateHtmlRouteDeps {
   workspaceId: string;
   /** The permission the gate asks for — host policy (`pages.edit_html`, SPEC-047 REQ-9). */
   editHtmlPermission: string;
-  /** The starter skeleton a still-`"doc"` Page is seeded with on its first HTML write. */
-  defaultPageSkeleton: string;
+  /** @deprecated No longer read: a still-`"doc"` Page is born with the submitted HTML. */
+  defaultPageSkeleton?: string;
   /** Builds the store bound to exactly one `(workspaceId, postId)` pair, attributing revisions to `actorId`. */
   pagesHtmlStore: (required: { workspaceId: string; postId: string; actorId: string }) => PageHtmlStore;
   /** Read per request: the host may wire (or replace) its plugin-export runtime after mounting. */
@@ -109,12 +109,12 @@ async function writePageHtml(
     // S1 (fix plan 2026-09-24 row 14) — attributes this route's `post_revisions` rows to the real
     // authenticated principal, not the ledger's system-actor fallback.
     const store = deps.pagesHtmlStore({ workspaceId: deps.workspaceId, postId: input.pageId, actorId });
-    // Validate the submitted HTML before the skeleton conversion can replace a doc body.
+    // Validate the submitted HTML before the conversion can replace a doc body.
     // The store still owns the authoritative seed/write checks for every other caller.
     await deps.pluginExports()?.validateHtml({ workspaceId: deps.workspaceId, html });
-    // Idempotent: a no-op once the page is already html-format, so both the first write and
-    // every later one take this identical path.
-    await store.ensureHtmlFormat({ seedHtml: deps.defaultPageSkeleton, expectedVersion });
+    // A `"doc"` Page is converted straight to the submitted HTML in one transaction, which leaves
+    // the write below nothing to change. On an `"html"` Page this is a no-op and `write` saves.
+    await store.ensureHtmlFormat({ seedHtml: html, expectedVersion });
     await store.write({ html });
     const updated = await deps.findPostById({ workspaceId: deps.workspaceId, id: input.pageId });
     // The row was deleted between the write and this read. Nothing was lost that the caller still
@@ -142,8 +142,8 @@ async function writePageHtml(
  *
  * ## First write births the row
  *
- * `ensureHtmlFormat` runs before the write, converting a still-`"doc"` Page to `"html"` and seeding
- * it with the starter skeleton. It is idempotent, so this route is the same two calls whether the
+ * `ensureHtmlFormat` runs before the write, converting a still-`"doc"` Page to `"html"` with the
+ * submitted HTML as its body. It is idempotent, so this route is the same two calls whether the
  * page is brand new or has been edited fifty times. **The conversion drops `body_json`** — see that
  * method's own doc in the host; today's only caller is the Pages editor acting on a freshly created
  * Page, and this route must not be offered on a Page carrying authored Tiptap content without a
