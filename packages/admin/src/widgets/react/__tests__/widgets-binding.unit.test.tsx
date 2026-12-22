@@ -49,8 +49,8 @@ describe('widgets module pages', { timeout: 30000 }, () => {
     const whereUsed = { w1: { count: 2, references: [{ kind: 'region', sourceEntryId: 'area-1', fieldPath: 'p' }, { kind: 'embed', sourceEntryId: 'post-9', fieldPath: 'body' }] } };
     mount({ api: memory({ whereUsed }), page: 'editor', props: { params: { widgetId: 'w1' } } });
     expect(await screen.findByText('Used in 2 places:', {}, LAZY)).toBeInTheDocument();
-    expect(screen.getByText(/Region area \(area-1\)/)).toBeInTheDocument();
-    expect(screen.getByText(/Inline embed \(post-9\)/)).toBeInTheDocument();
+    expect(screen.getByText('area-1').closest('li')).toHaveTextContent('Region area: area-1');
+    expect(screen.getByText('post-9').closest('li')).toHaveTextContent('Inline embed: post-9');
     expect(screen.getByRole('heading', { name: 'Edit widget' })).toBeInTheDocument();
   });
 
