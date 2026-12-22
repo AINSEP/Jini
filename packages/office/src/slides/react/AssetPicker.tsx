@@ -48,7 +48,7 @@ export function AssetPicker({ ui, useAssetsHook = useAssets, bridge, chart, onSe
   const title = chart ? 'Choose a Library spreadsheet' : 'Choose a Library image';
   const select = (item: LibraryItem) => { onSelect(libraryReference(item) as `LIB:${string}`); onClose(); };
   return <SlideModal ui={ui} title={title} onClose={onClose}>
-    <div className="jini-office-slide-dialog-header"><h2>{title}</h2><button type="button" className="jini-office-button" onClick={onClose}>{t('Cancel')}</button></div>
+    <div className="jini-office-slide-dialog-header"><h2>{title}</h2></div>
     <div className="jini-office-slide-dialog-fields">
       <label>{t('Search Library')}<input autoFocus value={query} maxLength={240} onChange={(event) => { setQuery(event.currentTarget.value); setOffset(0); }} /></label>
       {chart && <label>{t('File type')}<select value={format} onChange={(event) => {
@@ -60,5 +60,6 @@ export function AssetPicker({ ui, useAssetsHook = useAssets, bridge, chart, onSe
       {offset > 0 && <button type="button" className="jini-office-button" onClick={() => setOffset(offset - 24)}>{t('Previous files')}</button>}
       {page?.more && <button type="button" className="jini-office-button" onClick={() => setOffset(offset + 24)}>{t('More files')}</button>}
     </div>
+    <div className="jini-office-slide-actions"><button type="button" className="jini-office-button" onClick={onClose}>{t('Cancel')}</button></div>
   </SlideModal>;
 }

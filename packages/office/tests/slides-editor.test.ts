@@ -12,11 +12,13 @@ const { window } = await vi.hoisted(async () => {
   const { JSDOM: Dom } = await import('jsdom');
   const dom = new Dom('<!doctype html><body></body>', { url: 'https://example.test/' });
   // React reads the DOM globals when it is first imported.
-  for (const name of ['window', 'document', 'navigator', 'location', 'HTMLElement', 'Node'] as const) {
+  for (const name of ['window', 'document', 'navigator', 'location', 'HTMLElement', 'HTMLButtonElement', 'Node'] as const) {
     Object.defineProperty(globalThis, name, { value: name === 'window' ? dom.window : dom.window[name], configurable: true, writable: true });
   }
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   dom.window.HTMLCanvasElement.prototype.getContext = () => null;
+  // jsdom has no modal dialogs.
+  dom.window.HTMLDialogElement.prototype.showModal = function showModal() { this.setAttribute('open', ''); };
   return { window: dom.window as unknown as JSDOM['window'] };
 });
 
@@ -286,4 +288,41 @@ it('explains useDeckEditor outside DeckEditor', async () => {
   expect(String(errors[0])).toContain('inside <DeckEditor>');
   await act(async () => failing.unmount());
   report.mockRestore();
+});
+
+it('presents with one exit, named controls and the slide focused', async () => {
+  const fake = fakeHost();
+  await render(editor(fake));
+  button('Present').focus();
+  const presenting = createElement(DeckEditor, { ui: fake.ui, bridge: fake.bridge, id: uuid(1),
+    presentation: { slideId: uuid(100), mode: 'presenter' } });
+  await render(presenting);
+  const dialog = host.querySelector('dialog')!;
+  const control = (name: string) => dialog.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!;
+  const position = () => dialog.querySelector('[aria-live="polite"]')!.textContent;
+  expect([...dialog.querySelectorAll('button')].map((item) => item.getAttribute('aria-label')))
+    .toEqual(['Previous', 'Next', 'Audience view', 'Full screen', 'Exit presentation']);
+  expect(document.activeElement).toBe(dialog.querySelector('[aria-label="Current slide"]'));
+  await key(' ');
+  expect(position()).toBe('2 / 3');
+  await press(control('Next'));
+  expect(position()).toBe('3 / 3');
+  await press(control('Previous'));
+  expect(position()).toBe('2 / 3');
+  await press(control('Full screen'));
+  expect(control('Exit full screen')).not.toBeNull();
+  await press(control('Exit presentation'));
+  expect(window.location.hash).toBe(slidesHash(uuid(1)));
+  await render(editor(fake));
+  expect(document.activeElement).toBe(button('Present'));
+});
+
+it('closes a pop-up from its named X button', async () => {
+  await render(editor(fakeHost()));
+  await press(button('Rename'));
+  const close = host.querySelector('dialog')!.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!;
+  expect(close.textContent).toBe('');
+  expect(close.querySelector('svg')).not.toBeNull();
+  await press(close);
+  expect(host.querySelector('dialog')).toBeNull();
 });

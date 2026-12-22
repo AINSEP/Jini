@@ -6,12 +6,12 @@ import { slidesHash } from '../../slides.js';
 import { SlidePreview } from './SlidePreview.js';
 
 export function SlideNav({ ui, index, count, select }: { index: number; count: number; select: (index: number) => void } & { ui: DocumentsUi }) {
-  const { useT } = ui;
+  const { useT, IconButton } = ui;
   const t = useT();
   return <div className="jini-office-slide-nav" aria-label={t('Slide navigation')}>
-    <button type="button" className="jini-office-button" disabled={index <= 0} onClick={() => select(index - 1)}>{t('Previous')}</button>
+    <IconButton label={t('Previous')} icon="arrow-left-line" disabled={index <= 0} onClick={() => select(index - 1)} />
     <span aria-live="polite">{index + 1} / {count}</span>
-    <button type="button" className="jini-office-button" disabled={index + 1 >= count} onClick={() => select(index + 1)}>{t('Next')}</button>
+    <IconButton label={t('Next')} icon="arrow-right-line" disabled={index + 1 >= count} onClick={() => select(index + 1)} />
   </div>;
 }
 

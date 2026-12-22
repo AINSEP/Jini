@@ -1,5 +1,6 @@
 export const slidesEs = {
   'Presenter view': 'Vista del presentador',
+  'Close': 'Cerrar',
   'Audience view': 'Vista del público',
   'Elapsed time': 'Tiempo transcurrido',
   'Presenter notes': 'Notas del presentador',
@@ -44,6 +45,8 @@ export const slidesEs = {
   'Presenter view · {title}': 'Vista del presentador · {title}',
   'Exit presentation': 'Salir de la presentación',
   'Current slide': 'Diapositiva actual',
+  'Previous': 'Anterior',
+  'Next': 'Siguiente',
   'Next slide': 'Diapositiva siguiente',
   'End of deck': 'Fin de la presentación',
   'Speaker notes': 'Notas del presentador',

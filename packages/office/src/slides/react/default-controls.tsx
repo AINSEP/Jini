@@ -6,14 +6,18 @@ const paths: Record<string, string> = {
   'arrow-down-line': 'M12 5v14M6 13l6 6 6-6',
   'arrow-go-back-line': 'M9 4 4 9l5 5M4 9h10a6 6 0 0 1 0 12h-3',
   'arrow-left-line': 'M19 12H5M11 6l-6 6 6 6',
+  'arrow-right-line': 'M5 12h14M13 6l6 6-6 6',
   'arrow-up-line': 'M12 19V5M6 11l6-6 6 6',
+  'close-line': 'M6 6l12 12M18 6 6 18',
   'delete-bin-line': 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
   'edit-line': 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
   'file-copy-line': 'M9 9h11v11H9zM15 5V4H4v11h1',
   'file-pdf-2-line': 'M6 3h9l4 4v14H6zM14 3v5h5',
   'file-ppt-2-line': 'M6 3h9l4 4v14H6zM14 3v5h5',
+  'file-text-line': 'M6 3h9l4 4v14H6zM9 11h7M9 15h7',
   'fullscreen-exit-line': 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5',
   'fullscreen-line': 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
+  'group-line': 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 19a6 6 0 0 1 12 0M16 5a3 3 0 0 1 0 6M17 13a6 6 0 0 1 4 6',
   'image-line': 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01',
   'mark-pen-line': 'M4 20h7M14 4l6 6-9 9-6-6zM8 10l6 6',
   'more-2-line': 'M12 5h.01M12 12h.01M12 19h.01',
@@ -36,7 +40,7 @@ export const DefaultIconButton: DocumentsUi['IconButton'] = ({ label, icon, clas
   </button>;
 
 export const DefaultDialogClose: DocumentsUi['DialogX'] = ({ onClose, disabled, label }) =>
-  <button type="button" disabled={disabled} onClick={onClose}>{label ?? 'Close'}</button>;
+  <DefaultIconButton label={label ?? 'Close'} icon="close-line" disabled={disabled ?? false} onClick={onClose} />;
 
 export const DefaultFileDropHint: DocumentsUi['FileDropHint'] = ({ label }) => <p>{label}</p>;
 

@@ -129,6 +129,10 @@
 }
 .jini-office-slide-modal::backdrop { background: var(--jini-office-slides-dialog-scrim, var(--jini-overlay-backdrop, rgb(0 0 0 / .5))); }
 .jini-office-slide-modal h2, .jini-office-slide-modal h3 { margin: 0; font-family: var(--jini-office-font-heading, var(--jini-font-display, system-ui)); }
+.jini-office-slide-modal h2 { min-block-size: 2rem; padding-inline-end: 2.5rem; }
+.jini-office-slide-modal-close {
+  position: absolute; inset-block-start: var(--jini-office-slides-space-5, var(--jini-space-5, 1.25rem)); inset-inline-end: var(--jini-office-slides-space-5, var(--jini-space-5, 1.25rem));
+}
 .jini-office-slide-dialog-header {
   display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
   gap: var(--jini-office-slides-space-3, var(--jini-space-3, 0.75rem)); margin-block-end: var(--jini-office-slides-space-4, var(--jini-space-4, 1.0rem));
@@ -140,14 +144,23 @@
 .jini-office-slide-asset-list .jini-office-button { width: 100%; justify-content: flex-start; text-align: start; overflow-wrap: anywhere; }
 .jini-office-slide-presenter {
   width: 100%; height: 100%; max-width: none; max-height: none; inset: 0; margin: 0; border: 0; border-radius: 0;
-  background: var(--jini-office-slides-surface-2, var(--jini-bg-elevated, Canvas)); padding: var(--jini-office-slides-space-5, var(--jini-space-5, 1.25rem));
+  background: var(--jini-bg, Canvas); padding: var(--jini-office-slides-space-5, var(--jini-space-5, 1.25rem));
 }
 .jini-office-slide-presenter[open] { display: flex; flex-direction: column; }
 .jini-office-slide-presenter-body {
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 28%); flex: 1;
   gap: var(--jini-office-slides-space-5, var(--jini-space-5, 1.25rem)); min-height: 0; overflow: auto;
 }
-.jini-office-slide-presenter-body > div { align-self: safe center; }
+.jini-office-slide-presenter-body > div { align-self: start; }
+/* Equal side columns keep the slide counter centred whatever the title length. */
+.jini-office-slide-presenter-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+.jini-office-slide-presenter-toolbar h2 {
+  min-block-size: 0; padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--jini-office-slides-text-lg, var(--jini-font-size-lg, 1.125rem));
+}
+.jini-office-slide-presenter-actions { display: flex; justify-self: end; gap: var(--jini-office-slides-space-1, var(--jini-space-1, 0.25rem)); }
+.jini-office-slide-presenter-body .jini-office-slide-preview {
+  box-sizing: border-box; border: 1px solid var(--jini-office-slides-border, var(--jini-border, GrayText));
+}
 .jini-office-slide-presenter-body[data-audience] { grid-template-columns: minmax(0, 1fr); }
 .jini-office-slide-presenter-body aside[hidden] { display: none; }
 .jini-office-slide-timer { color: var(--jini-office-slides-muted, var(--jini-muted, GrayText)); font-variant-numeric: tabular-nums; }
@@ -156,10 +169,28 @@
 }
 .jini-office-slide-presenter-body aside {
   display: grid; align-content: start; gap: var(--jini-office-slides-space-3, var(--jini-space-3, 0.75rem)); padding: var(--jini-office-slides-space-4, var(--jini-space-4, 1.0rem));
-  border: 1px solid var(--jini-office-slides-border, var(--jini-border, GrayText)); border-radius: var(--jini-office-slides-r-md, var(--jini-radius-md, .375rem)); background: var(--jini-office-slides-surface, var(--jini-surface, Canvas)); overflow: auto;
+  border: 1px solid var(--jini-office-slides-border, var(--jini-border, GrayText)); border-radius: var(--jini-office-slides-r-md, var(--jini-radius-md, .375rem)); overflow: auto;
+}
+.jini-office-slide-presenter-body aside h3 {
+  color: var(--jini-office-slides-muted, var(--jini-muted, GrayText)); font-size: var(--jini-office-slides-text-sm, var(--jini-font-size-sm, .875rem)); font-weight: var(--jini-office-slides-weight-medium, var(--jini-font-weight-medium, 500));
 }
 .jini-office-slide-presenter-body aside > p { margin: 0; }
 .jini-office-slide-notes { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* The audience view is what a room sees: the slide on black, with the toolbar only on request. */
+.jini-office-slide-presenter.is-audience { padding: 0; background: #000; overflow: hidden; }
+.jini-office-slide-presenter.is-audience .jini-office-slide-presenter-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; overflow: hidden; }
+.jini-office-slide-presenter.is-audience .jini-office-slide-presenter-body > div { display: grid; align-content: center; align-self: stretch; min-height: 0; outline: none; }
+.jini-office-slide-presenter.is-audience .jini-office-slide-presenter-body > div .jini-office-slide-preview {
+  width: min(100%, calc(100dvh * 16 / 9)); margin-inline: auto; border: 0;
+}
+.jini-office-slide-presenter.is-audience .jini-office-slide-preview :is(canvas, .jini-office-slide-html) { border-radius: 0; box-shadow: none; }
+.jini-office-slide-presenter.is-audience .jini-office-slide-presenter-toolbar {
+  position: absolute; inset: 0 0 auto; z-index: 1; margin: 0; padding: var(--jini-office-slides-space-3, var(--jini-space-3, 0.75rem));
+  background: var(--jini-bg, Canvas); opacity: 0;
+}
+.jini-office-slide-presenter.is-audience:has(.jini-office-slide-presenter-body > div:hover) .jini-office-slide-presenter-toolbar,
+.jini-office-slide-presenter.is-audience .jini-office-slide-presenter-toolbar:is(:hover, :has(:focus-visible)) { opacity: 1; }
+@media (hover: none) { .jini-office-slide-presenter.is-audience .jini-office-slide-presenter-toolbar { opacity: 1; } }
 .jini-office-slide-embed {
   border: 1px solid var(--jini-office-slides-border, var(--jini-border, GrayText)); border-radius: var(--jini-office-slides-r-md, var(--jini-radius-md, .375rem));
   padding: var(--jini-office-slides-space-3, var(--jini-space-3, 0.75rem)); background: var(--jini-office-slides-surface, var(--jini-surface, Canvas)); max-width: 840px;
@@ -167,6 +198,7 @@
 .jini-office-slide-embed h3 { margin: 0 0 var(--jini-office-slides-space-2, var(--jini-space-2, 0.5rem)); color: var(--jini-office-slides-fg, var(--jini-text, CanvasText)); overflow-wrap: anywhere; }
 .jini-office-slide-embed-controls { margin-block-start: var(--jini-office-slides-space-2, var(--jini-space-2, 0.5rem)); }
 .jini-office-slide-nav span { min-width: 3.25em; text-align: center; font-variant-numeric: tabular-nums; }
+[dir='rtl'] .jini-office-slide-nav button svg { transform: scaleX(-1); }
 
 @container jini-office-slides-content (max-width: 740px) {
   .jini-office-slides-editor { height: auto; min-height: 100%; }
@@ -180,6 +212,10 @@
 @media (max-width: 680px) {
   .jini-office-slide-presenter-body { grid-template-columns: 1fr; }
   .jini-office-slide-presenter-body aside { overflow: visible; }
+}
+@media (max-width: 520px) {
+  .jini-office-slide-presenter-toolbar { grid-template-columns: auto minmax(0, 1fr); }
+  .jini-office-slide-presenter-toolbar h2 { grid-column: 1 / -1; }
 }
 @media (prefers-reduced-motion: reduce) {
   .jini-office-slide-tile { transition: none; }

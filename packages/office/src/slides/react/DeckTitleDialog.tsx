@@ -23,7 +23,7 @@ export function DeckTitleDialog({ ui, title, onSave, onClose }: {
     catch (problem) { setError(slideError(problem, 'Could not save the deck title.')); }
     finally { setBusy(false); }
   };
-  return <SlideModal ui={ui} title={t(heading)} onClose={onClose} onKeyDown={(event) => {
+  return <SlideModal ui={ui} title={t(heading)} onClose={onClose} closeDisabled={busy} onKeyDown={(event) => {
     if (busy && event.key === 'Escape') event.preventDefault();
   }}>
     <form onSubmit={(event) => { event.preventDefault(); void save(); }}>
