@@ -69,13 +69,16 @@ always ask Recharts by name.
 Recharts draws a spec only when all of these hold:
 
 - the kind is `bar`, `line` or `pie`;
-- there is exactly **one** series and a `categoryKey`;
-- every value is a finite number (no `null` gaps);
-- the spec sets no `axes` or `format`.
+- there is a `categoryKey`, at least one row and at least one series;
+- every series value in every row is a finite number (no `null` gaps);
+- a pie has exactly one series, no negative values and at least one value above zero.
+
+Bar and line charts take several series and negative values. Axis titles (`axes`) and number
+formats (`format`) are drawn.
 
 Anything else goes to another enabled provider that accepts it, or shows as a table. Nothing is
-lost, but tell the user when you know the result will be a table (for example two series with only
-Recharts enabled). Offer one chart per series instead.
+lost, but tell the user when you know the result will be a table (for example a pie with two series
+and only Recharts enabled).
 
 ## Making it read well
 
