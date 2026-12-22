@@ -4193,6 +4193,18 @@ button.jini-connector-action.is-loading { cursor: wait; }
   border-radius: var(--jini-radius-sm);
 }
 
+.jini-ui-source-config-field input::placeholder,
+.jini-ui-source-config-field textarea::placeholder {
+  color: var(--jini-text-muted);
+  opacity: 1;
+}
+
+.jini-source-config-field-row > .jini-secret--multiline,
+.jini-source-config-field-row > textarea {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .jini-ui-source-config-field textarea {
   min-height: 64px;
   resize: vertical;
