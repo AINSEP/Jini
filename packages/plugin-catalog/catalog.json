@@ -1201,7 +1201,7 @@
       "mcp.json": "sha256-b5da1125e424a32ebfd49a1d24bb6ce0d8b83c6ad7688ac544d11d329868801c",
       "plugin.json": "sha256-854b892bac260986647a4830e533c882dbcd6eca6115ee02d613c3d2b7176d0f",
       "rpc.mjs": "sha256-28bc73f2a50476cfbe4e00f4f6543cf9d5fab2b3f4140d70ec4d449a1790fd94",
-      "server.mjs": "sha256-b182912dcf60fd144906017239f6e7944c742ab47011b3b45a2c1817ed08d228",
+      "server.mjs": "sha256-05f11e77548d9074443225c52152d360e4fc73d6baa00529564579bd295b9662",
       "skills/generate-media/SKILL.md": "sha256-2c4250e5a9a12d79b5602960727afaf89062b603cbaf9acba1ac78a273dad2c0",
       "skills/higgsfield-media/SKILL.md": "sha256-44f4e1ae21a5c68495ed97885b9c6edbd2e924e202dd14d51cad6209d2ad48a7",
       "skills/higgsfield-media/references/failure-modes.md": "sha256-3e5d603951671091240159c416038972bf007d73df7f8076746434025e2f468d",
