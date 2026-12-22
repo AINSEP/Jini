@@ -256,7 +256,27 @@ export interface SlowTrace {
  childrenTruncated: boolean;
 }
 /** The two reads a host hands to the timing tools; a trace store implements it over its own file. */
+export interface TraceTimingExampleQuery {
+  kind: string;
+  /** The grouped name exactly as a report row gives it. */
+  name: string;
+  since?: number;
+  until?: number;
+  /** Bounded by the reader. */
+  limit?: number;
+}
+export interface TraceTimingExample {
+  /** Start, epoch milliseconds. */
+  at: number;
+  durationMs: number;
+  outcome: string | null;
+  failed: boolean;
+  /** Stored span attributes; empty for tool calls, turns and runs. */
+  attributes: OperationAttributes;
+  traceId: string | null;
+}
 export interface TraceTimingsReader {
+ readExamples(query: TraceTimingExampleQuery): Promise<readonly TraceTimingExample[]>;
  readTimings(query?: TraceTimingsQuery): Promise<TraceTimingsReport>;
  readSlowest(filter?: TraceTimingFilter): Promise<readonly SlowTrace[]>;
 }

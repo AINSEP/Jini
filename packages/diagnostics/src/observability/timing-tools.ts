@@ -85,8 +85,8 @@ function queryOf(input: unknown): TraceTimingsQuery {
 
 /** The reader's own refusals (no file yet, an out-of-range filter) are the caller's to act on, so their
  * text and code are passed through. Anything else stays an internal failure. */
-function read<T>(work: () => T): T {
-  try { return work(); } catch (error) {
+async function read<T>(work: () => Promise<T>): Promise<T> {
+  try { return await work(); } catch (error) {
     const code = (error as { code?: unknown }).code;
     if (error instanceof Error && typeof code === "string" && code.startsWith("sqlite_trace_")) {
       throw new ToolInputError({ message: `${error.message} (${code})` });
@@ -100,11 +100,11 @@ function available(reader: TraceTimingsReader | undefined): TraceTimingsReader {
   throw new ToolInputError({ message: "No local trace is configured on this server, so timings are unavailable. (observability_timings_unavailable)" });
 }
 
-export function runTimingTool(
+export async function runTimingTool(
   { name, input, reader }: { name: string; input: unknown; reader: TraceTimingsReader | undefined },
-): unknown {
+): Promise<unknown> {
   const source = available(reader);
   const query = queryOf(input);
   if (name === "observability_read_timings") return read(() => source.readTimings(query));
-  return { traces: read(() => source.readSlowest(query)) };
+  return { traces: await read(() => source.readSlowest(query)) };
 }
