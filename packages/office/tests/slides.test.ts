@@ -396,6 +396,8 @@ describe('Slide text script', () => {
     ['lines pushed aside by a float', '<p data-rect="80 0 200 20">Beside<br><b data-rect="10 24 200 20">below</b></p>'],
     ['faded ancestors', '<div data-style="opacity:0.5"><p>Faded</p></div>'],
     ['gradient text', '<p data-style="backgroundClip:text">Shiny</p>'],
+    ['a superscript', '<p>x<span data-style="verticalAlign:super">2</span></p>'],
+    ['a superscript raised by an offset', '<p>x<span data-style="position:relative;top:-9px"><b>2</b></span></p>'],
     ['a shadow', '<p data-style="textShadow:1px 1px black">Shadow</p>'],
     ['a box inside a sentence', '<p>Before <span data-style="display:inline-block">badge</span> after</p>'],
     ['clipped text', '<div data-rect="0 0 50 20" data-style="overflowX:hidden"><p data-rect="0 0 200 20">Truncated</p></div>'],

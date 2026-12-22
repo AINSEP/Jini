@@ -68,12 +68,20 @@ function hasEffect(element: Element) {
     Object.entries(plain).some(([name, value]) => Boolean(style[name]) && style[name] !== value);
 }
 
-/** Gradient, outlined, recoloured and raised text have no faithful PowerPoint run. */
+/** Superscripts and other text moved off its line. CSS resets often do this with an offset, not `vertical-align`. */
+function isShifted(element: Element, block: Element): boolean {
+  if (element === block || !element.parentElement) return false;
+  const style = getComputedStyle(element);
+  const moved = style.position === 'relative' && [style.top, style.left].some((value) => Boolean(parseFloat(value)));
+  return moved || !/^(baseline|)$/u.test(style.verticalAlign ?? '') || isShifted(element.parentElement, block);
+}
+
+/** Gradient, outlined and recoloured text have no faithful PowerPoint run. */
 function hasTextEffect(element: Element) {
   const style = getComputedStyle(element) as unknown as Record<string, string | undefined>;
   return `${style.backgroundClip} ${style.webkitBackgroundClip}`.includes('text') ||
     Boolean(style.webkitTextFillColor) && style.webkitTextFillColor !== style.color ||
-    parseFloat(style.webkitTextStrokeWidth || '0') > 0 || /^(sub|super)$/u.test(style.verticalAlign ?? '');
+    parseFloat(style.webkitTextStrokeWidth || '0') > 0;
 }
 
 function ancestors(element: Element, root: Element) {
@@ -246,7 +254,7 @@ function readable(node: Node, block: Element, root: Element) {
   const element = node.parentNode as Element;
   const lines = underlines(element, block, root);
   if (!lines || getComputedStyle(element).visibility === 'hidden') return undefined;
-  if (ancestors(element, root).some(hasEffect) || hasTextEffect(element)) return undefined;
+  if (ancestors(element, root).some(hasEffect) || hasTextEffect(element) || isShifted(element, block)) return undefined;
   // Colour emoji ignore the text fill colour, so hiding them would not work.
   if (/\p{Emoji_Presentation}|\uFE0F/u.test(node.textContent ?? '')) return undefined;
   const rects = textRects(node);
@@ -295,7 +303,7 @@ async function separateSlideText() {
   return { boxes: found.map((entry) => entry.box), pictureText: measured.includes(undefined) };
 }
 
-const helpers = [isInline, ownBlock, textBlocks, words, hasEffect, hasTextEffect, ancestors, underlines, hasPseudoText,
+const helpers = [isInline, ownBlock, textBlocks, words, hasEffect, isShifted, hasTextEffect, ancestors, underlines, hasPseudoText,
   isMixed, textRects, isClipped, isCovered, startsEvenly, toColor, transformed, toPiece, collapsed, sameStyle, toRuns, span, geometry,
   readable, measure, hideText];
 
