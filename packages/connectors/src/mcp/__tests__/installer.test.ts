@@ -8,6 +8,7 @@ import { ConnectorError } from '../../core/errors.js';
 import type { ConnectorListing } from '../../ports/index.js';
 import { connectorStoreAuthFields, connectorStoreInput, createMcpFederationInstaller, matchesConnectorTarget } from '../installer.js';
 import type { McpFederationInstallerDeps } from '../installer.js';
+import type { ConnectorStore, ConnectorStoreRow } from '../store.js';
 
 const WORKSPACE = 'ws-connectors';
 const NOW = '2030-01-01T00:00:00.000Z';
@@ -182,6 +183,11 @@ interface SetupOptions {
 const answering = (status: number, headers: Record<string, string> = { 'content-type': 'application/json' }) =>
   async () => new Response(null, { status, headers });
 
+const answeringJson = (body: unknown) => async () =>
+  new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+
+const initialized = answeringJson({ jsonrpc: '2.0', id: 1, result: { protocolVersion: '2025-06-18' } });
+
 function setup(options: SetupOptions = {}) {
   const ports = createPorts();
   const repo = new InMemoryExternalMcpServerRepo(ports);
@@ -194,7 +200,7 @@ function setup(options: SetupOptions = {}) {
     keyring,
     clock,
     ports,
-    http: { fetchFn: options.fetchFn ?? answering(200), guard: { assertSafeUrl: ({ raw }) => new URL(raw) } },
+    http: { fetchFn: options.fetchFn ?? initialized, guard: { assertSafeUrl: ({ raw }) => new URL(raw) } },
     ...(oauth === null ? {} : { oauth }),
     ...(options.allowLocal === undefined ? {} : { allowLocal: options.allowLocal }),
     ...(options.localLaunch === undefined ? {} : { localLaunch: options.localLaunch }),
@@ -665,6 +671,15 @@ describe('asking a server how it signs people in', () => {
     expect(oauth?.beginConnect).not.toHaveBeenCalled();
   });
 
+  it('saves nothing for an ordinary JSON API that answers 200', async () => {
+    const { installer, repo } = setup({ fetchFn: answeringJson({ ok: true }) });
+    await expect(installer.connect(pasted)).rejects.toMatchObject({
+      code: 'CONNECTOR_CHECK_FAILED',
+      message: expect.stringContaining('not an MCP message'),
+    });
+    expect(await repo.listByWorkspaceId(WORKSPACE)).toEqual([]);
+  });
+
   it('saves nothing for an unreachable address', async () => {
     const { installer, repo } = setup({ fetchFn: async () => { throw new Error('ECONNREFUSED'); } });
     await expect(installer.connect(pasted)).rejects.toMatchObject({ code: 'CONNECTOR_UNREACHABLE' });
@@ -685,5 +700,39 @@ describe('asking a server how it signs people in', () => {
     await expect(installer.connect({ listing: listing({ auth: 'oauth' }) })).resolves.toMatchObject({ status: 'needs_auth' });
     const row = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: DOCS_ID });
     expect(row).toMatchObject({ authMode: 'oauth', label: 'Docs' });
+  });
+});
+
+describe('a host-owned connector store', () => {
+  it('receives every write instead of the hosted repo', async () => {
+    const rows = new Map<string, ConnectorStoreRow>();
+    const store: ConnectorStore = {
+      find: async (serverId) => rows.get(serverId) ?? null,
+      list: async () => [...rows.values()],
+      create: async ({ serverId, listing: created }) => {
+        rows.set(serverId, {
+          serverId, label: created.title, transport: 'streamable_http', url: created.remoteUrl ?? null,
+          command: null, args: null, enabled: true, auth: created.auth, authorized: true, hasCredentials: false,
+        });
+        return true;
+      },
+      useOAuth: async () => undefined,
+      setEnabled: async (serverId, enabled) => {
+        const row = rows.get(serverId);
+        if (row !== undefined) rows.set(serverId, { ...row, enabled });
+      },
+      remove: async (serverId) => rows.delete(serverId),
+    };
+    const installer = createMcpFederationInstaller({
+      store,
+      http: { fetchFn: initialized, guard: { assertSafeUrl: ({ raw }) => new URL(raw) } },
+    });
+
+    await expect(installer.connect({ listing: listing() })).resolves.toEqual({ status: 'connected', serverId: DOCS_ID });
+    await installer.setEnabled(DOCS_ID, false);
+    expect(rows.get(DOCS_ID)?.enabled).toBe(false);
+    expect(await installer.list()).toHaveLength(1);
+    await installer.disconnect(DOCS_ID);
+    expect(rows.size).toBe(0);
   });
 });
