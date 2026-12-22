@@ -85,10 +85,11 @@ function resolveNotices({ result, labels, t }: {
     saved: labels.savedLabel,
     'default-saved': labels.defaultSavedLabel,
   };
+  const reason = 'message' in result ? result.message : '';
   const errorNoticeByStatus: Partial<Record<typeof result.status, string>> = {
-    'save-error': withReason({ label: labels.saveErrorLabel, reason: result.status === 'save-error' ? result.message : '' }),
-    'load-error': labels.loadErrorLabel,
-    'scan-error': labels.scanErrorLabel,
+    'save-error': withReason({ label: labels.saveErrorLabel, reason }),
+    'load-error': withReason({ label: labels.loadErrorLabel, reason }),
+    'scan-error': withReason({ label: labels.scanErrorLabel, reason }),
   };
   const notice =
     result.status === 'scan-complete'

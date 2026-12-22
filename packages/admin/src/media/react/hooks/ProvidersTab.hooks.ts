@@ -142,6 +142,7 @@ function editorView({ editor, port, rules }: { editor: ProvidersEditor; port: Me
     save: editor.saveChanges, saveLabel: saving ? 'Saving…' : 'Save changes',
     saveDisabled: !port || saving || !editor.pendingProviderIds.size || !!rules.invalidBaseUrlProviderIds({ providers: editor.providers }).length,
     saved: editor.save.status === 'saved', saveError: editor.save.status === 'save-error', disabled: !port,
+    ...(editor.save.status === 'save-error' ? { saveErrorMessage: editor.save.message } : {}),
     // Fail closed: a host that can persist neither the whole set nor per-provider settings
     // must not accept endpoint/model edits that would only surface as a failed save.
     settingsDisabled: !port || (!port.saveChanges && !port.saveSettings) };

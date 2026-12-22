@@ -34,7 +34,7 @@ export function ProvidersTab({ useProvidersTabHook = useProvidersTab }: TabViewP
     <div className="jini-media-provider-save-row">
       <button type="button" className="jini-button" data-jini-part="media.provider.save" data-agent-element="media-providers-save" onClick={vm.save} disabled={vm.saveDisabled}>{vm.saveLabel}</button>
       {vm.saved && <span className="jini-hint" role="status">Saved.</span>}
-      {vm.saveError && <span className="jini-hint jini-hint-error" role="alert">Could not save media providers.</span>}
+      {vm.saveError && <span className="jini-hint jini-hint-error" role="alert">Could not save media providers.{vm.saveErrorMessage && ` ${vm.saveErrorMessage}`}</span>}
     </div>
   </section>;
 }
