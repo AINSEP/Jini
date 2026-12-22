@@ -41,6 +41,8 @@ const formatLabels: Readonly<Record<string, string>> = {
   'application/pdf': 'PDF',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'Word (.docx)',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'Excel (.xlsx)',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'PowerPoint (.pptx)',
+  'application/vnd.openxmlformats-officedocument.presentationml.template': 'PowerPoint template (.potx)',
 };
 
 const failureCopy: Record<FileRefusalCode, string> = {
@@ -55,6 +57,10 @@ const failureCopy: Record<FileRefusalCode, string> = {
 const approvedReadCopy: ReadonlyMap<string, FileRefusalCode> = new Map([
   ['Use the nextCursor from the preceding file page.', 'denied'],
   ['Password-protected Office documents are not supported.', 'denied'],
+  ['An Office part contains invalid XML.', 'denied'],
+  ['An Office part has too many elements.', 'too_large'],
+  ['An Office part is nested too deeply.', 'too_large'],
+  ['Could not read the PowerPoint file.', 'denied'],
   ['The file exceeds the input byte limit.', 'too_large'],
   ['A single text line exceeds the output byte limit.', 'too_large'],
   ['A single CSV row exceeds the output byte limit.', 'too_large'],

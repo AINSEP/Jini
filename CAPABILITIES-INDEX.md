@@ -3332,6 +3332,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/file-processor/read/docx` | `docxExtractor`, `readWordText`, `readDocxHtml`, `DocxHtmlReadOptions` | node | — |
 | `@jini-ai/file-processor/read/pdf` | `pdfExtractor`, `PdfTextRun`, `PdfPageLayout`, `PdfSigningSuggestion` | node | OM |
 | `@jini-ai/file-processor/read/xlsx` | `xlsxExtractor`, `readXlsx`, `SpreadsheetError`, `SpreadsheetValue`, `XlsxCell`, `XlsxSheet`, `XlsxArchiveBudget` | node | OM |
+| `@jini-ai/file-processor/read/pptx` | `pptxExtractor`, `readPptx`, `PptxPresentation`, `PptxTheme`, `PptxLayout`, `PptxSlideContent`, `PptxSurface`, `PptxShape`, `PptxBox`, `PptxTextStyle`, `PptxImage` | node | — |
 | `@jini-ai/file-processor/write/docx` | `docxExporter`, `DocxBlock`, `DocxHtmlDocument`, `RichPageSetup` | node | — |
 | `@jini-ai/file-processor/write/pdf` | `flattenPdf` makes field values permanent on each page and removes interactive widgets. `pdfExporter`, `mergePdfs`, `PdfText`, `PdfGraphic`, `PdfPage`, `PdfExportDocument`, `PdfMergeInput`, `PdfEditError`, `PdfPageRange`, `PdfFormValue`, `TextPdfInput`, `PdfPageChange`, `PdfSignInput`, `PdfSignatureAppearance`, `PdfSigningField` | node | — |
 | `@jini-ai/file-processor/write/pptx` | `pptxExporter`, `PptxGraphic`, `PptxSlide`, `PptxDocument`, `PptxDeck` | node | — |
@@ -3355,6 +3356,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/file-processor/read/docx` | Read bounded Word text from .doc and .docx, and sanitized rich DOCX HTML. |
 | `@jini-ai/file-processor/read/pdf` | Extract PDF text with page selection, viewer-space text boxes and scanned-page detection. |
 | `@jini-ai/file-processor/read/xlsx` | Read paged Excel display values or typed cells and formulas. |
+| `@jini-ai/file-processor/read/pptx` | Read PowerPoint slides, notes, theme colors and fonts, layouts with placeholder positions, and embedded pictures. |
 | `@jini-ai/file-processor/write/docx` | Export rich Word documents from typed blocks or sanitized HTML. |
 | `@jini-ai/file-processor/write/pdf` | Export PDF graphics and selectable Unicode text, flatten forms, and merge selected, scaled pages with title metadata. |
 | `@jini-ai/file-processor/write/pptx` | Export PowerPoint decks with metadata, styled editable text, shapes and graphics, notes, and image alt text. |

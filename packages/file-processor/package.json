@@ -22,6 +22,7 @@
       "./read/pdf": "node",
       "./read/docx": "node",
       "./read/xlsx": "node",
+      "./read/pptx": "node",
       "./write/pdf": "node",
       "./write/pdf/browser": "browser",
       "./write/pdf/html": "node",
@@ -129,6 +130,11 @@
       "types": "./dist/read/xlsx.d.ts",
       "import": "./dist/read/xlsx.js",
       "default": "./dist/read/xlsx.js"
+    },
+    "./read/pptx": {
+      "types": "./dist/read/pptx.d.ts",
+      "import": "./dist/read/pptx.js",
+      "default": "./dist/read/pptx.js"
     },
     "./write/pdf": {
       "types": "./dist/write/pdf.d.ts",
