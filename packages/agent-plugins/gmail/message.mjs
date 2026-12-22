@@ -15,6 +15,28 @@ export function decodeText(bytes, charset = 'utf-8') {
   }
 }
 
+export function partText(part) {
+  const charset = /charset\s*=\s*(?:"([^"]+)"|([^;\s]+))/i.exec(header(part, 'Content-Type'));
+  return decodeText(Buffer.from(part.body?.data ?? '', 'base64url'), charset?.[1] ?? charset?.[2]);
+}
+
+const entities = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+const breaks = /<\/?(?:address|article|blockquote|br|dd|div|dl|dt|footer|h[1-6]|header|hr|li|ol|p|pre|section|table|td|th|tr|ul)\b[^>]*>/gi;
+
+function decodeEntity(match, name) {
+  if (name[0] !== '#') return entities[name.toLowerCase()] ?? match;
+  const code = Number(name.slice(1).replace(/^x/i, '0x'));
+  return code <= 0x10ffff ? String.fromCodePoint(code) : match;
+}
+
+/** The words a reader of the HTML sees, for comparison with the plain text. */
+export function htmlText(html) {
+  return html.replace(/<!--[\s\S]*?-->|<(head|script|style)\b[\s\S]*?<\/\1\s*>/gi, '')
+    .replace(breaks, '\n').replace(/<[^>]*>/g, '')
+    .replace(/&(#x[a-f0-9]+|#\d+|[a-z]+);/gi, decodeEntity)
+    .replace(/[^\S\n]+/g, ' ').replace(/ ?\n[\n ]*/g, '\n').trim();
+}
+
 function decodeWord(_word, charset, encoding, text) {
   if (encoding.toLowerCase() === 'b') return decodeText(Buffer.from(text, 'base64'), charset);
   const quoted = text.replaceAll('_', ' ').replace(/=([a-f0-9]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));

@@ -97,7 +97,7 @@ test('creates a plain-text draft and returns the exact review for approval', asy
   const service = harness([{ emailAddress: account }, draft, reviewed], { approve: true });
   const result = await service.call('mail.create_draft', { to: [recipient], subject: 'Status', body: 'Line one\nLine two' });
   assert.deepEqual(result.structuredContent, { ...version, threadId: 't1', body: 'Line one\nLine two',
-    bodyTruncated: false, sendReview: { ...review, attachments: '' } });
+    bodyTruncated: false, sendReview: { ...review, attachments: '', body: '', htmlVersion: '' } });
   assert.deepEqual(service.approvals, ['mail.create_draft']);
   assert.equal(service.seen[1].method, 'POST');
   const { raw, threadId } = JSON.parse(service.seen[1].body).message;
@@ -125,7 +125,7 @@ test('replaces the current plain draft while keeping the subject and sender', as
     payload: { mimeType: 'text/plain', headers: headers({ From: account, Subject: 'Status' }) } } };
   const service = harness([current, draft, reviewed], { approve: true });
   const result = await service.call('mail.update_draft', { ...version, to: [recipient], body: 'edited' });
-  assert.deepEqual(result.structuredContent, { ...version, threadId: 't1', body: 'edited', bodyTruncated: false, sendReview: { ...review, attachments: '' } });
+  assert.deepEqual(result.structuredContent, { ...version, threadId: 't1', body: 'edited', bodyTruncated: false, sendReview: { ...review, attachments: '', body: '', htmlVersion: '' } });
   assert.equal(service.seen[1].url.pathname, '/gmail/v1/users/me/drafts/d1');
   assert.equal(service.seen[1].method, 'PUT');
   const { raw } = JSON.parse(service.seen[1].body).message;
@@ -211,4 +211,38 @@ test('too many attachments to show leaves no send review', async () => {
   const service = harness([{ emailAddress: account }, draft, crowded], { approve: true });
   const result = await service.call('mail.create_draft', { to: [recipient], subject: 'Status', body: 'body' });
   assert.equal(result.structuredContent.sendReview, null);
+});
+
+test('the send review shows the text, marks a cut and compares the HTML version', async () => {
+  const data = value => ({ data: Buffer.from(value).toString('base64url') });
+  const long = 'é'.repeat(8100);
+  const mixed = { ...reviewed, message: { ...reviewed.message, payload: { mimeType: 'multipart/alternative',
+    headers: headers(review), parts: [
+      { mimeType: 'text/plain', body: data(long) },
+      { mimeType: 'text/html', body: data('<p>Something <b>else</b></p>') },
+    ] } } };
+  const body = 'é'.repeat(8000) + '\n[cut, 100 more characters]';
+  const htmlVersion = 'An HTML version is included. Its text differs from the plain text, so check the draft in the mailbox before sending.';
+  const service = harness([mixed, mixed, mixed, { ...draft, message: { ...draft.message, raw: 'fixture-mime' } },
+    { id: 'sent1', threadId: 't1' }], { approve: true });
+  const wrongText = await service.call('mail.send_draft', { ...version, ...review, htmlVersion });
+  assert.equal(wrongText.content[0].text,
+    `The message text differs from the approved review. The draft now reads: ${JSON.stringify(body)}. Review the draft again.`);
+  const noNote = await service.call('mail.send_draft', { ...version, ...review, body });
+  assert.match(noNote.content[0].text, /^The HTML note differs/);
+  const sent = await service.call('mail.send_draft', { ...version, ...review, body, htmlVersion });
+  assert.equal(sent.structuredContent.sent, true);
+});
+
+test('every part that is not the shown text is named in the attachments', async () => {
+  const data = value => ({ data: Buffer.from(value).toString('base64url'), size: value.length });
+  const mixed = { ...reviewed, message: { ...reviewed.message, payload: { mimeType: 'multipart/mixed', headers: headers(review), parts: [
+    { mimeType: 'text/plain', body: data('Hello') },
+    { mimeType: 'image/png', body: { attachmentId: 'a1', size: 7 } },
+    { mimeType: 'message/rfc822', body: { size: 9 }, parts: [{ mimeType: 'text/plain', body: data('Forwarded') }] },
+  ] } } };
+  const service = harness([mixed], { approve: true });
+  const result = await service.call('mail.send_draft', { ...version, ...review, body: 'Hello' });
+  assert.equal(result.content[0].text, 'The attachments differ from the approved review. The draft now has: '
+    + '"image/png" (image/png, 7 bytes); "message/rfc822" (message/rfc822, 9 bytes). Review the draft again.');
 });

@@ -14,5 +14,6 @@ it. Use mail.update_draft with the current draft and message IDs to revise it.
 
 Send only after the user explicitly requests delivery and the host approves the
 action. Pass the latest draft and message IDs and exact sendReview fields to
-mail.send_draft. If sending is uncertain, ask the user to check Sent and Drafts
+mail.send_draft, including body unchanged (even with its cut marker) and the
+HTML note when there is one. If sending is uncertain, ask the user to check Sent and Drafts
 before retrying.

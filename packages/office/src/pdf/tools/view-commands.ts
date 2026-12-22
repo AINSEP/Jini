@@ -1,6 +1,6 @@
 import { blankId } from '../signing/signing-blanks.js';
 import { CommandRefusal } from './command.js';
-import type { PdfField, PdfLayoutText, PdfSigningRect } from '../index.js';
+import type { PdfField, PdfLayoutText, PdfPageLayout, PdfSigningRect } from '../index.js';
 import { z } from 'zod';
 import { selectedPdfSigner } from '../workspace.js';
 import { initialPdfView, pdfViewerTabs, viewerSheetSizing, type PdfFindMatch, type PdfViewState } from '../workspace.js';
@@ -16,7 +16,7 @@ const page = z.number().int().positive();
 const findInput = pdfFileInput.extend({
   query: z.string().trim().max(240).optional(),
   pages: z.array(page).min(1).max(1000).optional().describe('One-based page numbers. Omit to search the document.'),
-  includeLines: z.boolean().optional().describe('Include underscore blanks and horizontal rules. Defaults to true.'),
+  includeLines: z.boolean().optional().describe('Include underscore blanks, horizontal rules and printed checkboxes. Defaults to true.'),
 });
 const viewInput = pdfFileInput.extend({
   page: page.optional().describe('Scroll to this one-based page in the continuous viewer.'),
@@ -76,6 +76,31 @@ const ocrRuns = (words: readonly OcrWord[]): Run[] => words.map(({ text, left, t
   ({ text, x: left, y: top, width: right - left, height: bottom - top, ...(confidence !== undefined && { confidence }) }));
 
 const noBounds = { x: 0, y: 0, width: 0, height: 0 };
+const maxFormLines = 200;
+
+function findMatches({ id, layout, needle, includeLines }: { id: string; layout: readonly PdfPageLayout[]; needle: string; includeLines: boolean }) {
+  let room = maxFormLines;
+  let omitted = 0;
+  let omittedFrom = 0;
+  const found = layout.flatMap(({ page, text, lines, omittedLines = 0 }): PdfFindMatch[] => {
+    const kept = includeLines ? lines.slice(0, room) : [];
+    room -= kept.length;
+    const left = includeLines ? lines.length - kept.length + omittedLines : 0;
+    omitted += left;
+    if (left) omittedFrom ||= page;
+    return [
+      ...matchingRuns(text, needle).map((match) => ({ page, ...match, source: 'text' as const })),
+      ...kept.map((line) => ({
+        page, text: line.blank ?? '', source: line.source, near: line.near, blankId: blankId(id, page, line),
+        // A checkbox reports its whole box; a line has no height and its y is the line.
+        bounds: { x: line.x, y: line.y - (line.height ?? 0), width: line.width, height: line.height ?? 0 },
+      })),
+    ];
+  });
+  if (omitted) found.push({ page: omittedFrom, text: '', bounds: noBounds, source: 'lines-skipped',
+    reason: `${omitted} more blank lines were left out. A search lists at most ${maxFormLines}, so search fewer pages at a time.` });
+  return found;
+}
 
 /** Image-only pages have no text layer, so read them with OCR and search the recognized words. */
 async function ocrMatches({ reader, bytes, pages, query, signal }: {
@@ -91,19 +116,13 @@ async function ocrMatches({ reader, bytes, pages, query, signal }: {
 function registerFind({ registry, signing, library, requireAccess, pageReader }: PdfSigningCommands & { pageReader?: PdfPageReader }) {
   registry.register(command({ output: jsonOutput,
     id: 'pdf.find_text', input: findInput, risk: 'read',
-    description: 'Search a PDF for text runs, underscore blanks, horizontal rules, and (on scans) OCR matches.\nUse when: locating text on pages, finding blankId lines for pdf.add_field/pdf.fill_fields/pdf.fill_and_sign, or searching scanned pages with local OCR.\nDon\'t use when: detecting unlabeled signature rows without ruled lines — use pdf.detect_sign_fields instead; or viewing a page visually as an image — use pdf.page_image instead.\nArguments: id (PDF ID), optional query (case-insensitive search text up to 240 chars; omit for all text), optional pages (1-based page numbers, 1-1000), and optional includeLines (boolean, defaults true; lines return regardless of query). Bounds are normalized top-left fractions.\nReturns: Array of PdfFindMatch sorted by page with text, bounds, source ("text" | line source | "ocr" | "ocr-skipped"), optional near, blankId, confidence (0-1), and reason (for skipped OCR pages; up to 8 new OCR pages per call).\nSide effects: None; read-only.\nFails when: PDF access is denied or input fails validation (INPUT), or the command is unavailable (UNAVAILABLE).\nKeywords: search PDF, find text in PDF, locate blank lines.\nExamples: "Find where Total Due appears in this PDF"; "Locate all signature blanks on page 3."',
+    description: 'Search a PDF for text runs, underscore blanks, horizontal rules, printed checkboxes, and (on scans) OCR matches.\nUse when: locating text on pages, finding blankId lines and checkboxes for pdf.add_field/pdf.fill_fields/pdf.fill_and_sign, or searching scanned pages with local OCR.\nDon\'t use when: detecting unlabeled signature rows without ruled lines — use pdf.detect_sign_fields instead; or viewing a page visually as an image — use pdf.page_image instead.\nArguments: id (PDF ID), optional query (case-insensitive search text up to 240 chars; omit for all text), optional pages (1-based page numbers, 1-1000), and optional includeLines (boolean, defaults true; lines and checkboxes return regardless of query). Bounds are normalized top-left fractions. A blankId with source "checkbox" takes only kind checkbox (value true to tick it), and near is the text beside the box.\nReturns: Array of PdfFindMatch sorted by page with text, bounds, source ("text" | line source | "ocr" | "ocr-skipped" | "lines-skipped"), optional near, blankId, confidence (0-1), and reason (for skipped OCR pages; up to 8 new OCR pages per call). At most 200 blank lines and checkboxes are listed; a lines-skipped entry says how many more were left out.\nSide effects: None; read-only.\nFails when: PDF access is denied or input fails validation (INPUT), or the command is unavailable (UNAVAILABLE).\nKeywords: search PDF, find text in PDF, locate blank lines.\nExamples: "Find where Total Due appears in this PDF"; "Locate all signature blanks on page 3."',
     apply: async ({ id, query, pages, includeLines }, caller) => {
       requireAccess(id, caller);
       const layout = await signing.layout({ id, pages, includeRules: includeLines });
       requireAccess(id, caller);
       const needle = normalize(query ?? '');
-      const found = layout.flatMap(({ page, text, lines }): PdfFindMatch[] => [
-        ...matchingRuns(text, needle).map((match) => ({ page, ...match, source: 'text' as const })),
-        ...(includeLines === false ? [] : lines.map((line) => ({
-          page, text: line.blank ?? '', source: line.source, near: line.near, blankId: blankId(id, page, line),
-          bounds: { x: line.x, y: line.y, width: line.width, height: 0 },
-        }))),
-      ]);
+      const found = findMatches({ id, layout, needle, includeLines: includeLines !== false });
       const blankPages = layout.filter(({ text }) => !text.length).map(({ page }) => page);
       if (!needle || !pageReader || !blankPages.length) return found;
       const file = await library.read({ id });
