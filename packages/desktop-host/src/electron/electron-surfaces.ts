@@ -9,6 +9,10 @@ export interface ElectronAppLike {
   on({ event, listener }: { event: 'second-instance'; listener: () => void }): void;
   /** Real Electron: `app.on('will-quit', listener)`. Bind it to have window storage saved before quit. */
   onWillQuit?({ listener }: { listener: () => void }): void;
+  /** Real Electron: `app.on('before-quit', listener)`. Required by `beforeClose` and `beforeQuit`. */
+  onBeforeQuit?({ listener }: { listener: (event: { preventDefault(): void }) => void }): void;
+  /** Real Electron: the native `autoUpdater.on('before-quit-for-update', listener)`. Required by `beforeClose`. */
+  onBeforeQuitForUpdate?({ listener }: { listener: () => void }): void;
   /** Real Electron: `app.getRecentDocuments()` — the OS-tracked recently-opened list (macOS Dock menu / Windows Jump List). Backs `ShellPort.recentDirs`. */
   getRecentDocuments(): string[];
 }
@@ -49,6 +53,10 @@ export interface ElectronWebContentsLike {
   capturePage(requiredArgs: Record<string, never>, optionalArgs?: { rect?: { x: number; y: number; width: number; height: number } | undefined }): Promise<{ toPNG(): Buffer }>;
   /** Optional capabilities required by URL capture, unused by ordinary host windows. */
   getURL?(): string;
+  /** Real Electron: `webContents.isCrashed()`. */
+  isCrashed?(): boolean;
+  /** Real Electron: `webContents.on('render-process-gone', listener)`. */
+  onRenderProcessGone?({ listener }: { listener: () => void }): void;
   getTitle?(): string;
   executeJavaScript?(expression: string): Promise<unknown>;
   debugger?: {
@@ -67,6 +75,8 @@ export interface ElectronBrowserWindowLike {
   destroy(): void;
   isDestroyed(): boolean;
   on({ event, listener }: { event: 'closed'; listener: () => void }): void;
+  /** Real Electron: `window.on('close', listener)`. Required by `beforeClose`. */
+  onClose?({ listener }: { listener: (event: { preventDefault(): void }) => void }): void;
 }
 
 export interface ElectronBrowserWindowOptions {
