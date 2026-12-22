@@ -1,4 +1,5 @@
 import { type ToolRegistry, ToolInputError, type Principal, type RunRef, ToolInputNormalizationError } from '@jini-ai/core';
+import { explainDenial } from './denial-explanations.js';
 import { formatNormalizationNotes } from '@jini-ai/core/tool-input-repairs';
 import { toolCandidates } from './core/tool-candidates.js';
 import type { ExecutionDelegate, ToolExecutionResult, AllowedInvocation } from './tool-executor-types.js';
@@ -60,7 +61,10 @@ export function createExecutionAdmitAuthorized({ terminal, appendEvent, approval
     // same idiom the post-handler check below already uses: a signal that fired while `authorize()`
     // was in flight is caught here, before its (now-moot) decision is acted on.
     if (signal?.aborted) return { refusal: terminal({ executionId, status: 'cancelled' }) };
-    if (resolved.decision !== 'allow') return { refusal: terminal({ executionId, status: 'denied' }) };
+    if (resolved.decision !== 'allow') {
+      const explanation = explainDenial({ descriptor: resolved.descriptor, run });
+      return { refusal: terminal({ executionId, status: 'denied', ...(explanation && { explanation }) }) };
+    }
     const { normalizationNotes } = resolved;
     appendEvent(executionId, 'authorized', formatNormalizationNotes(normalizationNotes));
     // Check after authorization awaits: an approval may have opened while this policy was pending.

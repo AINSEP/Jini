@@ -108,7 +108,7 @@ export function resultContent({ result }: { readonly result: ToolExecutionResult
     case 'completed':
       return serializeDelegatedToolOutput({ output: result.output });
     case 'denied':
-      return 'Tool execution denied by policy.';
+      return (result.errorCode && result.error) || 'Tool execution denied by policy.';
     case 'confirmation-denied':
       return confirmationDenialContent(result);
     case 'timed-out':
