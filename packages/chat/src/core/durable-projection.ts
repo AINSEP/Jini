@@ -86,10 +86,27 @@ function lastTerminalNotice(events: ChatMessage['events']) {
     (/^run_terminal(?:_|$)/.test(event.code ?? '') || /failed|stopped|restarted|could not|not logged in|cancell?ed/i.test(event.label)));
 }
 
-function savedFailureReason(events: ChatMessage['events']): string | null {
+function savedFailureRecord(events: ChatMessage['events']) {
   const evidence = events?.findLast(event => event.kind === 'status' && event.failure);
-  if (evidence?.kind !== 'status') return null;
-  return failureReason({ failure: fromThrown({ error: evidence.failure }) });
+  return evidence?.kind === 'status' ? fromThrown({ error: evidence.failure }) : null;
+}
+
+function savedFailureReason(events: ChatMessage['events']): string | null {
+  const failure = savedFailureRecord(events);
+  return failure ? failureReason({ failure }) : null;
+}
+
+/** A recorded failure split for display. `reason` is null when there is no message of its own or the
+ * reply already says it; `details` is the whole diagnostic, for copying. */
+export function terminalFailureParts({ message }: { message: ChatMessage }, _optional = {}): { reason: string | null; code: string; details: string } | null {
+  const failure = message.runStatus === 'failed' ? savedFailureRecord(message.events) : null;
+  if (!failure) return null;
+  const reason = failure.vendorMessage?.split('\n', 1)[0]?.trim();
+  return {
+    reason: reason && !message.content.includes(reason) ? reason : null,
+    code: failure.code,
+    details: failureReason({ failure }),
+  };
 }
 
 /** Terminal failure belongs to the message. Legacy resend instructions are display-only;

@@ -38,3 +38,14 @@ it.each([false, 'throw'])('retains the terminal fallback when a renderer cannot 
   expect(screen.getAllByRole('status')).toHaveLength(2);
   expect(screen.getByText('This turn failed.')).toBeInTheDocument();
 });
+
+it('says a recorded failure once and keeps exit details for Copy details', () => {
+  const message: ChatMessage = { id: 'f', role: 'assistant', content: '', runStatus: 'failed', events: [{
+    kind: 'status', code: 'AGENT_EXECUTION_FAILED', label: 'raw',
+    failure: { code: 'AGENT_EXECUTION_FAILED', vendorMessage: 'Quota reached', exitCode: 7, stderrTail: 'stack line' },
+  }] };
+  render(<MessageRow message={message} />);
+  expect(screen.getByRole('status')).toHaveTextContent('Quota reached (AGENT_EXECUTION_FAILED)');
+  expect(screen.queryByText(/exit 7|stack line/)).toBeNull();
+  expect(screen.getByRole('button', { name: 'Copy details' })).toBeInTheDocument();
+});
