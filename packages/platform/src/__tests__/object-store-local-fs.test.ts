@@ -25,6 +25,14 @@ describe('createLocalFsObjectStore', () => {
     expect(store.publicAccess).toBeUndefined();
   });
 
+  it('two concurrent ifAbsent writes create the object once and leave no temporary file', async () => {
+    const store = createLocalFsObjectStore({ rootDir });
+    const results = await Promise.all([store.put({ key: 'a/b', bytes: bytes('one') }, { ifAbsent: true }), store.put({ key: 'a/b', bytes: bytes('one') }, { ifAbsent: true })]);
+    expect(results.filter(result => result.written)).toHaveLength(1);
+    await store.put({ key: 'a/b', bytes: bytes('two') });
+    expect(readdirSync(join(rootDir, 'a'))).toEqual(['b']);
+  });
+
   it('ifAbsent creates once and leaves an occupied key untouched', async () => {
     const store = createLocalFsObjectStore({ rootDir });
     expect(await store.put({ key: 'a/b', bytes: bytes('first') }, { ifAbsent: true })).toEqual({ written: true });

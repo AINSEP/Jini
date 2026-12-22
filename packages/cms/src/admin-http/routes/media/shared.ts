@@ -5,7 +5,7 @@ import { decodeStrictBase64 } from "@jini-ai/core/contracts/site/strict-base64";
 import { describeUploadOverLimit } from "@jini-ai/core/text";
 
 import { EntityNotLiveError } from "../../../core/entity-liveness.js";
-import { MediaConflictError, MediaNotFoundError, MediaUploadSizeError, MediaValidationError, type MediaRecord } from "../../../media/types.js";
+import { MediaConflictError, MediaDiskSpaceError, MediaNotFoundError, MediaUploadSizeError, MediaValidationError, type MediaRecord } from "../../../media/types.js";
 import { toAdminMediaResponse } from "../../http/media.js";
 import type { OutwardErrorMessage } from "../../http/outward-error-message.js";
 
@@ -61,6 +61,11 @@ export function decodeMediaUploadBase64({ value, limitBytes }: { value: string; 
 // caught it. 409, not 400: the request is well-formed, it just collides with existing state.
 export const MEDIA_CONFLICT: MediaErrorMapping = { matches: ({ err }, _o = {}) => err instanceof MediaConflictError, status: 409 };
 
+/** A full disk answers 507 with the error's own sizes-only sentence; any other error is left alone. @complexity O(1). */
+export function rejectMediaDiskSpace({ err }: { err: unknown }, _optional: Record<string, never> = {}): void {
+  if (err instanceof MediaDiskSpaceError) rejectRoute({ status: err.status, error: err.message, code: err.code });
+}
+
 /**
  * Refuses with the first matching rung's status and code; anything unmapped is rethrown unchanged
  * so the host's error port answers it as an unexpected (redacted) failure. The `error` copy is a
@@ -72,6 +77,7 @@ export function rejectMediaError(
   { err, mappings, outwardErrorMessage }: { err: unknown; mappings: readonly MediaErrorMapping[]; outwardErrorMessage: OutwardErrorMessage },
   _optional: Record<string, never> = {},
 ): never {
+  rejectMediaDiskSpace({ err });
   const mapping = mappings.find((candidate) => candidate.matches({ err }));
   if (!mapping) throw err;
   const error = mapping.error ?? (err instanceof Error ? outwardErrorMessage({ error: err }) : String(err));

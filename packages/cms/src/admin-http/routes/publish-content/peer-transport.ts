@@ -207,11 +207,17 @@ export const PEER_ACTION_ERRORS: readonly MappedErrorClass[] = [
   [PublishContentPeerSecretStoreUnconfiguredError, 503, "SECRET_STORE_UNCONFIGURED"],
 ];
 
-const PEER_TRANSPORT_COPY: Partial<Record<PeerTransportErrorCode, string>> = {
+const PEER_TRANSPORT_COPY: Partial<Record<Exclude<PeerTransportErrorCode, "PEER_REJECTED">, string>> = {
   PEER_CANNOT_OVERWRITE: "The destination runs an older version that cannot overwrite content. Update it before publishing again.",
   PEER_UNREACHABLE: "Could not reach the publishing destination. Check that it is online and reachable.",
   PEER_RESPONSE_INVALID: "The publishing destination returned an invalid response. Check that the destination is a compatible site.",
 };
+
+/** @complexity O(1). */
+function peerFailureCopy({ err }: { err: PublishContentPeerTransportError }, _options: Record<string, never> = {}): string {
+  if (err.code === "PEER_REJECTED") return err.message;
+  return PEER_TRANSPORT_COPY[err.code] ?? "Could not complete the request to the destination. Check the destination and connection.";
+}
 
 interface PeerActionErrorOptions {
   reporter?: Pick<ErrorReporter, "record"> | undefined;
@@ -228,10 +234,11 @@ export function knownPeerActionRefusal({ err }: { err: unknown }, { reporter, eg
     // what failed. A 500 here would send an operator looking in the wrong server's logs. For
     // `EGRESS_REFUSED` specifically, the `devHostAllowlist` diagnosis is only actionable if it
     // reaches them. The fixed copy points to the same control without echoing the address; the
-    // host can name its configuration source.
+    // host can name its configuration source. `PEER_REJECTED` keeps its own message: `callPeer`
+    // builds it only from fixed local sentences, never from the peer's wording.
     const message = err.code === "EGRESS_REFUSED"
       ? `The destination address is blocked. ${egressHint}`
-      : PEER_TRANSPORT_COPY[err.code] ?? "Could not complete the request to the destination. Check the destination and connection.";
+      : peerFailureCopy({ err });
     const copy = recordFailureCopy({ error: err, message, operation: "publish.peer", step: "Contact publishing destination" }, { reporter });
     return { status: 502, body: { error: copy, code: err.code } };
   }
