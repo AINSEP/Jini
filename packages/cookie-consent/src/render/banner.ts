@@ -114,7 +114,7 @@ function markup({ copy, options, evidence }: { copy: BannerCopy; options: Render
   return `<section id="jini-consent" class="jini-consent" role="dialog" aria-modal="false" aria-labelledby="jini-consent-title" data-placement="${placement}" data-evidence="${evidence.mode}"${options.preview ? ' data-preview' : ' hidden'}>
 <h2 id="jini-consent-title">${escapeHtml({ text: String(copy.title) })}</h2><p>${escapeHtml({ text: String(copy.message) })}</p>${links(copy)}
 <p data-consent-gpc>${escapeHtml({ text: String(copy.gpcNote) })}</p><p role="alert" data-consent-error hidden>${escapeHtml({ text: String(copy.errorMessage) })}</p>
-<div class="jini-consent-actions">${b('reject', copy.rejectLabel, ' data-consent-only="opt-in"')}${b('accept', copy.acceptLabel)}</div>
+<div class="jini-consent-actions">${b('reject', copy.rejectLabel)}${b('accept', copy.acceptLabel)}</div>
 ${b('do-not-sell', copy.doNotSellLabel, ' class="jini-consent-link" data-consent-only="opt-out"')}
 <details${options.preview?.panel ? ' open' : ''}><summary>${escapeHtml({ text: String(copy.preferencesLabel) })}</summary><fieldset><legend>${escapeHtml({ text: String(copy.categoriesLegend) })}</legend>${categories(copy)}</fieldset>
 <div class="jini-consent-actions">${b('save', copy.saveLabel)}${b('reject', copy.rejectLabel)}</div></details>
