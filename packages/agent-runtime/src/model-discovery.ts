@@ -466,7 +466,7 @@ export async function resolveModelForLaunch(
   const strictSelection = catalogSelection === 'require-listed' || Boolean(context.model && def.validateLaunchModel);
   const catalog = await discovery.discoverModels({ context }, { ...probeOptions, deps, staleWhileRevalidate: !strictSelection });
   checkLaunchModel({ def, model: context.model, catalog });
-  const pinned = unverifiedPin({ def, model: context.model, catalog }, { catalogSelection });
+  const pinned = unverifiedPin({ def, model: context.model, catalog }, optional);
   if (pinned) return unverifiedLaunch({ def, pinned, catalog, deps, effort });
   const resolution = await launchResolution({ def, context, catalog, deps, discovery }, optional);
   if (resolution.status !== 'resolved') throw new Error(resolution.reason);
