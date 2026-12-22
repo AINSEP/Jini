@@ -121,8 +121,7 @@ Fails when: Unexpected arguments are supplied (ToolInputError), caller lacks adm
       "Fails when: Input is not an object or family/pluginId/enabled is missing or invalid (ToolInputError), caller lacks admin.plugins.enable permission (ForbiddenError), pluginId is not installed or missing from discovery (ToolInputError), the installed plugin or access changed before commit (ToolInputError `PLUGINS_STALE_APPROVAL`), a site-runtime plugin's status is 'invalid'/'incompatible' or collides with another plugin's names (`PLUGINS_CONFLICT` via PluginConflictError), or activation storage fails.",
     metadata: {
       search: {
-        keywords: "enable disable plugin turn on off activate deactivate toggle site runtime agent plugin switch plugins on or off agent-plugin agent-plugins " +
-          "extension addon add-on skill skills capability use it install already installed not active inactive",
+        keywords: "enable disable plugin turn on off activate deactivate toggle site runtime agent plugin switch plugins on or off agent-plugin agent-plugins extension addon add-on skill skills capability use it install already installed not active inactive",
         queries: [
           "Enable the plugin I just installed.",
           "Turn off this plugin in my workspace.",
