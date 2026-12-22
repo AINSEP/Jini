@@ -150,6 +150,7 @@ export * from './routines/spending.js';
 export { createRoutineActionGate } from './routines/action-gate.js';
 export * from './routines/routine-errors.js';
 export { createInMemoryRoutineStore, summarizeLastRun, type RoutineCreateInput, type RoutineUpdateInput, type RoutineStore, type InMemoryRoutineStore } from './routines/routine-store.js';
+export type { RoutineEraseRequest, RoutineEraseResult, RoutineEraseBlockers } from './routines/erase.js';
 export * from './routines/commands.js';
 export * from './routines/run-handler.js';
 export * from './routines/tools.js';

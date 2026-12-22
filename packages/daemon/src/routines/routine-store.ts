@@ -31,6 +31,7 @@ import { ClientFacingError } from '@jini-ai/core/contracts/server';
 import { pageFromArray, type ListPage } from '@jini-ai/core/list-page';
 import type { Routine, RoutineContextSelection, RoutineMissedRun, RoutineProjectTarget, RoutineRun, RoutineSchedule, RoutineCreatorKind, RoutineJobFields, RoutineRunEntry } from './types.js';
 import { assertRoutineSpend } from './spending.js';
+import { assertRoutineEraseAllowed, type RoutineEraseRequest, type RoutineEraseResult } from './erase.js';
 
 export interface RoutineCreateInput extends RoutineJobFields {
   readonly name: string;
@@ -91,6 +92,12 @@ export interface RoutineStore {
   setApproval(required: { runId: string; state: NonNullable<RoutineRun['approvalState']> },
     optional?: { ref?: string; expectedRef?: string; since?: number }): Promise<void>;
   listRunEntries?(required: { runId: string }): Promise<readonly RoutineRunEntry[]>;
+  /**
+   * Erases stored personal text in one transaction: a deleted routine's name, prompt and job, and each
+   * run's entries, summary and error. Safe to repeat; unknown ids are ignored. Refuses with `CONFLICT`
+   * (`ROUTINE_ERASE_BLOCKED`), erasing nothing, while a named routine is not deleted or a run is unfinished.
+   */
+  erase?(required: RoutineEraseRequest): Promise<RoutineEraseResult>;
   /** Returns the most recently started run for `routineId`, or `null` if none has ever run. */
   getLatestRun(args: { readonly routineId: string }): Promise<RoutineRun | null>;
 }
@@ -267,6 +274,24 @@ function createInMemoryRunMutations({ runs }: { runs: RoutineRun[] }): Pick<InMe
   };
 }
 
+/** `delete` already drops an in-memory routine, so only run text remains to erase; this store keeps no run entries. */
+function eraseInMemory({ routines, runs, routineIds = [], runIds = [] }: RoutineEraseRequest & {
+  readonly routines: ReadonlyMap<string, Routine>; readonly runs: readonly RoutineRun[];
+}): RoutineEraseResult {
+  const targets = runs.filter((run) => runIds.includes(run.id) || routineIds.includes(run.routineId));
+  assertRoutineEraseAllowed({
+    liveRoutineIds: routineIds.filter((id) => routines.has(id)),
+    activeRunIds: targets.filter(isUnfinishedRun).map((run) => run.id),
+  });
+  const withText = targets.filter((run) => run.summary !== null || run.error !== null);
+  for (const run of withText) Object.assign(run, { summary: null, error: null });
+  return { routines: 0, runs: withText.length, runEntries: 0, upcomingNotices: 0 };
+}
+
+function isUnfinishedRun(run: RoutineRun): boolean {
+  return run.status === 'queued' || run.status === 'running' || run.refs?.routineDeliveryPending !== undefined;
+}
+
 /**
  * Reference `RoutineStore` implementation: an in-process `Map` of routines plus a flat array of
  * runs, no durable copy — matching `createInMemoryEventLog`'s own scope (a real persistent
@@ -337,6 +362,7 @@ export function createInMemoryRoutineStore(_requiredArgs: Record<string, never>,
       return routines.delete(id);
     },
 
+    async erase(required) { return eraseInMemory({ ...required, routines, runs }); },
     ...createInMemoryRunReaders({ runs }),
     async setEnabled({ id, enabled }, optional = {}) { return this.update({ id, patch: { enabled } }, optional); },
     ...createInMemoryRunMutations({ runs }),
