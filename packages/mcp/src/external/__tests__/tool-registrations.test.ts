@@ -436,7 +436,7 @@ test('access review refuses a missing row before preparing or applying a card', 
   };
   const f = registrationsFixture(null, { approvalToolHandler });
   await expect(f.invoke('external_mcp_save', { id: ' Removed ', enabled: false })).rejects.toThrow(new ToolInputError({
-    message: "The 'removed' connection no longer exists. Request its connection setup before changing access. Nothing was changed.",
+    message: "There is no connection with the id 'removed' yet, so there is no access to change. To create it, send 'id' and 'transport', with 'command' for 'stdio' or 'url' for 'streamable_http'. Nothing was changed.",
   }));
   expect(f.findByServerId).toHaveBeenCalledExactlyOnceWith({ workspaceId: 'ws', serverId: 'removed' });
 });

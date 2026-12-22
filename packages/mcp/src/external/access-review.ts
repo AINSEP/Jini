@@ -177,7 +177,7 @@ export function externalMcpAccessHandler({ routeDeps, surfaces }: { routeDeps: E
       const id = requireString({ input, key: 'id' }).trim().toLowerCase();
       await authorizeMcpAccess({ routeDeps, principalId: ctx.principal.id }, { id });
       const record = await routeDeps.externalMcpServerRepo.findByServerId({ workspaceId: routeDeps.workspaceId, serverId: id });
-      if (!record) throw new ToolInputError({ message: `The '${id}' connection no longer exists. Request its connection setup before changing access. Nothing was changed.` });
+      if (!record) throw new ToolInputError({ message: `There is no connection with the id '${id}' yet, so there is no access to change. To create it, send 'id' and 'transport', with 'command' for 'stdio' or 'url' for 'streamable_http'. Nothing was changed.` });
       const transport = optionalStringField({ input, key: 'transport' });
       if (transport !== undefined && transport !== record.transport) throw new ToolInputError({ message: `The '${id}' connection uses a different transport. Request its current configuration before changing access. Nothing was changed.` });
       if (input.enabled !== undefined && typeof input.enabled !== 'boolean') throw new ToolInputError({ message: "'enabled' must be true or false. Nothing was changed." });
