@@ -96,7 +96,7 @@ describe('useExecutionCredential saveKey', () => {
     expect(result.current.saveState).toEqual({ status: 'idle' });
   });
 
-  it('saves the trimmed key alone, clears the unchanged field, installs the view and notifies other mounts', async () => {
+  it('saves the trimmed key with its endpoint and no model, clears the unchanged field, installs the view and notifies other mounts', async () => {
     const bus = createRefreshBus();
     const stableEffects = makeEffects(bus);
     const patches: ExecutionCredentialPatch[] = [];
@@ -109,7 +109,7 @@ describe('useExecutionCredential saveKey', () => {
     const { result } = renderHook(() => useExecutionCredential({ byok, onByokChange: (next) => changes.push(next), port, effects: stableEffects }, {}));
     await act(async () => {});
     await act(async () => { await result.current.saveKey(); });
-    expect(patches).toEqual([{ apiKey: 'typed-key' }]);
+    expect(patches).toEqual([{ apiKey: 'typed-key', protocol: 'openai', providerId: null, baseUrl: 'https://example.test' }]);
     expect(changes).toEqual([{ ...byok, apiKey: '' }]);
     expect(result.current.saveState).toEqual({ status: 'saved' });
     expect(result.current.stored).toEqual(storedView);

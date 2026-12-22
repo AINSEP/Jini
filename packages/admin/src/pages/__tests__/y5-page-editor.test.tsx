@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { writePage, PageBodyWriteError } from "@jini-ai/cms/react/pages/hooks/page-editor-save";
+import { AdminApiError } from "@jini-ai/core/admin-runtime";
 import type { ReactNode, ComponentProps } from "react";
 import userEvent from "@testing-library/user-event";
 import { cleanup, render, screen } from "@testing-library/react";
@@ -803,6 +804,14 @@ test("editor shows its load failure without page controls", async () => {
   expect(await screen.findByText("failed to load page")).toBeVisible();
   expect(screen.queryByRole("tablist", { name: "Editor view" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+});
+
+test("editor says a missing page does not exist and keeps the server's text and code", async () => {
+  const binding = editorBinding();
+  vi.mocked(binding.port.getPage).mockRejectedValueOnce(new AdminApiError({ message: "page 'gone' was not found", status: 404 }, { code: "ENTRY_NOT_FOUND" }));
+  const Editor = bindPageEditor(editorViewFixture({ binding }));
+  render(<Editor slug="gone" />);
+  expect(await screen.findByText("This page does not exist. page 'gone' was not found (ENTRY_NOT_FOUND)")).toBeVisible();
 });
 
 test("published action feedback retains errors and success messages beside a dirty Save", async () => {

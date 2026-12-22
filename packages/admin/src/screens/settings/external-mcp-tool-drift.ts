@@ -154,7 +154,7 @@ export function describeConnectionDrift(
   const saved = parseSavedToolNames({ value: savedAllowedToolNames });
   const entries = [...refusalEntries({ entry, copy }), ...driftEntries({ entry, copy }), ...liveOnlyEntries({ entry, saved, hasSavedField: savedAllowedToolNames !== undefined, copy })];
   const live = new Set(entry.admitted.map((tool) => tool.remoteName));
-  const notLoaded = saved.filter((name) => !live.has(name));
+  const notLoaded = saved.filter((name) => name !== "*" && !live.has(name));
 
   if (entries.length === 0 && notLoaded.length === 0) return null;
 

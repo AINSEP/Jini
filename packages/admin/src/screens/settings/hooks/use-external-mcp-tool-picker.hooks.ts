@@ -184,7 +184,10 @@ function useToolPickerDraft({ tools, allowedToolNames, writeAllowedToolNames }: 
   const setMayWrite = useCallback((remoteName: string, mayWrite: boolean) => {
     setRows((current) => setToolRowMayWrite({ rows: current, remoteName, mayWrite }));
   }, []);
-  const fieldValues = useCallback(() => toolPickerFieldValues({ rows }), [rows]);
+  const fieldValues = useCallback(() => {
+    const seed = seedRef.current;
+    return toolPickerFieldValues({ rows, allowedToolNames: seed.allowedToolNames, writeAllowedToolNames: seed.writeAllowedToolNames });
+  }, [rows]);
   return { rows, setEnabled, setMayWrite, reset, fieldValues };
 }
 

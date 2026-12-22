@@ -13,7 +13,7 @@ import { WidgetInstanceNotFoundError } from "./errors.js";
 import { getWidgetInstance, listWidgetInstances } from "./read-service.js";
 import type { WidgetsHandlerArgs } from "./tool-handlers.types.js";
 import { WIDGET_CONTENT_TYPE, type WidgetInstanceEntry, type WidgetTypeKey } from "./types.js";
-import { toWhereUsedResponse } from "./where-used.js";
+import { loadWhereUsedSources, toWhereUsedResponse } from "./where-used.js";
 import { createWidgetInstance, trashWidgetInstance, updateWidgetInstance } from "./write-service.js";
 
 /** Projects a `WidgetInstanceEntry` into an explicit model-facing shape — `config` is copied so a tool caller cannot mutate domain state through the returned object. */
@@ -55,7 +55,9 @@ export const widgetsGetInstanceHandler = ({ deps }: WidgetsHandlerArgs): ToolHan
     input: { workspaceId: deps.workspaceId, actor: { principalId: ctx.principal.id }, widgetInstanceId },
   });
   const refs = await deps.entryRefsRepo.findByTarget({ workspaceId: deps.workspaceId, targetKind: "entry", targetId: instance.id });
-  return { instance: toWidgetInstanceToolView(instance), whereUsed: toWhereUsedResponse({ refs: refs }) };
+  const { postRepo } = deps.composeWriteDeps();
+  const sources = await loadWhereUsedSources({ refs, workspaceId: deps.workspaceId, deps: { entryRepo: deps.entryRepo, postRepo } });
+  return { instance: toWidgetInstanceToolView(instance), whereUsed: toWhereUsedResponse({ refs }, { sources }) };
 };
 
 export const widgetsCreateInstanceHandler = ({ deps, withSchema }: WidgetsHandlerArgs): ToolHandler => async (ctx) => {

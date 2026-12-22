@@ -49,7 +49,7 @@ export interface ExecutionCredentialEffects<TStored extends ExecutionCredentialV
  * together. That overload is what made the screen lie: pressing it with a blank field sent a patch
  * with no `apiKey` at all and still answered "Saved to the server, encrypted." Patching the message
  * left the cause in place, and disabling the button on a blank field broke the only way to save a
- * model change. The split closes both: `saveKey` writes `{ apiKey }`, `saveSettings` writes the
+ * model change. The split closes both: `saveKey` writes the key with its endpoint, `saveSettings` writes the
  * non-secret fields and never an `apiKey` property, and each carries its own save state so neither
  * can report the other's work.
  *
@@ -140,14 +140,14 @@ export interface ExecutionCredentialController<TStored extends ExecutionCredenti
   canSaveKey: boolean;
   /**
    * Explicit save, called ONLY from a "Save key" button press — never from any debounced or
-   * automatic path. Writes the KEY and nothing else: the patch is `{ apiKey }`, with no
-   * protocol/providerId/baseUrl/model/maxTokens riding along.
+   * automatic path. Writes the key and the endpoint it belongs to
+   * (protocol/providerId/baseUrl), never `model` or `maxTokens`.
    *
-   * That narrowing (owner ruling, 2026-09-02) is the fix for a whole defect class rather than one
+   * Keeping the two buttons apart is the fix for a whole defect class rather than one
    * bug. A control that wrote two different things could not honestly report what it had just done,
    * and the "which of my two jobs did I do" bookkeeping that answer needed was itself the thing that
    * let an `apiKey: ""` reach the server. A button with one job needs no bookkeeping. The
-   * non-secret fields moved to {@link saveSettings}.
+   * remaining fields belong to {@link saveSettings}.
    *
    * A no-op when the field is empty — see {@link canSaveKey}.
    */
@@ -169,7 +169,7 @@ export interface ExecutionCredentialController<TStored extends ExecutionCredenti
    * no `model` as unusable.
    *
    * Before the split, that snapshot was refreshed as a side effect of every key save. With
-   * {@link saveKey} narrowed to the key, this button is the ONLY thing that writes it. Each of the
+   * {@link saveKey} never sending `model`, this button is the only thing that writes that. Each of the
    * two stores still has exactly one writer; what changed is that the credential row's writer is now
    * a control the operator can see and press, rather than a hidden passenger on a different button.
    */
@@ -305,10 +305,9 @@ function createKeySaver<TStored extends ExecutionCredentialView>(state: ReturnTy
     setSaveState({ status: "saving" });
     return writes.run({ task: async () => {
       try {
-        // The key ALONE. Every other field is `saveSettings`'s, and building the patch from one
-        // literal (rather than spreading `byok` and deleting) is what makes that readable at a glance
-        // — there is no branch here that could let another field through.
-        const patch: ExecutionCredentialPatch = { apiKey };
+        // The key and the endpoint it belongs to, so a first save is stored under a provider. Never
+        // `model` or `maxTokens`: a host reads `model` as "this is a full settings save".
+        const patch: ExecutionCredentialPatch = { apiKey, protocol: byok.protocol, providerId: byok.providerId, baseUrl: byok.baseUrl };
         const view = await port.saveAdminExecutionCredential({ patch }, {});
         installWrittenView(view);
         setSaveState({ status: "saved" });

@@ -1,4 +1,17 @@
-import type { AdminWidgetWhereUsed, WidgetsTranslate as Translate } from "../../models.js";
+import type { AdminWidgetWhereUsed, AdminWidgetWhereUsedReference, WidgetsTranslate as Translate } from "../../models.js";
+import { whereUsedSourceHref } from "../../rules.js";
+
+function whereUsedKindLabel(kind: string, t: Translate): string {
+  if (kind === "region") return t("Region area");
+  return kind === "field" ? t("Field reference") : t("Inline embed");
+}
+
+/** Opens in a new tab so following a link cannot drop unsaved edits to this widget. */
+function WhereUsedSourceName({ source }: { source: AdminWidgetWhereUsedReference }) {
+  const href = whereUsedSourceHref(source);
+  const name = source.title || source.sourceEntryId;
+  return href ? <a href={href} target="_blank" rel="noreferrer">{name}</a> : <span>{name}</span>;
+}
 /** REQ-34/`ui.spec.md` §3.5 — rendered only when `references.length > 0`, before the config form. */
 export function WhereUsedBanner(props: { whereUsed: AdminWidgetWhereUsed; t: Translate }) {
   const { t } = props;
@@ -13,7 +26,7 @@ export function WhereUsedBanner(props: { whereUsed: AdminWidgetWhereUsed; t: Tra
       <ul>
         {props.whereUsed.references.map((ref, i) => (
           <li key={i}>
-            {ref.kind === "region" ? t("Region area") : t("Inline embed")} ({ref.sourceEntryId})
+            {whereUsedKindLabel(ref.kind, t)}: <WhereUsedSourceName source={ref} />
           </li>
         ))}
       </ul>

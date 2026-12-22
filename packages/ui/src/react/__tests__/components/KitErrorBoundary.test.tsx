@@ -55,6 +55,22 @@ describe('KitErrorBoundary', () => {
     ).not.toThrow();
   });
 
+  it('clears a failed boundary when resetKey changes, without remounting healthy children', () => {
+    let mounts = 0;
+    function Child({ broken }: { broken: boolean }) {
+      useState(() => mounts++);
+      return <Bomb shouldThrow={broken} />;
+    }
+    const view = (resetKey: string, broken: boolean) => <KitErrorBoundary resetKey={resetKey}><Child broken={broken} /></KitErrorBoundary>;
+    const { rerender } = render(view('a', false));
+    rerender(view('b', false));
+    expect(mounts).toBe(1);
+    rerender(view('b', true));
+    expect(screen.getByRole('alert')).toBeVisible();
+    rerender(view('c', false));
+    expect(screen.getByText('fine')).toBeVisible();
+  });
+
   it('supports custom title/retryLabel text', () => {
     render(
       <KitErrorBoundary title="Custom title" retryLabel="Retry now">

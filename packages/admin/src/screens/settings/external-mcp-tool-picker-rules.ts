@@ -172,6 +172,13 @@ function toolDeclarations({ tool }: { tool: AdminRemoteToolSurfaceEntry }) {
   return { description: tool.description, writeDeclared: tool.writeDeclared, destructiveDeclared: tool.destructiveDeclared, hintsAbsent: tool.hintsAbsent };
 }
 
+/** The saved value that grants every tool, including ones the server adds later. */
+const EVERY_TOOL = "*";
+
+function savedGrants(saved: ReadonlySet<string>, name: string): boolean {
+  return saved.has(EVERY_TOOL) || saved.has(name);
+}
+
 /** One advertised tool joined to the two saved name sets. Split out of {@link seedToolPickerRows}
  *  so that function stays a flat map with no branching of its own, per this app's 9/9 complexity
  *  ceiling. `applyDefaults` is the caller's already-made decision, not re-derived per tool. */
@@ -187,8 +194,8 @@ function advertisedRow(
   return {
     remoteName: tool.remoteName,
     ...toolDeclarations({ tool }),
-    enabled: applyDefaults ? isRecommendedByDefault(tool) : allowed.has(tool.remoteName),
-    mayWrite: applyDefaults ? false : write.has(tool.remoteName),
+    enabled: applyDefaults ? isRecommendedByDefault(tool) : savedGrants(allowed, tool.remoteName),
+    mayWrite: applyDefaults ? false : savedGrants(write, tool.remoteName),
     kind: "advertised",
   };
 }
@@ -202,7 +209,7 @@ function absentRow({ remoteName, write }: { remoteName: string; write: ReadonlyS
     remoteName,
     description: "",
     enabled: true,
-    mayWrite: write.has(remoteName),
+    mayWrite: savedGrants(write, remoteName),
     writeDeclared: false,
     destructiveDeclared: false,
     hintsAbsent: false,
@@ -243,6 +250,8 @@ export function seedToolPickerRows(
 
   const advertised = tools.map((tool) => advertisedRow({ tool, allowed, write, applyDefaults }));
   const advertisedNames = new Set(tools.map((tool) => tool.remoteName));
+  // With tools to tick, a saved "*" shows as those ticks; with none it keeps a row of its own.
+  if (tools.length > 0) advertisedNames.add(EVERY_TOOL);
   const absent = savedAllowed.filter((name) => !advertisedNames.has(name)).map((name) => absentRow({ remoteName: name, write }));
   return [...advertised, ...absent];
 }
@@ -265,8 +274,8 @@ function refreshedRow(
   return {
     ...row,
     ...toolDeclarations({ tool }),
-    enabled: newlyLocked ? allowed.has(row.remoteName) : row.enabled,
-    mayWrite: newlyLocked ? write.has(row.remoteName) : row.mayWrite,
+    enabled: newlyLocked ? savedGrants(allowed, row.remoteName) : row.enabled,
+    mayWrite: newlyLocked ? savedGrants(write, row.remoteName) : row.mayWrite,
   };
 }
 
@@ -373,20 +382,37 @@ export function countEnabledToolRows({ rows }: { rows: readonly ToolPickerRow[] 
  * that invariant: this function is the last thing between the draft and a persisted security column,
  * and INV-002 is cheaper to hold here unconditionally than to prove no future caller can break.
  *
- * @complexity O(n) in row count.
+ * A saved "*" stays "*" for as long as the draft withholds nothing from it, so saving does not
+ * narrow it to today's tool names.
+ *
+ * @complexity O(n + s) in row count and saved names.
  */
-export function toolPickerFieldValues({ rows }: { rows: readonly ToolPickerRow[] }, _optional: Record<string, never> = {}): {
+export function toolPickerFieldValues(
+  { rows, allowedToolNames, writeAllowedToolNames }: {
+    rows: readonly ToolPickerRow[];
+    allowedToolNames?: string | undefined;
+    writeAllowedToolNames?: string | undefined;
+  },
+  _optional: Record<string, never> = {},
+): {
   allowedToolNames: string;
   writeAllowedToolNames: string;
 } {
   const enabled = rows.filter((row) => row.enabled);
+  const writable = enabled.filter((row) => row.mayWrite);
   return {
-    allowedToolNames: enabled.map((row) => row.remoteName).join(", "),
-    writeAllowedToolNames: enabled
-      .filter((row) => row.mayWrite)
-      .map((row) => row.remoteName)
-      .join(", "),
+    allowedToolNames: fieldValue({ saved: allowedToolNames, chosen: enabled, complete: enabled.length === rows.length }),
+    writeAllowedToolNames: fieldValue({
+      saved: writeAllowedToolNames,
+      chosen: writable,
+      complete: enabled.length > 0 && writable.length === enabled.length,
+    }),
   };
+}
+
+function fieldValue({ saved, chosen, complete }: { saved: string | undefined; chosen: readonly ToolPickerRow[]; complete: boolean }): string {
+  if (complete && parseSavedToolNames({ value: saved }).includes(EVERY_TOOL)) return EVERY_TOOL;
+  return chosen.map((row) => row.remoteName).join(", ");
 }
 
 /** Whether the draft differs from what the two saved fields hold — drives whether Save is offered at
@@ -409,9 +435,9 @@ export function isToolPickerDirty(
   },
   _options = {},
 ): boolean {
-  const next = toolPickerFieldValues({ rows });
+  const next = toolPickerFieldValues({ rows, allowedToolNames, writeAllowedToolNames });
   const savedAllowed = new Set(parseSavedToolNames({ value: allowedToolNames }));
-  const savedWrite = new Set(parseSavedToolNames({ value: writeAllowedToolNames }).filter((name) => savedAllowed.has(name)));
+  const savedWrite = new Set(parseSavedToolNames({ value: writeAllowedToolNames }).filter((name) => (name === EVERY_TOOL ? savedAllowed.size > 0 : savedGrants(savedAllowed, name))));
   return !sameNames(parseSavedToolNames({ value: next.allowedToolNames }), savedAllowed)
     || !sameNames(parseSavedToolNames({ value: next.writeAllowedToolNames }), savedWrite);
 }

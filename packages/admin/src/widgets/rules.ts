@@ -84,3 +84,15 @@ export function resolveEditorWidgetType({ isNew, queryWidgetType, widget }: { is
 export function widgetInstanceGuard(required: WidgetInstanceGuardInput, _optional: Record<string, never> = {}): WidgetInstanceGuard | null {
   return widgetEditorGate(required).guard;
 }
+
+const WIDGET_AREA_SLUG_PREFIX = "widget-area-";
+
+/** The admin screen that edits a where-used source, or `null` when this admin has none for it. */
+export function whereUsedSourceHref({ sourceEntryId, entryKind, slug }: { sourceEntryId: string; entryKind?: string; slug?: string }): string | null {
+  if (entryKind === "page") return `/admin/pages/${encodeURIComponent(sourceEntryId)}`;
+  if (entryKind === "post") return `/admin/posts/${encodeURIComponent(sourceEntryId)}`;
+  if (!slug) return null;
+  if (entryKind === "widget") return `/admin/widgets/${encodeURIComponent(slug)}`;
+  if (entryKind !== "widget_area") return null;
+  return `/admin/widgets/regions/${encodeURIComponent(slug.slice(WIDGET_AREA_SLUG_PREFIX.length))}`;
+}
