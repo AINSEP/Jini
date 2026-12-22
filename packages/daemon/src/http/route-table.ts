@@ -9,7 +9,7 @@ import type { DaemonRouteHost } from './route-host.js';
 export { withHostReporter } from '@jini-ai/core/contracts/server';
 
 /** The gates a daemon route can sit behind. */
-export type DaemonGateName = 'same-origin' | 'tool-exec-caller' | 'frontend-session-owner' | 'remote-bridge-token';
+export type DaemonGateName = 'require-auth' | 'same-origin' | 'tool-exec-caller' | 'frontend-session-owner' | 'remote-bridge-token';
 
 /** A daemon route plus the names of its gates, in run order. Usable wherever a `ServerRoute` is. */
 export interface DaemonRoute extends ServerRoute {

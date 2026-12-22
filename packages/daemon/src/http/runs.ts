@@ -20,6 +20,7 @@ import {
   type ReportRouteInternalError,
   type Result,
   type RouteInputContext,
+  type ServerMiddleware,
 } from '@jini-ai/core/contracts/server';
 import type { DaemonRouteHost } from './route-host.js';
 import { gated, gatedJsonRoute, type DaemonRoute } from './route-table.js';
@@ -35,7 +36,7 @@ import { SSE_CHARSET_HEADERS } from './sse-wire.js';
  * can still find and act on it.
  */
 export interface RunInternalErrorContext {
-  readonly source: 'run-start' | 'run-stream' | 'run-media';
+  readonly source: 'run-auth' | 'run-start' | 'run-stream' | 'run-media';
   readonly runId: string;
   readonly correlationId: string;
   readonly error: unknown;
@@ -52,7 +53,14 @@ export interface RunStartContext {
   readonly run: RunStatus;
   /** The lifecycle this driver must use for emitted events, cancellation observation, and terminal completion. */
   readonly lifecycle: RunLifecycle;
+  /** Who started the run, as {@link RunHttpDeps.requireAuth} identified them. Absent without that hook. */
+  readonly caller?: unknown;
 }
+
+/** A host's verdict on one request: let it through, with whoever it identified, or answer `error`. */
+export type RunAuthDecision =
+  | { readonly ok: true; readonly caller?: unknown }
+  | { readonly ok: false; readonly error: ApiError };
 
 /** Host-owned execution hook. It attaches a driver only after a durable run has been created. */
 export type RunStartHandler = (context: RunStartContext) => Promise<void> | void;
@@ -60,6 +68,11 @@ export type RunStartHandler = (context: RunStartContext) => Promise<void> | void
 export interface RunHttpDeps {
   readonly lifecycle: RunLifecycle;
   readonly onStarted?: RunStartHandler;
+  /**
+   * Checked before every run route mounted by {@link runRoutes}, including the event stream and media.
+   * Omitted, the routes are as open as the host mounts them.
+   */
+  readonly requireAuth?: (required: { readonly request: Request }) => RunAuthDecision | Promise<RunAuthDecision>;
   /**
    * Delivers a message the human sent mid-run into that run's live agent — a host passes its
    * `AgentExecutor.sendUserMessage`. Omitted, every such message reports `'unsupported'`, so the
@@ -79,6 +92,7 @@ export interface RunHttpDeps {
 }
 
 const INTERNAL_ERROR_MESSAGES: Readonly<Record<RunInternalErrorContext['source'], string>> = {
+  'run-auth': 'Your sign-in could not be checked, so nothing was changed. Copy the request ID and report this problem.',
   'run-start': 'The agent could not be started. Check the run status before starting another task. Copy the request ID and report this problem.',
   'run-stream': 'The connection to run updates could not be opened. Check the run status before starting another task. Copy the request ID and report this problem.',
   'run-media': 'The image could not be read from the media store. Copy the request ID and report this problem.',
@@ -265,13 +279,16 @@ function parseRunCancel(input: RouteInputContext): Result<{ runId: string; reaso
   return ok({ value: { runId: parsedRunId.value, ...(reason === undefined ? {} : { reason }) } });
 }
 
-export const runStartRoute = defineJsonRoute<RunCreateRequest, RunStartResponse, RunHttpDeps>({
-  method: 'post', path: '/api/runs', parse: parseRunCreate, handle: async ({ input, deps }) => {
+/** Where the auth gate leaves the caller for the handler behind it. */
+const RUN_CALLER_LOCAL = 'jiniRunCaller';
+
+export const runStartRoute = defineJsonRoute<RunCreateRequest, RunStartResponse, RunHttpDeps, unknown>({
+  method: 'post', path: '/api/runs', parse: parseRunCreate, handle: async ({ input, deps, context: caller }) => {
     const startInput: StartRunInput = input;
     const started = await deps.lifecycle.start({ contextRef: startInput.contextRef }, { ...startInput });
     if (started.started && deps.onStarted) {
       try {
-        await deps.onStarted({ request: input, run: started.run, lifecycle: deps.lifecycle });
+        await deps.onStarted({ request: input, run: started.run, lifecycle: deps.lifecycle, ...(caller === undefined ? {} : { caller }) });
       } catch (error) {
         await deps.lifecycle.finish({ runId: started.run.id, status: 'failed', code: null, signal: null, resumable: false });
         return err({ error: reportInternalError({ deps, source: 'run-start', error, runId: started.run.id }) });
@@ -283,7 +300,7 @@ export const runStartRoute = defineJsonRoute<RunCreateRequest, RunStartResponse,
     const run = (await deps.lifecycle.get({ runId: started.run.id })) ?? started.run;
     return ok({ value: { run, started: started.started } });
   }
-}, { requireSameOrigin: true, successStatus: 201 });
+}, { requireSameOrigin: true, successStatus: 201, ports: { authenticate: ({ locals }) => locals[RUN_CALLER_LOCAL] } });
 
 /** `GET /api/runs` — lists runs, with optional `contextRef`, `limit` and `order` query parameters. */
 export const runListRoute = defineJsonRoute<RunListRequest, RunListResponse, RunHttpDeps>({ method: 'get', path: '/api/runs', parse: parseRunList, handle: async ({ input, deps }) => {
@@ -447,13 +464,37 @@ function runMediaRoute({ deps }: { readonly deps: RunHttpDeps }): DaemonRoute {
   });
 }
 
+function requireAuthMiddleware(
+  { requireAuth, deps }: { readonly requireAuth: NonNullable<RunHttpDeps['requireAuth']>; readonly deps: RunHttpDeps },
+): ServerMiddleware {
+  return async ({ request, locals, next }) => {
+    let decision: RunAuthDecision;
+    try {
+      decision = await requireAuth({ request });
+    } catch (error) {
+      return jsonErrorResponse({ error: reportInternalError({ deps, source: 'run-auth', error, runId: 'none' }) });
+    }
+    if (!decision.ok) return jsonErrorResponse({ error: decision.error });
+    locals[RUN_CALLER_LOCAL] = decision.caller;
+    return next();
+  };
+}
+
+/** Puts the host's auth check in front of each route's own gates. */
+function authGated({ routes, deps }: { readonly routes: DaemonRoute[]; readonly deps: RunHttpDeps }): DaemonRoute[] {
+  const { requireAuth } = deps;
+  if (requireAuth === undefined) return routes;
+  const gate = { name: 'require-auth', middleware: requireAuthMiddleware({ requireAuth, deps }) } as const;
+  return routes.map((route) => ({ ...gated({ route, gates: [gate] }), gates: [gate.name, ...route.gates] }));
+}
+
 /**
  * The create/list/status/cancel/message JSON endpoints and the SSE event stream as one run transport, as data.
  * Internal failures go through the host's reporter.
  */
 export function runRoutes({ deps, host }: { readonly deps: Omit<RunHttpDeps, 'reportInternalError'>; readonly host: DaemonRouteHost }, _optional: Record<string, never> = {}): DaemonRoute[] {
   const routeDeps = withHostReporter({ deps, host });
-  return [
+  return authGated({ deps: routeDeps, routes: [
     gatedJsonRoute({ spec: runStartRoute, deps: routeDeps, host }),
     gatedJsonRoute({ spec: runListRoute, deps: routeDeps, host }),
     gatedJsonRoute({ spec: runStatusRoute, deps: routeDeps, host }),
@@ -461,5 +502,5 @@ export function runRoutes({ deps, host }: { readonly deps: Omit<RunHttpDeps, 're
     gatedJsonRoute({ spec: runMessageRoute, deps: routeDeps, host }),
     runEventStreamRoute({ deps: routeDeps, host }),
     runMediaRoute({ deps: routeDeps }),
-  ];
+  ] });
 }

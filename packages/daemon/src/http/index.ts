@@ -51,6 +51,7 @@ export type {
   RunCreateRequest,
   RunHttpDeps,
   RunInternalErrorContext,
+  RunAuthDecision,
   RunListRequest,
   RunListResponse,
   RunStartContext,
