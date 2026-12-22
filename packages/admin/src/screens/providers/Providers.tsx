@@ -3,8 +3,8 @@ import type { AdminWebhookSubscriptionResponse } from "@jini-ai/core/contracts/s
 import type { KitDictionaries, TabBarProps, SourceConfigDependencies } from "../../react/kit.js";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import { resolveActiveTabId } from "@jini-ai/core/text";
-import { providersTabs } from "./ProvidersTabs.js";
-import { ProvidersTabBody } from "./ProvidersTabBody.js";
+import { Fragment } from "react";
+import { defaultProvidersTabs, providersTabBarTab, type ProvidersTab, type ProvidersTabContext } from "./ProvidersTabs.js";
 import { useProviders } from "./hooks/use-providers.hooks.js";
 
 /**
@@ -71,16 +71,21 @@ import { useProviders } from "./hooks/use-providers.hooks.js";
  * carried over.
  */
 
+export {
+  alwaysAllowProvidersTab, defaultProvidersTabs, externalMcpProvidersTab, mcpServerProvidersTab, webhooksProvidersTab,
+  type ProvidersTab, type ProvidersTabContext,
+} from "./ProvidersTabs.js";
+
 /** Tab ids are independent of tab LABELS, the same way panel ids are independent of nav labels
- *  throughout `panels.tsx`. `webhooks`/`mcp-server` are carried over unchanged from
- *  `DeveloperApi.tsx`'s own `DEVELOPER_API_TAB_IDS` — see this file's header for why those two tabs
- *  are here now. Order is the owner's explicit call (2026-09-10, second pass): External MCP first,
- *  then the two absorbed tabs in their original relative order (MCP Server,
- *  Webhooks) — defaults to External MCP for absent or unknown tab ids. "Always allow" (2026-09-28, owner
- *  call) sits right after External MCP: it lists that tab's servers' tools the chat approval card no
- *  longer asks about. */
+ *  throughout `panels.tsx`. */
 export interface ProvidersProps {
   tabId?: string | null;
+  /** Ordered tabs; defaults to `defaultProvidersTabs`. */
+  tabs?: readonly ProvidersTab[];
+  /** Replaces the page description, for a host whose tabs differ from the default ones. */
+  description?: string;
+  /** "panel" renders only the selected tab body, without page header or tab bar, for mounting elsewhere. */
+  chrome?: "page" | "panel";
   hooks: {
     useAdminThemeBoundary: (required: Record<string, never>, optional: Record<string, never>) => { "data-theme"?: string; style?: CSSProperties };
     useAdminLocale: () => string;
@@ -136,7 +141,7 @@ export function bindProviders({ hooks, kit, deps }: Pick<ProvidersProps, "kit" |
   function useWiredProviders(): ReturnType<ProvidersProps["hooks"]["useProvidersHook"]> {
     return useProviders({ useExternalMcp });
   }
-  return function BoundProviders({ hooks: overrides, useProvidersHook, useIntegrationsHook, ...props }: {
+  return function BoundProviders({ hooks: overrides, useProvidersHook, useIntegrationsHook, ...props }: Pick<ProvidersProps, "tabs" | "description" | "chrome"> & {
     tabId?: string | null; hooks?: Partial<ProvidersProps["hooks"]>;
     useProvidersHook?: ProvidersProps["hooks"]["useProvidersHook"];
     useIntegrationsHook?: ProvidersProps["hooks"]["useIntegrationsHook"];
@@ -152,11 +157,15 @@ function ProvidersView(props: ProvidersProps & {
   locale: string;
   themeBoundary: ReturnType<ProvidersProps["hooks"]["useAdminThemeBoundary"]>;
 }) {
-  const { p, locale, themeBoundary, kit, deps } = props;
+  const { p, locale, themeBoundary, kit, deps, hooks, chrome = "page" } = props;
   const { I18nProvider, TabBar } = kit;
   const { t, onTabChange: navigateProvidersTab } = deps;
-  const tabs = providersTabs({ locale, deps });
-  const activeTabId = resolveActiveTabId({ tabId: props.tabId, validIds: tabs.map((tab) => tab.id), defaultId: "external-mcp" });
+  const context: ProvidersTabContext = { locale, kit, deps, hooks, externalMcp: p.externalMcp };
+  const tabs = props.tabs ?? defaultProvidersTabs;
+  const activeTabId = resolveActiveTabId({ tabId: props.tabId, validIds: tabs.map((tab) => tab.id), defaultId: tabs[0]?.id ?? "" });
+  const activeTab = tabs.find((tab) => tab.id === activeTabId);
+  const body = activeTab ? <Fragment key={activeTab.id}>{activeTab.render(context)}</Fragment> : null;
+  const page = chrome === "page";
 
   return (
     <I18nProvider
@@ -173,23 +182,25 @@ function ProvidersView(props: ProvidersProps & {
           shell stays light. Now covers the MCP Server tab too (see this file's header) — one
           ancestor for every themed tab body on this page. Glass follows the document scheme
           through the shared theme controller at that same ancestor. */}
-      <div className="page providers-page" {...themeBoundary}>
-        {ProvidersHeader({ locale, deps })}
-        <TabBar
-          ariaLabel={t({ locale: locale, key: "Integrations" })}
-          tabs={tabs}
-          activeId={activeTabId}
-          onChange={(nextTabId) => navigateProvidersTab({ nextTabId })}
-          containerHandle="providers-tab-bar"
-        />
+      <div className={page ? "page providers-page" : "providers-panel"} {...themeBoundary}>
+        {page ? <ProvidersHeader locale={locale} deps={deps} description={props.description} /> : null}
+        {page ? (
+          <TabBar
+            ariaLabel={t({ locale: locale, key: "Integrations" })}
+            tabs={tabs.map((tab) => providersTabBarTab(tab, context))}
+            activeId={activeTabId}
+            onChange={(nextTabId) => navigateProvidersTab({ nextTabId })}
+            containerHandle="providers-tab-bar"
+          />
+        ) : null}
 
-        <ProvidersTabBody {...props} p={p} locale={locale} activeTabId={activeTabId} />
+        {body}
       </div>
     </I18nProvider>
   );
 }
 
-function ProvidersHeader({ locale, deps }: { locale: string; deps: ProvidersProps["deps"] }, _optional = {}) {
+function ProvidersHeader({ locale, deps, description }: { locale: string; deps: ProvidersProps["deps"]; description: string | undefined }, _optional = {}) {
   const { t } = deps;
   return (
         <div
@@ -203,8 +214,7 @@ function ProvidersHeader({ locale, deps }: { locale: string; deps: ProvidersProp
             <p className="page-kicker">{t({ locale: locale, key: "Add-Ons" })}</p>
             <h1 className="page-title">{t({ locale: locale, key: "Integrations" })}</h1>
             <p className="page-description">
-              {t({ locale: locale, key: "Outside connections in both directions — external MCP tool servers, this install's own MCP server, and outbound webhooks." }
-              )}
+              {description ?? t({ locale: locale, key: "Outside connections in both directions — external MCP tool servers, this install's own MCP server, and outbound webhooks." })}
             </p>
           </div>
         </div>
