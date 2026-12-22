@@ -21,7 +21,7 @@ import type { ChatDatabase } from './tables.js';
 import { copyScope, atStoreBoundary, chatKernelTables } from './boundary.js';
 import type { MessageRow } from './store-rows.js';
 import {
-  getConversation, historyList, historyRead, listConversations, listMessages, messageById, messageEventsWithValidity, pageMessageRows,
+  getConversation, historyList, historyRead, listConversations, listMessages, listRecentMessages, messageById, messageEventsWithValidity, pageMessageRows,
   messagesVersion, pageConversations, pageMessages, type SqlStoreContext,
 } from './store-queries.js';
 import { createConversation, deleteConversation, renameConversation, touchConversation, updateConversation, writeMessage } from './store-writes.js';
@@ -184,6 +184,7 @@ export function createSqlChatStore<DB extends ChatDatabase>(
       const { includeEvents = true } = optional;
       return listMessages({ ctx, conversationId: required.conversationId }, { includeEvents });
     } }),
+    recentMessages: (_required, options = {}) => atStoreBoundary({ operation: () => listRecentMessages({ ctx }, options) }),
     message: (required, _optional = {}) => atStoreBoundary({ operation: () => messageById({ ctx, conversationId: required.conversationId, messageId: required.messageId }) }),
     messagesVersion: (required, _optional = {}) => atStoreBoundary({ operation: () => messagesVersion({ ctx, conversationId: required.conversationId }) }),
     messagesJson: (required, optional = {}) => atStoreBoundary({ operation: async () => {

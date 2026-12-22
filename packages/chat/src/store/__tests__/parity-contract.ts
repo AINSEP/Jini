@@ -72,6 +72,18 @@ export function chatParityContract({ name, makeFixture }: { name: string; makeFi
     );
   });
 
+  test("recentMessages returns this owner's newest messages across conversations", async () => {
+    const { alice, bob } = stores();
+    await alice.create({ id: "c1" });
+    await alice.create({ id: "c2" });
+    await alice.appendMessage({ conversationId: "c1", message: user("m1") });
+    await alice.appendMessage({ conversationId: "c2", message: user("m2") });
+    await alice.appendMessage({ conversationId: "c1", message: user("m3") });
+    const recent = await alice.recentMessages!({}, { limit: 2 });
+    assert.deepEqual(recent.map((m) => [m.id, m.conversationId]), [["m3", "c1"], ["m2", "c2"]]);
+    assert.deepEqual(await bob.recentMessages!({}), []);
+  });
+
   test("messages round-trip every stored field, in position order", async () => {
     const { alice } = stores();
     await alice.create({ id: "c1" });

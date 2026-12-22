@@ -38,6 +38,9 @@ export interface CreateChatConversationInput {
   readonly expiresAt?: number;
 }
 
+/** A message from a cross-conversation read, with the conversation it belongs to. */
+export type ChatRecentMessage = ChatMessage & { readonly conversationId: string };
+
 /** Versioned opaque continuation, not an offset or a driver cursor object. */
 export type ChatPageCursor = string;
 
@@ -126,6 +129,12 @@ export interface ChatStore {
     required: { readonly conversationId: string; readonly message: ChatMessage },
     optional?: Record<string, never>,
   ): Promise<ChatMessage | null>;
+  /** The newest messages across this owner's conversations, newest first. Default limit 50, integer
+   * 1 through 200. Event columns are read only when asked for. */
+  recentMessages?(
+    required: Record<string, never>,
+    optional?: { readonly limit?: number; readonly includeEvents?: boolean },
+  ): Promise<ChatRecentMessage[]>;
   pageConversations(required: Record<string, never>, optional?: ChatPageOptions): Promise<ChatPage<ChatConversation>>;
   pageMessages(
     input: ChatMessagePageInput,
@@ -138,7 +147,7 @@ export interface ChatStore {
 export type ChatHistoryStore = Pick<
   ChatStore,
   | 'list' | 'get' | 'create' | 'rename' | 'touch' | 'delete'
-  | 'messages' | 'message' | 'messagesJson' | 'messagesVersion' | 'appendMessage' | 'history'
+  | 'messages' | 'message' | 'messagesJson' | 'messagesVersion' | 'appendMessage' | 'history' | 'recentMessages'
 >;
 
 /** Internal persistence projections. Model-facing tools redact and cap these before returning. */
