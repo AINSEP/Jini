@@ -69,7 +69,8 @@
           { "name": "scenario", "label": "Scenario tag", "hint": "Stored on every row. Defaults to default." },
           { "name": "commit", "label": "Commit tag", "hint": "Stored on every row. Defaults to unknown." },
           { "name": "capture", "label": "Content capture", "default": "full", "options": [{ "value": "off", "label": "Off" }, { "value": "metadata", "label": "Metadata" }, { "value": "full", "label": "Full" }], "hint": "Full stores reported error messages and stacks; otherwise only error types and code locations." },
-          { "name": "errorText", "label": "Error text", "default": "type", "options": [{ "value": "type", "label": "Type only" }, { "value": "redacted", "label": "Redacted message" }], "hint": "Used when content capture is not full. Redacted message keeps error messages after secrets are removed; they can still hold text from a request." }
+          { "name": "errorText", "label": "Error text", "default": "type", "options": [{ "value": "type", "label": "Type only" }, { "value": "redacted", "label": "Redacted message" }], "hint": "Used when content capture is not full. Redacted message keeps error messages after secrets are removed; they can still hold text from a request." },
+          { "name": "recordDbQueries", "label": "Database queries", "default": "all", "hint": "all, failed, or a number of milliseconds to record failed queries and slower ones. Others are never written." }
         ]
       }
     ]

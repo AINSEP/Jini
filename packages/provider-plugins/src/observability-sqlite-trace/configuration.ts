@@ -10,6 +10,8 @@ export interface SqliteTraceSettings extends SqliteTraceTags {
   readonly capture: AiContentCapture;
   readonly errorText: TraceErrorText;
   readonly retention?: TraceRetention;
+  /** Read by the observability entry only. Absent records every query. */
+  readonly recordDbQueries?: 'failed' | number;
 }
 
 /** A host registered the plugin without a required binding. Plain words; `details` is what Copy details shows. */
@@ -38,6 +40,18 @@ function errorTextOf({ value }: { value: unknown }): TraceErrorText {
   if (value === undefined || value === '') return 'type';
   if (value === 'type' || value === 'redacted') return value;
   throw new TypeError("errorText must be 'type' or 'redacted'");
+}
+
+class SqliteTraceDbFilterConfigError extends RangeError {
+  readonly code = 'sqlite_trace_invalid_db_filter' as const;
+}
+
+function recordDbQueriesOf({ value }: { value: unknown }): 'failed' | number | undefined {
+  if (value === undefined || value === '' || value === 'all') return undefined;
+  if (value === 'failed') return value;
+  const number = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+  if (typeof number === 'number' && Number.isSafeInteger(number) && number >= 1) return number;
+  throw new SqliteTraceDbFilterConfigError("recordDbQueries must be 'all', 'failed' or a positive number of milliseconds.");
 }
 
 class SqliteTraceRetentionConfigError extends RangeError {
@@ -73,9 +87,11 @@ export function readSqliteTraceConfiguration(required: { readonly settings: Read
   const { settings } = required;
   const path = textOf({ value: settings.path, name: 'path' });
   const retention = readRetention(settings);
+  const recordDbQueries = recordDbQueriesOf({ value: settings.recordDbQueries });
   return {
     path,
     ...(retention === undefined ? {} : { retention }),
+    ...(recordDbQueries === undefined ? {} : { recordDbQueries }),
     app: textOf({ value: settings.app, name: 'app' }, { fallback: 'jini' }),
     scenario: textOf({ value: settings.scenario, name: 'scenario' }, { fallback: 'default' }),
     commit: textOf({ value: settings.commit, name: 'commit' }, { fallback: 'unknown' }),

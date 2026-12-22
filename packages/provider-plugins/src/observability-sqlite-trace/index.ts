@@ -80,10 +80,11 @@ export function createSqliteObservabilityProvider(required: Readonly<Record<stri
   if (optional.resourceSampling !== undefined) {
     throw new InvalidResourceSampling('resourceSampling belongs on the ai_trace/sqlite_trace provider');
   }
+  const { recordDbQueries } = readSqliteTraceConfiguration({ settings: required });
   const store = createTraceStore(required, optional);
   try {
     return {
-      port: createSqliteTraceObservabilityPort({ store }, { ...(now === undefined ? {} : { now }), ...(mintId === undefined ? {} : { mintId }) }),
+      port: createSqliteTraceObservabilityPort({ store }, { ...(now === undefined ? {} : { now }), ...(mintId === undefined ? {} : { mintId }), recordDbQueries }),
       droppedWrites: store.droppedWrites,
       dispose: (_required: Record<string, never>) => store.close({}),
     };
