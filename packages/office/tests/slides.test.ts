@@ -10,7 +10,7 @@ import type { PptxSummary, SlideCapture } from '../src/slides/slide-ports.js';
 import { readSlideText, slideTextScript, type SlideText } from '../src/slides/text-layer.js';
 import { blankSlide, createDeckStore, createDeckPort, createMemoryDeckPersistence, pointsFrom, slidesHash, deckIdFromHash, presentationFromHash } from '../src/slides.js';
 import { deckChannels, chatDeckComponentId } from '../src/slides/compatibility.js';
-import { createSlideDocuments, compileSlideCss, sanitizeSlide, sanitizeStyle } from '../src/slides/html.js';
+import { createSlideDocuments, compileSlideCss, sanitizeSlide, sanitizeSlideHtml, sanitizeStyle } from '../src/slides/html.js';
 import { registerDeckCommands, registerSlideReview, type SlideToolRegistry } from '../src/slides/tools.js';
 import { ensureSchema, openSlideDecks, openSlideMarkups, slidesMigrations, type SlidesSqlitePort } from '../src/slides/sqlite.js';
 
@@ -238,6 +238,22 @@ const titleBox: SlideText = { pictureText: false, boxes: [{
 it('keeps underlined and struck text in slide HTML', () => {
   const html = '<p><u>one</u> <s>two</s> <ins>three</ins> <del>four</del></p>';
   expect(sanitizeSlide({ layout: 'html', html, title: '', notes: '', section: '', footnote: '', chrome: true })).toMatchObject({ html });
+});
+
+it('keeps the text of passive unknown tags and removes active elements whole', () => {
+  const clean = (html: string) => sanitizeSlideHtml(html);
+  expect(clean('<p><a href="javascript:alert(1)" onclick="alert(1)">Read <font color="red">more</font></a></p>'))
+    .toBe('<p>Read more</p>');
+  expect(clean('<my-card onmouseover="alert(1)"><p onclick="alert(1)">Hi</p></my-card>')).toBe('<p>Hi</p>');
+  expect(clean('<center><script>alert(1)</script><a><iframe src="x"></iframe><img src="x" onerror="alert(1)">ok</a></center>'))
+    .toBe('<img>ok');
+  for (const tag of ['script', 'iframe', 'object', 'noscript', 'noembed', 'textarea', 'template', 'xmp', 'button', 'select']) {
+    expect(clean(`<${tag}>payload</${tag}>`)).toBe('');
+  }
+  expect(clean('<math><mi><a>x</a></mi></math>')).toBe('');
+  expect(clean('<svg><a href="javascript:alert(1)"><text>x</text></a><foreignObject><p>y</p></foreignObject></svg>'))
+    .toBe('<svg></svg>');
+  expect(clean('<my-card>'.repeat(5000) + 'deep')).toBe('');
 });
 
 describe('Editable PowerPoint text', () => {
