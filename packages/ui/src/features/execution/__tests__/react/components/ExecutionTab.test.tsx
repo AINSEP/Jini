@@ -476,7 +476,7 @@ describe('ExecutionTab', () => {
       </I18nProvider>,
     );
     expect(screen.getByText('CLI locale')).toBeInTheDocument();
-    expect(screen.getByText('Clés perso')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /Clés perso/ })).toBeInTheDocument();
     expect(screen.getByText('Protocoles')).toBeInTheDocument();
   });
 });

@@ -24,7 +24,7 @@ export interface RunWatchdog extends InactivityWatchdog {
 interface State { started: boolean; paused: boolean; cancelled: boolean; idle: boolean; usage: boolean; errored: boolean }
 
 /** Events that may follow a final usage report without meaning the agent is working again. */
-const AFTER_USAGE = new Set(['usage', 'status', 'turn_end', 'raw']);
+const AFTER_USAGE: ReadonlySet<string> = new Set(['usage', 'status', 'turn_end', 'raw']);
 
 function noteUsage({ state, event, data }: { state: State; event: string; data: unknown }): void {
   if (event === 'error') state.errored = true;

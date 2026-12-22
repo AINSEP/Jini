@@ -95,7 +95,8 @@ test('rows another connection removed after they were chosen are skipped', async
 
 test('a pass stops after the batch in which its host says to', async () => {
   await errors(250);
-  expect(await pruneCompletedTraces({ ...retention(), keepGoing: () => false })).toEqual({ removed: 100, overBudget: false });
+  // Late enough that all 250 rows have expired, so only the stop keeps the pass from removing them.
+  expect(await pruneCompletedTraces({ ...retention(), nowMs: 1_000, keepGoing: () => false })).toEqual({ removed: 100, overBudget: false });
 });
 
 test('a file far over budget comes down to it in a few passes', async () => {

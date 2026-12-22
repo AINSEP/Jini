@@ -137,7 +137,7 @@ describe("widgetDiagnoseToolRoute", () => {
 
   it("reports status for a widget, null status for a non-widget or malformed payload, and the where-used index", async () => {
     const lookups: unknown[] = [];
-    const whereUsed = { count: 1, references: [{ kind: "region", sourceEntryId: "area-9", fieldPath: "doc.placements[4]" }] };
+    const whereUsed = { count: 1, references: [{ kind: "region", sourceEntryId: "area-9", fieldPath: "doc.placements[4]", title: "Hello", entryKind: "widget", slug: "hello" }] };
     const widget = widgetEntry({ fieldsJson: buildWidgetInstanceFieldsJson({ payload: { widgetType: "text", status: "active", config: {} } as never }) });
     expect(await run(diagnoseDeps(widget, lookups))).toEqual({ ok: true, value: { tool: "widgets.diagnose", exists: true, status: "active", whereUsed } });
     expect(lookups).toEqual([{ workspaceId: WORKSPACE_ID, targetKind: "entry", targetId: "w-1" }]);
