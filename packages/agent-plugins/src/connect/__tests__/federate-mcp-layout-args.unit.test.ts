@@ -56,7 +56,8 @@ test('reviewed names require the active bundled digest and an exact endpoint mat
   expect(await resolveAgentPluginReadOnlyRemoteNames(input)).toEqual(new Set());
   expect(await resolveAgentPluginReadOnlyRemoteNames({ ...input, pluginId: 'p2' })).toEqual(new Set());
   const bundled = new Map([['p1', pinned.archiveDigest]]);
-  expect(lifecycle.listInstalledPlugins.mock.calls).toEqual(['p1', 'p1', 'p2'].map(pluginId => [{ workspaceRoot: '/ws/ws-1' }, { bundled, pluginId }]));
+  // p2 has no bundled digest, so it is refused before any listing.
+  expect(lifecycle.listInstalledPlugins.mock.calls).toEqual(Array(3).fill([{ workspaceRoot: '/ws/ws-1' }, { bundled, pluginId: 'p1' }]));
   expect(lifecycle.readInstalledMcpServers.mock.calls).toEqual(Array(2).fill([{ packageRoot: '/pkg/bundled' }]));
 });
 
