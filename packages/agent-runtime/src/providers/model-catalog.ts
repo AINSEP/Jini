@@ -17,11 +17,12 @@ import { redactSecrets } from '@jini-ai/core';
  * no OD-branded strings).
  */
 
-import type { ConnectionTestProtocol, ProviderModelOption, ProviderModelsQuery, ProviderModelsResponse } from '@jini-ai/core/contracts/agents';
+import type { ConnectionTestProtocol, ProviderModelOption, ProviderModelsQuery, ProviderModelsResponse, DnsLookupAddress } from '@jini-ai/core/contracts/agents';
 import { defaultDnsLookup, validateBaseUrl, validateBaseUrlResolved } from './connection-guard.js';
 import { aihubmixCatalogUrl, aihubmixHeaders, parseAIHubMixCatalog } from './aihubmix.js';
 import { appendVersionedApiPath } from './provider-url.js';
 import { googleProviderModelsUrl, normalizeGoogleModelId } from './google.js';
+import { providerRequest } from './provider-request.js';
 
 /** The core query plus this runtime's transport-only field (an undici dispatcher), which a universal contract cannot name. */
 export interface ProviderModelsInput extends ProviderModelsQuery {
@@ -242,7 +243,7 @@ export async function listProviderModels(requiredArgs: Pick<ProviderModelsInput,
   const input: ProviderModelsInput = { ...optionalArgs, ...requiredArgs };
   const start = Date.now();
   const preflight = await modelCatalogPreflight({ input, start });
-  if (preflight) return preflight;
+  if ('response' in preflight) return preflight.response;
 
   let url: string;
   try {
@@ -264,7 +265,7 @@ export async function listProviderModels(requiredArgs: Pick<ProviderModelsInput,
   // Keep the catch result staging for the instrumentation reason documented above.
   let result: ProviderModelsResponse;
   try {
-    return await collectModelPages({ input, start, url, signal: deadline.signal });
+    return await collectModelPages({ input, start, url, signal: deadline.signal, pinnedAddress: preflight.pinnedAddress });
   } catch (err) {
     const latencyMs = Date.now() - start;
     const kind = providerNetworkErrorKind({ err });
@@ -281,16 +282,18 @@ export async function listProviderModels(requiredArgs: Pick<ProviderModelsInput,
   return result;
 }
 
+type CatalogPreflight = { response: ProviderModelsResponse } | { pinnedAddress: DnsLookupAddress | undefined };
+
 async function modelCatalogPreflight(
   { input, start }: { input: ProviderModelsInput; start: number },
-): Promise<ProviderModelsResponse | undefined> {
+): Promise<CatalogPreflight> {
   if (input.protocol === 'azure') {
-    return {
+    return { response: {
       ok: false,
       kind: 'unsupported_protocol',
       latencyMs: Date.now() - start,
       detail: 'Azure OpenAI deployment discovery is not supported from the inference endpoint.',
-    };
+    } };
   }
 
   const missingKey = PROTOCOLS_REQUIRING_API_KEY.has(input.protocol) && !input.apiKey.trim();
@@ -299,7 +302,7 @@ async function modelCatalogPreflight(
   const validated = missingKey ? validateBaseUrl({ baseUrl: input.baseUrl })
     : await validateBaseUrlResolved({ baseUrl: input.baseUrl, lookup: input.dnsLookup ?? defaultDnsLookup });
   if (validated.error || !validated.parsed) {
-    return {
+    return { response: {
       ok: false,
       kind: validated.forbidden ? 'forbidden' : 'invalid_base_url',
       latencyMs: Date.now() - start,
@@ -310,22 +313,22 @@ async function modelCatalogPreflight(
       // package's coverage-loop policy an assertion is more honest about
       // "TS requires an `undefined` guard here that can't actually occur".
       detail: validated.error!,
-    };
+    } };
   }
   if (input.protocol === 'bedrock') {
-    return {
+    return { response: {
       ok: true,
       kind: 'success',
       latencyMs: Date.now() - start,
       models: BEDROCK_MODEL_OPTIONS,
       detail: 'AWS Bedrock uses a static seed until AWS credential-backed discovery is available.',
-    };
+    } };
   }
   if (missingKey) {
-    return missingApiKeyResponse(start);
+    return { response: missingApiKeyResponse(start) };
   }
 
-  return undefined;
+  return { pinnedAddress: validated.pinnedAddress };
 }
 
 type CatalogPage = { data: unknown; status: number; latencyMs: number };
@@ -345,19 +348,13 @@ function parseCatalogBody({ rawText }: { rawText: string }, _options = {}): { da
 }
 
 async function fetchCatalogPage(
-  { input, start, url, signal }: { input: ProviderModelsInput; start: number; url: string; signal: AbortSignal },
+  { input, start, url, signal, pinnedAddress }: { input: ProviderModelsInput; start: number; url: string; signal: AbortSignal; pinnedAddress: DnsLookupAddress | undefined },
   _options = {},
 ): Promise<CatalogPageResult> {
-  const { dispatcher, ...requestInit } = input.requestInit ?? {};
-  const response = await (input.fetchFn ?? fetch)(url, {
-    method: 'GET',
-    headers: providerModelsHeaders(input.protocol, input.apiKey),
-    ...requestInit,
-    // Undici accepts an absent dispatcher, but rejects explicit undefined in its fetch type.
-    ...(dispatcher === undefined ? {} : { dispatcher }),
-    signal,
-    redirect: 'error',
-  });
+  const response = await providerRequest(
+    { url, init: { method: 'GET', headers: providerModelsHeaders(input.protocol, input.apiKey), signal }, pinnedAddress },
+    { fetchFn: input.fetchFn, requestInit: input.requestInit },
+  );
   const latencyMs = Date.now() - start;
   const rawText = await response.text();
   const { data, parseError } = parseCatalogBody({ rawText });
@@ -436,13 +433,13 @@ function completedCatalog(
 }
 
 async function collectModelPages(
-  { input, start, url, signal }: { input: ProviderModelsInput; start: number; url: string; signal: AbortSignal },
+  { input, start, url, signal, pinnedAddress }: { input: ProviderModelsInput; start: number; url: string; signal: AbortSignal; pinnedAddress: DnsLookupAddress | undefined },
   _options = {},
 ): Promise<ProviderModelsResponse> {
   const collected: ProviderModelOption[] = [];
   const cursors = new Set<string>();
   for (let pageNumber = 0; pageNumber < 100; pageNumber += 1) {
-    const page = await fetchCatalogPage({ input, start, url, signal });
+    const page = await fetchCatalogPage({ input, start, url, signal, pinnedAddress });
     if ('failure' in page) return page.failure;
     const { data, latencyMs } = page;
     // Safe: `url` above only resolves for the five protocols

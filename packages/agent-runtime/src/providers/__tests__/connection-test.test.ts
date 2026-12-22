@@ -10,6 +10,8 @@ const baseInput = (overrides: Partial<ProviderConnectionTestInput>): ProviderCon
   apiKey: 'sk-ant-test',
   model: 'claude-sonnet-4-5',
   dnsLookup: noDns,
+  // Looked up per call, so each test's stubbed global answers.
+  fetchFn: (url, init) => fetch(url, init),
   ...overrides,
 });
 

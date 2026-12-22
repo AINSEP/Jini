@@ -730,6 +730,9 @@ test('plugin calls receive only explicitly requested run-granted attachments in 
       return true;
     });
   }
+  for (const id of [allowed.replace('attachment:', ''), 7]) {
+    await assert.rejects(call('run-1', { jiniAttachmentId: id }), /PLUGIN_ATTACHMENT_ID_INVALID.*including its "attachment:" prefix/);
+  }
   assert.deepEqual(lookups, [allowed, unknown, other].map(ref => ({ ref, runId: 'run-1' })));
   assert.deepEqual(requests, [{
     name: 'read_notes', arguments: { jiniAttachmentId: allowed },

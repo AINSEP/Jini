@@ -46,6 +46,13 @@ describe("pages write specs", () => {
     expect(await refusalOf(() => pageCreateRoute.handle({ input: { body: {}, idempotencyKey: undefined }, deps: writeFixture({ fail: new FakeConflict("taken") }).deps, context: PRINCIPAL }, { signal }))).toEqual({ status: 409, body: { error: "taken", code: "SLUG_CONFLICT" } });
   });
 
+  it("create refuses an HTML body and names the call that stores it", async () => {
+    const f = writeFixture();
+    expect(await refusalOf(() => pageCreateRoute.handle({ input: { body: { bodyHtml: "<p>Hi</p>" }, idempotencyKey: undefined }, deps: f.deps, context: PRINCIPAL }, { signal }))).toEqual({ status: 400, body: {
+      error: "'bodyFormat: \"html\"' and 'bodyHtml' are not stored on create: create the page without it, then PUT its HTML to /pages/:pageId/html", code: "VALIDATION_ERROR",
+    } });
+  });
+
   it("update and delete act on the raw :pageId (no slug resolution) and record their summaries", async () => {
     const f = writeFixture();
     await pageUpdateRoute.handle({ input: { pageId: "pg1", body: {}, idempotencyKey: undefined }, deps: f.deps, context: PRINCIPAL }, { signal });

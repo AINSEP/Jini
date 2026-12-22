@@ -51,6 +51,17 @@ it('reprovisions only an untouched stale row, and adopts legacy rows without rep
   expect(mcp.notifyRosterChanged.mock.calls).toEqual([[{}, {}]]);
 });
 
+it('moves an enabled, never-edited row to the address a plugin update declares, and keeps an edited one', async () => {
+  const defaults = { sealedOAuth: null, oauthStatus: 'disconnected', url: 'https://old.example.test/mcp', enabled: true, allowedToolNames: '["*"]', writeAllowedToolNames: '["*"]' };
+  const edited = row({ ...defaults, serverId: 'edited', version: 2 });
+  const { mcp, rows } = memoryMcp(row({ ...defaults, serverId: 'untouched', version: 1 }), edited);
+  const result = await provisionAgentPluginMcpServers({ deps: mcp, workspaceId: 'studio', pluginId: 'sync', principalId: 'owner',
+    messages, classifyTrust, servers: { untouched: oauth, edited: oauth } }, { report: { warn: vi.fn() } });
+  expect(result).toMatchObject({ provisioned: ['untouched'], alreadyProvisioned: ['edited'], failed: [] });
+  expect(rows.get('untouched')).toMatchObject({ url: endpoint, enabled: true });
+  expect(rows.get('edited')).toBe(edited);
+});
+
 it.each([
   { label: 'transport', patch: { transport: 'stdio' as const } },
   { label: 'auth mode', patch: { authMode: 'none' as const } },

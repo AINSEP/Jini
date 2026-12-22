@@ -13,7 +13,7 @@ const steps = {
 };
 const attachment = {
   type: "string", minLength: 12, maxLength: 256, pattern: "^attachment:",
-  description: "Opaque ID of a chat attachment granted to the current run.",
+  description: "Full ID of a chat attachment granted to the current run, including its attachment: prefix, for example attachment:<id>.",
 };
 const sheet = { type: "string", minLength: 1, maxLength: 31, description: "Exact XLS or XLSX worksheet name. Defaults to the first worksheet." };
 const sql = { type: "string", minLength: 1, description: "One read-only SQLite SQL statement over the worksheet named sheet. Requires the optional better-sqlite3 peer." };

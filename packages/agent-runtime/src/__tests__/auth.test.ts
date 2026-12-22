@@ -243,6 +243,7 @@ describe('classifyAgentServiceFailure', () => {
   });
 
   it('matches an unqualified /login path', () => {
+    expect(classifyAgentServiceFailure({ text: 'authentication failed' })).toBe('AGENT_AUTH_REQUIRED');
     expect(classifyAgentServiceFailure({ text: 'redirect to /login' })).toBe('AGENT_AUTH_REQUIRED');
   });
 
@@ -261,6 +262,9 @@ describe('classifyAgentServiceFailure', () => {
     expect(classifyAgentServiceFailure({ text: 'overloaded_error' })).toBe('UPSTREAM_UNAVAILABLE');
     expect(classifyAgentServiceFailure({ text: 'bad gateway' })).toBe('UPSTREAM_UNAVAILABLE');
     expect(classifyAgentServiceFailure({ text: '503 service unavailable' })).toBe('UPSTREAM_UNAVAILABLE');
+    // A brief outage beside the bare word is not a sign-in problem.
+    expect(classifyAgentServiceFailure({ text: 'server uses OAuth authentication\nstatus 503' })).toBe('UPSTREAM_UNAVAILABLE');
+    expect(classifyAgentServiceFailure({ text: 'authentication ok\ntoo many requests' })).toBe('RATE_LIMITED');
   });
 
   it('returns null for ordinary unrelated text', () => {

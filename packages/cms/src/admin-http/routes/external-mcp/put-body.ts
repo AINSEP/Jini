@@ -1,3 +1,4 @@
+import { ToolInputError } from "@jini-ai/core";
 import { readExternalMcpOAuthFields, type SaveExternalMcpOAuthInput, type SaveExternalMcpServerInput } from "@jini-ai/core/contracts/hosted-mcp";
 import { parseExpectedVersion } from "@jini-ai/core/optimistic-concurrency";
 
@@ -10,10 +11,14 @@ import { parseExpectedVersion } from "@jini-ai/core/optimistic-concurrency";
 /** The writable fields a PUT carries; the route adds the workspace, server id and principal. */
 type ExternalMcpPutFields = Omit<SaveExternalMcpServerInput, "workspaceId" | "serverId" | "principalId" | "provisionedByPluginId">;
 
-/** `undefined`/non-string collapses to `""` — the ordinary (non tri-state) field default this
- *  route uses for `command`/`args`/`allowedToolNames`. @complexity O(1). */
-function asStringField({ value }: { value: unknown }, _optional = {}): string {
-  return typeof value === "string" ? value : "";
+/** The plain (non tri-state) field rule for `command`/`args` and both tool lists: absent or null is
+ *  `""`. Any other type is refused, because reading it as `""` would clear the stored value and still
+ *  answer 200; the list route returns tool names as arrays, so a caller can easily send one back.
+ *  @throws {ToolInputError} answered as a 400. @complexity O(1). */
+function asStringField({ value, key }: { value: unknown; key: string }, _optional = {}): string {
+  if (value === undefined || value === null) return "";
+  if (typeof value !== "string") throw new ToolInputError({ message: `'${key}' must be a single string, not a list or other value. Nothing was saved.` });
+  return value;
 }
 
 /** Carries a string field ONLY when the caller actually sent one, so `undefined` (keep what is
@@ -60,21 +65,18 @@ export function parseExternalMcpPutBody({ rawBody }: { rawBody: unknown }, _opti
     // choice it was never offered.
     transport: typeof body.transport === "string" ? body.transport : "stdio",
     enabled: body.enabled !== false,
-    command: asStringField({ value: body.command }),
+    command: asStringField({ value: body.command, key: "command" }),
     // Only meaningful for a remote transport, and tri-state so a stdio-shaped PUT does not clear a
     // stored endpoint.
     ...optionalStringField({ value: body.url, key: "url" }),
     // Absent keeps an existing row's mode rather than silently demoting an OAuth connection to
     // `static_env` — which is what a toggle or rename would otherwise do.
     ...optionalStringField({ value: body.authMode, key: "authMode" }),
-    args: asStringField({ value: body.args }),
-    allowedToolNames: asStringField({ value: body.allowedToolNames }),
+    args: asStringField({ value: body.args, key: "args" }),
+    allowedToolNames: asStringField({ value: body.allowedToolNames, key: "allowedToolNames" }),
     // Same `asStringField` treatment as `allowedToolNames` above — resent in full on every save, not
-    // tri-state. NOTE (task #30, R-3): a non-string body value (e.g. an array) collapses to `""`
-    // here, which for THIS field silently clears every write grant. Known, pre-existing behaviour of
-    // `asStringField` on the sibling field too — undesirable, but it fails CLOSED, so it is not fixed
-    // in this change. See `admin-external-mcp-routes.test.ts` for the pinned regression.
-    writeAllowedToolNames: asStringField({ value: body.writeAllowedToolNames }),
+    // tri-state.
+    writeAllowedToolNames: asStringField({ value: body.writeAllowedToolNames, key: "writeAllowedToolNames" }),
     // Deliberately NOT `asStringField` — see this route's doc comment. `undefined` must survive.
     ...optionalStringField({ value: body.env, key: "env" }),
     // Same three-way meaning as `env`, and write-only: no read model returns the token.

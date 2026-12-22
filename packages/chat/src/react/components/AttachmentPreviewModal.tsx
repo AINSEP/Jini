@@ -8,6 +8,7 @@
  * With `navigation` (more than one image in the message or the composer's staged set) a footer adds
  * previous/next side by side in the bottom-right corner, plus ←/→ on the dialog.
  * Delimited attachments open as tables when their cached text contains complete records.
+ * Text and tables get a wider dialog; images and the metadata card keep the narrow one.
  */
 import { useT } from '../hooks/context.js';
 import { Icon } from './Icon.js';
@@ -30,11 +31,13 @@ type AttachmentPreviewModalHooks = typeof defaultAttachmentPreviewModalHooks;
 export function AttachmentPreviewModal({ attachment, onClose, navigation, hooks = defaultAttachmentPreviewModalHooks }: AttachmentPreviewModalProps & { hooks?: AttachmentPreviewModalHooks | undefined }) {
   const t = hooks.useT();
   const c = hooks.useAttachmentPreviewModal({ attachment: attachment, onClose: onClose, navigation });
+  // Wide while loading too, so the dialog does not resize once the text arrives.
+  const wide = c.status === 'text' && (c.textLoading || Boolean(c.text));
 
   return (
     <dialog
       ref={c.dialogRef}
-      className={`jini-attachment-preview-dialog${navigation ? ' has-nav' : ''}`}
+      className={`jini-attachment-preview-dialog${navigation ? ' has-nav' : ''}${wide ? ' is-wide' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-label={t('{name} preview', { name: attachment.name })}
@@ -99,11 +102,10 @@ function AttachmentTextPane({ name, text, useTHook = useT }: {
   const t = useTHook();
   const table = readAttachmentTable(name, text);
   const note = attachmentTruncationNote(t, text.truncated, table);
+  // Line-oriented files read wrong when wrapped: one line stays one row.
+  const noWrap = /\.(csv|tsv|log)$/i.test(name);
   return (
     <div className="jini-attachment-preview-text-pane">
-      {table?.kind === 'table'
-        ? <AttachmentTable name={name} label={t('Scrollable table preview')} header={table.header} rows={table.rows} />
-        : <pre className="jini-attachment-preview-text">{text.content}</pre>}
       {table?.kind === 'malformed' && (
         <div className="jini-attachment-preview-error">{t('The table contains malformed quoted fields. Showing plain text.')}</div>
       )}
@@ -111,6 +113,18 @@ function AttachmentTextPane({ name, text, useTHook = useT }: {
         <div className="jini-attachment-preview-error">{t('The table header has too many columns to preview. Showing plain text.')}</div>
       )}
       {note && <div className="jini-attachment-preview-truncated">{note}</div>}
+      {table?.kind === 'table'
+        ? <AttachmentTable name={name} label={t('Scrollable table preview')} header={table.header} rows={table.rows} />
+        : (
+          <pre
+            className={`jini-attachment-preview-text${noWrap ? ' is-nowrap' : ''}`}
+            role="region"
+            aria-label={t('Scrollable text preview')}
+            tabIndex={0}
+          >
+            {text.content}
+          </pre>
+        )}
     </div>
   );
 }

@@ -173,7 +173,7 @@ describe("durable recovery: diagnostics never end a live attempt", () => {
     const h = harness({ events: [{ kind: "status", label: "Not logged in · Please run /login" }], probe: "dead" });
     expect(await h.recovery.recover({ messageId: "answer", trigger: "attempt-failed" }, {})).toBe("finalized");
     expect(h.settlements[0]!.status).toBe("canceled");
-    expect(h.settlements[0]!.events.at(-1)).toEqual({ kind: "status", label: "Not logged in. Saved work is above." });
+    expect(h.settlements[0]!.events.at(-1)).toEqual({ kind: "status", label: "Not logged in. Saved work is above.", detail: "Not logged in · Please run /login" });
   });
 });
 
