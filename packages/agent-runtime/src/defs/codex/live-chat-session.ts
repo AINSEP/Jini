@@ -160,8 +160,9 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
     const thread = result?.thread as Frame | undefined;
     if (typeof thread?.id !== 'string') throw new Error('Codex app-server returned no thread ID (CODEX_LIVE_THREAD_ID_MISSING).');
     this.threadId = thread.id;
-    // Reassert the owner approval policy on every turn. The sandbox is set when the thread starts
-    // or resumes, so turns do not repeat it.
+    // Reassert the owner approval policy on every turn. Keep the thread's sandbox profile,
+    // since app-server's legacy sandbox response cannot describe every permission profile.
+    // The sandbox is set when the thread starts or resumes, so turns do not repeat it.
     this.ownerApprovalPolicy = result.approvalPolicy;
     return true;
   }
