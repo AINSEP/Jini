@@ -49,8 +49,8 @@ export interface ConsentServicePorts {
   /** The host's local public page path boundary: returns the local path, throws `ToolInputError` for
    * traversal, API paths or an external URL. Checked before any render is allocated. */
   consentPagePath(required: { path: string }, optional?: Record<string, never>): string;
-  /** The host's deployment refusal envelope; this package decides only WHEN to refuse. */
-  deploymentRefusal(required: { problems: ConsentProblem[] }, optional?: Record<string, never>): ConsentDeploymentRefusal;
+  /** @deprecated No longer called: consent does not refuse a deployment. */
+  deploymentRefusal?(required: { problems: ConsentProblem[] }, optional?: Record<string, never>): ConsentDeploymentRefusal;
   /** Receives a plain message (no prefix) and the caught error; the host owns the console line and its
    * redaction. Called only on a degraded path that the service already turned into a safe result. */
   reportConsentFailure(required: { message: string; error: unknown }, optional?: Record<string, never>): void;
@@ -164,30 +164,34 @@ function createConsentReadiness({ ports, read, problems }: { ports: ConsentServi
   };
 }
 
-function createConsentDeploymentCheck({ ports, problems }: { ports: ConsentServicePorts; problems: (input: { config: ConsentConfig }) => Promise<ConsentProblem[]> }) {
-  /** Static publication uses browser-local evidence, with the same policy and privacy checks.
-   * Unknown configuration remains blocking; explicit OFF remains a readable rollback. */
-  return async function deploymentCheck({ principalId, permission }: { principalId: string; permission: 'system.publish' | 'deployments.publish' }, _optional = {}) {
-    await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: ports.authorize }), principalId, workspaceId: ports.workspaceId, permission }, { entityType: 'site-publish' });
+/** Consent never holds up publishing or export: the check only authorizes, and problems are warnings. */
+function createConsentDeploymentChecks({ ports, problems }: { ports: ConsentServicePorts; problems: (input: { config: ConsentConfig }) => Promise<ConsentProblem[]> }) {
+  type Request = { principalId: string; permission: 'system.publish' | 'deployments.publish' };
+  const authorize = ({ principalId, permission }: Request) =>
+    requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: ports.authorize }), principalId, workspaceId: ports.workspaceId, permission }, { entityType: 'site-publish' });
+
+  const deploymentCheck = async (request: Request, _optional = {}): Promise<ConsentDeploymentRefusal | null> => {
+    await authorize(request);
+    return null;
+  };
+
+  /** What the owner should know about this publication. An unreadable policy is one warning, never silence. */
+  const deploymentWarnings = async (request: Request, _optional = {}): Promise<ConsentProblem[]> => {
+    await authorize(request);
     try {
       await ports.ready;
       if (!ports.store) throw new Error('Consent store unavailable');
       const state = await ports.store.read({});
-      // Default-only consent (no owner choice, nothing published) exports without the banner, as the
-      // construction slot is empty for that default; the default is off live too (2026-11-02).
-      if (!state.published && await ports.defaultOnly({})) return null;
-      const effective = state.published?.config ?? await ports.readLegacy({});
-      // Explicit OFF remains a rollback even when saved legacy copy exceeds today's editor limits.
-      if (effective.enabled === false) return null;
-      const config = parseConsentConfig({ value: effective, bannerModeRefusal: ports.bannerModeRefusal });
-      const blockingProblems = await problems({ config });
-      // Await the host refusal as well so asynchronous failures retain the blocking fallback.
-      return blockingProblems.length ? await ports.deploymentRefusal({ problems: blockingProblems }) : null;
+      const effective = state.published ? await activated({ ports, config: state.published.config }) : await ports.readLegacy({});
+      // Explicit OFF needs no advice, even when saved legacy copy exceeds today's editor limits.
+      if (effective.enabled === false) return [];
+      return await problems({ config: parseConsentConfig({ value: effective, bannerModeRefusal: ports.bannerModeRefusal }) });
     } catch (error) {
-      ports.reportConsentFailure({ message: 'The consent policy could not be verified; deployment remains blocked.', error });
-      return ports.deploymentRefusal({ problems: [{ code: 'CONSENT_UNAVAILABLE', message: 'The published consent policy could not be verified. Deployment was not started.' }] });
+      ports.reportConsentFailure({ message: 'The consent policy could not be verified; publishing continues.', error });
+      return [{ code: 'CONSENT_UNAVAILABLE', message: 'The published consent policy could not be verified.' }];
     }
   };
+  return { deploymentCheck, deploymentWarnings };
 }
 
 
@@ -237,9 +241,9 @@ export function createSiteConsentService({ ports }: { ports: ConsentServicePorts
     catch (error) { ports.reportConsentFailure({ message: 'Cookie preferences were published, but the public preview could not refresh. A later request will try again.', error }); }
     return { published: true, revisionId: draftId };
   };
-  const deploymentCheck = createConsentDeploymentCheck({ ports, problems });
+  const { deploymentCheck, deploymentWarnings } = createConsentDeploymentChecks({ ports, problems });
   const decideHost = createSiteConsentHostDecision({ ports, authorize, unpublishedPolicy: () => unpublishedPolicy({ ports }) });
-  return { read, readiness, preview, saveDraft, publish, deploymentCheck, decideHost };
+  return { read, readiness, preview, saveDraft, publish, deploymentCheck, deploymentWarnings, decideHost };
 }
 export type SiteConsentService = ReturnType<typeof createSiteConsentService>;
 

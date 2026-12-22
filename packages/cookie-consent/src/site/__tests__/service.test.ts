@@ -165,26 +165,23 @@ it('reports held scripts as warnings for the effective off policy and honors the
   expect((await h.service.read(editor)).effective).toMatchObject({ heldWhenConsentOff: false });
 });
 
-it('allows default-only and explicit off deployments but refuses invalid or unavailable enforcement', async () => {
+it('never refuses a deployment and reports invalid or unavailable enforcement as warnings', async () => {
   const h = site();
   const request = { ...editor, permission: 'deployments.publish' as const };
-  h.ports.defaultOnly.mockResolvedValueOnce(true);
-  expect(await h.service.deploymentCheck(request)).toBeNull();
-  expect(h.ports.readLegacy).not.toHaveBeenCalled();
   h.ports.readLegacy.mockResolvedValueOnce({ ...config, enabled: false, title: '' });
-  expect(await h.service.deploymentCheck(request)).toBeNull();
-  expect(await h.service.deploymentCheck(request)).toBeNull();
+  expect(await h.service.deploymentWarnings(request)).toEqual([]);
+  expect(await h.service.deploymentWarnings(request)).toEqual([]);
 
   h.ports.readLegacy.mockResolvedValueOnce({ ...config, privacyPolicyUrl: '/missing' });
-  expect(await h.service.deploymentCheck(request)).toMatchObject({
-    code: 'CONSENT_BLOCKED', blockingProblems: [{ code: 'PRIVACY_PAGE_MISSING' }],
-  });
+  expect(await h.service.deploymentWarnings(request)).toMatchObject([{ code: 'PRIVACY_PAGE_MISSING' }]);
   const error = new Error('consent store unavailable');
   h.ports.readLegacy.mockRejectedValueOnce(error);
-  expect(await h.service.deploymentCheck(request)).toMatchObject({
-    code: 'CONSENT_BLOCKED', blockingProblems: [{ code: 'CONSENT_UNAVAILABLE' }],
-  });
-  expect(h.ports.reportConsentFailure.mock.calls).toEqual([[{ message: 'The consent policy could not be verified; deployment remains blocked.', error }]]);
+  expect(await h.service.deploymentWarnings(request)).toMatchObject([{ code: 'CONSENT_UNAVAILABLE' }]);
+  expect(h.ports.reportConsentFailure.mock.calls).toEqual([[{ message: 'The consent policy could not be verified; publishing continues.', error }]]);
+
+  h.ports.readLegacy.mockResolvedValue({ ...config, privacyPolicyUrl: '/missing' });
+  expect(await h.service.deploymentCheck(request)).toBeNull();
+  expect(h.ports.deploymentRefusal).not.toHaveBeenCalled();
 });
 
 it('publishes a tracker choice without changing on/off or publishing the owner draft', async () => {
