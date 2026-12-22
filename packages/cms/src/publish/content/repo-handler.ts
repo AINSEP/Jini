@@ -2,8 +2,9 @@ import { executeCommand } from "../../core/index.js";
 import type { MutationActor } from "@jini-ai/core/contracts/events";
 import { MissingMutationActorError } from "../../core/mutation-actor.js";
 import type { JsonObject } from "@jini-ai/core/primitives";
+import { redactSecrets } from "@jini-ai/core/redaction";
 
-import { PublishContentApplyRowError } from "../transfer/index.js";
+import { BLOCKED_PUBLISH_ITEM_MESSAGE, PublishContentApplyRowError } from "../transfer/index.js";
 import { contentHash, CONTENT_HASH_VERSION } from "./content-hash.js";
 import { addressHeldByOther, addressHeldInTrash, changedSincePlan, notWired, trashedAtDestination } from "./precheck-reasons.js";
 import type { PublishContentContributor, PublishContentDeps, PublishContentHandler, PublishContentReference, MediaSourceReplacement } from "./type-registry.js";
@@ -122,10 +123,15 @@ export interface RepoPublishTypeConfig<Row, Ports, P> {
     /** Defaults to `Import <type> '<id>' via publish-content`. `ctx.existing` is not read yet. */
     readonly summary?: (ctx: RepoWriteContext<Row, Ports, P>, optional?: {}) => string | Promise<string>;
   };
-  /** `blocked` keeps the error's message; `conflict` wraps it in {@link changedSincePlan}. Anything
-   *  else rethrows and aborts the run. `conflict` is matched first, so `blocked` may name a base class
-   *  (e.g. Jini's `ToolInputError`) that a conflict class also extends. */
-  readonly errors?: { readonly blocked?: readonly ErrorClass[]; readonly conflict?: readonly ErrorClass[] };
+  /** `blocked` keeps the error's message after redaction. `conflict` wraps fixed guidance in
+   * {@link changedSincePlan}. Anything else rethrows and aborts the run. `conflict` is matched first,
+   * so `blocked` may name a base class (e.g. Jini's `ToolInputError`) that a conflict class also extends.
+   * `blockedWithoutDetails` also takes precedence over `blocked` to keep private diagnostics out. */
+  readonly errors?: {
+    readonly blocked?: readonly ErrorClass[];
+    readonly blockedWithoutDetails?: readonly ErrorClass[];
+    readonly conflict?: readonly ErrorClass[];
+  };
   /** Builds every conflict this type reports (the version checks and `errors.conflict`). Defaults to a
    *  plain `PublishContentApplyRowError`; a migrated type may keep its own exported subclass. */
   readonly conflictError?: (required: { message: string }, optional?: Record<string, never>) => PublishContentApplyRowError;
@@ -192,6 +198,21 @@ function fieldsWhere({ fields, keep }: { fields: Record<string, FieldDisposition
   return Object.entries<FieldDisposition>(fields).filter(([, d]) => keep(d)).map(([field]) => field);
 }
 
+function mappedBlockedError({ err, errors }: {
+  err: Error;
+  errors: RepoPublishTypeConfig<never, never, never>["errors"];
+}): PublishContentApplyRowError | undefined {
+  // Match private subclasses before the public allowlist, which may name their base class.
+  if (errors?.blockedWithoutDetails?.some((cls) => err instanceof cls)) {
+    return new PublishContentApplyRowError({ rowOutcome: "blocked", message: BLOCKED_PUBLISH_ITEM_MESSAGE }, { cause: err });
+  }
+  if (errors?.blocked?.some((cls) => err instanceof cls)) {
+    const message = err.message.trim() ? redactSecrets({ input: err.message }) : BLOCKED_PUBLISH_ITEM_MESSAGE;
+    return new PublishContentApplyRowError({ rowOutcome: "blocked", message }, { cause: err });
+  }
+  return undefined;
+}
+
 function createRepoCodec<Row, Ports, P>({ config }: { config: RepoPublishTypeConfig<Row, Ports, P> }, _optional = {}): RepoCodec<Row, Ports, P> {
   const { entityType } = config;
   const packedFields = fieldsWhere({ fields: config.fields, keep: (d) => d !== "local" });
@@ -219,8 +240,7 @@ function createRepoCodec<Row, Ports, P>({ config }: { config: RepoPublishTypeCon
     if (config.errors?.conflict?.some((cls) => err instanceof cls)) {
       return conflict({ id, detail: "refresh the plan before applying again" });
     }
-    if (config.errors?.blocked?.some((cls) => err instanceof cls)) return new PublishContentApplyRowError({ rowOutcome: "blocked", message: "This item could not be applied. Check its requirements on the destination." });
-    return err;
+    return mappedBlockedError({ err, errors: config.errors }) ?? err;
   }
 
   return {

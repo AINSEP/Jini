@@ -38,6 +38,8 @@
  *  zero-import property (see this file's header). */
 export type PublishContentApplyRowOutcome = "conflict" | "blocked";
 
+export const BLOCKED_PUBLISH_ITEM_MESSAGE = "This item could not be applied. Check its requirements on the destination.";
+
 /**
  * A per-entity apply failure that must downgrade ONE report row instead of aborting the run.
  *
@@ -46,10 +48,11 @@ export type PublishContentApplyRowOutcome = "conflict" | "blocked";
  * throw it for a genuine failure — a broken repo, a bug, an unreachable database — where aborting
  * the run and recording a `failed` phase is the correct, honest outcome.
  *
- * The message is used VERBATIM as the report row's `reason`, so it must read as an operator-facing
- * explanation on its own, with no surrounding context added. `apply-loop.ts` wraps `post`'s legacy
- * errors in a "changed on the destination during apply" prefix precisely because their messages do
- * NOT satisfy that; a subclass of this type owns its own phrasing and is never wrapped.
+ * A blocked error's message is used as the report row's `reason` after secret redaction, so it must
+ * read as an operator-facing explanation on its own, with no surrounding context added. Set
+ * `hideMessage` if the message includes private diagnostics. `apply-loop.ts` gives `post`'s legacy
+ * errors the same fixed "changed on the destination during apply" guidance as other conflicts
+ * precisely because their messages do not read as complete operator-facing explanations.
  *
  * Invariant every thrower must hold: NOTHING is written before this is raised. The loop reports the
  * row as non-writing, so a partial write behind one of these would make the report a lie.
@@ -59,8 +62,15 @@ export class PublishContentApplyRowError extends Error {
    *  does not hold (a missing blob, a taken slug), `conflict` for a destination that moved on. */
   readonly rowOutcome: PublishContentApplyRowOutcome;
 
-  constructor({ rowOutcome, message }: { rowOutcome: PublishContentApplyRowOutcome; message: string }) {
-    super(message);
+  /** Keeps messages with private diagnostics out of the operator-facing report. */
+  readonly hideMessage: boolean;
+
+  constructor(
+    { rowOutcome, message }: { rowOutcome: PublishContentApplyRowOutcome; message: string },
+    { hideMessage = false, ...errorOptions }: ErrorOptions & { readonly hideMessage?: boolean } = {},
+  ) {
+    super(message, errorOptions);
+    this.hideMessage = hideMessage;
     this.name = "PublishContentApplyRowError";
     this.rowOutcome = rowOutcome;
   }

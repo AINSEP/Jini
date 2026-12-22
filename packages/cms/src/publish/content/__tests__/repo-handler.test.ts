@@ -143,8 +143,13 @@ it('maps only a configured blocked error and leaves an unrelated error untouched
   const write = vi.fn<Config['write']>();
   const f = setup({ write, errors: { blocked: [Refused] } });
   const unknown = new Error('unexpected storage failure');
-  write.mockRejectedValueOnce(new Refused('Note is locked.')).mockRejectedValueOnce(unknown);
-  await expect(f.apply(undefined)).rejects.toThrow(new PublishContentApplyRowError({ rowOutcome: 'blocked', message: 'This item could not be applied. Check its requirements on the destination.' }));
+  const refusal = new Refused('Note is locked.');
+  write.mockRejectedValueOnce(refusal).mockRejectedValueOnce(unknown);
+  const apply = f.apply(undefined);
+  await expect(apply).rejects.toThrow(new PublishContentApplyRowError({ rowOutcome: 'blocked', message: 'Note is locked.' }));
+  const thrown = await apply.catch((error: unknown) => error);
+  expect(thrown).toBeInstanceOf(PublishContentApplyRowError);
+  expect((thrown as PublishContentApplyRowError).cause).toBe(refusal);
   await expect(f.apply(undefined)).rejects.toBe(unknown);
   expect([...f.rows]).toEqual([]);
 });
@@ -159,4 +164,26 @@ it('omits an absent display label while keeping a supplied label on its own pack
   expect(byId.get('subject')).not.toHaveProperty('displayLabel');
   expect(byId.get('named')?.displayLabel).toBe('Display name');
   expect([...byId.keys()]).toEqual(['subject', 'named']);
+});
+
+
+it.each([
+  { message: ' ', confidential: false },
+  { message: 'database write failed for principal joe', confidential: true },
+])('keeps the fallback for a blocked error without safe copy (confidential=$confidential)', async ({ message, confidential }) => {
+  class Refused extends Error {}
+  const refusal = new Refused(message);
+  const write = vi.fn<Config['write']>().mockRejectedValue(refusal);
+  const f = setup({
+    write,
+    errors: { blocked: [Error], ...(confidential ? { blockedWithoutDetails: [Refused] } : {}) },
+  });
+
+  const apply = f.apply(undefined);
+  await expect(apply).rejects.toThrow(new PublishContentApplyRowError({
+    rowOutcome: 'blocked', message: 'This item could not be applied. Check its requirements on the destination.',
+  }));
+  const thrown = await apply.catch((error: unknown) => error);
+  expect(thrown).toBeInstanceOf(PublishContentApplyRowError);
+  expect((thrown as PublishContentApplyRowError).cause).toBe(refusal);
 });
