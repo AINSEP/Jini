@@ -11,10 +11,18 @@ import { BarChart } from './bar-chart.js';
 import { LineChart } from './line-chart.js';
 import { PieChart } from './pie-chart.js';
 import { cartesianChartProps, pieSlices, sharedChartProps } from './chart-props.js';
-import { supportsRechartsSpec } from './descriptor.js';
+import { rechartsCellProblem, supportsRechartsSpec } from './descriptor.js';
 
 export class UnsupportedChartSpecError extends Error {
-  constructor() { super('Unsupported Recharts chart specification.'); this.name = 'UnsupportedChartSpecError'; }
+  readonly code = 'UNSUPPORTED_CHART_SPEC';
+  constructor(reason?: string) {
+    super(reason ? `Unsupported Recharts chart specification: ${reason}.` : 'Unsupported Recharts chart specification.');
+    this.name = 'UnsupportedChartSpecError';
+  }
+}
+
+function assertSupported(spec: ChartRenderInput['spec']): void {
+  if (!supportsRechartsSpec({ spec })) throw new UnsupportedChartSpecError(rechartsCellProblem({ spec }));
 }
 
 /** Catch render/commit errors inside this provider's root and report through the vanilla ABI.
@@ -46,7 +54,7 @@ export function mount(
   { element, applyTheme, ...input }: ChartRenderInput & { element: HTMLElement; applyTheme: ChartThemeApplier<HTMLElement> },
   options: ChartMountOptions = {},
 ): ChartInstance {
-  if (!supportsRechartsSpec({ spec: input.spec })) throw new UnsupportedChartSpecError();
+  assertSupported(input.spec);
   let destroyed = false;
   let pending: { resolve: () => void; reject: (error: unknown) => void } | undefined;
   function reportError(error: unknown): void { pending?.reject(error); pending = undefined; options.onError?.(error); }
@@ -54,7 +62,7 @@ export function mount(
   /** Each render settles its own acknowledgement; newer renders supersede pending commits. */
   function render(next: ChartRenderInput): Promise<void> {
     if (destroyed) return Promise.resolve();
-    if (!supportsRechartsSpec({ spec: next.spec })) throw new UnsupportedChartSpecError();
+    assertSupported(next.spec);
     pending?.resolve(); applyTheme({ element, theme: next.theme });
     return new Promise((resolve, reject) => {
       const task = { resolve, reject }; pending = task;

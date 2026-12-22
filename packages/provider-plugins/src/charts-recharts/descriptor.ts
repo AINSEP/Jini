@@ -10,15 +10,28 @@ function hasUnsupportedRechartsShape({ spec }: { spec: ChartSpec }, _options: Re
   return !RECHARTS_KINDS.some((kind) => kind === spec.kind) || spec.series.length === 0 || !spec.categoryKey || (spec.kind === 'pie' && spec.series.length !== 1);
 }
 
-/** Do not claim specifications this artifact would render incompletely. Other providers may own
- * additional kinds, multiple series or richer axes/formats without changing the neutral contract.
- * Every series needs a finite number in every row.
+/** The first cell no series can draw, described for an error message; data rows count from 1.
+ * A null cell is a gap on bar and line charts. A pie has no gaps: a blank share would be invented as zero.
  * @complexity O(rows x series) time, O(1) extra space.
  */
+export function rechartsCellProblem({ spec }: { spec: ChartSpec }, _options: Record<string, never> = {}): string | undefined {
+  const gaps = spec.kind !== 'pie';
+  for (const [index, row] of spec.data.entries()) {
+    const bad = spec.series.find(({ key }) => !(Number.isFinite(row[key]) || (gaps && row[key] === null)));
+    if (bad) return `data row ${index + 1}, column "${bad.key}" must be a finite number${gaps ? ' or null' : ''}`;
+  }
+  return undefined;
+}
+
+/** Do not claim specifications this artifact would render incompletely. Other providers may own
+ * additional kinds, multiple series or richer axes/formats without changing the neutral contract.
+ * Every series needs a finite number or a gap in every row, and something to draw.
+ * @complexity O(rows x series) time and transient space.
+ */
 export function supportsRechartsSpec({ spec }: { spec: ChartSpec }, _options: Record<string, never> = {}): boolean {
-  if (hasUnsupportedRechartsShape({ spec }) || spec.data.length === 0) return false;
-  const seriesValues = spec.series.map(({ key }) => spec.data.map(row => row[key]));
-  if (!seriesValues.every((values) => values.every((value): value is number => typeof value === 'number' && Number.isFinite(value)))) return false;
+  if (hasUnsupportedRechartsShape({ spec }) || rechartsCellProblem({ spec }) !== undefined) return false;
+  const values = spec.data.flatMap(row => spec.series.map(({ key }) => row[key])).filter((value): value is number => value !== null);
+  if (values.length === 0) return false;
   // A pie needs actual non-negative shares; the host table preserves data it cannot draw.
-  return spec.kind !== 'pie' || (seriesValues[0]!.every(value => (value as number) >= 0) && seriesValues[0]!.some(value => (value as number) > 0));
+  return spec.kind !== 'pie' || (values.every(value => value >= 0) && values.some(value => value > 0));
 }
