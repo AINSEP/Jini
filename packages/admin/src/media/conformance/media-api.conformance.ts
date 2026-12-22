@@ -89,9 +89,11 @@ async function checkAborted({ api, checker, created }: { api: MediaApiPort; chec
 }
 async function checkTrashAndPurge({ api, checker, created }: { api: MediaApiPort; checker: Checker; created: MediaAsset }) {
   const { assert, rejects } = checker;
-  const trashed = await api.trash({ id: created.id });
-  assert(trashed.status === 'trashed', 'trash is a distinct state');
-  assert((await api.delete({ id: created.id })).purged, 'trashed asset can be purged');
+  if (api.trash) {
+    const trashed = await api.trash({ id: created.id });
+    assert(trashed.status === 'trashed', 'trash is a distinct state');
+  }
+  assert((await api.delete({ id: created.id })).purged, 'asset can be purged');
   assert(!(await api.list({})).some((item) => item.id === created.id), 'purge removes asset');
   await rejects(() => api.update({ id: created.id, patch: {} }), 'missing asset rejects');
 }
@@ -113,7 +115,7 @@ export async function runMediaApiConformance(
     return Object.freeze(checker.checks);
   } finally {
     if ((await api.list({})).some((item) => item.id === created.id)) {
-      await api.trash({ id: created.id });
+      await api.trash?.({ id: created.id });
       await api.delete({ id: created.id });
     }
   }

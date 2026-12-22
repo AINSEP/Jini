@@ -19,11 +19,12 @@ export function EditMediaPanel({ useEditMediaPanelHook, ...props }: EditMediaPan
         </div>)}
         {/* Replace is an owner-requested capability legacy never had, so it sits last,
             below the legacy fields, and omits the alt input replacement never sends. */}
-        {vm.canReplace && <div className="jini-media-replace-controls" data-jini-part="media.editor.replace"><UploadButton multiple={false} label="Replace file" upload={vm.replace} withAlt={false} disabled={vm.saving} /></div>}
+        {vm.canReplace && <div ref={vm.replaceRef} className="jini-media-replace-controls" data-jini-part="media.editor.replace"><UploadButton multiple={false} label="Replace file" upload={vm.replace} withAlt={false} disabled={vm.saving} /></div>}
         {vm.snapshot?.error && <p className="jini-save-error" role="alert">{vm.snapshot.error}</p>}
         <div className="jini-editor-actions" data-jini-part="media.actions">
         <Button attrs={{ 'data-jini-part': 'media.editor.save', 'data-agent-element': 'media-edit-save' }} onPress={vm.onSave} pending={vm.saving}>Save</Button>
         <Button variant="secondary" attrs={{ 'data-jini-part': 'media.editor.cancel', 'data-agent-element': 'media-edit-cancel' }} onPress={vm.close} disabled={vm.saving}>Cancel</Button>
+        {vm.onDelete && <Button variant="danger" attrs={{ 'data-jini-part': 'media.editor.delete', 'data-agent-element': 'media-edit-delete' }} onPress={vm.onDelete} disabled={vm.saving}>Delete permanently</Button>}
         </div>
       </section>
     </MediaDialog>

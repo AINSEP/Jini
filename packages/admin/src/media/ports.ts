@@ -33,10 +33,13 @@ export interface MediaApiPort {
     required: { id: string; upload: UploadInput },
     optional?: MediaRequestOptions,
   ): Promise<MediaAsset>;
-  trash(required: { id: string }, optional?: MediaRequestOptions): Promise<MediaAsset>;
+  /** Optional reversible removal. A library that is only files omits it, and removal is then
+   * permanent through `delete`. */
+  trash?(required: { id: string }, optional?: MediaRequestOptions): Promise<MediaAsset>;
   /** Optional reversible recovery. Absence or explicit disable must hide the action. */
   restore?(required: { id: string }, optional?: MediaRequestOptions): Promise<MediaAsset>;
-  /** Genuine irreversible purge; requires a previously trashed asset. No undo affordance. */
+  /** Genuine irreversible purge. With `trash` present it requires a previously trashed asset;
+   * without it, it takes any asset. No undo affordance. */
   delete(required: { id: string }, optional?: MediaRequestOptions): Promise<{ purged: boolean }>;
   originalUrl(required: { id: string; version?: number }, optional?: Record<string, never>): string;
 }

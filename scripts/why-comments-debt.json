@@ -3004,6 +3004,10 @@
     {
       "id": "27de135ae367",
       "reason": "Reworded in place: a delete the running assistant applied no longer needs a restart, so the flag is not set by every write."
+    },
+    {
+      "id": "ff68b2fe0d1b",
+      "reason": "Rewritten in place: purge no longer always requires a trashed asset, because trash is now optional on the port."
     }
   ]
 }

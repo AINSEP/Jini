@@ -73,7 +73,7 @@ function buildUploadedAsset(
 export function createMemoryMediaApi(
   { assets = [] }: { assets?: readonly MediaAsset[] },
   { now = () => new Date().toISOString() }: { now?: () => string } = {},
-): MediaApiPort {
+): MediaApiPort & Required<Pick<MediaApiPort, 'trash'>> {
   const { items, get, put, content, nextFreeId } = createMemoryMediaStore({ assets });
   const check = (options: MediaRequestOptions) => { options.signal?.throwIfAborted(); };
   const bump = (previous: MediaAsset, patch: Partial<MediaAsset>) =>

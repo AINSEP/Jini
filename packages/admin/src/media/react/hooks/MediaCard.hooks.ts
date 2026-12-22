@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { MediaAsset } from '../../models.js';
 import type { MediaApiPort } from '../../ports.js';
 import { formatByteSize } from '@jini-ai/core/text';
-import { safeMediaUrl, formatUploadDate, mediaRowHandles } from '../../rules.js';
+import { safeMediaUrl, formatUploadDate, mediaRowHandles, canTrashMedia } from '../../rules.js';
 export interface MediaCardProps {
   readonly item: MediaAsset;
   readonly handleBase?: string;
@@ -12,6 +12,7 @@ export interface MediaCardProps {
   readonly busy?: boolean;
   readonly onEdit?: () => void;
   readonly onPreview?: () => void;
+  readonly onReplace?: () => void;
   readonly onTrash?: () => void;
   readonly onRestore?: () => void;
   readonly onPurge?: () => void;
@@ -23,10 +24,11 @@ function menuItems({ props }: { props: MediaCardProps }, _optional: Record<strin
   const disabled = props.busy === true, trashed = props.item.status === 'trashed';
   const entries: readonly MenuEntry[] = [
     { id: 'edit', label: 'Edit metadata', onPress: props.onEdit, shown: true },
+    { id: 'replace', label: 'Replace file', onPress: props.onReplace, shown: true },
     { id: 'trash', label: 'Trash', onPress: props.onTrash, shown: !trashed },
     // Restore belongs only in a trashed card's menu; active cards have nothing to restore.
     { id: 'restore', label: 'Restore', onPress: props.onRestore, shown: trashed },
-    { id: 'purge', label: 'Delete permanently', onPress: props.onPurge, shown: trashed },
+    { id: 'purge', label: 'Delete permanently', onPress: props.onPurge, shown: trashed || !canTrashMedia({ api: props.api }) },
   ];
   return entries.flatMap(({ id, label, onPress, shown }) => onPress && shown
     ? [{ id, label, ...(id === 'purge' ? { attrs: { 'data-jini-variant': 'danger' } } : {}), onPress, disabled }]

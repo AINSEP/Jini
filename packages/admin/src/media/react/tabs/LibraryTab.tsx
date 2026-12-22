@@ -51,7 +51,7 @@ export function LibraryTab({ useLibraryTabHook = useLibraryTab, ...props }: TabV
       {/* Keep the additional library controls agent-addressable without changing the legacy row. */}
       <div className="jini-media-library-filters" hidden>
         <TextField attrs={{ 'data-jini-part': 'media.search', 'data-agent-element': 'media-search' }} label="Search media" value={vm.search} onValueChange={vm.onSearch} />
-        <Select label="Status" value={vm.statusFilter} onValueChange={vm.onStatus} options={[{ value: 'all', label: 'All statuses' }, { value: 'active', label: 'Active' }, { value: 'trashed', label: 'Trash' }]} />
+        <Select label="Status" value={vm.statusFilter} onValueChange={vm.onStatus} options={vm.statusOptions} />
       </div>
       <p className="jini-media-success" role="status" aria-live="polite" aria-atomic="true">{vm.success}</p>
       <LibraryResults vm={vm} move={move} />
@@ -70,6 +70,8 @@ export function LibraryTab({ useLibraryTabHook = useLibraryTab, ...props }: TabV
           item={vm.editing}
           onSaved={vm.saved}
           onClose={vm.closeEdit}
+          startAtReplace={vm.startAtReplace}
+          {...(vm.onDeleteEditing ? { onDelete: vm.onDeleteEditing } : {})}
         />
       )}
       <MediaPurgeDialog

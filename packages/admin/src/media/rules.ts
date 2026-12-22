@@ -93,6 +93,9 @@ export function safeMediaUrl(
 export function canReplaceMedia({ api }: { api: import('./ports.js').MediaApiPort }, _optional: Record<string, never> = {}) {
   return typeof api.replace === 'function' && api.replaceSupported !== false;
 }
+export function canTrashMedia({ api }: { api: import('./ports.js').MediaApiPort }, _optional: Record<string, never> = {}) {
+  return typeof api.trash === 'function';
+}
 export function canRestoreMedia({ api }: { api: import('./ports.js').MediaApiPort }, _optional: Record<string, never> = {}) {
   return typeof api.restore === 'function' && api.restoreSupported !== false;
 }
