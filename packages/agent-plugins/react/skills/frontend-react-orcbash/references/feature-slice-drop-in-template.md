@@ -1,92 +1,56 @@
-# Feature Slice Drop-In Template (DDD / Vertical Slice)
+# Feature Drop-In Template
 
-Use this structure when a feature should be portable as a unit, with specs/tests/types co-located and runtime logic separated from framework-specific wiring.
+The one layout for every feature in a React or Expo app. `core/` holds features; the web and phone folders (faces) hold presentation and platform wiring.
 
 ## Template Structure
 
 ```text
-/features/<feature-name>/
-├── README.md
-├── __specs__/
-│   ├── <feature>.spec.md
-│   ├── <feature>.api.spec.ts
-│   ├── <feature>.state.spec.ts
-│   ├── <feature>.ui.spec.ts
-│   ├── <feature>.orchestrator.spec.ts
-│   ├── <feature>.errors.spec.md
-│   ├── <feature>.behavior.spec.md
-│   ├── <feature>.traceability.spec.md
-│   └── spec-manifest.md
-├── __tests__/
-│   └── typescript/
-│       ├── api/
-│       ├── contracts/
-│       ├── logic/
-│       └── react/
-│           ├── hooks/
-│           └── orchestrators/
-├── __types__/
-│   └── typescript/
-│       ├── <feature>.types.ts
-│       └── logic/
-├── typescript/
-│   ├── api/
-│   ├── logic/
-│   └── react/
-│       ├── hooks/
-│       ├── orchestrators/
-│       ├── state/
-│       │   ├── adapters/
-│       │   └── <state-manager>/
-│       └── views/
-│           └── components/
-└── <optional-other-runtimes>/
-    ├── javascript/
-    └── flutter/
+core/<feature>/
+├── types.ts                   # shared contracts; the only cross-layer import
+├── logic.ts                   # pure rules and transformations, no React
+├── api.ts                     # transport, maps external data at the boundary
+├── state/                     # a folder once the layer grows
+│   ├── <Feature>StatePort.ts
+│   ├── <feature>Store.ts
+│   └── <Feature>StateAdapter.ts
+├── orchestrator.ts            # wires logic, api, state and hooks
+├── hooks.ts                   # React lifecycle, dependencies injected
+└── logic.test.ts              # tests sit next to what they test
+
+<web>/                         # web face
+├── routes and screens         # screens call the feature's orchestrator
+├── navigation, config
+├── adapters/                  # browser-only ports, e.g. storage
+└── <feature>/                 # only for features that exist on web alone
+
+<phone>/                       # phone face
+├── routes and screens
+├── navigation, config
+├── adapters/                  # device-only ports, e.g. haptics
+└── <feature>/                 # only for features that exist on phone alone
 ```
 
-## Why This Works
+A single-face app has the same `core/` and one face.
 
-- `__specs__/`: keeps feature contracts at the top and reusable across implementations.
-- `__tests__/`: mirrors architecture boundaries so failures point to the right layer.
-- `__types__/`: keeps shared type contracts stable and framework-agnostic.
-- `typescript/api` and `typescript/logic`: pure runtime logic reusable across React/Vue/Angular/Preact.
-- `typescript/react/*`: framework-specific wiring isolated from reusable core logic.
-- Runtime folders (`typescript/`, `javascript/`, `flutter/`) enable multi-platform parity without changing spec contracts.
+## Size the Files to the Feature
 
-## Weaknesses
+Create a file only for a layer the feature has. No empty placeholders.
 
-- Higher ceremony for small/simple features.
-- Potential duplication between `__types__` and runtime-layer types if ownership is unclear.
-- Specs/tests can drift from code if traceability checks are not enforced.
-- Mirrored trees can become noisy without naming conventions and pruning.
-- Multiple runtime folders increase maintenance burden when feature velocity is high.
+| Feature | Files |
+|---|---|
+| Format and validate a value | `logic.ts`, `types.ts` |
+| Local toggle shared by both faces | `hooks.ts` |
+| Load and show a list | `types.ts`, `api.ts`, `hooks.ts`, `orchestrator.ts` |
+| Shared, editable domain data | all layers |
 
-## Improvements
+## Feature Boundary Contract
 
-- Define explicit ownership:
-  - `__types__` = shared contracts
-  - runtime folders = implementation-only types
-- Enforce naming and traceability:
-  - map test file names to spec requirement IDs
-  - fail CI when traceability/spec manifest drift is detected
-- Add a small "feature boundary contract" checklist in `README.md`:
-  - imports allowed
-  - forbidden cross-layer dependencies
-  - approved state adapter boundary
-- Add generation scaffolds for new slices to reduce boilerplate.
-- Add lifecycle policy:
-  - archive stale specs/tests
-  - merge/split overly large slices
+- `logic`, `api` and `state` import from `types` only, never from each other.
+- `hooks` receive dependencies through a typed `deps` contract.
+- `orchestrator` receives ports (including face adapters) and constructs no infrastructure.
+- Screens use the orchestrator, or the feature's only layer when there is nothing to wire.
+- One feature never imports another feature's internals.
 
-## Recommended Use
+## Existing Apps
 
-Choose this template when:
-
-- The feature should be movable/droppable as a unit.
-- You need architecture-aware test organization.
-- You expect framework/runtime expansion over time.
-
-Avoid for:
-
-- One-off, tiny CRUD surfaces with no reuse horizon.
+New features use this layout. Move existing code when its feature is reworked, not before. Never restructure a whole app unasked.

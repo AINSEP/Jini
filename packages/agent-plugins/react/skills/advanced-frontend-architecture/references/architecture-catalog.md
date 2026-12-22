@@ -16,6 +16,11 @@ Frontend architecture choices usually compose across four layers:
 | Data/I/O | REST/RPC, BFF, GraphQL/tRPC, server loaders/actions | Request shape, backend coupling, cache/mutation boundary |
 | Internal organization | Framework-native, DDD, vertical slices, FSD, hexagonal, orchestration/Orc-BASH, article stack | Folder structure, import direction, state/business-rule placement |
 
+For React and Expo the internal organization layer is fixed: Orc-BASH in
+`core/<feature>/`. Vary the other three layers between candidates. DDD and
+hexagonal ideas may shape what goes inside `logic` and `api`; they do not change
+the layout.
+
 Build 2-4 candidates by composing layers. Example:
 
 `SSR/hybrid + modular monolith + BFF + vertical slices`
@@ -159,11 +164,13 @@ framework reactivity, and UI presentation.
 
 - Framework-neutral concept: an orchestration layer wires pure logic, adapters,
   state, and UI-facing view models/composables/services.
-- React-specific implementation: Orc-BASH in
-  the `frontend-react-orcbash` skill.
-- Strong when: the same logic feeds multiple pages/components, state/API seams
-  need strict tests, or adapter swapping matters.
-- Weak when: a single component owns a simple local interaction.
+- React and Expo: required for every feature, not a candidate. See the
+  `frontend-react-orcbash` skill.
+- Other frameworks, strong when: the same logic feeds multiple
+  pages/components, state/API seams need strict tests, or adapter swapping
+  matters.
+- Other frameworks, weak when: a single component owns a simple local
+  interaction.
 - Gate: do not recommend `frontend-react-orcbash` for Angular, Vue, or Svelte.
   Translate orchestration into native services/composables/stores for those
   frameworks.
@@ -205,7 +212,7 @@ are actually present; do not select it for novelty alone.
 | Small CRUD/admin, one team | Framework-native; maybe SPA + native routing |
 | Internal dashboard with moderate state | SPA or SSR/hybrid + framework-native or vertical slices |
 | Domain-heavy single framework | DDD + vertical slices; FSD if team vocabulary/enforcement matters |
-| React app with justified state/API/orchestration seams | Vertical slices or FSD + React Orc-BASH for selected domains |
+| Any React or Expo app | Orc-BASH features (fixed); compare only runtime, topology and data layer |
 | Multi-framework shared core | Article stack; hexagonal frontend + mirrored UI |
 | Medium-large team, one deployable | Modular monolith + FSD or vertical slices |
 | Many autonomous teams requiring independent deploy | Micro-frontends + design-system governance |
@@ -220,7 +227,7 @@ are actually present; do not select it for novelty alone.
 | FSD | App is tiny, team rejects vocabulary, or framework-native structure would be clearer |
 | Vertical slices | No guardrails exist and slices need many shared internals |
 | Hexagonal frontend | Frontend has little domain behavior and all invariants are server-owned |
-| Orc-BASH | Framework is not React, or there are no orchestration/state/API seams |
+| Orc-BASH | Never avoid it in React or Expo; elsewhere, when there are no orchestration/state/API seams |
 | Article stack | No multi-framework/shared-core/domain-heavy pressure exists |
 | Micro-frontends | Independent deploys are not worth runtime and platform cost |
 | BFF/GraphQL | A single simple backend already serves the UI well |

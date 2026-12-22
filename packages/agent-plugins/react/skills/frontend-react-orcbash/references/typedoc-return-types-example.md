@@ -7,6 +7,8 @@ This reference shows a minimal, end-to-end Orc-BASH slice with:
 - TypeDoc/TSDoc on internal hooks with non-trivial behavior
 - Normalized feedback contracts instead of raw `Error | null`
 
+Paths are under `core/posts/`.
+
 ## `types/post.ts`
 
 ```typescript
@@ -43,12 +45,12 @@ export interface NotificationFeedback {
 }
 ```
 
-## `hooks/usePost.ts`
+## `hooks.ts`
 
 ```typescript
 import { useCallback, useMemo, useState } from 'react';
-import type { NotificationFeedback, ScreenFeedback } from '../types/feedback';
-import type { FormattedPost, Post } from '../types/post';
+import type { NotificationFeedback, ScreenFeedback } from './types/feedback';
+import type { FormattedPost, Post } from './types/post';
 
 export interface UsePostDependencies {
   post: Post | null;
@@ -204,13 +206,13 @@ export const usePost = (
 };
 ```
 
-## `orchestrators/PostPageOrchestrator.ts`
+## `orchestrator/PostPageOrchestrator.ts`
 
 ```typescript
-import * as postApi from '../api/postApi';
-import { postService } from '../logic/PostService';
+import * as postApi from '../api';
+import { postService } from '../logic';
 import { usePostStateAdapter } from '../state/PostStateAdapter';
-import { usePost, type UsePostResult } from '../hooks/usePost';
+import { usePost, type UsePostResult } from '../hooks';
 import type { NotificationFeedback, ScreenFeedback } from '../types/feedback';
 import type { FormattedPost } from '../types/post';
 

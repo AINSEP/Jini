@@ -31,15 +31,17 @@ These signals mark AI-generated or template-default UI. Each one alone is a yell
 ### Colocate Component Files
 
 ```
-src/features/checkout/
+<web>/checkout/
   CheckoutForm.tsx         ← component
   CheckoutForm.test.tsx    ← test lives with component
   CheckoutForm.module.css  ← styles colocated
-  useCheckoutForm.ts       ← hook colocated
-  types.ts                 ← local types
+
+core/checkout/
+  hooks.ts                 ← feature hook, shared by web and phone
+  types.ts                 ← feature types
 ```
 
-This is preferable to a flat `components/` folder — related files move and change together.
+This is preferable to a flat `components/` folder — related files move and change together. Feature logic follows the Orc-BASH layout in the `frontend-react-orcbash` skill.
 
 ### Prefer Composition Over Configuration
 
