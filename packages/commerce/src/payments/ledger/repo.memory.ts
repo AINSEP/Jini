@@ -397,9 +397,11 @@ class MemoryLedgerTx implements LedgerTx {
     this.insert({ table: this.t.quarantine, record: { ...entry, resolvedAt: null } });
   }
 
-  async listQuarantine(required: LedgerKeyScope, optional: { unresolvedOnly?: boolean; limit?: number } = {}): Promise<QuarantineRecord[]> {
+  async listQuarantine(required: LedgerKeyScope, optional: { unresolvedOnly?: boolean; limit?: number; after?: { createdAt: number; id: string } } = {}): Promise<QuarantineRecord[]> {
     const scoped = inScope(required);
-    const visible = (r: QuarantineRecord) => scoped(r) && (optional.unresolvedOnly !== true || r.resolvedAt === null);
+    const { after } = optional;
+    const resumed = (r: QuarantineRecord) => after === undefined || r.createdAt > after.createdAt || (r.createdAt === after.createdAt && r.id > after.id);
+    const visible = (r: QuarantineRecord) => scoped(r) && resumed(r) && (optional.unresolvedOnly !== true || r.resolvedAt === null);
     return this.t.quarantine.list(visible, (r) => r.createdAt).slice(0, optional.limit);
   }
 

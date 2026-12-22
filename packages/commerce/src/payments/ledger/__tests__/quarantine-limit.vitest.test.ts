@@ -18,6 +18,11 @@ for (const adapter of ['memory', 'sqlite']) test(`${adapter}: attention quaranti
       await tx.resolveQuarantine({ id: 'quarantine-0', resolvedAt: 100 });
       expect((await tx.listQuarantine({ workspaceId: 'ws-1', mode: 'live' }, { unresolvedOnly: true, limit: 2 })).map(row => row.id))
         .toEqual(['quarantine-1', 'quarantine-2']);
+      // A later row sharing quarantine-2's time proves the cursor also breaks ties by id.
+      await tx.insertQuarantine({ entry: { id: 'quarantine-2b', workspaceId: 'ws-1', mode: 'live', paymentId: 'pay-1',
+        subject: 'order-projection', reason: 'blocked', evidenceJson: '{}', createdAt: 2 } });
+      expect((await tx.listQuarantine({ workspaceId: 'ws-1', mode: 'live' }, { unresolvedOnly: true, limit: 2,
+        after: { createdAt: 2, id: 'quarantine-2' } })).map(row => row.id)).toEqual(['quarantine-2b', 'quarantine-3']);
       expect(await tx.listQuarantine({ workspaceId: 'ws-1', mode: 'live' }, { limit: 0 })).toEqual([]);
     } });
   } finally { await kernel?.close(); }

@@ -33,13 +33,24 @@ async function unknownReferences({ tx, scope, siteId }: ScanContext, { unconfirm
   }
 }
 
+/** Pages past other sites' rows, as {@link unknownReferences} does. */
+async function quarantinedReferences(context: ScanContext): Promise<string[]> {
+  const found: string[] = [];
+  for (let after: { createdAt: number; id: string } | undefined; ;) {
+    const page = await context.tx.listQuarantine(context.scope, { unresolvedOnly: true, limit: LIMIT, ...(after && { after }) });
+    for (const row of page) {
+      const reference = await quarantinedOrder(context, { row });
+      if (reference) found.push(reference);
+    }
+    const last = page.at(-1);
+    if (found.length >= LIMIT || page.length < LIMIT || !last) return found.slice(0, LIMIT);
+    after = { createdAt: last.createdAt, id: last.id };
+  }
+}
+
 async function scanMode(context: ScanContext, { unconfirmedBefore }: { unconfirmedBefore: number }): Promise<string[]> {
   const found = await unknownReferences(context, { unconfirmedBefore });
-  for (const row of await context.tx.listQuarantine(context.scope, { unresolvedOnly: true, limit: LIMIT })) {
-    const reference = await quarantinedOrder(context, { row });
-    if (reference) found.push(reference);
-  }
-  return found;
+  return [...found, ...(await quarantinedReferences(context))];
 }
 
 /** Order references an operator must look at. Bounded scans on demand; never polls. */
