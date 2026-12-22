@@ -37,7 +37,7 @@ function useEnqueueTurn({ state, controllers, composerState, options, recordAcce
   const { latestComposerRef } = composerState;
   return useCallback((
     { turn, inputs, origin, attachments = composer.attachments }: {
-      turn: UserTextRedaction; inputs?: QueuedChatInput[]; origin?: ChatMessageOrigin; attachments?: ChatAttachment[];
+      turn: UserTextRedaction; inputs?: QueuedChatInput[]; origin?: ChatMessageOrigin | undefined; attachments?: ChatAttachment[];
     }, _options = {},
   ) => {
     const accepted: QueuedChatInput[] = inputs ?? [newQueuedInput({ turn, attachments, folders: composer.folders ?? [] }, { origin })];

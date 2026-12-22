@@ -140,7 +140,7 @@ export function createLocalFsObjectStore(required: { readonly rootDir: string },
       // racing writers exactly one gets the key.
       if (options.ifAbsent) return { written: (await createFileAtomicAsync({ filePath: path, content: bytes })).created };
       await refuseSymlink({ path });
-      await writeFileAtomicAsync({ filePath: path, content: bytes }, { defaultMode: 0o644, tempPath: join(dirname(path), `.${randomUUID()}.tmp`) });
+      await writeFileAtomicAsync({ filePath: path, content: bytes }, { defaultMode: 0o644, tempPath: () => join(dirname(path), `.${randomUUID()}.tmp`) });
       return { written: true };
     },
     async get({ key }) {

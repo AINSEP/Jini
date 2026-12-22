@@ -490,7 +490,7 @@ interface RescanChannel {
 const AGENTS_RESCAN_CHANNEL = 'jini:agents-rescanned';
 
 function openRescanChannel(): RescanChannel | null {
-  const Channel = (globalThis as { BroadcastChannel?: new (name: string) => RescanChannel }).BroadcastChannel;
+  const Channel = (globalThis as unknown as { BroadcastChannel?: new (name: string) => RescanChannel }).BroadcastChannel;
   if (!Channel) return null;
   const channel = new Channel(AGENTS_RESCAN_CHANNEL);
   channel.unref?.();

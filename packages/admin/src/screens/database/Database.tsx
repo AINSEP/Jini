@@ -185,6 +185,7 @@ function timelineColumns(
 ): Array<{
   key: string;
   header: string;
+  cellClassName?: string;
   cell: (row: AdminLedgerRow) => ReactNode;
 }> {
   return [

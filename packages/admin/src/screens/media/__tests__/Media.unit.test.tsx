@@ -72,7 +72,7 @@ function setup(overrides: Partial<MediaController> = {}, hookOverrides: Partial<
       counts: { all: 41, images: 12, videos: 29, trash: 0 }, retentionDays: null, error: null, uploading: false,
       uploadOpen, openUpload: () => setUploadOpen(true), closeUpload: () => setUploadOpen(false),
       uploadError: null, conversionNotice: null, canUpload: !!selectedFileName && !overrides.uploading, altDraft, setAltDraft,
-      fileInputRef, selectedFileName, upload: asyncNoop,
+      fileInputRef, selectedFileName, takeFiles: (files) => setSelectedFileName(files?.[0]?.name ?? ""), upload: asyncNoop,
       hasUntypedActive: false, hasMore: false, loadingMore: false, loadMoreError: null, loadMore: asyncNoop,
       toggleEditing: (item) => setEditingId((id) => id === item.id ? null : item.id),
       onMetadataSaved: () => setEditingId(null), trash: asyncNoop, restore: asyncNoop, pendingPurge, setPendingPurge,
@@ -193,7 +193,8 @@ it("renders loaded shape, bytes and the viewer-local upload date, but no metadat
 });
 
 it("says a trashed asset without a deadline is kept until deleted", () => {
-  const { view } = setup({ media: [{ ...beach, status: "trashed" as const, trashDaysRemaining: null }] });
+  const trashed = { ...beach, status: "trashed" as const, trashDaysRemaining: null };
+  const { view } = setup({ media: [trashed] });
   render(view({ tabId: "trash" }));
   expect(screen.getByText("Kept until deleted")).toBeVisible();
   expect(screen.queryByText(/days left/)).toBeNull();

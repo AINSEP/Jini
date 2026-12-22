@@ -1,7 +1,7 @@
 /** @file A cookie and service list for the privacy page, built from the consent policy. It reports the
  * choice cookie and the services this package knows about; it cannot see cookies that code sets itself. */
 import { escapeHtml } from '@jini-ai/core/text';
-import { CONSENT_COOKIE, type Category, type ConsentConfig } from '../contract.js';
+import { CONSENT_COOKIE, type Category, type ConsentConfig, type DeclaredScript } from '../contract.js';
 import { holdTrackerScripts, validateScripts } from '../contracts/scripts.js';
 import { KNOWN_TRACKERS, matchTracker, trackerHold, type HostChoices, type KnownTracker } from '../contracts/trackers.js';
 import { DEFAULT_COPY } from '../render/banner.js';
@@ -16,6 +16,9 @@ export const DEFAULT_COOKIE_LIST_COPY: Readonly<CookieListCopy> = Object.freeze(
   categoryLabels: DEFAULT_COPY.categoryLabels,
 });
 
+/** The site's saved consent choices, with the scripts it declares. */
+type CookieListConfig = Pick<ConsentConfig, 'hostChoices'> & { scripts?: readonly DeclaredScript[] | undefined };
+
 interface Row { name: string; categories: readonly Category[] }
 
 const needsConsent = (categories: readonly Category[]) => categories.some(category => category !== 'necessary');
@@ -26,7 +29,7 @@ function trackerRow(tracker: KnownTracker, choices: HostChoices | undefined): Ro
   return hold.category === '' ? [] : [{ name: tracker.name, categories: [hold.category] }];
 }
 
-function scriptRows(scripts: ConsentConfig['scripts'], choices: HostChoices | undefined): Row[] {
+function scriptRows(scripts: CookieListConfig['scripts'], choices: HostChoices | undefined): Row[] {
   const declared = validateScripts({ scripts }).scripts.filter(({ src }) => !matchTracker({ src }));
   return holdTrackerScripts({ scripts: declared }, { choices }).map(({ src, consent }) => ({
     name: /^(?:https?:)?\/\//.test(src) ? new URL(src, 'https://site.invalid').hostname : src,
@@ -35,7 +38,7 @@ function scriptRows(scripts: ConsentConfig['scripts'], choices: HostChoices | un
 }
 
 /** Listed once per service, however many of its hosts were seen. */
-function trackerRows({ scripts, hostChoices }: Pick<ConsentConfig, 'scripts' | 'hostChoices'>, held: readonly { host: string }[]): Row[] {
+function trackerRows({ scripts, hostChoices }: CookieListConfig, held: readonly { host: string }[]): Row[] {
   const hosts = new Set([...held.map(item => item.host), ...Object.keys(hostChoices ?? {})]);
   for (const { src } of validateScripts({ scripts }).scripts) {
     const tracker = matchTracker({ src });
@@ -60,7 +63,7 @@ function renderRow(row: Row, choices: HostChoices | undefined, copy: CookieListC
  * reads as UTC until the browser client rewrites it in the viewer's time zone.
  * @complexity O(scripts × listed hosts). */
 export function cookieListHtml(
-  { config, updatedAt }: { config: Pick<ConsentConfig, 'scripts' | 'hostChoices'>; updatedAt: number },
+  { config, updatedAt }: { config: CookieListConfig; updatedAt: number },
   { held = [], copy = {} }: { held?: readonly { host: string }[] | undefined; copy?: Partial<CookieListCopy> | undefined } = {},
 ): string {
   const text = { ...DEFAULT_COOKIE_LIST_COPY, ...copy };

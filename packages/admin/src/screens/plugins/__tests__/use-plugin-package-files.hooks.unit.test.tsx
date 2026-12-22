@@ -57,7 +57,8 @@ it("separates site and agent packages with the same id and displays a described 
 });
 
 it("reads a names-only file through the host's content reader", async () => {
-  const getAgentPluginFiles = vi.fn(async () => ({ truncated: false, files: [
+  const getAgentPluginFiles = vi.fn(async () => ({ pluginId: "notes", truncated: false,
+    limits: { maxFiles: 200, maxEntries: 200, maxFileBytes: 65536, maxTotalBytes: 1048576 }, files: [
     { relativePath: "plugin.json", sizeBytes: 2, content: null, omitted: "unreadable" as const },
   ] }));
   const getAgentPluginFileContent = vi.fn(async () => ({ content: "{}" }));

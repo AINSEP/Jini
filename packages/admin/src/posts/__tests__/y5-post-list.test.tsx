@@ -209,7 +209,10 @@ test("an empty list offers the create action inside the empty state", async () =
   const { container } = render(<PostsColumns posts={[]}
     creating={false} createPost={createPost} error={null} rowMenuHandleById={new Map()}
     togglePostPublish={vi.fn()} setPendingDelete={vi.fn()} locale="en" t={key => key}
-  />);
+    sort={{ column: "updated", direction: "desc" }} setSort={vi.fn()}
+    kit={{ ServerLabel: ({ value }) => <>{value}</>, PublishSectionButton: () => null }}
+    deps={{ sorting, translate: ({ key }) => key, siteUrl: ({ path }) => path, postAdminPath: ({ slug }) => slug,
+      postEditorRoute: ({ slug }) => slug, navigate: vi.fn(), postRowMenuItems: () => [], viewerTimeZone: "UTC" }} />);
   fireEvent.click(container.querySelector(".empty-state button")!);
   expect(createPost).toHaveBeenCalledOnce();
 });
