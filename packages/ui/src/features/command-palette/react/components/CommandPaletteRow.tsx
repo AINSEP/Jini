@@ -6,12 +6,15 @@ export interface CommandPaletteRowProps {
   active: boolean;
   onHover: (index: number) => void;
   onSelect: (result: CommandPaletteResult) => void;
+  /** DOM id, so the search input can point at the active row with `aria-activedescendant`. */
+  id?: string | undefined;
 }
 
-export function CommandPaletteRow({ result, index, active, onHover, onSelect }: CommandPaletteRowProps) {
+export function CommandPaletteRow({ result, index, active, onHover, onSelect, id }: CommandPaletteRowProps) {
   const { item } = result;
   return (
     <div
+      id={id}
       data-idx={index}
       role="option"
       aria-selected={active}

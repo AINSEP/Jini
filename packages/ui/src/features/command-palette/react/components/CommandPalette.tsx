@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import type { useT } from '../../../i18n/index.js';
 import type { CommandPaletteItem } from '../../types.js';
 import type { useWiredCommandPalette } from '../hooks/useCommandPalette.js';
@@ -10,6 +11,8 @@ export interface CommandPaletteProps {
   onClose: () => void;
   scopeKey?: string | undefined;
   placeholder?: string | undefined;
+  /** Accessible name of the dialog and its result list. Defaults to the translated "Command palette". */
+  label?: string | undefined;
   /** Required hooks: the host injects the real implementations (type-only references here, no local defaults). */
   useWiredCommandPalette: typeof useWiredCommandPalette;
   useTHook: typeof useT;
@@ -36,6 +39,7 @@ export function CommandPalette(required: CommandPaletteProps, _optional = {}) {
     onClose,
     scopeKey,
     placeholder,
+    label,
     useWiredCommandPalette: useWiredCommandPaletteHook,
     useTHook,
     useCommandPaletteViewHook,
@@ -47,9 +51,17 @@ export function CommandPalette(required: CommandPaletteProps, _optional = {}) {
   const hasQuery = palette.query.trim().length > 0;
   const emptyLabel = hasQuery ? t('No matches') : t('No items');
   const resolvedPlaceholder = placeholder ?? t('Search…');
+  const resolvedLabel = label ?? t('Command palette');
+
+  // Ids follow the item, not the row position: after a new query the cursor is back on row 0, and a
+  // position-based id would not change, so a screen reader could stay silent about the new top result.
+  // Encoded because an id referenced by ARIA cannot contain spaces.
+  const listId = useId();
+  const optionId = (itemId: string) => `${listId}-option-${encodeURIComponent(itemId)}`;
+  const activeResult = palette.results[palette.cursor];
 
   return (
-    <div className="jini-command-palette-overlay" onMouseDown={onClose} role="dialog" aria-modal="true">
+    <div className="jini-command-palette-overlay" onMouseDown={onClose} role="dialog" aria-modal="true" aria-label={resolvedLabel}>
       <div className="jini-command-palette" onMouseDown={(event) => event.stopPropagation()}>
         <input
           ref={setInputRef}
@@ -60,22 +72,30 @@ export function CommandPalette(required: CommandPaletteProps, _optional = {}) {
           placeholder={resolvedPlaceholder}
           spellCheck={false}
           aria-label={resolvedPlaceholder}
+          // Focus stays in the input; `aria-activedescendant` is what tells a screen reader which
+          // option the arrow keys have reached.
+          role="combobox"
+          aria-expanded={palette.results.length > 0}
+          aria-controls={listId}
+          aria-autocomplete="list"
+          aria-activedescendant={activeResult ? optionId(activeResult.item.id) : undefined}
         />
-        <div className="jini-command-palette__list" ref={listRef} role="listbox">
-          {palette.results.length === 0 ? (
-            <div className="jini-command-palette__empty">{emptyLabel}</div>
-          ) : (
-            palette.results.map((result, index) => (
-              <CommandPaletteRow
-                key={result.item.id}
-                result={result}
-                index={index}
-                active={index === palette.cursor}
-                onHover={palette.setCursorTo}
-                onSelect={palette.selectResult}
-              />
-            ))
-          )}
+        <div className="jini-command-palette__list" id={listId} ref={listRef} role="listbox" aria-label={resolvedLabel}>
+          {palette.results.map((result, index) => (
+            <CommandPaletteRow
+              key={result.item.id}
+              id={optionId(result.item.id)}
+              result={result}
+              index={index}
+              active={index === palette.cursor}
+              onHover={palette.setCursorTo}
+              onSelect={palette.selectResult}
+            />
+          ))}
+        </div>
+        {/* Outside the listbox (which may own options only), and always mounted so the message is announced. */}
+        <div role="status">
+          {palette.results.length === 0 ? <div className="jini-command-palette__empty">{emptyLabel}</div> : null}
         </div>
         <div className="jini-command-palette__footer">
           <span><kbd>↑</kbd><kbd>↓</kbd> {t('Navigate')}</span>

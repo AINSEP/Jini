@@ -310,7 +310,8 @@ the archived provenance ledger for full per-section provenance:
   fuzzy file-and-item palette (2026-07-18), ported from `QuickSwitcher.tsx`.
   Collapses the origin's file/tab discriminated union into one
   `CommandPaletteItem` shape; recents persist via a real
-  `localStorage`-backed `CommandPaletteRecentsPort`. Confirmed distinct from
+  `localStorage`-backed `CommandPaletteRecentsPort`. Optional styling:
+  `@jini-ai/ui/styles/command-palette.css`. Confirmed distinct from
   `features/mention-autocomplete/` (already checked in that feature's
   source-map section) rather than re-litigated. See
   the archived provenance ledger.

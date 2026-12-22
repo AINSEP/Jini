@@ -49,7 +49,7 @@ describe('CommandPalette dismissal', () => {
   it('closes on a mouse-down on the backdrop but not on one inside the panel', () => {
     const onClose = vi.fn();
     render(<CommandPalette items={ITEMS} onSelect={vi.fn()} onClose={onClose} {...HOOKS} />);
-    fireEvent.mouseDown(screen.getByRole('textbox'));
+    fireEvent.mouseDown(screen.getByRole('combobox'));
     expect(onClose).not.toHaveBeenCalled();
     fireEvent.mouseDown(screen.getByRole('dialog'));
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -58,7 +58,7 @@ describe('CommandPalette dismissal', () => {
   it('arrows move the active option and Escape returns focus to the opener', () => {
     render(<Host />);
     const opener = openFromButton();
-    const input = screen.getByRole('textbox');
+    const input = screen.getByRole('combobox');
     expect(input).toHaveFocus();
     const selected = () => screen.getAllByRole('option').map((o) => o.getAttribute('aria-selected'));
     expect(selected()).toEqual(['true', 'false']);
@@ -74,7 +74,7 @@ describe('CommandPalette dismissal', () => {
   it('does not reclaim focus the host deliberately moved elsewhere on close', () => {
     render(<Host onHostClose={() => screen.getByRole('button', { name: 'elsewhere' }).focus()} />);
     openFromButton();
-    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByRole('button', { name: 'elsewhere' })).toHaveFocus();
   });
@@ -82,7 +82,7 @@ describe('CommandPalette dismissal', () => {
   it('restores the opener when removal left focus on the body', () => {
     render(<Host onHostClose={() => (document.activeElement as HTMLElement).blur()} />);
     const opener = openFromButton();
-    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Escape' });
     expect(opener).toHaveFocus();
   });
 });
