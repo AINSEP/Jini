@@ -7,6 +7,7 @@ import type {
   SourceTestResult,
   SourceTrustOption,
   SourceUpdateInput,
+  SourceUpdateResult,
 } from '../../types.js';
 import { SourceConfigAddForm, type SourceConfigAddFormBaseProps } from './SourceConfigAddForm.js';
 import { SourceConfigItemCard } from './SourceConfigItemCard.js';
@@ -29,7 +30,7 @@ export interface SourceConfigListViewProps<TSource extends SourceConfigItem> {
   onRemove: (id: string) => void;
   onTrustChange: (id: string, trust: string) => void;
   onTest: (id: string) => void;
-  onUpdate: (id: string, patch: SourceUpdateInput) => void;
+  onUpdate: (id: string, patch: SourceUpdateInput) => void | Promise<SourceUpdateResult | void>;
   /**
    * This whole list's own agent handle — publishes the add form as `<agentHandle>-add` and each
    * item card as `<agentHandle>-item-<slug of source.id>` (see `../../agent-handles.ts`'s

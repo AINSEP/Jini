@@ -1,6 +1,6 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
-import { getWidgetInstance, toWhereUsedResponse, type EntryRefsRepoPort, type WhereUsedResponse, type WidgetInstanceEntry } from "../../../widgets/index.js";
+import { getWidgetInstance, loadWhereUsedSources, toWhereUsedResponse, type EntryRefsRepoPort, type WhereUsedResponse, type WidgetInstanceEntry, type WhereUsedSourceDeps } from "../../../widgets/index.js";
 import { rejectWidgetError } from "../../http/widgets.js";
 import type { WidgetListRouteDeps } from "./list.js";
 import { widgetActorId, type WidgetRoutePrincipal } from "./shared.js";
@@ -8,6 +8,7 @@ import { widgetActorId, type WidgetRoutePrincipal } from "./shared.js";
 /** The deps this route reads. */
 interface WidgetGetRouteDeps extends WidgetListRouteDeps {
   entryRefsRepo: Pick<EntryRefsRepoPort, "findByTarget">;
+  postRepo?: WhereUsedSourceDeps["postRepo"];
 }
 
 export interface WidgetGetResponse { widget: WidgetInstanceEntry; revisions: []; whereUsed: WhereUsedResponse }
@@ -28,7 +29,8 @@ export const widgetGetRoute = defineJsonRoute<{ id: string }, WidgetGetResponse,
         input: { workspaceId: deps.workspaceId, actor: { principalId: widgetActorId({ context }) }, widgetInstanceId: input.id },
       });
       const refs = await deps.entryRefsRepo.findByTarget({ workspaceId: deps.workspaceId, targetKind: "entry", targetId: instance.id });
-      return ok({ value: { widget: instance, revisions, whereUsed: toWhereUsedResponse({ refs }) } });
+      const sources = await loadWhereUsedSources({ refs, workspaceId: deps.workspaceId, deps });
+      return ok({ value: { widget: instance, revisions, whereUsed: toWhereUsedResponse({ refs }, { sources }) } });
     } catch (err) {
       return rejectWidgetError({ err, outwardErrorMessage: deps.outwardErrorMessage });
     }

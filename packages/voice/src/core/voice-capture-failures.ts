@@ -1,4 +1,5 @@
 export const VOICE_CAPTURE_FAILURES = {
+  "browser-on-device-unsupported": "This browser cannot guarantee on-device speech recognition.",
   "capture-already-started": "This microphone session has already started. Start a new recording.",
   "capture-already-stopped": "This microphone recording has already stopped. Start a new recording.",
   "capture-cancelled": "The microphone recording was cancelled and discarded.",

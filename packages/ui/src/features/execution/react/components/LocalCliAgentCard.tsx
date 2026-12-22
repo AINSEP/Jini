@@ -128,6 +128,7 @@ export function LocalCliAgentCard({
       {(agent.diagnostics ?? []).map((diagnostic, index) => (
         <AgentDiagnosticRow key={`${diagnostic.reason}-${index}`} diagnostic={diagnostic} handlers={card.diagnosticHandlers} />
       ))}
+      <LocalCliAgentInstallButton agent={agent} onOpenInstall={card.diagnosticHandlers.onOpenInstall} t={t} />
       {selected && card.hasSettings ? (
         <LocalCliAgentSettings
           agent={agent}
@@ -140,6 +141,24 @@ export function LocalCliAgentCard({
         />
       ) : null}
     </div>
+  );
+}
+
+/** A missing CLI must say how to get it, unless a diagnostic row already offers that action. */
+function needsInstallLink({ agent }: { agent: LocalCliAgentCardProps['agent'] }) {
+  return !agent.installed && !(agent.diagnostics ?? []).some((diagnostic) => diagnostic.fixActions?.some((fix) => fix.kind === 'openInstall'));
+}
+
+function LocalCliAgentInstallButton({ agent, onOpenInstall, t }: {
+  agent: ExecutionCardAgent;
+  onOpenInstall: (() => void) | undefined;
+  t: ReturnType<typeof useT>;
+}) {
+  if (!needsInstallLink({ agent }) || !onOpenInstall) return null;
+  return (
+    <button type="button" className="jini-btn jini-agent-card-install" onClick={onOpenInstall}>
+      {t('Install')}
+    </button>
   );
 }
 

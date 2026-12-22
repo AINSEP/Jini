@@ -187,11 +187,22 @@ function collectPii(pass: SpanPass, earlier: readonly Span[]): void {
         : { start: index - (match.groups?.local?.length ?? 0), end: index + match[0].length, category: name },
     });
   }
+  collectCardNumberMatches({ pass });
+}
+
+function collectCardNumberMatches({ pass }: { pass: SpanPass }): void {
   collectMatches({
     pass, regex: CARD_CANDIDATE,
     spanOf: (match, index) =>
       isLuhnValid(match[0].replace(/\D/g, '')) ? { start: index, end: index + match[0].length, category: CATEGORY.creditCard } : undefined,
   });
+}
+
+/** Card-number spans alone, for a caller that must leave everything else readable. */
+export function collectCardSpans({ text }: { text: string }): Span[] {
+  const spans: Span[] = [];
+  collectCardNumberMatches({ pass: { text, add: (start, end, category) => { spans.push({ start, end, category }); } } });
+  return spans;
 }
 
 /** Find PII in a numeric leaf without applying credential or caller-supplied rules. */

@@ -27,14 +27,20 @@ interface EditMediaModalController {
    *  rather than left to the browser's own close — the lifecycle effect below is the single source
    *  of truth for open/closed, driven by `open`. */
   handleNativeCancel: (e: SyntheticEvent<HTMLDialogElement>) => void;
-  /** A `<dialog>`'s own box is sized to its content, not the viewport — a click landing on the
-   *  `<dialog>` element itself (not one of its children) is a click on the backdrop area. */
+  /** Dismisses only for a press and release that both land outside the dialog's box (its own
+   *  padding also targets the `<dialog>`), and never once a field inside has been edited. */
   handleBackdropClick: (e: MouseEvent<HTMLDialogElement>) => void;
+}
+
+/** Whether a pointer position falls within the dialog's box, padding included. */
+function isInside(dialog: HTMLDialogElement, { clientX, clientY }: { clientX: number; clientY: number }): boolean {
+  const box = dialog.getBoundingClientRect();
+  return clientX >= box.left && clientX < box.right && clientY >= box.top && clientY < box.bottom;
 }
 
 /**
  * Owns `EditMediaModal`'s native `<dialog>` open/close lifecycle and its two dismiss paths
- * (Escape, backdrop click) — Save/Cancel stay plain `onClick` handlers inside `EditMediaPanel`
+ * (Escape, backdrop click) — unsaved edits block only the backdrop one; Save/Cancel stay plain `onClick` handlers inside `EditMediaPanel`
  * itself, since they need no dialog-level state.
  *
  * @param args - `open`: whether the dialog should be showing (`editingItem !== null` at the call
@@ -52,6 +58,22 @@ export function useEditMediaModal(
   _optional: EditMediaModalOptional = {},
 ): EditMediaModalController {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const pressedInside = useRef(false);
+  const edited = useRef(false);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    edited.current = false;
+    const trackPress = (e: globalThis.MouseEvent) => { pressedInside.current = isInside(dialog, e); };
+    const trackEdit = () => { edited.current = true; };
+    dialog.addEventListener("mousedown", trackPress);
+    dialog.addEventListener("input", trackEdit);
+    return () => {
+      dialog.removeEventListener("mousedown", trackPress);
+      dialog.removeEventListener("input", trackEdit);
+    };
+  }, [open]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -66,7 +88,9 @@ export function useEditMediaModal(
   }
 
   function handleBackdropClick(e: MouseEvent<HTMLDialogElement>) {
-    if (e.target === dialogRef.current) onClose();
+    const dialog = dialogRef.current;
+    if (!dialog || e.target !== dialog) return;
+    if (!pressedInside.current && !isInside(dialog, e) && !edited.current) onClose();
   }
 
   return { dialogRef, handleNativeCancel, handleBackdropClick };

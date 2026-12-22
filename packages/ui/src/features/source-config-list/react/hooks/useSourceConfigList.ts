@@ -13,6 +13,7 @@ import type {
   SourceTestResult,
   SourceFieldValues,
   SourceUpdateInput,
+  SourceUpdateResult,
 } from '../../types.js';
 
 export interface SourceConfigListCapabilities {
@@ -58,7 +59,7 @@ export interface SourceConfigListController<TSource extends SourceConfigItem> {
    * says for `addSource`. Stated here because the gap used to be silent: the
    * edit path ran no validation at any layer.
    */
-  update: (id: string, patch: SourceUpdateInput) => Promise<void>;
+  update: (id: string, patch: SourceUpdateInput) => Promise<SourceUpdateResult>;
 }
 
 const LOAD_FAILED_MESSAGE = 'Failed to load sources.';
@@ -164,6 +165,21 @@ function useSourceMetadataMutations<TSource extends SourceConfigItem>({
   return { refresh, setTrust };
 }
 
+/** Runs one port update and reports whether it was stored; a throw is reported, not rethrown. */
+async function applySourceUpdate<TSource extends SourceConfigItem>({ port, setSources, id, patch }: {
+  port: SourceConfigPort<TSource>; setSources: SetSources<TSource>; id: string; patch: SourceUpdateInput;
+}): Promise<SourceUpdateResult> {
+  try {
+    const updated = await port.updateSource!(id, patch);
+    if (!updated) return { ok: false };
+    const { updateError, ...item } = updated;
+    setSources((current) => updateSourceById({ list: current, id, patch: item as Partial<TSource> }));
+    return updateError ? { ok: false, message: updateError } : { ok: true };
+  } catch (error) {
+    return { ok: false, ...(error instanceof Error ? { message: error.message } : {}) };
+  }
+}
+
 /** Per-item remove/update/metadata actions, each tracked via `pendingKeys`. */
 function useSourceMutations<TSource extends SourceConfigItem>({
   port,
@@ -186,16 +202,13 @@ function useSourceMutations<TSource extends SourceConfigItem>({
   );
 
   const update = useCallback(
-    async (id: string, patch: SourceUpdateInput) => {
-      if (!port.updateSource) return;
-      await runPending({
+    async (id: string, patch: SourceUpdateInput): Promise<SourceUpdateResult> => {
+      if (!port.updateSource) return { ok: false };
+      return runPending({
         setPendingKeys,
         key: id,
         kind: 'update',
-        task: async () => {
-          const updated = await port.updateSource!(id, patch);
-          if (updated) setSources((current) => updateSourceById({ list: current, id, patch: updated }));
-        },
+        task: async () => applySourceUpdate({ port, setSources, id, patch }),
       });
     },
     [port, setSources, setPendingKeys],

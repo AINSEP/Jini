@@ -2,6 +2,7 @@ import { OfficeError } from '../core/errors.js';
 import { PDFDocument } from 'pdf-lib';
 import PptxGenJS from 'pptxgenjs';
 import { slideSize, type SlideDeck } from '../slides.js';
+import { onSlide, SlideCaptureTimeout } from './capture-timeout.js';
 import { addSlideText, writePptx } from './pptx-text.js';
 import type { SlideFailure as DocumentFailure } from './slide-ports.js';
 import type { OpenSlideCapture, PdfMerger, SlideCapture, SlideDocuments, SlideRenderOptions, SlideRenderer } from './slide-ports.js';
@@ -27,8 +28,11 @@ function pngBase64(bytes: Uint8Array) {
 
 async function* printPages(deck: SlideDeck, documents: SlideDocuments, page: SlideCapture) {
   for (const index of deck.slides.keys()) {
-    await page.load(await documents(deck, index));
-    yield await page.print();
+    const html = await documents(deck, index);
+    yield await onSlide(index + 1, async () => {
+      await page.load(html);
+      return page.print();
+    });
   }
 }
 
@@ -40,6 +44,8 @@ async function loadSlide(html: string, page: SlideCapture, report?: DocumentFail
   try {
     return await page.separateText();
   } catch (error) {
+    // The capture is closed, so this slide cannot fall back to a picture.
+    if (error instanceof SlideCaptureTimeout) throw error;
     // Some of the text may already be hidden. A cancelled capture throws again here.
     await page.load(html);
     report?.({ operation: 'deck.pptx-text', error });
@@ -57,8 +63,11 @@ async function makePptx(deck: SlideDeck, documents: SlideDocuments, page: SlideC
   const summary = { editableSlides: 0, pictureSlides: 0 };
   for (const [index, { content }] of deck.slides.entries()) {
     const slide = result.addSlide();
-    const { boxes, pictureText } = await loadSlide(await documents(deck, index), page, report);
-    const png = pngBase64((await page.captureScreenshot({})).bytes);
+    const html = await documents(deck, index);
+    const { boxes, pictureText, png } = await onSlide(index + 1, async () => {
+      const text = await loadSlide(html, page, report);
+      return { ...text, png: pngBase64((await page.captureScreenshot({})).bytes) };
+    });
     slide.addImage({ data: `data:image/png;base64,${png}`, x: 0, y: 0, w: 10, h: 5.625, altText: content.title });
     addSlideText(slide, boxes);
     if (content.notes) slide.addNotes(content.notes);
@@ -123,8 +132,11 @@ export function createSlideRenderer({ open, merge = pdfMerger, report }: {
       withPage(format === 'pdf' ? 1 : 2, signal, async (page) => {
         if (format === 'pdf') return merge({ title: deck.title, pages: printPages(deck, documents, page) });
         if (format === 'pptx') return makePptx(deck, documents, page, { ...options, report });
-        await page.load(await documents(deck, index));
-        const { bytes: png } = await page.captureScreenshot({});
+        const html = await documents(deck, index);
+        const { bytes: png } = await onSlide(index + 1, async () => {
+          await page.load(html);
+          return page.captureScreenshot({});
+        });
         if (!png.length) throw new OfficeError('bad-format', 'Slide capture returned no image.');
         return png;
       }),

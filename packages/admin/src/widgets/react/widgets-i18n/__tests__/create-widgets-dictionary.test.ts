@@ -3,28 +3,29 @@ import { createWidgetsDictionary } from "../create-widgets-dictionary.js";
 
 // Hard-coded from the host's single-file `widgets-i18n.ts` as it was BEFORE it was split (evaluated, with
 // every overlay merged in): the split must not drop or add a key in any locale.
+// One key per locale was added since: "Field reference", the third where-used kind.
 const EXPECTED_KEYS_PER_LOCALE: Record<string, number> = {
-  es: 74,
-  id: 69,
-  de: 69,
-  "zh-CN": 69,
-  "zh-TW": 69,
-  "pt-BR": 69,
-  ru: 69,
-  fa: 69,
-  ar: 69,
-  ja: 69,
-  ko: 69,
-  pl: 69,
-  hu: 69,
-  fr: 69,
-  uk: 69,
-  tr: 69,
-  th: 69,
-  it: 69,
-  hi: 69,
-  ur: 69,
-  bn: 69,
+  es: 75,
+  id: 70,
+  de: 70,
+  "zh-CN": 70,
+  "zh-TW": 70,
+  "pt-BR": 70,
+  ru: 70,
+  fa: 70,
+  ar: 70,
+  ja: 70,
+  ko: 70,
+  pl: 70,
+  hu: 70,
+  fr: 70,
+  uk: 70,
+  tr: 70,
+  th: 70,
+  it: 70,
+  hi: 70,
+  ur: 70,
+  bn: 70,
 };
 
 describe("createWidgetsDictionary", () => {
@@ -50,6 +51,6 @@ describe("createWidgetsDictionary", () => {
     });
     expect(dictionary.es?.["Back"]).toBe("Texto del producto");
     expect(dictionary.es?.["Zzz product"]).toBe("Producto");
-    expect(Object.keys(dictionary.es ?? {})).toHaveLength(74 + 1);
+    expect(Object.keys(dictionary.es ?? {})).toHaveLength(75 + 1);
   });
 });

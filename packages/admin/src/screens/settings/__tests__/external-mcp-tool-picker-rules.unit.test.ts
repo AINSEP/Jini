@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { setToolRowMayWrite, type ToolPickerRow } from "../external-mcp-tool-picker-rules.js";
+import { isToolPickerDirty, seedToolPickerRows, setToolRowMayWrite, toolPickerFieldValues, type ToolPickerRow } from "../external-mcp-tool-picker-rules.js";
 
 const row = (overrides: Partial<ToolPickerRow> & { remoteName: string }): ToolPickerRow => ({
   description: "", enabled: false, mayWrite: false, writeDeclared: true, destructiveDeclared: false, hintsAbsent: false, kind: "advertised",
@@ -25,5 +25,20 @@ describe("setToolRowMayWrite", () => {
   it("never changes a locked (destructive) row, returning it by identity", () => {
     const locked = row({ remoteName: "wipe", destructiveDeclared: true, mayWrite: true, enabled: true });
     expect(setToolRowMayWrite({ rows: [locked], remoteName: "wipe", mayWrite: false })[0]).toBe(locked);
+  });
+});
+
+describe("a saved \"*\" grant", () => {
+  const tools = ["read", "save"].map((remoteName) => ({ remoteName, description: "", writeDeclared: false, destructiveDeclared: false, hintsAbsent: false,
+    allowlisted: true, writeAllowed: true, admitted: true, refusalReason: null }));
+  const saved = { allowedToolNames: "*", writeAllowedToolNames: "*" };
+
+  it("ticks every tool and stays \"*\" until one is unticked", () => {
+    const rows = seedToolPickerRows({ tools, ...saved });
+    expect(rows.map((r) => [r.remoteName, r.enabled, r.mayWrite])).toEqual([["read", true, true], ["save", true, true]]);
+    expect(toolPickerFieldValues({ rows, ...saved })).toEqual(saved);
+    expect(isToolPickerDirty({ rows, ...saved })).toBe(false);
+    const narrowed = setToolRowMayWrite({ rows, remoteName: "save", mayWrite: false });
+    expect(toolPickerFieldValues({ rows: narrowed, ...saved })).toEqual({ allowedToolNames: "*", writeAllowedToolNames: "read" });
   });
 });

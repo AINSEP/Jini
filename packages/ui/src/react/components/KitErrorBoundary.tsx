@@ -37,6 +37,7 @@ interface ErrorBoundaryProps {
   recoverLoad: LoadRecovery;
   onError?: ((error: unknown) => void) | undefined;
   incident?: UiIncident | undefined;
+  resetKey?: unknown;
 }
 
 interface ErrorBoundaryState {
@@ -59,6 +60,11 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
     const reference = incident && tryRecordFailureReference({ ...incident, error }, { reporter: incident.reporter });
     if (reference) this.setState({ reference });
     orFallbackSync({ work: () => onError?.(error), step: 'Notify UI render observer', fallback: undefined });
+  }
+
+  override componentDidUpdate(prevProps: ErrorBoundaryProps, prevState: ErrorBoundaryState): void {
+    // `prevState` keeps a signal that arrived in the same update as the fault from clearing it.
+    if (prevState.hasError && this.state.hasError && !Object.is(prevProps.resetKey, this.props.resetKey)) this.retry();
   }
 
   private retry = (): void => this.setState({ hasError: false, error: undefined, reference: undefined });
@@ -95,6 +101,11 @@ export type KitErrorBoundaryProps = {
    * here because React caches a rejected import on the old component.
    */
   onRetry?: (() => void) | undefined;
+  /**
+   * Reset signal, such as the current route. Changing it clears a boundary that has failed;
+   * healthy children are not remounted. `onRetry` is not called for it.
+   */
+  resetKey?: unknown;
   useUiFailureReporterHook?: typeof useUiFailureReporter;
 } & ({ incident?: undefined; title?: string } | {
   /** Uses the host reporter or the nearest UI failure provider. */
@@ -112,6 +123,7 @@ export function KitErrorBoundary({
   retryLabel = 'Try again',
   fallback,
   onRetry,
+  resetKey,
   useUiFailureReporterHook = useUiFailureReporter,
 }: KitErrorBoundaryProps): ReactElement {
   const reporter = useUiFailureReporterHook();
@@ -120,6 +132,7 @@ export function KitErrorBoundary({
       onError={onError}
       incident={incident && { ...incident, reporter: incident.reporter ?? reporter }}
       recoverLoad={recoverLoad}
+      resetKey={resetKey}
       fallback={(retry, reference, error) => {
         const reset = () => { onRetry?.(); retry(); };
         const loadFailed = shouldRecoverLoad(recoverLoad);

@@ -89,6 +89,42 @@ export async function disableMember(required: {
 }
 
 /**
+ * Operator: re-enable a disabled member. A member who is not disabled is returned unchanged.
+ * Sessions revoked by the disable stay revoked (`credentialsRevokedAt` is kept), so the member
+ * signs in again.
+ *
+ * @complexity O(1).
+ * @overallScore 100
+ */
+export async function enableMember(required: {
+  deps: MembersWriteServiceDeps;
+  input: { workspaceId: string; memberId: string };
+}, _options: Record<string, never> = {}): Promise<{ member: MemberRecord }> {
+  const { deps, input } = required;
+  const existing = await deps.members.findById({ workspaceId: input.workspaceId, id: input.memberId });
+  if (!existing) {
+    throw new MemberNotFoundError(`member '${input.memberId}' was not found`);
+  }
+
+  if (existing.status !== "disabled") {
+    return { member: existing };
+  }
+
+  // A password without a verified email means an owner-provisioned member, who was active.
+  const wasActive = existing.emailVerifiedAt !== undefined
+    || (await deps.members.findPasswordHash({ workspaceId: input.workspaceId, memberId: input.memberId })) !== null;
+  const member: MemberRecord = {
+    ...existing,
+    status: wasActive ? "active" : "pending",
+    updatedAt: clockNowIso({ clock: deps.clock }),
+    version: existing.version + 1,
+  };
+  await deps.members.save(member);
+
+  return { member };
+}
+
+/**
  * Operator: grant a comp subscription. Rejects an archived tier and rejects a
  * duplicate active/comped subscription to the same tier (aggregate invariant:
  * a member cannot hold two simultaneous entitlements to one tier).

@@ -92,7 +92,7 @@ export function buildAllowWritePatch(
 
 /** Everything `ExternalMcpSettingsPanel` renders its "Add server" button and form from. */
 export interface ExternalMcpAddFormController<FieldSpec, AddForm> {
-  /** Whether the add form is showing (the "Add server" button's `aria-expanded`). */
+  /** Whether the add form is showing; the "Add server" button is removed while it is. */
   formOpen: boolean;
   /** "Add server": opens a closed form, closes an open one (without discarding the draft). */
   toggleForm: () => void;

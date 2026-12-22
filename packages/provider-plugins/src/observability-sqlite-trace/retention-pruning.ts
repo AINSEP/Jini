@@ -1,0 +1,266 @@
+/**
+ * @file Removes completed trace rows, oldest first, in bounded batches. Candidates are read outside
+ * the write transaction, so other processes sharing the file never wait while this one searches;
+ * the transaction only rechecks the chosen rows by rowid and deletes them.
+ */
+import { serializeTraceAccess } from './contract.js';
+import type { SqliteTraceDatabase, SqliteTraceRow } from './contract.js';
+import { SAME_TAGS, scopeValues, type TraceScope } from './scope.js';
+
+const BATCH_SIZE = 100;
+const MAX_BATCHES = 8;
+/** The most rows one pass can remove. Only a file holding more rows than this skips the slow ramp. */
+const PASS_ROWS = MAX_BATCHES * BATCH_SIZE;
+
+function openChild(table: string, hasAbandoned: boolean): string {
+  // A terminal run and a result-less tool started before it ended identify legacy abandoned work,
+  // including in an unmigrated file. The explicit flag remains valid through clock adjustments.
+  const explicit = hasAbandoned ? 'OR child.abandoned = 1' : '';
+  const abandoned = table === 'tool_calls'
+    ? `AND NOT (COALESCE(runs.outcome IN ('succeeded', 'failed', 'cancelled')
+      AND child.started_at <= runs.ended_at AND child.is_error = 0 AND child.output_chars IS NULL, 0) ${explicit})`
+    : '';
+  return `NOT EXISTS (SELECT 1 FROM ${table} child WHERE child.app = runs.app
+    AND child.scenario = runs.scenario AND child."commit" = runs."commit"
+    AND child.trace_id = runs.trace_id AND child.ended_at IS NULL ${abandoned})`;
+}
+
+const SOURCE_TIMES: Readonly<Record<string, string>> = {
+  runs: 'ended_at', spans: 'ended_at', turns: 'ended_at', tool_calls: 'ended_at', errors: 'occurred_at', resource_samples: 'ts',
+};
+
+// An open run owns its children. An open stand-alone span owns its correlated incident.
+const STANDALONE = `NOT EXISTS (SELECT 1 FROM runs owner WHERE owner.app = local.app AND owner.scenario = local.scenario
+      AND owner."commit" = local."commit" AND owner.trace_id = local.trace_id)
+    AND NOT EXISTS (SELECT 1 FROM spans active WHERE active.app = local.app AND active.scenario = local.scenario
+      AND active."commit" = local."commit" AND active.trace_id = local.trace_id AND active.ended_at IS NULL)`;
+
+interface Batch {
+  db: SqliteTraceDatabase;
+  scope: string[];
+  cutoff: number;
+  pressure: boolean;
+  children: readonly string[];
+  closedChildren: string;
+  includeStandalone: boolean;
+  pressureBatchSize: number;
+}
+
+interface Candidate {
+  readonly source: string;
+  readonly id: number | bigint;
+  /** What orders rows that ended together: a run's trace id, otherwise the rowid. */
+  readonly key: string | number | bigint;
+  readonly at: number;
+}
+
+function source({ closedChildren }: Batch, table: string) {
+  const time = SOURCE_TIMES[table];
+  return table === 'runs'
+    ? { time, rowid: 'rowid', key: 'trace_id', from: 'runs', eligible: closedChildren }
+    : { time, rowid: 'local.rowid', key: 'local.rowid', from: `${table} local`, eligible: STANDALONE };
+}
+
+function compareKeys(left: Candidate['key'], right: Candidate['key']): number {
+  // SQLite orders numbers before text.
+  const kind = Number(typeof left === 'string') - Number(typeof right === 'string');
+  if (kind !== 0) return kind;
+  return left < right ? -1 : Number(left > right);
+}
+
+function oldestFirst(left: Candidate, right: Candidate): number {
+  return left.at - right.at || compareKeys(left.key, right.key) || compareKeys(left.source, right.source);
+}
+
+/** The oldest eligible rows of one table, read in the order of its time index. */
+async function oldestOf(input: Batch, table: string, newest: number): Promise<Candidate[]> {
+  const { time, rowid, key, from, eligible } = source(input, table);
+  const rows = await input.db.query({
+    sql: `SELECT ${rowid} AS id, ${key} AS sort_key, ${time} AS at FROM ${from}
+      WHERE ${SAME_TAGS} AND ${time} <= ? AND ${eligible} ORDER BY ${time}, ${key} LIMIT ?`,
+    params: [...input.scope, newest, BATCH_SIZE],
+  });
+  return rows.map(row => ({
+    source: table, id: row.id as number | bigint, key: row.sort_key as Candidate['key'], at: Number(row.at),
+  }));
+}
+
+async function retentionCandidates(input: Batch): Promise<Candidate[]> {
+  let rows: Candidate[] = [];
+  let newest = input.pressure ? Number.MAX_SAFE_INTEGER : input.cutoff - 1;
+  // The public maintenance API preserves detached rows by default. Provider retention opts in.
+  for (const table of ['runs', ...(input.includeStandalone ? input.children : [])]) {
+    rows = rows.concat(await oldestOf(input, table, newest)).sort(oldestFirst).slice(0, BATCH_SIZE);
+    // A full batch bounds the next table's walk: nothing newer than its last row can be chosen, so
+    // newer rows that a run owns are never visited.
+    if (rows.length === BATCH_SIZE) newest = Math.min(newest, rows[BATCH_SIZE - 1]!.at);
+  }
+  return rows;
+}
+
+// An expired batch never consumes younger rows until the host measures its effect.
+async function planBatch(input: Batch) {
+  const rows = await retentionCandidates(input);
+  const expired = rows.filter(row => row.at < input.cutoff);
+  // Take a fraction of the tail so an imprecise byte estimate does not clear all recent evidence.
+  const limit = input.includeStandalone && rows.length < BATCH_SIZE
+    ? Math.min(input.pressureBatchSize, Math.ceil(rows.length / 4)) : input.pressureBatchSize;
+  const selected = expired.length ? expired : rows.slice(0, limit);
+  return { selected, pressure: !expired.length };
+}
+
+class IncompleteTraceDeletionError extends Error {
+  readonly code = 'sqlite_trace_incomplete_retention_delete' as const;
+  constructor() { super('SQLite trace retention could not delete every selected trace row.'); }
+}
+
+const marks = (values: readonly unknown[]) => values.map(() => '?').join(',');
+// Unary plus makes SQLite look the rows up by rowid instead of walking a tag-prefixed index.
+const SAME_TAGS_BY_ROWID = '+app = ? AND +scenario = ? AND +"commit" = ?';
+
+/**
+ * Another process may have deleted a chosen row, reused its rowid, or reopened its work since it
+ * was read. Only rows that are still eligible, inside the write transaction, are returned.
+ */
+async function stillEligible(input: Batch, table: string, selected: readonly Candidate[]): Promise<readonly SqliteTraceRow[]> {
+  const chosen = selected.filter(row => row.source === table);
+  if (!chosen.length) return [];
+  const { time, rowid, key, from, eligible } = source(input, table);
+  return input.db.query({
+    sql: `SELECT ${rowid} AS id, ${key} AS sort_key FROM ${from}
+      WHERE ${rowid} IN (${marks(chosen)}) AND ${SAME_TAGS_BY_ROWID} AND +${time} <= ? AND ${eligible}`,
+    params: [...chosen.map(row => row.id), ...input.scope, Math.max(...chosen.map(row => row.at))],
+  });
+}
+
+async function deleteRows({ db, scope }: Batch, table: string, rows: readonly SqliteTraceRow[]): Promise<number> {
+  const ids = rows.map(row => row.id as number | bigint);
+  const removed = await db.run({
+    sql: `DELETE FROM ${table} WHERE rowid IN (${marks(ids)}) AND ${SAME_TAGS_BY_ROWID}`,
+    params: [...ids, ...scope],
+  });
+  if (removed !== ids.length) throw new IncompleteTraceDeletionError();
+  return removed;
+}
+
+async function deleteRuns(input: Batch, selected: readonly Candidate[]): Promise<number> {
+  const rows = await stillEligible(input, 'runs', selected);
+  if (!rows.length) return 0;
+  const traces = rows.map(row => row.sort_key as string);
+  for (const table of input.children) {
+    await input.db.run({
+      sql: `DELETE FROM ${table} WHERE ${SAME_TAGS} AND trace_id IN (${marks(traces)})`,
+      params: [...input.scope, ...traces],
+    });
+  }
+  return deleteRows(input, 'runs', rows);
+}
+
+async function deleteSelected(input: Batch, selected: readonly Candidate[]): Promise<number> {
+  let removed = await deleteRuns(input, selected);
+  for (const table of input.children) {
+    const rows = await stillEligible(input, table, selected);
+    if (rows.length) removed += await deleteRows(input, table, rows);
+  }
+  return removed;
+}
+
+/** Rowid spans, not counts: two index probes per table instead of a scan. */
+async function approximateRows(db: SqliteTraceDatabase, tables: readonly string[]): Promise<number> {
+  let total = 0;
+  for (const table of tables) {
+    const [row] = await db.query({ sql: `SELECT COALESCE((SELECT max(rowid) FROM ${table})
+      - (SELECT min(rowid) FROM ${table}) + 1, 0) AS approximate_rows` });
+    total += Number(row?.approximate_rows);
+  }
+  return total;
+}
+
+/**
+ * The first pressure batch, sized from how far over budget the file is. A file a single pass could
+ * clear keeps the one-row ramp. A larger one starts at an eighth of its estimated excess, and the
+ * batch cap leaves its newest rows untouched however wrong the estimate is.
+ */
+async function firstPressureBatch(db: SqliteTraceDatabase, children: readonly string[], bytes: number, maxBytes: number) {
+  if (bytes <= maxBytes) return 1;
+  const rows = await approximateRows(db, ['runs', ...children]);
+  if (rows <= PASS_ROWS) return 1;
+  const excess = rows * (bytes - maxBytes) / bytes;
+  return Math.min(BATCH_SIZE, Math.max(1, Math.floor(excess / MAX_BATCHES)));
+}
+
+function checkedNumber(value: number, minimum: number) {
+  if (!Number.isSafeInteger(value) || value < minimum) throw new RangeError('Invalid trace retention value');
+  return value;
+}
+
+async function hasColumn(db: SqliteTraceDatabase, table: string, column: string): Promise<boolean> {
+  return (await db.query({ sql: `SELECT 1 FROM pragma_table_info('${table}') WHERE name = '${column}'` })).length > 0;
+}
+
+async function prunedTables(db: SqliteTraceDatabase) {
+  const children = ['turns', 'tool_calls', 'spans', 'errors'];
+  // A v1 trace can be pruned directly, before any writer has migrated it.
+  if (await hasColumn(db, 'resource_samples', 'ts')) children.push('resource_samples');
+  const hasAbandoned = await hasColumn(db, 'tool_calls', 'abandoned');
+  const closedChildren = ['turns', 'tool_calls', 'spans'].map(table => openChild(table, hasAbandoned)).join(' AND ');
+  return { children, closedChildren };
+}
+
+interface Pass extends Omit<Batch, 'pressure' | 'pressureBatchSize'> {
+  maxBytes: number;
+  bytes: number;
+  usedBytes: () => Promise<number>;
+  keepGoing: () => boolean;
+}
+
+function passIsDone({ bytes, target, pressure, selected }: { bytes: number; target: number; pressure: boolean; selected: number }) {
+  return bytes <= target && (pressure || selected < BATCH_SIZE);
+}
+
+async function prunePass(pass: Pass) {
+  const { db, maxBytes, usedBytes, includeStandalone, children } = pass;
+  let { bytes } = pass;
+  let removed = 0;
+  let target = maxBytes;
+  let pressureBatchSize = includeStandalone ? await firstPressureBatch(db, children, bytes, maxBytes) : BATCH_SIZE;
+  for (let count = 0; count < MAX_BATCHES; count++) {
+    const batch = { ...pass, pressure: bytes > target, pressureBatchSize };
+    const { selected, pressure } = await planBatch(batch);
+    if (!selected.length) break;
+    const deleted = await db.transaction({ work: () => deleteSelected(batch, selected) });
+    removed += deleted;
+    bytes = checkedNumber(await usedBytes(), 0);
+    if (pressure && deleted) {
+      target = maxBytes - Math.ceil(maxBytes / 5);
+      // Escalate bounded batches when many small rows contribute to excess storage.
+      pressureBatchSize = Math.min(pressureBatchSize * 2, BATCH_SIZE);
+    }
+    if (passIsDone({ bytes, target, pressure, selected: selected.length }) || !pass.keepGoing()) break;
+  }
+  return { removed, overBudget: bytes > maxBytes };
+}
+
+type PruneOptions = TraceScope & {
+  nowMs: number; maxAgeMs: number; maxBytes: number; usedBytes: () => Promise<number>; includeStandalone?: boolean;
+  keepGoing?: () => boolean;
+};
+
+/** For a caller that already holds the connection through `serializeTraceAccess`. */
+export async function pruneHeld(options: PruneOptions): Promise<{ removed: number; overBudget: boolean }> {
+  const { db, tags, nowMs, maxAgeMs, maxBytes, usedBytes, includeStandalone = false, keepGoing = () => true } = options;
+  const scope = scopeValues(tags);
+  const cutoff = checkedNumber(nowMs, 0) - checkedNumber(maxAgeMs, 1);
+  checkedNumber(maxBytes, 1);
+  // Measured before any query, so a bad measurement fails before the file is read.
+  const bytes = checkedNumber(await usedBytes(), 0);
+  return prunePass({ db, scope, cutoff, maxBytes, bytes, usedBytes, includeStandalone, keepGoing, ...await prunedTables(db) });
+}
+
+/**
+ * Maintain a dedicated, authorized trace database. The host measures the storage it uses.
+ * `keepGoing` is asked after each batch, so a host can bound how long one pass holds its thread.
+ */
+export function pruneCompletedTraces(options: PruneOptions): Promise<{ removed: number; overBudget: boolean }> {
+  return serializeTraceAccess(options.db, () => pruneHeld(options));
+}

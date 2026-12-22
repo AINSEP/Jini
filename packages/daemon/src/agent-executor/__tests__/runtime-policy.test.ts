@@ -60,7 +60,7 @@ it('carries the native-tool grant through real executor composition to Codex cre
 });
 
 it.each([false])('fails before spawn when an adapter cannot enforce/audit nativeToolAccess=%s', async nativeToolAccess => {
-  await expect(startFixture({ agentId: 'pi', hostEnv: {} }, {}, { nativeToolAccess })).rejects.toMatchObject({ code: 'NATIVE_TOOL_POLICY_UNSUPPORTED' });
+  await expect(startFixture({ agentId: 'pi', hostEnv: {} }, {}, { nativeToolAccess })).rejects.toMatchObject({ code: 'NATIVE_TOOL_APPROVAL_REQUIRED' });
 });
 
 it('runs an unsupported native adapter once the requested switches are allowed', async () => {
@@ -83,7 +83,7 @@ it('threads individual permissions through the real executor to CLI argv', async
 
 it('refuses to ignore individual restrictions on an unsupported CLI even in parity mode', async () => {
   await expect(startFixture({ agentId: 'pi', hostEnv: {} }, {}, { nativeToolAccess: true, cliParity: true, permissionMode: 'bypass',
-    nativeCapabilities: { shell: false } })).rejects.toMatchObject({ code: 'NATIVE_TOOL_POLICY_UNSUPPORTED' });
+    nativeCapabilities: { shell: false } })).rejects.toMatchObject({ code: 'NATIVE_TOOL_APPROVAL_REQUIRED' });
 });
 
 // Owner 2026-10-26: admin chat on Gemini (antigravity) failed every run with "This CLI has no
@@ -102,7 +102,7 @@ it.each(['shell', 'fileWrite', 'userMcp', 'subagents', 'userSettings', 'web', 'w
     await expect(startFixture({ agentId: 'antigravity', hostEnv: {} }, {}, {
       nativeToolAccess: false, cliParity: false, permissionMode: 'restricted',
       nativeCapabilities: { ...hostDefaultCapabilities, [key]: false },
-    })).rejects.toMatchObject({ code: 'NATIVE_TOOL_POLICY_UNSUPPORTED', message: expect.stringContaining(key) });
+    })).rejects.toMatchObject({ code: 'NATIVE_TOOL_APPROVAL_REQUIRED', message: expect.stringContaining(key), details: { keys: expect.arrayContaining([key]) } });
   });
 
 it('keeps restricted standalone Antigravity access when no host policy is provided', async () => {
@@ -113,7 +113,7 @@ it('keeps restricted standalone Antigravity access when no host policy is provid
 
 it('keeps the existing refusal for other unsupported CLIs', async () => {
   await expect(startFixture({ agentId: 'opencode', hostEnv: {} }, {}, { ...parityRun, nativeCapabilities: hostDefaultCapabilities }))
-    .rejects.toMatchObject({ code: 'NATIVE_TOOL_POLICY_UNSUPPORTED',
+    .rejects.toMatchObject({ code: 'NATIVE_TOOL_APPROVAL_REQUIRED',
       message: expect.stringContaining('userMcp') });
 });
 

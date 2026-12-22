@@ -20,7 +20,6 @@ import { selectRunModel } from './launch-model.js';
 import { applyImagePromptDelivery, type ImagePromptDelivery } from '../image-prompt-delivery.js';
 import {
   type SupportedStreamFormat,
-  type AgentExecutorErrorCode,
   AgentExecutorError,
   type AgentExecutorRunInput,
   type AgentExecutor,
@@ -258,9 +257,10 @@ async function enforcePlan({ scope, input, def, isolatedConfigHome }: { scope: E
   if (input.nativeToolAccess === undefined && input.nativeCapabilities === undefined) return;
   const plan = scope.agentRuntime.launch.planRun({ def, policy: input, ...(isolatedConfigHome ? { host: { isolatedConfigHome } } : {}) });
   if (plan.verdict !== 'RUN') {
-    const keys = plan.verdict === 'ASK' ? plan.keys.join(', ') : plan.reason;
-    await scope.failBeforeSpawn({ runId: input.runId, code: 'NATIVE_TOOL_POLICY_UNSUPPORTED',
-      message: `${def.name} needs your approval before it can use these tools: ${keys}. Allow access for this agent or choose another installed agent.` });
+    const ask = plan.verdict === 'ASK';
+    await scope.failBeforeSpawn({ runId: input.runId, code: ask ? 'NATIVE_TOOL_APPROVAL_REQUIRED' : 'NATIVE_TOOL_POLICY_UNSUPPORTED',
+      message: `${def.name} needs your approval before it can use these tools: ${ask ? plan.keys.join(', ') : plan.reason}. Allow access for this agent or choose another installed agent.`,
+      ...(ask ? { details: { keys: [...plan.keys] } } : {}) });
   }
 }
 
@@ -579,17 +579,17 @@ function createLaunchFailure({ lifecycle, cleanupFilesystemTemp }: Pick<Executor
    * @complexity O(1) plus `lifecycle.finish()`'s own cost.
    * @overallScore 100/100
    */
-  return async function failBeforeSpawn({ runId, code, message }: { readonly runId: string; readonly code: AgentExecutorErrorCode; readonly message: string }): Promise<never> {
+  return async function failBeforeSpawn({ runId, code, message, details }: Parameters<FailBeforeSpawn>[0]): Promise<never> {
     // The reason goes on the run's own stream before `end`, not only into the thrown error: the
     // thrown error reaches the server log, while a chat client sees only this stream. Without it
     // the user got a bare "Run failed". Best-effort: a stream that will not take the event must not
     // stop the run from finishing.
     await lifecycle
-      .emit({ runId: runId, input: { event: 'error', data: { error: { code, message }, message: `The assistant could not start: ${message.replace(/^AgentExecutor:\s*/, '')}` } } })
+      .emit({ runId: runId, input: { event: 'error', data: { error: { code, message, ...(details ? { details } : {}) }, message: `The assistant could not start: ${message.replace(/^AgentExecutor:\s*/, '')}` } } })
       .catch(() => undefined);
     await cleanupFilesystemTemp({ runId }, {});
     await lifecycle.finish({ runId, status: 'failed', code: null, signal: null, resumable: false });
-    throw new AgentExecutorError({ code: code, message: message });
+    throw new AgentExecutorError({ code: code, message: message }, { details });
   };
 }
 

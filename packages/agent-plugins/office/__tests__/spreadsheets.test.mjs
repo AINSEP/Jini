@@ -87,7 +87,7 @@ function followedSheet() {
   const root = window.document.querySelector('section');
   const target = { ref: 'budget' };
   const sheet = { window, settle, tick, revision: 1, opened: 0, mounted: 0, disposed: 0, unsubscribed: 0, value: 'first', cells: undefined, editing: false, patches: [],
-    hold: undefined, sending: undefined, left: [], grid: undefined, notify: undefined, title: () => root.querySelector('[data-title]').textContent };
+    hold: undefined, sending: undefined, unsaved: () => [], left: [], grid: undefined, notify: undefined, title: () => root.querySelector('[data-title]').textContent };
   const snapshot = () => ({ title: 'Budget ' + sheet.revision, revision: sheet.revision, pending: 0, canUndo: false, charts: [],
     workbook: { format: 'xlsx', worksheets: [{ name: 'Data', rows: 1, columns: 1, cells: [] }] } });
   sheet.app = mountOfficeSpreadsheets({ root }, {
@@ -115,6 +115,7 @@ function followedSheet() {
       sheet.grid = options;
       return { selection: () => undefined, capture: () => sheet.value, editing: () => sheet.editing,
         finishEditing: async () => { sheet.editing = false; sheet.value = 'finished cell'; options.onChange(); },
+        edits: async input => sheet.unsaved(input),
         setDark() {}, setLocale() {}, dispose() { sheet.disposed++; } };
     },
     subscribe: (subscribed, changed) => {
@@ -263,6 +264,31 @@ test('saves for a closing window at once, committing an open cell', async () => 
   assert.equal(sheet.guard.version(), failing);
   sheet.app.destroy();
   assert.equal(sheet.guard, undefined);
+  sheet.window.close();
+});
+
+test('after a stale save, loads the latest workbook and keeps the unsaved values listed', async () => {
+  const sheet = await editedSheet();
+  const root = sheet.window.document.querySelector('section');
+  let since;
+  sheet.revision = 2;
+  sheet.unsaved = input => { since = input.since; return [{ sheet: 'Data', row: 1, column: 27, value: 'mine' }]; };
+  await sheet.tick();
+  const latest = root.querySelector('[data-action="latest"]');
+  assert.equal(latest.hidden, false);
+  assert.equal(root.querySelector('[data-action="retry"]').hidden, true);
+  latest.click();
+  await sheet.settle();
+  assert.equal(sheet.title(), 'Budget 2');
+  assert.equal(since.length, 1);
+  assert.equal(root.querySelector('[data-unsaved]').hidden, false);
+  assert.equal(root.querySelector('[data-unsaved] li').textContent, 'Data!AB2: mine');
+  assert.equal(latest.hidden, true);
+  assert.deepEqual(sheet.patches, [1]);
+  root.querySelector('[data-action="dismiss"]').click();
+  await sheet.settle();
+  assert.equal(root.querySelector('[data-unsaved]').hidden, true);
+  sheet.app.destroy();
   sheet.window.close();
 });
 

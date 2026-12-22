@@ -93,7 +93,7 @@ export function navigate(
   // Ask before changing history; the router does not know what makes an editor dirty.
   if (needsLinkNavigationApproval({ options, samePath, sameSearch }) && !askBeforeLinkNavigation({ window })) return;
 
-  if (options.replace) window.history.replaceState(null, '', url);
+  if (options.replace) window.history.replaceState(window.history.state, '', url);
   else window.history.pushState(null, '', url);
   window.dispatchEvent(new Event(NAVIGATION_EVENT));
 }

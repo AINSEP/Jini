@@ -49,7 +49,7 @@ test("saved updates carry the saved version and conflicts retain the last known 
   let updated;
   await act(async () => { updated = await result.current.dependencies.port.updateSource("saved", { enabled: false }); });
   expect(saveExternalMcpServer.mock.calls[0]?.[0]).toMatchObject({ serverId: "saved", body: { expectedVersion: 7, enabled: false, command: "server", allowedToolNames: "read" } });
-  expect(updated).toEqual({ ...items[0], statusMessage: "This server changed elsewhere." });
+  expect(updated).toEqual({ ...items[0], statusMessage: "This server changed elsewhere.", updateError: "This server changed elsewhere." });
   expect(result.current.restartRequired).toBe(false);
   expect(probeExternalMcpServer).not.toHaveBeenCalled();
 });
@@ -572,7 +572,7 @@ test("a built-in row lists as built in, a non-conflict update failure keeps the 
   ports.saveExternalMcpServer.mockRejectedValueOnce(new Error("disk full"));
   let updated;
   await act(async () => { updated = await port.updateSource("saved", { enabled: false }); });
-  expect(updated).toEqual({ ...item, statusMessage: "Error: disk full" });
+  expect(updated).toEqual({ ...item, statusMessage: "Error: disk full", updateError: "Error: disk full" });
   ports.saveExternalMcpServer.mockResolvedValueOnce({ server: { ...server, serverId: "local", authMode: "static_env", version: 1 } });
   await act(async () => { expect(await port.addSource({ fields: { id: "local", command: "local-server", authMode: "static_env" } })).toMatchObject({ ok: true }); });
   expect(credentialDraftError).not.toHaveBeenCalled();

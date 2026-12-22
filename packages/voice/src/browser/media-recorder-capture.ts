@@ -3,10 +3,17 @@ import type { EncodedAudioTranscriber, TranscriptionResult } from "../contracts/
 import { DEFAULT_DURATION_MS, stopTracks, supportsMicrophone, VoiceCaptureError } from "./capture-support.js";
 import { startRecorderSession, type RecorderLimits } from "./media-recorder-session.js";
 
+type Encoding = Pick<MediaRecorderCaptureOptions, "mimeTypes" | "audioBitsPerSecond">;
+
 const DEFAULT_MAX_BYTES = 10 * 1024 * 1024;
 const MAX_BROWSER_TIMER_MS = 2 ** 31 - 1;
 
-export type MediaRecorderCaptureOptions = Partial<RecorderLimits>;
+export interface MediaRecorderCaptureOptions extends Partial<RecorderLimits> {
+  /** Recording formats in order of preference. The browser's default applies when none is supported. */
+  mimeTypes?: readonly string[] | undefined;
+  /** Requested encoder bitrate. Lower it to keep long clips within `maxBytes`. */
+  audioBitsPerSecond?: number | undefined;
+}
 
 function checkedLimits(
   { maxDurationMs = DEFAULT_DURATION_MS, maxBytes = DEFAULT_MAX_BYTES }: MediaRecorderCaptureOptions,
@@ -18,13 +25,28 @@ function checkedLimits(
   return { maxDurationMs, maxBytes };
 }
 
+function checkedEncoding({ mimeTypes, audioBitsPerSecond }: MediaRecorderCaptureOptions): Encoding {
+  if (audioBitsPerSecond !== undefined && (!Number.isSafeInteger(audioBitsPerSecond) || audioBitsPerSecond <= 0)) {
+    throw new VoiceCaptureError("invalid-recording-limits");
+  }
+  return { mimeTypes, audioBitsPerSecond };
+}
+
+function recorderOptions({ mimeTypes, audioBitsPerSecond }: Encoding): MediaRecorderOptions {
+  const mimeType = mimeTypes?.find(type => MediaRecorder.isTypeSupported(type));
+  return {
+    ...(mimeType === undefined ? {} : { mimeType }),
+    ...(audioBitsPerSecond === undefined ? {} : { audioBitsPerSecond }),
+  };
+}
+
 function supportsEncodedCapture(): boolean {
   return supportsMicrophone() && typeof MediaRecorder === "function";
 }
 
-function createRecorder(stream: MediaStream): MediaRecorder {
+function createRecorder(stream: MediaStream, encoding: Encoding): MediaRecorder {
   try {
-    return new MediaRecorder(stream);
+    return new MediaRecorder(stream, recorderOptions(encoding));
   } catch (cause) {
     stopTracks(stream);
     throw new VoiceCaptureError("recording-failed", { cause });
@@ -37,6 +59,7 @@ export function createMediaRecorderCapture(
   options: MediaRecorderCaptureOptions = {},
 ): PushToTalkCapture {
   const limits = checkedLimits(options);
+  const encoding = checkedEncoding(options);
   let session: ReturnType<typeof startRecorderSession> | undefined;
   let started = false;
   let stopping = false;
@@ -51,7 +74,7 @@ export function createMediaRecorderCapture(
       stopTracks(stream);
       return;
     }
-    session = startRecorderSession({ stream, recorder: createRecorder(stream), limits, onDurationLimit });
+    session = startRecorderSession({ stream, recorder: createRecorder(stream, encoding), limits, onDurationLimit });
   }
 
   async function cancel(): Promise<void> {
@@ -85,12 +108,14 @@ export function createMediaRecorderVoiceSource(
   transcriber: EncodedAudioTranscriber,
   options: MediaRecorderCaptureOptions = {},
 ): VoiceInputSource {
-  const limits = checkedLimits(options);
+  // Reject bad options when the source is built, not on the first hold.
+  checkedLimits(options);
+  checkedEncoding(options);
   return {
     async isAvailable(): ReturnType<VoiceInputSource["isAvailable"]> {
       if (!supportsEncodedCapture()) return { available: false, reason: "capture-unavailable" };
       return { available: true };
     },
-    createCapture: () => createMediaRecorderCapture(transcriber, limits),
+    createCapture: () => createMediaRecorderCapture(transcriber, options),
   };
 }

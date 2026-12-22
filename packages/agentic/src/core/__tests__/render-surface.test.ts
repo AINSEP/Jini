@@ -149,7 +149,7 @@ describe('createRenderUiToolRegistrations', () => {
 
   test('answers with the host copy for each outcome and never draws without a channel', async () => {
     await expect(handlerFor()({ components: tree })).resolves.toEqual({ rendered: false, reason: 'no-surface-channel', note: 'no channel' });
-    await expect(handlerFor()({ components: tree }, async () => undefined)).resolves.toEqual({ rendered: true, note: 'drawn' });
+    await expect(handlerFor()({ components: tree }, async () => undefined)).resolves.toEqual({ rendered: true, confirmation: expect.stringContaining('Nothing confirms'), note: 'drawn' });
     await expect(handlerFor()({}, async () => undefined)).resolves.toMatchObject({ rendered: false, reason: 'schema-rejected' });
     const refused = { status: 'received', params: { message: { error: { message: 'bad prop' } } } };
     await expect(handlerFor(refused)({ components: tree }, async () => undefined))

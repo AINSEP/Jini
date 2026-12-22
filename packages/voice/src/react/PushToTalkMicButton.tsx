@@ -1,5 +1,7 @@
 import { useId, useRef, type ReactElement } from "react";
 import { useMicButtonView, type MicButtonView } from "./mic-button-view.hooks.js";
+import { primaryPointerHoldHandlers } from "./primary-pointer-hold.js";
+import type { HoldActions } from "./push-to-talk-session.js";
 import { usePushToTalk, type UsePushToTalkOptions } from "./use-push-to-talk.hooks.js";
 import { useSpaceHoldToTalk, type SpaceHoldBindings } from "./use-space-hold-to-talk.hooks.js";
 import type { VoiceUnavailabilityOptions } from "./voice-unavailability.js";
@@ -18,6 +20,8 @@ function useIdentityTranslation(): TranslateVoiceCopy {
 export interface PushToTalkMicButtonProps extends UsePushToTalkOptions, VoiceUnavailabilityOptions, SpaceHoldBindings {
   /** An optional host notice, independent of actual availability and recording state. */
   notice?: string;
+  /** Keep a primary pointer hold until release, even outside the button. Off: leaving releases it. */
+  keepHoldOutside?: boolean;
   useTHook?: () => TranslateVoiceCopy;
   usePushToTalkHook?: typeof usePushToTalk;
   useMicButtonViewHook?: typeof useMicButtonView;
@@ -45,8 +49,20 @@ function MicStatus({ view, label }: { view: MicButtonView; label: string }): Rea
   );
 }
 
+function pointerBindings(actions: HoldActions, keepHoldOutside = false) {
+  if (keepHoldOutside) return primaryPointerHoldHandlers(actions);
+  const pointer = { trigger: "pointer" };
+  const release = () => actions.endHold(pointer);
+  return {
+    onPointerDown: () => { actions.startHold(pointer); },
+    onPointerUp: release,
+    onPointerLeave: release,
+    onPointerCancel: () => actions.cancelHold(pointer),
+  };
+}
+
 export function PushToTalkMicButton({
-  source, onTranscript, notice, appName, describeUnavailable, resolveTextarea,
+  source, onTranscript, notice, keepHoldOutside, appName, describeUnavailable, resolveTextarea,
   useTHook = useIdentityTranslation,
   usePushToTalkHook = usePushToTalk,
   useMicButtonViewHook = useMicButtonView,
@@ -77,10 +93,7 @@ export function PushToTalkMicButton({
       aria-label={label}
       aria-describedby={hostNotice === undefined ? undefined : noticeId}
       title={hostNotice ?? label}
-      onPointerDown={startHold}
-      onPointerUp={endHold}
-      onPointerLeave={endHold}
-      onPointerCancel={cancelHold}
+      {...pointerBindings({ startHold, endHold, cancelHold }, keepHoldOutside)}
     >
       <MicIcon />
       <MicStatus view={view} label={label} />

@@ -151,13 +151,13 @@ describe('R4a: a refusal before anything is acquired', () => {
     const rig = createRig({ def: createDef(), spawn });
     const runId = await rig.start();
     await expect(rig.executor.run({ runId, agentId: 'r8a-agent', prompt: 'hi', cwd: '/work' }, { nativeToolAccess: true, nativeCapabilities: { shell: false } }))
-      .rejects.toMatchObject({ code: 'NATIVE_TOOL_POLICY_UNSUPPORTED', message: expect.stringContaining('R8a Agent needs your approval') });
+      .rejects.toMatchObject({ code: 'NATIVE_TOOL_APPROVAL_REQUIRED', message: expect.stringContaining('R8a Agent needs your approval') });
     expect(calls).toHaveLength(0);
     expect(rig.events).toEqual([]);
     expect((await rig.lifecycle.get({ runId }))?.state).toBe('failed');
     const stream: string[] = [];
     await rig.lifecycle.stream({ runId, onEvent: (event) => { if (event.kind === 'error') stream.push(event.payload.error?.code ?? ''); } });
-    expect(stream).toEqual(['NATIVE_TOOL_POLICY_UNSUPPORTED']);
+    expect(stream).toEqual(['NATIVE_TOOL_APPROVAL_REQUIRED']);
   });
 });
 

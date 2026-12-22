@@ -46,7 +46,7 @@ export interface ExternalMcpSettingsPanelProps {
       reload: () => Promise<void>; addSourceToList: (source: SourceConfigItem) => void;
       remove: (id: string) => Promise<void>; refresh: (id: string) => Promise<void>;
       test: (id: string | undefined, draft?: Record<string, string>) => Promise<void>;
-      update: (id: string, patch: { label?: string; enabled?: boolean; fields?: Record<string, string> }) => Promise<void>;
+      update: (id: string, patch: { label?: string; enabled?: boolean; fields?: Record<string, string> }) => Promise<{ ok: true } | { ok: false; message?: string } | void>;
     };
     useExternalMcpAddFormHook: (required: {
       dependencies: ExternalMcpSettingsPanelProps["dependencies"];
@@ -92,7 +92,8 @@ export interface ExternalMcpSettingsPanelProps {
       capabilities: ReturnType<ExternalMcpSettingsPanelProps["hooks"]["useWiredSourceConfigListHook"]>["capabilities"];
       removing: boolean; refreshing: boolean; testing: boolean; updating: boolean;
       onRefresh: () => void; onRemove: () => void; onTest: () => void;
-      onUpdate: (patch: { label?: string; enabled?: boolean; fields?: Record<string, string> }) => void;
+      onUpdate: (patch: { label?: string; enabled?: boolean; fields?: Record<string, string> }) => void | Promise<{ ok: true } | { ok: false; message?: string } | void>;
+      fieldSpecsForDraft?: (draft: Record<string, string>) => SourceFieldSpec[];
       testResult?: { ok: boolean; message?: string; latencyMs?: number };
     }>;
     ExternalMcpSharedChoice: ComponentType<{ serverId: string; busy: boolean; signIn: () => void; onChanged: () => void; t: Translate; useExternalMcpSharedChoiceHook: ExternalMcpSettingsPanelProps["hooks"]["useHostExternalMcpSharedChoice"] }>;
@@ -165,7 +166,7 @@ type ToolPickerRow = {
   readonly writeDeclared: boolean; readonly destructiveDeclared: boolean; readonly hintsAbsent: boolean; readonly kind: "advertised" | "absent";
 };
 
-type SourceConfigItem = { id: string; label?: string; trust?: string; enabled?: boolean; fields: Record<string, string>; statusMessage?: string };
+type SourceConfigItem = { id: string; label?: string; trust?: string; enabled?: boolean; fields: Record<string, string>; statusMessage?: string; updateError?: string };
 type SourceFieldSpec = { key: string; label: string; kind: "text" | "url" | "password" | "select" | "textarea" | "secret-textarea"; placeholder?: string; required?: boolean; options?: { value: string; label: string }[] };
 
 /**
@@ -271,6 +272,7 @@ function ExternalMcpPanelHead(props: ExternalMcpPanelView, _optional = {}) {
         onTest={() => void list.test(undefined, addForm.values)}
         // Cancel discards the draft, not just hides it — see `useExternalMcpAddForm`'s `cancelForm`.
         onCancel={cancelForm}
+        onClose={toggleForm}
       />
 
       <ExternalMcpAdmissionsBanner<AdmissionDriftConnection> describeHeadline={(required) => deps.describeDriftHeadline({ ...required, copy: deps.driftCopy })}

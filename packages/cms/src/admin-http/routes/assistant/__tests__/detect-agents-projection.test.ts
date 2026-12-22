@@ -65,6 +65,11 @@ test("toExecutionTabAgent forwards the agent and per-model default levels, so th
   assert.equal("defaultReasoning" in toExecutionTabAgent({ agent: buildAgent({}) }), false);
 });
 
+test("toExecutionTabAgent forwards a model's alias evidence, so the picker can merge the pair", () => {
+  const models = [{ id: "sonnet", label: "Sonnet", identityKind: "alias" as const, resolvedId: "claude-sonnet" }];
+  assert.deepEqual(toExecutionTabAgent({ agent: buildAgent({ models }) }).models, models);
+});
+
 test("toExecutionTabAgent forwards reasoningInModelId, so the card can derive per-base-model effort levels", () => {
   const projected = toExecutionTabAgent({ agent: buildAgent({
       id: "antigravity",

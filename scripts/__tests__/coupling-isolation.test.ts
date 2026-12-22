@@ -29,8 +29,8 @@ describe('platform OS helper import isolation', () => {
     core('primitives/errors'),
     // 9a2bcb954 made the logger describe errors via model-facing-tool-errors, which labels ToolInputError.
     core('primitives/logger'),
-    ...['model-facing-tool-errors', 'records', 'tool-input-envelope', 'tool-input-errors',
-      'tool-input-normalization', 'tool-input-repairs', 'tool-registry'].map(core),
+    // It takes that class from its leaf file, so the tool registry and its input helpers stay out.
+    ...['model-facing-tool-errors', 'tool-input-errors'].map(core),
     // 5f12a2970 added the process runtime contract (pure process-tree helpers, no imports).
     core('contracts/runtime/process'),
     // 8f3093376 added the named error idioms (no imports), used by child-stop.
@@ -96,6 +96,8 @@ describe('model-discovery policy import isolation', () => {
       'packages/core/src/contracts/agents/model-catalog.ts',
       // 1a5965e6e: the barrel re-exports personalMcpExplicitlyOff, a pure leaf with no imports.
       'packages/core/src/contracts/agents/native-tool-policy.ts',
+      // The barrel re-exports isRetiredAgentId, a pure leaf with no imports.
+      'packages/core/src/contracts/agents/retired.ts',
       // Model discovery measures queue, probe and cache work, without loading the runtime barrel.
       'packages/core/src/contracts/runtime/startup-timing.ts',
       'packages/core/src/errors/idioms.ts',

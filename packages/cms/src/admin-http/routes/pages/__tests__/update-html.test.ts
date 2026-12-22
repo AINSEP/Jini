@@ -66,7 +66,7 @@ describe("pageUpdateHtmlRoute", () => {
     expect(calls).toEqual([
       ["store", { workspaceId: WORKSPACE_ID, postId: "p1", actorId: PRINCIPAL.id }],
       ["validateHtml", { workspaceId: WORKSPACE_ID, html: "<p>New</p>" }],
-      ["ensureHtmlFormat", { seedHtml: "<main>skeleton</main>", expectedVersion: 4 }],
+      ["ensureHtmlFormat", { seedHtml: "<p>New</p>", expectedVersion: 4 }],
       ["write", { html: "<p>New</p>" }],
       ["findPostById", { workspaceId: WORKSPACE_ID, id: "p1" }],
     ]);
@@ -77,7 +77,7 @@ describe("pageUpdateHtmlRoute", () => {
     const { deps, calls } = makeDeps({ validator: false });
     await run(deps, { html: "<p>New</p>" });
     expect(calls.map((call) => (call as [string])[0])).toEqual(["store", "ensureHtmlFormat", "write", "findPostById"]);
-    expect(calls[1]).toEqual(["ensureHtmlFormat", { seedHtml: "<main>skeleton</main>", expectedVersion: undefined }]);
+    expect(calls[1]).toEqual(["ensureHtmlFormat", { seedHtml: "<p>New</p>", expectedVersion: undefined }]);
   });
 
   it("attaches the store's embed warnings only when there are some", async () => {

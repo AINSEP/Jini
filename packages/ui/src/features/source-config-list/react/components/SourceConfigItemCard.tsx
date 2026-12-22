@@ -13,6 +13,7 @@ import type {
   SourceTestResult,
   SourceTrustOption,
   SourceUpdateInput,
+  SourceUpdateResult,
 } from '../../types.js';
 import { renderSourceConfigDraftFields } from './SourceConfigField.js';
 import { SourceConfigTrustOptions } from './SourceConfigTrustOptions.js';
@@ -23,6 +24,11 @@ import type { SourceConfigListCapabilities } from '../hooks/useSourceConfigList.
 export interface SourceConfigItemCardProps<TSource extends SourceConfigItem> {
   source: TSource;
   fieldSpecs: readonly SourceFieldSpec[];
+  /**
+   * For a source whose fields depend on their own values (a transport select that decides between a
+   * command and a URL): the specs for the draft being edited. Omit to edit with `fieldSpecs`.
+   */
+  fieldSpecsForDraft?: (draft: SourceFieldValues) => readonly SourceFieldSpec[];
   /** Optional display names for stored trust metadata. */
   trustOptions?: readonly SourceTrustOption[];
   capabilities: SourceConfigListCapabilities;
@@ -37,8 +43,12 @@ export interface SourceConfigItemCardProps<TSource extends SourceConfigItem> {
   testResult?: SourceTestResult;
   onRemove: () => void;
   onTest: () => void;
-  /** Patches this item's `label`/`enabled`/`fields`. Only ever called when `capabilities.canUpdate` is true. */
-  onUpdate: (patch: SourceUpdateInput) => void;
+  /**
+   * Patches this item's `label`/`enabled`/`fields`. Only ever called when `capabilities.canUpdate` is true.
+   * Return the result (as `useSourceConfigList().update` does) and a refused save keeps the editor
+   * open with the reason; return nothing and it closes at once.
+   */
+  onUpdate: (patch: SourceUpdateInput) => void | Promise<SourceUpdateResult | void>;
   /**
    * This card's own agent handle — publishes the card and every control on it
    * to `@jini-ai/agentic`'s `page.*` verbs. A plain string, not a per-element
@@ -130,7 +140,7 @@ function ItemCardEnabledToggle<TSource extends SourceConfigItem>({ source, capab
         disabled={updating}
         aria-label={enabledLabel}
         {...agentHandleProps({}, { base: agentHandle, role: 'checkbox', label: enabledLabel, action: 'enabled' })}
-        onChange={(event) => onUpdate({ enabled: event.target.checked })}
+        onChange={(event) => void onUpdate({ enabled: event.target.checked })}
       />
     </label>
   );
@@ -214,39 +224,48 @@ function ItemCardTrustSelect<TSource extends SourceConfigItem>({ useTHook = useT
 type ItemCardEdit = ReturnType<typeof useItemCardEdit>;
 
 /** The private expand-to-edit draft: label + fields, seeded from the source each time editing starts. */
-function useItemCardEdit<TSource extends SourceConfigItem>({ source, fieldSpecs, onUpdate }: SourceConfigItemCardProps<TSource>) {
+function useItemCardEdit<TSource extends SourceConfigItem>({ source, fieldSpecs, fieldSpecsForDraft, onUpdate }: SourceConfigItemCardProps<TSource>) {
   const [editing, setEditing] = useState(false);
   const [editLabel, setEditLabel] = useState('');
   const [editFields, setEditFields] = useState<SourceFieldValues>({});
   /** Errors stay hidden until the operator actually tries to save, matching the add form's `submitAttempted`. */
   const [saveAttempted, setSaveAttempted] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const draftSpecs = fieldSpecsForDraft?.(editFields) ?? fieldSpecs;
 
   // The SAME validation the add form runs (`useSourceConfigAddForm`). The edit
   // path used to run none at all — not even the required-field check — so a
   // source added through a validated form could be edited into a state the form
   // would have refused to create, straight through `port.updateSource`.
-  const editValidation = validateSourceDraft({ fieldSpecs, values: editFields });
+  const editValidation = validateSourceDraft({ fieldSpecs: draftSpecs, values: editFields });
 
+  const closeEditing = () => {
+    setSaveAttempted(false);
+    setSaveError(null);
+    setEditing(false);
+  };
   const startEditing = () => {
+    setSaveError(null);
     setEditLabel(source.label ?? '');
     setEditFields({ ...source.fields });
     setSaveAttempted(false);
     setEditing(true);
   };
-  const cancelEditing = () => {
-    setSaveAttempted(false);
-    setEditing(false);
+  const finishSaving = (result: SourceUpdateResult | void) => {
+    if (result && !result.ok) setSaveError(result.message ?? '');
+    else closeEditing();
   };
   const saveEditing = () => {
     setSaveAttempted(true);
+    setSaveError(null);
     if (!editValidation.ok) return;
-    onUpdate({ label: editLabel, fields: editFields });
-    setSaveAttempted(false);
-    setEditing(false);
+    const outcome = onUpdate({ label: editLabel, fields: editFields });
+    if (!outcome) return closeEditing();
+    void outcome.then(finishSaving, (error: unknown) => setSaveError(error instanceof Error ? error.message : ''));
   };
   const setEditField = (key: string, value: string) => setEditFields((current) => ({ ...current, [key]: value }));
 
-  return { editing, editLabel, setEditLabel, editFields, setEditField, saveAttempted, editValidation, startEditing, cancelEditing, saveEditing };
+  return { editing, editLabel, setEditLabel, editFields, setEditField, saveAttempted, saveError, draftSpecs, editValidation, startEditing, cancelEditing: closeEditing, saveEditing };
 }
 
 /** The expanded body: the Edit/Save/Cancel toggle, the editable or read-only fields, and the test control. */
@@ -309,7 +328,7 @@ function ItemCardEditToggle<TSource extends SourceConfigItem>({ useTHook = useT,
   );
 }
 
-function ItemCardEditFields<TSource extends SourceConfigItem>({ source, fieldSpecs, agentHandle, label, edit, useTHook = useT }: ItemCardPartProps<TSource> & { edit: ItemCardEdit } & { useTHook?: typeof useT }) {
+function ItemCardEditFields<TSource extends SourceConfigItem>({ source, agentHandle, label, edit, useTHook = useT }: ItemCardPartProps<TSource> & { edit: ItemCardEdit } & { useTHook?: typeof useT }) {
   const t = useTHook();
   return (
     <div className="jini-source-config-item-card-edit-fields">
@@ -325,13 +344,18 @@ function ItemCardEditFields<TSource extends SourceConfigItem>({ source, fieldSpe
         />
       </label>
       {renderSourceConfigDraftFields({
-        fieldSpecs,
+        fieldSpecs: edit.draftSpecs,
         values: edit.editFields,
         validation: edit.saveAttempted ? edit.editValidation : undefined,
         agentHandle,
         onFieldChange: (key, value) => edit.setEditField(key, value),
         t,
       }, { idPrefix: `source-config-item-card-${source.id}-field` })}
+      {edit.saveError !== null ? (
+        <div className="jini-source-config-list-error" role="alert">
+          {edit.saveError || t('Could not save changes.')}
+        </div>
+      ) : null}
     </div>
   );
 }

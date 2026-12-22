@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
+import { AdminApiError, describeApiError } from "@jini-ai/core/admin-runtime";
 import type { Translate } from "@jini-ai/core/text";
 import type { AdminPost } from "../../posts/api/posts-api.types.js";
 import type { AdminPagePluginEmbed } from "../api/pages-api.types.js";
@@ -100,6 +101,14 @@ export function usePageEditorLoad(input: { routeSlug: string; deps: PageEditorDe
   return { ...input, port, themeCanvasPort, navigate, t, locale, boundT, embedPlaceholderDescriber, readPage, initial, hydratedRoute, write };
 }
 
+/** The server's own text and code, led by a plain sentence when the page does not exist. */
+function describePageLoadError({ error, t }: { error: unknown; t: (key: string) => string }): string {
+  const message = describeApiError({ e: error, fallback: t("failed to load page") });
+  if (!(error instanceof AdminApiError) || !error.code) return message;
+  const detail = `${message} (${error.code})`;
+  return error.code === "ENTRY_NOT_FOUND" ? `${t("This page does not exist.")} ${detail}` : detail;
+}
+
 export function usePageEditorHydration(input: ReturnType<typeof usePageEditorWorkspace>, _optional = {}): void {
   const { routeSlug, deps, navigate, t, locale, initial, hydratedRoute, setPage, setError, setTitle, setSlug, setStatus, setTemplateChoice, setSavedTemplateChoice, setAvailableTemplates, setActiveThemeId, setActiveThemeApiVersion, setActiveThemeTier, setHtml, setSavedHtml } = input;
 
@@ -135,8 +144,8 @@ export function usePageEditorHydration(input: ReturnType<typeof usePageEditorWor
         const canonicalPath = canonicalPageRedirect({ post, routeSlug, deps });
         if (canonicalPath) navigate(canonicalPath, { replace: true });
       })
-      .catch(() => {
-        if (!cancelled) setError(t({ locale, key: "failed to load page" }));
+      .catch((error: unknown) => {
+        if (!cancelled) setError(describePageLoadError({ error, t: (key) => t({ locale, key }) }));
       });
     return () => {
       cancelled = true;

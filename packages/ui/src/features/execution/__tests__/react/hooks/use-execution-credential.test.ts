@@ -39,7 +39,7 @@ describe('write-only credential lifecycle', () => {
     await act(async () => {});
     rerender({ byok: { ...initial, apiKey: 'newer-draft', model: 'newer-model' } });
     await act(async () => { release(stored); await saved; });
-    expect(patches).toEqual([{ apiKey: 'test-draft' }]);
+    expect(patches).toEqual([{ apiKey: 'test-draft', protocol: 'openai', providerId: null, baseUrl: 'https://example.test' }]);
     expect(cleared).toEqual([]);
     await act(async () => { await result.current.saveSettings(); });
     expect(patches[1]).toEqual({ protocol: 'openai', providerId: null, baseUrl: 'https://example.test', model: 'newer-model' });

@@ -79,6 +79,7 @@ describe('createExecuteDelegatedToolTool', () => {
     for (const tool of tools) {
       expect(tool.description).toContain('Never say an action has started until its tool result explicitly says it started');
       expect(tool.description).toContain('awaiting_approval');
+      expect(tool.description).toContain('shows any required approval card by itself');
       expect(tool.description).toContain('started:false');
     }
   });

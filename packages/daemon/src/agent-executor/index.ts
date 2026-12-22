@@ -94,6 +94,7 @@ export {
   type AgentExecutorCompatibility,
   type AgentRuntimeEventTranslation,
   type AgentExecutorErrorCode,
+  type AgentExecutorErrorDetails,
   AgentExecutorError,
   type AgentExecutorRunInput,
   type AgentExecutor,

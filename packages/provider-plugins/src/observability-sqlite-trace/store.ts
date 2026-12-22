@@ -126,7 +126,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
   const ids = createTraceIdentifiers(settings);
   const admit = admitIdentifiers(report);
   const maintenance = required.retention === undefined ? undefined : createRetentionMaintenance({
-    path: required.path, tags: settings.tags, retention: required.retention,
+    tags: settings.tags, retention: required.retention,
     serialize: work => schedule(required.open, work), report,
   });
   const queue = createWriteQueue({

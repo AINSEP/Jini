@@ -319,6 +319,26 @@ describe('SourceConfigItemCard', () => {
       expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     });
 
+    it('shows the specs for the draft, and stays open with the reason when the save is refused', async () => {
+      const user = userEvent.setup();
+      const onUpdate = vi.fn().mockResolvedValue({ ok: false, message: 'a streamable_http server needs a URL' });
+      const source: SourceConfigItem = { id: 's1', label: 'S', fields: { transport: 'stdio' } };
+      const transport: SourceFieldSpec = { key: 'transport', label: 'Transport', kind: 'text' };
+      render(<SourceConfigItemCard {...baseProps({ source, fieldSpecs: [transport], onUpdate,
+        fieldSpecsForDraft: (draft) => draft.transport === 'stdio' ? [transport] : [transport, URL_FIELD] })} />);
+      await user.click(screen.getByRole('button', { name: 'S' }));
+      await user.click(screen.getByRole('button', { name: 'Edit' }));
+      expect(screen.queryByLabelText('URL')).toBeNull();
+
+      await user.clear(screen.getByLabelText('Transport'));
+      await user.type(screen.getByLabelText('Transport'), 'streamable_http');
+      expect(screen.getByLabelText('URL')).toBeTruthy();
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+
+      expect((await screen.findByRole('alert')).textContent).toBe('a streamable_http server needs a URL');
+      expect(screen.getByRole('button', { name: 'Save' })).toBeTruthy();
+    });
+
     it('discards edits when Cancel is clicked, without calling onUpdate', async () => {
       const source: SourceConfigItem = { id: 's1', fields: { url: 'https://a.example' } };
       const onUpdate = vi.fn();

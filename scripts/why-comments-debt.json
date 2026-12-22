@@ -2898,6 +2898,37 @@
       "reason": "Obsolete: the hand-written token pattern it explained is gone. es-module-lexer finds the specifiers now, and the new comment says why."
     },
     { "id": "ecc72a44ba06", "reason": "Obsolete: ChatPane has a `reporter` prop now, so the test passes one instead of wrapping the queue hook." },
-    { "id": "f1ab94178ba5", "reason": "Obsolete: a removed source no longer keeps its snapshot. Its session is closed and the snapshot dropped, and the test's new comment says so." }
+    {
+      "id": "36b7c3f953fa",
+      "reason": "Obsolete: the route no longer reads defaultPageSkeleton (a doc page is born with the submitted HTML); the field is marked deprecated."
+    },
+    {
+      "id": "278b2a32d851",
+      "reason": "Obsolete: the mapping now has three kinds and names each source; the test header describes the new behaviour."
+    },
+    {
+      "id": "2daa67c94527",
+      "reason": "Obsolete: widgets now discloses three kinds (region, embed, field), and the type itself lists them."
+    },
+    {
+      "id": "831098ccce18",
+      "reason": "Obsolete: the key patch now carries the endpoint with the key; the replacement comment states what it must never send."
+    },
+    { "id": "f1ab94178ba5", "reason": "Obsolete: a removed source no longer keeps its snapshot. Its session is closed and the snapshot dropped, and the test's new comment says so." },
+    { "id": "c210bea29f2a", "reason": "Obsolete: the collapse button draws a panel icon with a chevron per state, so nothing is flipped by CSS any more. The new comment explains the inline transform." },
+    { "id": "f0741a59002b", "reason": "Obsolete: the rule it stated was wrong, because the dialog's own padding also targets the dialog. The new comment states the press-and-release rule." },
+    { "id": "dc8ed3d687ca", "reason": "Obsolete: the Add server button is removed while the form is open, so its aria-expanded no longer mirrors this flag. The new comment says so." },
+    {
+      "id": "e7ff4f95f006",
+      "reason": "Obsolete: candidates are now read outside the write transaction so that no write waits for the scan, and each delete checks eligibility again. The header of retention-pruning.ts says so. The sentence about an expired batch and younger rows is kept there."
+    },
+    {
+      "id": "5138a5d542f6",
+      "reason": "Replaced: the doc comment on the pruning entry point in retention-pruning.ts now says that the host measures the storage in use."
+    },
+    {
+      "id": "0ca2494e6bc7",
+      "reason": "Obsolete: the function that measured the WAL file is gone. Storage is measured from the pages in use, so databases without a WAL need no special case."
+    }
   ]
 }

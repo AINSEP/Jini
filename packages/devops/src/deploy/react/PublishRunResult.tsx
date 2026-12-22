@@ -9,7 +9,7 @@ export interface PublishRunResultProps {
   readonly classes: { readonly success: string; readonly error: string };
   run: {
     status: 'idle' | 'running' | 'completed' | 'errored';
-    result?: { ok: true; url: string } | { ok: false; message: string };
+    result?: { ok: true; url: string; formsWarning?: { message: string } } | { ok: false; message: string };
     error?: string;
   };
   publishedLabel: string;
@@ -29,7 +29,8 @@ export function PublishRunResult({ run, publishedLabel, linkLabel, linkHandle, c
   // wrong — verified live against a real triggered publish with no credential configured, which
   // settles to `status: "errored"` with a full `result.message`, not an empty `run.error`.
   if (run.result?.ok) {
-    return (
+    const warning = run.result.formsWarning?.message;
+    const link = (
       <p className={classes.success}>
         {publishedLabel}{" "}
         <a
@@ -43,6 +44,8 @@ export function PublishRunResult({ run, publishedLabel, linkLabel, linkHandle, c
         </a>
       </p>
     );
+    // The publish succeeded; the warning sits under the link, styled as something to act on.
+    return warning ? <>{link}<p className={classes.error} role="alert">{warning}</p></> : link;
   }
   const message = run.result ? run.result.message : run.error;
   // A structured failure still announces an alert when its message is empty.

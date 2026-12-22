@@ -1,5 +1,6 @@
 import type { ExternalMcpSettingsPanelProps } from "./ExternalMcpSettingsPanel.js";
 import type { Translate } from "@jini-ai/core/text";
+import { useEffect, useRef, type KeyboardEvent } from "react";
 type SourceConfigItem = Awaited<ReturnType<ExternalMcpSettingsPanelProps["dependencies"]["port"]["fetchSources"]>>[number];
 type SourceFieldSpec = ReturnType<ExternalMcpSettingsPanelProps["deps"]["buildExternalMcpFieldSpecs"]>[number];
 type SourceConfigList = ReturnType<ExternalMcpSettingsPanelProps["hooks"]["useWiredSourceConfigListHook"]>;
@@ -18,12 +19,23 @@ export function ExternalMcpAddFormSection(props: {
   testResult: SourceConfigList["testResults"][string] | undefined;
   onTest: () => void;
   onCancel: () => void;
+  /** Escape: closes the form and keeps the draft, unlike `onCancel`. */
+  onClose?: (() => void) | undefined;
 }, _optional = {}) {
+  const container = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (props.open) container.current?.querySelector<HTMLElement>("input, select, textarea")?.focus();
+  }, [props.open]);
+  const onKeyDown = (event: KeyboardEvent) => {
+    // An open combobox or an input method may already be using Escape.
+    if (event.key === "Escape" && !event.defaultPrevented && !event.nativeEvent.isComposing) props.onClose?.();
+  };
   const { SourceConfigAddForm } = props.kit;
   const { EXTERNAL_MCP_ADD_FORM_HANDLE } = props.deps;
   if (!props.open) return null;
   const { fieldSpecs, addForm, canTest, testing, testResult, onTest, onCancel } = props;
   return (
+    <div ref={container} onKeyDown={onKeyDown}>
     <SourceConfigAddForm
       fieldSpecs={fieldSpecs}
       values={addForm.values}
@@ -41,6 +53,7 @@ export function ExternalMcpAddFormSection(props: {
       agentHandle={EXTERNAL_MCP_ADD_FORM_HANDLE}
       onCancel={onCancel}
     />
+    </div>
   );
 }
 
@@ -93,6 +106,13 @@ export function ExternalMcpSettingsHeader({ kit, showTitle, t, tDrift, toggleFor
   banner: SourceConfigList['error'];
 }, _optional = {}) {
   const { Icon } = kit;
+  const trigger = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(formOpen);
+  useEffect(() => {
+    // The trigger is removed while the form is open, so closing has to put focus back on it.
+    if (wasOpen.current && !formOpen) trigger.current?.focus();
+    wasOpen.current = formOpen;
+  }, [formOpen]);
   return <>
       <div className="external-mcp-head">
         <div>
@@ -105,15 +125,18 @@ export function ExternalMcpSettingsHeader({ kit, showTitle, t, tDrift, toggleFor
               instead of the package's translator. */}
           <p className="external-mcp-subtitle">{tDrift("Third-party tools for your coding agent.")}</p>
         </div>
-        <button
-          type="button"
-          className="external-mcp-add-button"
-          onClick={toggleForm}
-          aria-expanded={formOpen}
-        >
-          <Icon name="plus" size={14} />
-          <span>{t("Add server")}</span>
-        </button>
+        {formOpen ? null : (
+          <button
+            ref={trigger}
+            type="button"
+            className="external-mcp-add-button"
+            onClick={toggleForm}
+            aria-expanded={false}
+          >
+            <Icon name="plus" size={14} />
+            <span>{t("Add server")}</span>
+          </button>
+        )}
       </div>
 
       {banner ? (

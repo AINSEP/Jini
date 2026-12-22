@@ -10,7 +10,7 @@ import type { PptxSummary, SlideCapture } from '../src/slides/slide-ports.js';
 import { readSlideText, slideTextScript, type SlideText } from '../src/slides/text-layer.js';
 import { blankSlide, createDeckStore, createDeckPort, createMemoryDeckPersistence, pointsFrom, slidesHash, deckIdFromHash, presentationFromHash } from '../src/slides.js';
 import { deckChannels, chatDeckComponentId } from '../src/slides/compatibility.js';
-import { createSlideDocuments, compileSlideCss, sanitizeSlide, sanitizeStyle } from '../src/slides/html.js';
+import { createSlideDocuments, compileSlideCss, sanitizeSlide, sanitizeSlideHtml, sanitizeStyle } from '../src/slides/html.js';
 import { registerDeckCommands, registerSlideReview, type SlideToolRegistry } from '../src/slides/tools.js';
 import { ensureSchema, openSlideDecks, openSlideMarkups, slidesMigrations, type SlidesSqlitePort } from '../src/slides/sqlite.js';
 
@@ -240,6 +240,22 @@ it('keeps underlined and struck text in slide HTML', () => {
   expect(sanitizeSlide({ layout: 'html', html, title: '', notes: '', section: '', footnote: '', chrome: true })).toMatchObject({ html });
 });
 
+it('keeps the text of passive unknown tags and removes active elements whole', () => {
+  const clean = (html: string) => sanitizeSlideHtml(html);
+  expect(clean('<p><a href="javascript:alert(1)" onclick="alert(1)">Read <font color="red">more</font></a></p>'))
+    .toBe('<p>Read more</p>');
+  expect(clean('<my-card onmouseover="alert(1)"><p onclick="alert(1)">Hi</p></my-card>')).toBe('<p>Hi</p>');
+  expect(clean('<center><script>alert(1)</script><a><iframe src="x"></iframe><img src="x" onerror="alert(1)">ok</a></center>'))
+    .toBe('<img>ok');
+  for (const tag of ['script', 'iframe', 'object', 'noscript', 'noembed', 'textarea', 'template', 'xmp', 'button', 'select']) {
+    expect(clean(`<${tag}>payload</${tag}>`)).toBe('');
+  }
+  expect(clean('<math><mi><a>x</a></mi></math>')).toBe('');
+  expect(clean('<svg><a href="javascript:alert(1)"><text>x</text></a><foreignObject><p>y</p></foreignObject></svg>'))
+    .toBe('<svg></svg>');
+  expect(clean('<my-card>'.repeat(5000) + 'deep')).toBe('');
+});
+
 describe('Editable PowerPoint text', () => {
   const deck = { id: 'deck', revision: 1, title: 'Deck', theme: 'paper' as const, canUndo: false,
     slides: [{ id: 'one', content: blankSlide('title') }] };
@@ -351,6 +367,20 @@ describe('Editable PowerPoint export tool', () => {
     await expect(registrations.get('deck.export')!({ id: saved.id, format: 'pptx' }))
       .resolves.toMatchObject({ editableSlides: 1, pictureSlides: 0 });
   });
+});
+
+it('draws bar, line and pie chart slides and keeps horizontal bars without a type', async () => {
+  const documents = createSlideDocuments({ compileCss: async () => '', assets: {
+    chart: async () => ({ series: 'Revenue', points: [{ label: 'North', value: 3 }, { label: 'South', value: 1 }] }),
+    image: async () => new Uint8Array() } });
+  const source = { reference: 'LIB:00000000-0000-4000-8000-000000000001' as const, worksheet: '', range: 'A1:B3', headers: true };
+  const render = (chartType?: 'bar' | 'line' | 'pie') => documents({ id: 'deck', revision: 1, title: 'Deck', theme: 'paper', canUndo: false,
+    slides: [{ id: 'slide', content: { layout: 'chart', title: 'Sales', notes: '', source, chartType } }] }, 0);
+
+  expect(await render()).toContain('style="left:0%;width:100%"');
+  expect(await render('bar')).toContain('<rect class="fill-accent" x="100" y="10" width="300" height="280">');
+  expect(await render('line')).toContain('<polyline class="stroke-accent"');
+  expect(await render('pie')).toContain('A1 1 0 1 1');
 });
 
 // linkedom has no layout or styles, so both are stubbed: data-style and data-rect describe each element.

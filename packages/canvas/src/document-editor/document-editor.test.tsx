@@ -139,6 +139,17 @@ describe('document editor', () => {
     expect(onChange.mock.calls[0]?.[0]).toContain('src="data:image/png;base64,iVBORw=="');
   });
 
+  it('keeps the font, size and color of saved text when it is reopened', async () => {
+    stubResizeObserver();
+    const handle = createRef<WordProcessorHandle>();
+    render(<WordProcessor html='<p><span style="font-family: Georgia; font-size: 18pt; color: red">Styled</span> <span style="line-height: 2">plain</span></p>'
+      label="Draft" handle={handle} Glyph={() => null} onChange={vi.fn()} onSelection={vi.fn()} />);
+    await waitFor(() => expect(handle.current?.read().html).toContain('Styled'));
+    const { html } = handle.current!.read();
+    expect(html).toMatch(/<span style="font-family: ?Georgia; ?font-size: ?18pt; ?color: ?red;?">Styled<\/span>/u);
+    expect(html.match(/<span/gu)).toHaveLength(1);
+  });
+
   it('applies the current HTML revision and refuses stale and read-only writes', async () => {
     stubResizeObserver();
     const handle = createRef<WordProcessorHandle>();

@@ -1,5 +1,6 @@
 import type { Logger } from '@jini-ai/core/primitives';
 import { FolderChips } from './FolderChips.js';
+import { TerminalNotice } from './TerminalNotice.js';
 import { projectAcceptedInputEvents } from '../../core/accepted-input.js';
 import { MID_RUN_USER_MESSAGE_EXT_EVENT_NAME } from './MidRunUserMessage.js';
 import { useSurfaceAnswerContexts } from './mcp-ui-question-input.js';
@@ -237,10 +238,6 @@ function messageAwaitingAnswer(
   return runStreaming === true && runInProgress && isAwaitingAnswer({ events }, { isAnsweredCard });
 }
 
-function terminalNoticeClassName(runStatus: ChatMessage['runStatus']): string {
-  return runStatus === 'canceled' ? 'jini-chat-pane__notice' : 'jini-message-error';
-}
-
 export function AssistantMessageFooter(
   { message, usageEvent, showUsageTotal, terminalNotice, pending, runInProgress, runStreaming, runSending, sendingLabel, visibleContent, isAnsweredCard, renderMessageActions, onFork, useTHook = useT }: {
     message: ChatMessage; usageEvent: ChatUsageSummary | undefined; showUsageTotal: boolean; terminalNotice: string | null;
@@ -263,7 +260,7 @@ export function AssistantMessageFooter(
       ) : null}
       {usageEvent ? <UsageSummary usage={usageEvent} showTotal={showUsageTotal} message={message}
         awaitingAnswer={isAwaitingAnswer({ events: message.events }, { isAnsweredCard })} /> : null}
-      {terminalNotice ? <div className={terminalNoticeClassName(message.runStatus)} role="status">{t(terminalNotice)}</div> : null}
+      {terminalNotice ? <TerminalNotice message={message} notice={terminalNotice} /> : null}
       {runInProgress ? <RunActivityLine runKey={message.runId} startedAt={message.startedAt} events={message.events} active={pending || (runStreaming === true && runInProgress)} isAnsweredCard={isAnsweredCard}
         sending={runSending} sendingLabel={sendingLabel} /> : null}
   </>;

@@ -21,6 +21,7 @@ export type { DnsLookupAddress, DnsLookupFn } from './ssrf-guard.js';
 export type {
   MediaDispatchEngine,
   MediaDispatchEngineOptions,
+  ImageAssetPolicy,
   MediaDispatchEngineRequired,
   VendorAdapterLookup,
   MediaGenerationRequest,

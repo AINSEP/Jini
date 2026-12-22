@@ -18,10 +18,15 @@ export interface PushToTalkSnapshot {
   state: PushToTalkState;
 }
 
+/** Names the control holding the mic, for example "pointer" or "space". `object &` keeps a handler
+ *  typed to accept this usable directly as a DOM event handler. */
+export type HoldInput = object & { readonly trigger?: string | undefined };
+
 export interface HoldActions {
-  startHold(): boolean;
-  endHold(): void;
-  cancelHold(): void;
+  startHold(input?: HoldInput): boolean;
+  /** Ignored when both this call and the start name a trigger, and they differ. */
+  endHold(input?: HoldInput): void;
+  cancelHold(input?: HoldInput): void;
 }
 
 interface Session extends HoldActions {
@@ -32,6 +37,7 @@ interface Session extends HoldActions {
 interface Attempt {
   capture: PushToTalkCapture;
   cancelled: boolean;
+  trigger?: string | undefined;
   stopWaiting?: () => void;
 }
 
@@ -186,7 +192,7 @@ interface SessionInputForStart {
   endHold: HoldActions["endHold"];
 }
 
-function createStarter({ memory, source, endHold }: SessionInputForStart): () => boolean {
+function createStarter({ memory, source, endHold }: SessionInputForStart): HoldActions["startHold"] {
   const { getSnapshot, transition, getAttempt, setAttempt } = memory;
 
   async function settleStart(attempt: Attempt): Promise<void> {
@@ -205,7 +211,7 @@ function createStarter({ memory, source, endHold }: SessionInputForStart): () =>
     }
   }
 
-  function startHold(): boolean {
+  function startHold(input?: HoldInput): boolean {
     const { availability, state } = getSnapshot();
     if (source === null || availability?.available !== true) return false;
     // A released permission attempt no longer owns the next gesture.
@@ -213,7 +219,7 @@ function createStarter({ memory, source, endHold }: SessionInputForStart): () =>
     setAttempt(null);
     transition({ type: "start" });
     try {
-      const attempt = { capture: source.createCapture(), cancelled: false };
+      const attempt = { capture: source.createCapture(), cancelled: false, trigger: input?.trigger };
       setAttempt(attempt);
       void settleStart(attempt);
     } catch (error) {
@@ -237,8 +243,14 @@ function createReleaser({ memory, deliver }: { memory: SessionMemory; deliver: S
     else void discard(attempt);
   }
 
-  function cancelHold(): void {
+  function ownedAttempt(input: HoldInput | undefined): Attempt | null {
     const attempt = getAttempt();
+    const other = input?.trigger !== undefined && attempt?.trigger !== undefined && input.trigger !== attempt.trigger;
+    return other ? null : attempt;
+  }
+
+  function cancelHold(input?: HoldInput): void {
+    const attempt = ownedAttempt(input);
     if (!attempt) return;
     transition({ type: "cancel" });
     // A pending grant can settle the resting indicator until a new hold takes ownership.
@@ -246,8 +258,8 @@ function createReleaser({ memory, deliver }: { memory: SessionMemory; deliver: S
     void discard(attempt);
   }
 
-  function endHold(): void {
-    const attempt = getAttempt();
+  function endHold(input?: HoldInput): void {
+    const attempt = ownedAttempt(input);
     if (!attempt) return;
     const { status } = getSnapshot().state;
     if (status === "requesting-mic") {

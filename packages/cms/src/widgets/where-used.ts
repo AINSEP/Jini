@@ -6,7 +6,7 @@
  * Architectural role:
  * This is a response SHAPER, not transport. It maps `entry_refs` rows — this domain's own
  * reference-integrity index (`core/entry-refs`) — onto the disclosure vocabulary widgets speaks
- * (`region` | `embed`). It touches no `Response`, no status code, and no error mapping; those stay
+ * (`region` | `embed` | `field`). It touches no `Response`, no status code, and no error mapping; those stay
  * in the HTTP layer.
  *
  * Why it lives here rather than under the HTTP admin layer, where it used to:
@@ -24,10 +24,17 @@
  */
 import type { EntryRefRow } from "./ports.js";
 
+/** What a referencing entry, post or page is called, for a caller that wants more than its id. */
+export interface WhereUsedSource {
+  title: string;
+  /** A post's or page's kind, otherwise the entry's content type. */
+  entryKind: string;
+  slug: string;
+}
+
 /** One disclosed reference: which widgets-level location holds it, and where inside that source. */
-export interface WhereUsedReference {
-  /** `entry_refs` distinguishes several source kinds; widgets discloses them as exactly two. */
-  kind: "region" | "embed";
+export interface WhereUsedReference extends Partial<WhereUsedSource> {
+  kind: "region" | "embed" | "field";
   sourceEntryId: string;
   fieldPath: string;
 }
@@ -38,13 +45,49 @@ export interface WhereUsedResponse {
   references: WhereUsedReference[];
 }
 
-export function toWhereUsedResponse({ refs }: { refs: readonly EntryRefRow[] }, _optional: Record<string, never> = {}): WhereUsedResponse {
+const WHERE_USED_KINDS: Record<EntryRefRow["sourceKind"], WhereUsedReference["kind"]> = {
+  "widget-area-placement": "region",
+  "widget-embed": "embed",
+  "page-html-embed": "embed",
+  "config-field": "field",
+};
+
+export function toWhereUsedResponse(
+  { refs }: { refs: readonly EntryRefRow[] },
+  { sources }: { sources?: ReadonlyMap<string, WhereUsedSource> } = {},
+): WhereUsedResponse {
   return {
     count: refs.length,
     references: refs.map((ref) => ({
-      kind: ref.sourceKind === "widget-embed" ? "embed" : "region",
+      kind: WHERE_USED_KINDS[ref.sourceKind],
       sourceEntryId: ref.sourceEntryId,
       fieldPath: ref.fieldPath,
+      ...sources?.get(ref.sourceEntryId),
     })),
   };
+}
+
+/** The reads {@link loadWhereUsedSources} needs. Without `postRepo`, posts and pages stay unnamed. */
+export interface WhereUsedSourceDeps {
+  entryRepo: { findById(required: { workspaceId: string; id: string }): Promise<{ type: string; title: string; slug: string } | null> };
+  postRepo?: { findById(required: { workspaceId: string; id: string }): Promise<{ kind: string; title: string; slug: string } | null> } | undefined;
+}
+
+async function findWhereUsedSource({ deps, workspaceId, id }: { deps: WhereUsedSourceDeps; workspaceId: string; id: string }): Promise<WhereUsedSource | null> {
+  const entry = await deps.entryRepo.findById({ workspaceId, id });
+  if (entry) return { title: entry.title, entryKind: entry.type, slug: entry.slug };
+  const post = await deps.postRepo?.findById({ workspaceId, id });
+  return post ? { title: post.title, entryKind: post.kind, slug: post.slug } : null;
+}
+
+/** Names each distinct source behind `refs`; a source that no longer exists is left out. */
+export async function loadWhereUsedSources(
+  { refs, workspaceId, deps }: { refs: readonly EntryRefRow[]; workspaceId: string; deps: WhereUsedSourceDeps },
+): Promise<Map<string, WhereUsedSource>> {
+  const sources = new Map<string, WhereUsedSource>();
+  for (const id of new Set(refs.map((ref) => ref.sourceEntryId))) {
+    const source = await findWhereUsedSource({ deps, workspaceId, id });
+    if (source) sources.set(id, source);
+  }
+  return sources;
 }

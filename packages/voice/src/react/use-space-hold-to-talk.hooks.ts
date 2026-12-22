@@ -15,6 +15,10 @@ import {
   resolveSpaceHoldKeyUp,
   type SpaceHoldPhase,
 } from "../core/space-hold-rules.js";
+import type { HoldInput } from "./push-to-talk-session.js";
+
+/** Passed to every callback, so a release of Space never ends a hold another control started. */
+const SPACE_TRIGGER: HoldInput = { trigger: "space" };
 
 const COMPOSER_ROOT_SELECTOR = ".jini-composer";
 const COMPOSER_INPUT_SELECTOR = "textarea.jini-composer-input";
@@ -29,10 +33,10 @@ export function findComposerTextarea({ anchor }: { anchor: HTMLElement | null })
 export interface UseSpaceHoldToTalkOptions {
   anchorRef: RefObject<HTMLElement | null>;
   enabled: boolean;
-  onEngage: () => void;
-  onRelease: () => void;
+  onEngage: (input?: HoldInput) => void;
+  onRelease: (input?: HoldInput) => void;
   /** Supply a cancellation callback when teardown should discard the active hold. */
-  onCancel?: (() => void) | undefined;
+  onCancel?: ((input?: HoldInput) => void) | undefined;
 }
 
 export interface SpaceHoldBindings {
@@ -98,7 +102,7 @@ function bindHoldListeners(textarea: HTMLTextAreaElement, getCallbacks: () => Ho
   const timer = createHoldTimer(() => {
     if (textarea.value !== "" && textarea.value !== SPACE_KEY) return false;
     clearHoldSpace(textarea);
-    getCallbacks().onEngage();
+    getCallbacks().onEngage(SPACE_TRIGGER);
     return true;
   });
   const view = textarea.ownerDocument.defaultView;
@@ -111,18 +115,18 @@ function bindHoldListeners(textarea: HTMLTextAreaElement, getCallbacks: () => Ho
     if (action === "ignore") return;
     // A quick tap already typed its space on keydown; nothing is started and nothing is undone.
     timer.disarm();
-    if (action === "release") getCallbacks().onRelease();
+    if (action === "release") getCallbacks().onRelease(SPACE_TRIGGER);
   }
   function blur(): void {
     composing = false;
     // A focus change abandons the pending gesture rather than committing a quick tap.
     if (timer.phase() === "armed") clearHoldSpace(textarea);
-    if (timer.disarm()) getCallbacks().onRelease();
+    if (timer.disarm()) getCallbacks().onRelease(SPACE_TRIGGER);
   }
   function compositionStart(): void {
     // Composition can claim the key without emitting another keydown.
     composing = true;
-    if (timer.disarm()) getCallbacks().onRelease();
+    if (timer.disarm()) getCallbacks().onRelease(SPACE_TRIGGER);
   }
 
   const compositionEnd = () => { composing = false; };
@@ -142,8 +146,8 @@ function bindHoldListeners(textarea: HTMLTextAreaElement, getCallbacks: () => Ho
     if (timer.disarm()) {
       // A replacement keeps the composer alive, so an engaged hold can finish normally.
       const { onRelease, onCancel } = getCallbacks();
-      if (reason === "replace") onRelease();
-      else (onCancel ?? onRelease)();
+      if (reason === "replace") onRelease(SPACE_TRIGGER);
+      else (onCancel ?? onRelease)(SPACE_TRIGGER);
     }
   };
 }

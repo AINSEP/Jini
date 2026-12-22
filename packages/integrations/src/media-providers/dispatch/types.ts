@@ -117,7 +117,18 @@ export interface MediaDispatchEngineRequired {
   readonly guardedFetch: MediaGuardedFetch;
 }
 
-export interface MediaDispatchEngineOptions extends Omit<MediaOutboundOptions, 'httpClient' | 'guardedFetch'> {
+/** Host limits on what the OpenAI-shaped image adapter accepts back. */
+export interface ImageAssetPolicy {
+  /**
+   * Origins a returned image URL may be downloaded from, such as `https://images.example.com`.
+   * An empty list allows inline bytes only. Omitted: any address the outbound guard accepts.
+   */
+  readonly imageAssetOrigins?: readonly string[];
+  /** Fail on bytes that are not PNG, JPEG or WebP instead of labelling them `.png`. */
+  readonly requireKnownImageBytes?: boolean;
+}
+
+export interface MediaDispatchEngineOptions extends Omit<MediaOutboundOptions, 'httpClient' | 'guardedFetch'>, ImageAssetPolicy {
   /** Per-provider credentials, keyed by provider id (see `providers.ts`'s `MEDIA_PROVIDERS` for valid ids). */
   readonly credentials?: Readonly<Record<string, ProviderCredentials>>;
   /**
@@ -150,7 +161,7 @@ export interface MediaDispatchEngine {
 }
 
 /** Internal: per-generation context threaded into every `render*` provider function. */
-export interface RenderContext extends MediaOutboundOptions, MediaRenderContext {
+export interface RenderContext extends MediaOutboundOptions, MediaRenderContext, ImageAssetPolicy {
   readonly surface: MediaSurface;
   readonly model: string;
   readonly length: number | undefined;

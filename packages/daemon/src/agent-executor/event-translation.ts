@@ -1,3 +1,4 @@
+import { redactValue } from '@jini-ai/core';
 import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { observeStartupPayload } from './startup-timing.js';
 import { processExitCause } from '../run-failure.js';
@@ -145,7 +146,7 @@ export function translateToolResultEvent({ rawEvent }: { readonly rawEvent: Reco
     payload: {
       type: 'tool_result',
       toolUseId: asString({ value: rawEvent.toolUseId }),
-      content: asString({ value: rawEvent.content }),
+      content: String(redactValue({ value: asString({ value: rawEvent.content }) }, { redactPii: false })),
       ...(delegatedToolUseId !== undefined ? { delegatedToolUseId } : {}),
       ...(isError !== undefined ? { isError } : {}),
       // Parsers move a result's images here (see agent-runtime's `splitMcpResultImages`); dropping

@@ -141,10 +141,10 @@ export function mountSheetGrid({ container, name, document, onChange, onEditing,
       editing: () => workbook.isCellEditing(),
       capture: () => JSON.stringify(workbook.save()),
       finishEditing,
-      edits: async (input: Record<string, never>) => {
-        await finishEditing(input);
+      edits: async ({ since = document.worksheets }: { since?: Worksheet[] }) => {
+        await finishEditing({});
         const snapshot = workbook.save();
-        return document.worksheets.flatMap((sheet, index) => {
+        return since.flatMap((sheet, index) => {
           const id = snapshot.sheetOrder[index] ?? idFor({ index });
           const grid = snapshot.sheets[id];
           if (!grid) throw new OfficeError('invalid-data', 'Restore the original worksheets before saving a copy.');

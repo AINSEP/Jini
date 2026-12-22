@@ -189,7 +189,7 @@ export function mapPublishOutcomeToToolResult(
 ): { result: unknown; outcome: SurfaceEmission } {
   const state = !outcome.ok ? "failure" : outcome.ok === "partial" ? "partial" : "success";
   const message = !outcome.ok ? outcome.message : [
-    outcome.ok === "partial" ? outcome.message : `Published live at ${outcome.url}.`, outcome.consentWarning,
+    outcome.ok === "partial" ? outcome.message : `Published live at ${outcome.url}.`, outcome.consentWarning, outcome.formsWarning?.message,
   ].filter(Boolean).join(" ");
   return {
     result: publishOutcomeToolResult({ outcome }),
@@ -213,6 +213,7 @@ export function publishOutcomeToolResult({ outcome }: { outcome: StaticPublishOu
     ...(outcome.deploymentId !== undefined ? { deploymentId: outcome.deploymentId } : {}),
     ...(outcome.basePath !== undefined ? { basePath: outcome.basePath } : {}),
     ...(outcome.consentWarning ? { consentWarning: outcome.consentWarning } : {}),
+    ...(outcome.formsWarning ? { formsWarning: outcome.formsWarning } : {}),
     ...(outcome.ok === "partial" ? { reachable: false, message: outcome.message } : { reachable: true }),
   };
 }

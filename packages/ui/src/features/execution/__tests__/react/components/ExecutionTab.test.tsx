@@ -59,7 +59,7 @@ describe('ExecutionTab', () => {
         presets={PRESETS}
       />,
     );
-    expect(screen.getByRole('tab', { name: /BYOK/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: /API key/ })).toHaveAttribute('aria-selected', 'true');
 
     await userEvent.click(screen.getByRole('tab', { name: /Local CLI/ }));
     expect(onConfigChange).toHaveBeenCalledTimes(1);
@@ -464,7 +464,7 @@ describe('ExecutionTab', () => {
   it('renders translated copy when mounted under an I18nProvider with a matching dictionary', () => {
     render(
       <I18nProvider
-        dictionaries={{ fr: { 'Local CLI': 'CLI locale', BYOK: 'Clés perso', Protocols: 'Protocoles' } }}
+        dictionaries={{ fr: { 'Local CLI': 'CLI locale', 'API key': 'Clés perso', Protocols: 'Protocoles' } }}
         initialLocale="fr"
       >
         <ExecutionTab
@@ -476,7 +476,7 @@ describe('ExecutionTab', () => {
       </I18nProvider>,
     );
     expect(screen.getByText('CLI locale')).toBeInTheDocument();
-    expect(screen.getByText('Clés perso')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /Clés perso/ })).toBeInTheDocument();
     expect(screen.getByText('Protocoles')).toBeInTheDocument();
   });
 });
@@ -531,7 +531,7 @@ describe('ExecutionTab — agentHandle', () => {
       />,
     );
     expect(screen.getByRole('tab', { name: /Local CLI/ })).toHaveAttribute(AGENT_ELEMENT_ATTRIBUTE, 'settings-execution-mode-local-cli');
-    expect(screen.getByRole('tab', { name: /BYOK/ })).toHaveAttribute(AGENT_ELEMENT_ATTRIBUTE, 'settings-execution-mode-byok');
+    expect(screen.getByRole('tab', { name: /API key/ })).toHaveAttribute(AGENT_ELEMENT_ATTRIBUTE, 'settings-execution-mode-byok');
     expect(screen.getByRole('tab', { name: /Anthropic/ })).toHaveAttribute(AGENT_ELEMENT_ATTRIBUTE, 'settings-execution-protocol-anthropic');
     // The BYOK card is a distinct nested component with its own sub-handle namespace
     // (`settings-execution-byok-*`) — proving the chain wires through, not just the top level.

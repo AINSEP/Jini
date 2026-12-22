@@ -20,6 +20,7 @@ import type {
   DefaultModelResolution,
   ModelIdentityKind,
 } from '@jini-ai/core/contracts/agents';
+import { isRetiredAgentId } from '@jini-ai/core/contracts/agents';
 import type { DaemonRouteHost } from './route-host.js';
 import { gatedJsonRoute, type DaemonRoute } from './route-table.js';
 
@@ -90,7 +91,7 @@ export const agentRescanRoute = defineJsonRoute<void, AgentListResponse, AgentsH
 
 /** Retired CLI inventories can survive in a host cache; never advertise them over this route. */
 function activeAgents(agents: readonly AgentSummary[]): readonly AgentSummary[] {
-  return agents.filter((agent) => agent.id !== 'gemini');
+  return agents.filter((agent) => !isRetiredAgentId({ id: agent.id }));
 }
 
 /** The read and explicit-rescan agent discovery routes as data; the rescan sits behind the same-origin gate its spec declares. */

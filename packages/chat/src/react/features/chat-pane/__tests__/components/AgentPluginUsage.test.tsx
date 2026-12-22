@@ -15,6 +15,10 @@ describe('automatic plugin usage chip', () => {
     expect(screen.getByText('UI/UX Design')).toBeInTheDocument();
     expect(readAgentPluginChatState({ conversationId: 'c' }).excluded).toEqual(['theme']);
   });
+  it('shows a chip that only has an id as words', () => {
+    render(<AgentPluginUsage conversationId="c" messages={[{ ...messages[0]!, events: [{ kind: 'ext', name: 'agent_plugins', data: { conversationId: 'c', state: { decision: null, excluded: [] }, plugins: [{ id: 'email-lifecycle', name: 'email-lifecycle' }] } }] }]} />);
+    expect(screen.getByRole('button', { name: 'Stop using Email Lifecycle' })).toBeInTheDocument();
+  });
   it('shows nothing for an Off event or a different conversation', () => {
     const { rerender } = render(<AgentPluginUsage conversationId="other" messages={messages} />);
     expect(screen.queryByRole('status')).toBeNull();

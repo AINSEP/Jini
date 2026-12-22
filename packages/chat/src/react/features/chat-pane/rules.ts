@@ -1,5 +1,6 @@
 import { resolveChatPaneReadiness, type ReadinessAgent } from './readiness.js';
 import { concreteModelOptions, defaultReasoningFor, modelReasoningOptions } from '@jini-ai/agent-runtime/model-selection';
+import { isRetiredAgentId } from '@jini-ai/core/contracts/agents';
 import { configuredPickerModel, isConcretePickerModel } from './model-options.js';
 import type { ChatMessage } from '@jini-ai/chat';
 import { isTerminalRunStatus } from '../../../core/messages.js';
@@ -32,7 +33,7 @@ function selectionOf({ agentId, model, reasoning }: {
 }
 
 export function isSelectableAgent(agent: ChatPaneAgent): boolean {
-  return agent.id !== 'gemini' && agent.available !== false;
+  return !isRetiredAgentId({ id: agent.id }) && agent.available !== false;
 }
 
 /** A concrete custom model passes through when the agent accepts one; anything else must be on the picker list. */

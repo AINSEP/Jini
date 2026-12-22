@@ -26,6 +26,7 @@ test("every Members agent tool keeps its exact permission, side effect and stric
     { name: "members_get_by_id", ...read, inputSchema: ID_ONLY, actorClassRule: undefined },
     { name: "members_delete", ...write, inputSchema: ID_ONLY, actorClassRule: undefined },
     { name: "members_disable", ...write, inputSchema: ID_ONLY, actorClassRule: undefined },
+    { name: "members_enable", ...write, inputSchema: ID_ONLY, actorClassRule: undefined },
     { name: "members_request_magic_link", ...write, inputSchema: { type: "object", additionalProperties: false, required: ["email"], properties: { email: { type: "string" }, redirectPath: { type: "string" } } }, actorClassRule: undefined },
   ]);
 });

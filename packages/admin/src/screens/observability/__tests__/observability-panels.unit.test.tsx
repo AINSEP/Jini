@@ -139,14 +139,17 @@ it("loads tool-gap metadata, shows failure on refresh, then shows an empty recov
   expect(panel.getByRole("status")).toHaveTextContent("Loading…");
   await act(async () => resolve({ entries }));
   const bash = within(panel.getByText("redacted command").closest("article")!);
-  expect(bash.getByText(gap.at)).toHaveAttribute("datetime", gap.at);
-  expect(bash.getByText("docs · Chat: thread-7")).toBeVisible();
-  expect(bash.getByText(/agent-a · Bash · Tool gap/)).toBeVisible();
+  expect(bash.queryByText(gap.at)).toBeNull();
+  expect(bash.getByText("Bash")).toBeVisible();
+  expect(bash.getByText("agent-a")).toBeVisible();
+  expect(bash.getByText("Tool gap")).toBeVisible();
+  expect(bash.getByText("docs")).not.toBeVisible();
+  expect(bash.getByText("Chat: thread-7")).not.toBeVisible();
   expect(bash.getByText("No shell capability selected")).toBeVisible();
   const edit = within(panel.getByText("metadata only").closest("article")!);
   expect(edit.getByText("No Tool gap explanation was provided.")).toBeVisible();
   const native = within(panel.getByText("native action").closest("article")!);
-  expect(native.getByText("Native tool used")).toBeVisible();
+  expect(native.getAllByText("Native tool used")).toHaveLength(1);
   expect(native.queryByText("must not show on native use")).toBeNull();
 
   const user = userEvent.setup();
@@ -157,4 +160,24 @@ it("loads tool-gap metadata, shows failure on refresh, then shows an empty recov
   expect(panel.queryByRole("alert")).toBeNull();
   expect(panel.queryByRole("article")).toBeNull();
   expect(read.mock.calls).toEqual([[], [], []]);
+});
+
+it("groups identical tool gaps with a count and pages a long list", async () => {
+  const gap: ToolGapEntry = {
+    type: "tool_gap", id: "gap1", at: "2026-10-09T02:00:00Z", site: "docs", chatId: "thread-7",
+    runId: "run-3", provider: "agent-a", toolUsed: "Bash", summary: "command 0", gapLine: null,
+  };
+  const entries = [
+    ...Array.from({ length: 25 }, (_, index) => ({ ...gap, id: `g${index}`, summary: `command ${index}` })),
+    { ...gap, id: "again", at: "2026-10-09T03:00:00Z", chatId: "thread-8" },
+  ];
+  render(<ToolGapsPanel t={t} read={async () => ({ entries })} />, { wrapper });
+
+  expect(await screen.findAllByRole("article")).toHaveLength(20);
+  const repeatedRow = within(screen.getByText("command 0").closest("article")!);
+  expect(repeatedRow.getByText("×2")).toBeVisible();
+  expect(repeatedRow.getByText("Chat: thread-8")).toBeInTheDocument();
+  await userEvent.setup().click(screen.getByRole("button", { name: "Show more (5)" }));
+  expect(screen.getAllByRole("article")).toHaveLength(25);
+  expect(screen.queryByRole("button", { name: /Show more/ })).toBeNull();
 });

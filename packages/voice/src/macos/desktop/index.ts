@@ -6,3 +6,9 @@ export { speechChannels } from "./preload/channels.js";
 export type { NativeSpeechHost, NativeSpeechIpcMain } from "./native-speech-ipc.js";
 export type { SpeechIpcErrorOptions } from "./speech-ipc-errors.js";
 export type { TranscriptionPort } from "../../index.js";
+export { registerEncodedAudioIpc, MAX_ENCODED_AUDIO_BYTES } from "./encoded-audio-ipc.js";
+export type {
+  EncodedAudioIpcEvent, EncodedAudioIpcMain, EncodedAudioIpcMessages, EncodedAudioIpcOptions,
+  EncodedAudioIpcRequest, EncodedAudioSender, RegisterEncodedAudioIpcArgs,
+} from "./encoded-audio-ipc.js";
+export { encodedAudioChannel } from "./preload/channels.js";

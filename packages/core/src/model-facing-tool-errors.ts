@@ -6,7 +6,8 @@
 // made validation/not-found/permission errors look like identical crashes, preventing recovery.
 // Domains explicitly own which classes/messages are safe to expose, including anonymous callers:
 // stacks, internal paths, SQL, credentials, and another tenant's data must remain unlisted/redacted.
-import { ToolInputError, type ToolHandler, type ToolRegistration } from "./tool-registry.js";
+import { ToolInputError } from "./tool-input-errors.js";
+import type { ToolHandler, ToolRegistration } from "./tool-registry.js";
 
 // Stable code prefixes let callers match failure kinds without parsing mutable prose. Guidance is
 // only needed when the next action is unclear (such as rereading a conflicted version).
