@@ -96,7 +96,7 @@ export interface InstalledAgentPluginServers {
  * per first-seen id; the SAME ledger decides bundled eligibility. Fresh reads, no cache. */
 export async function listInstalledAgentPluginServers(input: { readonly workspaceRoot: string; readonly lifecycle: AgentPluginInstalledMcpReads }, _options = {}): Promise<readonly InstalledAgentPluginServers[]> {
   const ledger = await input.lifecycle.readBundledAgentPluginDigests({ workspaceRoot: input.workspaceRoot });
-  const installed = input.lifecycle.preferBundledAgentPluginDigests({ installed: await input.lifecycle.listInstalledPlugins({ workspaceRoot: input.workspaceRoot }), bundled: ledger });
+  const installed = input.lifecycle.preferBundledAgentPluginDigests({ installed: await input.lifecycle.listInstalledPlugins({ workspaceRoot: input.workspaceRoot }, { bundled: ledger }), bundled: ledger });
   const seen = new Set<string>();
   const out: InstalledAgentPluginServers[] = [];
   for (const plugin of installed) {

@@ -11,7 +11,8 @@ export type AgentPluginPageResponse = Fragment & { readonly timeZone?: string };
 const headers = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
 
 export interface AgentPluginPageReaderPorts<Plugin extends TrustedPluginPage> {
-  readonly findTrustedPluginPackages: (query: { workspaceId: string; filename: string; contribution: string; requireActive: true }) => Promise<readonly PluginVerdict<Plugin>[]>;
+  /** Forward `pluginId` to the lifecycle so one page file does not read every installed plugin. */
+  readonly findTrustedPluginPackages: (query: { workspaceId: string; filename: string; contribution: string; requireActive: true; pluginId?: string }) => Promise<readonly PluginVerdict<Plugin>[]>;
   /** Resolve the workspace's display timezone for an authorized plugin page. */
   readonly resolveTimeZone?: (input: { workspaceId: string; pluginId: string }) => string | undefined | Promise<string | undefined>;
   readonly readFragment: (input: { plugin: Plugin; entryPath: string }) => Promise<Fragment>;
@@ -81,7 +82,7 @@ export function createAgentPluginPageHandler<Plugin extends TrustedPluginPage>(
 ) {
   const pending = new WeakMap<Plugin, PageLoad>();
   return async ({ workspaceId, pluginId, assetPath }: { workspaceId: string; pluginId: string; assetPath?: string | undefined }): Promise<Response> => {
-    const verdicts = await ports.findTrustedPluginPackages({ workspaceId, filename: 'plugin.json', contribution: 'plugin pages', requireActive: true });
+    const verdicts = await ports.findTrustedPluginPackages({ workspaceId, filename: 'plugin.json', contribution: 'plugin pages', requireActive: true, pluginId });
     const match = verdicts.find(verdict => 'trusted' in verdict && verdict.trusted.pluginId === pluginId);
     if (!match || !('trusted' in match) || !match.trusted.readPageText) return unavailable();
     const assetBase = basePath + '/' + encodeURIComponent(pluginId) + '/assets/';

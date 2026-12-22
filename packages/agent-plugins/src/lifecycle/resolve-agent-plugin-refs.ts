@@ -1,4 +1,4 @@
-import { listInstalledPackageRoots, INSTALLED_PLUGIN_DIGEST_PATTERN } from "./installed-package-roots.js";
+import { listInstalledPackageRoots, INSTALLED_PLUGIN_DIGEST_PATTERN, type InstalledPackageRoot } from "./installed-package-roots.js";
 import { orFallback } from "@jini-ai/core/errors/idioms";
 /**
  * @file Resolves a run's pinned Agent Plugin refs (`pluginRefIds` — `run-start-context.ts`'s
@@ -203,6 +203,13 @@ function activationRefusal({ ports, pluginRefId, verdict }: {
   );
 }
 
+/** Narrows a listing so it reads less. `bundled` indexes only the shipped revision of a plugin that
+ *  has a readable one; `pluginId` indexes that plugin alone. */
+export interface InstalledPluginListing {
+  readonly bundled?: BundledAgentPluginDigests | undefined;
+  readonly pluginId?: string | undefined;
+}
+
 /** Every installed digest's `InstalledAgentPlugin`, indexed once per call to
  *  {@link resolveAgentPluginRefs} — one `readdir` plus one `createInstalledPackageIndex({ ports }).indexInstalledRoot` walk per digest.
  *  Digest directory names that do not match the expected 64-hex-character shape are skipped rather
@@ -219,17 +226,48 @@ function activationRefusal({ ports, pluginRefId, verdict }: {
 async function listInstalledPlugins({ ports, workspaceRoot }: {
   ports: AgentPluginLifecyclePorts;
   workspaceRoot: string;
-}): Promise<readonly InstalledAgentPlugin[]> {
-  const installed: InstalledAgentPlugin[] = [];
+}, { bundled, pluginId }: InstalledPluginListing = {}): Promise<readonly InstalledAgentPlugin[]> {
+  const rootsByPlugin = new Map<string, InstalledPackageRoot[]>();
   for (const root of await listInstalledPackageRoots({ ports, workspaceRoot })) {
-    try {
-      const plugin = await createInstalledPackageIndex({ ports }).indexInstalledRoot({ packageRoot: root.packageRoot, archiveDigest: root.archiveDigest });
-      if (plugin.pluginId === root.localId) installed.push(plugin);
-    } catch {
-      // One corrupt package never hides another plugin. Memory-only folders are not installs.
-    }
+    if (pluginId !== undefined && root.localId !== pluginId) continue;
+    const roots = rootsByPlugin.get(root.localId) ?? [];
+    rootsByPlugin.set(root.localId, [...roots, root]);
+  }
+  const installed: InstalledAgentPlugin[] = [];
+  for (const [localId, roots] of rootsByPlugin) {
+    installed.push(...await indexPluginRoots({ ports, roots }, { bundledDigest: bundled?.get(localId) }));
   }
   return installed;
+}
+
+/** One plugin's revisions. A readable shipped copy settles it, so the superseded ones are not
+ *  walked; a missing or corrupt one falls back to every other revision. */
+async function indexPluginRoots({ ports, roots }: {
+  ports: AgentPluginLifecyclePorts;
+  roots: readonly InstalledPackageRoot[];
+}, { bundledDigest }: { bundledDigest?: string | undefined } = {}): Promise<readonly InstalledAgentPlugin[]> {
+  const shipped = roots.find(root => root.archiveDigest === bundledDigest);
+  const preferred = shipped && await indexOwnRoot({ ports, root: shipped });
+  if (preferred) return [preferred];
+  const installed: InstalledAgentPlugin[] = [];
+  for (const root of roots) {
+    const plugin = root === shipped ? undefined : await indexOwnRoot({ ports, root });
+    if (plugin) installed.push(plugin);
+  }
+  return installed;
+}
+
+async function indexOwnRoot({ ports, root }: {
+  ports: AgentPluginLifecyclePorts;
+  root: InstalledPackageRoot;
+}): Promise<InstalledAgentPlugin | undefined> {
+  try {
+    const plugin = await createInstalledPackageIndex({ ports }).indexInstalledRoot({ packageRoot: root.packageRoot, archiveDigest: root.archiveDigest });
+    return plugin.pluginId === root.localId ? plugin : undefined;
+  } catch {
+    // One corrupt package never hides another plugin. Memory-only folders are not installs.
+    return undefined;
+  }
 }
 
 /**
@@ -284,8 +322,7 @@ async function resolveOnePluginRef({ ports, pluginRefId, packagesDir, deliveryMo
   request?: Pick<AgentPluginGuidanceSelectionOptions, 'skill' | 'file' | 'useFirstDeclaredSkill'>;
 } = {}): Promise<{ readonly ok: true; readonly section: string } | Extract<ResolveAgentPluginRefsResult, { ok: false }>> {
 
-  const installed = createBundledDigestsModule(ports).preferBundledAgentPluginDigests(await listInstalledPlugins({ ports, workspaceRoot: packagesDir }), bundledDigests);
-  const matches = installed.filter((plugin) => plugin.pluginId === pluginRefId);
+  const matches = await listInstalledPlugins({ ports, workspaceRoot: packagesDir }, { bundled: bundledDigests, pluginId: pluginRefId });
 
   if (matches.length === 0) {
     return {
@@ -414,7 +451,7 @@ function buildModule(ports: AgentPluginLifecyclePorts) {
       resolveAgentPluginRefs({ ports, pluginRefIds, workspaceLayout }, deliveryMode === undefined ? {} : { deliveryMode }),
     resolveAgentPluginSelection: (required: Omit<Parameters<typeof resolveAgentPluginSelection>[0], "ports">, optional: Parameters<typeof resolveAgentPluginSelection>[1] = {}) =>
       resolveAgentPluginSelection({ ports, ...required }, optional),
-    listInstalledPlugins: (workspaceRoot: string) => listInstalledPlugins({ ports, workspaceRoot }),
+    listInstalledPlugins: (workspaceRoot: string, listing: InstalledPluginListing = {}) => listInstalledPlugins({ ports, workspaceRoot }, listing),
     isInstalledDigestPresent: (packagesDir: string, archiveDigest: string) => isInstalledDigestPresent({ ports, packagesDir, archiveDigest }),
   };
 }

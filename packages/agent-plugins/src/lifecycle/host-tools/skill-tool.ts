@@ -272,9 +272,10 @@ export async function loadInstalledAgentPluginToolSources(ctx: {
   // Superseded installs of a BUNDLED plugin are dropped BEFORE the ambiguity guard below ever sees
   // them, by the build's own recorded answer rather than by picking one — see `bundled-digests.ts`.
   // An id that ledger has no authority over still reaches `assertSingleDigestPerPlugin` unchanged.
+  const bundled = await lifecycle.readBundledAgentPluginDigests({ workspaceRoot: workspaceLayout.root });
   const installed = lifecycle.preferBundledAgentPluginDigests({
-    installed: await lifecycle.listInstalledPlugins({ workspaceRoot: workspaceLayout.root }),
-    bundled: await lifecycle.readBundledAgentPluginDigests({ workspaceRoot: workspaceLayout.root }),
+    installed: await lifecycle.listInstalledPlugins({ workspaceRoot: workspaceLayout.root }, { bundled }),
+    bundled,
   });
 
   // Filter inactive plugins through the shared lifecycle owner

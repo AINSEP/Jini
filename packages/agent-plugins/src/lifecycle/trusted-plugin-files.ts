@@ -58,6 +58,9 @@ export interface TrustedPluginPackagesQuery {
   /** Apply the activation gate (see this file's header, gate 1). */
   readonly requireActive: boolean;
 
+  /** Judge only this installed plugin; no other plugin's package is read. */
+  readonly pluginId?: (string) | undefined;
+
   /** Return verdicts sorted by plugin id instead of installed order. */
   readonly orderByPluginId?: (boolean) | undefined;
 
@@ -129,7 +132,7 @@ function admitPage(
 function buildModule(ports: AgentPluginLifecyclePorts) {
   const readFile = ports.filesystem.readFile.bind(ports.filesystem);
   const { resolveAgentPluginActivation } = createActivationModule(ports);
-  const { preferBundledAgentPluginDigests, readBundledAgentPluginDigests } = createBundledDigestsModule(ports);
+  const { readBundledAgentPluginDigests } = createBundledDigestsModule(ports);
   const { assertContainedOnDisk } = createPackagePathsModule(ports);
   const { listInstalledPlugins } = createResolveAgentPluginRefsModule(ports);
   /**
@@ -144,7 +147,7 @@ function buildModule(ports: AgentPluginLifecyclePorts) {
   async function findTrustedPluginPackages(query: TrustedPluginPackagesQuery): Promise<readonly TrustedPluginVerdict[]> {
     const layout = ports.layout.forWorkspace({ workspaceId: query.workspaceId });
     const bundled = await readBundledAgentPluginDigests(layout.root);
-    const preferred = preferBundledAgentPluginDigests(await listInstalledPlugins(layout.root), bundled);
+    const preferred = await listInstalledPlugins(layout.root, { bundled, pluginId: query.pluginId });
     const installed = query.orderByPluginId ? [...preferred].sort((a, b) => a.pluginId.localeCompare(b.pluginId)) : preferred;
 
     const verdicts: TrustedPluginVerdict[] = [];
