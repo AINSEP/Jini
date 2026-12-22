@@ -717,6 +717,14 @@ describe('handlePromptResult', () => {
     expect(effects.fail).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ retryable: true }));
   });
 
+  it('still fails retryable after a native read with no reply', () => {
+    const state = createAcpSessionState();
+    const effects = fakeEffects({ modelUnavailableErrorCode: 'AMR_MODEL_UNAVAILABLE' });
+    handleToolCallUpdate({ state, effects, update: { toolCallId: 'r-1', kind: 'read', status: 'completed' } });
+    handlePromptResult({ state, effects, result: {} });
+    expect(effects.fail).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ retryable: true }));
+  });
+
   it('force-fails as model-unavailable when there was no model activity at all', () => {
     const state = createAcpSessionState();
     const effects = fakeEffects({ modelUnavailableErrorCode: 'AMR_MODEL_UNAVAILABLE' });

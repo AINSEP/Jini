@@ -36,7 +36,8 @@ export function mirrorArtifactWriteToolEvent({
   update: UnknownRecord;
   toolCallId: string | null;
 }, _optional: Record<string, never> = {}): void {
-  if (!toolCallId) return;
+  // A call already announced as the agent's own tool stays with that mirror to its end.
+  if (!toolCallId || state.acpNativeToolCalls.get(toolCallId)?.started) return;
   const isWriteCall = isAcpArtifactWriteLabel({ update }) || state.acpArtifactWriteToolCallIds.has(toolCallId);
   if (!isWriteCall) return;
   let st = state.acpArtifactRunEventState.get(toolCallId);

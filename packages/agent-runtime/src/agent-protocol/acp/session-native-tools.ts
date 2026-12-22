@@ -15,6 +15,9 @@ const TOOL_NAMES: Readonly<Record<string, string>> = {
   read: 'Read', edit: 'Edit', delete: 'Delete', move: 'Move', search: 'Grep', execute: 'Bash', fetch: 'WebFetch',
 };
 
+/** The kinds that change files. Their result counts as output; a lookup or command with no reply does not. */
+const CHANGE_NAMES: ReadonlySet<string> = new Set(['Edit', 'Delete', 'Move']);
+
 export interface AcpNativeToolCall {
   name: string;
   rawInput: UnknownRecord;
@@ -99,5 +102,5 @@ export function mirrorNativeToolEvent({ state, effects, update, toolCallId }: {
   if (!terminal) return;
   call.done = true;
   effects.send({ event: 'agent', payload: { type: 'tool_result', toolUseId: toolCallId, content: resultContent(call), isError: failed } });
-  state.emittedConcreteToolEvent = true;
+  if (CHANGE_NAMES.has(call.name)) state.emittedConcreteToolEvent = true;
 }
