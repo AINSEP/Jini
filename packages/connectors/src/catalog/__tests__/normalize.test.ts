@@ -51,9 +51,9 @@ describe('normalizeEntry', () => {
     expect(listing.auth).toBe('oauth');
   });
 
-  it('reports no auth for a plain remote', () => {
+  it('leaves auth unknown for a remote that states none', () => {
     const listing = normalizeEntry({ entry: entry({ remotes: [{ type: 'sse', url: 'https://mcp.example/sse' }] }) });
-    expect(listing.auth).toBe('none');
+    expect(listing.auth).toBe('unknown');
     expect(listing.requiredHeaders).toEqual([]);
   });
 

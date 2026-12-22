@@ -39,6 +39,8 @@ export const CONNECTOR_ERROR_CODES = [
   'CONNECTOR_UNSUPPORTED_HEADERS',
   'CONNECTOR_AUTH_MODE_CONFLICT',
   'CONNECTOR_URL_REFUSED',
+  'CONNECTOR_UNREACHABLE',
+  'CONNECTOR_CHECK_FAILED',
   // Sign-in failures keep the OAuth service's own code, so a host can act on or translate each one.
   'OAUTH_PROVIDER_UNREACHABLE',
   'OAUTH_PROVIDER_REJECTED',

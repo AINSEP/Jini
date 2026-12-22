@@ -3,6 +3,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import type { InstalledConnector } from '../ports/index.js';
 import { resolveInstalled, type InstalledCard } from './card-resolution.js';
+import { failedOn, InstallerAlert } from './InstallerAlert.js';
 import type { ConnectorsTabContext } from './tabs.js';
 
 function settle(action: Promise<unknown>): void {
@@ -42,17 +43,26 @@ function InstalledEntry({ targeted, children }: { targeted: boolean; children: R
   );
 }
 
-export function InstalledList({ context }: { context: ConnectorsTabContext }) {
-  const { installer, curated, catalog, copy, targetServerId } = context;
-  if (installer.installed.length === 0) return <p className="jini-connectors-page__empty">{copy.noneAddedState}</p>;
+export function InstalledList({ context, showFailures }: { context: ConnectorsTabContext; showFailures: boolean }) {
+  const { installer, curated, catalog, copy, targetServerId, errorText } = context;
   const listings = [...curated, ...catalog.listings];
+  const cards = installer.installed.map((row) => ({ row, card: resolveInstalled(row, listings, installer) }));
+  const failed = cards.find(({ row, card }) => failedOn(installer, row.id, card.listing.id))?.row.id;
+  const alert = <InstallerAlert installer={installer} copy={copy} errorText={errorText} />;
   return (
-    <ul className="jini-connectors-installed">
-      {installer.installed.map((row) => (
-        <InstalledEntry key={row.id} targeted={row.id === targetServerId}>
-          <InstalledItem context={context} card={resolveInstalled(row, listings, installer)} row={row} />
-        </InstalledEntry>
-      ))}
-    </ul>
+    <>
+      {/* A failure that belongs to no row here is shown above the list. */}
+      {showFailures && failed === undefined ? alert : null}
+      {cards.length === 0 ? <p className="jini-connectors-page__empty">{copy.noneAddedState}</p> : (
+        <ul className="jini-connectors-installed">
+          {cards.map(({ row, card }) => (
+            <InstalledEntry key={row.id} targeted={row.id === targetServerId}>
+              <InstalledItem context={context} card={card} row={row} />
+              {showFailures && failed === row.id ? alert : null}
+            </InstalledEntry>
+          ))}
+        </ul>
+      )}
+    </>
   );
 }

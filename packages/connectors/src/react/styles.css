@@ -130,6 +130,7 @@
 .jini-connectors-files label { display: flex; flex-direction: column; align-self: stretch; gap: 0.25rem; }
 
 .jini-connectors-page__error { color: var(--jini-danger, inherit); }
+.jini-connectors-grid > .jini-connectors-page__error { grid-column: 1 / -1; }
 
 .jini-connectors-installed__target {
   outline: 2px solid var(--jini-primary, #2563eb);

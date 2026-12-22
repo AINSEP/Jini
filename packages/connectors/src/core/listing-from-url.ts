@@ -32,7 +32,7 @@ export function connectorListingFromUrl(
     version: '0.0.0',
     transport: 'remote',
     remoteUrl: parsed.toString(),
-    auth: 'none',
+    auth: 'unknown',
     requiredHeaders: [],
     verifiedPublisher: false,
     source: 'url',
