@@ -995,7 +995,7 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 |`admin-http/routes/integrations`|`create` `delete` `deliveries` `list` `pause` `shared`|
 |`admin-http/routes/media`|`batch-providers` `byte-size` `delete` `delete-provider` `get-providers` `grid` `import-url` `list` `patch-provider` `provider-catalog` `put-providers` `replace` `shared` `stored-media-response` `text` `trash` `update` `upload`|
 |`admin-http/routes/media`|`where-used`|
-|`admin-http/routes/members`|`delete` `disable` `get-by-id` `list` `request-magic-link` `shared`|
+|`admin-http/routes/members`|`create` `delete` `disable` `enable` `get-by-id` `list` `request-magic-link` `shared`|
 |`admin-http/routes/menus`|`assign-location` `create` `delete` `get-by-id` `list` `shared` `update-tree`|
 |`admin-http/routes/newsletter`|`archive-list` `cancel-campaign` `create-campaign` `create-list` `create-subscription` `get-campaign` `import-subscriptions` `list-campaigns` `list-lists` `list-send-log` `list-subscriptions` `pause-campaign`|
 |`admin-http/routes/newsletter`|`remove-subscription` `resend-confirmation` `resume-campaign` `schedule-campaign` `send-campaign` `send-test-campaign` `update-campaign`|
