@@ -122,7 +122,10 @@ export interface MessageSaveReport {
 }
 
 export interface UseAssistantChatsOptions {
+  /** Reopens the remembered chat. */
   lastConversation?: import("./last-conversation-store.js").LastConversationStore;
+  /** Chooses the chat to open when none is remembered. */
+  pickConversation?: import("./pick-conversation.js").PickConversation;
   /** Called after every message save, including the retries a later transcript change makes. */
   onMessageSave?: (report: MessageSaveReport) => void;
 }

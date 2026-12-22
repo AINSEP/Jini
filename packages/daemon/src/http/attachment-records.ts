@@ -10,6 +10,7 @@ export interface AttachmentRecord {
   size: number;
   batchId: string;
   batchDirectory: string;
+  relativePath?: string;
   dev: number;
   ino: number;
   /** Absent only for legacy sidecars; filled after their first successful integrity check. */
@@ -165,4 +166,10 @@ export async function verifyClaimedAttachments({ claimed }: { readonly claimed: 
 /** An attachment no run has claimed, or one claimed by `runId` (never by an absent run id). */
 export function isUnclaimedOrClaimedBy({ claimedRunId, runId }: { claimedRunId: string | undefined; runId: string | undefined }, _optional = {}): boolean {
   return claimedRunId === undefined || (runId !== undefined && claimedRunId === runId);
+}
+
+/** The fields of a record that describe the file to a caller, without its identity or location. */
+export function describeAttachment({ record }: { readonly record: AttachmentRecord }, _optional: Record<string, never> = {}) {
+  const { name, kind, size, relativePath } = record;
+  return { name, kind, size, ...(relativePath === undefined ? {} : { relativePath }) };
 }

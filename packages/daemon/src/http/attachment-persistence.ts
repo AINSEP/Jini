@@ -1,3 +1,4 @@
+import { isSafeUploadRelativePath } from '@jini-ai/core/text';
 import { mkdir, readFile, readdir, rm, rmdir } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { writeJsonFileAtomicAsync } from '@jini-ai/platform/fs';
@@ -42,6 +43,11 @@ export const SIDECAR_DIRECTORY_NAME = '.records';
  */
 type PersistedAttachmentRecord = Readonly<Omit<AttachmentRecord, 'batchDirectory' | 'claimedRunId'>>;
 
+/** A sidecar is a file on disk, so its folder path is re-checked; a bad one is dropped. */
+function adoptedRelativePath({ value }: { value: unknown }): { relativePath?: string } {
+  return typeof value === 'string' && isSafeUploadRelativePath({ path: value }) ? { relativePath: value } : {};
+}
+
 function isPersistedAttachmentShape(raw: unknown): raw is PersistedAttachmentRecord {
   const candidate = { raw };
   if (!isChatAttachmentSidecarShape(candidate)) return false;
@@ -79,6 +85,7 @@ export function parsePersistedAttachment({ raw, canonicalUploadDirectory }: { re
     ...(raw.ctimeMs === undefined ? {} : { ctimeMs: raw.ctimeMs }),
     createdAt: raw.createdAt,
     ...(raw.ownerId === undefined ? {} : { ownerId: raw.ownerId }),
+    ...adoptedRelativePath({ value: raw.relativePath }),
   };
 }
 
@@ -113,6 +120,7 @@ export async function writePersistedAttachment({ record, sidecarPath }: { readon
     ctimeMs: record.ctimeMs,
     createdAt: record.createdAt,
     ...(record.ownerId === undefined ? {} : { ownerId: record.ownerId }),
+    ...(record.relativePath === undefined ? {} : { relativePath: record.relativePath }),
   };
   const write = () => writeJsonFileAtomicAsync({ filePath: sidecarPath, data: persisted }, { mode: 0o600 });
   try {

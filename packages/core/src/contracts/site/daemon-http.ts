@@ -19,6 +19,8 @@ export interface StoredAttachment {
   name: string;
   kind: 'image' | 'file';
   size?: number;
+  /** The file's path inside a dropped folder, telling apart same-named files. Display data only. */
+  relativePath?: string;
   /**
    * User-visible ordering for the turn that carries this attachment. Present for exact structural
    * parity with `ChatAttachment`; this store never sets it, because display ordering is the
@@ -37,6 +39,7 @@ export interface PendingAttachmentSummary {
   name: string;
   kind: StoredAttachment['kind'];
   size: number;
+  relativePath?: string;
   /** `Date.now()` at registration — when the file arrived, not when it was looked up. */
   createdAt: number;
 }
@@ -68,6 +71,8 @@ export interface AttachmentStore {
       name: string;
       kind: StoredAttachment['kind'];
       size: number;
+      /** See `StoredAttachment.relativePath`. The route validates it before registering. */
+      relativePath?: string;
       /** See `AttachmentRecord.ownerId`'s own doc. Omitted by a host with no owner concept. */
       ownerId?: string;
     }

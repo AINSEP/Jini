@@ -21,6 +21,7 @@ export { formatByteSize } from './format-byte-size.js';
 export { formatByteLimit } from '../primitives/byte-limit.js';
 export type { FormatByteSizeOptions } from './format-byte-size.js';
 export { describeUploadOverLimit } from './upload-limit-message.js';
+export { isSafeUploadRelativePath, UNSAFE_UPLOAD_PATH_MESSAGE } from './upload-relative-path.js';
 export { createTaggedTextSuppressor, emitWithTextSuppressor, possibleTagStart, MAX_CANDIDATE_LENGTH } from './tagged-text-suppression.js';
 export type { TaggedTextMatchers, TaggedTextSuppressor, ArtifactTextSuppressor, ArtifactTextSuppressorStats, StreamTextEvent, StreamEventSink } from './tagged-text-suppression.js';
 export type { MergedLocaleDictionary } from './merge-locale-overlays.js';

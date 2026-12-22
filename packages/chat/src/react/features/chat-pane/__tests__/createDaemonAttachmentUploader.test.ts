@@ -90,6 +90,16 @@ describe('createDaemonAttachmentUploader', () => {
     );
   });
 
+  it('sends the folder path of a file dropped inside a folder', async () => {
+    const fetchMock = vi.fn().mockImplementation(() => jsonResponse({ attachment: uploadedFile }, 201));
+    const upload = createDaemonAttachmentUploader({ baseUrl: '', fetch: fetchMock });
+    const file = Object.assign(new File(['x'], 'a.txt'), { relativePath: 'one/a.txt' });
+
+    await upload([file], signalOptions('batch-folder'));
+
+    expect(fetchMock.mock.calls[0]![0]).toBe('/api/attachments?batch=batch-folder&name=a.txt&relativePath=one%2Fa.txt');
+  });
+
   it('sends application/octet-stream even for a file the browser typed as JSON', async () => {
     // The bug this prevents: `content-type: application/json` is claimed by an app-wide
     // `express.json()` on the daemon, which drains the request stream before the upload route reads

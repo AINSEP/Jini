@@ -1,6 +1,7 @@
 import { act } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { StatusError, conv, createFakePort, deferred, memoryStore, mount, reply, settle, userTurn } from './assistant-chats.fixtures.js';
+import { pickNewestIdleConversation } from '../pick-conversation.js';
 
 /**
  * `useAssistantChats` — which conversation is open, what it shows, and the list beside it: the
@@ -48,6 +49,20 @@ describe('mount', () => {
     const { result } = await mount(port, { lastConversation: store });
     expect(store.clear).not.toHaveBeenCalled();
     expect(result.current.activeId).toBeNull();
+  });
+
+  it('opens the picked conversation when none is remembered', async () => {
+    const newer = { ...conv('b'), updatedAt: 2 };
+    const { port } = createFakePort({ conversations: [{ ...conv('a'), updatedAt: 1 }, newer] });
+    const { result } = await mount(port, { pickConversation: pickNewestIdleConversation });
+    await settle();
+    expect(result.current.activeId).toBe('b');
+  });
+
+  it('skips a busy conversation and leaves a new chat when all are busy', () => {
+    const conversations = [{ ...conv('a'), updatedAt: 1 }, { ...conv('b'), updatedAt: 2 }];
+    expect(pickNewestIdleConversation({ conversations }, { isBusy: ({ id }) => id === 'b' })).toBe('a');
+    expect(pickNewestIdleConversation({ conversations }, { isBusy: () => true })).toBeNull();
   });
 
   it('does not restore over a new chat the operator created before the list arrived', async () => {

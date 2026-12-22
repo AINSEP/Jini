@@ -9,6 +9,7 @@ import type { PostAutosaveSnapshot, PostRecord, PostRepoPort, PostRevisionAppend
 import type { GoLiveCandidatesPort } from "@jini-ai/cms/entries";
 import { toRecord, toRevisionRecord, toRevisionRow, toRow, updatableColumns, type PostTables } from "./repo.rows.js";
 import { toPostSearchDocument } from "@jini-ai/cms/posts/search";
+import { mentionPredicates } from "./mentions.js";
 import { postSearchFor } from "./search-index.js";
 import type { PostSearchKernel, PostSearchProjection } from "./search-index.contract.js";
 
@@ -79,6 +80,18 @@ export class SqlPostRepo implements PostRepoPort, GoLiveCandidatesPort {
   async list(required: { workspaceId: string }): Promise<PostRecord[]> {
     const rows = await this.kernel.run((db) =>
       db.withTables<PostTables>().selectFrom("posts").selectAll().where("workspace_id", "=", required.workspaceId).execute()
+    );
+    return rows.map(row => toRecord({ row }));
+  }
+
+  /** See `PostRepoPort.listMentioning`. Scans in the database so unrelated bodies are never loaded. */
+  async listMentioning(required: { workspaceId: string; keys: readonly string[]; ids: readonly string[] }): Promise<PostRecord[]> {
+    const { keys, ids, workspaceId } = required;
+    if (keys.length === 0 && ids.length === 0) return [];
+    const rows = await this.kernel.run((db) =>
+      db.withTables<PostTables>().selectFrom("posts").selectAll().where("workspace_id", "=", workspaceId)
+        // Postgres rejects the empty `in ()` that an asset with no indexed source would produce.
+        .where(eb => eb.or([...(ids.length > 0 ? [eb("id", "in", [...ids])] : []), ...mentionPredicates({ keys })])).execute()
     );
     return rows.map(row => toRecord({ row }));
   }

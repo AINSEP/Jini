@@ -31,6 +31,7 @@
 import { describeUploadOverLimit, formatByteLimit } from "@jini-ai/core/text";
 import type { ChatAttachment } from '@jini-ai/chat';
 import type { ChatPaneAttachmentUploadOptions, ChatPaneProps } from './types.js';
+import { nestedRelativePath } from './upload-relative-path.js';
 
 export interface CreateDaemonAttachmentUploaderOptions {
   /** Host-bound decorator for raw uploads and partial-upload cleanup requests. */
@@ -192,7 +193,8 @@ function throwIfUploadFailed({ firstError, signal }: { firstError: unknown; sign
 async function uploadOneAttachment({ file, batchId, signal, send, endpoint }: {
   file: File; batchId: string; signal: AbortSignal; send: typeof globalThis.fetch; endpoint: string;
 }): Promise<ChatAttachment> {
-  const query = new URLSearchParams({ batch: batchId, name: file.name });
+  const relativePath = nestedRelativePath({ file });
+  const query = new URLSearchParams({ batch: batchId, name: file.name, ...(relativePath === undefined ? {} : { relativePath }) });
   const response = await send(`${endpoint}?${query}`, {
     method: 'POST',
     // Fixed, not `file.type` — see this module's doc.

@@ -19,15 +19,19 @@
  * (`options?.batchId` is accepted but unused — nothing here needs to correlate uploads across
  * calls, since there is no shared server-side budget to charge them against).
  */
+import { isSafeUploadRelativePath, UNSAFE_UPLOAD_PATH_MESSAGE } from '@jini-ai/core/text';
 import type { ChatAttachment } from '../../../core/messages.js';
+import { nestedRelativePath } from '../chat-pane/upload-relative-path.js';
 import type { ChatPaneAttachmentUploadOptions, ChatPaneProps } from '../chat-pane/types.js';
 import type { AttachmentStagingPort } from './types.js';
 
 async function stageOne({ bridge, file, order }: { bridge: AttachmentStagingPort; file: File; order: number }, _options = {}
 ): Promise<ChatAttachment> {
+  const relativePath = nestedRelativePath({ file });
+  if (relativePath !== undefined && !isSafeUploadRelativePath({ path: relativePath })) throw new Error(UNSAFE_UPLOAD_PATH_MESSAGE);
   const data = await file.arrayBuffer();
   const { path } = await bridge.saveChatAttachment({ name: file.name, data });
-  return { path, name: file.name, kind: file.type.startsWith('image/') ? 'image' : 'file', size: file.size, order };
+  return { path, name: file.name, kind: file.type.startsWith('image/') ? 'image' : 'file', size: file.size, order, ...(relativePath === undefined ? {} : { relativePath }) };
 }
 
 /** Builds the uploader over the host's staging bridge. */
