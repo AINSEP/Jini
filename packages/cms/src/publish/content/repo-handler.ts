@@ -3,6 +3,7 @@ import type { MutationActor } from "@jini-ai/core/contracts/events";
 import { MissingMutationActorError } from "../../core/mutation-actor.js";
 import type { JsonObject } from "@jini-ai/core/primitives";
 import { redactSecrets } from "@jini-ai/core/redaction";
+import { TOOL_PERMISSION_REFUSAL } from "@jini-ai/core/tool-permissions";
 
 import { BLOCKED_PUBLISH_ITEM_MESSAGE, PublishContentApplyRowError } from "../transfer/index.js";
 import { contentHash, CONTENT_HASH_VERSION } from "./content-hash.js";
@@ -126,7 +127,9 @@ export interface RepoPublishTypeConfig<Row, Ports, P> {
   /** `blocked` keeps the error's message after redaction. `conflict` wraps fixed guidance in
    * {@link changedSincePlan}. Anything else rethrows and aborts the run. `conflict` is matched first,
    * so `blocked` may name a base class (e.g. Jini's `ToolInputError`) that a conflict class also extends.
-   * `blockedWithoutDetails` also takes precedence over `blocked` to keep private diagnostics out. */
+   * `blockedWithoutDetails` also takes precedence over `blocked` to keep private diagnostics out.
+   * A permission refusal (`TOOL_PERMISSION_REFUSAL`) listed under `blocked` is treated the same way;
+   * the marker alone does not block an unlisted error. */
   readonly errors?: {
     readonly blocked?: readonly ErrorClass[];
     readonly blockedWithoutDetails?: readonly ErrorClass[];
@@ -202,11 +205,15 @@ function mappedBlockedError({ err, errors }: {
   err: Error;
   errors: RepoPublishTypeConfig<never, never, never>["errors"];
 }): PublishContentApplyRowError | undefined {
+  const listed = errors?.blocked?.some((cls) => err instanceof cls) ?? false;
+  // A permission refusal's message can hold a principal id and the authorizer's private reason,
+  // so a host that lists its class only in `blocked` must still not show it.
+  const refusal = listed && TOOL_PERMISSION_REFUSAL in err;
   // Match private subclasses before the public allowlist, which may name their base class.
-  if (errors?.blockedWithoutDetails?.some((cls) => err instanceof cls)) {
+  if (refusal || errors?.blockedWithoutDetails?.some((cls) => err instanceof cls)) {
     return new PublishContentApplyRowError({ rowOutcome: "blocked", message: BLOCKED_PUBLISH_ITEM_MESSAGE }, { cause: err });
   }
-  if (errors?.blocked?.some((cls) => err instanceof cls)) {
+  if (listed) {
     const message = err.message.trim() ? redactSecrets({ input: err.message }) : BLOCKED_PUBLISH_ITEM_MESSAGE;
     return new PublishContentApplyRowError({ rowOutcome: "blocked", message }, { cause: err });
   }

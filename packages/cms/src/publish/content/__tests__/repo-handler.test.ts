@@ -3,6 +3,7 @@ import { InMemoryChangeSetRepo } from '../../../core/commands/repo.memory.js';
 import { PublishContentApplyRowError, type PackedEntity } from '../../transfer/index.js';
 import { createRepoPublishHandler, gatewayDeps, type RepoPublishTypeConfig } from '../repo-handler.js';
 import type { PublishContentDeps } from '../type-registry.js';
+import { TOOL_PERMISSION_REFUSAL } from '@jini-ai/core/tool-permissions';
 
 type Row = { id: string; slug: string; title: string; version: number; trashed: boolean };
 type Ports = { rows: Map<string, Row> };
@@ -168,11 +169,13 @@ it('omits an absent display label while keeping a supplied label on its own pack
 
 
 it.each([
-  { message: ' ', confidential: false },
-  { message: 'database write failed for principal joe', confidential: true },
-])('keeps the fallback for a blocked error without safe copy (confidential=$confidential)', async ({ message, confidential }) => {
+  { message: ' ', confidential: false, marked: false },
+  { message: 'database write failed for principal joe', confidential: true, marked: false },
+  { message: 'principal joe lacks notes.write: no_grant', confidential: false, marked: true },
+])('keeps the fallback for a blocked error without safe copy (confidential=$confidential, marked=$marked)', async ({ message, confidential, marked }) => {
   class Refused extends Error {}
   const refusal = new Refused(message);
+  if (marked) Object.assign(refusal, { [TOOL_PERMISSION_REFUSAL]: 'notes.write' });
   const write = vi.fn<Config['write']>().mockRejectedValue(refusal);
   const f = setup({
     write,
@@ -186,4 +189,13 @@ it.each([
   const thrown = await apply.catch((error: unknown) => error);
   expect(thrown).toBeInstanceOf(PublishContentApplyRowError);
   expect((thrown as PublishContentApplyRowError).cause).toBe(refusal);
+});
+
+it('rethrows a permission refusal that neither error list names', async () => {
+  class Unlisted extends Error {}
+  const refusal = Object.assign(new Unlisted('denied'), { [TOOL_PERMISSION_REFUSAL]: 'notes.write' });
+  class Other extends Error {}
+  const f = setup({ write: vi.fn<Config['write']>().mockRejectedValue(refusal), errors: { blocked: [Other] } });
+
+  await expect(f.apply(undefined)).rejects.toBe(refusal);
 });
