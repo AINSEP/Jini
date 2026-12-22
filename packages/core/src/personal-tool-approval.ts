@@ -31,7 +31,8 @@ export interface PersonalToolContext {
   /** Aborts when the turn ends or the answer arrives too late; withdraw the card then. */
   readonly signal: AbortSignal;
   /** True when a person approved exactly this call with a schedule. Asking uses that approval up,
-   * so ask only when a card would otherwise show, and never for a payment. */
+   * so ask only when a card would otherwise show, and never for a payment. It skips the card for a
+   * permanent deletion too, so it must answer true only when a person approved that exact call. */
   readonly preapproved?: (() => boolean) | undefined;
 }
 

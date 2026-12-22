@@ -28,3 +28,17 @@ test("a generic executor is judged by the action its input names", () => {
   assert.equal(risk("execute_tool", { name: "Send the invoice to Ada" }).confirmation, "none");
   assert.equal(risk("create_issue", { name: "send_email" }).confirmation, "none");
 });
+
+test("an executor's input too deep to read needs the card", () => {
+  let args: Record<string, unknown> = { tool: "get_thing" };
+  for (let depth = 0; depth < 8; depth++) args = { next: args };
+  const risk = classifyPersonalToolCall({ toolName: "execute_tool", args });
+  assert.deepEqual([risk.confirmation, risk.unreadable], ["confirm", true]);
+});
+
+test("an executor's method or operation names the action, but a bare HTTP POST does not", () => {
+  const confirmation = (args: Record<string, unknown>) => classifyPersonalToolCall({ toolName: "execute_request", args }).confirmation;
+  assert.equal(confirmation({ method: "messages.send" }), "confirm");
+  assert.equal(confirmation({ operation: "send_email" }), "confirm");
+  assert.equal(confirmation({ method: "POST" }), "none");
+});

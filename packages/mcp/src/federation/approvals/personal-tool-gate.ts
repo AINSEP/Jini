@@ -44,7 +44,8 @@ const decision = (outcome: FederatedCallConfirmationOutcome): PersonalToolDecisi
 
 /**
  * Calls that do not spend, post, send or delete are approved without a card. "Allow for this chat"
- * comes from `options.approvals`; a payment or a permanent deletion is asked every time.
+ * comes from `options.approvals`; a payment, a permanent deletion or an executor input too deep to
+ * read is asked every time.
  */
 export function createPersonalToolApprovalGate<Context extends FederatedConfirmationContext, Exchanges>(
   required: PersonalToolGateRequired<Context, Exchanges>, options: FederatedCallConfirmerOptions = {},
@@ -58,7 +59,7 @@ export function createPersonalToolApprovalGate<Context extends FederatedConfirma
       if (risk.confirmation === "none") return { approved: true };
       // A schedule's approval never covers a payment, so it is not even consulted for one.
       if (!risk.spends && context.preapproved?.()) return { approved: true };
-      const confirm = risk.spends ? everyTime : remembering;
+      const confirm = risk.spends || risk.unreadable ? everyTime : remembering;
       return decision(await confirm({ context: await required.contextFor({ call, context }), request: confirmationRequest(call, risk) }));
     },
   };

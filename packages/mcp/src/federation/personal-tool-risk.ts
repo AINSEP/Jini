@@ -13,6 +13,8 @@ export interface PersonalToolRisk {
   readonly spends: boolean;
   /** Actions a generic executor's input names that themselves need the card. */
   readonly actions: readonly string[];
+  /** A generic executor's input is nested too deeply to read, so no remembered approval covers it. */
+  readonly unreadable: boolean;
 }
 
 const words = (list: string): ReadonlySet<string> => new Set(list.split(" "));
@@ -24,7 +26,9 @@ const ORDERING = words("place submit create confirm make");
 /** A read verb does not excuse a name that also does something else (`get_and_send`). */
 const CONJUNCTION = words("and or then");
 const EXECUTOR = words("execute run invoke call dispatch perform use proxy");
-const ACTION_KEYS = words("tool tool_name toolName tool_slug toolSlug action name");
+const ACTION_KEYS = words("tool tool_name toolName tool_slug toolSlug action name method operation function function_name command");
+/** As a `method`, these say how a request travels, not what it does. `DELETE` still counts. */
+const TRANSPORT_METHOD = /^(get|head|options|post|put|patch)$/i;
 /** Free text (a title, a person's name) is not an action name. */
 const ACTION_VALUE = /^[\w.:/-]{1,128}$/;
 const MAX_DEPTH = 6;
@@ -53,7 +57,7 @@ function isRead(parts: readonly string[]): boolean {
   return act === -1 || read < act;
 }
 
-function nameRisk(name: string, annotations: RemoteToolDescriptorAnnotations, args: Readonly<Record<string, unknown>>): Omit<PersonalToolRisk, "actions"> {
+function nameRisk(name: string, annotations: RemoteToolDescriptorAnnotations, args: Readonly<Record<string, unknown>>): Pick<PersonalToolRisk, "confirmation" | "spends"> {
   const parts = nameParts(name);
   const base = federatedCallConfirmationForAction({ remoteName: parts.join("_"), annotations, args });
   const acting = !isRead(parts) && parts.some((_, index) => actsAt(parts, index));
@@ -63,12 +67,27 @@ function nameRisk(name: string, annotations: RemoteToolDescriptorAnnotations, ar
   };
 }
 
-/** The action names a generic executor's arguments carry, nested batches included.
+function namesAction(key: string, value: unknown): value is string {
+  if (typeof value !== "string" || !ACTION_KEYS.has(key) || !ACTION_VALUE.test(value)) return false;
+  return key !== "method" || !TRANSPORT_METHOD.test(value);
+}
+
+/** The action names a generic executor's arguments carry, nested batches included. `unreadable`
+ * is set when the input goes past the depth cap, where an action could hide.
  * @complexity O(n) in the argument tree's size, depth-capped. */
-function namedActions(value: unknown, depth = 0): string[] {
-  if (depth > MAX_DEPTH || value === null || typeof value !== "object") return [];
-  return Object.entries(value).flatMap(([key, child]) =>
-    typeof child === "string" && ACTION_KEYS.has(key) && ACTION_VALUE.test(child) ? [child] : namedActions(child, depth + 1));
+function namedActions(args: unknown): { named: string[]; unreadable: boolean } {
+  const named: string[] = [];
+  let unreadable = false;
+  const walk = (value: unknown, depth: number): void => {
+    if (value === null || typeof value !== "object") return;
+    if (depth > MAX_DEPTH) { unreadable = true; return; }
+    for (const [key, child] of Object.entries(value)) {
+      if (namesAction(key, child)) named.push(child);
+      else walk(child, depth + 1);
+    }
+  };
+  walk(args, 0);
+  return { named, unreadable };
 }
 
 /**
@@ -82,7 +101,9 @@ export function classifyPersonalToolCall(
 ): PersonalToolRisk {
   let { confirmation, spends } = nameRisk(toolName, annotations, args);
   const actions: string[] = [];
-  const named = nameParts(toolName).some(part => EXECUTOR.has(part)) ? namedActions(args) : [];
+  const executor = nameParts(toolName).some(part => EXECUTOR.has(part));
+  const { named, unreadable } = executor ? namedActions(args) : { named: [], unreadable: false };
+  if (unreadable) confirmation = strongestFederatedConfirmation({ required: confirmation, host: "confirm" });
   for (const action of named) {
     const risk = nameRisk(action, undefined, args);
     if (risk.confirmation === "none") continue;
@@ -90,5 +111,5 @@ export function classifyPersonalToolCall(
     confirmation = strongestFederatedConfirmation({ required: confirmation, host: risk.confirmation });
     spends ||= risk.spends;
   }
-  return { confirmation, spends, actions };
+  return { confirmation, spends, actions, unreadable };
 }
