@@ -1,3 +1,4 @@
+import { LoadFailure } from '../../../react/components/LoadFailure.js';
 import type { AdminComment, CommentModerationAction, CommentStatus } from '../../../core/ports/comments.js';
 import type { CommentsTranslator } from '../../messages.en.js';
 import type { RowActionState } from '../../rules.js';
@@ -173,9 +174,10 @@ export function QueueSection({ useQueueSectionHook = useQueueSection, ...props }
     onPurge,
     onCancelPurge,
     purgeBusy,
+    reload,
   } = useQueueSectionHook(props);
 
-  if (error && !items) return <div className="notice error">{error}</div>;
+  if (error && !items) return <LoadFailure message={t("Could not load comments.")} detail={error} onRetry={reload} t={t} />;
 
   return (
     <div>

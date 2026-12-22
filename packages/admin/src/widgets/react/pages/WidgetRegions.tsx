@@ -1,3 +1,4 @@
+import { LoadFailure } from '../../../react/components/LoadFailure.js';
 import { useWidgetRegionsView } from '../hooks/page-views.hooks.js';
 import { WidgetRegionsHeader } from '../components/WidgetPageHeaders.js';
 import { useWidgetsOptions } from '../hooks/WidgetsPorts.hooks.js';
@@ -27,8 +28,8 @@ export interface WidgetRegionsProps {
 
 export default function WidgetRegions({ useWidgetRegionsHook = useWiredWidgetRegions, useWidgetRegionsViewHook = useWidgetRegionsView, useWidgetsOptionsHook = useWidgetsOptions }: WidgetRegionsProps = {}) {
   const { headerActions } = useWidgetsOptionsHook();
-  const { regions, error, newRegionKey, setNewRegionKey, binding, bind, t, rowHandleByKey } = useWidgetRegionsViewHook({ useWidgetRegionsHook });
-  if (error && !regions) return <div className="notice error">{error}</div>;
+  const { regions, error, newRegionKey, setNewRegionKey, binding, bind, t, rowHandleByKey, reload } = useWidgetRegionsViewHook({ useWidgetRegionsHook });
+  if (error && !regions) return <LoadFailure message={t("Could not load widget regions.")} detail={error} onRetry={reload} t={t} />;
   if (!regions) return <div className="notice">{t("Loading regions…")}</div>;
   return (
     <div className="page">

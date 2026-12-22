@@ -34,6 +34,7 @@ export function useSeoEntryPanel({ api, entryId }: { api: AdminSeoPort; entryId:
       if (xKey) controller?.setField({ key: xKey, value: '' });
     },
     save: async () => { await controller?.save({}); },
+    reload: () => controller?.load({}),
   };
 }
 export function useWiredSeoEntryPanel({ entryId }: { entryId: string }, _optional: Record<string, never> = {}): SeoEntryPanelController {

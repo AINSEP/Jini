@@ -1,3 +1,4 @@
+import { LoadFailure } from '../../../react/components/LoadFailure.js';
 import { useWidgetRegionEditorView } from '../hooks/page-views.hooks.js';
 import { RegionPlacementRow } from '../components/RegionPlacementRow.js';
 import { WidgetRegionEditorHeader } from '../components/WidgetPageHeaders.js';
@@ -29,10 +30,10 @@ export interface WidgetRegionEditorProps {
 
 export default function WidgetRegionEditor({ regionKey, useWidgetRegionEditorHook = useWiredWidgetRegionEditor, useWidgetRegionEditorViewHook = useWidgetRegionEditorView, useWidgetsOptionsHook = useWidgetsOptions }: WidgetRegionEditorProps) {
   const { slots: { AddControl: WidgetAddControl }, widgetTypes } = useWidgetsOptionsHook();
-  const { area, placements, message, error, loading, saving, removeAt, moveAt, toggleEnabled, addPlacement, save, t, placementHandles } =
+  const { area, placements, message, error, loading, saving, removeAt, moveAt, toggleEnabled, addPlacement, save, t, placementHandles, reload } =
     useWidgetRegionEditorViewHook({ regionKey, useWidgetRegionEditorHook });
 
-  if (error && !area) return <div className="notice error">{error}</div>;
+  if (error && !area) return <LoadFailure message={t("Could not load this region.")} detail={error} onRetry={reload} t={t} />;
   if (loading) return <div className="notice">{t("Loading region…")}</div>;
   if (!area) return null;
 

@@ -1,3 +1,4 @@
+import { LoadFailure } from '../../../react/components/LoadFailure.js';
 import { ConfirmDialog } from '../../../react/components/ConfirmDialog/ConfirmDialog.js';
 import type { useWiredFormEditor } from "../hooks/use-form-editor.hooks.js";
 import { FormEditorFieldsSlot } from "../components/FormEditorFieldsSlot.js";
@@ -23,7 +24,7 @@ export interface FormEditorProps {
  * scope — every branch inside it would still count toward `FormEditor`'s own complexity score. */
 export function FormEditor({ formId, tab, useFormEditorHook }: FormEditorProps) {
   const editor = useFormEditorHook({ formId, tab });
-  const { answerColumns, isNew, form, name, tab: activeTab, onTabChange, error, showTabs, tabRefs, onTabsKeyDown, leave, reload, t } = editor;
+  const { answerColumns, isNew, form, name, tab: activeTab, onTabChange, error, showTabs, tabRefs, onTabsKeyDown, leave, reload, retryLoad, t } = editor;
 
   if (!isNew && !form && !error) return <div className="notice">{t("Loading form…")}</div>;
   // Previously this was the ONLY guard, and it only covers the pre-error case — once the load
@@ -37,7 +38,7 @@ export function FormEditor({ formId, tab, useFormEditorHook }: FormEditorProps) 
   // must not erase what already rendered" principle as `Pages.tsx`/`Posts.tsx`'s `error && !data`
   // guard — see `CollectionEntryEditor.tsx`'s sequential loading → not-found guards for the
   // reference shape this now matches).
-  if (!isNew && !form && error) return <div className="notice error">{error}</div>;
+  if (!isNew && !form && error) return <LoadFailure message={t("Could not load this form.")} detail={error} onRetry={retryLoad} t={t} />;
 
   const fieldsBody = <FormEditorFieldsSlot editor={editor} />;
 

@@ -1,3 +1,4 @@
+import { LoadFailure } from '../../../react/components/LoadFailure.js';
 import { useWidgetsLibraryView } from '../hooks/page-views.hooks.js';
 import { ConfirmDialog } from "../../../react/components/ConfirmDialog/ConfirmDialog.js";
 import { widgetsLibraryColumns } from '../components/WidgetTableColumns.js';
@@ -47,9 +48,10 @@ export default function WidgetsLibrary({ useWidgetsLibraryHook = useWiredWidgets
     cancelTrash,
     t,
     rowHandleById,
+    reload,
   } = useWidgetsLibraryViewHook({ useWidgetsLibraryHook });
 
-  if (error && !widgets) return <div className="notice error">{error}</div>;
+  if (error && !widgets) return <LoadFailure message={t("Could not load widgets.")} detail={error} onRetry={reload} t={t} />;
   if (!widgets) return <div className="notice">{t("Loading widgets…")}</div>;
 
   return (

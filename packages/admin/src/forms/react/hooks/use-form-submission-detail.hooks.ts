@@ -1,3 +1,4 @@
+import { describeLoadError } from '../../../core/load-error.js';
 import type { AdminFormsPort } from "../../../core/ports/forms.js";
 import { submissionView } from "../../models.js";
 import type { FormsTrashPort } from "../../ports.js";
@@ -5,8 +6,6 @@ import { useFormsPorts, useFormsOptions } from "./FormsPorts.hooks.js";
 import { useFormsController } from "./FormsPorts.hooks.js";
 import { createFormsDraftStore } from "../../controllers/draft-store.js";
 import type { AdminFormSubmission } from "../../models.js";
-import { describeApiError as describeCoreApiError } from '@jini-ai/core/admin-runtime';
-const describeApiError = (e: unknown, fallback: string) => describeCoreApiError({ e, fallback });
 import { useFetchMutation, useFetchQuery, useInvalidate } from "../../../react/kit.js";
 import { KEYS, describeTrashError } from "../../rules.js";
 
@@ -51,6 +50,8 @@ export interface FormSubmissionDetailController {
   /** `null` until the initial load settles — the caller renders a loading state. */
   submission: AdminFormSubmission | null;
   error: string | null;
+  /** Reads the submission again. */
+  reload?: (() => unknown) | undefined;
   /** True while the "Delete permanently?" confirm dialog should be open — opened by
    *  {@link FormSubmissionDetailController.requestDelete}, closed by
    *  {@link FormSubmissionDetailController.cancelDelete} or once
@@ -136,7 +137,7 @@ export function useFormSubmissionDetail(
   // The delete's own failure outranks a background load-refresh failure — flat `if`s rather than a
   // nested ternary, per `@jini-ai/ui/fetch-query`'s `resolveFetchQueryStatus` doc on why the two carry
   // a different complexity-gate weight for the same branch count.
-  let error: string | null = list.error ? describeApiError(list.error, "failed to load submission") : null;
+  let error: string | null = list.error ? describeLoadError({ e: list.error, fallback: "failed to load submission" }) : null;
   if (deleteMutation.error) {
     error = describeTrashError({ error: deleteMutation.error, fallback: "delete failed", versionChangedMessage: t("This item changed since you loaded it. Reload and try again.") }).message;
   }
@@ -144,6 +145,7 @@ export function useFormSubmissionDetail(
   return {
     submission,
     error,
+    reload: () => list.refetch(),
     confirmOpen,
     deleting: deleteMutation.status === "pending",
     requestDelete,

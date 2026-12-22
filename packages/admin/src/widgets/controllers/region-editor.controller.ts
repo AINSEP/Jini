@@ -1,4 +1,5 @@
-import { createControllerStore, describeApiError } from '@jini-ai/core/admin-runtime';
+import { describeLoadError } from '../../core/load-error.js';
+import { createControllerStore } from '@jini-ai/core/admin-runtime';
 import { orFallback } from '@jini-ai/core/errors/idioms';
 import { buildDraftPlacement, movePlacement, resolveWidgetRegionSaveError, widgetApiError } from '../rules.js';
 import { widgetsEnglish } from '../messages.en.js';
@@ -17,7 +18,7 @@ export function createWidgetRegionEditorController({ api, regionKey: initialKey 
       const result = await api.getWidgetRegion({ regionKey }, { signal: store.signal });
       if (isLiveRead({ ticket })) store.set({ patch: { area: result.area, placements: result.placements } });
     } catch (error) {
-      if (isLiveRead({ ticket })) store.set({ patch: { error: describeApiError({ e: widgetApiError({ error }) ?? error, fallback: t('failed to load region') }) } });
+      if (isLiveRead({ ticket })) store.set({ patch: { error: describeLoadError({ e: widgetApiError({ error }) ?? error, fallback: t('failed to load region') }) } });
     } finally {
       if (isLiveRead({ ticket })) store.set({ patch: { loading: false } });
     }

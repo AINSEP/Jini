@@ -1,3 +1,4 @@
+import { describeLoadError } from '../../core/load-error.js';
 import { createControllerStore, describeApiError } from '@jini-ai/core/admin-runtime';
 import { widgetApiError } from '../rules.js';
 import { widgetsEnglish } from '../messages.en.js';
@@ -13,9 +14,9 @@ export function createWidgetRegionsController({ api }: { api: AdminWidgetsPort }
     const ticket = generation;
     try {
       const result = await api.listWidgetRegions({}, { signal: store.signal });
-      if (ticket === generation && !store.signal.aborted) store.set({ patch: { regions: result.regions } });
+      if (ticket === generation && !store.signal.aborted) store.set({ patch: { regions: result.regions, ...(store.getSnapshot().regions === null ? { error: null } : {}) } });
     } catch (error) {
-      if (ticket === generation && !store.signal.aborted) store.set({ patch: { error: describeApiError({ e: widgetApiError({ error }) ?? error, fallback: t('failed to load regions') }) } });
+      if (ticket === generation && !store.signal.aborted) store.set({ patch: { error: describeLoadError({ e: widgetApiError({ error }) ?? error, fallback: t('failed to load regions') }) } });
     }
   }
   async function bind(_required: Record<string, never> = {}, _optional: Record<string, never> = {}) {

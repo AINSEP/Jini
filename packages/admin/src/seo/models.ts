@@ -21,6 +21,8 @@ export type SeoTranslator = (key: string, vars?: Record<string, string | number>
 export type SeoErrorFormatter = (required: { error: unknown; fallback: string }, optional?: Record<string, never>) => string;
 
 export interface SeoController {
+  /** Reads the settings again after a failed load. */
+  reload?: (() => unknown) | undefined;
   settings: SeoSettings | null;
   error: string | null;
   saving: boolean;
@@ -64,6 +66,8 @@ export interface EntryPickerController {
 
 
 export interface SeoEntryPanelController {
+  /** Reads the entry again after a failed load. */
+  reload?: (() => unknown) | undefined;
   resolved: SeoEntryMeta | null;
   analysis: SeoEntryAnalysis | null;
   loadError: string | null;

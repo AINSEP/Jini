@@ -1,3 +1,4 @@
+import { withErrorCode } from '../../core/load-error.js';
 import { createControllerStore } from '@jini-ai/core/admin-runtime';
 import type { AdminSeoPort } from '../ports.js';
 import { initialSeoEntryState, describeSeoError } from '../models.js';
@@ -16,7 +17,7 @@ export function createSeoEntryController(
     try {
       const [resolved, analysis] = await Promise.all([api.getSeoEntry({ entryId }), api.analyzeSeoEntry({ entryId })]);
       store.set({ patch: { resolved, analysis } });
-    } catch (error) { store.set({ patch: { loadError: describeError({ error, fallback: t('failed to load entry SEO data') }) } }); }
+    } catch (error) { store.set({ patch: { loadError: withErrorCode({ text: describeError({ error, fallback: t('failed to load entry SEO data') }), e: error }) } }); }
   }
   function fieldValue<K extends keyof SeoEntryOverridesPatch>(
     { key, resolvedValue }: { key: K; resolvedValue: SeoEntryOverridesPatch[K] }, _optional: Record<string, never> = {},

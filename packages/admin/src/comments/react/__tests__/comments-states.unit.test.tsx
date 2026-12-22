@@ -56,7 +56,7 @@ describe("comments module page", () => {
 
   it("shows the permissions error instead of the page", () => {
     render(<CommentsPage useCommentsPageHook={useCommentsPage} useCommentsHook={() => ({ permissions: null, error: "permissions unavailable", t: englishComments })} />);
-    expect(screen.getByText("permissions unavailable")).toHaveClass("notice", "error");
+    expect(screen.getByText("permissions unavailable").closest("[role=alert]")).toHaveClass("notice", "error");
     expect(screen.queryByRole("heading")).toBeNull();
   });
 });
@@ -75,7 +75,7 @@ describe("comments sections fall back to the scope translator", () => {
 
   it("shows a load error with no settings, then keeps the form visible beside a save error and a notice", () => {
     const { rerender } = render(<SettingsSection canConfigure useCommentSettingsHook={() => settingsController({ settings: null, error: "load failed" })} />);
-    expect(screen.getByText("load failed")).toHaveClass("notice", "error");
+    expect(screen.getByText("load failed").closest("[role=alert]")).toHaveClass("notice", "error");
     expect(screen.queryByRole("heading", { name: "Settings" })).toBeNull();
     rerender(
       <CommentsTranslationContext.Provider value={shout}>
