@@ -2,7 +2,7 @@ import { usePersonalCliToolsSetting } from './PersonalCliToolsSwitch.hooks.js';
 import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { TabBar } from '@jini-ai/ui/tab-strip';
 import { closeLightboxDialog, InfoTip, openLightboxDialog } from '@jini-ai/ui/admin-widgets';
-import { useChatSettingsView, type ChatAlwaysOnPort, type ChatHistoryCompactionPort, type ChatPermissionsPort, type ChatSettingsSection } from './ChatSettingsDialog.hooks.js';
+import { useChatSettingsView, type ChatAlwaysOnPort, type ChatHistoryCompactionPort, type ChatPermissionsPort, type ChatSettingsSection, type ChatStopOnExitPort } from './ChatSettingsDialog.hooks.js';
 import { ChatSettingsSegmented } from './ChatSettingsSegmented.js';
 
 /** One switch row, with optional inline description and help beside the control and label.
@@ -45,6 +45,8 @@ export function ChatSettingsDialog({ useChatSettingsViewHook = useChatSettingsVi
   alwaysOn?: ChatAlwaysOnPort;
   /** The host's history compaction setting; absent hides the switch. Its info tip carries `HISTORY_COMPACTION_INFO`. */
   historyCompaction?: ChatHistoryCompactionPort;
+  /** "Stop AI chat when you exit chat assistant" under Agent behavior; absent hides the switch. */
+  stopOnExit?: ChatStopOnExitPort;
   /** A host control after the display groups (the dock's chat cleanup); absent shows nothing extra. */
   displayExtra?: ReactNode;
 }) {
@@ -163,6 +165,7 @@ function renderBehavior(vm: ReturnType<typeof useChatSettingsView>) {
   return <>
     <div className="jini-chat-settings-behavior">
       {vm.alwaysOn && renderPortSwitch(vm.alwaysOn)}
+      {vm.stopOnExit && renderPortSwitch(vm.stopOnExit)}
       {renderMovedRows(vm)}
     </div>
     {vm.historyCompaction && renderHistoryCompaction(vm.historyCompaction)}
@@ -170,7 +173,7 @@ function renderBehavior(vm: ReturnType<typeof useChatSettingsView>) {
 }
 
 /** A host setting saved through its own port, with that port's save error under it. */
-function renderPortSwitch(view: NonNullable<ReturnType<typeof useChatSettingsView>['alwaysOn']>) {
+function renderPortSwitch(view: NonNullable<ReturnType<typeof useChatSettingsView>['stopOnExit']>) {
   return <div>
     <SettingSwitch label={view.label} checked={view.checked} disabled={view.disabled}
       onChange={checked => view.onCheckedChange({ checked })}

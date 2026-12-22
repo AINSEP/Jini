@@ -171,6 +171,18 @@ it('renders panel copy from the injected settings view', () => {
 });
 
 describe('host extras in the Display tab', () => {
+  it('offers Stop AI chat on exit, off until the host says otherwise', async () => {
+    const change = vi.fn(), permissions = { enabled: true, canEdit: true, capabilities: [], onChange: vi.fn() };
+    render(<ChatSettingsDialog open onClose={vi.fn()} displaySections={[]} permissions={permissions}
+      stopOnExit={{ onChange: change }} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('tab', { name: 'Agent behavior' }));
+    const toggle = screen.getByRole('switch', { name: 'Stop AI chat when you exit chat assistant' });
+    expect(toggle).not.toBeChecked();
+    expect(toggle).toHaveAccessibleDescription('Stops the current reply when you close the chat assistant.');
+    await user.click(toggle);
+    expect(change).toHaveBeenCalledWith({ on: true });
+  });
   it('shows a capability row in the tab it names, with the permission error beside it', async () => {
     const change = vi.fn();
     render(<ChatSettingsDialog open onClose={vi.fn()} displaySections={[]} permissions={{ enabled: true, canEdit: true,
