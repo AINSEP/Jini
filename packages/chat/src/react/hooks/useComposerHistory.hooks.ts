@@ -1,5 +1,6 @@
 import { acceptedInputsFromMessages, type AcceptedChatInput } from '../../core/accepted-input.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
 import type { ChatMessage } from '../../core/messages.js';
 import {
   composerHistoryKeyAction,
@@ -20,10 +21,27 @@ export interface ComposerHistoryController {
   edit: (required: {}, optional?: {}) => void;
 }
 
+/** Reports the first failure of a streak; a success re-arms it. The record carries only the error's
+ *  name, because a store's error text or fields can echo the prompts it was asked to keep. */
+function useStreakReport(operation: 'read' | 'write', report: Pick<Logger, 'error'> | undefined) {
+  const failingRef = useRef(false);
+  return {
+    succeeded() { failingRef.current = false; },
+    failed(error: unknown) {
+      if (failingRef.current) return;
+      failingRef.current = true;
+      const logger = report ?? createConsoleLogger({ prefix: '' });
+      logger.error({ message: `[@jini-ai/chat] composer history ${operation} failed:` }, { meta: { errorName: error instanceof Error ? error.name : typeof error } });
+    },
+  };
+}
+
 export function useComposerHistory(
   { setRecalledDraft }: { setRecalledDraft: (text: string) => void },
-  { messages = EMPTY_MESSAGES, scope = 'default', storage = browserComposerHistoryStorage, conversationId, cap = 100 }: {
+  { messages = EMPTY_MESSAGES, scope = 'default', storage = browserComposerHistoryStorage, conversationId, cap = 100, report }: {
     cap?: number;
+    /** Where storage failures go; the console by default. Recall itself keeps working. */
+    report?: Pick<Logger, 'error'> | undefined;
     messages?: readonly ChatMessage[];
     scope?: string;
     storage?: ComposerHistoryStoragePort;
@@ -41,6 +59,8 @@ export function useComposerHistory(
   const inputs = useMemo(() => acceptedInputsFromMessages({ messages }), [messages]);
   const seenRef = useRef(new Set(inputs.flatMap(input => [input.id, ...(input.aliases ?? [])])));
   const writeQueueRef = useRef(Promise.resolve());
+  const readReport = useStreakReport('read', report);
+  const writeReport = useStreakReport('write', report);
   const current = inputs.map(input => input.text);
   const entries = pendingRef.current.length > 0 ? normalizeComposerHistory({ entries: recent }, { cap }) : mergeComposerHistory({ recent, current }, { cap });
 
@@ -54,7 +74,10 @@ export function useComposerHistory(
     browseRef.current = createComposerHistoryState({});
     // Read after this hook's outstanding writes so an injected async store cannot return stale
     // entries when a scope is revisited. A remounted hook's default storage writes synchronously.
-    void writeQueueRef.current.then(() => storage.read({ scope }, cap === 100 ? {} : { cap })).catch(() => []).then((loaded) => {
+    void writeQueueRef.current.then(() => storage.read({ scope }, cap === 100 ? {} : { cap })).then(
+      (loaded) => { readReport.succeeded(); return loaded; },
+      (error: unknown) => { readReport.failed(error); return []; },
+    ).then((loaded) => {
       if (cancelled) return;
       // Bootstrap an empty recent store from the already-sent current transcript. This
       // makes opening a new chat useful immediately after installing recall; opening an
@@ -109,7 +132,7 @@ export function useComposerHistory(
   useEffect(() => {
     if (hydratedScope !== scope || hydratedPortRef.current !== storage) return;
     // Serialize writes; a slow earlier write must not overwrite a later prompt.
-    writeQueueRef.current = writeQueueRef.current.then(() => storage.write({ scope, entries: normalizeComposerHistory({ entries: recent }, { cap }) }, cap === 100 ? {} : { cap })).catch(() => {});
+    writeQueueRef.current = writeQueueRef.current.then(() => storage.write({ scope, entries: normalizeComposerHistory({ entries: recent }, { cap }) }, cap === 100 ? {} : { cap })).then(writeReport.succeeded, writeReport.failed).catch(() => {});
   }, [hydratedScope, recent, scope, storage, cap]);
 
   const navigate = useCallback((input: ComposerHistoryKeyInput, _optional: {} = {}) => {

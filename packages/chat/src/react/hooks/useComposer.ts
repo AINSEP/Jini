@@ -27,6 +27,7 @@
  * upload batch, and carrying them into a different conversation risks attaching the wrong files to
  * the wrong thread, so they are cleared instead.
  */
+import type { Logger } from '@jini-ai/core/primitives';
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import type { ChatAttachment, ChatMessage } from '../../core/index.js';
 import type { ComposerHistoryStoragePort } from '../../core/composer-history.js';
@@ -57,6 +58,8 @@ export interface UseComposerOptions {
   historyStorage?: ComposerHistoryStoragePort;
   /** Recall retention; defaults to 100, with existing duplicate collapse. */
   historyCap?: number;
+  /** Where recall storage failures go; the console by default. */
+  report?: Pick<Logger, 'error'> | undefined;
   initialAgent?: AgentSelection;
   project?: ProjectContextValue;
   composerSlots?: ComposerSlots;
@@ -288,6 +291,7 @@ function useComposerDraftActions({ options, setDraftState, deferredWrite }: {
     ...(options.historyScope === undefined ? {} : { scope: options.historyScope }),
     ...(options.historyCap === undefined ? {} : { cap: options.historyCap }),
     ...(options.historyStorage === undefined ? {} : { storage: options.historyStorage }),
+    report: options.report,
     ...(conversationId === undefined ? {} : { conversationId }),
   });
   const setDraft = useCallback((next: string) => {
