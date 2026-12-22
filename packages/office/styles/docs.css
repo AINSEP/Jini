@@ -161,8 +161,8 @@
 .jini-office-docs-simple-tool:disabled { opacity: .35; cursor: default; }
 .jini-office-docs-font-icon { font: var(--jini-office-docs-weight-semibold, 600) var(--jini-office-docs-text-md, 15px)/1 var(--jini-office-docs-font-ui, var(--jini-office-font-body, var(--jini-font-body, system-ui))); }
 .jini-office-docs-simple-menu { position: relative; }
-.jini-office-docs-simple-menu-panel, .jini-office-docs-slash-menu { display: grid; min-width: 170px; padding: 5px; max-height: 20rem; overflow: auto; }
-.jini-office-docs-slash-menu { z-index: 40; width: 240px; max-height: 296px; }
+.jini-office-docs-simple-menu-panel, .jini-office-docs-slash-menu { display: grid; min-width: 170px; padding: 5px; max-width: calc(100vw - 16px); max-height: min(20rem, 60vh); overflow: auto; }
+.jini-office-docs-slash-menu { z-index: 40; width: 240px; max-height: min(296px, calc(100vh - 16px)); }
 .jini-office-docs-simple-menu-panel { position: absolute; z-index: 30; inset-block-start: calc(100% + 5px); inset-inline-start: 0;
   border: var(--jini-office-docs-border-width, 1px) solid var(--jini-office-docs-border, color-mix(in srgb, CanvasText 14%, transparent)); border-radius: var(--jini-office-docs-r-md, 10px); background: var(--jini-office-docs-surface, Canvas);
   box-shadow: var(--jini-office-docs-shadow-md, 0 4px 14px color-mix(in srgb, CanvasText 13%, transparent)); }
@@ -197,7 +197,7 @@
 .jini-office-docs-word-tools { min-width: 0; }
 .jini-office-docs-tool-overflow { display: grid; gap: 6px; padding: 3px; }
 .jini-office-docs-tool-overflow > .tiptap-toolbar-group { border: 0; padding: 0; }
-.jini-office-docs-simple-menu-panel:has(> .jini-office-docs-tool-overflow) { overflow: visible; }
+.jini-office-docs-simple-menu-panel:has(> .jini-office-docs-tool-overflow) { overflow: visible; max-height: none; }
 .jini-office-docs-simple-menu-panel:has(> .jini-office-docs-tool-overflow), .jini-office-docs-tool-overflow .jini-office-docs-simple-menu-panel { inset-inline-start: auto; inset-inline-end: 0; }
 .jini-office-docs-character-menu { width: min(225px, 63vw); }
 .jini-office-docs-character-menu > div { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }

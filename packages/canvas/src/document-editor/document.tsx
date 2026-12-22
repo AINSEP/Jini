@@ -104,12 +104,15 @@ function ImageUpload({ editor, input }: { editor: Editor; input: React.RefObject
       report('Choose a PNG, JPEG, GIF, or WebP image up to 2 MB.');
       return;
     }
+    const field = input.current;
+    const isCurrent = () => field !== null && input.current === field && !editor.isDestroyed;
     const reader = new FileReader();
     reader.onload = () => {
-      if (!editor.isDestroyed) editor.chain().focus().setImage({ src: String(reader.result), alt: image.name }).run();
+      if (!isCurrent()) return;
+      editor.chain().focus().setImage({ src: String(reader.result), alt: image.name }).run();
       report('');
     };
-    reader.onerror = () => report('Could not read the image.');
+    reader.onerror = () => { if (isCurrent()) report('Could not read the image.'); };
     reader.readAsDataURL(image);
   };
   return <>

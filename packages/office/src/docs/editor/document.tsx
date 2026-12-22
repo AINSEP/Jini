@@ -26,7 +26,9 @@ const Typeface = Mark.create({
     color: { default: null, parseHTML: (element) => element.style.color || null,
       renderHTML: ({ color }) => color ? { style: `color: ${color}` } : {} },
   }),
-  parseHTML: () => ['font-family', 'font-size', 'color'].map((style) => ({ style, consuming: false })),
+  // A tag rule, not style rules: TipTap reads the attributes above only for tag rules.
+  parseHTML: () => [{ tag: 'span[style]', consuming: false,
+    getAttrs: ({ style }) => style.fontFamily || style.fontSize || style.color ? null : false }],
   renderHTML: ({ HTMLAttributes }) => ['span', HTMLAttributes, 0],
 });
 

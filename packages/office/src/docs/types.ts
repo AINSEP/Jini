@@ -35,7 +35,8 @@ export type DocumentPatch =
   | { op: 'doc.rewrite_selection'; expected: string; markdown: string }
   | { op: 'doc.replace_text'; find: string; replace: string; occurrence?: 'all' | number }
   | { op: 'doc.format'; section?: number; bold?: boolean; italic?: boolean; underline?: boolean;
-      font?: string; align?: 'left' | 'center' | 'right' | 'justify' };
+      font?: string; size?: string; color?: string; highlight?: string; spacing?: '1' | '1.15' | '1.5' | '2';
+      align?: 'left' | 'center' | 'right' | 'justify' };
 
 export type DocCreate = { title: string } & ({ html: string } | { markdown: string });
 export type DocEdit = RevisionTarget & { patch: DocumentPatch; suggestion?: boolean; selection?: DocSelection };
