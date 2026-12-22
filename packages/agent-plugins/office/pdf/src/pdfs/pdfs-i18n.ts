@@ -20,7 +20,6 @@ export const pdfsEs = {
   'No PDFs yet': 'Aún no hay PDF',
   'Open the signed copy': 'Abrir la copia firmada',
   'Open {name}': 'Abrir {name}',
-  'Pages unknown': 'Páginas desconocidas',
   'Ready to finish': 'Listo para finalizar',
   'Release to add these PDFs': 'Suelta para añadir estos PDF',
   'Rename PDF': 'Cambiar el nombre del PDF',
