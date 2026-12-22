@@ -5,16 +5,29 @@ import type { EntryRefRow, EntryRefsRepoPort } from '../../widgets/ports.js';
 import type { VersionedMediaRepoPort } from "../index.js";
 import { collectReferencedMediaKeys } from '../../publish/content/media-references.js';
 
-type WhereUsedPostReader = {
-  list(required: { workspaceId: string }): Promise<readonly {
-    readonly id: string;
-    readonly deletedAt?: string | null;
-    readonly bodyJson: unknown;
-    readonly bodyHtml: string | null;
-    readonly seoExtJson?: string | null;
-    readonly bodyFormat: "doc" | "html";
-  }[]>;
+type WhereUsedPost = {
+  readonly id: string;
+  readonly deletedAt?: string | null;
+  readonly bodyJson: unknown;
+  readonly bodyHtml: string | null;
+  readonly seoExtJson?: string | null;
+  readonly bodyFormat: "doc" | "html";
 };
+
+type WhereUsedPostReader = {
+  list(required: { workspaceId: string }): Promise<readonly WhereUsedPost[]>;
+  /** `PostRepoPort.listMentioning`; without it every post is loaded. */
+  listMentioning?(required: { workspaceId: string; keys: readonly string[]; ids: readonly string[] }): Promise<readonly WhereUsedPost[]>;
+};
+
+/** `ids` are the index's sources: the caller needs to know which of them are posts, mention or not. */
+function readCandidatePosts(
+  { postRepo, workspaceId, keys, ids }: { postRepo: WhereUsedPostReader; workspaceId: string; keys: ReadonlySet<string>; ids: readonly string[] },
+): Promise<readonly WhereUsedPost[]> {
+  return postRepo.listMentioning
+    ? postRepo.listMentioning({ workspaceId, keys: [...keys], ids })
+    : postRepo.list({ workspaceId });
+}
 
 /** O(n) in current post body bytes plus indexed alias lookups; read-only and workspace-scoped. */
 export async function findMediaWhereUsed(
@@ -24,10 +37,8 @@ export async function findMediaWhereUsed(
   // Retired slugs still serve this asset. Renaming cannot make a live reference safe to purge.
   const retired = await deps.mediaRepo.listRetiredSlugs({ workspaceId: input.workspaceId, mediaId: input.mediaId });
   const keys = new Set([input.mediaId, input.slug, ...retired].filter(Boolean));
-  const [indexed, posts] = await Promise.all([
-    Promise.all([...keys].map(targetId => deps.entryRefsRepo.findByTarget({ workspaceId: input.workspaceId, targetKind: 'asset', targetId }))),
-    deps.postRepo.list({ workspaceId: input.workspaceId }),
-  ]);
+  const indexed = await Promise.all([...keys].map(targetId => deps.entryRefsRepo.findByTarget({ workspaceId: input.workspaceId, targetKind: 'asset', targetId })));
+  const posts = await readCandidatePosts({ postRepo: deps.postRepo, workspaceId: input.workspaceId, keys, ids: [...new Set(indexed.flat().map(row => row.sourceEntryId))] });
   const postIds = new Set(posts.map(post => post.id));
   const references = new Map<string, EntryRefRow>();
   for (const row of indexed.flat()) {
