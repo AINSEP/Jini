@@ -5,8 +5,9 @@ import type { CachedLoader, FetchQueryAdapter } from "@jini-ai/core/fetch";
 import type { ChatPaneAgent } from "../../../../../react/kit.js";
 import {
   createAgentsLoader, fetchAgents, getResumeCapableAgentIds, readDaemonOnline, recordAgents,
-  replaceAgents, rescanAgentsInto, resetResumeCapableAgentIds, useAgentsLoader,
+  refreshAgentsOnRescan, replaceAgents, rescanAgentsInto, resetResumeCapableAgentIds, useAgentsLoader,
 } from "../agents-inventory.hooks.js";
+import { createAgentsRescanSignal } from "@jini-ai/core/contracts/execution";
 
 function inventoryCache(seed?: ChatPaneAgent[]) {
   let stored = seed;
@@ -157,6 +158,18 @@ it("does not replace or extend a new rescan when an older GET settles later", as
   await expect(pending).resolves.toBe(accepted);
   expect(access.refreshAt()).toBe(910_000);
   expect(access.peek()).toBe(accepted);
+});
+
+it("reads the list again, past the loader's in-flight reads, when another holder rescans", async () => {
+  const { loader, load } = inventoryCache(old);
+  const onRefreshed = vi.fn();
+  const stop = refreshAgentsOnRescan({ loader, fetchAgents: async () => fresh, clock: () => 0, onRefreshed,
+    signal: createAgentsRescanSignal() });
+  createAgentsRescanSignal().announce();
+  await vi.waitFor(() => expect(onRefreshed).toHaveBeenCalledOnce());
+  expect(loader.peek()).toBe(fresh);
+  expect(load).not.toHaveBeenCalled();
+  stop();
 });
 
 it("supplies the boot-scoped loader key and sends daemon health directly to the agents URL", async () => {

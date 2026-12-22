@@ -437,6 +437,10 @@ export interface ExecutionPort {
    *  reject-on-failure contract as `detectLocalAgents`. */
   rescanLocalAgents?(): Promise<readonly ExecutionCardAgent[]>;
 
+  /** Calls `onRescan` when the CLIs were re-probed through another consumer (another panel or
+   *  browser tab), so the next `detectLocalAgents` has a newer answer. Returns the unsubscribe. */
+  subscribeAgentsRescan?(required: { onRescan: () => void }): () => void;
+
   /**
    * Checks that a detected CLI can actually run — the Local CLI counterpart of
    * `testConnection`, and it splits its outcomes the same way (§3.1):
@@ -465,4 +469,64 @@ export interface ExecutionPort {
     usedExecutableSource?: AgentExecutableSource;
     detectedExecutablePath?: string;
   }>;
+}
+
+/** Tells the other holders of an agent inventory that the CLIs were re-probed. */
+export interface AgentsRescanSignal {
+  /** Reaches every other signal object in this page and in other tabs, never this one. */
+  announce(): void;
+  /** `isLatest` turns false once this signal announces or hears a newer rescan. */
+  subscribe(required: { onRescan: (required: { isLatest: () => boolean }) => void }): () => void;
+}
+
+interface RescanChannel {
+  postMessage(message: null): void;
+  close(): void;
+  onmessage: (() => void) | null;
+  /** Node only: an open channel would otherwise keep the process alive. */
+  unref?: () => void;
+}
+
+const AGENTS_RESCAN_CHANNEL = 'jini:agents-rescanned';
+
+function openRescanChannel(): RescanChannel | null {
+  const Channel = (globalThis as { BroadcastChannel?: new (name: string) => RescanChannel }).BroadcastChannel;
+  if (!Channel) return null;
+  const channel = new Channel(AGENTS_RESCAN_CHANNEL);
+  channel.unref?.();
+  return channel;
+}
+
+/** One signal per consumer. Without `BroadcastChannel` it does nothing. */
+export function createAgentsRescanSignal(
+  _required: Record<string, never> = {},
+  _optional: Record<string, never> = {},
+): AgentsRescanSignal {
+  const listeners = new Set<(required: { isLatest: () => boolean }) => void>();
+  let channel: RescanChannel | null = null;
+  let generation = 0;
+  const hear = (): void => {
+    const heard = ++generation;
+    for (const listener of listeners) listener({ isLatest: () => heard === generation });
+  };
+  return {
+    announce() {
+      generation += 1;
+      // A channel never hears its own messages, so post on the listening one when there is one.
+      const sender = channel ?? openRescanChannel();
+      sender?.postMessage(null);
+      if (sender !== channel) sender?.close();
+    },
+    subscribe({ onRescan }) {
+      listeners.add(onRescan);
+      channel ??= openRescanChannel();
+      if (channel) channel.onmessage = hear;
+      return () => {
+        listeners.delete(onRescan);
+        if (listeners.size > 0) return;
+        channel?.close();
+        channel = null;
+      };
+    },
+  };
 }

@@ -226,7 +226,7 @@ test("media screen preserves the exact deep-link lookup and shares the live prov
     counts: { all: 41, images: 40, videos: 1, trash: 2 }, retentionDays: null, error: null, uploading: false,
     uploadOpen: false, openUpload: vi.fn(), closeUpload: vi.fn(), uploadError: null, conversionNotice: null,
     canUpload: false, altDraft: "", setAltDraft: vi.fn(), fileInputRef: { current: null }, selectedFileName: "",
-    onFileChange: vi.fn(), upload: vi.fn(async () => {}), hasUntypedActive: false,
+    onFileChange: vi.fn(), takeFiles: vi.fn(), upload: vi.fn(async () => {}), hasUntypedActive: false,
     hasMore: false, loadingMore: false, loadMoreError: null, loadMore: vi.fn(async () => {}),
     toggleEditing: vi.fn(), onMetadataSaved: vi.fn(), trash: vi.fn(async () => {}), restore: vi.fn(async () => {}),
     pendingPurge: null, setPendingPurge: vi.fn(), rowSavingId: null, purge: vi.fn(async () => {}),

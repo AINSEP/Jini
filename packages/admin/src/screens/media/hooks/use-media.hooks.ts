@@ -2,7 +2,7 @@ import { useCallback, useRef, useState, type Dispatch, type SetStateAction, type
 import type { AdminMedia, MediaGridPage, MediaGridTab } from "@jini-ai/core/contracts/site/cms-admin-media";
 import type { MediaConversionNotice, MediaUploadResult } from "@jini-ai/core/contracts/site/cms-media";
 import type { FetchQueryAdapter, MutationResult, QueryKey } from "@jini-ai/core/fetch";
-import { KEYS, MEDIA_RESOURCE, MediaFileReadFailure, findEditingItem, visibleMediaError, type MediaOrderBy } from "../rules.js";
+import { KEYS, MEDIA_RESOURCE, MediaFileReadFailure, findEditingItem, mediaFileAccepted, mediaUploadAccept, visibleMediaError, type MediaOrderBy } from "../rules.js";
 import type { MediaPort } from "./media-port.hooks.js";
 
 /**
@@ -112,6 +112,9 @@ export interface MediaController {
   fileInputRef: React.RefObject<HTMLInputElement | null>;
   selectedFileName: string;
   onFileChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
+  /** Chooses the first of `files` for upload and opens the dialog: the one path for the file input and
+   *  a drop on the library. An empty selection clears the choice. */
+  takeFiles: (files: ArrayLike<File> | null) => void;
   upload: (event?: Pick<React.FormEvent, "preventDefault">) => Promise<void>;
   /** The id of the media item whose `EditMediaPanel` is expanded, or `null` when none is. */
   editingId: string | null;
@@ -168,6 +171,7 @@ export interface MediaController {
 }
 
 const SIZE_REFUSAL = Symbol("media-json-upload-size-refusal");
+const TYPE_REFUSAL = Symbol("media-upload-type-refusal");
 
 /**
  * The operator-facing text for a failed upload, or `null` when there is no failure. A typed size
@@ -177,32 +181,59 @@ function describeUploadFailure({ failure, locale, deps }: { failure: unknown; lo
   if (!failure) return null;
   if (failure === SIZE_REFUSAL) return deps.translate({ locale, key: "This file is too large to upload here. The limit is {limit} MiB." })
     .replace("{limit}", String(deps.maxJsonUploadBytes / (1024 * 1024)));
+  if (failure === TYPE_REFUSAL) return deps.translate({ locale, key: "This file type can't be uploaded here." });
   // The local fallback is approved copy; arbitrary browser diagnostics still use the host policy.
   if (failure instanceof MediaFileReadFailure) return deps.translate({ locale, key: failure.messageKey });
   return deps.sizeRefusalFromError({ t: (key) => deps.translate({ locale, key }), error: failure })
     ?? deps.translate({ locale, key: deps.describeApiError({ e: failure, fallback: "upload failed" }) });
 }
 
-  function selectedUploadFile({ fileInputRef }: {
-    fileInputRef: RefObject<HTMLInputElement | null>;
+  function selectedUploadFile({ chosenFile, fileInputRef }: {
+    chosenFile: RefObject<File | null>; fileInputRef: RefObject<HTMLInputElement | null>;
   }, _optional = {}): File | undefined {
-    return fileInputRef.current?.files?.[0];
+    return chosenFile.current ?? fileInputRef.current?.files?.[0];
   }
 
-  function clearUploadSelection({ fileInputRef, setAltDraft, setSelectedFileName, setUploadOpen }: {
+  /** The first selected file, split into what may be uploaded and whether its type was refused. */
+  function vetSelection({ files, tab }: { files: ArrayLike<File> | null; tab: MediaGridTab }, _optional = {}) {
+    const file = files?.[0] ?? null;
+    const accepted = file !== null && mediaFileAccepted({ file, accept: mediaUploadAccept({ tab }) }) ? file : null;
+    return { accepted, refused: file !== null && accepted === null };
+  }
+
+  function takeFiles({ files, tab, uploadInFlight, chosenFile, fileInputRef, setSelectedFileName, setReadError, uploadMutation, setUploadOpen }: {
+    files: ArrayLike<File> | null; tab: MediaGridTab; uploadInFlight: RefObject<boolean>; chosenFile: RefObject<File | null>;
+    fileInputRef: RefObject<HTMLInputElement | null>; setSelectedFileName: Dispatch<SetStateAction<string>>;
+    setReadError: Dispatch<SetStateAction<unknown>>; uploadMutation: { reset: () => void }; setUploadOpen: Dispatch<SetStateAction<boolean>>;
+  }, _optional = {}) {
+    if (uploadInFlight.current) return;
+    const { accepted, refused } = vetSelection({ files, tab });
+    chosenFile.current = accepted;
+    setSelectedFileName(accepted?.name ?? "");
+    if (!accepted && !refused) return;
+    // A refused file must not leave an earlier pick behind in the input for `upload` to fall back to.
+    if (refused && fileInputRef.current) fileInputRef.current.value = "";
+    setReadError(refused ? TYPE_REFUSAL : null);
+    uploadMutation.reset();
+    setUploadOpen(true);
+  }
+
+  function clearUploadSelection({ chosenFile, fileInputRef, setAltDraft, setSelectedFileName, setUploadOpen }: {
+    chosenFile: RefObject<File | null>;
     fileInputRef: RefObject<HTMLInputElement | null>;
     setAltDraft: Dispatch<SetStateAction<string>>;
     setSelectedFileName: Dispatch<SetStateAction<string>>;
     setUploadOpen: Dispatch<SetStateAction<boolean>>;
   }, _optional = {}): void {
     setAltDraft("");
+    chosenFile.current = null;
     if (fileInputRef.current) fileInputRef.current.value = "";
     setSelectedFileName("");
     setUploadOpen(false);
   }
 
-  async function upload({ event, uploadInFlight, fileInputRef, setUploading, setReadError, setConversionNotice, clearOtherWriteErrors, uploadMutation, altDraft, setAltDraft, setSelectedFileName, setUploadOpen, deps }: {
-    event: Pick<React.FormEvent, "preventDefault"> | undefined; uploadInFlight: RefObject<boolean>; fileInputRef: RefObject<HTMLInputElement | null>;
+  async function upload({ event, uploadInFlight, chosenFile, fileInputRef, setUploading, setReadError, setConversionNotice, clearOtherWriteErrors, uploadMutation, altDraft, setAltDraft, setSelectedFileName, setUploadOpen, deps }: {
+    event: Pick<React.FormEvent, "preventDefault"> | undefined; uploadInFlight: RefObject<boolean>; chosenFile: RefObject<File | null>; fileInputRef: RefObject<HTMLInputElement | null>;
     setUploading: Dispatch<SetStateAction<boolean>>; setReadError: Dispatch<SetStateAction<unknown>>;
     setConversionNotice: Dispatch<SetStateAction<MediaConversionNotice | null>>;
     clearOtherWriteErrors: (active: { reset: () => void }) => void;
@@ -212,7 +243,7 @@ function describeUploadFailure({ failure, locale, deps }: { failure: unknown; lo
   }, _optional = {}) {
     event?.preventDefault();
     if (uploadInFlight.current) return;
-    const file = selectedUploadFile({ fileInputRef });
+    const file = selectedUploadFile({ chosenFile, fileInputRef });
     if (!file) return;
     // FileReader runs before the mutation. Take the guard synchronously so a second click
     // (including one before React renders the disabled button) cannot start another upload.
@@ -232,7 +263,7 @@ function describeUploadFailure({ failure, locale, deps }: { failure: unknown; lo
       });
       const result = await uploadMutation.mutate({ input: { filename: file.name, contentType: file.type, dataBase64, alt: altDraft.trim() || undefined } });
       setConversionNotice(result.conversionNotice ?? null);
-      clearUploadSelection({ fileInputRef, setAltDraft, setSelectedFileName, setUploadOpen });
+      clearUploadSelection({ chosenFile, fileInputRef, setAltDraft, setSelectedFileName, setUploadOpen });
     } catch {
       // already surfaced through readError/uploadMutation.error -> uploadError below
     } finally {
@@ -272,16 +303,16 @@ export function useMedia({ port, locale, t, tab, itemId, hooks, deps }: MediaDep
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const uploadInFlight = useRef(false);
+  // A dropped file cannot be put into the input, so the choice is held here for both routes.
+  const chosenFile = useRef<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [selectedFileName, setSelectedFileName] = useState("");
   const [uploadOpen, setUploadOpen] = useState(false);
   const [readError, setReadError] = useState<unknown>(null);
   const [conversionNotice, setConversionNotice] = useState<MediaConversionNotice | null>(null);
-  const onFileChange = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
-    setSelectedFileName(event.currentTarget.files?.[0]?.name ?? "");
-  }, []);
   const { uploadMutation, trashMutation, purgeMutation, restoreMutation, restoreFallback, clearOtherWriteErrors, trash, restore, pendingPurge, setPendingPurge, rowSavingId, purge } =
     hooks.useMediaWrites({ port, locale, useFetchMutation: hooks.useFetchMutation, useState, deps: { KEYS, translate: deps.translate } });
+  const take = (files: ArrayLike<File> | null) => takeFiles({ files, tab, uploadInFlight, chosenFile, fileInputRef, setSelectedFileName, setReadError, uploadMutation, setUploadOpen });
   const media = list.items;
   const lookupMedia = media && list.exactItem ? [...media, list.exactItem] : media;
   // Local FileReader errors bypass the mutation; translate known copy while retaining diagnostics.
@@ -293,8 +324,8 @@ export function useMedia({ port, locale, t, tab, itemId, hooks, deps }: MediaDep
   return {
     media, error, reload: invalidateList, uploading, uploadOpen,
     openUpload: event => openUpload({ event, setReadError, uploadMutation, setUploadOpen }), closeUpload: () => setUploadOpen(false),
-    uploadError, conversionNotice, canUpload: selectedFileName !== "" && !uploading, altDraft, setAltDraft, fileInputRef, selectedFileName, onFileChange,
-    upload: event => upload({ event, uploadInFlight, fileInputRef, setUploading, setReadError, setConversionNotice, clearOtherWriteErrors, uploadMutation, altDraft, setAltDraft, setSelectedFileName, setUploadOpen, deps }),
+    uploadError, conversionNotice, canUpload: selectedFileName !== "" && !uploading, altDraft, setAltDraft, fileInputRef, selectedFileName, takeFiles: take, onFileChange: event => take(event.currentTarget.files),
+    upload: event => upload({ event, uploadInFlight, chosenFile, fileInputRef, setUploading, setReadError, setConversionNotice, clearOtherWriteErrors, uploadMutation, altDraft, setAltDraft, setSelectedFileName, setUploadOpen, deps }),
     editingId, setEditingId, lookupMedia, counts: list.counts, retentionDays: list.retentionDays, hasUntypedActive: list.hasUntypedActive,
     hasMore: list.hasMore, loadingMore: list.loadingMore, loadMoreError: list.loadMoreError ? deps.translate({ locale, key: "more media could not be loaded" }) : null,
     loadMore: list.loadMoreError ? list.retryLoadMore : list.loadMore, editingItem: findEditingItem({ media: lookupMedia, editingId }),
