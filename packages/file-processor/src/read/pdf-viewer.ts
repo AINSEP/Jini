@@ -26,10 +26,12 @@ export interface PdfViewerBounds {
 }
 
 export interface PdfViewerLine {
-  readonly source: 'rule' | 'underscore';
+  readonly source: 'rule' | 'underscore' | 'checkbox';
+  /** For all sources, `y` is the line or the bottom edge. Only checkboxes have a `height`. */
   readonly x: number;
   readonly y: number;
   readonly width: number;
+  readonly height?: number;
   readonly near?: string;
   readonly blank?: string;
 }
@@ -40,6 +42,13 @@ export interface PdfViewerPathOperators {
   readonly transform: number;
   readonly constructPath: number;
   readonly endPath: number;
+  /** Paint operators that draw an outline. A small filled square without one is a bullet, not a checkbox. */
+  readonly stroke?: number;
+  readonly closeStroke?: number;
+  readonly fillStroke?: number;
+  readonly eoFillStroke?: number;
+  readonly closeFillStroke?: number;
+  readonly closeEOFillStroke?: number;
 }
 
 export type PdfViewerLoader = (bytes: Uint8Array) => {
@@ -85,22 +94,59 @@ function compose([a, b, c, d, e, f]: Matrix, [g, h, i, j, k, l]: Matrix): Matrix
   return [a * g + c * h, b * g + d * h, a * i + c * j, b * i + d * j, a * k + c * l + e, b * k + d * l + f];
 }
 
-function ruleBounds(viewport: ViewerViewport, [a, b, c, d, e, f]: Matrix, bounds: ArrayLike<number>): PdfViewerLine[] {
+/** Roughly square, between 6 and 20 points a side. */
+function isCheckboxSize(across: number, down: number) {
+  return Math.min(across, down) >= 6 && Math.max(across, down) <= 20 && Math.abs(across - down) <= 1.5;
+}
+
+function paintedBounds(viewport: ViewerViewport, [a, b, c, d, e, f]: Matrix, bounds: ArrayLike<number>, outlined: boolean): PdfViewerLine[] {
   const [minX, minY, maxX, maxY] = Array.from(bounds) as [number, number, number, number];
   const transform = (x: number, y: number) => viewport.convertToViewportPoint(a * x + c * y + e, b * x + d * y + f) as [number, number];
   const [x1, y1] = transform(minX, minY);
   const [x2, y2] = transform(maxX, maxY);
-  const width = Math.abs(x2 - x1) / viewport.width;
+  const [across, down] = [Math.abs(x2 - x1), Math.abs(y2 - y1)];
+  const width = across / viewport.width;
+  const position = { x: round(Math.min(x1, x2) / viewport.width), y: round(Math.max(y1, y2) / viewport.height), width: round(width) };
+  if (outlined && isCheckboxSize(across, down)) return [{ source: 'checkbox', ...position, height: round(down / viewport.height) }];
   // Only thin horizontal paths of useful writing width qualify as rules.
-  if (!Number.isFinite(width) || width < 0.06 || Math.abs(y2 - y1) / viewport.height > 0.006) return [];
-  return [{ source: 'rule', x: round(Math.min(x1, x2) / viewport.width),
-    y: round(Math.max(y1, y2) / viewport.height), width: round(width) }];
+  if (!Number.isFinite(width) || width < 0.06 || down / viewport.height > 0.006) return [];
+  return [{ source: 'rule', ...position }];
+}
+
+function outlinePaints(ops: PdfViewerPathOperators): ReadonlySet<unknown> {
+  const { stroke, closeStroke, fillStroke, eoFillStroke, closeFillStroke, closeEOFillStroke } = ops;
+  return new Set([stroke, closeStroke, fillStroke, eoFillStroke, closeFillStroke, closeEOFillStroke].filter(op => op !== undefined));
+}
+
+const checkboxGlyph = /[☐□❏❐❑❒]|\[\s?\]/gu;
+
+/** Checkboxes typed as text, such as a box glyph or "[ ]". The box is as wide as the text is tall. */
+function glyphBoxes(run: ViewerRun, measure: Measure, aspect: number): PdfViewerLine[] {
+  return [...run.text.matchAll(checkboxGlyph)].map(match => ({ source: 'checkbox' as const,
+    x: round(run.x + characterAdvance(run, match.index, measure)), y: round(run.y + run.height),
+    width: round(run.height * aspect), height: run.height, near: run.text.slice(match.index, match.index + 80) }));
+}
+
+/** The text printed closest to a drawn box on its row, so boxes can be told apart by their labels. */
+function besideText(box: PdfViewerLine, runs: readonly ViewerRun[]): PdfViewerLine {
+  const top = box.y - (box.height ?? 0);
+  const gap = (run: ViewerRun) => Math.max(0, run.x - box.x - box.width, box.x - run.x - run.width);
+  const [nearest] = runs.filter(run => run.y < box.y && run.y + run.height > top).sort((a, b) => gap(a) - gap(b));
+  return nearest ? { ...box, near: nearest.text.slice(0, 80) } : box;
+}
+
+/** A box can be painted twice (fill, then outline). Keep one checkbox per position. */
+function withoutRepeatedBoxes(lines: readonly PdfViewerLine[]) {
+  const unique = new Map(lines.map((line, index) =>
+    [line.source === 'checkbox' ? `${line.x} ${line.y} ${line.width}` : index, line]));
+  return [...unique.values()];
 }
 
 async function pageRules(page: ViewerPage, viewport: ViewerViewport, ops: PdfViewerPathOperators) {
   const { fnArray, argsArray } = await page.getOperatorList();
   const lines: PdfViewerLine[] = [];
   const stack: Matrix[] = [];
+  const outlines = outlinePaints(ops);
   let transform = identity;
   for (let index = 0; index < fnArray.length && lines.length < 120; index++) {
     const args = argsArray[index] as unknown[];
@@ -110,7 +156,7 @@ async function pageRules(page: ViewerPage, viewport: ViewerViewport, ops: PdfVie
       case ops.transform: transform = compose(transform, args as unknown as Matrix); break;
       case ops.constructPath:
         // A clipping or unpainted path may end without drawing a visible rule.
-        if (args[0] !== ops.endPath && args[2]) lines.push(...ruleBounds(viewport, transform, args[2] as ArrayLike<number>));
+        if (args[0] !== ops.endPath && args[2]) lines.push(...paintedBounds(viewport, transform, args[2] as ArrayLike<number>, outlines.has(args[0])));
         break;
     }
   }
@@ -160,8 +206,12 @@ export async function readPdfViewerLayout(page: ViewerPage, ops?: PdfViewerPathO
   const measure = await standardPdfTextMetrics();
   const visible = runs.slice(0, 400);
   const text = visible.map(({ fontFamily: _fontFamily, ...run }) => run);
-  const lines = visible.flatMap(run => printedAndBlankRuns(run, measure).lines);
-  if (ops) lines.push(...await pageRules(page, viewport, ops));
+  const painted = ops ? await pageRules(page, viewport, ops) : [];
+  const lines = withoutRepeatedBoxes([
+    ...visible.flatMap(run => printedAndBlankRuns(run, measure).lines),
+    ...painted.map(line => line.source === 'checkbox' ? besideText(line, visible) : line),
+    ...visible.flatMap(run => glyphBoxes(run, measure, viewport.height / viewport.width)),
+  ]);
   return { page: page.pageNumber, width: viewport.width, height: viewport.height, text,
     lines: lines.sort((a, b) => a.y - b.y || a.x - b.x),
     ...(forSigning ? { placementText: runs.flatMap(run => printedAndBlankRuns(run, measure).bounds) } : {}) };
