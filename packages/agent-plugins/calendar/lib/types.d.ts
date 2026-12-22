@@ -98,6 +98,8 @@ export interface CalendarDisplayOptions {
   locale?: string;
   /** First column of the calendar week, from Sunday (0) to Saturday (6). Defaults to the locale. */
   weekStart?: CalendarWeekStart;
+  /** Names in the view picker. Defaults to the locale's words for day, week and month, and "list". */
+  viewLabels?: Partial<Record<CalendarView, string>>;
 }
 export type CalendarVisibleRange = CalendarBounds & { view: CalendarView };
 export type CalendarPanelTab = 'details' | 'sources';

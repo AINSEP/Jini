@@ -95,7 +95,8 @@ function activate(context, element) {
   const button = activeButton(root, element, state.mode);
   if (!button) return;
   const { action } = button.dataset;
-  const destination = navigationTarget(state, action);
+  if (action === 'day') state.view = 'day';
+  const destination = action === 'day' ? { date: button.dataset.date } : navigationTarget(state, action);
   if (destination) return navigate(context, destination.date);
   switch (action) {
     case 'series':

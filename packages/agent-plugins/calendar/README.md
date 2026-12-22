@@ -50,6 +50,10 @@ The host closes the database.
    locale week data is unavailable, it uses Sunday for US locales and Monday
    elsewhere. Direct callers of `renderCalendarFragment` can pass the same
    `locale` and `weekStart` options.
+   The view picker shows the locale's words for day, week and month; set
+   `viewLabels` to replace any name, including `list`. Day and week views have an
+   hour axis, and a month cell with more than two events offers the rest in the
+   day view.
    Choose this occurrence or the whole series
    before confirming a recurring edit or deletion.
 5. Styling. Load `@jini-ai/ui/styles/plugin-layers.css` before any other stylesheet

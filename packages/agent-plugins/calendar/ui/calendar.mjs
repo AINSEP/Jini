@@ -10,11 +10,12 @@ export function mountCalendar(
     timeZone = page?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
     locale = calendarLocale(),
     weekStart = localeWeekStart(locale),
+    viewLabels,
   } = {},
 ) {
   const today = root.dataset.today || wallClock({ timeZone })(Date.now()).slice(0, 10);
   const view = ['day', 'week', 'month', 'list'].includes(root.dataset.view) ? root.dataset.view : 'month';
-  const state = { timeZone, locale, weekStart, today, date: today, selected: root.dataset.selected, view, events: [] };
+  const state = { timeZone, locale, weekStart, viewLabels, today, date: today, selected: root.dataset.selected, view, events: [] };
   const listeners = new root.ownerDocument.defaultView.AbortController();
   function render() {
     Object.assign(root.dataset, { view: state.view, today, selected: state.selected ?? '' });

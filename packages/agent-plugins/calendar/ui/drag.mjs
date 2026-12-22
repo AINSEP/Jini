@@ -1,6 +1,12 @@
 import { target } from './actions.mjs';
 import { shiftDate, wallClock } from './pickers.mjs';
 
+// A drop on an hour row also changes the hour, keeping the minutes.
+function movedTime({ start, hour, allDay }) {
+  const time = start.slice(10);
+  return allDay || hour === undefined ? time : `T${hour.padStart(2, '0')}${time.slice(3)}`;
+}
+
 export function bindDrag({ listen, state, save, notify }) {
   const wall = wallClock({ timeZone: state.timeZone });
   let source;
@@ -19,6 +25,7 @@ export function bindDrag({ listen, state, save, notify }) {
   });
   listen('drop', (event) => {
     const day = event.target.closest('[data-day]')?.dataset.day;
+    const hour = event.target.closest('[data-hour]')?.dataset.hour;
     if (!day || !source?.handle.isConnected) return;
     event.preventDefault();
     const { item, resizing } = source;
@@ -29,7 +36,7 @@ export function bindDrag({ listen, state, save, notify }) {
       patch.end = item.allDay ? shiftDate({ date: day, days: 1 }) : day + wall(item.end).slice(10);
       if (patch.end <= start) return notify('INVALID_SPAN');
     } else {
-      patch.start = day + start.slice(10);
+      patch.start = day + movedTime({ start, hour, allDay: item.allDay });
     }
     if (!item.allDay) patch.timeZone = state.timeZone;
     save('calendar_update_event', patch);
