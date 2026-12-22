@@ -75,7 +75,7 @@ export function Field(props: FieldProps): ReactNode {
   const { shape, root } = resolveField(context, props);
   const { offered, bound } = binding(context, props, shape);
   const kind = drawnKind({ field: props, shape });
-  const id = `${context.idPrefix}-${props.path.join('-')}`;
+  const id = `${context.idPrefix}-${props.path.map(part => encodeURIComponent(part)).join('-')}`; // ids are space-separated in ARIA
   const problems = fieldProblems(context, { path: props.path, deep: kind === 'json', bound: bound !== null });
   const hint = typeof shape.schema['description'] === 'string' ? shape.schema['description'] : undefined;
   const described: Described = { id, kind, hint, problems };
