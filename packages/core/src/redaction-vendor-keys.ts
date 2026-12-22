@@ -1,5 +1,6 @@
 /** Provider key formats recognized by shape alone, with no label or header context. Shared by the
  * batch vendor-only redactors and the vendor-key stream, so there is one list. */
+import { PRIVATE_KEY_BLOCK_SOURCE } from './private-key-shape.js';
 import { SECRET_SHAPE_PATTERNS, PEM_PATTERN_NAME } from './secret-shapes.js';
 
 export interface VendorKeyRule {
@@ -11,12 +12,12 @@ export interface VendorKeyRule {
 }
 
 /**
- * Applied first, so no later rule can erase a block's delimiters. A block with no END line is masked
- * through the end of the text; another key type's END line does not close it.
+ * Applied first, so no later rule can erase a block's delimiters. Another key type's END line does
+ * not close a block; with no END line only the key-like content after the header is masked.
  */
 export const PRIVATE_KEY_RULE: VendorKeyRule = {
   kind: 'private_key',
-  pattern: /-----BEGIN ([A-Z ]*)PRIVATE KEY-----[\s\S]*?(?:-----END \1PRIVATE KEY-----|$)/g,
+  pattern: new RegExp(PRIVATE_KEY_BLOCK_SOURCE, 'g'),
   replacement: '[REDACTED:private_key]',
   prefixes: ['-----BEGIN '],
 };

@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest';
+import { redactSecrets } from '../redact.js';
+import { createStreamingRedactor } from '../redaction-stream.js';
+import { redactVendorKeys } from '../redaction-vendor-keys.js';
+import { createPrivateKeyLineRedactor } from '../secret-shapes.js';
+
+const BEGIN = '-----BEGIN ' + 'PRIVATE KEY-----';
+const END = '-----END ' + 'PRIVATE KEY-----';
+const body = 'MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQ';
+const tail = 'q3F9zLp0Xw==';
+
+const mentions = [
+  `${BEGIN} is the header line. More text follows.`,
+  `Paste the \`${BEGIN}\` line, then the body.`,
+  `Look for ${BEGIN}\nand then check the permissions.`,
+  `${BEGIN}\n...\nrest of the reply`,
+  `const pem = "${BEGIN}\\n...\\n" // yours goes here`,
+  `${BEGIN}\n<your key here>\nrest of the reply`,
+];
+
+// [text up to and including the last key character, text that must survive]
+const forms: readonly (readonly [string, string])[] = [
+  [`${BEGIN}${body}`, ''],
+  [`${BEGIN}\n${body}\n${tail}`, '\n\nThanks for reading this.'],
+  [`${BEGIN}\r\n\r\n${body}\r\n${tail}`, '\r\n\r\nThanks for reading this.'],
+  [`${BEGIN}\\n${body}\\n${tail}`, '\\n"} and that was it.'],
+  [`${BEGIN}\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,AB12\n\n${body}`, '\nand then this.'],
+  [`${BEGIN}\n  > ${body}\n  > ${tail}`, '\n  > and a quoted sentence.'],
+  [`${BEGIN}\\n" +\n  "${body}`, '\\n";\nconst other = 1;'],
+  [`${BEGIN}\n${body}\n-----END EC PRIVATE KEY-----\n${tail}`, '\nand then this.'],
+  [`${BEGIN}\nMIIEv...`, ''],
+  [`${BEGIN}\n${body}\n${END}`, ' and the text after the block.'],
+];
+
+function streamed(chunks: readonly string[]): string {
+  const stream = createStreamingRedactor({ vendorKeys: true });
+  return chunks.map(chunk => stream.push(chunk)).join('') + stream.flush();
+}
+
+function expectEverySplit(input: string, expected: string): void {
+  expect(redactVendorKeys({ text: input })).toBe(expected);
+  for (let at = 0; at <= input.length; at += 1) {
+    expect(streamed([input.slice(0, at), input.slice(at)])).toBe(expected);
+  }
+  expect(streamed([...input])).toBe(expected);
+}
+
+describe('private key headers', () => {
+  it.each(mentions)('leaves a mention and the text after it alone: %j', (text) => {
+    expectEverySplit(text, text);
+    expect(redactSecrets({ input: text })).toBe(text);
+  });
+
+  it.each(forms)('masks key content and keeps what follows: %j', (key, after) => {
+    expectEverySplit(`intro\n${key}${after}`, `intro\n[REDACTED:private_key]${after}`);
+    expect(redactSecrets({ input: `${key}${after}` })).toBe(`[REDACTED:credential]${after}`);
+  });
+
+  it.each(forms)('masks a key cut off at any position of its first line: %j', (key) => {
+    const start = key.indexOf('MII');
+    for (let length = start + 3; length <= start + 40 && length <= key.length; length += 1) {
+      const text = key.slice(0, length);
+      if (text.slice(start).includes('\n') || text.endsWith('\\')) break;
+      expect(redactVendorKeys({ text })).not.toContain('MII');
+      expect(streamed([...text])).not.toContain('MII');
+    }
+  });
+
+  it('releases a mentioned header as soon as key content is ruled out', () => {
+    const stream = createStreamingRedactor({ vendorKeys: true });
+    expect(stream.push(`${BEGIN} is th`)).toBe(`${BEGIN} is th`);
+  });
+
+  it('keeps a mention when a real block follows it', () => {
+    const block = `${BEGIN}\n${body}\n${END}`;
+    expectEverySplit(`Write ${BEGIN} first:\n${block}`, `Write ${BEGIN} first:\n[REDACTED:private_key]`);
+  });
+
+  it('never shows key characters while the key is arriving', () => {
+    const stream = createStreamingRedactor({ vendorKeys: true });
+    const shown = [...`${BEGIN}\n${body}\n${tail}\ndone and dusted`].map(character => stream.push(character)).join('');
+    expect(shown + stream.flush()).toBe('[REDACTED:private_key]\ndone and dusted');
+  });
+
+  it('does not let a mention swallow later lines', () => {
+    const lines = createPrivateKeyLineRedactor({});
+    expect(lines.redact({ text: mentions[0]! })).toBe(mentions[0]);
+    expect(lines.redact({ text: BEGIN })).toBe('[REDACTED:credential]');
+    expect(lines.redact({ text: 'this is not a key' })).toBe('this is not a key');
+    expect(lines.redact({ text: 'next line' })).toBe('next line');
+  });
+});

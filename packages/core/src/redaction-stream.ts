@@ -22,7 +22,7 @@ export interface StreamingRedactionOptions extends SecretRedactionOptions {
    * Vendor-key mode, for live replies: masks provider key shapes and private key blocks (the same
    * result as redactVendorKeys) and returns text from push as soon as it cannot be part of one.
    * maxHold bounds one candidate: a longer one becomes a marker, its remainder is dropped, and the
-   * stream resumes. An oversized key header drops the rest of the stream. May be combined with
+   * stream resumes. A private key header with no key content after it is released. May be combined with
    * exactSecrets; label, header and PII rules do not run.
    */
   vendorKeys?: boolean;

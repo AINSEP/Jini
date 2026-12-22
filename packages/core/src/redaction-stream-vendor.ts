@@ -3,6 +3,7 @@
  * token sits inside one run of key characters and starts with a literal prefix, so only the run from
  * a prefix (or a part of one at the end) has to wait for the character that ends it.
  */
+import { KEY_CHAR, KEY_HEADER_NAMES, KEY_SEPARATOR, keyUnit } from './private-key-shape.js';
 import { ALL_VENDOR_KEY_RULES, PRIVATE_KEY_RULE, redactVendorKeys } from './redaction-vendor-keys.js';
 import type { StreamingRedactor } from './redaction-stream.js';
 
@@ -14,16 +15,31 @@ const PARTIAL_HEADER = /^-----BEGIN [A-Z ]*-{0,4}$/;
 const TOKEN_PREFIXES = [...new Set(ALL_VENDOR_KEY_RULES.filter(entry => entry !== PRIVATE_KEY_RULE).flatMap(entry => entry.prefixes))];
 const TOKEN_START = new RegExp(TOKEN_PREFIXES.map(prefix => prefix.replace('.', '\\.')).join('|'));
 
+const SEPARATORS = new RegExp(KEY_SEPARATOR, 'y');
+// While streaming, a line is only closed by a character that has arrived.
+const OPEN_UNIT = new RegExp(keyUnit({ end: false }), 'y');
+const LAST_UNIT = new RegExp(keyUnit({ end: true }), 'y');
+const LEADING_KEY_CHARS = new RegExp(String.raw`^${KEY_CHAR}*(?:\.\.\.|…)?`);
+const PARTIAL_ELLIPSIS = /^\.{1,2}$/;
+/** A run that is key text whatever follows it. */
+const SURE_RUN = new RegExp(`^(?:(?:MI|MH|MC|b3Bl)${KEY_CHAR}*|${KEY_CHAR}{16,})$`);
+/** Endings that the next characters could still turn into key content. */
+const UNDECIDED = new RegExp(String.raw`^(?:${KEY_CHAR}*[ \t]*(?:\.?|-{0,4})|\\+|<[^<>\r\n]{0,80}|-{1,5}|-----(?:E(?:N(?:D(?: [A-Z ]*-{0,4})?)?)?)?)$`);
+
 /** A private key header at `at`; `footer` is set once the header is complete. */
 interface Header { at: number; length: number; footer?: string }
+
+/** A header whose body is being read. `masked` once the marker has stood in for it. */
+interface Key { header: string; footer: string; masked: boolean; midRun: boolean }
 
 interface State {
   held: string;
   /** The last released character, which the vendor lookbehinds read. */
   left: string;
-  /** `long` drops the rest of an oversized run; `block` drops a private key body. */
-  mode: 'text' | 'long' | 'block';
-  footer: string | undefined;
+  /** `long` drops the rest of an oversized run. */
+  mode: 'text' | 'long';
+  /** Set while reading what follows a private key header. */
+  key: Key | undefined;
   readonly limit: number;
 }
 
@@ -58,24 +74,67 @@ function take(state: State, end: number): string {
   return taken;
 }
 
-function openBlock(state: State, footer: string | undefined, length: number): void {
-  state.mode = 'block';
-  state.footer = footer;
+/** Marks the key once and drops `length` characters of it. */
+function mask(state: State, key: Key, length: number): string {
+  const marker = key.masked ? '' : PRIVATE_KEY_RULE.replacement;
+  key.masked = true;
   take(state, length);
+  state.left = ']';
+  return marker;
 }
 
-/** Each step returns its output, or undefined when it needs more input. */
-function stepBlock(state: State): string | undefined {
-  const at = state.footer === undefined ? -1 : state.held.indexOf(state.footer);
-  if (at < 0) {
-    // Keep only what could be the start of the footer.
-    state.held = state.footer === undefined ? '' : state.held.slice(1 - state.footer.length);
-    return undefined;
+/** What follows is not key content: a header that was only mentioned is released as written. */
+function endKey(state: State, key: Key): string {
+  state.key = undefined;
+  if (key.masked) return '';
+  state.left = '-';
+  return key.header;
+}
+
+function matchAt(pattern: RegExp, text: string, at: number): number {
+  pattern.lastIndex = at;
+  return pattern.exec(text)?.[0].length ?? 0;
+}
+
+function headerLineStarting(text: string): boolean {
+  const name = /^[A-Za-z-]+/.exec(text)?.[0];
+  if (!name) return false;
+  if (name.length === text.length) return KEY_HEADER_NAMES.some(known => known.startsWith(name));
+  return KEY_HEADER_NAMES.includes(name) && /^[ \t]*(?::[^\r\n\\"']*)?$/.test(text.slice(name.length));
+}
+
+/** Drop the rest of a long key line; false while more of it may follow. */
+function skipRun(state: State, key: Key): boolean {
+  take(state, LEADING_KEY_CHARS.exec(state.held)![0].length);
+  key.midRun = state.held === '' || state.held === '\\' || PARTIAL_ELLIPSIS.test(state.held);
+  return !key.midRun;
+}
+
+/** No complete key line at `at`: wait, take an unfinished one, or leave the key. */
+function stepOpenLine(state: State, key: Key, at: number, final: boolean): string | undefined {
+  const rest = state.held.slice(at);
+  if (SURE_RUN.test(rest)) {
+    key.midRun = true;
+    return mask(state, key, state.held.length);
   }
-  take(state, at + state.footer!.length);
-  state.mode = 'text';
-  state.left = ']';
-  return '';
+  const waiting = !final && state.held.length < state.limit && (UNDECIDED.test(rest) || headerLineStarting(rest));
+  if (waiting) return undefined;
+  const last = final ? matchAt(LAST_UNIT, state.held, at) : 0;
+  return last > 0 ? mask(state, key, at + last) : endKey(state, key);
+}
+
+function stepKey(state: State, key: Key, final: boolean): string | undefined {
+  if (key.midRun && !skipRun(state, key)) return final ? endKey(state, key) : undefined;
+  const at = matchAt(SEPARATORS, state.held, 0);
+  if (state.held.startsWith(key.footer, at)) {
+    const marker = mask(state, key, at + key.footer.length);
+    state.key = undefined;
+    return marker;
+  }
+  const unit = matchAt(OPEN_UNIT, state.held, at);
+  if (unit === 0) return stepOpenLine(state, key, at, final);
+  if (!final && PARTIAL_ELLIPSIS.test(state.held.slice(at + unit))) return undefined;
+  return mask(state, key, at + unit);
 }
 
 /** Where the leading run stops: its first non-key character, else the header or the end of the text. */
@@ -93,19 +152,19 @@ function stepLong(state: State, header: Header | undefined): string | undefined 
     state.mode = 'text';
     return '';
   }
-  if (header && state.held.length >= state.limit) openBlock(state, undefined, state.held.length);
+  // A header that never completes is not a key; stop holding it.
+  if (header && state.held.length >= state.limit) return take(state, state.held.length);
   return end > 0 ? '' : undefined;
 }
 
 /** The header starts the held text. */
 function stepHeader(state: State, header: Header): string | undefined {
   if (header.footer !== undefined) {
-    openBlock(state, header.footer, header.length);
-    return PRIVATE_KEY_RULE.replacement;
+    state.key = { header: state.held.slice(0, header.length), footer: header.footer, masked: false, midRun: false };
+    state.held = state.held.slice(header.length);
+    return '';
   }
-  if (state.held.length < state.limit) return undefined;
-  openBlock(state, undefined, state.held.length);
-  return OVERSIZE_MARKER;
+  return state.held.length < state.limit ? undefined : take(state, state.held.length);
 }
 
 /** A key may start the held text; it is decided once its run of key characters ends. */
@@ -124,7 +183,7 @@ function stepRun(state: State, header: Header | undefined, final: boolean): stri
 }
 
 function step(state: State, final: boolean): string | undefined {
-  if (state.mode === 'block') return stepBlock(state);
+  if (state.key) return stepKey(state, state.key, final);
   const header = findHeader(state.held, final);
   if (state.mode === 'long') return stepLong(state, header);
   if (state.held === '') return undefined;
@@ -141,7 +200,7 @@ function drain(state: State, final: boolean): string {
 }
 
 export function createVendorKeyStream(limit: number): StreamingRedactor {
-  const state: State = { held: '', left: '', mode: 'text', footer: undefined, limit };
+  const state: State = { held: '', left: '', mode: 'text', key: undefined, limit };
   return {
     push(delta) {
       state.held += delta;

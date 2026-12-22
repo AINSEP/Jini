@@ -120,7 +120,8 @@ describe('redaction union', () => {
       'AIza' + 'a'.repeat(35), 'sk-ant-' + 'a'.repeat(100), 'sk-' + 'a'.repeat(40),
       'ghp_' + 'a'.repeat(36), 'gho_' + 'a'.repeat(36), 'github_pat_' + 'a'.repeat(80),
       'npm_' + 'a'.repeat(36), 'xoxb-' + 'a'.repeat(12), 'AKIAABCDEFGHIJKLMNOP',
-      'fm2_' + 'a'.repeat(25), '-----BEGIN RSA PRIVATE KEY-----',
+      // A header with no key content after it is a mention and stays; this one has some.
+      'fm2_' + 'a'.repeat(25), '-----BEGIN RSA PRIVATE KEY-----\nMIIEow',
     ];
     vendorValues.forEach((value, i) => {
       expect(LEGACY_SECRET_SHAPE_PATTERNS[i]!.pattern.test(value)).toBe(true);
