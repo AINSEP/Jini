@@ -1,0 +1,86 @@
+/**
+ * @module personal-tool-approval
+ * The optional host port a chat CLI adapter asks before a call to one of the person's own MCP tools.
+ * The adapter asks about every such call; the port decides whether a person has to see a card.
+ * A host that passes no port keeps today's behaviour.
+ */
+import { APPROVAL_WAIT_TIMEOUT_MS } from './approval.js';
+
+/** MCP's tool hints as the server declared them. Untrusted: they may add a card, never remove one. */
+export interface PersonalToolAnnotations {
+  readonly readOnlyHint?: boolean | undefined;
+  readonly destructiveHint?: boolean | undefined;
+  readonly openWorldHint?: boolean | undefined;
+}
+
+export interface PersonalToolCall {
+  /** The CLI's id for this one execution. */
+  readonly callId: string;
+  readonly serverName: string;
+  readonly toolName: string;
+  readonly input: Readonly<Record<string, unknown>>;
+  readonly annotations?: PersonalToolAnnotations | undefined;
+  readonly description?: string | undefined;
+  readonly inputSchema?: Readonly<Record<string, unknown>> | undefined;
+}
+
+export interface PersonalToolContext {
+  readonly conversationId: string;
+  readonly principalId: string;
+  readonly turnId: string;
+  /** Aborts when the turn ends or the answer arrives too late; withdraw the card then. */
+  readonly signal: AbortSignal;
+  /** True when a person approved exactly this call with a schedule. Asking uses that approval up,
+   * so ask only when a card would otherwise show, and never for a payment. */
+  readonly preapproved?: (() => boolean) | undefined;
+}
+
+export type PersonalToolDecision =
+  | { readonly approved: true }
+  | { readonly approved: false; readonly reason: string };
+
+export interface PersonalToolApprovalPort {
+  approve(call: PersonalToolCall, context: PersonalToolContext): Promise<PersonalToolDecision>;
+}
+
+/** Whether a launch can put a card in front of personal tool calls. */
+export type PersonalToolApprovalSupport = 'supported' | 'unsupported';
+
+/** The longest an adapter waits, one minute past the card's own expiry so the card answers first. */
+export const PERSONAL_TOOL_APPROVAL_TIMEOUT_MS = APPROVAL_WAIT_TIMEOUT_MS + 60_000;
+
+const refused = (reason: string): PersonalToolDecision => ({ approved: false, reason });
+
+/** Only an explicit `approved: true` lets a call through; anything else a host returns refuses it. */
+function checked(answer: PersonalToolDecision | undefined): PersonalToolDecision {
+  if (answer?.approved === true) return { approved: true };
+  return refused(answer?.reason || 'Refused: the call was not approved.');
+}
+
+/**
+ * Asks the port and fails closed: a throw, an ended turn or no answer in time refuses the call with a
+ * reason the model can read. It does not depend on the host settling a withdrawn card.
+ */
+export async function askPersonalToolApproval(
+  { port, call, context }: { port: PersonalToolApprovalPort; call: PersonalToolCall; context: PersonalToolContext },
+  { timeoutMs = PERSONAL_TOOL_APPROVAL_TIMEOUT_MS }: { timeoutMs?: number } = {},
+): Promise<PersonalToolDecision> {
+  const ended = 'Refused: the turn ended before the call was approved.';
+  if (context.signal.aborted) return refused(ended);
+  const withdrawal = new AbortController();
+  let settle!: (decision: PersonalToolDecision) => void;
+  const gaveUp = new Promise<PersonalToolDecision>(resolve => { settle = resolve; });
+  const giveUp = (reason: string) => { settle(refused(reason)); withdrawal.abort(); };
+  const onAbort = () => giveUp(ended);
+  context.signal.addEventListener('abort', onAbort, { once: true });
+  const timer = setTimeout(() => giveUp('Refused: nobody answered the approval request in time.'), timeoutMs);
+  try {
+    const answer = Promise.resolve()
+      .then(() => port.approve(call, { ...context, signal: withdrawal.signal }))
+      .then(checked, () => refused('Refused: the approval request could not be shown.'));
+    return await Promise.race([gaveUp, answer]);
+  } finally {
+    clearTimeout(timer);
+    context.signal.removeEventListener('abort', onAbort);
+  }
+}

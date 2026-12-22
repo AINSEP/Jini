@@ -1,0 +1,94 @@
+/**
+ * @module personal-tool-risk
+ * Which calls to the person's own MCP tools need a card: the ones that spend, post, send or delete.
+ * Reads and ordinary writes run. It builds on `federatedCallConfirmationForAction` and adds the
+ * spending, posting and sending verbs that policy does not cover, matched as whole name parts.
+ */
+import { federatedCallConfirmationForAction, strongestFederatedConfirmation, type FederatedCallConfirmation } from "./trust.js";
+import type { RemoteToolDescriptorAnnotations } from "./ports.js";
+
+export interface PersonalToolRisk {
+  readonly confirmation: FederatedCallConfirmation;
+  /** The call moves money. A schedule's earlier approval and a remembered approval never cover it. */
+  readonly spends: boolean;
+  /** Actions a generic executor's input names that themselves need the card. */
+  readonly actions: readonly string[];
+}
+
+const words = (list: string): ReadonlySet<string> => new Set(list.split(" "));
+const READ = words("get list read search describe find fetch lookup show view check count");
+const SPEND = words("pay payment payout charge buy purchase checkout refund transfer");
+const OUTWARD = words("post publish tweet retweet send deliver reply forward broadcast invite");
+/** `order` is a verb only when it leads the name or follows one of these (`get_order`, `update_order`). */
+const ORDERING = words("place submit create confirm make");
+/** A read verb does not excuse a name that also does something else (`get_and_send`). */
+const CONJUNCTION = words("and or then");
+const EXECUTOR = words("execute run invoke call dispatch perform use proxy");
+const ACTION_KEYS = words("tool tool_name toolName tool_slug toolSlug action name");
+/** Free text (a title, a person's name) is not an action name. */
+const ACTION_VALUE = /^[\w.:/-]{1,128}$/;
+const MAX_DEPTH = 6;
+
+function nameParts(name: string): string[] {
+  return name
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/([A-Z])(?=[A-Z][a-z])/g, "$1 ")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+}
+
+function ordersAt(parts: readonly string[], index: number): boolean {
+  return parts[index] === "order" && (index === 0 || ORDERING.has(parts[index - 1]!));
+}
+
+const spendsAt = (parts: readonly string[], index: number): boolean => SPEND.has(parts[index]!) || ordersAt(parts, index);
+const actsAt = (parts: readonly string[], index: number): boolean => OUTWARD.has(parts[index]!) || spendsAt(parts, index);
+
+/** A name whose read verb comes before any acting word: `get_post`, `get_transfer_status`. */
+function isRead(parts: readonly string[]): boolean {
+  const read = parts.findIndex(part => READ.has(part));
+  if (read === -1 || parts.some(part => CONJUNCTION.has(part))) return false;
+  const act = parts.findIndex((_, index) => actsAt(parts, index));
+  return act === -1 || read < act;
+}
+
+function nameRisk(name: string, annotations: RemoteToolDescriptorAnnotations, args: Readonly<Record<string, unknown>>): Omit<PersonalToolRisk, "actions"> {
+  const parts = nameParts(name);
+  const base = federatedCallConfirmationForAction({ remoteName: parts.join("_"), annotations, args });
+  const acting = !isRead(parts) && parts.some((_, index) => actsAt(parts, index));
+  return {
+    confirmation: strongestFederatedConfirmation({ required: base, host: acting ? "confirm" : "none" }),
+    spends: !isRead(parts) && parts.some((_, index) => spendsAt(parts, index)),
+  };
+}
+
+/** The action names a generic executor's arguments carry, nested batches included.
+ * @complexity O(n) in the argument tree's size, depth-capped. */
+function namedActions(value: unknown, depth = 0): string[] {
+  if (depth > MAX_DEPTH || value === null || typeof value !== "object") return [];
+  return Object.entries(value).flatMap(([key, child]) =>
+    typeof child === "string" && ACTION_KEYS.has(key) && ACTION_VALUE.test(child) ? [child] : namedActions(child, depth + 1));
+}
+
+/**
+ * Classifies one call to a personal tool. The server's hints are untrusted: `destructiveHint` adds a
+ * card, and `readOnlyHint` never removes one a name asks for. A tool with no hints and no such word
+ * runs without a card. A generic executor is also judged by the action its input names.
+ * @complexity O(n) in the name and argument sizes.
+ */
+export function classifyPersonalToolCall(
+  { toolName, args, annotations }: { toolName: string; args: Readonly<Record<string, unknown>>; annotations?: RemoteToolDescriptorAnnotations | undefined },
+): PersonalToolRisk {
+  let { confirmation, spends } = nameRisk(toolName, annotations, args);
+  const actions: string[] = [];
+  const named = nameParts(toolName).some(part => EXECUTOR.has(part)) ? namedActions(args) : [];
+  for (const action of named) {
+    const risk = nameRisk(action, undefined, args);
+    if (risk.confirmation === "none") continue;
+    actions.push(action);
+    confirmation = strongestFederatedConfirmation({ required: confirmation, host: risk.confirmation });
+    spends ||= risk.spends;
+  }
+  return { confirmation, spends, actions };
+}

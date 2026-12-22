@@ -1,0 +1,65 @@
+/**
+ * @module personal-tool-gate
+ * Builds the `PersonalToolApprovalPort` an agent adapter asks, from the same card and remembered
+ * approval ports federated tools use.
+ */
+import type { PersonalToolApprovalPort, PersonalToolCall, PersonalToolContext, PersonalToolDecision } from "@jini-ai/core";
+import type { FederatedCallConfirmationOutcome, FederatedCallConfirmationRequest } from "../ports.js";
+import { classifyPersonalToolCall, type PersonalToolRisk } from "../personal-tool-risk.js";
+import { writeShapedInputNames } from "../trust.js";
+import { createFederatedCallConfirmer } from "./call-confirmation.js";
+import type { FederatedCallConfirmerOptions, FederatedCallConfirmerRequired, FederatedConfirmationContext } from "./ports.js";
+
+export interface PersonalToolGateRequired<Context extends FederatedConfirmationContext, Exchanges>
+  extends FederatedCallConfirmerRequired<Context, Exchanges> {
+  /** The host's execution context for the card: who is asked and in which run. */
+  contextFor(input: { call: PersonalToolCall; context: PersonalToolContext }): Context | Promise<Context>;
+}
+
+function confirmationRequest(call: PersonalToolCall, risk: PersonalToolRisk): FederatedCallConfirmationRequest {
+  return {
+    toolId: `mcp__${call.serverName}__${call.toolName}`,
+    remoteName: call.toolName,
+    // Prefixed so a remembered approval can never match a connected server of the same name.
+    connectionId: `personal:${call.serverName}`,
+    connectionLabel: call.serverName,
+    arguments: call.input,
+    destructive: risk.confirmation === "confirm-destructive",
+    declaredAnnotations: call.annotations,
+    origin: undefined,
+    // Part of the remembered identity: an approval for one executor action does not cover another.
+    description: [call.description ?? "", ...risk.actions].join("\n"),
+    inputSchema: call.inputSchema ?? {},
+    writeShapedInputs: writeShapedInputNames({ args: call.input }),
+  };
+}
+
+function refusalText(result: Readonly<Record<string, unknown>>): string {
+  const text = [result.message, result.error].find(value => typeof value === "string" && value);
+  return `Refused: the call was not approved. ${typeof text === "string" ? text : JSON.stringify(result)}`;
+}
+
+const decision = (outcome: FederatedCallConfirmationOutcome): PersonalToolDecision =>
+  outcome.confirmed ? { approved: true } : { approved: false, reason: refusalText(outcome.result) };
+
+/**
+ * Calls that do not spend, post, send or delete are approved without a card. "Allow for this chat"
+ * comes from `options.approvals`; a payment or a permanent deletion is asked every time.
+ */
+export function createPersonalToolApprovalGate<Context extends FederatedConfirmationContext, Exchanges>(
+  required: PersonalToolGateRequired<Context, Exchanges>, options: FederatedCallConfirmerOptions = {},
+): PersonalToolApprovalPort {
+  const remembering = createFederatedCallConfirmer(required, options);
+  const { approvals: _omitted, ...withoutMemory } = options;
+  const everyTime = createFederatedCallConfirmer(required, withoutMemory);
+  return {
+    async approve(call, context) {
+      const risk = classifyPersonalToolCall({ toolName: call.toolName, args: call.input, annotations: call.annotations });
+      if (risk.confirmation === "none") return { approved: true };
+      // A schedule's approval never covers a payment, so it is not even consulted for one.
+      if (!risk.spends && context.preapproved?.()) return { approved: true };
+      const confirm = risk.spends ? everyTime : remembering;
+      return decision(await confirm({ context: await required.contextFor({ call, context }), request: confirmationRequest(call, risk) }));
+    },
+  };
+}
