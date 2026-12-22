@@ -256,6 +256,30 @@ Jini defines ports for storage, AI providers, transport and rendering. Supply im
 
 This checkout may be ahead of npm. Check the package archive and changelog for your pinned release before upgrading related packages together.
 
+**Not yet released (not in 0.7.46).** These are merged or in review. Do not rely on them until a later version is on npm.
+
+Host upgrade notes:
+
+- `@jini-ai/daemon`: a consent-only run now fails with `NATIVE_TOOL_APPROVAL_REQUIRED` and lists the keys in `error.details.keys` (it was `NATIVE_TOOL_POLICY_UNSUPPORTED`). Update any check on the old code.
+- `@jini-ai/cms`: page HTML saves are atomic and the `defaultPageSkeleton` route dependency is no longer read.
+
+New and changed behavior:
+
+- `@jini-ai/core`: `redactCardNumbers` masks payment card numbers; `isRetiredAgentId`; `stripControlSequences` accepts `sgrOnly`; a warning when a `confirmation: 'policy'` tool is registered without `applyApprovalPolicy`.
+- `@jini-ai/core`, `@jini-ai/cms`: model detection passes `identityKind` and `resolvedId`, so an alias and its resolved model show as one picker entry.
+- `@jini-ai/core`, `@jini-ai/cms`, `@jini-ai/user-management`: members can be created and re-enabled (`memberCreateRoute`, `memberEnableRoute`, `enableMember`, `members_enable`).
+- `@jini-ai/daemon`: `lifecycle.start()` takes optional `watchdog` settings; the inactivity watchdog also stops agent CLI processes; chat uploads survive removal of the attachment folder.
+- `@jini-ai/agent-runtime`: a failed ACP or OpenCode run says why; the Antigravity offline model list includes the Gemini Neon, Carbon, Helium and Hydrogen models, with XHigh as an effort level.
+- `@jini-ai/chat`: a failed turn shows one short message with a code and keeps the details behind "Copy details"; plain wording for a disconnected frontend and "Finished with N tool errors"; host tool titles in the transcript; better automatic chat titles; `ChatPane` accepts `reporter`.
+- `@jini-ai/ui`: `KitErrorBoundary` accepts `resetKey`; saving an API key sends protocol, provider and base URL; the source editor stays open when a save is refused.
+- `@jini-ai/admin`: the page editor shows the server's message and code on load errors; the external server tool picker handles a `*` grant.
+- `@jini-ai/cms`, `@jini-ai/admin`: the widget "where used" list shows kinds and titles; route hosts can pass `postRepo`.
+- `@jini-ai/mcp`: tool descriptions say approval cards appear on their own.
+- `@jini-ai/agentic`: the render tool result says the visual is not confirmed as drawn.
+- `@jini-ai/vibecoding`: capture reads an unchanged object once.
+- `@jini-ai/agent-plugins`: the Office editors save the last edits when a tab or window closes (the Slides editor takes an optional `guardClose` port).
+- Canvas document editor: font, size and color are kept when a saved document is reopened.
+
 In compact rows, join the package, prefix and **one** space-separated subpath with `/`. A dot omits the prefix. For example, under `@jini-ai/core`, prefix `errors` and leaf `error-id` mean `@jini-ai/core/errors/error-id`. Wildcards denote file families. The guard requires a row for every public path in both files and checks documented export names against source.
 
 **Static imports** in the [index](CAPABILITIES-INDEX.md) are a 2026-12-18 snapshot of direct source imports and re-exports, including types. A dash means no match in that scan. See the index for scope.
