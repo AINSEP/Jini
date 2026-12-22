@@ -64,7 +64,7 @@ function statusRow(row: InstalledConnector, props: ConnectorsMenuItemProps): Con
   const label = `${row.title} (${row.code === undefined ? why : `${why} ${row.code}`})`;
   const { onRetry } = props;
   if (!onRetry) return { id, label, onSelect: props.onManage };
-  return { id, label: `${label} ${copy.retryAction}`, onSelect: () => onRetry(row.id) };
+  return { id, label: `${label} · ${copy.retryAction}`, onSelect: () => onRetry(row.id) };
 }
 
 function switchRow(row: InstalledConnector, props: ConnectorsMenuItemProps): ConnectorsMenuRow[] {
