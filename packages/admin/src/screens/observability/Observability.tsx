@@ -9,8 +9,8 @@ import { RecentErrorsPanel, type RecentErrorItemHook, type RecentServerErrorsHoo
 import { ToolGapsPanel, type ToolGapsRead } from "./tool-gaps-panel.js";
 import { QueriesPanel, type QueryCachePanel } from "./queries-panel.js";
 import { SpeedPanel } from "./speed-panel.js";
+import type { SpeedReader } from "./hooks/use-speed.hooks.js";
 
-import type { TraceTimingsReader } from '@jini-ai/core/contracts/observability';
 import { type Translate } from '@jini-ai/core/text';
 const OTEL_DOCS_URL = "https://opentelemetry.io/docs/";
 
@@ -225,7 +225,7 @@ export interface ObservabilityProps {
   /** The host-bound tool-gap read. */
   readToolGaps: ToolGapsRead;
   /** The host-bound duration reads; the Speed tab is shown only when the host supplies them. */
-  readSpeed?: TraceTimingsReader | undefined;
+  readSpeed?: SpeedReader | undefined;
   useAdminThemeBoundaryHook: ObservabilityThemeBoundaryHook;
   useObservabilityTabHook: ObservabilityTabHook;
   /** The host's admin-kit values read (its `useAdminKitValues`). */
@@ -235,7 +235,7 @@ export interface ObservabilityProps {
 }
 
 /** The Speed tab, present only when the host binds the duration reads. */
-function speedTabs({ readSpeed, t, locale }: { readSpeed: TraceTimingsReader | undefined; t: Translate; locale: string | undefined }): SettingsDialogTab[] {
+function speedTabs({ readSpeed, t, locale }: { readSpeed: SpeedReader | undefined; t: Translate; locale: string | undefined }): SettingsDialogTab[] {
   if (!readSpeed) return [];
   return [{
     id: 'speed', label: t('Speed'), icon: <GaugeIcon />,

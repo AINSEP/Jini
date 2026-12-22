@@ -1,9 +1,9 @@
 import { Fragment } from 'react';
 
-import type { SlowTrace, TraceTimingRow, TraceTimingsReader } from '@jini-ai/core/contracts/observability';
+import type { TraceTimingExample, TraceTimingRow } from '@jini-ai/core/contracts/observability';
 import { type Translate } from '@jini-ai/core/text';
 
-import { useSlowestExamples, useSpeed, type SpeedGroup } from './hooks/use-speed.hooks.js';
+import { useSlowestExamples, useSpeed, type SpeedGroup, type SpeedReader } from './hooks/use-speed.hooks.js';
 import { formatDuration, speedErrorText, speedKindLabel, SPEED_WINDOWS, type SpeedWindow } from './speed-rules.js';
 import { formatToolGapTime } from './tool-gaps-rules.js';
 
@@ -12,7 +12,7 @@ const COLUMNS = ['Name', 'Kind', 'Count', 'Middle time (p50)', 'Slow time (p95)'
 
 interface SpeedPanelProps {
   t: Translate;
-  read: TraceTimingsReader;
+  read: SpeedReader;
   locale?: string | undefined;
   useSpeedHook?: typeof useSpeed;
   useSlowestExamplesHook?: typeof useSlowestExamples;
@@ -52,7 +52,7 @@ function SpeedFilters({ t, speed }: { t: Translate; speed: SpeedController }) {
 interface ReportProps {
   t: Translate;
   locale: string | undefined;
-  read: TraceTimingsReader;
+  read: SpeedReader;
   speed: SpeedController;
   useSlowestExamplesHook: typeof useSlowestExamples;
 }
@@ -104,19 +104,19 @@ function SlowestExamples({ t, locale, read, speed, group, useSlowestExamplesHook
   if (!query.data) return <p role="status">{t('Loading…')}</p>;
   if (query.data.length === 0) return <p>{t('No examples were found for this time window.')}</p>;
   return <ol className="jini-observability-speed-examples" aria-label={t('Slowest examples')}>
-    {query.data.map((trace) => <SlowExample key={trace.span.spanId} trace={trace} t={t} locale={locale} />)}
+    {query.data.map((example, index) => <SlowExample key={`${example.at} ${index}`} example={example} t={t} locale={locale} />)}
   </ol>;
 }
 
-function SlowExample({ trace, t, locale }: { trace: SlowTrace; t: Translate; locale: string | undefined }) {
-  const duration = (ms: number | null) => (ms === null ? '' : formatDuration({ ms, locale }));
-  const at = new Date(trace.span.startedAt).toISOString();
+/** One recorded run: its time, when it ran, how it ended and the measurements stored with it. */
+function SlowExample({ example, t, locale }: { example: TraceTimingExample; t: Translate; locale: string | undefined }) {
+  const at = new Date(example.at).toISOString();
+  const details = Object.entries(example.attributes).map(([key, value]) => `${key}: ${value}`).join(', ');
   return <li>
-    <span>{duration(trace.span.durationMs)}</span>{' '}
+    <span>{formatDuration({ ms: example.durationMs, locale })}</span>{' '}
     <time dateTime={at}>{formatToolGapTime({ at, locale })}</time>
-    {trace.span.failed ? <span className="jini-observability-error-pill">{t('Failed')}</span> : null}
-    {trace.children.length > 0 ? <ul>
-      {trace.children.map((child) => <li key={child.spanId}>{child.name} {duration(child.durationMs)}</li>)}
-    </ul> : null}
+    {example.failed ? <span className="jini-observability-error-pill">{t('Failed')}</span> : null}
+    {example.outcome ? <span className="jini-observability-error-pill">{example.outcome}</span> : null}
+    {details ? <p className="jini-field-hint">{details}</p> : null}
   </li>;
 }

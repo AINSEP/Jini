@@ -1,4 +1,4 @@
-import type { SlowTrace, TraceTimingsReader, TraceTimingsReport } from '@jini-ai/core/contracts/observability';
+import type { TraceTimingExample, TraceTimingsReader, TraceTimingsReport } from '@jini-ai/core/contracts/observability';
 import { defineJsonRoute, ok } from '@jini-ai/core/contracts/server';
 import { rejectRoute } from '@jini-ai/core/errors/route-refusal';
 
@@ -7,7 +7,7 @@ import { rejectRoute } from '@jini-ai/core/errors/route-refusal';
  *
  * - `GET /api/admin/v1/workspaces/:workspaceId/system/timings` (`kind`, `since`): one row per kind
  *   and name, slowest first. `recording: false` when the host wired no trace store.
- * - `GET .../system/timings/slowest` (`kind`, `name`, `since`): that group's slowest spans.
+ * - `GET .../system/timings/examples` (`kind`, `name`, `since`): that row's slowest examples.
  *
  * Browser measurements arrive through the browser observability ingress, not here.
  */
@@ -23,9 +23,6 @@ export interface TimingsInput { query: Record<string, unknown> }
 
 // The screen filters by kind itself, so it needs every group the store will give.
 const MAX_GROUPS = 500;
-const EXAMPLES = 10;
-// The store matches names by substring, so ask for more than are shown and keep the exact name.
-const EXAMPLE_CANDIDATES = 100;
 
 /** Express parses `?a=1&a=2` into an array; the first value is the one validated. */
 function queryText(query: Record<string, unknown>, key: string): string | undefined {
@@ -57,19 +54,18 @@ export const timingsRoute = defineJsonRoute<TimingsInput, TimingsResult, Timings
   },
 });
 
-/** `GET .../system/timings/slowest`: `system.read`-gated. */
-export const slowestTimingsRoute = defineJsonRoute<TimingsInput, { traces: readonly SlowTrace[] }, TimingsRouteDeps, TimingsPrincipal>({
+/** `GET .../system/timings/examples`: `system.read`-gated. */
+export const timingExamplesRoute = defineJsonRoute<TimingsInput, { examples: readonly TraceTimingExample[] }, TimingsRouteDeps, TimingsPrincipal>({
   method: 'get',
-  path: '/api/admin/v1/workspaces/:workspaceId/system/timings/slowest',
+  path: '/api/admin/v1/workspaces/:workspaceId/system/timings/examples',
   parse: (raw) => ok({ value: { query: raw.query } }),
   handle: async ({ input, deps, authorize }) => {
-    if (!authorize) throw new Error('slowest timings route has no authorizer');
+    if (!authorize) throw new Error('timing examples route has no authorizer');
     await authorize({ permission: 'system.read', entityType: 'timings' });
     const kind = queryText(input.query, 'kind');
     const name = queryText(input.query, 'name');
     if (kind === undefined || name === undefined) rejectRoute({ status: 400, error: "'kind' and 'name' are required", code: 'VALIDATION_ERROR' });
-    if (!deps.timings) return ok({ value: { traces: [] } });
-    const found = await deps.timings.readSlowest({ ...sinceFilter(input.query), kinds: [kind], nameContains: name, limit: EXAMPLE_CANDIDATES });
-    return ok({ value: { traces: found.filter((trace) => trace.span.name === name).slice(0, EXAMPLES) } });
+    if (!deps.timings) return ok({ value: { examples: [] } });
+    return ok({ value: { examples: await deps.timings.readExamples({ ...sinceFilter(input.query), kind, name }) } });
   },
 });

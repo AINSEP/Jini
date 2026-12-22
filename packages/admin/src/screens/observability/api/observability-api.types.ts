@@ -1,4 +1,4 @@
-import type { SlowTrace, TraceTimingsReport } from "@jini-ai/core/contracts/observability";
+import type { TraceTimingExample, TraceTimingsReport } from "@jini-ai/core/contracts/observability";
 
 /** Mirrors provider selection and delivery evidence, flattened for the wire the same way
  *  {@link AdminDeploymentOverview} flattens its own source config.
@@ -30,7 +30,7 @@ export interface AdminTimings extends TraceTimingsReport {
   recording: boolean;
 }
 
-/** `GET .../system/timings/slowest`. */
-export interface AdminSlowestTimings {
-  traces: readonly SlowTrace[];
+/** `GET .../system/timings/examples`. */
+export interface AdminTimingExamples {
+  examples: readonly TraceTimingExample[];
 }

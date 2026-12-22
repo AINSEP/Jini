@@ -10,9 +10,9 @@ type SpeedReport = TraceTimingsReport & { recording?: boolean };
 
 // The store's largest report, because the kind filter is applied here.
 const MAX_GROUPS = 500;
-const EXAMPLES = 10;
-// A reader matches names by substring, so ask for more than are shown and keep the exact name.
-const EXAMPLE_CANDIDATES = 100;
+
+/** The reads the Speed tab needs; any `TraceTimingsReader` satisfies it. */
+export type SpeedReader = Pick<TraceTimingsReader, 'readTimings' | 'readExamples'>;
 
 /** One row of the report: the pair that identifies a group. */
 export interface SpeedGroup { kind: string; name: string }
@@ -22,7 +22,7 @@ export interface SpeedGroup { kind: string; name: string }
  * so choosing one does not shrink the list of kinds to choose from.
  */
 export function useSpeed(
-  { read }: { read: TraceTimingsReader },
+  { read }: { read: SpeedReader },
   { useFetchQueryHook = useFetchQuery, now = Date.now }: { useFetchQueryHook?: typeof useFetchQuery; now?: () => number } = {},
 ) {
   const [window, setWindow] = useState<SpeedWindow>('day');
@@ -45,14 +45,11 @@ export function useSpeed(
 
 /** The slowest recorded examples of one group, read when its row is opened. */
 export function useSlowestExamples(
-  { read, group, window }: { read: TraceTimingsReader; group: SpeedGroup; window: SpeedWindow },
+  { read, group, window }: { read: SpeedReader; group: SpeedGroup; window: SpeedWindow },
   { useFetchQueryHook = useFetchQuery, now = Date.now }: { useFetchQueryHook?: typeof useFetchQuery; now?: () => number } = {},
 ) {
   return useFetchQueryHook(
-    { key: ['observability', 'speed', 'slowest', window, group.kind, group.name], fetch: async () => {
-      const found = await read.readSlowest({ ...speedSince({ window, now: now() }), kinds: [group.kind], nameContains: group.name, limit: EXAMPLE_CANDIDATES });
-      return found.filter((trace) => trace.span.name === group.name).slice(0, EXAMPLES);
-    } },
+    { key: ['observability', 'speed', 'slowest', window, group.kind, group.name], fetch: () => read.readExamples({ ...group, ...speedSince({ window, now: now() }) }) },
     { staleTime: 0 },
   );
 }

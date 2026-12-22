@@ -1,9 +1,9 @@
-import type { TraceTimingFilter, TraceTimingsQuery } from "@jini-ai/core/contracts/observability";
+import type { TraceTimingExampleQuery, TraceTimingsQuery } from "@jini-ai/core/contracts/observability";
 import type { AdminRequestFn } from "../../../contracts/admin-request.js";
 import { querySuffix } from "@jini-ai/core/admin-runtime";
 import type { ToolGapEntry } from "@jini-ai/core/contracts/site/daemon-tool-audit";
 import type { ServerLogFilters, ServerLogsResult } from "@jini-ai/core/contracts/site/platform-server-logs";
-import type { AdminObservabilityStatus, AdminSlowestTimings, AdminTelemetryTestResult, AdminTimings } from "./observability-api.types.js";
+import type { AdminObservabilityStatus, AdminTelemetryTestResult, AdminTimingExamples, AdminTimings } from "./observability-api.types.js";
 
 interface ObservabilityApiDependencies {
   /** The host's authenticated admin request. */
@@ -31,15 +31,15 @@ export function createObservabilityApi({ request, workspaceId }: ObservabilityAp
     sendObservabilityTestError: () => request<AdminTelemetryTestResult>({ path: `/workspaces/${workspaceId}/system/observability/test-error` }, { init: { method: "POST" } }),
     /** Owner-only filter over native CLI fallback entries in the existing audit store. */
     getToolGaps: () => request<{ entries: ToolGapEntry[] }>({ path: `/workspaces/${workspaceId}/system/tool-gaps` }),
-    /** With {@link readSlowest}, a `TraceTimingsReader` over the timing routes (`system.read`-gated).
+    /** With {@link readExamples}, the Speed tab's part of a `TraceTimingsReader` (`system.read`-gated).
      * The route fixes the order (slowest first) and row limit, so only `since` is sent. */
     readTimings: ({ since }: TraceTimingsQuery = {}) =>
       request<AdminTimings>({ path: `/workspaces/${workspaceId}/system/timings${querySuffix({ query: searchText({ since }) })}` }),
-    /** The slowest examples of one group: the route needs one kind and the exact name. */
-    readSlowest: async ({ kinds, nameContains, since }: TraceTimingFilter = {}) => {
-      const query = searchText({ kind: kinds?.[0], name: nameContains, since });
-      const result = await request<AdminSlowestTimings>({ path: `/workspaces/${workspaceId}/system/timings/slowest${querySuffix({ query })}` });
-      return result.traces;
+    /** The slowest examples of one report row. */
+    readExamples: async ({ kind, name, since }: TraceTimingExampleQuery) => {
+      const query = searchText({ kind, name, since });
+      const result = await request<AdminTimingExamples>({ path: `/workspaces/${workspaceId}/system/timings/examples${querySuffix({ query })}` });
+      return result.examples;
     },
     /** Recent captured server log lines (`routes/system/server-logs.ts`, `system.read`-gated) — the
      *  Observability "Recent errors" tab.
