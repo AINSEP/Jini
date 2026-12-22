@@ -41,6 +41,26 @@ describe('createElectronDesktopHost', () => {
     expect(host.ports.shell.openFolderDialog).toBeTypeOf('function');
   });
 
+  it('saves the storage of the windows it opened when the app quits', async () => {
+    const surfaces = fakeSurfaces();
+    const flushStorageData = vi.fn();
+    let willQuit: (() => void) | undefined;
+    const host = createElectronDesktopHost({
+      ...surfaces,
+      app: { ...surfaces.app, onWillQuit: ({ listener }) => { willQuit = listener; } },
+      createBrowserWindow: (required, options) => {
+        const window = surfaces.createBrowserWindow(required, options);
+        window.webContents.session.flushStorageData = flushStorageData;
+        return window;
+      },
+    });
+    await host.ports.windowLifecycle.createWindow({ url: 'https://site.example/' });
+
+    willQuit?.();
+
+    expect(flushStorageData).toHaveBeenCalledTimes(1);
+  });
+
   it('accepts port overrides', () => {
     const customSidecarLauncher = {
       launch: async () => {

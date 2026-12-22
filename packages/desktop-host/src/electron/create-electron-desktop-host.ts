@@ -1,4 +1,5 @@
 import { createNodeSidecarLauncher } from '../sidecar.js';
+import { createStorageFlush } from '../shutdown/storage-flush.js';
 import type { DesktopHost, DesktopHostPorts } from '../ports.js';
 import { createElectronSingleInstanceLockPort } from './electron-single-instance.js';
 import { createElectronWindowLifecyclePort } from './electron-window-lifecycle.js';
@@ -26,12 +27,19 @@ export function createElectronDesktopHost(
     captureObservation?: Parameters<typeof createElectronRenderService>[1];
   } = {},
 ): DesktopHost {
+  const storage = createStorageFlush();
+  const createBrowserWindow: ElectronBrowserWindowFactory = (required, options) => {
+    const window = surfaces.createBrowserWindow(required, options);
+    storage.add({ session: window.webContents.session });
+    return window;
+  };
+  surfaces.app.onWillQuit?.({ listener: () => storage.flush() });
   const ports: DesktopHostPorts = {
     singleInstance: overrides.singleInstance ?? createElectronSingleInstanceLockPort({ app: surfaces.app }),
-    windowLifecycle: overrides.windowLifecycle ?? createElectronWindowLifecyclePort({ createBrowserWindow: surfaces.createBrowserWindow }),
+    windowLifecycle: overrides.windowLifecycle ?? createElectronWindowLifecyclePort({ createBrowserWindow }),
     protocolHandler: overrides.protocolHandler ?? createElectronProtocolHandlerPort({ electronProtocol: surfaces.protocol }, overrides.proxyTransport),
     sidecarLauncher: overrides.sidecarLauncher ?? createNodeSidecarLauncher({}),
-    renderService: overrides.renderService ?? createElectronRenderService({ createBrowserWindow: surfaces.createBrowserWindow, capturePool: surfaces.capturePool }, overrides.captureObservation),
+    renderService: overrides.renderService ?? createElectronRenderService({ createBrowserWindow, capturePool: surfaces.capturePool }, overrides.captureObservation),
     shell: overrides.shell ?? createElectronShellPort({ shell: surfaces.shell, app: surfaces.app, dialog: surfaces.dialog }),
   };
   return { backend: 'electron', ports };
