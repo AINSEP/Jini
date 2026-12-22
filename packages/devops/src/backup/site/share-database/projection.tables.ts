@@ -75,11 +75,19 @@ function schemaReport({ logger }: { logger: Pick<Logger, "error"> },
   { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {},
 ): Pick<Logger, "warn" | "error"> {
   const write: Logger["error"] = (event, facts = {}) => {
-    const message = recordFailureCopy({ error: { event, facts }, operation: "site.share", step: "Read portable schema diagnostics",
+    const message = recordFailureCopy({ error: schemaFailure({ event, facts }), operation: "site.share", step: "Read portable schema diagnostics",
       message: "Portable plugin schema reported a problem." }, { reporter });
     logger.error({ message });
   };
   return { warn: write, error: write };
+}
+
+/** The reporter records a nested `Error` as `{}`, so copy its text and code into plain fields. It redacts the whole record. */
+function schemaFailure({ event, facts }: { event: Parameters<Logger["error"]>[0]; facts: NonNullable<Parameters<Logger["error"]>[1]> }) {
+  const { error } = facts;
+  if (!(error instanceof Error)) return { event: event.message, ...facts };
+  const { code } = error as { code?: unknown };
+  return { event: event.message, ...facts, code, error: error.stack ?? error.message };
 }
 
 /** Refuse populated undeclared tables by name before any portable-row projection.

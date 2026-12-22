@@ -513,8 +513,8 @@ it("keeps real declaration diagnostics redacted and out of the share refusal", a
   const target = host.deps.sqliteKernel({ source: connection });
   const logs: unknown[] = [];
   // The real declaration service catches this injected storage failure and reports it privately.
-  target.query = async () => { throw new Error("SQLITE_ERROR private_column token=fixture-marker"); };
-  const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001", "ERR-1111-1111-1111-0002"], iso: "2026-01-01T00:00:00.000Z" });
+  target.query = async () => { throw Object.assign(new Error("SQLITE_ERROR private_column token=fixture-marker"), { code: "SQLITE_CONSTRAINT" }); };
+  const { reporter, reports, entries } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001", "ERR-1111-1111-1111-0002"], iso: "2026-01-01T00:00:00.000Z" });
   try {
     await expect(prepareSharePluginTables({ host, target, present: new Set(["p_library__titles"]),
       modules: [moduleDecl] }, { logger: { error: (required, optional) => { logs.push({ required, optional }); } }, reporter }))
@@ -526,5 +526,10 @@ it("keeps real declaration diagnostics redacted and out of the share refusal", a
     expect(logged).not.toContain("private_column");
     expect(logged).toContain("Portable plugin schema reported a problem. (error ERR-1111-1111-1111-0001)");
     expect(logged).not.toContain("fixture-marker");
+    const incident = String(entries[0]?.meta?.diagnostic);
+    expect(incident).toContain("for plugin library");
+    expect(incident).toContain("SQLITE_ERROR private_column");
+    expect(incident).toContain("SQLITE_CONSTRAINT");
+    expect(incident).not.toContain("fixture-marker");
   } finally { await target.close(); connection.close(); }
 });

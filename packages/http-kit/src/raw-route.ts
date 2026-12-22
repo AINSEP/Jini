@@ -15,7 +15,7 @@ import { applyAdmittedResponseHeaders, applyResponseHeaders, assertRequestFactsP
 import { deferredBodyReader } from './deferred-body.js';
 import { sendWebResponse } from './node-bridge.js';
 import { sendApiError } from './response.js';
-import { CLIENT_DISCONNECTED, disconnectVerdict, httpRouteAttributes, recordHttpFailure, runHttpRoute } from './reporter-internal-error.js';
+import { CLIENT_DISCONNECTED, disconnectVerdict, httpRouteAttributes, recordHttpFailure, recordReplacedFailure, runForwardingPolicy, runHttpRoute } from './reporter-internal-error.js';
 import type { JsonRoutePorts, RawRouteSpec, RouteMountOptions, RouteDepsSource } from './types.js';
 
 /** The optional fields of a raw spec, settable in `defineRawRoute`'s second argument. */
@@ -194,7 +194,7 @@ function hostPolicyAnswer({ res, error, onError }: { readonly res: Response; rea
     onError({ res, error });
   } catch (policyError) {
     if (mountOptions.preserveHostErrorRouting) {
-      recordHttpFailure({ reporter, error, step: 'Handle HTTP route error' });
+      recordReplacedFailure({ reporter, error, policyError, step: 'Handle HTTP route error' });
       return { response: undefined, verdict: { outcome: 'failed', failed: true }, forwarded: { error: policyError } };
     }
     recordHttpFailure({ reporter, error: policyError, step: 'Answer with host error policy' }, {});
@@ -236,7 +236,8 @@ async function writeTracedResponse<Deps, Context>(call: RawCall<Deps, Context>, 
       return;
     }
     if (!res.headersSent && call.mountOptions.preserveHostErrorRouting && call.spec.ports?.onError) {
-      call.spec.ports.onError({ res, error });
+      const onError = call.spec.ports.onError;
+      runForwardingPolicy({ policy: () => onError({ res, error }), reporter, error, step: 'Write response' }, { attributes });
       return;
     }
     const errorId = recordHttpFailure({ reporter, error, step: 'Write response' }, { attributes });

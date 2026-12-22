@@ -40,6 +40,27 @@ export function recordHttpFailure({ reporter, error, step }: {
   return recordRouteFault({ error, step, reporter }, { ...(options?.attributes ? { attributes: options.attributes } : {}) });
 }
 
+type HostFailure = { reporter: Pick<ErrorReporter, 'record'>; error: unknown; step: string };
+
+/**
+ * For a host error policy that threw while its failure is forwarded to Express. A policy that threw
+ * the error it was given replaced nothing: the host's handler owns that failure, so nothing is
+ * recorded here. A falsy value is still recorded, because Express's `next` does not treat it as one.
+ */
+export function recordReplacedFailure({ reporter, error, policyError, step }: HostFailure & { policyError: unknown }, options?: { attributes?: OperationAttributes }): void {
+  if (policyError !== error || !error) recordHttpFailure({ reporter, error, step }, options);
+}
+
+/** Lets the host policy answer a failed write. Whatever it throws goes on to Express. */
+export function runForwardingPolicy({ policy, reporter, error, step }: HostFailure & { policy: () => void }, options?: { attributes?: OperationAttributes }): void {
+  try {
+    policy();
+  } catch (policyError) {
+    recordReplacedFailure({ reporter, error, policyError, step }, options);
+    throw policyError;
+  }
+}
+
 /** Route fields that are fixed, low-cardinality labels and may become record attributes. Anything
  *  else a route put on its report (a request body, a path, a user name) stays out of telemetry. */
 const BOUNDED_REPORT_FIELDS = ['runId', 'batchId', 'source', 'provider', 'operation'] as const;

@@ -248,6 +248,12 @@ describe('toolCatalogRoutes — answers a client sees', () => {
     }]);
   });
 
+  it('describes a retired-tool pointer without inventing an input schema', async () => {
+    const pointer = { id: 'old.navigate', source: 'guidance', description: 'Use page.navigate.', targetToolIds: ['page.navigate'] };
+    const response = await get(makeDeps({ describe: () => pointer }), '/api/tools/old.navigate');
+    expect([response.status, await response.json()]).toEqual([200, pointer]);
+  });
+
   // The status code an HTTP caller (and `@jini-ai/mcp`'s `describe_tool`, which proxies this exact route) observes.
   it('answers 404 for an unknown tool id', async () => {
     const response = await get(makeDeps(), '/api/tools/no.such.tool');
