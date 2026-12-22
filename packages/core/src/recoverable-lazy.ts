@@ -2,7 +2,7 @@
  * @file A lazy view loader that offers recovery when its import fails. React and the browser arrive as
  * ports, so this module imports no framework and reads no global.
  */
-import { isStaleChunkError, loadErrorText, reloadCurrentTab, staleChunkTitle, STALE_CHUNK_MESSAGE, tryReloadStaleChunk } from './stale-chunk.js';
+import { isStaleChunkError, loadErrorText, reloadCurrentTab, staleChunkTitle, STALE_CHUNK_MESSAGE } from './stale-chunk.js';
 
 /** The part of React the loader calls. Method syntax lets React's narrower overloads satisfy it. */
 export interface RecoverableLazyReact {
@@ -13,8 +13,8 @@ export interface RecoverableLazyReact {
 
 /** Read on demand, so server rendering can leave both absent. */
 export interface RecoverableLazyBrowser {
-  window?: Parameters<typeof tryReloadStaleChunk>[0];
-  document?: Parameters<typeof staleChunkTitle>[1];
+  window?: Parameters<typeof reloadCurrentTab>[0] | undefined;
+  document?: Parameters<typeof staleChunkTitle>[1] | undefined;
 }
 
 /** Bind the loader once, then call the result for each view it loads. */
@@ -36,7 +36,7 @@ export function createRecoverableLazy({ react, browser }: {
     return createElement('div', { className: 'jini-kit-error', role: 'alert' },
       createElement('p', { className: 'jini-kit-error-text' }, stale ? staleChunkTitle(undefined, browser().document) : title),
       createElement('p', null, stale ? STALE_CHUNK_MESSAGE : 'Try again. If the problem continues, report the error below.'),
-      stale ? null : createElement('p', null, loadErrorText(error)),
+      createElement('p', null, loadErrorText(error)),
       createElement('button', { type: 'button', className: 'jini-kit-error-retry', onClick: stale ? reload : retry },
         stale ? 'Reload' : 'Try again'));
   }
@@ -51,7 +51,6 @@ export function createRecoverableLazy({ react, browser }: {
         } catch (error) {
           // Handle loader failures here so the host's render boundary still owns component crashes.
           const stale = isStaleChunkError(error);
-          if (stale) tryReloadStaleChunk(browser().window);
           return { default: ({ retry }: { retry: () => void }) => createElement(LoadFailure, { title, error, stale, retry }) };
         }
       });

@@ -40,6 +40,7 @@ describe('createRecoverableLazy', () => {
     const button = tree.children.at(-1)!;
     button.props.onClick();
 
+    expect(tree.children.at(-2)!.children).toEqual([message]);
     expect(button.children).toEqual([label]);
     expect(retry).toHaveBeenCalledTimes(label === 'Try again' ? 1 : 0);
   });

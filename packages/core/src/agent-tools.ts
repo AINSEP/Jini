@@ -75,6 +75,19 @@ export interface ToolSpendGate {
   release(input: { spendId: string }): Promise<void>;
 }
 
+/** One tool execution, as compared with an approval a person gave before the run started. */
+export interface ToolActionCall {
+  readonly executionId: string;
+  readonly toolId: string;
+  readonly input: unknown;
+}
+
+/** Run-owned record of the exact tool calls a person approved up front. It never covers a payment. */
+export interface ToolActionGate {
+  /** True when this execution is one of the approved calls; claiming uses that approval up. */
+  claim(call: ToolActionCall): boolean;
+}
+
 /** Payment terms and accounting callbacks for the authorized tool implementation. */
 export interface ToolSpendAuthorization {
   readonly quote?: ToolSpendQuote;

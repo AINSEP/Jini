@@ -1,8 +1,9 @@
 import { createApprovalHandler, createBatchApprovalHandler, type ApprovalSteps, type HumanConfirmer, type RememberedApprovalPort, type ToolHandler } from '@jini-ai/core';
-import { ToolInputError, type AccessApprovalDescription, type SurfaceExchange, type SurfaceEmitter, type ToolExecutionContext, type ToolExecutionOptions } from "@jini-ai/core";
+import { ToolInputError, type AccessApprovalDescription, type SurfaceExchange, type SurfaceEmitter, type SurfaceMessage, type ToolExecutionContext, type ToolExecutionOptions } from "@jini-ai/core";
 import type { ChatDeleteSurfaceDeps, HumanConfirmSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import type { HumanConfirmSpec, HumanConfirmAlternative } from "@jini-ai/core/contracts/site/human-confirm";
 import type { UIResource } from "@jini-ai/core/contracts/site/protocol-mcp-ui";
+import { approvedWithSchedule } from "../routines/action-gate.js";
 import { askOnce, classifyConfirmationAnswer, type ConfirmationOutcome } from "../surface-exchanges.js";
 
 /** Keep the lease (signal, run, principal) but make its retry a no-op, so a late answer restores nothing. */
@@ -21,6 +22,20 @@ export const HUMAN_CONFIRM_CHOICE_PARAM = "choice";
  */
 export type HumanConfirmOutcome = { confirmed: true; choice?: string; respondedBy?: "agent" | "human" } | Extract<ConfirmationOutcome, { confirmed: false }>;
 
+/** An access grant or a card that offers a choice needs the person's own answer every time. */
+function answeredBySchedule({ ctx, spec }: { ctx: ToolExecutionContext; spec: HumanConfirmSpec }): boolean {
+  if (ctx.signal.aborted || spec.access || spec.alternatives?.length) return false;
+  return approvedWithSchedule({ run: ctx.run, executionId: ctx.executionId, toolId: spec.toolId, input: ctx.input });
+}
+
+/** Carries the chosen alternative only when the card really offered it. O(alternatives). */
+function confirmedOutcome({ answer, alternatives }: { answer: Extract<SurfaceMessage, { status: "received" }>; alternatives: readonly HumanConfirmAlternative[] }): HumanConfirmOutcome {
+  const choice = answer.params[HUMAN_CONFIRM_CHOICE_PARAM];
+  const offered = alternatives.some((alternative) => alternative.choice === choice);
+  return { confirmed: true, ...(offered && typeof choice === "string" && { choice }),
+    ...(answer.respondedBy && { respondedBy: answer.respondedBy }) };
+}
+
 /**
  * Shows the confirmation dialog and waits for the human's answer.
  *
@@ -36,6 +51,7 @@ export async function requireHumanConfirm(
 ): Promise<HumanConfirmOutcome> {
   await requireDeleteGrant({ surfaces, toolId: spec.toolId, principalId: ctx.principal.id });
   await requireAccessApprover({ surfaces, principalId: ctx.principal.id, toolId: spec.toolId, access: spec.access });
+  if (answeredBySchedule({ ctx, spec })) return { confirmed: true };
   if (!emitSurface) {
     throw new ToolInputError({ message: `${spec.errorCode}_NO_CONFIRMATION_CHANNEL: ${spec.toolId}: this execution context has no interactive ` +
         "confirmation channel (no emitSurface), so a human cannot approve this action here. Nothing was changed." });
@@ -55,10 +71,7 @@ export async function requireHumanConfirm(
     await requireAccessApprover({ surfaces, principalId: ctx.principal.id, toolId: spec.toolId, access: spec.access });
     // A revoke while the human reads the card takes effect before the domain effect resumes.
     await requireDeleteGrant({ surfaces, toolId: spec.toolId, principalId: ctx.principal.id });
-    const choice = answer.params[HUMAN_CONFIRM_CHOICE_PARAM];
-    const offered = alternatives.some((alternative) => alternative.choice === choice);
-    return { confirmed: true, ...(offered && typeof choice === "string" && { choice }),
-      ...(answer.respondedBy && { respondedBy: answer.respondedBy }) };
+    return confirmedOutcome({ answer, alternatives });
   } finally {
     ctx.signal.removeEventListener("abort", closeOnAbort);
   }

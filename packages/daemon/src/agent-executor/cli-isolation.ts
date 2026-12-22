@@ -88,14 +88,17 @@ export async function applyCliIsolationEnv(scope: ExecutorScope, input: MutableR
   const strategy = scope.agentRuntime.strategies.for({ def }).cliIsolation;
   const partial = strategy ? strategy.partial : 'runtime binding does not report CLI isolation';
   if (partial) warnPartial(scope, def, partial);
-  if (!strategy?.env) return env;
-  return strategy.env({ root: await scope.cliIsolationRoot(), env, hostEnv: scope.hostEnv });
+  // A runtime isolated by its own flags stays on the operator's config directory, which holds its
+  // login and its saved sessions.
+  const base = strategy?.settingsSources ? inheritCliConfig(scope, def, env) : env;
+  if (!strategy?.env) return base;
+  return strategy.env({ root: await scope.cliIsolationRoot(), env: base, hostEnv: scope.hostEnv });
 }
 
 export function reportCliIsolationCapabilities(scope: ExecutorScope, input: MutableRunInput, def: RuntimeAgentDef): void {
   if (input.cliIsolation !== 'app') return;
   if (!scope.agentRuntime.strategies.for({ def }).cliIsolation?.settingsSources) return;
   if (!scope.agentRuntime.defs.capabilities({ defId: def.id })?.settingSources) {
-    warnPartial(scope, def, 'setting-sources flag unavailable; using the app config directory');
+    warnPartial(scope, def, 'setting-sources flag unavailable; user settings and memory can load. Update the CLI to keep them out');
   }
 }
