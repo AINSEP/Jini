@@ -6,7 +6,7 @@ import type { ToolApprovalPolicy } from '@jini-ai/core/contracts/site/tool-metad
 export const toolMetadata = {
   ...assistantHistoryToolMetadata,
   "tool_gaps_list": {
-    search: { keywords: 'audit tool gaps missing unavailable fallback capability assistant history review',
+    search: { keywords: "audit tool gaps missing unavailable fallback capability assistant history review tools",
       queries: [
         'Show where the assistant was missing a tool.',
         'Review recent tasks that needed a fallback.',
@@ -20,7 +20,7 @@ export const toolMetadata = {
   // --- ask the administrator a question -----------------------------------------------------------------
   "assistant_ask_choice": {
     search: {
-      keywords: 'ask question choose choice options select single multiple checkbox radio form dialog input decision',
+      keywords: "ask question choose choice options select single multiple checkbox radio form dialog input decision decide confirm confirmation choices option multi checklist approve approval permission go-ahead consent which one poll survey interactive get from user administrator before doing proceed",
       queries: [
         'Ask me which of these options to use.',
         'Show me a checklist so I can choose more than one answer.',
@@ -70,7 +70,7 @@ export const toolMetadata = {
   },
   "assistant_render_ui": {
     search: {
-      keywords: 'render show display draw chart graph table dashboard visualize results inline chat',
+      keywords: "render show display draw chart graph table dashboard visualize results inline chat put a here me build view embed in",
       queries: [
         'Show me a chart of these results right here in the chat.',
         'Draw a table so I can compare these numbers.',
@@ -81,7 +81,7 @@ export const toolMetadata = {
   },
   "describe_component": {
     search: {
-      keywords: 'describe component properties props settings fields schema chart widget required options configuration',
+      keywords: "describe component properties props settings fields schema chart widget required options configuration interactive ui render rendering",
       queries: [
         'What fields does this chart component need?',
         'Show the accepted settings for the table widget I picked.',
@@ -93,7 +93,7 @@ export const toolMetadata = {
   // --- interactive-UI component catalog -----------------------------------------------------------------
   "search_components": {
     search: {
-      keywords: 'find search charts graphs widgets components visualizations controls tables picker display calendar',
+      keywords: "find search charts graphs widgets components visualizations controls tables picker display calendar component widget chart graph table button buttons checkbox card cards render rendering draw drawing visualize visualization interactive ui shadcn recharts pie bar line",
       queries: [
         'Find a chart component that can show a time series.',
         'Is there an interactive table widget where I can click a row?',

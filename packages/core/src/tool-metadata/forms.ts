@@ -50,7 +50,7 @@ export const toolMetadata = {
   },
   "forms_list_definitions": {
     search: {
-      keywords: "forms contact signup survey list existing browse id name slug",
+      keywords: "forms contact signup survey list existing browse id name slug form built",
       queries: [
         "What forms do we have set up on the site?",
         "I need the id for our contact form before I can edit it.",
@@ -102,13 +102,14 @@ export const toolMetadata = {
   },
   "forms_update_definition": {
     search: {
-      keywords: "form edit change existing update fields recipients send email notify notification notifications submissions address recipient recipients inbox forward",
+      keywords: "form edit change existing update fields recipients send email notify notification notifications submissions address recipient inbox forward",
       queries: [
         "Can you add a new field to our existing form?",
         "I need to change who gets notified when this form is submitted.",
         "Can you rename this form without changing its URL?",
         "How do I edit the fields on a form I already made?",
         "Can I remove a field from a form, or does that get blocked?",
+        "Send this form's submissions to a different email address.",
       ],
     },
     approval: { class: 'edit', confirmation: 'direct' },

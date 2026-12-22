@@ -27,6 +27,7 @@ export const toolMetadata = {
         "If I assign the same tag twice, does it duplicate?",
         "Add the existing Finance category to this article.",
         "How do I attach existing terms to a collection entry?",
+        "Can this remove tags too, or only add them?",
       ],
     },
     approval: { class: 'edit', confirmation: 'direct' },
@@ -34,7 +35,7 @@ export const toolMetadata = {
   "taxonomy_create_taxonomy": {
     title: "Create a taxonomy group",
     search: {
-      keywords: "taxonomy category group tags create new hierarchy flat grouping content labels",
+      keywords: "taxonomy category group tags create new hierarchy flat grouping content labels system",
       queries: [
         "Can you create a new tag group?",
         "How do I set up a new hierarchical category taxonomy?",
@@ -64,7 +65,7 @@ export const toolMetadata = {
     title: 'Merge these terms',
     summary: 'This moves content to the destination term, removes duplicate assignments, and retires the source term.',
     search: {
-      keywords: "tag category term merge combine execute confirm apply move consolidate replace assignments",
+      keywords: "tag category term merge combine execute confirm apply move consolidate replace assignments run confirmed proceed",
       queries: [
         "Merge the old News category into Announcements.",
         "Go ahead and combine these two tags after I confirm.",
@@ -76,7 +77,7 @@ export const toolMetadata = {
   "taxonomy_get_assigned_terms": {
     title: "Read tags on an item",
     search: {
-      keywords: "assigned tags categories content post page collection item labels list show",
+      keywords: "assigned tags categories content post page collection item labels list show which does this have terms of",
       queries: [
         "Which tags does this post have?",
         "Show assigned categories for this page.",

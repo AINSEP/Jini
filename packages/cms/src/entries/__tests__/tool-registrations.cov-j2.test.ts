@@ -264,7 +264,7 @@ test("the site contributor adds discovery metadata and exposes a typed not-found
   const registrations = contributeEntriesTools().build(deps, undefined);
   const update = registrations.find(({ descriptor }) => descriptor.id === "collections_entry_update");
   assert.ok(update, "site contributor should build the registered entry update tool");
-  assert.equal(update.descriptor.metadata?.search?.keywords, "collection entry record item edit change save update field values title version");
+  assert.equal(update.descriptor.metadata?.search?.keywords, "collection entry record item edit change save update field values title version content value");
   await assert.rejects(update.handler(ctx({ id: "absent", expectedVersion: 1, title: "Revised" })), (error: unknown) =>
     error instanceof ToolInputError && error.message.startsWith("ENTRIES_NOT_FOUND:"),
   );
