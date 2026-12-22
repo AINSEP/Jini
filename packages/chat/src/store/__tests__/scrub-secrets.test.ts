@@ -20,7 +20,7 @@ it('removes keys from old titles, text and error rows without touching order or 
     const before = await stamps();
 
     const dry = await scrubStoredChatSecrets({ kernel: fixture.kernel }, { dryRun: true, batchSize: 1 });
-    expect(dry).toEqual({ scanned: 4, titles: 1, messages: 2, skipped: 1, cursor: null });
+    expect(dry).toEqual({ scanned: 4, titles: 1, messages: 2, attempts: 0, events: 0, skipped: 1, cursor: null });
     expect((await store.get({ id: 'c' }))?.title).toContain(KEY);
 
     const run = await scrubStoredChatSecrets({ kernel: fixture.kernel }, { batchSize: 1 });
@@ -51,5 +51,28 @@ it('leaves a message edited between the read and the write, and resumes from its
     await edited;
     expect(run).toMatchObject({ messages: 0, skipped: 1 });
     expect((await store.messages({ conversationId: 'c' }))[0]?.content).toBe('edited');
+  } finally { await fixture.close(); }
+});
+
+it('removes keys from saved attempt bases and the run event log, leaving an active run', async () => {
+  const fixture = await sqliteFixture();
+  try {
+    const store = fixture.make({ scopeId: 's', ownerKind: 'user', ownerId: 'u' });
+    await store.create({ id: 'c' });
+    await store.appendMessage({ conversationId: 'c', message: { id: 'done', role: 'assistant', content: '', runId: 'r1', runStatus: 'succeeded' } });
+    await store.appendMessage({ conversationId: 'c', message: { id: 'live', role: 'assistant', content: '', runId: 'r2', runStatus: 'running' } });
+    await fixture.kernel.query(sql`create table assistant_run_attempts (message_id text primary key, attempt_base_json text not null)`);
+    await fixture.kernel.query(sql`create table jini_event_log_entries (run_id text not null, cursor integer not null, data text not null, primary key (run_id, cursor))`);
+    const json = JSON.stringify([{ kind: 'text', text: KEY }]);
+    await fixture.kernel.query(sql`insert into assistant_run_attempts values ('done', ${json}), ('live', ${json})`);
+    await fixture.kernel.query(sql`insert into jini_event_log_entries values ('r1', 1, ${json}), ('r1', 2, ${json}), ('r2', 1, ${json})`);
+
+    expect(await scrubStoredChatSecrets({ kernel: fixture.kernel }, { batchSize: 1 }))
+      .toMatchObject({ attempts: 1, events: 2, skipped: 3, cursor: null });
+    const left = await fixture.kernel.query(sql<{ id: string }>`select message_id as id from assistant_run_attempts where instr(attempt_base_json, ${KEY}) > 0
+      union all select run_id as id from jini_event_log_entries where instr(data, ${KEY}) > 0`);
+    expect(JSON.stringify(left)).toContain('live');
+    expect(JSON.stringify(left)).toContain('r2');
+    expect(JSON.stringify(left)).not.toMatch(/done|r1/);
   } finally { await fixture.close(); }
 });
