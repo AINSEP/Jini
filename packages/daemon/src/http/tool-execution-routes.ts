@@ -22,6 +22,7 @@ import { isNonArrayRecord } from '@jini-ai/core/records';
  * executor finishes, and the executor's signal aborts when the caller goes away. A request body that
  * never completed never reaches the executor (reading it fails first).
  */
+import { markOwnedRouteAnswer } from '@jini-ai/core/contracts/server';
 import { createApiError, createApiErrorResponse } from '@jini-ai/protocol';
 import type { Principal, ToolDescriptor } from '@jini-ai/core';
 import { nonEmptyString as nonBlankString } from '@jini-ai/core/contracts/agents/proxy-provider-kit';
@@ -188,7 +189,7 @@ function catalogRoute(
         report: { source: 'tool-catalog', error }, logSource: 'tool-catalog',
         message: 'The tool list could not be loaded. Try again; if it keeps failing, copy the request ID and report this problem.',
       });
-      return jsonResponse({ status: 500, body: createApiErrorResponse({ error: failure }) });
+      return markOwnedRouteAnswer({ answer: jsonResponse({ status: 500, body: createApiErrorResponse({ error: failure }) }), outcome: 'incident' });
     }
   };
 }

@@ -1,3 +1,4 @@
+import { markOwnedRouteAnswer } from "@jini-ai/core/contracts/server";
 import { NewsletterUnsubscribeTokenInvalidError } from "../../../newsletter/errors.js";
 import { newsletterPage, queryToken, type NewsletterPublicRawRoute } from "./page.js";
 
@@ -21,7 +22,7 @@ const handle: NewsletterPublicRawRoute<NewsletterUnsubscribeRouteDeps>["handle"]
       return newsletterPage({ status: 400, title: "Unsubscribe link invalid", message: "This unsubscribe link is invalid or has expired." });
     }
     const { errorId } = deps.reportFailure({ error: err });
-    return newsletterPage({ status: 500, title: "Unsubscription unavailable", message: `The site couldn’t complete unsubscription. Try the original action again and report this error ID if it keeps happening. Error ID: ${errorId}` });
+    return markOwnedRouteAnswer({ answer: newsletterPage({ status: 500, title: "Unsubscription unavailable", message: `The site couldn’t complete unsubscription. Try the original action again and report this error ID if it keeps happening. Error ID: ${errorId}` }), outcome: "incident" });
   }
 };
 
