@@ -7,7 +7,11 @@ import type { ReactNode } from 'react';
 import type { ConnectorError } from '../core/errors.js';
 import type { ConnectorInstaller, ConnectorsCopy, InstalledConnector } from '../ports/index.js';
 import { resolveCopy } from './copy.js';
+import { failureText, type ConnectorErrorText } from './error-text.js';
 import { useConnectorInstaller } from './hooks.js';
+import { useMemo } from 'react';
+import { useOptionalConnectorUiPorts } from './context.js';
+import { withScope } from './scope.js';
 
 export interface ConnectorsMenuRow {
   id: string;
@@ -37,6 +41,8 @@ export interface ConnectorsMenuItemProps {
   readonly onToggle?: ((id: string, enabled: boolean) => void | Promise<void>) | undefined;
   readonly pendingIds?: ReadonlySet<string> | undefined;
   readonly failure?: ConnectorError | undefined;
+  /** The host's wording for a failure code. */
+  readonly errorText?: ConnectorErrorText | undefined;
   readonly icon?: ReactNode;
 }
 
@@ -54,9 +60,9 @@ function switchRows({ installed, onToggle, pendingIds }: ConnectorsMenuItemProps
   });
 }
 
-function failureRows(failure: ConnectorError | undefined): ConnectorsMenuRow[] {
+function failureRows({ failure, errorText }: ConnectorsMenuItemProps): ConnectorsMenuRow[] {
   if (!failure) return [];
-  return [{ id: 'failure', label: `${failure.message} (${failure.code})`, disabled: true, onSelect: () => {} }];
+  return [{ id: 'failure', label: `${failureText(failure, errorText)} (${failure.code})`, disabled: true, onSelect: () => {} }];
 }
 
 /** "Connectors > Add connector, Manage connectors, one switch per added connector". */
@@ -71,7 +77,7 @@ export function connectorsMenuItem(props: ConnectorsMenuItemProps): ConnectorsMe
       { id: 'add', label: copy.addConnectorAction, onSelect: props.onAdd },
       { id: 'manage', label: copy.manageConnectorsAction, onSelect: props.onManage },
       ...switchRows(props),
-      ...failureRows(props.failure),
+      ...failureRows(props),
     ],
   };
 }
@@ -82,6 +88,9 @@ export interface UseConnectorsMenuItemProps {
   readonly onAdd: () => void;
   readonly onManage: () => void;
   readonly icon?: ReactNode;
+  /** App or area the installer calls are for; see `ConnectorScope`. */
+  readonly scopeId?: string | undefined;
+  readonly errorText?: ConnectorErrorText | undefined;
 }
 
 /** `connectorsMenuItem` bound to the installer port, re-reading the list when the submenu opens. */
@@ -89,7 +98,10 @@ export function useConnectorsMenuItem(
   props: UseConnectorsMenuItemProps,
   useInstaller: typeof useConnectorInstaller = useConnectorInstaller,
 ): ConnectorsMenuItem {
-  const installer = useInstaller({ installer: props.installer });
+  const ports = useOptionalConnectorUiPorts();
+  const port = props.installer ?? ports?.installer;
+  const scoped = useMemo(() => port && withScope(port, props.scopeId), [port, props.scopeId]);
+  const installer = useInstaller({ installer: scoped });
   return connectorsMenuItem({
     ...props,
     installed: installer.installed,

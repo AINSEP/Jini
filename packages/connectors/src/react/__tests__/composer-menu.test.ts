@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { connectorsMenuItem } from '../composer-menu.js';
+import { ConnectorError } from '../../core/errors.js';
 import type { ConnectorsCopy } from '../../ports/index.js';
 
 it('lists add, manage and one switch per added connector', async () => {
@@ -15,4 +16,13 @@ it('lists add, manage and one switch per added connector', async () => {
   ]);
   await item.submenu[3]?.onSelect();
   expect(onToggle).toHaveBeenCalledWith('b', true);
+});
+
+it("words the failure row with the host's text", () => {
+  const item = connectorsMenuItem({
+    installed: [], copy: {} as ConnectorsCopy, onAdd: () => {}, onManage: () => {},
+    failure: new ConnectorError({ code: 'CONNECTOR_LIST_FAILED', message: 'Could not load.' }),
+    errorText: (code) => `translated ${code}`,
+  });
+  expect(item.submenu.at(-1)?.label).toBe('translated CONNECTOR_LIST_FAILED (CONNECTOR_LIST_FAILED)');
 });
