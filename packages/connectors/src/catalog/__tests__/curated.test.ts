@@ -62,3 +62,11 @@ it('names the invalid entry in a typed error', () => {
     expect.objectContaining({ code: 'CONNECTOR_FILE_INVALID_SERVER', message: expect.stringContaining('entry 2 ("com.acme/broken")') }),
   );
 });
+
+it('keeps a stated auth mode and lets the host leave publishers unverified', () => {
+  const listings = curatedFromConfig(
+    { entries: [{ mcpServers: { open: { url: 'https://mcp.example/mcp', auth: 'none' } } }] },
+    { verified: false },
+  );
+  expect(listings).toMatchObject([{ auth: 'none', verifiedPublisher: false, source: 'curated' }]);
+});

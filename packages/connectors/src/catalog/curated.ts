@@ -10,7 +10,7 @@
 import { ConnectorError } from '../core/errors.js';
 import { normalizeConnectorEndpoint } from '../core/url.js';
 import type { ConnectorListing } from '../ports/index.js';
-import { previewConnectorValue } from './connector-file.js';
+import { previewConnectorValue, type ConnectorFilePreview } from './connector-file.js';
 
 function entryName(entry: unknown): string {
   if (typeof entry !== 'object' || entry === null) return 'unnamed';
@@ -19,15 +19,16 @@ function entryName(entry: unknown): string {
   return typeof mcpServers === 'object' && mcpServers !== null ? Object.keys(mcpServers).join(', ') : 'unnamed';
 }
 
-function curatedListing(listing: ConnectorListing): ConnectorListing {
-  // A reviewed remote that asks for no headers signs people in through the server itself.
-  const auth = listing.transport === 'remote' && listing.auth === 'none' ? 'oauth' : listing.auth;
-  return { ...listing, auth, source: 'curated', verifiedPublisher: true };
+function curatedListing({ server, listing }: ConnectorFilePreview, verified: boolean): ConnectorListing {
+  // A stated auth mode wins. Otherwise a remote with no headers signs people in through the server itself.
+  const stated = server._meta?.['ai.jini/auth'] !== undefined;
+  const signsIn = !stated && listing.transport === 'remote' && listing.auth === 'none';
+  return { ...listing, ...(signsIn ? { auth: 'oauth' as const } : {}), source: 'curated', verifiedPublisher: verified };
 }
 
-function curatedEntry(entry: unknown, index: number): ConnectorListing[] {
+function curatedEntry(entry: unknown, index: number, verified: boolean): ConnectorListing[] {
   try {
-    return previewConnectorValue(entry).map(({ listing }) => curatedListing(listing));
+    return previewConnectorValue(entry).map((preview) => curatedListing(preview, verified));
   } catch (cause) {
     if (!(cause instanceof ConnectorError)) throw cause;
     throw new ConnectorError({
@@ -39,36 +40,22 @@ function curatedEntry(entry: unknown, index: number): ConnectorListing[] {
 }
 
 /**
+ * Pass only definitions the host ships itself: files a person adds belong to the
+ * folder port, whose listings stay unverified.
+ *
  * @param entries - MCP `server.json` objects and/or `{ mcpServers }` client blocks.
- * @returns One `curated`, verified listing per server, in the supplied order.
+ *   An entry states its auth with `_meta['ai.jini/auth']` (`auth` in a client block).
+ * @param verified - Whether the host vouches for these publishers; defaults to true.
+ * @returns One `curated` listing per server, in the supplied order.
  * @throws ConnectorError naming the entry that is not a valid server definition.
  * @complexity O(n) in the number of servers.
  */
-export function curatedFromConfig({ entries }: { entries: readonly unknown[] }): ConnectorListing[] {
-  return entries.flatMap(curatedEntry);
+export function curatedFromConfig(
+  { entries }: { entries: readonly unknown[] },
+  { verified = true }: { verified?: boolean } = {},
+): ConnectorListing[] {
+  return entries.flatMap((entry, index) => curatedEntry(entry, index, verified));
 }
-
-/**
- * @file Host-curated listings merged over the registry.
- *
- * A curated entry is the host's own reviewed catalog row. It wins on an id
- * clash because the host vouched for that exact id; registry order is otherwise
- * preserved so a page does not reshuffle when curated entries are added.
- */
-
-import composio from '../../connectors/composio.json' with { type: 'json' };
-import linear from '../../connectors/linear.json' with { type: 'json' };
-import notion from '../../connectors/notion.json' with { type: 'json' };
-import { normalizeEntry } from './normalize.js';
-import { normalizeConnectorEndpoint } from '../core/url.js';
-import type { ConnectorListing } from '../ports/index.js';
-
-export const curatedConnectors: readonly ConnectorListing[] = [notion, linear, composio].map((entry) => ({
-  ...normalizeEntry({ entry }),
-  auth: 'oauth',
-  source: 'curated',
-  verifiedPublisher: true,
-}));
 
 /**
  * @param registry - Registry-sourced listings, in registry order.

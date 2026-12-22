@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { marketplaceListings } from '../catalog/marketplace.js';
 import { createRegistryClient, type RegistryClient, type RegistryPage } from '../catalog/registry-client.js';
-import { ConnectorError } from '../core/errors.js';
+import { ConnectorError, type ConnectorErrorCode } from '../core/errors.js';
 import type { ConnectorFolderPort, ConnectorFolderRow, ConnectorListing } from '../ports/index.js';
 import { ConnectorFailure } from './ConnectorFilesForm.js';
 import type { ResolvedConnectorsCopy } from './copy.js';
+import type { ConnectorErrorText } from './error-text.js';
 
 function createBrowserRegistryClient(fetchEndpoint: typeof globalThis.fetch = globalThis.fetch): RegistryClient {
   return createRegistryClient({ fetch: ({ url, signal }) => fetchEndpoint(url, { signal: signal ?? null }) });
@@ -16,11 +17,16 @@ export function useFolderRows(folder: ConnectorFolderPort = emptyFolder): readon
   return useSyncExternalStore(folder.subscribe, folder.list, folder.list);
 }
 
-export function FolderFailures({ rows }: { rows: readonly ConnectorFolderRow[] }) {
+export function FolderFailures({ rows, errorText }: { rows: readonly ConnectorFolderRow[]; errorText?: ConnectorErrorText | undefined }) {
+  // The folder port reports plain strings; the host's wording is keyed by the same codes.
+  const text = (code: string, message: string) => {
+    const known = code as ConnectorErrorCode;
+    return errorText?.(known, new ConnectorError({ code: known, message })) ?? message;
+  };
   return (
     <>
       {rows.map((row) => 'code' in row
-        ? <p role="alert" key={row.file}>{row.file}: {row.message} <code>{row.code}</code></p>
+        ? <p role="alert" key={row.file}>{row.file}: {text(row.code, row.message)} <code>{row.code}</code></p>
         : null)}
     </>
   );
@@ -44,9 +50,11 @@ export function Marketplace({
   fetchEndpoint,
   copy,
   curated = [],
+  errorText,
   renderListings,
 }: MarketplaceProps & {
   copy: ResolvedConnectorsCopy;
+  errorText?: ConnectorErrorText | undefined;
   curated?: readonly ConnectorListing[];
   renderListings: (listings: readonly ConnectorListing[]) => React.ReactNode;
 }) {
@@ -92,8 +100,8 @@ export function Marketplace({
           setBusy(true);
           setSearch(event.target.value);
         }} />
-      <ConnectorFailure error={failure} />
-      <FolderFailures rows={folderRows} />
+      <ConnectorFailure error={failure} errorText={errorText} />
+      <FolderFailures rows={folderRows} errorText={errorText} />
       {busy ? <p role="status">{copy.loadingState}</p> : null}
       {renderListings(listings)}
       {next ? <button type="button" disabled={busy || cursor === next} onClick={() => {

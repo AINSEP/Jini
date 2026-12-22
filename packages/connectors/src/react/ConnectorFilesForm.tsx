@@ -5,9 +5,10 @@ import { parseConnectorInput, type ConnectorFilePreview, type SaveConnectorFiles
 import { ConnectorError } from '../core/errors.js';
 import { displayConnectorEndpoint } from '../core/url.js';
 import type { defaultConnectorLabels, ResolvedConnectorsCopy } from './copy.js';
+import { failureText, type ConnectorErrorText } from './error-text.js';
 
-export function ConnectorFailure({ error }: { error: ConnectorError | undefined }) {
-  return error === undefined ? null : <p role="alert">{error.message} <code>{error.code}</code></p>;
+export function ConnectorFailure({ error, errorText }: { error: ConnectorError | undefined; errorText?: ConnectorErrorText | undefined }) {
+  return error === undefined ? null : <p role="alert">{failureText(error, errorText)} <code>{error.code}</code></p>;
 }
 
 function showFailure(cause: unknown): ConnectorError {
@@ -16,10 +17,11 @@ function showFailure(cause: unknown): ConnectorError {
   return new ConnectorError({ code: 'CONNECTOR_FILE_WRITE_FAILED', message: 'Could not save the connector files to your folder' });
 }
 
-export function ConnectorFilesForm({ save, copy, onDone }: {
+export function ConnectorFilesForm({ save, copy, onDone, errorText }: {
   save: SaveConnectorFiles;
   copy: Pick<ResolvedConnectorsCopy, keyof typeof defaultConnectorLabels>;
   onDone: () => void;
+  errorText?: ConnectorErrorText | undefined;
 }) {
   const [input, setInput] = useState('');
   const [preview, setPreview] = useState<ConnectorFilePreview[]>([]);
@@ -59,7 +61,7 @@ export function ConnectorFilesForm({ save, copy, onDone }: {
         }} />
       </label>
       <button type="button" onClick={previewInput} disabled={saving}>{copy.previewAction}</button>
-      <ConnectorFailure error={error} />
+      <ConnectorFailure error={error} errorText={errorText} />
       <ul>
         {preview.map(({ listing }, index) => (
           <li key={`${listing.id}:${index}`}>

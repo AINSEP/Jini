@@ -52,6 +52,8 @@ it("switches from a clean External MCP tab to the Always allow deep link without
 });
 
 it("takes a host tab list and mounts External MCP alone as a panel", async () => {
+  const user = userEvent.setup();
+  const useExternalMcp = vi.fn(() => ({ dependencies: { port: { fetchSources: async () => [], addSource: async () => ({ ok: true }), removeSource: async () => true } }, restartRequired: false }));
   const binding = createProvidersBinding({
     kit: {
       TabBar: fakeAdminKit().components.TabBar,
@@ -64,7 +66,7 @@ it("takes a host tab list and mounts External MCP alone as a panel", async () =>
     useAlwaysAllowHook: () => { throw new Error("not shown"); },
     hooks: {
       useAdminThemeBoundary: () => ({}), useAdminLocale: () => "en",
-      useExternalMcp: () => ({ dependencies: { port: { fetchSources: async () => [], addSource: async () => ({ ok: true }), removeSource: async () => true } }, restartRequired: false }),
+      useExternalMcp,
       useIntegrationsHook: () => { throw new Error("not shown"); },
     },
     deps: { dictionaries: {}, t: ({ key }) => key, tIntegrations: ({ key }) => key, restartLabel: () => "", mcpServerHandleLabel: "MCP server", onTabChange: () => {} },
@@ -74,6 +76,13 @@ it("takes a host tab list and mounts External MCP alone as a panel", async () =>
   expect(screen.getAllByRole("tab")).toHaveLength(2);
   expect(screen.getByText("Host body")).toBeInTheDocument();
   page.unmount();
+
+  // With no tabId the screen keeps the selection itself; the first tab is the default.
+  const own = render(<Bound tabs={[mcpServerProvidersTab, { id: "mine", label: "Mine", render: () => <p>Host body</p> }]} />);
+  await user.click(screen.getByRole("tab", { name: "Mine" }));
+  expect(screen.getByText("Host body")).toBeInTheDocument();
+  own.unmount();
+  expect(useExternalMcp).not.toHaveBeenCalled();
 
   const { ExternalMcp } = bindProvidersPanels(binding);
   render(<ExternalMcp />);

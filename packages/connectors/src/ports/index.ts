@@ -49,13 +49,21 @@ export type ConnectResult =
   | { readonly status: 'connected' | 'disabled'; readonly serverId: string }
   | { readonly status: 'needs_auth'; readonly serverId: string; readonly authUrl?: string };
 
-/** The host-bound installation port: connect a listing or URL, list what is stored, disconnect one. */
+/** Which app or area a call is for, so one connector can be on for one and off for another. */
+export interface ConnectorScope {
+  readonly scopeId?: string;
+}
+
+/**
+ * The host-bound installation port: connect a listing or URL, list what is stored, disconnect one.
+ * The trailing scope is passed only when the host gives one; an installer may ignore it.
+ */
 export interface ConnectorInstaller {
-  connect(request: { readonly listing: ConnectorListing } | { readonly url: string }): Promise<ConnectResult>;
-  list(): Promise<InstalledConnector[]>;
-  disconnect(id: string): Promise<void>;
+  connect(request: { readonly listing: ConnectorListing } | { readonly url: string }, scope?: ConnectorScope): Promise<ConnectResult>;
+  list(scope?: ConnectorScope): Promise<InstalledConnector[]>;
+  disconnect(id: string, scope?: ConnectorScope): Promise<void>;
   /** Turns a stored connection on or off. The on/off switch is shown only when this exists. */
-  setEnabled?(id: string, enabled: boolean): Promise<void>;
+  setEnabled?(id: string, enabled: boolean, scope?: ConnectorScope): Promise<void>;
 }
 
 /** The subset of a `fetch` response the registry client reads. */
@@ -123,6 +131,8 @@ export interface ConnectorsCopy {
   readonly folderSourceLabel?: string;
   readonly registrySourceLabel?: string;
   readonly urlSourceLabel?: string;
+  /** Said after a sign-in finished elsewhere, followed by the connector's title. */
+  readonly signedInStatus?: string;
 }
 
 /** One catalog read: free-text query, whether community publishers are allowed, and whether local entries are. */
