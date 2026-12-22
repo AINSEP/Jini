@@ -21,3 +21,13 @@ it('refuses overwrite selection before the deferred peer secret read', async () 
   } })).rejects.toThrow('session required');
   expect(opened).toBe(false);
 });
+
+it.each([
+  ['PEER_CANNOT_OVERWRITE', 'The destination runs an older version that cannot overwrite content. Update it before publishing again.'],
+  ['PEER_UNREACHABLE', 'Could not reach the publishing destination. Check that it is online and reachable.'],
+  ['PEER_RESPONSE_INVALID', 'The publishing destination returned an invalid response. Check that the destination is a compatible site.'],
+  ['PEER_REJECTED', 'Could not complete the request to the destination. Check the destination and connection.'],
+] as const)('returns fixed recovery copy for %s', (code, error) => {
+  const err = new PublishContentPeerTransportError({ code, message: 'private.example returned private data', redact: ({ text }) => ({ text }) });
+  expect(knownPeerActionRefusal({ err })).toEqual({ status: 502, body: { code, error } });
+});
