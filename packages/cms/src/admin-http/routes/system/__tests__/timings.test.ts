@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseBrowserTiming, slowestTimingsRoute, timingsRoute, type TimingsRouteDeps } from '../timings.js';
+import { slowestTimingsRoute, timingsRoute, type TimingsRouteDeps } from '../timings.js';
 
 const authorize = async () => {};
 
@@ -26,10 +26,4 @@ describe('timing routes', () => {
     expect(result).toEqual({ ok: true, value: { traces: [trace('/a')] } });
   });
 
-  it('takes a page timing and refuses a raw address as its name', () => {
-    const body = { kind: 'view', name: '/items/:id', startedAt: 1, durationMs: 2, outcome: 'ready', failed: false, extra: 'dropped' };
-    const { extra: _extra, ...kept } = body;
-    expect(parseBrowserTiming({ body })).toEqual({ ok: true, operation: kept });
-    expect(parseBrowserTiming({ body: { ...body, name: '/items?token=x' } })).toEqual({ ok: false, field: 'name' });
-  });
 });

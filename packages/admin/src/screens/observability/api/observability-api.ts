@@ -2,7 +2,6 @@ import type { AdminRequestFn } from "../../../contracts/admin-request.js";
 import { querySuffix } from "@jini-ai/core/admin-runtime";
 import type { ToolGapEntry } from "@jini-ai/core/contracts/site/daemon-tool-audit";
 import type { ServerLogFilters, ServerLogsResult } from "@jini-ai/core/contracts/site/platform-server-logs";
-import type { FinishedOperation } from "@jini-ai/core/contracts/observability";
 import type { AdminObservabilityStatus, AdminSlowestTimings, AdminTelemetryTestResult, AdminTimings } from "./observability-api.types.js";
 
 interface ObservabilityApiDependencies {
@@ -37,9 +36,6 @@ export function createObservabilityApi({ request, workspaceId }: ObservabilityAp
     /** The slowest recorded examples of one kind and name. */
     getSlowestTimings: (query: { kind: string; name: string; since?: number }) =>
       request<AdminSlowestTimings>({ path: `/workspaces/${workspaceId}/system/timings/slowest${querySuffix({ query: searchText(query) })}` }),
-    /** Stores one browser measurement; a page-timing sink's `recordFinished` sends it here. */
-    recordTiming: (operation: FinishedOperation) =>
-      request<void>({ path: "/telemetry/timings" }, { init: { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(operation) } }),
     /** Recent captured server log lines (`routes/system/server-logs.ts`, `system.read`-gated) — the
      *  Observability "Recent errors" tab.
      * Now: the route is the host's `system/server-logs` route.
