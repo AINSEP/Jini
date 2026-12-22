@@ -96,9 +96,13 @@ const STATUS_CTX =
 
 // Authentication / authorization: a missing, invalid, or expired credential.
 const AGENT_AUTH_FAILURE_RE = new RegExp(
-  `(\\b(unauthor(?:ized|ised)|authenticat(?:e|ed|ion)|invalid[ _-]?(?:api[ _-]?)?key|incorrect api key|x-api-key|not (?:authenticated|logged[ _-]?in)|please (?:sign|log)[ _-]?in|oauth token (?:has )?expired|session expired|credentials? (?:are )?(?:missing|invalid|required))\\b|\\/login\\b|${STATUS_CTX}401\\b)`,
+  `(\\b(unauthor(?:ized|ised)|invalid[ _-]?(?:api[ _-]?)?key|incorrect api key|x-api-key|not (?:authenticated|logged[ _-]?in)|please (?:sign|log)[ _-]?in|oauth token (?:has )?expired|session expired|credentials? (?:are )?(?:missing|invalid|required))\\b|\\/login\\b|${STATUS_CTX}401\\b)`,
   'i',
 );
+
+// The bare word also appears in ordinary text ("uses OAuth authentication"), so it decides only
+// when the output names no rate-limit or upstream failure.
+const AGENT_AUTH_WORD_RE = /\bauthenticat(?:e|ed|ion)\b/i;
 
 // Quota / rate limit / billing balance — the wall a hosted gateway avoids.
 const AGENT_RATE_FAILURE_RE = new RegExp(
@@ -123,6 +127,7 @@ export function classifyAgentServiceFailure({ text }: { text: string }, _optiona
   if (AGENT_AUTH_FAILURE_RE.test(value)) return 'AGENT_AUTH_REQUIRED';
   if (AGENT_RATE_FAILURE_RE.test(value)) return 'RATE_LIMITED';
   if (AGENT_UPSTREAM_FAILURE_RE.test(value)) return 'UPSTREAM_UNAVAILABLE';
+  if (AGENT_AUTH_WORD_RE.test(value)) return 'AGENT_AUTH_REQUIRED';
   return null;
 }
 

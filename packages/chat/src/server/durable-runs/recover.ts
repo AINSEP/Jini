@@ -204,8 +204,14 @@ function reloadOutcome({ run, current }: { run: DurableRun; current: DurableRun 
   return isActive({ run: current }) ? null : "terminal";
 }
 
+/** The CLI's own sign-in line, so a wrong guess can be told from a real sign-out. */
+function signInLine({ diagnostics }: { diagnostics: string }, _optional = {}): string | undefined {
+  return diagnostics.split(/\r?\n/).findLast(line => classifyAgentServiceFailure({ text: line }) === "AGENT_AUTH_REQUIRED")?.trim().slice(0, 300);
+}
+
 function failureNotice({ failure, diagnostics }: { failure: "permanent" | "auth-failure" | "inactivity-watchdog"; diagnostics: string }, _optional = {}): FailureNotice {
-  if (failure !== "permanent") return { notice: failure === "auth-failure" ? "Not logged in. Saved work is above." : STOPPED_NOTICE, canceled: true };
+  if (failure === "auth-failure") return { notice: "Not logged in. Saved work is above.", canceled: true, detail: signInLine({ diagnostics }) };
+  if (failure !== "permanent") return { notice: STOPPED_NOTICE, canceled: true };
   // A bridge failure shows its own reason (and stderr): the generic notice hides what needs repair.
   const bridgeNotice = diagnostics.match(MCP_BRIDGE_FAILURE)?.[0];
   return {
