@@ -1,4 +1,5 @@
 import { buildCommandRecovery, createCommandValidation, type CommandInspection } from '@jini-ai/core/tool-command-validation';
+import { commandIssueSummary } from '@jini-ai/core';
 import { Validator, type Schema } from '@cfworker/json-schema';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
@@ -62,7 +63,7 @@ export function commandFailure({ executionId, commandContract, input, toolId, va
   if (issues.length === 0) return undefined;
   const inputRecovery = buildCommandRecovery({ command, issues, input });
   return {
-    ...validationFailure(executionId(), 'Invalid command arguments. Resend the corrected input shown in the command contract.'),
+    ...validationFailure(executionId(), `Invalid command arguments. ${commandIssueSummary({ issues: inputRecovery.issues })} Resend the corrected input shown in the command contract.`),
     failureStage: inputRecovery.stage, inputRecovery,
   };
 }

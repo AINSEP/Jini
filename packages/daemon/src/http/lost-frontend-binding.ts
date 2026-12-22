@@ -15,7 +15,9 @@
  * texts ({@link LostFrontendBindingMessages}). Matched on the registry's exact wording, pinned by
  * `__tests__/lost-frontend-binding.test.ts`.
  */
-import type { ToolExecutionContext, ToolRegistration } from '@jini-ai/core';
+import type { ToolDescriptor, ToolExecutionContext, ToolRegistration } from '@jini-ai/core';
+
+import { explainDenial, hasDenialExplanation, NO_TAB_DENIAL, setDenialExplanation } from '../denial-explanations.js';
 
 const UNKNOWN_TOKEN = /unknown or expired bind token/;
 const NOT_BOUND = /^no frontend is bound to run /;
@@ -60,6 +62,26 @@ function rewrapFrontendError(
   return DETACHED.test(err.message) ? new FrontendDisconnectedError({ detail: messages.detachedDetail, cause: err }) : null;
 }
 
+/**
+ * With no tab bound, `createFrontendControl` denies the call before the handler runs, so the host's
+ * wording has to reach the denial too. Only its "no tab" explanation is replaced: a policy refusal
+ * and "the tab does not offer this action" read as before. The call stays denied.
+ */
+function withHostDenialWording(
+  { descriptor, lostRuns, messages }: { descriptor: ToolDescriptor; lostRuns: ReadonlySet<string>; messages: LostFrontendBindingMessages },
+  _optional = {},
+): ToolDescriptor {
+  if (!hasDenialExplanation({ descriptor })) return descriptor;
+  const worded = { ...descriptor };
+  setDenialExplanation({ descriptor: worded, explain: ({ run }) => {
+    const stock = explainDenial({ descriptor, run });
+    if (stock?.error !== NO_TAB_DENIAL) return stock;
+    const error = lostRuns.has(run.id) ? messages.lostBinding : `frontend_disconnected (retryable): ${messages.unboundDetail}`;
+    return { ...stock, error };
+  } });
+  return worded;
+}
+
 export interface LostFrontendBindings {
   /** Pass as `createFrontendControl`'s `onBindError` body. Records only unknown/expired-token failures. */
   noteBindError(context: { runId: string; error: unknown }): void;
@@ -90,6 +112,7 @@ export function createLostFrontendBindings(
     wrap({ registration }) {
       return {
         ...registration,
+        descriptor: withHostDenialWording({ descriptor: registration.descriptor, lostRuns, messages }),
         handler: async (ctx: ToolExecutionContext, options) => {
           try {
             return await registration.handler(ctx, options);
