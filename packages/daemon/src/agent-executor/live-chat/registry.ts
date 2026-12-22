@@ -96,7 +96,8 @@ function retireOnLock(state: RegistryState, key: string): Promise<void> {
  * processes stop afterwards. Unlike shutdown, nothing waits for or interrupts a running turn.
  */
 async function lockChats(state: RegistryState) {
-  const keys = new Set([...state.entries.keys(), ...state.turns.keys()]);
+  const keys = new Set(state.entries.keys());
+  for (const key of state.turns.keys()) keys.add(key);
   await Promise.all(Array.from(keys, key => retireOnLock(state, key)));
   await releaseClosedChats(state, { shutdown: true });
 }
