@@ -44,3 +44,28 @@ it("keeps a refused typed send 'composer' when it is retried", async () => {
   await act(() => result.current.retrySend());
   expect(origins).toEqual(['composer', 'composer']);
 });
+
+it("puts a refused typed message back as 'composer'", async () => {
+  const { transport, result } = renderOriginPane();
+  transport.startRun = vi.fn<typeof transport.startRun>().mockRejectedValue(new Error('Start refused'));
+  act(() => result.current.composer.typeDraft!('typed'));
+  await act(() => result.current.send());
+  expect(result.current.composer.draft).toBe('typed');
+  expect(result.current.composer.readDraftOrigin!()).toBe('composer');
+});
+
+it.each([
+  { write: 'typeDraft', origin: 'composer' },
+  { write: 'setDraft', origin: 'programmatic' },
+] as const)("puts a refused queued message back with its own origin ($origin)", async ({ write, origin }) => {
+  const { transport, result } = renderOriginPane();
+  const start = transport.startRun;
+  transport.startRun = vi.fn<typeof start>().mockImplementationOnce(start).mockRejectedValue(new Error('Start refused'));
+  act(() => result.current.composer.typeDraft!('first'));
+  await act(() => result.current.send());
+  act(() => result.current.composer[write]!('queued'));
+  await act(() => result.current.send());
+  await act(async () => transport.finish());
+  expect(result.current.composer.draft).toBe('queued');
+  expect(result.current.composer.readDraftOrigin!()).toBe(origin);
+});

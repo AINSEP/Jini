@@ -10,6 +10,8 @@ import { useCallback, useRef, type RefObject } from "react";
 
 export interface ComposerTextHandle {
   insertText(text: string): void;
+  /** Used for transcripts when present, so the composer can tell the person's speech from text code inserted. */
+  insertDictation?(text: string): void;
 }
 
 export interface ComposerVoiceInput<Handle extends ComposerTextHandle = ComposerTextHandle> {
@@ -26,7 +28,9 @@ export interface ComposerVoiceInput<Handle extends ComposerTextHandle = Composer
 export function useComposerVoiceInput<Handle extends ComposerTextHandle = ComposerTextHandle>(): ComposerVoiceInput<Handle> {
   const composerHandle = useRef<Handle | null>(null);
   const insertTranscript = useCallback((text: string) => {
-    composerHandle.current?.insertText(text);
+    const handle = composerHandle.current;
+    if (handle?.insertDictation) handle.insertDictation(text);
+    else handle?.insertText(text);
   }, []);
   return { composerHandle, insertTranscript };
 }

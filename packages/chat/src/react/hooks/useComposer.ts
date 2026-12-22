@@ -124,8 +124,13 @@ export interface UseComposerResult {
   draft: string;
   /** Optional for compatibility with host-created composer controllers. */
   history?: ComposerHistoryController;
-  /** A write made by code: the draft is `'programmatic'` until it is emptied. */
-  setDraft: (next: string) => void;
+  /**
+   * A write made by code: the draft is `'programmatic'` until it is emptied.
+   * `keepOrigin` is only for rewriting the person's own text, such as redacting it before a send:
+   * the draft keeps the origin it has. It never upgrades a draft to `'composer'`, and writing into
+   * an empty composer is `'programmatic'` with or without it.
+   */
+  setDraft: (next: string, options?: { keepOrigin?: boolean }) => void;
   /** The person's own input (typing, their dictation): keeps the draft's origin. */
   typeDraft?: (next: string) => void;
   /** Puts back text whose origin is already known, such as a refused send. */
@@ -280,17 +285,22 @@ function readInitialDraft({ options }: { options: UseComposerOptions }): { draft
   return { draft: stored, origin: draftOriginAfterWrite({ next: stored, written }) };
 }
 
-function useComposerDraftActions({ options, setDraftState, originRef, deferredWrite }: {
+function useComposerDraftActions({ options, draft: renderedDraft, setDraftState, originRef, deferredWrite }: {
   options: UseComposerOptions;
+  draft: string;
   setDraftState: Dispatch<SetStateAction<string>>;
   originRef: RefObject<ChatMessageOrigin>;
   deferredWrite: ReturnType<typeof useDeferredDraftWrite>;
 }) {
   const { persistence, conversationId } = options;
+  // Also updated on each write, so two writes in one tick still see an emptied composer.
+  const latestDraftRef = useRef(renderedDraft);
+  latestDraftRef.current = renderedDraft;
   const commitDraft = useCallback(
     (next: string, written: ChatMessageOrigin) => {
       const origin = draftOriginAfterWrite({ next, written });
       originRef.current = origin;
+      latestDraftRef.current = next;
       setDraftState(next);
       rememberCachedDraft({ conversationId: conversationId, draft: next }, { origin });
       const write = () => {
@@ -310,6 +320,7 @@ function useComposerDraftActions({ options, setDraftState, originRef, deferredWr
   );
 
   const setRecalledDraft = useCallback((next: string) => {
+    latestDraftRef.current = next;
     originRef.current = draftOriginAfterWrite({ next, written: 'programmatic' });
     setDraftState(next);
   }, [setDraftState, originRef]);
@@ -325,7 +336,11 @@ function useComposerDraftActions({ options, setDraftState, originRef, deferredWr
     history.edit({});
     commitDraft(draft, origin);
   }, [commitDraft, history.edit]);
-  const setDraft = useCallback((next: string) => restoreDraft({ draft: next, origin: 'programmatic' }), [restoreDraft]);
+  const setDraft = useCallback((next: string, { keepOrigin = false }: { keepOrigin?: boolean } = {}) => {
+    // An empty composer has no origin of its own to keep.
+    const kept = keepOrigin && latestDraftRef.current !== '';
+    restoreDraft({ draft: next, origin: kept ? originRef.current : 'programmatic' });
+  }, [restoreDraft, originRef]);
   const typeDraft = useCallback((next: string) => restoreDraft({ draft: next, origin: originRef.current }), [restoreDraft, originRef]);
   const readDraftOrigin = useCallback(() => originRef.current, [originRef]);
   const markDraftProgrammatic = useCallback(() => { originRef.current = 'programmatic'; }, [originRef]);
@@ -585,7 +600,7 @@ export function useComposer(options: UseComposerOptions = {}): UseComposerResult
     return textSaved && foldersSaved && filesSaved;
   });
   const { history, setDraft, typeDraft, restoreDraft, readDraftOrigin, markDraftProgrammatic } =
-    useComposerDraftActions({ options, setDraftState, originRef, deferredWrite });
+    useComposerDraftActions({ options, draft, setDraftState, originRef, deferredWrite });
   useComposerConversationSwitch({ conversationId, draft, originRef, folders, deferredWrite, setDraftState, setFolders, setAttachments, setMention });
   useRestoreComposerAttachments({ conversationId, setAttachments, validateAttachmentsRef, attachmentsHydratedForRef });
   usePersistComposerAttachments({ conversationId, attachments, validateAttachmentsRef, attachmentsHydratedForRef });

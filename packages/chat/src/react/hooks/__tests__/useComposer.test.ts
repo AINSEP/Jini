@@ -542,3 +542,27 @@ describe('useComposer draft origin', () => {
     expect(third.result.current.readDraftOrigin!()).toBe('programmatic');
   });
 });
+
+describe('useComposer setDraft keepOrigin', () => {
+  beforeEach(() => __resetComposerDraftCacheForTests());
+
+  it('keeps a typed draft typed and never upgrades a code-written one', () => {
+    const { result } = renderHook(() => useComposer());
+    act(() => result.current.typeDraft!('my key is abc'));
+    act(() => result.current.setDraft('my key is [removed]', { keepOrigin: true }));
+    expect(result.current.readDraftOrigin!()).toBe('composer');
+    act(() => result.current.setDraft('from code'));
+    act(() => result.current.setDraft('from code, redacted', { keepOrigin: true }));
+    expect(result.current.readDraftOrigin!()).toBe('programmatic');
+  });
+
+  it("writes into an emptied composer as 'programmatic', even in the same tick", () => {
+    const { result } = renderHook(() => useComposer());
+    act(() => result.current.typeDraft!('typed'));
+    act(() => {
+      result.current.setDraft('');
+      result.current.setDraft('from code', { keepOrigin: true });
+    });
+    expect(result.current.readDraftOrigin!()).toBe('programmatic');
+  });
+});
