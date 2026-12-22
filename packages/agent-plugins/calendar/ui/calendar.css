@@ -209,6 +209,12 @@
   color: var(--jini-calendar-on-accent);
   background: var(--jini-calendar-accent);
 }
+.jini-calendar button.jini-calendar__host {
+  background: transparent;
+  color: var(--jini-calendar-muted);
+  border: 1px dashed;
+  cursor: pointer;
+}
 .jini-calendar__entry [draggable="true"] { cursor: grab; }
 .jini-calendar__entry .jini-calendar__resize {
   position: absolute;

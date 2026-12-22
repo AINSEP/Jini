@@ -293,3 +293,32 @@ test('uses the host page timezone to load a local day', async t => {
     input: { range: { start: '2026-03-02T11:00:00.000Z', end: '2026-03-03T11:00:00.000Z', timeZone: 'Pacific/Apia' }, limit: 200 },
   }]);
 });
+
+test('host events are read-only: they cannot be dragged, and opening one hands its id to the host', async (t) => {
+  const opened = [];
+  const ranges = [];
+  const { root, calls, find } = await mount(t, undefined, 'UTC', {
+    hostEvents(range) {
+      ranges.push(range);
+      return [{ id: 'post-1', title: 'Scheduled post', start: '2026-03-04T00:00:00Z' }];
+    },
+    openHostEvent: (id) => opened.push(id),
+  });
+  const chip = find('.jini-calendar__host');
+  assert.equal(ranges[0], calls[0].input.range);
+  assert.equal(chip.closest('[data-day]').dataset.day, '2026-03-04');
+  assert.equal(chip.getAttribute('draggable'), 'false');
+  assert.equal(root.querySelectorAll('.jini-calendar__resize').length, 1);
+  chip.click();
+  assert.deepEqual(opened, ['post-1']);
+  assert.equal(find('.jini-calendar__panel'), null);
+  assert.equal(calls.length, 1);
+});
+
+test('a host event failure keeps its text and code and leaves the calendar events in place', async (t) => {
+  const { find } = await mount(t, undefined, 'UTC', {
+    hostEvents() { throw Object.assign(new Error('queue offline'), { code: 'QUEUE_DOWN' }); },
+  });
+  assert.equal(find('[role="status"]').textContent, 'Some events could not be loaded: queue offline (QUEUE_DOWN)');
+  assert.ok(find('.jini-calendar__event'));
+});

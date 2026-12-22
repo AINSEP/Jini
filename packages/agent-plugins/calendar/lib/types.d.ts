@@ -100,6 +100,19 @@ export interface CalendarDisplayOptions {
   weekStart?: CalendarWeekStart;
   /** Names in the view picker. Defaults to the locale's words for day, week and month, and "list". */
   viewLabels?: Partial<Record<CalendarView, string>>;
+  /** Read-only events the host owns, for the visible range. Asked again on every navigation and refresh. */
+  hostEvents?: (range: CalendarBounds) => CalendarHostEvent[] | Promise<CalendarHostEvent[]>;
+  /** Called with the host event's id when a person opens it. */
+  openHostEvent?: (id: string) => void;
+}
+export interface CalendarHostEvent {
+  id: string;
+  title: string;
+  /** An ISO instant with an offset, or a civil date (YYYY-MM-DD) when allDay. */
+  start: string;
+  /** Exclusive end. Left out, the event stays on its start day. */
+  end?: string;
+  allDay?: boolean;
 }
 export type CalendarVisibleRange = CalendarBounds & { view: CalendarView };
 export type CalendarPanelTab = 'details' | 'sources';
