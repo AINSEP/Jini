@@ -131,6 +131,18 @@ describe('useConnectorInstaller', () => {
     await waitFor(() => expect(installer.list).toHaveBeenCalled());
   });
 
+  it('never overlaps list reads for automatic re-reads, and reads once more afterwards', async () => {
+    let release!: (rows: []) => void;
+    const list = vi.fn().mockReturnValueOnce(new Promise<[]>((resolve) => { release = resolve; })).mockResolvedValue([]);
+    const { result } = renderHook(() => useConnectorInstaller({ installer: fakeInstaller({ list }) }));
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(1));
+    act(() => { result.current.revalidate?.(); result.current.revalidate?.(); });
+    await act(async () => undefined);
+    expect(list).toHaveBeenCalledTimes(1);
+    await act(async () => release([]));
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+  });
+
   it('refreshes the installed list on demand', async () => {
     const installer = fakeInstaller();
     const { result } = renderHook(() => useConnectorInstaller({ installer }));

@@ -2,6 +2,7 @@
 
 import type { ComponentType, ReactNode } from 'react';
 import type { SaveConnectorFiles } from '../catalog/connector-file.js';
+import type { ConnectorError } from '../core/errors.js';
 import type { ConnectorListing, InstalledConnector } from '../ports/index.js';
 import type { ConnectorCardProps, ConnectorCardState } from './ConnectorCard.js';
 import type { ResolvedConnectorsCopy } from './copy.js';
@@ -27,6 +28,8 @@ export interface ConnectorsTabContext {
   readonly installer: UseConnectorInstallerResult;
   readonly copy: ResolvedConnectorsCopy;
   readonly curated: readonly ConnectorListing[];
+  /** Curated config rows that could not be read. */
+  readonly curatedProblems?: readonly ConnectorError[] | undefined;
   readonly marketplace?: MarketplaceProps | undefined;
   readonly saveConnectorFiles?: SaveConnectorFiles | undefined;
   readonly components: { readonly Card: ComponentType<ConnectorCardProps> };

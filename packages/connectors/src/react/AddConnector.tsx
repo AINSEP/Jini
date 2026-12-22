@@ -4,8 +4,8 @@ import { Dialog } from '@jini-ai/ui-kit/react';
 import { useId, useState, type FormEvent } from 'react';
 import { marketplaceListings } from '../catalog/marketplace.js';
 import { CatalogResults, ConnectorGrid } from './ConnectorGrid.js';
-import { ConnectorFilesForm } from './ConnectorFilesForm.js';
-import { InstallerAlert } from './InstallerAlert.js';
+import { ConnectorFailure, ConnectorFilesForm } from './ConnectorFilesForm.js';
+import { failedOn, InstallerAlert } from './InstallerAlert.js';
 import { FolderFailures, Marketplace, useFolderRows } from './Marketplace.js';
 import type { ConnectorsTabContext } from './tabs.js';
 
@@ -78,11 +78,13 @@ function UrlConnectStatus({ context }: { context: ConnectorsTabContext }) {
 function ConnectorsUrlForm({ context }: { context: ConnectorsTabContext }) {
   const { installer, copy } = context;
   const [url, setUrl] = useState('');
+  const [submitted, setSubmitted] = useState<string>();
   const urlInputId = useId();
   const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
     const trimmed = url.trim();
     if (trimmed === '') return;
+    setSubmitted(trimmed);
     void installer.connect({ url: trimmed }).then(
       () => setUrl(''),
       () => undefined,
@@ -101,6 +103,9 @@ function ConnectorsUrlForm({ context }: { context: ConnectorsTabContext }) {
         />
         <button type="submit" className="jini-connectors-page__url-submit">{copy.connectAction}</button>
       </form>
+      {failedOn(installer, submitted, installer.urlConnect?.targetId)
+        ? <InstallerAlert installer={installer} copy={copy} errorText={context.errorText} />
+        : null}
       <UrlConnectStatus context={context} />
     </>
   );
@@ -117,7 +122,11 @@ export function AddConnector({ context, open, onOpenChange }: {
       <button type="button" className="jini-connectors-add" onClick={() => onOpenChange(true)}>{copy.addConnectorAction}</button>
       {open ? (
         <Dialog open title={copy.addConnectorAction} closeLabel={copy.closeAction} className="jini-connectors-dialog" onClose={() => onOpenChange(false)}>
-          <InstallerAlert installer={installer} copy={copy} errorText={errorText} />
+          {/* A failed action is shown beside what was clicked; only a failed list read belongs up here. */}
+          {installer.failureTargetId === undefined ? <InstallerAlert installer={installer} copy={copy} errorText={errorText} /> : null}
+          {context.curatedProblems?.map((problem) => (
+            <ConnectorFailure key={problem.message} error={problem} errorText={errorText} />
+          ))}
           <ConnectorSearch context={context} />
           {saveConnectorFiles === undefined
             ? <ConnectorsUrlForm context={context} />

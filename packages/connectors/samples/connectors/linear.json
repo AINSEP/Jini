@@ -4,6 +4,7 @@
   "title": "Linear",
   "description": "Work with Linear issues and projects.",
   "version": "0.0.0",
+  "_meta": { "ai.jini/auth": "oauth" },
   "remotes": [
     {
       "type": "streamable-http",

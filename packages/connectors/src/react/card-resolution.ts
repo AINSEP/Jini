@@ -23,7 +23,14 @@ export function findInstalled(listing: ConnectorListing, rows: readonly Installe
     listingId: listing.id,
     ...(listing.source === 'url' && listing.remoteUrl !== undefined ? { endpoint: listing.remoteUrl } : {}),
   });
-  return rows.find((row) => hasListingIdentity(row, listing, expectedId, serverId) && matchesListingTransport(row, listing));
+  const byIdentity = rows.find((row) => hasListingIdentity(row, listing, expectedId, serverId) && matchesListingTransport(row, listing));
+  // A reload forgets which listing saved a row; the same remote endpoint is still the same server.
+  return byIdentity ?? (listing.transport === 'remote' ? rows.find((row) => matchesListingTransport(row, listing)) : undefined);
+}
+
+// The installer's normalization, so spelling differences never split one endpoint in two.
+function endpointHref(url: string): string {
+  return URL.canParse(url) ? new URL(url).href : url;
 }
 
 function matchesListingTransport(row: InstalledConnector, listing: ConnectorListing): boolean {
@@ -32,7 +39,7 @@ function matchesListingTransport(row: InstalledConnector, listing: ConnectorList
   // A stored connection can keep the same ID when the catalog endpoint changes.
   const endpoint = listing.remoteUrl;
   if (endpoint === undefined || row.url === null) return false;
-  return row.url === endpoint || (URL.canParse(endpoint) && row.url === new URL(endpoint).href);
+  return endpointHref(row.url) === endpointHref(endpoint);
 }
 
 // A sign-in URL belongs only to the request that created or resumed the matching connection.

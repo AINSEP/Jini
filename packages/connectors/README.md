@@ -15,7 +15,7 @@ TypeScript `moduleResolution: "node"` consumers, which ignore `exports`.
 | Import subpath | Runtime | What it is |
 |---|---|---|
 | `./ports` | universal | The interfaces a host binds: `ConnectorInstaller`, `RegistryFetch`, `ListingCache`, `Clock`, `ConnectorCatalogPort`, `ConnectorsCopy`, and the listing/result data types. Types only. |
-| `./catalog` | universal | `createRegistryClient` over the MCP registry, zod-validated pages with cache fallback, `normalizeEntry`, `filterListings`, `curatedFromConfig`, `mergeCurated`, `listingFromUrl`. |
+| `./catalog` | universal | `createRegistryClient` over the MCP registry, zod-validated pages with cache fallback, `normalizeEntry`, `filterListings`, `curatedFromConfig`, `readCuratedConfig`, `mergeCurated`, `listingFromUrl`. |
 | `./mcp` | node | `createMcpFederationInstaller`: `ConnectorInstaller` over `@jini-ai/mcp`'s hosted federation store and the host's OAuth sign-in service. |
 | `./tools` | universal | `find_connector` / `connect_connector` catalog, handlers, risk map and target-bound approval. Installs run directly by default. Hosts with an explicit confirmation policy can supply `askHuman`. Use `deliverAuthUrl` to send private OAuth links directly to the person. |
 | `./react` | browser | `ConnectorsPage`, `defaultConnectorsTabs`, `ConnectorCard`, `useConnectorCatalog`, `useConnectorInstaller` and the optional `ConnectorUiProvider`. |
@@ -100,8 +100,13 @@ const curated = curatedFromConfig({ entries: [linear, notion] });
 
 Only pass definitions your code ships: these listings are marked verified unless
 you pass `{ verified: false }`. An entry states its auth mode with
-`_meta["ai.jini/auth"]` (`auth` in a client block); without one, a remote with no
-headers signs in with OAuth.
+`_meta["ai.jini/auth"]` (`auth` in a client block), used as given. Without one, and
+for a pasted address, the installer asks the server before saving: an OAuth
+challenge or published protected-resource metadata means sign-in, a normal MCP
+answer means none, and anything else is a typed error with nothing saved. Pass the
+installer `http` (the `OAuthHttpPorts` your sign-in service uses). A host that keeps
+connections in its own records passes `store` (`ConnectorStore`) instead of the
+hosted repo and vault ports.
 
 An invalid entry throws a `ConnectorError` that names it.
 

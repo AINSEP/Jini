@@ -12,7 +12,7 @@ export {
 export type { RegistryResponse, RegistryServerEntry } from './normalize.js';
 export { compareVersions, filterListings } from './policy.js';
 export type { ListingPolicy } from './policy.js';
-export { curatedFromConfig, mergeCurated } from './curated.js';
+export { curatedFromConfig, mergeCurated, readCuratedConfig } from './curated.js';
 export { listingFromUrl } from './url.js';
 export { parseConnectorInput } from './connector-file.js';
 export type { ConnectorFilePreview, ConnectorServerFile, SaveConnectorFiles } from './connector-file.js';

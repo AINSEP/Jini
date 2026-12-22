@@ -7,6 +7,7 @@
 
 import { useId, useMemo, useState, type ComponentType, type ReactNode } from 'react';
 import type { SaveConnectorFiles } from '../catalog/connector-file.js';
+import type { ConnectorError } from '../core/errors.js';
 import type {
   ConnectorCatalogPort,
   ConnectorInstaller,
@@ -42,6 +43,12 @@ export interface ConnectorsPageProps {
   readonly components?: { readonly Card?: ComponentType<ConnectorCardProps> };
   readonly cardActions?: ConnectorCardActions;
   readonly headerActions?: ReactNode;
+  /** Set false when the host already shows a heading. Defaults to true. */
+  readonly showTitle?: boolean;
+  /** Set false to drop the settings link. Defaults to true. */
+  readonly showSettingsLink?: boolean;
+  /** Curated config rows that could not be read, from `readCuratedConfig`; shown in the add dialog. */
+  readonly curatedProblems?: readonly ConnectorError[];
   /** `panel` drops the header (and `headerActions`) for a host that has its own frame. Defaults to `page`. */
   readonly chrome?: 'page' | 'panel';
   /** The stored connection to highlight and scroll to. */
@@ -65,11 +72,19 @@ export interface ConnectorsPageHookInjection {
   readonly useSignInHook?: typeof useSignInNotice;
 }
 
-function ConnectorsHeader({ copy, actions }: { copy: ConnectorsCopy; actions: ReactNode }) {
+interface HeaderParts {
+  readonly copy: ConnectorsCopy;
+  readonly actions: ReactNode;
+  readonly showTitle: boolean;
+  readonly showSettingsLink: boolean;
+}
+
+function ConnectorsHeader({ copy, actions, showTitle, showSettingsLink }: HeaderParts) {
+  if (!showTitle && !showSettingsLink && !actions) return null;
   return (
     <header className="jini-connectors-page__header">
-      <h2 className="jini-connectors-page__title">{copy.pageTitle}</h2>
-      <a className="jini-connectors-page__settings" href={copy.settingsLink}>{copy.settingsLabel}</a>
+      {showTitle ? <h2 className="jini-connectors-page__title">{copy.pageTitle}</h2> : null}
+      {showSettingsLink ? <a className="jini-connectors-page__settings" href={copy.settingsLink}>{copy.settingsLabel}</a> : null}
       {actions}
     </header>
   );
@@ -110,6 +125,7 @@ function tabContext(
   return {
     ...ports,
     curated: props.curated ?? [],
+    curatedProblems: props.curatedProblems,
     marketplace: props.marketplace,
     saveConnectorFiles: props.saveConnectorFiles,
     components: { Card: props.components?.Card ?? ConnectorCard },
@@ -138,19 +154,23 @@ function catalogPort(props: ConnectorsPageProps, provided: ConnectorCatalogPort 
   return props.catalog ?? provided ?? (searchable ? noCatalog : undefined);
 }
 
-function PageFrame({ chrome, copy, actions, children }: {
-  chrome: 'page' | 'panel';
-  copy: ConnectorsCopy;
-  actions: ReactNode;
-  children: ReactNode;
-}) {
+function PageFrame({ chrome, header, children }: { chrome: 'page' | 'panel'; header: HeaderParts; children: ReactNode }) {
   if (chrome === 'panel') return <div className="jini-connectors-page jini-connectors-page--panel">{children}</div>;
   return (
     <section className="jini-connectors-page">
-      <ConnectorsHeader copy={copy} actions={actions} />
+      <ConnectorsHeader {...header} />
       {children}
     </section>
   );
+}
+
+function headerParts(props: ConnectorsPageProps, copy: ConnectorsCopy): HeaderParts {
+  return {
+    copy,
+    actions: props.headerActions,
+    showTitle: props.showTitle ?? true,
+    showSettingsLink: props.showSettingsLink ?? true,
+  };
 }
 
 function SignInNotice({ titles, copy }: { titles: readonly string[]; copy: ResolvedConnectorsCopy }) {
@@ -177,7 +197,7 @@ export function ConnectorsPage({
   const installer = useInstallerHook({ installer: scoped });
   const signedIn = useSignInHook(installer);
   return (
-    <PageFrame chrome={props.chrome ?? 'page'} copy={copy} actions={props.headerActions}>
+    <PageFrame chrome={props.chrome ?? 'page'} header={headerParts(props, copy)}>
       <SignInNotice titles={signedIn} copy={copy} />
       <ConnectorPanels
         context={tabContext(props, { catalog, installer, copy })}

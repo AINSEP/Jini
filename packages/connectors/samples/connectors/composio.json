@@ -4,6 +4,7 @@
   "title": "Composio",
   "description": "Connect tools and applications through Composio.",
   "version": "0.0.0",
+  "_meta": { "ai.jini/auth": "oauth" },
   "remotes": [
     {
       "type": "streamable-http",

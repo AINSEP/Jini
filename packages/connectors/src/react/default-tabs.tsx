@@ -3,17 +3,15 @@
 import { useState } from 'react';
 import { AddConnector } from './AddConnector.js';
 import { InstalledList } from './InstalledList.js';
-import { InstallerAlert } from './InstallerAlert.js';
 import type { ConnectorsTab, ConnectorsTabContext } from './tabs.js';
 
 function ConnectorsView({ context }: { context: ConnectorsTabContext }) {
   const [adding, setAdding] = useState(false);
   return (
     <>
-      {/* The open dialog covers the page, so the alert moves into it. */}
-      {adding ? null : <InstallerAlert installer={context.installer} copy={context.copy} errorText={context.errorText} />}
       {context.slots?.beforeList}
-      <InstalledList context={context} />
+      {/* The open dialog covers the page, so failures show there instead. */}
+      <InstalledList context={context} showFailures={!adding} />
       <AddConnector context={context} open={adding} onOpenChange={setAdding} />
     </>
   );

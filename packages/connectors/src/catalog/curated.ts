@@ -19,11 +19,9 @@ function entryName(entry: unknown): string {
   return typeof mcpServers === 'object' && mcpServers !== null ? Object.keys(mcpServers).join(', ') : 'unnamed';
 }
 
-function curatedListing({ server, listing }: ConnectorFilePreview, verified: boolean): ConnectorListing {
-  // A stated auth mode wins. Otherwise a remote with no headers signs people in through the server itself.
-  const stated = server._meta?.['ai.jini/auth'] !== undefined;
-  const signsIn = !stated && listing.transport === 'remote' && listing.auth === 'none';
-  return { ...listing, ...(signsIn ? { auth: 'oauth' as const } : {}), source: 'curated', verifiedPublisher: verified };
+// A stated auth mode is used as given; an unstated one is left for the installer to ask the server.
+function curatedListing({ listing }: ConnectorFilePreview, verified: boolean): ConnectorListing {
+  return { ...listing, source: 'curated', verifiedPublisher: verified };
 }
 
 function curatedEntry(entry: unknown, index: number, verified: boolean): ConnectorListing[] {
@@ -55,6 +53,30 @@ export function curatedFromConfig(
   { verified = true }: { verified?: boolean } = {},
 ): ConnectorListing[] {
   return entries.flatMap((entry, index) => curatedEntry(entry, index, verified));
+}
+
+/**
+ * `curatedFromConfig` for a page: a bad entry is reported instead of thrown, so
+ * it cannot hide the good ones.
+ *
+ * @returns The readable listings, and one typed error naming each entry that was not.
+ * @complexity O(n) in the number of servers.
+ */
+export function readCuratedConfig(
+  { entries }: { entries: readonly unknown[] },
+  { verified = true }: { verified?: boolean } = {},
+): { listings: ConnectorListing[]; problems: ConnectorError[] } {
+  const listings: ConnectorListing[] = [];
+  const problems: ConnectorError[] = [];
+  entries.forEach((entry, index) => {
+    try {
+      listings.push(...curatedEntry(entry, index, verified));
+    } catch (cause) {
+      if (!(cause instanceof ConnectorError)) throw cause;
+      problems.push(cause);
+    }
+  });
+  return { listings, problems };
 }
 
 /**

@@ -21,3 +21,9 @@ export function InstallerAlert({ installer, copy, errorText }: {
     </div>
   );
 }
+
+/** True when the last failure came from an action on one of these listing, URL or connection ids. */
+export function failedOn(installer: UseConnectorInstallerResult, ...ids: readonly (string | undefined)[]): boolean {
+  const target = installer.failureTargetId;
+  return installer.failure !== undefined && target !== undefined && ids.includes(target);
+}

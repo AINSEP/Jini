@@ -65,9 +65,10 @@ function headerNames({ headers }: { headers: readonly (string | { name: string }
   return [...new Set(names)];
 }
 
+// An entry that names neither OAuth nor a header may still need sign-in, so it is not called `none`.
 function remoteAuth({ remote, requiredHeaders }: { remote: RegistryRemote; requiredHeaders: readonly string[] }): ConnectorListing['auth'] {
   if (/oauth/i.test(remote.type)) return 'oauth';
-  return requiredHeaders.length > 0 ? 'headers' : 'none';
+  return requiredHeaders.length > 0 ? 'headers' : 'unknown';
 }
 
 /** Checks syntax only. Namespace shape provides no evidence of ownership. */

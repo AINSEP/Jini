@@ -31,6 +31,9 @@
       "@jini-ai/mcp": [
         "./mcp"
       ],
+      "@jini-ai/oauth": [
+        "./mcp"
+      ],
       "react": [
         "./react"
       ],
@@ -40,6 +43,7 @@
     },
     "optionalPeers": {
       "@jini-ai/mcp": "opt-in: federation-backed connector installs; import @jini-ai/connectors/mcp — @jini-ai/mcp is needed to connect listings to the hosted federation store. Install @jini-ai/mcp to enable this feature.",
+      "@jini-ai/oauth": "opt-in: federation-backed connector installs; import @jini-ai/connectors/mcp — @jini-ai/oauth is needed to ask a server how it signs people in. Install @jini-ai/oauth to enable this feature.",
       "react": "opt-in: react connector browser; import @jini-ai/connectors/react — React connector UI could not load react. Install react to enable this feature, or check its installed version.",
       "react-dom": "opt-in: react connector browser; import @jini-ai/connectors/react — React connector UI could not load react-dom. Install react-dom to enable this feature, or check its installed version."
     }
@@ -136,12 +140,16 @@
   },
   "peerDependencies": {
     "@jini-ai/mcp": "workspace:^",
+    "@jini-ai/oauth": "workspace:^",
     "@jini-ai/ui-kit": "workspace:^",
     "react": "^18.3.0 || ^19.0.0",
     "react-dom": "^18.3.0 || ^19.0.0"
   },
   "peerDependenciesMeta": {
     "@jini-ai/mcp": {
+      "optional": true
+    },
+    "@jini-ai/oauth": {
       "optional": true
     },
     "react": {
@@ -154,6 +162,7 @@
   "devDependencies": {
     "@jini-ai/core": "workspace:^",
     "@jini-ai/mcp": "workspace:^",
+    "@jini-ai/oauth": "workspace:^",
     "@jini-ai/ui-kit": "workspace:^",
     "@testing-library/react": "^16.3.0",
     "@types/react": "^19.2.0",
