@@ -1,4 +1,5 @@
 /** @file Object-shape predicates and canonical JSON shared by tool readers and request digests. */
+import { DENIAL_EXPLANATION } from './denial-mark.js';
 /** Accept any non-null object, including arrays; never sanitizes or reads properties.
  * @complexity O(1) time and space.
  * @example isRecord({ value: [] }); // true
@@ -126,7 +127,7 @@ function canonicalObject(value: object, ancestors: Set<object>, keyComparator?: 
   if (prototype !== Object.prototype && prototype !== null) {
     throw new CanonicalJsonError({ message: 'Canonical JSON requires plain objects or arrays.' });
   }
-  if (Object.getOwnPropertySymbols(value).some(key => Object.prototype.propertyIsEnumerable.call(value, key))) {
+  if (Object.getOwnPropertySymbols(value).some(key => key !== DENIAL_EXPLANATION && Object.prototype.propertyIsEnumerable.call(value, key))) {
     throw new CanonicalJsonError({ message: 'Canonical JSON requires string object keys.' });
   }
   const record = value as Record<string, unknown>;

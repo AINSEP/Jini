@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import type { ToolExecutionContext, ToolRegistration } from '@jini-ai/core';
+import { createToolRegistry, type ToolExecutionContext, type ToolRegistration } from '@jini-ai/core';
 
+import { createToolExecutor } from '../../tool-executor.js';
+import { createFrontendControl } from '../frontend-control.js';
 import { createLostFrontendBindings, FrontendDisconnectedError, type LostFrontendBindingMessages } from '../lost-frontend-binding.js';
 
 /**
@@ -45,6 +47,31 @@ async function rejection(promise: Promise<unknown>): Promise<unknown> {
 }
 
 describe('createLostFrontendBindings', () => {
+  it("words the denial of a run with no tab the host's way, on a copied descriptor, and leaves a policy refusal alone", async () => {
+    const lost = createLostFrontendBindings({ messages });
+    lost.noteBindError({ runId: 'run-1', error: unknownTokenError });
+    const control = createFrontendControl({
+      capabilities: [{ id: 'page.click', description: 'Activate one control.' }],
+      resolveBindToken: () => undefined,
+      setTimer: () => ({ cancel: () => undefined }),
+    }, { policy: { authorize: () => 'allow' } });
+    const registry = createToolRegistry({});
+    for (const registration of control.toolRegistrations) {
+      const wrapped = lost.wrap({ registration });
+      registry.register({ ...wrapped, descriptor: { ...wrapped.descriptor, readOnly: true } });
+    }
+    registry.register(lost.wrap({ registration: { ...registration(async () => 'ok'), policy: { authorize: () => 'deny' } } }));
+    const executor = createToolExecutor({ registry });
+    const call = (runId: string, toolId: string) => executor.execute({ principal: { id: 'principal-1' }, run: { id: runId }, toolId, input: {} });
+
+    await expect(call('run-1', 'page.click')).resolves.toMatchObject({ status: 'denied', error: messages.lostBinding });
+    await expect(call('run-2', 'page.click')).resolves.toMatchObject({ status: 'denied', error: `frontend_disconnected (retryable): ${messages.unboundDetail}` });
+    const refused = await call('run-1', 'app.publish');
+    expect(refused.status).toBe('denied');
+    expect(refused).not.toHaveProperty('errorCode');
+    expect(Object.getOwnPropertySymbols(registry.list({}).find(({ id }) => id === 'page.click')!)).toEqual([]);
+  });
+
   it("gives a run whose bind token was unknown the host's reload message instead of the bare 'no frontend is bound'", async () => {
     const lost = createLostFrontendBindings({ messages });
     lost.noteBindError({ runId: 'run-1', error: unknownTokenError });
