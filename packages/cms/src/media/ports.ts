@@ -135,7 +135,8 @@ export interface BlobStorePort {
    * writer's copy of the bytes wins.
    *
    * @returns `written: true` when this call created the object; `written: false` when the key was
-   *   already occupied and this call left it untouched.
+   *   already occupied. An occupied key is left untouched, except that an adapter may replace a file
+   *   whose size differs when `bytes` hash to `sha256` (an incomplete earlier write).
    */
   putIfAbsent(input: PutBlobInput): Promise<{ storageKey: string; written: boolean }>;
   get(input: { storageKey: string }): Promise<Uint8Array>;

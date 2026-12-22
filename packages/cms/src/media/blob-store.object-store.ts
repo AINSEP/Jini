@@ -14,6 +14,7 @@
 import type { ObjectStore } from "@jini-ai/core/object-store";
 
 import { computeBlobStorageKey } from "./blob-key.js";
+import { replacesDamagedBlob } from "./blob-repair.js";
 import type { BlobStorePort } from "./ports.js";
 
 /**
@@ -42,6 +43,10 @@ export function blobStoreFromObjectStore(required: { readonly store: ObjectStore
     async putIfAbsent(input) {
       const storageKey = computeBlobStorageKey(input);
       const { written } = await store.put({ key: storageKey, bytes: input.bytes }, { ifAbsent: true });
+      // A repair still reports `written: false`, so no rollback removes a key this call did not create.
+      if (!written && await replacesDamagedBlob({ input, storedSize: (await store.head({ key: storageKey }))?.size ?? null })) {
+        await store.put({ key: storageKey, bytes: input.bytes });
+      }
       return { storageKey, written };
     },
     async get({ storageKey }) {

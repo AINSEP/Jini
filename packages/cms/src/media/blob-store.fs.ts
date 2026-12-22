@@ -17,6 +17,7 @@ import { createFileAtomicAsync, writeFileAtomicAsync } from "@jini-ai/platform/f
 
 import type { BlobStorePort, PutBlobInput } from "./ports.js";
 import { computeBlobStorageKey } from "./blob-key.js";
+import { replacesDamagedBlob } from "./blob-repair.js";
 
 export interface LocalFsBlobStoreDeps {
   /** Root directory blob storage keys are resolved relative to. */
@@ -60,7 +61,10 @@ export class LocalFsBlobStore implements BlobStorePort {
     const path = this.resolvePath(storageKey);
     await mkdir(dirname(path), { recursive: true });
     const { created } = await createFileAtomicAsync({ filePath: path, content: input.bytes });
-    if (created) this.sizesByKey.delete(storageKey);
+    // Also drops a size cached while the file was short.
+    this.sizesByKey.delete(storageKey);
+    // A repair still reports `written: false`, so no rollback removes a key this call did not create.
+    if (!created && await replacesDamagedBlob({ input, storedSize: await this.sizeOf({ storageKey }) })) await this.put(input);
     return { storageKey, written: created };
   }
 
