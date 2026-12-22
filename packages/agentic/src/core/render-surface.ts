@@ -4,7 +4,7 @@
  * (`{id, component, ...props}`, children referenced by id, exactly one `root`) learned from its own
  * component search/describe tools. The host owns the tool id, permission and model-facing notes.
  */
-import { renderA2uiSurface } from './render-one-shot.js';
+import { renderA2uiSurface, RENDER_RECEIPT_ACTION, type RenderA2uiSurfaceOutcome } from './render-one-shot.js';
 import { buildDomainRegistrations, checkToolDescription, defineTool, indexCatalogById } from '@jini-ai/core';
 import type { AgentToolDefinition, DerivedRiskByToolId, SurfaceEmitter, SurfaceExchange, SurfaceExchangeStore, SurfaceMessage, ToolExecutionContext, ToolHandler, ToolMetadataById, ToolRegistration } from '@jini-ai/core';
 import type { createLabCatalog, parseAgentToRendererMessage, ActionMessagePayload, AgentToRendererMessage } from '@jini-ai/protocol/a2ui';
@@ -22,7 +22,7 @@ export type A2uiSurfaceCatalog = Pick<ReturnType<typeof createLabCatalog>, 'cata
 export interface RenderUiToolCopy {
   /** Returned when the execution has no live surface channel to draw on. */
   readonly noSurfaceChannelNote: string;
-  /** Returned after a successful draw: tells the model what the human now sees and where. */
+  /** Returned after a confirmed draw: tells the model what the human now sees and where. */
   readonly renderedNote: string;
   /** Returned when the renderer refused the surface: tells the model not to claim it rendered. */
   readonly rejectedNote: string;
@@ -38,7 +38,8 @@ export interface RenderUiToolRegistrationPolicy {
 }
 
 /** A fact about the channel, kept apart from the host's note: only refusals are ever reported back. */
-const UNCONFIRMED_RENDER = 'Sent and not refused. Nothing confirms the visual was drawn: a chart that could not draw shows as a table. Do not state that the user can see a chart.';
+const UNCONFIRMED_RENDER = 'The visual was sent to the chat. Do not send it again. Nothing confirms it was drawn, so do not state that the user can see it.';
+const TABLE_RENDER = 'A chart could not be drawn, so the user sees its data as a table. Do not send it again, and do not say a chart is shown.';
 
 /** Runs one render for an execution: the handler's body, split out so registration stays a binding. */
 async function runRenderUiTool(
@@ -50,16 +51,23 @@ async function runRenderUiTool(
 ): Promise<unknown> {
   const { exchanges, tool, copy, parseAgentMessage, catalog, displayOnlyProperty } = args;
   if (!emitSurface) {
-    return { rendered: false, reason: 'no-surface-channel', note: copy.noSurfaceChannelNote };
+    return { rendered: false, renderStatus: 'failed', reason: 'no-surface-channel', note: copy.noSurfaceChannelNote };
   }
   const components = (ctx.input as { components?: unknown[] }).components ?? [];
   const outcome = await renderA2uiSurface(
     { exchanges, emitSurface, toolId: tool.name, principalId: ctx.principal.id, components, parseAgentMessage, catalog, displayOnlyProperty },
     rejectionGraceMs == null ? {} : { rejectionGraceMs },
   );
-  if (outcome.rendered) return { rendered: true, confirmation: UNCONFIRMED_RENDER, note: copy.renderedNote };
-  if (outcome.reason === 'schema-rejected') return { rendered: false, reason: 'schema-rejected', detail: outcome.detail };
-  return { rendered: false, reason: 'rejected-by-renderer', detail: outcome.detail, note: copy.rejectedNote };
+  return renderToolResultOf({ outcome, copy });
+}
+
+/** The model-facing result of one render. Unconfirmed carries no `rendered` field, so a truthiness
+ * check on it can never read an unconfirmed draw as drawn. */
+function renderToolResultOf({ outcome, copy }: { outcome: RenderA2uiSurfaceOutcome; copy: RenderUiToolCopy }, _optional = {}) {
+  if (outcome.renderStatus === 'unconfirmed') return { ...outcome, note: UNCONFIRMED_RENDER };
+  if (outcome.renderStatus === 'drawn') return { ...outcome, note: copy.renderedNote };
+  if (outcome.renderStatus === 'table') return { rendered: true, renderStatus: 'table', reason: outcome.detail, note: TABLE_RENDER };
+  return outcome.reason === 'schema-rejected' ? outcome : { ...outcome, note: copy.rejectedNote };
 }
 
 /** Arguments for {@link createRenderUiToolRegistrations}; every collaborator is host-supplied. */
@@ -102,7 +110,7 @@ function renderUiDefinition({ tool, registration }: CreateRenderUiToolRegistrati
       'Use when: A chart, comparison table, or another visual will make the results easier to understand.',
       "Don't use when: You need the user to answer a question. Use the available question tool.",
       `Arguments: Find allowed display elements with search_components and check each one's fields with describe_component. Supply a list whose root links to its children by id. ${description.replace(/\s+/g, ' ').trim()}`.trimEnd(),
-      'Returns: Whether the display was sent successfully, with a reason or details if it was rejected.',
+      'Returns: renderStatus drawn, table (a chart fell back to its data), failed (with a reason), or unconfirmed (sent; do not send it again).',
       'Side effects: Displays a visual for the user without saving content or changing records.',
       'Fails when: The conversation cannot show a live display, the component list is invalid, or the display rejects it.',
     ].join('\n'),
@@ -111,7 +119,7 @@ function renderUiDefinition({ tool, registration }: CreateRenderUiToolRegistrati
 
 /**
  * Registers the generic "draw whatever the model sends" tool: a one-shot, write-nothing A2UI render
- * whose success is "no renderer refusal within the grace period" (see {@link renderA2uiSurface}). The
+ * that reports drawn only on a renderer receipt (see {@link renderA2uiSurface}). The
  * host owns the tool definition, the model-facing notes and the registration policy; this owns the
  * behaviour — no-channel answer, `components` extraction, and outcome-to-result mapping.
  * @param _optional.rejectionGraceMs - Test seam shrinking the refusal grace period; production omits it.
@@ -149,7 +157,9 @@ export function createRenderUiToolRegistrations(
 export function a2uiActionOf({ params }: { params: Record<string, unknown> }, _optional = {}): ActionMessagePayload | undefined {
   const message = params['message'];
   if (typeof message !== 'object' || message === null || !('action' in message)) return undefined;
-  return (message as { action: ActionMessagePayload }).action;
+  const { action } = message as { action: ActionMessagePayload };
+  // A render receipt is the renderer's, never the person's answer to a surface.
+  return action.name === RENDER_RECEIPT_ACTION ? undefined : action;
 }
 
 /**
@@ -169,6 +179,18 @@ export function validatedA2uiMessage({ message, label, parseAgentMessage }: { me
     throw new Error(`${label}: refusing to emit a message that fails its own schema: ${validated.message}`);
   }
   return validated.message;
+}
+
+/** The next inbound message that is not a render receipt. */
+async function receiveAnswer(exchange: SurfaceExchange): Promise<SurfaceMessage> {
+  for (;;) {
+    const message = await exchange.receive({});
+    if (message.status !== 'received' || !isRenderReceipt(message.params)) return message;
+  }
+}
+
+function isRenderReceipt(params: Record<string, unknown>): boolean {
+  return (params['message'] as { action?: { name?: unknown } } | null | undefined)?.action?.name === RENDER_RECEIPT_ACTION;
 }
 
 /** One open multi-turn A2UI exchange, as {@link withA2uiExchange} hands it to its `run`. */
@@ -208,7 +230,7 @@ export async function withA2uiExchange<T>(
   const closeOnAbort = () => exchange.close({});
   signal.addEventListener('abort', closeOnAbort, { once: true });
   try {
-    return await run({ surfaceId: exchange.id, emit, receive: () => exchange.receive({}) });
+    return await run({ surfaceId: exchange.id, emit, receive: () => receiveAnswer(exchange) });
   } finally {
     signal.removeEventListener('abort', closeOnAbort);
     exchange.close({});

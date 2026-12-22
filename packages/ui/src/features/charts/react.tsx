@@ -1,6 +1,6 @@
 /** The only React adapter for the vanilla chart lifecycle; providers own any internal roots. */
 import { useUiFailureReporter } from '../../react/components/KitErrorBoundary.js';
-import { useEffect, useRef, type ComponentType, type ReactElement } from 'react';
+import { createContext, useContext, useEffect, useRef, type ComponentType, type ReactElement } from 'react';
 import { InteractiveUiRegistry, type InteractiveComponentEntry } from '../interactive-ui/registry.js';
 import type { InteractiveComponentManifest } from '../interactive-ui/types.js';
 import { chartSpecSchema } from './contract.js';
@@ -9,10 +9,17 @@ import {
   type ChartTheme,
 } from '@jini-ai/core/contracts/charts';
 import { DEFAULT_CHART_THEME } from './default-theme.js';
-import { mountChart, type MountedChart, type MountChartOptions } from './browser.js';
+import { mountChart, type ChartDrawOutcome, type MountedChart, type MountChartOptions } from './browser.js';
 import { CHART_SPEC_COMPONENT_ID, chartCatalogManifests } from './catalog-manifests.js';
 import { chartCapability, type ChartProviderRegistry } from './registry.js';
 import { chartSpecPropsSchema, chartWireManifests, legacyChartSpec, LEGACY_CHART_KINDS, type LegacyChartKind, withSeriesLabels } from './wire.js';
+
+export type { ChartDrawOutcome };
+
+/** A surface that wants to know what its charts drew. Each mounting `ChartHost` calls this once and
+ * settles the returned function with its first outcome, or with nothing if it unmounts first. A
+ * context, not a prop, so surface content cannot supply or replace it. */
+export const ChartDrawReportContext = createContext<(() => (outcome?: ChartDrawOutcome) => void) | null>(null);
 
 export interface ChartHostProps {
   readonly spec: ChartSpec;
@@ -33,14 +40,17 @@ export function ChartHost({ spec, registry, theme = DEFAULT_CHART_THEME, sitePro
   const element = useRef<HTMLDivElement>(null);
   const instance = useRef<MountedChart | undefined>(undefined);
   const previous = useRef({ spec, theme });
+  const expectDraw = useContext(ChartDrawReportContext);
   useEffect(() => {
     // The container `<div>` below is rendered unconditionally, so React has always attached the ref
     // by the time this effect runs; the old `if (!element.current) return` could never fire.
+    const settle = expectDraw?.();
     const mounted = mountChart({ element: element.current!, spec, registry }, {
       theme, siteProvider, reporter, ...(onProviderError ? { onProviderError } : {}),
+      ...(settle ? { onSettled: settle } : {}),
     });
     instance.current = mounted; previous.current = { spec, theme };
-    return () => { mounted.destroy({}); instance.current = undefined; };
+    return () => { mounted.destroy({}); settle?.(); instance.current = undefined; };
     // Registry snapshots and site defaults define a lifecycle. Data/theme changes use update below.
   }, [registry, siteProvider, onProviderError, reporter]);
   useEffect(() => {

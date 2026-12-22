@@ -1,0 +1,12 @@
+---
+'@jini-ai/protocol': minor
+'@jini-ai/ui': minor
+'@jini-ai/chat': minor
+'@jini-ai/agentic': minor
+'@jini-ai/daemon': patch
+---
+
+A rendered visual is reported as drawn only when the renderer says so. Silence is no longer success.
+
+- The one-shot render tool now returns `renderStatus`: `drawn` or `table` (both `rendered: true`), `failed` (`rendered: false`), or `unconfirmed` as `{ delivered: true, renderStatus: 'unconfirmed' }` with no `rendered` field. The `confirmation` field is gone.
+- A surface asks for a receipt with `surfaceProperties.renderReceipt`; `A2uiSurfaceCard` answers with the reserved action `jini.surfaceMounted`. Surface content may not use that name.

@@ -113,6 +113,8 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Discover browser drivers by their declared plugin capability | `@jini-ai/agent-plugins/lifecycle` | `providesBrowserDriver` |
 | Read bounded resources from an installed agent plugin | `@jini-ai/agent-plugins/lifecycle` | `createAgentPluginLifecycle` |
 | Read chart labels and preferred defaults declared in plugin manifests | `@jini-ai/plugins/host/node`, `@jini-ai/ui/charts` | `admitBrowserProviderAssets`, `selectChartProviders` |
+| Learn whether a mounted chart was drawn or fell back to its table | `@jini-ai/ui/charts/react`, `@jini-ai/ui/charts/browser` | `ChartDrawReportContext`, `ChartDrawOutcome`, `MountChartOptions.onSettled` |
+| Ask a renderer to confirm a surface was drawn | `@jini-ai/protocol/a2ui` | `A2UI_RENDER_RECEIPT_PROPERTY`, `A2UI_RENDER_RECEIPT_ACTION`, `buildRenderReceiptMessage` |
 | Align before-and-after file lines for side-by-side display | `@jini-ai/ui/file-diff` | `fileDiff`, `DiffRow`, `FileDiffResult` |
 | Read original CSV and workbook cells for trusted imports | `@jini-ai/file-processor` | `createFileReader` |
 | Keep original text in owner-selected metadata files | `@jini-ai/file-processor` | `createFileReader` |

@@ -11,6 +11,8 @@
  * the v1.0 schema already accepts as an open record; renderers ignore the key.
  */
 
+import type { ActionMessage } from './renderer-to-agent.js';
+
 /** `createSurface.surfaceProperties` key: `true` means the surface shows something and asks nothing. */
 export const A2UI_DISPLAY_ONLY_PROPERTY = 'displayOnly';
 
@@ -47,4 +49,27 @@ export function displayOnlySurfaceIdOf({ message }: { message: unknown }, _optio
   if (!isRecord(body) || typeof body.surfaceId !== 'string') return undefined;
   const properties = body.surfaceProperties;
   return isRecord(properties) && properties[A2UI_DISPLAY_ONLY_PROPERTY] === true ? body.surfaceId : undefined;
+}
+
+/**
+ * `createSurface.surfaceProperties` key: `true` asks the renderer to report once it has drawn the
+ * surface. A renderer sends a receipt only for a surface that asks, so a surface collecting input or
+ * an approval can never have one arrive as if it were the person's answer.
+ */
+export const A2UI_RENDER_RECEIPT_PROPERTY = 'renderReceipt';
+
+/** Reserved action name carrying that receipt. Surface content may not declare an action with it. */
+export const A2UI_RENDER_RECEIPT_ACTION = 'jini.surfaceMounted';
+
+/** `drawn`: every part drew. `table`: a chart could not draw, so its data is shown as a table. */
+export type A2uiRenderReport =
+  | { readonly renderStatus: 'drawn' }
+  | { readonly renderStatus: 'table'; readonly reason: string };
+
+/** The renderer-to-agent `action` envelope reporting that `surfaceId` was drawn. @complexity O(1). */
+export function buildRenderReceiptMessage(
+  { surfaceId, timestamp, report }: { surfaceId: string; timestamp: string; report: A2uiRenderReport },
+  _optional: Record<string, never> = {},
+): ActionMessage {
+  return { version: 'v1.0', action: { name: A2UI_RENDER_RECEIPT_ACTION, surfaceId, sourceComponentId: 'root', timestamp, context: { ...report } } };
 }

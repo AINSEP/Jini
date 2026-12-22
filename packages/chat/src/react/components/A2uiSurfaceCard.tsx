@@ -31,7 +31,9 @@ import { type UpdateDataModelMessage } from '@jini-ai/protocol/a2ui';
  * seam a host wires up once that backend capability exists — until then, a `message`-shaped action
  * surfaces as a visible, honest notice instead of vanishing or hitting the wrong endpoint.
  */
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
+import { ChartDrawReportContext } from '@jini-ai/ui/charts/react';
+import { useRenderReceipt } from './A2uiSurfaceCard.receipt.js';
 import type { Clock } from '@jini-ai/core/primitives';
 import { useChatSurfaces, type ChatSurfaceRegistry } from '../surfaces.js';
 import type { ExtEventRenderProps } from '../ext-event-renderer-registry.js';
@@ -144,15 +146,19 @@ export function A2uiSurfaceCard({ events, runId, onAgentAction, onDataModelChang
   const surfaces = hooks.useChatSurfaces();
   const registry = registryProp ?? surfaces.interactiveUi.defaultRegistry;
   const { interpreter, surfaceId, root, refusalNotice, pendingAgentAction, localActionResult,
-    deliveryFailureNotice, handleAction, formatLocalActionValue } = hooks.useA2uiSurfaceCard({
+    deliveryFailureNotice, handleAction, formatLocalActionValue, refusedRef } = hooks.useA2uiSurfaceCard({
     events, runId, onAgentAction, registry, t, clock, a2ui: surfaces.a2ui,
   });
+  const cardRef = useRef<HTMLDivElement>(null);
+  const expectDraw = useRenderReceipt({ interpreter, surfaceId, mounted: Boolean(root), refusedRef, cardRef, runId, onAgentAction, clock });
 
   if (!root) return renderEmptySurface({ refusalNotice, t });
 
   return (
-    <div className="a2ui-surface-card" data-a2ui-surface-id={surfaceId}>
+    <div ref={cardRef} className="a2ui-surface-card" data-a2ui-surface-id={surfaceId}>
+      <ChartDrawReportContext.Provider value={expectDraw}>
       <RenderComponent interpreter={interpreter} surfaceId={surfaceId!} componentId="root" t={t} ancestors={new Set()} onAction={handleAction} registry={registry} allowImageUrl={surfaces.a2ui.allowImageUrl} {...(onDataModelChange ? { onDataModelChange } : {})} />
+      </ChartDrawReportContext.Provider>
       {refusalNotice ? (
         <div className="jini-a2ui-surface-notice a2ui-surface-notice-refused" role="status">
           {t('Action refused: {reason}', { reason: refusalNotice })}

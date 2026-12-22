@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { parseRendererToAgentMessage } from '@jini-ai/protocol/a2ui';
 
-import { a2uiNotPendingBody, deliverA2uiAction, readA2uiAction } from '../a2ui-actions.js';
+import { a2uiNotPendingBody, answerA2uiAction, deliverA2uiAction, readA2uiAction } from '../a2ui-actions.js';
+import { createSurfaceExchangeStore } from '../../surface-exchanges.js';
 
 const ACTION = { version: 'v1.0', action: { name: 'submit', surfaceId: 'ex-1', sourceComponentId: 'btn', timestamp: '2026-01-01T00:00:00Z', context: {} } };
 
@@ -56,4 +57,12 @@ test('checks a renderer error’s declared surface but accepts errors correlated
   } });
   const functionError = { version: 'v1.0', error: { code: 'CALL_FAILED', functionCallId: 'call-1', message: 'No result' } };
   assert.deepEqual(read(functionError), { ok: true, exchangeId: 'ex-2', message: functionError });
+});
+
+test('drops a late render receipt quietly, while a late click is still refused', async () => {
+  const deps = { surfaceExchanges: createSurfaceExchangeStore({}), principalHeader: 'x-principal', parseRendererMessage: parseRendererToAgentMessage };
+  const post = (name: string) => answerA2uiAction({ deps, request: { headers: new Headers({ 'x-principal': 'p' }),
+    body: { exchangeId: 'ex-1', message: { ...ACTION, action: { ...ACTION.action, name } } } } as never });
+  expect(post('jini.surfaceMounted').status).toBe(202);
+  expect(post('submit').status).toBe(409);
 });
