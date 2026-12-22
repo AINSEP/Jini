@@ -2848,6 +2848,14 @@
     {
       "id": "7f94d018807d",
       "reason": "expectedVersion no longer defaults to 0; a missing one is a 400, and the test comment keeps the part that is still true."
+    },
+    {
+      "id": "6684b9b8d54f",
+      "reason": "The rule changed: only absent and null read as empty now; the new comment on asStringField says so."
+    },
+    {
+      "id": "8a39a8689590",
+      "reason": "The note described the silent clear this change removes."
     }
   ]
 }
