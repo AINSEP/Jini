@@ -130,6 +130,8 @@ export type AgentExecutorErrorCode =
   | 'FILESYSTEM_POLICY_UNSUPPORTED'
   | 'FILESYSTEM_POLICY_INVALID'
   | 'NATIVE_TOOL_POLICY_UNSUPPORTED'
+  /** The run needs consent for the tools in `details.keys`; a host can ask and start again. */
+  | 'NATIVE_TOOL_APPROVAL_REQUIRED'
   | 'AGENT_MODEL_UNRESOLVED'
   | 'AGENT_PERMISSION_MODE_INVALID'
   | 'EXTERNAL_DRIVER_DISABLED'
@@ -142,13 +144,18 @@ export type AgentExecutorErrorCode =
 /** Thrown by `AgentExecutor.run()` on every failure path — never a bare `Error`, so callers can branch on `.code` instead of parsing `.message`. */
 export class AgentExecutorError extends Error {
   readonly code: AgentExecutorErrorCode;
+  readonly details?: AgentExecutorErrorDetails;
 
-  constructor({ code, message }: { readonly code: AgentExecutorErrorCode; readonly message: string }) {
+  constructor({ code, message }: { readonly code: AgentExecutorErrorCode; readonly message: string }, { details }: { readonly details?: AgentExecutorErrorDetails | undefined } = {}) {
     super(message);
     this.name = 'AgentExecutorError';
     this.code = code;
+    if (details) this.details = details;
   }
 }
+
+/** Structured facts about a refusal, so a host need not read the message. */
+export type AgentExecutorErrorDetails = { keys: string[] };
 
 /** One host-drafted prompt an argv-bound run may carry instead of the base. */
 export type ArgvPromptVariant = {
@@ -709,7 +716,7 @@ export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
 }
 
 /** `createAgentExecutor`'s internal `failBeforeSpawn` — a nested closure over `lifecycle`, so every extracted `run()` phase below takes it as an explicit injected collaborator rather than reaching for a module-level one. */
-export type FailBeforeSpawn = (args: { readonly runId: string; readonly code: AgentExecutorErrorCode; readonly message: string }) => Promise<never>;
+export type FailBeforeSpawn = (args: { readonly runId: string; readonly code: AgentExecutorErrorCode; readonly message: string; readonly details?: AgentExecutorErrorDetails }) => Promise<never>;
 
 /**
  * {@link resolveSystemPromptOverlayDelivery}'s decision, threaded out of that one resolver to every
