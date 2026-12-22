@@ -256,9 +256,17 @@ function sameStyle(left: object, right: object) {
   return JSON.stringify({ ...left, text: '' }) === JSON.stringify({ ...right, text: '' });
 }
 
+type Run = ReturnType<typeof toPiece>['format'] & { text: string };
+
+/** Trailing white space is not painted, so runs that hold nothing else go too. */
+function trimEnd(runs: Run[]) {
+  while (runs.length && !(runs.at(-1)!.text = runs.at(-1)!.text.replace(/[ \n]+$/u, ''))) runs.pop();
+  return runs;
+}
+
 /** Collapses white space across runs as the browser does, then joins runs that look the same. */
 function toRuns(pieces: Array<ReturnType<typeof toPiece>>) {
-  const runs: Array<ReturnType<typeof toPiece>['format'] & { text: string }> = [];
+  const runs: Run[] = [];
   let last = ' ';
   for (const { mode, format, text: raw } of pieces) {
     const text = collapsed(raw, mode, last);
@@ -269,8 +277,7 @@ function toRuns(pieces: Array<ReturnType<typeof toPiece>>) {
     if (previous && sameStyle(previous, format)) previous.text += text;
     else runs.push({ ...format, text });
   }
-  while (runs.length && !(runs.at(-1)!.text = runs.at(-1)!.text.replace(/[ \n]+$/u, ''))) runs.pop();
-  return runs;
+  return trimEnd(runs);
 }
 
 function span(left: number, right: number, union: Union, align: string) {
@@ -361,7 +368,7 @@ async function separateSlideText() {
 }
 
 const helpers = [isInline, ownBlock, textBlocks, words, hasEffect, isShifted, hasTextEffect, ancestors, isCustomLine, underlines, hasPseudoText,
-  isInlineBox, isMixed, textRects, isClipped, isCovered, linesOf, startsEvenly, tallest, pitchOf, isEvenlySpaced, toColor, transformed, toPiece, collapsed, sameStyle, toRuns, span, geometry,
+  isInlineBox, isMixed, textRects, isClipped, isCovered, linesOf, startsEvenly, tallest, pitchOf, isEvenlySpaced, toColor, transformed, toPiece, collapsed, sameStyle, trimEnd, toRuns, span, geometry,
   readable, measure, hideText];
 
 /** Evaluates to a promise of the slide's text. `__name` stands in for a helper some TS loaders inject. */

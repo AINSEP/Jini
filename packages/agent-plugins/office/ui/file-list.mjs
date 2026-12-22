@@ -154,6 +154,10 @@ function linkedController(view) {
   return controller;
 }
 
+function listQuery(view) {
+  return { ...view.query, ...(view.search && { search: view.search }), ...(view.mode === 'trash' && { trash: true }) };
+}
+
 async function load(view) {
   view.request?.abort();
   const request = linkedController(view);
@@ -161,9 +165,8 @@ async function load(view) {
   view.failure = undefined;
   // Rows already on screen stay until the reply. Loading text is for an empty page only.
   if (!view.rows) render(view);
-  const query = { ...view.query, ...(view.search && { search: view.search }), ...(view.mode === 'trash' && { trash: true }) };
   try {
-    const rows = checked(await view.list(query, request.signal));
+    const rows = checked(await view.list(listQuery(view), request.signal));
     if (request.signal.aborted) return;
     view.rows = [...rows];
     // Recent needs a last-changed time. Hide it for catalogs that do not report one.
