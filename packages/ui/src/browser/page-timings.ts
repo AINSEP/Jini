@@ -41,8 +41,11 @@ export interface PageView {
 }
 
 export interface PageTimings {
-  /** `name` is a route pattern chosen by the host, never the raw address. */
-  startView(input: { name: string }): PageView;
+  /**
+   * `name` is a route pattern chosen by the host, never the raw address. `navigatedAt` is the
+   * `event.timeStamp` of the click or key press that started the change; without it, timing starts now.
+   */
+  startView(input: { name: string; navigatedAt?: number | undefined }): PageView;
   /** Removes every listener. Views still open record nothing afterwards. */
   dispose(required?: Record<string, never>): void;
 }
@@ -108,6 +111,13 @@ function pageLoadTiming({ entry, timeOrigin }: { entry: PageNavigationEntry; tim
   };
 }
 
+/** When a view began: the navigation's own time when the host has it, otherwise now. */
+function viewStart({ clock, navigatedAt }: { clock: PageTimingClock; navigatedAt: number | undefined }) {
+  const now = clock.now();
+  const at = navigatedAt === undefined ? now : Math.min(navigatedAt, now);
+  return { at, startedAt: clock.wall() - (now - at) };
+}
+
 /** Subscribes without letting a browser that refuses reach the page. */
 function subscribe({ start }: { start: () => () => void }): () => void {
   let stop = nothing;
@@ -145,9 +155,9 @@ export function createPageTimings(
     }));
   } }) });
 
-  function startView({ name }: { name: string }): PageView {
+  function startView({ name, navigatedAt }: { name: string; navigatedAt?: number | undefined }): PageView {
     let started: { at: number; startedAt: number } | undefined;
-    settleTracker({ end: () => { started = { at: clock.now(), startedAt: clock.wall() }; } });
+    settleTracker({ end: () => { started = viewStart({ clock, navigatedAt }); } });
     const finish = ({ outcome, code }: { outcome: string; code?: string }) => {
       const open = started;
       if (open === undefined) return;

@@ -9,9 +9,14 @@ export function speedSince({ window, now }: { window: SpeedWindow; now: number }
   return length === undefined ? {} : { since: now - length };
 }
 
-const KIND_LABELS: ReadonlyMap<string, string> = new Map([['page', 'Page load'], ['view', 'Page change'], ['long-task', 'Long task']]);
+const KIND_LABELS: ReadonlyMap<string, string> = new Map([
+  ['page', 'Page load'], ['view', 'Page change'], ['long-task', 'Long task'],
+  ['http.request', 'Server request'], ['db.query', 'Database query'], ['http.outbound', 'Outgoing request'],
+  ['tool_call', 'Assistant tool'], ['turn', 'Assistant reply'], ['run', 'Assistant task'], ['agent.run', 'Assistant run'],
+  ['operation', 'Server task'],
+]);
 
-/** The translation key for a browser-measured kind; other kinds are shown as recorded. */
+/** The translation key for a known kind; an unknown kind is shown as recorded. */
 export function speedKindLabel({ kind }: { kind: string }): string {
   return KIND_LABELS.get(kind) ?? kind;
 }

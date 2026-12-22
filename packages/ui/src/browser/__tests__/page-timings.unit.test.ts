@@ -42,6 +42,13 @@ describe('createPageTimings', () => {
     expect(h.recordFinished.mock.calls).toEqual([[{ kind: 'view', name: '/items/:id', startedAt: 5000, durationMs: 75, outcome: 'ready', failed: false }]]);
   });
 
+  it('starts a view at the navigation time the host passes', () => {
+    const h = harness({});
+    h.advance(100);
+    h.timings.startView({ name: '/items', navigatedAt: 40 }).ready();
+    expect(h.recordFinished).toHaveBeenCalledWith(expect.objectContaining({ startedAt: 5040, durationMs: 60 }));
+  });
+
   it('records a failed view with its code', () => {
     const h = harness({});
     h.timings.startView({ name: '/items' }).failed({ code: 'timeout' });

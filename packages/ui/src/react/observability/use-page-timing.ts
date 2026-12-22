@@ -9,6 +9,8 @@ export interface UsePageTimingOptions {
   readonly ready: boolean;
   /** Set when the content could not load. */
   readonly errorCode?: string | undefined;
+  /** The `event.timeStamp` of the navigation that led here. Without it, timing starts at route commit. */
+  readonly navigatedAt?: number | undefined;
 }
 
 interface OpenView {
@@ -22,14 +24,14 @@ interface OpenView {
  * Times one page from the moment it is shown until its content is ready. Records nothing
  * when the provider has no `pageTimings`.
  */
-export function usePageTiming({ name, ready, errorCode }: UsePageTimingOptions): void {
+export function usePageTiming({ name, ready, errorCode, navigatedAt }: UsePageTimingOptions): void {
   const timings = usePageTimings({});
   const current = useRef<OpenView | null>(null);
   useEffect(() => {
     if (timings === null) return;
     let open = current.current;
     if (open?.name !== name || open.timings !== timings) {
-      open = { timings, name, view: timings.startView({ name }), leaving: false };
+      open = { timings, name, view: timings.startView({ name, navigatedAt }), leaving: false };
       current.current = open;
     }
     open.leaving = false;
@@ -39,7 +41,7 @@ export function usePageTiming({ name, ready, errorCode }: UsePageTimingOptions):
       // StrictMode runs the effect again straight away; only a real departure is still leaving.
       queueMicrotask(() => { if (owned.leaving) owned.view.abandon(); });
     };
-  }, [timings, name]);
+  }, [timings, name, navigatedAt]);
   useEffect(() => {
     if (errorCode !== undefined) current.current?.view.failed({ code: errorCode });
     else if (ready) current.current?.view.ready();

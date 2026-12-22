@@ -21,6 +21,11 @@ through the kit (`I18nProvider`, `SettingsDialogShell`, `useFetchQuery`, `SETTIN
 - `useQueriesTabHook` — `useQueriesTab({ adapter, port }, { development })` bound to the host's identity read.
 - `QueryCachePanel` — the vendor cache panel the Queries tab embeds (lazy).
 - `readToolGaps` (`ToolGapsRead`) — the host-bound `api.getToolGaps`.
+- `readSpeed` (optional `SpeedReader`, for example `api`) — shows the Speed tab.
+- `extraTabs` (optional) — the host's own tabs. Each is a settings-dialog tab plus an optional
+  `before` (the tab id to go in front of; otherwise last). The `id` is what `?tab=` carries, so keep
+  it stable. A tab that repeats an id already listed is left out. Built-in ids: `overview`,
+  `recent-errors`, `providers`, `tool-gaps`, `speed`, `queries`.
 - `useAdminThemeBoundaryHook`, `useObservabilityTabHook` — the host's theme boundary and tab/URL adapter.
 - `useAdminKitValuesHook` — the host's `useAdminKitValues` (the screen reads `SETTINGS_DIALOG_DICTIONARIES`).
 - `layoutClassNames` (`ObservabilityProps["layoutClassNames"]`: `page`, `header`, `headerText`, `kicker`, `title`,
@@ -30,6 +35,10 @@ through the kit (`I18nProvider`, `SettingsDialogShell`, `useFetchQuery`, `SETTIN
 - `api` = `createObservabilityApi({ request, workspaceId })`: `request` is the host's authenticated
   admin request (`AdminRequestFn` from `@jini-ai/admin/contracts/admin-request`).
 - CSS: the host imports `recent-errors.css` (and its settings-dialog stylesheet) once.
+
+**Known limit of "Page change" times:** `usePageTiming` starts timing when the new route commits,
+not at the click, so time spent before that (for example loading the route's code) is not counted.
+A host that has the navigation's `event.timeStamp` can pass it as `navigatedAt` to include it.
 
 **It provides:** the `Observability` component, the API factory, the ports and their in-memory fakes
 (`createFake*Port`), the state hooks, and the `observability-i18n` dictionary (on `ADMIN_COMMON_I18N`).

@@ -174,3 +174,16 @@ it("lets the shell choose a tab when the host has no active selection and forwar
   expect(onTabChange.mock.calls).toEqual([[{ nextTabId: "recent-errors" }]]);
   expect(screen.getByRole("region", { name: "Recent server errors" })).toBeVisible();
 });
+
+it("places a host's tabs where asked and skips one that repeats a built-in id", () => {
+  const { props } = setup();
+  const tab = { icon: null, title: "Observability", subtitle: "", panel: <p>Host panel</p> };
+  render(<Observability {...props} extraTabs={[
+    { ...tab, id: "costs", label: "Costs", before: "providers" },
+    { ...tab, id: "overview", label: "Copy" },
+    { ...tab, id: "audit", label: "Audit" },
+  ]} />);
+  expect(screen.getAllByRole("tab").map((element) => element.textContent)).toEqual(
+    ["Overview", "Recent errors", "Costs", "Providers", "Tool gaps", "Audit"],
+  );
+});

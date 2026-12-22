@@ -384,7 +384,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/admin/screens/menus/menus-i18n/menus-list-i18n` | `MENUS_LIST_I18N` | universal | — |
 | `@jini-ai/admin/screens/menus/menus-i18n/menus-page-link-i18n` | `MENUS_PAGE_LINK_I18N` | universal | — |
 | `@jini-ai/admin/screens/menus/page-link-rules` | `menuTargetEditorKind`, `hasPageLinks`, `pageTargetForChoice`, `MenuPageChoice`, `MenuTargetEditorKind`, `pageItemsForSave`, `targetForKind`, `pageLinkState` | universal | — |
-| `@jini-ai/admin/screens/observability/Observability` | `Observability`, `ObservabilityProps` | browser | Tovu, Jenzi |
+| `@jini-ai/admin/screens/observability/Observability` | `Observability`, `ObservabilityProps`, `ObservabilityExtraTab` | browser | Tovu, Jenzi |
 | `@jini-ai/admin/screens/observability/api/observability-api` | `createObservabilityApi`, `ObservabilityApi` | universal | Tovu, Jenzi |
 | `@jini-ai/admin/screens/observability/api/observability-api.types` | `AdminObservabilityStatus`, `AdminTelemetryTestResult`, `AdminTimings`, `AdminTimingExamples` | universal | — |
 | `@jini-ai/admin/screens/observability/hooks/observability-status-dependencies.hooks` | `createObservabilityStatusPort`, `createFakeObservabilityStatusPort` | universal | Tovu, Jenzi |

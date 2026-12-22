@@ -206,6 +206,12 @@ interface ObservabilityLayoutClassNames {
   section: string;
 }
 
+/** A host tab. Its `id` is what `?tab=` carries, so keep it stable. */
+export type ObservabilityExtraTab = SettingsDialogTab & {
+  /** The id of the tab this one goes in front of; without a match it goes last. */
+  before?: string | undefined;
+};
+
 export interface ObservabilityProps {
   tabId?: string | null | undefined;
   /** The product name the `{product}` placeholders in this screen's copy resolve to. */
@@ -226,12 +232,25 @@ export interface ObservabilityProps {
   readToolGaps: ToolGapsRead;
   /** The host-bound duration reads; the Speed tab is shown only when the host supplies them. */
   readSpeed?: SpeedReader | undefined;
+  /** The host's own tabs, placed among the built-in ones. */
+  extraTabs?: readonly ObservabilityExtraTab[] | undefined;
   useAdminThemeBoundaryHook: ObservabilityThemeBoundaryHook;
   useObservabilityTabHook: ObservabilityTabHook;
   /** The host's admin-kit values read (its `useAdminKitValues`). */
   useAdminKitValuesHook: ObservabilityKitValuesHook;
   /** The host's page-layout classes; see {@link ObservabilityLayoutClassNames}. */
   layoutClassNames: ObservabilityLayoutClassNames;
+}
+
+/** Adds the host's tabs in order. A tab that repeats an id already listed is left out, so `?tab=` stays unambiguous. */
+function withExtraTabs({ tabs, extraTabs }: { tabs: readonly SettingsDialogTab[]; extraTabs: readonly ObservabilityExtraTab[] }): SettingsDialogTab[] {
+  const result = [...tabs];
+  for (const { before, ...tab } of extraTabs) {
+    if (result.some((existing) => existing.id === tab.id)) continue;
+    const at = result.findIndex((existing) => existing.id === before);
+    result.splice(at < 0 ? result.length : at, 0, tab);
+  }
+  return result;
 }
 
 /** The Speed tab, present only when the host binds the duration reads. */
@@ -299,7 +318,7 @@ export function Observability(props: ObservabilityProps) {
   const queriesTab = props.useQueriesTabHook();
   const { t, locale } = controller;
 
-  const tabs: SettingsDialogTab[] = [
+  const builtInTabs: SettingsDialogTab[] = [
     {
       id: "overview",
       label: t("Overview"),
@@ -332,6 +351,7 @@ export function Observability(props: ObservabilityProps) {
     ...speedTabs({ readSpeed: props.readSpeed, t, locale }),
     ...queriesTabs({ queriesTab, t, QueryCachePanel, QueriesPanelComponent }),
   ];
+  const tabs = withExtraTabs({ tabs: builtInTabs, extraTabs: props.extraTabs ?? [] });
 
   const { activeTabId, onTabChange, subtitle } = props.useObservabilityTabHook({ tabs, tabId });
   const layout = props.layoutClassNames;
