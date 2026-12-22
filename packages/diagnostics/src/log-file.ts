@@ -339,6 +339,41 @@ export function readLogFileTail(
   return lines.reverse();
 }
 
+/** A record read back from an incident or JSON log file. `fields` are the host's own values. */
+export type LogIncident = LogEntry & IncidentLogMetadata & { readonly fields?: LogFields };
+
+export interface LogIncidentRead {
+  /** Oldest first. */
+  readonly incidents: LogIncident[];
+  /** Lines in the tail that are not a whole record: broken, half-written or foreign. */
+  readonly skipped: number;
+}
+
+function parseIncident(line: string): LogIncident | undefined {
+  let value: unknown;
+  try { value = JSON.parse(line); } catch { return undefined; }
+  if (typeof value !== "object" || value === null) return undefined;
+  const { seq, at, level, source, message } = value as Record<string, unknown>;
+  const whole = typeof seq === "number" && [at, level, source, message].every(part => typeof part === "string");
+  return whole ? value as LogIncident : undefined;
+}
+
+/** readLogFileTail, parsed. A line that does not parse is counted, never thrown; read errors still surface. */
+export function readLogFileIncidents(
+  required: { filePath: string },
+  optional: { maxLines?: number; keepFiles?: number; maxBytes?: number } = {},
+): LogIncidentRead {
+  const incidents: LogIncident[] = [];
+  let skipped = 0;
+  for (const line of readLogFileTail(required, optional)) {
+    if (line.trim() === "") continue;
+    const incident = parseIncident(line);
+    if (incident) incidents.push(incident);
+    else skipped += 1;
+  }
+  return { incidents, skipped };
+}
+
 export interface ConsoleLogFileOptions extends Pick<InstallConsoleTeeOptional, "target" | "source"> {
   readonly buffer?: LogBufferOptions;
   readonly file?: LogFileOptions;
