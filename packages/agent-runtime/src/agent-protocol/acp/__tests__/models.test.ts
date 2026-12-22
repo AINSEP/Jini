@@ -316,6 +316,28 @@ describe('detectAcpModels', () => {
     }
   });
 
+  it.skipIf(process.platform === 'win32')('starts the probe in its own process group and stops the group', async () => {
+    const child = Object.assign(new FakeChild(), { pid: 4321 });
+    (spawn as unknown as ReturnType<typeof vi.fn>).mockReturnValue(child);
+    const signalGroup = vi.spyOn(process, 'kill').mockImplementation(() => {
+      child.kill('SIGTERM');
+      return true;
+    });
+    try {
+      const promise = detectAcpModels({ bin: 'acp-bin', args: [] });
+      await Promise.resolve();
+      for (const [id, result] of [[1, { protocolVersion: 1 }], [2, { models: { availableModels: [{ modelId: 'a' }] } }]] as const) {
+        child.stdout.emit('data', `${JSON.stringify({ jsonrpc: '2.0', id, result })}\n`);
+        await Promise.resolve();
+      }
+      await promise;
+      expect(vi.mocked(spawn).mock.calls[0]?.[2]).toMatchObject({ detached: true });
+      expect(signalGroup).toHaveBeenCalledWith(-4321, 'SIGTERM');
+    } finally {
+      signalGroup.mockRestore();
+    }
+  });
+
   it('rejects when the child process errors on spawn', async () => {
     const child = new FakeChild();
     (spawn as unknown as ReturnType<typeof vi.fn>).mockReturnValue(child);
