@@ -13,6 +13,7 @@ import { privateBridgeConfigPath } from './launch-mcp.js';
 import { measureChildSpawn } from './startup-timing.js';
 import { LiveChatLaunchError } from './live-chat/errors.js';
 import type { LiveTurn } from './live-chat/session.js';
+import { unaskedPersonalToolsStatus } from './unasked-personal-tools.js';
 
 /**
  * Resolves once `child` emits `'spawn'`, or rejects on `'error'`. Replicates
@@ -180,8 +181,7 @@ function asksOverAcp({ personalServers, prepared }: StagedLaunch, turn: LiveTurn
 async function reportUnaskedPersonalTools({ scope, staged, turn }: { scope: ExecutorScope; staged: StagedLaunch; turn: LiveTurn | undefined }) {
   if (!scope.options.personalToolApproval || turn?.personalToolApproval === 'supported' || asksOverAcp(staged, turn)) return;
   const { runId } = staged.prepared.admitted.input;
-  await scope.lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'status', label: 'personal_tool_approval_unsupported',
-    detail: 'This answer can not ask before your own tools spend, post, send or delete. They run under the agent\'s usual permissions.' } } });
+  await scope.lifecycle.emit({ runId, input: { event: 'agent', data: unaskedPersonalToolsStatus({ servers: staged.personalServers }) } });
 }
 
 function dispatchStagedPrompt({ scope, staged, child, turn, stdinHandle }: {

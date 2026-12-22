@@ -507,5 +507,6 @@ to `createAgentExecutor`. Then Claude Code, Codex and OpenCode ask before a call
 sends or deletes, and a run that keeps no chat process takes a live session for that one turn (an
 OpenCode ACP run asks over its own connection). Cursor and Antigravity can not ask. A launch that
 can not ask reports `personal_tool_approval_unsupported`; no answer, or a failing port, refuses the
-call. See
+call. When OpenCode falls back to `opencode run`, the added `ask` rules stay in place, so it refuses
+the tools that need approval and reports `personal_tool_approval_refused` instead. See
 [CLI isolation](../agent-runtime/README.md#cli-isolation) for runtime details.

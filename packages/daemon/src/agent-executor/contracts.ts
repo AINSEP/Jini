@@ -633,7 +633,8 @@ export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
    * (`createPersonalToolApprovalGate` from `@jini-ai/mcp/federation/approvals`). Omit to leave those
    * calls to the CLI. Claude Code and Codex can ask: a run that keeps no chat process takes a live
    * session for that one turn. A launch that can not ask (another agent, or a launch the live
-   * session can not take over) says so with a `personal_tool_approval_unsupported` status.
+   * session can not take over) says so with a `personal_tool_approval_unsupported` status, or with
+   * `personal_tool_approval_refused` when it is `opencode run` carrying `ask` rules, which refuses them.
    */
   readonly personalToolApproval?: import('@jini-ai/core').PersonalToolApprovalPort;
   /** Keep each chat's agent up between turns ("Always on") and relay the local peer mailbox. */
