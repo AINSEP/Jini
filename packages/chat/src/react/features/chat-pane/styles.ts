@@ -1944,8 +1944,11 @@ ${DATA_TABLE_STYLES}
   display: flex;
   flex-direction: column;
   width: min(90vw, 720px);
-  max-height: 80vh;
+  max-height: 88vh;
   padding: 0;
+}
+.jini-attachment-preview-dialog.is-wide {
+  width: min(94vw, 1200px);
 }
 .jini-attachment-preview-header {
   display: flex;
@@ -1993,7 +1996,7 @@ ${DATA_TABLE_STYLES}
 .jini-attachment-preview-image {
   display: block;
   max-width: 100%;
-  max-height: calc(80vh - 90px);
+  max-height: calc(88vh - 90px);
   object-fit: contain;
   margin: auto;
 }
@@ -2010,7 +2013,7 @@ ${DATA_TABLE_STYLES}
   box-sizing: border-box;
   width: 100%;
   min-height: 0;
-  max-height: calc(80vh - 90px);
+  max-height: calc(88vh - 90px);
   overflow: auto;
   color: var(--jini-chat-text);
   background: var(--jini-chat-subtle);
@@ -2027,6 +2030,10 @@ ${DATA_TABLE_STYLES}
   line-height: 1.5;
   white-space: pre-wrap;
   word-break: break-word;
+}
+.jini-attachment-preview-text.is-nowrap {
+  white-space: pre;
+  word-break: normal;
 }
 .jini-attachment-preview-table-scroll table {
   width: 100%;
@@ -2053,7 +2060,7 @@ ${DATA_TABLE_STYLES}
 .jini-attachment-preview-error {
   flex: none;
   width: 100%;
-  margin-top: 8px;
+  margin-bottom: 8px;
   color: var(--jini-chat-muted);
   font-size: 11px;
   text-align: center;
@@ -2091,7 +2098,7 @@ ${DATA_TABLE_STYLES}
  * out from under the pointer between clicks. */
 .jini-attachment-preview-dialog.has-nav .jini-attachment-preview-body {
   flex: 0 0 auto;
-  height: min(calc(80vh - 152px), 480px);
+  height: min(calc(88vh - 152px), 480px);
 }
 .jini-attachment-preview-dialog.has-nav .jini-attachment-preview-image,
 .jini-attachment-preview-dialog.has-nav .jini-attachment-preview-text {
