@@ -862,6 +862,20 @@ function createOperatorActivationWrites(args: ActivationWritePhases & { readonly
     });
   }
 
+  /** A failed write here is reported only; see {@link deleteAgentPluginActivation}. */
+  async function clearScopeEntries(
+    { workspaceRoot, pluginId, scopes, lock }: { workspaceRoot: string; pluginId: string; scopes: AgentPluginScopes; lock: HeldFileLock },
+  ): Promise<void> {
+    const next = removePluginFromScopes(scopes, pluginId);
+    if (next === undefined) return;
+    try {
+      await writeScopesAtomically(workspaceRoot, next, lock);
+    } catch (error) {
+      args.ports.onEvent?.({ event: "scope-activation-cleanup-failed", pluginId, message:
+        `[agent-plugins] could not remove the per-scope off entries of '${pluginId}'; they stay and keep it off in those scopes: ${errorMessageOf({ error })}` });
+    }
+  }
+
   /**
    * Removes a plugin's activation record entirely, rather than leaving a disabled tombstone.
    *
@@ -892,20 +906,6 @@ function createOperatorActivationWrites(args: ActivationWritePhases & { readonly
    * @complexity O(p) in the recorded plugin count — the whole (small) file is rewritten, same as every
    * other write in this file.
    */
-  /** A failed write here is reported only; see {@link deleteAgentPluginActivation}. */
-  async function clearScopeEntries(
-    { workspaceRoot, pluginId, scopes, lock }: { workspaceRoot: string; pluginId: string; scopes: AgentPluginScopes; lock: HeldFileLock },
-  ): Promise<void> {
-    const next = removePluginFromScopes(scopes, pluginId);
-    if (next === undefined) return;
-    try {
-      await writeScopesAtomically(workspaceRoot, next, lock);
-    } catch (error) {
-      args.ports.onEvent?.({ event: "scope-activation-cleanup-failed", pluginId, message:
-        `[agent-plugins] could not remove the per-scope off entries of '${pluginId}'; they stay and keep it off in those scopes: ${errorMessageOf({ error })}` });
-    }
-  }
-
   async function deleteAgentPluginActivation(required: DeleteAgentPluginActivationRequired): Promise<void> {
     const { workspaceRoot, pluginId } = required;
     assertPluginId(pluginId);
