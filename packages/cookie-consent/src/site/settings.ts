@@ -1,3 +1,4 @@
+import type { ConsentConfig } from '@jini-ai/core/contracts/site/cookie-consent';
 import { observed } from "@jini-ai/core/errors/idioms";
 import { ensureSettingDefinitions, getEffective, type EnsureSettingDefinitionsDeps, type SettingsRepoPort, type SettingDefinitionSpec } from '@jini-ai/core/settings';
 
@@ -74,6 +75,12 @@ export async function resolveSiteConsentActivation(deps: Deps, { hasHeldItems }:
     return { enabled: enabled.value, source: 'owner' };
   }
   return { enabled: hasHeldItems ? await hasHeldItems() : SITE_CONSENT_DEFAULTS.enabled, source: 'default' };
+}
+
+/** For a stored policy: an automatic on/off follows the site's held items now; an owner's choice stands.
+ * @example siteConsentEnabled({ config: published.config, hasHeldItems }) */
+export function siteConsentEnabled({ config, hasHeldItems }: { config: Pick<ConsentConfig, 'enabled' | 'enabledSource'>; hasHeldItems: boolean }, _optional = {}): boolean {
+  return config.enabledSource === 'default' ? hasHeldItems : config.enabled;
 }
 
 /** Read every non-flag value with type and length checks. @complexity O(1), twelve ledger reads. */

@@ -12,6 +12,7 @@ import { CONSENT_MAX_CSS_LENGTH } from '../render/css.js';
 import { SITE_CONSENT_BANNER_MODES, SITE_CONSENT_DEFAULT_CSS, SITE_CONSENT_DEFAULTS, SITE_CONSENT_PLACEMENTS, SITE_CONSENT_TEXT_LIMITS, withSiteConsentDefaultCss } from './config.js';
 import { consentDeclarationReadiness, type ConsentDeclarationEvidence } from './readiness.js';
 import { renderSiteConsentPreview, siteBannerMode } from './cookie-consent.js';
+import { createSiteConsentHostDecision } from './host-choices.js';
 import { invalidConsentCopy } from './copy-validation.js';
 
 const CONSENT_CSS_SELECTORS = ['#jini-consent', '.jini-consent', '.jini-consent-reopen'];
@@ -83,6 +84,28 @@ function legacyEditorConsentConfig({ config }: { config: ConsentConfig }, _optio
   }
   return normalized;
 }
+/** A stored automatic on/off can be stale; the host's legacy read carries the current answer. */
+async function activated({ ports, config }: { ports: ConsentServicePorts; config: ConsentConfig }): Promise<ConsentConfig> {
+  return config.enabledSource === 'default' ? { ...config, enabled: (await ports.readLegacy({})).enabled } : config;
+}
+
+/** The policy in force before anything is published, marked automatic while the owner has not chosen. */
+async function unpublishedPolicy({ ports }: { ports: ConsentServicePorts }): Promise<ConsentConfig> {
+  const config = legacyEditorConsentConfig({ config: await ports.readLegacy({}) });
+  return await ports.defaultOnly({}) ? { ...config, enabledSource: 'default' } : config;
+}
+
+/** Keeps tracker choices an editor did not send, and marks a changed on/off as the owner's. */
+async function keepOwnerChoices({ ports, state, config }: { ports: ConsentServicePorts; state: SiteConsentState; config: ConsentConfig }): Promise<ConsentConfig> {
+  const stored = state.draft?.config ?? state.published?.config;
+  const next = { ...config };
+  if (next.hostChoices === undefined && stored?.hostChoices) next.hostChoices = stored.hostChoices;
+  if (next.enabledSource === undefined) return next;
+  const current = stored && stored.enabledSource === undefined ? stored.enabled : (await ports.readLegacy({})).enabled;
+  if (next.enabled !== current) delete next.enabledSource;
+  return next;
+}
+
 function createConsentReader(ports: ConsentServicePorts) {
   /** Deny before touching readiness, configuration or rendered content. */
   const authorize = async ({ principalId, write = false }: { principalId: string; write?: boolean }, _optional = {}) => {
@@ -96,11 +119,11 @@ function createConsentReader(ports: ConsentServicePorts) {
   const read = async ({ principalId }: { principalId: string }, _optional = {}) => {
     const store = await authorize({ principalId });
     const state = await store.read({});
-    const legacy = state.published ? null : legacyEditorConsentConfig({ config: await ports.readLegacy({}) });
+    const current = state.published ? await activated({ ports, config: state.published.config }) : await unpublishedPolicy({ ports });
     // An empty Custom CSS is what the public site fills with the default style, so the editor shows
     // that default in the field for the owner to edit (owner, 2026-10-22).
-    const draft = state.draft && { ...state.draft, config: withSiteConsentDefaultCss({ config: state.draft.config }) };
-    return { ...state, draft, effective: withSiteConsentDefaultCss({ config: parseConsentConfig({ value: state.published?.config ?? legacy, bannerModeRefusal: ports.bannerModeRefusal }) }), categoriesEditable: false,
+    const draft = state.draft && { ...state.draft, config: withSiteConsentDefaultCss({ config: await activated({ ports, config: state.draft.config }) }) };
+    return { ...state, draft, effective: withSiteConsentDefaultCss({ config: parseConsentConfig({ value: current, bannerModeRefusal: ports.bannerModeRefusal }) }), categoriesEditable: false,
       editor: { defaults: { ...SITE_CONSENT_DEFAULTS, customCss: SITE_CONSENT_DEFAULT_CSS }, placements: [...SITE_CONSENT_PLACEMENTS], textLimits: { ...SITE_CONSENT_TEXT_LIMITS },
         maxCssLength: CONSENT_MAX_CSS_LENGTH, cssSelectors: [...CONSENT_CSS_SELECTORS],
         regionModes: ['opt-in', 'auto'], bannerModes: [...SITE_CONSENT_BANNER_MODES],
@@ -194,7 +217,8 @@ export function createSiteConsentService({ ports }: { ports: ConsentServicePorts
   /** Append an immutable draft; invalid CSS rules are diagnosed and dropped by the preview compiler. */
   const saveDraft = async ({ principalId, config: value, expectedDraftId, signal }: { principalId: string; config: unknown; expectedDraftId: string | null; signal?: AbortSignal }, _optional = {}) => {
     const store = await authorize({ principalId, write: true });
-    const config = parseConsentConfig({ value, bannerModeRefusal: ports.bannerModeRefusal });
+    const proposed = parseConsentConfig({ value, bannerModeRefusal: ports.bannerModeRefusal });
+    const config = await keepOwnerChoices({ ports, state: await store.read({}), config: proposed });
     const blockingProblems = await problems({ config });
     const revision = { id: ports.ids.newId(), config, actorId: principalId, createdAt: ports.clock.nowIso() };
     await store.saveDraft({ revision, expectedDraftId, signal });
@@ -206,7 +230,7 @@ export function createSiteConsentService({ ports }: { ports: ConsentServicePorts
     const state = await store.read({});
     if (state.draft?.id !== draftId) throw new SiteConsentConflict();
     const config = parseConsentConfig({ value: state.draft.config, bannerModeRefusal: ports.bannerModeRefusal });
-    const blockingProblems = await problems({ config });
+    const blockingProblems = await problems({ config: await activated({ ports, config }) });
     if (blockingProblems.length) throw new ToolInputError({ message: blockingProblems.map(problem => problem.message).join(' ') });
     await store.publish({ draftId, expectedPublishedId, signal });
     try { await ports.published?.(); }
@@ -214,7 +238,8 @@ export function createSiteConsentService({ ports }: { ports: ConsentServicePorts
     return { published: true, revisionId: draftId };
   };
   const deploymentCheck = createConsentDeploymentCheck({ ports, problems });
-  return { read, readiness, preview, saveDraft, publish, deploymentCheck };
+  const decideHost = createSiteConsentHostDecision({ ports, authorize, unpublishedPolicy: () => unpublishedPolicy({ ports }) });
+  return { read, readiness, preview, saveDraft, publish, deploymentCheck, decideHost };
 }
 export type SiteConsentService = ReturnType<typeof createSiteConsentService>;
 

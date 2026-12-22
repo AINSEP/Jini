@@ -2484,7 +2484,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/cookie-consent/site/revisions.repo` | `createSiteConsentStore` | node | Tovu |
 | `@jini-ai/cookie-consent/site/runtime` | `createSiteConsentRuntime`, `ConsentDocumentDeps`, `ConsentReply`, `ConsentRequestFacts`, `SiteConsentRuntimeConfig`, `SiteConsentRuntimeHost`, `SiteConsentRegistrationPorts` | universal | Tovu |
 | `@jini-ai/cookie-consent/site/service` | `createSiteConsentService`, `ConsentDeploymentRefusal`, `ConsentServicePorts`, `SiteConsentService` | node | Tovu |
-| `@jini-ai/cookie-consent/site/settings` | `createSiteConsentReadiness`, `resolveSiteConsentActivation`, `createSiteConsentConfig`, `SITE_CONSENT_OFF`, `ensureSiteConsentDefinitions`, `SiteConsentPrivacyRepair`, `SiteConsentActivation`, `readSiteConsentAuthoringSettings` | universal | Tovu |
+| `@jini-ai/cookie-consent/site/settings` | `createSiteConsentReadiness`, `resolveSiteConsentActivation`, `createSiteConsentConfig`, `SITE_CONSENT_OFF`, `ensureSiteConsentDefinitions`, `SiteConsentPrivacyRepair`, `SiteConsentActivation`, `readSiteConsentAuthoringSettings`, `siteConsentEnabled` | universal | Tovu |
 | `@jini-ai/cookie-consent/site/tool-registrations` | `buildConsentRegistrations`, `consentAgentToolCatalog`, `consentDerivedRisk`, `ConsentToolDeps`, `ConsentApprovalDescription`, `ConsentApprovalToolHandler`, `ConsentToolHost`, `contributeConsentTools` | node | Tovu |
 | `@jini-ai/cookie-consent/site/validation` | `parseConsentConfig`, `consentConfigProblems` | universal | Tovu |
 | `@jini-ai/cookie-consent/trackers` | `KNOWN_TRACKERS`, `matchTracker`, `trackerHold`, `KnownTracker`, `TrackerCategory`, `TrackerHold`, `HostChoice`, `HostChoices` | universal | — |

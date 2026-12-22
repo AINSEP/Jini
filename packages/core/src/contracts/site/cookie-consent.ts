@@ -71,6 +71,8 @@ export interface ConsentConfig {
   heldWhenConsentOff?: boolean;
   /** Owner decisions for known tracker hosts. A host without one stays held until consent. */
   hostChoices?: Readonly<Record<string, ConsentHostChoice>>;
+  /** Present while `enabled` is automatic, not an owner's choice; absent counts as the owner's. */
+  enabledSource?: 'default';
 }
 
 export interface ConsentHostChoice { choice: 'keep' | 'ask' | 'remove'; category?: Exclude<Category, 'necessary'> | undefined }
