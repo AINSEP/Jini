@@ -1061,6 +1061,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/agent-plugins/site/retired-plugin-tool-aliases` | `createRetiredPluginToolAliases` | universal | Tovu |
 | `@jini-ai/agent-plugins/site/service-ports` | `AgentPluginMcpPort`, `AgentPluginMcpServicesPort`, `AgentPluginOAuthPort`, `PluginCredentialsPort`, `AgentPluginPreferencesPort`, `AgentPluginApiConnectionsPort`, `AgentPluginPathsPort`, `AgentPluginMcpContext`, `AgentPluginSignInPort` | universal | Tovu |
 | `@jini-ai/agent-plugins/site/set-enabled` | `createSetAgentPluginEnabled`, `setAgentPluginEnabled` | node | Tovu, Jenzi |
+| `@jini-ai/agent-plugins/site/bundled-selection` | `readBundledPluginSelection`, `BundledSelectionError`, `BundledSelectionErrorCode`, `BundledPluginSelection` | universal | - |
 | `@jini-ai/agent-plugins/site/soon-lock` | `readHostPluginMaturity`, `findSoonAgentPlugin`, `assertAgentPluginReady`, `SOON_LOCK_ACTOR`, `AgentPluginNotReadyError`, `SoonCatalogPort`, `lockSoonAgentPlugins` | node | Tovu |
 | `@jini-ai/agent-plugins/site/supersession` | `parseSupersedes`, `readSupersessions`, `createBundledSourceManifestReader`, `SupersededContribution`, `PluginSupersession`, `SupersessionManifestsPort`, `SupersessionOrFallback`, `supersededPackageRefusal`, `supersededDescriptorRefusal` | node | Tovu |
 | `@jini-ai/agent-plugins/site/tool-catalog` | `createAgentPluginGuidanceCatalog`, `createAgentPluginsInstallCatalog`, `agentPluginGuidanceRisk`, `AGENT_PLUGINS_INSTALL_TOOL_ID`, `AGENT_PLUGINS_UPDATE_TOOL_ID` | universal | Tovu |
