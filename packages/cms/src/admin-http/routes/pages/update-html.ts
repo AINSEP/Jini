@@ -112,8 +112,10 @@ async function writePageHtml(
     // Validate the submitted HTML before the conversion can replace a doc body.
     // The store still owns the authoritative seed/write checks for every other caller.
     await deps.pluginExports()?.validateHtml({ workspaceId: deps.workspaceId, html });
+    // Idempotent: a no-op once the page is already html-format, so both the first write and
+    // every later one take this identical path.
     // A `"doc"` Page is converted straight to the submitted HTML in one transaction, which leaves
-    // the write below nothing to change. On an `"html"` Page this is a no-op and `write` saves.
+    // the write below nothing to change; on an `"html"` Page `write` saves.
     await store.ensureHtmlFormat({ seedHtml: html, expectedVersion });
     await store.write({ html });
     const updated = await deps.findPostById({ workspaceId: deps.workspaceId, id: input.pageId });
