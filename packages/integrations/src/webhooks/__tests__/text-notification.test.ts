@@ -33,6 +33,16 @@ describe("sendTextNotification", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it("posts to another https link only when the host opts in, and never to a private address", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(new Response(null, { status: 204 }));
+    const url = "https://hooks.example.com/notify?token=test-secret";
+    await expect(sendTextNotification({ url, text: "hello" }, { fetch })).rejects.toMatchObject({ code: "unsupported-destination" });
+    await sendTextNotification({ url, text: "hello" }, { fetch, allowAnyHttps: true });
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(new URL(url), expect.objectContaining({ body: JSON.stringify({ text: "hello" }), redirect: "error" }));
+    await expect(sendTextNotification({ url: "https://169.254.169.254/x", text: "hello" }, { fetch, allowAnyHttps: true }))
+      .rejects.toMatchObject({ code: "address-refused" });
+  });
+
   it("reports a provider rejection without exposing the response body", async () => {
     const response = new Response("sensitive payload", { status: 429 });
     const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(response);
