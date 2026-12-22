@@ -7,8 +7,8 @@ export type Translate = (message: string, parameters?: Record<string, string | n
 type ContextEntity = { kind: 'note'; id: string; title: string; revision: number };
 
 /**
- * `onLeaveSave` gets an empty `id` for a note that was never stored. `NotesPage` keeps the text of a
- * failed save either way, because no one else has it.
+ * `onLeaveSave` gets an empty `id` for a note that was never stored. The text of a failed save is kept
+ * for the same `bridge` object, even after `NotesPage` is gone, and shown when the page is opened again.
  */
 export type NotesUi = LeaveSavePort & {
   useT: () => Translate;

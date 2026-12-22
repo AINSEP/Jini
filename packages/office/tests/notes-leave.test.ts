@@ -103,6 +103,25 @@ it('keeps the text and shows the reason when the save on leaving fails', async (
   expect(titleInput().value).toBe('Kept');
 });
 
+const reopenPage = async (fake: ReturnType<typeof host>) => {
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  await show(fake);
+};
+
+it('keeps a failed draft after the whole page is gone, and again when it fails again', async () => {
+  const fake = host(new Error('Disk is full.'));
+  await show(fake);
+  await click('New note');
+  await type('Kept');
+  await reopenPage(fake);
+  await click('Open unsaved draft');
+  expect(titleInput().value).toBe('Kept');
+  await reopenPage(fake);
+  await click('Open unsaved draft');
+  expect(titleInput().value).toBe('Kept');
+});
+
 it('lets the host save a changed note for a closing window', async () => {
   const fake = host();
   let guard!: Parameters<NonNullable<NotesUi['guardClose']>>[0];

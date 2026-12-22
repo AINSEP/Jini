@@ -1,25 +1,27 @@
-import { useState } from 'react';
+import { useCallback, useLayoutEffect, useState, useSyncExternalStore } from 'react';
+import type { NotesOperations } from '../wire.js';
+import { dropFailedDraft, failedDrafts, subscribeFailedDrafts, trackLeftSave, type UnsavedNote } from './left-saves.js';
 import type { NotesUi } from './ports.js';
 import type { LeftDraft } from './useNoteSaving.js';
 
-export type UnsavedNote = LeftDraft & { key: number; problem: unknown };
+export type { UnsavedNote };
 
-let sequence = 0;
-
-/** Drafts whose save failed after their editor closed. This is the only copy of that text. */
-export function useUnsavedNotes({ route }: { route: string | undefined }) {
-  const [failed, setFailed] = useState<UnsavedNote[]>([]);
+/** Drafts whose save failed after their editor closed, and the one opened again. */
+export function useUnsavedNotes({ bridge, route }: { bridge: NotesOperations | undefined; route: string | undefined }) {
+  const subscribe = useCallback((listener: () => void) => subscribeFailedDrafts(bridge, listener), [bridge]);
+  const read = () => failedDrafts(bridge);
+  const failed = useSyncExternalStore(subscribe, read, read);
   const [open, setOpen] = useState<{ note: UnsavedNote; route: string | undefined }>();
-  const drop = (key: number) => setFailed((all) => all.filter((note) => note.key !== key));
+  // Moving to another page closes the reopened editor, which saves or reports the draft again. It is
+  // forgotten here so that coming back does not reopen the older text.
+  useLayoutEffect(() => { setOpen((current) => current && current.route === route ? current : undefined); }, [route]);
+  const discard = (key: number) => dropFailedDraft(bridge, key);
   return {
     failed,
-    // Moving to another page closes the reopened editor, which saves or reports the draft again.
     restored: open && open.route === route ? open.note : undefined,
-    onLeave: (saving: Promise<void>, left: LeftDraft) => {
-      saving.catch((problem: unknown) => setFailed((all) => [...all, { ...left, key: ++sequence, problem }]));
-    },
-    restore: (note: UnsavedNote) => { drop(note.key); setOpen({ note, route }); },
-    discard: drop,
+    onLeave: (saving: Promise<void>, left: LeftDraft) => { if (bridge) trackLeftSave(bridge, saving, left); },
+    restore: (note: UnsavedNote) => { discard(note.key); setOpen({ note, route }); },
+    discard,
     close: () => setOpen(undefined),
   };
 }

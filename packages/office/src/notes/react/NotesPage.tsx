@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import type { Note, NoteSummary, NotesOperations } from '../wire.js';
+import { leftSavesSettled } from './left-saves.js';
 import { NoteEditor } from './NoteEditor.js';
 import type { NotesUi } from './ports.js';
 import type { LeftDraft } from './useNoteSaving.js';
@@ -46,7 +47,7 @@ type OnLeave = (saving: Promise<void>, left: LeftDraft) => void;
 function OpenNote({ bridge, id, ui, onLeave }: { bridge: NotesOperations; id: string; ui: NotesUi; onLeave: OnLeave }) {
   const { useT, useNotesRead, navigate } = ui;
   const t = useT();
-  const read = useCallback(() => bridge.get({ id }), [bridge, id]);
+  const read = useCallback(async () => { await leftSavesSettled(bridge); return bridge.get({ id }); }, [bridge, id]);
   const result = useNotesRead({ bridge, read });
   const [edit, setEdit] = useState<NoteEdit>();
   const discarded = useRef(false);
@@ -79,7 +80,7 @@ export function NotesPage({ bridge, ui }: { bridge?: NotesOperations; ui: NotesU
   const t = useT();
   const id = useRecordId({ route: 'notes' });
   const [create, setCreate] = useState(false);
-  const unsaved = useUnsavedNotes({ route: id });
+  const unsaved = useUnsavedNotes({ bridge, route: id });
   if (!bridge) return <EmptyState title={t('The host has not connected Office notes.')} />;
   const close = () => { setCreate(false); unsaved.close(); };
   return <div className="jini-office-page jini-office-notes-page">
