@@ -13,7 +13,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { defineAgentPluginToolContribution } from '@jini-ai/agent-plugins/lifecycle/tools';
 import { defineAdminSurfaceContribution, defineAdminSurfaceHandlerContribution } from '@jini-ai/agent-plugins/admin-surfaces';
-import { defineExecutablePluginContribution, defineProviderContribution } from '@jini-ai/agent-plugins/lifecycle';
+import {
+  asPluginChannelService, defineExecutablePluginContribution, definePluginServiceContribution, defineProviderContribution, parseChannelServicesFile,
+} from '@jini-ai/agent-plugins/lifecycle';
 import { asMailAdapterModule, parseMailAdaptersFile } from '@jini-ai/agent-plugins/lifecycle/mail';
 import { OBJECT_STORE_CONTRACT, objectStoreProviderFault } from '@jini-ai/core/object-store';
 import { parseObjectStoresFile } from '@jini-ai/platform/object-store';
@@ -180,6 +182,10 @@ const CONTRACTS: Readonly<Record<string, ContractCheck>> = {
   ),
   'agent-tools': viaDefinition(defineAgentPluginToolContribution({ filename: `${PREFIX}agent-tools.json` })),
   'calendar-sources': calendarSources,
+  'channel-services': viaDefinition(definePluginServiceContribution({
+    kind: 'channel', scope: { workspaceId: 'neutral-host' }, filename: `${PREFIX}channel-services.json`,
+    parse: ({ raw }) => parseChannelServicesFile({ raw }), validate: asPluginChannelService,
+  })),
   'connections': viaParserAndValidator({
     kind: 'connections', parse: ({ raw }) => parseApiConnectionsFile({ raw, clientNamespace: CLIENT_NAMESPACE }),
     validate: ({ exported }) => asApiConnectionHooksModule({ exported }),
