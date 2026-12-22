@@ -1,43 +1,31 @@
-import { useRef, useState } from 'react';
-import type { Note, NoteDraft, NoteLink, NotesOperations, NotesMutation } from '../wire.js';
+import { useState } from 'react';
+import type { Note, NoteDraft, NoteLink, NotesOperations } from '../wire.js';
 import { Backlinks } from './Backlinks.js';
 import { NoteLinks } from './NoteLinks.js';
 import type { NotesUi } from './ports.js';
+import { useNoteSaving, type LeftDraft } from './useNoteSaving.js';
 
-export type EditorProps = { bridge: NotesOperations; ui: NotesUi; note?: Note | undefined; initial?: NoteDraft; onSaved(input: Note, state: { dirty: boolean }): void; onRemoved(): void; onEdit?(): void };
+export type EditorProps = {
+  bridge: NotesOperations; ui: NotesUi; note?: Note | undefined; initial?: NoteDraft;
+  onSaved(input: Note, state: { dirty: boolean }): void; onRemoved(): void; onEdit?(): void;
+  /** Called when the editor closes on a changed draft, with the save that was started for it. */
+  onLeave?(saving: Promise<void>, left: LeftDraft): void;
+  /** Set `current` before closing the editor to throw its draft away instead of saving it. */
+  discarded?: { current: boolean };
+  /** The draft handed in has not been saved yet. */
+  unsaved?: boolean;
+};
 
 const empty: NoteDraft = { title: '', body: '', tags: [], links: [] };
 
-function buildMutation({ draft, note, remove }: { draft: NoteDraft; note?: Note | undefined; remove: boolean }): NotesMutation {
-  if (!note) return { ...draft, operation: 'create' };
-  const { id, revision } = note;
-  return remove ? { operation: 'remove', id, revision } : { ...draft, operation: 'update', id, revision };
-}
-
-function useNoteDraft({ note, initial, onSaved, onRemoved, onEdit, ui }: EditorProps) {
-  const seed = note ?? initial ?? empty;
+function useNoteDraft(props: EditorProps) {
+  const seed = props.note ?? props.initial ?? empty;
   const [title, setTitle] = useState(seed.title);
   const [body, setBody] = useState(seed.body);
   const [tags, setTags] = useState(seed.tags.join(', '));
   const [links, setLinks] = useState<NoteLink[]>(seed.links);
-  const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState<string | Awaited<ReturnType<NotesUi['copySource']>>>('');
-  const draftVersion = useRef(0);
-  const edit = () => { draftVersion.current++; onEdit?.(); };
-  const save = async ({ remove = false }: { remove?: boolean }) => {
-    const submittedVersion = draftVersion.current;
-    onEdit?.();
-    setBusy(true);
-    setStatus('');
-    const draft = { title, body, tags: tags.split(',').map((tag) => tag.trim()).filter(Boolean), links };
-    try {
-      const saved = await ui.mutateNote(buildMutation({ draft, note, remove }));
-      if (saved) { onSaved(saved, { dirty: draftVersion.current !== submittedVersion }); setStatus('Note saved.'); }
-      else onRemoved();
-    } catch (error) { setStatus(ui.notesError({ error })); }
-    finally { setBusy(false); }
-  };
-  return { title, setTitle, body, setBody, tags, setTags, links, setLinks, busy, status, setStatus, edit, save };
+  const saving = useNoteSaving({ ...props, fields: { title, body, tags, links } });
+  return { title, setTitle, body, setBody, tags, setTags, links, setLinks, ...saving };
 }
 
 function NoteActions({ view, note, ui }: { view: ReturnType<typeof useNoteDraft>; note?: Note | undefined; ui: NotesUi }) {

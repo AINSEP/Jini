@@ -1,11 +1,16 @@
 import type { ComponentPropsWithRef, ComponentType, ReactNode } from 'react';
 import type { EditorImageSource } from '../../docs/tiptap.js';
+import type { LeaveSavePort } from '../../slides/react/ports.js';
 import type { NoteLink, NotesOperations, SourceRef } from '../wire.js';
 
 export type Translate = (message: string, parameters?: Record<string, string | number>) => string;
 type ContextEntity = { kind: 'note'; id: string; title: string; revision: number };
 
-export type NotesUi = {
+/**
+ * `onLeaveSave` gets an empty `id` for a note that was never stored. `NotesPage` keeps the text of a
+ * failed save either way, because no one else has it.
+ */
+export type NotesUi = LeaveSavePort & {
   useT: () => Translate;
   useI18n: () => { locale: string; t: Translate };
   useNotesRead: <T>(input: { bridge: NotesOperations; read: () => Promise<T>; live?: boolean }) =>
