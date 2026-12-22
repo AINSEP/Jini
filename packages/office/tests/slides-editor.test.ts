@@ -553,6 +553,30 @@ it('sends nothing on closing when there is no draft or it was already saved', as
   expect(onLeaveSave).not.toHaveBeenCalled();
 });
 
+it('lets the host save an open draft for a closing window', async () => {
+  const fake = fakeHost();
+  let guard!: Parameters<NonNullable<OfficeBridge['guardClose']>>[0];
+  const unguard = vi.fn();
+  fake.bridge.guardClose = (next) => { guard = next; return unguard; };
+  await render(editor(fake));
+  expect(guard.unsaved()).toBe(false);
+  await type(titleInput(), 'Kept');
+  expect(guard.unsaved()).toBe(true);
+  await act(async () => { await guard.save(); });
+  await settle();
+  expect(guard.unsaved()).toBe(false);
+  expect(fake.requests).toMatchObject([{ type: 'update_slide', patch: { title: 'Kept' } }]);
+
+  fake.failing.add('update_slide');
+  await type(titleInput(), 'Lost');
+  const version = guard.version();
+  await act(async () => { await guard.save(); });
+  expect(guard.unsaved()).toBe(true);
+  expect(guard.version()).toBe(version);
+  await render(null);
+  expect(unguard).toHaveBeenCalled();
+});
+
 it('hands over a save already running and opens the deck again after it', async () => {
   const fake = fakeHost();
   let release!: () => void;

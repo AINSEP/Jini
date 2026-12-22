@@ -119,7 +119,7 @@ async function openDocument(t, edit) {
   t.after(office.destroy);
   await office.ready;
   const click = label => [...root.querySelectorAll('button')].find(button => button.textContent === label).click();
-  return { office, failures, type, click };
+  return { window, office, failures, type, click };
 }
 
 test('saves unsaved text once when the document closes and reports a conflict', async t => {
@@ -145,6 +145,23 @@ test('saves unsaved text once when the document closes and reports a conflict', 
   const untouched = await openDocument(t, () => assert.fail('Nothing changed.'));
   await untouched.office.open('slides');
   assert.deepEqual(untouched.failures, []);
+});
+
+test('saves unsaved text when the window tries to close', async t => {
+  const edits = [];
+  const saved = await openDocument(t, async input => { edits.push(input); return { ...input, revision: 2, pending: 0 }; });
+  const refusesClose = () => {
+    const event = new saved.window.Event('beforeunload', { cancelable: true });
+    saved.window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  assert.equal(refusesClose(), false);
+  saved.type('<p>Typed</p>');
+  saved.click('Suggestion mode');
+  assert.equal(refusesClose(), true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(edits.map(({ suggestion, patch }) => [suggestion, patch.html]), [[true, '<p>Typed</p>']]);
+  assert.equal(refusesClose(), false);
 });
 
 test('routes only the deleting branch of the legacy trash command to the host action', async () => {

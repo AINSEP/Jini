@@ -16,6 +16,11 @@ export type LeaveSavePort = {
    * the failure itself when the host leaves this out.
    */
   onLeaveSave?(saving: Promise<void>, file: { id: string; title: string }): void;
+  /**
+   * Registers the open deck so a host can save it before its window closes, and returns a function
+   * that removes it. `version` changes with each edit, and `save` settles when the save has ended.
+   */
+  guardClose?(guard: { unsaved(): boolean; version(): unknown; save(): Promise<unknown> }): () => void;
 };
 export type OfficeBridge = WorkbookPickerPorts & LeaveSavePort & { decks: DecksBridge } & Pick<DeckDeleteControls, 'deleteDeck'>;
 export const libraryReference = ({ id }: LibraryItem): `LIB:${string}` => `LIB:${id}`;
