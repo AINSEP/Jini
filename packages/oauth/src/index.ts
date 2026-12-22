@@ -8,7 +8,8 @@ export { createPkcePair, deriveCodeChallenge, assertValidCodeVerifier } from './
 export { STATE_BYTES as PENDING_AUTHORIZATION_STATE_BYTES, invalidState as invalidPendingAuthorizationState } from './pending-authorizations.js';
 export { secureEquals as secureEqualsForOwnerBinding } from './pending-authorizations.js';
 export type { PendingAuthorization, PendingAuthorizationStore } from './pending-authorizations.js';
-export { createOAuthUrlGuard } from './endpoint-safety.js';
+export { createOAuthUrlGuard, createOAuthPublicAddressPolicy } from './endpoint-safety.js';
+export type { OAuthPublicAddressPolicyOptions } from './endpoint-safety.js';
 export { assertSafeUserFacingUrl } from './endpoint-safety.js';
 export { discoverAuthorizationServer, discoverProtectedResourceMetadata, fetchAuthorizationServerMetadata, parseResourceMetadataUrl, parseWwwAuthenticateScopes } from './discovery.js';
 export type { DiscoveredOAuthConfiguration } from './discovery.js';
