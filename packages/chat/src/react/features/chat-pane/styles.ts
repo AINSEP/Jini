@@ -6,15 +6,15 @@ export const CHAT_PANE_STYLES = `
   --jini-chat-panel: #fdfcfa;
   --jini-chat-text: #1a1916;
   --jini-chat-text-strong: #0d0c0a;
-  --jini-chat-muted: #74716b;
-  --jini-chat-faint: #b3b0a8;
+  --jini-chat-muted: #6e6b65;
+  --jini-chat-faint: #8a877f;
   --jini-chat-border: #e1e5eb;
   --jini-chat-border-strong: #c9d0da;
   --jini-chat-border-soft: #edf0f4;
   --jini-chat-subtle: #f4f5f7;
   --jini-chat-accent: #c96442;
   --jini-chat-accent-soft: #fbeee5;
-  --jini-chat-danger: #e5484d;
+  --jini-chat-danger: #c9363b;
   --jini-chat-radius: 8px;
   --jini-chat-radius-lg: 12px;
   --bg-panel: var(--jini-chat-panel);
@@ -55,6 +55,7 @@ export const CHAT_PANE_STYLES = `
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   min-height: 74px;
   padding: 18px 22px 14px;
   border-bottom: 1px solid var(--jini-chat-border-soft);
@@ -79,6 +80,8 @@ export const CHAT_PANE_STYLES = `
   white-space: nowrap;
 }
 .jini-chat-pane__new-thread {
+  flex: none;
+  white-space: nowrap;
   padding: 8px 12px;
   color: var(--jini-chat-muted);
   background: var(--jini-chat-panel);
@@ -277,7 +280,7 @@ export const CHAT_PANE_STYLES = `
   font-weight: 700;
   letter-spacing: .02em;
   text-transform: uppercase;
-  color: var(--jini-chat-faint);
+  color: var(--jini-chat-muted);
   margin-bottom: 4px;
 }
 .jini-chat-pane .jini-message-error { color: var(--danger); font-size: 13px; }
@@ -427,9 +430,9 @@ export const CHAT_PANE_STYLES = `
 .jini-chat-pane__error {
   margin: 0 2px 8px;
   padding: 8px 10px;
-  color: #8c2f20;
-  background: #fff1ed;
-  border: 1px solid #f2c8bb;
+  color: var(--jini-chat-danger);
+  background: color-mix(in srgb, var(--jini-chat-danger) 7%, var(--jini-chat-panel));
+  border: 1px solid color-mix(in srgb, var(--jini-chat-danger) 30%, var(--jini-chat-panel));
   border-radius: 8px;
   font-size: 12px;
 }
@@ -763,6 +766,7 @@ export const CHAT_PANE_STYLES = `
   background: transparent;
   border: 0;
   outline: 0;
+  font-family: inherit;
   font-size: 13.5px;
   line-height: 1.6;
 }
@@ -771,7 +775,7 @@ export const CHAT_PANE_STYLES = `
 @media (max-width: 640px), (pointer: coarse) {
   .jini-chat-pane.jini-chat-pane .jini-composer-input { font-size: 16px; }
 }
-.jini-chat-pane .jini-composer-input::placeholder { color: var(--jini-chat-faint); }
+.jini-chat-pane .jini-composer-input::placeholder { color: var(--jini-chat-muted); opacity: 1; }
 /* One row at every width: the leading slot gives way first (below), then the model label
    truncates; nothing moves to a second line. Unwrapped with no give-way, a picked-folder chip in the
    leading slot squeezed the model picker until send sat on its label (owner report, 2026-10-29).
@@ -1412,9 +1416,9 @@ export const CHAT_PANE_STYLES = `
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: #74716b;
-  background: #f4f5f7;
-  border: 1px solid #e1e5eb;
+  color: var(--jini-chat-muted);
+  background: var(--jini-chat-subtle);
+  border: 1px solid var(--jini-chat-border);
   border-radius: 6px;
   font-weight: 700;
 }
@@ -1422,8 +1426,8 @@ export const CHAT_PANE_STYLES = `
   --jini-chat-panel: #fdfcfa;
   --jini-chat-text: #1a1916;
   --jini-chat-text-strong: #0d0c0a;
-  --jini-chat-muted: #74716b;
-  --jini-chat-faint: #b3b0a8;
+  --jini-chat-muted: #6e6b65;
+  --jini-chat-faint: #8a877f;
   --jini-chat-border: #e1e5eb;
   --jini-chat-border-soft: #edf0f4;
   --jini-chat-subtle: #f4f5f7;
@@ -1556,7 +1560,7 @@ export const CHAT_PANE_STYLES = `
 .jini-runtime-access-note .info-tip:focus-within .info-tip-icon {
   width: 24px;
   height: 24px;
-  color: var(--jini-chat-danger, #e5484d);
+  color: var(--jini-chat-danger, #c9363b);
   border-radius: 6px;
 }
 .jini-runtime-access-note .info-tip-icon:hover { background: var(--jini-chat-subtle); }
@@ -2096,7 +2100,7 @@ ${DATA_TABLE_STYLES}
   gap: 12px;
 }
 .jini-attachment-preview-meta-label {
-  color: var(--jini-chat-faint);
+  color: var(--jini-chat-muted);
 }
 .jini-attachment-preview-meta-note {
   margin-top: 6px;

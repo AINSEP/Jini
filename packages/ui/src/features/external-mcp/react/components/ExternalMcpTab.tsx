@@ -133,6 +133,8 @@ function ExternalMcpSources({ list, fieldSpecs, trustOptions, useTHook = useT }:
 }) {
   const t = useTHook();
   if (list.sources.length === 0) {
+    // The banner already says the list could not load; "none configured" would be a guess.
+    if (list.error) return null;
     return (
       <div className="jini-ui-external-mcp-empty">
         <p className="jini-ui-external-mcp-empty-title">{t('No MCP servers configured.')}</p>

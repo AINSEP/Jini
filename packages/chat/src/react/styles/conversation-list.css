@@ -71,7 +71,7 @@
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--jini-chat-faint);
+  color: var(--jini-chat-muted);
 }
 
 .jini-conv .jini-conv-count {
@@ -195,6 +195,9 @@
   font-variant-numeric: tabular-nums;
 }
 
+.jini-conv .jini-conv-item-active .jini-conv-item-meta { color: var(--jini-chat-text); }
+.jini-conv .jini-conv-search input::placeholder { color: var(--jini-chat-muted); opacity: 1; }
+
 .jini-conv .jini-conv-item-delete,
 .jini-conv .jini-conv-item-rename,
 .jini-conv .jini-conv-item-pin {
@@ -243,6 +246,7 @@
 }
 
 @media (hover: none), (pointer: coarse), (max-width: 640px) {
+  .jini-conv .jini-conv-item-delete,
   .jini-conv .jini-conv-item-rename,
   .jini-conv .jini-conv-item-pin { opacity: 1; }
 }
@@ -259,12 +263,13 @@
   cursor: pointer;
 }
 
-:where([data-color-scheme="dark"], [data-theme="dark"]) .jini-conv .jini-conv-item-check {
+/* An unchecked checkbox's outline is the only visible state indicator, in either color scheme. */
+.jini-conv .jini-conv-item-check:not([aria-checked="true"]) {
   border-color: var(--jini-chat-muted);
 }
 
 .jini-conv .jini-conv-item-check:hover {
-  border-color: var(--jini-chat-muted);
+  border-color: var(--jini-chat-text);
   opacity: 1;
 }
 

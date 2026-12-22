@@ -150,6 +150,7 @@ export const ZH_TW: ChatDictionary = {
   "Select": "選取",
   "Select working directory": "選擇工作目錄",
   "Selected": "已選取",
+  "Select an agent": "選取一個代理",
   "Send": "傳送",
   "Send a message…": "輸入訊息…",
   "Send now": "立即傳送",

@@ -149,6 +149,7 @@ export const EN = {
   "Select": "Select",
   "Select working directory": "Select working directory",
   "Selected": "Selected",
+  "Select an agent": "Select an agent",
   "Send": "Send",
   "Send a message…": "Send a message…",
   "Send now": "Send now",

@@ -150,6 +150,7 @@ export const TH: ChatDictionary = {
   "Select": "เลือก",
   "Select working directory": "เลือกไดเรกทอรีทำงาน",
   "Selected": "เลือกแล้ว",
+  "Select an agent": "เลือกเอเจนต์หนึ่งตัว",
   "Send": "ส่ง",
   "Send a message…": "เขียนข้อความ…",
   "Send now": "ส่งเลย",

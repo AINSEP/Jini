@@ -150,6 +150,7 @@ export const HI: ChatDictionary = {
   "Select": "चुनें",
   "Select working directory": "कार्य निर्देशिका चुनें",
   "Selected": "चुना हुआ",
+  "Select an agent": "कोई एजेंट चुनें",
   "Send": "भेजें",
   "Send a message…": "संदेश लिखें…",
   "Send now": "अभी भेजें",

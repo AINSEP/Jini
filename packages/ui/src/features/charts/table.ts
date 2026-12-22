@@ -31,12 +31,13 @@ function fillCell(
   cell.replaceChildren(text);
 }
 
-/** Category first, then series (with their labels), then any other key the rows carry, each once. */
+/** Category first (named by the x-axis label), then series (with their labels), then any other key the rows carry, each once. */
 function chartTableColumns({ spec }: { spec: ChartSpec }, _options: Record<string, never> = {}): { key: string; label: string }[] {
   const keys = [...new Set([
     ...(spec.categoryKey ? [spec.categoryKey] : []), ...spec.series.map(({ key }) => key), ...spec.data.flatMap(Object.keys),
   ])];
-  return keys.map((key) => ({ key, label: spec.series.find((series) => series.key === key)?.label ?? key }));
+  const axisLabel = (key: string) => (key === spec.categoryKey ? spec.axes?.x?.label : undefined);
+  return keys.map((key) => ({ key, label: spec.series.find((series) => series.key === key)?.label ?? axisLabel(key) ?? key }));
 }
 
 /** The bold totals row in a tfoot; its first cell is the row header. */

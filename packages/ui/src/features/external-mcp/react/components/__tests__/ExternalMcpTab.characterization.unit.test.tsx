@@ -97,6 +97,7 @@ describe('ExternalMcpTab characterization', () => {
     rejectFetch(new Error('Network down'));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Failed to load sources.'));
     expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.queryByText('No MCP servers configured.')).toBeNull();
     expect(screen.queryByText('Host offline')).toBeNull();
   });
 

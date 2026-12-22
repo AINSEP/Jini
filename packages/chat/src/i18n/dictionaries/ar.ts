@@ -150,6 +150,7 @@ export const AR: ChatDictionary = {
   "Select": "اختيار",
   "Select working directory": "اختيار مجلد العمل",
   "Selected": "محدد",
+  "Select an agent": "تحديد وكيل",
   "Send": "إرسال",
   "Send a message…": "اكتب رسالة…",
   "Send now": "إرسال الآن",

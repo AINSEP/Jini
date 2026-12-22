@@ -20,6 +20,7 @@ import {
   type CSSProperties,
   type ReactNode,
   type RefObject,
+  useRef,
 } from 'react';
 import { RemixIcon, useAgentHandle } from '@jini-ai/ui';
 import { agentHandleProps, agentHandleSegment } from '@jini-ai/core/agent-handles';
@@ -331,10 +332,14 @@ function ComposerWorkdirControl({ base, workingDirectory, onChangeWorkingDirecto
   onClose: () => void;
   t: Translate;
 }) {
+  const triggerRef = useRef<HTMLButtonElement>(null);
   if (!onChangeWorkingDirectory && !onPickWorkingDirectory) return null;
+  // The popover holds focus, so closing it hands focus back rather than dropping it on the page body.
+  const thenFocusTrigger = (action: () => void) => () => { action(); triggerRef.current?.focus(); };
   return (
     <div className="jini-composer-workdir" data-testid="composer-workdir">
       <button
+        ref={triggerRef}
         type="button"
         className="jini-composer-attach"
         {...agentHandleProps({}, { base, action: 'workdir', role: 'button', label: t('Set working directory') })}
@@ -352,7 +357,7 @@ function ComposerWorkdirControl({ base, workingDirectory, onChangeWorkingDirecto
         <RemixIcon name="folder-line" size={20} />
       </button>
       {!onPickWorkingDirectory && open ? <ComposerWorkdirPopover base={base} draft={draft} position={position}
-        onDraftChange={onDraftChange} onConfirm={onConfirm} onClose={onClose} t={t} /> : null}
+        onDraftChange={onDraftChange} onConfirm={thenFocusTrigger(onConfirm)} onClose={thenFocusTrigger(onClose)} t={t} /> : null}
     </div>
   );
 }

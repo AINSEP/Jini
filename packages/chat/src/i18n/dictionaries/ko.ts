@@ -150,6 +150,7 @@ export const KO: ChatDictionary = {
   "Select": "선택",
   "Select working directory": "작업 디렉터리 선택",
   "Selected": "선택됨",
+  "Select an agent": "에이전트 고르기",
   "Send": "보내기",
   "Send a message…": "메시지를 입력하세요…",
   "Send now": "지금 보내기",

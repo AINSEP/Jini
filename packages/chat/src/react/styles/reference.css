@@ -43,10 +43,29 @@
   min-width: 0;
 }
 
+:where([data-color-scheme='dark'], [data-theme='dark']) .jini-approval-card {
+  color-scheme: dark;
+  background: var(--jini-chat-approval-card-background, var(--jini-bg-panel, #242424));
+  color: var(--jini-chat-approval-card-color, var(--jini-text, #f0f0f0));
+}
+
+.jini-approval-card p { margin-block: 0.25rem; }
+.jini-approval-card dl { margin-block: 0.25rem; }
+.jini-approval-card dl > div { display: flex; flex-wrap: wrap; column-gap: 0.5rem; }
+.jini-approval-card dt::after { content: ':'; }
+.jini-approval-card dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.jini-approval-title { font-weight: 600; }
+
 .jini-approval-items {
   list-style: none;
+  margin-block: 0.5rem;
   padding: 0;
 }
+
+/* The description takes the free width, so every row's buttons share one right edge. */
+.jini-approval-item > div { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
+.jini-approval-item { padding-block: 0.5rem; }
+.jini-approval-item + .jini-approval-item { border-block-start: 1px solid color-mix(in srgb, currentColor 15%, transparent); }
 
 .jini-approval-item,
 .jini-approval-actions {
@@ -58,8 +77,33 @@
 
 .jini-approval-item button[aria-pressed='true'] { font-weight: 700; }
 .jini-approval-receipt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.jini-question-recommended { font-weight: 600; }
+.jini-question-recommended { flex: none; font-weight: 600; }
 .jini-question-custom-toggle { display: block; }
+
+/* ---- Question forms (react/components/QuestionForm.tsx, QuestionFormField.tsx) ---- */
+
+/* Labels, hints and buttons are inline siblings: without a flex gap their words run together
+   ("Business cardRecommended", "then continueContinue"). */
+.jini-question-form-head,
+.jini-question-form-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
+.jini-question-form-titles { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+.jini-question-form-title { font-weight: 600; }
+.jini-question-form-foot { justify-content: space-between; margin-block-start: 0.75rem; }
+.qf-field { margin-block-start: 0.75rem; }
+.qf-label { display: block; margin-block-end: 0.25rem; }
+.qf-options { display: flex; flex-direction: column; gap: 0.375rem; }
+.qf-chip { display: flex; align-items: baseline; gap: 0.5rem; min-width: 0; overflow-wrap: anywhere; }
+.qf-chip > input { flex: none; }
+.jini-question-custom-toggle { margin-block-start: 0.375rem; }
+.qf-input,
+.qf-select,
+.qf-textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2rem;
+  font: inherit;
+}
 
 /* ---- Composer (react/components/Composer.tsx) ---- */
 

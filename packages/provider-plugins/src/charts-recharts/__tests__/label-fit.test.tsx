@@ -5,6 +5,7 @@ import './dom-setup.js';
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from '@testing-library/react';
+import { valueAxisSpec } from '../axes.js';
 import { estimateTextWidth, planCategoryLabels, yAxisWidth } from '../label-fit.js';
 import { BarChart } from '../bar-chart.js';
 import { LineChart } from '../line-chart.js';
@@ -53,6 +54,14 @@ describe('yAxisWidth', () => {
     expect(wide).toBeGreaterThanOrEqual(estimateTextWidth({ text: '1,000,000', fontSize: 12 }));
     expect(wide).toBeGreaterThan(narrow);
     expect(yAxisWidth({ tickTexts: ['0', '500'], hasTitle: true })).toBeGreaterThan(narrow);
+  });
+});
+
+describe('value axis tick room', () => {
+  it('fits digits wider than the estimate between the chart edge and the tick', () => {
+    const { width, props } = valueAxisSpec({ nice: { ticks: [0, 200], domain: [0, 200] }, format: undefined, title: undefined });
+    // Recharts ends the text at width - tickMargin - tick length (6); Inter draws "200" at 0.64em per digit.
+    expect(width - (props as { tickMargin: number }).tickMargin - 6).toBeGreaterThanOrEqual(3 * 0.64 * 12);
   });
 });
 

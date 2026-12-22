@@ -1,6 +1,30 @@
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
+import { agentHandleProps } from '@jini-ai/core/agent-handles';
 import type { TypedAnswerNotice } from '../types.js';
 import { CATALOG_STALLED_MESSAGE, describeAttachmentError, describeTypedAnswerNotice } from '../rules.js';
+
+/** `base` is the pane's agent handle, which the button's own handle is derived from. */
+interface ChooseAgentAffordance {
+  base: string | undefined;
+}
+
+/** Clicks this pane's own picker trigger, so the picker keeps sole ownership of its open state. */
+function openRuntimePicker({ currentTarget }: MouseEvent<HTMLButtonElement>): void {
+  currentTarget.closest('.jini-chat-pane')?.querySelector<HTMLButtonElement>('.jini-composer .jini-runtime-trigger')?.click();
+}
+
+function ChatPaneChooseAgentButton({ base, t }: { base: string | undefined; t: (key: string) => string }): ReactNode {
+  return (
+    <button
+      {...agentHandleProps({}, { base, action: 'choose-agent', role: 'button', label: t('Select an agent') })}
+      type="button"
+      className="jini-chat-pane__error-action"
+      onClick={openRuntimePicker}
+    >
+      {t('Select an agent')}
+    </button>
+  );
+}
 
 /**
  * The `unavailable` banner's copy and, where reachable, its actual fix — distinguishing three
@@ -13,18 +37,23 @@ import { CATALOG_STALLED_MESSAGE, describeAttachmentError, describeTypedAnswerNo
  *   host that reports `apiModeAvailable` without wiring the callback still gets an honest, if
  *   inert, pointer as plain copy.
  * - `executionMode === 'local'` with BYOK NOT available: switching would not help — offering it
- *   anyway would be a lie — so this falls back to the original, unconditional message.
+ *   anyway would be a lie — so this falls back to the original message.
  * - `executionMode === 'api'` already: the operator is already on the one path that could work,
  *   so a "switch to BYOK" pointer would be nonsensical here; whatever is still missing (e.g. no
  *   model chosen) is `RuntimeByokDetails`' own job to explain inside the runtime picker, not this
  *   banner's.
+ *
+ * Where BYOK is not a real fix, a pane that shows the runtime picker (`chooseAgent`) also offers to
+ * open it.
  */
 function ChatPaneNoUsableCliMessage({
+  chooseAgent,
   executionMode,
   apiModeAvailable,
   onExecutionModeChange,
   t,
 }: {
+  chooseAgent: ChooseAgentAffordance | undefined;
   executionMode: 'local' | 'api';
   apiModeAvailable: boolean;
   onExecutionModeChange: ((mode: 'local' | 'api') => void) | undefined;
@@ -32,7 +61,12 @@ function ChatPaneNoUsableCliMessage({
 }): ReactNode {
   const byokIsARealFix = executionMode === 'local' && apiModeAvailable;
   if (!byokIsARealFix) {
-    return <div className="jini-chat-pane__error" role="alert">{t('No usable CLI is selected.')}</div>;
+    return (
+      <div className="jini-chat-pane__error" role="alert">
+        {t('No usable CLI is selected.')}
+        {chooseAgent ? <>{' '}<ChatPaneChooseAgentButton base={chooseAgent.base} t={t} /></> : null}
+      </div>
+    );
   }
   if (!onExecutionModeChange) {
     return (
@@ -56,6 +90,8 @@ function ChatPaneNoUsableCliMessage({
 }
 
 interface ChatPaneAvailabilityStatusProps {
+  /** Present only when the pane renders a runtime picker to open. */
+  chooseAgent?: ChooseAgentAffordance | undefined;
   unavailable: boolean;
   scanningAgents: boolean;
   connectingAgents: boolean;
@@ -78,6 +114,7 @@ interface ChatPaneAvailabilityStatusProps {
  * retries repeat on their backoff for as long as the host stays unreachable.
  */
 function ChatPaneAvailabilityStatus({
+  chooseAgent,
   unavailable,
   scanningAgents,
   connectingAgents,
@@ -114,6 +151,7 @@ function ChatPaneAvailabilityStatus({
   }
   return (
     <ChatPaneNoUsableCliMessage
+      chooseAgent={chooseAgent}
       executionMode={executionMode}
       apiModeAvailable={apiModeAvailable}
       onExecutionModeChange={onExecutionModeChange}

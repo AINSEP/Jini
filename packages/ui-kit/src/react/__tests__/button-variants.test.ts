@@ -32,6 +32,7 @@ it('pairs each native Button variant with distinct rules in the published styles
     expect(ruleFor(more)?.getPropertyValue('border')).toBe('1px solid transparent');
     expect(rules.find((rule) => rule.selectorText === '.jini-btn.jini-btn-ghost:hover:not(:disabled)')
       ?.style.getPropertyValue('background')).toContain('var(--jini-bg-subtle,');
+    expect(rules.find((rule) => rule.selectorText === '.jini-btn:disabled')?.style.getPropertyValue('opacity')).toBe('0.5');
   } finally {
     style.remove();
   }

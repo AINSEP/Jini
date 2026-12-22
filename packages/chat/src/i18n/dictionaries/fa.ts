@@ -150,6 +150,7 @@ export const FA: ChatDictionary = {
   "Select": "انتخاب",
   "Select working directory": "انتخاب پوشهٔ کاری",
   "Selected": "انتخاب‌شده",
+  "Select an agent": "انتخاب یک عامل",
   "Send": "ارسال",
   "Send a message…": "پیامی بنویسید…",
   "Send now": "اکنون ارسال کن",
