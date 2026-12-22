@@ -18,7 +18,7 @@ import type { ProcessSnapshot, StopProcessesResult } from "@jini-ai/core/contrac
 import type { ProcessPrivateMemory, ProcessUsage } from "@jini-ai/core/contracts/site/platform-process";
 import { createCommandInvocation } from "./command.js";
 import { execFileBuffered } from "./shell.js";
-import { topReadings } from "./process-top-footprint.js";
+import { DARWIN_FOOTPRINT_SCRIPT, darwinFootprintReadings } from "./process-darwin-footprint.js";
 import { listPosixProcessSnapshots, listWindowsProcessSnapshots, parsePsUsage, parseCimUsage, processUsageCommand, processProbeOutput, parsePrivateWorkingSets, assertPrivateMemorySample } from "./process-probes.js";
 
 type ProcessStampShape = object;
@@ -351,12 +351,15 @@ export function parseProcessFootprint({ text }: { text: string }, _options = {})
 
 /**
  * Read private memory for unique PIDs, without attaching an inspector or changing target state.
- * macOS uses physical footprint; Windows uses private working set joined by PID, never PrivateBytes
- * or Win32_Process.WorkingSetSize. Failed probes return null; invalid PIDs/limits throw RangeError.
+ * macOS reports physical footprint (the kernel's `ri_phys_footprint`, Activity Monitor's "Memory":
+ * dirty plus compressed pages the process is charged for, not RSS); Windows reports private working
+ * set joined by PID, never PrivateBytes or Win32_Process.WorkingSetSize. Failed probes return null,
+ * as does a macOS process owned by another user. Invalid PIDs/limits throw RangeError.
  * @param input - Requested PIDs and optional host platform/bounded execution port.
  * @param options - Per-probe timeout (5000ms) and unique-PID limit (512); excess is rejected.
  * @returns Accurately labeled bytes, including a null row for every unavailable PID.
- * @complexity O(n) output space for n unique PIDs; macOS makes one bounded `top` read,
+ * @complexity O(n) output space for n unique PIDs; macOS makes one bounded `osascript` call
+ * (not `top`, which scans every process and takes seconds),
  * Windows makes one bounded bulk probe plus O(m) parsing space for m host processes.
  * @example await sampleProcessPrivateMemory({ pids: [123] }, { timeoutMs: 10000 })
  */
@@ -370,8 +373,9 @@ export async function sampleProcessPrivateMemory(
   const run = input.run ?? execFileBuffered;
   if (platform === "darwin") {
     if (!pids.length) return { metric: "physical-footprint", readings: [] };
-    const stdout = await processProbeOutput({ command: "/usr/bin/top", args: ["-l","1","-R","-F","-stats","pid,mem", ...pids.flatMap(pid => ["-pid", String(pid)])], run }, options);
-    return { metric: "physical-footprint", readings: topReadings({ text: stdout ?? "", pids }) };
+    const args = ["-l", "JavaScript", "-e", DARWIN_FOOTPRINT_SCRIPT, ...pids.map(String)];
+    const stdout = await processProbeOutput({ command: "/usr/bin/osascript", args, run }, options);
+    return { metric: "physical-footprint", readings: darwinFootprintReadings({ text: stdout ?? "", pids }) };
   }
   if (platform !== "win32") return { metric: "unavailable", readings: pids.map((pid) => ({ pid, bytes: null })) };
   const stdout = await processProbeOutput({ command: windowsPowerShell(), run, args: ["-NoProfile", "-NonInteractive", "-Command",
