@@ -640,3 +640,15 @@ test.each([
   expect(await f.invoke('external_mcp_test_connection', { id: 'server' })).toStrictEqual({ ok: false, reason });
   expect(readEnabledExternalMcpConfigs).toHaveBeenCalledOnce();
 });
+
+test('a new stdio server saved without enabled is saved turned off', async () => {
+  const server = { serverId: 'server', transport: 'stdio', enabled: false } as Awaited<ReturnType<ExternalMcpToolDeps['saveExternalMcpServer']>>;
+  const saveExternalMcpServer = vi.fn<ExternalMcpToolDeps['saveExternalMcpServer']>().mockResolvedValue(server);
+  const notifyExternalMcpRosterChanged = vi.fn<ExternalMcpToolDeps['notifyExternalMcpRosterChanged']>().mockResolvedValue(undefined);
+  const f = configurationFixture({ status: 'submitted', values: { command: 'node' } }, { saveExternalMcpServer, notifyExternalMcpRosterChanged });
+  await expect(f.save({ transport: 'stdio', command: 'node' })).resolves.toMatchObject({ saved: true, note: expect.stringContaining('turned off') });
+  expect(notifyExternalMcpRosterChanged).toHaveBeenCalledExactlyOnceWith({ lowered: { serverIds: ['server'] } });
+  expect(saveExternalMcpServer.mock.calls[0]?.[1]).toMatchObject({ enabled: false });
+  await expect(f.save({ transport: 'stdio', command: 'node', enabled: true })).rejects.toThrow('Save the connection then discover its tools.');
+  expect(saveExternalMcpServer).toHaveBeenCalledTimes(1);
+});

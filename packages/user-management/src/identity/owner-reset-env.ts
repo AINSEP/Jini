@@ -35,8 +35,7 @@ export async function applyOwnerPasswordReset(
   const input = { workspaceId, principalId: deps.seededOwnerPrincipalId };
   const owner = await resolveOwnerResetTarget({ deps, input: { ...input, ...(username === undefined ? {} : { username }) } }, {});
   if (!await deps.auth.hasher.verify({ hash: owner.passwordHash, password })) {
-    await beforeReset?.();
-    await resetOwnerPassword({ deps, input: { ...input, password } }, {});
+    await resetOwnerPassword({ deps, input: { ...input, password } }, { beforeReset });
   }
   return owner.username;
 }

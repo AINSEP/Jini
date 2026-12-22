@@ -106,3 +106,23 @@ it('re-arms approval when changing a reminder into an agent job or changing its 
     .toMatchObject({ ok: true });
   expect(approve).toHaveBeenCalledTimes(3);
 });
+
+it('asks the owner before an agent can pre-approve actions or change the job they belong to', async () => {
+  const { commands, approve, agent } = createFixture();
+  const grants = { actions: [{ toolId: 'post', input: { channel: 'news' } }] };
+  approve.mockResolvedValueOnce(false);
+  expect(await commands.create({ actor, draft: { ...draft, job: reminder, grants } }, { agent })).toMatchObject({ reason: 'ROUTINE_APPROVAL_REQUIRED' });
+  const created = await commands.create({ actor, draft: { ...draft, job: reminder, grants } }, { agent });
+  if (!created.ok) throw new Error(created.message);
+  expect(created.routine.grants).toEqual(grants);
+  const { id } = created.routine;
+  approve.mockClear();
+  await commands.update({ actor, id, patch: { name: 'Renamed' } }, { agent });
+  expect(approve).not.toHaveBeenCalled();
+  approve.mockResolvedValue(false);
+  for (const patch of [
+    { schedule: { ...schedule, time: '10:00' } },
+    { grants: { actions: [{ toolId: 'post', input: { channel: 'private' } }] } },
+  ]) expect(await commands.update({ actor, id, patch }, { agent })).toMatchObject({ reason: 'ROUTINE_APPROVAL_REQUIRED' });
+  expect(approve).toHaveBeenCalledTimes(2);
+});

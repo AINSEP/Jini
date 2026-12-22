@@ -22,8 +22,11 @@ export function withToolMetadata(
 ): import('./tool-registry.js').ToolRegistration[] {
   return registrations.map(registration => {
     const declared = toolMetadataFor({ toolId: registration.descriptor.id, metadata });
-    if (!declared || registration.descriptor.metadata) return registration;
-    return { ...registration, descriptor: { ...registration.descriptor, metadata: declared } };
+    const authored = registration.descriptor.metadata;
+    // Preserve registration identity when the reviewed table contributes no fields.
+    if (!declared || (authored && Object.keys(declared).every(key => Object.hasOwn(authored, key)))) return registration;
+    const combined = authored ? { ...declared, ...authored } : declared;
+    return { ...registration, descriptor: { ...registration.descriptor, metadata: combined } };
   });
 }
 

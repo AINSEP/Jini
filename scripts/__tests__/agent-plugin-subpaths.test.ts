@@ -2,7 +2,7 @@ import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from 'vitest';
-import { AGENT_PLUGINS_PACKAGE, agentPluginExports, agentPluginPackages, agentPluginSubpath,
+import { AGENT_PLUGINS_PACKAGE, agentPluginEntryRuntimes, agentPluginExports, agentPluginPackages, agentPluginSubpath,
   defineAgentPluginPackages, isPublishedAgentPluginFile } from '../lib/agent-plugin-packages.js';
 const workspace = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -13,9 +13,10 @@ test('every table row is a real plugin folder published as its own subpath of th
     const manifest = JSON.parse(await fs.readFile(path.join(workspace, entry.sourceDir, 'plugin.json'), 'utf8'));
     expect(manifest.name).toBe(entry.name);
     expect(agentPluginSubpath(entry)).toBe(`@jini-ai/agent-plugins/${entry.name}`);
+    const runtimes = agentPluginEntryRuntimes(entry);
     for (const [key, target] of Object.entries(agentPluginExports(entry))) {
       expect(pkg.exports[key]).toBe(target);
-      expect(pkg.jini.entries[key]).toBe('universal');
+      expect(pkg.jini.entries[key]).toBe(runtimes[key]);
     }
     expect(pkg.files).toContain(entry.name);
   }
@@ -37,6 +38,9 @@ test('the layout table refuses malformed and duplicate rows', () => {
   }
   expect(Object.isFrozen(agentPluginPackages[0])).toBe(true);
   expect(agentPluginExports(row)).toEqual({ './fixture': './fixture/plugin.json', './fixture/*': './fixture/*' });
+  // Only a reviewed alias can be node: the manifest and the folder wildcard always stay universal.
+  expect(agentPluginEntryRuntimes({ ...row, subpaths: { core: 'core.mjs', native: 'native.mjs' }, nodeSubpaths: ['native'] })).toEqual({
+    './fixture': 'universal', './fixture/*': 'universal', './fixture/core': 'universal', './fixture/native': 'node' });
 });
 
 test('published payload files exclude tests, dependency trees, caches and compiled-test artefacts', () => {

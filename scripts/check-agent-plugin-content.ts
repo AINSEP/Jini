@@ -6,6 +6,7 @@
  * host path. `__tests__/` folders are not published and may import test tooling (jsdom, fast-check).
  * The one exception is a reviewed upstream skill script folder that ships its own package.json and
  * is installed by the agent in the user's project, never imported by a host (`selfInstalledScriptDirs`).
+ * A reviewed generated browser bundle may also leave named modules to its host (`hostSuppliedImports`).
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
@@ -30,6 +31,12 @@ export const selfInstalledScriptDirs: readonly string[] = [
   // google-gemini/demolab @482f4ef68d6faf4daca4443aca7a63d073f8f21d (Apache-2.0): @google/genai, sharp, playwright
   'packages/agent-plugins/design-taste/skills/nano-banana-parallax/scripts',
 ];
+/** Generated page bundles (repo-relative) and the exact modules their host supplies at run time.
+ * The plugin's README tells the host to map these URLs, so the page shares the host's React.
+ * Explicit files and specifiers, never a glob: adding either is a reviewed change. */
+export const hostSuppliedImports: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ['packages/agent-plugins/office/pdf/ui/pdf.bundle.mjs', new Set(['react', 'react/jsx-runtime', 'react-dom/client'])],
+]);
 // JSDoc type imports are module references too: `@type {import('../x.mjs').T}`.
 const commentImport = /\bimport\(\s*(['"])([^'"]+)\1\s*\)/g;
 
@@ -123,7 +130,7 @@ function fileViolations(required: { file: string; pluginRoot: string; repoRoot: 
   return moduleSpecifiers({ file: required.file, source: readFileSync(required.file, 'utf8') }).flatMap(specifier => {
     const reason = refusedSpecifier({ specifier, file: required.file, pluginRoot: required.pluginRoot }, { pluginNames: required.pluginNames });
     // Only the bare-module refusal yields to a declared dependency; another plugin stays refused.
-    if (reason === bareModuleReason && declared.has(specifier)) return [];
+    if (reason === bareModuleReason && (declared.has(specifier) || hostSuppliedImports.get(name)?.has(specifier))) return [];
     return reason ? [{ rule, file: name, reason: `${reason}: ${specifier}` }] : [];
   });
 }

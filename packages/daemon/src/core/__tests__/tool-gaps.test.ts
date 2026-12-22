@@ -247,6 +247,13 @@ describe('createToolGapCollector.observe (characterization)', () => {
     await audit.flush();
     expect(rows).toEqual([]);
   });
+  it('recognises OpenCode\'s jini_ prefix, but still records an unknown jini_ tool', async () => {
+    const { audit, rows } = collector();
+    audit.observe({ event: tool('o', 'jini_search_tools', {}) });
+    audit.observe({ event: tool('u', 'jini_something', {}) });
+    await audit.flush();
+    expect(details(rows).map(row => row.toolUsed)).toEqual(['jini_something']);
+  });
   it('records a functions.-prefixed fallback as a gap under its original name', async () => {
     const { audit, rows } = collector();
     audit.observe({ event: tool('a', 'functions.exec_command', { cmd: 'pwd' }) });

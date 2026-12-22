@@ -130,8 +130,8 @@ describe.runIf(process.platform !== 'win32')('warm Claude stream-json sessions',
     const runId = await f.start();
     const child = f.children[0]!;
     expect(child.args.includes('--strict-mcp-config')).toBe(cliIsolation === 'app');
-    if (cliIsolation === 'app') expect(child.configDir).toMatch(/jini-cli-app-.*claude/);
-    else expect(child.configDir).toBeUndefined();
+    // A private config directory would sign out a Keychain login, so neither mode sets one.
+    expect(child.configDir).toBeUndefined();
     const setServers = child.frames.map(line => JSON.parse(line)).find(frame => frame.request?.subtype === 'mcp_set_servers');
     expect(Object.keys(setServers.request.servers).sort()).toEqual(cliIsolation === 'app' ? ['jini'] : ['jini', 'personal']);
     await f.finish({ runId, process: child });

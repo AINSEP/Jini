@@ -1,4 +1,6 @@
-import { arg, defineTool, type AgentToolDefinition as SharedAgentToolDefinition } from "@jini-ai/core";
+import type { AgentToolDefinition as SharedAgentToolDefinition } from "@jini-ai/core";
+import { arg } from "@jini-ai/core/tool-arguments";
+import { defineTool } from "@jini-ai/core/tool-description";
 import { hostReadRef } from "@jini-ai/core/host-read-vocabulary";
 /**
  * @file The Widgets agent-tool catalog — this domain's instance of the per-domain `agent-tools.ts`

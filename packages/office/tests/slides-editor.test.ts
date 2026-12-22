@@ -397,14 +397,16 @@ it('turns the sorter off while there is an unsaved draft', async () => {
   expect(fake.requests).toEqual([]);
 });
 
-it('gives the packaged page a sorter without a move menu', async () => {
+type PackagedPageOptions = {
+  root: HTMLElement; invoke(tool: string, input: object): Promise<unknown>; initialHash: string;
+  deleteDeck?: OfficeBridge['deleteDeck']; onRequestDelete?(deck: SlideDeck): Promise<boolean>;
+};
+async function openPackagedPage(ports: Pick<PackagedPageOptions, 'deleteDeck' | 'onRequestDelete'> = {}) {
   // jsdom has no CSS.escape, which the sorter uses to find the moved row.
   vi.stubGlobal('CSS', { escape: (value: string) => value });
   // A variable path keeps the plugin's page source out of this package's type check.
   const source = '../../agent-plugins/office/slides/mount.tsx';
-  const { mountSlides } = await import(/* @vite-ignore */ source) as {
-    mountSlides(options: { root: HTMLElement; invoke(tool: string, input: object): Promise<unknown>; initialHash: string }): { destroy(): void };
-  };
+  const { mountSlides } = await import(/* @vite-ignore */ source) as { mountSlides(options: PackagedPageOptions): { destroy(): void } };
   const fake = fakeHost();
   const sent: string[] = [];
   const invoke = async (tool: string, input: object) => {
@@ -415,8 +417,17 @@ it('gives the packaged page a sorter without a move menu', async () => {
     return fake.bridge.decks.request({ type: tool.slice('deck.'.length), id, ...rest } as never);
   };
   let page!: ReturnType<typeof mountSlides>;
-  await act(async () => { page = mountSlides({ root: host.appendChild(document.createElement('div')), invoke, initialHash: slidesHash(uuid(1)) }); });
+  await act(async () => { page = mountSlides({ root: host.appendChild(document.createElement('div')), invoke, initialHash: slidesHash(uuid(1)), ...ports }); });
   await settle();
+  const close = async () => {
+    await act(async () => page.destroy());
+    vi.unstubAllGlobals();
+  };
+  return { sent, close };
+}
+
+it('gives the packaged page a sorter without a move menu', async () => {
+  const { sent, close } = await openPackagedPage();
   expect(host.querySelectorAll('.jini-sortable-item')).toHaveLength(3);
   expect(host.querySelector('[data-part="menu-button"]')).toBeNull();
   await act(async () => {
@@ -426,8 +437,24 @@ it('gives the packaged page a sorter without a move menu', async () => {
   await settle();
   expect(sent.filter((tool) => tool === 'deck.move_to')).toHaveLength(1);
   expect(slideTitles()).toEqual(['Two', 'One', 'Three']);
-  await act(async () => page.destroy());
-  vi.unstubAllGlobals();
+  await close();
+});
+
+it.each([[true, [[{ deckId: uuid(1), expectedRevision: 1 }]]], [false, []]])(
+  'asks the packaged page\'s host before deleting a deck (approved: %s)', async (approved, deletions) => {
+    const deleteDeck = vi.fn(async () => {});
+    const onRequestDelete = vi.fn(async () => approved);
+    const { close } = await openPackagedPage({ deleteDeck, onRequestDelete });
+    await press(button('Delete deck'));
+    expect(onRequestDelete).toHaveBeenCalledOnce();
+    expect(deleteDeck.mock.calls).toEqual(deletions);
+    await close();
+  });
+
+it('has no delete button in the packaged page without a host port', async () => {
+  const { close } = await openPackagedPage();
+  expect(button('Delete deck')).toBeNull();
+  await close();
 });
 
 it('hands the sorter a drag preview with no controls and no page data', async () => {

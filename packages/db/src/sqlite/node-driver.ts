@@ -1,5 +1,6 @@
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import type { SqliteDb, SqliteSyncStatement, SqliteSyncTransaction } from '@jini-ai/core/contracts/storage';
+import { withSyncSqliteTransaction } from '../core/sync-transaction.js';
 import { loadNodeSqlite } from './node-sqlite.js';
 
 function bindings(values: unknown[]): SQLInputValue[] {
@@ -23,6 +24,8 @@ function transaction<Args extends unknown[], Result>(
   db: DatabaseSync, body: (...args: Args) => Result,
 ): SqliteSyncTransaction<Args, Result> {
   const scoped = (mode: 'DEFERRED' | 'IMMEDIATE' | 'EXCLUSIVE') => (...args: Args): Result => {
+    // SQLite cannot BEGIN twice. Like better-sqlite3, a nested call is a savepoint and ignores the mode.
+    if (db.isTransaction) return withSyncSqliteTransaction({ db, work: () => body(...args) }, { mode: 'savepoint' });
     db.exec('BEGIN ' + mode);
     try {
       const result = body(...args);

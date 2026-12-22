@@ -503,11 +503,13 @@ workspace. This can hide project memory keyed to the home directory.
 Turn off **Use personal settings** to opt into `cliIsolation: 'app'`. Each executor owns its
 temporary CLI configuration directories.
 Claude uses strict MCP configuration with the app's generated servers. When the installed CLI
-supports `--setting-sources`, it limits discovery to project and local settings. Warm Claude
+supports `--setting-sources`, it limits discovery to project and local settings. Claude keeps the
+operator's config directory in both modes, because its macOS Keychain login and its saved sessions
+belong to that directory. Personal auto memory is switched off with
+`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`. Warm Claude
 receives the app's MCP server set through its live control channel. Codex uses a staged
 `CODEX_HOME` with only the app's MCP servers, a link to existing file-based login, and the
-app's session store when configured. Claude file-based login is also linked. A Claude login tied
-to the macOS Keychain's original config directory needs a host-supplied credential in app mode.
+app's session store when configured.
 
 OpenCode uses app-scoped XDG directories and disables project config. Amp, Pi, Qoder and Reasonix use scoped settings paths. The optional Gemini strategy remains available to custom runtime definitions.
 Machine-managed configuration and runtimes without a supported override can still load ambient

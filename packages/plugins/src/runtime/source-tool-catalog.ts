@@ -22,7 +22,7 @@ function draftAccessTools(): AgentToolDefinition[] {
       name: pluginSourceToolIds.create,
       purpose: 'Scaffold a new site-local tier-3 plugin draft with manifest, server entry, and README.',
       description: `Creates a minimal valid site-local tier-3 plugin draft containing a manifest, server/index.mjs entry, and README.md.
-Use when: Starting a brand-new site-local plugin from scratch (filters, content types/fields, sdk.routes.add under /api/p/<plugin-id>, sdk.tools.add as p_<normalized_id>__<name>, or sdk.widgets.add SSR partials).
+Use when: Starting a brand-new site-local plugin from scratch (filters, content types/fields, sdk.routes.add under /api/p/<plugin-id>, sdk.tools.add as p_<normalized_id>__<name>, or sdk.widgets.add SSR partials). Declare each one in the manifest: sdk.routes.add needs capability http.route.register and contributes.routes (routes mount at /api/p/<plugin-id><path> with public, member, or admin access); sdk.tools.add needs tools.register and contributes.tools; sdk.widgets.add needs render.contribute and contributes.widgets.
 Don't use when: Opening an already-installed site plugin for edits — use plugin_source_open instead; writing files in an open draft — use plugin_source_write instead; installing an external plugin archive — use plugins_install instead.
 Arguments: id is a lowercase site plugin id (^[a-z0-9-]+$, 1-50 chars; not an Agent Plugin id). name is a non-empty display name and description is README text (combined name and description must not exceed 64 KiB).
 Returns: { created } — true when a new draft was scaffolded or opened from an existing install, false when an existing draft was retained without overwrite.
@@ -87,7 +87,7 @@ function draftFileEditTools(): AgentToolDefinition[] {
       name: pluginSourceToolIds.write,
       purpose: 'Create or overwrite one text file in a site plugin draft.',
       description: `Atomically creates or overwrites one UTF-8 text file in an opened site-local plugin draft.
-Use when: Adding a new file to a plugin draft or replacing an entire file's contents (up to 1 MiB per file; 8 MiB and 512 entries per draft). Every route, tool, and widget registration must match the manifest declaration.
+Use when: Adding a new file to a plugin draft or replacing an entire file's contents (up to 1 MiB per file; 8 MiB and 512 entries per draft). Every route, tool, and widget registration must match the manifest declaration. Declare each one in the manifest: sdk.routes.add needs capability http.route.register and contributes.routes (routes mount at /api/p/<plugin-id><path> with public, member, or admin access); sdk.tools.add needs tools.register and contributes.tools; sdk.widgets.add needs render.contribute and contributes.widgets.
 Don't use when: Making a small targeted change to an existing file — use plugin_source_edit instead; removing a file — use plugin_source_delete instead; installing the draft — use plugin_source_seal instead.
 Arguments: id is the site plugin id. path is a draft-relative path (not a directory, absolute path, .., or link). content is the full UTF-8 string to write.
 Returns: { bytesWritten } — the number of UTF-8 bytes written.

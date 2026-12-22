@@ -12,7 +12,8 @@
  * app embedding fetch can hit) but is now overridable — a generic host
  * package should not hardcode that a caller's error taxonomy matches OD's.
  */
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { recordFailureReference, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
@@ -54,7 +55,9 @@ function serializeMessage({ level, message }: { level: LogLevel; message: string
 
 export type LogAppend = (args: { path: string; data: string; encoding: BufferEncoding }) => void;
 
-export function appendLogLine({ logPath, line }: { logPath: string; line: string }, { append = ({ path, data, encoding }) => appendFileSync(path, data, encoding) }: { append?: LogAppend } = {}): boolean {
+const appendFile: LogAppend = ({ path, data, encoding }) => appendFileSync(path, data, encoding);
+
+export function appendLogLine({ logPath, line }: { logPath: string; line: string }, { append = appendFile }: { append?: LogAppend } = {}): boolean {
   try {
     append({ path: logPath, data: line, encoding: 'utf8' });
     return true;
@@ -66,6 +69,38 @@ export function appendLogLine({ logPath, line }: { logPath: string; line: string
 /** Where echoed lines go; defaults to the process's global `console`. */
 export type LogConsole = Pick<Console, 'error' | 'info' | 'warn'>;
 
+function createLoggerAppend(logPath: string, out: LogConsole, diagnostics: LogDiagnosticsSink | undefined, append = appendFile): LogAppend {
+  try {
+    mkdirSync(dirname(logPath), { recursive: true });
+  } catch {
+    // The append may still succeed (for example, an injected writer). Report the actual write failure.
+  }
+
+  let reported = false;
+  return args => {
+    try {
+      append(args);
+    } catch (error) {
+      // Set the flag before invoking a host callback, which may itself try to log.
+      if (reported) return;
+      reported = true;
+      reportWriteFailure(error, out, diagnostics);
+    }
+  };
+}
+
+function reportWriteFailure(error: unknown, out: LogConsole, diagnostics: LogDiagnosticsSink | undefined): void {
+  try {
+    const message = 'Log file write failed';
+    const code = (error as NodeJS.ErrnoException | null | undefined)?.code;
+    const meta = { code: typeof code === 'string' ? code : undefined };
+    if (diagnostics) diagnostics({ level: 'error', message, meta, error });
+    else out.error(message, meta);
+  } catch {
+    // Error accessors and host reporting callbacks can throw during a failed write.
+  }
+}
+
 /**
  * File logger (JSON lines) with an optional console echo. Both carry safe metadata only (see
  * `serializeMessage`). A host that wants the full error injects `diagnostics`: it receives every
@@ -75,13 +110,19 @@ export type LogConsole = Pick<Console, 'error' | 'info' | 'warn'>;
 export function createFileLogger({ logPath }: { logPath: string }, options: { echoToConsole?: boolean; append?: LogAppend; console?: LogConsole; diagnostics?: LogDiagnosticsSink } = {}): Logger {
   const echo = options.echoToConsole ?? true;
   const out = options.console ?? console;
-  const appendOptions = options.append === undefined ? {} : { append: options.append };
+  const appendOptions = { append: createLoggerAppend(logPath, out, options.diagnostics, options.append) };
   const write = ({ level, message }: { level: LogLevel; message: string }, { meta, error }: { meta?: Record<string, unknown>; error?: unknown } = {}) => {
     // exactOptionalPropertyTypes: absent stays absent, so forward only the fields that were given.
     const given = { ...(meta === undefined ? {} : { meta }), ...(error === undefined ? {} : { error }) };
     const safe = projectForLog(given);
     appendLogLine({ logPath, line: serializeMessage({ level, message }, safe === undefined ? {} : { safeMeta: safe }) }, appendOptions);
-    if (echo) out[level](message, safe === undefined ? '' : safe);
+    if (echo) {
+      try {
+        out[level](message, safe === undefined ? '' : safe);
+      } catch {
+        // A host console shim can fail independently of the file and diagnostics sinks.
+      }
+    }
     if (options.diagnostics !== undefined) deliverDiagnostics({ diagnostics: options.diagnostics, level, message, ...given }, { write: line => appendLogLine({ logPath, line }, appendOptions) });
   };
   return {

@@ -57,7 +57,7 @@ describe('Slides compatibility', () => {
     });
     registerSlideReview({ registry, store, documents, renderer, markups: openSlideMarkups(db) });
     expect([...registrations.keys()].sort()).toEqual([
-      'add_slide', 'apply_theme', 'capture', 'chart', 'create', 'duplicate_slide', 'export', 'get', 'image',
+      'add_slide', 'apply_theme', 'capture', 'chart', 'create', 'delete', 'duplicate_slide', 'export', 'get', 'image',
       'list', 'move_slide', 'move_to', 'open', 'present', 'preview', 'remove_slide', 'rename', 'save',
       'save_markup', 'set_style', 'undo', 'update_slide',
     ].map((name) => `deck.${name}`));

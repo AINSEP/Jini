@@ -72,6 +72,20 @@ export function summarizeSkillMarkdown({ skillName, markdown, ports }: { skillNa
   ).replace(/\s+/g, " ").trim();
 }
 
+const USE_WHEN_MAX_LENGTH = 160;
+
+/** The plugin's own words for when to pick it, flattened so third-party text cannot add labelled
+ *  lines to the description: manifest description, else the default skill's summary, else keywords. */
+function describePluginUse(plugin: AgentPluginToolIdentity, defaultSkillSummary: string | undefined): string {
+  const text = [plugin.description, defaultSkillSummary, plugin.keywords?.join(", ")]
+    .map((candidate) => candidate?.replace(/\s+/g, " ").trim())
+    .find((candidate) => candidate) ?? `Working with ${humanize(plugin.pluginId)}.`;
+  if (text.length <= USE_WHEN_MAX_LENGTH) return text;
+  const cut = text.slice(0, USE_WHEN_MAX_LENGTH - 3);
+  const lastSpace = cut.lastIndexOf(" ");
+  return `${lastSpace > 0 ? cut.slice(0, lastSpace) : cut}...`;
+}
+
 /**
  * Names the default skill and how to find others without repeating the skill inventory.
  *
@@ -86,6 +100,7 @@ function buildPluginToolDescription(
   defaultSkillName: string,
   defaultSkillReason: string | undefined,
   navigation: string | undefined,
+  useWhen: string,
 ): string {
   const humanPlugin = humanize(pluginId);
   const defaultNote = defaultSkillReason
@@ -93,12 +108,12 @@ function buildPluginToolDescription(
     : `Defaults to '${defaultSkillName}'.`;
   return [
     `Read ${humanPlugin} help.`,
-    "Use when: Planning.",
+    `Use when: ${useWhen}`,
     "Don't use when: Search with search_agent_plugin_local.",
     `Arguments: Optional skill/file. ${defaultNote}`,
     "Returns: Guidance, files, skills.",
     "Side effects: None.",
-    "Fails when: ToolInputError, Error or denial." + (navigation === undefined ? "" : ` ${navigation}`),
+    "Fails when: Bad input or denial." + (navigation === undefined ? "" : ` ${navigation}`),
   ].join("\n");
 }
 
@@ -228,7 +243,8 @@ function buildToolSource(plugin: AgentPluginToolIdentity, skills: readonly Agent
     pluginId,
     archiveDigest,
     maturity: plugin.maturity,
-    description: buildPluginToolDescription(pluginId, defaultSkillName, defaultSkillReason, ports.messages?.pluginToolNavigation),
+    description: buildPluginToolDescription(pluginId, defaultSkillName, defaultSkillReason, ports.messages?.pluginToolNavigation,
+      describePluginUse(plugin, skills.find((skill) => skill.name === defaultSkillName)?.summary)),
     searchKeywords: [...(plugin.publisherId ? [plugin.publisherId] : []), ...(plugin.keywords ?? []), ...(plugin.provides ?? [])],
     skills,
     defaultSkillName,
@@ -468,6 +484,8 @@ async function buildPluginToolResult(source: AgentPluginToolSource, input: { ski
  *  so this stays inside this file's SECURITY property above. */
 export interface AgentPluginToolIdentity {
   readonly maturity?: PluginMaturity | undefined;
+  /** The manifest's own description, when it has one; says when to use the plugin's tool. */
+  readonly description?: string | undefined;
   readonly publisherId?: string;
   readonly keywords?: readonly string[];
   readonly provides?: readonly string[];

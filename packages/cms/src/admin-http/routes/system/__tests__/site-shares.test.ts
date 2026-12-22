@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { RouteBodyRead } from '@jini-ai/core/contracts/server';
+import { routeErrorOutcome, type RouteBodyRead } from '@jini-ai/core/contracts/server';
 import { RouteRefusalError } from '@jini-ai/core/errors/route-refusal';
 import {
   SiteShareUploadRefusal, siteShareAcknowledgeRoute, siteShareArtifactDeleteRoute, siteShareArtifactUploadRoute, siteShareCreateRoute,
@@ -162,4 +162,24 @@ it('does not deliver a truncated ZIP header or a pre-read non-binary body', asyn
     expect(h.calls).toEqual([]);
     expect(h.failures[0]?.error).toMatchObject({ message: 'invalid artifact' });
   }
+});
+
+describe('site-share answers http-kit must not replace', () => {
+  const answer = async (deps: SiteShareRouteDeps) => siteShareListRoute.handle(
+    { raw: { params: {}, query: {}, headers: {} } as never, deps, context: { id: 'owner' }, authorize: (async () => {}) as never },
+    { signal: new AbortController().signal });
+
+  it('keeps a failed share\'s own body, marked as already recorded', async () => {
+    const { deps, backend } = harness();
+    backend.list = async () => { throw new Error('disk'); };
+    const response = await answer({ ...deps, failureReply: () => ({ status: 500, body: { code: 'SHARE_FAILED' } }) });
+    expect(routeErrorOutcome({ answer: response })).toBe('incident');
+    expect(await response.json()).toEqual({ code: 'SHARE_FAILED' });
+  });
+
+  it('keeps the missing-backend refusal a 503', async () => {
+    const response = await answer(harness({ available: false }).deps);
+    expect(response.status).toBe(503);
+    expect(routeErrorOutcome({ answer: response })).toBe('refused');
+  });
 });

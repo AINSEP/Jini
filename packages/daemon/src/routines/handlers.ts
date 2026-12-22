@@ -1,5 +1,6 @@
 import { Validator, type Schema } from '@cfworker/json-schema';
 import type { RoutineRunSummary } from '@jini-ai/core/contracts/site/routines';
+import type { ToolActionGate } from '@jini-ai/core';
 import type { RoutineSpendGate } from './spending.js';
 import type { Routine, RoutineGrants, RoutineJob, RoutineLimits, RoutineRun, RoutineRunTrigger, RoutineWarning } from './types.js';
 
@@ -16,6 +17,8 @@ export interface RoutineJobContext<Input = unknown> {
   grants: RoutineGrants | null;
   signal: AbortSignal;
   spendGate: RoutineSpendGate;
+  /** Calls approved with the schedule. Forward it with `scheduled` and `spendGate` on the run's `RunRef`. Absent on a manual run. */
+  actionGate?: ToolActionGate;
   record(usage: { tokens?: number; costMicros?: number }): void;
   entry(line: { level: string; text: string }): void;
 }
