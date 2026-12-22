@@ -82,7 +82,7 @@ test('drag cancellation leaves position unchanged and a drop updates by etag', a
   fire(destination, 'drop');
   assert.deepEqual(calls[1], {
     name: 'calendar_update_event',
-    input: { eventId: 'event', etag: '42', start: '2026-03-04T09:00:00', timeZone: 'UTC' },
+    input: { eventId: 'event', etag: '42', currentTitle: item.title, currentStart: item.start, start: '2026-03-04T09:00:00', timeZone: 'UTC' },
   });
 });
 
@@ -132,7 +132,7 @@ test('server text is inert and a stale edit leaves the draft intact', async (t) 
   fire(form, 'submit');
   await setImmediate();
   assert.deepEqual(calls[1].input, {
-    title: 'Changed title', eventId: 'event', etag: '42', allDay: false, notes: '', location: '',
+    title: 'Changed title', eventId: 'event', etag: '42', currentTitle: item.title, currentStart: item.start, allDay: false, notes: '', location: '',
   });
   assert.match(find('[role="status"]').textContent, /event changed/i);
   assert.equal(find('form').elements.title.value, 'Changed title');
@@ -144,7 +144,7 @@ test('delete needs an explicit confirmation and carries the selection revision',
   action('delete').click();
   assert.equal(calls.length, 1);
   action('confirm-delete').click();
-  assert.deepEqual(calls[1], { name: 'calendar_delete_event', input: { eventId: item.id, etag: item.etag } });
+  assert.deepEqual(calls[1], { name: 'calendar_delete_event', input: { eventId: item.id, etag: item.etag, currentTitle: item.title, currentStart: item.start } });
 });
 
 test('slower range responses cannot replace the newest result', async (t) => {

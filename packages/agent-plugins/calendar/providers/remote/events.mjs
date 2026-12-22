@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { timeZone } from '../../lib/validate.mjs';
-import { calendarId as checkId, eventsPath, request } from './http.mjs';
+import { CalendarConflict, calendarId as checkId, eventsPath, request } from './http.mjs';
 import { eventTiming, range } from './time.mjs';
 
 const fields = 'id,etag,summary,start,end,location,status,transparency';
@@ -101,11 +101,34 @@ function changedFields(input) {
   return changes;
 }
 
+const scopes = { occurrence: 'one occurrence of a repeating event', series: 'a whole repeating series', event: 'a single event' };
+
+function sameEvent(found, { currentTitle, currentStart }) {
+  return found.title === currentTitle && typeof currentStart === 'string'
+    && found.start.length === currentStart.length && Date.parse(found.start) === Date.parse(currentStart);
+}
+
+// The caller must name the event, and say how far a change to a repeating one reaches.
+async function confirmTarget(path, input, context) {
+  const data = await request({ path, query: { fields: fields + ',recurrence,recurringEventId' } }, context);
+  const found = eventRow(data, input.calendarId);
+  if (found.etag !== input.etag) throw new CalendarConflict('The event has changed. List it again before updating.');
+  if (!sameEvent(found, input)) {
+    throw new CalendarConflict('currentTitle or currentStart does not match this event, so nothing was changed. List it again.');
+  }
+  const scope = data.recurringEventId ? 'occurrence' : data.recurrence ? 'series' : 'event';
+  if ((input.scope ?? 'event') !== scope) {
+    throw new CalendarConflict(`This eventId is ${scopes[scope]}. Pass scope "${scope}" to change it. Nothing was changed.`);
+  }
+}
+
 export async function updateEvent(input, context) {
   const { calendarId, eventId, etag, sendUpdates } = input;
   if (typeof etag !== 'string' || !/^"[\x21\x23-\x7e]{1,160}"$/u.test(etag)) throw new Error('Use the current ETag from the event listing.');
   const query = { sendUpdates: notificationMode(sendUpdates), fields };
   const path = eventsPath(calendarId, checkId(eventId));
-  const event = await request({ path, query, method: 'PATCH', body: changedFields(input), etag }, context);
+  const body = changedFields(input);
+  await confirmTarget(path, input, context);
+  const event = await request({ path, query, method: 'PATCH', body, etag }, context);
   return { status: 'updated', event: eventRow(event, calendarId) };
 }
