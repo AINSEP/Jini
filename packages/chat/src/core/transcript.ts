@@ -74,7 +74,7 @@ function scanPriorRunTelemetry(
   let highestInputTokens = 0;
   let largeToolResults = 0;
   for (const event of history.flatMap((message) => message.events ?? [])) {
-    if (event.kind === 'usage' && typeof event.inputTokens === 'number') {
+    if (event.kind === 'usage' && !event.includesEarlierTurns && typeof event.inputTokens === 'number') {
       highestInputTokens = Math.max(highestInputTokens, event.inputTokens);
     }
     if (event.kind === 'tool_result' && event.content.length > largeToolResultChars) {

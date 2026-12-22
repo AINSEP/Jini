@@ -12,10 +12,12 @@ export type CodexStreamState = {
   unsettledError: string | null;
   previousEventWasAgentMessage: boolean;
   lastAgentMessageEndedWithNewline: boolean;
+  /** This exec process resumed a thread, so its reported tokens can include earlier replies. */
+  resumedThread?: boolean;
 };
 
-export function createCodexStreamState(): CodexStreamState {
-  return { toolUses: new Set<string>(), errorEmitted: false, unsettledError: null, previousEventWasAgentMessage: false, lastAgentMessageEndedWithNewline: false };
+export function createCodexStreamState({ resumedThread = false }: { resumedThread?: boolean | undefined } = {}): CodexStreamState {
+  return { resumedThread, toolUses: new Set<string>(), errorEmitted: false, unsettledError: null, previousEventWasAgentMessage: false, lastAgentMessageEndedWithNewline: false };
 }
 
 function parseJsonObjectsFromContent(value: string): JsonObject[] {
@@ -401,7 +403,11 @@ function handleCodexTurnCompleted(obj: JsonObject, onEvent: StreamEventHandler, 
   }
   const usage = getRecord({ value: obj.usage });
   if (!usage) return false;
-  onEvent({ type: 'usage', usage: pickUsage({ source: usage, fields: CODEX_USAGE_FIELDS }) });
+  // `codex exec` reports the thread's total: up to 0.177 directly, from 0.178 as a sum that starts
+  // at zero in each process. Both restore earlier replies on resume, and the stream carries no
+  // starting point to subtract, so the event is marked instead of guessed at.
+  onEvent({ type: 'usage', usage: pickUsage({ source: usage, fields: CODEX_USAGE_FIELDS }),
+    ...(state.codex.resumedThread ? { includesEarlierTurns: true } : {}) });
   return true;
 }
 

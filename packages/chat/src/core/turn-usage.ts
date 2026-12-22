@@ -104,7 +104,9 @@ export function turnUsage({ events }: { events: readonly AgentEvent[] | undefine
 
 /** Add an event's well-formed token and duration counts into `total`, in place. */
 function addReportedCounts({ total, event }: { total: UsageEvent; event: UsageEvent }, _optional = {}): void {
-  for (const field of ['inputTokens', 'outputTokens', 'durationMs'] as const) {
+  // Counts that can include earlier replies would be added twice.
+  const fields = event.includesEarlierTurns ? ['durationMs'] as const : ['inputTokens', 'outputTokens', 'durationMs'] as const;
+  for (const field of fields) {
     const value = event[field];
     if (typeof value === 'number' && Number.isFinite(value) && value >= 0) total[field] = (total[field] ?? 0) + value;
   }

@@ -159,6 +159,11 @@ export type RunAgentPayload =
       };
       stopReason?: string;
       costUsd?: number; cumulativeCostUsd?: number; costSessionId?: string; durationMs?: number;
+      /**
+       * The token counts can also cover earlier replies of a resumed CLI session, by an unknown
+       * amount. Don't add them to other replies' counts. Absent: they cover this reply only.
+       */
+      includesEarlierTurns?: boolean;
     }
   | { type: 'raw'; line: string }
   /**

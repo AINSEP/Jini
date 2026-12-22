@@ -177,3 +177,10 @@ it('counts queued and consumed receipts as one reply boundary and one charge', (
   expect(usage?.segments?.map(segment => segment?.costUsd)).toEqual([0.1, 0.2]);
   expect(usage?.costUsd).toBeCloseTo(0.3);
 });
+
+it('leaves token counts that can include earlier replies out of the sum', () => {
+  expect(turnUsage({ events: [
+    { kind: 'usage', inputTokens: 500, outputTokens: 40, durationMs: 5, includesEarlierTurns: true },
+    { kind: 'usage', inputTokens: 10, outputTokens: 2 },
+  ] })).toEqual({ kind: 'usage', inputTokens: 10, outputTokens: 2, durationMs: 5 });
+});

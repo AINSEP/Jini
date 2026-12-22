@@ -47,7 +47,11 @@ function observeOpenCodeTerminal({ value, trace }: { value: unknown; trace: Star
 }
 
 export function createJsonEventStreamHandler({ kind, onEvent }: { kind: string; onEvent: StreamEventHandler },
-  { startupTrace }: { startupTrace?: StartupTrace | undefined } = {},
+  { startupTrace, resumedSession }: {
+    startupTrace?: StartupTrace | undefined;
+    /** A one-shot run that resumed an earlier session; its usage can cover earlier replies too. */
+    resumedSession?: boolean | undefined;
+  } = {},
 ): { feed(required: { chunk: string }): void; flush(): void } {
   const lines = createBoundedLineStream({
     onLine: line => { const trimmed = line.trim(); if (trimmed) handleLine(trimmed); },
@@ -57,7 +61,7 @@ export function createJsonEventStreamHandler({ kind, onEvent }: { kind: string; 
     antigravity: { textEmitted: false, toolUses: new Set<string>(), toolResults: new Set<string>() },
     cursor: createCursorStreamState(),
     opencode: createOpenCodeStreamState(),
-    codex: createCodexStreamState(),
+    codex: createCodexStreamState({ resumedThread: resumedSession }),
     legacyGoogle: createLegacyGoogleStreamState(),
   };
   const traced = startupTrace ? STARTUP_PARSERS.get(kind)?.({ trace: startupTrace }) : undefined;

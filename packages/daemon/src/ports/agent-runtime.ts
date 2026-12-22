@@ -262,7 +262,7 @@ export interface AgentRuntimePort {
   readonly streams: {
     claude(required: { onEvent: AgentStreamSink }, optional?: { costBasis?: 'session' | 'run'; nowMs?: () => number }): AgentStreamHandler;
     qoder(required: { onEvent: AgentStreamSink }): AgentStreamHandler;
-    jsonEvents(required: { kind: string; onEvent: AgentStreamSink }, optional?: { startupTrace?: StartupTrace | undefined }): AgentStreamHandler;
+    jsonEvents(required: { kind: string; onEvent: AgentStreamSink }, optional?: { startupTrace?: StartupTrace | undefined; resumedSession?: boolean | undefined }): AgentStreamHandler;
   };
   readonly failures: {
     startupMessage(required: { stage: string; error: unknown }, optional?: { exactSecrets?: readonly string[]; notice?: string }): string;

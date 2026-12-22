@@ -30,7 +30,7 @@ export function latestInputTokens({ messages }: { messages: readonly ChatMessage
     const events = messages[m]?.events ?? [];
     for (let e = events.length - 1; e >= 0; e -= 1) {
       const event = events[e];
-      if (event?.kind === 'usage' && typeof event.inputTokens === 'number') return event.inputTokens;
+      if (event?.kind === 'usage' && !event.includesEarlierTurns && typeof event.inputTokens === 'number') return event.inputTokens;
     }
   }
   return 0;

@@ -89,6 +89,8 @@ export type AgentEvent =
       costSessionId?: string;
       durationMs?: number;
       stopReason?: string;
+      /** The token counts can cover earlier replies too, so they are left out of sums. */
+      includesEarlierTurns?: boolean;
     }
   | { kind: 'raw'; line: string }
   | { kind: 'ext'; name: string; data: unknown };
