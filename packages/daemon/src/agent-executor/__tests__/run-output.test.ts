@@ -174,3 +174,33 @@ describe('observeRunOutput without an observer', () => {
     expect(await observeRunOutput({ lifecycle: broken, runId, agentName: 'Fixture' }).settle({ status: 'succeeded' })).toBe('succeeded');
   });
 });
+
+describe('observeRunOutput settle with a looked-up reason', () => {
+  const found = { code: 'RATE_LIMITED' as const, message: 'usage limit reached' };
+
+  async function settle(status: 'succeeded' | 'failed' | 'cancelled', events: readonly DriverEmittableInput[],
+    explain: () => typeof found | null) {
+    const { lifecycle, runId } = await startRun();
+    const guard = observeRunOutput({ lifecycle, runId, agentName: 'Fixture' });
+    await emitAll(lifecycle, runId, events);
+    const outcome = await guard.settle({ status }, { explain });
+    return { outcome, messages: await errorMessages(lifecycle, runId) };
+  }
+
+  it.each(['failed', 'succeeded'] as const)('reports it for a %s run that said nothing', async status => {
+    expect(await settle(status, [], () => found)).toEqual({ outcome: 'failed', messages: ['Fixture failed: usage limit reached'] });
+  });
+
+  it('never looks it up over an existing error, a kept success or a cancel', async () => {
+    const explain = vi.fn(() => found);
+    expect((await settle('failed', [{ event: 'error', data: { message: 'upstream broke' } }], explain)).messages).toEqual(['upstream broke']);
+    await settle('succeeded', [text('hello')], explain);
+    await settle('cancelled', [], explain);
+    expect(explain).not.toHaveBeenCalled();
+  });
+
+  it('adds nothing when the lookup finds nothing or throws', async () => {
+    expect((await settle('failed', [], () => null)).messages).toEqual([]);
+    expect((await settle('failed', [], () => { throw new Error('unreadable'); })).messages).toEqual([]);
+  });
+});

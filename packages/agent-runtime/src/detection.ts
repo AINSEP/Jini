@@ -362,6 +362,7 @@ function stripFns(def: RuntimeAgentDef): Omit<DetectedAgent, 'models' | 'modelsS
     'resolveDefaultModel',
     'buildArgs',
     'isLostSessionError',
+    'readRunFailure',
     'listModels',
     'fetchModels',
     'deriveReasoningOptions',

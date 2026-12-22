@@ -10,7 +10,7 @@
  * instead of a bare timeout. OpenCode-specific by design.
 
  */
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { closeSync, fstatSync, openSync, readdirSync, readSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { classifyAgentServiceFailure } from './auth.js';
 import { type AgentServiceFailureCode } from '@jini-ai/core/contracts/agents';
@@ -81,13 +81,22 @@ function predatesSince({ file, since }: { file: string; since: number }): boolea
   }
 }
 
-// The last `maxBytes` of the file, or null when it cannot be read.
+// The last `maxBytes` of the file, or null when it cannot be read. Reads only that
+// range: the log grows without bound and a run's close waits for this. Anything that
+// is not a regular file is refused, because opening a pipe would block.
 function readFileTail({ file, maxBytes }: { file: string; maxBytes: number }): string | null {
+  let fd: number | undefined;
   try {
-    const buf = readFileSync(file, 'utf8');
-    return buf.length > maxBytes ? buf.slice(-maxBytes) : buf;
+    if (!statSync(file).isFile()) return null;
+    fd = openSync(file, 'r');
+    const { size } = fstatSync(fd);
+    const buf = Buffer.alloc(Math.min(size, maxBytes));
+    const bytesRead = readSync(fd, buf, 0, buf.length, size - buf.length);
+    return buf.toString('utf8', 0, bytesRead);
   } catch {
     return null;
+  } finally {
+    if (fd !== undefined) closeSync(fd);
   }
 }
 
@@ -174,14 +183,58 @@ export function extractOpenCodeServiceFailure({ logTail }: { logTail: string }, 
   return { code, message: message || defaultMessageForCode(code), statusCode };
 }
 
+// Current OpenCode writes every session to one `key=value` log:
+//   timestamp=… level=ERROR … session.id=<id> small=false … error.error="<Name>: <text>"
+// The line must name this run's session and be written after it started. `small=true`
+// lines belong to side requests (title generation), not the run. Only the `error.error`
+// value is ever read out, and only when it passes the keyword gate.
+function extractSessionFailure(
+  { logTail, sessionId }: { logTail: string; sessionId: string }, { since = 0 }: { since?: number } = {},
+): OpenCodeServiceFailure | null {
+  const lines = logTail.split(/\r?\n/);
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    const value = sessionErrorValue({ line: lines[i]!, sessionId, since });
+    if (value !== null) return classifySessionError({ value });
+  }
+  return null;
+}
+
+// The decoded `error.error` of a line that is an error of this session, else null.
+function sessionErrorValue({ line, sessionId, since }: { line: string; sessionId: string; since: number }): string | null {
+  const match = / error\.error="((?:[^"\\]|\\.)*)"/.exec(line);
+  if (!match) return null;
+  // Fields are matched only ahead of the error text, so the text cannot pose as one.
+  const fields = line.slice(0, match.index).split(' ');
+  const written = Date.parse(fields[0]!.replace(/^timestamp=/, ''));
+  const ours = fields.includes('level=ERROR') && fields.includes(`session.id=${sessionId}`) && !fields.includes('small=true');
+  if (!ours || !(written >= since)) return null;
+  try {
+    return JSON.parse(`"${match[1]}"`) as string;
+  } catch {
+    return match[1]!;
+  }
+}
+
+function classifySessionError({ value }: { value: string }): OpenCodeServiceFailure | null {
+  const message = value.trim();
+  if (!SERVICE_ERROR_MESSAGE_PATTERNS.some((pattern) => pattern.test(message))) return null;
+  // An empty prepaid balance is a billing wall the shared classifier does not word-match.
+  const code = classifyAgentServiceFailure({ text: message }) ?? (/\b(balance|credits?)\b/i.test(message) ? 'RATE_LIMITED' : null);
+  return code ? { code, message, statusCode: null } : null;
+}
+
 // Convenience for a run-close handler / inactivity watchdog: resolve the
 // log dir from the spawned agent's env, read the newest log tail (bound to
-// the current run via `since`), and classify it.
-export function readOpenCodeServiceFailure({ env }: { env: Record<string, string | undefined> }, options: { since?: number } = {}
+// the current run via `since`), and classify it. With `sessionId`, only that
+// session's lines in the current log format count; without it, the older
+// `service=llm` format is read.
+export function readOpenCodeServiceFailure({ env }: { env: Record<string, string | undefined> }, options: { since?: number; sessionId?: string } = {}
 ): OpenCodeServiceFailure | null {
   const logDir = resolveOpenCodeLogDir({ env: env });
   if (!logDir) return null;
   const tail = readLatestOpenCodeLogTail({ logDir: logDir }, options);
   if (!tail) return null;
+  const { sessionId, since } = options;
+  if (sessionId) return extractSessionFailure({ logTail: tail, sessionId }, since === undefined ? {} : { since });
   return extractOpenCodeServiceFailure({ logTail: tail });
 }

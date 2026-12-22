@@ -39,6 +39,8 @@ export interface WireChildLifecycleContext extends TerminateChildTreeDeps {
   readonly def: RuntimeAgentDef;
   readonly streamFormat: ChildDrivenStreamFormat;
   readonly child: ChildProcess;
+  /** The environment the child was launched with, for `def.readRunFailure`. */
+  readonly childEnv?: NodeJS.ProcessEnv | undefined;
   readonly lifecycle: RunLifecycle;
   readonly onCleanupFailure: (context: AgentCleanupFailureContext) => void;
   readonly reportIo?: ReturnType<typeof bindChildIoReporter>;
@@ -172,6 +174,8 @@ function withFirstEventTiming({ ctx }: { ctx: WireChildLifecycleContext }): Wire
  */
 export function wireChildLifecycle(ctx: WireChildLifecycleContext): StdinCloseHandle {
   const { runId, def, streamFormat, child, lifecycle } = ctx;
+  // Wired in the same tick as the spawn (or warm turn), so nothing the run logs is older.
+  const startedAt = Date.now();
   const evidence = ctx.strategies.for({ def });
   // Only streams with a dedicated completion frame can report its absence.
   if (evidence.expectsTerminalFrame) ctx.startupTrace?.({ name: 'stream.terminal-expected', phase: 'point' });
@@ -200,7 +204,7 @@ export function wireChildLifecycle(ctx: WireChildLifecycleContext): StdinCloseHa
     input.markClosed();
     stderr.flush();
     return finishChildOnClose({ ctx, signals, bridge, queue, tools, stdout, input, streamHandler,
-      stdoutDiagnostics, unsubscribeCancel, output, lostSession, code, signal });
+      stdoutDiagnostics, unsubscribeCancel, output, lostSession, startedAt, code, signal });
   };
   if (ctx.warm) {
     ctx.warm.attach({ stdout: stdout.onData, stderr,
@@ -277,13 +281,13 @@ function registerChildLifecycle({ ctx, signals, stderr }: {
 }
 
 async function finishChildOnClose({ ctx, signals, bridge, queue, tools, stdout, input, streamHandler,
-  stdoutDiagnostics, unsubscribeCancel, output, lostSession, code, signal }: {
+  stdoutDiagnostics, unsubscribeCancel, output, lostSession, startedAt, code, signal }: {
   ctx: WireChildLifecycleContext; signals: ChildRunSignals; bridge: ChildBridgeState;
   queue: ReturnType<typeof createRunEventQueue>; tools: ReturnType<typeof observeUnresolvedToolCalls>;
   stdout: ReturnType<typeof createChildStdout>; input: ReturnType<typeof createChildInput>;
   streamHandler: StreamHandler | null; stdoutDiagnostics: ReturnType<typeof createStdoutDiagnostics>;
   unsubscribeCancel: () => void; output: ReturnType<typeof observeRunOutput>; lostSession: LostSessionWatch;
-  code: number | null; signal: NodeJS.Signals | null;
+  startedAt: number; code: number | null; signal: NodeJS.Signals | null;
 }, _options = {}): Promise<void> {
   const { runId, lifecycle } = ctx;
   // The built-in parser factories'
@@ -312,11 +316,19 @@ async function finishChildOnClose({ ctx, signals, bridge, queue, tools, stdout, 
   // Both of the next two steps are guarded: neither a failed cleanup nor a rejecting host
   // classifier may prevent the terminal transition below — see each helper's own doc.
   await cleanupStagedFilesSafely(ctx);
-  const status = await output.settle({ status: bridge.bridgeUnavailable ? 'failed' : classifyRunCloseStatus({ cancelRequested: signals.cancelRequested, code }, { signal }) });
+  const status = await output.settle({ status: bridge.bridgeUnavailable ? 'failed' : classifyRunCloseStatus({ cancelRequested: signals.cancelRequested, code }, { signal }) },
+    { explain: () => readRunFailure({ ctx, signals, since: startedAt }) });
   await reportLostSession({ lostSession, status, bridge, queue, lifecycle, runId }, { code, signal });
   const resumable = await resolveChildResumable({ ctx, signals, bridge, status, code, signal }, {});
   ctx.startupTrace?.({ name: 'run.complete', phase: 'point' });
   await lifecycle.finish({ runId, status, code, signal: signal ?? null, resumable }, childFinishOptions(signals.capturedSessionId, signals.terminalReason));
+}
+
+/** Without a session id a found reason could be another run's, so nothing is looked up. */
+function readRunFailure({ ctx, signals, since }: { ctx: WireChildLifecycleContext; signals: ChildRunSignals; since: number }) {
+  const sessionId = signals.capturedSessionId ?? ctx.resumeSessionId;
+  if (!sessionId || !ctx.childEnv) return null;
+  return ctx.def.readRunFailure?.({ env: ctx.childEnv, sessionId, since }) ?? null;
 }
 
 async function resolveChildResumable(
