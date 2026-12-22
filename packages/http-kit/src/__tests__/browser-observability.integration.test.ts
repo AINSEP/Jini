@@ -1,7 +1,7 @@
 import type { AddressInfo } from 'node:net';
 import express from 'express';
 import { expect, it, vi } from 'vitest';
-import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
+import { createNoopObservabilityPort, type ObservabilityPort } from '@jini-ai/core/contracts/observability';
 import { createBrowserObservabilityPort } from '@jini-ai/diagnostics/observability';
 import { registerBrowserObservabilityRoute } from '../browser-observability.js';
 
@@ -31,7 +31,8 @@ it('batches browser signals, redacts exact secrets and refuses malformed batches
     const body = send.mock.calls[0]?.[1]?.body;
     expect(body).not.toContain('host-secret');
     expect(body).not.toContain('request-secret');
-    expect(end).toHaveBeenCalledWith({ outcome: 'completed', failed: false, attributes: {} });
+    // This port has no recordFinished, so the measured duration arrives as an attribute.
+    expect(end).toHaveBeenCalledWith({ outcome: 'completed', failed: false, attributes: { duration_ms: expect.any(Number) } });
     expect(reportError).toHaveBeenCalledWith(expect.objectContaining({ error: expect.objectContaining({ message: expect.stringContaining('contains ') }) }));
 
     const invalid = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '[{"type":"metric"}]' });
@@ -61,4 +62,48 @@ it('returns one receipt per stored browser error, carrying the incident ID the p
   } finally {
     await new Promise<void>(resolve => { server.close(() => resolve()); });
   }
+});
+
+async function serve(observability: ObservabilityPort, run: (path: string) => Promise<void>): Promise<void> {
+  const app = express();
+  registerBrowserObservabilityRoute({ app, path: '/telemetry', adapter: { originPolicy: { isSameOrigin: () => true } }, observability });
+  const server = app.listen(0, '127.0.0.1');
+  try {
+    await new Promise<void>(resolve => server.once('listening', resolve));
+    await run(`http://127.0.0.1:${(server.address() as AddressInfo).port}/telemetry`);
+  } finally {
+    await new Promise<void>(resolve => { server.close(() => resolve()); });
+  }
+}
+
+const post = (path: string, body: unknown) => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+
+it('stores the duration the page measured, not the time the delivery took', async () => {
+  const recordFinished = vi.fn();
+  await serve({ ...createNoopObservabilityPort({}), recordFinished }, async path => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValueOnce(1_000).mockReturnValueOnce(1_250);
+    const browser = createBrowserObservabilityPort({ path }, { fetch });
+    browser.trackRequest({ method: 'GET', path: '/a/1' }).end({ statusCode: 200, routePattern: '/a/:id' });
+    clock.mockRestore();
+    await browser.flush();
+  });
+  expect(recordFinished).toHaveBeenCalledWith(expect.objectContaining({
+    kind: 'http.request', name: 'GET /a/:id', durationMs: 250, failed: false, startedAt: expect.any(Number),
+  }));
+});
+
+it('refuses a bad timing, caps a long one and replaces a start far from the server clock', async () => {
+  const recordFinished = vi.fn();
+  const event = (timing: unknown) => [{ type: 'operation', input: { name: 'page.load', attributes: {} }, outcome: { outcome: 'completed', failed: false, attributes: {} }, timing }];
+  await serve({ ...createNoopObservabilityPort({}), recordFinished }, async path => {
+    for (const timing of [{ startedAt: Date.now(), durationMs: -1 }, { startedAt: Date.now(), durationMs: '5' }, { startedAt: null, durationMs: 5 }]) {
+      expect((await post(path, event(timing))).status).toBe(400);
+    }
+    expect(recordFinished).not.toHaveBeenCalled();
+    const before = Date.now();
+    await post(path, event({ startedAt: 0, durationMs: 10 * 60 * 60 * 1000 }));
+    const [stored] = recordFinished.mock.calls[0]!;
+    expect(stored.durationMs).toBe(60 * 60 * 1000);
+    expect(stored.startedAt).toBeGreaterThanOrEqual(before);
+  });
 });

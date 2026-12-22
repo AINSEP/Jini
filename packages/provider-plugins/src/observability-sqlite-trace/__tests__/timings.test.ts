@@ -1,0 +1,35 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { expect, it } from 'vitest';
+import { createSqliteTraceObservabilityPort } from '../observability-port.js';
+import { readSlowestTraces, readTraceTimings } from '../reader.js';
+import { createSqliteTraceStore } from '../store.js';
+import { openTestTraceDatabase } from './trace-database.js';
+
+it('reports nearest-rank percentiles that match a hand-worked list', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'trace-timings-'));
+  const path = join(directory, 'trace.sqlite');
+  const store = createSqliteTraceStore({
+    path, tags: { app: 'test', scenario: 'default', commit: 'unknown' }, open: () => openTestTraceDatabase(path).db,
+  });
+  try {
+    const port = createSqliteTraceObservabilityPort({ store });
+    // Twenty durations, 10..200 ms, written out of order.
+    for (let step = 20; step >= 1; step--) {
+      port.recordFinished!({ kind: 'http.request', name: 'GET /a/:id', startedAt: 1_000 + step, durationMs: step * 10,
+        outcome: '200', failed: step === 1, attributes: { 'http.method': 'GET', 'http.route': '/a/:id' } });
+    }
+    await store.flush({});
+
+    // Nearest rank over n=20: p50 is the 10th value, p90 the 18th, p95 the 19th, p99 the 20th.
+    expect(readTraceTimings({ path }).rows).toEqual([expect.objectContaining({
+      kind: 'http.request', name: 'GET /a/:id', count: 20, failed: 1,
+      p50Ms: 100, p90Ms: 180, p95Ms: 190, p99Ms: 200, maxMs: 200, totalMs: 2100, lastSeenAt: 1_020,
+    })]);
+    expect(readSlowestTraces({ path }, { limit: 2 }).map(trace => trace.span.durationMs)).toEqual([200, 190]);
+  } finally {
+    await store.close({});
+    await rm(directory, { recursive: true, force: true });
+  }
+});

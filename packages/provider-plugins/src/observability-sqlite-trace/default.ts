@@ -24,12 +24,13 @@ export interface DefaultSqliteTraceOptions extends Omit<LocalTraceOpenOptions, '
   onFailure?: (failure: { error: Error }) => void;
   scenario?: string;
   commit?: string;
+  capture?: 'full' | 'metadata';
 }
 
 /** Open the optional driver and compose both local trace ports over one store. */
 export function openDefaultLocalTrace(
   { appName, dataDir }: { appName: string; dataDir: string },
-  { path, retention, scenario, commit, onFailure }: DefaultSqliteTraceOptions = {},
+  { path, retention, scenario, commit, onFailure, capture }: DefaultSqliteTraceOptions = {},
 ) {
   // The host's reporter gets every failure; neither a throw nor a rejection from it may escape.
   const report = (error: Error) => {
@@ -58,11 +59,12 @@ export function openDefaultLocalTrace(
     // Validate overrides before retention can delete rows in an existing trace file.
     const settings = readSqliteTraceConfiguration({ settings: {
       path: path ?? join(dataDir, 'traces', `${encodeURIComponent(appName)}.sqlite`),
-      app: appName, scenario, commit,
+      app: appName, scenario, commit, capture,
       ...(retention === false ? {} : { ...defaultTraceRetention, ...retention }),
     } });
     const store = createSqliteTraceStore({
       path: settings.path,
+      capture: settings.capture,
       tags: { app: settings.app, scenario: settings.scenario, commit: settings.commit },
       ...(retention === false ? {} : { retention: settings.retention ?? defaultTraceRetention }),
       open: ({ path: tracePath }) => {
