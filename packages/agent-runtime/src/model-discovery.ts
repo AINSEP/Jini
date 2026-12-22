@@ -466,7 +466,7 @@ export async function resolveModelForLaunch(
   const strictSelection = catalogSelection === 'require-listed' || Boolean(context.model && def.validateLaunchModel);
   const catalog = await discovery.discoverModels({ context }, { ...probeOptions, deps, staleWhileRevalidate: !strictSelection });
   checkLaunchModel({ def, model: context.model, catalog });
-  const pinned = unverifiedPin({ def, model: context.model, catalog });
+  const pinned = unverifiedPin({ def, model: context.model, catalog }, { catalogSelection });
   if (pinned) return unverifiedLaunch({ def, pinned, catalog, deps, effort });
   const resolution = await launchResolution({ def, context, catalog, deps, discovery }, optional);
   if (resolution.status !== 'resolved') throw new Error(resolution.reason);
@@ -482,11 +482,15 @@ function checkLaunchModel({ def, model, catalog }: { def: ModelDiscoveryDefiniti
 }
 
 /** A failed probe leaves only packaged hints, which can neither confirm nor rule out a pin, so the CLI
- * gets it unchanged and refuses it itself. Definitions that disable custom input still reject unlisted IDs. */
-function unverifiedPin({ def, model, catalog }: { def: ModelDiscoveryDefinition; model: string | undefined; catalog: ModelCatalogSnapshot }): string | undefined {
+ * gets it unchanged and refuses it itself. Definitions that disable custom input, and callers that require
+ * a listed model, still reject unlisted IDs. */
+function unverifiedPin({ def, model, catalog }: { def: ModelDiscoveryDefinition; model: string | undefined; catalog: ModelCatalogSnapshot },
+  { catalogSelection }: Pick<ModelLaunchOptions, 'catalogSelection'>,
+): string | undefined {
   // Without a diagnostic no probe failed: a static definition's declared list is its whole catalog.
   if (catalog.freshness !== 'offline-fallback' || catalog.diagnostics.length === 0) return undefined;
-  const accepted = def.supportsCustomModel !== false || catalog.models.some(row => row.id === model);
+  const takesUnlisted = def.supportsCustomModel !== false && catalogSelection !== 'require-listed';
+  const accepted = takesUnlisted || catalog.models.some(row => row.id === model);
   return accepted ? model : undefined;
 }
 
