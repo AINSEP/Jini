@@ -9,7 +9,7 @@
  */
 import { resolveAgentPluginLifecycleNamespace } from '../core/identity-namespace.js';
 import type { AgentPluginMcpConfig, McpServerConfig } from "./manifest.js";
-import { parseAgentPluginMcpConfig as parseAgentPluginMcpConfigValue } from "./manifest.js";
+import { parseAgentPluginMcpConfig as parseAgentPluginMcpConfigValue, readAgentPluginLoginProxyServerIds } from "./manifest.js";
 import { createPackagePathsModule } from "./package-paths.js";
 import type { AgentPluginLifecyclePorts } from "./ports.js";
 import path from "node:path";
@@ -21,7 +21,7 @@ function createInstalledMcpConfigReader({ readFile, assertContainedOnDisk, parse
   readFile: AgentPluginLifecyclePorts["filesystem"]["readFile"];
   assertContainedOnDisk: ReturnType<typeof createPackagePathsModule>["assertContainedOnDisk"];
   parseAgentPluginMcpConfig: (value: unknown, manifest: unknown) => ReturnType<typeof parseAgentPluginMcpConfigValue>;
-  ports: Pick<AgentPluginLifecyclePorts, "onEvent">;
+  ports: Pick<AgentPluginLifecyclePorts, "onEvent" | "includeLoginProxyServers">;
 }) {
   /**
    * Reads and parses one installed package's `mcp.json` — same containment guarantee as
@@ -41,7 +41,7 @@ function createInstalledMcpConfigReader({ readFile, assertContainedOnDisk, parse
    * — every one of these collapses to the same "nothing to report" outcome for both callers.
    * @complexity O(s) in the declared server count plus one file read.
    */
-  return async function readInstalledMcpConfig(packageRoot: string): Promise<AgentPluginMcpConfig | null> {
+  return async function readInstalledMcpConfig(packageRoot: string): Promise<(AgentPluginMcpConfig & { readonly loginProxyServerIds: ReadonlySet<string> }) | null> {
     let raw: string;
     try {
       const absolute = await assertContainedOnDisk(packageRoot, "mcp.json");
@@ -67,7 +67,7 @@ function createInstalledMcpConfigReader({ readFile, assertContainedOnDisk, parse
     }
     const result = parseAgentPluginMcpConfig(parsedJson, manifest);
     if (result.ok) for (const message of result.warnings ?? []) ports.onEvent?.({ event: 'agent-plugin-metadata-warning', message });
-    return result.ok ? result.config : null;
+    return result.ok ? { ...result.config, loginProxyServerIds: readAgentPluginLoginProxyServerIds({ pluginManifest: manifest }) } : null;
   };
 }
 
@@ -146,9 +146,11 @@ function buildModule(ports: AgentPluginLifecyclePorts) {
     const servers: Record<string, McpServerConfig> = Object.create(null);
     for (const [key, server] of Object.entries(config.servers)) {
       try {
-        servers[key] = server.type === "stdio"
+        const resolved = server.type === "stdio"
           ? await resolveStdioWorkingDirectory({ server, packageRoot, contain: assertContainedOnDisk })
           : server;
+        const loginProxy = !ports.includeLoginProxyServers && config.loginProxyServerIds.has(key);
+        servers[key] = loginProxy ? { ...resolved, loginProxy } : resolved;
       } catch {
         // A path escaping this package must not affect the other declared connections.
         ports.onEvent?.({ event: 'agent-plugin-metadata-warning', message: 'A plugin MCP working directory could not be resolved inside its package.' });
