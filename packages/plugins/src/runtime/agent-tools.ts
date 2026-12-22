@@ -121,7 +121,8 @@ Fails when: Unexpected arguments are supplied (ToolInputError), caller lacks adm
       "Fails when: Input is not an object or family/pluginId/enabled is missing or invalid (ToolInputError), caller lacks admin.plugins.enable permission (ForbiddenError), pluginId is not installed or missing from discovery (ToolInputError), the installed plugin or access changed before commit (ToolInputError `PLUGINS_STALE_APPROVAL`), a site-runtime plugin's status is 'invalid'/'incompatible' or collides with another plugin's names (`PLUGINS_CONFLICT` via PluginConflictError), or activation storage fails.",
     metadata: {
       search: {
-        keywords: "enable disable plugin turn on off activate deactivate toggle site runtime agent plugin switch plugins on or off agent-plugin agent-plugins",
+        keywords: "enable disable plugin turn on off activate deactivate toggle site runtime agent plugin switch plugins on or off agent-plugin agent-plugins " +
+          "extension addon add-on skill skills capability use it install already installed not active inactive",
         queries: [
           "Enable the plugin I just installed.",
           "Turn off this plugin in my workspace.",
@@ -147,7 +148,7 @@ Fails when: Unexpected arguments are supplied (ToolInputError), caller lacks adm
       `Fails when: Input is not an object or family/pluginId is missing or invalid (ToolInputError), caller lacks admin.plugins.enable permission (ForbiddenError), site-runtime preview refuses an unknown plugin (PluginNotFoundError), built-in plugin (NotUninstallableError), or still-enabled plugin (EnabledError) before confirmation, or Agent Plugin uninstall refuses a plugin that is not installed or is BUNDLED with ${copy.productName}.`,
     metadata: {
       search: {
-        keywords: "uninstall remove delete trash plugin site runtime agent plugin package get rid of a plugin extension agent-plugin agent-plugins plugins",
+        keywords: "uninstall remove delete trash plugin site runtime agent plugin package get rid of a plugin extension agent-plugin agent-plugins plugins skill skills packages permanently",
         queries: [
           "Uninstall this plugin from my site.",
           "Remove the Agent Plugin I installed earlier.",
