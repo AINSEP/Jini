@@ -314,6 +314,10 @@ colors, controls, keyboard focus, and bounded scrolling. Bind its
 `--jini-chat-settings-*` custom properties to the host theme when needed; no
 reference or host stylesheet is required for the settings presentation.
 
+A `displaySections` item with `role: 'menuitem'` is drawn as a button that runs `onSelect` (set
+`hasPopup: 'dialog'` when it opens one), so a host needs no custom content for such a row. An item's
+`handle` publishes its control to agents, and the dialog's `agentHandle` publishes the tabs.
+
 ## Wiring
 
 `AgentEvent` and `ToolResultMediaBlock` are declared in `@jini-ai/core/contracts/site/chat-core`;
