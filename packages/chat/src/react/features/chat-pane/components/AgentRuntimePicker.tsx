@@ -164,6 +164,7 @@ export function AgentRuntimePicker({
   // bundled icon set" — see AgentIcon.tsx's BUNDLED_ICON_URLS. A host that still wants to vendor
   // its own asset directory can pass this explicitly, same as before.
   agentIconBasePath,
+  modelMenuFooter,
 }: AgentRuntimePickerProps & { useAgentHandleHook?: typeof useAgentHandle; useAgentRuntimePickerHook?: typeof useAgentRuntimePicker; useTHook?: typeof useT; useOverlayContainerHook?: typeof useOverlayContainer }) {
   const base = useAgentHandleHook({ agentHandle });
   const t = useTHook();
@@ -183,7 +184,7 @@ export function AgentRuntimePicker({
       {isApi ? (
         <RuntimeByokEffort base={base} byokRuntime={byokRuntime} onSelect={onByokReasoningChange} t={t} />
       ) : (
-        <RuntimeBarMenus base={base} selectedAgent={picker.selectedAgent} value={value} onChange={onChange} modelLabel={picker.modelLabel} t={t} />
+        <RuntimeBarMenus base={base} selectedAgent={picker.selectedAgent} value={value} onChange={onChange} modelLabel={picker.modelLabel} t={t} modelMenuFooter={modelMenuFooter} />
       )}
       <NativeToolPolicyWarning agent={picker.selectedAgent} policy={nativeToolPolicy} isApi={isApi} t={t} />
 

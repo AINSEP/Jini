@@ -329,6 +329,7 @@ function renderAgentPluginInspect(
       // Preserved verbatim from the text button this replaced: "Inspect package files" reads
       // identically on every row, so the plugin's own name must stay in the accessible name.
       aria-label={`${t("Inspect package files")} — ${displayName}`}
+      title={t("Inspect package files")}
       {...agentHandle({ handle: `${agentHandleBase}-inspect` }, { role: "button", label: `Inspect the "${displayName}" package files` })}
     >
       <EyeIcon />

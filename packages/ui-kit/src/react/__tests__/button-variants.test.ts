@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createElement as h } from 'react';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
-import { Button } from '../index.js';
+import { Button, IconButton } from '../index.js';
 
 afterEach(cleanup);
 
@@ -35,4 +35,14 @@ it('pairs each native Button variant with distinct rules in the published styles
   } finally {
     style.remove();
   }
+});
+
+it('gives an IconButton the ghost look unless a variant is named', () => {
+  render(h('div', null,
+    h(IconButton, { label: 'Inspect' }),
+    h(IconButton, { label: 'Delete', variant: 'danger' }),
+  ));
+
+  expect(screen.getByRole('button', { name: 'Inspect' }).className).toBe('jini-btn jini-btn-ghost');
+  expect(screen.getByRole('button', { name: 'Delete' }).className).toBe('jini-btn jini-btn-danger');
 });

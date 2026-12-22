@@ -23,6 +23,19 @@ import {
 import { resolveRovingIndex } from './useAgentRuntimePicker.hooks.js';
 
 const MENU_ITEMS = '[role="menuitemradio"]';
+const FOOTER = '.jini-runtime-dropup__footer';
+
+/** Forward Tab from a choice moves to the host's footer control instead of closing the menu. */
+function tabIntoFooter({ event, inFooter }: { event: ReactKeyboardEvent<HTMLDivElement>; inFooter: boolean }): boolean {
+  if (inFooter || event.shiftKey) return false;
+  const control = event.currentTarget.querySelector<HTMLElement>(
+    `${FOOTER} :is(button, a[href], input, select, textarea, [tabindex])`,
+  );
+  if (!control) return false;
+  event.preventDefault();
+  control.focus();
+  return true;
+}
 
 /**
  * Viewport-fixed geometry for a drop-up: right-aligned with the trigger, clamped into the
@@ -154,10 +167,13 @@ export function useRuntimeDropUp({ width }: { width: number }): UseRuntimeDropUp
 
   const handleMenuKeyDown = useCallback((event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (closeOnOwnEscape(event)) return;
+    const inFooter = (event.target as Element).closest(FOOTER) !== null;
     if (event.key === 'Tab') {
-      setOpen(false);
+      if (!tabIntoFooter({ event, inFooter })) setOpen(false);
       return;
     }
+    // The host's own control keeps its arrow, Home and End keys.
+    if (inFooter) return;
     // Only reachable via the element `menuRef` is attached to, so the ref is set by now; and the
     // menu is never rendered without items (the caller omits a drop-up that has no choices).
     const items = [...menuRef.current!.querySelectorAll<HTMLElement>(MENU_ITEMS)];

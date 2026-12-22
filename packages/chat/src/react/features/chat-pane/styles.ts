@@ -1367,6 +1367,11 @@ export const CHAT_PANE_STYLES = `
   color: var(--jini-chat-muted);
   font-size: 11.5px;
 }
+.jini-runtime-dropup__footer {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--jini-border, rgba(127, 127, 127, 0.25));
+}
 .jini-runtime-dropup__item {
   display: flex;
   align-items: center;
