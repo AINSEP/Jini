@@ -161,7 +161,7 @@ function transformed(text: string, transform: string) {
 }
 
 function toPiece(node: Node, underline: boolean) {
-  const element = node.parentElement!;
+  const element = node.parentNode as Element;
   const style = getComputedStyle(element);
   const space = style.whiteSpace ?? '';
   const mode = /^(pre|pre-wrap|break-spaces)$/u.test(space) ? 'keep' : space === 'pre-line' ? 'lines' : 'collapse';
@@ -228,7 +228,7 @@ function geometry(block: Element, rects: DOMRect[], origin: DOMRect) {
 
 /** The lines and underline sources of one text node, or undefined when it must stay a picture. */
 function readable(node: Node, block: Element, root: Element) {
-  const element = node.parentElement!;
+  const element = node.parentNode as Element;
   const lines = underlines(element, block, root);
   if (!lines || getComputedStyle(element).visibility === 'hidden') return undefined;
   if (ancestors(element, root).some(hasEffect) || hasTextEffect(element)) return undefined;
@@ -244,7 +244,7 @@ function measure({ block, items }: Block, root: Element) {
   if (read.includes(undefined) || isMixed(block)) return undefined;
   const rects = read.flatMap((entry) => entry!.rects);
   if (!rects.length || isCovered(rects, block)) return undefined;
-  const underlined = (node: Node) => node.nodeType === 3 && Boolean(underlines(node.parentElement!, block, root)?.length);
+  const underlined = (node: Node) => node.nodeType === 3 && Boolean(underlines(node.parentNode as Element, block, root)?.length);
   const runs = toRuns(items.map((node) => toPiece(node, underlined(node))));
   if (!runs.length) return undefined;
   const decorated = read.flatMap((entry) => entry!.lines);
