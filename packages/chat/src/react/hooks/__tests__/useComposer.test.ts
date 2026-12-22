@@ -526,3 +526,19 @@ describe('useComposer', () => {
     });
   });
 });
+
+describe('useComposer draft origin', () => {
+  beforeEach(() => __resetComposerDraftCacheForTests());
+
+  it('keeps the recorded origin across a remount, and reads an unrecorded one as programmatic', () => {
+    const first = renderHook(() => useComposer({ conversationId: 'origin' }));
+    act(() => first.result.current.typeDraft!('typed'));
+    first.unmount();
+    const second = renderHook(() => useComposer({ conversationId: 'origin' }));
+    expect(second.result.current.readDraftOrigin!()).toBe('composer');
+    act(() => second.result.current.setDraft('written by code'));
+    second.unmount();
+    const third = renderHook(() => useComposer({ conversationId: 'origin' }));
+    expect(third.result.current.readDraftOrigin!()).toBe('programmatic');
+  });
+});

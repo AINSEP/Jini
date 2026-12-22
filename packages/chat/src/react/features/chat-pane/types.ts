@@ -1,4 +1,5 @@
 import type { ByokRuntimeSummary } from './byok-runtime-types.js';
+import type { ChatMessageOrigin } from '../../../core/message-origin.js';
 import type { ChatPaneTransportInput, useChatPaneTransport } from './hooks/useChatPaneTransport.hooks.js';
 import type { ChatPaneReadiness } from './readiness.js';
 import type { useQueuedMessages } from './hooks/useQueuedMessages.hooks.js';
@@ -185,6 +186,12 @@ export interface ChatPaneRunContextInput {
   prompt: string;
   selection: ChatPaneAgentSelection;
   workingDirectory: string | null;
+  /**
+   * `'composer'` when the person typed and sent these words; `'programmatic'` when code wrote or
+   * sent any of them. The pane always sets it; treat an absent value as `'programmatic'`. Optional
+   * only so hosts that build this input themselves keep compiling.
+   */
+  origin?: ChatMessageOrigin;
 }
 
 export type ChatPaneRunContext =
@@ -204,6 +211,11 @@ export interface ChatPaneComposerHandle {
    * exposes no other prop for pushing text into an in-progress draft from outside.
    */
   insertText: (text: string) => void;
+  /**
+   * `insertText` for dictation the person started: the draft keeps its origin instead of becoming
+   * `'programmatic'`. Never use it for text code chose.
+   */
+  insertDictation?: (text: string) => void;
   /** Stage directory references without changing the text draft. */
   addFolders: (input: { folders: readonly string[] }, options?: {}) => void;
 }

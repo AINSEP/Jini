@@ -122,11 +122,11 @@ export function useComposerHandlePublisher(
   composerDraftRef.current = pane.composer.draft;
   useEffect(() => {
     if (!composerHandle) return undefined;
+    const appended = (text: string) => appendComposerDiscovery({ draft: composerDraftRef.current, insertText: text });
     composerHandle.current = {
       addFolders: pane.composer.addFolders,
-      insertText: (text) => {
-        pane.composer.setDraft(appendComposerDiscovery({ draft: composerDraftRef.current, insertText: text }));
-      },
+      insertText: (text) => pane.composer.setDraft(appended(text)),
+      insertDictation: (text) => (pane.composer.typeDraft ?? pane.composer.setDraft)(appended(text)),
     };
     return () => {
       composerHandle.current = null;

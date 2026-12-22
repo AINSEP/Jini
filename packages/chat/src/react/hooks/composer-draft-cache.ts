@@ -48,6 +48,7 @@
  */
 
 import type { ChatAttachment } from '../../core/index.js';
+import type { ChatMessageOrigin } from '../../core/message-origin.js';
 import { browserStorage } from '../util/browser-storage.js';
 
 /** Cap on distinct conversations tracked at once, per tier; see the module doc's `@tradeoffs`. */
@@ -76,6 +77,13 @@ interface StoredDraft {
   readonly v: 1;
   readonly t: number;
   readonly d: string;
+  /** Present only for a draft the person typed; see `ChatMessageOrigin`. */
+  readonly o?: 'composer';
+}
+
+interface CachedDraft {
+  readonly draft: string;
+  readonly origin: ChatMessageOrigin;
 }
 
 /**
@@ -96,7 +104,7 @@ interface StoredStagedAttachments {
   readonly batchId: string | null;
 }
 
-const drafts = new Map<string, string>();
+const drafts = new Map<string, CachedDraft>();
 const stagedAttachments = new Map<string, readonly ChatAttachment[]>();
 // Kept beside `stagedAttachments` rather than inside it so `writeCachedAttachments` keeps its
 // attachments-only signature: `useComposer` persists the list and never sees a batch id, while
@@ -154,9 +162,10 @@ function readStoredEnvelope<T>(prefix: string, { conversationId, decode }: { con
  * @returns Its draft, or `null` when it is not this module's envelope or holds a blank draft.
  * @complexity Time/space: O(1).
  */
-function decodeStoredDraft(parsed: unknown): string | null {
+function decodeStoredDraft(parsed: unknown): CachedDraft | null {
   const draft = (parsed as StoredDraft | null)?.d;
-  return typeof draft === 'string' && draft !== '' ? draft : null;
+  if (typeof draft !== 'string' || draft === '') return null;
+  return { draft, origin: (parsed as StoredDraft).o === 'composer' ? 'composer' : 'programmatic' };
 }
 
 /**
@@ -251,6 +260,15 @@ function writeStoredEnvelope(prefix: string, { conversationId, envelope }: { con
  * @complexity Time/space: O(1) on an in-memory hit, O(n) in the stored draft's length otherwise.
  */
 export function readCachedDraft({ conversationId }: { conversationId: string | null | undefined }): string | null {
+  return readCachedEntry({ conversationId })?.draft ?? null;
+}
+
+/** The recorded origin of the cached draft; `'programmatic'` when there is none. */
+export function readCachedDraftOrigin({ conversationId }: { conversationId: string | null | undefined }, _options = {}): ChatMessageOrigin {
+  return readCachedEntry({ conversationId })?.origin ?? 'programmatic';
+}
+
+function readCachedEntry({ conversationId }: { conversationId: string | null | undefined }): CachedDraft | null {
   if (!conversationId) return null;
   const remembered = drafts.get(conversationId);
   if (remembered !== undefined) return remembered;
@@ -270,10 +288,13 @@ export function readCachedDraft({ conversationId }: { conversationId: string | n
  * writes `''` here.
  * @complexity Time/space: O(n) in the draft's length; see {@link writeStoredEnvelope}.
  */
-export function writeCachedDraft({ conversationId, draft }: { conversationId: string | null | undefined; draft: string }, _options = {}): boolean {
+export function writeCachedDraft({ conversationId, draft }: { conversationId: string | null | undefined; draft: string },
+  { origin = 'programmatic' }: { origin?: ChatMessageOrigin } = {},
+): boolean {
   if (!conversationId) return false;
-  rememberCachedDraft({ conversationId: conversationId, draft: draft });
-  const envelope: StoredDraft | null = draft.trim() === '' ? null : { v: 1, t: Date.now(), d: draft };
+  rememberCachedDraft({ conversationId: conversationId, draft: draft }, { origin });
+  const envelope: StoredDraft | null = draft.trim() === '' ? null
+    : { v: 1, t: Date.now(), d: draft, ...(origin === 'composer' ? { o: origin } : {}) };
   return writeStoredEnvelope(COMPOSER_DRAFT_STORAGE_PREFIX, { conversationId, envelope });
 }
 
@@ -288,13 +309,15 @@ export function writeCachedDraft({ conversationId, draft }: { conversationId: st
  * {@link writeCachedDraft}.
  * @complexity Time/space: O(1) amortized.
  */
-export function rememberCachedDraft({ conversationId, draft }: { conversationId: string | null | undefined; draft: string }): void {
+export function rememberCachedDraft({ conversationId, draft }: { conversationId: string | null | undefined; draft: string },
+  { origin = 'programmatic' }: { origin?: ChatMessageOrigin } = {},
+): void {
   if (!conversationId) return;
   if (draft.trim() === '') {
     drafts.delete(conversationId);
     return;
   }
-  setBounded(drafts, { key: conversationId, value: draft });
+  setBounded(drafts, { key: conversationId, value: { draft, origin } });
 }
 
 /**

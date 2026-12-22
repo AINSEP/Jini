@@ -1,5 +1,6 @@
 import type { Logger } from '@jini-ai/core/primitives';
 import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type ClipboardEvent, type CSSProperties, type KeyboardEvent } from 'react';
+import { isPersonEvent } from '../util/person-event.js';
 import { useComposerHistoryKeys } from '../hooks/useComposerHistoryKeys.hooks.js';
 import type { ComposerDiscoveryGroup, ComposerDiscoveryItem, ComposerDiscoveryOutcome } from '../slots.js';
 import { runChatHostEffect } from '../hooks/run-chat-host-effect.js';
@@ -276,14 +277,22 @@ function useDiscoveryMenu(attachmentCount: number) {
 }
 
 /** The send button's and the Enter key's submit paths. */
+/** A send that code triggered must not pass as the person's words. */
+function markScriptedSend({ composer, event }: {
+  composer: ComposerProps['composer']; event: { nativeEvent: { isTrusted?: boolean } } | undefined;
+}): void {
+  if (!event || !isPersonEvent({ event: event.nativeEvent })) composer.markDraftProgrammatic?.();
+}
+
 function composerSubmit({ composer, disabled, sendDisabled, onInterrupt, onSend, closeDiscoveryMenu }: {
   composer: ComposerProps['composer']; disabled: boolean; sendDisabled: boolean;
   onInterrupt: ComposerProps['onInterrupt']; onSend: ComposerProps['onSend']; closeDiscoveryMenu: () => void;
 }, _options = {}) {
-  function submitMessage() {
+  function submitMessage(event?: { nativeEvent: { isTrusted?: boolean } }) {
     // Button and Enter share the same guards so refused sends leave the menu alone.
     if (disabled || sendDisabled || !composer.canSubmit) return;
     closeDiscoveryMenu();
+    markScriptedSend({ composer, event });
     onSend();
   }
 
@@ -294,10 +303,11 @@ function composerSubmit({ composer, disabled, sendDisabled, onInterrupt, onSend,
     // itself blocks ordinary sends. ChatPane queues or delivers live without cancelling the run.
     if ((event.metaKey || event.ctrlKey) && onInterrupt) {
       closeDiscoveryMenu();
+      markScriptedSend({ composer, event });
       onInterrupt();
       return;
     }
-    submitMessage();
+    submitMessage(event);
   }
 
   return { submitMessage, submitFromEnter };
