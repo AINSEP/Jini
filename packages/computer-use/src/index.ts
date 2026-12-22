@@ -8,3 +8,4 @@ export type { SessionTool } from './dispatch.js';
 export * from './session.js';
 export type { ComputerControls, ComputerSession } from './session-state.js';
 export { waitForLabel } from './wait.js';
+export * from './ports.js';
