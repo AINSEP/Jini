@@ -1,5 +1,5 @@
-import { afterEach, expect, it, vi } from "vitest";
-import { createWebSpeechVoiceSource } from "../index.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createOnDeviceWebSpeechVoiceSource, createWebSpeechVoiceSource } from "../index.js";
 
 function installRecognizer() {
   const recognition = {
@@ -48,4 +48,25 @@ it("aborts a pending start and rejects its capture as cancelled", async () => {
   await starting;
   expect(recognition.abort).toHaveBeenCalledTimes(1);
   await expect(capture.stopAndTranscribe()).rejects.toMatchObject({ code: "capture-cancelled" });
+});
+
+describe("on-device web speech", () => {
+  it("downloads the language pack on request and never starts a server-capable recognizer", async () => {
+    let status = "downloadable";
+    class ServerOnly {
+      static available = vi.fn(async () => status);
+      static install = vi.fn(async () => { status = "available"; return true; });
+      start = vi.fn();
+    }
+    vi.stubGlobal("SpeechRecognition", ServerOnly);
+    const source = createOnDeviceWebSpeechVoiceSource({ language: "fr-FR" });
+    await expect(source.isAvailable()).resolves.toEqual({ available: false, reason: "browser-on-device-unsupported" });
+    await expect(source.createCapture().start()).rejects.toMatchObject({ code: "browser-on-device-unsupported" });
+
+    class Local extends ServerOnly { processLocally = false; }
+    vi.stubGlobal("SpeechRecognition", Local);
+    await expect(source.isAvailable()).resolves.toEqual({ available: false, reason: "browser-language-pack-required" });
+    await expect(source.prepare()).resolves.toEqual({ available: true });
+    expect(ServerOnly.install).toHaveBeenCalledExactlyOnceWith({ langs: ["fr-FR"], processLocally: true });
+  });
 });
