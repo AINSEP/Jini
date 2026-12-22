@@ -9,6 +9,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | I want to… | Entry point | Use |
 |---|---|---|
 | Recover a browser tab after a deployment removes a lazy chunk | `@jini-ai/core/stale-chunk`, `@jini-ai/ui` | Classify dynamic-import errors with `isStaleChunkError` and call `reloadCurrentTab` when the person confirms; nothing reloads the tab by itself. `KitErrorBoundary` shows the Reload action for these errors. Admin page and tab bindings opt in automatically. For standalone React loaders, use `recoverableLazy` from `@jini-ai/ui-kit/react`. |
+| Warn that an open tab runs older code than its server (version skew after a deploy) | `@jini-ai/ui/build-identity` with `@jini-ai/http-kit/build-identity` | Serve an opaque build string with `buildIdentityRoute` or `defineBuildIdentityRoute` and mount `StaleBuildNotice`. It offers Reload and Dismiss and never reloads by itself. Search for stale tab, outdated client, new version available. |
 | Recover an admin tab after its import fails | `@jini-ai/admin/core/react` | `bindReact` gives bound tabs a centered recovery state with Retry or Reload. A page can pass onLoadFailureChange to its active tab to hide toolbar actions while recovery is visible. |
 | Send a stored media operation to a strict legacy validator | `@jini-ai/integrations/media-providers` | `projectAsyncOperationRecord` keeps the original error shape for validation |
 | Close waiting plugin decisions when their activation is revoked | `@jini-ai/daemon/surface-exchanges` | `createSurfaceExchangeStore` with the approval activation passed to open |
@@ -451,12 +452,13 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/http-kit/node-bridge` | Collect bounded raw bytes from Node requests or local streams and send a close-after-flush HTTP refusal. | `readBoundedBody`, `readBoundedBytes`, `sendBoundedBodyRefusal` |
 | `@jini-ai/http-kit/node-bridge` | Reject oversized uploads while keeping caller-owned Node streams open. | `readBoundedBytes`, `BoundedBytesOptions` |
 | `@jini-ai/http-kit/range` | Parse one HTTP byte range | `parseRangeHeader` |
+| `@jini-ai/http-kit/build-identity` | Serve the running build identity uncached for stale-tab detection. | `buildIdentityRoute`, `defineBuildIdentityRoute` |
 | `@jini-ai/http-kit/agent-plugin-pages` | Serve declared fragments and their assets from active trusted plugin packages. | `registerAgentPluginPageRoutes`, `createAgentPluginPageHandler` |
 | `@jini-ai/http-kit/node-bridge` | Serve GET and HEAD byte ranges from an admitted file handle. | `sendFileResponse` |
 
 | Prefix | Subpaths |
 |---|---|
-|`.`|`admin/request-auth` `admin/request-ports` `dev-proxy` `health` `html-response` `local-access` `middleware` `node-bridge` `node-listener` `observability` `rate-limit` `request-id` `settings`|
+|`.`|`admin/request-auth` `admin/request-ports` `build-identity` `dev-proxy` `health` `html-response` `local-access` `middleware` `node-bridge` `node-listener` `observability` `rate-limit` `request-id` `settings`|
 
 ## server · `@jini-ai/infra`
 
@@ -893,6 +895,7 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 | `@jini-ai/ui` | React boards, versions, dialogs, menus, dropzones and i18n. | `ResourceBoard`, `AssetGrid`, `AssetTreeBrowser`, `VersionManagerModal`, `RevisionDiffCard`, `IframeKeepAliveProvider`, `TabbedDialog`, `CommandPalette` |
 | `@jini-ai/ui` | Edit routine schedules and preview upcoming cron runs, with coded validation for once and cron. | `RecurringSchedulePicker`, `buildScheduleValue`, `cronPreview` |
 | `@jini-ai/ui/app-shell` | Expanded mode, deletion prompts and stored preferences | `useExpandedMode`, `useDeleteConfirmation`, `readStoredPreference` |
+| `@jini-ai/ui/build-identity` | Notice, with Reload and Dismiss, when the server runs a newer build than the open tab. | `StaleBuildNotice`, `useBuildIdentity` |
 | `@jini-ai/ui/browser` | Browser interaction hooks, including disableable file drops with directory expansion or native files. | `useFileDropTarget` |
 | `@jini-ai/ui/browser` | Await one native file drop at a time and expose busy state while the host validates and uploads it. | `useFileDropTarget` with `mode: 'native-files'` |
 | `@jini-ai/ui/sortable` | Re-export of `@jini-ai/core/sortable` for UI consumers. | `parseSortableOrder`, `mergeSortableOrder`, `applySortableCommand` |
@@ -905,7 +908,7 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 
 | Prefix | Subpaths |
 |---|---|
-|`.`|`a2ui` `admin-widgets` `admin-widgets.css` `app-version` `browser` `canvas-support` `charts` `charts/browser` `charts/react` `core` `fetch-query` `fetch-query/tanstack` `find` `find-bar` `import-handoff` `interactive-ui`|
+|`.`|`a2ui` `admin-widgets` `admin-widgets.css` `app-version` `browser` `build-identity` `canvas-support` `charts` `charts/browser` `charts/react` `core` `fetch-query` `fetch-query/tanstack` `find` `find-bar` `import-handoff` `interactive-ui`|
 |`.`|`interactive-ui.css` `interactive-ui/manifests` `live-views` `mcp-ui` `number-stepper` `panel-kit` `preview-modal-shell` `react-kit` `react/testing` `remixicon.css` `renderers` `resource-monitor` `settings-dialog.css`|
 |`.`|`site-card` `site-card.css` `sortable` `sortable/react` `sortable/style.css` `styles/*` `tab-strip` `tabbed-dialog.css` `theme` `visible-interval` `zoom` `diagrams` `diagrams/browser` `diagrams/react`|
 |`mcp-ui`|`cards` `credential-card` `secret-card` `sign-in-card` `surfaces`|
