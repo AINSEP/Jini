@@ -1,4 +1,5 @@
-import { redactSecrets, ToolInputError, type ToolDescriptor } from '@jini-ai/core';
+import { redactSecrets, type ToolDescriptor } from '@jini-ai/core';
+import { handlerErrorKind, permissionRefusalMessage, settledPermissionRefusal } from './tool-permission-refusal.js';
 import type { DenialExplanation } from './denial-explanations.js';
 import { formatNormalizationNotes } from '@jini-ai/core/tool-input-repairs';
 import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
@@ -98,7 +99,7 @@ export function createExecutionFailureResult(
 ): FailureResult {
   /**
    * Classifies a handler rejection into its terminal result, recording the matching transition.
-   * Caller refusals and the legacy disclosure path retain prepared guidance in the result.
+   * Input errors and the legacy disclosure path retain prepared guidance in the result.
    * Incident copy remains fixed and the audit records the same reference.
    */
   function failureResult(
@@ -112,7 +113,12 @@ export function createExecutionFailureResult(
       appendEvent(executionId, 'failed', error);
       return stampToolIncident({ result: { executionId, status: 'failed', errorKind: 'internal', error }, errorId: err.errorId });
     }
-    const errorKind: ToolExecutionErrorKind = err instanceof ToolInputError ? 'validation' : 'internal';
+    const errorKind = handlerErrorKind({ error: err });
+    // A permission denial is final for these credentials. Guidance could invite an invalid retry.
+    if (errorKind === 'forbidden') {
+      appendEvent(executionId, 'failed', 'Tool permission refused.');
+      return settledPermissionRefusal({ executionId, error: permissionRefusalMessage({ error: err }) });
+    }
     if (failureReporting && errorKind === 'internal') {
       const result = safeInternalFailure({ executionId, err, step: 'Run tool', normalizationNotes }, failureReporting);
       appendEvent(executionId, 'failed', result.error);

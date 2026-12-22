@@ -1,3 +1,4 @@
+import { requireToolPermission, TOOL_PERMISSION_REFUSAL } from "@jini-ai/core/tool-permissions";
 import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { createDaemonRunServices } from '../run-services.js';
 import { createInMemoryEventLog, createRunLifecycle } from '../index.js';
@@ -478,4 +479,35 @@ it.each([false, true])('keeps a child incident when a parent propagates it, and 
   expect(result).toMatchObject({ status: 'failed', errorId: ids[parentFails ? 1 : 0] });
   expect(reports.map(report => report.context.incidentId)).toEqual(parentFails ? ids : ids.slice(0, 1));
   expect(child).toHaveBeenCalledOnce();
+});
+
+it.each(['blocked', 'parent'])('keeps permission denial out of incidents for %s', async (toolId) => {
+  const { reporter, entries } = createRecordingReporter({ ids: ['ERR-0010-0000-0000-0000'], iso: '2026-12-01T00:00:00Z' });
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+  const { registry, toolExecutor } = createDaemonRunServices({ lifecycle }, { toolFailureReporter: reporter });
+  registry.register(tool('blocked', async () => requireToolPermission({
+    authorize: async () => ({ allowed: false, reason: 'private reason' }),
+    principalId: 'private principal', workspaceId: 'ws', permission: 'settings.write',
+  })));
+  registry.register(tool('parent', async (_ctx, options) => options!.invokeTool!({ toolId: 'blocked', input: {} })));
+
+  const result = await toolExecutor.execute({ principal, run, toolId, input: {} });
+  expect(result).toEqual({
+    executionId: result.executionId, status: 'failed', errorKind: 'forbidden',
+    error: 'You are not allowed to do this. Required permission: settings.write.',
+  });
+  expect(entries).toHaveLength(0);
+});
+
+it('classifies a domain permission marker before inherited input validation', async () => {
+  const { reporter, entries } = createRecordingReporter({ ids: ['ERR-0010-0000-0000-0000'], iso: '2026-12-01T00:00:00Z' });
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+  const { registry, toolExecutor } = createDaemonRunServices({ lifecycle }, { toolFailureReporter: reporter });
+  const error = Object.assign(new ToolInputError({ message: 'principal private cannot update' }), { [TOOL_PERMISSION_REFUSAL]: 'admin.collections.manage' });
+  registry.register(tool('update', async () => { throw error; }));
+
+  const result = await toolExecutor.execute({ principal, run, toolId: 'update', input: {} });
+  expect(result).toEqual({ executionId: result.executionId, status: 'failed', errorKind: 'forbidden',
+    error: 'You are not allowed to do this. Required permission: admin.collections.manage.' });
+  expect(entries).toHaveLength(0);
 });

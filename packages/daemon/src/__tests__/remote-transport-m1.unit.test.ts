@@ -87,3 +87,14 @@ it('settles an already-aborted remote call as cancelled without dispatching', as
   });
   expect(t.adapter).not.toHaveBeenCalled();
 });
+
+it('treats a peer permission refusal as a settled result without incident metadata', async () => {
+  const result = { executionId: 'remote', status: 'failed', errorKind: 'forbidden', error: 'You are not allowed to do this. Required permission: settings.write.' };
+  const t = transport({ reply: (request, response) => {
+    request.emit('response', response);
+    response.emit('data', JSON.stringify({ type: 'result', result: { ...result, errorId: 'ERR-0010-0000-0000-0000' } }) + '\n');
+    response.emit('end');
+  } });
+  await expect(t.executor.execute(input)).resolves.toEqual(result);
+  expect(t.adapter).toHaveBeenCalledOnce();
+});

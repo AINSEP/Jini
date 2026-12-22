@@ -15,6 +15,8 @@
  * `/WidgetConfigValidationError/` etc. could never pass regardless of which error actually threw.
  */
 
+import { TOOL_PERMISSION_REFUSAL } from "@jini-ai/core/tool-permissions";
+
 /** `WIDGETS_TYPE_UNREGISTERED` (400) — `widgetType` is not present in the registry (REQ-03). */
 export class WidgetTypeUnregisteredError extends Error {
   readonly widgetType: string;
@@ -114,8 +116,11 @@ export class WidgetAreaNotFoundError extends Error {
  * had no typed way to signal an `authorize()` rejection distinctly from every other failure mode.
  */
 export class WidgetForbiddenError extends Error {
-  constructor({ message }: { message: string }, _optional: Record<string, never> = {}) {
+  readonly [TOOL_PERMISSION_REFUSAL]: string | true;
+
+  constructor({ message, permission }: { message: string; permission?: string }, _optional: Record<string, never> = {}) {
     super(message);
+    this[TOOL_PERMISSION_REFUSAL] = permission ?? true;
     this.name = "WidgetForbiddenError";
   }
 }
