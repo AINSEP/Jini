@@ -200,7 +200,7 @@ async function finishAcpOnClose({ ctx, state, getTail, unsubscribeCancel, output
         } })
       : false;
   const sessionRef = acpSessionRef({ ctx, state, controller: getController() });
-  await lifecycle.finish({ runId, status, code, signal: observedSignal, resumable }, childFinishOptions(sessionRef, state.terminalReason));
+  await lifecycle.finish({ runId, status, code, signal: observedSignal, resumable }, childFinishOptions(sessionRef, state.terminalReason, status));
 }
 
 async function recordDescendants({ ctx, state }: { ctx: WireAcpLifecycleContext; state: { descendantPids: number[] } }): Promise<void> {

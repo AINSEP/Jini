@@ -519,3 +519,15 @@ it('child: a run that reaches its turn cap with no output ends as capped, not as
   expect(rig.events.filter(event => event.kind === 'error')).toEqual([]);
   expect(rig.events.at(-1)).toMatchObject({ kind: 'end', payload: { reason: 'max_tool_turns' } });
 });
+
+// Mutation: pass the cap reason to finish whatever the status.
+it('child: a cancel after the turn cap ends the run as cancelled, without the cap reason', async () => {
+  const rig = await fixture();
+  wireChildLifecycle(rig.ctx);
+  rig.child.stdout.emit('data', JSON.stringify({ type: 'result', subtype: 'error_max_turns' }) + '\n');
+  await rig.lifecycle.cancel({ runId: rig.runId });
+  rig.child.emit('close', 0, null);
+  expect((await rig.lifecycle.waitForTerminal({ runId: rig.runId })).state).toBe('cancelled');
+  expect(rig.events.at(-1)).toMatchObject({ kind: 'end', payload: { status: 'canceled' } });
+  expect(rig.events.at(-1)?.payload).not.toHaveProperty('reason');
+});

@@ -321,7 +321,7 @@ async function finishChildOnClose({ ctx, signals, bridge, queue, tools, stdout, 
   await reportLostSession({ lostSession, status, bridge, queue, lifecycle, runId }, { code, signal });
   const resumable = await resolveChildResumable({ ctx, signals, bridge, status, code, signal }, {});
   ctx.startupTrace?.({ name: 'run.complete', phase: 'point' });
-  await lifecycle.finish({ runId, status, code, signal: signal ?? null, resumable }, childFinishOptions(signals.capturedSessionId, signals.terminalReason));
+  await lifecycle.finish({ runId, status, code, signal: signal ?? null, resumable }, childFinishOptions(signals.capturedSessionId, signals.terminalReason, status));
 }
 
 /** Without a session id a found reason could be another run's, so nothing is looked up. */

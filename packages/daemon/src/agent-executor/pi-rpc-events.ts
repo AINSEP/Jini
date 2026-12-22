@@ -161,7 +161,7 @@ async function finishPiRpcOnClose({ ctx, state, getTail, unsubscribeCancel, outp
         } })
       : false;
   ctx.startupTrace?.({ name: 'run.complete', phase: 'point' });
-  await lifecycle.finish({ runId, status, code, signal: observedSignal, resumable }, childFinishOptions(state.capturedSessionId, state.terminalReason));
+  await lifecycle.finish({ runId, status, code, signal: observedSignal, resumable }, childFinishOptions(state.capturedSessionId, state.terminalReason, status));
 }
 
 type RunPiRpcDispatchInput = Pick<WirePiRpcLifecycleContext,
