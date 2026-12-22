@@ -51,6 +51,25 @@ describe('describeToolCallDetail', () => {
     expect(detail.outputText).toBe('invalid arguments for the note you wrote');
   });
 
+  it.each(['', '[tool error] ', 'Error: ', 'HTTP 422: TOOL_EXECUTION_FAILED: '])(
+    'shows a disconnected-page error (prefix %j) in plain words and keeps the original for copy diagnostics',
+    (prefix) => {
+      const raw = `${prefix}frontend_disconnected (retryable): ask the user to reload the tab, then call the tool again.`;
+      const required = { input: {}, result: { content: raw, isError: true } };
+      const sentence = 'The page this step needed was not connected, so the step may not have finished. If this keeps happening, reload the page.';
+      expect(describeToolCallDetail(required).outputText).toBe(sentence);
+      expect(describeCollapsedToolCall(required)).toBe(`{}\n${sentence}`);
+      expect(describeToolCallDetail(required, { resultPresentation: 'copy-diagnostic' }).outputText).toBe(raw);
+    },
+  );
+
+  it('leaves a successful or merely mentioning result with the disconnect code unchanged', () => {
+    const success = 'frontend_disconnected (retryable): quoted in a log file';
+    expect(describeToolCallDetail({ input: {}, result: { content: success, isError: false } }).outputText).toBe(success);
+    const mention = 'grep matched: frontend_disconnected (retryable): in daemon.log';
+    expect(describeToolCallDetail({ input: {}, result: { content: mention, isError: true } }).outputText).toBe(mention);
+  });
+
   it('keeps an error result visible as the output', () => {
     const detail = describeToolCallDetail({ input: { url: 'https://x.test' }, result: { content: 'fetch failed: 404', isError: true } });
     expect(detail.outputText).toBe('fetch failed: 404');
