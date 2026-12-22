@@ -12,6 +12,7 @@
  */
 export * from './ports.js';
 export type { AgentPluginScopeResolver, AgentPluginScopeContext, ScopeActivationReads } from './scope.js';
+export { listToolIdsHiddenForScope, type ScopeHiddenToolsRequired } from './scope-hidden-tools.js';
 export { readPluginMaturity, readProviderPluginLink, readInstalledAgentPluginIdentity, UNTESTED_PLUGIN_GUIDANCE, type PluginMaturity } from './identity.js';
 export {
   loadInstalledAgentPluginToolSources, agentPluginToolDerivedRisk, createAgentPluginToolGate, buildAgentPluginToolRegistrations,
