@@ -161,9 +161,11 @@ async function resolveCollectionMarkerConfig(
 
   const parsed = deps.collaborators.entries.parseCollectionListConfig({ config: marker.config, contentType });
   if (!parsed.ok) {
-    const copy = recordFailureCopy({ error: parsed.reason, operation: "render.collection", step: "Read collection list settings",
+    // A sentence the parser writes about the marker's own settings, not a caught error's text.
+    const { reason: rejectedSetting } = parsed;
+    const copy = recordFailureCopy({ error: rejectedSetting, operation: "render.collection", step: "Read collection list settings",
       message: "Check the collection list settings on this page." }, { reporter: deps.reporter });
-    deps.warn({ code: "config-rejected", collection: typeKey, reason: copy, detail: parsed.reason });
+    deps.warn({ code: "config-rejected", collection: typeKey, reason: copy, detail: rejectedSetting });
     return undefined;
   }
   return { typeKey, parsed };
