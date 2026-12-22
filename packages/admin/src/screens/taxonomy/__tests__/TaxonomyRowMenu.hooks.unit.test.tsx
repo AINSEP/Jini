@@ -158,6 +158,7 @@ describe("useTaxonomyRowMenu", () => {
 
   it("opens at the last item with ArrowUp and ignores other trigger keys", () => {
     const { result } = renderHook(() => useTaxonomyRowMenu({ itemCount: 3 }));
+    attach(result.current, { rect: { top: 100, bottom: 120, right: 400 }, menu: null });
     const items = [0, 1, 2].map(() => document.createElement("button"));
     for (const item of items) { document.body.append(item); nodes.push(item); }
     result.current.itemRefs.current = items;
@@ -192,6 +193,7 @@ describe("useTaxonomyRowMenu", () => {
 
   it("wraps ArrowDown/ArrowUp and jumps with Home/End, focusing the active item", () => {
     const { result } = renderHook(() => useTaxonomyRowMenu({ itemCount: 3 }));
+    attach(result.current, { rect: { top: 100, bottom: 120, right: 400 }, menu: null });
     const items = [0, 1, 2].map(() => document.createElement("button"));
     for (const item of items) { document.body.append(item); nodes.push(item); }
     result.current.itemRefs.current = items;
