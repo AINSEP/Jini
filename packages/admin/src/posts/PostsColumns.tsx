@@ -101,6 +101,13 @@ export function PostsColumns({ posts, error, creating, createPost, rowMenuHandle
             <div className="empty-state">
               <p>{t("No posts yet.")}</p>
               <p className="page-description">{t("Create your first post to get started.")}</p>
+              <button
+                onClick={createPost}
+                disabled={creating}
+                {...agentHandle({ handle: "posts-new-empty" }, { role: "button", label: "Create a new post" })}
+              >
+                {creating ? t("Creating…") : t("New Post")}
+              </button>
             </div>
           </div>
         }

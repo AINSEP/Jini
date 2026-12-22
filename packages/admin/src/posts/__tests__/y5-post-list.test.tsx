@@ -200,3 +200,15 @@ test("renders the host-localized list, handles a loaded error inline, and opens 
   await user.click(screen.getByRole("button", { name: "es/New Post" }));
   expect(createPost).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: "click" }));
 });
+
+test("an empty list offers the create action inside the empty state", async () => {
+  const { PostsColumns } = await import("../PostsColumns.js");
+  const { render, fireEvent } = await import("@testing-library/react");
+  const createPost = vi.fn();
+  const { container } = render(<PostsColumns posts={[]}
+    creating={false} createPost={createPost} error={null} rowMenuHandleById={new Map()}
+    togglePostPublish={vi.fn()} setPendingDelete={vi.fn()} locale="en" t={key => key}
+  />);
+  fireEvent.click(container.querySelector(".empty-state button")!);
+  expect(createPost).toHaveBeenCalledOnce();
+});

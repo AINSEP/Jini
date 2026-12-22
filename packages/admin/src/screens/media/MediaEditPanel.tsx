@@ -42,6 +42,10 @@ export function EditMediaPanel(props: EditMediaPanelProps, _optional = {}) {
         <h2 id={titleId}>
           {t("Editing")} "{item.title}"
         </h2>
+        <button type="button" className="jini-btn-ghost media-edit-close" aria-label={t("Close")} onClick={onCancel}
+          {...agentHandle({ handle: "media-edit-close" }, { role: "button", label: "Close without saving" })}>
+          ×
+        </button>
       </div>
       <p className="jini-hint media-edit-created-by">
         <span>{t("Created by")}</span>: <span>{createdByLabel}</span>

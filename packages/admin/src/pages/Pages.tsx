@@ -166,6 +166,8 @@ export function Pages<Row extends PageListRow, Theme extends PagesThemeTabContro
           t={t}
           sort={sort}
           setSort={setSort}
+          createPage={createPage}
+          creating={creating}
           columns={pagesListColumns({ props, t, locale, rowMenuHandleById, togglePagePublish, setPendingDelete })}
         />
       ) : (
@@ -208,8 +210,8 @@ function PagesHeader(
 /** "My Pages": the inline post-load error banner above the sortable table (see
  *  {@link pagesListNotice} for why a later failure is a banner, not a blank screen). */
 function PagesMineTab<Row extends PageListRow>(
-  { pages, error, t, sort, setSort, columns }:
-    { pages: Row[]; error: string | null; t: Translate; sort: DataTableSortState; setSort: (next: DataTableSortState) => void; columns: DataTableColumn<Row>[] }
+  { pages, error, t, sort, setSort, columns, createPage, creating }:
+    { pages: Row[]; error: string | null; createPage: () => void; creating: boolean; t: Translate; sort: DataTableSortState; setSort: (next: DataTableSortState) => void; columns: DataTableColumn<Row>[] }
 ) {
   return (
     <>
@@ -224,6 +226,13 @@ function PagesMineTab<Row extends PageListRow>(
             <div className="empty-state">
               <p>{t("No pages yet.")}</p>
               <p className="page-description">{t("Create your first page to get started.")}</p>
+              <button
+                onClick={createPage}
+                disabled={creating}
+                {...agentHandle({ handle: "pages-new-empty" }, { role: "button", label: "Create a new page" })}
+              >
+                {creating ? t("Creating…") : t("New Page")}
+              </button>
             </div>
           </div>
         }
