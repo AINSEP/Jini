@@ -97,7 +97,7 @@ test('creates a plain-text draft and returns the exact review for approval', asy
   const service = harness([{ emailAddress: account }, draft, reviewed], { approve: true });
   const result = await service.call('mail.create_draft', { to: [recipient], subject: 'Status', body: 'Line one\nLine two' });
   assert.deepEqual(result.structuredContent, { ...version, threadId: 't1', body: 'Line one\nLine two',
-    bodyTruncated: false, sendReview: review });
+    bodyTruncated: false, sendReview: { ...review, attachments: '' } });
   assert.deepEqual(service.approvals, ['mail.create_draft']);
   assert.equal(service.seen[1].method, 'POST');
   const { raw, threadId } = JSON.parse(service.seen[1].body).message;
@@ -125,7 +125,7 @@ test('replaces the current plain draft while keeping the subject and sender', as
     payload: { mimeType: 'text/plain', headers: headers({ From: account, Subject: 'Status' }) } } };
   const service = harness([current, draft, reviewed], { approve: true });
   const result = await service.call('mail.update_draft', { ...version, to: [recipient], body: 'edited' });
-  assert.deepEqual(result.structuredContent, { ...version, threadId: 't1', body: 'edited', bodyTruncated: false, sendReview: review });
+  assert.deepEqual(result.structuredContent, { ...version, threadId: 't1', body: 'edited', bodyTruncated: false, sendReview: { ...review, attachments: '' } });
   assert.equal(service.seen[1].url.pathname, '/gmail/v1/users/me/drafts/d1');
   assert.equal(service.seen[1].method, 'PUT');
   const { raw } = JSON.parse(service.seen[1].body).message;
@@ -148,7 +148,7 @@ test('submits the exact reviewed MIME when the draft has not changed', async () 
     { id: 'sent1', threadId: 't1' }], { approve: true });
   const result = await service.call('mail.send_draft', { ...version, ...review });
   assert.deepEqual(result.structuredContent, { sent: true, messageId: 'sent1', threadId: 't1' });
-  assert.deepEqual(service.seen.slice(0, 2).map(({ url }) => url.searchParams.get('format')), ['metadata', 'raw']);
+  assert.deepEqual(service.seen.slice(0, 2).map(({ url }) => url.searchParams.get('format')), ['full', 'raw']);
   assert.equal(service.seen[2].url.pathname, '/gmail/v1/users/me/drafts/send');
   assert.deepEqual(JSON.parse(service.seen[2].body), { id: 'd1', message: { raw, threadId: 't1' } });
 });
@@ -184,4 +184,31 @@ test('requires a host credential and denies every unapproved write before contac
   }
   assert.deepEqual(service.approvals, ['mail.create_draft', 'mail.update_draft', 'mail.send_draft']);
   assert.deepEqual(service.seen, []);
+});
+
+const attached = { ...reviewed, message: { ...reviewed.message, payload: { mimeType: 'multipart/mixed',
+  headers: headers(review), parts: [
+    { mimeType: 'text/plain', filename: '', body: { size: 4 } },
+    { mimeType: 'application/pdf', filename: 'report.pdf', body: { attachmentId: 'a1', size: 2048 } },
+  ] } } };
+const listing = '"report.pdf" (application/pdf, 2048 bytes)';
+
+test('the send review lists attachments and a different list is refused before sending', async () => {
+  const service = harness([attached, attached, { ...draft, message: { ...draft.message, raw: 'fixture-mime' } },
+    { id: 'sent1', threadId: 't1' }], { approve: true });
+  const refused = await service.call('mail.send_draft', { ...version, ...review });
+  assert.equal(refused.content[0].text,
+    `The attachments differ from the approved review. The draft now has: ${listing}. Review the draft again.`);
+  assert.equal(service.seen.length, 1);
+  const sent = await service.call('mail.send_draft', { ...version, ...review, attachments: listing });
+  assert.equal(sent.structuredContent.sent, true);
+});
+
+test('too many attachments to show leaves no send review', async () => {
+  const parts = Array.from({ length: 20 }, (_, index) =>
+    ({ mimeType: 'application/pdf', filename: `attachment-${index}.pdf`, body: { size: 1 } }));
+  const crowded = { ...attached, message: { ...attached.message, payload: { ...attached.message.payload, parts } } };
+  const service = harness([{ emailAddress: account }, draft, crowded], { approve: true });
+  const result = await service.call('mail.create_draft', { to: [recipient], subject: 'Status', body: 'body' });
+  assert.equal(result.structuredContent.sendReview, null);
 });

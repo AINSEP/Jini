@@ -25,9 +25,26 @@ async function readVersion(request, { draftId, messageId }, format) {
   return draft.message;
 }
 
-function reviewHeaders(payload) {
+function leafParts(part) {
+  // An attached message has parts of its own but is one file to the reader.
+  return part?.parts?.length && !part.filename ? part.parts.flatMap(leafParts) : [part];
+}
+
+function isAttachment({ filename, mimeType } = {}) {
+  return Boolean(filename) || Boolean(mimeType) && !/^(text\/(plain|html)$|multipart\/)/.test(mimeType);
+}
+
+// Names are quoted so that one file cannot pose as two entries.
+function listAttachments(payload) {
+  return leafParts(payload).filter(isAttachment)
+    .map(part => `${JSON.stringify(part.filename || 'unnamed')} (${part.mimeType}, ${part.body?.size ?? 0} bytes)`)
+    .join('; ');
+}
+
+function reviewDraft(payload) {
   const fields = reviewFields.map(name => [name, displayHeader(header(payload, name))]);
-  // A confirmation must show every recipient and the complete subject.
+  fields.push(['attachments', listAttachments(payload)]);
+  // A confirmation must show every recipient, the complete subject and every attachment.
   if (fields.some(([, value]) => excerpt(value, 480).truncated)) return null;
   return Object.fromEntries(fields);
 }
@@ -37,8 +54,9 @@ async function reviewSavedDraft(request, { id: draftId, message }, body) {
   const preview = excerpt(body, 5200);
   let sendReview = null;
   try {
-    const current = await readVersion(request, { draftId, messageId }, 'metadata');
-    sendReview = reviewHeaders(current.payload);
+    // Metadata reads omit the parts that name the attachments.
+    const current = await readVersion(request, { draftId, messageId }, 'full');
+    sendReview = reviewDraft(current.payload);
   } catch {
     // Saving succeeded. Return the draft even when it cannot be reviewed for sending.
   }
@@ -96,15 +114,18 @@ export async function updateDraft(request, input) {
 }
 
 function checkReview(review, input) {
-  // The approval is tied to both draft IDs and an exact set of displayed headers.
+  // The approval is tied to both draft IDs and an exact set of displayed fields.
   if (!review?.to || !review.from || reviewFields.some(name => review[name] !== input[name])) {
     throw new MailError('The sender, recipients, or subject differ from the approved review. Review the draft again.');
+  }
+  if ((input.attachments ?? '') !== review.attachments) {
+    throw new MailError(`The attachments differ from the approved review. The draft now has: ${review.attachments || 'none'}. Review the draft again.`);
   }
 }
 
 export async function sendDraft(request, input) {
-  const metadata = await readVersion(request, input, 'metadata');
-  checkReview(reviewHeaders(metadata.payload), input);
+  const current = await readVersion(request, input, 'full');
+  checkReview(reviewDraft(current.payload), input);
   const { raw, threadId } = await readVersion(request, input, 'raw');
   // Without the reviewed MIME, the provider could send a newer revision by draft ID alone.
   if (typeof raw !== 'string' || !raw) throw new MailError('The mailbox did not return the reviewed draft contents.');

@@ -8,8 +8,8 @@ parent message and verify whether Reply-To or From names the intended recipient.
 Ask for clarification when the recipients or commitments are ambiguous.
 
 Use mail.create_draft with the parent message ID, explicit recipients, and a
-plain-text body. Show the sender, recipients, subject, and complete body for
-review. If the preview is incomplete, direct the user to the mailbox to review
+plain-text body. Show the sender, recipients, subject, attachments, and
+complete body for review. If the preview is incomplete, direct the user to the mailbox to review
 it. Use mail.update_draft with the current draft and message IDs to revise it.
 
 Send only after the user explicitly requests delivery and the host approves the
