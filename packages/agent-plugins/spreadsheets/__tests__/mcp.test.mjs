@@ -81,7 +81,7 @@ test('the installed launcher advertises tools and requires the generic granted a
   const client = await connect(t);
   assert.deepEqual(client.getServerVersion(), { name: 'spreadsheets', version: manifest.version });
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map(tool => tool.name), ['spreadsheet_load', 'spreadsheet_tables', 'spreadsheet_describe', 'spreadsheet_query', 'spreadsheet_export']);
+  assert.deepEqual(tools.map(tool => tool.name), ['spreadsheet_load', 'spreadsheet_tables', 'spreadsheet_describe', 'spreadsheet_query', 'spreadsheet_signals', 'spreadsheet_export']);
   for (const tool of tools) {
     assert.match(tool.description, /^.{1,120}\nUse when: [^\n]+\nDon't use when: [^\n]+\nArguments: [^\n]+\nReturns: [^\n]+\nSide effects: [^\n]+\nFails when: /);
     assert.equal(tool._meta['jini.ai/search'].queries.length, 3);
@@ -184,6 +184,23 @@ test('a real XLSX and JSON join supports filters, derive, grouped rollup, pivot,
   const csv = await call(client, 'spreadsheet_export', { table: 'sales', steps, format: 'csv' });
   assert.deepEqual(csv, { fileName: 'sales.csv', mediaType: 'text/csv', data: 'Group,Jan,Feb\nSearch,,50\nEmail,30,20\n', rowCount: 2 });
   assert.equal((await call(client, 'spreadsheet_describe', { table: 'sales' })).rowCount, 4);
+});
+
+test('ranks the column that predicts the target first and names a wrong argument', async t => {
+  const client = await connect(t);
+  const rows = Array.from({ length: 40 }, (_, index) => {
+    const plan = index % 4 < 2 ? 'free' : 'paid';
+    return `${plan},${index % 3},${plan === 'free' ? 'yes' : 'no'}`;
+  });
+  await load(client, 'users.csv', ['plan,noise,churned', ...rows].join('\n'), 'users');
+  const ranked = await call(client, 'spreadsheet_signals', { table: 'users', target: 'churned', positive: 'yes' });
+  assert.equal(ranked.measure, 'auc');
+  assert.equal(ranked.average, 0.5);
+  assert.deepEqual(ranked.columns[0], { column: 'plan', heldOut: 1, levels: [
+    { value: 'free', rows: 20, average: 1, lift: 2 }, { value: 'paid', rows: 20, average: 0, lift: 0 },
+  ] });
+  const wrong = await call(client, 'spreadsheet_signals', { table: 'users' });
+  assert.match(wrong.error.message, /target/);
 });
 
 test('invalid imports preserve the existing table and invalid steps identify their position', async t => {
