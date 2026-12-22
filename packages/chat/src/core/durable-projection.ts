@@ -96,12 +96,24 @@ function savedFailureReason(events: ChatMessage['events']): string | null {
   return failure ? failureReason({ failure }) : null;
 }
 
+const VISIBLE_REASON_LIMIT = 200;
+
+/** The one line that says what went wrong, from whatever the record has. */
+function visibleFailureLine({ failure }: { failure: NonNullable<ReturnType<typeof savedFailureRecord>> }): string | undefined {
+  const { vendorMessage, stderrTail, status, exitCode, signal } = failure;
+  const line = vendorMessage?.split('\n', 1)[0]?.trim()
+    || stderrTail?.split('\n').findLast((entry) => entry.trim())?.trim()
+    || (status && `HTTP ${status}`)
+    || (exitCode === undefined ? signal : `exit ${exitCode}`);
+  return line && line.length > VISIBLE_REASON_LIMIT ? `${line.slice(0, VISIBLE_REASON_LIMIT)}…` : line;
+}
+
 /** A recorded failure split for display. `reason` is null when there is no message of its own or the
  * reply already says it; `details` is the whole diagnostic, for copying. */
 export function terminalFailureParts({ message }: { message: ChatMessage }, _optional = {}): { reason: string | null; code: string; details: string } | null {
   const failure = message.runStatus === 'failed' ? savedFailureRecord(message.events) : null;
   if (!failure) return null;
-  const reason = failure.vendorMessage?.split('\n', 1)[0]?.trim();
+  const reason = visibleFailureLine({ failure });
   return {
     reason: reason && !message.content.includes(reason) ? reason : null,
     code: failure.code,

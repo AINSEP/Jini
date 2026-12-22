@@ -49,3 +49,12 @@ it('says a recorded failure once and keeps exit details for Copy details', () =>
   expect(screen.queryByText(/exit 7|stack line/)).toBeNull();
   expect(screen.getByRole('button', { name: 'Copy details' })).toBeInTheDocument();
 });
+
+it('shows the last stderr line when a failure has no message of its own', () => {
+  const message: ChatMessage = { id: 's', role: 'assistant', content: '', runStatus: 'failed', events: [{
+    kind: 'status', code: 'AGENT_EXECUTION_FAILED', label: 'raw',
+    failure: { code: 'AGENT_EXECUTION_FAILED', exitCode: 7, stderrTail: 'stack line\ndisk is full\n' },
+  }] };
+  render(<MessageRow message={message} />);
+  expect(screen.getByRole('status')).toHaveTextContent('disk is full (AGENT_EXECUTION_FAILED)');
+});
