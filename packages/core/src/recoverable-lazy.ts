@@ -13,8 +13,8 @@ export interface RecoverableLazyReact {
 
 /** Read on demand, so server rendering can leave both absent. */
 export interface RecoverableLazyBrowser {
-  window?: Parameters<typeof reloadCurrentTab>[0];
-  document?: Parameters<typeof staleChunkTitle>[1];
+  window?: Parameters<typeof reloadCurrentTab>[0] | undefined;
+  document?: Parameters<typeof staleChunkTitle>[1] | undefined;
 }
 
 /** Bind the loader once, then call the result for each view it loads. */
