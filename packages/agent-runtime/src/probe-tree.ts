@@ -3,6 +3,11 @@
  */
 import type { ChildProcess } from 'node:child_process';
 
+/** @returns Whether the child has exited or was ended by a signal. */
+function hasEnded(child: Pick<ChildProcess, 'exitCode' | 'signalCode'>): boolean {
+  return child.exitCode != null || child.signalCode != null;
+}
+
 /**
  * Signals the probe's process group, or only the child when it does not lead one (Windows).
  * Does nothing once the child has been reaped: its pid may already belong to another process.
@@ -15,7 +20,7 @@ export function killProbeTree(
   { child, signal }: { child: Pick<ChildProcess, 'pid' | 'exitCode' | 'signalCode' | 'kill'> | undefined; signal: NodeJS.Signals },
   { ownGroup = false, signalProcess = process.kill }: { ownGroup?: boolean; signalProcess?: typeof process.kill } = {},
 ): void {
-  if (!child || child.exitCode != null || child.signalCode != null) return;
+  if (!child || hasEnded(child)) return;
   if (ownGroup && child.pid !== undefined && child.pid > 1) {
     try {
       signalProcess(-child.pid, signal);
