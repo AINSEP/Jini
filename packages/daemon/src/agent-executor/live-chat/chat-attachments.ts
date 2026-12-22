@@ -1,7 +1,26 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { copyFile, mkdir, mkdtemp, realpath } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readdir, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
+import { isProcessAlive } from '@jini-ai/platform';
+
+const PREFIX = 'jini-chat-attachments-';
+const OWNED = /^jini-chat-attachments-(\d+)-/;
+
+/**
+ * Removes parent folders left by processes that ended without closing. A live or reused pid keeps its
+ * folder; one this user may not remove stays where it is.
+ */
+export async function sweepChatAttachments(
+  _required: Record<string, never> = {},
+  { directory = tmpdir(), isAlive = isProcessAlive }: { directory?: string; isAlive?: (pid: number) => boolean } = {},
+): Promise<void> {
+  for (const name of await readdir(directory)) {
+    const owner = OWNED.exec(name);
+    if (!owner || isAlive(Number(owner[1]))) continue;
+    await rm(join(directory, name), { recursive: true, force: true }).catch(() => {});
+  }
+}
 
 export interface ChatAttachmentTurn {
   readonly key: string;
@@ -24,10 +43,21 @@ export interface StagedChatAttachments {
  */
 export function createChatAttachments() {
   let root: Promise<string> | undefined;
+  let closed = false;
   // A private, randomly named parent: another OS user cannot create it first in a shared temp folder.
-  const rootDir = () => root ??= mkdtemp(join(tmpdir(), 'jini-chat-attachments-')).then(path => realpath(path));
+  // The pid in the name is how a later process knows it may sweep the folder.
+  const rootDir = () => {
+    if (closed) throw new Error('Chat attachments are closed.');
+    return root ??= mkdtemp(join(tmpdir(), `${PREFIX}${process.pid}-`)).then(path => realpath(path));
+  };
+  /** Removes every chat's folder. Nothing is staged afterwards. */
+  async function close(): Promise<void> {
+    closed = true;
+    const created = await root?.catch(() => undefined);
+    if (created) await rm(created, { recursive: true, force: true });
+  }
 
-  return async function stage({ key, prompt, imagePaths = [], extraAllowedDirs = [] }: ChatAttachmentTurn): Promise<StagedChatAttachments> {
+  return Object.assign(async function stage({ key, prompt, imagePaths = [], extraAllowedDirs = [] }: ChatAttachmentTurn): Promise<StagedChatAttachments> {
     const images = imagePaths.filter(Boolean);
     const folder = join(await rootDir(), createHash('sha256').update(key).digest('hex').slice(0, 32));
     await mkdir(folder, { recursive: true, mode: 0o700 });
@@ -40,5 +70,5 @@ export function createChatAttachments() {
     // A folder the message itself names also holds other attached files, so it stays granted.
     const kept = extraAllowedDirs.filter(dir => !uploadDirs.has(dir) || prompt.includes(dir));
     return { imagePaths: copies, extraAllowedDirs: [...kept, folder], copies };
-  };
+  }, { close });
 }

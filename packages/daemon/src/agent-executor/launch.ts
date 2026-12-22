@@ -45,7 +45,7 @@ import { resolveSystemPromptOverlayDelivery } from './launch-arguments.js';
 import { defaultLiveChats, resolveLiveChatsOptions } from './live-chat/options.js';
 import { createLiveChatRegistry, type LiveChatRegistry } from './live-chat/registry.js';
 import { handoffLaunch } from './launch-child.js';
-import { createChatAttachments } from './live-chat/chat-attachments.js';
+import { createChatAttachments, sweepChatAttachments } from './live-chat/chat-attachments.js';
 import { computeRuntimeContext, enforceFilesystemRuntime, prepareLaunchInvocation, sessionRuntimeContext, stageLaunchConfiguration } from './launch-configuration.js';
 import { prepareLaunchMcp, withPrivateMcpJsonPath, type LaunchMcpResources } from './launch-mcp.js';
 import { createFilesystemCleanup, defaultCleanupFailureSink } from './event-cleanup.js';
@@ -622,6 +622,14 @@ export function liveChatBinding(options: NonNullable<Parameters<typeof createAge
   return { liveChats: defaultLiveChats({ ...liveChats, peerTurns: liveChats?.peerTurns ?? peerTurns, ...hooks }) };
 }
 
+/** Runs in the background at start, so folders left by a crashed process do not pile up. */
+function sweepEndedAttachmentFolders({ enabled, logger }: { enabled: boolean; logger: ExecutorScope['logger'] }, _optional = {}) {
+  if (!enabled) return;
+  void sweepChatAttachments().catch(error => {
+    logger.warn({ message: `LIVE_CHAT_ATTACHMENT_SWEEP_FAILED: ${error instanceof Error ? error.message : String(error)}. Folders left by ended processes stay in the temporary directory.` });
+  });
+}
+
 /** Assembly holds injected host services and bounded run/session state. */
 function createExecutorScope({ options }: { options: CreateAgentExecutorOptions }, _optional = {}): ExecutorScope {
   const { lifecycle, agentRuntime, runtime } = options;
@@ -647,6 +655,7 @@ function createExecutorScope({ options }: { options: CreateAgentExecutorOptions 
   const liveRunRelays = new Map<string, RunMessageRelay>();
   // One warning per agent/session across spawned turns. Bound retention in long-lived daemons.
   const warnedAcpSessions = new Set<string>();
+  sweepEndedAttachmentFolders({ enabled: Boolean(liveChats), logger });
   return {
     options, logger, lifecycle, agentRuntime, runtime, hostEnv, failBeforeSpawn, cleanupFilesystemTemp,
     ...(liveChats ? { warm: createLiveChatRegistry(liveChats, {
@@ -730,5 +739,16 @@ export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOption
     },
   });
 
-  return { run, ...messaging, ...(scope.warm ? { closeLiveChats: scope.warm.close, closeWarmSessions: scope.warm.close } : {}) };
+  return { run, ...messaging, ...liveChatControls({ scope }) };
+}
+
+/** A full shutdown also removes the attachment folders, after the processes that read them have stopped. */
+function liveChatControls({ scope }: { scope: ExecutorScope }, _optional = {}): Pick<AgentExecutor, 'closeLiveChats' | 'closeWarmSessions'> {
+  const { warm } = scope;
+  if (!warm) return {};
+  const close: NonNullable<AgentExecutor['closeLiveChats']> = async input => {
+    await warm.close(input);
+    if (input.shutdown && !input.idleOnly && !input.afterTurn) await scope.chatAttachments.close();
+  };
+  return { closeLiveChats: close, closeWarmSessions: close };
 }
