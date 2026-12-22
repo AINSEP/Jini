@@ -44,7 +44,8 @@ function listAttachments(payload) {
 function reviewDraft(payload) {
   const fields = reviewFields.map(name => [name, displayHeader(header(payload, name))]);
   fields.push(['attachments', listAttachments(payload)]);
-  // A confirmation must show every recipient, the complete subject and every attachment.
+  // A confirmation must show every recipient and the complete subject.
+  // Attachments are held to the same rule.
   if (fields.some(([, value]) => excerpt(value, 480).truncated)) return null;
   return Object.fromEntries(fields);
 }
