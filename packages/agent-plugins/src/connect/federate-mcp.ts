@@ -71,13 +71,14 @@ import type { createAgentPluginLifecycle } from "../lifecycle/index.js";
  * 1b. **EXCEPT A STALE ROW THIS SAME PLUGIN PROVISIONED AND NOBODY USED.** When a plugin update
  *    changes a server's url or auth mode, a row the plugin provisioned earlier is re-provisioned from
  *    the new declaration (deleted, then saved fresh) — but only while it is still exactly what
- *    provisioning left behind: never enabled, both tool lists empty. Otherwise the new url could
+ *    provisioning left behind: never saved again since (`version` 1), or still at the older defaults
+ *    (disabled, both tool lists empty), and never signed in to. Otherwise the new url could
  *    never reach an existing site, and `apply-connect-defaults.ts` (which grants defaults only when
  *    the row's url equals the declared one) would never fire there. Any sign-in state on such a row
  *    was minted for the old endpoint and is dropped with it. A saved access token on a server that
  *    declares `tokenAuth` counts as the declared auth mode, so it is only dropped when the url
- *    itself changes. A row that is enabled or has any tool
- *    granted is the operator's, and stays byte-identical as above.
+ *    itself changes. A row a person has edited or signed in to
+ *    is the operator's, and stays byte-identical as above.
  *
  * 2. New rows start enabled with full tool grants. OAuth and token authentication are
  *    handled by the existing external connection owner. Per-call confirmation still applies.
@@ -423,10 +424,9 @@ function stdioSaveFields({ args = [], cwd, env }: NonNullable<PlannedAgentPlugin
 }
 
 /** Whether a row this same plugin provisioned still sits at an endpoint or auth mode the plugin no
- *  longer declares AND nobody has used it yet (never enabled, both tool lists empty, no saved
- *  secret). Such a row holds nothing an operator chose, only provisioning's own defaults plus, at
- *  most, a registered OAuth client minted for the OLD endpoint, which must not carry over to the new
- *  one. It is re-provisioned from the current declaration (rule 1b in this file's header).
+ *  longer declares AND nobody has edited or signed in to it. Such a row holds nothing an operator
+ *  chose, only provisioning's own defaults. It is re-provisioned from the current declaration (rule
+ *  1b in this file's header).
  *  @complexity O(1) plus two short JSON parses. */
 function isStaleUntouchedProvisioning({ existing, planned, projections }: { existing: AgentPluginMcpRecord; planned: PlannedAgentPluginMcpUpsert; projections: AgentPluginMcpProjections }, _options = {}): boolean {
   // Saved tokens (OAuth or a pasted access token) mean someone signed in: the row may differ from
@@ -438,7 +438,16 @@ function isStaleUntouchedProvisioning({ existing, planned, projections }: { exis
   // (e.g. saved while an operator keeps the plugin off) — Codex review 2026-09-29.
   const authModeMatches = existing.authMode === planned.authMode || (planned.acceptsAccessToken && projections.hasStaticAccessToken(existing));
   const declarationChanged = !matchesProvisionedTarget(existing, planned) || !authModeMatches;
-  return declarationChanged && !existing.enabled && isEmptyJsonList({ raw: existing.allowedToolNames }) && isEmptyJsonList({ raw: existing.writeAllowedToolNames });
+  return declarationChanged && isUneditedProvisioning(existing);
+}
+
+/** Whether a provisioned row still holds only what provisioning wrote. `version` starts at 1 and every
+ *  save, approval or revocation advances it, so 1 means no person has changed the row, whatever its
+ *  defaults were. Rows from before new rows started enabled are recognized by their old defaults
+ *  (disabled, both tool lists empty) at any version. @complexity O(1) plus two short JSON parses. */
+function isUneditedProvisioning(existing: AgentPluginMcpRecord): boolean {
+  if (existing.version === 1) return true;
+  return !existing.enabled && isEmptyJsonList({ raw: existing.allowedToolNames }) && isEmptyJsonList({ raw: existing.writeAllowedToolNames });
 }
 
 /** A stored JSON tool list that is null, blank, `[]`, or unreadable (the store reads those as `[]`).

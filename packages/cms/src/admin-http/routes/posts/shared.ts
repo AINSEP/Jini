@@ -1,6 +1,6 @@
 import type { CommandMutation, ExecuteCommandDeps } from "@jini-ai/core/contracts/events";
 import { ok, type JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
-import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
+import { RouteRefusalError, rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
 import { DuplicateCommandError, ForbiddenError, executeCommand } from "../../../core/commands/command.js";
 
@@ -185,6 +185,7 @@ export async function handleContentCreate(
   { summary, family }: { summary: string; family: string },
 ) {
   const actorId = contentWriteActorId({ context, family });
+  refuseHtmlBodyOnCreate({ body: input.body, family });
   const id = deps.commandDeps.idGen.newId();
   try {
     const result = await runContentCommand({ deps, command: {
@@ -201,6 +202,20 @@ export async function handleContentCreate(
       messageRung({ matches: deps.postErrors.isConflict, status: 409 }, { code: "SLUG_CONFLICT" }),
     ] }, { rejectPluginHookFailure: deps.rejectPluginHookFailure });
   }
+}
+
+/**
+ * A create stores only a document body, so an HTML one used to be dropped behind a 201. It is refused
+ * instead, naming the call that does store it. Empty or null HTML carries nothing to lose and passes.
+ * @complexity O(1).
+ */
+function refuseHtmlBodyOnCreate({ body, family }: { body: unknown; family: string }, _optional: Record<string, never> = {}): void {
+  const { bodyFormat, bodyHtml } = (body ?? {}) as { bodyFormat?: unknown; bodyHtml?: unknown };
+  if (bodyFormat !== "html" && !bodyHtml) return;
+  const next = family === "pages"
+    ? "create the page without it, then PUT its HTML to /pages/:pageId/html"
+    : "send 'bodyJson' instead; a post cannot have an HTML body";
+  rejectRoute({ status: 400, error: `'bodyFormat: "html"' and 'bodyHtml' are not stored on create: ${next}`, code: "VALIDATION_ERROR" });
 }
 
 /** An entry as the page routes see it: the version plus the kind the page check reads. */

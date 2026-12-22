@@ -58,6 +58,19 @@ const MENU_UPDATE_TREE_ERROR_MAPPINGS: readonly MenuErrorMapping[] = [
 ];
 
 /**
+ * The version the caller read. A missing one is a 400 naming the field: defaulting it to 0 answered
+ * "modified concurrently", which sent callers looking for a second editor that did not exist.
+ * @complexity O(1).
+ */
+function requiredMenuVersion({ value }: { value: unknown }, _optional: Record<string, never> = {}): number {
+  const version = typeof value === "number" || (typeof value === "string" && value.trim() !== "") ? Number(value) : Number.NaN;
+  if (!Number.isInteger(version) || version < 0) {
+    rejectRoute({ status: 400, error: "'expectedVersion' is required: send the menu's current version, a whole number, as read from GET", code: "VALIDATION_ERROR" });
+  }
+  return version;
+}
+
+/**
  * The PUT body read off the untyped body. `items` may be omitted only by an HTML-mode write
  * (`mode`/`html` sent), which keeps the stored tree; anything else without an array is the 400.
  * @complexity O(1).
@@ -69,7 +82,7 @@ function parseMenuTreeBody({ body, menuId }: { body: Record<string, unknown>; me
   return {
     menuId,
     items: body.items as NavItemNode[] | undefined,
-    expectedVersion: Number(body.expectedVersion ?? 0),
+    expectedVersion: requiredMenuVersion({ value: body.expectedVersion }),
     title: typeof body.title === "string" ? body.title : undefined,
     slug: typeof body.slug === "string" ? body.slug : undefined,
     authoring,

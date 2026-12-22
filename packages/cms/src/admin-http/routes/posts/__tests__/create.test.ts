@@ -46,6 +46,20 @@ describe("posts create spec", () => {
     expect(JSON.stringify(record)).toContain("principal-1");
   });
 
+  it.each([{ bodyFormat: "html" }, { bodyHtml: "<p>Hi</p>" }])("refuses an HTML body %j instead of answering 201 without it", async (html) => {
+    const f = fixture();
+    expect(await refusalOf(() => run(f, { body: { title: "Hello", ...html }, idempotencyKey: undefined }))).toEqual({ status: 400, body: {
+      error: "'bodyFormat: \"html\"' and 'bodyHtml' are not stored on create: send 'bodyJson' instead; a post cannot have an HTML body", code: "VALIDATION_ERROR",
+    } });
+    expect([f.created.length, f.gateway.drains.length]).toEqual([0, 0]);
+  });
+
+  it("still creates when the HTML field is empty", async () => {
+    const f = fixture();
+    await run(f, { body: { title: "Hello", bodyFormat: "doc", bodyHtml: null }, idempotencyKey: undefined });
+    expect(f.created).toHaveLength(1);
+  });
+
   it("a denied gateway answers the 403 envelope and writes nothing", async () => {
     const f = fixture({ allow: false });
     const refusal = await refusalOf(() => run(f));
