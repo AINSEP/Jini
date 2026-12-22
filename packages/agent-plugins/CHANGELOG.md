@@ -43,7 +43,17 @@
 
 - Plugin persistent-state and memory locks held by an owner of unknown liveness go stale after 30 seconds.
 
-## Unreleased
+## 0.7.44
+
+- `mountOffice` forwards `deleteDeck` and `onRequestDelete` to Slides. Calendar event details show local dates and the last included all-day date. Catalog re-pinned.
+
+- Enabling an agent plugin now works on a connection that grants every tool ("*"). Each plugin tool's "Use when" line comes from the plugin's own description. `toolPermission` is optional, deprecated and ignored.
+
+- Restore search keywords and example requests dropped from tool metadata.
+
+- Carry operator disable decisions over bundled plugin renames and splits while preserving explicit successor choices and keeping shared successors active when an active predecessor needs them.
+
+- Give the eight scheduler tools titles, search keywords and example requests so tool search finds them.
 
 - Keep installed guidance tools' descriptions short regardless of the number of skills. Search still finds tools by skill name, and guidance responses still list the available skills.
 

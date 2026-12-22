@@ -288,8 +288,10 @@ describe('plugin package installation isolation', () => {
 
   it('keeps the catalog metadata-only and forbids even aliased plugin dependencies', () => {
     const catalog = { name: '@jini-ai/plugin-catalog' };
-    expect(() => check(catalog, [...docs, 'package/catalog.json'])).not.toThrow();
-    expect(() => check(catalog, [...docs, 'package/dist/index.js'])).toThrow('catalog must be metadata-only');
+    expect(() => check(catalog, [...docs, 'package/catalog.json', 'package/catalog.d.ts'])).not.toThrow();
+    for (const path of ['dist/index.js', 'catalog.js', 'dist/catalog.d.ts', 'other.d.ts']) {
+      expect(() => check(catalog, [...docs, `package/${path}`])).toThrow('catalog must be metadata-only');
+    }
     expect(() => check({ ...catalog, optionalDependencies: { hidden: 'npm:@jini-ai/plugin-payments-stripe@0.6.17' } }, docs))
       .toThrow('forbidden plugin dependency hidden');
   });

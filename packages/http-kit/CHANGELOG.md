@@ -287,7 +287,9 @@
 - Domain settings and daemon route packs moved to cms/http/settings and daemon/http. Origin validation is canonical in core and the read-only tool gate belongs to daemon.
 - Distribution includes runtime output, release documentation and required assets only. Process records and per-job neutrality checks are no longer part of the package surface.
 
-## Unreleased
+## 0.7.44
+
+- `registerBrowserObservabilityRoute` now replies `{ accepted, receipts }`. `receipts` holds one `{ ingressId, errorId }` per stored browser error, in batch order; `errorId` is passed to `reportError` as `context.incidentId`.
 
 ### Build compatibility
 

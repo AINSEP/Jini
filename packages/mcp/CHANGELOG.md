@@ -1,4 +1,16 @@
-## Unreleased
+## 0.7.44
+
+- Say in `external_mcp_test_connection` that, without live probing, a passing result means only that the saved configuration resolves.
+
+- Serve more than one MCP client from a `sessionMode` HTTP listener. A helper agent started by the main CLI now gets the run's tools instead of "Server already initialized". Only the main client receives the user's mid-run messages, and a run accepts up to 16 clients.
+
+- Saving a new stdio MCP server without `enabled` now saves it turned off instead of always being refused, and the result says so.
+
+- Fix `assertCommandSurface` in `@jini-ai/mcp/testing` failing against core 0.7.42 and later: input-recovery issues now carry `expectedType` and `receivedType`, and the fixture check compares only `kind` and `schema`.
+
+- Enabling an agent plugin now works on a connection that grants every tool ("*"). Each plugin tool's "Use when" line comes from the plugin's own description. `toolPermission` is optional, deprecated and ignored.
+
+- Restore everyday vocabulary on the tool definitions used at runtime.
 
 - Remove the host command admission hook. Registered commands share search, describe and dispatch across callers. Authored unavailable reasons are status in discovery.
 

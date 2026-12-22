@@ -1,4 +1,22 @@
-## Unreleased
+## 0.7.44
+
+- Keep Claude signed in and its saved sessions resumable when personal settings are off. App mode now relies on strict MCP configuration and `--setting-sources project,local` instead of a temporary `CLAUDE_CONFIG_DIR`, and warns when an older CLI lacks that flag. Claude's personal auto memory stays off in this mode.
+
+- Route diagnostics through the shared logger so the log-safety ratchet passes. The `routine-wake-reconcile-failed` log entry now reports the error's class and code instead of its message; the `onError` callback still receives the original error.
+
+- A page action refused because no browser tab is attached, or the attached tab does not offer it, now says so instead of reading as a policy denial.
+
+- Raw routes that answer their own 5xx after the failure was recorded now reach the client unchanged, with one incident record instead of two. New export: `markOwnedRouteAnswer`.
+
+- Restore everyday vocabulary on the tool definitions used at runtime.
+
+- Rename `RoutineHandlerRegistry` to `RoutineHandlerSet`. The old name stays as a deprecated alias.
+
+- A schedule can carry `grants.actions`, the exact tool calls its owner approved up front. A scheduled run makes each listed call once without another confirmation card. A different tool or input, a repeated call, a payment, an access grant, a manual run and an interactive run all still ask. An agent needs the owner's approval to add these actions, or to change the job, prompt or schedule they belong to. Hosts forward the new `RoutineJobContext.actionGate` on the run's `RunRef`, next to `scheduled` and `spendGate`.
+
+- Tool-gap auditing recognises the catalog tools under OpenCode's `jini_` prefix, so they are no longer recorded as gaps.
+
+- Return tool permission refusals as forbidden results across local and delegated execution without recording an incident or offering argument recovery.
 
 - Default CLI launches and live chats to personal CLI settings. Turn off Use personal settings to opt into app-scoped CLI configuration.
 
