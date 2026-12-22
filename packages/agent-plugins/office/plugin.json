@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "office",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "Mount Office pages, edit slides, and connect workspace document and spreadsheet catalogs.",
   "author": {
     "name": "Jini"
