@@ -8,6 +8,24 @@ interface ChooseAgentAffordance {
   base: string | undefined;
 }
 
+/** Clicks this pane's own picker trigger, so the picker keeps sole ownership of its open state. */
+function openRuntimePicker({ currentTarget }: MouseEvent<HTMLButtonElement>): void {
+  currentTarget.closest('.jini-chat-pane')?.querySelector<HTMLButtonElement>('.jini-composer .jini-runtime-trigger')?.click();
+}
+
+function ChatPaneChooseAgentButton({ base, t }: { base: string | undefined; t: (key: string) => string }): ReactNode {
+  return (
+    <button
+      {...agentHandleProps({}, { base, action: 'choose-agent', role: 'button', label: t('Select an agent') })}
+      type="button"
+      className="jini-chat-pane__error-action"
+      onClick={openRuntimePicker}
+    >
+      {t('Select an agent')}
+    </button>
+  );
+}
+
 /**
  * The `unavailable` banner's copy and, where reachable, its actual fix — distinguishing three
  * CLI-less states so a pointer at BYOK is never shown as an option that would not actually help:
@@ -28,24 +46,6 @@ interface ChooseAgentAffordance {
  * Where BYOK is not a real fix, a pane that shows the runtime picker (`chooseAgent`) also offers to
  * open it.
  */
-/** Clicks this pane's own picker trigger, so the picker keeps sole ownership of its open state. */
-function openRuntimePicker({ currentTarget }: MouseEvent<HTMLButtonElement>): void {
-  currentTarget.closest('.jini-chat-pane')?.querySelector<HTMLButtonElement>('.jini-composer .jini-runtime-trigger')?.click();
-}
-
-function ChatPaneChooseAgentButton({ base, t }: { base: string | undefined; t: (key: string) => string }): ReactNode {
-  return (
-    <button
-      {...agentHandleProps({}, { base, action: 'choose-agent', role: 'button', label: t('Select an agent') })}
-      type="button"
-      className="jini-chat-pane__error-action"
-      onClick={openRuntimePicker}
-    >
-      {t('Select an agent')}
-    </button>
-  );
-}
-
 function ChatPaneNoUsableCliMessage({
   chooseAgent,
   executionMode,
