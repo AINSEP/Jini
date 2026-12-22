@@ -105,6 +105,7 @@ export {
   type ToolResultMediaStoreOptions,
 } from './tool-result-media-offload.js';
 export { computeRetentionDelayMs, armWatchdogIfConfigured, armSlowRunWatchdogIfConfigured } from './run-lifecycle-timers.js';
+export type { RunWatchdogOptions, RunWatchdogExpiry } from './run-watchdog.js';
 export * from './ai-trace-lifecycle.js';
 export { type ConfirmationDecision, type ToolAuthorizationRequest, type ToolConfirmationRequest, type ExecutionDelegate, type ToolExecutionPhase, type ToolExecutionAuditEvent, type ToolExecutionAuditRecord, type ToolExecutionStatus, type ToolExecutionErrorKind, type ToolExecutionResult, type ToolExecutor, type PrepareToolGuidance, type CreateToolExecutorOptions } from './tool-executor-types.js';
 export { DEFAULT_MAX_AUDIT_RECORDS } from './tool-executor-audit.js';

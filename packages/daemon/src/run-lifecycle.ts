@@ -55,6 +55,7 @@ import {
   createTerminalRunTracker,
   createTerminalRunUntracker,
 } from './run-lifecycle-timers.js';
+import type { RunWatchdogOptions } from './run-watchdog.js';
 import {
   createRunCancelMethod,
   createRunFinishMethod,
@@ -79,6 +80,8 @@ export interface StartRunInput {
   readonly runId?: string;
   /** When set, arms an inactivity watchdog that fails the run permanently if no `emit()` occurs within this window. */
   readonly inactivityTimeoutMs?: number;
+  /** Startup limit, activity filter, input pauses, idle warning and success-after-usage for this run. */
+  readonly watchdog?: RunWatchdogOptions;
 }
 
 export interface StartRunResult {
@@ -133,7 +136,7 @@ export interface RunLifecycle {
   readFailureTrace?: ReturnType<typeof createRunFailureTrace>['readFailureTrace'];
   /** Rebuilds the in-memory run index from durable EventLog records. Hosts must await this once during boot before accepting run requests. */
   rehydrate(_args: Record<string, never>): Promise<void>;
-  start(requiredArgs: Pick<StartRunInput, "contextRef">, optionalArgs?: Pick<StartRunInput, "agentId" | "idempotencyKey" | "runId" | "inactivityTimeoutMs">): Promise<StartRunResult>;
+  start(requiredArgs: Pick<StartRunInput, "contextRef">, optionalArgs?: Pick<StartRunInput, "agentId" | "idempotencyKey" | "runId" | "inactivityTimeoutMs" | "watchdog">): Promise<StartRunResult>;
   get(args: { readonly runId: string }): Promise<RunStatus | undefined>;
   list(args: Record<string, never>, optionalArgs?: { readonly contextRef?: string }): Promise<readonly RunStatus[]>;
   /** Records cancellation intent. Idempotent — cancelling an already-terminal run is a no-op, not an error. */
