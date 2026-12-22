@@ -526,13 +526,15 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 
 [README](packages/platform/README.md) · [Exports](CAPABILITIES-INDEX.md#jini-aiplatform)
 
+After `runProgram` rejects, read the bounded stderr from `stderr` on the original run promise.
+
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/platform/installer` | Download SHA-256-pinned HTTPS files and publish checked tar.gz installations. | `installPinnedRelease`, `downloadPinnedRelease`, `ReleaseInstallError` |
 | `@jini-ai/platform/sandbox` | Confine locally launched programs and watch their process-tree memory and staged disk use. | `platformSandbox`, `createConfinement`, `runConfined`, `SandboxUnavailable` |
 | `@jini-ai/platform/sandbox/macos` | Build and run a macOS Seatbelt profile for explicitly allowed read and write paths. | `macSandbox`, `macProfile`, `literal` |
 | `@jini-ai/platform/sandbox/linux` | Run local programs in Bubblewrap after verifying namespace and seccomp isolation. | `linuxSandbox`, `lockdownSource` |
-| `@jini-ai/platform/process` | Run an absolute executable with PATH empty by default or set by the caller, bounded stdout, a timeout and POSIX process-group cleanup. Read bounded rejection stderr on the original run promise. | `runProgram`, `ProgramRun.stderr`, `ProgramRefusal` |
+| `@jini-ai/platform/process` | Run an absolute executable with PATH empty by default or set by the caller, bounded stdout, a timeout and POSIX process-group cleanup. | `runProgram`, `ProgramRefusal` |
 | `@jini-ai/platform` | Process supervision, PTYs, readiness and public URL/DNS guards. | `spawnBackgroundProcess`, `createTerminalService`, `assertSafePublicUrl`, `createValidatingLookup` |
 | `@jini-ai/platform/fs` | Atomic file and JSON writes, path containment, env lines, file locks, directory registries, PID leases and verified moves. | `writeFileAtomic`, `writeJsonFileAtomicAsync`, `resolvePathWithin`, `upsertEnvLine`, `resolveDirectoryHome`, `createNodeDirectoryWorkspace`, `createDirectoryRegistry`, `createDirectoryRunningLock`, `selectWorkspaceDirectory`, `moveDirectoryVerified`, `moveDirectoryVerifiedAsync` |
 | `@jini-ai/platform/shell` | Run direct executable arguments with a caller-supplied environment and bounded raw output, or buffer text commands. | `execFileBytes`, `execFileBuffered` |
