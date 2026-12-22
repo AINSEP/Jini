@@ -268,7 +268,8 @@ describe('live chat registry', () => {
     expect(addresses).toContain('addr-a');
     const input = { runId: 'r2', agentId: 'claude', cwd: '/w', prompt: 'hi', liveChat: { ...chatB, principalId: 'ben' } };
     expect(await h.registry.preparePrompt({ def: LIVE_DEF, input })).toBe('hi');
-    expect(h.sessions[0]!.stopped).toBe(true);
+    // r1 is still answering, so its process stays up until that turn ends.
+    expect(h.sessions[0]!.stopped).toBe(false);
     expect(inbox.release).toHaveBeenCalledWith({ address: 'addr-a' });
     expect(held).toEqual(addresses);
     expect(await h.acquire('r3', chatA)).toBeUndefined();
@@ -280,6 +281,35 @@ describe('live chat registry', () => {
       expect(held).toEqual(addresses);
       expect(locked.warnings).toEqual([]);
     }
+    h.sessions[0]!.finish();
+    await vi.waitFor(() => expect(h.sessions[0]!.stopped).toBe(true));
+  });
+
+  it('runs a queued turn one-shot, without rebinding, when the lock lands during the running turn', async () => {
+    const h = harness();
+    await h.acquire('r1', chatA);
+    const queued = h.acquire('r2', chatA);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    await h.registry.preparePrompt({ def: LIVE_DEF, input: { runId: 'r3', agentId: 'claude', cwd: '/w', prompt: 'hi', liveChat: { ...chatB, principalId: 'ben' } } });
+    expect(h.sessions[0]!.stopped).toBe(false);
+    h.sessions[0]!.finish();
+    expect(await queued).toBeUndefined();
+    expect(h.sessions[0]!.binds).toEqual(['r1']);
+    expect(h.sessions[0]!.stopped).toBe(true);
+    expect(h.sessions).toHaveLength(1);
+  });
+
+  it('gives a run with liveChat false no identity, so it cannot lock the owner out', async () => {
+    const h = harness();
+    await h.acquire('r1', chatA);
+    h.sessions[0]!.finish();
+    const input = { runId: 'r2', agentId: 'claude', cwd: '/w', prompt: 'hi', liveChat: false as const, resumeSessionId: 's1',
+      warmChat: { workspaceId: 'w', principalId: 'ben', chatId: 'b', siteName: 'site' } };
+    expect(h.registry.derive(input)).toBeUndefined();
+    expect(await h.registry.preparePrompt({ def: LIVE_DEF, input })).toBe('hi');
+    expect(h.sessions[0]!.stopped).toBe(false);
+    expect(h.warnings).toEqual([]);
+    expect(await h.acquire('r3', chatA)).toBeDefined();
   });
 });
 

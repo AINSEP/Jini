@@ -171,8 +171,13 @@ export type ArgvPromptVariants = {
 };
 
 export interface AgentExecutorRunInput extends AgentConfigHomeOptions {
-  /** Trusted host identity, never inferred from prompt text or CLI frames. */
-  readonly liveChat?: import('./live-chat/registry.js').LiveChatRunInput;
+  /**
+   * Trusted host identity, never inferred from prompt text or CLI frames. `false` says this run is
+   * not a live chat: it gets no identity (not even from `warmChat` or a session id), so it runs
+   * one-shot, receives no peer mail and does not count as a principal. A host that gives its chats a
+   * real principal id should pass `false` for its other runs.
+   */
+  readonly liveChat?: import('./live-chat/registry.js').LiveChatRunInput | false;
   /** @deprecated One-release alias of `liveChat`, with `siteName` as the label. */
   readonly warmChat?: { workspaceId: string; principalId: string; chatId: string; siteName: string };
   /** Optional argv-fit alternatives; `prompt` stays the base (history, context, mandatory content). */
@@ -303,7 +308,7 @@ export interface AgentExecutor {
    * spawned (fire-and-forget from there — see index.ts module doc). Callers await
    * `lifecycle.waitForTerminal(runId)` separately for completion.
    * On a local single-principal executor, omitting `liveChat` defaults the chat identity
-   * to `cwd` and the host-supplied `resumeSessionId` or `newSessionId`.
+   * to `cwd` and the host-supplied `resumeSessionId` or `newSessionId`; `liveChat: false` opts out.
    * @throws {@link AgentExecutorError} on every failure path — the
    * underlying run is always already transitioned to `'failed'` via
    * `lifecycle.finish()` before this rejects (see index.ts module doc's Invariant).
