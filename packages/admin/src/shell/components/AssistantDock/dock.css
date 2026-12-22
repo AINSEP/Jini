@@ -403,7 +403,7 @@
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--jini-chat-faint);
+  color: var(--jini-chat-muted);
 }
 
 /* Its own element and its own gap — as a bare sibling text node the count rendered flush
@@ -556,6 +556,9 @@
   font-variant-numeric: tabular-nums;
 }
 
+.admin-chat-dock .jini-conv-item-active .jini-conv-item-meta { color: var(--jini-chat-text); }
+.admin-chat-dock .jini-conv-search input::placeholder { color: var(--jini-chat-muted); opacity: 1; }
+
 /* Hidden until the row is hovered or the button itself is focused. Keeping the focus-visible
    case is what stops this being keyboard-inaccessible — a delete you can tab to but never see
    is worse than no delete at all. The pin joins the same column (owner, 2026-11-29: unstyled, the
@@ -610,6 +613,7 @@
 }
 
 @media (hover: none), (pointer: coarse), (max-width: 640px) {
+  .admin-chat-dock .jini-conv-item-delete,
   .admin-chat-dock .jini-conv-item-rename,
   .admin-chat-dock .jini-conv-item-pin { opacity: 1; }
 }
