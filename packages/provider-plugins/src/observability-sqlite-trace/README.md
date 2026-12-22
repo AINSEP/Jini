@@ -300,9 +300,18 @@ age limit defaults to seven days and an omitted byte limit to 50 MiB. Retention
 runs after the first committed batch and hourly while the connection is open.
 Under sustained byte pressure, it continues in bounded passes while it can remove eligible rows.
 Within the provider's tag partition it prunes expired completed work first,
-then the oldest eligible rows under pressure. It measures live SQLite pages
-plus the WAL, allowing SQLite to reuse free pages. Active traces and the
-database's minimum footprint can keep it above the configured budget.
+then the oldest eligible rows under pressure. It measures live SQLite pages,
+allowing SQLite to reuse free pages; the WAL is recycled when no other
+connection is using it and is not counted. Active traces and the database's
+minimum footprint can keep it above the configured budget.
+
+Retention is built to stay out of the way of the process that runs it, and of
+others sharing the file. It searches for old rows outside its write
+transaction, stops starting new batches after about 50 ms, then pauses for at
+least ten times as long as the pass took (at least one second). It waits at most
+250 ms for another process's lock; a busy or failed pass is reported and retried
+after a minute. The first open of an existing file adds the time indexes that
+retention reads, which takes a moment on a large file.
 
 For an archived `traces.db`, open the file read-only and use
 `readTraceTimeline({ db, by: { incidentId } })` without a tag filter. The
