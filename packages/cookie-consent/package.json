@@ -70,7 +70,8 @@
       "./site/document-assets": "universal",
       "./contract": "universal",
       "./trackers": "universal",
-      "./site/runtime": "universal"
+      "./site/runtime": "universal",
+      "./site/hold-trackers": "universal"
     },
     "optionalPeerEntries": {
       "react": ["./react"],
@@ -226,6 +227,11 @@
       "types": "./dist/contracts/trackers.d.ts",
       "import": "./dist/contracts/trackers.js",
       "default": "./dist/contracts/trackers.js"
+    },
+    "./site/hold-trackers": {
+      "types": "./dist/site/hold-trackers.d.ts",
+      "import": "./dist/site/hold-trackers.js",
+      "default": "./dist/site/hold-trackers.js"
     },
     "./site/runtime": {
       "types": "./dist/site/runtime.d.ts",

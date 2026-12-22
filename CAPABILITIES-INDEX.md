@@ -2473,6 +2473,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/cookie-consent/site/document-assets` | `scriptsDeliveredWhenConsentOff`, `siteConsentDocumentAssets`, `siteConsentExportAssets`, `staticConsentLoaderScript`, `documentPlugins` | universal | — |
 | `@jini-ai/cookie-consent/site/document-state` | `createSiteConsentDocumentOwner`, `documentPolicy`, `briefPendingRead`, `DocumentState`, `refreshDocumentState` | universal | — |
 | `@jini-ai/cookie-consent/site/ensure-privacy-defaults` | `ensureSitePrivacyDefaults`, `PrivacyPageRow`, `PrivacyPageCreateInput`, `PrivacyDefaultsDeps` | universal | Tovu |
+| `@jini-ai/cookie-consent/site/hold-trackers` | `holdTrackerTags`, `HeldTracker` | universal | — |
 | `@jini-ai/cookie-consent/site/http` | `createSiteConsentHttp`, `readVisitorConsent`, `matchConsentPluginHttp`, `collectorDecision`, `receiptAllowsAnalytics`, `analyticsProof` | universal | — |
 | `@jini-ai/cookie-consent/site/pre-consent-cache` | `hasConsentGatedScripts`, `preConsentCacheControl`, `CACHE_CONTROL_PRE_CONSENT_TRACKING` | universal | Tovu |
 | `@jini-ai/cookie-consent/site/privacy-page-template` | `privacyPageTemplate` | universal | — |
@@ -2636,7 +2637,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/core/contracts/site/composition-provider-config-source` | `ProviderPluginConfig`, `ProviderSettingsView`, `ProviderConfigSource` | universal | Tovu |
 | `@jini-ai/core/contracts/site/content-editor-ports` | `EditorDraftPort`, `PageEditorPort`, `PostEditorPort` | universal | Tovu |
 | `@jini-ai/core/contracts/site/contracts-resources` | `MemoryMetric`, `ResourceProcess` | universal | Tovu, OM, DIFM, Jenzi |
-| `@jini-ai/core/contracts/site/cookie-consent` | `ConsentAppearanceTokens`, `Optional`, `Category`, `Flags`, `Choices`, `ConsentAction`, `RegionMode`, `RegionHint`, `BannerMode`, `ReceiptStatus`, `ConsentState`, `ConsentConfig`, `ConsentAnalyticsProof`, `Contribution`, `RawContribution`, `RegionRequest`, `RegionResolver`, `DeclaredScript` | universal | Tovu |
+| `@jini-ai/core/contracts/site/cookie-consent` | `ConsentAppearanceTokens`, `Optional`, `Category`, `Flags`, `Choices`, `ConsentAction`, `RegionMode`, `RegionHint`, `BannerMode`, `ReceiptStatus`, `ConsentState`, `ConsentConfig`, `ConsentHostChoice`, `ConsentAnalyticsProof`, `Contribution`, `RawContribution`, `RegionRequest`, `RegionResolver`, `DeclaredScript` | universal | Tovu |
 | `@jini-ai/core/contracts/site/cookie-consent-react` | `ConsentAppearanceView`, `ConsentSettingsView`, `ConsentFieldProblem` | universal | — |
 | `@jini-ai/core/contracts/site/core-commands` | `EntityReverter`, `RevertRegistry` | universal | Tovu |
 | `@jini-ai/core/contracts/site/core-consent-refusal` | `ConsentProblem` | universal | Tovu |

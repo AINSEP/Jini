@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { scriptsDeliveredWhenConsentOff } from '../contracts/scripts.js';
 import { KNOWN_TRACKERS, matchTracker, trackerHold } from '../contracts/trackers.js';
+import { declaredScriptDelivery, renderScriptAssets } from '../render/scripts.js';
+import { consentDeclarationReadiness } from '../site/readiness.js';
 
 describe('known trackers', () => {
   it('lists between 20 and 30 hosts with an optional category', () => {
@@ -32,5 +35,31 @@ describe('known trackers', () => {
     expect(trackerHold({ src }, { choices: { 'bat.bing.com': { choice: 'keep' } } })).toBeNull();
     expect(trackerHold({ src }, { choices: { 'bat.bing.com': { choice: 'ask', category: 'analytics' } } })?.category).toBe('analytics');
     expect(trackerHold({ src }, { choices: { 'bat.bing.com': { choice: 'remove' } } })?.category).toBe('');
+  });
+});
+
+describe('a declared known tracker', () => {
+  const gtag = { src: 'https://www.googletagmanager.com/gtag/js?id=x' };
+  const own = { src: '/theme/app.js' };
+  const choose = (choice: 'keep' | 'remove') => ({ 'googletagmanager.com': { choice } });
+
+  it('is never written without a choice and gains its category', () => {
+    expect(renderScriptAssets({ scripts: [gtag, own] })).not.toContain('googletagmanager');
+    expect(declaredScriptDelivery({ scripts: [gtag, own] }).scripts).toEqual([{ ...gtag, consent: ['analytics'] }]);
+  });
+
+  it('stays paused with the banner off until the owner chooses Keep', () => {
+    const scripts = [gtag, own];
+    expect(scriptsDeliveredWhenConsentOff({ scripts, config: { heldWhenConsentOff: false } })).toEqual([own]);
+    expect(scriptsDeliveredWhenConsentOff({ scripts, config: { hostChoices: choose('keep') } })).toEqual(scripts);
+    expect(renderScriptAssets({ scripts }, { choices: choose('keep') })).toContain('googletagmanager');
+    expect(declaredScriptDelivery({ scripts }, { choices: choose('remove') })).toEqual({ head: expect.stringContaining('/theme/app.js'), scripts: [] });
+  });
+
+  it('is reported with its own code and host so the host can show a card', () => {
+    const report = consentDeclarationReadiness({ html: '', scripts: [gtag, { src: '/ads.js', consent: ['marketing'] }], runtimeSlot: true, bannerMode: 'off' });
+    expect(report.warnings.map(({ code, host }) => [code, host])).toEqual([
+      ['KNOWN_TRACKER_PAUSED', 'googletagmanager.com'], ['CONSENT_OFF_SCRIPT_HELD', undefined],
+    ]);
   });
 });

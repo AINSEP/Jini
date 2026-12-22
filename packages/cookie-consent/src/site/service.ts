@@ -57,14 +57,14 @@ export interface ConsentServicePorts {
 
 /** Missing declaration collection leaves readiness blocked. */
 async function declarationDiagnostics({ ports, path, html, config }: {
-  ports: ConsentServicePorts; path: string; html: string; config: Pick<ConsentConfig, 'enabled' | 'bannerMode' | 'heldWhenConsentOff'>;
+  ports: ConsentServicePorts; path: string; html: string; config: Pick<ConsentConfig, 'enabled' | 'bannerMode' | 'heldWhenConsentOff' | 'hostChoices'>;
 }, _optional = {}) {
   if (!ports.declarationEvidence) return {
     declarations: [], warnings: [], truncated: false, categories: consentCategoryRows({}),
     problems: [{ code: 'DECLARATIONS_UNAVAILABLE', message: 'Script declarations could not be collected. Readiness cannot be established.' }],
   };
   return consentDeclarationReadiness({ html, ...await ports.declarationEvidence({ path }),
-    bannerMode: siteBannerMode({ config }), heldWhenConsentOff: config.heldWhenConsentOff });
+    bannerMode: siteBannerMode({ config }), heldWhenConsentOff: config.heldWhenConsentOff, hostChoices: config.hostChoices });
 }
 
 /** Unsaved input takes precedence over the draft, then the effective published/legacy policy.

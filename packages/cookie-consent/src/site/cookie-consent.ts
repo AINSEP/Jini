@@ -14,9 +14,10 @@ export interface SiteConsentSource {
   title: string; message: string; acceptLabel: string; rejectLabel: string; preferencesLabel: string;
   secondaryLinkLabel?: string; secondaryLinkUrl?: string; placement?: string;
   appearance?: object; customCss?: string; bannerMode?: SiteConsentBannerMode;
+  hostChoices?: RenderBannerOptions['hostChoices'];
 }
 
-export interface SiteCookieConsent { banner: RenderBannerConfig; options: Pick<RenderBannerOptions, 'placement' | 'reopen' | 'appearance' | 'customCss'> }
+export interface SiteCookieConsent { banner: RenderBannerConfig; options: Pick<RenderBannerOptions, 'placement' | 'reopen' | 'appearance' | 'customCss' | 'hostChoices'> }
 
 /** The on/off switch still rules: off = no banner. On, the saved mode applies, and an older config
  * without one gets the Jini banner. @complexity O(1). */
@@ -47,6 +48,7 @@ export function toSiteCookieConsent({ config, policy }: { config: SiteConsentSou
       ...(placement ? { placement } : {}),
       ...(config.appearance ? { appearance: config.appearance } : {}),
       ...(config.customCss ? { customCss: config.customCss } : {}),
+      ...(config.hostChoices ? { hostChoices: config.hostChoices } : {}),
     },
   };
 }
