@@ -250,8 +250,8 @@ async function collect(context: ProjectContext): Promise<void> {
 /** Drift becomes a normal revision without overwriting what npm/editor/user just wrote. */
 async function captureLocked(context: ProjectContext): Promise<Map<string, Uint8Array>> {
   const { store } = context;
-  const { files, observed } = await store.scan({ current: context.state.current });
-  const revisionId = await store.prepare({ files });
+  const { files, observed, verified } = await store.scan({ current: context.state.current });
+  const revisionId = await store.prepare({ files, verified });
   const previous = context.state.current?.revision;
   if (!context.state.current) context.state.current = await store.select({ current: null, revisionId, captured: observed });
   else if (context.state.current.revision !== revisionId) await record(context, { revisionId, captured: observed, label: 'Capture external changes' });
