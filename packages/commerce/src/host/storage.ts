@@ -45,8 +45,8 @@ export function createCommerceStorage({ host }: { host: CommerceModuleHost }) {
     probe: probe.run,
     ensureSchema: schema.run,
     ensurePaymentSchema: paymentSchema.run,
-    /** A migration still running when the module closes; its caller reports any failure. */
-    settled: async (): Promise<void> => { await schema.pending()?.catch(() => {}); },
+    /** Migrations still running when the module closes; their callers report any failure. */
+    settled: async (): Promise<void> => { await Promise.allSettled([schema.pending(), paymentSchema.pending()]); },
   };
 }
 
