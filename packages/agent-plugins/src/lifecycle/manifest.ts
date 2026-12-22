@@ -283,6 +283,8 @@ const RESERVED_STDIO_ENV_KEYS = ["PLUGIN_ROOT", "PLUGIN_DATA"];
 
 export interface StdioMcpServerConfig {
   readonly type: "stdio";
+  /** Set by the installed-package reader: see {@link readAgentPluginLoginProxyServerIds}. */
+  readonly loginProxy?: boolean | undefined;
   readonly command: string;
   readonly args?: (readonly string[]) | undefined;
   readonly env?: (Readonly<Record<string, string>>) | undefined;
@@ -301,6 +303,7 @@ export interface AgentPluginServerMetadata {
  */
 export interface RemoteMcpServerConfig extends AgentPluginServerMetadata {
   readonly type: 'streamable-http' | 'sse';
+  readonly loginProxy?: boolean | undefined;
   readonly url: string;
   readonly headers?: (Readonly<Record<string, string>>) | undefined;
 }
@@ -636,4 +639,20 @@ export function readAgentPluginExtension<T>(required: {
   if (!extensions || !Object.hasOwn(extensions, required.namespace)) return undefined;
   const value = extensions[required.namespace];
   return isJsonObject(value) ? required.read({ value }) : undefined;
+}
+
+/**
+ * Server ids the manifest's OAuth declarations name as `proxyServer`. Such a server exists only to
+ * carry a sign-in for hosts that cannot connect to the provider directly. Every extension namespace
+ * is read, because a plugin may declare it under the key of the one host that needs the proxy.
+ * @complexity O(e * p) in extension namespaces and OAuth providers.
+ */
+export function readAgentPluginLoginProxyServerIds(
+  { pluginManifest }: { pluginManifest: unknown }, _optional: Record<string, never> = {},
+): ReadonlySet<string> {
+  const entries = (value: unknown): unknown[] => (typeof value === "object" && value !== null ? Object.values(value) : []);
+  const extensions = entries((pluginManifest as { extensions?: unknown } | null | undefined)?.extensions);
+  const providers = extensions.flatMap((extension) => entries((extension as { oauth?: unknown } | null)?.oauth));
+  const ids = providers.map((provider) => (provider as { proxyServer?: unknown } | null)?.proxyServer);
+  return new Set(ids.filter((id): id is string => typeof id === "string"));
 }

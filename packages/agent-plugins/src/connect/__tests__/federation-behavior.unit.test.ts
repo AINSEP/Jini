@@ -154,3 +154,17 @@ it('enables a stdio connection with the declared argument vector and no inherite
   });
   expect(mcp.notifyRosterChanged).toHaveBeenCalledExactlyOnceWith({}, {});
 });
+
+it('leaves a login proxy out, and turns off only the row this plugin created for it', async () => {
+  const proxy = { type: 'stdio', command: 'node', args: ['./server.mjs'], loginProxy: true } as const;
+  const own = { transport: 'stdio', command: 'node', args: '["./server.mjs"]', url: '', authMode: 'none', enabled: true, sealedOAuth: null } as const;
+  const { mcp, rows } = memoryMcp(
+    row({ ...own, serverId: 'created' }),
+    row({ ...own, serverId: 'users-own', provisionedByPluginId: null }),
+    row({ ...own, serverId: 'repointed', command: 'deno' }),
+  );
+  const result = await provisionAgentPluginMcpServers({ deps: mcp, workspaceId: 'studio', pluginId: 'sync', principalId: 'owner',
+    messages, classifyTrust, servers: { main: oauth, created: proxy, 'users-own': proxy, repointed: proxy, absent: proxy } });
+  expect(result).toEqual({ provisioned: ['main'], alreadyProvisioned: [], adopted: [], skipped: [], failed: [] });
+  expect([...rows.values()].filter(saved => !saved.enabled).map(saved => saved.serverId)).toEqual(['created']);
+});
