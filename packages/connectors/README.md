@@ -17,7 +17,7 @@ TypeScript `moduleResolution: "node"` consumers, which ignore `exports`.
 | `./ports` | universal | The interfaces a host binds: `ConnectorInstaller`, `RegistryFetch`, `ListingCache`, `Clock`, `ConnectorCatalogPort`, `ConnectorsCopy`, and the listing/result data types. Types only. |
 | `./catalog` | universal | `createRegistryClient` over the MCP registry, zod-validated pages with cache fallback, `normalizeEntry`, `filterListings`, `curatedFromConfig`, `readCuratedConfig`, `mergeCurated`, `listingFromUrl`. |
 | `./mcp` | node | `createMcpFederationInstaller`: `ConnectorInstaller` over `@jini-ai/mcp`'s hosted federation store and the host's OAuth sign-in service. |
-| `./tools` | universal | `find_connector` / `connect_connector` catalog, handlers, risk map and target-bound approval. Installs run directly by default. Hosts with an explicit confirmation policy can supply `askHuman`. Use `deliverAuthUrl` to send private OAuth links directly to the person. |
+| `./tools` | universal | `find_connector` / `connect_connector` / `list_connectors` catalog, handlers, risk map and target-bound approval. Installs run directly by default. Hosts with an explicit confirmation policy can supply `askHuman`. Use `deliverAuthUrl` to send private OAuth links directly to the person. |
 | `./react` | browser | `ConnectorsPage`, `defaultConnectorsTabs`, `ConnectorCard`, `useConnectorCatalog`, `useConnectorInstaller` and the optional `ConnectorUiProvider`. |
 | `./react/styles.css` | browser | Page and dialog styles on the `--jini-*` theme tokens. |
 | `./samples/connectors/*.json` | universal | Example server.json definitions a host may copy or pass in. No source file imports them. |
@@ -63,6 +63,15 @@ disconnect is the store's delete plus the sign-in service's `disconnect`. OAuth 
 started by the host's `ExternalMcpOAuthService.beginConnect`, never re-implemented
 here. Local (stdio) listings are refused with `CONNECTOR_LOCAL_NOT_ALLOWED` unless
 the host sets `allowLocal` and supplies a launch command.
+
+## Connection status
+
+A connection reads `connected`, `needs_auth`, `disabled`, `offline`, `error` (with `reason` and
+`code`) or `checking`. `checking` and check results are never saved. For the MCP installer, pass
+`checkConnection` (usually `probeExternalMcpServer` from `@jini-ai/mcp/federation/hosted`): the
+card and the "+" menu then offer Retry, and `list` reports what the check found. Results are kept
+by that installer instance, so share one instance between the page and the assistant. Installers
+that return only the first three values need no change.
 
 ## Errors
 

@@ -736,3 +736,18 @@ describe('a host-owned connector store', () => {
     expect(rows.size).toBe(0);
   });
 });
+
+it('reports what a connection check found without saving it', async () => {
+  const ports = createPorts();
+  const repo = new InMemoryExternalMcpServerRepo(ports);
+  const installer = createMcpFederationInstaller({
+    workspaceId: WORKSPACE, principalId: 'principal-1', repo, sealer: sealer as never, keyring, clock, ports,
+    http: { fetchFn: initialized, guard: { assertSafeUrl: ({ raw }) => new URL(raw) } },
+    checkConnection: async () => ({ ok: false, failure: { kind: 'unreachable' } }),
+  });
+  await installer.connect({ listing: listing() });
+  const saved = await repo.listByWorkspaceId(WORKSPACE);
+  await installer.check?.(DOCS_ID);
+  expect(await installer.list()).toMatchObject([{ status: 'offline', code: 'MCP_SERVER_UNREACHABLE' }]);
+  expect(await repo.listByWorkspaceId(WORKSPACE)).toEqual(saved);
+});

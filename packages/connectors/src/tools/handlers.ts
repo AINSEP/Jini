@@ -224,6 +224,26 @@ export function connectConnectorHandler(
 }
 
 /**
+ * `list_connectors` — the stored connections with the same status and reason the page shows.
+ *
+ * @complexity O(installed).
+ */
+export function listConnectorsHandler({ installer }: ConnectorToolDeps, _optional = {}): ToolHandler {
+  return async () => ({
+    connectors: (await installer.list()).map((row) => ({
+      id: row.id,
+      title: row.title,
+      transport: row.transport,
+      url: displayConnectorEndpoint({ url: row.url ?? undefined }) ?? null,
+      auth: row.auth,
+      status: row.status,
+      ...(row.reason === undefined ? {} : { reason: row.reason }),
+      ...(row.code === undefined ? {} : { code: row.code }),
+    })),
+  });
+}
+
+/**
  * @returns Handlers keyed by tool id, matching `./agent-tools.ts`.
  * @complexity O(1).
  */
@@ -231,5 +251,6 @@ export function createConnectorToolHandlers(deps: ConnectorToolDeps): Record<str
   return {
     find_connector: findConnectorHandler(deps),
     connect_connector: connectConnectorHandler(deps),
+    list_connectors: listConnectorsHandler(deps),
   };
 }

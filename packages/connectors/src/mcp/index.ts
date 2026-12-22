@@ -3,3 +3,4 @@ export { createMcpFederationInstaller } from './installer.js';
 export type { McpFederationInstallerDeps } from './installer.js';
 export { createHostedConnectorStore } from './store.js';
 export type { ConnectorAuthMode, ConnectorStore, ConnectorStoreCreate, ConnectorStoreRow, HostedConnectorStoreDeps, LocalConnectorLaunch } from './store.js';
+export type { CheckConnectorConnection } from './connection-check.js';

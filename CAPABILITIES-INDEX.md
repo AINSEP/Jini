@@ -2524,12 +2524,12 @@ The board entry projects and renders saved vectors in both standard and overlay 
 |---|---|---|---|
 | `@jini-ai/connectors/catalog` | `RegistryClient`, `RegistryClientDeps`, `RegistryListInput`, `RegistryPage`, `isReverseDnsNamespace`, `isVerifiedPublisher`, `RegistryResponseSchema`, `RegistryServerEntrySchema`, `RegistryServerRowSchema`, `RegistryResponse`, `RegistryServerEntry`, `compareVersions`, `ListingPolicy`, `ConnectorFilePreview`, `ConnectorServerFile`, `SaveConnectorFiles`, `curatedFromConfig`, `mergeCurated`, `readCuratedConfig` | universal | — |
 | `@jini-ai/connectors/folder` | `createConnectorFolder`, `writeConnectorFile` | node | — |
-| `@jini-ai/connectors/mcp` | `McpFederationInstallerDeps`, `createHostedConnectorStore`, `ConnectorStore`, `ConnectorStoreRow`, `ConnectorStoreCreate`, `HostedConnectorStoreDeps` | node | — |
+| `@jini-ai/connectors/mcp` | `McpFederationInstallerDeps`, `createHostedConnectorStore`, `CheckConnectorConnection`, `ConnectorStore`, `ConnectorStoreRow`, `ConnectorStoreCreate`, `HostedConnectorStoreDeps` | node | — |
 | `@jini-ai/connectors/ports` | `InstalledConnector`, `ConnectResult`, `RegistryFetchResponse`, `ConnectorCatalogQuery`, `ConnectorCatalogResult`, `ConnectorFolderRow`, `ConnectorFolderPort`, `ConnectorScope` | universal | — |
 | `@jini-ai/connectors/react` | `useConnectorUiPorts`, `useOptionalConnectorUiPorts`, `ConnectorUiPorts`, `LastConnect`, `UseConnectorCatalogProps`, `UseConnectorCatalogResult`, `UseConnectorInstallerProps`, `UseConnectorInstallerResult`, `ConnectorCardProps`, `ConnectorCardState`, `ConnectorsPageHookInjection`, `ConnectorsPageProps`, `AddConnectorDialogProps`, `MarketplaceProps`, `ConnectorsPage`, `ConnectorsTab`, `ConnectorsTabContext`, `ConnectorCardActions`, `ConnectorsSlots`, `ConnectorErrorText`, `useSignInNotice`, `connectorsTab`, `defaultConnectorsTabs`, `defaultConnectorLabels`, `ResolvedConnectorsCopy`, `connectorsMenuItem`, `useConnectorsMenuItem`, `ConnectorsMenuItem`, `ConnectorsMenuRow` | browser | — |
 | `@jini-ai/connectors/react/styles.css` | connector page and dialog styles on the theme tokens | browser | — |
 | `@jini-ai/connectors/samples/*` | example server.json definitions (`connectors/linear.json`, `notion.json`, `composio.json`) | universal | — |
-| `@jini-ai/connectors/tools` | `CONNECTORS_MANAGE_PERMISSION`, `ConnectorsToolDefinition`, `connectConnectorHandler`, `findConnectorHandler`, `toConnectorToolView`, `ConnectorToolDeps`, `ConnectorToolView`, `summarizeConnectorConnect`, `ConnectorApprovalPreview` | universal | — |
+| `@jini-ai/connectors/tools` | `CONNECTORS_MANAGE_PERMISSION`, `ConnectorsToolDefinition`, `connectConnectorHandler`, `findConnectorHandler`, `listConnectorsHandler`, `toConnectorToolView`, `ConnectorToolDeps`, `ConnectorToolView`, `summarizeConnectorConnect`, `ConnectorApprovalPreview` | universal | — |
 
 </details>
 

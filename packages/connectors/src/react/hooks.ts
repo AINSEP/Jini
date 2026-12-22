@@ -123,18 +123,22 @@ export interface UseConnectorInstallerResult {
   disconnect(id: string): Promise<void>;
   /** Present only when the installer port can turn a connection on or off. */
   setEnabled?(id: string, enabled: boolean): Promise<void>;
+  /** Tests a connection again where the port can, and re-reads the list. */
+  check?(id: string): Promise<void>;
+  readonly checkingIds?: ReadonlySet<string>;
   refresh(): void;
   /** `refresh` for automatic triggers: never starts a second list read while one is running. */
   revalidate?(): void;
 }
 
-type InstallerAction = 'list' | 'connect' | 'disconnect' | 'toggle';
+type InstallerAction = 'list' | 'connect' | 'disconnect' | 'toggle' | 'check';
 
 const ACTION_FAILURES = {
   list: ['CONNECTOR_LIST_FAILED', 'Could not load installed connectors.'],
   connect: ['CONNECTOR_CONNECT_FAILED', 'Could not connect this connector.'],
   disconnect: ['CONNECTOR_DISCONNECT_FAILED', 'Could not disconnect this connector.'],
   toggle: ['CONNECTOR_TOGGLE_FAILED', 'Could not turn this connector on or off.'],
+  check: ['CONNECTOR_CHECK_FAILED', 'Could not check this connector.'],
 } as const;
 
 function actionFailure(action: InstallerAction, cause: unknown): ConnectorError {
@@ -153,6 +157,7 @@ interface InstallerState {
   readonly generation: InstallerGeneration;
   readonly installed: readonly InstalledConnector[];
   readonly pending: ReadonlyMap<string, symbol>;
+  readonly checking: ReadonlySet<string>;
   readonly results: ReadonlyMap<string, ConnectResult>;
   readonly connectionIds: ReadonlyMap<string, string>;
   readonly error?: Error | undefined;
@@ -163,7 +168,7 @@ interface InstallerState {
 }
 
 function emptyInstaller(generation: InstallerGeneration): InstallerState {
-  return { generation, installed: [], pending: new Map(), results: new Map(), connectionIds: new Map() };
+  return { generation, installed: [], pending: new Map(), checking: new Set(), results: new Map(), connectionIds: new Map() };
 }
 
 function reconcileInstalled(state: InstallerState, rows: InstalledConnector[], clearFailure: boolean): InstallerState {
@@ -275,6 +280,7 @@ function useWorkspaceInstaller(installer: ConnectorInstaller): UseConnectorInsta
     installed: state.installed,
     pendingId: [...state.pending.keys()].at(-1) ?? null,
     pendingIds: new Set(state.pending.keys()),
+    checkingIds: state.checking,
     lastConnect: state.lastConnect,
     urlConnect: state.urlConnect,
     connectResults: state.results,
@@ -299,7 +305,7 @@ function installerActions(
   activeGeneration: { readonly current: InstallerGeneration | undefined },
   setState: (update: (state: InstallerState) => InstallerState) => void,
   refresh: () => void,
-): Pick<UseConnectorInstallerResult, 'connect' | 'disconnect' | 'setEnabled'> {
+): Pick<UseConnectorInstallerResult, 'connect' | 'disconnect' | 'setEnabled' | 'check'> {
   const { installer } = generation;
 
   async function run<T>(
@@ -338,8 +344,28 @@ function installerActions(
     },
   };
 
+  // Kept apart from `pending`: a test in flight reads as "checking", not as "connecting".
+  async function check(id: string): Promise<void> {
+    if (generation !== activeGeneration.current) throw contextChanged();
+    generation.actionRevision += 1;
+    setState((state) => ({ ...state, checking: new Set(state.checking).add(id) }));
+    try {
+      await installer.check?.(id);
+      setState((state) => ({ ...state, error: undefined, failure: undefined }));
+    } catch (caught) {
+      setState((state) => ({
+        ...state, error: asError({ caught }), failure: actionFailure('check', caught), failureTargetId: id,
+      }));
+      throw caught;
+    } finally {
+      setState((state) => ({ ...state, checking: new Set([...state.checking].filter((item) => item !== id)) }));
+      refresh();
+    }
+  }
+
   return {
     ...toggle,
+    check,
     connect(request) {
       const targetId = 'listing' in request ? request.listing.id : request.url;
       return run('connect', targetId, () => installer.connect(request), (state, result) =>

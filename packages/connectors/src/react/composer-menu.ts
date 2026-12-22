@@ -40,30 +40,51 @@ export interface ConnectorsMenuItemProps {
   /** Without it there are no switches. */
   readonly onToggle?: ((id: string, enabled: boolean) => void | Promise<void>) | undefined;
   readonly pendingIds?: ReadonlySet<string> | undefined;
+  /** Tests an offline or failed connection again; without it that row opens Manage. */
+  readonly onRetry?: ((id: string) => void | Promise<void>) | undefined;
+  readonly checkingIds?: ReadonlySet<string> | undefined;
   readonly failure?: ConnectorError | undefined;
   /** The host's wording for a failure code. */
   readonly errorText?: ConnectorErrorText | undefined;
   readonly icon?: ReactNode;
 }
 
-function connectionRow(row: InstalledConnector, onToggle: NonNullable<ConnectorsMenuItemProps['onToggle']>, props: ConnectorsMenuItemProps): ConnectorsMenuRow {
+// A connection that cannot be used right now says so in words, and has no switch.
+function statusRow(row: InstalledConnector, props: ConnectorsMenuItemProps): ConnectorsMenuRow | undefined {
   const id = `connector-${row.id}`;
+  const copy = resolveCopy(props.copy);
+  if (props.checkingIds?.has(row.id) || row.status === 'checking') {
+    return { id, label: `${row.title} (${copy.checkingStatus})`, disabled: true, onSelect: () => {} };
+  }
   // A switch would read as "on" for a connection that cannot be used until someone signs in.
-  if (row.status === 'needs_auth') return { id, label: `${row.title} (${props.copy.needsAuthStatus})`, onSelect: props.onManage };
+  if (row.status === 'needs_auth') return { id, label: `${row.title} (${copy.needsAuthStatus})`, onSelect: props.onManage };
+  if (row.status !== 'offline' && row.status !== 'error') return undefined;
+  const status = row.status === 'offline' ? copy.offlineStatus : copy.errorStatus;
+  const why = row.reason === undefined ? status : `${status}: ${row.reason}`;
+  const label = `${row.title} (${row.code === undefined ? why : `${why} ${row.code}`})`;
+  const { onRetry } = props;
+  if (!onRetry) return { id, label, onSelect: props.onManage };
+  return { id, label: `${label} ${copy.retryAction}`, onSelect: () => onRetry(row.id) };
+}
+
+function switchRow(row: InstalledConnector, props: ConnectorsMenuItemProps): ConnectorsMenuRow[] {
+  const { onToggle } = props;
+  if (!onToggle) return [];
   const enabled = row.status !== 'disabled';
-  return {
-    id,
+  return [{
+    id: `connector-${row.id}`,
     label: row.title,
     checked: enabled,
     disabled: props.pendingIds?.has(row.id) ?? false,
     onSelect: () => onToggle(row.id, !enabled),
-  };
+  }];
 }
 
-function switchRows(props: ConnectorsMenuItemProps): ConnectorsMenuRow[] {
-  const { installed, onToggle } = props;
-  if (!onToggle) return [];
-  return installed.map((row) => connectionRow(row, onToggle, props));
+function connectionRows(props: ConnectorsMenuItemProps): ConnectorsMenuRow[] {
+  return props.installed.flatMap((row) => {
+    const status = statusRow(row, props);
+    return status ? [status] : switchRow(row, props);
+  });
 }
 
 function failureRows({ failure, errorText }: ConnectorsMenuItemProps): ConnectorsMenuRow[] {
@@ -82,7 +103,7 @@ export function connectorsMenuItem(props: ConnectorsMenuItemProps): ConnectorsMe
     submenu: [
       { id: 'add', label: copy.addConnectorAction, onSelect: props.onAdd },
       { id: 'manage', label: copy.manageConnectorsAction, onSelect: props.onManage },
-      ...switchRows(props),
+      ...connectionRows(props),
       ...failureRows(props),
     ],
   };
@@ -115,5 +136,7 @@ export function useConnectorsMenuItem(
     failure: installer.failure,
     onOpen: installer.refresh,
     onToggle: installer.setEnabled,
+    onRetry: installer.check,
+    checkingIds: installer.checkingIds,
   });
 }

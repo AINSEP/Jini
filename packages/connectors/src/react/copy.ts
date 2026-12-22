@@ -26,6 +26,9 @@ export const defaultConnectorLabels = {
   registrySourceLabel: 'Registry',
   urlSourceLabel: 'Pasted URL',
   signedInStatus: 'Signed in',
+  offlineStatus: 'Offline',
+  errorStatus: 'Error',
+  checkingStatus: 'Checking…',
 } satisfies Partial<ConnectorsCopy>;
 
 export function resolveCopy(copy: ConnectorsCopy): ResolvedConnectorsCopy {

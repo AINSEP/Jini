@@ -13,4 +13,5 @@ import type { AgentToolSideEffect } from '@jini-ai/core';
 export const connectorsDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new Map<string, AgentToolSideEffect>([
   ['find_connector', 'none'],
   ['connect_connector', 'mutates-durable-state'],
+  ['list_connectors', 'none'],
 ]);

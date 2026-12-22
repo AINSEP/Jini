@@ -5,7 +5,7 @@ const catalog = getConnectorsAgentToolCatalog();
 
 describe('connector agent tool catalog', () => {
   it('publishes find then connect', () => {
-    expect(catalog.map((tool) => tool.name)).toEqual(['find_connector', 'connect_connector']);
+    expect(catalog.map((tool) => tool.name)).toEqual(['find_connector', 'connect_connector', 'list_connectors']);
   });
 
   it('gives every tool a description, permission, schema and matching risk', () => {

@@ -16,5 +16,6 @@ export function withScope(installer: ConnectorInstaller, scopeId: string | undef
     ...(installer.setEnabled === undefined ? {} : {
       setEnabled: async (id: string, enabled: boolean) => installer.setEnabled?.(id, enabled, scope),
     }),
+    ...(installer.check === undefined ? {} : { check: async (id: string) => installer.check?.(id, scope) }),
   };
 }

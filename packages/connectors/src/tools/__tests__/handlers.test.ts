@@ -133,10 +133,11 @@ describe('connect_connector handler', () => {
 });
 
 describe('createConnectorToolHandlers', () => {
-  it('returns both handlers keyed by tool id', () => {
+  it('returns every handler keyed by tool id', () => {
     expect(Object.keys(createConnectorToolHandlers({ catalog: fakeCatalog(), installer: fakeInstaller() }))).toEqual([
       'find_connector',
       'connect_connector',
+      'list_connectors',
     ]);
   });
 });
