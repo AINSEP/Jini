@@ -198,7 +198,8 @@ function createDiagramFrames(
     try {
       previous.instance?.destroy({});
     } catch (cause) {
-      report(providerFailure(previous.entry, cause, 'DIAGRAM_PROVIDER_DESTROY_FAILED'));
+      const failure = providerFailure(previous.entry, cause, 'DIAGRAM_PROVIDER_DESTROY_FAILED');
+      report(failure);
     }
   }
 
