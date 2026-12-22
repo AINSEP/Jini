@@ -139,10 +139,14 @@ function appTraceOf(trace: ReturnType<typeof openDefaultLocalTrace>): AppTrace {
   };
 }
 
+/** A host's own trace file keeps more history than `openDefaultLocalTrace`, so builds can be compared. */
+const APP_TRACE_RETENTION = { maxAgeMs: 60 * 24 * 60 * 60 * 1_000, maxBytes: 250 * 1_048_576 };
+
 /**
  * The one call a host makes for its own trace file, `<dataDir>/traces/<appName>.sqlite`: on in
  * development, off otherwise unless `enabled` is true. Outside development it defaults to `metadata`
- * capture. Database queries of 50 ms or less are only counted on their request span. Each process
+ * capture. Rows are kept for 60 days and up to 250 MiB, oldest dropped first. Database queries of
+ * 50 ms or less are only counted on their request span. Each process
  * start is recorded as a launch, and disposing records its clean stop. It never throws: an unusable
  * file or driver warns once and the app carries on.
  */
@@ -156,5 +160,10 @@ export function openAppTrace(
     // `??` rather than a spread order: an explicit `undefined` must not widen what is captured.
     capture: options.capture ?? (required.development ? 'full' : 'metadata'),
     recordDbQueries: options.recordDbQueries ?? 50,
+    // Field by field, so an explicit `undefined` or a single given limit keeps the other default.
+    retention: {
+      maxAgeMs: options.retention?.maxAgeMs ?? APP_TRACE_RETENTION.maxAgeMs,
+      maxBytes: options.retention?.maxBytes ?? APP_TRACE_RETENTION.maxBytes,
+    },
   }, { appVersion }));
 }

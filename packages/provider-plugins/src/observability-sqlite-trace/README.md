@@ -150,7 +150,8 @@ always returns usable ports.
 - **Launches**: each process start gets one row (see the table below) and every row written
   during it carries its `launch_id`. `dispose` records the clean stop. Pass `appVersion` so
   timings can be compared between builds. `openDefaultLocalTrace` records no launches.
-- **Limits** are seven days and 50 MiB. `retention` changes them and cannot remove them.
+- **Limits** are 60 days and 250 MiB, oldest dropped first (`openDefaultLocalTrace` keeps
+  seven days and 50 MiB). `retention` changes them and cannot remove them.
 - **Slow queries**: only database queries over 50 ms, and failed ones, get their own span.
   Every query a request ran is still counted on its span, as `db.query_count` and
   `db.query_time_ms`. Change the threshold with `recordDbQueries`.
