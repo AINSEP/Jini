@@ -18,7 +18,7 @@ function localeOverride(locale) {
   return locale ? { locale } : {};
 }
 
-function actions({ root, state, bindings, target, change, save, report, signal }) {
+function actions({ root, state, bindings, target, change, save, loadLatest, report, signal }) {
   const update = patch => change(() => bindings.patch({ ...target, revision: state.snapshot.revision, patch }, signal));
   const format = type => bindings.download({ ...target, revision: state.snapshot.revision, format: type,
     ...(type === 'csv' && { sheet: state.grid?.activeSheet() ?? state.selection.current?.sheet }) }, signal);
@@ -27,6 +27,8 @@ function actions({ root, state, bindings, target, change, save, report, signal }
     undo: () => update({ op: 'undo' }),
     ask: () => bindings.ask?.(state.selection.current),
     retry: save,
+    latest: loadLatest,
+    dismiss: () => showUnsaved(root),
     pick: () => change(() => bindings.pick(signal)),
     xlsx: () => format('xlsx'),
     csv: () => format('csv'),
@@ -38,6 +40,34 @@ function actions({ root, state, bindings, target, change, save, report, signal }
   }, { signal });
 }
 
+const staleCodes = new Set(['stale-revision', 'revision-conflict']);
+
+function cellAddress({ sheet, row, column }) {
+  let name = '';
+  for (let n = column + 1; n > 0; n = Math.floor((n - 1) / 26)) name = String.fromCharCode(65 + (n - 1) % 26) + name;
+  return `${sheet}!${name}${row + 1}`;
+}
+
+/** Lists the cell values that did not reach the workbook. Without `cells`, clears the list. */
+function showUnsaved(root, cells, t) {
+  const panel = root.querySelector('[data-unsaved]');
+  if (!panel) return;
+  panel.hidden = !cells;
+  const list = panel.querySelector('ul');
+  if (!cells) return list.replaceChildren();
+  panel.querySelector('p').textContent = t('Your changes were not saved. Apply these cell values again if you still want them. Formatting and layout changes are not listed.');
+  for (const cell of cells) {
+    const item = root.ownerDocument.createElement('li');
+    item.textContent = `${cellAddress(cell)}: ${cell.formula ?? cell.value ?? t('(cleared)')}`;
+    list.append(item);
+  }
+}
+
+/** Only a stale save can be answered by loading the newer workbook, and only if the grid can list what it holds. */
+function offersLatest({ conflict, dirty, grid }) {
+  return Boolean(conflict && dirty && grid?.edits);
+}
+
 function renderChrome(root, state, t, bindings) {
   const { snapshot, dirty, failed } = state;
   const { title, pending, canUndo } = snapshot ?? {};
@@ -46,12 +76,15 @@ function renderChrome(root, state, t, bindings) {
   root.querySelector('[data-review]').hidden = !(pending || canUndo);
   root.querySelector('[data-pending]').textContent = pending ? t('Suggestions awaiting review') : '';
   root.querySelector('[data-grid]').inert = Boolean(pending);
-  root.querySelector('[data-action="retry"]').hidden = !(failed && dirty);
+  const latest = root.querySelector('[data-action="latest"]');
+  if (latest) latest.hidden = !offersLatest(state);
+  root.querySelector('[data-action="retry"]').hidden = !(failed && dirty) || offersLatest(state);
   const enabled = enabledActions(state, bindings);
   for (const button of root.querySelectorAll('[data-action]')) button.disabled = !enabled[button.dataset.action];
 }
 
-function enabledActions({ snapshot, dirty, loading }, bindings) {
+function enabledActions(state, bindings) {
+  const { snapshot, dirty, loading } = state;
   const editable = Boolean(snapshot) && !dirty && !loading;
   const { pending, canUndo } = snapshot ?? {};
   const exportable = editable && bindings.download;
@@ -61,6 +94,8 @@ function enabledActions({ snapshot, dirty, loading }, bindings) {
     accept: editable && pending,
     undo: editable && canUndo,
     retry: dirty && !loading,
+    latest: offersLatest(state) && !loading,
+    dismiss: true,
     xlsx: exportable,
     csv: exportable,
   };
@@ -68,7 +103,7 @@ function enabledActions({ snapshot, dirty, loading }, bindings) {
 
 function gridState() {
   return { snapshot: undefined, grid: undefined, selection: { current: undefined, publish: undefined },
-    loading: false, dirty: false, failed: false, edits: 0, committing: false, running: undefined, sending: undefined, timer: undefined };
+    loading: false, dirty: false, failed: false, conflict: false, edits: 0, committing: false, running: undefined, sending: undefined, timer: undefined };
 }
 
 function sheetEditor({ root, state, bindings, target, loadGrid, appearance, readOnly, t, mountChart, full, report, signal, onLeaveSave, guardClose }) {
@@ -155,7 +190,7 @@ function sheetEditor({ root, state, bindings, target, loadGrid, appearance, read
     state.sending = undefined;
     // A later edit may land while the prior capture is being published.
     if (result && editVersion === version) {
-      state.dirty = state.failed = false;
+      state.dirty = state.failed = state.conflict = false;
       status.textContent = '';
       renderChrome(root, state, t, bindings);
     }
@@ -167,6 +202,20 @@ function sheetEditor({ root, state, bindings, target, loadGrid, appearance, read
     state.committing = true;
     try { await grid.finishEditing?.({}); }
     finally { state.committing = false; }
+  }
+
+  /** Replaces a stale grid with the newer workbook, after listing the values the grid still holds. */
+  function loadLatest() {
+    return change(async () => {
+      const latest = await bindings.open(target, signal);
+      if (signal.aborted) return undefined;
+      await commitCell();
+      // Listed against the last saved workbook, not the one the grid first opened.
+      showUnsaved(root, await state.grid.edits({ since: state.snapshot.workbook.worksheets }), t);
+      view.clearTimeout(state.timer);
+      state.dirty = state.failed = state.conflict = false;
+      return latest;
+    });
   }
 
   /** Saves before the window closes, without the pause that follows typing. */
@@ -220,7 +269,7 @@ function sheetEditor({ root, state, bindings, target, loadGrid, appearance, read
     state.selection.current = next;
     bindings.select?.({ ...target, title: state.snapshot.title, ...next });
   };
-  return { render, change, save, destroy };
+  return { render, change, save, loadLatest, destroy };
 }
 
 function editorTransport(invoke) {
@@ -282,6 +331,7 @@ export function mountOfficeSpreadsheets({ root, invoke, page }, options = {}) {
     status.dataset.code = error?.code ?? 'io-failed';
     status.textContent = t(error?.message ?? 'Could not open the spreadsheet.');
     state.failed = true;
+    state.conflict ||= staleCodes.has(error?.code);
     renderChrome(root, state, t, bindings);
   };
   const load = followed => {
@@ -293,7 +343,7 @@ export function mountOfficeSpreadsheets({ root, invoke, page }, options = {}) {
   const editor = sheetEditor({ root, state, bindings, target, loadGrid: options.loadGrid,
     appearance: options.appearance ?? (() => ({ ...systemAppearance(root), ...localeOverride(options.locale) })), readOnly: options.readOnly, full: root.dataset.office === 'true',
     t, mountChart: options.mountChart, report, signal, onLeaveSave: options.onLeaveSave, guardClose: options.guardClose });
-  actions({ root, state, bindings, target, change: editor.change, save: editor.save, report, signal });
+  actions({ root, state, bindings, target, change: editor.change, save: editor.save, loadLatest: editor.loadLatest, report, signal });
   renderChrome(root, state, t, bindings);
   const ready = refresh();
   const unfollow = followChanges({ state, target, subscribe: options.subscribe, refresh: () => load(true), view: root.ownerDocument.defaultView });

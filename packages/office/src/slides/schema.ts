@@ -17,6 +17,7 @@ export const chartSource = z.strictObject({
   range: z.string().trim().toUpperCase().regex(/^[A-Z]{1,3}[1-9]\d{0,4}:[A-Z]{1,3}[1-9]\d{0,4}$/u, 'Enter a range such as A1:B8.'),
   headers: z.boolean(),
 });
+export const chartType = z.enum(['bar', 'line', 'pie']).describe('Chart slide style: vertical bar, line or pie.');
 const common = { title, notes };
 export const slideSize = { width: 960, height: 540 } as const;
 export const maxSlideHtml = 100_000;
@@ -38,12 +39,12 @@ export const slideContent = z.discriminatedUnion('layout', [
   z.strictObject({ ...common, layout: z.literal('bullets'), bullets }),
   z.strictObject({ ...common, layout: z.literal('image'), image: image.nullable() }),
   z.strictObject({ ...common, layout: z.literal('two-column'), left: column, right: column }),
-  z.strictObject({ ...common, layout: z.literal('chart'), source: chartSource.nullable() }),
+  z.strictObject({ ...common, layout: z.literal('chart'), source: chartSource.nullable(), chartType: chartType.optional() }),
   htmlSlide,
 ]);
 export const slidePatch = z.strictObject({
   layout: slideLayout, title, notes, subtitle, bullets, image: image.nullable(), left: column, right: column,
-  source: chartSource.nullable(), ...htmlFields,
+  source: chartSource.nullable(), chartType, ...htmlFields,
 }).partial();
 
 export type SlideContent = z.infer<typeof slideContent>;
@@ -51,6 +52,7 @@ export type SlidePatch = z.infer<typeof slidePatch>;
 export type SlideLayout = z.infer<typeof slideLayout>;
 export type DeckTheme = z.infer<typeof deckTheme>;
 export type ChartSource = z.infer<typeof chartSource>;
+export type ChartType = z.infer<typeof chartType>;
 export type ChartData = { series: string; points: { label: string; value: number }[] };
 
 export function blankSlide(layout: SlideLayout, title = '', notes = ''): SlideContent {

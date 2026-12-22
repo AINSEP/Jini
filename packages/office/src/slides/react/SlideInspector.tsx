@@ -1,7 +1,7 @@
 import type { DocumentsUi } from './ports.js';
 import { useState } from 'react';
 import type { WorkbookPickerPorts } from './ports.js';
-import { blankSlide, maxSlideHtml, slideLayout, type ChartSource, type SlideContent } from '../../slides.js';
+import { blankSlide, chartType, maxSlideHtml, slideLayout, type ChartSource, type SlideContent } from '../../slides.js';
 import { AssetPicker } from './AssetPicker.js';
 import { SlideCodeField } from './SlideCodeField.js';
 import { layoutLabels } from './slide-design.js';
@@ -33,11 +33,19 @@ function ChartFields({ ui, source, change }: { source: ChartSource; change: (val
   </>;
 }
 
+const chartTypeLabels = { bar: 'Bar', line: 'Line', pie: 'Pie' } as const;
+
 function AssetDetails({ ui, content, update }: { content: Extract<SlideContent, { layout: 'image' | 'chart' }>; update: Update } & { ui: DocumentsUi }) {
   const { useT } = ui;
   const t = useT();
   if (content.layout === 'chart') {
-    return content.source && <ChartFields ui={ui} source={content.source} change={(source) => update({ ...content, source })} />;
+    return content.source && <>
+      <label>{t('Chart type')}<select value={content.chartType ?? 'bar'}
+        onChange={(event) => update({ ...content, chartType: chartType.parse(event.currentTarget.value) })}>
+        {chartType.options.map((type) => <option key={type} value={type}>{t(chartTypeLabels[type])}</option>)}
+      </select></label>
+      <ChartFields ui={ui} source={content.source} change={(source) => update({ ...content, source })} />
+    </>;
   }
   const { image } = content;
   return image && <label>{t('Image description')}<input value={image.alt} maxLength={200}

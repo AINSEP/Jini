@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { PDFDocument, popGraphicsState, pushGraphicsState, translate } from 'pdf-lib';
+import { PDFDocument, popGraphicsState, pushGraphicsState, rgb, translate } from 'pdf-lib';
 import { expect, it } from 'vitest';
 import { createIsomorphicCanvasFactory, getResolvedPDFJS } from 'unpdf';
 import { openPdfViewer } from '../src/read/pdf.js';
@@ -40,6 +40,27 @@ it('reads transformed rules and returns signing placement geometry through a sup
     expect((await value.layout({ page: 1, includeRules: false })).lines.every(line => line.source === 'underscore')).toBe(true);
     expect(bytes.byteLength).toBeGreaterThan(0);
   } finally { await value.close(); }
+});
+
+it('reports printed checkboxes from box glyphs, bracket pairs and small stroked squares', async () => {
+  const original = await PDFDocument.create();
+  const page = original.addPage([400, 500]);
+  page.drawText('[ ] Individual', { x: 40, y: 390, size: 12 });
+  page.drawText('Company', { x: 60, y: 300, size: 12 });
+  page.drawRectangle({ x: 40, y: 298, width: 12, height: 12, borderColor: rgb(0, 0, 0), borderWidth: 1 });
+  // A filled bullet of the same size is not a checkbox.
+  page.drawRectangle({ x: 40, y: 200, width: 12, height: 12, color: rgb(0, 0, 0) });
+  const pdfjs = await getResolvedPDFJS();
+  const viewer = createPdfViewerReader(data => pdfjs.getDocument({ data, verbosity: 0 }), pdfjs.OPS);
+  const opened = await viewer.open({ bytes: await original.save() });
+  if (opened.kind !== 'ok') throw new Error(opened.reason);
+  try {
+    const boxes = (await opened.value.layout({ page: 1 })).lines.filter(line => line.source === 'checkbox');
+    expect(boxes).toEqual([
+      expect.objectContaining({ x: 0.1, near: '[ ] Individual', height: expect.any(Number) }),
+      { source: 'checkbox', x: 0.1, y: 0.404, width: 0.03, height: 0.024, near: 'Company' },
+    ]);
+  } finally { await opened.value.close(); }
 });
 
 it('classifies invalid, encrypted and permission-restricted PDF viewer loads', async () => {

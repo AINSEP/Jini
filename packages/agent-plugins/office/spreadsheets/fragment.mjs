@@ -17,8 +17,14 @@ export const spreadsheetFragment = `<section class="jini-office-spreadsheets" ar
     <button type="button" data-action="accept">Accept suggestions</button>
     <button type="button" data-action="undo">Undo</button>
   </div>
+  <div data-unsaved hidden>
+    <p></p>
+    <ul></ul>
+    <button type="button" data-action="dismiss">Dismiss</button>
+  </div>
   <div class="jini-office-spreadsheets__grid" data-grid aria-label="Spreadsheet grid" hidden></div>
   <div class="jini-office-spreadsheets__preview" data-preview></div>
   <div class="jini-office-spreadsheets__charts" data-charts></div>
   <button type="button" data-action="retry" hidden>Retry saving spreadsheet</button>
+  <button type="button" data-action="latest" hidden>Load latest version</button>
 </section>`;

@@ -13,21 +13,46 @@ const attributes: ReadonlySet<string> = new Set(`id class style role title lang 
   clip-path clipPathUnits mask maskUnits`.split(/\s+/u));
 const raster = /^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/u;
 
+// Passive HTML wrappers that models often write. Only the wrapper is dropped; its children are cleaned as usual.
+// Every other unlisted element (scripts, frames, embeds, templates, raw text) is removed with its contents.
+const unwrappable: ReadonlySet<string> = new Set(`a abbr acronym address bdi bdo big center cite data details dfn fieldset
+  figure font form kbd label legend menu nobr q rp rt ruby samp search summary tt var wbr`.split(/\s+/u));
+const htmlNamespace = 'http://www.w3.org/1999/xhtml';
+
 type Parent = DefaultTreeAdapterTypes.ParentNode;
+type Child = DefaultTreeAdapterTypes.ChildNode;
+type Element = DefaultTreeAdapterTypes.Element;
+
+// SVG and MathML parse differently, so nothing outside the HTML namespace is unwrapped. Custom elements have a hyphen.
+const unwraps = ({ tagName, namespaceURI }: Element) =>
+  namespaceURI === htmlNamespace && (unwrappable.has(tagName) || tagName.includes('-'));
+
+function cleanAttributes(node: Element) {
+  node.attrs = node.attrs.filter(({ name, value, namespace }) => {
+    if (namespace || name === 'data-current') return false;
+    if (name === 'src') return node.tagName === 'img' && (raster.test(value) || libraryAsset.safeParse(value).success);
+    return attributes.has(name) || name.startsWith('aria-') || name.startsWith('data-');
+  });
+}
+
+/** The nodes that stay in the place of `node`. The depth limit also counts dropped wrappers. */
+function cleanNode(node: Child, depth: number): Child[] {
+  if (node.nodeName === '#text') return [node];
+  if (!('tagName' in node) || depth >= 80) return [];
+  if (!tags.has(node.tagName)) {
+    if (!unwraps(node)) return [];
+    clean(node, depth + 1);
+    return node.childNodes;
+  }
+  if (node.tagName === 'style' && node.namespaceURI !== htmlNamespace) return [];
+  cleanAttributes(node);
+  clean(node, depth + 1);
+  return [node];
+}
 
 function clean(parent: Parent, depth = 0) {
-  parent.childNodes = parent.childNodes.filter((node) => {
-    if (node.nodeName === '#text') return true;
-    if (!('tagName' in node) || !tags.has(node.tagName) || depth >= 80) return false;
-    if (node.tagName === 'style' && node.namespaceURI !== 'http://www.w3.org/1999/xhtml') return false;
-    node.attrs = node.attrs.filter(({ name, value, namespace }) => {
-      if (namespace || name === 'data-current') return false;
-      if (name === 'src') return node.tagName === 'img' && (raster.test(value) || libraryAsset.safeParse(value).success);
-      return attributes.has(name) || name.startsWith('aria-') || name.startsWith('data-');
-    });
-    clean(node, depth + 1);
-    return true;
-  });
+  parent.childNodes = parent.childNodes.flatMap((node) => cleanNode(node, depth));
+  for (const node of parent.childNodes) node.parentNode = parent;
 }
 
 export function sanitizeSlideHtml(html: string) {
