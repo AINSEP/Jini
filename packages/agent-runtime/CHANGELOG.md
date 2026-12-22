@@ -1,3 +1,9 @@
+## 0.7.46
+
+- The provider connection test and model discovery now use the same transport as the other provider requests: by default they connect to the address the base-URL check resolved. A supplied `fetchFn` or `requestInit.dispatcher` is used as before, and the connection test now refuses redirects on that path, as model discovery already did.
+
+- A brief provider outage or rate limit is no longer reported as "Not logged in" because the same output mentions authentication, so the reply is retried. A real sign-in stop now also shows the CLI's own line.
+
 ## 0.7.45
 
 - Report a lost Claude, Codex or OpenCode CLI session as `details.kind: 'resume_failed'` on the run error, the kind ACP agents already use. Agent definitions can classify it with `isLostSessionError`.

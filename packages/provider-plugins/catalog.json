@@ -1,62 +1,62 @@
 [
   {
     "id": "ai-trace-langfuse",
-    "version": "0.7.45",
-    "path": "plugins/ai-trace-langfuse/0.7.45"
+    "version": "0.7.46",
+    "path": "plugins/ai-trace-langfuse/0.7.46"
   },
   {
     "id": "analytics-posthog",
-    "version": "0.7.45",
-    "path": "plugins/analytics-posthog/0.7.45"
+    "version": "0.7.46",
+    "path": "plugins/analytics-posthog/0.7.46"
   },
   {
     "id": "charts-echarts",
-    "version": "0.7.45",
-    "path": "plugins/charts-echarts/0.7.45"
+    "version": "0.7.46",
+    "path": "plugins/charts-echarts/0.7.46"
   },
   {
     "id": "charts-recharts",
-    "version": "0.7.45",
-    "path": "plugins/charts-recharts/0.7.45"
+    "version": "0.7.46",
+    "path": "plugins/charts-recharts/0.7.46"
   },
   {
     "id": "diagram-dagre",
-    "version": "0.7.45",
-    "path": "plugins/diagram-dagre/0.7.45"
+    "version": "0.7.46",
+    "path": "plugins/diagram-dagre/0.7.46"
   },
   {
     "id": "formspree",
-    "version": "0.7.45",
-    "path": "plugins/formspree/0.7.45"
+    "version": "0.7.46",
+    "path": "plugins/formspree/0.7.46"
   },
   {
     "id": "google-forms",
-    "version": "0.7.45",
-    "path": "plugins/google-forms/0.7.45"
+    "version": "0.7.46",
+    "path": "plugins/google-forms/0.7.46"
   },
   {
     "id": "observability-opentelemetry",
-    "version": "0.7.45",
-    "path": "plugins/observability-opentelemetry/0.7.45"
+    "version": "0.7.46",
+    "path": "plugins/observability-opentelemetry/0.7.46"
   },
   {
     "id": "observability-sentry",
-    "version": "0.7.45",
-    "path": "plugins/observability-sentry/0.7.45"
+    "version": "0.7.46",
+    "path": "plugins/observability-sentry/0.7.46"
   },
   {
     "id": "observability-sqlite-trace",
-    "version": "0.7.45",
-    "path": "plugins/observability-sqlite-trace/0.7.45"
+    "version": "0.7.46",
+    "path": "plugins/observability-sqlite-trace/0.7.46"
   },
   {
     "id": "payments-stripe",
-    "version": "0.7.45",
-    "path": "plugins/payments-stripe/0.7.45"
+    "version": "0.7.46",
+    "path": "plugins/payments-stripe/0.7.46"
   },
   {
     "id": "xai",
-    "version": "0.7.45",
-    "path": "plugins/xai/0.7.45"
+    "version": "0.7.46",
+    "path": "plugins/xai/0.7.46"
   }
 ]

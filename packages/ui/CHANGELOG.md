@@ -1,3 +1,9 @@
+## 0.7.46
+
+- Dragging a slide shows its thumbnail under the pointer. `SortableGroups` takes an optional `renderPreview`.
+
+- Slides can be dragged into a new order in the packaged Slides page. Hosts using `@jini-ai/office` directly can supply the new optional `SlideSorter` port, and `useDeckEditor` has `moveSlideTo`. `SortableGroups` accepts `menu={false}` and an `overlayContainer`.
+
 ## 0.7.45
 
 - Add `build-identity` entry points so a host can warn a person whose open tab runs older code than the server: an uncached route in `@jini-ai/http-kit/build-identity`, and `StaleBuildNotice` / `useBuildIdentity` in `@jini-ai/ui/build-identity`.

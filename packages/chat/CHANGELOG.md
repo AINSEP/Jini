@@ -1,3 +1,9 @@
+## 0.7.46
+
+- The attachment preview opens text and tables in a larger dialog, shows its notes above the content, keeps one line per row for plain-text CSV, TSV and log files, and lets a keyboard user scroll the text pane.
+
+- A brief provider outage or rate limit is no longer reported as "Not logged in" because the same output mentions authentication, so the reply is retried. A real sign-in stop now also shows the CLI's own line.
+
 ## 0.7.45
 
 - Stop keeps the result of a tool call that had already finished, instead of showing the call as failed.

@@ -1,3 +1,13 @@
+## 0.7.46
+
+- The `config-rejected` collection warning carries `detail`, the parser's own reason, so a host's log says which setting was wrong.
+
+- Saving an MCP connection with a list where a string belongs (`command`, `args`, `allowedToolNames`, `writeAllowedToolNames`) now answers 400. It used to clear the stored value and answer 200.
+
+- A plugin update that changes its MCP server address or sign-in mode now reaches sites where nobody has edited or signed in to that connection. Saving a menu without `expectedVersion` answers 400 naming the field, instead of a "modified concurrently" 409. Creating a post or page with an HTML body answers 400 naming the call that stores it, instead of 201 with an empty body.
+
+- When an assistant uses a post or page id that does not exist, the error now says to look the id up with `content_post_list`.
+
 ## 0.7.45
 
 - Tool descriptions for `media_convert_video`, `publish_content_publish` and `source_control_execute_commit` no longer say the call waits for approval. The host decides that, so the text is now true with or without an approval card. `@jini-ai/core` documents what each `approval.confirmation` value means for hosts.
