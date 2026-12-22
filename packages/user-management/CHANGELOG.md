@@ -1,4 +1,10 @@
-## Unreleased
+## 0.7.44
+
+- Add `@jini-ai/core/recoverable-lazy`. ui-kit and the user-management screens bind it to React, so their behaviour is unchanged.
+
+- Validate host-initiated owner password resets before asking the host to back up the database.
+
+- Raw routes that answer their own 5xx after the failure was recorded now reach the client unchanged, with one incident record instead of two. New export: `markOwnedRouteAnswer`.
 
 - Recover stale admin page and tab imports with a guarded reload, and apply the guard to the browser passkey adapter.
 

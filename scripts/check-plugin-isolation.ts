@@ -32,6 +32,8 @@ export interface PluginIsolationPorts {
 }
 
 const documentation = new Set(['package.json', 'README.md', 'LICENSE', 'NOTICE', 'CHANGELOG.md']);
+/** The catalog's whole payload: data plus its hand-written type declaration. Neither can carry code or plugin files. */
+const catalogPayload: ReadonlySet<string> = new Set(['catalog.json', 'catalog.d.ts']);
 const pluginReference = /@jini-ai\/(?:plugin-[a-z0-9-]+|provider-plugins)(?=$|[^a-z0-9-])/;
 const neutralHelpers = new Set(['attribution.ts', 'telemetry-reporter.ts', 'trim-trailing-slashes.ts']);
 // Agent payloads publish under `<name>/` of the agent-plugins package; provider payloads under `plugins/<id>/`.
@@ -275,7 +277,7 @@ export function assertPluginPackageIsolation(
     const path = packedPath({ path: input });
     if (documentation.has(path)) continue;
     if (catalog) {
-      if (path === 'catalog.json') continue;
+      if (catalogPayload.has(path)) continue;
       throw new TypeError(`${manifest.name}: catalog must be metadata-only: ${path}`);
     }
     assertPayloadPath({ owner: manifest.name, path, policy });

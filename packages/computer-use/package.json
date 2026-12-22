@@ -1,0 +1,95 @@
+{
+  "name": "@jini-ai/computer-use",
+  "version": "0.7.44",
+  "description": "Desktop computer use under user-granted, audited control sessions: universal session policy with opt-in Cua Driver, SQLite and testing entries.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AINSEP/Jini.git",
+    "directory": "packages/computer-use"
+  },
+  "jini": {
+    "domain": "capability",
+    "kind": "computer-use",
+    "runtime": "universal",
+    "entries": {
+      ".": "universal",
+      "./cua": "node",
+      "./sqlite": "node",
+      "./testing": "universal"
+    },
+    "isolation": {
+      "entries": {
+        ".": "core"
+      },
+      "shared": [],
+      "forbidden": {
+        ".": [
+          "react",
+          "electron",
+          "node:"
+        ],
+        "./cua": [
+          "react",
+          "electron"
+        ],
+        "./sqlite": [
+          "react",
+          "electron"
+        ],
+        "./testing": [
+          "react",
+          "electron",
+          "node:"
+        ]
+      }
+    }
+  },
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./cua": {
+      "types": "./dist/cua/index.d.ts",
+      "import": "./dist/cua/index.js",
+      "default": "./dist/cua/index.js"
+    },
+    "./sqlite": {
+      "types": "./dist/sqlite/index.d.ts",
+      "import": "./dist/sqlite/index.js",
+      "default": "./dist/sqlite/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "import": "./dist/testing/index.js",
+      "default": "./dist/testing/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "NOTICE",
+    "!dist/**/__tests__/**",
+    "!dist/**/*.map"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "zod": "^4.6.6"
+  }
+}

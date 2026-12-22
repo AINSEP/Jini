@@ -4,6 +4,8 @@ export { escapeHtml, escapeXml, escapeRegExp } from "./escape.js";
 export type { EscapeMarkupOptions } from "./escape.js";
 export { trimChars, trimCharsEnd, trimCharsStart } from "../primitives/trim-chars.js";
 export { captureLineTail } from "./line-tail.js";
+export { detectUnicodeEncoding } from './text-encoding.js';
+export type { UnicodeTextEncoding } from './text-encoding.js';
 export { parseDescriptorI18n } from "./descriptor-i18n.js";
 export type { DescriptorI18n } from "./descriptor-i18n.js";
 export { createDictionaryTranslator, createStandaloneTranslate } from './dictionary-translator.js';

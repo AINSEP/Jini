@@ -1,4 +1,8 @@
-## Unreleased
+## 0.7.44
+
+- Restore everyday search words and example requests on the site search tools.
+
+- Apply the reviewed search approval metadata to registered search tools alongside their authored discovery metadata.
 
 - Publish an authored example for selecting the built-in search provider.
 

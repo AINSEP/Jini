@@ -1,5 +1,6 @@
 import { redactSecrets } from '@jini-ai/core';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
+import { detectUnicodeEncoding } from '@jini-ai/core/text';
 import { imageSize } from 'image-size';
 import { FileProcessingError, type FileContent, type FileReadLimits } from './contracts.js';
 import { nextPage, requireWithin } from './limits.js';
@@ -14,7 +15,7 @@ function redactRows(rows: readonly (readonly string[])[]): readonly (readonly st
 
 export function decodeText(bytes: Uint8Array): string | undefined {
   try {
-    const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    const text = new TextDecoder(detectUnicodeEncoding({ bytes }), { fatal: true }).decode(bytes);
     return /[\x00-\x08\x0B\x0C\x0E-\x1F]/.test(text) ? undefined : text;
   } catch {
     return undefined;
