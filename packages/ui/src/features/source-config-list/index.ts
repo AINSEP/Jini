@@ -46,6 +46,7 @@ export type {
   SourceTestResult,
   SourceTrustOption,
   SourceTrustSelectorProps,
+  SourceUpdateResult,
 } from './types.js';
 
 export { useSourceConfigList, useWiredSourceConfigList } from './react/hooks/useSourceConfigList.js';

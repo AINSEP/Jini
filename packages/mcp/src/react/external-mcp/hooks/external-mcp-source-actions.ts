@@ -106,7 +106,8 @@ export async function updateSource({ id, patch, deps, port, locale, lastKnown, s
       return checked;
     } catch (err) {
       if (!previous) return null;
-      return { ...previous, statusMessage: deps.translateCredentialMessage({ message: describeSaveFailure({ err, t, deps }), locale }) };
+      const message = deps.translateCredentialMessage({ message: describeSaveFailure({ err, t, deps }), locale });
+      return { ...previous, statusMessage: message, updateError: message };
     }
   } }, { key: id });
 }

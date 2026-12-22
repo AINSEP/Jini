@@ -99,7 +99,15 @@ export interface SourceConfigItem {
   fields: SourceFieldValues;
   status?: SourceConnectionStatus;
   statusMessage?: string;
+  /**
+   * Set by `SourceConfigPort.updateSource` on the item it resolves when the write was refused: the
+   * reason, for the card that asked. Never kept in the list.
+   */
+  updateError?: string;
 }
+
+/** What `useSourceConfigList().update` resolves: whether the port stored the patch, and why not. */
+export type SourceUpdateResult = { ok: true } | { ok: false; message?: string };
 
 export type SourceActionKind = 'add' | 'remove' | 'refresh' | 'trust' | 'test' | 'update';
 

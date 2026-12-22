@@ -5,7 +5,7 @@ export { describeStoredCredentials, toAccessTokenWriteBody } from "./external-mc
 
 export interface ExternalMcpController {
   dependencies: { port: {
-    fetchSources: () => Promise<{ id: string; label?: string; trust?: string; enabled?: boolean; fields: Record<string, string>; status?: "idle" | "testing" | "connected" | "error"; statusMessage?: string }[]>;
+    fetchSources: () => Promise<{ id: string; label?: string; trust?: string; enabled?: boolean; fields: Record<string, string>; status?: "idle" | "testing" | "connected" | "error"; statusMessage?: string; updateError?: string }[]>;
     addSource: (input: { fields: Record<string, string>; trust?: string }) => Promise<{ ok: boolean; source?: Awaited<ReturnType<ExternalMcpController["dependencies"]["port"]["fetchSources"]>>[number]; message?: string }>;
     removeSource: (id: string) => Promise<boolean>;
     updateSource: (id: string, patch: { label?: string; enabled?: boolean; fields?: Record<string, string> }) => Promise<Awaited<ReturnType<ExternalMcpController["dependencies"]["port"]["fetchSources"]>>[number] | null>;
