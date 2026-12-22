@@ -18,10 +18,12 @@ function requestDurableProjection({ request, runPath, runId, messageId, recover,
   });
 }
 
-/** Status-only outcomes do not advance the projection checkpoint. */
+/** Status-only outcomes do not advance the projection checkpoint. Any other failed status throws, so
+ *  the follower reports it and polls again; the message carries no URL or body. */
 function durableReadRefusal(response: Response): null | "gone" | undefined {
   if (response.status === 404) return "gone";
-  if (!response.ok) return null;
+  if (response.status === 304) return null;
+  if (!response.ok) throw new Error(`Durable run read failed with HTTP ${response.status}.`);
   return undefined;
 }
 

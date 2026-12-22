@@ -101,7 +101,7 @@ test("a failed persisted row is completed with its saved events exactly once", a
   expect(h.done).toEqual([events]); expect(h.errors).toEqual([]);
 });
 
-test("browser durable ports recover by message identity, read a checkpoint without recovery, and map 404 and failures", async () => {
+test("browser durable ports recover by message identity, read a checkpoint without recovery, and map 404 and reject other failures", async () => {
   const requests: [string, RequestInit][] = [];
   const replies = [
     new Response(JSON.stringify({ message: { id: "answer", role: "assistant", content: "saved" } }), { status: 200 }),
@@ -112,7 +112,7 @@ test("browser durable ports recover by message identity, read a checkpoint witho
   const ports = createBrowserPorts({ runPath: ({ runId }) => `/api/runs/${encodeURIComponent(runId)}`, open: url => new EventSource(url), schedule: () => () => {}, request: async (url, init) => { requests.push([String(url), init!]); return replies.shift()!; } });
   expect(await ports.read({ runId: "run/1", messageId: "answer" }, {})).toEqual({ id: "answer", role: "assistant", content: "saved" });
   expect(await ports.read({ runId: "run/1", messageId: "answer" }, { recover: false })).toBe("gone");
-  expect(await ports.read({ runId: "run/1", messageId: "a b" }, { recover: false })).toBeNull();
+  await expect(ports.read({ runId: "run/1", messageId: "a b" }, { recover: false })).rejects.toThrow(/^Durable run read failed with HTTP 503\.$/);
   expect(await ports.read({ runId: "run/1" }, { recover: false })).toEqual({ id: "plain", role: "assistant", content: "" });
   expect(requests).toEqual([
     ["/api/runs/run%2F1/recover", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: '{"messageId":"answer"}' }],
