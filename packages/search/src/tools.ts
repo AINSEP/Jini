@@ -13,9 +13,10 @@
  * `@jini-ai/core` dependency; the host binds the port to its own permission catalog.
  */
 import {
-  buildDomainRegistrations, createApprovalHandler, indexCatalogById, optionalString, readToolLimit, requireInputRecord, requireNoInput, requireString, ToolInputError,
+  buildDomainRegistrations, createApprovalHandler, indexCatalogById, optionalString, readToolLimit, requireInputRecord, requireNoInput, requireString, ToolInputError, withToolMetadata,
   type AgentToolDefinition, type ApprovalAnswer, type AgentToolSideEffect, type RememberedApprovalPort, type ToolExecutionContext, type ToolExecutionOptions, type ToolHandler, type ToolRegistration,
 } from '@jini-ai/core';
+import { toolMetadata } from '@jini-ai/core/tool-metadata/search';
 import type { ProviderRegistry } from '@jini-ai/core/provider-registry';
 import type { SearchProvider, SearchQuery } from '@jini-ai/core/contracts/site/search';
 import type { SearchIndexer, SearchService } from './api.js';
@@ -255,7 +256,7 @@ export function buildSearchToolRegistrations(required: SearchToolDeps, optional:
     effect: (providerId, ctx) => required.setProviderSetting({ siteId, providerId, principalId: ctx.principal.id }),
   });
 
-  return buildDomainRegistrations({
+  const registrations = buildDomainRegistrations({
     domain: SEARCH_TOOL_DOMAIN, catalogModule: '@jini-ai/search/tools',
     catalog: indexCatalogById({ catalog }), derivedRisk,
     handlers: {
@@ -274,6 +275,7 @@ export function buildSearchToolRegistrations(required: SearchToolDeps, optional:
       search_set_provider: setProvider,
     },
   });
+  return withToolMetadata({ registrations, metadata: toolMetadata });
 }
 
 function createSearchReindexPreparation({ registry, allow, activeProviderId }: { registry: SearchToolDeps['registry']; allow: (ctx: ToolExecutionContext, permission: string) => Promise<void>; activeProviderId: () => Promise<string | null> }): (ctx: ToolExecutionContext) => Promise<Prepared> {

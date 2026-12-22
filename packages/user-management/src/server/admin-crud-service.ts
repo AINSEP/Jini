@@ -308,12 +308,42 @@ async function assertUsernameAvailable(required: {
  * @overallScore 100
  * See docs/decisions/DR-002-grant-authority-and-admin-safety.md.
  */
-export async function resetUserPassword(required: {
+export async function resetUserPassword(required: PasswordResetRequest): Promise<{ user: UserRecord }> {
+  const { deps, input } = required;
+  return withPasswordResetTarget(required, async target => {
+    const passwordHash = await deps.hasher.hash({ password: input.password });
+    const updated: UserRecord = { ...target, passwordHash };
+    await deps.repos.users.save(updated);
+    // Password changes invalidate old first-factor proofs while preserving the enrolled factor.
+    await deps.mfaStore?.clearPending({ workspaceId: input.workspaceId, principalId: input.principalId });
+
+    const sessions = await deps.repos.sessions.listByPrincipalId({
+      workspaceId: input.workspaceId,
+      principalId: input.principalId,
+    });
+    const nowIso = kernelNowIso({ clock: deps.clock });
+    await Promise.all(
+      sessions
+        .filter((session) => !session.revokedAt)
+        .map((session) => deps.repos.sessions.revoke({ workspaceId: input.workspaceId, id: session.id, revokedAt: nowIso }))
+    );
+
+    return { user: updated };
+  });
+}
+
+type PasswordResetRequest = {
   deps: AuthServiceDeps;
   input: { workspaceId: UUID; callerPrincipalId: UUID; principalId: UUID; password: string; seededOwnerPrincipalId: UUID };
-}): Promise<{ user: UserRecord }> {
-  const { deps, input } = required;
+};
 
+/** Check the same authorization, target and password policy as the write, without changing credentials. */
+export async function validateUserPasswordReset(required: PasswordResetRequest): Promise<void> {
+  await withPasswordResetTarget(required, async () => {});
+}
+
+function withPasswordResetTarget<T>(required: PasswordResetRequest, execute: (target: UserRecord) => Promise<T>): Promise<T> {
+  const { deps, input } = required;
   return inAuthorizedIdentityTransaction({
     deps,
     workspaceId: input.workspaceId,
@@ -351,24 +381,7 @@ export async function resetUserPassword(required: {
         throw new IdentityValidationError({ message: passwordError });
       }
 
-      const passwordHash = await deps.hasher.hash({ password: input.password });
-      const updated: UserRecord = { ...target, passwordHash };
-      await deps.repos.users.save(updated);
-      // Password changes invalidate old first-factor proofs while preserving the enrolled factor.
-      await deps.mfaStore?.clearPending({ workspaceId: input.workspaceId, principalId: input.principalId });
-
-      const sessions = await deps.repos.sessions.listByPrincipalId({
-        workspaceId: input.workspaceId,
-        principalId: input.principalId,
-      });
-      const nowIso = kernelNowIso({ clock: deps.clock });
-      await Promise.all(
-        sessions
-          .filter((session) => !session.revokedAt)
-          .map((session) => deps.repos.sessions.revoke({ workspaceId: input.workspaceId, id: session.id, revokedAt: nowIso }))
-      );
-
-      return { user: updated };
+      return execute(target);
     },
   });
 }
