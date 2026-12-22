@@ -848,7 +848,8 @@
     "js-yaml": "^5.3.0",
     "yauzl": "^3.4.0",
     "semver": "^7.6.2",
-    "@cfworker/json-schema": "^4.1.1"
+    "@cfworker/json-schema": "^4.1.1",
+    "es-module-lexer": "^1.7.0"
   },
   "devDependencies": {
     "@jini-ai/http-kit": "workspace:^",

@@ -12,6 +12,7 @@ import {
 } from '@jini-ai/agent-plugins/lifecycle/tools';
 import { JSDOM } from 'jsdom';
 import { createPluginContributionRegistry, pluginToolIdFor } from '@jini-ai/plugins/host';
+import { init, parse } from 'es-module-lexer';
 import { forceRemove } from '../../dist/lifecycle/__tests__/fixtures/force-remove.js';
 import { ports } from '../../dist/lifecycle/__tests__/test-support.js';
 import { emptyCatalog, mountEmptyOffice } from './empty-host.mjs';
@@ -69,6 +70,17 @@ test('serves the active Office fragment and assets through the shared page handl
   assert.match(assets.get('slides/styles.css'), /--jini-office-slides-cover-bg/);
   assert.match(assets.get('slides/page.js'), /import\('\.\/slides\.bundle\.js'\)/);
   assert.ok(assets.get('slides/slides.bundle.js').includes('mountSlides'));
+  // Every import a browser would follow from a served module has to name another served asset.
+  await init;
+  for (const [assetPath, source] of assets) {
+    if (!assetPath.endsWith('.js')) continue;
+    for (const { n } of parse(source, assetPath)[0]) {
+      if (!n || !/^\.{1,2}\//.test(n)) continue;
+      const target = new URL(n, new URL(assetPath, 'http://host/')).pathname.slice(1);
+      assert.ok(!target.endsWith('.mjs'), `${assetPath} still imports ${n}`);
+      assert.ok(assets.has(target), `${assetPath} imports undeclared ${n}`);
+    }
+  }
   for (const { asset } of Object.values(page.subpages)) {
     const served = asset.replace(/\.mjs$/, '.js');
     assert.ok(assets.has(served), served);
