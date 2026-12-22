@@ -91,6 +91,15 @@ describe("commerce module", () => {
     await commerce.close();
   });
 
+  test("the module registers its four tools", async () => {
+    const { commerce } = mount();
+    const registrations = commerce.toolRegistrations({ authorize: (async () => ({ allowed: true })) as never, askHuman: (async () => "denied") as never });
+    expect(registrations.map((registration) => registration.descriptor.id).sort())
+      .toEqual(["commerce_create_price", "commerce_create_product", "commerce_get_status", "commerce_resolve_unknown"]);
+    expect(await commerce.runtime.status()).toMatchObject({ active: false, needsAttention: [] });
+    await commerce.close();
+  });
+
   test("an unreadable switch warns once for each outage and pauses the store", async () => {
     let failing = true;
     const { commerce, warnings } = mount({ isEnabled: async () => { if (failing) throw new Error("switch store down"); return false; } });
