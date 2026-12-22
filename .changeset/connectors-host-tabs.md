@@ -2,4 +2,6 @@
 "@jini-ai/connectors": minor
 ---
 
-The connector page takes host `tabs`, a replacement card, card and header actions, optional label keys and a `./react/styles.css` stylesheet. The default tab lists added connectors (with on/off when the installer implements `setEnabled`, which the MCP federation installer now does) and offers one Add connector dialog with a single search box. The React subpath now needs `@jini-ai/ui-kit` and `react-dom`.
+The connector page takes host `tabs`, a replacement card, card and header actions, optional label keys and a `./react/styles.css` stylesheet. The default tab lists added connectors (with on/off when the installer implements `setEnabled`, which the MCP federation installer now does) and offers one Add connector dialog with a single search box. `@jini-ai/ui-kit` is now a required (no longer optional) peer, and the React subpath also needs `react-dom`.
+
+Hosts can also drop the header (`chrome="panel"`), control the tab (`tabId`), highlight a connection (`targetServerId`), pass a `scopeId` to the installer, translate failures (`errorText`), add content above the list (`slots.beforeList`), check typed addresses (`checkUrl`), and see which connector finished signing in. Sign-in failures keep their `OAUTH_*` code.

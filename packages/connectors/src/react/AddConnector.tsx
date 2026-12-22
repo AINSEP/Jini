@@ -11,7 +11,7 @@ import type { ConnectorsTabContext } from './tabs.js';
 
 /** Searches the host's catalog port, adding curated and folder listings when there are any. */
 function CatalogSearch({ context }: { context: ConnectorsTabContext }) {
-  const { catalog, copy, curated, marketplace } = context;
+  const { catalog, copy, curated, marketplace, errorText } = context;
   const rows = useFolderRows(marketplace?.folder);
   const extra = curated.length > 0 || rows.length > 0;
   const listings = extra
@@ -37,7 +37,7 @@ function CatalogSearch({ context }: { context: ConnectorsTabContext }) {
           {copy.showCommunityLabel}
         </label>
       </div>
-      <FolderFailures rows={rows} />
+      <FolderFailures rows={rows} errorText={errorText} />
       <CatalogResults context={context} listings={listings} showSource={extra} />
     </>
   );
@@ -45,10 +45,10 @@ function CatalogSearch({ context }: { context: ConnectorsTabContext }) {
 
 /** A host-supplied registry client (with its own paging) replaces the catalog as the search source. */
 function ConnectorSearch({ context }: { context: ConnectorsTabContext }) {
-  const { marketplace, copy, curated } = context;
+  const { marketplace, copy, curated, errorText } = context;
   if (marketplace?.registry === undefined && marketplace?.fetchEndpoint === undefined) return <CatalogSearch context={context} />;
   return (
-    <Marketplace {...marketplace} copy={copy} curated={curated} renderListings={(listings) => (
+    <Marketplace {...marketplace} copy={copy} curated={curated} errorText={errorText} renderListings={(listings) => (
       <ConnectorGrid context={context} listings={listings} showSource />
     )} />
   );
@@ -111,17 +111,17 @@ export function AddConnector({ context, open, onOpenChange }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const { copy, installer, saveConnectorFiles } = context;
+  const { copy, installer, saveConnectorFiles, errorText } = context;
   return (
     <>
       <button type="button" className="jini-connectors-add" onClick={() => onOpenChange(true)}>{copy.addConnectorAction}</button>
       {open ? (
         <Dialog open title={copy.addConnectorAction} closeLabel={copy.closeAction} className="jini-connectors-dialog" onClose={() => onOpenChange(false)}>
-          <InstallerAlert installer={installer} copy={copy} />
+          <InstallerAlert installer={installer} copy={copy} errorText={errorText} />
           <ConnectorSearch context={context} />
           {saveConnectorFiles === undefined
             ? <ConnectorsUrlForm context={context} />
-            : <ConnectorFilesForm save={saveConnectorFiles} copy={copy} onDone={() => onOpenChange(false)} />}
+            : <ConnectorFilesForm save={saveConnectorFiles} copy={copy} errorText={errorText} onDone={() => onOpenChange(false)} />}
         </Dialog>
       ) : null}
     </>

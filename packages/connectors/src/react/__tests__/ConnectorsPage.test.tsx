@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConnectorError } from '../../core/errors.js';
+import { ConnectorCard } from '../ConnectorCard.js';
 import type { ConnectorServerFile } from '../../catalog/connector-file.js';
 import type { ConnectorFolderPort, ConnectorFolderRow, ConnectorListing, InstalledConnector } from '../../ports/index.js';
 import { connectorAuthCard, ConnectorsPage, settledConnectorCard } from '../ConnectorsPage.js';
@@ -219,6 +220,40 @@ describe('ConnectorsPage', () => {
   it('names the missing copy', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     expect(() => render(<ConnectorsPage catalog={fakeCatalog()} installer={fakeInstaller()} />)).toThrow(/pass copy/);
+  });
+});
+
+describe('host control of the page', () => {
+  const row: InstalledConnector = { id: 'saved', title: 'Docs', url: null, transport: 'remote', auth: 'oauth', status: 'needs_auth' };
+
+  it('drops the header, follows the tab id and highlights the target connector', async () => {
+    const tabs = [...defaultConnectorsTabs, { id: 'secrets', label: 'Secrets', render: () => <p>host secrets</p> }];
+    const installer = fakeInstaller({ list: vi.fn(async () => [row]) });
+    const view = (tabId: string) => (
+      <ConnectorsPage installer={installer} copy={copy} curated={[]} tabs={tabs} tabId={tabId} chrome="panel"
+        targetServerId="saved" scopeId="app-a" slots={{ beforeList: <p>host card</p> }} />
+    );
+    const rendered = render(view('unknown'));
+    await waitFor(() => expect(document.querySelector('[aria-current="true"]')).not.toBeNull());
+    expect(screen.getByText('host card')).toBeDefined();
+    expect(screen.queryByRole('heading', { name: copy.pageTitle })).toBeNull();
+    expect(installer.list).toHaveBeenCalledWith({ scopeId: 'app-a' });
+    rendered.rerender(view('secrets'));
+    expect(screen.getByText('host secrets')).toBeDefined();
+  });
+
+  it('re-reads on focus and says which connector signed in', async () => {
+    const list = vi.fn().mockResolvedValueOnce([row]).mockResolvedValue([{ ...row, status: 'connected' }]);
+    render(<ConnectorsPage catalog={fakeCatalog()} installer={fakeInstaller({ list })} copy={copy} />);
+    await screen.findAllByText(copy.needsAuthStatus);
+    act(() => { window.dispatchEvent(new Event('focus')); });
+    expect(await screen.findByText('Signed in: Docs')).toBeDefined();
+  });
+
+  it("words a failure with the host's text and keeps the code", async () => {
+    const installer = fakeInstaller({ list: vi.fn(async () => { throw new Error('private'); }) });
+    render(<ConnectorsPage catalog={fakeCatalog()} installer={installer} copy={copy} errorText={(code) => `translated ${code}`} />);
+    expect(await screen.findByText('translated CONNECTOR_LIST_FAILED')).toBeDefined();
   });
 });
 
@@ -485,12 +520,14 @@ it('renders host tabs, a replaced card and card actions, and switches an added c
       copy={copy}
       tabs={[...defaultConnectorsTabs, { id: 'mine', label: 'Mine', render: () => <p>Host content</p> }]}
       cardActions={(item) => <button type="button">Inspect {item.title}</button>}
+      components={{ Card: (card) => <><span>Host card for {card.listing.title}</span><ConnectorCard {...card} /></> }}
       headerActions={<button type="button">Help</button>}
     />,
   );
   expect(screen.getByRole('button', { name: 'Help' })).toBeDefined();
   const toggle = await screen.findByRole('switch', { name: 'Enabled: Docs' });
   expect(screen.getByRole('button', { name: 'Inspect Docs' })).toBeDefined();
+  expect(screen.getByText('Host card for Docs')).toBeDefined();
   fireEvent.click(toggle);
   expect(setEnabled).toHaveBeenCalledExactlyOnceWith('docs-server', false);
   await waitFor(() => expect(screen.getByRole('switch', { name: 'Enabled: Docs' })).toHaveProperty('checked', false));

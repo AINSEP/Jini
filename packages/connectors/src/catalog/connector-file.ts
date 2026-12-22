@@ -7,6 +7,7 @@ import { listingFromUrl } from './url.js';
 
 export const SERVER_SCHEMA = 'https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json';
 
+const authMode = z.enum(['oauth', 'headers', 'none']);
 const localConfig = z.looseObject({
   command: z.string().trim().min(1),
   args: z.array(z.string()).optional(),
@@ -16,6 +17,7 @@ const remoteConfig = z.looseObject({
   url: z.string().trim().min(1),
   type: z.enum(['http', 'streamable-http', 'sse']).optional(),
   headers: z.record(z.string(), z.string()).optional(),
+  auth: authMode.optional(),
 });
 const clientConfig = z.object({
   mcpServers: z.record(z.string().min(1), z.union([remoteConfig, localConfig])),
@@ -35,7 +37,7 @@ const fileServer = z.looseObject({
     headers: z.array(z.union([z.string().min(1), z.looseObject({ name: z.string().min(1) })])).optional(),
   })).optional(),
   packages: z.array(packageEntry).optional(),
-  _meta: z.looseObject({ 'ai.jini/stdio': localConfig.optional() }).optional(),
+  _meta: z.looseObject({ 'ai.jini/stdio': localConfig.optional(), 'ai.jini/auth': authMode.optional() }).optional(),
 }).refine(
   (server) => Boolean(server.remotes?.length || server.packages?.length || server._meta?.['ai.jini/stdio']),
   'Provide at least one remote or package',
@@ -66,7 +68,9 @@ export function previewServerFile(value: unknown): ConnectorFilePreview {
   // A file can offer fallback remotes even though a listing displays its first endpoint.
   validated.remotes?.forEach(({ url }) => assertConnectorHttpsUrl({ url }));
   const server = { ...validated, $schema: validated.$schema ?? SERVER_SCHEMA };
-  return { server, listing: { ...normalizeEntry({ entry: server }), source: 'folder' } };
+  const stated = validated._meta?.['ai.jini/auth'];
+  const listing = normalizeEntry({ entry: server });
+  return { server, listing: { ...listing, ...(stated === undefined ? {} : { auth: stated }), source: 'folder' } };
 }
 
 function clientServer(name: string, config: z.infer<typeof remoteConfig> | z.infer<typeof localConfig>): ConnectorServerFile {
@@ -74,9 +78,10 @@ function clientServer(name: string, config: z.infer<typeof remoteConfig> | z.inf
   const remote = remoteConfig.safeParse(config);
   // Client stdio commands have no generic registry package equivalent. Preserve the launch config in metadata.
   if (!remote.success) return { ...common, _meta: { 'ai.jini/stdio': parseShape(localConfig, config) } };
-  const { type, url, headers = {} } = remote.data;
+  const { type, url, headers = {}, auth } = remote.data;
   return {
     ...common,
+    ...(auth === undefined ? {} : { _meta: { 'ai.jini/auth': auth } }),
     remotes: [{
       type: type === 'sse' ? 'sse' : 'streamable-http',
       url,

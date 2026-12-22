@@ -3,10 +3,24 @@
 import type { ComponentType, ReactNode } from 'react';
 import type { SaveConnectorFiles } from '../catalog/connector-file.js';
 import type { ConnectorListing, InstalledConnector } from '../ports/index.js';
-import type { ConnectorCardProps } from './ConnectorCard.js';
+import type { ConnectorCardProps, ConnectorCardState } from './ConnectorCard.js';
 import type { ResolvedConnectorsCopy } from './copy.js';
+import type { ConnectorErrorText } from './error-text.js';
 import type { UseConnectorCatalogResult, UseConnectorInstallerResult } from './hooks.js';
 import type { MarketplaceProps } from './Marketplace.js';
+
+/** Host actions for one card; `status` lets a button disable itself while a connect is running. */
+export type ConnectorCardActions = (
+  listing: ConnectorListing,
+  installed: InstalledConnector | undefined,
+  status: { readonly state: ConnectorCardState; readonly busy: boolean },
+) => ReactNode;
+
+/** Host content placed inside the built-in tabs. */
+export interface ConnectorsSlots {
+  /** Shown above the added connectors. */
+  readonly beforeList?: ReactNode;
+}
 
 export interface ConnectorsTabContext {
   readonly catalog: UseConnectorCatalogResult;
@@ -16,7 +30,12 @@ export interface ConnectorsTabContext {
   readonly marketplace?: MarketplaceProps | undefined;
   readonly saveConnectorFiles?: SaveConnectorFiles | undefined;
   readonly components: { readonly Card: ComponentType<ConnectorCardProps> };
-  readonly cardActions?: ((listing: ConnectorListing, installed?: InstalledConnector) => ReactNode) | undefined;
+  readonly cardActions?: ConnectorCardActions | undefined;
+  readonly scopeId?: string | undefined;
+  /** The stored connection to highlight and scroll to. */
+  readonly targetServerId?: string | undefined;
+  readonly errorText?: ConnectorErrorText | undefined;
+  readonly slots?: ConnectorsSlots | undefined;
 }
 
 export interface ConnectorsTab {

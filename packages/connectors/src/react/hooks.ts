@@ -138,12 +138,29 @@ const CONNECTION_MESSAGES: Partial<Record<ConnectorError['code'], string>> = {
   CONNECTOR_LOCAL_NOT_ALLOWED: 'Local connector installation is disabled.',
   CONNECTOR_NOT_FOUND: 'The connector could not be found.',
   CONNECTOR_CONTEXT_CHANGED: 'The connector workspace changed during the operation.',
+  OAUTH_PROVIDER_UNREACHABLE: 'The sign-in service could not be reached.',
+  OAUTH_PROVIDER_REJECTED: 'The sign-in service rejected the request.',
+  OAUTH_INVALID_STATE: 'The sign-in could not be verified. Start it again.',
+  OAUTH_INVALID_GRANT: 'The sign-in is no longer valid. Start it again.',
+  OAUTH_AUTHORIZATION_PENDING: 'The sign-in has not been approved yet.',
+  OAUTH_SLOW_DOWN: 'The sign-in service asked to wait before trying again.',
+  OAUTH_ACCESS_DENIED: 'The sign-in was declined.',
+  OAUTH_EXPIRED_TOKEN: 'The sign-in code expired. Start it again.',
+  OAUTH_UNSUPPORTED_GRANT: 'The sign-in service does not support this sign-in method.',
+  OAUTH_MALFORMED_RESPONSE: 'The sign-in service sent a reply that could not be read.',
+  OAUTH_RESOURCE_MISMATCH: 'The sign-in service does not match this connector address.',
+  OAUTH_UNSAFE_ENDPOINT: 'The sign-in service uses an address that is not safe.',
+  OAUTH_INVALID_REQUEST: 'The sign-in service refused the request as invalid.',
+  OAUTH_AUTHORIZATION_CANCELLED: 'The sign-in was cancelled.',
+  OAUTH_AUTHORIZATION_EXPIRED: 'The sign-in took too long. Start it again.',
 };
 
 function actionFailure(action: InstallerAction, cause: unknown): ConnectorError {
   const [fallbackCode, message] = ACTION_FAILURES[action];
   // Port messages can contain credentials or workspace data. Preserve their stable codes for the UI.
   const code = cause instanceof ConnectorError ? cause.code : fallbackCode;
+  // A refused address carries the host's own wording, written to be shown.
+  if (cause instanceof ConnectorError && code === 'CONNECTOR_URL_REFUSED') return cause;
   return new ConnectorError({ code, message: CONNECTION_MESSAGES[code] ?? message, cause });
 }
 
