@@ -136,6 +136,9 @@ export const API_KEY_QUERY = /([?&](?:key|api_key|api-key)=)[^&#\s,;"']+/gi;
 export interface SecretRedactionOptions {
   /** Diagnostic text can retain addresses/numbers while using the same credential rules. Default true. */
   redactPii?: boolean;
+  /** Apply text PII patterns to unlabeled JSON numbers. Default false because timestamps,
+   * counters and IDs can resemble phones or Luhn-valid cards. */
+  redactUnlabeledNumbers?: boolean;
   /** Exact trusted registration IDs; credential patterns always take precedence. */
   diagnosticToolIds?: readonly string[];
   /** Conservative by default; aggressive masks opaque runs; exact-only replaces only supplied secrets. */

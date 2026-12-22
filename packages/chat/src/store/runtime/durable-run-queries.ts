@@ -46,7 +46,8 @@ export async function selectBinding({ kernel, messageId }: { kernel: RunKernel; 
     .where("id", "=", messageId).executeTakeFirst());
 }
 
-/** Unlocked probe: the message and conversation an attempt id currently names. */
+/** Unlocked probe for the message and conversation an attempt id currently names.
+ * Kept unscoped so internal operations can locate the run lock by attempt id alone. */
 export async function probeRun({ kernel, runId }: { kernel: RunKernel; runId: string }) {
   return kernel.run((db) => db.selectFrom("ai_chat_messages").select(["id", "conversation_id"])
     .where("run_id", "=", runId).where("role", "=", "assistant").executeTakeFirst());

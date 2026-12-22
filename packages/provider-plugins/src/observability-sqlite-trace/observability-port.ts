@@ -184,7 +184,7 @@ function errorReporter({ store, now, mint, scope }: {
 }): ObservabilityPort['reportError'] {
   return ({ error, context }: ErrorReport) => {
     const trace = context.trace ?? scope.getStore();
-    store.recordError({
+    return store.recordError({
       errorId: context.incidentId ?? `local-${mintHex({ bytes: SPAN_ID_BYTES, mint })}`,
       synthetic: context.synthetic,
       operation: context.operation, label: context.label, level: context.level,
@@ -195,7 +195,6 @@ function errorReporter({ store, now, mint, scope }: {
       exactSecrets: context.exactSecrets,
       occurredAt: now(),
     });
-    return true;
   };
 }
 

@@ -130,7 +130,7 @@ export function Composer({
         <ComposerFooterLeading base={base} attachmentPicker={attachmentPicker} disabled={disabled} view={view} t={t}
           workingDirectory={workingDirectory} onChangeWorkingDirectory={onChangeWorkingDirectory} onPickWorkingDirectory={onPickWorkingDirectory} />
         <ComposerFooterTrailing base={base} view={view} t={t} composer={composer} running={running} disabled={disabled}
-          sendDisabled={sendDisabled} onSend={onSend} onCancel={onCancel} report={report} sendDisabledReason={sendDisabledReason} sendDisabledReasonId={sendDisabledReasonId} />
+          sendDisabled={sendDisabled} onSend={view.submitMessage} onCancel={onCancel} report={report} sendDisabledReason={sendDisabledReason} sendDisabledReasonId={sendDisabledReasonId} />
       </div>
     </div>
   );
