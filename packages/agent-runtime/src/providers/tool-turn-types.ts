@@ -58,6 +58,8 @@ export interface ProviderToolCall {
   readonly id: string;
   readonly name: string;
   readonly input: unknown;
+  /** Set only for a whole-call delete the user has already approved; do not prompt again. */
+  readonly deleteApproved?: true;
 }
 export interface ProviderToolResult {
   /** A string for an ordinary result; blocks only when the result carries an image. */
