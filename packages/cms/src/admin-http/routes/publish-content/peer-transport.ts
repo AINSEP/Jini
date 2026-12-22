@@ -208,20 +208,26 @@ export const PEER_ACTION_ERRORS: readonly MappedErrorClass[] = [
 ];
 
 const PEER_TRANSPORT_COPY: Partial<Record<PeerTransportErrorCode, string>> = {
-  EGRESS_REFUSED: "The destination address is blocked. Check the allowed development hosts in publishing settings.",
   PEER_CANNOT_OVERWRITE: "The destination runs an older version that cannot overwrite content. Update it before publishing again.",
   PEER_UNREACHABLE: "Could not reach the publishing destination. Check that it is online and reachable.",
   PEER_RESPONSE_INVALID: "The publishing destination returned an invalid response. Check that the destination is a compatible site.",
 };
 
+interface PeerActionErrorOptions {
+  reporter?: Pick<ErrorReporter, "record"> | undefined;
+  /** Host-authored guidance for locating the outbound address policy. */
+  egressHint?: string;
+}
+
 /** A peer action's typed failure as its refusal, or `undefined` for the redacted 500. Manual
  *  publishing (`modules/publish-content-backstop.ts`) maps its failures through this too.
  *  @complexity O(t) in the table length. */
-export function knownPeerActionRefusal({ err }: { err: unknown }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): RouteRefusal | undefined {
+export function knownPeerActionRefusal({ err }: { err: unknown }, { reporter, egressHint = "Check the publishing host’s outbound address policy." }: PeerActionErrorOptions = {}): RouteRefusal | undefined {
   if (err instanceof PublishContentPeerTransportError) {
     // Fixed copy keeps peer addresses and upstream response text out of the refusal.
-    const message = PEER_TRANSPORT_COPY[err.code]
-      ?? "Could not complete the request to the destination. Check the destination and connection.";
+    const message = err.code === "EGRESS_REFUSED"
+      ? `The destination address is blocked. ${egressHint}`
+      : PEER_TRANSPORT_COPY[err.code] ?? "Could not complete the request to the destination. Check the destination and connection.";
     const copy = recordFailureCopy({ error: err, message, operation: "publish.peer", step: "Contact publishing destination" }, { reporter });
     return { status: 502, body: { error: copy, code: err.code } };
   }
@@ -255,8 +261,8 @@ export function acceptOverwriteEntityKeys({ res, raw, mayOverwrite }: { res: { s
  *  @complexity O(1). */
 export function respondWithPeerActionError(required: Omit<Parameters<typeof mappedErrorResponse>[0], "table"> & {
   json: (body: unknown, status: number) => void;
-}, optional: Parameters<typeof mappedErrorResponse>[1] = {}): void {
-  const known = knownPeerActionRefusal({ err: required.err }, { reporter: optional.reporter });
+}, optional: Parameters<typeof mappedErrorResponse>[1] & PeerActionErrorOptions = {}): void {
+  const known = knownPeerActionRefusal({ err: required.err }, optional);
   if (known) { required.json(known.body, known.status); return; }
   // The mapper needs the registered template to distinguish preparation from an uncertain send.
   // Concrete request paths and mounted base URLs can contain private IDs and never enter copy.
