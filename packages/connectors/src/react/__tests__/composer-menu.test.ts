@@ -1,0 +1,18 @@
+import { expect, it, vi } from 'vitest';
+import { connectorsMenuItem } from '../composer-menu.js';
+import type { ConnectorsCopy } from '../../ports/index.js';
+
+it('lists add, manage and one switch per added connector', async () => {
+  const onToggle = vi.fn();
+  const row = { transport: 'remote', url: null, auth: 'none' } as const;
+  const item = connectorsMenuItem({
+    installed: [{ ...row, id: 'a', title: 'Docs', status: 'connected' }, { ...row, id: 'b', title: 'Mail', status: 'disabled' }],
+    copy: {} as ConnectorsCopy,
+    onAdd: () => {}, onManage: () => {}, onToggle,
+  });
+  expect(item.submenu.map(({ label, checked }) => [label, checked])).toEqual([
+    ['Add connector', undefined], ['Manage connectors', undefined], ['Docs', true], ['Mail', false],
+  ]);
+  await item.submenu[3]?.onSelect();
+  expect(onToggle).toHaveBeenCalledWith('b', true);
+});

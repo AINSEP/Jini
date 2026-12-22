@@ -107,6 +107,7 @@ export interface ConnectorsCopy {
   /** Accessible name of the tab list. */
   readonly viewsLabel?: string;
   readonly addConnectorAction?: string;
+  readonly manageConnectorsAction?: string;
   readonly noneAddedState?: string;
   /** Label of the on/off switch on an added connector. */
   readonly enabledLabel?: string;

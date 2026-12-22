@@ -10,6 +10,7 @@ export const defaultConnectorLabels = {
   connectorsTabLabel: 'Connectors',
   viewsLabel: 'Connector views',
   addConnectorAction: 'Add connector',
+  manageConnectorsAction: 'Manage connectors',
   noneAddedState: 'No connectors added yet',
   enabledLabel: 'Enabled',
   closeAction: 'Close',

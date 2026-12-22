@@ -880,6 +880,21 @@ export const CHAT_PANE_STYLES = `
   box-shadow: inset 3px 0 0 var(--jini-chat-accent);
 }
 .jini-chat-pane .jini-composer-discovery-item small { color: var(--jini-chat-muted); }
+.jini-chat-pane .jini-composer-discovery-item.jini-composer-plus-row { flex-direction: row; align-items: center; gap: 8px; }
+.jini-chat-pane .jini-composer-plus-rows { display: flex; flex-direction: column; gap: 2px; padding-inline-start: 12px; }
+.jini-chat-pane .jini-composer-plus-row-label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.jini-chat-pane .jini-composer-plus-switch {
+  flex: none;
+  width: 26px;
+  height: 14px;
+  border: 1px solid var(--jini-chat-border);
+  border-radius: 999px;
+  background: radial-gradient(circle at 6px 50%, var(--jini-chat-muted) 4px, transparent 5px);
+}
+.jini-chat-pane .jini-composer-plus-switch[data-on='true'] {
+  border-color: var(--jini-chat-accent);
+  background: radial-gradient(circle at 18px 50%, var(--jini-chat-accent) 4px, transparent 5px);
+}
 /* The full description used to print under every row unconditionally, which is why the palette
    grew to dozens of multi-line rows on a bare "/" — kept in the accessibility tree at rest (never
    'display: none', which most screen readers drop from that tree) so 'aria-describedby' keeps

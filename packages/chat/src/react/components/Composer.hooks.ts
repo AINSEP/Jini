@@ -1,7 +1,7 @@
 import type { Logger } from '@jini-ai/core/primitives';
 import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type ClipboardEvent, type CSSProperties, type KeyboardEvent } from 'react';
 import { useComposerHistoryKeys } from '../hooks/useComposerHistoryKeys.hooks.js';
-import type { ComposerDiscoveryGroup, ComposerDiscoveryItem, ComposerDiscoveryOutcome } from '../slots.js';
+import type { ComposerDiscoveryGroup, ComposerDiscoveryItem, ComposerDiscoveryOutcome, ComposerPlusItem, ComposerPlusRow } from '../slots.js';
 import { runChatHostEffect } from '../hooks/run-chat-host-effect.js';
 import type { ComposerProps } from './Composer.js';
 import { appendComposerDiscovery, composerDiscoveryMenuPosition, composerSlashMenuPosition, filterComposerDiscovery, parseComposerSlashQuery, resolveComposerSlashInvocation, resolveComposerSlashKeyAction } from './composer-discovery.js';
@@ -33,7 +33,8 @@ export function useComposerView({ composer, slots, attachmentPicker, workingDire
   const [workdirOpen, setWorkdirOpen] = useState(false);
   const [workdirDraft, setWorkdirDraft] = useState('');
   const { discoveryGroups = [], leadingAccessories, footerLeadingAccessory, footerAccessories, plusMenuItems } = slots ?? {};
-  const hasDiscoveryItems = discoveryGroups.some((group) => group.items.length > 0);
+  const plusSubmenus = (plusMenuItems ?? []).filter((item) => item.submenu !== undefined);
+  const hasDiscoveryItems = plusSubmenus.length > 0 || discoveryGroups.some((group) => group.items.length > 0);
   const slash = slashPalette({ draft: composer.draft, groups: discoveryGroups, dismissedSlashDraft });
   const slashOpen = slash.open;
   const slashActiveOption = Math.min(slashActiveIndex, slash.matches.length - 1);
@@ -183,6 +184,19 @@ export function useComposerView({ composer, slots, attachmentPicker, workingDire
     restoreComposerFocus();
   }
 
+  function openPlusSubmenu(item: ComposerPlusItem) {
+    void runChatHostEffect({ message: '[@jini-ai/chat] Composer plusMenuItems.onSelect host effect failed:', effect: () => item.onSelect() }, { report });
+  }
+
+  /** A switch row keeps the menu open; an action row closes it first, so a dialog it opens keeps focus. */
+  function selectPlusRow(row: ComposerPlusRow) {
+    if (row.checked === undefined) {
+      setDiscoveryMenuOpen(false);
+      restoreComposerFocus();
+    }
+    void runChatHostEffect({ message: '[@jini-ai/chat] Composer plusMenuItems.onSelect host effect failed:', effect: () => row.onSelect() }, { report });
+  }
+
   /** Opens the working-directory popover, seeding its draft from the live value so a reopen never
    *  shows a stale edit from a previously-dismissed attempt. */
   function toggleWorkdir() {
@@ -260,7 +274,7 @@ export function useComposerView({ composer, slots, attachmentPicker, workingDire
     void runChatHostEffect({ message: '[@jini-ai/chat] Composer attachmentPicker.onFiles host effect failed:', effect: () => attachmentPicker.onFiles(files) }, { report });
   }
 
-  return { attachmentInputRef, textareaRef, discoveryMenuOpen, setDiscoveryMenuOpen, setSlashActiveIndex, setDismissedSlashDraft, pickerMenuPosition, slashMenuPosition, workdirOpen, setWorkdirOpen, workdirDraft, setWorkdirDraft, discoveryGroups, leadingAccessories, footerLeadingAccessory, footerAccessories, plusMenuItems, hasDiscoveryItems, slash, slashOpen, slashActiveOption, selectSlashItem, selectPlusItem, toggleWorkdir, confirmWorkdir, submitMessage, handleKeyDown, handleAttachmentChange, handleAttachmentPaste };
+  return { attachmentInputRef, textareaRef, discoveryMenuOpen, setDiscoveryMenuOpen, setSlashActiveIndex, setDismissedSlashDraft, pickerMenuPosition, slashMenuPosition, workdirOpen, setWorkdirOpen, workdirDraft, setWorkdirDraft, discoveryGroups, leadingAccessories, footerLeadingAccessory, footerAccessories, plusMenuItems, plusSubmenus, openPlusSubmenu, selectPlusRow, hasDiscoveryItems, slash, slashOpen, slashActiveOption, selectSlashItem, selectPlusItem, toggleWorkdir, confirmWorkdir, submitMessage, handleKeyDown, handleAttachmentChange, handleAttachmentPaste };
 }
 
 /** Discovery "+" menu open state; an attachment arriving from any path closes it. */

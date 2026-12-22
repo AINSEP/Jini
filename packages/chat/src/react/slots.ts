@@ -68,6 +68,22 @@ export interface ComposerPlusItem {
   label: string;
   icon?: ReactNode;
   onSelect: () => void | Promise<ChatAttachment | null>;
+  /**
+   * Set to show this item inside the "+" menu with a submenu of these rows. `onSelect` then runs
+   * each time the submenu opens, so a host can refresh the rows.
+   */
+  submenu?: readonly ComposerPlusRow[];
+}
+
+/** One submenu row of a {@link ComposerPlusItem}. */
+export interface ComposerPlusRow {
+  id: string;
+  label: string;
+  icon?: ReactNode;
+  /** Set to render an on/off switch; `onSelect` flips it and the menu stays open. */
+  checked?: boolean;
+  disabled?: boolean;
+  onSelect: () => unknown;
 }
 
 /**

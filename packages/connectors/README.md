@@ -129,6 +129,16 @@ opens one search box and a paste field.
 - Labels beyond the required copy keys are optional and default to English.
 - The page uses `@jini-ai/ui-kit` and `react-dom` for its switch and dialog.
 
+## The composer's "+" menu
+
+`useConnectorsMenuItem({ installer, copy, onAdd, onManage })` returns a
+`@jini-ai/chat` plus-menu item: Connectors, with Add connector, Manage
+connectors and one on/off switch per added connector. Pass it in
+`slots.plusMenuItems`; the host opens its own connector page from `onAdd` and
+`onManage`.
+
+## Saving connector files
+
 Pass `saveConnectorFiles` to turn the paste field into the file form. It previews
 HTTPS URLs, server.json and Claude Desktop or Cursor `mcpServers` blocks. Bind
 the port to your host's file writer. For a Node host, call

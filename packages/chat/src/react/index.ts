@@ -46,6 +46,7 @@ export type {
   ComposerDiscoveryOutcome,
   ComposerDiscoverySelection,
   ComposerPlusItem,
+  ComposerPlusRow,
   ComposerSlots,
   FilePreviewSlot,
   I18nAdapter,

@@ -179,7 +179,7 @@ function ComposerFooterLeading({ base, attachmentPicker, disabled, view, t, work
 }) {
   const { hasDiscoveryItems, attachmentInputRef, handleAttachmentChange, discoveryGroups, discoveryMenuOpen, setDiscoveryMenuOpen,
     selectPlusItem, pickerMenuPosition, footerLeadingAccessory, workdirOpen, workdirDraft,
-    toggleWorkdir, setWorkdirDraft, confirmWorkdir, setWorkdirOpen } = view;
+    toggleWorkdir, setWorkdirDraft, confirmWorkdir, setWorkdirOpen, plusSubmenus, openPlusSubmenu, selectPlusRow } = view;
   return <>
         <ComposerAttachButton base={base} attachmentPicker={attachmentPicker} hidden={hasDiscoveryItems} disabled={disabled} inputRef={attachmentInputRef} onChange={handleAttachmentChange} t={t} />
         <ComposerDiscoveryMenu
@@ -192,6 +192,9 @@ function ComposerFooterLeading({ base, attachmentPicker, disabled, view, t, work
           onToggle={() => setDiscoveryMenuOpen((open) => !open)}
           onClose={() => setDiscoveryMenuOpen(false)}
           onSelect={selectPlusItem}
+          submenus={plusSubmenus}
+          onSubmenuOpen={openPlusSubmenu}
+          onSubmenuRow={selectPlusRow}
           onAttachmentChange={handleAttachmentChange}
           style={pickerMenuPosition}
           t={t}
@@ -344,10 +347,12 @@ function ComposerWorkdirControl({ base, workingDirectory, onChangeWorkingDirecto
 }
 
 function ComposerPlusMenu({ base, items, t, report }: { base: string | undefined; items: readonly ComposerPlusItem[] | undefined; t: Translate; report: ComposerProps['report'] }) {
-  if (!items || items.length === 0) return null;
+  // Items with a submenu live in the "+" menu instead.
+  const buttons = (items ?? []).filter((item) => item.submenu === undefined);
+  if (buttons.length === 0) return null;
   return (
     <div className="jini-composer-plus-menu">
-      {items.map((item) => (
+      {buttons.map((item) => (
         <button
           key={item.id}
           type="button"

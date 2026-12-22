@@ -1,7 +1,8 @@
 import { useId, type ChangeEvent, type CSSProperties, type RefObject } from 'react';
 import { RemixIcon } from '@jini-ai/ui';
 import { agentHandleProps, agentHandleSegment } from '@jini-ai/core/agent-handles';
-import type { ComposerDiscoveryGroup, ComposerDiscoveryItem } from '../slots.js';
+import type { ComposerDiscoveryGroup, ComposerDiscoveryItem, ComposerPlusItem, ComposerPlusRow } from '../slots.js';
+import { ComposerPlusSubmenu, moveMenuFocus } from './ComposerPlusSubmenu.js';
 import type { ComposerDiscoveryMatch } from './composer-discovery.js';
 
 interface AttachmentPicker {
@@ -22,6 +23,10 @@ export interface ComposerDiscoveryMenuProps {
   onSelect: (item: ComposerDiscoveryItem) => void;
   onAttachmentChange: (event: ChangeEvent<HTMLInputElement>) => void;
   t: (key: string) => string;
+  /** Plus items that carry a submenu. */
+  submenus?: readonly ComposerPlusItem[];
+  onSubmenuOpen?: (item: ComposerPlusItem) => void;
+  onSubmenuRow?: (row: ComposerPlusRow) => void;
   /** Viewport-fixed position computed by `Composer.tsx` (see `composerDiscoveryMenuPosition` in
    *  `composer-discovery.ts`) so the popover escapes any `overflow: hidden` ancestor between the
    *  composer and the page root. `undefined` for the one synchronous render before that
@@ -33,7 +38,8 @@ export interface ComposerDiscoveryMenuProps {
 /** Generic grouped add-menu; the host owns all inventory labels and items. */
 export function ComposerDiscoveryMenu(props: ComposerDiscoveryMenuProps) {
   const inputId = useId();
-  const hasItems = props.groups.some((group) => group.items.length > 0);
+  const submenus = props.submenus ?? [];
+  const hasItems = submenus.length > 0 || props.groups.some((group) => group.items.length > 0);
   if (!hasItems) return null;
 
   return (
@@ -73,7 +79,7 @@ export function ComposerDiscoveryMenu(props: ComposerDiscoveryMenuProps) {
         <RemixIcon name="add-line" size={20} />
       </button>
       {props.open ? (
-        <div className="jini-composer-discovery-menu" style={props.style} role="menu" aria-label={props.t('Add context')}>
+        <div className="jini-composer-discovery-menu" style={props.style} role="menu" aria-label={props.t('Add context')} onKeyDown={moveMenuFocus}>
           {props.attachmentPicker ? (
             <div className="jini-composer-discovery-group" role="group" aria-label={props.t('Files')}>
               <span className="jini-composer-discovery-group-label">{props.t('Files')}</span>
@@ -95,6 +101,10 @@ export function ComposerDiscoveryMenu(props: ComposerDiscoveryMenuProps) {
           ) : null}
           {props.groups.map((group) => (
             <ComposerDiscoveryGroupItems key={group.id} group={group} base={props.base} onSelect={props.onSelect} t={props.t} />
+          ))}
+          {submenus.map((item) => (
+            <ComposerPlusSubmenu key={item.id} item={item} base={props.base} t={props.t}
+              onOpen={(opened) => props.onSubmenuOpen?.(opened)} onRow={(row) => props.onSubmenuRow?.(row)} />
           ))}
         </div>
       ) : null}
