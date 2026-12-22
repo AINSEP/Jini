@@ -2494,7 +2494,7 @@
     "expectedDigests": {
       "README.md": "sha256-448b5b39dbbd471b8a4c4da242764d9dde4b165bc41b6ab63fd0a3dab3cbcbe0",
       "lib/aggregate.ts": "sha256-1557e1c7f3a7db705794fb6e9a3528f5e60824f84017a1094dd41a5c12c92096",
-      "lib/csv.ts": "sha256-20f96878d9f0ffd7f4ba2130394e5776dd212841d5bb901696e33c0a087026bc",
+      "lib/csv.ts": "sha256-96cb009610a7821dc1b50ad96f4d2cd52b63ff2160f6f632719007031c0899a7",
       "lib/derive.ts": "sha256-8bf501bfabf796665e60e2c7d24baab85fcf7297ece886acb2e1cbbe251e6528",
       "lib/describe.ts": "sha256-f7ca01c63e06e86a102eeabff3d8be55adb56dfb47e55f1ee14f195989b28f94",
       "lib/engine.ts": "sha256-9a5c47897b951ceca8e423ac31ff17c375b28aa3eb68bdfaf72f7630072c9044",
@@ -2523,7 +2523,7 @@
       "plugin.json": "sha256-bc57802190d0cdbab102a9764be2d7851f38aa187ea69f1718312e4fa282ff2d",
       "runtime/THIRD-PARTY.txt": "sha256-2e712405ca333af4e024d700266aff3cd86aff03f0f49c7f38344c6781fdadaa",
       "runtime/import-worker.cjs": "sha256-a5909f487f0c9fd0100f406319f302f2ca68ff18834f8d4858860662b307f1c6",
-      "runtime/server.cjs": "sha256-a18158456c99882a9bfb5d7906daf6bdd0efed72709c9aa9ba4f890bff0339a3",
+      "runtime/server.cjs": "sha256-ae58f8df4f464126afae06cc9c1a150437aedaa15c185a31fb2d535aac9208ae",
       "runtime/sqlite-worker.cjs": "sha256-3f23a22e6b2d21d2849caf1a1bfb30dc7cd243bdde52e08e3cefd30b07700950",
       "skills/spreadsheets/SKILL.md": "sha256-ce971fee224aea35b58a3c26932e898de5539845ce8fe3cb1d229881c97c9d4c",
       "skills/spreadsheets/references/recipes.md": "sha256-4872424ff83b798488d46c4893c76d5f7f12c1701d562ee60407f61682ba88a7",
