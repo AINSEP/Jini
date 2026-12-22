@@ -862,7 +862,8 @@ function mightBeActivePredecessor(
   return normalizeActivationEntry(pluginId, current[pluginId])?.enabled !== false;
 }
 
-/** The boot seeder's no-overwrite record writer. */
+/** Bundled writers: the boot seeder's no-overwrite record and the retire path's conditional enable.
+ * The seeder is bound here; the conditional retirement writers below share the same phases. */
 function createBundledActivationWrites(args: ActivationWritePhases, _optional: Record<string, never> = {}) {
   const { readPluginsBagStrict } = args.reads;
   const { lockedActivationsWrite } = args.lock;

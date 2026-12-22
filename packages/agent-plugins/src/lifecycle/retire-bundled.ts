@@ -60,8 +60,9 @@ import { createUninstallModule } from "./uninstall.js";
 import type { AgentPluginLifecyclePorts } from "./ports.js";
 import type { AgentPluginLayout } from "@jini-ai/core/contracts/site/agent-plugins-lifecycle";
 
-/** `not-needed` means there was no operator off to carry over or the successor was unchanged.
- * `disabled-by-retirement` records a carried operator off. Enable outcomes are documented in
+/** What happened to the successor. For a legacy system off, `not-needed`: the retired plugin was
+ * off, so the successor was left as it was. It also covers an off decision that did not change the
+ * successor. `disabled-by-retirement` records a carried operator off. The other three are
  * {@link BundledAgentPluginEnableOutcome}. */
 export type RetiredAgentPluginSuccessorOutcome = BundledAgentPluginEnableOutcome | "disabled-by-retirement" | "not-needed";
 
@@ -112,7 +113,9 @@ export interface RetireBundledAgentPluginsOptional {
  *
  * @returns One outcome per retired id, in map order.
  * @throws Nothing.
- * @complexity One installed-package walk per retired id, plus a retirement-map scan per successor.
+ * @complexity Each of the r retired ids needs one
+ * `createResolveAgentPluginRefsModule(ports).listInstalledPlugins` walk plus a few small file writes.
+ * Successor decisions also scan the retirement map per successor to resolve shared predecessors.
  */
 async function retireBundledAgentPlugins({ ports, required }: {
   ports: AgentPluginLifecyclePorts;
@@ -195,7 +198,8 @@ async function dropLeftoverLedgerEntry(ports: AgentPluginLifecyclePorts,
   return { pluginId, ...ids, status: "retired", removedDigests: [], activationRemoved: false, ledgerEntryRemoved, successor: "not-needed", ...(ids.successorIds ? { successors: {} } : {}) };
 }
 
-/** Step 2: carry the predecessor's activation to each usable successor. */
+/** Step 2: each successor's outcome — switched on only when the retired plugin was active.
+ * An operator off may instead switch an untouched successor off. */
 async function switchSuccessors({
   ports, workspaceRoot, pluginId, successorIds, verdict, retired, allInstalled, now,
 }: {
