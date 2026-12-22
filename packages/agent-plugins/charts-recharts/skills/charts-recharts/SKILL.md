@@ -74,7 +74,10 @@ Recharts draws a spec only when all of these hold:
 - a pie has exactly one series, no negative values and at least one value above zero.
 
 Bar and line charts take several series and negative values. Axis titles (`axes`) and number
-formats (`format`) are drawn.
+formats (`format`) are drawn. `format` (or `axes.x.format` / `axes.y.format`, which win) takes
+`{ locale?, notation?, precision? }`, with `notation` `"standard"` or `"compact"` (1.5K) and
+`precision` the most fraction digits a label shows, a whole number from 0 to 20. A pie's centre
+total is compact by default; to make it agree with its slices, set both `notation` and `precision`.
 
 Anything else goes to another enabled provider that accepts it, or shows as a table. Nothing is
 lost, but tell the user when you know the result will be a table (for example a pie with two series

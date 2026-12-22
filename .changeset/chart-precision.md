@@ -2,6 +2,7 @@
 "@jini-ai/core": patch
 "@jini-ai/ui": patch
 "@jini-ai/provider-plugins": patch
+"@jini-ai/agent-plugins": patch
 ---
 
 Chart specs take `format.precision` (and `axes.*.format.precision`), the most fraction digits a chart
