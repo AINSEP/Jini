@@ -1,3 +1,4 @@
+import { formatErrorForLog } from "@jini-ai/core";
 import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { warnCredentialContent, type CredentialWarning } from "../credential-warnings.js";
 
@@ -82,12 +83,10 @@ function schemaReport({ logger }: { logger: Pick<Logger, "error"> },
   return { warn: write, error: write };
 }
 
-/** The reporter records a nested `Error` as `{}`, so copy its text and code into plain fields. It redacts the whole record. */
+/** The reporter records a nested `Error` as `{}`, so give it that error's redacted text and code. */
 function schemaFailure({ event, facts }: { event: Parameters<Logger["error"]>[0]; facts: NonNullable<Parameters<Logger["error"]>[1]> }) {
   const { error } = facts;
-  if (!(error instanceof Error)) return { event: event.message, ...facts };
-  const { code } = error as { code?: unknown };
-  return { event: event.message, ...facts, code, error: error.stack ?? error.message };
+  return { event: event.message, ...facts, ...(error instanceof Error ? { error: formatErrorForLog({ error }) } : {}) };
 }
 
 /** Refuse populated undeclared tables by name before any portable-row projection.

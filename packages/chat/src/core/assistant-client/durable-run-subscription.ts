@@ -127,10 +127,10 @@ function scheduleRead(ctx: FollowCtx) {
  *  reported, so a store that keeps failing does not log on every poll. */
 function readAndReport(ctx: FollowCtx) {
   void readSaved(ctx).catch((error: unknown) => {
-    const { s, env } = ctx;
+    const { s, env: { report: logger } } = ctx;
     if (s.readFailureReported) return;
     s.readFailureReported = true;
-    env.report.info({ message: "[durable-subscription] Could not load or apply the saved reply." }, { meta: { runId: s.runId }, error });
+    logger.info({ message: "[durable-subscription] Could not load or apply the saved reply." }, { meta: { runId: s.runId }, error });
   });
 }
 
