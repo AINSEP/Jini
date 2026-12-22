@@ -85,7 +85,7 @@ export function MediaCard({ item, showTrashCountdown, handle, onExpand, menu, t,
           />
         </div>
         <MediaCardMetadata useMediaCardMetadataHook={useMediaCardMetadataHook} item={item} locale={menu.locale} viewerTimeZone={menu.viewerTimeZone} shape={preview.shape} t={t} />
-        {showTrashCountdown && item.status === "trashed" && item.trashDaysRemaining !== undefined ? <p className="page-description">{t("{days} days left").replace("{days}", String(item.trashDaysRemaining))}</p> : null}
+        {showTrashCountdown && item.status === "trashed" && item.trashDaysRemaining !== undefined ? <p className="page-description">{item.trashDaysRemaining === null ? t("Kept until deleted") : t("{days} days left").replace("{days}", String(item.trashDaysRemaining))}</p> : null}
         <ChromePlaybackNote item={item} t={t} />
       </div>
     </div>

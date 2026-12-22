@@ -1,5 +1,6 @@
 import { daysRemaining } from "../../core/days-remaining.js";
 import { SYSTEM_ACTOR_PRINCIPAL_ID, type TrashItem } from "../../trash/ports.js";
+import { TRASH_KEEP_FOREVER } from "../../trash/write-service.js";
 
 /**
  * @file The admin Trash screen's row shape, moved with the list route.
@@ -14,7 +15,8 @@ export interface AdminTrashRow {
   subtitle: string | null;
   trashedAt: string;
   purgeAfter: string;
-  daysRemaining: number;
+  /** `null` for an entry kept until someone deletes it permanently. */
+  daysRemaining: number | null;
   actorPrincipalId: string;
   actorPluginId: string | null;
   actorUsername: string | null;
@@ -44,7 +46,7 @@ export function toAdminTrashResponse(
     subtitle: item.displaySubtitle,
     trashedAt: item.trashedAt,
     purgeAfter: item.purgeAfter,
-    daysRemaining: daysRemaining({ now, until: item.purgeAfter }),
+    daysRemaining: item.purgeAfter === TRASH_KEEP_FOREVER ? null : daysRemaining({ now, until: item.purgeAfter }),
     actorPrincipalId: item.actorPrincipalId,
     actorPluginId: item.actorPluginId,
     actorUsername: usernameByPrincipalId.get(item.actorPrincipalId) ?? null,

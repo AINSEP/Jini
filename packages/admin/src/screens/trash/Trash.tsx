@@ -120,7 +120,7 @@ function trashColumns(props: {
     {
       key: "days",
       header: translate("Days left"),
-      cell: (item) => item.daysRemaining,
+      cell: (item) => item.daysRemaining ?? translate("Kept until deleted"),
     },
   ];
 }

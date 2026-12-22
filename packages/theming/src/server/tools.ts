@@ -100,7 +100,7 @@ function themeTransferTools(appearance: AppearanceService): ToolDefinition[] {
         'Arguments: Provide either css (token-only CSS string, with optional name up to 60 characters) or package ({ manifest, css, fonts? } where fonts maps file paths to base64 strings).\n' +
         'Returns: Updated AppearanceState ({ theme, mode, font, accent, imported, themes }) with the newly imported theme active.\n' +
         'Side effects: Persists any uploaded font files, adds the new custom theme to imported themes, and sets it as the active theme in appearance.json (rolling back uploaded fonts if saving fails). Never removes existing themes.\n' +
-        'Fails when: Throws ToolInputError with code package-invalid (non-object input or invalid package/manifest/fonts), theme-limit (maximum imported themes already reached), css-invalid (pasted CSS fails validation), font-invalid (unreadable base64), or font-too-large (file or total font data exceeds the limit). Aborts or storage write errors propagate.',
+        'Fails when: Throws ToolInputError with code package-invalid (non-object input or invalid package/manifest/fonts), theme-limit (maximum imported themes already reached), theme-name-taken (the host requires unique names and this one is used), css-invalid (pasted CSS fails validation), font-invalid (unreadable base64), or font-too-large (file or total font data exceeds the limit). Aborts or storage write errors propagate.',
       metadata: {
         search: {
           keywords: 'import theme custom css upload design system install theme package',

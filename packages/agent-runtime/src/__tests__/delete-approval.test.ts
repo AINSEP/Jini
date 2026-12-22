@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
@@ -231,4 +231,62 @@ it('does not reuse approved actions, including after unsuccessful execution', as
   ]);
   expect(await action!(remove)).toMatchObject([{ code: 'DENIED' }]);
   expect(existsSync(path('a'))).toBe(true);
+});
+
+const wholeCall = (requestApproval: DeleteApprovalPort['requestApproval']): DeleteBinding =>
+  ({ ...binding(requestApproval), wholeCall: true });
+
+it('whole-call mode asks once and runs the original call once with its own input', async () => {
+  const cards: DeleteApprovalProposal[] = [];
+  const [action] = await prepareDeleteMessage([call('a', 'b')], wholeCall(async proposal => {
+    cards.push(proposal);
+    return { approved: true };
+  }));
+  const runs: unknown[] = [];
+  const execute = async (input: Record<string, unknown>, context?: { approved: true }) => { runs.push([input, context]); };
+  expect(await action!(execute)).toMatchObject([{ status: 'deleted' }, { status: 'deleted' }]);
+  expect(await action!(execute)).toMatchObject([{ code: 'DENIED' }]);
+  expect(runs).toEqual([[{ paths: ['a', 'b'] }, { approved: true }]]);
+  expect(cards).toMatchObject([{ calls: [{ name: 'remove', input: { paths: ['a', 'b'] }, paths: ['a', 'b'] }] }]);
+});
+
+it.each(['denied', 'changed'] as const)('whole-call mode runs nothing when %s', async reason => {
+  const [action] = await prepareDeleteMessage([call('a', 'b')],
+    wholeCall(async () => ({ approved: reason === 'changed' })));
+  if (reason === 'changed') { unlinkSync(path('b')); writeFileSync(path('b'), 'replaced'); }
+  let runs = 0;
+  const outcomes = await action!(async () => { runs += 1; });
+  expect(runs).toBe(0);
+  expect(outcomes.every(outcome => outcome.status !== 'deleted')).toBe(true);
+  expect(JSON.stringify(outcomes)).toContain(reason === 'denied' ? 'DENIED' : 'CHANGED');
+});
+
+it('whole-call mode keeps the host result and marks the call approved, including under a directory grant', async () => {
+  mkdirSync(path('d'));
+  for (const name of ['d/x', 'd/y']) writeFileSync(path(name), 'secret');
+  let cards = 0;
+  const deleteApproval = wholeCall(async () => {
+    cards += 1;
+    return { approved: true, allowDirectoryForTurn: realpathSync(path('d')) };
+  });
+  const seen: unknown[] = [];
+  const results: unknown[] = [];
+  await runProviderToolTurn({
+    protocol: 'openai', apiKey: 'key', system: '', model: 'model', messages: [], tools: [{ id: 'remove' }],
+    onEvent: () => {}, executeTool: async request => {
+      seen.push(request.deleteApproved);
+      return { content: 'host says no', isError: true };
+    },
+    adapters: { ...providerTurnAdapters, openai: async (required, options) => {
+      for (const name of ['d/x', 'd/y']) {
+        const output = await executeOpenAiToolCalls({ executeTool: options!.executeTool!, calls: [{ id: name, ...call(name) }], onEvent: required.onEvent });
+        results.push(...output.toolResultMessages);
+      }
+      return { finishReason: 'stop', toolTurns: 1 };
+    } },
+  }, { deleteApproval });
+  expect(cards).toBe(1);
+  expect(seen).toEqual([true, true]);
+  expect(JSON.stringify(results)).toContain('host says no');
+  expect(JSON.stringify(results)).not.toContain('Delete failed');
 });

@@ -99,6 +99,13 @@ describe("mediaGridRoute", () => {
     expect(active.deadlines).toEqual([]);
   });
 
+  it("Trash grid sends a null countdown and no window for entries kept forever", async () => {
+    const d = { ...deps(), retentionDays: "forever" as const, readTrashDeadlines: async () => new Map([["m0", "9999-12-31T23:59:59.999Z"]]) };
+    const { page } = await call(d, { tab: "trash", orderBy: "created", limit: "1" });
+    expect(page).not.toHaveProperty("retentionDays");
+    expect(page.media[0]?.trashDaysRemaining).toBeNull();
+  });
+
   it("keeps the method and path", () => {
     expect(mediaGridRoute.method).toBe("get");
     expect(mediaGridRoute.path).toBe("/api/admin/v1/workspaces/:workspaceId/media/grid");

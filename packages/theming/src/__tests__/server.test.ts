@@ -169,3 +169,32 @@ it('accepts manifests above 16 KiB by default and honors each host manifest budg
   const large = { package: { manifest: { name: 'Larger theme', extra: 'é'.repeat(600_000) }, css } };
   await expect(expanded.importTheme(large)).resolves.toMatchObject({ imported: [{ name: 'Larger theme' }] });
 });
+
+it('keeps stored themes over the limit, with long names, other ids and bare font names', async () => {
+  const store = memoryStore();
+  const fonts = [{ family: 'Brand', weight: '400', style: 'normal', file: '0.woff2' }];
+  const imported = Array.from({ length: 22 }, (_, index) =>
+    ({ id: `custom-Old_${index}`, name: 'n'.repeat(70), base: 'glide', css, fonts }));
+  await store.write('appearance.json', new TextEncoder().encode(JSON.stringify({ imported })));
+  const lock = vi.fn(<T,>(run: () => Promise<T>) => run());
+  const appearance = createAppearance(store, { ...themeOptions, keepModeUnset: true, lock });
+  const saved = () => JSON.parse(new TextDecoder().decode(store.data.get('appearance.json')));
+
+  await appearance.set({ accent: '#abcdef' });
+  expect(saved().imported).toHaveLength(22);
+  expect(saved().imported[21]).toMatchObject({ id: 'custom-Old_21', name: 'n'.repeat(70), fonts: [{ file: 'fonts/0.woff2' }] });
+  expect(saved()).not.toHaveProperty('mode');
+  expect(saved()).not.toHaveProperty('modeUnset');
+  expect(await appearance.get()).not.toHaveProperty('modeUnset');
+  await appearance.migrateMode({ mode: 'dark' });
+  await expect(appearance.migrateMode({ mode: 'light' })).resolves.toMatchObject({ mode: 'dark' });
+  expect(lock).toHaveBeenCalledTimes(3);
+});
+
+it('applies the host theme limit and unique names to new imports only', async () => {
+  const appearance = createAppearance(memoryStore(), { ...themeOptions, maxImportedThemes: 2, uniqueThemeNames: true });
+  await appearance.importTheme({ name: 'Ocean', css });
+  await expect(appearance.importTheme({ name: 'ocean', css })).rejects.toMatchObject({ code: 'theme-name-taken' });
+  await appearance.importTheme({ name: 'Forest', css });
+  await expect(appearance.importTheme({ name: 'Sand', css })).rejects.toMatchObject({ code: 'theme-limit' });
+});
