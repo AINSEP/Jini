@@ -7,4 +7,12 @@ export const toolMetadata = {
     search: { keywords: "observability telemetry test error analytics delivery" },
     approval: { class: "edit", confirmation: "direct" },
   },
+  observability_read_timings: {
+    search: { keywords: "slow performance latency timings percentiles p95 duration speed how long" },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  observability_read_slowest: {
+    search: { keywords: "slowest slow request trace waterfall bottleneck page load query" },
+    approval: { class: "read", confirmation: "direct" },
+  },
 } as const satisfies ToolMetadataById<ToolApprovalPolicy>;

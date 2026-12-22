@@ -1,5 +1,7 @@
 import { adaptLegacyAuthorize, buildDomainRegistrations, indexCatalogById, requireInputRecord, requireToolPermission, ToolInputError, ToolPermissionDeniedError as ForbiddenError, type AgentToolSideEffect, type AgentToolDefinition, type ToolContributor, type ToolRegistration } from "@jini-ai/core";
 import { forbiddenRule, withModelFacingErrors } from "@jini-ai/core/model-facing-tool-errors";
+import type { TraceTimingsReader } from "@jini-ai/core/contracts/observability";
+import { runTimingTool, timingToolCatalog } from "./timing-tools.js";
 import type { TelemetryTestResult } from "./telemetry-test.js";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import { toolMetadata } from "@jini-ai/core/tool-metadata/observability";
@@ -8,6 +10,8 @@ export interface ObservabilityToolDeps {
   workspaceId: string;
   authorize: AuthorizeFn;
   sendTelemetryTest?: (required: Record<string, never>, optional?: Record<string, never>) => Promise<TelemetryTestResult>;
+  /** Reads timings from the host's local trace. Without it the two timing tools say it is unavailable. */
+  traceTimings?: TraceTimingsReader;
 }
 /** The fixed diagnostic message the host's `sendTelemetryTest` reports; the description names it verbatim. */
 export interface ObservabilityCatalogArgs {
@@ -27,12 +31,23 @@ Fails when: Input is not an object or contains any keys (ToolInputError), teleme
 Keywords: test telemetry, send test error, verify observability. Examples: "Send a test error to make sure our error tracking is working." / "Test whether our telemetry providers are receiving diagnostic events."`,
     sideEffects: "mutates-durable-state", authorization: { permission: "system.write" },
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
-  }];
+  }, ...timingToolCatalog];
 }
-export const observabilityDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new Map<string, AgentToolSideEffect>([["observability_send_test_error", "mutates-durable-state"]]);
+export const observabilityDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new Map<string, AgentToolSideEffect>([
+  ["observability_send_test_error", "mutates-durable-state"], ["observability_read_timings", "none"], ["observability_read_slowest", "none"],
+]);
+
+function timingHandler({ deps, name }: { deps: ObservabilityToolDeps; name: string }): ToolRegistration["handler"] {
+  return async ctx => {
+    await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId,
+      principalId: ctx.principal.id, permission: "system.read" }, { entityType: "observability" });
+    ctx.signal.throwIfAborted();
+    return runTimingTool({ name, input: ctx.input, reader: deps.traceTimings });
+  };
+}
 
 /** Thin admin adapter over the same diagnostic action as the HTTP surface.
- * @returns One registration. @throws ToolInputError for unavailable service or extra input.
+ * @returns The registrations. @throws ToolInputError for unavailable service or bad input.
  * @complexity O(1) excluding the injected authorization and diagnostic action.
  */
 export function buildObservabilityRegistrations(deps: ObservabilityToolDeps & ObservabilityCatalogArgs, _options = {}): ToolRegistration[] {
@@ -48,6 +63,8 @@ export function buildObservabilityRegistrations(deps: ObservabilityToolDeps & Ob
         ctx.signal.throwIfAborted();
         return deps.sendTelemetryTest({});
       },
+      observability_read_timings: timingHandler({ deps, name: "observability_read_timings" }),
+      observability_read_slowest: timingHandler({ deps, name: "observability_read_slowest" }),
     }, rules: [forbiddenRule({ domainPrefix: "OBSERVABILITY", error: ForbiddenError })] }),
   });
 }

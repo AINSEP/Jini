@@ -328,6 +328,29 @@ For an archived `traces.db`, open the file read-only and use
 `readTraceTimeline({ db, by: { incidentId } })` without a tag filter. The
 result contains the stored incident cause.
 
+## Timings
+
+Run local tracing on in development, off in production unless the host chooses. Jini reads no
+environment variable for this: the host decides whether to open a trace, and with `capture:
+'metadata'` it keeps names and durations without prompts or messages.
+
+```ts
+import { readTraceTimings, readSlowestTraces } from '@jini-ai/provider-plugins/observability-sqlite-trace/reader';
+
+const { rows, truncated } = readTraceTimings({ path }, { sort: 'p95', kinds: ['http.request'], limit: 20 });
+const slowest = readSlowestTraces({ path }, { limit: 5 });
+```
+
+The same reports from a shell: `node trace-run.mjs <trace.sqlite> --timings` (or `--slowest`), with
+`--since`, `--until`, `--kind`, `--name`, `--limit`, `--sort` and `--json`. For the assistant, pass
+`createTraceTimingsReader({ path })` as `traceTimings` to the observability tools.
+
+- Percentiles are nearest-rank: the smallest recorded duration at or above that share of the rows.
+- Work that is still running is left out.
+- Requests group by method and route pattern, never by the raw path.
+- Browser events carry the duration measured in the page. A port without `recordFinished` receives
+  them as operations with a `duration_ms` attribute.
+
 ## Memory and payload observability
 
 A memory incident is read back from the same file as a failing run.
