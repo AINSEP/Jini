@@ -63,7 +63,8 @@ export interface CommitSiteInput {
  *   host (`provider-registry.ts`; the bundled `github` plugin today) — so a workspace that saved a
  *   credential for a host no plugin serves learns from THIS tool that committing isn't available,
  *   never from a failed commit attempt (2026-08-16 review requirement).
- * - `source_control_execute_commit` performs an authorized Git commit after the shared approval gate. Provider,
+ * - `source_control_execute_commit` performs an authorized Git commit. It raises no approval card itself; the
+ *   host's approval policy decides whether one appears. Provider,
  *   credential, target and branch checks still apply; existing Git history preserves overwritten
  *   files. Credentials remain server-side and are never included in the model's call or result.
  */
@@ -466,7 +467,7 @@ export function buildSourceControlRegistrations(deps: SourceControlToolDeps, sur
       return { providers };
     },
 
-    /** Shared approval precedes real export commits, which can remove stale paths;
+    /** Real export commits can remove stale paths, so the host's approval policy should ask first;
      * dry-run previews stay direct. Target, credential and branch checks remain. */
     source_control_execute_commit: async (ctx) => executeSourceControlCommit({ deps, ctx }),
   };
