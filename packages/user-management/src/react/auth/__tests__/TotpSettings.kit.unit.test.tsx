@@ -32,7 +32,7 @@ describe("TotpSettings through the user-management kit", () => {
     const seen: SecretInputProps[] = [];
     const Capture = forwardRef<HTMLInputElement, Omit<SecretInputProps, "ref">>(function Capture(props, ref) { seen.push(props); return <input ref={ref} data-um-kit="SecretInput" />; });
     const { findByText } = renderWithUmKit(<TotpSettings port={portWith(ownerStatus())} translate={translate} />, { kit: fakeUmKit({ components: { SecretInput: Capture } }) });
-    expect(await findByText("Set up authenticator")).toBeInTheDocument();
+    expect(await findByText("Set up authenticator")).toHaveClass("jini-btn-primary");
     expect(seen.at(-1)).toMatchObject({ label: "Current owner password", autoComplete: "current-password", "data-agent-private": "" });
   });
 
