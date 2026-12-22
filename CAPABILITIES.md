@@ -1544,6 +1544,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `jini/gmail` | Search and read mail threads, list unread messages, and prepare, revise or send approved drafts | `@jini-ai/agent-plugins/gmail` |
 | Calendar month grid | Navigate with labeled controls, inspect full event titles, and theme adjacent-month dates with `--jini-calendar-outside-bg` | `@jini-ai/agent-plugins/calendar/ui/calendar.css` |
 | Calendar week start | Mount week and month views with a locale default or a Sunday-through-Saturday override | `@jini-ai/agent-plugins/calendar/ui/calendar.mjs` |
+| Calendar host events | Show the host's own read-only events (scheduled publications, say) and get the id back when one is opened, via `hostEvents` and `openHostEvent` | `@jini-ai/agent-plugins/calendar/ui/calendar.mjs` |
 | Remote calendar | List remote events, find common free time, and draft, create or update events with host approval | `@jini-ai/agent-plugins/calendar/mcp.json` |
 | `jini/signal` | Read private messages and send approved replies through a linked bridge | `@jini-ai/agent-plugins/signal` |
 | `jini/calendly` | Embed Calendly booking | `@jini-ai/agent-plugins/calendly` |

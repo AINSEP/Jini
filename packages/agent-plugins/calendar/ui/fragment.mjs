@@ -68,6 +68,35 @@ function displayEvent(event, wall) {
   };
 }
 
+// A point in time, such as a publication, has no end and stays on its start day.
+function displayHostEvent(event, wall) {
+  const end = event.end ?? (event.allDay
+    ? shiftDate({ date: event.start, days: 1 }) : new Date(Date.parse(event.start) + 60_000).toISOString());
+  return displayEvent({ ...event, end }, wall);
+}
+
+// The host owns these: no drag, resize or selection, only a way to open one.
+function hostEntry(event, index) {
+  const time = event.allDay ? 'All day' : event.start.slice(11, 16);
+  const title = escape(event.title);
+  return `<div class="jini-calendar__entry">
+    <button type="button" class="jini-calendar__event jini-calendar__host" data-action="host" data-host="${index}"
+      draggable="false" title="${title}">
+      <strong>${escape(time)}</strong> ${title}
+    </button>
+  </div>`;
+}
+
+function dayChips({ entries, hosted, current, wall }) {
+  return [
+    ...entries.map((event, index) => ({ event, html: entry(event, index, current === event) })),
+    ...hosted.map((item, index) => {
+      const event = displayHostEvent(item, wall);
+      return { event, html: hostEntry(event, index) };
+    }),
+  ];
+}
+
 function panelContent({ mode, draftDate, date, current, scope, event, locale, timeZone }) {
   if (mode === 'choose') return `<aside class="jini-calendar__panel">
     <h3>Apply change to</h3>
@@ -78,10 +107,10 @@ function panelContent({ mode, draftDate, date, current, scope, event, locale, ti
   return event ? details(event, mode === 'delete', scope, locale, timeZone) : '';
 }
 
-function statusText(pending, count) {
+function statusText(pending, count, hosted) {
   if (pending) return loading;
   if (count === 200) return limit;
-  return count ? '' : empty;
+  return count || hosted ? '' : empty;
 }
 
 function calendarHeading({ locale, view, days, date }) {
@@ -173,11 +202,12 @@ function dayContent(view, day, chips) {
  *   mode?: string, scope?: string, master?: import('../lib/types.js').CalendarEvent,
  *   originalStart?: string, draftDate?: string, days?: string[],
  *   viewLabels?: import('../lib/types.js').CalendarDisplayOptions['viewLabels'],
+ *   hostEvents?: import('../lib/types.js').CalendarHostEvent[],
  * }} config
  */
 export function renderCalendarFragment({
   today, selected, view = 'month', events = [], timeZone, date = today, locale = calendarLocale(),
-  weekStart, pending, mode, scope, master, originalStart, draftDate, viewLabels,
+  weekStart, pending, mode, scope, master, originalStart, draftDate, viewLabels, hostEvents = [],
   days = visibleRange({ date, view, timeZone, locale, weekStart }).days,
 }) {
   const wall = wallClock({ timeZone });
@@ -189,9 +219,9 @@ export function renderCalendarFragment({
   const weekdayNarrow = new Intl.DateTimeFormat(locale, { weekday: 'narrow', timeZone: 'UTC' });
   const heading = calendarHeading({ locale, view, days, date });
   const monthDay = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  const all = dayChips({ entries, hosted: hostEvents, current, wall });
   const cells = days.map((day) => {
-    const chips = entries.flatMap((event, index) =>
-      event.start.slice(0, 10) <= day && event.last >= day ? [{ event, html: entry(event, index, current === event) }] : []);
+    const chips = all.filter(({ event }) => event.start.slice(0, 10) <= day && event.last >= day);
     if (view === 'list') {
       const content = chips.map(({ html }) => html).join('');
       return content ? `<li data-day="${escape(day)}"><h3>${escape(day)}</h3>${content}</li>` : '';
@@ -209,7 +239,7 @@ export function renderCalendarFragment({
     current: master && mode === 'edit' ? displayEvent(master, wall) : current });
   return `${calendarToolbar({ view, heading, pending, names: viewNames(locale, viewLabels) })}
     <div class="jini-calendar__legend">Workspace calendar · ${escape(timeZone)}</div>
-    <div role="status">${statusText(pending, events.length)}</div>
+    <div role="status">${statusText(pending, events.length, hostEvents.length)}</div>
     <div class="jini-calendar__layout">
       ${view === 'list' ? `<ul class="jini-calendar__list">${cells}</ul>`
         : `<div class="jini-calendar__grid" data-view="${escape(view)}">${weekdayHeader(view, days, weekday, weekdayNarrow)}${hourAxis(view, locale)}${cells}</div>`}${panel}

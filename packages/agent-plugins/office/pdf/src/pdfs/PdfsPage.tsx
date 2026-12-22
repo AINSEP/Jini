@@ -62,7 +62,8 @@ function EntryMeta({ ui, entry }: { entry: PdfListEntry } & { ui: DocumentsUi })
   const { useFormats, formatSize } = ui;
   const { t, locale } = useFormats();
   const parts = [
-    entry.pages === null ? t('Pages unknown') : t(entry.pages === 1 ? '{count} page' : '{count} pages', { count: entry.pages.toLocaleString(locale) }),
+    // A file that could not be read has no count, so the row says nothing about pages.
+    entry.pages !== null && t(entry.pages === 1 ? '{count} page' : '{count} pages', { count: entry.pages.toLocaleString(locale) }),
     entry.created && new Date(entry.created).toLocaleDateString(locale, { dateStyle: 'medium' }),
     entry.size !== undefined && formatSize({ size: entry.size }, locale),
   ].filter(Boolean);

@@ -112,6 +112,10 @@ function activate(context, element) {
   }
 }
 
+function openHost({ state, host }, button) {
+  if (button) host.openHostEvent?.(state.hostEvents[button.dataset.host].id);
+}
+
 function submit({ state, save, notify }, form) {
   const draft = readDraft({ form, timeZone: state.timeZone });
   if (draft.error) return notify(draft.error);
@@ -130,6 +134,7 @@ function submit({ state, save, notify }, form) {
 export function bindActions(context) {
   const { listen, state, render } = context;
   listen('click', (event) => activate(context, event.target));
+  listen('click', (event) => openHost(context, event.target.closest('button[data-host]')));
   listen('keydown', (event) => {
     if (event.key === 'Escape' && state.mode) {
       reset(state);

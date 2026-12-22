@@ -65,6 +65,8 @@ test('serves the active Office fragment and assets through the shared page handl
     return [assetPath, await asset.text()];
   })));
   assert.match(assets.get('ui/styles.css'), /@layer jini-plugin/);
+  // The list page's search icon sits inside the box that the label draws.
+  assert.match(assets.get('ui/styles.css'), /\.jini-office-search \.jini-office-input \{ border: 0; \}/);
   assert.match(assets.get('pdf/page.js'), /pdf\.bundle\.js/);
   assert.match(assets.get('pdf/ui/pdf.bundle.js'), /createPdfPageAdapter/);
   assert.match(assets.get('slides/styles.css'), /--jini-office-slides-cover-bg/);

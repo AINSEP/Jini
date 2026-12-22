@@ -11,11 +11,12 @@ export function mountCalendar(
     locale = calendarLocale(),
     weekStart = localeWeekStart(locale),
     viewLabels,
+    ...host
   } = {},
 ) {
   const today = root.dataset.today || wallClock({ timeZone })(Date.now()).slice(0, 10);
   const view = ['day', 'week', 'month', 'list'].includes(root.dataset.view) ? root.dataset.view : 'month';
-  const state = { timeZone, locale, weekStart, viewLabels, today, date: today, selected: root.dataset.selected, view, events: [] };
+  const state = { timeZone, locale, weekStart, viewLabels, today, date: today, selected: root.dataset.selected, view, events: [], hostEvents: [] };
   const listeners = new root.ownerDocument.defaultView.AbortController();
   function render() {
     Object.assign(root.dataset, { view: state.view, today, selected: state.selected ?? '' });
@@ -30,7 +31,7 @@ export function mountCalendar(
     root.querySelector('[role="status"]').textContent = refusal({ code });
   }
 
-  const transport = requests({ root, listeners, state, invoke, render, notify });
+  const transport = requests({ root, listeners, state, invoke, host, render, notify });
 
   function listen(type, handler) {
     root.addEventListener(type, (event) => {
@@ -38,7 +39,7 @@ export function mountCalendar(
     }, { signal: listeners.signal });
   }
 
-  const context = { root, listen, state, render, notify, ...transport };
+  const context = { root, listen, state, host, render, notify, ...transport };
   bindActions(context);
   bindDrag(context);
   return { ready: transport.refresh(), refresh: transport.refresh, destroy: transport.destroy };
@@ -56,7 +57,30 @@ async function listEvents(invoke, range) {
   }
 }
 
-function requests({ root, listeners, state, invoke, render, notify }) {
+async function listHostEvents({ hostEvents, hostEventsTimeoutMs = 10_000 }, range) {
+  // The grid waits for the host, so an unanswered request must not keep it loading forever.
+  let timer;
+  const late = new Promise((_, reject) => {
+    timer = setTimeout(reject, hostEventsTimeoutMs, Object.assign(
+      new Error(`the host did not answer within ${hostEventsTimeoutMs / 1000} seconds`), { code: 'HOST_EVENTS_TIMEOUT' },
+    ));
+  });
+  try {
+    return { events: (await Promise.race([hostEvents?.(range), late])) ?? [] };
+  } catch (failure) {
+    return { events: [], failure };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// The calendar's own events still show, and the host's reason stays readable.
+function reportHostFailure(root, { message, code }) {
+  root.querySelector('[role="status"]').textContent =
+    `Some events could not be loaded: ${message}${code ? ` (${code})` : ''}`;
+}
+
+function requests({ root, listeners, state, invoke, host, render, notify }) {
   let revision = 0;
   let saving = false;
 
@@ -64,14 +88,16 @@ function requests({ root, listeners, state, invoke, render, notify }) {
     if (listeners.signal.aborted || saving) return;
     const request = ++revision;
     const { days, range } = visibleRange(state);
-    Object.assign(state, { days, events: [], mode: undefined, master: undefined, scope: undefined, pending: true });
+    Object.assign(state, { days, events: [], hostEvents: [], mode: undefined, master: undefined, scope: undefined, pending: true });
     render();
-    const result = await listEvents(invoke, range);
+    const [result, hosted] = await Promise.all([listEvents(invoke, range), listHostEvents(host, range)]);
     // Navigation can overtake an earlier response, even if the bridge cannot cancel it.
     if (request !== revision) return;
     state.pending = false;
+    state.hostEvents = hosted.events;
     if (!result.error) state.events = result.events;
     render();
+    if (hosted.failure) reportHostFailure(root, hosted.failure);
     if (result.error) notify(result.error);
   }
 
