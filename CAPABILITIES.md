@@ -1135,7 +1135,7 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 
 | Prefix | Subpaths |
 |---|---|
-|`.`|`banner.css` `client` `client.min.js` `contract` `extensions.min.js` `node` `plugins` `policy` `react` `render` `server`|
+|`.`|`banner.css` `client` `client.min.js` `contract` `extensions.min.js` `node` `plugins` `policy` `react` `render` `server` `trackers`|
 |`site`|`config` `cookie-consent` `document-assets` `document-state` `ensure-privacy-defaults` `http` `pre-consent-cache` `privacy-page-template` `readiness` `region-plugins` `request` `revisions` `revisions.repo` `runtime` `service`|
 |`site`|`settings` `tool-registrations` `validation`|
 
