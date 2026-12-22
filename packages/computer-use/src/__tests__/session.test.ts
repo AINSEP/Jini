@@ -231,4 +231,14 @@ describe('wait_for', () => {
     };
     await expect(context.run('wait_for', wait)).rejects.toThrow('A protected screen was detected.');
   });
+
+  it('stops polling as soon as a protected screen appears, label or not', async () => {
+    const context = await started();
+    let reads = 0;
+    context.driver.before = ({ method }) => { if (method === 'snapshot' && ++reads === 2) context.driver.screen.title = 'Sign in'; };
+    await expect(context.run('wait_for', wait)).rejects.toThrow('A protected screen was detected.');
+    expect(reads).toBe(2);
+    expect(context.service.state().active).toBe(false);
+    expect(statuses(context.ports).at(-1)).toEqual(['wait_for', 'handoff']);
+  });
 });
