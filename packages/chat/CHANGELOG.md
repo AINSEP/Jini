@@ -1,4 +1,24 @@
-## Unreleased
+## 0.7.44
+
+- A provider turn that reported an error stays failed when its end frame says stop.
+
+- A sentence that a tool call interrupts stays whole in the chat: it no longer gets a paragraph break in the middle, in the saved text or on screen, and the tool card follows the finished sentence.
+
+- The chat shows the daemon's slow-run notice as a status that clears when output resumes or the run ends. A host that registers its own `slow_running` renderer keeps it. The notice no longer splits a sentence or resets the activity line.
+
+- Route diagnostics through the shared logger so the log-safety ratchet passes. The `routine-wake-reconcile-failed` log entry now reports the error's class and code instead of its message; the `onError` callback still receives the original error.
+
+- Restore search keywords and example requests dropped from tool metadata.
+
+- The agent picker accepts a partial agent list while detection is running: with `scanning` set it
+  shows no "No available code agents" state, and `ChatPane` (and `useChatPane` with the new optional
+  `agentsLoading`) keeps a selected agent that has not arrived yet instead of replacing it.
+
+- Allow callers to scope durable run lookup by workspace and conversation alongside principal.
+
+  Close the composer's Add context menu after accepting files or submitting a message.
+
+- Surface permission refusals for gated page requests with the server's permission guidance.
 
 - Apply the dark palette to composer menus, the runtime picker, and chat settings controls.
 

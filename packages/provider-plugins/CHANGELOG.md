@@ -1,3 +1,13 @@
+## 0.7.44
+
+- `openDefaultLocalTrace` accepts `retention: false` (keep every record) and an `onFailure` callback; the README now says bundled apps must declare `better-sqlite3`.
+
+- `openDefaultLocalTrace` accepts `scenario` and `commit` tags (also on `LocalTraceOpenOptions`).
+
+- Route diagnostics through the shared logger so the log-safety ratchet passes. The `routine-wake-reconcile-failed` log entry now reports the error's class and code instead of its message; the `onError` callback still receives the original error.
+
+- Report whether SQLite trace errors were admitted to the local write queue so callers can issue accurate receipts.
+
 ## 0.7.29
 
 - Rebundle the @jini-ai/core 0.7.29 licence metadata in each provider plugin. No plugin code changes.

@@ -1,4 +1,10 @@
-## Unreleased
+## 0.7.44
+
+- `CodeWithLines` highlights syntax when given `language` and `highlighter` (for example `createCodeHighlighter()` from `@jini-ai/ui/renderers`). Without both it renders plain text as before.
+
+- Route diagnostics through the shared logger so the log-safety ratchet passes. The `routine-wake-reconcile-failed` log entry now reports the error's class and code instead of its message; the `onError` callback still receives the original error.
+
+- A tab whose build was replaced is no longer reloaded automatically. The view shows the failed import and a Reload button, also for Vite's "Unable to preload CSS" error and for lazy views under a plain `KitErrorBoundary`. `tryReloadStaleChunk` is deprecated and refuses to reload a hidden page.
 
 - Document and test KitErrorBoundary retries with a fresh lazy import and document reload for stale chunks.
 - Apply the shared reload guard to the optional syntax highlighter import.
