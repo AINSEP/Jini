@@ -6,6 +6,7 @@ import { HtmlSlideFrame } from './HtmlSlide.js';
 import { SlideModal } from './SlideModal.js';
 import { slideError } from './live-decks.js';
 import { ColorFields, DialogActions, ShapeFields, useSave } from './style-fields.js';
+import type { DeckTool } from './useDeckEditor.js';
 
 type Write = (request: DeckEditRequest) => Promise<SlideDeck>;
 
@@ -99,16 +100,9 @@ function SlideMarkupDialog({ ui, useMarkupPortHook = useMarkupPort, bridge, deck
   </SlideModal>;
 }
 
-export function HtmlDeckTools({ ui, deck, bridge, write, disabled, slideId }: {
-  deck: SlideDeck; bridge: DecksBridge; write: Write; disabled: boolean; slideId?: string;
+export function HtmlDeckToolDialog({ ui, tool, deck, bridge, write, slideId, onClose }: {
+  tool: DeckTool; deck: SlideDeck; bridge: DecksBridge; write: Write; slideId: string; onClose: () => void;
 } & { ui: DocumentsUi }) {
-  const { useT, IconButton } = ui;
-  const t = useT();
-  const [open, setOpen] = useState<'style' | 'markup'>();
-  return <>
-    <IconButton label={t('Style guide')} icon="palette-line" disabled={disabled} onClick={() => setOpen('style')} />
-    <IconButton label={t('Mark up slide')} icon="mark-pen-line" disabled={disabled || !slideId || !ui.AnnotationCanvas} onClick={() => setOpen('markup')} />
-    {open === 'style' && <DeckStyleDialog ui={ui} deck={deck} write={write} onClose={() => setOpen(undefined)} />}
-    {open === 'markup' && slideId && <SlideMarkupDialog ui={ui} bridge={bridge} deck={deck} slideId={slideId} onClose={() => setOpen(undefined)} />}
-  </>;
+  return tool === 'style' ? <DeckStyleDialog ui={ui} deck={deck} write={write} onClose={onClose} />
+    : <SlideMarkupDialog ui={ui} bridge={bridge} deck={deck} slideId={slideId} onClose={onClose} />;
 }

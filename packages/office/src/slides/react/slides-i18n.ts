@@ -128,4 +128,9 @@ export const slidesEs = {
   'Could not save the style guide.': 'No se pudo guardar la guía de estilo.',
   'Save and restyle': 'Guardar y aplicar estilo',
   'Could not read the marked-up image.': 'No se pudo leer la imagen marcada.',
+  'Export': 'Exportar',
+  'More actions': 'Más acciones',
+  'Undo': 'Deshacer',
+  'Rename': 'Cambiar nombre',
+  'PNG of this slide': 'PNG de esta diapositiva',
 };

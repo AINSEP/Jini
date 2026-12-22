@@ -10,6 +10,7 @@ import { createAgentPluginLayout, createAgentPluginLifecycle } from '@jini-ai/ag
 import {
   createAgentPluginToolProjection, createIssuedTokenMemories, defineAgentPluginToolContribution,
 } from '@jini-ai/agent-plugins/lifecycle/tools';
+import { JSDOM } from 'jsdom';
 import { createPluginContributionRegistry, pluginToolIdFor } from '@jini-ai/plugins/host';
 import { forceRemove } from '../../dist/lifecycle/__tests__/fixtures/force-remove.js';
 import { ports } from '../../dist/lifecycle/__tests__/test-support.js';
@@ -205,4 +206,31 @@ test('retains the legacy catalog inputs alongside uncapped runtime schemas', asy
     delete original.properties.query.maxLength;
     assert.deepEqual(inputSchema, original);
   }
+});
+
+test('the packaged Slides page draws its controls as icons', async t => {
+  const dom = new JSDOM('<main></main>', { url: 'https://example.test/' });
+  const names = ['window', 'document', 'navigator', 'location', 'HTMLElement', 'Node'];
+  const before = names.map(name => Object.getOwnPropertyDescriptor(globalThis, name));
+  for (const name of names) {
+    Object.defineProperty(globalThis, name, { value: name === 'window' ? dom.window : dom.window[name], configurable: true });
+  }
+  dom.window.HTMLCanvasElement.prototype.getContext = () => null;
+  const deck = {
+    id: '00000000-0000-4000-8000-000000000001', revision: 1, title: 'Deck', theme: 'paper', canUndo: false,
+    slides: [{ id: '00000000-0000-4000-8000-000000000002', content: { layout: 'bullets', title: 'One', notes: '', bullets: [] } }],
+  };
+  const { mountSlides } = await import('../slides/slides.bundle.mjs');
+  const mounted = mountSlides({ root: dom.window.document.querySelector('main'), initialHash: `#/slides/${deck.id}`, invoke: async () => deck });
+  t.after(() => {
+    mounted.destroy();
+    names.forEach((name, index) => before[index] ? Object.defineProperty(globalThis, name, before[index]) : delete globalThis[name]);
+  });
+  let button;
+  for (let attempt = 0; !button && attempt < 100; attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+    button = dom.window.document.querySelector('button[aria-label="Add slide"]');
+  }
+  assert.ok(button?.querySelector('svg'));
+  assert.equal(button.textContent, '');
 });

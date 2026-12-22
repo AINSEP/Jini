@@ -1,6 +1,7 @@
 import type { ComponentPropsWithRef, ComponentType, DragEvent, ReactNode } from 'react';
 import type { z } from 'zod';
-import type { ChartData, ChartSource, DeckEditRequest, DeckExportFormat, SlideDeck, deckCapture, deckMarkupSave, deckPresent } from '../../slides.js';
+import type { DeckDeleteControls } from './deck-delete.js';
+import type { ChartData, ChartSource, DecksBridge, DeckEditRequest, DeckExportFormat, SlideDeck, deckCapture, deckMarkupSave, deckPresent } from '../../slides.js';
 
 export type Translate = (text: string, values?: Record<string, string | number>) => string;
 export type LibraryItem = { id: string; name: string };
@@ -8,6 +9,7 @@ export type LibraryPage = { items: LibraryItem[]; more?: boolean };
 export type LibraryImport = { ids?: string[]; failed: { message: string }[] };
 export type LibraryBridge = { request(input: { type: 'list'; filter: { kinds?: string[]; query: string; limit: number; offset?: number } }): Promise<LibraryPage> };
 export type WorkbookPickerPorts = { library?: LibraryBridge; sheets?: { request(input: { type: 'list'; format: 'csv' | 'xlsx'; query: string; offset: number }): Promise<LibraryPage> } };
+export type OfficeBridge = WorkbookPickerPorts & { decks: DecksBridge } & Pick<DeckDeleteControls, 'deleteDeck'>;
 export const libraryReference = ({ id }: LibraryItem): `LIB:${string}` => `LIB:${id}`;
 export const libraryFileHref = (id: string) => `#/files/${encodeURIComponent(id)}`;
 
