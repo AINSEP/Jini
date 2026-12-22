@@ -2898,6 +2898,9 @@
       "reason": "Obsolete: the hand-written token pattern it explained is gone. es-module-lexer finds the specifiers now, and the new comment says why."
     },
     { "id": "ecc72a44ba06", "reason": "Obsolete: ChatPane has a `reporter` prop now, so the test passes one instead of wrapping the queue hook." },
-    { "id": "f1ab94178ba5", "reason": "Obsolete: a removed source no longer keeps its snapshot. Its session is closed and the snapshot dropped, and the test's new comment says so." }
+    { "id": "f1ab94178ba5", "reason": "Obsolete: a removed source no longer keeps its snapshot. Its session is closed and the snapshot dropped, and the test's new comment says so." },
+    {"id": "3f6a5debca50", "reason": "Obsolete: putIfAbsent now links a complete temporary file into place, so a half-written file no longer occupies the key. The new doc comment states the kernel-enforced create-only guarantee."},
+    {"id": "e4efceb5d6d9", "reason": "Obsolete: repairing an incomplete blob takes more than one object-store call. The complexity note says so."},
+    {"id": "e6e8eff7abfb", "reason": "Rewritten in place: create-only now goes through createFileAtomicAsync (link, or wx without hard links), and the new comment keeps that exactly one racing writer gets the key."}
   ]
 }

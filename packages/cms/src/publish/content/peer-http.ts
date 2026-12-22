@@ -117,7 +117,8 @@ function peerSafePath({ path }: { path: string }, _options = {}): string {
   return path.replace(/\/blobs\/(?!probe$|[a-f0-9]{64}$)[^/]*$/, "/blobs/(unrecognised)");
 }
 
-/** Only the two incident id shapes (UUID, `ERR-…`) pass; an arbitrary peer field never becomes prose. */
+/** UUIDs are the incident envelope contract; do not turn an arbitrary peer field into prose. */
+// The engine's `ERR-…` ids pass too.
 function peerIncidentId({ body }: { body: unknown }, _options = {}): string | undefined {
   if (typeof body !== "object" || body === null || !("errorId" in body)) return undefined;
   if (typeof body.errorId !== "string") return undefined;
