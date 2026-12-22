@@ -4,9 +4,9 @@ import { trackerHold, type HostChoices } from '../contracts/trackers.js';
 import { DENIED } from '../contracts/policy.js';
 const attribute = (value: string) => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 const scriptTag = ({ src }: DeclaredScript) => `<script data-jini-declared-script src="${attribute(src)}" defer></script>`;
-/** Ordinary delivery without a visitor choice, so a held tracker is never written.
- * Validation never reads or transforms page HTML. */
+/** Ordinary delivery when consent is off. Validation never reads or transforms page HTML. */
 export function renderScriptAssets({ scripts }: { scripts: readonly DeclaredScript[] }, { choices }: { choices?: HostChoices | undefined } = {}): string {
+  // A held tracker is never written, even with consent off.
   return validateScripts({ scripts }).scripts.filter(({ src }) => !trackerHold({ src }, { choices })).map(scriptTag).join('');
 }
 

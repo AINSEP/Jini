@@ -2898,6 +2898,10 @@
       "reason": "Obsolete: the hand-written token pattern it explained is gone. es-module-lexer finds the specifiers now, and the new comment says why."
     },
     { "id": "ecc72a44ba06", "reason": "Obsolete: ChatPane has a `reporter` prop now, so the test passes one instead of wrapping the queue hook." },
-    { "id": "f1ab94178ba5", "reason": "Obsolete: a removed source no longer keeps its snapshot. Its session is closed and the snapshot dropped, and the test's new comment says so." }
+    { "id": "f1ab94178ba5", "reason": "Obsolete: a removed source no longer keeps its snapshot. Its session is closed and the snapshot dropped, and the test's new comment says so." },
+    {"id": "a4bc66b583da", "reason": "Obsolete: consent no longer refuses or blocks a deployment (the check only authorizes, problems are warnings), so the port that wraps a refusal is unused and marked deprecated."},
+    {"id": "7ed62053088c", "reason": "Obsolete: consent no longer refuses or blocks a deployment (the check only authorizes, problems are warnings), so unknown configuration no longer remains blocking."},
+    {"id": "3a8e297c9283", "reason": "Obsolete: consent no longer refuses or blocks a deployment (the check only authorizes, problems are warnings), so there is no default-only early return to explain."},
+    {"id": "bf592870a059", "reason": "Obsolete: consent no longer refuses or blocks a deployment (the check only authorizes, problems are warnings), so no host refusal is awaited."}
   ]
 }

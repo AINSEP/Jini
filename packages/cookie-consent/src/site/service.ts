@@ -183,7 +183,7 @@ function createConsentDeploymentChecks({ ports, problems }: { ports: ConsentServ
       if (!ports.store) throw new Error('Consent store unavailable');
       const state = await ports.store.read({});
       const effective = state.published ? await activated({ ports, config: state.published.config }) : await ports.readLegacy({});
-      // Explicit OFF needs no advice, even when saved legacy copy exceeds today's editor limits.
+      // Explicit OFF remains a rollback even when saved legacy copy exceeds today's editor limits.
       if (effective.enabled === false) return [];
       return await problems({ config: parseConsentConfig({ value: effective, bannerModeRefusal: ports.bannerModeRefusal }) });
     } catch (error) {
