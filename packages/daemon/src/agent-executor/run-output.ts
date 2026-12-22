@@ -78,6 +78,16 @@ function explainedError({ agentName, seen, explain }: { agentName: string; seen:
   }
 }
 
+/** The error still to emit when a run closes as failed, or null when its reason is already known. */
+function closingError({ agentName, seen, keeps, explain }: { agentName: string; seen: OutputSeen; keeps: boolean; explain: SettleOptions['explain'] }): RunErrorPayload | null {
+  const found = explainedError({ agentName, seen, explain });
+  if (found) return found;
+  // The parser already emitted the redacted reason. A second error could mask it in clients.
+  const alreadyReported = seen.noReply || (seen.error && !seen.diagnostic);
+  if (keeps || alreadyReported) return null;
+  return { message: redactSecrets({ input: failureReason(agentName, seen).slice(0, 1200) }) };
+}
+
 /**
  * Observe canonical run events, including delegated MCP tools, and reject empty successes.
  * Diagnostics are bounded to 8 KiB; raw progress and private thinking are not assistant output.
@@ -110,13 +120,8 @@ export function observeRunOutput(
       observer.unsubscribe();
       const keeps = keepsOutcome(status, seen);
       if (keeps && status !== 'failed') return status;
-      const found = explainedError({ agentName, seen, explain });
-      // The parser already emitted the redacted reason. A second error could mask it in clients.
-      const alreadyReported = seen.noReply || (seen.error && !seen.diagnostic);
-      if (found) await report(found);
-      else if (!keeps && !alreadyReported) {
-        await report({ message: redactSecrets({ input: failureReason(agentName, seen).slice(0, 1200) }) });
-      }
+      const closing = closingError({ agentName, seen, keeps, explain });
+      if (closing) await report(closing);
       return 'failed';
     },
   };
