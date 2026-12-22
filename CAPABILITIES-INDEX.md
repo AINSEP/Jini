@@ -394,7 +394,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/admin/screens/observability/hooks/use-queries-tab.hooks` | `useQueriesTab`, `QueriesIdentityPort`, `QueriesTabController` | browser | Tovu, Jenzi |
 | `@jini-ai/admin/screens/observability/hooks/use-recent-error-item.hooks` | `useRecentErrorItem`, `RecentErrorItemArgs` | browser | Tovu, Jenzi |
 | `@jini-ai/admin/screens/observability/hooks/use-recent-server-errors.hooks` | `useRecentServerErrors`, `RECENT_ERRORS_LIMIT`, `RecentServerErrorRow`, `RecentServerErrorsController` | browser | Tovu, Jenzi |
-| `@jini-ai/admin/screens/observability/hooks/use-speed.hooks` | `useSpeed`, `useSlowestExamples`, `SpeedRead`, `SpeedGroup` | browser | unscanned |
+| `@jini-ai/admin/screens/observability/hooks/use-speed.hooks` | `useSpeed`, `useSlowestExamples`, `SpeedGroup` | browser | unscanned |
 | `@jini-ai/admin/screens/observability/observability-i18n` | `t` | universal | Tovu, Jenzi |
 | `@jini-ai/admin/screens/observability/observability-visuals` | `QueriesIcon`, `PulseIcon`, `GaugeIcon`, `IconProps`, `AlertIcon`, `ChevronIcon`, `CopyIcon`, `CheckIcon` | browser | — |
 | `@jini-ai/admin/screens/observability/observability.css` | asset | browser | Tovu, Jenzi |
@@ -402,7 +402,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/admin/screens/observability/recent-errors-panel` | `RecentErrorsPanel`, `RecentErrorItemDependencies`, `RecentErrorItemController`, `RecentErrorItemHook`, `RecentServerErrorsHook` | browser | — |
 | `@jini-ai/admin/screens/observability/recent-errors-rules` | `summarizeErrorMessage`, `shortenSourcePath`, `segmentErrorPaths`, `ErrorMessageSegment`, `normalizeErrorMessage`, `RecentErrorGroup`, `groupErrorEntries`, `formatErrorCopyText` | universal | — |
 | `@jini-ai/admin/screens/observability/recent-errors.css` | asset | browser | Tovu, Jenzi |
-| `@jini-ai/admin/screens/observability/speed-panel` | `SpeedPanel`, `SpeedRead` | browser | unscanned |
+| `@jini-ai/admin/screens/observability/speed-panel` | `SpeedPanel` | browser | unscanned |
 | `@jini-ai/admin/screens/observability/speed-rules` | `formatDuration`, `speedSince`, `speedKindLabel`, `speedErrorText`, `SPEED_WINDOWS`, `SpeedWindow` | universal | unscanned |
 | `@jini-ai/admin/screens/observability/tool-gaps-panel` | `ToolGapsPanel`, `ToolGapsRead` | browser | — |
 | `@jini-ai/admin/screens/plugins/AddAgentPluginPanel` | `AddAgentPluginPanel` | browser | — |

@@ -1,20 +1,18 @@
 import { Fragment } from 'react';
 
-import type { SlowTrace, TraceTimingRow } from '@jini-ai/core/contracts/observability';
+import type { SlowTrace, TraceTimingRow, TraceTimingsReader } from '@jini-ai/core/contracts/observability';
 import { type Translate } from '@jini-ai/core/text';
 
-import { useSlowestExamples, useSpeed, type SpeedGroup, type SpeedRead } from './hooks/use-speed.hooks.js';
+import { useSlowestExamples, useSpeed, type SpeedGroup } from './hooks/use-speed.hooks.js';
 import { formatDuration, speedErrorText, speedKindLabel, SPEED_WINDOWS, type SpeedWindow } from './speed-rules.js';
 import { formatToolGapTime } from './tool-gaps-rules.js';
-
-export type { SpeedRead };
 
 const WINDOW_LABELS: Record<SpeedWindow, string> = { hour: 'Last hour', day: 'Last 24 hours', week: 'Last 7 days', all: 'All time' };
 const COLUMNS = ['Name', 'Kind', 'Count', 'Middle time (p50)', 'Slow time (p95)', 'Slowest', 'Failures'] as const;
 
 interface SpeedPanelProps {
   t: Translate;
-  read: SpeedRead;
+  read: TraceTimingsReader;
   locale?: string | undefined;
   useSpeedHook?: typeof useSpeed;
   useSlowestExamplesHook?: typeof useSlowestExamples;
@@ -54,7 +52,7 @@ function SpeedFilters({ t, speed }: { t: Translate; speed: SpeedController }) {
 interface ReportProps {
   t: Translate;
   locale: string | undefined;
-  read: SpeedRead;
+  read: TraceTimingsReader;
   speed: SpeedController;
   useSlowestExamplesHook: typeof useSlowestExamples;
 }
@@ -104,9 +102,9 @@ function SlowestExamples({ t, locale, read, speed, group, useSlowestExamplesHook
   const query = useSlowestExamplesHook({ read, group, window: speed.window });
   if (query.error) return <p className="jini-observability-alert" role="alert">{speedErrorText({ error: query.error })}</p>;
   if (!query.data) return <p role="status">{t('Loading…')}</p>;
-  if (query.data.traces.length === 0) return <p>{t('No examples were found for this time window.')}</p>;
+  if (query.data.length === 0) return <p>{t('No examples were found for this time window.')}</p>;
   return <ol className="jini-observability-speed-examples" aria-label={t('Slowest examples')}>
-    {query.data.traces.map((trace) => <SlowExample key={trace.span.spanId} trace={trace} t={t} locale={locale} />)}
+    {query.data.map((trace) => <SlowExample key={trace.span.spanId} trace={trace} t={t} locale={locale} />)}
   </ol>;
 }
 

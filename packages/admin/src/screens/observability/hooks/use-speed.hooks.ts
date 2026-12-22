@@ -1,14 +1,18 @@
 import { useState } from 'react';
 
+import type { TraceTimingsReader, TraceTimingsReport } from '@jini-ai/core/contracts/observability';
+
 import { useFetchQuery } from '../../../react/kit.js';
-import type { AdminSlowestTimings, AdminTimings } from '../api/observability-api.types.js';
 import { speedSince, type SpeedWindow } from '../speed-rules.js';
 
-/** The host-bound duration reads, usually `getTimings` and `getSlowestTimings` of the API client. */
-export interface SpeedRead {
-  timings: (query: { since?: number }) => Promise<AdminTimings>;
-  slowest: (query: { kind: string; name: string; since?: number }) => Promise<AdminSlowestTimings>;
-}
+/** `recording: false` is how the timing routes say no trace store is wired; a reader may omit it. */
+type SpeedReport = TraceTimingsReport & { recording?: boolean };
+
+// The store's largest report, because the kind filter is applied here.
+const MAX_GROUPS = 500;
+const EXAMPLES = 10;
+// A reader matches names by substring, so ask for more than are shown and keep the exact name.
+const EXAMPLE_CANDIDATES = 100;
 
 /** One row of the report: the pair that identifies a group. */
 export interface SpeedGroup { kind: string; name: string }
@@ -18,13 +22,13 @@ export interface SpeedGroup { kind: string; name: string }
  * so choosing one does not shrink the list of kinds to choose from.
  */
 export function useSpeed(
-  { read }: { read: SpeedRead },
+  { read }: { read: TraceTimingsReader },
   { useFetchQueryHook = useFetchQuery, now = Date.now }: { useFetchQueryHook?: typeof useFetchQuery; now?: () => number } = {},
 ) {
   const [window, setWindow] = useState<SpeedWindow>('day');
   const [kind, setKind] = useState('');
   const [open, setOpen] = useState<SpeedGroup | null>(null);
-  const query = useFetchQueryHook({ key: ['observability', 'speed', window], fetch: () => read.timings(speedSince({ window, now: now() })) }, { staleTime: 0 });
+  const query = useFetchQueryHook({ key: ['observability', 'speed', window], fetch: (): Promise<SpeedReport> => read.readTimings({ ...speedSince({ window, now: now() }), sort: 'p95', limit: MAX_GROUPS }) }, { staleTime: 0 });
   const all = query.data?.rows ?? [];
   return {
     window,
@@ -41,11 +45,14 @@ export function useSpeed(
 
 /** The slowest recorded examples of one group, read when its row is opened. */
 export function useSlowestExamples(
-  { read, group, window }: { read: SpeedRead; group: SpeedGroup; window: SpeedWindow },
+  { read, group, window }: { read: TraceTimingsReader; group: SpeedGroup; window: SpeedWindow },
   { useFetchQueryHook = useFetchQuery, now = Date.now }: { useFetchQueryHook?: typeof useFetchQuery; now?: () => number } = {},
 ) {
   return useFetchQueryHook(
-    { key: ['observability', 'speed', 'slowest', window, group.kind, group.name], fetch: () => read.slowest({ ...group, ...speedSince({ window, now: now() }) }) },
+    { key: ['observability', 'speed', 'slowest', window, group.kind, group.name], fetch: async () => {
+      const found = await read.readSlowest({ ...speedSince({ window, now: now() }), kinds: [group.kind], nameContains: group.name, limit: EXAMPLE_CANDIDATES });
+      return found.filter((trace) => trace.span.name === group.name).slice(0, EXAMPLES);
+    } },
     { staleTime: 0 },
   );
 }

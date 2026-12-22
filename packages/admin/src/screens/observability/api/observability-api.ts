@@ -1,3 +1,4 @@
+import type { TraceTimingFilter, TraceTimingsQuery } from "@jini-ai/core/contracts/observability";
 import type { AdminRequestFn } from "../../../contracts/admin-request.js";
 import { querySuffix } from "@jini-ai/core/admin-runtime";
 import type { ToolGapEntry } from "@jini-ai/core/contracts/site/daemon-tool-audit";
@@ -30,12 +31,16 @@ export function createObservabilityApi({ request, workspaceId }: ObservabilityAp
     sendObservabilityTestError: () => request<AdminTelemetryTestResult>({ path: `/workspaces/${workspaceId}/system/observability/test-error` }, { init: { method: "POST" } }),
     /** Owner-only filter over native CLI fallback entries in the existing audit store. */
     getToolGaps: () => request<{ entries: ToolGapEntry[] }>({ path: `/workspaces/${workspaceId}/system/tool-gaps` }),
-    /** How long work of each kind and name took, slowest first (`system.read`-gated). */
-    getTimings: (query: { since?: number } = {}) =>
-      request<AdminTimings>({ path: `/workspaces/${workspaceId}/system/timings${querySuffix({ query: searchText(query) })}` }),
-    /** The slowest recorded examples of one kind and name. */
-    getSlowestTimings: (query: { kind: string; name: string; since?: number }) =>
-      request<AdminSlowestTimings>({ path: `/workspaces/${workspaceId}/system/timings/slowest${querySuffix({ query: searchText(query) })}` }),
+    /** With {@link readSlowest}, a `TraceTimingsReader` over the timing routes (`system.read`-gated).
+     * The route fixes the order (slowest first) and row limit, so only `since` is sent. */
+    readTimings: ({ since }: TraceTimingsQuery = {}) =>
+      request<AdminTimings>({ path: `/workspaces/${workspaceId}/system/timings${querySuffix({ query: searchText({ since }) })}` }),
+    /** The slowest examples of one group: the route needs one kind and the exact name. */
+    readSlowest: async ({ kinds, nameContains, since }: TraceTimingFilter = {}) => {
+      const query = searchText({ kind: kinds?.[0], name: nameContains, since });
+      const result = await request<AdminSlowestTimings>({ path: `/workspaces/${workspaceId}/system/timings/slowest${querySuffix({ query })}` });
+      return result.traces;
+    },
     /** Recent captured server log lines (`routes/system/server-logs.ts`, `system.read`-gated) — the
      *  Observability "Recent errors" tab.
      * Now: the route is the host's `system/server-logs` route.
