@@ -2917,6 +2917,18 @@
     { "id": "f1ab94178ba5", "reason": "Obsolete: a removed source no longer keeps its snapshot. Its session is closed and the snapshot dropped, and the test's new comment says so." },
     { "id": "c210bea29f2a", "reason": "Obsolete: the collapse button draws a panel icon with a chevron per state, so nothing is flipped by CSS any more. The new comment explains the inline transform." },
     { "id": "f0741a59002b", "reason": "Obsolete: the rule it stated was wrong, because the dialog's own padding also targets the dialog. The new comment states the press-and-release rule." },
-    { "id": "dc8ed3d687ca", "reason": "Obsolete: the Add server button is removed while the form is open, so its aria-expanded no longer mirrors this flag. The new comment says so." }
+    { "id": "dc8ed3d687ca", "reason": "Obsolete: the Add server button is removed while the form is open, so its aria-expanded no longer mirrors this flag. The new comment says so." },
+    {
+      "id": "e7ff4f95f006",
+      "reason": "Obsolete: candidates are now read outside the write transaction so that no write waits for the scan, and each delete checks eligibility again. The header of retention-pruning.ts says so. The sentence about an expired batch and younger rows is kept there."
+    },
+    {
+      "id": "5138a5d542f6",
+      "reason": "Replaced: the doc comment on the pruning entry point in retention-pruning.ts now says that the host measures the storage in use."
+    },
+    {
+      "id": "0ca2494e6bc7",
+      "reason": "Obsolete: the function that measured the WAL file is gone. Storage is measured from the pages in use, so databases without a WAL need no special case."
+    }
   ]
 }

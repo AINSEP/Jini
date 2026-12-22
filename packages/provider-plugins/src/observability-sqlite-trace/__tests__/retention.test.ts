@@ -62,6 +62,8 @@ it('continues after a bounded maintenance pass when the file still exceeds its b
     SELECT 'test', 'retention', 'one', CAST(n AS TEXT), 'dispatch', hex(zeroblob(8192)), ? + n FROM rows`,
     params: [Date.now() - 1_000] });
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  // A frozen clock keeps the pass's time budget from depending on the speed of this machine.
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
   const store = createSqliteTraceStore({ open: () => db, path: ':memory:', tags,
     retention: { maxAgeMs: 60_000, maxBytes: 192 * 1024 } });
   try {
@@ -79,6 +81,7 @@ it('continues after a bounded maintenance pass when the file still exceeds its b
   } finally {
     await store.close({});
     vi.useRealTimers();
+    clock.mockRestore();
   }
 });
 

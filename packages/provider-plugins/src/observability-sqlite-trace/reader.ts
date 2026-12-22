@@ -1,5 +1,6 @@
 import { serializeTraceAccess } from './contract.js';
-import type { SqliteTraceDatabase, SqliteTraceRow, SqliteTraceTags, SqlValue } from './contract.js';
+import type { SqliteTraceRow, SqliteTraceTags, SqlValue } from './contract.js';
+import { requiredText, SAME_TAGS, scopeValues, type TraceScope } from './scope.js';
 import { mergePages, queryPage, timeKeys, TracePage } from './reader-page.js';
 import type { TraceContinuation, TracePageOptions, TraceQuery, TraceScopeQuery } from './reader-page.js';
 
@@ -49,7 +50,6 @@ export interface TraceMemoryView {
   readonly notice?: string;
 }
 
-const SAME_TAGS = 'app = ? AND scenario = ? AND "commit" = ?';
 
 function scopeFilter({ app, scenario, commit }: TagFilter) {
   const tags = { app, scenario, '"commit"': commit };
@@ -338,17 +338,6 @@ export type TraceSessionRow = {
   traceId: string; runId: string | null; startedAt: number | null; endedAt: number | null;
 };
 
-type TraceScope = { db: SqliteTraceDatabase; tags: SqliteTraceTags };
-
-function requiredText(value: string): string {
-  if (typeof value !== 'string' || !value.trim()) throw new TypeError('Missing trace scope');
-  return value;
-}
-
-function scopeValues({ app, scenario, commit }: SqliteTraceTags) {
-  return [app, scenario, commit].map(requiredText);
-}
-
 /** Read only session metadata in the authorized partition. No traversal of trace links. */
 export async function listSessionTraces(
   { db, tags, sessionId }: TraceScope & { sessionId: string },
@@ -367,134 +356,4 @@ export async function listSessionTraces(
   }));
 }
 
-const BATCH_SIZE = 100;
-function openChild(table: string, hasAbandoned: boolean): string {
-  // A terminal run and a result-less tool started before it ended identify legacy abandoned work,
-  // including in an unmigrated file. The explicit flag remains valid through clock adjustments.
-  const explicit = hasAbandoned ? 'OR child.abandoned = 1' : '';
-  const abandoned = table === 'tool_calls'
-    ? `AND NOT (COALESCE(runs.outcome IN ('succeeded', 'failed', 'cancelled')
-      AND child.started_at <= runs.ended_at AND child.is_error = 0 AND child.output_chars IS NULL, 0) ${explicit})`
-    : '';
-  return `NOT EXISTS (SELECT 1 FROM ${table} child WHERE child.app = runs.app
-    AND child.scenario = runs.scenario AND child."commit" = runs."commit"
-    AND child.trace_id = runs.trace_id AND child.ended_at IS NULL ${abandoned})`;
-}
-
-const STANDALONE_TIMES: Readonly<Record<string, string>> = {
-  spans: 'ended_at', turns: 'ended_at', tool_calls: 'ended_at', errors: 'occurred_at', resource_samples: 'ts',
-};
-
-interface Batch {
-  db: SqliteTraceDatabase;
-  scope: string[];
-  cutoff: number;
-  pressure: boolean;
-  children: readonly string[];
-  closedChildren: string;
-  includeStandalone: boolean;
-  pressureBatchSize: number;
-}
-
-function standaloneSelect(table: string): string {
-  const time = STANDALONE_TIMES[table];
-  // An open run owns its children. An open stand-alone span owns its correlated incident.
-  return `SELECT '${table}' AS source, local.rowid AS id, local.${time} AS ended_at
-    FROM ${table} local WHERE ${SAME_TAGS} AND local.${time} IS NOT NULL
-    AND NOT EXISTS (SELECT 1 FROM runs owner WHERE owner.app = local.app AND owner.scenario = local.scenario
-      AND owner."commit" = local."commit" AND owner.trace_id = local.trace_id)
-    AND NOT EXISTS (SELECT 1 FROM spans active WHERE active.app = local.app AND active.scenario = local.scenario
-      AND active."commit" = local."commit" AND active.trace_id = local.trace_id AND active.ended_at IS NULL)`;
-}
-
-function retentionCandidates({ db, scope, cutoff, pressure, children, closedChildren, includeStandalone }: Batch) {
-  const selects = [`SELECT 'runs' AS source, trace_id AS id, ended_at FROM runs WHERE ${SAME_TAGS}
-    AND ended_at IS NOT NULL AND ${closedChildren}`];
-  // The public maintenance API preserves detached rows by default. Provider retention opts in.
-  if (includeStandalone) selects.push(...children.map(standaloneSelect));
-  return db.query({
-    sql: `SELECT * FROM (${selects.join(' UNION ALL ')}) WHERE ended_at < ? OR ?
-      ORDER BY ended_at, id, source LIMIT ?`,
-    params: [...selects.flatMap(() => scope), cutoff, Number(pressure), BATCH_SIZE],
-  });
-}
-
-class IncompleteTraceDeletionError extends Error {
-  readonly code = 'sqlite_trace_incomplete_retention_delete' as const;
-  constructor() { super('SQLite trace retention could not delete every selected trace row.'); }
-}
-
-async function deleteRuns({ db, scope, children }: Batch, rows: readonly SqliteTraceRow[]): Promise<void> {
-  const ids = rows.filter(row => row.source === 'runs').map(row => row.id as string);
-  if (!ids.length) return;
-  const where = `${SAME_TAGS} AND trace_id IN (${ids.map(() => '?').join(',')})`;
-  const params = [...scope, ...ids];
-  for (const table of children) await db.run({ sql: `DELETE FROM ${table} WHERE ${where}`, params });
-  const removed = await db.run({ sql: `DELETE FROM runs WHERE ${where} AND ended_at IS NOT NULL`, params });
-  if (removed !== ids.length) throw new IncompleteTraceDeletionError();
-}
-
-async function deleteStandalone({ db, scope, children }: Batch, rows: readonly SqliteTraceRow[]): Promise<void> {
-  for (const table of children) {
-    const ids = rows.filter(row => row.source === table).map(row => row.id as number | bigint);
-    if (!ids.length) continue;
-    const removed = await db.run({
-      sql: `DELETE FROM ${table} WHERE ${SAME_TAGS} AND rowid IN (${ids.map(() => '?').join(',')})`,
-      params: [...scope, ...ids],
-    });
-    if (removed !== ids.length) throw new IncompleteTraceDeletionError();
-  }
-}
-
-// Select and recheck eligibility under the same transaction snapshot as the deletes.
-// An expired batch never consumes younger rows until the host measures its effect.
-async function deleteBatch(input: Batch) {
-  const rows = await retentionCandidates(input);
-  const expired = rows.filter(row => Number(row.ended_at) < input.cutoff);
-  // Take a fraction of the tail so an imprecise byte estimate does not clear all recent evidence.
-  const limit = input.includeStandalone && rows.length < BATCH_SIZE
-    ? Math.min(input.pressureBatchSize, Math.ceil(rows.length / 4)) : input.pressureBatchSize;
-  const selected = expired.length ? expired : rows.slice(0, limit);
-  await deleteRuns(input, selected);
-  await deleteStandalone(input, selected);
-  return { removed: selected.length, pressure: !expired.length };
-}
-
-function checkedNumber(value: number, minimum: number) {
-  if (!Number.isSafeInteger(value) || value < minimum) throw new RangeError('Invalid trace retention value');
-  return value;
-}
-
-/** Maintain a dedicated, authorized trace database. The host measures storage including WAL. */
-export async function pruneCompletedTraces({ db, tags, nowMs, maxAgeMs, maxBytes, usedBytes, includeStandalone = false }: TraceScope & {
-  nowMs: number; maxAgeMs: number; maxBytes: number; usedBytes: () => Promise<number>; includeStandalone?: boolean;
-}): Promise<{ removed: number; overBudget: boolean }> {
-  const scope = scopeValues(tags);
-  const cutoff = checkedNumber(nowMs, 0) - checkedNumber(maxAgeMs, 1);
-  checkedNumber(maxBytes, 1);
-  return serializeTraceAccess(db, async () => {
-    let bytes = checkedNumber(await usedBytes(), 0);
-    const children = ['turns', 'tool_calls', 'spans', 'errors'];
-    // A v1 trace can be pruned directly, before any writer has migrated it.
-    if (await hasResourceSamples(db)) children.push('resource_samples');
-    const hasAbandoned = (await db.query({ sql: "SELECT 1 FROM pragma_table_info('tool_calls') WHERE name = 'abandoned'" })).length > 0;
-    const closedChildren = ['turns', 'tool_calls', 'spans'].map(table => openChild(table, hasAbandoned)).join(' AND ');
-    let removed = 0;
-    let target = maxBytes;
-    let pressureBatchSize = includeStandalone ? 1 : BATCH_SIZE;
-    for (let count = 0; count < 8; count++) {
-      const pressure = bytes > target;
-      const batch = await db.transaction({ work: () => deleteBatch({ db, scope, cutoff, pressure, children, closedChildren, includeStandalone, pressureBatchSize }) });
-      if (!batch.removed) break;
-      removed += batch.removed;
-      bytes = checkedNumber(await usedBytes(), 0);
-      if (batch.pressure) {
-        target = maxBytes - Math.ceil(maxBytes / 5);
-        // Escalate bounded batches when many small rows contribute to excess storage.
-        pressureBatchSize = Math.min(pressureBatchSize * 2, BATCH_SIZE);
-      }
-      if (bytes <= target && (batch.pressure || batch.removed < BATCH_SIZE)) break;
-    }
-    return { removed, overBudget: bytes > maxBytes };
-  });
-}
+export { pruneCompletedTraces } from './retention-pruning.js';

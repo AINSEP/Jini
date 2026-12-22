@@ -1,0 +1,163 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import type { SqliteTraceDatabase, SqlValue } from '../contract.js';
+import { pruneCompletedTraces } from '../reader.js';
+import { createRetentionMaintenance } from '../retention.js';
+import { migrate } from '../schema.js';
+import { openTestTraceDatabase } from './trace-database.js';
+
+const tags = { app: 'test', scenario: 'pruning', commit: 'one' };
+const TIME_INDEXES = {
+  runs: 'runs_by_ended', turns: 'turns_by_ended', tool_calls: 'tool_calls_by_ended', spans: 'spans_by_ended',
+  errors: 'errors_by_time', resource_samples: 'resource_samples_by_context',
+};
+let db: SqliteTraceDatabase;
+beforeEach(async () => {
+  db = openTestTraceDatabase().db;
+  await migrate({ db });
+});
+afterEach(async () => { await db.close({}); });
+
+function retention() {
+  return { db, tags, nowMs: 100, maxAgeMs: 50, maxBytes: 1_000_000, usedBytes: async () => 0, includeStandalone: true };
+}
+
+async function errors(count: number, { bytes = 1, occurredAt = 1 } = {}) {
+  await db.run({ sql: `WITH RECURSIVE rows(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM rows WHERE n < ?)
+    INSERT INTO errors (app, scenario, "commit", error_id, operation, message, occurred_at)
+    SELECT 'test', 'pruning', 'one', CAST(n AS TEXT), 'op', hex(zeroblob(?)), ? + n FROM rows`,
+    params: [count, bytes, occurredAt] });
+}
+
+async function count(table: string) {
+  const [row] = await db.query({ sql: `SELECT count(*) AS count FROM ${table}` });
+  return Number(row?.count);
+}
+
+async function usedBytes() {
+  const [row] = await db.query({ sql: `SELECT (page_count - freelist_count) * page_size AS bytes
+    FROM pragma_page_count(), pragma_freelist_count(), pragma_page_size()` });
+  return Number(row?.bytes);
+}
+
+test('each table is read in time order from its index, without sorting it', async () => {
+  const query = db.query;
+  const searches: { sql: string; params?: readonly SqlValue[] }[] = [];
+  db.query = statement => {
+    if (statement.sql.includes('ORDER BY')) searches.push(statement);
+    return query(statement);
+  };
+  await pruneCompletedTraces(retention());
+  expect(searches).toHaveLength(Object.keys(TIME_INDEXES).length);
+  for (const [position, index] of Object.values(TIME_INDEXES).entries()) {
+    const { sql, params = [] } = searches[position]!;
+    const plan = (await query({ sql: `EXPLAIN QUERY PLAN ${sql}`, params })).map(row => String(row.detail)).join('\n');
+    expect(plan).toContain(index);
+    // A sort of rows sharing one timestamp is fine; sorting the whole result is not.
+    expect(plan).not.toContain('USE TEMP B-TREE FOR ORDER BY');
+  }
+});
+
+test('candidates are searched for outside the write transaction', async () => {
+  await errors(3);
+  const { query, transaction } = db;
+  let writing = false;
+  const searchedWhileWriting: boolean[] = [];
+  db.query = statement => {
+    if (statement.sql.includes('ORDER BY')) searchedWhileWriting.push(writing);
+    return query(statement);
+  };
+  db.transaction = async input => {
+    writing = true;
+    try { return await transaction(input); } finally { writing = false; }
+  };
+  expect(await pruneCompletedTraces(retention())).toEqual({ removed: 3, overBudget: false });
+  expect(searchedWhileWriting.length).toBeGreaterThan(0);
+  expect(searchedWhileWriting).not.toContain(true);
+});
+
+test('rows another connection removed after they were chosen are skipped', async () => {
+  await errors(2);
+  await db.exec({ sql: `INSERT INTO runs (app, scenario, "commit", trace_id, ended_at)
+    VALUES ('test', 'pruning', 'one', 'gone', 1), ('test', 'pruning', 'one', 'kept', 1)` });
+  const transaction = db.transaction;
+  let raced = false;
+  db.transaction = async input => {
+    if (!raced) await db.exec({ sql: `DELETE FROM runs WHERE trace_id = 'gone'; DELETE FROM errors WHERE error_id = '1'` });
+    raced = true;
+    return transaction(input);
+  };
+  expect(await pruneCompletedTraces(retention())).toEqual({ removed: 2, overBudget: false });
+  expect([await count('runs'), await count('errors')]).toEqual([0, 0]);
+});
+
+test('a pass stops after the batch in which its host says to', async () => {
+  await errors(250);
+  expect(await pruneCompletedTraces({ ...retention(), keepGoing: () => false })).toEqual({ removed: 100, overBudget: false });
+});
+
+test('a file far over budget comes down to it in a few passes', async () => {
+  await errors(3_000, { bytes: 1_024, occurredAt: 100 });
+  const maxBytes = Math.ceil(await usedBytes() / 4);
+  let passes = 0;
+  let overBudget = true;
+  while (overBudget && passes < 6) {
+    ({ overBudget } = await pruneCompletedTraces({ ...retention(), maxBytes, usedBytes }));
+    passes += 1;
+  }
+  expect(overBudget).toBe(false);
+  expect(passes).toBeLessThanOrEqual(4);
+  expect(await count('errors')).toBeGreaterThan(0);
+});
+
+test.each([
+  { passMs: 20, pauseMs: 1_000 },
+  { passMs: 700, pauseMs: 7_000 },
+])('a pass taking $passMs ms is followed by a pause of $pauseMs ms', async ({ passMs, pauseMs }) => {
+  // Enough rows that one time-limited batch leaves the budget exceeded.
+  await errors(300, { bytes: 4_096, occurredAt: Date.now() });
+  let now = 0;
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const transaction = db.transaction;
+  db.transaction = input => { now += passMs; return transaction(input); };
+  const serialized = vi.fn();
+  const serialize = <T>(work: () => Promise<T>) => { serialized(); return work(); };
+  const report = vi.fn();
+  const maintenance = createRetentionMaintenance({ tags, retention: { maxAgeMs: 60_000, maxBytes: 4_096 }, serialize, report });
+  // Each batch takes passMs, so the 50 ms budget allows three fast batches or one slow one.
+  try {
+    await maintenance.start(db);
+    await vi.advanceTimersByTimeAsync(pauseMs - 1);
+    expect(serialized).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(serialized).toHaveBeenCalledTimes(2);
+    expect(report).not.toHaveBeenCalled();
+  } finally {
+    await maintenance.stop();
+    vi.useRealTimers();
+    clock.mockRestore();
+  }
+});
+
+test('opening an existing version 5 file adds the time indexes without raising its version', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'trace-indexes-'));
+  try {
+    const path = join(dir, 'trace.sqlite');
+    const added = Object.values(TIME_INDEXES).filter(name => name.endsWith('_by_ended'));
+    {
+      using existing = openTestTraceDatabase(path);
+      await migrate({ db: existing.db });
+      for (const name of added) await existing.db.exec({ sql: `DROP INDEX ${name}` });
+    }
+    using reopened = openTestTraceDatabase(path);
+    await migrate({ db: reopened.db });
+    const indexes = await reopened.db.query({ sql: "SELECT name FROM sqlite_master WHERE type = 'index' ORDER BY name" });
+    expect(indexes.map(row => row.name)).toEqual(expect.arrayContaining(added));
+    expect(await reopened.db.query({ sql: 'PRAGMA user_version' })).toEqual([{ user_version: 5 }]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

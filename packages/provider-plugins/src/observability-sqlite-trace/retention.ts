@@ -1,6 +1,5 @@
-import { stat } from 'node:fs/promises';
-import type { SqliteTraceDatabase, SqliteTraceTags } from './contract.js';
-import { pruneCompletedTraces } from './reader.js';
+import { serializeTraceAccess, type SqliteTraceDatabase, type SqliteTraceTags } from './contract.js';
+import { pruneHeld } from './retention-pruning.js';
 import { SqliteTraceFailure } from './failures.js';
 
 export interface TraceRetention {
@@ -8,28 +7,53 @@ export interface TraceRetention {
   readonly maxBytes: number;
 }
 
-async function walBytes(path: string): Promise<number> {
+// Maintenance can always run later, so it gives up on a held lock long before ordinary writes do:
+// the driver is synchronous, and waiting for a lock stops the whole process.
+const MAINTENANCE_LOCK_WAIT_MS = 250;
+
+/** The caller must hold the connection, so no ordinary write runs with the shortened wait. */
+async function withLockWait<T>(db: SqliteTraceDatabase, ms: number, work: () => T | Promise<T>): Promise<T> {
+  const [row] = await db.query({ sql: 'PRAGMA busy_timeout' });
+  const previous = Number(row?.timeout ?? 0);
+  await db.exec({ sql: `PRAGMA busy_timeout = ${ms}` });
   try {
-    return (await stat(path + '-wal')).size;
-  } catch (error) {
-    // Rollback-journal databases and SQLite memory databases have no WAL.
-    if ((error as NodeJS.ErrnoException | null)?.code === 'ENOENT') return 0;
-    throw error;
+    return await work();
+  } finally {
+    await db.exec({ sql: `PRAGMA busy_timeout = ${previous}` });
   }
 }
 
-async function usedBytes(db: SqliteTraceDatabase, path: string): Promise<number> {
-  // Recycle committed WAL frames before making any pressure decision.
-  await db.exec({ sql: 'PRAGMA incremental_vacuum; PRAGMA wal_checkpoint(TRUNCATE)' });
-  const [pages] = await db.query({
-    sql: `SELECT (page_count - freelist_count) * page_size AS bytes
-      FROM pragma_page_count(), pragma_freelist_count(), pragma_page_size()`,
-  });
-  return Number(pages?.bytes) + await walBytes(path);
+/** Never waits on other connections: a busy checkpoint is simply retried by a later pass. */
+function checkpoint(db: SqliteTraceDatabase) {
+  return withLockWait(db, 0, () => db.query({ sql: 'PRAGMA wal_checkpoint(TRUNCATE)' }));
+}
+
+/**
+ * Committed WAL frames are recycled once, before the first pressure decision. The pages in use
+ * already include what is still in the log, and deleting rows cannot shrink a log that another
+ * connection is pinning, so the log's file size is not counted against the budget.
+ */
+function measureUsedBytes(db: SqliteTraceDatabase): () => Promise<number> {
+  let recycled = false;
+  return async () => {
+    // Recycle committed WAL frames before making any pressure decision.
+    if (!recycled) await checkpoint(db);
+    recycled = true;
+    const [pages] = await db.query({
+      sql: `SELECT (page_count - freelist_count) * page_size AS bytes
+        FROM pragma_page_count(), pragma_freelist_count(), pragma_page_size()`,
+    });
+    return Number(pages?.bytes);
+  };
+}
+
+/** Returns freed pages to the filesystem, once after a pass that removed rows. */
+async function reclaim(db: SqliteTraceDatabase): Promise<void> {
+  await db.exec({ sql: 'PRAGMA incremental_vacuum' });
+  await checkpoint(db);
 }
 
 interface MaintenanceOptions {
-  path: string;
   tags: SqliteTraceTags;
   retention: TraceRetention;
   serialize<T>(work: () => Promise<T>): Promise<T>;
@@ -38,8 +62,13 @@ interface MaintenanceOptions {
 
 const PRUNE_INTERVAL_MS = 60 * 60 * 1_000;
 const RETRY_INTERVAL_MS = 1_000;
+const FAILURE_RETRY_MS = 60 * 1_000;
+/** A pass stops starting new batches after this long. It always runs at least one. */
+const PASS_BUDGET_MS = 50;
+/** The pause after a pass is at least this many times its duration, so maintenance stays near a tenth of the process's time. */
+const BACKOFF_FACTOR = 10;
 
-export function createRetentionMaintenance({ path, tags, retention, serialize, report }: MaintenanceOptions) {
+export function createRetentionMaintenance({ tags, retention, serialize, report }: MaintenanceOptions) {
   let timer: NodeJS.Timeout | undefined;
   let active: Promise<void> | undefined;
   let started = false;
@@ -52,17 +81,27 @@ export function createRetentionMaintenance({ path, tags, retention, serialize, r
     timer.unref();
   }
 
+  async function pass(db: SqliteTraceDatabase): Promise<number> {
+    const startedAt = performance.now();
+    const { overBudget, removed } = await serializeTraceAccess(db, () => withLockWait(db, MAINTENANCE_LOCK_WAIT_MS, async () => {
+      const result = await pruneHeld({ db, tags, ...retention, nowMs: Date.now(), usedBytes: measureUsedBytes(db),
+        includeStandalone: true, keepGoing: () => performance.now() - startedAt < PASS_BUDGET_MS });
+      if (result.removed > 0) await reclaim(db);
+      return result;
+    }));
+    // Continue after yielding to writers if a bounded pass made progress and more work remains.
+    if (!overBudget || removed === 0) return PRUNE_INTERVAL_MS;
+    return Math.max(RETRY_INTERVAL_MS, Math.ceil((performance.now() - startedAt) * BACKOFF_FACTOR));
+  }
+
   function prune(db: SqliteTraceDatabase) {
-    let delay = PRUNE_INTERVAL_MS;
-    active = serialize(async () => {
-      const { overBudget, removed } = await pruneCompletedTraces({ db, tags, ...retention, nowMs: Date.now(),
-        usedBytes: () => usedBytes(db, path), includeStandalone: true });
-      // Continue after yielding to writers if a bounded pass made progress and more work remains.
-      if (overBudget && removed > 0) delay = RETRY_INTERVAL_MS;
-    }).catch(cause => report({ error: new SqliteTraceFailure('retention', cause) })).finally(() => {
-      active = undefined;
-      schedule(db, delay);
-    });
+    // A busy or failed pass is retried soon; a finished one replaces this delay.
+    let delay = FAILURE_RETRY_MS;
+    active = serialize(async () => { delay = await pass(db); })
+      .catch(cause => report({ error: new SqliteTraceFailure('retention', cause) })).finally(() => {
+        active = undefined;
+        schedule(db, delay);
+      });
     return active;
   }
 
