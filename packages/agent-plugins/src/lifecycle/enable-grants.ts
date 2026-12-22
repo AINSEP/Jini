@@ -15,6 +15,12 @@ function hasExistingGrants({ current }: { current: AgentPluginToolGrant }, _opti
   return current.allow.length > 0 || current.write.length > 0;
 }
 
+/** Whether a write name falls outside the allowlist; "*" allows every name. O(a + w). */
+function hasUndeclaredWrite({ allow, write }: { allow: readonly string[]; write: readonly string[] }): boolean {
+  const allowed = new Set(allow);
+  return !allowed.has('*') && write.some(name => !allowed.has(name));
+}
+
 /** Union of two grant lists. "*" already covers every tool and is only valid on its own. O(n). */
 function mergeGrants({ current, declared }: { current: readonly string[]; declared: readonly string[] }): string[] {
   const names = [...new Set([...current, ...declared])];
@@ -35,8 +41,7 @@ export function planAgentPluginToolGrant(
   { reason = 'sign-in' }: { reason?: 'sign-in' | 'owner-enable' } = {},
 ): AgentPluginToolGrant | null {
   if (!declared.allow) return null;
-  const declaredAllow = new Set(declared.allow);
-  if (!declaredAllow.has('*') && declared.write.some(name => !declaredAllow.has(name))) throw new RangeError('Plugin write grants must be in its declared allow list');
+  if (hasUndeclaredWrite({ allow: declared.allow, write: declared.write })) throw new RangeError('Plugin write grants must be in its declared allow list');
   if (reason === 'sign-in' && hasExistingGrants({ current })) return null;
   const allow = mergeGrants({ current: current.allow, declared: declared.allow });
   const write = mergeGrants({ current: current.write, declared: declared.write });
