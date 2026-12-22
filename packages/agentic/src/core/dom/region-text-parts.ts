@@ -11,7 +11,7 @@ export function joinRegionParts({ parts }: { parts: readonly RegionPart[] }, _op
   for (const part of parts) {
     if ('boundary' in part) boundary = true;
     else if (!part.exact) loose += part.text;
-    else {
+    else if (part.text !== '') {
       out = appendExact({ out: out + collapseLoose({ out, loose }), boundary, text: part.text });
       loose = '';
       boundary = false;
@@ -26,7 +26,6 @@ function collapseLoose({ out, loose }: { out: string; loose: string }): string {
 }
 
 function appendExact({ out, boundary, text }: { out: string; boundary: boolean; text: string }): string {
-  if (text === '') return out;
   const newline = boundary && out !== '' && !out.endsWith('\n') ? '\n' : '';
   return out + newline + text;
 }

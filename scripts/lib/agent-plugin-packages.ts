@@ -80,6 +80,12 @@ const OFFICE_SUBPATHS = {
   'styles.css': 'ui/styles.css',
 };
 
+/** Rows that publish aliases beyond the manifest and folder wildcard. */
+const SUBPATHS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  office: OFFICE_SUBPATHS,
+  scheduler: { 'notify/core': 'notify/core.mjs', 'notify/macos': 'notify/macos.mjs' },
+};
+
 /** Reviewed rows, in name order. INT is the only editor; a row lands with its complete source folder
  * and its exports/files entries in packages/agent-plugins/package.json. */
 export const agentPluginPackages = defineAgentPluginPackages({ rows: [
@@ -90,4 +96,7 @@ export const agentPluginPackages = defineAgentPluginPackages({ rows: [
   'resend', 's3-compatible', 'scheduler', 'security-guidance', 'sentry', 'shadcn-ui', 'shopify', 'signal', 'site-compliance', 'site-import', 'slack',
   'slide-design', 'software-engineering', 'spreadsheets', 'stripe', 'supabase', 'telegram', 'ui-ux-design', 'vercel', 'weather', 'web-search',
   'whatsapp', 'wordpress',
-].map(name => name === 'office' ? { ...sourceRow(name), subpaths: OFFICE_SUBPATHS } : sourceRow(name)) });
+].map(name => {
+  const subpaths = SUBPATHS[name];
+  return subpaths ? { ...sourceRow(name), subpaths } : sourceRow(name);
+}) });
