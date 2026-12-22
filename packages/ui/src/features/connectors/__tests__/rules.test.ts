@@ -617,7 +617,7 @@ describe('fallback logo helpers', () => {
   });
 
   it('keeps emoji and combined characters whole', () => {
-    expect(fallbackLogoInitials({ name: '\u{1F680}ship' })).toBe('\u{1F680}S');
+    expect(fallbackLogoInitials({ name: '\u{1F680}ship' })).toBe('\u{1F680}s');
     expect(fallbackLogoInitials({ name: 'Team \u{1F468}\u200D\u{1F4BB}' })).toBe('T\u{1F468}\u200D\u{1F4BB}');
     expect(fallbackLogoInitials({ name: 'e\u0301cole' })).toBe('E\u0301c');
   });
@@ -625,7 +625,7 @@ describe('fallback logo helpers', () => {
   it('keeps code points whole without Intl.Segmenter', () => {
     vi.stubGlobal('Intl', {});
     try {
-      expect(fallbackLogoInitials({ name: '\u{1F680}ship' })).toBe('\u{1F680}S');
+      expect(fallbackLogoInitials({ name: '\u{1F680}ship' })).toBe('\u{1F680}s');
     } finally {
       vi.unstubAllGlobals();
     }

@@ -2614,7 +2614,7 @@ describe('handleAttachmentUpload', () => {
 
 describe('folder paths on uploads', () => {
   const send = (url: string, relativePath: string) =>
-    fetch(`${url}?${new URLSearchParams({ batch: 'folders', name: 'a.txt', relativePath })}`, { method: 'POST', body: 'x' });
+    fetch(`${url}?${new URLSearchParams({ batch: 'batch-folders-1', name: 'a.txt', relativePath })}`, { method: 'POST', body: 'x' });
 
   it('keeps same-named files from different folders apart', async () => {
     const { url, store } = await harness();
