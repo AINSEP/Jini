@@ -113,7 +113,7 @@ function buildPluginToolDescription(
     `Arguments: Optional skill/file. ${defaultNote}`,
     "Returns: Guidance, files, skills.",
     "Side effects: None.",
-    "Fails when: ToolInputError, Error or denial." + (navigation === undefined ? "" : ` ${navigation}`),
+    "Fails when: Bad input or denial." + (navigation === undefined ? "" : ` ${navigation}`),
   ].join("\n");
 }
 
