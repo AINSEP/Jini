@@ -11,11 +11,11 @@ import type { EditorTranslate } from './presentation-types.js';
 export type RichTextEditorProps = {
   initialMarkdown: string;
   onChange(input: { markdown: string }): void;
-  label?: string;
-  imageSource?: EditorImageSource;
-  translate?: EditorTranslate;
-  icon?: EditorIcon;
-  useEditorHook?: typeof useEditor;
+  label?: string | undefined;
+  imageSource?: EditorImageSource | undefined;
+  translate?: EditorTranslate | undefined;
+  icon?: EditorIcon | undefined;
+  useEditorHook?: typeof useEditor | undefined;
 };
 
 export function RichTextEditor({ initialMarkdown, onChange, label = 'Document content', imageSource, translate: t = english, icon: Icon, useEditorHook = useEditor }: RichTextEditorProps) {

@@ -1,5 +1,6 @@
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
+import { DefaultGlyph } from './editor/default-glyph.js';
 import { WordProcessor, type WordProcessorHandle } from './editor/document.js';
 import type { EditorImageSource } from './editor/images.js';
 import type { EditorIcon } from './editor/toolbar.js';
@@ -39,8 +40,4 @@ export function mountEditor({ root, html, label, readOnly: initialReadOnly, tran
     update: (revision: number, content: string) => handle?.update(revision, content) ?? false,
     destroy: () => view.unmount(),
   };
-}
-
-function DefaultGlyph({ name }: { name: string }) {
-  return <span aria-hidden="true">{name.replace(/-line$/u, '').replaceAll('-', ' ')}</span>;
 }
