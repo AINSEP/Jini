@@ -1,7 +1,7 @@
 import type { ObservabilityPort, OperationTracker } from "@jini-ai/core/contracts/observability";
 import { endOnce, startOperation, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { withKernelSessionLock, type KyselyKernel } from "@jini-ai/db/kernel";
-import { acquireOwnerLock } from "@jini-ai/db/pglite";
+import { acquireOwnerLock, PgliteOwnerLockedError } from "@jini-ai/db/pglite";
 
 import {
   createSettlementWorker,
@@ -95,7 +95,14 @@ function defaultOwnership(required: Pick<CommerceHostWorkerRequired, "kernel" | 
     return (run) => withKernelSessionLock({ kernel: required.kernel, key: commerceSettlementLockKey(required.scope), run });
   }
   return async (run) => {
-    const release = acquireOwnerLock({ dataDir: required.lockDirectory, lockFileName: "commerce-worker.lock" });
+    let release: () => void;
+    try {
+      release = acquireOwnerLock({ dataDir: required.lockDirectory, lockFileName: "commerce-worker.lock" });
+    } catch (error) {
+      // A held lock is the worker's "another process settles" answer, not a failed pass.
+      if (error instanceof PgliteOwnerLockedError) return { acquired: false };
+      throw error;
+    }
     try {
       await run();
       return { acquired: true };
