@@ -47,8 +47,8 @@ async function workspaceFixture() {
   const workspace = layout.forWorkspace({ workspaceId: 'ws' });
   const packagesDir = workspace.pluginPackagesDir({ pluginId: PLUGIN });
 
-  async function seed(sourceRoot: string): Promise<string> {
-    const report = await seedBundledAgentPlugins({ layout, workspaceId: 'ws', sourceRoot });
+  async function seed(sourceRoot: string, optional: { pruneSupersededBundled?: boolean } = {}): Promise<string> {
+    const report = await seedBundledAgentPlugins({ layout, workspaceId: 'ws', sourceRoot }, optional);
     const [outcome] = report.outcomes;
     if (outcome?.status !== 'seeded') throw new Error(`seed failed: ${JSON.stringify(report)}`);
     expect(report.ledgerFailure).toBeUndefined();
@@ -86,7 +86,7 @@ async function workspaceFixture() {
     return digests.preferBundledAgentPluginDigests(installed, ledger).map(item => item.archiveDigest);
   }
 
-  return { seed, upload, operatorEdit, revisions, ledgerDigest, selected, packagesDir };
+  return { seed, upload, operatorEdit, revisions, ledgerDigest, selected, packagesDir, pluginRoot: workspace.pluginRootDir({ pluginId: PLUGIN }) };
 }
 
 describe('bundled reseeding preserves every same-name revision', () => {
@@ -140,6 +140,25 @@ describe('bundled reseeding preserves every same-name revision', () => {
     expect(await ws.seed(source)).toBe(bundled);
     expect(await ws.revisions()).toEqual([bundled, uploaded].sort());
     expect(await ws.selected()).toEqual([bundled]);
+  });
+
+  test('opted-in pruning removes only unchanged bundled copies, and none during an unfinished update', async () => {
+    const ws = await workspaceFixture();
+    const older = await ws.seed(await bundledSource('1.0.0'));
+    const tuned = await ws.seed(await bundledSource('1.1.0'));
+    await ws.operatorEdit(tuned, '# Keeper, operator-tuned\n');
+    const uploaded = await ws.upload('0.9.0-operator', { prune: false });
+    const source = await bundledSource('2.0.0');
+    const journal = path.join(ws.pluginRoot, 'update-journal.json');
+    await fs.writeFile(journal, JSON.stringify({ schemaVersion: 1, state: 'pending', transactionId: 'tx-1', pluginId: PLUGIN,
+      actor: 'operator', enabled: true, fromDigest: older, toDigest: tuned, settingsSnapshot: null, startedAt: '2026-01-01T00:00:00.000Z' }));
+
+    const current = await ws.seed(source, { pruneSupersededBundled: true });
+    expect(await ws.revisions()).toEqual([older, tuned, uploaded, current].sort());
+
+    await fs.rm(journal);
+    await ws.seed(source, { pruneSupersededBundled: true });
+    expect(await ws.revisions()).toEqual([tuned, uploaded, current].sort());
   });
 
   test('explicit install keeps pruning every other revision unless the caller opts out', async () => {

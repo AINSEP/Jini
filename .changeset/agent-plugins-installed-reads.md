@@ -12,3 +12,7 @@ writes only the ones that change something; `listInstalledAgentPluginsWithState`
 plugins with their verdict; `isAgentPluginEnabled` reads only the activation record; and
 `readAgentPluginsRevision` is a cheap cross-process value that changes when installed or switched
 plugins do.
+
+`seedBundledAgentPlugins` takes `pruneSupersededBundled` (off by default) to remove earlier builds'
+revisions of bundled plugins. A copy is removed only when its files still pack to its own digest, so
+edited and user-installed copies stay, as does everything for a plugin with an unfinished update.
