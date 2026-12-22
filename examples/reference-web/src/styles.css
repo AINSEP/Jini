@@ -644,7 +644,7 @@ button {
 
 .code-tabs span {
   padding: 12px 10px 10px;
-  color: #5f5c53;
+  color: #a9a79e;
   font-family: 'SFMono-Regular', Consolas, monospace;
   font-size: 9px;
 }
@@ -964,6 +964,7 @@ button {
     /* Leaves a strip for the floating toggle, which otherwise covers the composer's buttons. */
     inset: 0 0 88px;
     height: auto;
+    align-self: stretch; /* `flex-start` also shrinks a fixed box to its content */
     z-index: 40;
     border-left: 0;
   }
@@ -1033,6 +1034,30 @@ button {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+/* A queue row: words apart, amounts and buttons lined up across rows. */
+.agent-lab .lab-page > ul > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 3.75rem 4.25rem auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.agent-lab .lab-page > ul > li:has(> label) {
+  display: block;
+}
+
+.lab-page form > input,
+.lab-page form > select,
+.lab-page form > textarea,
+.lab-page fieldset input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border, #d4d4d8);
+  border-radius: 8px;
+  font: inherit;
 }
 
 .lab-page label.inline {
@@ -1485,7 +1510,7 @@ button {
 }
 
 .mcpui-lab-frame-log li[data-dir='out'] { color: #2563eb; }
-.mcpui-lab-frame-log li[data-dir='in'] { color: #16a34a; }
+.mcpui-lab-frame-log li[data-dir='in'] { color: #15803d; }
 .mcpui-lab-frame-log li[data-dir='rejected'],
 .mcpui-lab-frame-log li[data-dir='refused'] { color: #dc2626; }
 .mcpui-lab-frame-log li[data-dir='timeout'] { color: #d97706; }
@@ -1526,6 +1551,7 @@ button {
     /* Leaves a strip for the floating toggle, which otherwise covers the composer's buttons. */
     inset: 0 0 88px;
     height: auto;
+    align-self: stretch; /* `flex-start` also shrinks a fixed box to its content */
     z-index: 40;
     border-left: 0;
   }
