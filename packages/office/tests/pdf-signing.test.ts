@@ -163,7 +163,7 @@ test('a batch dates only the owner\'s own Date signed boxes', () => {
 test('signature detection lists 200 suggestions and counts the rest', async () => {
   const { db, signing, run } = await fixture();
   try {
-    vi.spyOn(signing, 'detect').mockResolvedValue(Array.from({ length: 205 }, () => ({ ...position, kind: 'signature' as const })));
+    vi.spyOn(signing, 'detect').mockResolvedValue(Array.from({ length: 205 }, () => ({ ...position, kind: 'signature' as const, source: 'text' as const, label: 'Signature' })));
     const { output } = await run('pdf.detect_sign_fields', { id });
     expect(output).toMatchObject({ omittedSuggestions: 5 });
     expect((output as { suggestions: unknown[] }).suggestions).toHaveLength(200);
