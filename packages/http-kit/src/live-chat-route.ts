@@ -86,11 +86,11 @@ function closeTargets(input: CloseLiveChatRequest, caller: string) {
 /**
  * Close one chat's live agent process, for example when its tab closes or its tool access is lowered.
  * The chat's peer address stays held while the chat sleeps; the next owner message wakes it again.
- * Several chats, one person's or everyone's can be closed the same way.
- * Body, one of: `{ chatId }`, `{ chatIds }`, `{ principalId }` (all of one person's chats) or
- * `{ everyone: true }`, each with optional `idleOnly`, which leaves a chat that is answering alone.
- * Chats are the caller's own unless `principalId` names another person, which like `everyone` needs
- * `deps.canCloseOthers`. Answers `{ closed: false }` when the host has no live chats.
+ * Body: `{ chatId: string, idleOnly?: boolean }`. `idleOnly` leaves a chat that is answering alone.
+ * Answers `{ closed: false }` when the host has no live chats, so a host can mount it unconditionally.
+ * In place of `chatId` the body may carry `chatIds`, `principalId` (all of one person's chats) or
+ * `everyone: true`. Chats are the caller's own unless `principalId` names another person, which like
+ * `everyone` needs `deps.canCloseOthers`.
  * @complexity O(n) executor closes for n chat ids. @overallScore 100
  * @example mountJsonRoute({ app, spec: defineCloseLiveChatRoute({ path: '/api/chat-session/close' }), deps: req => ({ principalId: req.user.id, closeLiveChats: executor.closeLiveChats }) })
  */
