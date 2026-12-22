@@ -22,16 +22,27 @@ export interface LogSource {
 }
 
 /** Reads through the filesystem port and records read failures as unavailable entries. */
+// Read past the requested tail so a secret straddling its start is still recognized by redaction.
+const TAIL_REDACTION_MARGIN = 16 * 1024;
+
+function lastBytes({ text, limit }: { text: string; limit: number }): string {
+  const bytes = Buffer.from(text, "utf8");
+  return bytes.byteLength > limit ? bytes.subarray(-limit).toString("utf8") : text;
+}
+
 export async function collectLogSource(
   { source, filesystem }: { source: LogSource; filesystem: DiagnosticsFilesystemPort },
   opts: RedactionOptions = {},
 ): Promise<CollectedFile> {
   try {
-    const buffer = await filesystem.readFile({ absolutePath: source.absolutePath }, { tailBytes: source.tailBytes });
+    const limit = source.tailBytes !== undefined && source.tailBytes > 0 ? source.tailBytes : undefined;
+    const buffer = await filesystem.readFile({ absolutePath: source.absolutePath },
+      { tailBytes: limit === undefined ? source.tailBytes : limit + TAIL_REDACTION_MARGIN });
     const text = buffer.toString("utf8");
-    const bytes = buffer.byteLength;
+    const bytes = Math.min(buffer.byteLength, limit ?? buffer.byteLength);
     const redacted = source.kind === "json" ? redactJsonText({ text }, opts) : redactText({ text }, opts);
-    return { name: source.name, absolutePath: source.absolutePath, content: redacted, bytes };
+    const content = limit === undefined ? redacted : lastBytes({ text: redacted, limit });
+    return { name: source.name, absolutePath: source.absolutePath, content, bytes };
   } catch (error) {
     return {
       name: source.name,

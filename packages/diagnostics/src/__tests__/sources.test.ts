@@ -68,6 +68,15 @@ describe("collectLogSource / collectLogSources", () => {
     expect(collected.bytes).toBe(20);
   });
 
+  it("does not leak the rest of a secret that the tail window cuts in half", async () => {
+    const filePath = join(tempDir, "cut.log");
+    await writeFile(filePath, `${"x".repeat(200)}\nAuthorization: Bearer abcdefghij0123456789\n`, "utf8");
+
+    const collected = await collectLogSource({ source: { name: "cut.log", absolutePath: filePath, kind: "text", tailBytes: 12 }, filesystem: ports.filesystem });
+
+    expect(collected.content).not.toContain("0123456789");
+  });
+
   it("redacts JSON-kind sources through redactJsonText", async () => {
     const filePath = join(tempDir, "data.json");
     await writeFile(filePath, JSON.stringify({ token: "shh", note: "ok" }), "utf8");
