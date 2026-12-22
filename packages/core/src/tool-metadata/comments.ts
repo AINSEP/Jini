@@ -2,7 +2,7 @@ import type { ToolMetadataById } from '../tool-metadata-types.js';
 import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approval-policy.js';
 
 export const toolMetadata = {
-  comments_get_provider: { search: { keywords: 'comments provider current enabled active service readiness pending status', queries: [
+  comments_get_provider: { search: { keywords: "comments provider current enabled active service readiness pending status built-in", queries: [
     'Where do my comments live?',
     'Is the public comments provider currently enabled?',
     'Check which service handles comments and whether it is ready.',
@@ -16,7 +16,7 @@ export const toolMetadata = {
       'Enable built-in comments for my website.',
     ] }, approval: { class: 'escalation', confirmation: 'plan' } },
   "comments_get_comment": {
-    search: { keywords: "comment single details text read exact id version moderation status", queries: [
+    search: { keywords: "comment single details text read exact id version moderation status approved spam trash", queries: [
       'Open the comment with this exact id.',
       'Read the text and current version of this one comment.',
       'Look up the status of a specific comment by id.',
