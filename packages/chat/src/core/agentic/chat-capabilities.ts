@@ -128,8 +128,15 @@ export const CHAT_CAPABILITIES: readonly (CapabilityDef & Required<Pick<Capabili
     id: 'chat.get_state',
     inputExample: {},
     description:
-      "Read the chat pane's current state: activity, agent/model/reasoning selection, working directory, approved recent directories, and a summary of the conversation so far.\nUse when: You need to know whether the pane can send, who is selected, the current or approved directories, the message count, or the last message summary.\nDon't use when: You want to change the draft, selection or working directory — use chat.set_draft, chat.select_agent or chat.set_working_directory instead.\nArguments: None.\nReturns: activity, selection, workingDirectory, recentDirectories, canSend, sendBlocker, messageCount, and lastMessage when present (role plus a content summary with content, truncated, originalLength); untrustedFields names ['lastMessage.content'].\nSide effects: None — read-only.\nFails when: Malformed input is rejected by the shared capability schema (`chat.get_state: ...`) or a routed call has `no frontend is bound`.\nKeywords: chat status, state, selected agent, current folder, can send\nExample requests: \"What's the chat doing right now?\", \"Which agent and folder are selected?\"",
-    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+      "Read the chat pane's current state: activity, agent/model/reasoning selection, working directory, approved recent directories, and a summary of the conversation so far.\nUse when: You need to know whether the pane can send, who is selected, the current or approved directories, the message count, or the last message summary.\nDon't use when: You want to change the draft, selection or working directory — use chat.set_draft, chat.select_agent or chat.set_working_directory instead.\nArguments: none required. To wait for a change instead of polling, pass sinceRevision (the revision from an earlier result) and waitMs (up to 25000); the call returns as soon as activity, selection, directories, send state or message count differs, or when waitMs passes. Streaming reply text alone does not count.\nReturns: revision, activity, selection, workingDirectory, recentDirectories, canSend, sendBlocker, messageCount, and lastMessage when present (role plus a content summary with content, truncated, originalLength); untrustedFields names ['lastMessage.content'].\nSide effects: None — read-only.\nFails when: Malformed input is rejected by the shared capability schema (`chat.get_state: ...`) or a routed call has `no frontend is bound`.\nKeywords: chat status, state, selected agent, current folder, can send\nExample requests: \"What's the chat doing right now?\", \"Which agent and folder are selected?\"",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        sinceRevision: { type: 'string', description: 'The revision of an earlier chat.get_state result.' },
+        waitMs: { type: 'number', description: 'How long to wait for the state to differ from sinceRevision, at most 25000.' },
+      },
+      additionalProperties: false,
+    },
     risk: 'read',
     surface: 'session',
   },

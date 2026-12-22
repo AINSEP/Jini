@@ -76,7 +76,8 @@ describe('CHAT_CAPABILITIES contract (F3)', () => {
       { id: 'chat.set_working_directory', description: expect.stringContaining('recentDirectories'), risk: 'write', surface: 'session',
         inputExample: { path: '/example/workspace' }, usageNotes: 'Replace the example path verbatim with a value from chat.get_state recentDirectories.',
         inputSchema: { type: 'object', properties: { path: str }, required: ['path'], additionalProperties: false } },
-      { id: 'chat.get_state', description: text, risk: 'read', surface: 'session', inputSchema: empty, inputExample: {} },
+      { id: 'chat.get_state', description: text, risk: 'read', surface: 'session', inputExample: {},
+        inputSchema: { type: 'object', properties: { sinceRevision: str, waitMs: { type: 'number', description: text } }, additionalProperties: false } },
     ]);
   });
 

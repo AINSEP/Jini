@@ -340,6 +340,24 @@ describe('useChatPaneAgentControl — destructive and privileged capabilities', 
     expect(state).toHaveProperty('recentDirectories');
   });
 
+  it('waits in chat.get_state until the state differs from sinceRevision', async () => {
+    const context = installModelContext();
+    const { pane } = renderControlledPane();
+    const read = (input: Record<string, unknown>) =>
+      context.tools.get('chat.get_state')!.execute(input) as Promise<{ revision: string; messageCount: number }>;
+    const { revision } = await read({});
+
+    await expect(read({ sinceRevision: revision, waitMs: 1 })).resolves.toMatchObject({ revision, messageCount: 0 });
+    const waiting = read({ sinceRevision: revision, waitMs: 5000 });
+    act(() => {
+      pane().conversation.setMessages([{ id: 'm1', role: 'assistant', content: 'done' }]);
+    });
+    const next = await waiting;
+
+    expect(next.messageCount).toBe(1);
+    expect(next.revision).not.toBe(revision);
+  });
+
   it('reports an unknown capability id rather than silently succeeding', async () => {
     const context = installModelContext();
     renderControlledPane();
