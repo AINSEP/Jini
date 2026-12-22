@@ -76,7 +76,7 @@ function gptImage2Price({ quality = '', referenceImages = [] }: ImageCostRequest
 
 const deepInfraSource = (model: string): ImagePriceSource => ({ url: 'https://deepinfra.com/' + model, checkedOn: CHECKED_ON });
 
-const PRICE_RULES = new Map<string, PriceRule>([
+const PRICE_RULES: ReadonlyMap<string, PriceRule> = new Map<string, PriceRule>([
   ['deepinfra/black-forest-labs/FLUX-2-pro', { source: deepInfraSource('black-forest-labs/FLUX-2-pro'), price: fluxPrice }],
   ['deepinfra/Qwen/Qwen-Image-3.0-Pro', { source: deepInfraSource('Qwen/Qwen-Image-3.0-Pro'), price: qwenPrice }],
   ['openai/gpt-image-2', {
