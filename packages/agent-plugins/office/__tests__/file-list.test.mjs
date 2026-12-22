@@ -202,6 +202,32 @@ test('shows no spreadsheet controls without host functions', async t => {
   assert.equal(page.root.querySelector('[data-action]'), null);
 });
 
+test('keeps the caret in an open rename when a search reload rebuilds the rows', async t => {
+  const page = await mount(t);
+  await page.mounted;
+  await page.click('Rename Alpha');
+  page.root.querySelector('form input').setSelectionRange(1, 3);
+  const search = page.root.querySelector('input[type="search"]');
+  search.value = 'Al';
+  search.dispatchEvent(new search.ownerDocument.defaultView.Event('input'));
+  await delay(250);
+  assert.equal(page.focused(), 'New name for Alpha');
+  const { selectionStart, selectionEnd } = page.root.querySelector('form input');
+  assert.deepEqual([selectionStart, selectionEnd], [1, 3]);
+});
+
+test('keeps focus on a row button when a search reload rebuilds the rows', async t => {
+  const page = await mount(t);
+  await page.mounted;
+  const search = page.root.querySelector('input[type="search"]');
+  search.value = 'Al';
+  search.dispatchEvent(new search.ownerDocument.defaultView.Event('input'));
+  page.root.querySelector('[aria-label="Duplicate Alpha"]').focus();
+  await delay(250);
+  assert.deepEqual(page.titles(), ['Alpha']);
+  assert.equal(page.focused(), 'Duplicate Alpha');
+});
+
 test('gives the list a column that can shrink, so a long title cannot widen the page', async t => {
   const { window } = new JSDOM('<div class="jini-office-file-list"></div>');
   t.after(() => window.close());

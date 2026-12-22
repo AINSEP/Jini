@@ -93,9 +93,14 @@ function focusRename(view) {
 function renderResults(view) {
   const active = view.root.ownerDocument.activeElement;
   const typing = view.results.contains(active) && active.closest('form');
+  const { selectionStart, selectionEnd } = active ?? {};
+  const mark = typing ? undefined : focusMark(view);
   renderRows(view);
+  if (!typing) { restoreFocus(view, mark); return; }
   // A rebuild replaces the rename field, so give it back only to someone who was in it.
-  if (typing) focusRename(view);
+  focusRename(view);
+  // A new field puts the caret at the end, which would scramble text being typed further up.
+  if (Number.isInteger(selectionStart)) view.results.querySelector('form input')?.setSelectionRange(selectionStart, selectionEnd);
 }
 
 /** Where keyboard focus sits in the list, so a command can put it back after the rows are rebuilt. */
