@@ -322,7 +322,8 @@ an ancestor to change where. Without the file, a collapsed card's list is hidden
 
 `defaultExpanded` sets whether a card starts open. A polite live region announces a change of the
 current step, or that everything is done; `announceOnMount` also announces a plan that just arrived.
-A card placed in `leadingAccessories` gets a taller, scrolling pinned zone from the chat pane's styles.
+A card placed in `leadingAccessories` takes a full row of the chat pane's pinned zone, wraps its text
+and scrolls its own list; chips beside it keep their look.
 
 ## Wiring
 
