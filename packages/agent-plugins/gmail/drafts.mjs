@@ -27,7 +27,8 @@ async function readVersion(request, { draftId, messageId }, format) {
 
 function leafParts(part) {
   // An attached message has parts of its own but is one file to the reader.
-  return part?.parts?.length && !part.filename ? part.parts.flatMap(leafParts) : [part];
+  return part?.parts?.length && !part.filename && !part.mimeType?.startsWith('message/')
+    ? part.parts.flatMap(leafParts) : [part];
 }
 
 function isAttachment({ filename, mimeType } = {}) {
@@ -37,16 +38,18 @@ function isAttachment({ filename, mimeType } = {}) {
 // Names are quoted so that one file cannot pose as two entries.
 function listAttachments(payload) {
   return leafParts(payload).filter(isAttachment)
-    .map(part => `${JSON.stringify(part.filename || 'unnamed')} (${part.mimeType}, ${part.body?.size ?? 0} bytes)`)
+    .map(part => `${JSON.stringify(part.filename || part.mimeType)} (${part.mimeType}, ${part.body?.size ?? 0} bytes)`)
     .join('; ');
 }
 
+const shownLimit = 8000;
 const unfetched = part => Boolean(part.body?.attachmentId) && !part.body.data;
 const lines = text => text.replace(/\r\n?/g, '\n').trimEnd();
 
 function shownBody(text) {
-  const { text: shown, truncated } = excerpt(text, 2000);
-  return truncated ? `${shown}\n[cut, ${Array.from(text.slice(shown.length)).length} more characters]` : shown;
+  const characters = Array.from(text);
+  if (characters.length <= shownLimit) return text;
+  return `${characters.slice(0, shownLimit).join('')}\n[cut, ${characters.length - shownLimit} more characters]`;
 }
 
 function htmlNote(plain, html) {

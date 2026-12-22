@@ -17,7 +17,7 @@ const draftFields = {
 };
 const page = { limit: range(10, 8), pageToken: text(2048, 1) };
 const version = { draftId: id, messageId: id };
-const reviewed = { from: text(480, 1), to: text(480, 1), cc: text(480), bcc: text(480), subject: text(480), body: text(2100), htmlVersion: text(480), attachments: text(480) };
+const reviewed = { from: text(480, 1), to: text(480, 1), cc: text(480), bcc: text(480), subject: text(480), body: text(8100), htmlVersion: text(480), attachments: text(480) };
 
 function descriptors() {
   return [

@@ -215,13 +215,13 @@ test('too many attachments to show leaves no send review', async () => {
 
 test('the send review shows the text, marks a cut and compares the HTML version', async () => {
   const data = value => ({ data: Buffer.from(value).toString('base64url') });
-  const long = 'a'.repeat(2100);
+  const long = 'é'.repeat(8100);
   const mixed = { ...reviewed, message: { ...reviewed.message, payload: { mimeType: 'multipart/alternative',
     headers: headers(review), parts: [
       { mimeType: 'text/plain', body: data(long) },
       { mimeType: 'text/html', body: data('<p>Something <b>else</b></p>') },
     ] } } };
-  const body = 'a'.repeat(2000) + '\n[cut, 100 more characters]';
+  const body = 'é'.repeat(8000) + '\n[cut, 100 more characters]';
   const htmlVersion = 'An HTML version is included. Its text differs from the plain text, so check the draft in the mailbox before sending.';
   const service = harness([mixed, mixed, mixed, { ...draft, message: { ...draft.message, raw: 'fixture-mime' } },
     { id: 'sent1', threadId: 't1' }], { approve: true });
@@ -232,4 +232,17 @@ test('the send review shows the text, marks a cut and compares the HTML version'
   assert.match(noNote.content[0].text, /^The HTML note differs/);
   const sent = await service.call('mail.send_draft', { ...version, ...review, body, htmlVersion });
   assert.equal(sent.structuredContent.sent, true);
+});
+
+test('every part that is not the shown text is named in the attachments', async () => {
+  const data = value => ({ data: Buffer.from(value).toString('base64url'), size: value.length });
+  const mixed = { ...reviewed, message: { ...reviewed.message, payload: { mimeType: 'multipart/mixed', headers: headers(review), parts: [
+    { mimeType: 'text/plain', body: data('Hello') },
+    { mimeType: 'image/png', body: { attachmentId: 'a1', size: 7 } },
+    { mimeType: 'message/rfc822', body: { size: 9 }, parts: [{ mimeType: 'text/plain', body: data('Forwarded') }] },
+  ] } } };
+  const service = harness([mixed], { approve: true });
+  const result = await service.call('mail.send_draft', { ...version, ...review, body: 'Hello' });
+  assert.equal(result.content[0].text, 'The attachments differ from the approved review. The draft now has: '
+    + '"image/png" (image/png, 7 bytes); "message/rfc822" (message/rfc822, 9 bytes). Review the draft again.');
 });
