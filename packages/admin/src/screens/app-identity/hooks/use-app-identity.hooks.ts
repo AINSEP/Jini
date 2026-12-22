@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Translate } from '@jini-ai/core/text';
 
 import { appIdentityProblem, describeAppIdentityError, EMPTY_APP_IDENTITY, isAppIdentityDirty, trimAppIdentity, type AppIdentity } from '../rules.js';
@@ -25,13 +25,17 @@ export function useAppIdentity({ port }: { port: AppIdentityPort }, { t = sameKe
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
+  const mounted = useRef(true);
+  // The error stays up until a retry settles, so the retry button keeps focus.
+  const load = (): Promise<void> => port.load().then(
+    (identity) => { if (mounted.current) { setStored(identity); setDraft(identity); setLoadError(null); } },
+    (error: unknown) => { if (mounted.current) setLoadError(describeAppIdentityError({ error, fallbackCode: 'APP_IDENTITY_LOAD_FAILED' })); },
+  );
+
   useEffect(() => {
-    let cancelled = false;
-    void port.load().then(
-      (identity) => { if (!cancelled) { setStored(identity); setDraft(identity); } },
-      (error: unknown) => { if (!cancelled) setLoadError(describeAppIdentityError({ error, fallbackCode: 'APP_IDENTITY_LOAD_FAILED' })); },
-    );
-    return () => { cancelled = true; };
+    mounted.current = true;
+    void load();
+    return () => { mounted.current = false; };
     // Once per mount: a host's inline port object must not reload over the person's edits.
   }, []);
 
@@ -41,14 +45,16 @@ export function useAppIdentity({ port }: { port: AppIdentityPort }, { t = sameKe
   async function onSave(event: FormEvent): Promise<void> {
     event.preventDefault();
     if (appIdentityProblem({ identity: draft })) return;
-    const identity = trimAppIdentity({ identity: draft });
+    const sent = draft;
+    const identity = trimAppIdentity({ identity: sent });
     setSaving(true);
     setSaveError(null);
     setSaved(false);
     try {
       const next = (await port.save({ identity })) ?? identity;
       setStored(next);
-      setDraft(next);
+      // Anything typed while the save ran is newer than the reply.
+      setDraft((current) => (current === sent ? next : current));
       setSaved(true);
     } catch (error) {
       fail(error);
@@ -73,6 +79,7 @@ export function useAppIdentity({ port }: { port: AppIdentityPort }, { t = sameKe
   return {
     loaded: stored !== null,
     loadError,
+    reload: load,
     draft,
     change,
     dirty: stored !== null && isAppIdentityDirty({ saved: stored, draft }),

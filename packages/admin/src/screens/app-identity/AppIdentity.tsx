@@ -1,6 +1,7 @@
 import type { FormEvent } from 'react';
 import { agentHandle } from '@jini-ai/core/agent-handles';
 import type { Translate } from '@jini-ai/core/text';
+import { LoadFailureNotice } from '@jini-ai/ui/panel-kit';
 
 import type { AppIdentity as AppIdentityValue } from './rules.js';
 
@@ -9,6 +10,7 @@ import type { AppIdentity as AppIdentityValue } from './rules.js';
 export interface AppIdentityController {
   loaded: boolean;
   loadError: string | null;
+  reload: () => Promise<void>;
   draft: AppIdentityValue;
   change: (patch: Partial<AppIdentityValue>) => void;
   dirty: boolean;
@@ -91,8 +93,10 @@ function IdentityForm({ controller }: { controller: AppIdentityController }) {
 }
 
 function IdentityBody({ controller }: { controller: AppIdentityController }) {
-  const { loaded, loadError, t } = controller;
-  if (loadError) return <div className="jini-notice jini-notice-error" role="alert">{loadError}</div>;
+  const { loaded, loadError, reload, t } = controller;
+  if (loadError) {
+    return <LoadFailureNotice message={t('Could not load the app identity.')} detail={loadError} onRetry={reload} retryLabel={t('Try again')} retryingLabel={t('Retrying…')} />;
+  }
   if (!loaded) return <div className="jini-notice">{t('Loading app identity…')}</div>;
   return <IdentityForm controller={controller} />;
 }

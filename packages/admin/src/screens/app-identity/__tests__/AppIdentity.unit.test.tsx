@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -23,5 +23,23 @@ describe('AppIdentity', () => {
     await userEvent.click(screen.getByRole('button', { name: /Save/ }));
     expect(await screen.findByText('Saved.')).toBeInTheDocument();
     expect(save).toHaveBeenLastCalledWith({ identity: { name: 'New', iconUrl: '', webAddress: '' } });
+  });
+
+  it('retries a failed load and keeps text typed while a save runs', async () => {
+    const load = vi.fn<AppIdentityPort['load']>()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue({ name: 'Old', iconUrl: '', webAddress: '' });
+    let finish!: () => void;
+    const port: AppIdentityPort = { load, save: () => new Promise<void>((resolve) => { finish = resolve; }) };
+    render(<AppIdentity useAppIdentityHook={() => useAppIdentity({ port })} />);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    const name = await screen.findByLabelText('Name');
+    await userEvent.type(name, ' one');
+    await userEvent.click(screen.getByRole('button', { name: /Save/ }));
+    await userEvent.type(name, ' two');
+    await act(async () => finish());
+
+    expect(name).toHaveValue('Old one two');
   });
 });
