@@ -256,7 +256,7 @@ export type ToolGroupSummary =
 export function summarizeToolGroup({ rows }: { rows: readonly ToolDisplayRow[] }): ToolGroupSummary {
   for (let i = rows.length - 1; i >= 0; i -= 1) {
     const row = rows[i]!;
-    if (row.status === 'executing') return { kind: 'running', name: humanizeToolName({ name: row.name }, { input: row.use?.input }) };
+    if (row.status === 'executing') return { kind: 'running', name: humanizeToolName({ name: row.name }, { input: row.use?.input, title: row.use?.title }) };
   }
   const retried = retriedToolRowIds({ rows });
   return { kind: 'done', count: rows.length, failed: rows.filter((row) => isFailedToolRow({ row }) && !retried.has(row.id)).length };

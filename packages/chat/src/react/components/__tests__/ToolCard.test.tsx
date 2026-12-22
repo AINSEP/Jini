@@ -15,6 +15,12 @@ vi.mock('../../../core/tool-output.js', async (importOriginal) => {
 afterEach(() => clearToolRenderers({}));
 
 describe('ToolCard', () => {
+  it('names a call by the host title instead of its raw id', () => {
+    render(<ToolCard use={{ kind: 'tool_use', id: 't', name: 'addon_agent_plugin_79bbca7f', title: 'Ad library', input: {} }} runSucceeded />);
+    expect(screen.getByText('Ad library')).toBeInTheDocument();
+    expect(screen.queryByText(/79bbca7f/i)).toBeNull();
+  });
+
   it.each([
     ['null prototype', Object.create(null) as unknown],
     ['throwing coercion', { toString() { throw new Error('coercion failed'); } }],
