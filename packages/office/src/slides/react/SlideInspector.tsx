@@ -86,7 +86,7 @@ function LayoutFields({ ui, content, bridge, update }: { content: SlideContent; 
     case 'image':
     case 'chart': return <AssetFields ui={ui} key={content.layout} bridge={bridge} content={content} update={update} />;
     case 'html': return <>
-      <SlideCodeField label={t('Slide HTML')} value={content.html} maxLength={maxSlideHtml} rows={16} onChange={(html) => update({ ...content, html })} />
+      <SlideCodeField label={t('Slide HTML')} value={content.html} maxLength={maxSlideHtml} rows={16} collapsed onChange={(html) => update({ ...content, html })} />
       <label>{t('Section')}<input value={content.section} maxLength={120}
         onChange={(event) => update({ ...content, section: event.currentTarget.value })} /></label>
       <label>{t('Source line')}<input value={content.footnote} maxLength={360}
