@@ -130,7 +130,7 @@ test('every declared tool runs its scheduler operation, and writes name what the
     assert.equal(typeof tool.describeAffectedResources, effect === 'read' ? 'undefined' : 'function', name);
     if (effect === 'read') continue;
     const expected = key === 'update' ? 'Brief' : 'Morning brief';
-    assert.match((await tool.describeAffectedResources(inputs[key]))[0], new RegExp(`^${expected}, hourly at :05 `), name);
+    assert.match((await tool.describeAffectedResources({ input: inputs[key] }))[0], new RegExp(`^${expected}, hourly at :05 `), name);
   }
 });
 
