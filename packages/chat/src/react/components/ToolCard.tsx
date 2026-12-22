@@ -51,6 +51,8 @@ export interface ToolCardProps {
   onRequestOpenFile?: (name: string) => void;
   /** A later call of the same tool in this turn succeeded (`retriedToolRowIds`): a failure shows a neutral "Retried" badge, not red. */
   retried?: boolean;
+  /** Retry this failed call. A button shows under a failed card once the run has stopped; omit for none. */
+  onRetry?: (() => void) | undefined;
 }
 
 /**
@@ -64,7 +66,7 @@ const ToolTitleContext = createContext<string | undefined>(undefined);
 /** A Jini registry tool id: dotted, lowercase, snake_case segments — `page.fill`, `daemon.db.vacuum`, `chat.send_message`. Never matches an agent-vendor tool name (`Bash`, `Write`, `mcp__jini__execute_delegated_tool`), which is the point — this is how a canonical delegated-tool event is told apart from everything else. */
 const JINI_TOOL_ID_PATTERN = /^[a-z][a-z_]*(\.[a-z][a-z_]*)+$/;
 
-export function ToolCard({ use, result, runStreaming, runSucceeded, projectFileNames, onRequestOpenFile, retried = false, report, useToolRendererRegistryHook = useToolRendererRegistry, useCopyToClipboardHook = useCopyToClipboard }: ToolCardProps & { useToolRendererRegistryHook?: typeof useToolRendererRegistry; useCopyToClipboardHook?: typeof useCopyToClipboard }) {
+export function ToolCard({ use, result, runStreaming, runSucceeded, projectFileNames, onRequestOpenFile, retried = false, onRetry, report, useToolRendererRegistryHook = useToolRendererRegistry, useCopyToClipboardHook = useCopyToClipboard }: ToolCardProps & { useToolRendererRegistryHook?: typeof useToolRendererRegistry; useCopyToClipboardHook?: typeof useCopyToClipboard }) {
   const registry = useToolRendererRegistryHook();
   // Resolve vendor dialects for rendering only; tool ids and stored events stay intact.
   const presentation = toolPresentation(use);
@@ -87,7 +89,23 @@ export function ToolCard({ use, result, runStreaming, runSucceeded, projectFileN
       <ToolTitleContext.Provider value={use.title}>
         <RetriedContext.Provider value={retried}>{content}</RetriedContext.Provider>
       </ToolTitleContext.Provider>
+      {onRetry && offersRetry({ result, runStreaming: card.runStreaming, retried }) ? <RetryCallButton callId={use.id} onRetry={onRetry} /> : null}
     </div>
+  );
+}
+
+/** Not while the run is live (the assistant may still retry itself), nor once a later call succeeded. */
+function offersRetry({ result, runStreaming, retried }: { result: ToolResultEvent | undefined; runStreaming: boolean; retried: boolean }, _optional: Record<string, never> = {}): boolean {
+  return result?.isError === true && !runStreaming && !retried;
+}
+
+/** Below the card, not in its head: the head is itself a button. */
+function RetryCallButton({ callId, onRetry, useTHook = useT }: { callId: string; onRetry: () => void; useTHook?: typeof useT }) {
+  const t = useTHook();
+  return (
+    <button type="button" className="jini-op-retry-call" data-agent-element={`tool-call-${callId}-retry`} data-agent-role="button" data-agent-label="Retry this failed tool call" onClick={onRetry}>
+      {t('Retry')}
+    </button>
   );
 }
 

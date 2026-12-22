@@ -113,6 +113,8 @@ export interface MessageRowProps {
   approvalCards?: readonly ApprovalCardProps[];
   projectFileNames?: Set<string>;
   onRequestOpenFile?: (name: string) => void;
+  /** The person asked to retry a failed tool call. Omit for no retry button. */
+  onRetryToolCall?: ((input: { messageId: string; toolUseId: string; toolName: string }) => void) | undefined;
   /** Host-supplied renderer for a `ChatAttachment` chip. Falls back to a plain filename chip. */
   renderAttachment?: (attachment: ChatAttachment) => ReactNode;
   renderMessageActions?: ((message: ChatMessage) => ReactNode) | undefined;
@@ -394,7 +396,7 @@ function AssistantMessageRow({
   questionFormSubmittedAnswers,
   onQuestionFormSubmit,
   projectFileNames,
-  onRequestOpenFile, renderMessageActions, onFork, hooks = defaultAssistantMessageRowHooks, report,
+  onRequestOpenFile, onRetryToolCall, renderMessageActions, onFork, hooks = defaultAssistantMessageRowHooks, report,
 }: ResolvedMessageRowProps & { hooks?: AssistantMessageRowHooks | undefined }) {
   const registry = hooks.useExtEventRendererRegistry();
   const messageUsage = hooks.useMessageUsage({ message, ...(usageSummary === undefined ? {} : { summary: usageSummary }) });
@@ -424,7 +426,7 @@ function AssistantMessageRow({
     extGroups: extGroups.filter(group => group.name !== MID_RUN_USER_MESSAGE_EXT_EVENT_NAME),
   } : undefined;
   const { renderBlock, renderExtGroup, renderAssistantSection } = hooks.useAssistantMessageRenderers({
-    message, rows: timeline.rows, runStreaming, runSucceeded, projectFileNames, onRequestOpenFile,
+    message, rows: timeline.rows, runStreaming, runSucceeded, projectFileNames, onRequestOpenFile, onRetryToolCall,
     toolCallDisplay, registry, answeredCards, runInProgress, awaitingAnswer, questionFormInteractive,
     questionFormSubmittedAnswers, onQuestionFormSubmit, usage, showUsageLine, showUsageTotal,
     lastFinishedReply, extGroups, footerUsage, terminalNotice, pending, runSending, sendingLabel,

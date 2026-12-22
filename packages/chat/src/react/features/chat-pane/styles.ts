@@ -1725,6 +1725,17 @@ export const CHAT_PANE_STYLES = `
 }
 /* The "Waiting for the result or answer…" / "Finished with no output." line in an expanded tool row (ToolCard.tsx's ToolCallDetail). */
 .jini-chat-pane .jini-op-detail-note { margin: 0; font-size: 12px; color: var(--jini-chat-muted); }
+.jini-chat-pane .jini-op-retry-call {
+  margin-top: 4px;
+  border: 1px solid var(--jini-chat-border-strong);
+  border-radius: 6px;
+  background: var(--jini-chat-panel);
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  padding: 2px 8px;
+  cursor: pointer;
+}
 .jini-chat-pane .jini-op-open {
   border: 1px solid var(--jini-chat-border-strong);
   border-radius: 6px;
