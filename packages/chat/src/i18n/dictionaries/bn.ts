@@ -149,6 +149,7 @@ export const BN: ChatDictionary = {
   "Select": "বেছে নিন",
   "Select working directory": "কাজের ডিরেক্টরি বেছে নিন",
   "Selected": "বেছে নেওয়া হয়েছে",
+  "Select an agent": "একটি এজেন্ট নির্বাচন করুন",
   "Send": "পাঠান",
   "Send a message…": "একটি বার্তা লিখুন…",
   "Send now": "এখনই পাঠান",

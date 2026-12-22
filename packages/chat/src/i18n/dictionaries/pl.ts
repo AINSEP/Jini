@@ -149,6 +149,7 @@ export const PL: ChatDictionary = {
   "Select": "Wybierz",
   "Select working directory": "Wybierz katalog roboczy",
   "Selected": "Wybrano",
+  "Select an agent": "Wybierz jednego z agentów",
   "Send": "Wyślij",
   "Send a message…": "Napisz wiadomość…",
   "Send now": "Wyślij teraz",

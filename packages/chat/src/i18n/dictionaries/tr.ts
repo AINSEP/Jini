@@ -149,6 +149,7 @@ export const TR: ChatDictionary = {
   "Select": "Seç",
   "Select working directory": "Çalışma dizinini seç",
   "Selected": "Seçildi",
+  "Select an agent": "Bir aracı seçin",
   "Send": "Gönder",
   "Send a message…": "Bir mesaj yazın…",
   "Send now": "Şimdi gönder",

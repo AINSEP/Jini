@@ -149,6 +149,7 @@ export const HU: ChatDictionary = {
   "Select": "Kiválasztás",
   "Select working directory": "Munkakönyvtár kiválasztása",
   "Selected": "Kiválasztva",
+  "Select an agent": "Ügynök kiválasztása",
   "Send": "Küldés",
   "Send a message…": "Írj üzenetet…",
   "Send now": "Küldés most",

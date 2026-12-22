@@ -149,6 +149,7 @@ export const ID: ChatDictionary = {
   "Select": "Pilih",
   "Select working directory": "Pilih direktori kerja",
   "Selected": "Dipilih",
+  "Select an agent": "Pilih sebuah agen",
   "Send": "Kirim",
   "Send a message…": "Tulis pesan…",
   "Send now": "Kirim sekarang",

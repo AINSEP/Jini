@@ -149,6 +149,7 @@ export const UK: ChatDictionary = {
   "Select": "Вибрати",
   "Select working directory": "Вибрати робочий каталог",
   "Selected": "Вибрано",
+  "Select an agent": "Виберіть агента",
   "Send": "Надіслати",
   "Send a message…": "Напишіть повідомлення…",
   "Send now": "Надіслати зараз",

@@ -896,6 +896,16 @@ describe('ChatPane', () => {
     expect(screen.queryByRole('button', { name: 'Switch to BYOK' })).not.toBeInTheDocument();
   });
 
+  it('offers to open the agent picker when BYOK is not a way forward', async () => {
+    const transport = createFakeChatTransport();
+    renderWithChatSurfaces(<ChatPane transport={transport} agents={[]} agentHandle="help" />);
+
+    const button = screen.getByRole('button', { name: 'Select an agent' });
+    expect(button).toHaveAttribute('data-agent-element', 'help-choose-agent');
+    await userEvent.click(button);
+    expect(screen.getByRole('dialog', { name: 'Choose agent' })).toBeInTheDocument();
+  });
+
   describe('composerHandle', () => {
     it('publishes insertText once mounted, appends onto an existing draft, and clears on unmount', () => {
       const composerHandle = createRef<ChatPaneComposerHandle | null>();

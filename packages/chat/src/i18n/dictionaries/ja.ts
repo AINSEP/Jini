@@ -149,6 +149,7 @@ export const JA: ChatDictionary = {
   "Select": "選択",
   "Select working directory": "作業ディレクトリを選択",
   "Selected": "選択済み",
+  "Select an agent": "エージェントを選ぶ",
   "Send": "送信",
   "Send a message…": "メッセージを入力…",
   "Send now": "今すぐ送信",

@@ -149,6 +149,7 @@ export const UR: ChatDictionary = {
   "Select": "منتخب کریں",
   "Select working directory": "کام کی ڈائریکٹری منتخب کریں",
   "Selected": "منتخب",
+  "Select an agent": "ایک ایجنٹ منتخب کریں",
   "Send": "بھیجیں",
   "Send a message…": "پیغام لکھیں…",
   "Send now": "ابھی بھیجیں",
