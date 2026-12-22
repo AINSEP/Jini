@@ -5,6 +5,7 @@
  */
 import type { JsonRpcId, RpcWritable } from './types.js';
 import { asObject } from './json.js';
+import { redactSecrets } from '@jini-ai/core/redaction';
 import type { RuntimeBuildOptions } from '@jini-ai/core/contracts/agents';
 
 /**
@@ -59,10 +60,20 @@ export function rpcErrorMessage({ raw }: { raw: unknown }, _optional: Record<str
     return '';
   }
   const codeText = typeof error.code === 'number' ? String(error.code) : 'json-rpc error';
-  const message = typeof error.message === 'string' && error.message.trim() ? error.message : codeText;
+  const summary = typeof error.message === 'string' && error.message.trim() ? error.message : codeText;
+  const message = withRpcErrorReason({ message: summary, data: error.data });
   return typeof obj.id === 'number'
     ? `json-rpc id ${obj.id}: ${message}`
     : message;
+}
+// The ACP SDK answers any thrown error with the message "Internal error" and puts the real reason
+// in `data.details` (some agents use `data.message`). Probe errors are not redacted downstream.
+function withRpcErrorReason({ message, data }: { message: string; data: unknown }): string {
+  const fields = asObject({ value: data });
+  const reason = [fields?.details, fields?.message]
+    .find((value): value is string => typeof value === 'string' && value.trim() !== '')?.trim();
+  if (!reason || message.includes(reason)) return message;
+  return `${message}: ${redactSecrets({ input: reason }, { redactPii: false })}`;
 }
 /**
  * Extracts the structured `data` field from a JSON-RPC error response's `error`

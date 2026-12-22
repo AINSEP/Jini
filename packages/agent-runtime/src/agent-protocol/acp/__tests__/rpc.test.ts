@@ -91,6 +91,26 @@ describe('rpcErrorMessage', () => {
   });
 });
 
+describe('rpcErrorMessage with a reason in error.data', () => {
+  const read = (data: unknown) => rpcErrorMessage({ raw: { id: 4, error: { code: -32603, message: 'Internal error', data } } });
+
+  it('appends data.details, or data.message', () => {
+    expect(read({ details: 'OpenAI API key is missing' })).toBe('json-rpc id 4: Internal error: OpenAI API key is missing');
+    expect(read({ message: 'provider refused' })).toBe('json-rpc id 4: Internal error: provider refused');
+  });
+
+  it('keeps the plain message for blank, non-text or repeated reasons', () => {
+    for (const data of [{ details: '  ' }, { details: { a: 1 } }, { details: 'Internal error' }]) {
+      expect(read(data)).toBe('json-rpc id 4: Internal error');
+    }
+  });
+
+  it('redacts secrets in the reason', () => {
+    const key = `sk-${'a1B2'.repeat(10)}`;
+    expect(read({ details: `bad key ${key}` })).not.toContain(key);
+  });
+});
+
 describe('rpcErrorData', () => {
   it('returns error.data when present', () => {
     expect(rpcErrorData({ raw: { error: { data: { retryable: true } } } })).toEqual({ retryable: true });
