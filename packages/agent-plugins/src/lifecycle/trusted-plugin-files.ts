@@ -43,6 +43,8 @@ export interface TrustedPluginPackage {
   readonly packageRoot: string;
   /** Only active bundled verdicts can supply executable page assets. */
   readonly readPageText?: (input: { readonly filename: string }) => Promise<string>;
+  /** The checked revision, for a versioned page-file address. Active verdicts only; not serialized. */
+  readonly archiveDigest?: string;
 }
 
 export interface TrustedPluginPackagesQuery {
@@ -115,10 +117,12 @@ function admitPage(
   plugin: TrustedPluginPackage,
   active: boolean,
   ports: AgentPluginLifecyclePorts,
+  archiveDigest: string,
 ) {
   if (!active) return plugin;
   const { packageRoot } = plugin;
   const { assertContainedOnDisk } = createPackagePathsModule(ports);
+  Object.defineProperty(plugin, "archiveDigest", { value: archiveDigest });
   return Object.defineProperty(plugin, "readPageText", {
     value: async ({ filename }: { filename: string }) => {
       const absolute = await assertContainedOnDisk(packageRoot, filename);
@@ -155,7 +159,7 @@ function buildModule(ports: AgentPluginLifecyclePorts) {
       if (!plugin.files.includes(query.filename) && !plugin.files.includes(query.fallbackFilename ?? query.filename)) continue;
       const refusal = await trustRefusal(query, plugin, bundled.get(plugin.pluginId), layout.root);
       const trusted = { pluginId: plugin.pluginId, packageRoot: plugin.packageRoot };
-      if (refusal === null) verdicts.push({ trusted: admitPage(trusted, query.requireActive, ports) });
+      if (refusal === null) verdicts.push({ trusted: admitPage(trusted, query.requireActive, ports, plugin.archiveDigest) });
       else if (refusal === "inactive") await query.onInactive?.({ plugin: trusted });
       else verdicts.push({ refusal: `${query.contribution} from '${plugin.pluginId}' were not loaded: ${refusal}` });
     }

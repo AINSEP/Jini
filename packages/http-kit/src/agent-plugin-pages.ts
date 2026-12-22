@@ -3,12 +3,21 @@ import { sendWebResponse } from './node-response.js';
 interface TrustedPluginPage {
   readonly pluginId: string;
   readonly readPageText?: (input: { readonly filename: string }) => Promise<string>;
+  readonly archiveDigest?: string;
 }
 type PluginVerdict<Plugin> = { readonly trusted: Plugin } | { readonly refusal: string };
 type Fragment = { html: string; assets: readonly string[] };
 export type AgentPluginPageResponse = Fragment & { readonly timeZone?: string };
 
 const headers = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
+// Private: the address is authorized per caller, so only that caller's browser may keep the bytes.
+const immutable = 'private, max-age=31536000, immutable';
+
+export interface AgentPluginPageOptions {
+  readonly basePath?: string;
+  /** Put the plugin's revision digest in page-file addresses and let browsers keep those files. */
+  readonly versionedAssets?: boolean;
+}
 
 export interface AgentPluginPageReaderPorts<Plugin extends TrustedPluginPage> {
   /** Forward `pluginId` to the lifecycle so one page file does not read every installed plugin. */
@@ -48,8 +57,8 @@ function loadPage<Plugin extends TrustedPluginPage>(plugin: Plugin, ports: Agent
 }
 
 async function servePage<Plugin extends TrustedPluginPage>(
-  { plugin, workspaceId, assetBase, assetPath, ports, pending }: {
-    plugin: Plugin; workspaceId: string; assetBase: string; assetPath: string | undefined;
+  { plugin, workspaceId, assetBase, assetPath, assetDigest, ports, pending }: {
+    plugin: Plugin; workspaceId: string; assetBase: string; assetPath: string | undefined; assetDigest: string | undefined;
     ports: AgentPluginPageReaderPorts<Plugin>; pending: WeakMap<Plugin, PageLoad>;
   },
 ): Promise<Response> {
@@ -60,7 +69,8 @@ async function servePage<Plugin extends TrustedPluginPage>(
     if (assetPath !== undefined) {
       if (!page.assets.includes(assetPath)) return unavailable();
       const asset = await ports.readAsset({ plugin, assetPath });
-      return new Response(Buffer.from(asset.body), { headers: { ...asset.headers, ...headers, 'Content-Type': asset.contentType } });
+      const cache = assetDigest === undefined ? {} : { 'Cache-Control': immutable };
+      return new Response(Buffer.from(asset.body), { headers: { ...asset.headers, ...headers, ...cache, 'Content-Type': asset.contentType } });
     }
     const timeZone = await ports.resolveTimeZone?.({ workspaceId, pluginId: plugin.pluginId });
     const value: AgentPluginPageResponse = {
@@ -78,26 +88,33 @@ async function servePage<Plugin extends TrustedPluginPage>(
 /** A page handler for native HTTP adapters. Pass only a workspace authorized for this request. */
 export function createAgentPluginPageHandler<Plugin extends TrustedPluginPage>(
   { ports }: { ports: AgentPluginPageReaderPorts<Plugin> },
-  { basePath = '/api/agent-plugins/pages' }: { basePath?: string } = {},
+  { basePath = '/api/agent-plugins/pages', versionedAssets = false }: AgentPluginPageOptions = {},
 ) {
   const pending = new WeakMap<Plugin, PageLoad>();
-  return async ({ workspaceId, pluginId, assetPath }: { workspaceId: string; pluginId: string; assetPath?: string | undefined }): Promise<Response> => {
+  return async ({ workspaceId, pluginId, assetPath, assetDigest }: {
+    workspaceId: string; pluginId: string; assetPath?: string | undefined;
+    /** The digest from a `/versions/<digest>/assets/` address. */
+    assetDigest?: string | undefined;
+  }): Promise<Response> => {
     const verdicts = await ports.findTrustedPluginPackages({ workspaceId, filename: 'plugin.json', contribution: 'plugin pages', requireActive: true, pluginId });
     const match = verdicts.find(verdict => 'trusted' in verdict && verdict.trusted.pluginId === pluginId);
     if (!match || !('trusted' in match) || !match.trusted.readPageText) return unavailable();
-    const assetBase = basePath + '/' + encodeURIComponent(pluginId) + '/assets/';
-    return servePage({ plugin: match.trusted, workspaceId, assetBase, assetPath, ports, pending });
+    const { archiveDigest } = match.trusted;
+    if (assetDigest !== undefined && assetDigest !== archiveDigest) return unavailable();
+    const version = versionedAssets && archiveDigest ? '/versions/' + archiveDigest : '';
+    const assetBase = basePath + '/' + encodeURIComponent(pluginId) + version + '/assets/';
+    return servePage({ plugin: match.trusted, workspaceId, assetBase, assetPath, assetDigest, ports, pending });
   };
 }
 
 /** Mounts workspace-authorized fragment and asset endpoints for all declared plugin pages. */
 export function registerAgentPluginPageRoutes<Plugin extends TrustedPluginPage>(
   { app, ports }: { app: Express; ports: AgentPluginPageRoutePorts<Plugin> },
-  { basePath = '/api/agent-plugins/pages' }: { basePath?: string } = {},
+  { basePath = '/api/agent-plugins/pages', versionedAssets = false }: AgentPluginPageOptions = {},
 ): void {
   const escaped = basePath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const route = new RegExp('^' + escaped + '/([^/]+)(?:/assets/(.+))?$');
-  const handle = createAgentPluginPageHandler({ ports }, { basePath });
+  const route = new RegExp('^' + escaped + '/([^/]+)(?:(?:/versions/([a-f0-9]{64}))?/assets/(.+))?$');
+  const handle = createAgentPluginPageHandler({ ports }, { basePath, versionedAssets });
   app.get(route, async (req, res, next) => {
     res.set(headers);
     try {
@@ -108,7 +125,7 @@ export function registerAgentPluginPageRoutes<Plugin extends TrustedPluginPage>(
       }
       // Express decodes the captured workspace plugin id.
       const pluginId = req.params[0];
-      const response = pluginId ? await handle({ workspaceId, pluginId, assetPath: req.params[1] }) : unavailable();
+      const response = pluginId ? await handle({ workspaceId, pluginId, assetDigest: req.params[1], assetPath: req.params[2] }) : unavailable();
       await sendWebResponse({ res, response }, { headOnly: req.method === "HEAD" });
     } catch (error) {
       next(error);
