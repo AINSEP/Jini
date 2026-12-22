@@ -75,6 +75,10 @@ string refuses a typed address (`CONNECTOR_URL_REFUSED`) and is shown as written
 Plain http is accepted only where the store's `allowLanHttp` approves it; give the
 tool handlers the same rule as `allowPlainHttp`.
 
+Pass `redirectUri({ serverId })` with your public OAuth callback: redirect-based sign-in
+fails without it. The sign-in link opens in a new tab, so a plain browser works as well
+as a desktop shell, provided your callback route is served over HTTP.
+
 ## Agent skill
 
 `skills/connectors/SKILL.md` ships in the package `files`. It tells an agent when to
