@@ -2,6 +2,7 @@
 export { COMMERCE_CATALOG_ID, COMMERCE_CATALOG_MIGRATIONS, COMMERCE_CATALOG_STATEMENTS, migrateCommerceCatalog } from "../catalog/sql/migrations/index.js";
 export { commerceSettlementLockKey, type CommerceHostScope } from "./worker.js";
 export { createCommerceModule } from "./module.js";
+export type { CommerceFailures, CommerceProductPages, CommerceStorefrontWeb } from "./web.js";
 export type {
   CommerceCatalogReader, CommerceModule, CommerceModuleHost, CommerceModuleOptional,
   CommerceReadiness, CommerceRuntime, CommerceStorefrontStatus,

@@ -12,6 +12,7 @@ import type { commerceStorefrontFor } from "../catalog/sql/repo.js";
 import type { CommerceWorkerOptional, PaymentProviderConfigReader, WebhookReceiver, createKernelProviderRegistry } from "../payments/kernel.js";
 import type { PaymentsMigrationRunner } from "../payments/ledger/sql/migrations/index.js";
 import type { CommerceToolPorts } from "./tools.js";
+import type { CommerceStorefrontWeb } from "./web.js";
 import type { CommerceHostScope } from "./worker.js";
 
 /** Everything the store takes from the application it is mounted in. */
@@ -69,8 +70,8 @@ export interface CommerceReadiness { active: boolean; ready: boolean }
 
 /** Answers empty while the store is off, not ready or failing, so the rest of the site stays up. */
 export interface CommerceCatalogReader {
-  listProducts(required?: Record<string, never>, optional?: { readiness?: CommerceReadiness }): Promise<Product[]>;
-  findProduct(required: { idOrSlug: string }, optional?: { readiness?: CommerceReadiness }): Promise<Product | null>;
+  listProducts(required?: Record<string, never>, optional?: { readiness?: CommerceReadiness | undefined }): Promise<Product[]>;
+  findProduct(required: { idOrSlug: string }, optional?: { readiness?: CommerceReadiness | undefined }): Promise<Product | null>;
 }
 
 export interface CommerceModule {
@@ -79,6 +80,8 @@ export interface CommerceModule {
   toolRegistrations(required: CommerceToolPorts): ToolRegistration[];
   /** Mount before any body parser: providers sign the bytes they sent. */
   registerWebhooks(router: IRouter, optional?: { prefix?: string }): void;
+  /** Mount after the JSON body parser and before any catch-all page route. */
+  registerStorefront<TTheme extends object, TVisitor>(router: IRouter, web: CommerceStorefrontWeb<TTheme, TVisitor>): void;
   /** Waits for a running settlement pass. Safe to call twice. */
   close(): Promise<void>;
 }

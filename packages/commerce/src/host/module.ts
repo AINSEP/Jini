@@ -7,6 +7,7 @@ import { createCommerceCatalogReader } from "./catalog-reader.js";
 import { createCommerceParts, type CommerceParts } from "./parts.js";
 import { createCommerceRuntime } from "./runtime.js";
 import { createSettlement } from "./settlement.js";
+import { registerCommerceStorefront } from "./storefront.js";
 import { createCommerceToolRegistrations } from "./tools.js";
 import type { CommerceModule, CommerceModuleHost, CommerceModuleOptional } from "./types.js";
 import { createCommerceHostWorker } from "./worker.js";
@@ -68,12 +69,17 @@ export function createCommerceModule(host: CommerceModuleHost, optional: Commerc
     observability: optional.trackOperation && { trackOperation: optional.trackOperation },
   });
   const runtime = createCommerceRuntime({ parts, bindings, kick });
+  const catalog = createCommerceCatalogReader({ parts, bindings }, optional);
   return {
     runtime,
     toolRegistrations: createCommerceToolRegistrations({ parts, runtime, operator: createPaymentsOperator(bindings.payments.sharedDeps, { alerts: bindings.payments.alerts }) }),
-    catalog: createCommerceCatalogReader({ parts, bindings }, optional),
+    catalog,
     registerWebhooks: (router, options = {}) => {
       registerPaymentsWebhookRoute({ app: router, deps: { resolveReceiver: runtime.resolveReceiver } }, { prefix: options.prefix ?? "/api" });
+    },
+    registerStorefront: (router, web) => {
+      registerCommerceStorefront({ router, web, workspaceId: host.scope.workspaceId, runtime, catalog,
+        ports: { newId: () => host.idGen.newId(), warn: parts.warn } }, optional);
     },
     close: createLifecycle({ parts, bindings, worker }, optional),
   };
