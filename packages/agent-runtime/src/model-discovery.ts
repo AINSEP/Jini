@@ -13,7 +13,7 @@ import type {
   ModelDiscoveryDeps,
   ModelProbeResult,
 } from '@jini-ai/core/contracts/agents';
-import type { AgentDiscoveryConfiguration, ModelDiscoveryProbes } from './model-discovery-types.js';
+import type { AgentDiscoveryConfiguration, ModelDiscoveryProbes, VerifiedModelSettings } from './model-discovery-types.js';
 import { RuntimeSelectionError } from '@jini-ai/core/contracts/agents';
 import { readModelConfiguration } from './model-discovery-config.js';
 import { ModelProbeError, ProbeTimeout, validateRuntimeModelSelection, modelIdentityKind, modelReasoningOptions, normalizeReasoningSelection, normalizeDiscoveredModels, withModelProbeTimeout } from './core/model-discovery-shared.js';
@@ -249,6 +249,29 @@ async function configuredSettings({ configuration }: DiscoveryEnv, { context, de
   } catch { return undefined; }
 }
 
+/** A provider set up outside the settings files (an environment variable, a CLI login) shows only in
+ * the model list. Only a fresh CLI listing is evidence; a disk cache or a stale copy is not. */
+function withListedProviders({ configuration }: DiscoveryEnv, listing: ModelCatalogSnapshot, verified: VerifiedModelSettings): VerifiedModelSettings {
+  const declared = verified.configuredProviders;
+  const live = listing.source === 'cli' && listing.freshness === 'fresh';
+  if (!configuration.listingNamesProviders || !declared || !live) return verified;
+  const known = new Set(declared.map(({ id }) => id));
+  const listed = listing.models.flatMap(({ id }) => id.includes('/') ? [id.slice(0, id.indexOf('/'))] : []);
+  const added = [...new Set(listed)].filter(id => !known.has(id)).map(id => ({ id, source: 'cli' as const }));
+  return { ...verified, configuredProviders: [...declared, ...added].sort((a, b) => a.id.localeCompare(b.id)) };
+}
+
+/** Earlier evidence carried past a failed settings probe. Listing-derived IDs are dropped unless this
+ * snapshot is a fresh one, since a failed listing says nothing about which providers exist. */
+function carriedSettings({ configuredProviders, configuredDefaultModel, freshness }: ModelCatalogSnapshot): VerifiedModelSettings {
+  return {
+    ...(configuredProviders === undefined ? {} : {
+      configuredProviders: configuredProviders.filter(({ source }) => freshness === 'fresh' || source === 'config-file'),
+    }),
+    ...(configuredDefaultModel === undefined ? {} : { configuredDefaultModel }),
+  };
+}
+
 async function catalogSnapshot(env: DiscoveryEnv, scope: Scope): Promise<ModelCatalogSnapshot> {
   const { deps, cached } = scope;
   try {
@@ -269,11 +292,8 @@ async function refresh(env: DiscoveryEnv, scope: Scope): Promise<ModelCatalogSna
     const [verified, snapshot] = await Promise.all([configuredSettings(env, scope), catalogSnapshot(env, scope)]);
     // The stale fallback may carry earlier evidence. Prefer this refresh's verified IDs.
     // Use the current settings evidence as a unit, including when a previous default was removed.
-    const { configuredProviders, configuredDefaultModel, ...catalog } = snapshot;
-    const settings = verified ?? {
-      ...(configuredProviders === undefined ? {} : { configuredProviders }),
-      ...(configuredDefaultModel === undefined ? {} : { configuredDefaultModel }),
-    };
+    const { configuredProviders: _providers, configuredDefaultModel: _defaultModel, ...catalog } = snapshot;
+    const settings = verified ? withListedProviders(env, catalog, verified) : carriedSettings(snapshot);
     const result = { ...catalog, ...recentModel(config), ...settings };
     if (cached.retryAt) cached.failed = result;
     else cached.good = result;
