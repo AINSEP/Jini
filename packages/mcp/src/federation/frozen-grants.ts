@@ -15,7 +15,6 @@ interface FrozenConnection {
   readonly scope: ReturnType<typeof createToolRegistrationScope>;
   ids: ReadonlySet<string>;
   visible: boolean;
-  sourcePresent: boolean;
 }
 const connectionsByRegistry = new WeakMap<ToolRegistry, Map<string, FrozenConnection>>();
 
@@ -49,7 +48,7 @@ export function registerFrozenFederationConnection(
   const connections = connectionsByRegistry.get(registry) ?? new Map<string, FrozenConnection>();
   connectionsByRegistry.set(registry, connections);
   const ids = registrations.map(registration => registration.descriptor.id);
-  connections.set(config.connectionId, { scope, session, deps, buildRegistrations, config: structuredClone(config), tools: structuredClone(tools), ids: new Set(ids), visible: true, sourcePresent: true });
+  connections.set(config.connectionId, { scope, session, deps, buildRegistrations, config: structuredClone(config), tools: structuredClone(tools), ids: new Set(ids), visible: true });
   return ids;
 }
 
@@ -81,7 +80,6 @@ async function refreshConnection({ registry, frozen, current }: {
 async function refreshVisibleConnection({ registry, frozen, current }: {
   registry: ToolRegistry; frozen: FrozenConnection; current: ResolvedFederatedConnection;
 }) {
-  frozen.sourcePresent = true;
   // A listing error must not prevent refreshing another roster connection.
   const report = await refreshConnection({ registry, frozen, current }).catch(() => null);
   return report ? [{ connectionId: current.config.connectionId, report, isPreset: false }] : [];
@@ -100,9 +98,12 @@ export async function refreshFrozenFederationGrants(
   for (const [connectionId, frozen] of active ?? []) {
     const current = currentById.get(connectionId);
     if (!current) {
-      if (frozen.sourcePresent) removedConnectionIds.push(connectionId);
+      // A removed or disabled source must not keep its session: a local server is a running
+      // process holding its credentials. Dropping the snapshot makes a re-added one connect anew.
+      removedConnectionIds.push(connectionId);
       hideConnection({ frozen });
-      frozen.sourcePresent = false;
+      active?.delete(connectionId);
+      await frozen.session.close({}).catch(() => undefined);
       continue;
     }
     if (!isDeepStrictEqual(current.config.origin, frozen.config.origin)) {

@@ -2913,6 +2913,7 @@
     {
       "id": "831098ccce18",
       "reason": "Obsolete: the key patch now carries the endpoint with the key; the replacement comment states what it must never send."
-    }
+    },
+    { "id": "f1ab94178ba5", "reason": "Obsolete: a removed source no longer keeps its snapshot. Its session is closed and the snapshot dropped, and the test's new comment says so." }
   ]
 }

@@ -18,7 +18,7 @@ export interface ExternalMcpController {
 export interface ExternalMcpPort {
   listExternalMcpServers: () => Promise<{ servers: AdminExternalMcpServer[] }>;
   saveExternalMcpServer: (required: { serverId: string; body: AdminExternalMcpServerInput & { expectedVersion?: number } }) => Promise<{ server: AdminExternalMcpServer }>;
-  deleteExternalMcpServer: (required: { serverId: string }) => Promise<{ removed: true; restartRequired: true }>;
+  deleteExternalMcpServer: (required: { serverId: string }) => Promise<{ removed: true; restartRequired: boolean }>;
   probeExternalMcpServer: (required: { serverId: string }) => Promise<{ tools: readonly unknown[] }>;
 }
 
