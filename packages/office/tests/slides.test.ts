@@ -262,6 +262,17 @@ describe('Editable PowerPoint text', () => {
     expect(summaries).toEqual([{ editableSlides: 1, pictureSlides: 0 }]);
   });
 
+  it('writes the paragraph settings once, before the first run', async () => {
+    const [box] = titleBox.boxes;
+    const [run] = box!.runs;
+    const { xml } = await exportDeck(async () => ({ pictureText: false, boxes: [{ ...box!, runs: [
+      { ...run!, text: 'Plain\nand ' }, { ...run!, text: 'slanted', italic: true }] }] }));
+    const paragraph = xml.match(/<a:p>.*?<\/a:p>/su)![0];
+    expect(paragraph.match(/<a:pPr\b/gu)).toHaveLength(1);
+    expect(paragraph).toMatch(/^<a:p><a:pPr\b[^>]*algn="l"/u);
+    expect([...paragraph.matchAll(/<a:t>(.*?)<\/a:t>|(<a:br\/>)/gu)].map(([, text, br]) => text ?? br)).toEqual(['Plain', '<a:br/>', 'and ', 'slanted']);
+  });
+
   it('keeps a picture-only export for a host that cannot separate text', async () => {
     const { xml, load, summaries } = await exportDeck();
     expect(xml).not.toContain('<a:t>Quarterly review</a:t>');

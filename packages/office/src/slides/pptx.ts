@@ -2,7 +2,7 @@ import { OfficeError } from '../core/errors.js';
 import { PDFDocument } from 'pdf-lib';
 import PptxGenJS from 'pptxgenjs';
 import { slideSize, type SlideDeck } from '../slides.js';
-import { addSlideText } from './pptx-text.js';
+import { addSlideText, writePptx } from './pptx-text.js';
 import type { SlideFailure as DocumentFailure } from './slide-ports.js';
 import type { OpenSlideCapture, PdfMerger, SlideCapture, SlideDocuments, SlideRenderOptions, SlideRenderer } from './slide-ports.js';
 import type { SlideText } from './text-layer.js';
@@ -65,7 +65,7 @@ async function makePptx(deck: SlideDeck, documents: SlideDocuments, page: SlideC
     if (boxes.length) summary.editableSlides++;
     else if (pictureText) summary.pictureSlides++;
   }
-  const bytes = new Uint8Array(await result.write({ outputType: 'nodebuffer', compression: true }) as Buffer);
+  const bytes = await writePptx(result);
   onPptxSummary?.(summary);
   return bytes;
 }

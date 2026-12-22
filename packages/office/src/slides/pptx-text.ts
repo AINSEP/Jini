@@ -1,3 +1,4 @@
+import JSZip from 'jszip';
 import type PptxGenJS from 'pptxgenjs';
 import { slideSize } from '../slides.js';
 import type { SlideTextBox, SlideTextRun } from './text-layer.js';
@@ -52,4 +53,17 @@ export function addSlideText(slide: PptxGenJS.Slide, boxes: readonly SlideTextBo
       ...(box.lineHeight !== undefined && { lineSpacing: points(box.lineHeight) }),
     });
   }
+}
+
+/** The PowerPoint writer repeats the paragraph settings before every run. The schema allows them once, at the start. */
+export async function writePptx(deck: PptxGenJS) {
+  const zip = await JSZip.loadAsync(await deck.write({ outputType: 'nodebuffer', compression: false }) as Buffer);
+  for (const file of zip.file(/^ppt\/slides\/slide\d+\.xml$/u)) {
+    const xml = await file.async('string');
+    zip.file(file.name, xml.replace(/<a:p>.*?<\/a:p>/gsu, (paragraph) => {
+      let seen = 0;
+      return paragraph.replace(/<a:pPr\b.*?<\/a:pPr>/gsu, (settings) => seen++ ? '' : settings);
+    }));
+  }
+  return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
 }

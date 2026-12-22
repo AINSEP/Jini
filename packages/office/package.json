@@ -98,7 +98,8 @@
         "./stickies/react"
       ],
       "jszip": [
-        "./docs/docx"
+        "./docs/docx",
+        "./slides/pptx"
       ],
       "@univerjs/core": [
         "./spreadsheets/univer",
@@ -212,7 +213,7 @@
       "@tiptap/extension-list": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-list to use this adapter.",
       "react": "opt-in: import @jini-ai/office/docs/tiptap, import @jini-ai/office/notes/react, import @jini-ai/office/stickies/react, import @jini-ai/office/slides/react — Install react to use these editor adapters.",
       "react-dom": "opt-in: import @jini-ai/office/slides/react, import @jini-ai/office/notes/react, import @jini-ai/office/stickies/react, import @jini-ai/office/docs/tiptap — Install react-dom to use these editor adapters.",
-      "jszip": "opt-in: import @jini-ai/office/docs/docx — Install jszip to use this adapter.",
+      "jszip": "opt-in: import @jini-ai/office/docs/docx, import @jini-ai/office/slides/pptx — Install jszip to use these adapters.",
       "@univerjs/core": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc — Install @univerjs/core before enabling the corresponding spreadsheet adapter.",
       "@univerjs/engine-formula": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc — Install @univerjs/engine-formula before enabling the corresponding spreadsheet adapter.",
       "@univerjs/sheets": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc — Install @univerjs/sheets before enabling the corresponding spreadsheet adapter.",
