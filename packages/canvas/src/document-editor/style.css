@@ -101,8 +101,8 @@
 .document-simple-tool:disabled { opacity: .35; cursor: default; }
 .document-font-icon { font: 600 15px/1 var(--jini-font-ui, sans-serif); }
 .document-simple-menu { position: relative; }
-.document-simple-menu-panel, .document-slash-menu { display: grid; min-width: 170px; padding: 5px; max-height: 20rem; overflow: auto; }
-.document-slash-menu { z-index: 40; width: 240px; max-height: 296px; }
+.document-simple-menu-panel, .document-slash-menu { display: grid; min-width: 170px; padding: 5px; max-width: calc(100vw - 16px); max-height: min(20rem, 60vh); overflow: auto; }
+.document-slash-menu { z-index: 40; width: 240px; max-height: min(296px, calc(100vh - 16px)); }
 .document-simple-menu-panel { position: absolute; z-index: 30; inset-block-start: calc(100% + 5px); inset-inline-start: 0;
   border: 1px solid var(--jini-border, color-mix(in srgb, CanvasText 14%, transparent)); border-radius: var(--jini-radius-md, 10px); background: var(--jini-bg-elevated, Canvas);
   box-shadow: var(--jini-shadow-md, 0 4px 14px color-mix(in srgb, CanvasText 13%, transparent)); }
@@ -137,7 +137,7 @@
 .document-word-tools { min-width: 0; }
 .document-tool-overflow { display: grid; gap: 6px; padding: 3px; }
 .document-tool-overflow > .tiptap-toolbar-group { border: 0; padding: 0; }
-.document-simple-menu-panel:has(> .document-tool-overflow) { overflow: visible; }
+.document-simple-menu-panel:has(> .document-tool-overflow) { overflow: visible; max-height: none; }
 .document-simple-menu-panel:has(> .document-tool-overflow), .document-tool-overflow .document-simple-menu-panel { inset-inline-start: auto; inset-inline-end: 0; }
 .document-character-menu { width: min(225px, 63vw); }
 .document-character-menu > div { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
