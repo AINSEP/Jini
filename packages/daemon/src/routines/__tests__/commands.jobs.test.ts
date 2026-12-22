@@ -3,7 +3,7 @@ import { validateSchedule } from '../schedule.js';
 import { contributeRoutineTools, ROUTINE_TOOL_COPY, type RoutineToolsRequired } from '../tools.js';
 import { expect, it, vi } from 'vitest';
 import { createRoutineCommands } from '../commands.js';
-import { RoutineHandlerRegistry, type RoutineJobHandler } from '../handlers.js';
+import { RoutineHandlerSet, type RoutineJobHandler } from '../handlers.js';
 import { createInMemoryRoutineStore } from '../routine-store.js';
 
 const actor = { principalId: 'owner', workspaceId: 'workspace' };
@@ -17,7 +17,7 @@ const autoPay = { autoPay: true, currency: 'USD', capMicros: 50_000_000, per: 'm
 function createFixture() {
   const store = createInMemoryRoutineStore({});
   const start: RoutineJobHandler['start'] = () => ({ completion: Promise.resolve({ status: 'succeeded' }) });
-  const registry = new RoutineHandlerRegistry([
+  const registry = new RoutineHandlerSet([
     { kind: 'reminder', creationApproval: 'none', inputSchema: { type: 'object' }, start },
     { kind: 'agent-run', creationApproval: 'when-agent-created', inputSchema: { type: 'object' }, start },
   ]);

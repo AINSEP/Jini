@@ -96,7 +96,7 @@
       }
     },
     "isolation": {
-      "shared": ["src/board/ScreenFrame.tsx"],
+      "shared": ["src/board/GuidesOverlay.tsx", "src/board/ScreenFrame.tsx"],
       "entries": {
         "./adapters/excalidraw": "sketch-editor",
         "./adapters/grapesjs": "html-editor",

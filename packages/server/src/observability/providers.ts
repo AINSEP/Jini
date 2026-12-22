@@ -1,3 +1,4 @@
+import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { createNoopProductAnalytics, withProductAnalyticsGuards } from '@jini-ai/analytics/product';
 import { noopAiTraceSink, type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import { createNoopObservabilityPort, type LocalTraceOpener, type ObservabilityPort, type ProductAnalyticsPort } from '@jini-ai/core/contracts/observability';
@@ -44,7 +45,7 @@ async function initialize(
     // The plugin host may retire a contribution while its factory is initializing.
     if (lease) return lease;
   } catch { /* Provider inputs and exception text can contain credentials. */ }
-  try { console.warn(`OBSERVABILITY_PROVIDER_UNAVAILABLE: Could not initialize ${contract}/${id}. Check the provider installation and settings.`); }
+  try { createConsoleLogger({ prefix: '' }).warn({ message: `OBSERVABILITY_PROVIDER_UNAVAILABLE: Could not initialize ${contract}/${id}. Check the provider installation and settings.` }); }
   catch { /* Logging must not break startup. */ }
   return undefined;
 }

@@ -1,4 +1,4 @@
-import { errorMessageOf } from "@jini-ai/core/primitives";
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 
 /** The `process`-like parent channel (`process.on('message')`/`process.off('message')`). */
 export interface RoutineWakeChannel {
@@ -33,7 +33,7 @@ export function installRoutineWakeReceiver(
     const fail = (error: unknown): void => {
       try {
         if (onError) onError({ error });
-        else log?.({ event: "routine-wake-reconcile-failed", error: errorMessageOf({ error }) });
+        else log?.({ event: "routine-wake-reconcile-failed", error: describeErrorForLog({ err: error }) });
       } catch { /* A hint must never crash the running host through its reporting callback. */ }
     };
     try {

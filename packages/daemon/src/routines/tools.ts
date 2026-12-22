@@ -235,7 +235,10 @@ async function createHandler(tools: Tools, { ctx, options }: Call) {
   const invalid = checkSchedule(tools.host, input.schedule);
   if (invalid) return { created: false, error: invalid };
   const fields = parseJobFields(input);
-  if (!fields.ok) return { created: false, error: fields.error.message, code: fields.error.code };
+  if (!fields.ok) {
+    const { message, code } = fields.error;
+    return { created: false, error: message, code };
+  }
   const draft = { ...fields.value, name, prompt: prompt ?? "", schedule: input.schedule, agentId: optionalText(input.agentId), model: optionalText(input.model) };
   return commitCreation({ tools, ctx, options, draft, actor: checked.actor });
 }

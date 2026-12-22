@@ -34,7 +34,7 @@ import type { DurableRoutine, ReconcileReason, RoutineDurablePersistence, Routin
 import type { RoutineStore } from './routine-store.js';
 import { GenericRoutineRunner, type GenericRunInput } from './generic-runner.js';
 import { RoutineDelivery } from './delivery.js';
-import { RoutineHandlerRegistry, routineJobKind, type RoutineDeliveryPort, type RoutineJobHandler } from './handlers.js';
+import { RoutineHandlerSet, routineJobKind, type RoutineDeliveryPort, type RoutineJobHandler } from './handlers.js';
 import type { ToolSpendApproval } from '@jini-ai/core';
 import { nextRunAtForSchedule } from './schedule.js';
 import type {
@@ -116,7 +116,7 @@ export class RoutineService {
       report: (failure) => this.reportFailure({ failure, step: 'Deliver routine result', message: 'Could not deliver the routine result.' }),
     });
     this.jobs = new GenericRoutineRunner({
-      registry: new RoutineHandlerRegistry(handlers), persistence, delivery: this.delivery,
+      registry: new RoutineHandlerSet(handlers), persistence, delivery: this.delivery,
       now: this.now, timers: this.timerPort, approveSpend,
       disableOnce: (routine) => this.disableFinishedOnce(routine),
     });
@@ -162,7 +162,7 @@ export class RoutineService {
 
   jobHandler(kind: string) { return this.jobs.registry.get(kind); }
 
-  validateJob(input: Parameters<RoutineHandlerRegistry['validate']>[0]) { return this.jobs.registry.validate(input); }
+  validateJob(input: Parameters<RoutineHandlerSet['validate']>[0]) { return this.jobs.registry.validate(input); }
 
   describeRun({ kind, run }: { kind: string; run: Parameters<NonNullable<RoutineJobHandler['describeRun']>>[0] }) {
     return this.jobHandler(kind)?.describeRun?.(run) ?? Promise.resolve(undefined);

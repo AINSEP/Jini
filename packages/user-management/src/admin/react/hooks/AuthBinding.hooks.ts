@@ -2,7 +2,7 @@ import { ScopeContext, type AuthScope } from './AuthScope.hooks.js';
 export { useAuthScope } from './AuthScope.hooks.js';
 export type { AuthScope, AuthPageProps } from './AuthScope.hooks.js';
 import { createElement } from 'react';
-import { recoverableLazy } from '@jini-ai/ui-kit/react';
+import { recoverableLazy } from './RecoverableLazy.hooks.js';
 import type { ReactNode } from 'react';
 import type { AdminInstance } from '@jini-ai/core/contracts/admin-module';
 import { authModule } from '../../auth.module.js';

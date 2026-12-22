@@ -27,6 +27,8 @@ export interface UseChatPaneOptions extends UserTextRedactionOptions, Pick<UseCo
   useQueuedMessagesHook?: typeof useQueuedMessages;
   transport: ChatTransport;
   agents: readonly ChatPaneAgent[];
+  /** `agents` is still filling in: a selected agent that has not arrived yet is kept, not replaced. */
+  agentsLoading?: boolean;
   initialMessages?: ChatMessage[];
   refreshSignal?: import('../../../hooks/useConversation.js').UseConversationOptions['refreshSignal'];
   conversationId?: string | null;

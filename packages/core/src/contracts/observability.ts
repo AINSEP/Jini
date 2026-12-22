@@ -181,7 +181,13 @@ export const browserObservabilityBatchBytes = 64 * 1024;
 /** Host boundary for an optional local diagnostics store. */
 export interface LocalTraceOpenOptions {
  path?: string;
- retention?: { maxAgeMs?: number; maxBytes?: number };
+ /** `false` keeps every record: no age or size pruning. */
+ retention?: { maxAgeMs?: number; maxBytes?: number } | false;
+ /** Called for every storage failure, so a host's own failure reporter sees them. */
+ onFailure?: (failure: { error: Error }) => void;
+ /** Tags stored with every record; the store defaults them to `default` and `unknown`. */
+ scenario?: string;
+ commit?: string;
 }
 
 export type LocalTraceOpener = (

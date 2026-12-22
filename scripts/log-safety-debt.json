@@ -99,11 +99,6 @@
     "value": 1
   },
   {
-    "file": "packages/daemon/src/http/delegated-tools.ts",
-    "rule": "stored-error-text",
-    "value": 1
-  },
-  {
     "file": "packages/daemon/src/http/host-tools.ts",
     "rule": "stored-error-text",
     "value": 2
