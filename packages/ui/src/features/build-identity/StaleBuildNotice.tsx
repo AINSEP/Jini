@@ -12,15 +12,19 @@ export interface StaleBuildNoticeProps {
   source: BuildIdentitySource;
   placement?: ToastPlacement;
   className?: string;
+  useBuildIdentityHook?: typeof useBuildIdentity;
+  useTHook?: typeof useT;
 }
 
 /**
  * Non-blocking "a newer version is running" notice with Reload and Dismiss. It only ever reloads on
  * a click, because a reload discards unsaved work.
  */
-export function StaleBuildNotice({ source, placement = 'bottom', className }: StaleBuildNoticeProps) {
-  const { showNotice, dismiss } = useBuildIdentity({ source });
-  const t = useT();
+export function StaleBuildNotice({
+  source, placement = 'bottom', className, useBuildIdentityHook = useBuildIdentity, useTHook = useT,
+}: StaleBuildNoticeProps) {
+  const { showNotice, dismiss } = useBuildIdentityHook({ source });
+  const t = useTHook();
   if (!showNotice) return null;
   return (
     <Toast
