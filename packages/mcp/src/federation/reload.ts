@@ -145,7 +145,7 @@ async function runOnePass(state: FederationReloadState): Promise<FederationReloa
   const { coordDeps, admitted, awaitingGrants, attach } = state;
   const allConnections = await coordDeps.resolveConnections();
   const { reports: refreshed, removedConnectionIds, replaceConnectionIds } = await refreshFrozenFederationGrants({ registry: coordDeps.registry, connections: allConnections });
-  const withdrawals = removedConnectionIds.length > 0 ? { removedConnectionIds } : {};
+  const withdrawals = forgetWithdrawn(state, { allConnections, closedConnectionIds: removedConnectionIds });
   for (const id of replaceConnectionIds) admitted.delete(id);
   const eligibleIds = new Set(admitted);
   for (const connection of allConnections) {
@@ -169,6 +169,20 @@ async function runOnePass(state: FederationReloadState): Promise<FederationReloa
     connectFailures: attached.connectFailures,
     ...withdrawals,
   };
+}
+
+/** Forgets sources that left the roster, so a re-added or re-enabled one connects and lists again.
+ * An empty-grant source holds no session or snapshot, so only this bookkeeping knows it left. O(c). */
+function forgetWithdrawn({ admitted, awaitingGrants }: FederationReloadState, { allConnections, closedConnectionIds }: {
+  allConnections: readonly ResolvedFederatedConnection[]; closedConnectionIds: readonly string[];
+}): Pick<FederationReloadResult, 'removedConnectionIds'> {
+  const presentIds = new Set(allConnections.map(connection => connection.config.connectionId));
+  const removedConnectionIds = [...closedConnectionIds, ...[...awaitingGrants].filter(id => !presentIds.has(id))];
+  for (const id of removedConnectionIds) {
+    admitted.delete(id);
+    awaitingGrants.delete(id);
+  }
+  return removedConnectionIds.length > 0 ? { removedConnectionIds } : {};
 }
 
 /** Only a successful empty-grant admission remains eligible for its first operator grant. O(1). */

@@ -47,4 +47,25 @@ describe("externalMcpDeleteRoute", () => {
     expect(d.asked).toEqual([]);
     await expect(call(deps(new Error("db down")))).rejects.toThrow("db down");
   });
+
+  it("tells the running assistant after a successful delete and no longer asks for a restart", async () => {
+    const d = deps();
+    const notified: unknown[] = [];
+    d.notifyRosterChanged = async (change) => { notified.push({ change, deleted: d.asked.length }); };
+    expect(await call(d)).toEqual({ ok: true, value: { removed: true, restartRequired: false } });
+    expect(notified).toEqual([{ change: { lowered: { serverIds: ["s1"] } }, deleted: 1 }]);
+  });
+
+  it("does not notify for a refused or missing connection", async () => {
+    let notified = 0;
+    const notifyRosterChanged = async () => { notified += 1; };
+    await refusalOf(() => call({ ...deps(), notifyRosterChanged }, "built-in"));
+    await refusalOf(() => call({ ...deps(false), notifyRosterChanged }));
+    expect(notified).toBe(0);
+  });
+
+  it("still reports the delete, and asks for a restart, when the notification fails", async () => {
+    const d = { ...deps(), notifyRosterChanged: async () => { throw new Error("reload failed"); } };
+    expect(await call(d)).toEqual({ ok: true, value: { removed: true, restartRequired: true } });
+  });
 });

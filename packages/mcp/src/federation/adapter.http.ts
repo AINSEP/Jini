@@ -105,7 +105,8 @@ function forwardAbort(controller: AbortController, callerSignal: AbortSignal | u
  *  cancelled" from "the request timed out" from "the network/transport itself failed". Split out
  *  of {@link McpHttpSession.postWithTimeout} purely to keep that method under the shop complexity
  *  ceiling; behavior (including the exact message text) is unchanged. */
-function buildPostFailureMessage(params: { error: unknown; timedOut: boolean; callerAborted: boolean; requestTimeoutMs: number }): string {
+function buildPostFailureMessage(params: { error: unknown; timedOut: boolean; callerAborted: boolean; sessionClosed: boolean; requestTimeoutMs: number }): string {
+  if (params.sessionClosed) return "mcp-federation: session is closed";
   if (params.timedOut) {
     return params.callerAborted ? "mcp-federation: the request was aborted" : `mcp-federation: the request timed out after ${params.requestTimeoutMs}ms`;
   }
@@ -143,6 +144,8 @@ class McpHttpSession implements McpSessionPort {
   private nextId = 1;
   private sessionId: string | null = null;
   private closed = false;
+  /** Aborted by `close`, so a request already in flight rejects then instead of at its timeout. */
+  private readonly closing = new AbortController();
 
   /** The protocol version the SERVER said it would speak, for diagnostics. */
   public serverProtocolVersion = "";
@@ -177,6 +180,7 @@ class McpHttpSession implements McpSessionPort {
   async close(_required: Record<string, never>): Promise<void> {
     if (this.closed) return;
     this.closed = true;
+    this.closing.abort();
     if (this.sessionId === null) return;
     const sessionId = this.sessionId;
     const controller = new AbortController();
@@ -252,6 +256,7 @@ class McpHttpSession implements McpSessionPort {
   private async postWithTimeout(body: string, headers: Record<string, string>, callerSignal?: AbortSignal | undefined): Promise<AuthenticatedMcpResponse> {
     const controller = new AbortController();
     const onCallerAbort = forwardAbort(controller, callerSignal);
+    const onSessionClose = forwardAbort(controller, this.closing.signal);
 
     const timer = setTimeout(() => controller.abort(), this.deps.requestTimeoutMs);
     let response: McpHttpResponse;
@@ -270,12 +275,14 @@ class McpHttpSession implements McpSessionPort {
         error,
         timedOut: controller.signal.aborted,
         callerAborted: callerSignal?.aborted === true,
+        sessionClosed: this.closing.signal.aborted,
         requestTimeoutMs: this.deps.requestTimeoutMs,
       });
       throw new McpProtocolError({ message: redactSecrets({ input: failure }, { exactSecrets: secrets, policy: "exact-only" }), ...(error instanceof McpProtocolError && error.code !== undefined ? { code: error.code } : {}) });
     } finally {
       clearTimeout(timer);
       callerSignal?.removeEventListener("abort", onCallerAbort);
+      this.closing.signal.removeEventListener("abort", onSessionClose);
     }
     return { response, secrets };
   }

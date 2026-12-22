@@ -28,8 +28,9 @@ export interface ExternalMcpPutEnvelope<Server extends { serverId: string } = Ex
   restartRequired: true;
 }
 
-/** `DELETE .../mcp-servers/:serverId`. */
-export interface ExternalMcpDeleteEnvelope { removed: true; restartRequired: true }
+/** `DELETE .../mcp-servers/:serverId`: `restartRequired` is false only when the host's running
+ * assistant was told of the removal and finished applying it. */
+export interface ExternalMcpDeleteEnvelope { removed: true; restartRequired: boolean }
 
 /** `GET .../mcp-servers/admissions`: the federation's report; `configFailures` only when the reader reported them. */
 export interface ExternalMcpAdmissionsEnvelope { connections: unknown; configFailures?: unknown }
