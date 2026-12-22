@@ -203,6 +203,14 @@ test('ranks the column that predicts the target first and names a wrong argument
   assert.match(wrong.error.message, /target/);
 });
 
+test('scores a column when the outcome alternates row by row', async t => {
+  const client = await connect(t);
+  const rows = Array.from({ length: 40 }, (_, index) => (index % 2 ? 'paid,no' : 'free,yes'));
+  await load(client, 'pairs.csv', ['plan,churned', ...rows].join('\n'), 'pairs');
+  const ranked = await call(client, 'spreadsheet_signals', { table: 'pairs', target: 'churned', positive: 'yes' });
+  assert.equal(ranked.columns[0].heldOut, 1);
+});
+
 test('invalid imports preserve the existing table and invalid steps identify their position', async t => {
   const client = await connect(t);
   assert.equal((await load(client, 'one.csv', 'x,y\n1,"a,b"\n', 'saved')).rowCount, 1);

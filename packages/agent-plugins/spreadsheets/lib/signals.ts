@@ -99,17 +99,30 @@ function r2(required: { scores: number[]; values: number[]; baseline: number }):
   return total ? round(1 - values.reduce((sum, value, index) => sum + (value - scores[index]!) ** 2, 0) / total) : null;
 }
 
-/** Fit each group's average on every other row, then score the rows left out. */
+/** A fixed hash (the 32-bit murmur finalizer), so the split ignores row order and repeats. */
+function inTraining(index: number) {
+  let hash = Math.imul(index ^ (index >>> 16), 0x85ebca6b);
+  hash = Math.imul(hash ^ (hash >>> 13), 0xc2b2ae35);
+  return ((hash ^ (hash >>> 16)) & 1) === 0;
+}
+
+/** Whether a half can fit or score: not empty, and holding both values of a two-value target. */
+function usable(required: { values: number[]; binary: boolean }) {
+  return required.values.length > 0 && (!required.binary || new Set(required.values).size === 2);
+}
+
+/** Fit each group's average on half the rows, then score the rows left out. */
 function heldOut(required: { levels: string[]; values: number[]; binary: boolean }): number | null {
   const { levels, values, binary } = required;
-  const train = { levels: levels.filter((_, index) => index % 2 === 0), values: values.filter((_, index) => index % 2 === 0) };
+  const train = { levels: levels.filter((_, index) => inTraining(index)), values: values.filter((_, index) => inTraining(index)) };
+  const test = values.filter((_, index) => !inTraining(index));
+  if (!usable({ values: train.values, binary }) || !usable({ values: test, binary })) return null;
   const fitted = totals(train);
   const baseline = mean(train.values);
-  const scores = levels.filter((_, index) => index % 2 === 1).map(level => {
+  const scores = levels.filter((_, index) => !inTraining(index)).map(level => {
     const entry = fitted.get(level);
     return entry ? entry.sum / entry.rows : baseline;
   });
-  const test = values.filter((_, index) => index % 2 === 1);
   return binary ? auc({ scores, values: test }) : r2({ scores, values: test, baseline });
 }
 
