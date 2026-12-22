@@ -68,11 +68,13 @@ function enabledActions({ snapshot, dirty, loading }, bindings) {
 
 function gridState() {
   return { snapshot: undefined, grid: undefined, selection: { current: undefined, publish: undefined },
-    loading: false, dirty: false, failed: false, timer: undefined };
+    loading: false, dirty: false, failed: false, sending: undefined, timer: undefined };
 }
 
-function sheetEditor({ root, state, bindings, target, loadGrid, appearance, readOnly, t, mountChart, full, report, signal }) {
+function sheetEditor({ root, state, bindings, target, loadGrid, appearance, readOnly, t, mountChart, full, report, signal, onLeaveSave }) {
   const view = root.ownerDocument.defaultView;
+  // Closing the page must not cancel a save, so saves get a signal that never aborts.
+  const saveSignal = new view.AbortController().signal;
   const gridElement = root.querySelector('[data-grid]');
   let removeGrid;
   let removeCharts;
@@ -121,6 +123,7 @@ function sheetEditor({ root, state, bindings, target, loadGrid, appearance, read
   }
 
   function changed() {
+    if (signal.aborted) return;
     editVersion++;
     state.dirty = true;
     state.failed = false;
@@ -128,13 +131,20 @@ function sheetEditor({ root, state, bindings, target, loadGrid, appearance, read
     schedule();
   }
 
+  async function send(revision, grid) {
+    return bindings.patch({ ...target, revision, patch: { op: 'sheet.capture', grid } }, saveSignal);
+  }
+
   async function save() {
     const { grid, snapshot } = state;
     if (!grid || !state.dirty || signal.aborted) return;
     if (state.loading || grid.editing()) return schedule();
     const version = editVersion;
-    const result = await change(() => bindings.patch({ ...target, revision: snapshot.revision,
-      patch: { op: 'sheet.capture', grid: grid.capture() } }, signal), true);
+    const result = await change(() => {
+      state.sending = { version, done: send(snapshot.revision, grid.capture()) };
+      return state.sending.done;
+    }, true);
+    state.sending = undefined;
     // A later edit may land while the prior capture is being published.
     if (result && editVersion === version) {
       state.dirty = state.failed = false;
@@ -143,15 +153,41 @@ function sheetEditor({ root, state, bindings, target, loadGrid, appearance, read
     }
   }
 
+  function close() {
+    removeGrid?.();
+    removeCharts?.();
+    removeGrid = removeCharts = undefined;
+  }
+
+  /** Commits an open cell edit, then saves the workbook after any save that is still running. */
+  async function saveLatest({ grid, sending, snapshot }) {
+    let workbook;
+    try {
+      if (grid.editing()) await grid.finishEditing?.({});
+      workbook = grid.capture();
+    } finally {
+      close();
+    }
+    const { revision } = sending ? await sending.done : snapshot;
+    return send(revision, workbook);
+  }
+
+  function destroy() {
+    view.clearTimeout(state.timer);
+    const { grid, dirty, sending, snapshot } = state;
+    if (!grid || !dirty) return close();
+    const saved = sending?.version === editVersion && !grid.editing();
+    const saving = saved ? sending.done : saveLatest(state);
+    if (saved) close();
+    saving.catch(() => {});
+    onLeaveSave?.(saving, { id: target.ref, title: snapshot.title });
+  }
+
   state.selection.publish = next => {
     state.selection.current = next;
     bindings.select?.({ ...target, title: state.snapshot.title, ...next });
   };
-  return { render, change, save, destroy() {
-    view.clearTimeout(state.timer);
-    removeGrid?.();
-    removeCharts?.();
-  } };
+  return { render, change, save, destroy };
 }
 
 function editorTransport(invoke) {
@@ -223,7 +259,7 @@ export function mountOfficeSpreadsheets({ root, invoke, page }, options = {}) {
   const refresh = () => load(false);
   const editor = sheetEditor({ root, state, bindings, target, loadGrid: options.loadGrid,
     appearance: options.appearance ?? (() => ({ ...systemAppearance(root), ...localeOverride(options.locale) })), readOnly: options.readOnly, full: root.dataset.office === 'true',
-    t, mountChart: options.mountChart, report, signal });
+    t, mountChart: options.mountChart, report, signal, onLeaveSave: options.onLeaveSave });
   actions({ root, state, bindings, target, change: editor.change, save: editor.save, report, signal });
   renderChrome(root, state, t, bindings);
   const ready = refresh();
@@ -240,11 +276,11 @@ export function createSpreadsheetPageAdapter(options = {}) {
   const list = options.list ?? (({ invoke, query, signal }) => invoke('sheet_list', query, { signal }));
   return {
     async mount(context) {
-      const { root, route, signal, invoke, locale, t } = context;
+      const { root, route, signal, invoke, locale, t, onLeaveSave } = context;
       if (route.view === 'list') return mountSpreadsheetList(context, list, options.actions);
       root.innerHTML = spreadsheetFragment;
       const editor = mountOfficeSpreadsheets({ root: root.firstElementChild, invoke }, {
-        ...options, locale, t: message => {
+        ...options, onLeaveSave, locale, t: message => {
           const translated = t(message);
           return translated === message ? spreadsheetCopy(locale, message) : translated;
         }, target: route.params,

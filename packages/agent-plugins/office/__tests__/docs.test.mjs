@@ -99,6 +99,54 @@ test('mounts an editor, synchronizes live edits and reviews saved suggestions', 
   assert.equal(destroyed, true);
 });
 
+/** One open document in the Office shell. `type` changes its text as a user would. */
+async function openDocument(t, edit) {
+  const { window } = new JSDOM('<main></main>');
+  const target = { ref: 'plan' };
+  const failures = [];
+  let html = '<p>Opening</p>';
+  let type;
+  const docs = { open: async () => ({ target, html, revision: 1, title: 'Plan', canUndo: false, pending: 0 }), edit };
+  const loadEditor = async () => ({ mountEditor: ({ onChange }) => {
+    type = next => { html = next; onChange(next); };
+    return { render() {}, read: () => ({ html, revision: 1, selection: null }), destroy() { html = undefined; } };
+  } });
+  const root = window.document.querySelector('main');
+  const office = mountOffice({ root }, {
+    loaders: { docs: async () => createDocsPage({ docs, loadEditor }), slides: async () => ({ mount() {} }) },
+    initial: { piece: 'docs', view: 'editor', params: target }, onSaveFailed: failure => failures.push(failure),
+  });
+  t.after(office.destroy);
+  await office.ready;
+  const click = label => [...root.querySelectorAll('button')].find(button => button.textContent === label).click();
+  return { office, failures, type, click };
+}
+
+test('saves unsaved text once when the document closes and reports a conflict', async t => {
+  const edits = [];
+  const saved = await openDocument(t, async input => { edits.push(input); return { ...input, revision: 2, pending: 0 }; });
+  saved.type('<p>Typed</p>');
+  saved.click('Suggestion mode');
+  await saved.office.open('slides');
+  assert.deepEqual(edits, [{ ref: 'plan', expectedRevision: 1, suggestion: true,
+    patch: { op: 'doc.edit', html: '<p>Typed</p>', review: true } }]);
+
+  const running = Promise.withResolvers();
+  let writes = 0;
+  const conflicted = await openDocument(t, () => { writes += 1; return running.promise; });
+  conflicted.type('<p>Typed</p>');
+  conflicted.click('Save document');
+  await conflicted.office.open('slides');
+  running.reject(Object.assign(new Error('Changed elsewhere.'), { code: 'revision-conflict' }));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(writes, 1);
+  assert.deepEqual(conflicted.failures, [{ piece: 'docs', code: 'revision-conflict', message: 'Changed elsewhere.', id: 'plan', title: 'Plan' }]);
+
+  const untouched = await openDocument(t, () => assert.fail('Nothing changed.'));
+  await untouched.office.open('slides');
+  assert.deepEqual(untouched.failures, []);
+});
+
 test('routes only the deleting branch of the legacy trash command to the host action', async () => {
   const calls = [];
   const binding = bindDocumentTools({

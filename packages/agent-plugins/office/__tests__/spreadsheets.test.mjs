@@ -86,21 +86,32 @@ function followedSheet() {
   };
   const root = window.document.querySelector('section');
   const target = { ref: 'budget' };
-  const sheet = { window, settle, tick, revision: 1, opened: 0, mounted: 0, unsubscribed: 0, editing: false, patches: [],
-    hold: undefined, grid: undefined, notify: undefined, title: () => root.querySelector('[data-title]').textContent };
+  const sheet = { window, settle, tick, revision: 1, opened: 0, mounted: 0, disposed: 0, unsubscribed: 0, value: 'first', cells: undefined, editing: false, patches: [],
+    hold: undefined, sending: undefined, left: [], grid: undefined, notify: undefined, title: () => root.querySelector('[data-title]').textContent };
   const snapshot = () => ({ title: 'Budget ' + sheet.revision, revision: sheet.revision, pending: 0, canUndo: false, charts: [],
     workbook: { format: 'xlsx', worksheets: [{ name: 'Data', rows: 1, columns: 1, cells: [] }] } });
   sheet.app = mountOfficeSpreadsheets({ root }, {
     target,
+    onLeaveSave: (saving, file) => sheet.left.push({ saving, file }),
     appearance: () => ({ locale: 'en', dark: false }),
     bindings: {
       open: async () => { sheet.opened++; await sheet.hold; return snapshot(); },
-      patch: async input => { sheet.patches.push(input.revision); sheet.revision++; return snapshot(); },
+      patch: async (input, signal) => {
+        sheet.patches.push(input.revision);
+        sheet.cells = input.patch.grid;
+        await sheet.sending;
+        assert.equal(signal.aborted, false);
+        if (input.revision !== sheet.revision) throw Object.assign(new Error('Changed elsewhere.'), { code: 'revision-conflict' });
+        sheet.revision++;
+        return snapshot();
+      },
     },
     loadGrid: async () => options => {
       sheet.mounted++;
       sheet.grid = options;
-      return { selection: () => undefined, capture: () => ({}), editing: () => sheet.editing, setDark() {}, setLocale() {}, dispose() {} };
+      return { selection: () => undefined, capture: () => sheet.value, editing: () => sheet.editing,
+        finishEditing: async () => { sheet.editing = false; sheet.value = 'finished cell'; },
+        setDark() {}, setLocale() {}, dispose() { sheet.disposed++; } };
     },
     subscribe: (subscribed, changed) => {
       assert.deepEqual(subscribed, target);
@@ -168,5 +179,60 @@ test('keeps the grid when an outside change left the workbook as it was', async 
   assert.equal(sheet.opened, 2);
   assert.equal(sheet.mounted, 1);
   sheet.app.destroy();
+  sheet.window.close();
+});
+
+async function editedSheet() {
+  const sheet = followedSheet();
+  await sheet.app.ready;
+  await sheet.settle();
+  sheet.grid.onChange();
+  return sheet;
+}
+
+test('saves the last edits when the page closes, including an open cell', async () => {
+  const typed = await editedSheet();
+  typed.app.destroy();
+  assert.equal(typed.disposed, 1);
+  assert.deepEqual(typed.left.map(({ file }) => file), [{ id: 'budget', title: 'Budget 1' }]);
+  await typed.left[0].saving;
+  assert.equal(typed.cells, 'first');
+
+  const open = await editedSheet();
+  open.editing = true;
+  open.app.destroy();
+  await open.left[0].saving;
+  assert.equal(open.cells, 'finished cell');
+  assert.equal(open.disposed, 1);
+
+  const untouched = followedSheet();
+  await untouched.app.ready;
+  untouched.app.destroy();
+  assert.deepEqual(untouched.left, []);
+  for (const { window } of [typed, open, untouched]) window.close();
+});
+
+test('a closing page keeps a running save and adds the edits made after it', async () => {
+  for (const later of [false, true]) {
+    const sheet = await editedSheet();
+    let release;
+    sheet.sending = new Promise(resolve => { release = resolve; });
+    await sheet.tick();
+    assert.deepEqual(sheet.patches, [1]);
+    if (later) { sheet.value = 'second'; sheet.grid.onChange(); }
+    sheet.app.destroy();
+    release();
+    await sheet.left[0].saving;
+    assert.deepEqual(sheet.patches, later ? [1, 2] : [1]);
+    assert.equal(sheet.cells, later ? 'second' : 'first');
+    sheet.window.close();
+  }
+});
+
+test('reports the edits of a closing page that lost to a newer revision', async () => {
+  const sheet = await editedSheet();
+  sheet.revision = 2;
+  sheet.app.destroy();
+  await assert.rejects(sheet.left[0].saving, { code: 'revision-conflict' });
   sheet.window.close();
 });
