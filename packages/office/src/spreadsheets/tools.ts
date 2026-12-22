@@ -1,4 +1,4 @@
-import { defineTool, type ToolPolicy, type ToolRegistry } from '@jini-ai/core';
+import { defineTool, type ToolApprovalFormatter, type ToolPolicy, type ToolRegistry } from '@jini-ai/core';
 import { frozenDescriptions } from './tool-copy.js';
 import { z } from 'zod';
 import type { RevisionMatch, SourceRef } from '../storage.js';
@@ -118,8 +118,9 @@ export type SpreadsheetTool = {
   id: string;
   description: string;
   inputSchema: z.core.JSONSchema.JSONSchema;
-  risk: 'read' | 'local-reversible' | 'delete';
+  risk: 'read' | 'local-reversible' | 'delete' | 'destructive';
   uiOnly?: boolean | undefined;
+  summarizeApproval?: ToolApprovalFormatter | undefined;
   execute(input: unknown, caller: SpreadsheetCaller): Promise<unknown>;
 };
 
@@ -158,24 +159,43 @@ function defaults(op: SheetPatch['op'], selected: Resolved) {
   return { range: selected.range, sheet: selected.sheet };
 }
 
-function editTool(host: SpreadsheetToolHost, op: SheetPatch['op'], description: string) {
+function editTool(host: SpreadsheetToolHost, op: SheetPatch['op'], description: string,
+  variant: { id?: string; fields?: z.ZodObject; fixed?: Record<string, unknown> } = {}) {
   const base = sheetPatchSchema.options.find(option => option.shape.op.value === op)! as z.ZodObject;
-  const patchFields = base.omit({ op: true });
+  const patchFields = variant.fields ?? base.omit({ op: true });
   const range = patchFields.shape['range'];
   const schema = (range ? patchFields.extend({ range: range.optional() }) : patchFields).extend(versioned.shape);
-  return define(op, description, schema, async (data, caller) => {
+  return define(variant.id ?? op, description, schema, async (data, caller) => {
     const { id, node, officeId, revision } = versioned.parse({ id: data.id, node: data.node, officeId: data.officeId, revision: data.revision });
     const fields = schema.omit({ id: true, node: true, officeId: true, revision: true }).parse(Object.fromEntries(
       Object.entries(data).filter(([key]) => !['id', 'node', 'officeId', 'revision'].includes(key)),
     ));
     const selected = await host.resolve({ id, node, officeId }, caller);
-    const patch = sheetPatchSchema.safeParse({ ...defaults(op, selected), ...fields, op });
+    const patch = sheetPatchSchema.safeParse({ ...defaults(op, selected), ...fields, ...variant.fixed, op });
     if (!patch.success) throw new OfficeError('invalid-range', patch.error.message, { cause: patch.error });
     const next = await host.workbooks.edit({ ref: selected.ref, expectedRevision: revision, patch: patch.data });
     if (next.revision !== revision) host.recordUndo?.(caller, () => host.workbooks.undo({ ref: selected.ref, expectedRevision: next.revision }));
     return editReply(selected, next);
   }, 'local-reversible');
 }
+
+// Removing a tab is its own tool so that it alone asks a person; rename and move stay uninterrupted.
+function sheetTabTools(host: SpreadsheetToolHost): SpreadsheetTool[] {
+  const manage = sheetPatchSchema.options.find(option => option.shape.op.value === 'sheet.manage_sheet')! as z.ZodObject;
+  return [
+    editTool(host, 'sheet.manage_sheet', 'Rename or reorder a worksheet tab.',
+      { fields: manage.omit({ op: true }).extend({ action: z.enum(['rename', 'move']) }) }),
+    { ...editTool(host, 'sheet.manage_sheet', 'Delete a worksheet tab.',
+      { id: 'sheet.delete_sheet', fields: z.strictObject({ sheet: sheetName }), fixed: { action: 'delete' } }),
+      risk: 'destructive', summarizeApproval: summarizeSheetDeletion },
+  ];
+}
+
+const summarizeSheetDeletion: ToolApprovalFormatter = ({ input }) => {
+  const { sheet, revision } = z.looseObject({ sheet: sheetName, revision: z.number() }).parse(input);
+  return { summary: 'Delete the worksheet tab and its charts.',
+    facts: [{ label: 'Worksheet', value: sheet }, { label: 'Revision', value: String(revision) }] };
+};
 
 function editReply(selected: Resolved, next: Awaited<ReturnType<WorkbookPort['open']>>) {
   return { ...replyTarget(selected), revision: next.revision, pending: next.pending,
@@ -237,7 +257,7 @@ export function buildSpreadsheetTools(host: SpreadsheetToolHost): SpreadsheetToo
     editTool(host, 'sheet.add_sheet', 'Add a named worksheet tab.'),
     editTool(host, 'sheet.add_chart', 'Plot two adjacent columns as a chart.'),
     editTool(host, 'sheet.format', 'Format, style, merge, size, hide or freeze cells, rows and columns.'),
-    editTool(host, 'sheet.manage_sheet', 'Rename, delete or reorder a worksheet tab.'),
+    ...sheetTabTools(host),
     editTool(host, 'sheet.recalc', 'Recalculate workbook formulas.'),
   ];
 }
@@ -261,7 +281,10 @@ export function registerSpreadsheetTools(registry: ToolRegistry, host: Spreadshe
     if (tool.uiOnly) continue;
     registry.register({
       descriptor: defineTool({ id: tool.id, purpose: tool.description, description: registryDescription(tool),
-        inputSchema: tool.inputSchema, readOnly: tool.risk === 'read' }),
+        inputSchema: tool.inputSchema, readOnly: tool.risk === 'read',
+        ...(tool.risk === 'destructive' && { requiresConfirmation: true, sideEffects: 'mutates-durable-state' as const,
+          metadata: { title: 'Delete worksheet', actionVerb: 'Delete', approval: { class: 'delete' as const, confirmation: 'plan' as const } } }) }),
+      ...(tool.summarizeApproval && { summarizeApproval: tool.summarizeApproval }),
       policy,
       handler: ({ input, run, signal }) => tool.execute(input, { runId: run.id, signal }),
     });

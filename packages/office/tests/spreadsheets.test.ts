@@ -1,9 +1,9 @@
-import { createToolRegistry } from '@jini-ai/core';
+import { createToolRegistry, type ToolRegistry } from '@jini-ai/core';
 import { readXlsx } from '@jini-ai/file-processor/read/xlsx';
 import { xlsxExporter } from '@jini-ai/file-processor/write/xlsx';
 import { detectCsvDelimiter } from '@jini-ai/file-processor/csv-dialect';
 import ExcelJS from 'exceljs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { bounds, createSheets, createSpreadsheetLibrary, createWorkbookPort, type WorkbookRef, type WorkbookRow } from '../src/spreadsheets.js';
 import type { ArtifactRef } from '../src/export.js';
 import type { SourceRef } from '../src/storage.js';
@@ -157,6 +157,17 @@ describe('spreadsheet compatibility', () => {
     expect(book.workbook.worksheets.map(sheet => sheet.name)).toEqual(["Bob's Q1"]);
   });
 
+  it('asks a person before an agent deletes a worksheet tab', () => {
+    const register = vi.fn();
+    registerSpreadsheetTools({ register } as unknown as ToolRegistry, {} as SpreadsheetToolHost, { authorize: () => 'allow' });
+    const registered = (id: string) => register.mock.calls.find(([entry]) => entry.descriptor.id === id)![0];
+    expect(registered('sheet.delete_sheet').descriptor).toMatchObject({
+      readOnly: false, requiresConfirmation: true, metadata: { approval: { class: 'delete', confirmation: 'plan' } },
+    });
+    expect(registered('sheet.manage_sheet').descriptor.requiresConfirmation).toBeUndefined();
+    expect(registered('sheet.manage_sheet').descriptor.inputSchema.properties.action.enum).toEqual(['rename', 'move']);
+  });
+
   it('exposes the frozen IDs and applies a saved edit to the active selection', async () => {
     const workbooks = fixture();
     await workbooks.create({ ref, title: 'Budget' });
@@ -169,7 +180,7 @@ describe('spreadsheet compatibility', () => {
       tools.filter(tool => !tool.uiOnly).map(tool => tool.id).sort(),
     );
     expect(tools.map(tool => tool.id).sort()).toEqual([
-      'sheet.add_chart', 'sheet.add_rows', 'sheet.add_sheet', 'sheet.create', 'sheet.duplicate', 'sheet.format',
+      'sheet.add_chart', 'sheet.add_rows', 'sheet.add_sheet', 'sheet.create', 'sheet.delete_sheet', 'sheet.duplicate', 'sheet.format',
       'sheet.inspect', 'sheet.list', 'sheet.listLocal', 'sheet.manage_sheet', 'sheet.open', 'sheet.openLocal', 'sheet.query', 'sheet.read_range',
       'sheet.recalc', 'sheet.rename', 'sheet.saveResult', 'sheet.setRange', 'sheet.set_range', 'sheet.trash', 'sheet.undo',
     ]);
