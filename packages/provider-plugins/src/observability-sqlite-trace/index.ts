@@ -51,7 +51,7 @@ function failureObservabilityOptions(optional: Readonly<Record<string, unknown>>
 
 /** Opens the plugin's own file and returns the one store both ports write through. */
 function createTraceStore(required: Readonly<Record<string, unknown>>, optional: Readonly<Record<string, unknown>> = {}): SqliteTraceStore {
-  const { path, app, scenario, commit, capture, retention } = readSqliteTraceConfiguration({ settings: required });
+  const { path, app, scenario, commit, capture, errorText, retention } = readSqliteTraceConfiguration({ settings: required });
   const open = optionalFunction<OpenSqliteTraceDatabase>({ bag: optional, name: 'open' });
   if (open === undefined) {
     throw new SqliteTraceProviderConfigError({ details: 'optional.open is missing: pass open(path) from the host driver (see README).' });
@@ -59,7 +59,7 @@ function createTraceStore(required: Readonly<Record<string, unknown>>, optional:
   const exactSecrets = optionalStringList({ bag: optional, name: 'exactSecrets' });
   const onFailure = optionalFunction<(event: SqliteTraceDiagnostic) => void>({ bag: optional, name: 'onFailure' });
   const resourceSampling = optionalObject<ResourceSamplerOptions>({ bag: optional, name: 'resourceSampling' });
-  return createSqliteTraceStore({ open, path, tags: { app, scenario, commit }, capture, ...(retention === undefined ? {} : { retention }), ...(exactSecrets === undefined ? {} : { exactSecrets }) }, {
+  return createSqliteTraceStore({ open, path, tags: { app, scenario, commit }, capture, errorText, ...(retention === undefined ? {} : { retention }), ...(exactSecrets === undefined ? {} : { exactSecrets }) }, {
     ...failureObservabilityOptions(optional),
     ...(onFailure === undefined ? {} : { onFailure }),
     ...(resourceSampling === undefined ? {} : { resourceSampling }),

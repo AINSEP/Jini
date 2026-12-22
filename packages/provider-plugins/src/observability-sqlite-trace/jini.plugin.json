@@ -52,8 +52,9 @@
               { "value": "metadata", "label": "Metadata" },
               { "value": "full", "label": "Full" }
             ],
-            "hint": "Full keeps redacted prompt, response and tool text; metadata keeps character counts only."
-          }
+            "hint": "Full keeps redacted prompt, response and tool text and error messages; metadata keeps character counts, and error types and code locations without their messages."
+          },
+          { "name": "errorText", "label": "Error text", "default": "type", "options": [{ "value": "type", "label": "Type only" }, { "value": "redacted", "label": "Redacted message" }], "hint": "Used when content capture is not full. Redacted message keeps error messages after secrets are removed; they can still hold text from a request." }
         ]
       },
       {
@@ -66,7 +67,9 @@
           { "name": "path", "label": "SQLite file", "required": true, "hint": "A separate trace file, never the application database." },
           { "name": "app", "label": "App tag", "hint": "Stored on every row. Defaults to jini." },
           { "name": "scenario", "label": "Scenario tag", "hint": "Stored on every row. Defaults to default." },
-          { "name": "commit", "label": "Commit tag", "hint": "Stored on every row. Defaults to unknown." }
+          { "name": "commit", "label": "Commit tag", "hint": "Stored on every row. Defaults to unknown." },
+          { "name": "capture", "label": "Content capture", "default": "full", "options": [{ "value": "off", "label": "Off" }, { "value": "metadata", "label": "Metadata" }, { "value": "full", "label": "Full" }], "hint": "Full stores reported error messages and stacks; otherwise only error types and code locations." },
+          { "name": "errorText", "label": "Error text", "default": "type", "options": [{ "value": "type", "label": "Type only" }, { "value": "redacted", "label": "Redacted message" }], "hint": "Used when content capture is not full. Redacted message keeps error messages after secrets are removed; they can still hold text from a request." }
         ]
       }
     ]

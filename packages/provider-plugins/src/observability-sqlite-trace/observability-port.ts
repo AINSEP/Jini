@@ -7,6 +7,7 @@ import type {
 import type { BudgetRecord, GuardIncidentRecord, SpanEnd } from './contract.js';
 import { assertBudget, assertGuardIncident, describeGuardIncident, guardAttributes, guardDetails } from './memory-events.js';
 import type { SqliteTraceStore } from './store.js';
+import { errorEvidence } from './error-evidence.js';
 
 /** Host seams: a clock and an id source, so spans are deterministic in tests. */
 export interface SqliteTraceObservabilityOptions {
@@ -189,8 +190,7 @@ function errorReporter({ store, now, mint, scope }: {
       synthetic: context.synthetic,
       operation: context.operation, label: context.label, level: context.level,
       traceId: trace?.traceId, spanId: trace?.spanId,
-      message: error instanceof Error ? error.message : String(error),
-      stack: error instanceof Error ? error.stack : undefined,
+      ...errorEvidence({ error, keepMessage: store.capture === 'full' || store.errorText === 'redacted' }),
       attributes: context.attributes,
       exactSecrets: context.exactSecrets,
       occurredAt: now(),

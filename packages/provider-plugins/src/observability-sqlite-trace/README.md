@@ -242,7 +242,16 @@ const { errorId } = reporter.record({ error, step, operation, tracker });
 
 - `path` (required) — the trace file.
 - `app`, `scenario`, `commit` — tag columns on every row (defaults `jini`, `default`, `unknown`).
-- `capture` (AI trace only) — `off`, `metadata` or `full` (default `full`).
+- `capture` — `off`, `metadata` or `full` (default `full`).
+- `errorText` — `type` (default) or `redacted`. Applies to reported errors when `capture` is not `full`.
+
+**Metadata and off traces no longer hold error messages.** A reported error keeps its type,
+its code, its ids and the code locations of its stack, including those of `cause` and
+`AggregateError` members. Set `errorText: 'redacted'` to keep the message and stack after
+secret redaction; a message can still hold text from someone's request. Guard incident
+messages are written by the guard and stay. Other caller-supplied values are stored as
+given, after secret redaction: span names and attributes, request paths, tags and a guard
+`message` the host passes itself.
 
 ## Reading a run
 

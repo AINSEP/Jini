@@ -19,6 +19,7 @@ export interface OpenSqliteTraceSettings {
   scenario?: string;
   commit?: string;
   capture?: 'off' | 'metadata' | 'full';
+  errorText?: 'type' | 'redacted';
   maxAgeMs?: number;
   maxBytes?: number;
 }

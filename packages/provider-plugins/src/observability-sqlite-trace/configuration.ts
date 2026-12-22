@@ -2,11 +2,13 @@ import { PluginProviderStartupError } from '@jini-ai/core/contracts/plugin-sdk';
 import type { AiContentCapture } from '@jini-ai/core/contracts/ai-trace';
 import type { TraceRetention } from './retention.js';
 import type { SqliteTraceTags } from './contract.js';
+import type { TraceErrorText } from './error-evidence.js';
 
 /** The settings shared by both provider entries of this plugin. */
 export interface SqliteTraceSettings extends SqliteTraceTags {
   readonly path: string;
   readonly capture: AiContentCapture;
+  readonly errorText: TraceErrorText;
   readonly retention?: TraceRetention;
 }
 
@@ -30,6 +32,12 @@ function captureOf({ value }: { value: unknown }): AiContentCapture {
   const capture = value === undefined ? 'full' : value;
   if (capture === 'off' || capture === 'metadata' || capture === 'full') return capture;
   throw new TypeError("capture must be 'off', 'metadata' or 'full'");
+}
+
+function errorTextOf({ value }: { value: unknown }): TraceErrorText {
+  if (value === undefined || value === '') return 'type';
+  if (value === 'type' || value === 'redacted') return value;
+  throw new TypeError("errorText must be 'type' or 'redacted'");
 }
 
 class SqliteTraceRetentionConfigError extends RangeError {
@@ -72,5 +80,6 @@ export function readSqliteTraceConfiguration(required: { readonly settings: Read
     scenario: textOf({ value: settings.scenario, name: 'scenario' }, { fallback: 'default' }),
     commit: textOf({ value: settings.commit, name: 'commit' }, { fallback: 'unknown' }),
     capture: captureOf({ value: settings.capture }),
+    errorText: errorTextOf({ value: settings.errorText }),
   };
 }
