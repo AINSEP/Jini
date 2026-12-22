@@ -63,6 +63,34 @@ test('times out a running process and rejects a pre-aborted launch with the reas
   await expect(run('', { signal: AbortSignal.abort(reason), started: () => { throw new Error('spawned'); } })).rejects.toBe(reason);
 });
 
+const stderrTail = '0'.repeat(8189) + 'XYZ';
+const writeStderr = "require('node:fs').writeSync(2, '0'.repeat(9000) + 'XYZ');";
+
+test('retains bounded stderr on timeout without changing the refusal', async () => {
+  const execution = run(writeStderr + 'setInterval(() => {}, 500)', { timeout: 1000 });
+  await expect(execution).rejects.toEqual(new ProgramRefusal('timeout', 'deadline'));
+  expect(execution.stderr).toBe(stderrTail);
+});
+
+test('retains bounded stderr on overflow without changing the refusal', async () => {
+  const execution = run(writeStderr + "setTimeout(() => process.stdout.write('overflow'), 100)", { maxStdout: 1 });
+  await expect(execution).rejects.toEqual(new ProgramRefusal('overflow', 'output limit'));
+  expect(execution.stderr).toBe(stderrTail);
+});
+
+test.each([Object.freeze(new Error('cancelled')), 'cancelled', null])(
+  'retains bounded stderr when aborting with %s',
+  async reason => {
+    const controller = new AbortController();
+    const execution = run(writeStderr + "setTimeout(() => process.stdout.write('ready'), 100); setInterval(() => {}, 500)", {
+      signal: controller.signal,
+      output: () => controller.abort(reason),
+    });
+    await expect(execution).rejects.toBe(reason);
+    expect(execution.stderr).toBe(stderrTail);
+  },
+);
+
 test('interactive stdin receives data and safely discards writes after exit', async () => {
   let writer: ProgramInput | undefined;
   const result = await run('process.stdin.pipe(process.stdout)', {

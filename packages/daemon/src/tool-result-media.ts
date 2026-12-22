@@ -99,6 +99,10 @@ function confirmationDenialContent({ errorCode, error }: ToolExecutionResult): s
   return errorCode && error ? error : 'Tool execution denied during confirmation.';
 }
 
+function policyDenialContent({ errorCode, error }: ToolExecutionResult): string {
+  return (errorCode && error) || 'Tool execution denied by policy.';
+}
+
 /**
  * Maps a `ToolExecutionResult`'s status to the visible output or failure reason returned
  * by the delegated-tool bridge.
@@ -108,7 +112,7 @@ export function resultContent({ result }: { readonly result: ToolExecutionResult
     case 'completed':
       return serializeDelegatedToolOutput({ output: result.output });
     case 'denied':
-      return 'Tool execution denied by policy.';
+      return policyDenialContent(result);
     case 'confirmation-denied':
       return confirmationDenialContent(result);
     case 'timed-out':

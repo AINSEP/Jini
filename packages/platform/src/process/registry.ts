@@ -1,6 +1,6 @@
 import { constants } from "node:os";
 import type { ChildProcess } from "node:child_process";
-import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { createConsoleLogger } from "@jini-ai/core/primitives/logger";
 import { createProviderRegistry } from "@jini-ai/core/provider-registry";
 
 export const QUIT_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;

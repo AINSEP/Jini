@@ -1,25 +1,32 @@
 [
   {
     "name": "external_mcp_list",
-    "description": "Lists this workspace's configured external MCP servers: id, label, transport, auth mode, enabled state, allowed tool names, which environment variable NAMES are set (never their values), and — for an OAuth-authenticated connection — its status ('disconnected' | 'pending' | 'connected' | 'needs_reauth'). Call this before external_mcp_save to check whether an id already exists (and see its current values before proposing an update), and after external_mcp_oauth_connect / external_mcp_oauth_poll_device to detect whether a browser sign-in the human completed has actually landed — that is the ENTIRE mechanism for detecting an authorization_code connect's completion; there is no separate 'wait for it' tool. Never contains a credential value, a client secret, or an access/refresh token. Has no side effects and can be safely repeated.",
+    "purpose": "List configured external MCP servers, their settings, env var names, and OAuth status.",
+    "description": "Lists this workspace's configured external MCP servers with their serverId, label, transport, authMode, enabled state, allowedToolNames, writeAllowedToolNames, configured environment variable names (never values), and OAuth status ('disconnected' | 'pending' | 'connected' | 'needs_reauth').\nUse when: Inspecting existing external MCP servers before calling external_mcp_save, or checking oauth.status after a human completes a browser authorization_code sign-in started by external_mcp_oauth_connect.\nDon't use when: Checking which remote tools are actually admitted to the assistant's live roster — use external_mcp_get_admissions instead; testing live server reachability — use external_mcp_test_connection or external_mcp_probe_connection instead; creating or updating a server — use external_mcp_save instead.\nArguments: Takes no arguments (empty object {}). Any unexpected property is rejected.\nReturns: { servers } — array of server views without any credential values, client secrets, or OAuth tokens.\nSide effects: None; read-only repository lookup that never unseals stored secrets.\nFails when: Caller lacks admin.integrations.manage permission (ForbiddenError) or passes unexpected input fields (ToolInputError).\nKeywords: list mcp servers, connected integrations, check oauth status. Examples: \"Which external MCP servers are connected?\" \"Did my sign-in to that external integration finish?\"",
     "sideEffects": "none",
     "authorization": {
       "permission": "admin.integrations.manage"
     },
+    "inputExample": {},
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
       "properties": {}
-    },
-    "inputExample": {}
+    }
   },
   {
     "name": "external_mcp_save",
-    "description": "Proposes creating or updating one external MCP server. Existing-source access-only changes (enabled, allowedToolNames, writeAllowedToolNames) show one fixed approval card and preserve stored credentials. Connection setup shows the human a credential form before anything is written — THIS NEVER SAVES SILENTLY. Call acme_list_servers first if you are updating an existing id, so the human sees accurate current values rather than blanks for anything you did not restate. The form the human sees is generated from the fields YOU pass: decide transport and authMode through ordinary conversation before calling this (ask the human, or infer from what they already told you), because the form's shape is fixed once generated and cannot change after the fact. Never pass a credential, API key, token, or client secret as an argument to this tool — there are no such properties on this schema, and the human types any secret directly into the rendered form, never through you. Returns one of: { saved: true, server } once the human confirms and the write succeeds; { saved: false, cancelled: true } if the human declines; { saved: false, reason: 'expired' | 'abandoned', note } if nobody answered in time; { saved: false, reason: 'invalid', message, field } if the human's submitted form failed validation (tell them what to fix and call this again).",
+    "purpose": "Propose creating or updating an external MCP server through human confirmation.",
+    "description": "Proposes creating or updating an external MCP server configuration or changing an existing server's access grants through a human approval card or secure credential form; never saves silently.\nUse when: Adding a new external MCP server, updating an existing server's endpoint/command/auth settings, or toggling enabled, allowedToolNames, and writeAllowedToolNames Call acme_list_servers first if you are updating an existing id.\nDon't use when: Reading configured servers — use acme_list_servers instead; starting OAuth sign-in for a saved OAuth server — use external_mcp_oauth_connect instead; testing a saved connection — use external_mcp_test_connection instead.\nArguments: id (required, 1-64 chars) creates a new row or updates an existing one. For access-only updates to an existing source pass enabled, allowedToolNames, and/or writeAllowedToolNames (optional matching transport). For connection setup pass transport ('stdio' | 'streamable_http'), command/args or url, optional label, and authMode ('none' | 'static_env' | 'oauth') plus OAuth/env-name metadata. Never pass secret values (env, accessToken, oauthClientSecret are rejected by schema; the human enters secrets directly in the rendered form). A new stdio server with enabled omitted is saved turned off; the person then turns it on in Acme Settings → Servers.\nReturns: { saved: true, server, connection?, message? } on approval and write (connection is 'connected', 'not_tested', or a probe failure code such as 'MCP_AUTH_REJECTED' or 'MCP_TIMEOUT' on form saves); { saved: false, cancelled: true } if declined; { saved: false, cancelled: false, reason: 'invalid' | 'error', message, field? } on validation/blank/storage failure; { saved: false, cancelled: false, reason: 'expired' | 'abandoned', note } if unanswered or aborted.\nSide effects: Opens a human approval card (for access-only updates, keeping stored credentials untouched) or a secure human credential form (for setup), persists the server row on confirmation, refreshes or lowers the MCP roster, and probes non-stdio connections after saving when a probe is available.\nFails when: Caller lacks admin.integrations.manage permission (ForbiddenError), approving admin session cannot be verified, fields are invalid or list write tools not in allowedToolNames or unverified tool names (ToolInputError / ExternalMcpValidationError), the reviewed row changed before save (ExternalMcpSaveBasisChangedError), or access lowering is rejected (ToolAccessLoweringError).\nKeywords: connect mcp server, save integration, update mcp permissions. Examples: \"Connect my workspace to an external MCP server.\" \"Allow this integration to use the search tool.\"",
     "sideEffects": "mutates-durable-state",
     "authorization": {
       "permission": "admin.integrations.manage"
     },
+    "inputExample": {
+      "id": "example-server",
+      "enabled": false
+    },
+    "usageNotes": "This illustrates an access-only update. Use the actual saved server ID from acme_list_servers.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -119,20 +126,20 @@
           "description": "Only needed when authMode is 'oauth', the grant is 'device_code', and oauthProviderId is unset."
         }
       }
-    },
-    "inputExample": {
-      "id": "example-server",
-      "enabled": false
-    },
-    "usageNotes": "This illustrates an access-only update. Use the actual saved server ID from acme_list_servers."
+    }
   },
   {
     "name": "external_mcp_test_connection",
-    "description": "Tests a saved, enabled hosted external MCP server live (needs the full gateway: it can store data) by connecting once, listing advertised tools and closing. It does not invoke remote tools or change the assistant's live roster. Requires a live-probe service in this session. Refuses a missing service, unknown or disabled server, local-command transport, expired authorization or an unreachable endpoint; a saved configuration alone cannot pass. Only works on a server that has already been saved via external_mcp_save — it takes an id, not a draft configuration, and never launches a local command. Returns { ok: true, body: { tools, probedAt } } after a successful live probe; refusals return { ok: false, reason } or { ok: false, status, body }. OAuth token resolution may contact the authorization provider and persist a refreshed grant. Review the server in settings to resolve a refusal, or use external_mcp_get_admissions to read the assistant's current tool roster.",
+    "purpose": "Test a saved, enabled external MCP server live by connecting and listing its tools.",
+    "description": "Probes a saved, enabled external MCP server once by connecting, listing its advertised tools, and closing.\nUse when: Verifying that an already-saved, enabled external MCP server is reachable and authenticating properly, or checking advertised tools before granting access.\nDon't use when: Reading saved configuration or OAuth status without probing — use external_mcp_list instead; viewing the assistant's live admitted tool roster — use external_mcp_get_admissions instead; running the rate-limited admin probe that throws on failure — use external_mcp_probe_connection instead; saving or updating a server — use external_mcp_save instead.\nArguments: id (required, 1-64 chars) is the saved server ID from external_mcp_list; never accepts a draft configuration or credentials.\nReturns: { ok: true, body: { tools, probedAt } } on a live probe (in a session without live probing, { ok: true } means only that the saved configuration resolves, not that the server is reachable); refusals return { ok: false, reason } for unknown/disabled/unresolvable servers or { ok: false, status, body, credentialSetup? } on probe failure (e.g. MCP_AUTH_REJECTED, MCP_TIMEOUT, MCP_SERVER_UNREACHABLE).\nSide effects: OAuth token resolution may contact the authorization provider and persist a refreshed grant; launches an approved local stdio command when probing stdio; does not invoke remote tools or alter the live assistant roster.\nFails when: Caller lacks admin.integrations.manage permission (ForbiddenError), id is missing or empty (ToolInputError), or the execution signal is aborted before probing.\nKeywords: test mcp connection, verify integration, check mcp server. Examples: \"Test whether my external MCP server connection works.\" \"Check if the connected integration can reach its tools.\"",
     "sideEffects": "mutates-durable-state",
     "authorization": {
       "permission": "admin.integrations.manage"
     },
+    "inputExample": {
+      "id": "example-server"
+    },
+    "usageNotes": "Use the ID of a saved server from the current workspace's external MCP list.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -147,19 +154,20 @@
           "description": "An already-configured server's id."
         }
       }
-    },
-    "inputExample": {
-      "id": "example-server"
-    },
-    "usageNotes": "Use the ID of a saved hosted server from the current workspace's external MCP list."
+    }
   },
   {
     "name": "external_mcp_oauth_connect",
-    "description": "Starts an OAuth authorization for an already-saved, OAuth-authenticated server (authMode 'oauth' — save it with external_mcp_save first). Returns either { kind: 'redirect_required', authorizationUrl, expiresAt } — hand the human this exact URL to open in their own browser and tell them to sign in there; you cannot complete this step for them — or { kind: 'device_code', userCode, verificationUri, verificationUriComplete, expiresAt, intervalSeconds } — tell the human to open verificationUri (or verificationUriComplete directly) and enter userCode. Your job ends at handing over that one link or code. For 'redirect_required', detect completion by calling acme_list_servers again after the human says they finished and reading oauth.status ('connected' means it worked). For 'device_code', call external_mcp_oauth_poll_device with the same id — once, not in a tight loop — no sooner than intervalSeconds after this call, and again after each 'pending' response. Throws if the server does not exist, is not authMode 'oauth', or the provider could not be reached — these are real failures the human needs to know about, not something to retry silently.",
+    "purpose": "Start OAuth sign-in for a saved external MCP server and return the link or device code.",
+    "description": "Starts an OAuth authorization flow for an already-saved external MCP server with authMode 'oauth' and returns the sign-in link or device code to hand to the human.\nUse when: Connecting or re-authenticating a saved OAuth external MCP server after saving it with external_mcp_save.\nDon't use when: Polling a started device-code flow — use external_mcp_oauth_poll_device instead; checking whether a browser redirect sign-in finished — use acme_list_servers instead; creating or updating the server configuration — use external_mcp_save instead.\nArguments: id (required, 1-64 chars) is the saved OAuth server ID from acme_list_servers.\nReturns: Either { kind: 'redirect_required', authorizationUrl, expiresAt } (give authorizationUrl to the human, then detect completion by calling acme_list_servers again and checking oauth.status) or { kind: 'device_code', userCode, verificationUri, verificationUriComplete, expiresAt, intervalSeconds } (give the link and userCode to the human, then call external_mcp_oauth_poll_device no sooner than intervalSeconds).\nSide effects: Marks the server's OAuth status as 'pending' and may persist a minted OAuth client identity; does not complete sign-in without human action.\nFails when: Caller lacks admin.integrations.manage permission (ForbiddenError), id is missing/unknown, server is not authMode 'oauth', or authorization_code lacks a public origin (ToolInputError from ExternalMcpValidationError), or no OAuth service is wired / provider is unreachable (Error).\nKeywords: oauth connect mcp, sign in integration, authorize external server. Examples: \"Sign me in to the external MCP server.\" \"Give me the OAuth link to authorize this integration.\"",
     "sideEffects": "mutates-durable-state",
     "authorization": {
       "permission": "admin.integrations.manage"
     },
+    "inputExample": {
+      "id": "example-server"
+    },
+    "usageNotes": "Use the ID of a saved OAuth server from acme_list_servers.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -174,19 +182,20 @@
           "description": "An already-configured server's id."
         }
       }
-    },
-    "inputExample": {
-      "id": "example-server"
-    },
-    "usageNotes": "Use the ID of a saved OAuth server from acme_list_servers."
+    }
   },
   {
     "name": "external_mcp_oauth_poll_device",
-    "description": "Polls a device-code authorization ONCE — call external_mcp_oauth_connect first to start one. Waits for exactly one HTTP round trip and returns immediately; it does not loop or block until the human finishes. Returns { status: 'connected' } once the human has entered the code and approved it — the connection is authorized and ready to use. Returns { status: 'pending', retryAfterSeconds } while still waiting; call this again after that many seconds, not sooner (the provider will otherwise slow you down further). Throws once the authorization is DECLINED, EXPIRED, or the provider fails — these are terminal; do not keep polling after one, tell the human and offer to start over with external_mcp_oauth_connect.",
+    "purpose": "Poll an active external MCP OAuth device-code sign-in once for completion.",
+    "description": "Performs a single HTTP poll for an active device-code OAuth authorization started by external_mcp_oauth_connect and returns immediately without looping.\nUse when: Checking whether the human has approved a device-code OAuth sign-in, waiting at least intervalSeconds or retryAfterSeconds between calls.\nDon't use when: Starting a new OAuth authorization — use external_mcp_oauth_connect instead; checking completion of a browser redirect (authorization_code) sign-in — use external_mcp_list instead.\nArguments: id (required, 1-64 chars) is the same saved OAuth server ID passed to external_mcp_oauth_connect.\nReturns: { status: 'connected' } once authorized and ready to use, or { status: 'pending', retryAfterSeconds } while still waiting.\nSide effects: Persists the granted OAuth token and triggers an MCP roster refresh on 'connected'; resets OAuth state on terminal failure.\nFails when: Caller lacks admin.integrations.manage permission (ForbiddenError), id is missing or empty (ToolInputError), no OAuth service is wired (Error), no flow is active (OAUTH_INVALID_STATE), or approval is declined or expires (OAUTH_ACCESS_DENIED, OAUTH_EXPIRED_TOKEN). Restart a terminal flow with external_mcp_oauth_connect.\nKeywords: poll device code, check oauth approval, finish device login. Examples: \"Check if my device code sign-in went through.\" \"I entered the login code — is the integration connected now?\"",
     "sideEffects": "mutates-durable-state",
     "authorization": {
       "permission": "admin.integrations.manage"
     },
+    "inputExample": {
+      "id": "example-server"
+    },
+    "usageNotes": "Use the same server ID whose device-code sign-in you started.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -201,10 +210,6 @@
           "description": "An already-configured server's id."
         }
       }
-    },
-    "inputExample": {
-      "id": "example-server"
-    },
-    "usageNotes": "Use the same server ID whose device-code sign-in you started."
+    }
   }
 ]

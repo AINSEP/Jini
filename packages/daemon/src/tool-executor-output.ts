@@ -1,4 +1,5 @@
 import { redactSecrets, ToolInputError, type ToolDescriptor } from '@jini-ai/core';
+import type { DenialExplanation } from './denial-explanations.js';
 import { formatNormalizationNotes } from '@jini-ai/core/tool-input-repairs';
 import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
 import { isToolIncidentId, recordToolIncident, ReportedToolError, stampToolIncident, toolIncidentMessage } from './core/tool-incident.js';
@@ -31,8 +32,8 @@ export function createExecutionTerminal(
   { appendEvent }: { appendEvent: ReturnType<typeof createExecutionAppendEvent> },
   { reporter, ownershipOf }: IncidentReporting = {},
 ) {
-  function terminal({ executionId, status, approvalTimedOut }: {
-    executionId: string; status: 'cancelled' | 'denied' | 'confirmation-denied' | 'timed-out'; approvalTimedOut?: true;
+  function terminal({ executionId, status, approvalTimedOut, explanation }: {
+    executionId: string; status: 'cancelled' | 'denied' | 'confirmation-denied' | 'timed-out'; approvalTimedOut?: true; explanation?: DenialExplanation;
   }): ToolExecutionResult {
     if (approvalTimedOut) {
       const error = APPROVAL_TIMEOUT_MESSAGE;
@@ -45,8 +46,8 @@ export function createExecutionTerminal(
       return isToolIncidentId({ value: errorId }) ? stampToolIncident({ result, errorId }) : result;
     }
     // Records a terminal transition that carries no detail and returns its bare result.
-    appendEvent(executionId, status);
-    return { executionId, status };
+    appendEvent(executionId, status, explanation?.error);
+    return { executionId, status, ...explanation };
   }
   return terminal;
 }

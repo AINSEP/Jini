@@ -7,7 +7,7 @@ import type { RunAgentPayload } from "../run-events/entry.js";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 import type { AssistantTransportPorts } from "./transport.js";
 
-interface ByokFrameContext { collected: AgentEvent[]; handlers: RunHandlers; finish: () => void }
+interface ByokFrameContext { collected: AgentEvent[]; handlers: RunHandlers; finish: () => void; providerFailed?: boolean }
 function reportProviderFailure(ctx: ByokFrameContext, payload: unknown): void {
   const failure = fromThrown({ error: payload }, { code: 'BYOK_FAILED' });
   const label = failure.code === 'BYOK_FAILED' ? failure.vendorMessage ?? 'BYOK turn failed' : failureReason({ failure });
@@ -15,6 +15,7 @@ function reportProviderFailure(ctx: ByokFrameContext, payload: unknown): void {
   ctx.collected.push(notice);
   ctx.handlers.onEvent(notice);
   // An error frame carries evidence; only the provider's end frame settles the turn.
+  ctx.providerFailed = true;
   ctx.handlers.onError(Object.assign(new Error(label), { failure, code: failure.code }));
 }
 
@@ -103,24 +104,33 @@ export function handleByokFrame(
   _optional: Record<string, never> = {},
 ): void {
   if (frame.event === "agent") {
-    const payload = JSON.parse(frame.data) as RunAgentPayload;
-    const translated = runEvents.translateRunAgentPayload({ payload }, {});
-    if (translated) {
-      ctx.collected.push(translated);
-      ctx.handlers.onEvent(translated);
-    }
+    handleAgentFrame({ data: frame.data, ctx });
   } else if (frame.event === "error") {
     reportProviderFailure(ctx, JSON.parse(frame.data));
   } else {
     if (frame.event !== "end") return;
-    const notice = runEvents.terminalReasonNotice({ reason: runEvents.readTerminalReason({ raw: frame.data, wrapped: false }, {}), notice: transport.ports.notices.toolStepLimit }, {});
-    if (notice) {
-      ctx.collected.push(notice);
-      ctx.handlers.onEvent(notice);
-    }
-    ctx.handlers.onTurnState?.(providerOutcome(frame.data));
-    ctx.finish();
+    handleEndFrame({ transport, data: frame.data, ctx });
   }
+}
+
+function emitByokEvent(ctx: ByokFrameContext, event: AgentEvent): void {
+  ctx.collected.push(event);
+  ctx.handlers.onEvent(event);
+}
+
+function handleAgentFrame({ data, ctx }: { data: string; ctx: ByokFrameContext }): void {
+  const payload = JSON.parse(data) as RunAgentPayload;
+  const translated = runEvents.translateRunAgentPayload({ payload }, {});
+  if (translated) emitByokEvent(ctx, translated);
+}
+
+function handleEndFrame({ transport, data, ctx }: { transport: TransportCtx; data: string; ctx: ByokFrameContext }): void {
+  const notice = runEvents.terminalReasonNotice({ reason: runEvents.readTerminalReason({ raw: data, wrapped: false }, {}), notice: transport.ports.notices.toolStepLimit }, {});
+  if (notice) emitByokEvent(ctx, notice);
+  const outcome = providerOutcome(data);
+  // A later "stop" does not erase an error already reported in this turn.
+  ctx.handlers.onTurnState?.(ctx.providerFailed && outcome === 'succeeded' ? 'failed' : outcome);
+  ctx.finish();
 }
 
 function providerStatus(value: unknown) {
@@ -162,9 +172,11 @@ export async function consumeByokStream(
   { transport, body, ctx }: { transport: TransportCtx; body: ReadableStream<Uint8Array>; ctx: ByokStreamContext },
   _optional: Record<string, never> = {},
 ): Promise<void> {
+  // One context for the whole stream, so an error frame is remembered at the end frame.
+  const frames: ByokFrameContext = { collected: ctx.collected, handlers: ctx.handlers, finish: ctx.finish };
   try {
     for await (const frame of runEvents.readSseFrames({ body }, {})) {
-      handleByokFrame({ transport, frame, ctx: { collected: ctx.collected, handlers: ctx.handlers, finish: ctx.finish } });
+      handleByokFrame({ transport, frame, ctx: frames });
     }
     ctx.finish();
   } catch (error) {

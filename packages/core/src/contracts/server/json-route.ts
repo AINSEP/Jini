@@ -202,6 +202,16 @@ export function routeErrorOutcome({ answer }: { answer: object }, _optional: Rec
   return (answer as { [routeOutcome]?: RouteOutcome })[routeOutcome];
 }
 
+/** Mark an answer a route built itself: its fault is already recorded (`incident`), or it refuses on
+ *  purpose (`refused`). The transport then writes it unchanged and records nothing more. */
+export function markOwnedRouteAnswer<A extends object>(
+  { answer, outcome }: { answer: A; outcome: 'incident' | 'refused' },
+  _optional: Record<string, never> = {},
+): A {
+  Object.defineProperty(answer, routeOutcome, { value: outcome });
+  return answer;
+}
+
 /** Carry a producer's incident or an explicit typed refusal onto the answer it owns. */
 export function markRouteErrorAnswer<A extends object>(
   { answer, failure }: { answer: A; failure: ServerApiError | ClientFacingError | DescribedFailure },

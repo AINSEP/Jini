@@ -136,6 +136,8 @@ function assertGrantListSize(bytes: number, field: string): void {
  */
 /** @agent-note Pure. Throws only the canonical `ExternalMcpValidationError`, which plugin `classifyError` and sign-in refusal recognize. */
 export function validateExternalMcpToolNames({ names, field }: { names: readonly string[]; field: string }, _options = {}): string[] {
+  // A full grant includes tools first advertised after setup. It is only valid on its own.
+  if (names.length === 1 && names[0] === "*") return ["*"];
   let bytes = 2; // JSON array brackets. Valid names are ASCII and require no escaping.
   for (const name of names) {
     bytes += name.length + 3; // Two quotes and a separator, including a spare byte for the last name.
@@ -171,8 +173,6 @@ function parseToolNameList(raw: string, field: string): string[] {
     .map((part) => part.trim())
     .filter((part) => part.length > 0);
 
-  // A full grant includes tools first advertised after setup.
-  if (names.length === 1 && names[0] === "*") return names;
   return validateExternalMcpToolNames({ names, field });
 }
 

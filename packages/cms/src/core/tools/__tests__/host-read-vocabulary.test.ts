@@ -25,12 +25,12 @@ it("publishes the redirects and widgets tool text with the host's wording, or ne
   const redirects = (hostReads?: HostReadVocabulary) => descriptorText(buildRedirectsToolRegistrations({ deps: {} as RedirectsPackageToolDeps }, { hostReads }));
   const widgets = (hostReads?: HostReadVocabulary) => descriptorText(buildWidgetsToolRegistrations({ deps: { wrapHookRefusals: (handlers: never) => handlers } as unknown as WidgetsPackageToolDeps }, { hostReads }));
   expect(redirects(HOST)).toContain("as returned by redirects_create or host_read.redirect.");
-  expect(widgets(HOST)).toContain("Call host_read.widget_region first to see the current baseVersion");
+  expect(widgets(HOST)).toContain("Read host_read.widget_region first for the version and placement ids");
   expect(widgets(HOST)).toContain("(from host_read.widget_region) to keep editing");
   expect(widgets(HOST)).toContain("content_post_create or host_read.content_post)");
   for (const text of [redirects(), widgets(), redirects(HOST), widgets(HOST)]) expect(text).not.toContain("{{read:");
   expect(redirects()).not.toContain("host_read");
-  expect(widgets()).toContain("Call the widget region read tool first");
+  expect(widgets()).toContain("Read the widget region read tool first");
 });
 
 it("words the term-not-found refusal through the host's vocabulary", async () => {

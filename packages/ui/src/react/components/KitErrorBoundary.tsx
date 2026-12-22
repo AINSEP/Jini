@@ -7,7 +7,7 @@
 // catch lives in `ErrorBoundary` and the translated fallback is supplied by
 // the functional `KitErrorBoundary` wrapper.
 import { Component, createContext, useContext, type ReactElement, type ReactNode } from 'react';
-import { isStaleChunkError, loadErrorText, reloadCurrentTab, staleChunkTitle, STALE_CHUNK_MESSAGE, tryReloadStaleChunk } from '@jini-ai/core/stale-chunk';
+import { isStaleChunkError, loadErrorText, reloadCurrentTab, staleChunkTitle, STALE_CHUNK_MESSAGE } from '@jini-ai/core/stale-chunk';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { tryRecordFailureReference, type ActionFailureReporter } from '@jini-ai/core/errors/reporter';
 
@@ -54,11 +54,8 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
 
   override componentDidCatch(error: unknown): void {
     const { incident, onError, recoverLoad } = this.props;
-    // Only boundaries around lazy loaders may replace a local reset with a document reload.
-    if (shouldRecoverLoad(recoverLoad) && isStaleChunkError(error)) {
-      tryReloadStaleChunk(typeof window === 'undefined' ? undefined : window);
-      return;
-    }
+    // A replaced build is expected, so a loader boundary offers a reload without recording an incident.
+    if (shouldRecoverLoad(recoverLoad) && isStaleChunkError(error)) return;
     const reference = incident && tryRecordFailureReference({ ...incident, error }, { reporter: incident.reporter });
     if (reference) this.setState({ reference });
     orFallbackSync({ work: () => onError?.(error), step: 'Notify UI render observer', fallback: undefined });
@@ -127,9 +124,14 @@ export function KitErrorBoundary({
         const reset = () => { onRetry?.(); retry(); };
         const loadFailed = shouldRecoverLoad(recoverLoad);
         // Chunk failures need a fresh document even if the host supplied a local reset fallback.
-        if (loadFailed && isStaleChunkError(error)) {
+        // React.lazy keeps a rejected import, so a local reset can never load a missing chunk.
+        //
+        // Only boundaries around lazy loaders may replace a local reset with a document reload.
+        // Elsewhere the host's own fallback stays.
+        if (isStaleChunkError(error) && (loadFailed || !fallback)) {
           return <RecoveryNotice title={staleChunkTitle(appName, typeof document === 'undefined' ? undefined : document)} retryLabel="Reload" retry={() => reloadCurrentTab(window)}>
             <p>{STALE_CHUNK_MESSAGE}</p>
+            <p>{reference ? `Error reference: ${reference}` : loadErrorText(error)}</p>
           </RecoveryNotice>;
         }
         // A host fallback may intentionally return null for a failed optional subtree.

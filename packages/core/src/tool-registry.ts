@@ -26,7 +26,7 @@
  * `archived provenance ledger` for the 2026-07-29 hardening note.
  */
 import type { Principal } from './principal.js';
-import type { AgentToolSideEffect, ToolSpendAuthorization, ToolSpendGate, ToolSpendQuote } from './agent-tools.js';
+import type { AgentToolSideEffect, ToolActionGate, ToolSpendAuthorization, ToolSpendGate, ToolSpendQuote } from './agent-tools.js';
 import type { ToolMetadata } from './tool-metadata-types.js';
 import type { JsonValue } from './primitives/json.js';
 import { normalizeToolInput, type ToolInputNormalizer } from './tool-input-normalization.js';
@@ -39,6 +39,8 @@ export interface RunRef {
   /** Trusted host run scope. Never populated from model arguments. */
   readonly scheduled?: true;
   readonly spendGate?: ToolSpendGate;
+  /** Calls approved together with the schedule. Read only on a `scheduled` run. */
+  readonly actionGate?: ToolActionGate;
 }
 
 /**

@@ -6,6 +6,7 @@ import { RoutineExecution } from './execution.js';
 import { effectiveRoutineLimits, missingRoutineHandler, RoutineJobError, routineJobKind } from './handlers.js';
 import type { RoutineHandlerSet, RoutineJobContext, RoutineJobHandler, RoutineJobOutcome } from './handlers.js';
 import { RoutineActiveError, RoutineSlotPendingError } from './routine-errors.js';
+import { createRoutineActionGate } from './action-gate.js';
 import { createMemoryRoutineSpendLedger, createRoutineSpendGate } from './spending.js';
 import type { Routine, RoutinePersistence, RoutineRun, RoutineRunCompletion, RoutineRunHandlerStart, RoutineRunTrigger } from './types.js';
 
@@ -52,6 +53,12 @@ function failureOutcome(error: unknown): RoutineJobOutcome {
 
 function isNotification(outcome: RoutineRunCompletion | RoutineJobOutcome): outcome is RoutineJobOutcome & Required<Pick<RoutineJobOutcome, 'notify'>> {
   return 'notify' in outcome && outcome.notify !== undefined;
+}
+
+/** The person approved the schedule's own runs. Somebody starting it by hand is there to answer a card. */
+function approvedActions({ routine, trigger }: Pick<GenericRunInput, 'routine' | 'trigger'>): Pick<RoutineJobContext, 'actionGate'> {
+  const actions = trigger === 'scheduled' ? routine.grants?.actions : undefined;
+  return actions?.length ? { actionGate: createRoutineActionGate({ actions }) } : {};
 }
 
 export class GenericRoutineRunner {
@@ -192,7 +199,7 @@ export class GenericRoutineRunner {
       routine, input: routine.job?.input, runId, trigger, catchUp: options.catchUp ?? false,
       slotAt: options.scheduledSlotAt ?? null, signal, scheduled: true, grants: routine.grants ?? null,
       record: usage => execution.record(usage), entry,
-      spendGate,
+      spendGate, ...approvedActions({ routine, trigger }),
     };
   }
 

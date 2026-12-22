@@ -41,10 +41,21 @@ function readPairs(sheet: SlideWorksheet, { start, end }: Range) {
   return rows;
 }
 
-function chartPoint([label, raw]: Pair, row: number) {
+function chartNumber(text: string): number {
+  const trimmed = text.trim();
+  // Validate comma grouping before stripping it so ambiguous separators stay invalid.
+  const formatted = /^([+-]?)\s*([$€£¥]?)\s*(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?\s*(%?)$/u.exec(trimmed);
+  // A percent is plotted in percentage points because chart labels use plain numbers.
+  if (formatted && !(formatted[2] && formatted[5])) {
+    return Number(formatted[1] + formatted[3]!.replaceAll(',', '') + (formatted[4] ?? ''));
+  }
+  return Number(trimmed);
+}
+
+function chartPoint([label, raw]: Pair, row: number, column: number) {
   if (raw === null || raw === '') return;
-  const value = typeof raw === 'string' && raw.trim() ? Number(raw) : raw;
-  if (typeof value !== 'number' || !Number.isFinite(value)) throw new OfficeError('invalid-range', `The value on row ${row + 1} must be a number.`);
+  const value = typeof raw === 'string' && raw.trim() ? chartNumber(raw) : raw;
+  if (typeof value !== 'number' || !Number.isFinite(value)) throw new OfficeError('invalid-range', `The value on row ${row + 1}, column ${column + 1} must be a number. Found ${JSON.stringify(String(raw))}.`);
   return { label: String(label ?? '').trim().slice(0, 80) || `Row ${row + 1}`, value };
 }
 
@@ -55,7 +66,7 @@ export function pointsFrom(sheet: SlideWorksheet, source: ChartSource): ChartDat
   const points: ChartData['points'] = [];
   for (let row = start.row + Number(source.headers); row <= end.row; row++) {
     const pair = rows.get(row);
-    const point = pair && chartPoint(pair, row);
+    const point = pair && chartPoint(pair, row, end.column);
     if (point) points.push(point);
   }
   if (!points.length) throw new OfficeError('invalid-range', 'The range contains no numeric values.');

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { assistantContentFromEvents } from '../../core/index.js';
 import { interleaveMessageBlocks } from '../message-blocks.js';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
@@ -49,6 +50,18 @@ describe('interleaveMessageBlocks', () => {
     expect(blocks?.map((b) => b.kind)).toEqual(['text', 'tools', 'text']);
     expect(blocks?.[0]).toMatchObject({ kind: 'text', text: 'Need project id.' });
     expect(blocks?.[2]).toMatchObject({ kind: 'text', text: 'Done.' });
+  });
+
+  it('finishes a sentence before the tool card that interrupted it, and leaves later paragraphs after the card', () => {
+    const events = [text('The page lists'), toolUse('t1'), toolResult('t1'), text('three '), text('plans.\n\nPick one.')];
+    const blocks = interleaveMessageBlocks({ events, content: assistantContentFromEvents({ events }), rows: [{ id: 't1' }] })!;
+    expect(blocks.map((b) => (b.kind === 'text' ? b.text : b.kind))).toEqual(['The page lists three plans.', 'tools', '\n\nPick one.']);
+  });
+
+  it('still lays out a row saved with a break in the middle of a sentence', () => {
+    const events = [text('The page lists'), toolUse('t1'), text('three plans.')];
+    const blocks = interleaveMessageBlocks({ events, content: 'The page lists\n\nthree plans.', rows: [{ id: 't1' }] });
+    expect(blocks?.map((b) => b.kind)).toEqual(['text', 'tools', 'text']);
   });
 
   it('coalesces consecutive tool calls into ONE group so a run of calls stays one visual block', () => {

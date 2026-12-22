@@ -3,7 +3,7 @@
 import { createBoundedLineStream } from './core/bounded-line-stream.js';
 import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { handleAntigravityEvent } from './defs/antigravity/event-stream.js';
-import { codexStartupParser, createCodexStreamState, handleCodexEvent } from './defs/codex/event-stream.js';
+import { codexStartupParser, createCodexStreamState, flushCodexError, handleCodexEvent } from './defs/codex/event-stream.js';
 import { createOpenCodeStreamState, emitOpenCodeModelReceipt, handleOpenCodeEvent, openCodeStartupParser } from './defs/opencode/event-stream.js';
 import { createLegacyGoogleStreamState, flushPendingArtifactText, handleLegacyGoogleStreamEvent } from './defs/gemini/event-stream.js';
 import { handleKimiEvent } from './defs/kimi/event-stream.js';
@@ -86,6 +86,7 @@ export function createJsonEventStreamHandler({ kind, onEvent }: { kind: string; 
   function flush(): void {
     lines.flush();
     flushPendingArtifactText({ state, onEvent });
+    flushCodexError({ state, onEvent });
   }
 
   return { feed, flush };

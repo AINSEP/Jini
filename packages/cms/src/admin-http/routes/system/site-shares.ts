@@ -1,3 +1,4 @@
+import { markOwnedRouteAnswer } from "@jini-ai/core/contracts/server";
 import { jsonReply } from "../../raw-json-reply.js";
 import type { JsonRouteAuthorize, RawRouteInputContext, RouteBodyRefusal } from "@jini-ai/core/contracts/server";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
@@ -102,7 +103,7 @@ async function gate(
   if (trusted && !artifact) return jsonReply({ status: 403, body: { code: "FORBIDDEN", message: `${step} requires an authorized admin session.` } });
   await authorize({ permission: trusted ? "publish_content.apply" : "site-backup.push", entityType: "site-backup" });
   const backend = deps.backend();
-  if (!backend) return jsonReply({ status: 503, body: { code: "UNAVAILABLE", message: `${step} requires a site folder and private artifact storage.` } });
+  if (!backend) return markOwnedRouteAnswer({ answer: jsonReply({ status: 503, body: { code: "UNAVAILABLE", message: `${step} requires a site folder and private artifact storage.` } }), outcome: "refused" });
   return backend;
 }
 
@@ -122,7 +123,9 @@ function siteShareRoute(
       } catch (error) {
         // The RBAC denial is the mount's own 403, written by its error port.
         if (error instanceof RouteRefusalError) throw error;
-        return jsonReply(args.deps.failureReply({ error, step, method: method.toUpperCase(), path, authenticated: args.context !== undefined }));
+        const reply = jsonReply(args.deps.failureReply({ error, step, method: method.toUpperCase(), path, authenticated: args.context !== undefined }));
+        // The host recorded anything that is not its own refusal, so a 5xx here must not be reported again.
+        return reply.status >= 500 ? markOwnedRouteAnswer({ answer: reply, outcome: "incident" }) : reply;
       }
     },
   };
