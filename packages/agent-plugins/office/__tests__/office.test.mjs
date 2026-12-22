@@ -222,7 +222,7 @@ test('retains the legacy catalog inputs alongside uncapped runtime schemas', asy
 
 test('the packaged Slides page draws its controls as icons', async t => {
   const dom = new JSDOM('<main></main>', { url: 'https://example.test/' });
-  const names = ['window', 'document', 'navigator', 'location', 'HTMLElement', 'Node'];
+  const names = ['window', 'document', 'navigator', 'location', 'Element', 'HTMLElement', 'Node', 'MutationObserver'];
   const before = names.map(name => Object.getOwnPropertyDescriptor(globalThis, name));
   for (const name of names) {
     Object.defineProperty(globalThis, name, { value: name === 'window' ? dom.window : dom.window[name], configurable: true });

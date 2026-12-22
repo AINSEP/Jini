@@ -3634,7 +3634,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/office/slides/tools` | `registerDeckCommands`, `registerSlideReview`, `registerSlidesTools`, `deckGuidance`, `SlideToolRegistry`, `SlideTool`, `CommandCaller` | node | unscanned |
 | `@jini-ai/office/slides/compatibility` | `deckChannels`, `chatDeckComponentId`, `SlideIds`, `resolveSlideIds` | universal | unscanned |
 | `@jini-ai/office/slides/styles.css` | asset | universal | unscanned |
-| `@jini-ai/office/slides/react` | `renderDeck`, `slidesEs`, `chatDeckSpec`, `createChatDeckSpec`, `SlidesPage`, `DeckEditor`, `DeckToolbar`, `DeckTitle`, `DeckThemeControl`, `DeckExportMenu`, `DeckFilmstrip`, `DeckStage`, `DeckInspector`, `DeckStatus`, `useDeckEditor`, `DeckEditorApi`, `createDocumentsUi`, `DeckActionId`, `DeckEmbed`, `Presenter`, `DocumentsUi`, `SlideAssetReader`, `SlideExportControls`, `OfficeBridge` | universal | unscanned |
+| `@jini-ai/office/slides/react` | `renderDeck`, `slidesEs`, `chatDeckSpec`, `createChatDeckSpec`, `SlidesPage`, `DeckEditor`, `DeckToolbar`, `DeckTitle`, `DeckThemeControl`, `DeckExportMenu`, `DeckFilmstrip`, `DeckStage`, `DeckInspector`, `DeckStatus`, `useDeckEditor`, `DeckEditorApi`, `createDocumentsUi`, `DeckActionId`, `DeckEmbed`, `Presenter`, `DocumentsUi`, `SlideAssetReader`, `SlideExportControls`, `SlideSorterProps`, `OfficeBridge` | universal | unscanned |
 | `@jini-ai/office/spreadsheets/univer.css` | asset | browser | unscanned |
 | `@jini-ai/office/spreadsheets/styles.css` | asset | browser | unscanned |
 | `@jini-ai/office/spreadsheets/sql` | `WorkbookSqlEngine`, `WorkbookSqlQuery` | universal | — |

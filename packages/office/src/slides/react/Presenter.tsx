@@ -40,6 +40,23 @@ function fullscreenLabel(fullscreen: boolean) {
   return fullscreen ? 'Exit full screen' : 'Full screen';
 }
 
+/** What only the speaker sees: elapsed time, the next slide and the notes. */
+function PresenterNotes({ ui, bridge, deck, index, hidden }: {
+  ui: DocumentsUi; bridge: DecksBridge; deck: SlideDeck; index: number; hidden: boolean;
+}) {
+  const { useT } = ui;
+  const t = useT();
+  const { notes } = deck.slides[index]!.content;
+  const next = deck.slides[index + 1]?.content;
+  return <aside hidden={hidden} aria-label={t('Presenter notes')}>
+    <ElapsedTime ui={ui} />
+    <h3>{t('Next slide')}</h3>
+    {next ? <SlidePreview ui={ui} bridge={bridge} content={next} theme={deck.theme} deck={deck} index={index + 1} /> : <p>{t('End of deck')}</p>}
+    <h3>{t('Speaker notes')}</h3>
+    <p className="jini-office-slide-notes">{notes || t('No speaker notes.')}</p>
+  </aside>;
+}
+
 export function Presenter({ ui, useFullscreenHook = ui.useFullscreen ?? useEditorFullscreen, deck, bridge, startIndex, audience, onMode, onClose }: {
   deck: SlideDeck; bridge: DecksBridge; startIndex: number; audience: boolean;
   onMode: (slideId: string, mode: 'presenter' | 'audience') => void; onClose: () => void;
@@ -52,7 +69,6 @@ export function Presenter({ ui, useFullscreenHook = ui.useFullscreen ?? useEdito
   const index = boundedPosition(selected, startIndex, deck.slides.length);
   const select = (next: number) => setSelected({ startIndex, position: Math.max(0, Math.min(deck.slides.length - 1, next)) });
   const { id, content: current } = deck.slides[index]!;
-  const next = deck.slides[index + 1]?.content;
   // Focus the slide, not a button, so Space advances on opening and after switching views.
   const slide = useRef<HTMLDivElement>(null);
   useEffect(() => { slide.current?.focus(); }, [audience]);
@@ -77,13 +93,7 @@ export function Presenter({ ui, useFullscreenHook = ui.useFullscreen ?? useEdito
         {...pageEntity({ kind: 'slide', id, parentId: deck.id, page: index + 1, revision: deck.revision, title: current.title }, true)}>
         <SlidePreview ui={ui} bridge={bridge} content={current} theme={deck.theme} deck={deck} index={index} />
       </div>
-      <aside hidden={audience} aria-label={t('Presenter notes')}>
-        <ElapsedTime ui={ui} />
-        <h3>{t('Next slide')}</h3>
-        {next ? <SlidePreview ui={ui} bridge={bridge} content={next} theme={deck.theme} deck={deck} index={index + 1} /> : <p>{t('End of deck')}</p>}
-        <h3>{t('Speaker notes')}</h3>
-        <p className="jini-office-slide-notes">{current.notes || t('No speaker notes.')}</p>
-      </aside>
+      <PresenterNotes ui={ui} bridge={bridge} deck={deck} index={index} hidden={audience} />
     </div>
   </SlideModal>;
 }
