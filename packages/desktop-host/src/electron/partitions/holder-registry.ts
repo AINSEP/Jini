@@ -70,6 +70,7 @@ export function createHolderRegistry({ interlockDir, fs, process, clock }: Holde
      * Publishes are chained and each serializes state when it runs, not when it is requested. Without
      * the chain a heartbeat snapshot taken before an intent was added could rename over the record
      * after it and silently withdraw the intent a sibling's pass relies on.
+     * (The periodic publish is gone; a repair retry is the remaining unprompted writer.)
      */
     publish(): Promise<void> {
       const run = async () => {

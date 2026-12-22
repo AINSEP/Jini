@@ -16,15 +16,20 @@ const BYTES_PER_MB = 1024 * 1024;
 export class StorageFullError extends Error {
   readonly code: string = 'INSUFFICIENT_STORAGE';
   readonly status = 507;
-  /** Free megabytes, rounded down. */
-  readonly freeMb: number;
+  /** Free megabytes, rounded down; undefined when the caller could not tell. */
+  readonly freeMb: number | undefined;
   /** Megabytes the operation needs, rounded up. */
   readonly neededMb: number;
 
-  constructor({ freeBytes, requiredBytes }: { freeBytes: number; requiredBytes: number }, { message }: { message?: string } = {}) {
-    const freeMb = Math.floor(freeBytes / BYTES_PER_MB);
+  constructor(
+    { freeBytes, requiredBytes }: { freeBytes?: number | undefined; requiredBytes: number },
+    { message, cause }: { message?: string; cause?: unknown } = {},
+  ) {
+    const freeMb = freeBytes === undefined ? undefined : Math.floor(freeBytes / BYTES_PER_MB);
     const neededMb = Math.ceil(requiredBytes / BYTES_PER_MB);
-    super(message ?? `The disk is almost full (${freeMb} MB free, needs ${neededMb} MB). Free space or grow the disk.`);
+    const free = freeMb === undefined ? '' : `${freeMb} MB free, `;
+    super(message ?? `The disk is almost full (${free}needs ${neededMb} MB). Free space or grow the disk.`,
+      cause === undefined ? undefined : { cause });
     this.name = 'StorageFullError';
     this.freeMb = freeMb;
     this.neededMb = neededMb;
