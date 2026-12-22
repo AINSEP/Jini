@@ -39,6 +39,8 @@ through the kit (`I18nProvider`, `SettingsDialogShell`, `useFetchQuery`, `SETTIN
 **Known limit of "Page change" times:** `usePageTiming` starts timing when the new route commits,
 not at the click, so time spent before that (for example loading the route's code) is not counted.
 A host that has the navigation's `event.timeStamp` can pass it as `navigatedAt` to include it.
+It is also what tells two pages of one route pattern apart (`/items/1` to `/items/2`): without it
+the second one is not timed.
 
 **It provides:** the `Observability` component, the API factory, the ports and their in-memory fakes
 (`createFake*Port`), the state hooks, and the `observability-i18n` dictionary (on `ADMIN_COMMON_I18N`).
