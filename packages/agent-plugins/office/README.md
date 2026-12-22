@@ -91,6 +91,14 @@ const loaders = {
 };
 ```
 
+The list view has New, a name search, All, Recent and Trash filters, and rename,
+duplicate, Trash and restore row actions. It calls `doc_list`, `doc_create`,
+`doc_rename`, `doc_duplicate` and `doc_trash`. A host that provides only some of
+these passes their names as `tools`, for example `createDocsPage({ tools: ['doc_list'] })`,
+and the other controls are left out. Row actions need a numeric `revision` on the
+catalog row. The last-changed date comes from `updatedAt`, `updated` or
+`modifiedAt`; Recent shows the 20 latest and is hidden when no row has a date.
+
 `docs` implements the Office `DocPort`. `subscribe` publishes stored snapshots and
 `connectLive` registers the active `LiveDocRequest` for the current session.
 Both hooks may return teardown callbacks. `activate`, `onSelection`, `Glyph` and
@@ -121,7 +129,10 @@ public raster image by URL.
 
 Use `createSpreadsheetPageAdapter` from
 `@jini-ai/agent-plugins/office/spreadsheets` as the shell's `spreadsheets` loader.
-The list view invokes the existing `sheet_list` catalog tool. Selecting a file
+The list view shares the Docs list layout and invokes the existing `sheet_list`
+catalog tool for search, All, Recent and Trash. There are no workbook commands to
+create, rename, duplicate, trash or restore, so it has no controls for them.
+Selecting a file
 opens the editor view with the host-owned workbook reference.
 
 ```js
