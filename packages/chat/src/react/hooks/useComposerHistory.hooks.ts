@@ -1,5 +1,6 @@
 import { acceptedInputsFromMessages, type AcceptedChatInput } from '../../core/accepted-input.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
 import type { ChatMessage } from '../../core/messages.js';
 import {
@@ -27,7 +28,7 @@ interface ReportOption {
 }
 
 /** Reports the first failure of a streak; a success re-arms it. The record carries only the error's
- *  name, because a store's error text or fields can echo the prompts it was asked to keep. */
+ *  class and code, because a store's error text or fields can echo the prompts it was asked to keep. */
 function useStreakReport(operation: 'read' | 'write', report: Pick<Logger, 'error'> | undefined) {
   const failingRef = useRef(false);
   return {
@@ -36,7 +37,7 @@ function useStreakReport(operation: 'read' | 'write', report: Pick<Logger, 'erro
       if (failingRef.current) return;
       failingRef.current = true;
       const logger = report ?? createConsoleLogger({ prefix: '' });
-      logger.error({ message: `[@jini-ai/chat] composer history ${operation} failed:` }, { meta: { errorName: error instanceof Error ? error.name : typeof error } });
+      logger.error({ message: `[@jini-ai/chat] composer history ${operation} failed:` }, { meta: { errorName: describeErrorForLog({ err: error }) } });
     },
   };
 }
