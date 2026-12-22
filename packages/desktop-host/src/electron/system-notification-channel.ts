@@ -43,7 +43,8 @@ function bringForward(window: NotificationFocusWindow | undefined): void {
   window.focus();
 }
 
-export function createSystemNotificationChannel(ports: SystemNotificationChannelPorts) {
+/** `maxRetained` bounds the references held: macOS may never send `close` for a notification left in Notification Center. */
+export function createSystemNotificationChannel(ports: SystemNotificationChannelPorts, { maxRetained = 100 }: { maxRetained?: number } = {}) {
   // Electron drops a garbage-collected Notification's listeners, so a later click would do nothing.
   const retained = new Set<ElectronNotificationLike>();
 
@@ -65,6 +66,8 @@ export function createSystemNotificationChannel(ports: SystemNotificationChannel
       notification.on({ event: 'close', listener: release });
       notification.on({ event: 'failed', listener: ({ error }) => { release(); ports.reportError({ deliveryId, error }); } });
       retained.add(notification);
+      // A Set iterates in insertion order, so the first entry is the oldest.
+      if (retained.size > maxRetained) retained.delete(retained.values().next().value!);
       notification.show();
       return { kind: 'delivered' };
     },

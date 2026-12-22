@@ -46,6 +46,18 @@ describe('createSystemNotificationChannel', () => {
     expect(channel.retainedCount()).toBe(0);
   });
 
+  it('holds at most the cap, dropping the oldest first', async () => {
+    const notifications = fakeNotifications();
+    const channel = createSystemNotificationChannel({ notifications, resolveWindow: () => undefined, onClick: vi.fn(), reportError: vi.fn() });
+    for (let index = 0; index < 101; index += 1) await channel.send({ deliveryId: `d${index}`, event });
+    expect(channel.retainedCount()).toBe(100);
+    // The oldest is no longer held, so closing it changes nothing; the next oldest still is.
+    notifications.made[0]!.emit('close');
+    expect(channel.retainedCount()).toBe(100);
+    notifications.made[1]!.emit('close');
+    expect(channel.retainedCount()).toBe(99);
+  });
+
   it('focuses the window and passes only the delivery id on click', async () => {
     const window = fakeWindow({ minimized: true });
     const { notifications, onClick, channel } = setup({ window });
