@@ -3000,6 +3000,10 @@
     {
       "id": "2b1f50b30adf",
       "reason": "Reworded in place: the side table keyed by descriptor object it described is gone; the header now says the explanation travels on the descriptor."
+    },
+    {
+      "id": "27de135ae367",
+      "reason": "Reworded in place: a delete the running assistant applied no longer needs a restart, so the flag is not set by every write."
     }
   ]
 }
