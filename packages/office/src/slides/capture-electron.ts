@@ -2,6 +2,7 @@ import type { BrowserWindow as Window } from 'electron';
 import { slideSize } from '../slides.js';
 import type { OpenSlideCapture } from './slide-ports.js';
 
+import { stepLimit } from './capture-timeout.js';
 import { bindSlideScreenshot, slideReady } from './screenshot-port.js';
 import { readSlideText, slideTextScript } from './text-layer.js';
 
@@ -48,7 +49,14 @@ const zoomReady = `new Promise((done) => {
   check();
 })`;
 
-export const createElectronSlideCapture = (BrowserWindow: typeof Window): OpenSlideCapture => async ({ scale, signal }) => {
+// A load already allows 5 s each for fonts and images, then for zoom. The default leaves room beyond
+// those, and for printing or capturing a slide with large images at double scale.
+const defaultStepTimeoutMs = 30_000;
+
+export const createElectronSlideCapture = (BrowserWindow: typeof Window, { timeoutMs = defaultStepTimeoutMs }: {
+  /** The longest each load, screenshot, print or text read may take before the export fails. */
+  timeoutMs?: number;
+} = {}): OpenSlideCapture => async ({ scale, signal }) => {
   signal?.throwIfAborted();
   const width = slideSize.width * scale;
   const height = slideSize.height * scale;
@@ -65,23 +73,25 @@ export const createElectronSlideCapture = (BrowserWindow: typeof Window): OpenSl
   const close = async () => {
     if (!window.isDestroyed()) window.destroy();
   };
+  const limit = stepLimit(timeoutMs, close);
+  const load = async (html: string) => {
+    const url = 'data:text/html;base64,' + Buffer.from(html).toString('base64');
+    await loadSlide(window, url);
+    window.setContentSize(width, height);
+    webContents.setZoomFactor(scale);
+    await webContents.executeJavaScript(slideReady);
+    await webContents.executeJavaScript(zoomReady);
+  };
   return {
     close,
-    load: async (html) => {
-      const url = 'data:text/html;base64,' + Buffer.from(html).toString('base64');
-      await loadSlide(window, url);
-      window.setContentSize(width, height);
-      webContents.setZoomFactor(scale);
-      await webContents.executeJavaScript(slideReady);
-      await webContents.executeJavaScript(zoomReady);
-    },
-    captureScreenshot: bindSlideScreenshot({ scale, signal, capture: () => freshPicture(window) }),
+    load: (html) => limit('load', () => load(html)),
+    captureScreenshot: bindSlideScreenshot({ scale, signal, capture: () => limit('screenshot', () => freshPicture(window)) }),
     // Page zoom leaves layout in CSS pixels, so the measured boxes stay on the 960x540 slide at any scale.
-    separateText: async () => readSlideText(await webContents.executeJavaScript(slideTextScript)),
-    print: () => webContents.printToPDF({
+    separateText: () => limit('read-text', async () => readSlideText(await webContents.executeJavaScript(slideTextScript))),
+    print: () => limit('print', () => webContents.printToPDF({
       printBackground: true, pageRanges: '1',
       pageSize: { width: width / 96, height: height / 96 },
       margins: { top: 0, bottom: 0, left: 0, right: 0 },
-    }),
+    })),
   };
 };
