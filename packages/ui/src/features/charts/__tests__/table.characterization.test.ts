@@ -5,6 +5,12 @@ import type { ChartSpec } from '@jini-ai/core/contracts/charts';
 const base: ChartSpec = { kind: 'unsupported', data: [], series: [] };
 
 describe('chart table characterization', () => {
+  it('heads the category column with the x-axis label instead of the raw data key', () => {
+    const element = document.createElement('div');
+    renderChartTable({ element, spec: { ...base, categoryKey: 'm', series: [{ key: 'v', label: 'Visits' }], axes: { x: { label: 'Month' } } } });
+    expect(Array.from(element.querySelectorAll('th'), (cell) => cell.textContent)).toEqual(['Month', 'Visits']);
+  });
+
   it('keeps ordered unique keys, first series labels, every row and escaped values', () => {
     const element = document.createElement('div');
     element.innerHTML = '<p>Previous content</p>';
