@@ -192,6 +192,21 @@ describe('spreadsheet compatibility', () => {
   });
 });
 
+it('appends only rows whose key columns are new, and adds nothing when the batch is sent again', async () => {
+  const workbooks = fixture();
+  await workbooks.create({ ref, title: 'Budget' });
+  const resolve: SpreadsheetToolHost['resolve'] = async () => ({ id: '00000000-0000-4000-8000-000000000000', ref, sheet: 'Sheet1' });
+  const add = buildSpreadsheetTools({ workbooks, sheets, resolve } as SpreadsheetToolHost).find(tool => tool.id === 'sheet.add_rows')!;
+  const caller = { runId: 'spreadsheet-test', signal: new AbortController().signal };
+  await add.execute({ revision: 1, values: [['Ada ', 1, 'kept']] }, caller);
+  const values = [['Ada', 1, 'other'], ['Ada', 2, 'new'], [' Ada', 2, 'repeat']];
+  expect(await add.execute({ revision: 2, values, keyColumns: ['A', 'B'] }, caller)).toMatchObject({ revision: 3, skippedRows: [1, 3] });
+  expect(await add.execute({ revision: 3, values, keyColumns: ['A', 'B'] }, caller)).toMatchObject({ revision: 3, skippedRows: [1, 2, 3] });
+  await expect(add.execute({ revision: 3, values: [['Sam', 1], ['', 2]], keyColumns: ['A'] }, caller))
+    .rejects.toMatchObject({ code: 'invalid-data', message: 'Row 2 needs a plain value in every key column.' });
+  expect((await workbooks.open({ ref })).workbook.worksheets[0]!.rows).toBe(2);
+});
+
 it('runs Office queries beyond the previous SQL and result row caps and reports host overrides', async () => {
   const analysis = createWorkbookSqliteAnalysis();
   const bytes = new TextEncoder().encode('value\n1\n');
