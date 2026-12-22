@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "higgsfield-media",
-  "version": "1.2.5",
+  "version": "1.2.6",
   "description": "Generate images and video through Higgsfield, then check the asynchronous job for the resulting assets.",
   "author": "Jini",
   "license": "Apache-2.0",
