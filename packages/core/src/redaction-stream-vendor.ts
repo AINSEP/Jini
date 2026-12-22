@@ -115,7 +115,9 @@ function stepRun(state: State, header: Header | undefined, final: boolean): stri
     state.mode = 'long';
     return OVERSIZE_MARKER;
   }
-  const decided = ended || header?.footer !== undefined || (header === undefined && final);
+  // An unfinished header must not let the run before it, or itself, grow without bound.
+  const decided = ended || header?.footer !== undefined || (header === undefined && final)
+    || state.held.length - end >= state.limit;
   if (!decided) return undefined;
   const context = state.left;
   return redactVendorKeys({ text: context + take(state, end) }).slice(context.length);

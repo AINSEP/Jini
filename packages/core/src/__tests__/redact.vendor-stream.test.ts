@@ -55,7 +55,8 @@ describe('vendor-key stream', () => {
   });
 
   it('refuses options it cannot honor', () => {
-    for (const options of [{ lines: true }, { policy: 'aggressive' as const }, { redactPii: true }, { extraPatterns: [] }]) {
+    const refused: StreamingRedactionOptions[] = [{ lines: true }, { policy: 'aggressive' }, { redactPii: true }, { extraPatterns: [] }];
+    for (const options of refused) {
       expect(() => createStreamingRedactor({ vendorKeys: true, ...options })).toThrow(expect.objectContaining({ code: 'ERR_INVALID_REDACTION_OPTIONS' }));
     }
   });
