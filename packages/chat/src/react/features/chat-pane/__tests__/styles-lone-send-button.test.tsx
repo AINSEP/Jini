@@ -39,7 +39,7 @@ describe('lone composer send button', () => {
     // jsdom drops var() backgrounds, so the fills are checked on the stylesheet text.
     expect(send.color).toBe('var(--jini-chat-faint)');
     expect(CHAT_PANE_STYLES).toMatch(/\.jini-composer-send:disabled \{[^}]*background: transparent;/);
-    expect(CHAT_PANE_STYLES).toMatch(/\.jini-composer-send \{[^}]*color: var\(--jini-chat-panel\);[^}]*background: var\(--jini-chat-accent\);/);
+    expect(CHAT_PANE_STYLES).toMatch(/\.jini-composer-send \{[^}]*color: var\(--jini-chat-send-ink, var\(--jini-chat-panel\)\);[^}]*background: var\(--jini-chat-send-fill, var\(--jini-chat-accent\)\);/);
   });
 
   // Owner, 2026-12-14: the solid 32px squares were blocky and took more room than they needed.

@@ -1074,8 +1074,9 @@ export const CHAT_PANE_STYLES = `
   width: 28px;
   height: 28px;
   padding: 0;
-  color: var(--jini-chat-panel);
-  background: var(--jini-chat-accent);
+  /* A host may set --jini-chat-send-fill and --jini-chat-send-ink apart from the accent. */
+  color: var(--jini-chat-send-ink, var(--jini-chat-panel));
+  background: var(--jini-chat-send-fill, var(--jini-chat-accent));
   border: 0;
   border-radius: 999px;
   cursor: pointer;
@@ -1083,7 +1084,7 @@ export const CHAT_PANE_STYLES = `
 }
 .jini-chat-pane .jini-composer-send:focus-visible { outline: 2px solid var(--jini-chat-accent); outline-offset: 2px; }
 .jini-chat-pane .jini-composer-send--send:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--jini-chat-accent) 84%, var(--jini-chat-text-strong));
+  background: color-mix(in srgb, var(--jini-chat-send-fill, var(--jini-chat-accent)) 84%, var(--jini-chat-text-strong));
 }
 /* Nothing to send yet: the icon alone, in the theme's faint ink, so an empty composer carries no
    filled shape at all. */
