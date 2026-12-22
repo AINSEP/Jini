@@ -37,6 +37,9 @@ export interface RenderUiToolRegistrationPolicy {
   readonly derivedRisk: DerivedRiskByToolId;
 }
 
+/** A fact about the channel, kept apart from the host's note: only refusals are ever reported back. */
+const UNCONFIRMED_RENDER = 'Sent and not refused. Nothing confirms the visual was drawn: a chart that could not draw shows as a table. Do not state that the user can see a chart.';
+
 /** Runs one render for an execution: the handler's body, split out so registration stays a binding. */
 async function runRenderUiTool(
   { ctx, emitSurface, args, rejectionGraceMs }: {
@@ -54,7 +57,7 @@ async function runRenderUiTool(
     { exchanges, emitSurface, toolId: tool.name, principalId: ctx.principal.id, components, parseAgentMessage, catalog, displayOnlyProperty },
     rejectionGraceMs == null ? {} : { rejectionGraceMs },
   );
-  if (outcome.rendered) return { rendered: true, note: copy.renderedNote };
+  if (outcome.rendered) return { rendered: true, confirmation: UNCONFIRMED_RENDER, note: copy.renderedNote };
   if (outcome.reason === 'schema-rejected') return { rendered: false, reason: 'schema-rejected', detail: outcome.detail };
   return { rendered: false, reason: 'rejected-by-renderer', detail: outcome.detail, note: copy.rejectedNote };
 }
