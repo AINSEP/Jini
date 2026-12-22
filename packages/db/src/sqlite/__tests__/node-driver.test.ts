@@ -79,3 +79,64 @@ it('backs up to a separate database and releases an exclusive lock on request', 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+function withEntries(run: (db: ReturnType<typeof openNodeSqlite>, insert: (value: number) => void, values: () => number[]) => void): void {
+  const db = openNodeSqlite(':memory:');
+  try {
+    db.exec('CREATE TABLE entries (value INTEGER)');
+    const insert = db.prepare('INSERT INTO entries VALUES (?)');
+    const select = db.prepare<[], { value: number }>('SELECT value FROM entries ORDER BY value');
+    run(db, value => { insert.run([value]); }, () => select.all().map(row => row.value));
+  } finally {
+    db.close();
+  }
+}
+
+it('commits both a nested transaction and its outer transaction', () => {
+  withEntries((db, insert, values) => {
+    db.transaction(() => {
+      insert(1);
+      db.transaction(() => insert(2))();
+    })();
+    expect(values()).toEqual([1, 2]);
+    expect(db.inTransaction).toBe(false);
+  });
+});
+
+it('undoes only the inner writes when the outer body catches the inner error', () => {
+  withEntries((db, insert, values) => {
+    db.transaction(() => {
+      insert(1);
+      expect(() => db.transaction(() => {
+        insert(2);
+        throw new Error('inner');
+      })()).toThrow('inner');
+      insert(3);
+    })();
+    expect(values()).toEqual([1, 3]);
+  });
+});
+
+it('undoes everything and leaves no open transaction when the inner error is not caught', () => {
+  withEntries((db, insert, values) => {
+    expect(() => db.transaction(() => {
+      insert(1);
+      db.transaction(() => {
+        insert(2);
+        throw new Error('inner');
+      })();
+    })()).toThrow('inner');
+    expect(db.inTransaction).toBe(false);
+    expect(values()).toEqual([]);
+  });
+});
+
+it('runs an immediate transaction inside an open transaction', () => {
+  withEntries((db, insert, values) => {
+    db.exec('BEGIN');
+    db.transaction(() => insert(1)).immediate();
+    expect(db.inTransaction).toBe(true);
+    db.exec('COMMIT');
+    expect(values()).toEqual([1]);
+  });
+});
