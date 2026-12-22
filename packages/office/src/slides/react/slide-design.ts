@@ -1,4 +1,5 @@
-import type { ChartData, DeckTheme, SlideContent } from '../../slides.js';
+import type { ChartData, ChartType, DeckTheme, SlideContent } from '../../slides.js';
+import { drawnChartType, pieSlices, valueScale } from '../chart-layout.js';
 
 export const slideWidth = 1280;
 export const slideHeight = 720;
@@ -16,7 +17,8 @@ export type SlideAsset = { chart?: ChartData; image?: HTMLImageElement };
 type Theme = (typeof themes)[DeckTheme];
 type Box = { x: number; y: number; w: number; h: number };
 type TextStyle = { color: string; size: number; bold?: boolean; align?: 'left' | 'center' | 'right' };
-type Graphic = Box & ({ type: 'rect'; color: string } | { type: 'image'; image: HTMLImageElement }
+type Graphic = Box & ({ type: 'rect'; color: string; alpha?: number } | { type: 'image'; image: HTMLImageElement }
+  | { type: 'line'; color: string; rising: boolean } | { type: 'wedge'; color: string; alpha: number; from: number; to: number }
   | ({ type: 'text'; line: string } & TextStyle));
 type Scene = { background: string; graphics: Graphic[]; context: CanvasRenderingContext2D };
 const box = (x: number, y: number, w: number, h: number): Box => ({ x, y, w, h });
@@ -95,27 +97,55 @@ function placeImage(scene: Scene, image: HTMLImageElement, bounds: Box) {
 
 const numberFormat = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 2 });
 
-function drawChart(scene: Scene, { series, points }: ChartData, theme: Theme) {
-  const maximum = Math.max(...points.map(({ value }) => value), 0);
-  const minimum = Math.min(...points.map(({ value }) => value), 0);
-  const scale = Math.max(Math.abs(maximum), Math.abs(minimum), Number.MIN_VALUE);
-  const top = maximum / scale;
-  const bottom = minimum / scale;
-  const yFor = (value: number) => 230 + 300 * (top - value / scale) / (top - bottom || 1);
+type Point = { x: number; y: number };
+
+function segment(scene: Scene, from: Point, to: Point, color: string) {
+  scene.graphics.push({ type: 'line', color, rising: to.y < from.y,
+    ...box(from.x, Math.min(from.y, to.y), to.x - from.x, Math.abs(to.y - from.y)) });
+}
+
+function axisChart(scene: Scene, type: 'bar' | 'line', points: ChartData['points'], theme: Theme) {
+  const at = valueScale(points);
+  const yFor = (value: number) => 230 + 300 * at(value);
   const baseline = yFor(0);
   const band = 1068 / points.length;
   const bar = Math.min(band * .6, 136);
-  text(scene, series, box(92, 177, 1050, 42), { color: theme.secondary, size: 26 });
   rect(scene, box(106, baseline, 1068, 2), theme.line);
+  let previous: Point | undefined;
   points.forEach(({ label, value }, index) => {
     const left = 106 + index * band;
-    const y = yFor(value);
-    rect(scene, box(left + (band - bar) / 2, Math.min(y, baseline), bar, Math.max(2, Math.abs(y - baseline))), theme.accent);
+    const spot = { x: left + band / 2, y: yFor(value) };
+    if (type === 'bar') rect(scene, box(spot.x - bar / 2, Math.min(spot.y, baseline), bar, Math.max(2, Math.abs(spot.y - baseline))), theme.accent);
+    else {
+      rect(scene, box(spot.x - 5, spot.y - 5, 10, 10), theme.accent);
+      if (previous) segment(scene, previous, spot, theme.accent);
+      previous = spot;
+    }
     const align = 'center' as const;
     text(scene, label, box(left + 2, 568, band - 4, 82), { color: theme.secondary, size: 22, align });
-    const valueY = value < 0 ? y + 6 : y - 28;
+    const valueY = value < 0 ? spot.y + 6 : spot.y - 34;
     text(scene, numberFormat.format(value), box(left, valueY, band, 34), { color: theme.ink, size: 20, align });
   });
+}
+
+function pieChart(scene: Scene, points: ChartData['points'], theme: Theme) {
+  const rows = points.length > 12 ? Math.ceil(points.length / 2) : points.length;
+  const width = points.length > 12 ? 300 : 620;
+  pieSlices(points).forEach(({ from, to, alpha }, index) => {
+    if (to > from) scene.graphics.push({ type: 'wedge', color: theme.accent, alpha, from, to, ...box(106, 240, 390, 390) });
+    const x = 550 + Math.floor(index / rows) * (width + 20);
+    const y = 236 + index % rows * 34;
+    scene.graphics.push({ type: 'rect', color: theme.accent, alpha, ...box(x, y + 9, 16, 16) });
+    const { label, value } = points[index]!;
+    text(scene, `${label}: ${numberFormat.format(value)}`, box(x + 28, y, width - 28, 34), { color: theme.ink, size: 22 });
+  });
+}
+
+function drawChart(scene: Scene, type: ChartType, { series, points }: ChartData, theme: Theme) {
+  text(scene, series, box(92, 177, 1050, 42), { color: theme.secondary, size: 26 });
+  const drawn = drawnChartType(type, points);
+  if (drawn === 'pie') pieChart(scene, points, theme);
+  else axisChart(scene, drawn, points, theme);
 }
 
 function slideBody(scene: Scene, slide: Exclude<SlideContent, { layout: 'title' }>, theme: Theme, asset: SlideAsset) {
@@ -124,7 +154,7 @@ function slideBody(scene: Scene, slide: Exclude<SlideContent, { layout: 'title' 
       if (asset.image) placeImage(scene, asset.image, box(88, 164, 1104, 500));
       break;
     case 'chart':
-      if (asset.chart) drawChart(scene, asset.chart, theme);
+      if (asset.chart) drawChart(scene, slide.chartType ?? 'bar', asset.chart, theme);
       break;
     case 'bullets': {
       const spacing = Math.min(106, 486 / Math.max(1, slide.bullets.length));
@@ -164,11 +194,32 @@ export function drawScene({ background, graphics, context }: Scene) {
   for (const graphic of graphics) drawGraphic(context, graphic);
 }
 
+function drawShape(context: CanvasRenderingContext2D, shape: Exclude<Graphic, { type: 'text' | 'image' }>) {
+  const { x, y, w, h } = shape;
+  context.save();
+  context.fillStyle = context.strokeStyle = shape.color;
+  context.globalAlpha = shape.type === 'line' ? 1 : shape.alpha ?? 1;
+  context.beginPath();
+  if (shape.type === 'rect') context.fillRect(x, y, w, h);
+  else if (shape.type === 'line') {
+    context.lineWidth = 4;
+    context.moveTo(x, shape.rising ? y + h : y);
+    context.lineTo(x + w, shape.rising ? y : y + h);
+    context.stroke();
+  } else {
+    const angle = (turn: number) => turn * 2 * Math.PI - Math.PI / 2;
+    context.moveTo(x + w / 2, y + h / 2);
+    context.arc(x + w / 2, y + h / 2, w / 2, angle(shape.from), angle(shape.to));
+    context.fill();
+  }
+  context.restore();
+}
+
 function drawGraphic(context: CanvasRenderingContext2D, graphic: Scene['graphics'][number]) {
   const { x, y, w, h } = graphic;
   if (graphic.type === 'image') { context.drawImage(graphic.image, x, y, w, h); return; }
+  if (graphic.type !== 'text') { drawShape(context, graphic); return; }
   context.fillStyle = graphic.color;
-  if (graphic.type === 'rect') { context.fillRect(x, y, w, h); return; }
   setFont(context, graphic);
   context.textBaseline = 'middle';
   context.textAlign = graphic.align ?? 'left';

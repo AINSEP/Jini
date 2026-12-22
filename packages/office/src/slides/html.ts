@@ -1,5 +1,6 @@
 import { libraryRefs, escapeHtml, slideDocument } from '../slides.js';
-import { defaultDeckStyle, type ChartData, type SlideContent, type SlideDeck } from '../slides.js';
+import { defaultDeckStyle, type ChartData, type ChartType, type SlideContent, type SlideDeck } from '../slides.js';
+import { drawnChartType, pieSlices, valueScale } from './chart-layout.js';
 import type { StyleGuide } from '../slides.js';
 import type { SlideAssets } from './slide-ports.js';
 import { sanitizeSlideHtml, sanitizeStyle } from './static-html.js';
@@ -20,6 +21,63 @@ function chartBody({ series, points }: ChartData) {
   return `<p class="mb-3 text-muted">${escapeHtml(series)}</p><div class="grid gap-1 ${bars.length > 12 ? 'grid-cols-2 gap-x-6' : ''}">${bars.join('')}</div>`;
 }
 
+const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 2 });
+
+function columnMarks(points: ChartData['points']) {
+  const at = valueScale(points);
+  const band = 1000 / points.length;
+  const zero = 10 + at(0) * 280;
+  return points.map(({ value }, index) => {
+    const y = 10 + at(value) * 280;
+    return `<rect class="fill-accent" x="${(index + .2) * band}" y="${Math.min(y, zero)}" width="${band * .6}" height="${Math.abs(y - zero)}"></rect>`;
+  }).join('');
+}
+
+function lineMarks(points: ChartData['points']) {
+  const at = valueScale(points);
+  const spots = points.map(({ value }, index) => `${(index + .5) * 1000 / points.length} ${10 + at(value) * 280}`);
+  // Zero-length round-capped strokes stay circular when the plot is stretched.
+  const dots = spots.map((spot) => `M${spot}h0`).join('');
+  return `<polyline class="stroke-accent" fill="none" stroke-width="3" vector-effect="non-scaling-stroke" points="${spots.join(',')}"></polyline>` +
+    `<path class="stroke-accent" stroke-width="10" stroke-linecap="round" vector-effect="non-scaling-stroke" d="${dots}"></path>`;
+}
+
+function axisPlot(type: 'bar' | 'line', points: ChartData['points']) {
+  const zero = 10 + valueScale(points)(0) * 280;
+  const marks = type === 'line' ? lineMarks(points) : columnMarks(points);
+  const labels = points.map(({ label, value }) => `<span class="min-w-0 flex-1 text-center"><span class="block truncate">${escapeHtml(label)}</span>` +
+    `<strong>${escapeHtml(compact.format(value))}</strong></span>`).join('');
+  return `<svg class="h-[250px] w-full" viewBox="0 0 1000 300" preserveAspectRatio="none"><rect class="fill-line" x="0" y="${zero}" width="1000" height="1"></rect>${marks}</svg>` +
+    `<div class="flex text-xs">${labels}</div>`;
+}
+
+function wedge({ from, to, alpha }: ReturnType<typeof pieSlices>[number]) {
+  const paint = `class="fill-accent" fill-opacity="${alpha}"`;
+  if (to - from >= 1 - 1e-9) return `<circle ${paint} r="1"></circle>`;
+  const edge = (turn: number) => `${Math.sin(turn * 2 * Math.PI)} ${-Math.cos(turn * 2 * Math.PI)}`;
+  return `<path ${paint} d="M0 0L${edge(from)}A1 1 0 ${Number(to - from > .5)} 1 ${edge(to)}Z"></path>`;
+}
+
+function piePlot(points: ChartData['points']) {
+  const slices = pieSlices(points);
+  const legend = points.map(({ label, value }, index) => `<li class="flex items-center gap-2">` +
+    `<svg class="h-3 w-3 shrink-0" viewBox="0 0 1 1"><rect class="fill-accent" fill-opacity="${slices[index]!.alpha}" width="1" height="1"></rect></svg>` +
+    `<span class="min-w-0 flex-1 truncate">${escapeHtml(label)}</span><strong>${escapeHtml(compact.format(value))}</strong></li>`).join('');
+  return `<div class="flex gap-10"><svg class="h-[300px] w-[300px] shrink-0" viewBox="-1 -1 2 2">${slices.map(wedge).join('')}</svg>` +
+    `<ul class="grid flex-1 content-start gap-1 text-sm ${points.length > 12 ? 'grid-cols-2 gap-x-6' : ''}">${legend}</ul></div>`;
+}
+
+function plotBody(type: ChartType, { series, points }: ChartData) {
+  const drawn = drawnChartType(type, points);
+  return `<p class="mb-3 text-muted">${escapeHtml(series)}</p>${drawn === 'pie' ? piePlot(points) : axisPlot(drawn, points)}`;
+}
+
+async function chartDetail({ source, chartType }: Extract<SlideContent, { layout: 'chart' }>, assets: SlideAssets) {
+  if (!source) return '';
+  const data = await assets.chart(source);
+  return chartType ? plotBody(chartType, data) : chartBody(data);
+}
+
 async function structuredBody(content: SlideContent, assets: SlideAssets) {
   const title = escapeHtml(content.title);
   if (content.layout === 'title' || content.layout === 'html') {
@@ -33,7 +91,7 @@ async function structuredBody(content: SlideContent, assets: SlideAssets) {
     `<section class="border-t border-line pt-4"><h2 class="mb-3 text-2xl font-semibold">${escapeHtml(heading)}</h2>` +
     `<p class="whitespace-pre-line text-lg text-muted">${escapeHtml(text)}</p></section>`).join('')}</div>`;
   if (content.layout === 'image' && content.image) detail = `<img class="h-[340px] w-full object-contain" src="${content.image.reference}" alt="${escapeHtml(content.image.alt)}">`;
-  if (content.layout === 'chart' && content.source) detail = chartBody(await assets.chart(content.source));
+  if (content.layout === 'chart') detail = await chartDetail(content, assets);
   return `<main class="px-16 py-14"><h1 class="mb-6 font-display text-4xl font-semibold tracking-tight">${title}</h1>${detail}</main>`;
 }
 

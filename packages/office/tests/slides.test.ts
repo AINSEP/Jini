@@ -369,6 +369,20 @@ describe('Editable PowerPoint export tool', () => {
   });
 });
 
+it('draws bar, line and pie chart slides and keeps horizontal bars without a type', async () => {
+  const documents = createSlideDocuments({ compileCss: async () => '', assets: {
+    chart: async () => ({ series: 'Revenue', points: [{ label: 'North', value: 3 }, { label: 'South', value: 1 }] }),
+    image: async () => new Uint8Array() } });
+  const source = { reference: 'LIB:00000000-0000-4000-8000-000000000001' as const, worksheet: '', range: 'A1:B3', headers: true };
+  const render = (chartType?: 'bar' | 'line' | 'pie') => documents({ id: 'deck', revision: 1, title: 'Deck', theme: 'paper', canUndo: false,
+    slides: [{ id: 'slide', content: { layout: 'chart', title: 'Sales', notes: '', source, chartType } }] }, 0);
+
+  expect(await render()).toContain('style="left:0%;width:100%"');
+  expect(await render('bar')).toContain('<rect class="fill-accent" x="100" y="10" width="300" height="280">');
+  expect(await render('line')).toContain('<polyline class="stroke-accent"');
+  expect(await render('pie')).toContain('A1 1 0 1 1');
+});
+
 // linkedom has no layout or styles, so both are stubbed: data-style and data-rect describe each element.
 async function readText(body: string) {
   const { document } = parseHTML(`<html><head></head><body><div class="jini-office-slide">${body}</div></body></html>`);

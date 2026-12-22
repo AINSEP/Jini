@@ -59,7 +59,28 @@ function imageData(image: HTMLImageElement) {
 
 function slideImageAlt(content: SlideContent) { return content.layout === 'image' ? content.image?.alt : undefined; }
 
-function addGraphics(page: ReturnType<InstanceType<PptxConstructor>['addSlide']>, rectangle: InstanceType<PptxConstructor>['ShapeType']['rect'],
+type PptxPage = ReturnType<InstanceType<PptxConstructor>['addSlide']>;
+type PptxShapes = InstanceType<PptxConstructor>['ShapeType'];
+type Geometry = { x: number; y: number; w: number; h: number };
+type Shape = Extract<ReturnType<typeof makeScene>['graphics'][number], { type: 'rect' | 'line' | 'wedge' }>;
+
+function addShape(page: PptxPage, shapes: PptxShapes, geometry: Geometry, shape: Shape) {
+  const color = shape.color.slice(1);
+  if (shape.type === 'line') {
+    page.addShape(shapes.line, { ...geometry, flipV: shape.rising, line: { color, width: 3 } });
+    return;
+  }
+  const paint = { ...geometry, line: { transparency: 100 }, fill: { color, transparency: Math.round((1 - (shape.alpha ?? 1)) * 100) } };
+  if (shape.type === 'rect') page.addShape(shapes.rect, paint);
+  else if (shape.to - shape.from >= 1 - 1e-9) page.addShape(shapes.ellipse, paint);
+  else {
+    // PowerPoint measures pie angles clockwise from three o'clock.
+    const degrees = (turn: number) => (turn * 360 + 270) % 360;
+    page.addShape(shapes.pie, { ...paint, angleRange: [degrees(shape.from), degrees(shape.to)] });
+  }
+}
+
+function addGraphics(page: PptxPage, shapes: PptxShapes,
   graphics: ReturnType<typeof makeScene>['graphics'], alt?: string) {
   const inches = (pixels: number) => pixels / 96;
   for (const graphic of graphics) {
@@ -67,9 +88,8 @@ function addGraphics(page: ReturnType<InstanceType<PptxConstructor>['addSlide']>
     const geometry = { x: inches(x), y: inches(y), w: inches(w), h: inches(h) };
     if (graphic.type === 'image') {
       page.addImage({ ...geometry, data: imageData(graphic.image), ...(alt && { altText: alt }) });
-    } else if (graphic.type === 'rect') {
-      const color = graphic.color.slice(1);
-      page.addShape(rectangle, { ...geometry, line: { transparency: 100 }, fill: { color } });
+    } else if (graphic.type !== 'text') {
+      addShape(page, shapes, geometry, graphic);
     } else {
       page.addText(graphic.line, { ...geometry, fontFace: slideFont, fontSize: graphic.size * .75, bold: graphic.bold ?? false,
         color: graphic.color.slice(1), align: graphic.align ?? 'left', margin: 0, valign: 'middle', wrap: false });
@@ -88,7 +108,7 @@ async function exportPptx(assets: SlideAssetReader, deck: SlideDeck) {
     const { background, graphics } = await scene(slide, index);
     const page = pptx.addSlide();
     page.background = { color: background.slice(1) };
-    addGraphics(page, pptx.ShapeType.rect, graphics, slideImageAlt(slide.content));
+    addGraphics(page, pptx.ShapeType, graphics, slideImageAlt(slide.content));
     if (slide.content.notes) page.addNotes(slide.content.notes);
   }
   const blob = await pptx.write({ outputType: 'blob', compression: true }) as Blob;
