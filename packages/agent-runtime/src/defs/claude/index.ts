@@ -46,7 +46,8 @@ const CLAUDE_EFFORT_LEVELS: ReadonlySet<string> = new Set(CLAUDE_REASONING_OPTIO
  * selection out from under a user is worse than listing it last.
  *
  * The current picker cache was rechecked on 2026-10-07; its four newer selectable IDs are
- * included first. The previous verification below still explains why older IDs remain.
+ * included first. Opus 5.6 and Sonnet 5.6 were added above them on 2026-12-21, after Claude Code's
+ * model-config documentation listed both. The previous verification below still explains why older IDs remain.
  * Every older id below is verified present in the installed Claude Code binary's own embedded model
  * table (2.1.261), and `claude-fable-5-1` is additionally the value in `~/.claude.json`'s
  * server-fetched `additionalModelOptionsCache`. `claude-fable-5-mythos-5` appears in the binary but
@@ -67,6 +68,8 @@ const CLAUDE_FALLBACK_MODELS: RuntimeModelOption[] = [
   { id: 'opus', label: 'Opus (alias)' },
   { id: 'haiku', label: 'Haiku (alias)' },
   // Current picker cache additions; older selectable IDs remain below for pinned installs.
+  { id: 'claude-opus-5-6', label: 'claude-opus-5-6' },
+  { id: 'claude-sonnet-5-6', label: 'claude-sonnet-5-6' },
   { id: 'claude-opus-5-5', label: 'claude-opus-5-5' },
   { id: 'claude-sonnet-5-5', label: 'claude-sonnet-5-5' },
   { id: 'claude-haiku-5-5', label: 'claude-haiku-5-5' },
@@ -240,11 +243,11 @@ export const claudeAgentDef = {
     // `fallbackModels` for it in legacy callers. The required discovery port uses the shared
     // snapshot layer instead: configured routes are not proof of live availability.
     fallbackModels: CLAUDE_FALLBACK_MODELS,
-    // Reasserted on 2026-10-07 against the local picker cache, retaining the previous
-    // assertion against the installed Claude Code 2.1.261 binary's embedded model table and
+    // Reasserted on 2026-12-21 against Claude Code's model-config documentation, retaining the previous
+    // assertions against the local picker cache and against the installed Claude Code 2.1.261 binary's embedded model table and
     // `~/.claude.json`'s server-fetched `additionalModelOptionsCache`. See
     // `RuntimeAgentDef.fallbackModelsAssertedAt` and `scripts/check-model-fallback-freshness.ts`.
-    fallbackModelsAssertedAt: '2026-10-07',
+    fallbackModelsAssertedAt: '2026-12-21',
     fetchModels: async ({ resolvedBin, env }) => {
       const routed = await loadMmdRouteModels({ env: env, fallbackModels: [] });
       if (routed) return routed;
@@ -341,6 +344,9 @@ export const claudeAgentDef = {
     runtimeCapabilities: ['webSearch', 'webFetch', 'fileWrite', 'shell'],
     systemPromptDelivery: { strategy: 'append-flag', flag: '--append-system-prompt', capabilityKey: 'appendSystemPrompt' },
     resumesSessionViaCli: true,
+    // Claude Code 2.1.354 prints this to stderr (and in the error result frame) and exits 1.
+    // Matching the id as well keeps unrelated stderr that quotes the sentence out.
+    isLostSessionError: ({ line, sessionId }) => line.includes(`No conversation found with session ID: ${sessionId}`),
     // Stream-json keeps one process per chat and a PreToolUse owner-turn hook disables every tool for peer turns.
     liveChat: { transport: 'claude-stream-json', peerTurns: 'gated' },
     // See this file's module doc's "Image delivery" section — the CLI reads

@@ -1,3 +1,7 @@
+## 0.7.45
+
+- Restore facts that tool descriptions had lost: which tools accept a chat attachmentRef, that a missing observation is not evidence of absence, the failed-commit result shape, and how permanent deletion from Trash works.
+
 ## 0.7.44
 
 - Restore everyday search words on the site evidence tool.

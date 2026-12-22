@@ -162,7 +162,8 @@ export const toolCatalogDescribeRoute = defineJsonRoute<{ id: string }, ToolCata
     if (!entry) return missingEntry({ id: input.id, deps });
     const descriptor = describedEntry({ entry, reporter });
     // Like batch describe, publish the registry's validated example, including {} for no arguments.
-    if (entry.registeredDescriptor !== undefined) return ok({ value: descriptor });
+    // Guidance is not a command: a closed empty schema would tell the model to call it with no arguments.
+    if (entry.registeredDescriptor !== undefined || isGuidanceOnly(entry)) return ok({ value: descriptor });
     return ok({ value: compactCommandDescription({
       descriptor: descriptor.inputSchema == null ? { ...descriptor, inputSchema: EMPTY_COMMAND_INPUT_SCHEMA } : descriptor,
     }) });
@@ -191,6 +192,11 @@ function projectRegisteredCommand({ entry, descriptor }: { entry: ToolCatalogDes
   return { ...catalogFields, ...(inputSchema === undefined ? {} : { inputSchema }),
     ...(inputExample === undefined ? {} : { inputExample }), ...(usageNotes === undefined ? {} : { usageNotes }),
     ...(unavailableReason === undefined ? {} : { unavailableReason }) };
+}
+
+/** `targetToolIds` (even empty) marks guidance; without a schema there is nothing to call. */
+function isGuidanceOnly(entry: ToolCatalogEntry): boolean {
+  return entry.targetToolIds !== undefined && entry.inputSchema == null;
 }
 
 function describedEntry({ entry, reporter }: { entry: ToolCatalogDescribeEntry; reporter: Pick<ErrorReporter, 'record'> | undefined }): ToolCatalogEntry {

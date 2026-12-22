@@ -1,0 +1,85 @@
+import * as fs from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, expect, test } from 'vitest';
+import { openFileTreeProject } from './filesystem.js';
+
+const roots: string[] = [];
+afterEach(async () => { for (const root of roots.splice(0)) await fs.rm(root, { recursive: true, force: true }); });
+
+/** Every byte value once, so any text decoding on the way would change or refuse it. */
+const IMAGE = Uint8Array.from({ length: 256 }, (_, index) => index);
+const REPLACED = Uint8Array.from([0xff, 0xd8, 0xff, 0x00]);
+
+async function fixture(historyLimit = 50) {
+  const base = await fs.mkdtemp(join(tmpdir(), 'vibe-revision-read-')); roots.push(base);
+  const input = { root: join(base, 'app'), stateDir: join(base, 'state'), policy: { allows: () => true } };
+  await fs.mkdir(input.root); await fs.writeFile(join(input.root, 'index.ts'), '\uFEFFbefore');
+  const project = await openFileTreeProject(input, { historyLimit });
+  const { revision } = await project.applyTurn({ expectedRevision: await project.getRevision(), changes: [
+    { kind: 'create', path: 'assets/photo.jpg', bytes: IMAGE },
+  ] });
+  const replaceImage = async (bytes: Uint8Array) => project.applyTurn({ expectedRevision: await project.getRevision(),
+    changes: [{ kind: 'replace', path: 'assets/photo.jpg', bytes }] });
+  return { input, project, replaceImage, revisionId: revision.revisionId };
+}
+
+test('a mixed revision lists text and binaries, and reads back identical bytes after the image is replaced', async () => {
+  const { input, project, replaceImage, revisionId } = await fixture();
+  await replaceImage(REPLACED);
+  await fs.writeFile(join(input.root, 'index.ts'), 'uncaptured edit');
+  const current = await project.getRevision();
+
+  const saved = await project.readRevision({ revisionId });
+  expect(saved.revisionId).toBe(revisionId);
+  expect({ ...saved.parts }).toEqual({ 'index.ts': '\uFEFFbefore' });
+  expect(saved.binaries).toEqual([
+    { path: 'assets/photo.jpg', sha256: createHash('sha256').update(IMAGE).digest('hex'), size: IMAGE.byteLength },
+  ]);
+  const bytes = await project.readBytes({ revisionId, relativePath: 'assets/photo.jpg' });
+  expect([...bytes]).toEqual([...IMAGE]);
+  expect([...await project.readBytes({ revisionId, relativePath: 'index.ts' })]).toEqual([...new TextEncoder().encode('\uFEFFbefore')]);
+  expect([...await project.readBytes({ revisionId: current.revisionId, relativePath: 'assets/photo.jpg' })]).toEqual([...REPLACED]);
+  // Reading captured nothing: the outside edit is still waiting for the next capture.
+  expect(await project.getRevision()).toEqual(current);
+});
+
+test('reading a saved revision after another writer commits keeps this session\'s undo history', async () => {
+  const { input, project, revisionId } = await fixture();
+  const other = await openFileTreeProject(input);
+  await other.target.replacePart({ id: 'index.ts', content: 'other writer' });
+
+  expect((await project.readRevision({ revisionId })).binaries).toHaveLength(1);
+  expect(project.history.entries()).toHaveLength(1);
+});
+
+test('readBytes refuses a path that is not in that revision', async () => {
+  const { project, revisionId } = await fixture();
+  for (const relativePath of ['assets/missing.jpg', '../app/index.ts']) {
+    await expect(project.readBytes({ revisionId, relativePath })).rejects.toMatchObject({
+      code: 'INVALID_PATH', message: `file not in revision ${revisionId}: ${relativePath}`,
+    });
+  }
+});
+
+test('both reads refuse a revision that is no longer kept', async () => {
+  const { project, replaceImage, revisionId } = await fixture(1);
+  await replaceImage(REPLACED);
+  await replaceImage(Uint8Array.from([0xff]));
+
+  const expired = { code: 'SNAPSHOT_EXPIRED', message: `revision ${revisionId} is no longer retained` };
+  await expect(project.readRevision({ revisionId })).rejects.toMatchObject(expired);
+  await expect(project.readBytes({ revisionId, relativePath: 'assets/photo.jpg' })).rejects.toMatchObject(expired);
+});
+
+test('target.snapshot() still returns text trees and refuses binary ones', async () => {
+  const { project } = await fixture();
+  await expect(project.target.snapshot()).rejects.toMatchObject({ code: 'INVALID_CHANGE' });
+  const { revision } = await project.applyTurn({ expectedRevision: await project.getRevision(), changes: [
+    { op: 'delete', id: 'assets/photo.jpg' },
+  ] });
+  const snapshot = await project.target.snapshot();
+  expect(snapshot.id).toBe(revision.revisionId);
+  expect({ ...snapshot.parts }).toEqual({ 'index.ts': '\uFEFFbefore' });
+});

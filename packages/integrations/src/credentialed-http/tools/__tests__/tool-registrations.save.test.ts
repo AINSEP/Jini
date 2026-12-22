@@ -19,6 +19,7 @@ describe('rotate (set token) card', () => {
     expect(await handlers.rotate(ctx({ label: 'Shop' }))).toEqual({ saved: true });
     expect(f.sets.describe).toHaveBeenCalledWith({ id: 'row-1' });
     expect(f.sets.replace).toHaveBeenCalledWith(expect.objectContaining({ id: 'row-1', principalId: 'user-1', connection: { token: 'tok-b', username: 'ann' } }));
+    expect(f.invalidate).toHaveBeenCalledWith({ after: row });
     expect(seen.outcomes).toEqual([{ title: 'rotated Shop', state: 'success', message: 'ends WXYZ. text:saved', app: { appName: 'rotated', appVersion: '1' } }]);
     expect(seen.forms[0]).toMatchObject({ app: { appName: 'rotate', appVersion: '1' } });
     expect(seen.options[0]).toEqual({ uriHost: 'creds', text: { noEmitter: 'no rotate channel' }, emit: 'undefined' });

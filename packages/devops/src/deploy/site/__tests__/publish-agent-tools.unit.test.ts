@@ -217,7 +217,7 @@ it("approval rechecks consent and reserves one scoped publish job before backgro
   const exportSiteBound = vi.fn<StaticPublishToolDeps["exportSiteBound"]>(async () => { throw new Error("refused key cannot reach export"); });
   const deps = { ...base, approvalToolHandler, exportSiteBound, checkToolPublishConsent: consent, toolApprovalConfirmation: card,
     resolveOperatorLocale: async () => "en", clock: { nowMs: () => 0 }, idGen: { newId: () => "job-7" }, publishOutputRootDir: "/not-used",
-    staticPublishPorts: { ...base.staticPublishPorts, issueCredentialSetup: base.issueCredentialSetup, createNoopTracker: () => ({
+    staticPublishPorts: { ...base.staticPublishPorts, warn: vi.fn(), issueCredentialSetup: base.issueCredentialSetup, createNoopTracker: () => ({
       trace: async ({ run }: { run: (span: { setOutcome(): void }) => Promise<unknown> }) => run({ setOutcome() {} }),
     }) },
   } as unknown as StaticPublishToolDeps;

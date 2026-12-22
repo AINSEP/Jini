@@ -1,3 +1,7 @@
+## 0.7.45
+
+- Add `build-identity` entry points so a host can warn a person whose open tab runs older code than the server: an uncached route in `@jini-ai/http-kit/build-identity`, and `StaleBuildNotice` / `useBuildIdentity` in `@jini-ai/ui/build-identity`.
+
 ## 0.7.44
 
 - `CodeWithLines` highlights syntax when given `language` and `highlighter` (for example `createCodeHighlighter()` from `@jini-ai/ui/renderers`). Without both it renders plain text as before.

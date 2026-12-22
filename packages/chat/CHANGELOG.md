@@ -1,3 +1,9 @@
+## 0.7.45
+
+- Stop keeps the result of a tool call that had already finished, instead of showing the call as failed.
+
+- A saved reply or composer history that cannot be read or written is now reported once per failure streak. An HTTP error on a saved-reply read counts as a failure instead of "unchanged". Polling and history recall carry on as before.
+
 ## 0.7.44
 
 - A provider turn that reported an error stays failed when its end frame says stop.

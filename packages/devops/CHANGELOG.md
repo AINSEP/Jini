@@ -1,3 +1,15 @@
+## 0.7.45
+
+- Tool descriptions for `media_convert_video`, `publish_content_publish` and `source_control_execute_commit` no longer say the call waits for approval. The host decides that, so the text is now true with or without an approval card. `@jini-ai/core` documents what each `approval.confirmation` value means for hosts.
+
+- Restore facts that tool descriptions had lost: which tools accept a chat attachmentRef, that a missing observation is not evidence of absence, the failed-commit result shape, and how permanent deletion from Trash works.
+
+- A site update that was blocked or failed its live check now tells the owner the reason. Write the reason a readiness or verification port returns as text for the owner.
+
+- A failed static publish writes one warning with the target, duration and outcome code.
+
+- The share schema incident record keeps the redacted database error and its code.
+
 ## 0.7.44
 
 - Route diagnostics through the shared logger so the log-safety ratchet passes. The `routine-wake-reconcile-failed` log entry now reports the error's class and code instead of its message; the `onError` callback still receives the original error.

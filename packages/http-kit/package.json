@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/http-kit",
-  "version": "0.7.44",
+  "version": "0.7.45",
   "description": "Generic Express transport primitives, request parsing, response serialization, origin guards and route-pack mounting.",
   "license": "Apache-2.0",
   "repository": {
@@ -25,6 +25,7 @@
       "./node-bridge": "node",
       "./node-listener": "node",
       "./health": "node",
+      "./build-identity": "node",
       "./dev-proxy": "node",
       "./admin/request-ports": "universal",
       "./admin/request-auth": "universal"
@@ -100,6 +101,11 @@
       "types": "./dist/health.d.ts",
       "import": "./dist/health.js",
       "default": "./dist/health.js"
+    },
+    "./build-identity": {
+      "types": "./dist/build-identity.d.ts",
+      "import": "./dist/build-identity.js",
+      "default": "./dist/build-identity.js"
     },
     "./dev-proxy": {
       "types": "./dist/dev-proxy.d.ts",

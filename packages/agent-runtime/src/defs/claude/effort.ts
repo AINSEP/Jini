@@ -18,9 +18,9 @@ export const CLAUDE_REASONING_OPTIONS: RuntimeReasoningOption[] = [...PICKER_REA
 export const CLAUDE_DEFAULT_EFFORT = 'medium';
 
 /**
- * The level Claude Code runs at without `--effort` for one model, per the same docs page: Opus 4.7
- * defaults to `xhigh`, the 5.5 generation and Fable 5.2 to `medium`, and every other model in the
- * effort table to `high`. Dotted ids (Codebuddy's `claude-opus-4.8`) match too.
+ * The level Claude Code runs at without `--effort` for one model, per the same docs page (reread
+ * 2026-12-21): Opus 4.7 defaults to `xhigh`; Fable 5.2, Opus and Sonnet 5.5 and later, and Haiku 5.5
+ * to `medium`; and every other model in the effort table to `high`. Dotted ids (Codebuddy's `claude-opus-4.8`) match too.
  *
  * @param modelId - A concrete Claude model id, or an alias.
  * @returns The model's default level, or `undefined` for an alias or a non-Claude id, which then
@@ -30,7 +30,7 @@ export const CLAUDE_DEFAULT_EFFORT = 'medium';
 export function claudeDefaultEffort({ modelId }: { modelId: string }, _optional: Record<string, never> = {}): string | undefined {
   const id = modelId.toLowerCase().replace(/\./g, '-');
   if (/opus-4-7(?!\d)/.test(id)) return 'xhigh';
-  if (/(?:fable-5-2|opus-5-5|sonnet-5-5|haiku-5-5)(?!\d)/.test(id)) return 'medium';
+  if (/(?:fable-5-2|(?:opus|sonnet)-5-[5-9]|haiku-5-5)(?!\d)/.test(id)) return 'medium';
   if (/claude-(?:opus|sonnet|haiku|fable)-\d/.test(id)) return 'high';
   return undefined;
 }

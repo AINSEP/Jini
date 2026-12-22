@@ -1,3 +1,11 @@
+## 0.7.45
+
+- Tool descriptions for `media_convert_video`, `publish_content_publish` and `source_control_execute_commit` no longer say the call waits for approval. The host decides that, so the text is now true with or without an approval card. `@jini-ai/core` documents what each `approval.confirmation` value means for hosts.
+
+- Restore facts that tool descriptions had lost: which tools accept a chat attachmentRef, that a missing observation is not evidence of absence, the failed-commit result shape, and how permanent deletion from Trash works.
+
+- Accept and read UTF-16 text files that start with a byte order mark, such as tab-separated CSV exports from spreadsheet apps and ad platforms. `detectUnicodeEncoding` in `@jini-ai/core/text` names the encoding.
+
 ## 0.7.29
 
 - Add an optional `mode: "full" | "structure-only"` body field to the theme duplicate route. `structure-only` asks the host's duplication service to copy templates and structure without stylesheets or style tokens; an unknown mode is refused with `mode must be 'full' or 'structure-only'`.

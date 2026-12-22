@@ -1,3 +1,5 @@
+import { mountFileList } from '../ui/file-list.mjs';
+
 export default Object.freeze({
   piece: 'docs',
   title: 'Docs',
@@ -22,20 +24,31 @@ function button(context, label, action) {
   return element;
 }
 
-async function mountList(context) {
-  const { root, invoke, signal, open, t } = context;
-  const rows = await invoke('doc_list', {}, { signal });
-  if (signal.aborted) return;
-  if (rows?.error) throw coded(rows.error.code, rows.error.message);
-  const list = node(root, 'ul', 'jini-office-docs-list');
-  for (const row of rows) {
-    const item = node(root, 'li', 'jini-office-docs-row');
-    item.append(button(context, row.title, () => { void open('docs', 'editor', { ref: row.ref ?? row.id }); }));
-    list.append(item);
-  }
-  const empty = node(root, 'p', 'jini-office-docs-status', t('No files found'));
-  empty.setAttribute('role', 'status');
-  root.append(rows.length ? list : empty);
+// Hosts that provide only some document tools name them, and the controls for the others are left out.
+function listActions(invoke, tools) {
+  // Opt-in: a host that names no tools keeps a list with no buttons that could fail.
+  const has = name => tools?.includes(name) ?? false;
+  const call = (name, input, signal) => invoke(name, input, { signal });
+  // The tool schemas take the document UUID, which `ref` need not be.
+  const target = row => ({ id: row.id ?? row.officeId ?? row.ref, revision: row.revision });
+  const trash = trashed => (row, signal) => call('doc_trash', { ...target(row), trashed }, signal);
+  return {
+    ...(has('doc_create') && { create: (title, signal) => call('doc_create', { title }, signal) }),
+    ...(has('doc_rename') && { rename: (row, title, signal) => call('doc_rename', { ...target(row), title }, signal) }),
+    ...(has('doc_duplicate') && { duplicate: (row, signal) => call('doc_duplicate', target(row), signal) }),
+    ...(has('doc_trash') && { trash: trash(true), restore: trash(false) }),
+  };
+}
+
+function mountList(context, tools) {
+  const { invoke, route } = context;
+  return mountFileList(context, {
+    piece: 'docs', kind: 'doc', query: route.params?.query ?? {},
+    list: (query, signal) => invoke('doc_list', query, { signal }),
+    actions: listActions(invoke, tools),
+    // The document tools are revision-checked. A row without a revision cannot be changed safely.
+    canChange: row => Number.isInteger(row.revision),
+  });
 }
 
 function sameTarget(left, right) {
@@ -96,15 +109,15 @@ function editorControls(context, actions) {
   print.hidden = !actions.print;
   const input = node(root, 'input', 'jini-office-docs-import');
   input.type = 'file';
-  input.accept = '.doc,.docx';
+  input.accept = '.doc,.docx,.md,.txt';
   input.hidden = true;
-  input.setAttribute('aria-label', t('Choose Word file'));
+  input.setAttribute('aria-label', t('Choose a Word, Markdown or text file'));
   input.addEventListener('change', () => {
     const file = input.files?.[0];
     input.value = '';
     if (file) void actions.run(() => actions.importWord(file));
   });
-  const importWord = button(context, 'Import Word file', () => input.click());
+  const importWord = button(context, 'Import file', () => input.click());
   importWord.hidden = !actions.importWord;
   menu.append(importWord, input, ...downloads, print);
   bar.append(review, save, accept, undo, reload, menu);
@@ -250,7 +263,7 @@ export function createDocsPage(hooks = {}) {
   return {
     async mount(context) {
       const { route, signal } = context;
-      if (route.view === 'list') return mountList(context);
+      if (route.view === 'list') return mountList(context, hooks.tools);
       const target = route.params;
       if (!target?.ref) throw coded('not-found', 'Choose a document to open.');
       if (!hooks.docs || !hooks.loadEditor) throw coded('missing-capability', 'The host has not connected a document editor.');

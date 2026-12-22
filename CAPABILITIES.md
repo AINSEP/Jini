@@ -9,6 +9,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | I want to… | Entry point | Use |
 |---|---|---|
 | Recover a browser tab after a deployment removes a lazy chunk | `@jini-ai/core/stale-chunk`, `@jini-ai/ui` | Classify dynamic-import errors with `isStaleChunkError` and call `reloadCurrentTab` when the person confirms; nothing reloads the tab by itself. `KitErrorBoundary` shows the Reload action for these errors. Admin page and tab bindings opt in automatically. For standalone React loaders, use `recoverableLazy` from `@jini-ai/ui-kit/react`. |
+| Warn that an open tab runs older code than its server (version skew after a deploy) | `@jini-ai/ui/build-identity` with `@jini-ai/http-kit/build-identity` | Serve an opaque build string with `buildIdentityRoute` or `defineBuildIdentityRoute` and mount `StaleBuildNotice`. It offers Reload and Dismiss and never reloads by itself. Search for stale tab, outdated client, new version available. |
 | Recover an admin tab after its import fails | `@jini-ai/admin/core/react` | `bindReact` gives bound tabs a centered recovery state with Retry or Reload. A page can pass onLoadFailureChange to its active tab to hide toolbar actions while recovery is visible. |
 | Send a stored media operation to a strict legacy validator | `@jini-ai/integrations/media-providers` | `projectAsyncOperationRecord` keeps the original error shape for validation |
 | Close waiting plugin decisions when their activation is revoked | `@jini-ai/daemon/surface-exchanges` | `createSurfaceExchangeStore` with the approval activation passed to open |
@@ -28,6 +29,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Drain queued events on a schedule and retry failed deliveries | `@jini-ai/infra/events/outbox` | `startOutboxDrainer`, `processOutbox`, `createNodeOutboxScheduler`. Search for periodic polling, outbox worker, retry, backoff. |
 | Import or parse a CSV file into rows and headers | `@jini-ai/file-processor` | `createFileReader` and `buildFileReadTool` recognize CSV by extension, MIME or comma-separated content. Hosts can configure page, row, and byte limits. Search for tabular import, comma-separated values, pagination, TSV, tab-separated values, delimiter detection. The reader treats TSV as text. Track structured TSV and delimiter support in [PR #255](https://github.com/AINSEP/Jini/pull/255). |
 | Import an Excel workbook or read .xlsx sheets | `@jini-ai/file-processor/read/xlsx` | `readXlsx` returns typed cells, formulas and cached results. `xlsxExtractor` returns paged display values. Search for spreadsheet import, worksheet, rows, cells. |
+| Read a PowerPoint deck, or follow a .pptx template | `@jini-ai/file-processor/read/pptx` | `readPptx` returns slides, notes, theme colors and fonts, layouts with placeholder positions, and embedded pictures. `pptxExtractor` returns the same as text. Search for PowerPoint import, presentation template, slide layout. |
 | Evaluate feature availability | `@jini-ai/core` | `evaluateFeatureFlag` defaults on when no environment, runtime or workspace override is supplied. |
 | Load a site-runtime plugin with future manifest keys | `@jini-ai/plugins/host` | Manifest validation ignores unknown contribution keys and validates recognized contributions. |
 | Enable Agent Plugins on installation | `@jini-ai/agent-plugins` | Bundled seeds and new uploads default on. Existing operator decisions are preserved during reseeding or replacement. |
@@ -450,12 +452,13 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/http-kit/node-bridge` | Collect bounded raw bytes from Node requests or local streams and send a close-after-flush HTTP refusal. | `readBoundedBody`, `readBoundedBytes`, `sendBoundedBodyRefusal` |
 | `@jini-ai/http-kit/node-bridge` | Reject oversized uploads while keeping caller-owned Node streams open. | `readBoundedBytes`, `BoundedBytesOptions` |
 | `@jini-ai/http-kit/range` | Parse one HTTP byte range | `parseRangeHeader` |
+| `@jini-ai/http-kit/build-identity` | Serve the running build identity uncached for stale-tab detection. | `buildIdentityRoute`, `defineBuildIdentityRoute` |
 | `@jini-ai/http-kit/agent-plugin-pages` | Serve declared fragments and their assets from active trusted plugin packages. | `registerAgentPluginPageRoutes`, `createAgentPluginPageHandler` |
 | `@jini-ai/http-kit/node-bridge` | Serve GET and HEAD byte ranges from an admitted file handle. | `sendFileResponse` |
 
 | Prefix | Subpaths |
 |---|---|
-|`.`|`admin/request-auth` `admin/request-ports` `dev-proxy` `health` `html-response` `local-access` `middleware` `node-bridge` `node-listener` `observability` `rate-limit` `request-id` `settings`|
+|`.`|`admin/request-auth` `admin/request-ports` `build-identity` `dev-proxy` `health` `html-response` `local-access` `middleware` `node-bridge` `node-listener` `observability` `rate-limit` `request-id` `settings`|
 
 ## server · `@jini-ai/infra`
 
@@ -594,6 +597,7 @@ After `runProgram` rejects, read the bounded stderr from `stderr` on the origina
 | `@jini-ai/file-processor/read/docx` | Opt-in Word (.docx) text extractor. | `docxExtractor` |
 | `@jini-ai/file-processor/read/pdf` | Extract PDF text with page selection, viewer-space text boxes and scanned-page detection. | `pdfExtractor` |
 | `@jini-ai/file-processor/read/xlsx` | Opt-in Excel (.xlsx) extractor. | `xlsxExtractor` |
+| `@jini-ai/file-processor/read/pptx` | Opt-in PowerPoint (.pptx, .potx) extractor. | `pptxExtractor` |
 | `@jini-ai/file-processor/write/docx` | Export content to Word (.docx). | `docxExporter` |
 | `@jini-ai/file-processor/write/pdf` | Export PDF graphics and selectable Unicode text, flatten forms, and merge selected, scaled pages with title metadata. | `pdfExporter`, `flattenPdf`, `mergePdfs` |
 | `@jini-ai/file-processor/write/pdf` | Merge streamed PDF captures in order and resize each selected page to exact dimensions. | `mergePdfs` |
@@ -617,6 +621,7 @@ After `runProgram` rejects, read the bounded stderr from `stderr` on the origina
 | `@jini-ai/file-processor/read/docx` | Read whole DOCX text in a time- and heap-limited worker with optional WordExtractor paragraph spacing. | `readWordText` |
 | `@jini-ai/file-processor/read/pdf` | Opt-in PDF text extractor for the file reader. | `pdfExtractor` |
 | `@jini-ai/file-processor/read/xlsx` | Read paged Excel display values or a typed workbook with formulas and cached results. | `xlsxExtractor`, `readXlsx` |
+| `@jini-ai/file-processor/read/pptx` | Read PowerPoint slides, notes and the design of a template: theme colors and fonts, layouts with placeholder positions, and embedded pictures. | `pptxExtractor`, `readPptx` |
 | `@jini-ai/file-processor/write/docx` | Export Word (.docx) with styles, lists, tables, and images from blocks or sanitized HTML. | `docxExporter`, `DocxHtmlDocument` |
 | `@jini-ai/file-processor/write/pdf` | Export content to PDF and merge PDFs. | `pdfExporter`, `mergePdfs` |
 | `@jini-ai/file-processor/write/pptx` | Export PowerPoint (.pptx) with deck metadata, image alt text, editable styled text and shapes. | `pptxExporter`, `PptxDeck`
@@ -890,6 +895,7 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 | `@jini-ai/ui` | React boards, versions, dialogs, menus, dropzones and i18n. | `ResourceBoard`, `AssetGrid`, `AssetTreeBrowser`, `VersionManagerModal`, `RevisionDiffCard`, `IframeKeepAliveProvider`, `TabbedDialog`, `CommandPalette` |
 | `@jini-ai/ui` | Edit routine schedules and preview upcoming cron runs, with coded validation for once and cron. | `RecurringSchedulePicker`, `buildScheduleValue`, `cronPreview` |
 | `@jini-ai/ui/app-shell` | Expanded mode, deletion prompts and stored preferences | `useExpandedMode`, `useDeleteConfirmation`, `readStoredPreference` |
+| `@jini-ai/ui/build-identity` | Notice, with Reload and Dismiss, when the server runs a newer build than the open tab. | `StaleBuildNotice`, `useBuildIdentity` |
 | `@jini-ai/ui/browser` | Browser interaction hooks, including disableable file drops with directory expansion or native files. | `useFileDropTarget` |
 | `@jini-ai/ui/browser` | Await one native file drop at a time and expose busy state while the host validates and uploads it. | `useFileDropTarget` with `mode: 'native-files'` |
 | `@jini-ai/ui/sortable` | Re-export of `@jini-ai/core/sortable` for UI consumers. | `parseSortableOrder`, `mergeSortableOrder`, `applySortableCommand` |
@@ -902,7 +908,7 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 
 | Prefix | Subpaths |
 |---|---|
-|`.`|`a2ui` `admin-widgets` `admin-widgets.css` `app-version` `browser` `canvas-support` `charts` `charts/browser` `charts/react` `core` `fetch-query` `fetch-query/tanstack` `find` `find-bar` `import-handoff` `interactive-ui`|
+|`.`|`a2ui` `admin-widgets` `admin-widgets.css` `app-version` `browser` `build-identity` `canvas-support` `charts` `charts/browser` `charts/react` `core` `fetch-query` `fetch-query/tanstack` `find` `find-bar` `import-handoff` `interactive-ui`|
 |`.`|`interactive-ui.css` `interactive-ui/manifests` `live-views` `mcp-ui` `number-stepper` `panel-kit` `preview-modal-shell` `react-kit` `react/testing` `remixicon.css` `renderers` `resource-monitor` `settings-dialog.css`|
 |`.`|`site-card` `site-card.css` `sortable` `sortable/react` `sortable/style.css` `styles/*` `tab-strip` `tabbed-dialog.css` `theme` `visible-interval` `zoom` `diagrams` `diagrams/browser` `diagrams/react`|
 |`mcp-ui`|`cards` `credential-card` `secret-card` `sign-in-card` `surfaces`|
@@ -1306,6 +1312,7 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 | `@jini-ai/vibecoding` | Validate conversational edits and undo snapshots. **Keep by owner request (10-07).** | `EditTarget`, `applyEdits`, `createEditHistory` |
 | `@jini-ai/vibecoding/node` | Apply atomic text and binary file changes with per-kind byte limits, journal recovery, and bounded durable restore points. | `openFileTreeProject` |
 | `@jini-ai/vibecoding/node` | Open a local file tree with atomic revision updates and restore recent revisions across project sessions. | `openFileTreeProject`, `FileTreeProject` |
+| `@jini-ai/vibecoding/node` | Read a saved file-tree revision back: text by path, a hash and size for each binary file, and any file's exact bytes. | `FileTreeProject`, `RevisionContents`, `RevisionBinary` |
 | `@jini-ai/vibecoding` | Capture native turn evidence at revision checkpoints and plan conditional restores with deferred deletions. | `createNativeTurnCapture`, `planTurnUndo`, `NativeEvidence`, `TurnTreeRevision`, `TurnUndoPlan` |
 | `@jini-ai/vibecoding/core` | Capture native turn evidence at revision checkpoints and plan conditional restores with deferred deletions. | `createNativeTurnCapture`, `planTurnUndo`, `NativeEvidence`, `TurnTreeRevision`, `TurnUndoPlan` |
 | `@jini-ai/vibecoding/core` | Advance a native turn baseline across host saves and keep the author’s captured bytes when a later read disagrees. | `createNativeTurnCapture`, `NativeTurnCommit` |
@@ -1714,7 +1721,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `@jini-ai/office/slides/html` | Render designed HTML with embedded assets, Tailwind and shared chrome. | `createSlideDocuments`, `compileSlideCss` |
 | `@jini-ai/office/slides/capture` | Capture an isolated slide with Chromium using the shared screenshot contract. | `createBrowserSlideCapture` |
 | `@jini-ai/office/slides/capture-electron` | Capture an isolated slide with the host's Electron window factory. | `createElectronSlideCapture` |
-| `@jini-ai/office/slides/pptx` | Render the isolated slide to PNG, PDF or raster PPTX. | `createSlideRenderer` |
+| `@jini-ai/office/slides/pptx` | Render the isolated slide to PNG, PDF or PPTX with editable text. | `createSlideRenderer` |
 | `@jini-ai/office/slides/sqlite` | Persist workspace-scoped slide decks and review markups through an injected SQLite port. | `openSlideDecks`, `openSlideMarkups`, `slidesMigrations`, `ensureSchema` |
 | `@jini-ai/office/slides/tools` | Register deck tools with host navigation, chat surfaces, Library publication and approval-gated revision-checked deletion. | `registerDeckCommands`, `registerSlideReview`, `registerSlidesTools` |
 | `@jini-ai/office/slides/react` | Mount a ready-made Slides editor, presenter and chat embed, rearrange its parts, or build a screen on `useDeckEditor`, with host transport and optional deck delete approval. | `SlidesPage`, `DeckEditor`, `useDeckEditor`, `createDocumentsUi`, `DeckToolbar`, `DeckFilmstrip`, `DeckStage`, `DeckInspector`, `DeckStatus`, `DeckTitle`, `DeckThemeControl`, `DeckExportMenu`, `Presenter`, `DeckEmbed`, `renderDeck` |

@@ -1,5 +1,11 @@
 # @jini-ai/http-kit
 
+## 0.7.45
+
+- Add `build-identity` entry points so a host can warn a person whose open tab runs older code than the server: an uncached route in `@jini-ai/http-kit/build-identity`, and `StaleBuildNotice` / `useBuildIdentity` in `@jini-ai/ui/build-identity`.
+
+- With `preserveHostErrorRouting`, a host `onError` that rethrows the error it was given no longer gets it recorded twice: the host's Express handler owns it. An error that `onError` replaced is still recorded.
+
 ## 0.7.29
 
 - Add opt-in `opaqueOrigin: "bearer-only"` to local-access for sandboxed previews that send `Origin: null`. These requests require a valid bearer token and still go through the Host, JSON and Sec-Fetch-Site checks. The default is `"refuse"` (#159).

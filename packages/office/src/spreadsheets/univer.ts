@@ -2,10 +2,11 @@
 import { OfficeError } from '../core/errors.js';
 import { SetSelectionsOperation, type ISetSelectionsOperationParams } from '@univerjs/sheets';
 import type { FWorkbook } from '@univerjs/sheets/facade';
-import { UniverSheetsCorePreset } from '@univerjs/preset-sheets-core';
+import { DISABLE_AUTO_FOCUS_KEY, UniverSheetsCorePreset } from '@univerjs/preset-sheets-core';
 import enUS from '@univerjs/preset-sheets-core/locales/en-US';
 import esES from '@univerjs/preset-sheets-core/locales/es-ES';
-import { CommandType, createUniver, LocaleType, mergeLocales, type IRange, type IWorksheetData } from '@univerjs/presets';
+import { CommandType, createUniver, DOCS_NORMAL_EDITOR_UNIT_ID_KEY, IContextService, LocaleType, mergeLocales, type IRange, type IWorksheetData } from '@univerjs/presets';
+import { followGridFocus } from './grid-focus.js';
 import { idFor, readGridCell, restoreWorkbook } from './workbook.js';
 import type { SheetCell, SheetDocument, SheetEdit, Worksheet } from './ports.js';
 
@@ -120,6 +121,9 @@ export function mountSheetGrid({ container, name, document, onChange, onEditing,
       return { sheet: active.getSheetName(), range: active.getSelection()?.getActiveRange()?.getA1Notation() };
     };
     const selected = bindSelectionChanges(univerAPI, workbook, onSelection);
+    const context = univer.__getInjector().get(IContextService);
+    const focus = followGridFocus({ container, cellEditorId: DOCS_NORMAL_EDITOR_UNIT_ID_KEY,
+      setAutoFocus: (enabled) => context.setContextValue(DISABLE_AUTO_FOCUS_KEY, !enabled) });
     return {
       selection,
       reveal: (next: Selection) => restoreSelection(workbook, next),
@@ -144,7 +148,7 @@ export function mountSheetGrid({ container, name, document, onChange, onEditing,
         });
       },
       dispose: (_input: Record<string, never>) => {
-        selected?.dispose(); changes?.dispose(); started?.dispose(); ended?.dispose(); univer.dispose();
+        focus.dispose(); selected?.dispose(); changes?.dispose(); started?.dispose(); ended?.dispose(); univer.dispose();
       },
     };
   } catch (error) {

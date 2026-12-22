@@ -1,3 +1,11 @@
+## 0.7.45
+
+- Report a lost Claude, Codex or OpenCode CLI session as `details.kind: 'resume_failed'` on the run error, the kind ACP agents already use. Agent definitions can classify it with `isLostSessionError`.
+
+- Closing a chat or shutting down no longer fails when another process holds the shared mailbox database. The address is released on the next heartbeat.
+
+- Describing a guidance-only tool catalog entry no longer reports an empty input schema, which read as a command without arguments.
+
 ## 0.7.44
 
 - Keep Claude signed in and its saved sessions resumable when personal settings are off. App mode now relies on strict MCP configuration and `--setting-sources project,local` instead of a temporary `CLAUDE_CONFIG_DIR`, and warns when an older CLI lacks that flag. Claude's personal auto memory stays off in this mode.

@@ -153,6 +153,7 @@ describe("buildTrashToolRegistrations", () => {
   it("publishes the policy's catalog kinds in both tools' entityType enums", () => {
     const catalog = buildTrashAgentToolCatalog({ kinds: ["post", "media"] });
     expect(catalog.map((tool) => tool.name)).toEqual(["trash_list_items", "trash_restore_item"]);
+    expect(catalog[0]!.description).toContain("Use trash_purge_item or trash_empty for permanent deletion if available to you");
     expect(JSON.stringify(catalog[1]!.inputSchema)).toContain('"enum":["post","media"]');
     const h = harness({ policy: { catalogKinds: () => ["media"] } });
     expect(JSON.stringify(h.registrations[1]!.descriptor.inputSchema)).toContain('"enum":["media"]');

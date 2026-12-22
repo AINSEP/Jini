@@ -2,6 +2,10 @@
   "version": 1,
   "allow": [
     {
+      "id": "9ae44939ff40",
+      "reason": "Rewritten in place: the model list was checked again on 2026-12-21 against Claude Code's model-config documentation, and the comment keeps the earlier picker-cache and binary checks as the reason older ids stay."
+    },
+    {
       "id": "eecdc9577b10",
       "reason": "Obsolete: toolPermission is no longer checked (any signed-in user may run ordinary plugin tools), so the comment requiring hosts to name it would be false. The deprecation note on the field states the current contract."
     },
@@ -2856,6 +2860,22 @@
     {
       "id": "7986724c0871",
       "reason": "Obsolete: the hand-written token pattern it explained is gone. es-module-lexer finds the specifiers now, and the new comment says why."
+    },
+    {
+      "id": "89c0eb8dde8e",
+      "reason": "Rewritten in place: startInstall now also logs the handoff and a fired fallback, and the comment above it still says that only a failure cancels the fallback."
+    },
+    {
+      "id": "760ac5b9fc57",
+      "reason": "The spreadsheet list now uses the shared file list, which owns the check for a tab switched away while a request is in flight."
+    },
+    {
+      "id": "c11abebf3664",
+      "reason": "Rewritten in place: only a replaced original still belongs to the route. A policy that rethrows the same error is no longer recorded twice."
+    },
+    {
+      "id": "97e1d6db5201",
+      "reason": "The escaping moved to textParagraphs with its reason; the note that the legacy reader exposes text stays at the call."
     }
   ]
 }
