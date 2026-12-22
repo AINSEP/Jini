@@ -36,7 +36,7 @@ function sortableGroup(args: GroupRender): ReactNode {
   const collapsible = label !== undefined && !sidebar.collapsed && (nav.collapsibleGroups ?? []).includes(label);
   const open = !collapsible || sections.isOpen({ groupLabel: label });
   const name = label ?? translate?.('Ungrouped') ?? 'Ungrouped';
-  const header = <NavGroupHeading label={enabled ? name : label} collapsible={collapsible} open={open} panelId={panelId}
+  const header = <NavGroupHeading label={label} unlabelledHandleName={enabled ? name : undefined} collapsible={collapsible} open={open} panelId={panelId}
     onToggle={() => { if (label !== undefined) sections.toggle({ groupLabel: label }); }} canReorder={enabled} />;
   return (
     <SortableGroup key={id} id={id} label={name} header={header} collapsed={!open} className="cms-section"
