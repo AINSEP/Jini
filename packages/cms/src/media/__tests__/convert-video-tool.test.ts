@@ -52,6 +52,7 @@ test("media_convert_video is present with a transcoder and asks the owner for ap
   assert.equal(registration.descriptor.sideEffects, "mutates-durable-state");
   assert.equal(registration.descriptor.readOnly, false);
   assert.deepEqual((registration.descriptor.inputSchema as { required: string[] }).required, ["mediaId"]);
+  assert.match(registration.descriptor.description ?? "", /The site may ask the user to approve this\. If the user has not decided yet, don't call it: it can run immediately\./);
   expectCommandConformance([registration]);
 });
 
