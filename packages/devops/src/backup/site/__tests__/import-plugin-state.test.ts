@@ -56,6 +56,18 @@ describe('restoreImportedPluginState', () => {
     expect(written.keptOff).toEqual(['agent-plugins/untrusted']);
   });
 
+  it('locks nothing when the host has no "Soon" lock', async () => {
+    const h = await harness([{ pluginId: 'p1', archiveDigest: 'd' }], ['p1']);
+    const { findSoonAgentPlugin: _lock, createLifecycle, ...rest } = h.deps;
+    const deps: ImportPluginStateDeps = { ...rest, createLifecycle: required => {
+      const { soonCatalog: _catalog, ...lifecycle } = createLifecycle(required);
+      return lifecycle;
+    } };
+    const p = plugin('p1', 'd', true);
+    await restoreImportedPluginState({ root: h.root, dir: h.dir, layout: h.layout, files: [], deps, state: { plugins: [p], trustedPlugins: [p], modified: [] } });
+    expect(h.activations.get('p1')).toBe(true);
+  });
+
   it('places imported memory only for installed plugins, through the injected path policy', async () => {
     const seen: string[] = [];
     const h = await harness([{ pluginId: 'p1', archiveDigest: 'd' }], [], ({ path: p }) => { seen.push(p); });
