@@ -163,6 +163,7 @@ Fails when: Caller lacks workspace.manage (ForbiddenError), workspaceId names an
           queries: [
             "What is the name and slug of our current workspace?",
             "Check the current workspace details before renaming it.",
+            "Show this workspace's id, slug and current version.",
           ],
         },
       },
@@ -187,6 +188,7 @@ Fails when: Caller lacks workspace.manage (ForbiddenError), expectedVersion is m
           queries: [
             "Rename our workspace to Example Studio.",
             "Change the URL slug for this workspace.",
+            "Update the name of the current workspace.",
           ],
         },
       },
@@ -212,6 +214,7 @@ Fails when: Caller lacks workspace.manage (ForbiddenError), unexpected arguments
           queries: [
             "Which workspaces are available in this session?",
             "List the workspaces I can access right now.",
+            "Show me the list of workspaces here.",
           ],
         },
       },
