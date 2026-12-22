@@ -123,6 +123,22 @@ async function upgrade(db: SqliteTraceDatabase, from: number): Promise<void> {
   }
 }
 
+// Retention reads the oldest rows of each table in the order of these, without sorting the table.
+// Additive, so they need no schema version bump: older installed versions can still open the file.
+// resource_samples needs none: its context index is already in time order.
+// They are partial so that only a query bounding the time column can use them: without that, SQLite
+// prefers them over the trace_id indexes for some lookups and walks a whole partition.
+const RETENTION_INDEXES = [
+  `CREATE INDEX IF NOT EXISTS runs_by_ended ON runs (app, scenario, "commit", ended_at, trace_id)
+    WHERE ended_at IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS turns_by_ended ON turns (app, scenario, "commit", ended_at)
+    WHERE ended_at IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS tool_calls_by_ended ON tool_calls (app, scenario, "commit", ended_at)
+    WHERE ended_at IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS spans_by_ended ON spans (app, scenario, "commit", ended_at)
+    WHERE ended_at IS NOT NULL`,
+];
+
 /** Runs the versioned migrations once per file, inside one transaction. */
 export async function migrate({ db }: { db: SqliteTraceDatabase }): Promise<void> {
   // Per-connection, not stored: two provider instances may open the same file.
@@ -139,4 +155,5 @@ export async function migrate({ db }: { db: SqliteTraceDatabase }): Promise<void
   // Also repairs the index on a v2 file created before the session lookup was added.
   await db.exec({ sql: `CREATE INDEX IF NOT EXISTS runs_by_session
     ON runs (app, scenario, "commit", session_id, started_at DESC, trace_id)` });
+  for (const sql of RETENTION_INDEXES) await db.exec({ sql });
 }
