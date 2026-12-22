@@ -16,12 +16,30 @@ async function host(deps: CloseLiveChatDeps, originPolicy = allowAllOrigins) {
 }
 
 describe('close live chat route', () => {
-  it('closes only the signed-in principal\'s chat, ignoring a principal sent in the body', async () => {
+  it('closes only the signed-in principal\'s chat', async () => {
     const closeLiveChats = vi.fn(async () => undefined);
     const post = await host({ principalId: 'ana', closeLiveChats });
-    const response = await post({ chatId: 'chat-1', principalId: 'bea' });
+    const response = await post({ chatId: 'chat-1' });
     expect([response.status, await response.json()]).toEqual([200, { closed: true }]);
     expect(closeLiveChats).toHaveBeenCalledWith({ chatId: 'chat-1', principalId: 'ana' });
+  });
+
+  it('closes several of the caller\'s chats, and needs the host\'s say-so for anyone else\'s', async () => {
+    const closeLiveChats = vi.fn(async () => undefined);
+    const own = await host({ principalId: 'ana', closeLiveChats });
+    await own({ chatIds: ['chat-1', 'chat-2'] });
+    expect(closeLiveChats.mock.calls).toEqual([[{ chatId: 'chat-1', principalId: 'ana' }], [{ chatId: 'chat-2', principalId: 'ana' }]]);
+    closeLiveChats.mockClear();
+    for (const body of [{ principalId: 'bea' }, { everyone: true }, { chatId: 'chat-1', principalId: 'bea' }]) {
+      expect((await own(body)).status).toBe(403);
+    }
+    expect(closeLiveChats).not.toHaveBeenCalled();
+    const canCloseOthers = vi.fn(() => true);
+    const admin = await host({ principalId: 'ana', closeLiveChats, canCloseOthers });
+    await admin({ principalId: 'bea' });
+    await admin({ everyone: true, idleOnly: true });
+    expect(closeLiveChats.mock.calls).toEqual([[{ principalId: 'bea' }], [{ idleOnly: true }]]);
+    expect(canCloseOthers.mock.calls).toEqual([[{ principalId: 'bea' }], [{}]]);
   });
 
   it('passes idleOnly through so a chat that is answering is left alone', async () => {
