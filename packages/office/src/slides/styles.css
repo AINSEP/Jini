@@ -115,6 +115,17 @@
 }
 .jini-office-slide-properties { border-inline-start: 1px solid var(--jini-office-slides-border, var(--jini-border, GrayText)); }
 .jini-office-slide-properties > .jini-office-slide-actions { margin-block-start: var(--jini-office-slides-space-3, var(--jini-space-3, 0.75rem)); }
+/* A panel no taller than the screen scrolls by itself, even where the host gives the editor no height. */
+.jini-office-slides-editor:where(:not([data-fullscreen='true'])) .jini-office-slide-properties {
+  position: sticky; inset-block-start: 0; max-height: max(320px, calc(100dvh - 190px));
+}
+/* Unsaved edits lock the rest of the editor, so the way out stays at the bottom of the panel. */
+.jini-office-slide-unsaved {
+  position: sticky; inset-block-end: calc(-1 * var(--jini-office-slides-gutter, var(--jini-space-4, 1rem))); z-index: 2; display: grid; gap: var(--jini-office-slides-space-2, var(--jini-space-2, 0.5rem));
+  margin: var(--jini-office-slides-space-3, var(--jini-space-3, 0.75rem)) calc(-1 * var(--jini-office-slides-gutter, var(--jini-space-4, 1rem))) 0; padding: var(--jini-office-slides-space-3, var(--jini-space-3, 0.75rem)) var(--jini-office-slides-gutter, var(--jini-space-4, 1rem));
+  border-block-start: 1px solid var(--jini-office-slides-border, var(--jini-border, GrayText)); background: var(--jini-office-slides-surface, var(--jini-surface, Canvas));
+}
+.jini-office-slide-unsaved .jini-office-slide-conflict { margin: 0; }
 .jini-office-slide-inspector, .jini-office-slide-column-fields {
   display: grid; gap: var(--jini-office-slides-space-3, var(--jini-space-3, 0.75rem)); min-width: 0; padding: 0; margin: 0; border: 0;
 }
@@ -228,6 +239,9 @@
   /* The sorter is a vertical list, so a narrow page scrolls it in place instead of sideways. */
   .jini-office-slide-filmstrip .jini-sortable { max-block-size: 40dvh; overflow-y: auto; }
   .jini-office-slide-properties { border-inline: 0; border-block-start: 1px solid var(--jini-office-slides-border, var(--jini-border, GrayText)); }
+  /* One column scrolls with the page, so the unsaved block sticks to the bottom of the screen. */
+  .jini-office-slides-editor .jini-office-slide-properties { position: static; max-height: none; overflow: visible; }
+  .jini-office-slide-unsaved { inset-block-end: 0; }
 }
 @media (max-width: 680px) {
   .jini-office-slide-presenter-body { grid-template-columns: 1fr; }

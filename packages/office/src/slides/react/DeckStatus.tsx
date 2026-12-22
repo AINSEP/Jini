@@ -9,7 +9,8 @@ export function DeckStatus({ useDeckEditorHook = useDeckEditor, useDeckInternals
   const t = useT();
   if (!draft) return <p role="status" className="jini-office-slide-hint">{t('Saved')}</p>;
   const { stale } = draft;
-  return <>
+  // One block, so the reason and both buttons stay on screen together while a draft is open.
+  return <div className="jini-office-slide-unsaved">
     {/* Export reads the saved revision. Keep the reason visible even when disabled buttons cannot receive focus. */}
     {!stale && !pending && <p role="status" className="jini-office-slide-hint">{t('Export is unavailable while you have unsaved edits. Choose Save slide to export your changes.')}</p>}
     {stale && <p role="status" className="jini-office-slide-conflict">{t('The saved deck changed. Your draft is still visible. Copy any edits you want to keep before loading the latest slide.')}</p>}
@@ -19,5 +20,5 @@ export function DeckStatus({ useDeckEditorHook = useDeckEditor, useDeckInternals
         {stale ? t('Load latest slide') : t('Discard edits')}
       </button>
     </div>
-  </>;
+  </div>;
 }
