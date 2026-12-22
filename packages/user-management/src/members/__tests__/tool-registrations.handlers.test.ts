@@ -211,6 +211,16 @@ describe("members_disable", () => {
   });
 });
 
+describe("members_enable", () => {
+  it("returns a disabled member to pending without restoring revoked sessions", async () => {
+    const h = harness({ rows: [member("m1")] });
+    await tool(h, "members_disable").handler(ctxFor({ memberId: "m1" }));
+    const result = await tool(h, "members_enable").handler(ctxFor({ memberId: "m1" }));
+    expect(result).toEqual({ member: { id: "m1", email: "m1@example.test", status: "pending", createdAt: at, updatedAt: nowIso, version: 5 } });
+    expect((await h.members.findById({ workspaceId: "w", id: "m1" }))?.credentialsRevokedAt).toBe(nowIso);
+  });
+});
+
 describe("members_request_magic_link (pre-send checks)", () => {
   it("rejects a blank email as a validation error without spending rate-limit budget", async () => {
     const h = harness();

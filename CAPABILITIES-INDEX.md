@@ -1622,6 +1622,8 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/cms/admin-http/routes/media/upload` | `mediaUploadRoute`, `UploadRequestFields`, `MediaUploadInput`, `MediaUploadRouteDeps` | node | Tovu |
 | `@jini-ai/cms/admin-http/routes/media/where-used` | `mediaWhereUsedRoute`, `MediaWhereUsedRouteDeps` | universal | Tovu |
 | `@jini-ai/cms/admin-http/routes/members/delete` | `memberDeleteRoute`, `MemberTrashFn`, `MemberDeleteRouteDeps` | universal | Tovu |
+| `@jini-ai/cms/admin-http/routes/members/create` | `memberCreateRoute`, `MemberCreateFn`, `MemberCreateRouteDeps` | universal | — |
+| `@jini-ai/cms/admin-http/routes/members/enable` | `memberEnableRoute`, `MemberEnableFn`, `MemberEnableRouteDeps` | universal | — |
 | `@jini-ai/cms/admin-http/routes/members/disable` | `memberDisableRoute`, `MemberDisableFn`, `MemberDisableRouteDeps` | universal | Tovu |
 | `@jini-ai/cms/admin-http/routes/members/get-by-id` | `memberGetRoute`, `MemberGetRouteDeps` | universal | Tovu |
 | `@jini-ai/cms/admin-http/routes/members/list` | `memberListRoute`, `MemberListRouteDeps`, `MemberListInput` | universal | Tovu |
@@ -4264,7 +4266,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/user-management/members/auth-mail` | `renderMemberAuthMail`, `RenderEmailForSend` | universal | — |
 | `@jini-ai/user-management/members/capability-card` | `capabilityCard` | universal | Tovu |
 | `@jini-ai/user-management/members/consent-service` | `requestConsent`, `confirmConsent`, `revokeConsent`, `ConsentServiceDeps`, `checkConsent` | universal | — |
-| `@jini-ai/user-management/members/member-admin-writes` | `updateProfile`, `disableMember`, `compSubscription`, `setSubscriptionStatus` | universal | Tovu |
+| `@jini-ai/user-management/members/member-admin-writes` | `updateProfile`, `disableMember`, `enableMember`, `compSubscription`, `setSubscriptionStatus` | universal | Tovu |
 | `@jini-ai/user-management/members/member-challenge` | `memberChallengeStore`, `saveMemberChallenge`, `consumeMemberChallenge`, `INVALID_SIGN_IN_CREDENTIAL` | node | — |
 | `@jini-ai/user-management/members/member-challenge-request` | `prepareMemberChallenge`, `requestMemberChallenge`, `requestSignInLink`, `MemberChallengeRequest`, `requestPasswordReset` | node | Tovu |
 | `@jini-ai/user-management/members/member-credentials` | `memberSessionTokens`, `memberPasswordHasher`, `dummyPasswordHash`, `hashToken`, `isoPlusMs`, `issueMemberSession` | node | Tovu |

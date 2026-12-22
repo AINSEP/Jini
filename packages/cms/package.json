@@ -278,6 +278,8 @@
       "./admin-http/routes/members/get-by-id": "universal",
       "./admin-http/routes/members/delete": "universal",
       "./admin-http/routes/members/disable": "universal",
+      "./admin-http/routes/members/create": "universal",
+      "./admin-http/routes/members/enable": "universal",
       "./admin-http/routes/members/request-magic-link": "universal",
       "./admin-http/http/members": "universal",
       "./admin-http/routes/trash/list": "universal",
@@ -2885,6 +2887,16 @@
       "types": "./dist/admin-http/routes/members/disable.d.ts",
       "import": "./dist/admin-http/routes/members/disable.js",
       "default": "./dist/admin-http/routes/members/disable.js"
+    },
+    "./admin-http/routes/members/create": {
+      "types": "./dist/admin-http/routes/members/create.d.ts",
+      "import": "./dist/admin-http/routes/members/create.js",
+      "default": "./dist/admin-http/routes/members/create.js"
+    },
+    "./admin-http/routes/members/enable": {
+      "types": "./dist/admin-http/routes/members/enable.d.ts",
+      "import": "./dist/admin-http/routes/members/enable.js",
+      "default": "./dist/admin-http/routes/members/enable.js"
     },
     "./admin-http/routes/members/request-magic-link": {
       "types": "./dist/admin-http/routes/members/request-magic-link.d.ts",

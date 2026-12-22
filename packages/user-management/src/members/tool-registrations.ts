@@ -37,7 +37,7 @@ import type {
 } from "@jini-ai/user-management/members/ports";
 import { MemberSignInUnavailableError, MemberConflictError, MemberNotFoundError, MemberValidationError, type MemberRecord } from "@jini-ai/user-management/members/types";
 import { createMember } from "@jini-ai/user-management/members/member-sign-in";
-import { disableMember, updateProfile } from "@jini-ai/user-management/members/member-admin-writes";
+import { disableMember, enableMember, updateProfile } from "@jini-ai/user-management/members/member-admin-writes";
 import { requestSignInLink } from "@jini-ai/user-management/members/member-challenge-request";
 
 const MEMBER_MANAGE_PERMISSION = "member.manage" as const;
@@ -131,6 +131,8 @@ export const membersDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new 
   // -> disableMember (write-service.ts): status flip + revokes every live session.
   ["members_disable", DURABLE_MUTATION],
   ["members_delete", DURABLE_MUTATION],
+  // -> enableMember (member-admin-writes.ts): status flip back from disabled.
+  ["members_enable", DURABLE_MUTATION],
   // -> requestSignInLink (write-service.ts): saves a new-address challenge without creating a member, saves a magic-link
   //    token row, and sends mail; settleMailer refreshes configuration without sending.
   ["members_request_magic_link", DURABLE_MUTATION],
@@ -270,6 +272,15 @@ function memberRemovalHandlers(deps: MembersToolDeps): Record<string, ToolHandle
       return { member: toMemberToolView(member) };
     },
 
+    members_enable: async (ctx) => {
+      const memberId = requireString({ input: requireInputRecord({ input: ctx.input }), key: "memberId" });
+
+      await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId: ctx.principal.id, permission: MEMBER_MANAGE_PERMISSION }, { entityType: "member", entityId: memberId });
+
+      ctx.signal.throwIfAborted();
+      const { member } = await enableMember({ deps: buildMembersWriteServiceDeps({ deps: { ...deps, orFallbackSync } }), input: { workspaceId: deps.workspaceId, memberId } });
+      return { member: toMemberToolView(member) };
+    },
   };
 }
 
