@@ -165,6 +165,16 @@ function editorTransport(invoke) {
   };
 }
 
+/** Loads the workbook. Returns nothing when rendering it would only disturb the open grid. */
+async function loadSnapshot({ state, open, followed }) {
+  const snapshot = await open();
+  // An edit that began while the request ran must stay on screen. Its save then reports a stale revision.
+  if (state.dirty) return undefined;
+  if (followed && !state.failed && snapshot?.revision === state.snapshot?.revision) return undefined;
+  state.failed = false;
+  return snapshot;
+}
+
 /** Reopens the workbook after a change made outside this page. */
 function followChanges({ state, target, subscribe, refresh, view }) {
   let timer;
@@ -205,18 +215,19 @@ export function mountOfficeSpreadsheets({ root, invoke, page }, options = {}) {
     state.failed = true;
     renderChrome(root, state, t, bindings);
   };
-  const refresh = () => {
+  const load = followed => {
     // Keep any unsaved native changes on screen until their capture completes or the user retries.
     if (state.dirty) return undefined;
-    return editor.change(() => bindings.open(target, signal));
+    return editor.change(() => loadSnapshot({ state, open: () => bindings.open(target, signal), followed }));
   };
+  const refresh = () => load(false);
   const editor = sheetEditor({ root, state, bindings, target, loadGrid: options.loadGrid,
     appearance: options.appearance ?? (() => ({ ...systemAppearance(root), ...localeOverride(options.locale) })), readOnly: options.readOnly, full: root.dataset.office === 'true',
     t, mountChart: options.mountChart, report, signal });
   actions({ root, state, bindings, target, change: editor.change, save: editor.save, report, signal });
   renderChrome(root, state, t, bindings);
   const ready = refresh();
-  const unfollow = followChanges({ state, target, subscribe: options.subscribe, refresh, view: root.ownerDocument.defaultView });
+  const unfollow = followChanges({ state, target, subscribe: options.subscribe, refresh: () => load(true), view: root.ownerDocument.defaultView });
   return { ready, refresh, destroy() {
     if (signal.aborted) return;
     listeners.abort();

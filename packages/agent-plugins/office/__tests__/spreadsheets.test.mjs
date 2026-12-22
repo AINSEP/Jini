@@ -66,7 +66,8 @@ test('routes the shared Office catalog to the spreadsheet editor with an opaque 
   window.close();
 });
 
-test('reopens the workbook after an outside change, once the open cell edit is saved', async () => {
+/** One open workbook whose timers, grid and outside changes the test drives by hand. */
+function followedSheet() {
   const { window } = new JSDOM(fragment);
   const timers = new Set();
   Object.assign(window, {
@@ -84,56 +85,88 @@ test('reopens the workbook after an outside change, once the open cell edit is s
     return settle();
   };
   const root = window.document.querySelector('section');
-  const title = () => root.querySelector('[data-title]').textContent;
   const target = { ref: 'budget' };
-  let revision = 1;
-  let opened = 0;
-  let unsubscribed = 0;
-  let editing = false;
-  let grid;
-  let notify;
-  const snapshot = () => ({ title: 'Budget ' + revision, revision, pending: 0, canUndo: false, charts: [],
+  const sheet = { window, settle, tick, revision: 1, opened: 0, mounted: 0, unsubscribed: 0, editing: false, patches: [],
+    hold: undefined, grid: undefined, notify: undefined, title: () => root.querySelector('[data-title]').textContent };
+  const snapshot = () => ({ title: 'Budget ' + sheet.revision, revision: sheet.revision, pending: 0, canUndo: false, charts: [],
     workbook: { format: 'xlsx', worksheets: [{ name: 'Data', rows: 1, columns: 1, cells: [] }] } });
-  const app = mountOfficeSpreadsheets({ root }, {
+  sheet.app = mountOfficeSpreadsheets({ root }, {
     target,
     appearance: () => ({ locale: 'en', dark: false }),
     bindings: {
-      open: async () => { opened++; return snapshot(); },
-      patch: async () => { revision++; return snapshot(); },
+      open: async () => { sheet.opened++; await sheet.hold; return snapshot(); },
+      patch: async input => { sheet.patches.push(input.revision); sheet.revision++; return snapshot(); },
     },
     loadGrid: async () => options => {
-      grid = options;
-      return { selection: () => undefined, capture: () => ({}), editing: () => editing, setDark() {}, setLocale() {}, dispose() {} };
+      sheet.mounted++;
+      sheet.grid = options;
+      return { selection: () => undefined, capture: () => ({}), editing: () => sheet.editing, setDark() {}, setLocale() {}, dispose() {} };
     },
     subscribe: (subscribed, changed) => {
       assert.deepEqual(subscribed, target);
-      notify = changed;
-      return () => { unsubscribed++; };
+      sheet.notify = changed;
+      return () => { sheet.unsubscribed++; };
     },
   });
-  await app.ready;
-  await settle();
-  revision = 2;
-  notify();
-  await settle();
-  assert.equal(title(), 'Budget 2');
+  return sheet;
+}
 
-  editing = true;
-  grid.onEditing();
-  notify();
-  await tick();
-  assert.equal(opened, 2);
-  editing = false;
-  await tick();
-  assert.equal(title(), 'Budget 3');
-  await tick();
-  assert.equal(opened, 3);
+test('reopens the workbook after an outside change, once the open cell edit is saved', async () => {
+  const sheet = followedSheet();
+  await sheet.app.ready;
+  await sheet.settle();
+  sheet.revision = 2;
+  sheet.notify();
+  await sheet.settle();
+  assert.equal(sheet.title(), 'Budget 2');
 
-  grid.onEditing();
-  notify();
-  app.destroy();
-  await tick();
-  assert.equal(opened, 3);
-  assert.equal(unsubscribed, 1);
-  window.close();
+  sheet.editing = true;
+  sheet.grid.onEditing();
+  sheet.notify();
+  await sheet.tick();
+  assert.equal(sheet.opened, 2);
+  sheet.editing = false;
+  await sheet.tick();
+  assert.equal(sheet.title(), 'Budget 3');
+  await sheet.tick();
+  assert.equal(sheet.opened, 3);
+
+  sheet.grid.onEditing();
+  sheet.notify();
+  sheet.app.destroy();
+  await sheet.tick();
+  assert.equal(sheet.opened, 3);
+  assert.equal(sheet.unsubscribed, 1);
+  sheet.window.close();
+});
+
+test('keeps a cell edit that starts while an outside change is loading', async () => {
+  const sheet = followedSheet();
+  await sheet.app.ready;
+  await sheet.settle();
+  let release;
+  sheet.hold = new Promise(resolve => { release = resolve; });
+  sheet.revision = 2;
+  sheet.notify();
+  sheet.grid.onEditing();
+  release();
+  await sheet.settle();
+  assert.equal(sheet.mounted, 1);
+  assert.equal(sheet.title(), 'Budget 1');
+  await sheet.tick();
+  assert.deepEqual(sheet.patches, [1]);
+  sheet.app.destroy();
+  sheet.window.close();
+});
+
+test('keeps the grid when an outside change left the workbook as it was', async () => {
+  const sheet = followedSheet();
+  await sheet.app.ready;
+  await sheet.settle();
+  sheet.notify();
+  await sheet.settle();
+  assert.equal(sheet.opened, 2);
+  assert.equal(sheet.mounted, 1);
+  sheet.app.destroy();
+  sheet.window.close();
 });
