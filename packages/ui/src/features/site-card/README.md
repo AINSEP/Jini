@@ -28,7 +28,7 @@ Why the boundary is drawn this way: [DR-005 portable package boundaries](../../.
   The host's Sites screen binds both.
 - Copy/labels and the listing snapshot (`SiteCardPreviewSnapshot`: `previewVersions` per site name).
 
-**Provides** the card frame, status pill, pin, toolbar, list view state, `SiteListPrefsController`
+**Provides** the card frame (a host may pass `picture` to draw the tile itself), status pill, pin, toolbar, list view state, `SiteListPrefsController`
 (`prefs`, `ready`, `onPrefsChange`, `loadError`, `saveError`; saves are ordered, and after a failed
 read nothing is saved but changes still apply for the session), and the preview `src`
 (or `null` for a placeholder) with an `onError` that falls back to the placeholder until a new

@@ -17,6 +17,8 @@ export interface SiteCardProps extends Omit<HTMLAttributes<HTMLElement>, "childr
   /** The last captured picture of the site; a neutral placeholder without one. */
   previewSrc?: string | null | undefined;
   onPreviewError?: (() => void) | undefined;
+  /** The host's own content for the picture tile, instead of the capture or placeholder. */
+  picture?: ReactNode;
   /** Beside the name, before the menu. */
   nameExtra?: ReactNode;
   /** Top-right, level with the name: the pin and the menu. */
@@ -34,7 +36,9 @@ export interface SiteCardProps extends Omit<HTMLAttributes<HTMLElement>, "childr
 }
 
 /** The placeholder keeps the tile's shape and tells nothing false about the site. @complexity O(1). */
-function SiteCardTile({ previewSrc, onPreviewError }: Pick<SiteCardProps, "previewSrc" | "onPreviewError">) {
+function SiteCardTile({ previewSrc, onPreviewError, picture }: Pick<SiteCardProps, "previewSrc" | "onPreviewError" | "picture">) {
+  // Not hidden from assistive technology: the host's content may carry its own label or control.
+  if (picture !== undefined) return <div className="jini-site-card__tile">{picture}</div>;
   // Decorative: the name right below already says which site this is.
   return (
     <div className="jini-site-card__tile" aria-hidden="true">
@@ -51,10 +55,10 @@ function SiteCardTile({ previewSrc, onPreviewError }: Pick<SiteCardProps, "previ
 }
 
 /** The whole card; extra attributes (click target, title, role) go on the `<article>`. @complexity O(1). */
-export function SiteCard({ name, nameDetail, previewSrc, onPreviewError, nameExtra, menu, details, status, notes, actions, overlay, className, ...article }: SiteCardProps) {
+export function SiteCard({ name, nameDetail, previewSrc, onPreviewError, picture, nameExtra, menu, details, status, notes, actions, overlay, className, ...article }: SiteCardProps) {
   return (
     <article {...article} className={className ? `jini-site-card ${className}` : "jini-site-card"}>
-      <SiteCardTile previewSrc={previewSrc} onPreviewError={onPreviewError} />
+      <SiteCardTile previewSrc={previewSrc} onPreviewError={onPreviewError} picture={picture} />
       <div className="jini-site-card__body">
         <div className="jini-site-card__head">
           <div className="jini-site-card__namewrap">
