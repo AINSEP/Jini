@@ -1,6 +1,10 @@
 import { readFileSync } from "node:fs";
 
-export const dockStyles = readFileSync(new URL("../dock.css", import.meta.url), "utf8");
+// dock.css imports the chat package's conversation-list sheet, so the guards read both.
+export const dockStyles = [
+  "../../../../../../chat/src/react/styles/conversation-list.css",
+  "../dock.css",
+].map((path) => readFileSync(new URL(path, import.meta.url), "utf8")).join("\n");
 export const paneStyles = readFileSync(
   new URL("../../../../../../chat/src/react/features/chat-pane/styles.ts", import.meta.url), "utf8",
 );

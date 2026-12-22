@@ -1426,6 +1426,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/chat/react/conversations` | `createConversationController`, `useStoredConversations`, `useConversationDeleteConfirmation`, `ConversationController`, `ConversationDeleteConfirmationState`, `ConversationLog`, `ConversationState`, `ConversationStorePort`, `ConversationSummaryLike`, `UseStoredConversations`, `ConversationBatchDeleteResult`, `ConversationStartup` | browser | Tovu |
 | `@jini-ai/chat/react/embed` | `EmbedChatWidget`, `mountEmbedChat`, `useEmbedChatDialog`, `EmbedChatHeader`, `EmbedChatHeaderArgs`, `EmbedHeaderCopy`, `EscapeKeyPort`, `EmbedChatCopy`, `EmbedChatWidgetArgs` | browser | Tovu |
 | `@jini-ai/chat/react/styles/chat-settings.css` | asset | browser | Tovu, OM, Jenzi |
+| `@jini-ai/chat/react/styles/conversation-list.css` | asset | browser | - |
 | `@jini-ai/chat/react/styles/reference.css` | stylesheet | browser | — |
 | `@jini-ai/chat/server/ag-ui` | `createAgUiSseWriter`, `createAgUiTextSegment`, `AgUiSseWriter` | universal | Tovu, DIFM |
 | `@jini-ai/chat/server/ag-ui/resume` | `readConfirmationResume`, `createAgUiResumeRegistry`, `createAgUiPauseStore`, `ApprovalCardReopenOptions`, `confirmationInterrupt`, `AgUiResumeRecord`, `AgUiApprovalCard`, `readAgUiApprovalCard` | universal | Tovu, DIFM |
