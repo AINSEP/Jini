@@ -201,16 +201,21 @@ function fieldsWhere({ fields, keep }: { fields: Record<string, FieldDisposition
   return Object.entries<FieldDisposition>(fields).filter(([, d]) => keep(d)).map(([field]) => field);
 }
 
+/** Whether a host listed the error's class; an absent list matches nothing. */
+function isListedError({ err, classes }: { err: Error; classes: readonly ErrorClass[] | undefined }, _optional = {}): boolean {
+  return classes?.some((cls) => err instanceof cls) ?? false;
+}
+
 function mappedBlockedError({ err, errors }: {
   err: Error;
   errors: RepoPublishTypeConfig<never, never, never>["errors"];
 }): PublishContentApplyRowError | undefined {
-  const listed = errors?.blocked?.some((cls) => err instanceof cls) ?? false;
+  const listed = isListedError({ err, classes: errors?.blocked });
   // A permission refusal's message can hold a principal id and the authorizer's private reason,
   // so a host that lists its class only in `blocked` must still not show it.
   const refusal = listed && TOOL_PERMISSION_REFUSAL in err;
   // Match private subclasses before the public allowlist, which may name their base class.
-  if (refusal || errors?.blockedWithoutDetails?.some((cls) => err instanceof cls)) {
+  if (refusal || isListedError({ err, classes: errors?.blockedWithoutDetails })) {
     return new PublishContentApplyRowError({ rowOutcome: "blocked", message: BLOCKED_PUBLISH_ITEM_MESSAGE }, { cause: err });
   }
   if (listed) {
@@ -244,7 +249,7 @@ function createRepoCodec<Row, Ports, P>({ config }: { config: RepoPublishTypeCon
 
   function toRowError({ err, id }: { err: unknown; id: string }, _optional = {}): unknown {
     if (err instanceof PublishContentApplyRowError || !(err instanceof Error)) return err;
-    if (config.errors?.conflict?.some((cls) => err instanceof cls)) {
+    if (isListedError({ err, classes: config.errors?.conflict })) {
       return conflict({ id, detail: "refresh the plan before applying again" });
     }
     return mappedBlockedError({ err, errors: config.errors }) ?? err;
