@@ -158,6 +158,23 @@ always returns usable ports.
 - **It never stops the app.** A missing driver or an unusable file warns once; `dispose`
   never throws.
 
+### Clearing the trace
+
+```ts
+await trace.clear();                   // everything
+await trace.clear({ before });         // only what is from before this time (epoch ms)
+```
+
+Returns `{ removed }` and gives the disk space back. It is safe while the app is writing: it
+runs on the writer's own connection, after what is already queued. The current launch, and any
+other still running, stays recorded. A trace that is off removes nothing; it rejects when the
+file cannot be written. Deleting a large file's rows takes a moment, during which this process
+and other writers of the file wait.
+
+The assistant tool `observability_clear_trace` (in
+`@jini-ai/diagnostics/observability/tool-registrations`) does the same when the host passes
+`clearTrace: trace.clear`. It sets `requiresConfirmation`, so a person approves every call.
+
 Give `port` to whatever takes an `ObservabilityPort`, including the SQLite kernel's
 `observability` option in `@jini-ai/db/kernel/sqlite`. Keep this file apart from the app's
 own databases.

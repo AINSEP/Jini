@@ -1,9 +1,9 @@
 /**
- * @file The two read-only tools over a local trace's timings. The host injects the reader, so this
- * package never opens a file.
+ * @file The tools over a local trace: two read its timings and one clears it. The host injects the
+ * reader and the clearing function, so this package never opens a file.
  */
 import { requireInputRecord, ToolInputError, type AgentToolDefinition } from "@jini-ai/core";
-import type { TraceTimingSort, TraceTimingsQuery, TraceTimingsReader } from "@jini-ai/core/contracts/observability";
+import type { TraceClearRequest, TraceClearResult, TraceTimingSort, TraceTimingsQuery, TraceTimingsReader } from "@jini-ai/core/contracts/observability";
 
 const SORTS: readonly TraceTimingSort[] = ["count", "failed", "p50", "p90", "p95", "p99", "max", "total", "lastSeen"];
 const MAX_TIMING_LIMIT = 500;
@@ -107,4 +107,30 @@ export async function runTimingTool(
   const query = queryOf(input);
   if (name === "observability_read_timings") return read(() => source.readTimings(query));
   return { traces: await read(() => source.readSlowest(query)) };
+}
+
+export const clearTraceTool: AgentToolDefinition = {
+  name: "observability_clear_trace",
+  purpose: "Delete this site's local trace history (timings, runs, tool calls and recorded errors) and free the disk space.",
+  description: `Deletes rows from this site's local trace file and returns the disk space. The person is asked to approve each call.
+Use when: The user asks to clear, reset or delete the recorded performance data, timings or trace history, or to start measuring afresh.
+Don't use when: You only want to look at newer data (pass sinceIso to observability_read_timings instead) or to delete site content or logs.
+Arguments: beforeIso is optional (ISO-8601): only what is from before that time is deleted. Without it the whole history is deleted. No other field is accepted.
+Returns: { removed }, the number of trace rows deleted.
+Side effects: Permanently deletes trace history; it cannot be undone. The record of the current launch is kept.
+Fails when: beforeIso is invalid, an unknown field is passed or no local trace is configured (ToolInputError), the caller lacks system.write permission (OBSERVABILITY_FORBIDDEN), or the trace file cannot be written.
+Keywords: clear timings, delete trace history, reset performance data. Example requests: "clear the performance data", "delete timings older than last week"`,
+  sideEffects: "deletes-durable-state", authorization: { permission: "system.write" },
+  inputSchema: { type: "object", additionalProperties: false, properties: { beforeIso: filterProperties.untilIso } },
+};
+
+export async function runClearTraceTool(
+  { input, clear }: { input: unknown; clear: ((query: TraceClearRequest) => Promise<TraceClearResult>) | undefined },
+): Promise<TraceClearResult> {
+  const record = input === undefined ? {} : requireInputRecord({ input });
+  // A misspelled bound must not widen the call to the whole history.
+  if (Object.keys(record).some(key => key !== "beforeIso")) throw invalid("Only beforeIso is accepted.");
+  const before = time(record.beforeIso, "beforeIso");
+  if (!clear) throw new ToolInputError({ message: "No local trace is configured on this server, so there is nothing to clear. (observability_timings_unavailable)" });
+  return read(() => clear(before === undefined ? {} : { before }));
 }

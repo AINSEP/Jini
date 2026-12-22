@@ -48,7 +48,7 @@ function measureUsedBytes(db: SqliteTraceDatabase): () => Promise<number> {
 }
 
 /** Returns freed pages to the filesystem, once after a pass that removed rows. */
-async function reclaim(db: SqliteTraceDatabase): Promise<void> {
+export async function reclaim(db: SqliteTraceDatabase): Promise<void> {
   await db.exec({ sql: 'PRAGMA incremental_vacuum' });
   await checkpoint(db);
 }

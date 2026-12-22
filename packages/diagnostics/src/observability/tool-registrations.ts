@@ -1,7 +1,7 @@
 import { adaptLegacyAuthorize, buildDomainRegistrations, indexCatalogById, requireInputRecord, requireToolPermission, ToolInputError, ToolPermissionDeniedError as ForbiddenError, type AgentToolSideEffect, type AgentToolDefinition, type ToolContributor, type ToolRegistration } from "@jini-ai/core";
 import { forbiddenRule, withModelFacingErrors } from "@jini-ai/core/model-facing-tool-errors";
-import type { TraceTimingsReader } from "@jini-ai/core/contracts/observability";
-import { runTimingTool, timingToolCatalog } from "./timing-tools.js";
+import type { TraceClearRequest, TraceClearResult, TraceTimingsReader } from "@jini-ai/core/contracts/observability";
+import { clearTraceTool, runClearTraceTool, runTimingTool, timingToolCatalog } from "./timing-tools.js";
 import type { TelemetryTestResult } from "./telemetry-test.js";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import { toolMetadata } from "@jini-ai/core/tool-metadata/observability";
@@ -12,6 +12,8 @@ export interface ObservabilityToolDeps {
   sendTelemetryTest?: (required: Record<string, never>, optional?: Record<string, never>) => Promise<TelemetryTestResult>;
   /** Reads timings from the host's local trace. Without it the two timing tools say it is unavailable. */
   traceTimings?: TraceTimingsReader;
+  /** Clears the host's local trace, e.g. `openAppTrace(...).clear`. Without it the clear tool says it is unavailable. */
+  clearTrace?: (query: TraceClearRequest) => Promise<TraceClearResult>;
 }
 /** The fixed diagnostic message the host's `sendTelemetryTest` reports; the description names it verbatim. */
 export interface ObservabilityCatalogArgs {
@@ -31,10 +33,11 @@ Fails when: Input is not an object or contains any keys (ToolInputError), teleme
 Keywords: test telemetry, send test error, verify observability. Examples: "Send a test error to make sure our error tracking is working." / "Test whether our telemetry providers are receiving diagnostic events."`,
     sideEffects: "mutates-durable-state", authorization: { permission: "system.write" },
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
-  }, ...timingToolCatalog];
+  }, ...timingToolCatalog, clearTraceTool];
 }
 export const observabilityDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new Map<string, AgentToolSideEffect>([
   ["observability_send_test_error", "mutates-durable-state"], ["observability_read_timings", "none"], ["observability_read_slowest", "none"],
+  ["observability_clear_trace", "deletes-durable-state"],
 ]);
 
 function timingHandler({ deps, name }: { deps: ObservabilityToolDeps; name: string }): ToolRegistration["handler"] {
@@ -46,12 +49,27 @@ function timingHandler({ deps, name }: { deps: ObservabilityToolDeps; name: stri
   };
 }
 
+function clearHandler({ deps }: { deps: ObservabilityToolDeps }): ToolRegistration["handler"] {
+  return async ctx => {
+    await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId,
+      principalId: ctx.principal.id, permission: "system.write" }, { entityType: "observability" });
+    ctx.signal.throwIfAborted();
+    return runClearTraceTool({ input: ctx.input, clear: deps.clearTrace });
+  };
+}
+
+/** The executor asks a person before this one runs, and refuses it when nobody can be asked. */
+function askFirst(registration: ToolRegistration): ToolRegistration {
+  if (registration.descriptor.id !== clearTraceTool.name) return registration;
+  return { ...registration, descriptor: { ...registration.descriptor, requiresConfirmation: true } };
+}
+
 /** Thin admin adapter over the same diagnostic action as the HTTP surface.
  * @returns The registrations. @throws ToolInputError for unavailable service or bad input.
  * @complexity O(1) excluding the injected authorization and diagnostic action.
  */
 export function buildObservabilityRegistrations(deps: ObservabilityToolDeps & ObservabilityCatalogArgs, _options = {}): ToolRegistration[] {
-  return buildDomainRegistrations({ metadata: toolMetadata, domain: "observability",
+  const registrations = buildDomainRegistrations({ metadata: toolMetadata, domain: "observability",
     catalogModule: "observability/tool-registrations.ts", catalog: indexCatalogById({ catalog: createObservabilityAgentToolCatalog({ testErrorMessage: deps.testErrorMessage }) }), derivedRisk: observabilityDerivedRisk,
     handlers: withModelFacingErrors({ handlers: {
       observability_send_test_error: async ctx => {
@@ -65,8 +83,10 @@ export function buildObservabilityRegistrations(deps: ObservabilityToolDeps & Ob
       },
       observability_read_timings: timingHandler({ deps, name: "observability_read_timings" }),
       observability_read_slowest: timingHandler({ deps, name: "observability_read_slowest" }),
+      observability_clear_trace: clearHandler({ deps }),
     }, rules: [forbiddenRule({ domainPrefix: "OBSERVABILITY", error: ForbiddenError })] }),
   });
+  return registrations.map(askFirst);
 }
 export function contributeObservabilityTools(required: ObservabilityCatalogArgs, _options = {}): ToolContributor<ObservabilityToolDeps, object> {
   return { domain: "observability", build: deps => buildObservabilityRegistrations({ ...deps, testErrorMessage: required.testErrorMessage }), risk: observabilityDerivedRisk };

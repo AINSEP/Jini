@@ -5,11 +5,13 @@
 import { orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { serializeTraceAccess } from './contract.js';
 import type { AiContentCapture, AiTraceEvent, AiTracePayloadSizes } from '@jini-ai/core/contracts/ai-trace';
+import type { TraceClearRequest, TraceClearResult } from '@jini-ai/core/contracts/observability';
 import type { OpenSqliteTraceDatabase, ResourceSampleRecord, SqliteTraceDatabase, SqliteTraceTags, SpanEnd, SpanStart, TraceErrorRecord } from './contract.js';
 import { aiTraceStatement, failureStatement, fillRunModel, turnPayloadStatement } from './ai-trace-rows.js';
 import { errorStatement, resourceSampleStatement, spanEndStatement, spanStartStatement } from './observability-rows.js';
 import { createResourceSampler, type ResourceSampler, type ResourceSamplerOptions } from './resource-sampler.js';
 import { createRetentionMaintenance, type TraceRetention } from './retention.js';
+import { clearTrace } from './clear.js';
 import { createLaunchRecorder, pruneLaunches, type LaunchOptions, type LaunchRecorder } from './launch.js';
 import { migrate } from './schema.js';
 import { createWriteQueue } from './write-queue.js';
@@ -32,6 +34,9 @@ export interface SqliteTraceStore {
   recordTurnPayload(required: AiTracePayloadSizes): void;
   droppedWrites(required: Record<string, never>): number;
   flush(required: Record<string, never>): Promise<void>;
+  /** Removes rows, all or those from before a time, and returns the space. Writes may continue.
+   * Rejects when the file cannot be opened or written, or the store is closed. */
+  clear(required: TraceClearRequest): Promise<TraceClearResult>;
   close(required: Record<string, never>): Promise<void>;
 }
 
@@ -198,6 +203,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
       if (hasPayloadMeasurements(input, report)) queue.write(() => turnPayloadStatement({ payload: input, settings }));
     }),
     flush: queue.flush,
+    clear: request => queue.use(db => clearTrace(db, request, report)),
     droppedWrites: queue.droppedWrites,
     close: () => {
       sampler?.stop();

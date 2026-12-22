@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { noopAiTraceSink, type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import {
   createNoopObservabilityPort, type LocalTraceOpenOptions, type ObservabilityAdapter,
+  type TraceClearRequest, type TraceClearResult,
 } from '@jini-ai/core/contracts/observability';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { createSqliteAiTraceSink } from './ai-trace-sink.js';
@@ -102,6 +103,7 @@ function openLocalTrace(
     return {
       observability: createSqliteTraceObservabilityPort({ store }, { recordDbQueries: settings.recordDbQueries }),
       aiTraceSink: createSqliteAiTraceSink({ store }),
+      clear: (request: TraceClearRequest) => store.clear(request),
       close: () => store.close({}),
     };
   } catch (error) {
@@ -125,15 +127,22 @@ export interface AppTraceOptions extends Omit<DefaultSqliteTraceOptions, 'retent
 /** Both ports are always usable: when tracing is off or the file cannot be used they record nothing. */
 export interface AppTrace extends ObservabilityAdapter {
   aiTraceSink: AiTraceSink;
+  /** Empties the trace file, or what is from before a time, and returns the space. The current launch
+   * stays recorded. A trace that is off removes nothing; a file that cannot be written rejects. */
+  clear(request?: TraceClearRequest): Promise<TraceClearResult>;
 }
 
 function appTraceOf(trace: ReturnType<typeof openDefaultLocalTrace>): AppTrace {
   if (!trace) {
-    return { port: createNoopObservabilityPort({}), aiTraceSink: noopAiTraceSink, dispose: async () => {} };
+    return {
+      port: createNoopObservabilityPort({}), aiTraceSink: noopAiTraceSink,
+      clear: async () => ({ removed: 0 }), dispose: async () => {},
+    };
   }
   return {
     port: trace.observability,
     aiTraceSink: trace.aiTraceSink,
+    clear: (request = {}) => trace.clear(request),
     // The port contract: dispose never throws. The store has already reported its own failures.
     dispose: async () => { try { await trace.close(); } catch { /* shutdown must go on */ } },
   };

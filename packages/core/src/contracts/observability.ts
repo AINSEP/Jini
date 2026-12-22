@@ -303,6 +303,16 @@ export interface TraceTimingsReader {
  readSlowest(filter?: TraceTimingFilter): Promise<readonly SlowTrace[]>;
 }
 
+/** Empties a local trace. */
+export interface TraceClearRequest {
+  /** Only what is from before this time, in epoch milliseconds. Without it, everything. */
+  before?: number;
+}
+export interface TraceClearResult {
+  /** Rows removed. */
+  removed: number;
+}
+
 /** Shared limits for the browser-to-host observability transport. */
 export const browserObservabilityBatchSize = 16;
 export const browserObservabilityBatchBytes = 64 * 1024;
