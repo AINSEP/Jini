@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { redactSecrets } from '@jini-ai/core';
+import { describeErrorForLog, redactSecrets } from '@jini-ai/core';
 import type { LiveChatIdentity } from './identity.js';
 import type { ResolvedLiveChats } from './options.js';
 import { fencePeerMail, mayAcknowledge, peerDeliveryNotice, redactPeerText } from './peer-mail.js';
@@ -96,13 +96,21 @@ function settleClaim({ held, claims }: { held: ReadonlyMap<string, Held>; claims
   claim.entry.queued = [...claim.messages, ...claim.entry.queued].slice(-PEER_QUEUE_LIMIT);
 }
 
+/** Give an address back to the inbox. Best effort: other processes share the store, and a busy store must not stop a chat from closing. */
+async function releaseName({ inbox, logger }: Pick<RelayPorts, 'inbox' | 'logger'>, { address }: { address: string }) {
+  try {
+    await inbox.release({ address });
+  } catch (error) {
+    logger.warn({ message: redactSecrets({ input: `The peer address ${address} could not be released yet (${describeErrorForLog({ err: error })}). Peers may still see it for about a minute.` }) });
+  }
+}
+
 /** Stop holding a chat's address and its aliases. @returns whether the address was held. */
-async function forget({ inbox, held }: { inbox: PeerInboxPort; held: Map<string, Held> }, { address }: { address: string }) {
+async function forget({ inbox, logger, held }: Pick<RelayPorts, 'inbox' | 'logger'> & { held: Map<string, Held> }, { address }: { address: string }) {
   const entry = held.get(address);
   if (!entry) return false;
   for (const name of [entry.address, ...entry.aliases]) held.delete(name);
-  await inbox.release({ address: entry.address });
-  await Promise.all(entry.aliases.map(alias => inbox.release({ address: alias })));
+  await Promise.all([entry.address, ...entry.aliases].map(name => releaseName({ inbox, logger }, { address: name })));
   return true;
 }
 
@@ -176,7 +184,7 @@ export function createPeerRelay({ live, inbox, logger, now = Date.now }: {
     const entry: Held = existing ?? newHeldEntry({ live, now: now() }, { address, chat, state, aliases });
     await inbox.hold({ address, state });
     if (closed) {
-      await inbox.release({ address });
+      await releaseName({ inbox, logger }, { address });
       return;
     }
     entry.state = state;
@@ -193,7 +201,7 @@ export function createPeerRelay({ live, inbox, logger, now = Date.now }: {
   }
 
   async function release({ address }: { address: string }) {
-    if (await forget({ inbox, held }, { address }) && !held.size) schedule();
+    if (await forget({ inbox, logger, held }, { address }) && !held.size) schedule();
   }
 
   async function releaseWhere({ chatId, principalId }: { chatId?: string | undefined; principalId?: string | undefined }) {
@@ -243,7 +251,7 @@ export function createPeerRelay({ live, inbox, logger, now = Date.now }: {
     const addresses = [...held.keys()];
     held.clear();
     claims.clear();
-    await Promise.all(addresses.map(address => inbox.release({ address })));
+    await Promise.all(addresses.map(address => releaseName({ inbox, logger }, { address })));
   }
 
   return { hold, sleep, release, releaseWhere, drain, poll, close, has: (address: string) => held.has(address),
