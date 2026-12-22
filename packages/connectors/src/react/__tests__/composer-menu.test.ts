@@ -26,3 +26,18 @@ it("words the failure row with the host's text", () => {
   });
   expect(item.submenu.at(-1)?.label).toBe('translated CONNECTOR_LIST_FAILED (CONNECTOR_LIST_FAILED)');
 });
+
+it('labels a connection that needs sign-in and sends it to Manage', async () => {
+  const onManage = vi.fn();
+  const onToggle = vi.fn();
+  const item = connectorsMenuItem({
+    installed: [{ id: 'a', title: 'Docs', status: 'needs_auth', transport: 'remote', url: null, auth: 'oauth' }],
+    copy: { needsAuthStatus: 'Needs sign-in' } as ConnectorsCopy,
+    onAdd: () => {}, onManage, onToggle,
+  });
+  const row = item.submenu.at(-1);
+  expect([row?.label, row?.checked]).toEqual(['Docs (Needs sign-in)', undefined]);
+  await row?.onSelect();
+  expect(onManage).toHaveBeenCalledOnce();
+  expect(onToggle).not.toHaveBeenCalled();
+});

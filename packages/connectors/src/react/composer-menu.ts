@@ -46,18 +46,24 @@ export interface ConnectorsMenuItemProps {
   readonly icon?: ReactNode;
 }
 
-function switchRows({ installed, onToggle, pendingIds }: ConnectorsMenuItemProps): ConnectorsMenuRow[] {
+function connectionRow(row: InstalledConnector, onToggle: NonNullable<ConnectorsMenuItemProps['onToggle']>, props: ConnectorsMenuItemProps): ConnectorsMenuRow {
+  const id = `connector-${row.id}`;
+  // A switch would read as "on" for a connection that cannot be used until someone signs in.
+  if (row.status === 'needs_auth') return { id, label: `${row.title} (${props.copy.needsAuthStatus})`, onSelect: props.onManage };
+  const enabled = row.status !== 'disabled';
+  return {
+    id,
+    label: row.title,
+    checked: enabled,
+    disabled: props.pendingIds?.has(row.id) ?? false,
+    onSelect: () => onToggle(row.id, !enabled),
+  };
+}
+
+function switchRows(props: ConnectorsMenuItemProps): ConnectorsMenuRow[] {
+  const { installed, onToggle } = props;
   if (!onToggle) return [];
-  return installed.map((row) => {
-    const enabled = row.status !== 'disabled';
-    return {
-      id: `connector-${row.id}`,
-      label: row.title,
-      checked: enabled,
-      disabled: pendingIds?.has(row.id) ?? false,
-      onSelect: () => onToggle(row.id, !enabled),
-    };
-  });
+  return installed.map((row) => connectionRow(row, onToggle, props));
 }
 
 function failureRows({ failure, errorText }: ConnectorsMenuItemProps): ConnectorsMenuRow[] {

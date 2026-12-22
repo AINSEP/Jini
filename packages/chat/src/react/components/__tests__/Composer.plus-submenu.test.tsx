@@ -40,3 +40,16 @@ it('opens a plus-menu submenu by keyboard, keeps it open on a switch and closes 
   expect(onAdd).toHaveBeenCalledOnce();
   expect(screen.queryByRole('menu')).toBeNull();
 });
+
+it('leaves focus on a dialog that an action row focuses synchronously', async () => {
+  const dialog = document.createElement('input');
+  const user = userEvent.setup();
+  render(<Harness slots={{ plusMenuItems: [{ id: 'tools', label: 'Tools', onSelect: () => {}, submenu: [
+    { id: 'add', label: 'Add tool', onSelect: () => { document.body.append(dialog); dialog.focus(); } },
+  ] }] }} />);
+  await user.click(screen.getByRole('button', { name: 'Add context' }));
+  await user.click(screen.getByRole('menuitem', { name: 'Tools' }));
+  await user.click(screen.getByRole('menuitem', { name: 'Add tool' }));
+  expect(dialog).toHaveFocus();
+  dialog.remove();
+});
