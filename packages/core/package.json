@@ -47,8 +47,11 @@
       "./keyset-cursor": "universal",
       "./primitives": "universal",
       "./primitives/trim-chars": "universal",
+      "./primitives/errors": "universal",
+      "./primitives/logger": "universal",
       "./fetch": "universal",
       "./text": "universal",
+      "./text/line-tail": "universal",
       "./agent-handles": "universal",
       "./sortable": "universal",
       "./settings": "universal",
@@ -336,6 +339,8 @@
       "entries": {
         "./primitives": "core",
         "./primitives/trim-chars": "core",
+        "./primitives/errors": "core",
+        "./primitives/logger": "core",
         "./fetch": "fetch",
         "./settings": "settings",
         "./operator-locale": "settings",
@@ -603,6 +608,16 @@
       "import": "./dist/primitives/trim-chars.js",
       "default": "./dist/primitives/trim-chars.js"
     },
+    "./primitives/errors": {
+      "types": "./dist/primitives/errors.d.ts",
+      "import": "./dist/primitives/errors.js",
+      "default": "./dist/primitives/errors.js"
+    },
+    "./primitives/logger": {
+      "types": "./dist/primitives/logger.d.ts",
+      "import": "./dist/primitives/logger.js",
+      "default": "./dist/primitives/logger.js"
+    },
     "./primitives": {
       "types": "./dist/primitives/index.d.ts",
       "import": "./dist/primitives/index.js",
@@ -617,6 +632,11 @@
       "types": "./dist/text/index.d.ts",
       "import": "./dist/text/index.js",
       "default": "./dist/text/index.js"
+    },
+    "./text/line-tail": {
+      "types": "./dist/text/line-tail.d.ts",
+      "import": "./dist/text/line-tail.js",
+      "default": "./dist/text/line-tail.js"
     },
     "./sortable": {
       "types": "./dist/sortable/index.d.ts",
