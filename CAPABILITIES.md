@@ -1703,7 +1703,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `@jini-ai/office/slides/html` | Render designed HTML with embedded assets, Tailwind and shared chrome. | `createSlideDocuments`, `compileSlideCss` |
 | `@jini-ai/office/slides/capture` | Capture an isolated slide with Chromium using the shared screenshot contract. | `createBrowserSlideCapture` |
 | `@jini-ai/office/slides/capture-electron` | Capture an isolated slide with the host's Electron window factory. | `createElectronSlideCapture` |
-| `@jini-ai/office/slides/pptx` | Render the isolated slide to PNG, PDF or raster PPTX. | `createSlideRenderer` |
+| `@jini-ai/office/slides/pptx` | Render the isolated slide to PNG, PDF or PPTX with editable text. | `createSlideRenderer` |
 | `@jini-ai/office/slides/sqlite` | Persist workspace-scoped slide decks and review markups through an injected SQLite port. | `openSlideDecks`, `openSlideMarkups`, `slidesMigrations`, `ensureSchema` |
 | `@jini-ai/office/slides/tools` | Register deck tools with host navigation, chat surfaces, Library publication and approval-gated revision-checked deletion. | `registerDeckCommands`, `registerSlideReview`, `registerSlidesTools` |
 | `@jini-ai/office/slides/react` | Mount the editor, presenter and chat embed with host UI, transport and optional deck delete approval. | `SlidesPage`, `Presenter`, `DeckEmbed`, `renderDeck` |
