@@ -46,12 +46,20 @@ function projectModelReasoning({ model }: { model: RuntimeModelOption }, _option
     : {};
 }
 
+/** Carries the catalog's alias evidence, so the picker can merge an alias with the model it names. */
+function projectModelIdentity({ model }: { model: RuntimeModelOption }, _optional: Record<string, never> = {}): Pick<RuntimeModelOption, "identityKind" | "resolvedId"> {
+  return {
+    ...(model.identityKind ? { identityKind: model.identityKind } : {}),
+    ...(model.resolvedId ? { resolvedId: model.resolvedId } : {}),
+  };
+}
+
 /** Narrows `agent.models` to the `{id,label,reasoning?}` shape the UI needs, or `{}` when the
  *  runtime found none. Per-model `reasoning` is carried alongside `id`/`label` via
  *  `projectModelReasoning` rather than defaulted — see that function's doc for why. */
 function projectModels({ agent }: { agent: ExecutionDetectedAgent }, _optional: Record<string, never> = {}): Pick<AssistantExecutionTabAgentDto, "models"> {
   return agent.models?.length
-    ? { models: agent.models.map((model) => ({ id: model.id, label: model.label, ...projectModelReasoning({ model }), ...(model.defaultReasoning ? { defaultReasoning: model.defaultReasoning } : {}) })) }
+    ? { models: agent.models.map((model) => ({ id: model.id, label: model.label, ...projectModelIdentity({ model }), ...projectModelReasoning({ model }), ...(model.defaultReasoning ? { defaultReasoning: model.defaultReasoning } : {}) })) }
     : {};
 }
 

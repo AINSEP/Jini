@@ -13,6 +13,7 @@
  * restated structurally. CMS's `admin-http/routes/assistant/__tests__/wire-dtos.test.ts` pins them
  * against the route's `ExecutionDetectedAgent` in both directions; keep the two sides identical.
  */
+import type { ModelIdentityKind } from '../agents/model-catalog.js';
 
 /** One `{ id, label }` option: a model's or an agent's reasoning-effort level. */
 export interface AssistantIdLabelDto {
@@ -24,6 +25,9 @@ export interface AssistantIdLabelDto {
 export interface AssistantAgentModelDto {
   id: string;
   label: string;
+  /** `alias` with a `resolvedId` lets a picker list the alias and its model as one row. */
+  identityKind?: ModelIdentityKind;
+  resolvedId?: string;
   /** Absent means "this runtime does not report per-model levels", never "this model supports none". */
   reasoning?: AssistantIdLabelDto[];
   /** The level this model runs at when no effort is named; pickers preselect it. */
