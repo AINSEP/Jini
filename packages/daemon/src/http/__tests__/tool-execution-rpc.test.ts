@@ -449,8 +449,13 @@ async function agentEvents(lifecycle: ReturnType<typeof createRunLifecycle>, run
   return payloads.flatMap((payload) => translateRunAgentPayload({ payload }) ?? []);
 }
 
-/** A raw request so status codes and headers are observable directly. */
-function rawRequest(baseUrl: string, { method, path, token, body, headers = {} }: { method: string; path: string; token?: string; body?: string; headers?: Record<string, string> }): Promise<{ status: number; headers: http.IncomingHttpHeaders; text: string }> {
+/**
+ * A raw request so status codes and headers are observable directly.
+ * `holdBody` declares `body`'s length but sends the headers only, for answers the server gives without
+ * reading: it closes this `Connection: close` socket right after answering, so a client still uploading
+ * can get a reset in place of the answer.
+ */
+function rawRequest(baseUrl: string, { method, path, token, body, headers = {}, holdBody = false }: { method: string; path: string; token?: string; body?: string; headers?: Record<string, string>; holdBody?: boolean }): Promise<{ status: number; headers: http.IncomingHttpHeaders; text: string }> {
   return new Promise((done, fail) => {
     const req = http.request(new URL(path, baseUrl), {
       method,
@@ -460,10 +465,14 @@ function rawRequest(baseUrl: string, { method, path, token, body, headers = {} }
       let text = '';
       res.setEncoding('utf8');
       res.on('data', (chunk: string) => { text += chunk; });
-      res.on('end', () => done({ status: res.statusCode ?? 0, headers: res.headers, text }));
+      res.on('end', () => {
+        done({ status: res.statusCode ?? 0, headers: res.headers, text });
+        if (holdBody) req.destroy();
+      });
     });
     req.on('error', fail);
-    req.end(body);
+    if (holdBody) req.flushHeaders();
+    else req.end(body);
   });
 }
 
@@ -478,18 +487,20 @@ describe('remote tool RPC — body parser and gate order', () => {
   it('answers 413 above maxBodyBytes', async () => {
     const { baseUrl } = await serve({ executor: executorWith() });
     const body = JSON.stringify({ executionId: 'e', principal, run, toolId: 'x', input: 'z'.repeat(17 * 1024 * 1024) });
-    expect((await rawRequest(baseUrl, { method: 'POST', path: '/internal/tool-executions', token: TOKEN, body })).status).toBe(413);
+    expect((await rawRequest(baseUrl, { method: 'POST', path: '/internal/tool-executions', token: TOKEN, body, holdBody: true })).status).toBe(413);
   });
 
   it('refuses an unauthenticated body with 401 before it is read: an over-limit body is a 401, not a 413', async () => {
     const executeCalls = vi.fn();
     const { baseUrl } = await serve({ executor: { ...executorWith(), execute: executeCalls } }, { maxBodyBytes: 1024 });
     const body = JSON.stringify({ executionId: 'e', principal, run, toolId: 'x', input: 'z'.repeat(1024 * 1024) });
-    const response = await rawRequest(baseUrl, { method: 'POST', path: '/internal/tool-executions', headers: { 'content-type': 'application/json', 'content-length': String(Buffer.byteLength(body)) } });
+    // No body byte is sent: the 401 has to arrive without one.
+    const response = await rawRequest(baseUrl, { method: 'POST', path: '/internal/tool-executions', body, holdBody: true });
     expect(response.status).toBe(401);
     expect(executeCalls).not.toHaveBeenCalled();
     // The same body, authenticated, is read and refused for its size: the 401 above is the gate's, not the limit's.
-    expect((await rawRequest(baseUrl, { method: 'POST', path: '/internal/tool-executions', token: TOKEN, body })).status).toBe(413);
+    // (Its declared length alone is over the limit, so none of it has to be sent.)
+    expect((await rawRequest(baseUrl, { method: 'POST', path: '/internal/tool-executions', token: TOKEN, body, holdBody: true })).status).toBe(413);
   });
 
   it('checks loopback on the socket peer and ignores X-Forwarded-For', async () => {

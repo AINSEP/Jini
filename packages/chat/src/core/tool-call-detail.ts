@@ -34,7 +34,7 @@ export interface ToolCallDetailOptions {
   /** Defaults to the chat text policy, so a tool call never shows a key the rest of the chat would hide. */
   readonly redact?: RedactUserText;
   /**
-   * `"display"` (default) shows a refused-arguments protocol error in plain words. `"copy-diagnostic"`
+   * `"display"` (default) shows a refused-arguments or disconnected-page protocol error in plain words. `"copy-diagnostic"`
    * keeps that protocol text for a person who chose to copy it for support, still through the same
    * formatter, redactor, and cap. It must never be rendered: the protocol text is for the assistant
    * to repair its call, not a user-facing explanation.
@@ -86,16 +86,22 @@ function selectOutputOrNote(
 }
 
 /**
- * The output text before redaction and the cap: the C130 plain-words sentence for a refused call on the
- * display path, the formatted tool output otherwise. Copy-diagnostic mode skips only that substitution.
+ * The output text before redaction and the cap: the plain-words sentence for a model-facing protocol
+ * error on the display path, the formatted tool output otherwise. Copy-diagnostic mode skips only that
+ * substitution.
  * @complexity O(n) in the result length.
  */
 function resultText(
   { result, resultPresentation }: { result: { readonly content: string; readonly isError?: boolean }; resultPresentation: 'display' | 'copy-diagnostic' },
   _optional: Record<string, never> = {},
 ): string {
-  const plainWords = resultPresentation === 'display' && result.isError === true && isRefusedArgumentsError(result.content);
-  return plainWords ? REFUSED_ARGUMENTS_SENTENCE : formatToolOutputForDisplay({ text: result.content });
+  const plainWords = resultPresentation === 'display' && result.isError === true ? plainWordsFor(result.content) : undefined;
+  return plainWords ?? formatToolOutputForDisplay({ text: result.content });
+}
+
+function plainWordsFor(content: string): string | undefined {
+  if (isRefusedArgumentsError(content)) return REFUSED_ARGUMENTS_SENTENCE;
+  return FRONTEND_DISCONNECTED.test(content) ? FRONTEND_DISCONNECTED_SENTENCE : undefined;
 }
 
 /**
@@ -109,6 +115,14 @@ const REFUSED_ARGUMENTS_SENTENCE = 'This step did not run because the assistant 
 function isRefusedArgumentsError(content: string): boolean {
   return content.trimStart().startsWith(REFUSED_ARGUMENTS_PREFIX);
 }
+
+/**
+ * The daemon words a lost page for the model ("frontend_disconnected (retryable): ..." plus host
+ * instructions). The stored result is usually that message alone; the optional prefixes are the ones
+ * a provider tool loop, a stringified `Error`, and the daemon's HTTP error formatter put in front.
+ */
+const FRONTEND_DISCONNECTED = /^\s*(?:\[tool error\] |Error: |HTTP \d{3}: TOOL_EXECUTION_FAILED: )?frontend_disconnected \(retryable\):/;
+const FRONTEND_DISCONNECTED_SENTENCE = 'The page this step needed was not connected, so the step may not have finished. If this keeps happening, reload the page.';
 
 /** Per-block cap for the text a collapsed row keeps mounted — see {@link describeCollapsedToolCall}. */
 export const COLLAPSED_DETAIL_MAX_CHARS = 400;
