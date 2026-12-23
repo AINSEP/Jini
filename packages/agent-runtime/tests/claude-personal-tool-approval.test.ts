@@ -41,10 +41,10 @@ async function openTurn(personalTools: PersonalToolBinding | undefined, args: st
     staged: { closeToolConnection: undefined, personalTools, ...(nativeDeleteApproval ? { nativeDeleteApproval } : {}) } });
   bound!.turn.attach({ stdout: () => {}, stderr: () => {}, fail: () => {}, finish: async () => {} });
   feed({ type: 'user', uuid: bound!.turn.ownerMessageId });
-  const hook = async (tool_name: string, tool_input = {}, { requestId = tool_name, includeToolUseId = true, ...extra }: {
-    requestId?: string; includeToolUseId?: boolean; agent_id?: string } = {}) => {
+  const hook = async (tool_name: string, tool_input = {}, { requestId = tool_name, includeToolUseId = true, toolUseId = 'use-1', ...extra }: {
+    requestId?: string; includeToolUseId?: boolean; toolUseId?: string; agent_id?: string } = {}) => {
     feed({ type: 'control_request', request_id: requestId, request: { subtype: 'hook_callback', callback_id: 'owner-turn',
-      ...(includeToolUseId ? { tool_use_id: 'use-1' } : {}), input: { hook_event_name: 'PreToolUse', tool_name, tool_input, ...extra } } });
+      ...(includeToolUseId ? { tool_use_id: toolUseId } : {}), input: { hook_event_name: 'PreToolUse', tool_name, tool_input, ...extra } } });
     await vi.advanceTimersByTimeAsync(0);
   };
   const answer = (id: string) => sent.find(frame => frame.response?.request_id === id)?.response?.response;
@@ -118,41 +118,80 @@ test('browser policy uses the strictest step and asks again for unknown sites', 
       'navigate'].map(name => [name, {}, 'never'] as [string, {}, string]),
     ...['file_upload', 'upload_image', 'javascript_tool', 'shortcuts_list', 'shortcuts_execute',
       'select_browser', 'switch_browser', 'unknown'].map(name => [name, {}, 'always'] as [string, {}, string]),
-    ...['screenshot', 'scroll', 'hover', 'wait', 'zoom'].map(action => ['computer', { action }, 'never'] as [string, { action: string }, string]),
+    ...['screenshot', 'scroll', 'scroll_to', 'hover', 'wait', 'zoom'].map(action => ['computer', { action }, 'never'] as [string, { action: string }, string]),
     ...['left_click', 'type', 'key', 'left_click_drag'].map(action => ['computer', { action }, 'site'] as [string, { action: string }, string]),
     ['computer', { action: 'unknown' }, 'always'], ['form_input', {}, 'site'], ['form_input', { tabId: 2 }, 'always'],
     ['browser_batch', { steps: [{ tool: 'find' }] }, 'never'],
     ['browser_batch', { steps: [click, { tool: 'read_page' }] }, 'site'],
     ['browser_batch', { steps: [click, { tool: 'file_upload' }] }, 'always'],
+    ['browser_batch', { steps: [{ tool: 'navigate', input: { url: 'https://one.test' } }, click] }, 'always'],
     ['browser_batch', { steps: [] }, 'always'],
   ];
   for (const [name, args, expected] of rows) expect(classifyBrowserCall(name, args, site).policy, name).toBe(expected);
 });
 
+function tabFooter(tabId: number, url: string, title = 'Page') {
+  return { type: 'text', text: [
+    'Tab Context:', '- Executed on tabId: ' + tabId, '- Available tabs:',
+    `  • tabId ${tabId}: ${JSON.stringify(title)} (${JSON.stringify(url)})`,
+  ].join('\n') };
+}
+
+function browserResult(feed: (frame: object) => void, id: string, ...content: object[]) {
+  feed({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content }] } });
+}
+
 test('delegated actions share only a human grant for the same origin in this turn', async () => {
   const preapproved = vi.fn().mockReturnValueOnce(true).mockReturnValue(false);
   const approve = vi.fn(async (_, context) => { context.preapproved(); return { approved: true as const }; });
-  const { hook } = await openTurn({ approval: { approve }, preapproved }, ['--chrome']);
-  const browser = (name: string, args: object) => hook('mcp__claude-in-chrome__' + name, { tabId: 1, ...args }, { agent_id: 'worker' });
-  await browser('navigate', { url: 'https://one.test/start' });
-  await browser('computer', { action: 'left_click' });
-  await browser('form_input', {});
-  await browser('computer', { action: 'type' });
-  await browser('navigate', { url: 'https://two.test/' });
-  await browser('form_input', {});
-  await browser('javascript_tool', {});
+  const { hook, feed } = await openTurn({ approval: { approve }, preapproved }, ['--chrome']);
+  const browser = async (name: string, args: object, url: string) => {
+    await hook('mcp__claude-in-chrome__' + name, { tabId: 1, ...args }, { agent_id: 'worker' });
+    browserResult(feed, 'use-1', tabFooter(1, url));
+  };
+  await browser('navigate', { url: 'https://one.test/start' }, 'one.test/start');
+  await browser('computer', { action: 'left_click' }, 'https://one.test/start');
+  await browser('form_input', {}, 'https://one.test/start');
+  await browser('tabs_create_mcp', {}, 'https://one.test/start');
+  await hook('mcp__claude-in-chrome__tabs_close_mcp', { tabId: 2 }, { agent_id: 'worker' });
+  await browser('computer', { action: 'type' }, 'https://two.test/');
+  await browser('form_input', {}, 'https://two.test/');
+  await browser('javascript_tool', {}, 'https://two.test/');
   expect(approve.mock.calls.map(([call]) => call.browserOrigin)).toEqual([
     'https://one.test', 'https://one.test', 'https://two.test', 'https://two.test',
   ]);
   expect(preapproved.mock.calls[0]![0]).toMatchObject({ toolId: 'mcp__claude-in-chrome__computer', input: { tabId: 1, action: 'left_click' } });
 });
 
+test('only a matching final tab footer restores the site after a browser action', async () => {
+  const approve = vi.fn(async () => ({ approved: true as const }));
+  const { hook, feed } = await openTurn({ approval: { approve } }, ['--chrome']);
+  const browser = (name: string, args: object) => hook('mcp__claude-in-chrome__' + name, { tabId: 1, ...args });
+  const click = () => browser('computer', { action: 'left_click' });
+  await browser('navigate', { url: 'https://original.test/' });
+  browserResult(feed, 'use-1', tabFooter(1, 'https://redirect.test/', 'Title with "quotes" and a newline\n'));
+  await click();
+  browserResult(feed, 'use-1', tabFooter(1, 'https://redirect.test/'), { type: 'text', text: 'Missing footer' });
+  await click();
+  browserResult(feed, 'use-1', tabFooter(2, 'https://redirect.test/'));
+  await click();
+  const footer = tabFooter(1, 'https://redirect.test/');
+  browserResult(feed, 'use-1', { ...footer, text: footer.text + '\nUnexpected page text' });
+  await click();
+  browserResult(feed, 'use-1', footer);
+  await click();
+  expect(approve.mock.calls.map(([call]) => call.browserOrigin)).toEqual([
+    'https://redirect.test', null, null, null,
+  ]);
+});
+
 test.each([1, 2])('checks the original tab for both waiting browser actions when tab %i navigates', async (tabId) => {
   const pending = Promise.withResolvers<{ approved: true }>();
   const approve = vi.fn(() => pending.promise);
-  const { hook, answer } = await openTurn({ approval: { approve } }, ['--chrome']);
+  const { hook, answer, feed } = await openTurn({ approval: { approve } }, ['--chrome']);
   const browser = (name: string, args: object) => hook('mcp__claude-in-chrome__' + name, args);
   await browser('navigate', { tabId: 1, url: 'https://one.test/' });
+  browserResult(feed, 'use-1', tabFooter(1, 'https://one.test/'));
   await browser('computer', { tabId: 1, action: 'left_click' });
   await browser('form_input', { tabId: 1 });
   await browser('navigate', { tabId, url: 'https://two.test/' });
@@ -161,7 +200,7 @@ test.each([1, 2])('checks the original tab for both waiting browser actions when
   const expected = tabId === 1 ? { hookSpecificOutput: expect.objectContaining({ permissionDecision: 'deny' }) } : {};
   await vi.waitFor(() => {
     expect(answer('mcp__claude-in-chrome__computer')).toEqual(expected);
-    expect(answer('mcp__claude-in-chrome__form_input')).toEqual(expected);
+    expect(answer('mcp__claude-in-chrome__form_input')).toEqual({ hookSpecificOutput: expect.objectContaining({ permissionDecision: 'deny' }) });
   });
 });
 
