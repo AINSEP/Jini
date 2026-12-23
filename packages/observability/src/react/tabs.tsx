@@ -12,14 +12,17 @@ function destination(key: string, index: number, count: number): number | undefi
   return Object.prototype.hasOwnProperty.call(destinations, key) ? destinations[key] : undefined;
 }
 
-/** Scrolls the row alone: `scrollIntoView` would also scroll the page to the tabs. */
+/** Scrolls the row alone: `scrollIntoView` would also scroll the page to the tabs. The row fades out
+ * over its end padding, so the selected tab is kept clear of that as well. */
 function showSelected(list: HTMLElement | null): void {
   const tab = list?.querySelector('[aria-selected="true"]');
   if (!list || !tab) return;
   const outer = list.getBoundingClientRect();
   const inner = tab.getBoundingClientRect();
+  const fade = Number.parseFloat(list.ownerDocument.defaultView?.getComputedStyle(list).paddingRight ?? '') || 0;
+  const end = outer.right - fade;
   if (inner.left < outer.left) list.scrollLeft -= outer.left - inner.left;
-  else if (inner.right > outer.right) list.scrollLeft += inner.right - outer.right;
+  else if (inner.right > end) list.scrollLeft += inner.right - end;
 }
 
 export function TabRow({ items, selected, label, idPrefix, panelId, onSelect, second = false }: {

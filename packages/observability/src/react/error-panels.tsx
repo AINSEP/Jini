@@ -101,7 +101,7 @@ export function FindError(context: Context) {
   return (
     <>
       <form className="jini-obs-filters" onSubmit={find}>
-        <input type="search" aria-label={translate('Error id')} placeholder={translate('Error id')} value={typed}
+        <input type="search" className="jini-obs-id" aria-label={translate('Error id')} placeholder={translate('Error id')} value={typed}
           onChange={event => setTyped(event.target.value)} />
         <button type="submit" className="jini-obs-button">{translate('Find')}</button>
       </form>

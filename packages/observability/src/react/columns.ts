@@ -61,11 +61,11 @@ export function timingColumns({ translate }: ColumnContext, words: TimingWords):
     { label: words.name, primary: true, value: row => row.name },
     { label: words.count, unit: 'count', value: calls },
     { label: 'Failed', unit: 'count', emphasis: 'failures', value: row => row.failed },
-    { label: 'Typical', unit: 'ms', hint: 'P50', measure: 'call', value: row => row.p50Ms },
+    { label: 'Typical', unit: 'ms', hint: 'P50', measure: 'call', dropOrder: 2, value: row => row.p50Ms },
     { label: 'Slow', unit: 'ms', hint: 'P95', measure: 'call', emphasis: 'slow', primary: true, sortFirst: true,
       ...slowEnd({ samples: calls, figure: row => row.p95Ms }, translate) },
-    { label: 'Slowest 1%', unit: 'ms', hint: 'P99', measure: 'call', ...slowEnd({ samples: calls, figure: row => row.p99Ms }, translate) },
-    { label: 'Total time', unit: 'ms', value: row => row.totalMs },
+    { label: 'Slowest 1%', unit: 'ms', hint: 'P99', measure: 'call', dropOrder: 1, ...slowEnd({ samples: calls, figure: row => row.p99Ms }, translate) },
+    { label: 'Total time', unit: 'ms', dropOrder: 3, value: row => row.totalMs },
   ];
 }
 

@@ -87,7 +87,8 @@
 .jini-obs-table tbody th { font-weight: 500; overflow-wrap: anywhere; }
 .jini-obs-table .jini-obs-num { text-align: end; white-space: nowrap; }
 .jini-obs-unit { font-weight: 400; }
-.jini-obs .jini-obs-sort { padding: 0; border: 0; background: none; color: inherit; font-weight: inherit; }
+/* A host theme may keep button text on one line, which would stop a heading from wrapping. */
+.jini-obs .jini-obs-table .jini-obs-sort { padding: 0; border: 0; background: none; color: inherit; font-weight: inherit; text-align: inherit; white-space: inherit; }
 .jini-obs-arrow { display: inline-block; min-inline-size: 1em; }
 .jini-obs-table .jini-obs-problem { color: var(--jini-danger, var(--jini-text, inherit)); font-weight: 600; }
 .jini-obs-table .jini-obs-warning { color: var(--jini-warning, var(--jini-text, inherit)); font-weight: 600; }
@@ -136,6 +137,8 @@
 .jini-obs-filters { display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 0.5rem 0.75rem 0; }
 .jini-obs-filters:empty { display: none; }
 .jini-obs-filters > * { min-inline-size: 0; max-inline-size: 100%; }
+/* Wide enough for a whole error id and the search field's clear button. */
+.jini-obs-filters .jini-obs-id { inline-size: 32ch; }
 .jini-obs-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(10rem, 100%), 1fr)); gap: 0.5rem 1rem; margin: 0.75rem; }
 .jini-obs-facts dt { color: var(--jini-observability-muted); font-size: 0.8125rem; }
 .jini-obs-facts dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
