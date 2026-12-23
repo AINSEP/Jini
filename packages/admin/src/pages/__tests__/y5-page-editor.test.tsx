@@ -929,6 +929,23 @@ test("document pages pass their original structured body to the preview embed re
   expect(link).toHaveAttribute("href", "https://www.youtube.com/watch?v=doc-video");
 });
 
+test("saving a source edit keeps the surrounding markup verbatim", async () => {
+  const binding = editorBinding();
+  const source = '<div></div><div style="display:inline-block">Old</div><div style="white-space:pre-wrap"> x </div><pre>  y </pre><div>z</div>';
+  binding.external({ ...editorPage, bodyHtml: source });
+  const Editor = bindPageEditor(editorViewFixture({ binding }));
+  render(<Editor slug="page" />);
+  fireEvent.click(await screen.findByRole("tab", { name: "HTML" }));
+  const input = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Page HTML" });
+  expect(input.value).toBe(source);
+  const edited = source.replace("Old", "New");
+  fireEvent.change(input, { target: { value: input.value.replace("Old", "New") } });
+  fireEvent.click(screen.getByRole("button", { name: "Save", exact: true }));
+  await waitFor(() => expect(binding.port.updatePageHtml).toHaveBeenCalledWith(
+    expect.anything(), expect.objectContaining({ bodyHtml: edited }),
+  ));
+});
+
 test("dev pane diagnostics report surface changes once and do not repeat for source keystrokes", async () => {
   const user = userEvent.setup();
   const binding = editorBinding();

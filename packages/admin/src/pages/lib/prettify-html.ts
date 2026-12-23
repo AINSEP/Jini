@@ -1,2 +1,4 @@
-/** @file The formatter lives in core, so the slides editor can use it too. This path stays for existing imports. */
-export { prettifyHtml } from '@jini-ai/core/text';
+/** Keep source verbatim in the editable field because a later edit writes the whole value. */
+export function prettifyHtml({ html }: { html: string }, _optional = {}): string {
+  return html;
+}
