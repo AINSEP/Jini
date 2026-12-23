@@ -270,11 +270,10 @@ function settledProjection(
 }
 
 function settlementIsAtLeastAsLong({ incoming, saved }: { incoming: string; saved: string }, redaction: AssistantReplyRedactionOptions): boolean {
-  if (incoming.length >= saved.length) return true;
-  if (!redaction.redactAssistantReply) return false;
   // A redaction marker can expand the checkpoint. Compare the incoming text in its saved form too.
-  const projected = redactReplyForStorage({ content: incoming, events: [] }, redaction);
-  return projected.content.length >= saved.length;
+  // It can also shorten it, so both sides are measured as they would be stored.
+  const storedLength = (content: string) => redactReplyForStorage({ content, events: [] }, redaction).content.length;
+  return storedLength(incoming) >= storedLength(saved);
 }
 
 /** The terminal write of a settlement; false when the guarded update matched no row. */
