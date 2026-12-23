@@ -24,6 +24,17 @@ function fixture() {
   return { store, ports, registry, register, hostTools, registerAgentTools };
 }
 
+it('leaves out whole-deck deletion when the host turns it off', () => {
+  const { ports, registry, register } = fixture();
+  registerSlidesTools({
+    ...ports, deckDelete: false, registry: { ...registry, register },
+    policy: { authorize: () => 'allow' }, caller: () => ({ actor: 'agent' }),
+  });
+  const ids = register.mock.calls.map(([entry]) => entry.descriptor.id);
+  expect(ids).toContain('deck.create');
+  expect(ids).not.toContain('deck.delete');
+});
+
 it('registers whole-deck deletion for confirmation and checks the revision at execution', async () => {
   const { store, register, hostTools, registerAgentTools } = fixture();
   expect(hostTools.has('deck.delete')).toBe(true);

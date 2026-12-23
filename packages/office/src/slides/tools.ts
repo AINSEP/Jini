@@ -30,7 +30,9 @@ export const deckGuidance = designedDeckGuidance + ' For structured outline deck
 
 type Ports = { ids?: SlideIds; store: DeckStore; assets: SlideAssets; documents: SlideDocuments;
   exportFile: FileExporter; renderer: SlideRenderer; navigate: (page: string) => void; report?: DocumentFailure;
-  setWorkspace: (caller: CommandCaller, workspace: WorkspaceContext) => void; };
+  setWorkspace: (caller: CommandCaller, workspace: WorkspaceContext) => void;
+  /** False leaves out `deck.delete`, for a host that removes decks its own way. */
+  deckDelete?: boolean | undefined; };
 
 
 function outline(deck: SlideDeck) {
@@ -264,7 +266,7 @@ export function registerDeckCommands(ports: Ports & { registry: SlideToolRegistr
   registerDeckNavigation(ports);
   registerDeckExport(ports);
   registerDeckWrites(ports);
-  registerDeckDelete(ports);
+  if (ports.deckDelete !== false) registerDeckDelete(ports);
   registerDesignedDeckWrites(ports);
 }
 
