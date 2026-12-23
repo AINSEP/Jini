@@ -33,10 +33,10 @@ export interface WidgetInstanceEditorProps {
 export default function WidgetInstanceEditor({ widgetId, widgetType: queryWidgetType, useWidgetInstanceEditorHook = useWiredWidgetInstanceEditor, useWidgetInstanceEditorViewHook = useWidgetInstanceEditorView, useWidgetsOptionsHook = useWidgetsOptions }: WidgetInstanceEditorProps) {
   const { slots: { ConfigFields: WidgetConfigFields }, widgetTypes } = useWidgetsOptionsHook();
   const { isNew, widget, whereUsed, title, setTitle, config, setConfig, message, error,
-    fieldErrors, saving, save, t, gate, onBackClick,
+    fieldErrors, saving, save, t, gate, onBackClick, reload,
   } = useWidgetInstanceEditorViewHook({ widgetId, widgetType: queryWidgetType, useWidgetInstanceEditorHook, widgetTypes });
 
-  if (gate.guard !== null) return <WidgetInstanceGuardNotice guard={gate.guard} t={t} />;
+  if (gate.guard !== null) return <WidgetInstanceGuardNotice guard={gate.guard} t={t} onRetry={reload} />;
   // `widgetEditorGate`'s "no-type" case already covers a null `widgetType` above, but TS can't
   // see through that opaque function call; `widgetEditorGate` hands back the narrowed type so the
   // JSX below needs neither a `!` assertion nor a never-taken null check.

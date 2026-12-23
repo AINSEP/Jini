@@ -1,3 +1,4 @@
+import { LoadFailure } from '../../../react/components/LoadFailure.js';
 import type { CommentsTranslator } from '../../messages.en.js';
 import { agentHandle } from '@jini-ai/core/agent-handles';
 import { CommentsLimitFields, CommentsSwitchFields } from './SettingsFields.js';
@@ -16,11 +17,11 @@ export interface SettingsSectionProps {
 /** Exported (2026-08-14, previously module-private) so `SettingsSection.unit.test.tsx` can drive
  *  its own DI seam directly — see `QueueSection`'s identical doc comment above. */
 export function SettingsSection({ useSettingsSectionHook = useSettingsSection, ...props }: SettingsSectionProps & { useSettingsSectionHook?: typeof useSettingsSection }) {
-  const { settings, error, saving, notice, onSubmit, t } = useSettingsSectionHook(props);
+  const { settings, error, saving, notice, onSubmit, t, reload } = useSettingsSectionHook(props);
 
   if (!props.canConfigure) return null;
 
-  if (error && !settings) return <div className="notice error">{error}</div>;
+  if (error && !settings) return <LoadFailure message={t("Could not load Comments settings.")} detail={error} onRetry={reload} t={t} />;
   if (!settings) return <div className="notice">{t("Loading Comments settings…")}</div>;
 
   return (

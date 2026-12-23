@@ -1,3 +1,4 @@
+import { LoadFailure } from '../../../react/components/LoadFailure.js';
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import { InfoTip } from "../../../react/kit.js";
 import { useSeoCopy } from "../hooks/SeoPorts.hooks.js";
@@ -40,9 +41,9 @@ interface SeoEntryPanelProps {
 // scoring ≤10. The fallback chains themselves are unchanged and still read in form order.
 export function SeoEntryPanel({ locale, entryId, useSeoEntryPanelHook = useWiredSeoEntryPanel, useSeoCopyHook = useSeoCopy }: SeoEntryPanelProps) {
   const t = useSeoCopyHook();
-  const { resolved, analysis, loadError, saving, saveError, notice, fieldValue, setField, save, touched, ogImageInherited = false } = useSeoEntryPanelHook({ entryId });
+  const { resolved, analysis, loadError, saving, saveError, notice, fieldValue, setField, save, touched, ogImageInherited = false, reload } = useSeoEntryPanelHook({ entryId });
 
-  if (loadError) return <div className="jini-notice jini-notice-error">{loadError}</div>;
+  if (loadError) return <LoadFailure message={t({ locale: locale, key: "Could not load entry SEO." })} detail={loadError} onRetry={reload} t={key => t({ locale: locale, key })} className="jini-notice jini-notice-error" />;
   if (!resolved) return <div className="jini-notice">{t({ locale: locale, key: "Loading entry SEO…" })}</div>;
   const fields = { locale, t, resolved, fieldValue, setField };
 

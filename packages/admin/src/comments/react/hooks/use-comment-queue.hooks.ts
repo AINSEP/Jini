@@ -50,9 +50,11 @@ export interface CommentQueueController {
   pendingPurge: AdminComment | null;
   setPendingPurge: Dispatch<SetStateAction<AdminComment | null>>;
   onPurge: () => Promise<void>;
+  /** Reads the first page again. */
+  reload?: (() => unknown) | undefined;
 }
 type QueueDisplay = Pick<CommentQueueController, 'status' | 'items' | 'nextCursor' | 'error' | 'loadingMore' | 'pendingPurge'>;
-type QueueActions = Omit<CommentQueueController, keyof QueueDisplay>;
+type QueueActions = Omit<CommentQueueController, keyof QueueDisplay | 'reload'>;
 
 /** Preserve the hook's loading defaults while no controller from the current scope is attached. */
 function queueDisplay({ snapshot }: { snapshot: CommentQueueState | null }, _optional: Record<string, never> = {}): QueueDisplay {
@@ -128,7 +130,7 @@ export function useCommentQueue(
   // Stable identity avoids resubscribing on every render. The host filters out unrelated
   // resources. Unmount removes the subscription even if another cache observer remains active.
   useEffect(() => events?.subscribe({ onRefresh: invalidateQueue }), [events, invalidateQueue]);
-  return { ...display, ...bindQueueActions({ controller }) };
+  return { ...display, ...bindQueueActions({ controller }), reload: () => firstPage.refetch() };
 }
 export function useWiredCommentQueue(
   { permissions }: { permissions: readonly string[] },

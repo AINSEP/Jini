@@ -1,3 +1,4 @@
+import { describeLoadError } from '../../core/load-error.js';
 import { createControllerStore, describeApiError } from '@jini-ai/core/admin-runtime';
 import { widgetApiError } from '../rules.js';
 import { widgetsEnglish } from '../messages.en.js';
@@ -12,15 +13,19 @@ export function createWidgetsLibraryController({ api }: { api: AdminWidgetsPort 
   const store = createControllerStore<WidgetsLibraryState>({ initial: { widgets: null, error: null, skippedCount: 0, skippedIds: [], createType: 'text', pendingTrash: null, trashingId: null } });
   let generation = 0;
   const isLiveRead = ({ ticket }: { ticket: number }) => ticket === generation && !store.signal.aborted;
+  /** A first load that succeeds on retry drops its own failure; a later refresh keeps a write's error. */
+  function recoveredFirstLoad(_required: Record<string, never> = {}, _optional: Record<string, never> = {}) {
+    return store.getSnapshot().widgets === null ? { error: null } : {};
+  }
   async function load(_required: Record<string, never> = {}, _optional: Record<string, never> = {}) {
     generation += 1;
     const ticket = generation;
     try {
       // No includeInactive: trashed widgets belong to the shared Trash screen.
       const result = await api.listWidgets({}, { signal: store.signal });
-      if (isLiveRead({ ticket })) store.set({ patch: { widgets: result.widgets, skippedCount: result.skippedCount ?? 0, skippedIds: result.skippedIds ?? [] } });
+      if (isLiveRead({ ticket })) store.set({ patch: { widgets: result.widgets, skippedCount: result.skippedCount ?? 0, skippedIds: result.skippedIds ?? [], ...recoveredFirstLoad() } });
     } catch (e) {
-      if (isLiveRead({ ticket })) store.set({ patch: { error: describeApiError({ e: widgetApiError({ error: e }) ?? e, fallback: t('failed to load widgets') }) } });
+      if (isLiveRead({ ticket })) store.set({ patch: { error: describeLoadError({ e: widgetApiError({ error: e }) ?? e, fallback: t('failed to load widgets') }) } });
     }
   }
   async function confirmTrash(_required: Record<string, never> = {}, _optional: Record<string, never> = {}) {

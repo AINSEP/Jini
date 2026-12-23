@@ -64,7 +64,7 @@ describe('Forms module list API failure regression', () => {
 
       const notice = await screen.findByText(message);
       expect(notice).toBeVisible();
-      expect(notice).toHaveClass('notice', 'error');
+      expect(notice.closest('[role=alert]')).toHaveClass('notice', 'error');
       expect(screen.queryByText('Loading forms…')).not.toBeInTheDocument();
       expect(screen.queryByText('Loading module…')).not.toBeInTheDocument();
     } finally { admin.dispose(); }

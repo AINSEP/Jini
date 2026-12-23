@@ -11,6 +11,8 @@ export interface CommentsController {
   permissions: readonly string[] | null;
   error: string | null;
   t: CommentsTranslator;
+  /** Reads the permissions again. */
+  reload?: (() => unknown) | undefined;
 }
 /** Shared query cache owns permission I/O; the headless controller owns its visible state. */
 export function useComments(
@@ -20,7 +22,7 @@ export function useComments(
   const list = useFetchQuery({ key: KEYS.permissions, fetch: () => session.me({}) });
   const { controller, snapshot } = useCommentsController({ create: () => createCommentsController({}), dependencies: [session] });
   useEffect(() => { controller?.settle({ data: list.data ?? null, error: list.error }); }, [controller, list.data, list.error]);
-  return { permissions: snapshot?.permissions ?? null, error: snapshot?.error ?? null, t };
+  return { permissions: snapshot?.permissions ?? null, error: snapshot?.error ?? null, t, reload: () => list.refetch() };
 }
 export function useWiredComments(_required: Record<string, never> = {}, _optional: Record<string, never> = {}): CommentsController {
   const { commentsSession } = useCommentsPorts();

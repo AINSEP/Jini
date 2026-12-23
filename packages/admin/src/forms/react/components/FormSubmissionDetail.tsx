@@ -1,3 +1,4 @@
+import { LoadFailure } from '../../../react/components/LoadFailure.js';
 import { ConfirmDialog } from '../../../react/components/ConfirmDialog/ConfirmDialog.js';
 import { agentHandle } from '@jini-ai/core/agent-handles';
 import { useWiredFormSubmissionDetail } from '../hooks/use-form-submission-detail.hooks.js';
@@ -29,13 +30,13 @@ export function FormSubmissionDetail({
   answerColumns = [],
 }: FormSubmissionDetailProps, _optional: Record<string, never> = {}) {
   const formatDate = useFormSubmissionDateHook({});
-  const { submission, error, confirmOpen, deleting, requestDelete, cancelDelete, confirmDelete, fileUrl } = useFormSubmissionDetailHook({
+  const { submission, error, confirmOpen, deleting, requestDelete, cancelDelete, confirmDelete, fileUrl, reload } = useFormSubmissionDetailHook({
     formId,
     submissionId,
     onDeleted,
   });
 
-  if (error && !submission) return <div className="notice error">{error}</div>;
+  if (error && !submission) return <LoadFailure message={t("Could not load this submission.")} detail={error} onRetry={reload} t={t} />;
   if (!submission) return <div className="notice">{t("Loading submission…")}</div>;
 
   return (

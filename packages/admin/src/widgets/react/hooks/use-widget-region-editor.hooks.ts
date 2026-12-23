@@ -15,6 +15,8 @@ export interface WidgetRegionEditorController {
   /** Bound translator — `WidgetRegionEditor.tsx`'s only source of UI copy; see this file's own
    *  header. */
   t: Translate;
+  /** Reads it again. */
+  reload?: (() => unknown) | undefined;
 }
 import { useEffect, useRef } from 'react';
 import { useWidgetsController } from './WidgetsPorts.hooks.js';
@@ -27,7 +29,7 @@ export function useWidgetRegionEditor({ regionKey, api }: { regionKey: string; a
   const keyRef = useRef(regionKey), latestT = useRef(t); latestT.current = t;
   const { controller, snapshot } = useWidgetsController({ create: () => createWidgetRegionEditorController({ api: cachedApi, regionKey: keyRef.current }, { t: key => latestT.current(key) }), dependencies: [cachedApi] }, { start: ({ controller }) => { void controller.load(); } });
   useEffect(() => { if (keyRef.current !== regionKey) { keyRef.current = regionKey; controller?.setRegionKey({ regionKey }); } }, [controller, regionKey]);
-  return { ...(snapshot ?? { area: null, placements: [], message: null, error: null, loading: true, saving: false }), removeAt: placementId => controller?.removeAt({ placementId }), moveAt: (index, direction) => controller?.moveAt({ index, direction }), toggleEnabled: placementId => controller?.toggleEnabled({ placementId }), addPlacement: widgetInstanceId => controller?.addPlacement({ widgetInstanceId }), save: async () => { await controller?.save(); }, t };
+  return { ...(snapshot ?? { area: null, placements: [], message: null, error: null, loading: true, saving: false }), removeAt: placementId => controller?.removeAt({ placementId }), moveAt: (index, direction) => controller?.moveAt({ index, direction }), toggleEnabled: placementId => controller?.toggleEnabled({ placementId }), addPlacement: widgetInstanceId => controller?.addPlacement({ widgetInstanceId }), save: async () => { await controller?.save(); }, reload: () => controller?.load(), t };
 }
 export function useWiredWidgetRegionEditor(regionKey: string): WidgetRegionEditorController {
   const { widgetsApi: api } = useWidgetsPorts();

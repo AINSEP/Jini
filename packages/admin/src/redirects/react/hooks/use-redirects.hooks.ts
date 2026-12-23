@@ -53,6 +53,8 @@ export function useRedirects(
     void createRedirect(new FormData(form)).then(succeeded => { if (succeeded) form.reset(); });
   }
   return {
+    // Optional in the type so a host fake of this hook need not supply it.
+    ...({ reload: () => list.refetch() } as { reload?: () => unknown }),
     redirects, listStatus: list.status, listError: list.error, error, saving,
     pendingDelete: snapshot?.pendingDelete ?? null,
     setPendingDelete: (rule: AdminRedirect | null) => controller?.setPendingDelete({ rule }),

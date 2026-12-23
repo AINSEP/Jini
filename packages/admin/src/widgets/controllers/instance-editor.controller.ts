@@ -1,4 +1,5 @@
-import { createControllerStore, describeApiError } from '@jini-ai/core/admin-runtime';
+import { describeLoadError } from '../../core/load-error.js';
+import { createControllerStore } from '@jini-ai/core/admin-runtime';
 import { resolveWidgetSaveError, widgetApiError, widgetSlugRedirectPath, widgetEntityKey } from '../rules.js';
 import { widgetsEnglish } from '../messages.en.js';
 import type { AdminWidgetsPort } from '../ports.js';
@@ -22,7 +23,7 @@ async function loadExistingWidget(
     const redirect = widgetSlugRedirectPath({ requestedId, widget: result.widget }, { slugRedirectPath });
     if (redirect) navigate?.(redirect, { replace: true });
   } catch (error) {
-    if (isLiveLoad({ ticket })) store.set({ patch: { error: describeApiError({ e: widgetApiError({ error }) ?? error, fallback: t('failed to load widget') }) } });
+    if (isLiveLoad({ ticket })) store.set({ patch: { error: describeLoadError({ e: widgetApiError({ error }) ?? error, fallback: t('failed to load widget') }) } });
   } finally {
     if (isLiveLoad({ ticket })) store.set({ patch: { loading: false } });
   }

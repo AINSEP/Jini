@@ -87,7 +87,7 @@ describe("useWidgetRegionEditor — injected port (no fetch stub, no api spy)", 
     vi.spyOn(port, "getWidgetRegion").mockRejectedValue(new ApiError("region unavailable", 503, "UNAVAILABLE"));
     const { result } = renderHook(() => useWidgetRegionEditor("footer", { port, locale: "en", t: (key: string) => key }));
     await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.error).toBe("region unavailable");
+    expect(result.current.error).toBe("region unavailable (UNAVAILABLE)");
     expect(result.current.area).toBeNull();
     expect(result.current.placements).toEqual([]);
   });

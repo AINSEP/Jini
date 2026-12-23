@@ -1,3 +1,4 @@
+import { describeLoadError } from '../core/load-error.js';
 import type { AdminComment, CommentModerationAction, CommentsSettings, CommentStatus } from '../core/ports/comments.js';
 import { describeApiError, hasPermission } from '@jini-ai/core/admin-runtime';
 import type { RowMenuItem } from '../react/components/RowMenu/RowMenu.js';
@@ -277,5 +278,5 @@ export function visibleCommentSettingsError(params: {
   if (params.validationError) return params.validationError;
   if (params.saveError) return describeApiError({ e: params.saveError, fallback: params.saveFallback });
   if (params.hasSettings) return null;
-  return params.listError ? describeApiError({ e: params.listError, fallback: params.listFallback }) : null;
+  return params.listError ? describeLoadError({ e: params.listError, fallback: params.listFallback }) : null;
 }

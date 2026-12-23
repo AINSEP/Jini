@@ -1,3 +1,4 @@
+import { LoadFailure } from '../../../react/components/LoadFailure.js';
 import type { AdminWidgetWhereUsed, AdminWidgetWhereUsedReference, WidgetsTranslate as Translate } from "../../models.js";
 import { whereUsedSourceHref } from "../../rules.js";
 
@@ -37,10 +38,10 @@ export function WhereUsedBanner(props: { whereUsed: AdminWidgetWhereUsed; t: Tra
 import type { WidgetInstanceGuard } from '../../rules.js';
 /** Renders the notice for whichever guard applies — split from `widgetEditorGate` itself so the
  *  decision (data in, data out) and the rendering stay separately testable. */
-export function WidgetInstanceGuardNotice({ guard, t }: { guard: WidgetInstanceGuard; t: (key: string) => string }) {
+export function WidgetInstanceGuardNotice({ guard, t, onRetry }: { guard: WidgetInstanceGuard; t: (key: string) => string; onRetry?: (() => unknown) | undefined }) {
   switch (guard.kind) {
     case "fetch-error":
-      return <div className="notice error">{guard.message}</div>;
+      return <LoadFailure message={t("Could not load this widget.")} detail={guard.message} onRetry={onRetry} t={t} />;
     case "loading":
       return <div className="notice">{t("Loading widget…")}</div>;
     case "no-type":

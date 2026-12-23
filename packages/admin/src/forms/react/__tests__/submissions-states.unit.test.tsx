@@ -88,7 +88,7 @@ describe("FormSubmissionDetail rendering", () => {
 
   it("shows only the load error while there is no submission", () => {
     render(<FormSubmissionDetail {...props} useFormSubmissionDetailHook={hook({ error: "failed to load submission" })} />);
-    expect(screen.getByText("failed to load submission")).toHaveClass("notice", "error");
+    expect(screen.getByText("failed to load submission").closest("[role=alert]")).toHaveClass("notice", "error");
     expect(screen.queryByRole("table")).toBeNull();
   });
 

@@ -1,3 +1,4 @@
+import { LoadFailure } from '../../../react/components/LoadFailure.js';
 import { createElement } from 'react';
 import type { ComponentType, ReactElement } from 'react';
 import type { TabViewProps } from '@jini-ai/core/contracts/admin-module';
@@ -11,7 +12,7 @@ import type { SeoTabController } from './SeoPage.hooks.js';
 function useSettingsTab({ Panel }: { Panel: ComponentType<{ controller: SeoTabController }> }) {
   const controller = useWiredSeo();
   const t = useSeoCopy();
-  if (controller.error && !controller.settings) return createElement('div', { className: 'notice error' }, controller.error);
+  if (controller.error && !controller.settings) return createElement(LoadFailure, { message: t({ key: 'Could not load SEO settings.' }), detail: controller.error, onRetry: controller.reload, t: (key: string) => t({ key }) });
   if (!controller.settings) return createElement('div', { className: 'notice' }, t({ key: 'Loading SEO settings…' }));
   return createElement(Panel, { controller: { ...controller, settings: controller.settings } });
 }

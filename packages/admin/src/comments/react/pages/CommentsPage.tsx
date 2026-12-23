@@ -1,3 +1,4 @@
+import { LoadFailure } from '../../../react/components/LoadFailure.js';
 import { QueueSection } from '../components/QueueSection.js';
 import { SettingsSection } from '../components/SettingsSection.js';
 import { useWiredComments } from '../hooks/use-comments.hooks.js';
@@ -15,9 +16,9 @@ export interface CommentsProps {
 /** The page's view-model hook is a required prop: every mount (the module factory, tests) names
  * the hook it wires, so a missing injection is a compile error rather than a silent fallback. */
 export function CommentsPage({ useCommentsPageHook, ...props }: CommentsProps & { useCommentsPageHook: typeof useCommentsPage }) {
-  const { permissions, error, t, canRead, canConfigure } = useCommentsPageHook(props);
+  const { permissions, error, t, canRead, canConfigure, reload } = useCommentsPageHook(props);
 
-  if (error) return <div className="notice error">{error}</div>;
+  if (error) return <LoadFailure message={t("Could not load Comments.")} detail={error} onRetry={reload} t={t} />;
   if (!permissions) return <div className="notice">{t("Loading Comments…")}</div>;
 
   return (

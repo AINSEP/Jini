@@ -1,3 +1,4 @@
+import { LoadFailure } from '../../../react/components/LoadFailure.js';
 import { DataTable } from '../../../react/components/DataTable.js';
 import { useWiredFormsList } from '../hooks/use-forms-list.hooks.js';
 import { useFormsListView } from '../hooks/forms-view.hooks.js';
@@ -41,11 +42,11 @@ export interface FormsListProps {
 }
 
 export function FormsList({ useFormsListHook = useWiredFormsList, useFormsListViewHook = useFormsListView }: FormsListProps = {}) {
-  const { forms, formatFormDates, error, rowSavingId, toggleStatus, pendingDelete, setPendingDelete, removeForm, t } = useFormsListHook();
+  const { forms, formatFormDates, error, rowSavingId, toggleStatus, pendingDelete, setPendingDelete, removeForm, t, reload } = useFormsListHook();
 
   const { rows, cancelDelete, headerActions } = useFormsListViewHook({ forms, t, formatFormDates, toggleStatus, setPendingDelete });
 
-  if (error && !forms) return <div className="notice error">{error}</div>;
+  if (error && !forms) return <LoadFailure message={t("Could not load forms.")} detail={error} onRetry={reload} t={t} />;
   if (!forms) return <div className="notice">{t("Loading forms…")}</div>;
 
   // Form ids are stable and unique, so they disambiguate one row's edit link from another's —

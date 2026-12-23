@@ -81,6 +81,8 @@ export interface FormsListController {
   /** Bound translator — see this file's own header for why it arrives via the hook rather than
    *  `FormsList.tsx` calling `useAdminLocale()`/`FORMS_DICT` directly. */
   t: (key: string) => string;
+  /** Reads the list again. */
+  reload?: (() => unknown) | undefined;
 }
 
 export function useFormsList(
@@ -174,7 +176,7 @@ export function useFormsList(
     versionChangedMessage: t("This item changed since you loaded it. Reload and try again."),
   });
 
-  return { forms, formatFormDates, error, rowSavingId, toggleStatus, pendingDelete, setPendingDelete, removeForm, t };
+  return { reload: () => list.refetch(), forms, formatFormDates, error, rowSavingId, toggleStatus, pendingDelete, setPendingDelete, removeForm, t };
 }
 
 /**

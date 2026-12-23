@@ -1,3 +1,5 @@
+import { describeLoadError } from '../../../core/load-error.js';
+import { LoadFailure } from '../../../react/components/LoadFailure.js';
 import { DataTable } from '../../../react/components/DataTable.js';
 import { ConfirmDialog } from '../../../react/components/ConfirmDialog/ConfirmDialog.js';
 import { describeApiError } from '@jini-ai/core/admin-runtime';
@@ -22,13 +24,13 @@ export interface RedirectsProps {
 
 export function RedirectsPage({ useRedirectsHook = useWiredRedirects, useRedirectsPageHook = useRedirectsPage }: RedirectsProps = {}) {
   const { redirects, listStatus, listError, error, saving, pendingDelete,
-    confirmDelete, deletePending, submitCreate, t, locale, columns, deleteBody, cancelDelete, headerActions } = useRedirectsPageHook({ useRedirectsHook });
+    confirmDelete, deletePending, submitCreate, t, locale, columns, deleteBody, cancelDelete, headerActions, reload } = useRedirectsPageHook({ useRedirectsHook });
 
   // Only a FIRST load blocks the screen. A refetch triggered by a write keeps
   // the table on screen (`status` stays `'success'`), where the old
   // `if (!redirects)` guard blanked the whole page after every single edit.
   if (listStatus === "error" && !redirects) {
-    return <div className="notice error">{describeApiError({ e: listError, fallback: "failed to load redirects" })}</div>;
+    return <LoadFailure message={t("Could not load redirects.")} detail={describeLoadError({ e: listError, fallback: "failed to load redirects" })} onRetry={reload} t={t} />;
   }
   if (!redirects) return <div className="notice">{t("Loading redirects…")}</div>;
 

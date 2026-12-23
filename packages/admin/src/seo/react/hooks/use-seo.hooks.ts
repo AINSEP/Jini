@@ -1,3 +1,4 @@
+import { withErrorCode } from '../../../core/load-error.js';
 import { useEffect, useRef } from 'react';
 import { useInvalidate } from '../../../react/kit.js';
 import { SEO_KEYS, useSeoSettingsQuery } from './SeoQuery.hooks.js';
@@ -30,7 +31,8 @@ export function useSeo({ api }: { api: AdminSeoPort }, { t, events }: { t?: SeoT
     return events.subscribe({ onRefresh: () => { invalidate({ key: SEO_KEYS.settings }); } });
   }, [controller, events, invalidate]);
   return {
-    ...(snapshot ?? initialSeoState), error: cached.query.error?.message ?? snapshot?.error ?? null, locale: 'en',
+    ...(snapshot ?? initialSeoState), error: cached.query.error ? withErrorCode({ text: cached.query.error.message, e: cached.query.error }) : snapshot?.error ?? null, locale: 'en',
+    reload: () => { void controller?.load({}); void cached.query.refetch(); },
     save: async patch => { await controller?.save({ patch }); },
     setDefaultOgImage: value => controller?.setDefaultOgImage({ value }),
     regenerateSitemap: async () => await controller?.regenerateSitemap({}) ?? false,
