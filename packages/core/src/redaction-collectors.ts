@@ -88,14 +88,34 @@ function collectUrlCredentials(pass: SpanPass): void {
 
 function collectUrlPathCredentials({ text, add }: SpanPass): void {
   for (const match of text.matchAll(HTTP_URL_PATH_RE)) {
-    const path = match[1]!;
-    const offset = match.index + match[0].length - path.length;
+    const rawPath = match[1];
+    if (!rawPath) continue;
+    const end = match.index + match[0].length;
+    const delimiter = text[end];
+    const path = delimiter === '?' || delimiter === '#' ? rawPath : withoutProseSuffix(rawPath);
+    const offset = end - rawPath.length;
     collectMatches({
       pass: { text: path, add: (start, end, category) => add(offset + start, offset + end, category) },
       regex: URL_PATH_CREDENTIAL_RE,
       spanOf: trailingValue({ category: CATEGORY.urlCredentials, group: 1 }),
     });
   }
+}
+
+/** Keep interior punctuation and balanced path parentheses; peel off only a prose suffix. */
+function withoutProseSuffix(path: string): string {
+  let depth = 0;
+  let lastPairedClose = -1;
+  for (let index = 0; index < path.length; index++) {
+    if (path[index] === '(') depth++;
+    else if (path[index] === ')' && depth > 0) {
+      depth--;
+      lastPairedClose = index;
+    }
+  }
+  let end = path.length;
+  while (end > 0 && end - 1 !== lastPairedClose && /[),.;!]/.test(path[end - 1]!)) end--;
+  return path.slice(0, end);
 }
 
 /** Values named by a header, query parameter or bearer prefix. Each rule matches the original
