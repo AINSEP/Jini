@@ -148,6 +148,10 @@ async function notifyChanged<Source extends object>({ env, workspaceId, toolId }
 async function writeStagedSkill<Source extends object>({ env, staged }: { env: InstallerEnv<Source>; staged: { staging: string; layout: ReturnType<typeof layoutFor>; prepared: PreparedSkillInstall<Source> } }, _optional = {}): Promise<void> {
   const { filesystem } = env.deps;
   const { staging, layout, prepared } = staged;
+  const reserved = [layout.stateFileName, ...layout.legacyStateFileNames ?? []];
+  if (reserved.some(name => prepared.files.has(name))) {
+    throw new SkillInputError({ message: "A skill notice uses a reserved state file name." });
+  }
   for (const [relative, bytes] of prepared.files) {
     const target = path.join(staging, relative);
     await filesystem.mkdir({ path: path.dirname(target) });

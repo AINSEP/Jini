@@ -35,7 +35,7 @@ function installer(input: SkillSiteContext, _optional = {}): SkillInstaller {
   return instance;
 }
 /** Fetch/validate before approval; committing uses these exact bytes without a second fetch. */
-export const prepareSkillInstall = (input: JiniSkillInstallInput & Pick<SkillSiteContext, "skillLayout">, optional: { fetchImpl?: typeof fetch } = {}) => prepare({ input, deps: preparationDependencies({ host: input.skillLayout.host }, optional) });
+export const prepareSkillInstall = (input: JiniSkillInstallInput & Pick<SkillSiteContext, "skillLayout">, optional: { fetchImpl?: typeof fetch } = {}) => prepare({ input, deps: preparationDependencies({ host: input.skillLayout.host }, optional) }, input.skillLayout.host.bundle);
 export async function commitSkillInstall(input: SkillSiteContext & { workspaceId: string; prepared: PreparedSkillInstall }, _optional = {}) {
   const skill = await installer(input).commitSkillInstall(input);
   input.skillLayout.host.reportLifecycleEvent({ event: { kind: "installed", workspaceId: input.workspaceId, toolId: skill.toolId } });

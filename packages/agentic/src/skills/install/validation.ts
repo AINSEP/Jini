@@ -1,5 +1,6 @@
 /** Bounded skill-bundle validation; scripts are stored as data and never executed. */
 import path from "node:path";
+import type { JsonValue } from "@jini-ai/core/primitives";
 import type { YamlReaderPort } from "./ports.js";
 import { hasUnsafePathCharacter } from "./unsafe-chars.js";
 import type { SkillUploadFile } from "@jini-ai/core/contracts/site/skills-install";
@@ -40,13 +41,31 @@ export interface SkillBundleOptions {
   frontmatterFields?: readonly string[];
 }
 
+function copyMetadata(value: unknown, budget: { remaining: number }, depth = 0): JsonValue {
+  budget.remaining -= typeof value === "string" ? value.length + 1 : 1;
+  if (budget.remaining < 0 || depth > 12) throw new Error("Metadata exceeds the reporting limit");
+  if (value === null || typeof value === "string" || typeof value === "boolean") return value;
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (Array.isArray(value)) return value.map(item => copyMetadata(item, budget, depth + 1));
+  if (typeof value !== "object") throw new Error("Metadata must be plain data");
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => {
+    budget.remaining -= key.length;
+    return [key, copyMetadata(item, budget, depth + 1)];
+  }));
+}
+
 function skillMetadata(fields: Record<string, unknown>, options: SkillBundleOptions) {
-  const metadata = Object.fromEntries((options.frontmatterFields ?? [])
-    .filter(key => Object.hasOwn(fields, key)).map(key => [key, fields[key]]));
+  const entries: [string, JsonValue][] = [];
+  const budget = { remaining: 128 * 1024 };
+  for (const key of options.frontmatterFields ?? []) {
+    if (!Object.hasOwn(fields, key)) continue;
+    // YAML aliases can produce cyclic or deeply nested values. Reporting these is best effort.
+    try { entries.push([key, copyMetadata(fields[key], budget)]); } catch { /* Keep installing. */ }
+  }
   const declaredTools = fields['allowed-tools'];
   const requestedTools = typeof declaredTools === 'string' ? declaredTools.trim().split(/\s+/).filter(Boolean) : [];
   return {
-    ...(Object.keys(metadata).length ? { frontmatter: metadata } : {}),
+    ...(entries.length ? { frontmatter: Object.fromEntries(entries) } : {}),
     ...(requestedTools.length ? { requestedTools } : {}),
   };
 }

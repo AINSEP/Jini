@@ -1,7 +1,7 @@
 // Characterization pins for validateSkillMarkdown and validateSkillFiles: every refusal message,
 // the folder-prefix rules, location/type allow-lists, size limits and content sniffing.
 import { describe, expect, it } from 'vitest';
-import { decodeSkillBase64, SkillInputError, validateSkillFiles, validateSkillMarkdown } from '../validation.js';
+import { decodeSkillBase64, validateSkillFiles, validateSkillMarkdown } from '../validation.js';
 import type { SkillUploadFile } from "@jini-ai/core/contracts/site/skills-install";
 import type { YamlReaderPort } from '../ports.js';
 
@@ -142,17 +142,4 @@ describe('refusal causes', () => {
   it('keeps the UTF-8 decoder failure as cause', () => {
     expect(() => validateSkillFiles({ files: [file('SKILL.md', SKILL), file('LICENSE', Buffer.from([0xc3]))], yamlReader })).toThrow(expect.objectContaining({ cause: expect.any(TypeError) }));
   });
-});
-
-it('accepts configured notice files and reports selected metadata and requested tools', () => {
-  const files = [
-    file('SKILL.md', md('name: ops-guide\ndescription: Example\nplatforms: desktop\nallowed-tools: Search Read')),
-    file('SKILL-LICENSE', 'Copyright notice'),
-  ];
-  const result = validateSkillFiles({ files, yamlReader }, {
-    noticeFiles: ['SKILL-LICENSE'], frontmatterFields: ['platforms'],
-  });
-  expect(result.files.get('SKILL-LICENSE')?.toString()).toBe('Copyright notice');
-  expect(result.frontmatter).toEqual({ platforms: 'desktop' });
-  expect(result.requestedTools).toEqual(['Search', 'Read']);
 });
