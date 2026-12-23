@@ -30,6 +30,16 @@ describe('ToolCard', () => {
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
+  it('copies the diagnostic and recorded error id from an ordinary failed tool card', async () => {
+    const user = userEvent.setup();
+    const result = { kind: 'tool_result' as const, toolUseId: 'read', isError: true,
+      content: 'Error ERR-0000-0000-0000-0001: The file could not be opened.' };
+    render(<ToolCard use={{ kind: 'tool_use', id: 'read', name: 'Read', input: {} }} result={result} />);
+    await user.click(screen.getByRole('button', { name: /read/i }));
+    await user.click(screen.getByRole('button', { name: 'Copy details' }));
+    expect(await navigator.clipboard.readText()).toBe(result.content);
+  });
+
   it('names a call by the host title instead of its raw id', () => {
     render(<ToolCard use={{ kind: 'tool_use', id: 't', name: 'addon_agent_plugin_79bbca7f', title: 'Ad library', input: {} }} runSucceeded />);
     expect(screen.getByText('Ad library')).toBeInTheDocument();
