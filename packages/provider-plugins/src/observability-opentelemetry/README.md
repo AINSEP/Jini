@@ -25,6 +25,17 @@ that quotes something a person typed inside its own error message still has that
 reply, conversation id or cost is sent, attribute names are a fixed list, and token counts go only when
 the host passes `aiFields.tokens`.
 
+## Exporter for the observability module
+
+Hosts import `@jini-ai/provider-plugins/observability-opentelemetry/exporter`, which resolves to the
+built artifact's module, so it needs no OpenTelemetry packages installed. Its `createOtlpExporter` is the `exporter` that `createObservabilityServer` takes, so the
+module's export settings can send to any OTLP/HTTP collector: spans to `/v1/traces`, metrics to
+`/v1/metrics` and errors to `/v1/logs` under the configured address. The one option is `serviceName`.
+Secrets are read through `resolveCredential` at each send. No redirect is followed, and a failure never
+quotes the response.
+
+Do not run it together with the provider above for the same service, or everything arrives twice.
+
 Sources remain in `packages/provider-plugins/src/observability-opentelemetry`.
 Both `build` and `prepack` call the existing single-plugin builder, using this package's
 version for the generated artifact. The npm release is **0.7.8** in Jini's fixed

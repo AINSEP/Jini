@@ -1671,7 +1671,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 |---|---|
 |`.`|`ai-trace-langfuse` `ai-trace-langfuse/*` `analytics-posthog` `analytics-posthog/*` `catalog` `charts-echarts/*` `charts-recharts/*` `formspree` `formspree/*` `google-forms` `google-forms/*` `model-proxy-*`|
 |`.`|`observability-opentelemetry` `observability-sentry` `observability-sentry/*` `observability-sqlite-trace` `observability-sqlite-trace/*` `payments-stripe` `payments-stripe/*` `plugins/*` `xai` `diagram-dagre/*`|
-|`observability-opentelemetry`|`*` `port`|
+|`observability-opentelemetry`|`*` `exporter` `port`|
 |`xai`|`*` `media` `oauth-port` `preset` `routes`|
 
 ## tooling · `@jini-ai/diagnostics`

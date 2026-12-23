@@ -9,6 +9,9 @@ import { createOtelObservabilityAdapter, type OtelAdapterOptions } from './opent
 import { attributionOf } from '../attribution.js';
 import manifest from './jini.plugin.json' with { type: 'json' };
 
+// In the bundled module, which holds the SDK: the `./observability-opentelemetry/exporter` subpath is this file.
+export { createOtlpExporter, type OtlpExporterDependencies } from './exporter.js';
+
 const authHeaderNames = manifest.contributes.providers[0]!.settings.find(field => field.name === 'token')!.requiredUnless!.headerNames;
 
 const text = (value: unknown, name: string): string | undefined => {

@@ -26,6 +26,7 @@
       "./analytics-posthog/*": "node",
       "./observability-opentelemetry": "node",
       "./observability-opentelemetry/port": "node",
+      "./observability-opentelemetry/exporter": "node",
       "./observability-opentelemetry/*": "node",
       "./xai/media": "node",
       "./model-proxy-*": "node",
@@ -77,6 +78,10 @@
     "./observability-opentelemetry/port": {
       "types": "./dist/observability-opentelemetry/otel-port.d.ts",
       "import": "./dist/observability-opentelemetry/otel-port.js"
+    },
+    "./observability-opentelemetry/exporter": {
+      "types": "./dist/observability-opentelemetry/exporter.d.ts",
+      "default": "./plugins/observability-opentelemetry/0.7.48/server/index.mjs"
     },
     "./observability-opentelemetry/*": "./plugins/observability-opentelemetry/*",
     "./xai/media": {

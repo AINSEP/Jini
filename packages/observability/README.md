@@ -155,10 +155,20 @@ Both come from one SQLite library, because a second one on the same file in one 
 ### Export
 
 Off until the app passes an `exporter` (an `ObservabilityExporterFactory` from
-`@jini-ai/core/contracts/observability-module`; none ships ready-made) and `exportSettings` that turn it
-on. Secrets are read through `resolveCredential`; settings hold only their names. To let a person change
-the settings, pass `exportSettings={{ value, onSave }}` to the page, save them in the app and hand them to
-`observability.applyExportSettings`.
+`@jini-ai/core/contracts/observability-module`) and `exportSettings` that turn it on. For an OTLP/HTTP
+collector, pass `createOtlpExporter` from `@jini-ai/provider-plugins/observability-opentelemetry/exporter`.
+Do not also run the OpenTelemetry adapter for the same service, or everything arrives twice.
+
+The address is the collector's base, such as `https://collector.example/`; it must be `https://` unless
+it is this computer. Secrets are read through `resolveCredential`; settings hold only their names. With
+`createOtlpExporter`, `credentialRef` is sent as a bearer token, and a service with its own header
+takes it in `headers`. To let a person change the settings, pass `exportSettings={{ value, onSave }}` to
+the page, save them in the app and hand them to `observability.applyExportSettings`.
+
+An error goes with its message and stack. Keys, email addresses, phone numbers and home folder paths
+are masked; prompts, replies and cost are never sent. A library that quotes user input inside its own
+error message would still have that input sent. An app that saves no error text
+(`errorText: 'type'`, or capture `'metadata'` with no `errorText`) sends none.
 
 ### Assistant tools
 

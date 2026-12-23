@@ -3957,6 +3957,7 @@ Deprecated: every entry forwards to `@jini-ai/observability`.
 | `@jini-ai/provider-plugins/model-proxy-*` | files under this path | node | — |
 | `@jini-ai/provider-plugins/observability-opentelemetry` | asset | node | — |
 | `@jini-ai/provider-plugins/observability-opentelemetry/*` | files under this path | node | — |
+| `@jini-ai/provider-plugins/observability-opentelemetry/exporter` | `createOtlpExporter`, `OtlpExporterDependencies` | node | — |
 | `@jini-ai/provider-plugins/observability-opentelemetry/port` | `createOtelObservabilityPort`, `redactRequestTarget`, `outboundTargetAttributes`, `ExporterFactory`, `TraceSpanKind`, `TracerPort`, `TracerProviderFactory` | node | — |
 | `@jini-ai/provider-plugins/observability-sentry` | asset | node | — |
 | `@jini-ai/provider-plugins/observability-sentry/*` | files under this path | node | — |

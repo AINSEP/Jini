@@ -208,9 +208,15 @@ imported crash. Launches recorded by earlier versions are not reported. An app t
 store, including one restarted by killing it, gets one. Where the process cannot be checked, the notice waits
 until the computer restarts.
 
+So call `observability.close()` on every normal way out: quit, a handled signal, a restart and a failed
+start. Without it each quit is recorded as a crash. A forced quit, or a development server that is
+killed, is recorded as one too.
+
 ## One app, wired
 
-Names such as `createExporter`, `requireAccess` and `AppTable` are the app's own.
+Names such as `requireAccess` and `AppTable` are the app's own. `createOtlpExporter` comes from
+`@jini-ai/provider-plugins/observability-opentelemetry/exporter`; do not run it together with the
+OpenTelemetry adapter for the same service, or everything arrives twice.
 
 ```ts
 // Server
@@ -219,7 +225,7 @@ const observability = createObservabilityServer(
   {
     // `capture` is left out, so it is 'metadata': no prompts or results are saved.
     store: { errorText: 'redacted', appVersion },
-    exporter: createExporter,
+    exporter: createOtlpExporter,
     exportSettings: { enabled: false },
   },
 );
@@ -236,6 +242,9 @@ const host: ObservabilityRouteHost = {
   }),
 };
 mountObservabilityRoutes({ host, reader: observability.reader });
+
+// On every normal way out. A process that exits without this is recorded as a crash.
+await observability.close();
 
 // Page
 <ObservabilityPage
