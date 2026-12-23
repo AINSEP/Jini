@@ -25,18 +25,27 @@ describe('describeToolCallDetail', () => {
   it('shows a refused-arguments protocol error in plain words, without the argument contract', () => {
     const raw = 'invalid arguments for theme_read_file: change `path`: Expected string. Accepted arguments: {"path":{"type":"string"}}';
     const detail = describeToolCallDetail({ input: { path: 3 }, result: { content: raw, isError: true } });
-    expect(detail.outputText).toBe('This step did not run because the assistant sent details the tool could not use. It usually corrects itself and tries again.');
+    // The argument that was wrong stays visible below the sentence.
+    expect(detail.outputText).toBe('This step did not run because the assistant sent details the tool could not use. It usually corrects itself and tries again.\ninvalid arguments for theme_read_file: change `path`: Expected string.');
     expect(describeCollapsedToolCall({ input: { path: 3 }, result: { content: raw, isError: true } })).not.toContain('Accepted arguments');
+  });
+
+  it('cuts the argument contract from a line with a very long run of spaces without stalling', () => {
+    const line = `invalid arguments for t: change \`path\`:${' '.repeat(50_000)}Expected string`;
+    const detail = describeToolCallDetail({ input: undefined, result: { content: `${line}; Accepted arguments: {}`, isError: true } }, { maxChars: 100_000 });
+    expect(detail.outputText?.split('\n')[1]).toBe(line);
   });
 
   it('copy diagnostic redacts without changing the C130 display wording', () => {
     const key = 'sk-' + 'AbCdEf0123456789'.repeat(2);
     const raw = `invalid arguments for assistant_ask_choice: change \`options\`: Expected array. token ${key}`;
     const result = { content: raw, isError: true };
-    // Default and explicit display keep the plain-words substitution.
+    // Default and explicit display lead with the plain words, and redact the line under them.
     const sentence = 'This step did not run because the assistant sent details the tool could not use. It usually corrects itself and tries again.';
-    expect(describeToolCallDetail({ input: undefined, result }).outputText).toBe(sentence);
-    expect(describeToolCallDetail({ input: undefined, result }, { resultPresentation: 'display' }).outputText).toBe(sentence);
+    const shown = describeToolCallDetail({ input: undefined, result }).outputText;
+    expect(shown?.startsWith(`${sentence}\ninvalid arguments for assistant_ask_choice: change \`options\`: Expected array.`)).toBe(true);
+    expect(shown).not.toContain(key);
+    expect(describeToolCallDetail({ input: undefined, result }, { resultPresentation: 'display' }).outputText).toBe(shown);
     // The diagnostic keeps the protocol text but still passes the same redactor and cap.
     const copy = describeToolCallDetail({ input: undefined, result }, { resultPresentation: 'copy-diagnostic' });
     expect(copy.outputText).toContain('change `options`: Expected array.');
