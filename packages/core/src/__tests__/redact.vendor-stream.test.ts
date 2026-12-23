@@ -14,7 +14,7 @@ const block = ['-----BEGIN RSA PRIVATE KEY-----', 'Ym9keQ==', '-----END RSA PRIV
 const inputs = [
   ...keys.map(key => `before ${key} after`), ...keys, `task-list ghp_ AKIA ${keys[3]}-----`,
   `${block}\nafter`, `ghp_${'a'.repeat(36)}${block}`, '-----BEGIN PRIVATE KEY-----\nMIIE', '-----BEGIN CERTIFICATE-----\nabc',
-  ...conservativeVectors.map(({ input }) => input), ...aggressiveVectors,
+  ...[...conservativeVectors, ...aggressiveVectors].map(vector => typeof vector === 'string' ? vector : vector.input),
 ];
 
 function run(chunks: readonly string[], options: StreamingRedactionOptions = {}): string[] {
