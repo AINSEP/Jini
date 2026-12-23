@@ -381,7 +381,8 @@ const { errorId } = reporter.record({ error, step, operation, tracker });
 - `path` (required) — the trace file.
 - `app`, `scenario`, `commit` — tag columns on every row (defaults `jini`, `default`, `unknown`).
 - `capture` — `off`, `metadata` or `full` (default `full`).
-- `errorText` — `type` (default) or `redacted`. Applies to reported errors when `capture` is not `full`.
+- `errorText` — `type` or `redacted`. Absent follows `capture`, so only `full` keeps error messages;
+  given, it wins, so `type` keeps no message even in `full`.
 - `recordDbQueries` (observability entry) — `all` (default), `failed`, or a number of milliseconds: record
   only failed database queries and those slower than that. The rest are never written.
 

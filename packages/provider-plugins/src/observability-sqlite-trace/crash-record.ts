@@ -7,7 +7,7 @@ import type { SqliteTraceTags } from './contract.js';
 import { crashFacts } from './crash-locations.js';
 import type { TraceErrorText } from './error-evidence.js';
 import { createTraceIdentifiers } from './identifiers.js';
-import { maskErrorText } from './redaction.js';
+import { mask, maskErrorText } from './redaction.js';
 
 export interface CrashSettings {
   readonly tags: SqliteTraceTags;
@@ -71,7 +71,7 @@ function messageOf(error: unknown): string | null {
 function crashIds({ report, settings }: { report: FatalCrashReport; settings: CrashSettings }) {
   const { errorId, traceId } = createTraceIdentifiers(settings).error({
     errorId: report.crash.crashId, traceId: report.crash.traceId ?? undefined,
-    operation: 'process.crash', message: '', occurredAt: 0,
+    operation: 'process.crash', message: '', occurredAt: 0, exactSecrets: report.exactSecrets,
   });
   return { crashId: errorId, traceId: traceId ?? null };
 }
@@ -95,8 +95,10 @@ function signalFacts({ crash, text }: { crash: FatalCrashReport['crash']; text: 
   };
 }
 
-function errorFacts({ error, settings, text }: { error: unknown; settings: CrashSettings; text: Text }) {
-  const facts = crashFacts(error, settings.appRoot);
+function errorFacts({ error, settings, secrets, text }: {
+  error: unknown; settings: CrashSettings; secrets: readonly string[]; text: Text;
+}) {
+  const facts = crashFacts(error, settings.appRoot, value => mask({ text: value, secrets }));
   return {
     errorType: text(facts.errorType),
     errorCode: text(facts.errorCode),
@@ -109,14 +111,15 @@ function errorFacts({ error, settings, text }: { error: unknown; settings: Crash
 }
 
 export function buildCrashRecord({ report, settings }: { report: FatalCrashReport; settings: CrashSettings }): CrashRecord {
-  const text = masker([...settings.secrets, ...(report.exactSecrets ?? [])], settings.homeDir);
+  const secrets = [...settings.secrets, ...(report.exactSecrets ?? [])];
+  const text = masker(secrets, settings.homeDir);
   return {
     version: VERSION,
     tags: settings.tags,
     ...crashIds({ report, settings }),
     ...signalFacts({ crash: report.crash, text }),
     ...launchFacts({ crash: report.crash, settings, text }),
-    ...errorFacts({ error: thrownBy(report), settings, text }),
+    ...errorFacts({ error: thrownBy(report), settings, secrets, text }),
   };
 }
 

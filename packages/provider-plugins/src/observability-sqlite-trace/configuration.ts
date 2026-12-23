@@ -8,7 +8,8 @@ import type { TraceErrorText } from './error-evidence.js';
 export interface SqliteTraceSettings extends SqliteTraceTags {
   readonly path: string;
   readonly capture: AiContentCapture;
-  readonly errorText: TraceErrorText;
+  /** Absent follows `capture`. */
+  readonly errorText?: TraceErrorText;
   readonly retention?: TraceRetention;
   /** Read by the observability entry only. Absent records every query. */
   readonly recordDbQueries?: 'failed' | number;
@@ -36,8 +37,9 @@ function captureOf({ value }: { value: unknown }): AiContentCapture {
   throw new TypeError("capture must be 'off', 'metadata' or 'full'");
 }
 
-function errorTextOf({ value }: { value: unknown }): TraceErrorText {
-  if (value === undefined || value === '') return 'type';
+/** Unset stays unset, so the store follows `capture`; the settings form saves `''` for that. */
+function errorTextOf({ value }: { value: unknown }): TraceErrorText | undefined {
+  if (value === undefined || value === '') return undefined;
   if (value === 'type' || value === 'redacted') return value;
   throw new TypeError("errorText must be 'type' or 'redacted'");
 }
@@ -88,6 +90,7 @@ export function readSqliteTraceConfiguration(required: { readonly settings: Read
   const path = textOf({ value: settings.path, name: 'path' });
   const retention = readRetention(settings);
   const recordDbQueries = recordDbQueriesOf({ value: settings.recordDbQueries });
+  const errorText = errorTextOf({ value: settings.errorText });
   return {
     path,
     ...(retention === undefined ? {} : { retention }),
@@ -96,6 +99,6 @@ export function readSqliteTraceConfiguration(required: { readonly settings: Read
     scenario: textOf({ value: settings.scenario, name: 'scenario' }, { fallback: 'default' }),
     commit: textOf({ value: settings.commit, name: 'commit' }, { fallback: 'unknown' }),
     capture: captureOf({ value: settings.capture }),
-    errorText: errorTextOf({ value: settings.errorText }),
+    ...(errorText === undefined ? {} : { errorText }),
   };
 }

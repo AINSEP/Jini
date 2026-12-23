@@ -25,16 +25,20 @@ export function maskErrorText({ text, secrets, homeDir }: { text: string; secret
 }
 
 /** Attribute values are masked before they are serialized; numbers stay numbers. */
-export function attributeJson({ value, secrets }: { value: OperationAttributes | undefined; secrets: readonly string[] }): string {
+export function attributeJson({ value, masked }: {
+  value: OperationAttributes | undefined;
+  /** The masking of the row being written: `mask`, or `maskErrorText` for a saved error. */
+  masked: (text: string) => string;
+}): string {
   if (value === undefined) return '{}';
   return JSON.stringify(Object.fromEntries(Object.entries(value).map(([name, entry]) => {
     // Budget owners are independently bounded IDs; truncating them would break exact joins.
-    if (name === 'budget.run_id' && typeof entry === 'string') return [name, entry];
+    if (name === 'budget.run_id' && typeof entry === 'string') return [name, masked(entry)];
     // Keep admitted pseudonyms and their fixed field names stable for the reader's joins.
     if (isIdentityAttribute(name) && typeof entry === 'string' && isTracePseudonym(entry)) return [name, entry];
     return [
-      mask({ text: name, secrets }).slice(0, 64),
-      typeof entry === 'number' ? entry : mask({ text: entry, secrets }).slice(0, 512),
+      masked(name).slice(0, 64),
+      typeof entry === 'number' ? entry : masked(entry).slice(0, 512),
     ];
   })));
 }

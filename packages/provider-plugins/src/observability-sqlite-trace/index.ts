@@ -4,8 +4,7 @@
  */
 import type { ErrorOrigin, FatalCrashReporter, ObservabilitySignalSink } from '@jini-ai/core/contracts/observability-module';
 import type { PluginSdk } from '@jini-ai/core/contracts/plugin-sdk';
-import { readSqliteTraceConfiguration, SqliteTraceProviderConfigError, type SqliteTraceSettings } from './configuration.js';
-import type { TraceErrorText } from './error-evidence.js';
+import { readSqliteTraceConfiguration, SqliteTraceProviderConfigError } from './configuration.js';
 import { createSqliteTraceStore } from './store.js';
 import { createSqliteAiTraceSink } from './ai-trace-sink.js';
 import { createSqliteTraceObservabilityPort } from './observability-port.js';
@@ -84,11 +83,6 @@ function failureObservabilityOptions(optional: Readonly<Record<string, unknown>>
   return port === undefined ? {} : { failureObservability: port };
 }
 
-/** The manifest's `errorText` setting is for captures other than `full`, which always keeps messages. */
-function factoryErrorText({ errorText, capture }: Pick<SqliteTraceSettings, 'errorText' | 'capture'>): TraceErrorText | undefined {
-  return capture === 'full' ? undefined : errorText;
-}
-
 /** Opens the plugin's own file and returns the one store both ports write through. */
 function createTraceStore(required: Readonly<Record<string, unknown>>, optional: Readonly<Record<string, unknown>> = {}) {
   const { path, app, scenario, commit, capture, errorText, retention } = readSqliteTraceConfiguration({ settings: required });
@@ -105,7 +99,7 @@ function createTraceStore(required: Readonly<Record<string, unknown>>, optional:
   const onSignalSink = optionalFunction<(signals: ObservabilitySignalSink) => void>({ bag: optional, name: 'onSignalSink' });
   const minifiedOrigins = optionalStringList({ bag: optional, name: 'minifiedOrigins' }) as readonly ErrorOrigin[] | undefined;
   const resourceSampling = optionalObject<ResourceSamplerOptions>({ bag: optional, name: 'resourceSampling' });
-  const store = createSqliteTraceStore({ open, path, tags: { app, scenario, commit }, capture, errorText: factoryErrorText({ errorText, capture }), homeDir, appRoot, minifiedOrigins, ...(retention === undefined ? {} : { retention }), ...(exactSecrets === undefined ? {} : { exactSecrets }) }, {
+  const store = createSqliteTraceStore({ open, path, tags: { app, scenario, commit }, capture, errorText, homeDir, appRoot, minifiedOrigins, ...(retention === undefined ? {} : { retention }), ...(exactSecrets === undefined ? {} : { exactSecrets }) }, {
     ...failureObservabilityOptions(optional),
     ...optionalLaunch(optional),
     ...(onFailure === undefined ? {} : { onFailure }),

@@ -7,7 +7,7 @@ import type { ErrorLocation, ErrorOrigin } from '@jini-ai/core/contracts/observa
 import type { SqliteTraceTags, TraceErrorRecord } from './contract.js';
 import { crashFacts } from './crash-locations.js';
 import { label } from './launch.js';
-import { maskErrorText } from './redaction.js';
+import { mask, maskErrorText } from './redaction.js';
 import { createSignalTable } from './signal-tables.js';
 import { ERROR_KEY, upsert, type Statement } from './statements.js';
 
@@ -71,7 +71,7 @@ export function reportedErrorFacts(input: TraceErrorRecord, settings: ErrorFactS
   const secrets = [...settings.secrets, ...(input.exactSecrets ?? [])];
   const text = (value: string | null | undefined, max = 128): string | null => (value === null || value === undefined
     ? null : label(maskErrorText({ text: value, secrets, homeDir: settings.homeDir }), max));
-  const found = crashFacts(input.thrown, settings.appRoot);
+  const found = crashFacts(input.thrown, settings.appRoot, value => mask({ text: value, secrets }));
   const minified = input.origin !== undefined && (settings.minifiedOrigins?.includes(input.origin) ?? false);
   const locations = minified ? [] : found.locations.map(location => ({
     file: text(location.file, 512) ?? '', line: location.line, functionName: text(location.functionName, 256),

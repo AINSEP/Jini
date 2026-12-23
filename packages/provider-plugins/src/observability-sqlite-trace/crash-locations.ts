@@ -14,6 +14,10 @@ export interface CrashFacts {
   readonly locations: readonly ErrorLocation[];
 }
 
+/** The store's secret masking. A location goes through it whole, while its scheme still marks any
+ * credentials in it. */
+type Masked = (text: string) => string;
+
 const NO_FACTS: CrashFacts = { errorType: null, errorCode: null, stack: null, locations: [] };
 const MAX_LINES = 100;
 const MAX_LINE_CHARS = 1_024;
@@ -41,21 +45,22 @@ function inlineLabel(location: string): string | undefined {
   return /^(?:data|blob):/i.test(location) ? '<inline>' : undefined;
 }
 
-function belowRoot(path: string, appRoot: string | undefined): string | undefined {
+function belowRoot(path: string, appRoot: string | undefined, masked: Masked): string | undefined {
   if (appRoot === undefined) return undefined;
-  const root = `${plainPath(appRoot).replace(/\/+$/, '')}/`;
+  // Masked like the location, so the two still match where the rules change both.
+  const root = `${plainPath(masked(appRoot)).replace(/\/+$/, '')}/`;
   // A file system root would keep every folder on the machine.
   if (root === '/' || /^[A-Za-z]:\/$/.test(root)) return undefined;
   return path.toLowerCase().startsWith(root.toLowerCase()) ? path.slice(root.length) : undefined;
 }
 
 /** A path inside the application or a dependency, else the file name alone. */
-function insidePath(location: string, appRoot: string | undefined): string {
+function insidePath(location: string, appRoot: string | undefined, masked: Masked): string {
   if (location.startsWith('node:')) return location;
   const label = inlineLabel(location);
   if (label !== undefined) return label;
-  const path = plainPath(location);
-  const relative = belowRoot(path, appRoot);
+  const path = plainPath(masked(location));
+  const relative = belowRoot(path, appRoot, masked);
   if (relative !== undefined) return relative;
   const dependency = path.lastIndexOf('/node_modules/');
   return dependency === -1 ? path.slice(path.lastIndexOf('/') + 1) : path.slice(dependency + 1);
@@ -67,12 +72,12 @@ function splitFrame(body: string): { functionName: string | null; where: string 
 }
 
 /** Rebuilt from its parsed parts, so nothing else on the line is written. */
-function readFrame(line: string, appRoot: string | undefined): { text: string; location: ErrorLocation } | undefined {
+function readFrame(line: string, appRoot: string | undefined, masked: Masked): { text: string; location: ErrorLocation } | undefined {
   const match = line.length > MAX_LINE_CHARS ? null : FRAME.exec(line);
   if (!match) return undefined;
   const [, async = '', body = '', row, column] = match;
   const { functionName, where } = splitFrame(body);
-  const file = insidePath(where, appRoot);
+  const file = insidePath(where, appRoot, masked);
   const at = `${file}:${row}:${column}`;
   return {
     text: `    at ${async}${functionName === null ? at : `${functionName} (${at})`}`,
@@ -80,7 +85,7 @@ function readFrame(line: string, appRoot: string | undefined): { text: string; l
   };
 }
 
-function readStack(stack: string, appRoot: string | undefined): Pick<CrashFacts, 'stack' | 'locations'> {
+function readStack(stack: string, appRoot: string | undefined, masked: Masked): Pick<CrashFacts, 'stack' | 'locations'> {
   const lines: string[] = [];
   const locations: ErrorLocation[] = [];
   let titles = 0;
@@ -90,7 +95,7 @@ function readStack(stack: string, appRoot: string | undefined): Pick<CrashFacts,
       lines.push(line);
       continue;
     }
-    const frame = readFrame(line, appRoot);
+    const frame = readFrame(line, appRoot, masked);
     if (frame === undefined) continue;
     lines.push(frame.text);
     if (titles === 1 && locations.length < MAX_LOCATIONS) locations.push(frame.location);
@@ -99,12 +104,12 @@ function readStack(stack: string, appRoot: string | undefined): Pick<CrashFacts,
 }
 
 /** Never throws: a value that cannot be inspected leaves no facts. */
-export function crashFacts(error: unknown, appRoot: string | undefined): CrashFacts {
+export function crashFacts(error: unknown, appRoot: string | undefined, masked: Masked): CrashFacts {
   if (error === undefined) return NO_FACTS;
   try {
     const evidence = errorEvidence({ error, keepMessage: false });
     const [, errorType = null, errorCode = null] = TYPE_LABEL.exec(evidence.message) ?? [];
-    return { errorType, errorCode, ...readStack(evidence.stack ?? '', appRoot) };
+    return { errorType, errorCode, ...readStack(evidence.stack ?? '', appRoot, masked) };
   } catch {
     return NO_FACTS;
   }

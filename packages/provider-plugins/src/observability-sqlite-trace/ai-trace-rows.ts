@@ -27,6 +27,11 @@ function errorText({ message, label, settings }: { message: string | null; label
   return settings.errorText === 'redacted' ? maskErrorText({ text: message, secrets: settings.secrets, homeDir: settings.homeDir }) : label;
 }
 
+/** A code is a label, but its sender chooses the text. */
+function errorCode({ code, settings }: { code: string | null | undefined; settings: AiTraceRowSettings }): string | null {
+  return code === null || code === undefined ? null : maskErrorText({ text: code, secrets: settings.secrets, homeDir: settings.homeDir });
+}
+
 function reportedModel({ event, settings }: { event: AiTraceRunStarted | AiTraceModelTurn; settings: AiTraceRowSettings }): string | null {
   const model = event.model?.trim();
   return model ? mask({ text: model, secrets: settings.secrets }) : null;
@@ -72,7 +77,7 @@ function modelTurn({ event, settings }: { event: AiTraceModelTurn; settings: AiT
     cache_read_tokens: usage.cacheReadTokens, cache_write_tokens: usage.cacheWriteTokens,
     reasoning_tokens: usage.reasoningTokens, cost_usd: event.costUsd, cost_source: event.costSource,
     ttft_ms: event.ttftMs, stop_reason: event.stopReason === null ? null : mask({ text: event.stopReason, secrets: settings.secrets }),
-    error_message: errorText({ message: event.error, label: 'model_error', settings }), error_code: event.errorCode ?? null,
+    error_message: errorText({ message: event.error, label: 'model_error', settings }), error_code: errorCode({ code: event.errorCode, settings }),
     tool_call_count: event.toolCallCount ?? null,
   } });
 }
@@ -110,7 +115,7 @@ export function turnPayloadStatement({ payload, settings }: { payload: AiTracePa
 function runFinish({ event, settings }: { event: AiTraceRunFinished; settings: AiTraceRowSettings }): Statement {
   return upsert({ table: 'runs', conflictOn: RUN_KEY, row: {
     ...settings.tags, trace_id: event.traceId, ended_at: event.at, outcome: event.outcome,
-    error_message: errorText({ message: event.error?.message ?? null, label: 'run_error', settings }), error_code: event.error?.code ?? null,
+    error_message: errorText({ message: event.error?.message ?? null, label: 'run_error', settings }), error_code: errorCode({ code: event.error?.code, settings }),
     turns: event.totals.turns, tool_calls: event.totals.toolCalls, tool_errors: event.totals.toolErrors,
     input_tokens: event.totals.inputTokens, output_tokens: event.totals.outputTokens, cost_usd: event.totals.costUsd,
   } });
