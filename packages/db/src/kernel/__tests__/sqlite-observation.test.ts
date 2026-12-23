@@ -34,3 +34,34 @@ test("a connection observeNativeSqlite already wraps records each statement once
   await kernel.query(sql`SELECT body FROM notes`);
   expect(observability.end.mock.calls).toStrictEqual([[{ operation: "select", table: "notes" }]]);
 });
+
+test.each([false, true])("records streamed rows once at completion, cancellation or failure (wrapped: %s)", async (wrapped) => {
+  const db = connection();
+  db.exec("INSERT INTO notes VALUES ('first'), ('second')");
+  const observability = recorder();
+  const source = wrapped ? observeNativeSqlite({ db: db as unknown as SqliteDb, tables: ["notes"] }, { observability }) : db;
+  const kernel = sqliteKernel<{ notes: { body: string } }>({ source }, { observability, tables: ["notes"] });
+  const expected = { operation: "select", table: "notes" };
+
+  await kernel.run(async (query) => {
+    const stream = () => query.selectFrom("notes").select("body").stream();
+    const complete = stream();
+    expect(await complete.next()).toMatchObject({ done: false, value: { body: "first" } });
+    expect(observability.end).not.toHaveBeenCalled();
+    expect(await complete.next()).toMatchObject({ done: false, value: { body: "second" } });
+    expect(await complete.next()).toMatchObject({ done: true });
+    expect(observability.end.mock.calls).toEqual([[expected]]);
+
+    const cancelled = stream();
+    await cancelled.next();
+    expect(observability.end).toHaveBeenCalledTimes(1);
+    await cancelled.return(undefined);
+    await cancelled.next();
+    expect(observability.end.mock.calls).toEqual([[expected], [expected]]);
+
+    const bad = query.selectFrom("notes").select(sql`abs(-9223372036854775808)`.as("body")).stream();
+    await expect(bad.next()).rejects.toThrow();
+    expect(observability.end).toHaveBeenCalledTimes(3);
+    expect(observability.end).toHaveBeenLastCalledWith({ ...expected, error: expect.any(Error) });
+  });
+});

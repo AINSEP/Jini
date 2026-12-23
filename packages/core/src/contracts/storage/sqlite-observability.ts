@@ -47,18 +47,45 @@ export function sqliteQueryObserver(observability: NativeSqliteObservability): S
   };
 }
 
+/** Keep the query open from its first pull through exhaustion, return, or failure. */
+export function* observeSqliteRows<Row>({ label, work, observability }: {
+  label: SqliteQueryLabel; work: () => Iterable<Row>; observability: NativeSqliteObservability;
+}): Generator<Row> {
+  const tracker = startTrackedLifecycle({ start: () => observability.trackDbQuery({ system: 'sqlite' }) });
+  if (!tracker) { yield* work(); return; }
+  let outcome: DbQueryTrackingOutcome = label;
+  try {
+    const iterator = runInTracker({ tracker, work: () => work()[Symbol.iterator]() });
+    yield* {
+      [Symbol.iterator]: () => ({
+        next: () => runInTracker({ tracker, work: () => iterator.next() }),
+        return: () => runInTracker({ tracker, work: () => iterator.return?.() ?? { done: true, value: undefined } }),
+      }),
+    };
+  } catch (error) {
+    outcome = { ...label, error: sqliteTrackingError(error) };
+    throw error;
+  } finally {
+    settleTracker({ end: () => tracker.end(outcome) });
+  }
+}
+
 function boundMember(target: object, property: PropertyKey): unknown {
   const value: unknown = Reflect.get(target, property, target);
   return typeof value === 'function' ? value.bind(target) : value;
 }
 
 function observedStatement<Statement extends object>(
-  { statement, label, observe }: { statement: Statement; label: SqliteQueryLabel; observe: SqliteQueryObserver },
+  { statement, label, observe, observeRows }: {
+    statement: Statement; label: SqliteQueryLabel; observe: SqliteQueryObserver;
+    observeRows: (required: { label: SqliteQueryLabel; work: () => Iterable<unknown> }) => Iterable<unknown>;
+  },
 ): Statement {
   return new Proxy(statement, {
     get(target, property) {
       const member = boundMember(target, property);
       if (typeof property !== 'string' || !STATEMENT_METHODS.has(property) || typeof member !== 'function') return member;
+      if (property === 'iterate') return (...args: unknown[]) => observeRows({ label, work: () => Reflect.apply(member, target, args) });
       return (...args: unknown[]) => observe({ label, work: () => Reflect.apply(member, target, args) });
     },
   });
@@ -97,13 +124,18 @@ export function observeNativeSqlite(
     inTransaction = true;
     try { return query({ label, work }); } finally { inTransaction = false; }
   };
+  function* observeRows({ label, work }: { label: SqliteQueryLabel; work: () => Iterable<unknown> }) {
+    // A synchronous transaction owns its nested statements, including lazily pulled rows.
+    if (inTransaction) yield* work();
+    else yield* observeSqliteRows({ label, work, observability: observability! });
+  }
   return new Proxy(db, {
     get(target, property) {
       if (property === OBSERVED_SQLITE) return true;
       if (property === 'prepare') return (source: string) => {
         const label = sqliteQueryLabel({ source, tables });
         const statement = target.prepare(source);
-        return observedStatement({ statement, label, observe: observeStatement });
+        return observedStatement({ statement, label, observe: observeStatement, observeRows });
       };
       if (property === 'transaction') return <Args extends unknown[], Value>(body: (...args: Args) => Value) =>
         observedTransaction({ transaction: target.transaction(body), observe: observeTransaction });
