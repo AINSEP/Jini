@@ -70,7 +70,7 @@ test.each([false, true])("otel: an operation records one completion with failed=
     { kind: "counter", attributes: { "operation.name": "tool.call", "operation.failed": failed ? 1 : 0 } }]]);
 });
 
-test("otel: reportError inside run() adds a type-only exception event to that operation's span", async () => {
+test("otel: reportError inside run() adds an exception event with a masked message to that operation's span", async () => {
   const exporter = new InMemorySpanExporter();
   const port = createPort(CONFIG, exporter, { scope: createAsyncScope() });
   const tracker = port.trackOperation({ name: "tool.call" });
@@ -78,23 +78,29 @@ test("otel: reportError inside run() adds a type-only exception event to that op
   tracker.end({ outcome: "failed", failed: true });
   const spans = exporter.getFinishedSpans();
   assert.equal(spans.length, 1);
-  assert.deepEqual(spans[0]?.events, [{ name: "exception", attributes: { "exception.type": "TypeError", "operation.name": "tool.call" } }]);
+  const attributes = spans[0]?.events[0]?.attributes;
+  assert.deepEqual([spans[0]?.events.length, attributes?.["exception.type"], attributes?.["operation.name"]], [1, "TypeError", "tool.call"]);
+  assert.match(String(attributes?.["exception.message"]), /^token /, "the message arrives");
+  assert.match(String(attributes?.["exception.stacktrace"]), /\n\s+at /, "the stack arrives");
   assert.ok(!JSON.stringify(spans).includes(SECRET));
 });
 
-test('otel: a tagged incident inside an operation exports its label and ID without a message', () => {
+test('otel: a tagged incident inside an operation exports its label, ID, code and masked message', () => {
   const exporter = new InMemorySpanExporter();
   const port = createPort(CONFIG, exporter, { scope: createAsyncScope() });
   const tracker = port.trackOperation({ name: 'site.export' });
-  tracker.run(() => port.reportError({ error: new Error('secret canary-XYZ'), context: {
+  const message = 'Export failed for jo@example.com (+1 415 555 0134) reading /Users/private-home/site.json';
+  tracker.run(() => port.reportError({ error: Object.assign(new Error(message), { code: 'ENOENT' }), context: {
     operation: 'site.export', incidentId: 'ERR-1111-2222-3333-4444', label: 'TypeError',
   } }));
   tracker.end({ outcome: 'failed', failed: true });
   const [span] = exporter.getFinishedSpans();
-  assert.deepEqual(span?.events, [{ name: 'exception', attributes: {
-    'exception.type': 'TypeError', 'operation.name': 'site.export', 'incident.id': 'ERR-1111-2222-3333-4444',
-  } }], 'one tagged exception carries the label and incident ID');
-  assert.ok(!JSON.stringify(span).includes('canary-XYZ'), 'exception message text never enters the span');
+  assert.equal(span?.events.length, 1, 'one tagged exception carries the label and incident ID');
+  const attributes = span?.events[0]?.attributes;
+  assert.deepEqual([attributes?.['exception.type'], attributes?.['error.code'], attributes?.['operation.name'], attributes?.['incident.id']],
+    ['TypeError', 'ENOENT', 'site.export', 'ERR-1111-2222-3333-4444']);
+  assert.match(String(attributes?.['exception.message']), /^Export failed for .* reading ~\/site\.json$/, 'the rest stays readable');
+  for (const hidden of ['jo@example.com', '415 555 0134', 'private-home']) assert.ok(!JSON.stringify(span).includes(hidden), hidden);
 });
 
 test("otel: reportError outside any tracker is its own ended root span", () => {

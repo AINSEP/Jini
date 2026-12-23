@@ -2,8 +2,10 @@
  * exception events over injected, OTel-shaped factory ports. Vendor code lives in its provider, so the
  * vendor-neutral port package never names OTel.
  *
- * Nothing a person typed is meant to leave: no message, a closed list of attribute names, values that
- * look like names from code, and AI details only as `aiFields` allows. Cost is never sent. */
+ * No prompt, reply or cost is sent: a closed list of attribute names, values that look like names
+ * from code, and AI details only as `aiFields` allows. An error does go with its message and stack,
+ * masked by core's `redactThrownText`: keys, emails, phone numbers and home folders are hidden, but
+ * input a library quotes inside its own error message is still sent. */
 import type {
  ExporterFactory, ObservabilityConfigEnabled, ObservabilityHelpers, SpanScopePort,
  TraceSpanKind, TraceSpanPort, TracerPort, TracerProviderFactory,
@@ -12,6 +14,7 @@ import {
  traceIdsFromTraceparent,
  type AgentRunStatus, type AgentRunTrackingOutcome, type FinishedOperation, type ObservabilityPort, type TraceIds,
 } from '@jini-ai/core/contracts/observability';
+import { redactThrownText } from '@jini-ai/core/redaction';
 import { exportAttributes, exportId, exportName, type AllowedAiFields } from '../export-attributes.js';
 
 
@@ -105,6 +108,16 @@ function outcomeLabel({ ctx, outcome }: { ctx: OtelCtx; outcome: string }): stri
  return exportName(ctx.helpers.redactLabel({ text: outcome })) ?? 'error';
 }
 
+/** What a failure says about itself: its type, its code, and its message and stack masked. */
+function exceptionAttributes({ error, type }: { error: unknown; type: string }, { exactSecrets }: { exactSecrets?: readonly string[] | undefined } = {}): Attributes {
+ const { message, stack } = redactThrownText({ error }, { exactSecrets });
+ const code = exportName((error as { code?: unknown } | null | undefined)?.code, { exactSecrets });
+ return {
+  'exception.type': type, ...(code === undefined ? {} : { 'error.code': code }),
+  ...(message === null ? {} : { 'exception.message': message }), ...(stack === null ? {} : { 'exception.stacktrace': stack }),
+ };
+}
+
 /** Sets final attributes and ends, preserving an exception already recorded by reportError.
  * Sink errors propagate to the caller. @complexity O(a) time/space for a attributes. */
 function finish({ ctx, span, attributes }: { ctx: OtelCtx; span: TraceSpanPort; attributes: Attributes }, { failure, error, endTime }: { failure?: string; error?: unknown; endTime?: number } = {}): void {
@@ -112,7 +125,7 @@ function finish({ ctx, span, attributes }: { ctx: OtelCtx; span: TraceSpanPort; 
  if (failure !== undefined && !ctx.reportedSpans.has(span)) {
   span.setAttribute({ name: 'error.type', value: failure });
   span.setStatus({ code: 'error', description: failure });
-  if (error !== undefined) span.addEvent({ name: 'exception', attributes: { 'exception.type': failure } });
+  if (error !== undefined) span.addEvent({ name: 'exception', attributes: exceptionAttributes({ error, type: failure }) });
  }
  span.end(endTime === undefined ? {} : { endTime });
 }
@@ -226,7 +239,7 @@ function validLink(trace: TraceIds | undefined): trace is TraceIds {
 
 type ErrorContext = Parameters<ObservabilityPort['reportError']>[0]['context'];
 
-/** The names a report puts on a span. The error itself contributes its type and nothing else. */
+/** The names a report puts on a span. */
 function reportedNames({ ctx, error, context }: { ctx: OtelCtx; error: unknown; context: ErrorContext }): { operation: string; type: string; incidentId: string | undefined } {
  const { exactSecrets } = context;
  const label = context.incidentId ? exportName(context.label, { exactSecrets }) : undefined;
@@ -240,7 +253,7 @@ function reportedNames({ ctx, error, context }: { ctx: OtelCtx; error: unknown; 
 function reportError({ ctx, error, context }: { ctx: OtelCtx; error: unknown; context: ErrorContext }): boolean {
  try {
   // Inside a tracker's run() the exception lands on that tracker's span; elsewhere it is its own
-  // short root span. Type only, never the message: the same export rule errorType documents.
+  // short root span.
   const active = correlatedSpan({ scope: ctx.scope, trace: context.trace });
   // Explicit IDs can come from a sibling provider. A link preserves correlation without assuming parentage or sampling.
   const link = validLink(context.trace) ? context.trace : undefined;
@@ -249,7 +262,10 @@ function reportError({ ctx, error, context }: { ctx: OtelCtx; error: unknown; co
    ctx, name: `error ${operation}`, kind: 'internal',
    attributes: spanAttributes({ ctx, attributes: context.attributes ?? {} }, { exactSecrets: context.exactSecrets }),
   }, { root: true, ...(link ? { link } : {}) });
-  span.addEvent({ name: 'exception', attributes: { 'exception.type': type, 'operation.name': operation, ...(incidentId ? { 'incident.id': incidentId } : {}) } });
+  span.addEvent({ name: 'exception', attributes: {
+   ...exceptionAttributes({ error, type }, { exactSecrets: context.exactSecrets }),
+   'operation.name': operation, ...(incidentId ? { 'incident.id': incidentId } : {}),
+  } });
   span.setAttribute({ name: 'error.type', value: type });
   span.setStatus({ code: 'error', description: type });
   ctx.reportedSpans.add(span);

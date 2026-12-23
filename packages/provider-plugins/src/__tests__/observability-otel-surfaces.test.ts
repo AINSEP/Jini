@@ -13,7 +13,8 @@ import { createOtelObservabilityPort } from "../observability-opentelemetry/otel
 /**
  * @file The three signals beyond inbound requests — DB queries, outbound HTTP calls and agent runs —
  * through injected tracer fakes. Each case pins span name, kind, attributes and error status, plus
- * the redaction rules: no SQL text, no URL path/query/userinfo, no error messages.
+ * the redaction rules: no SQL text or URL path/query/userinfo in names and attributes, and error
+ * messages masked.
  */
 
 const CONFIG: ObservabilityConfigEnabled = { enabled: true, serviceName: "svc", tracerName: "svc.tracer", endpoint: "http://collector/v1/traces" };
@@ -37,16 +38,18 @@ describe("trackDbQuery", () => {
   expect(span!.status.code).toBe(SpanStatusCode.UNSET);
  });
 
- it("omits the table when unknown and records a failure as ERROR status plus an exception event carrying only the error type", () => {
+ it("omits the table when unknown and records a failure as ERROR status plus an exception event with the masked message", () => {
   const { exporter, port } = setup();
-  const failure = Object.assign(new Error("UNIQUE constraint failed: users.email = 'a@b.c' token=abc123"), { code: "SQLITE_CONSTRAINT" });
+  const failure = Object.assign(new Error("UNIQUE constraint failed: users.email = 'a@b.co' token=abc123"), { code: "SQLITE_CONSTRAINT" });
   port.trackDbQuery({ system: "postgresql" }).end({ operation: "transaction", error: failure });
   const [span] = exporter.getFinishedSpans();
   expect(span!.name).toBe("TRANSACTION");
   expect(span!.attributes).toEqual({ "db.system.name": "postgresql", "db.operation.name": "TRANSACTION", "error.type": "SQLITE_CONSTRAINT" });
   expect(span!.status).toEqual({ code: SpanStatusCode.ERROR, description: "SQLITE_CONSTRAINT" });
-  expect(span!.events).toEqual([{ name: "exception", attributes: { "exception.type": "SQLITE_CONSTRAINT" } }]);
-  expect(JSON.stringify(span)).not.toContain("a@b.c");
+  expect(span!.events).toEqual([{ name: "exception", attributes: expect.objectContaining({
+    "exception.type": "SQLITE_CONSTRAINT", "error.code": "SQLITE_CONSTRAINT", "exception.message": expect.stringMatching(/^UNIQUE constraint failed/),
+  }) }]);
+  expect(JSON.stringify(span)).not.toContain("a@b.co");
   expect(JSON.stringify(span)).not.toContain("abc123");
  });
 
@@ -95,7 +98,7 @@ describe("trackOutboundCall", () => {
   expect(notFound!.attributes["error.type"]).toBe("404");
   expect(failed!.status).toEqual({ code: SpanStatusCode.ERROR, description: "TypeError" });
   expect(failed!.attributes).not.toHaveProperty("http.response.status_code");
-  expect(failed!.events).toEqual([{ name: "exception", attributes: { "exception.type": "TypeError" } }]);
+  expect(failed!.events).toEqual([{ name: "exception", attributes: expect.objectContaining({ "exception.type": "TypeError" }) }]);
   expect(odd!.attributes["error.type"]).toBe("string");
  });
 });
@@ -172,11 +175,11 @@ describe("trackAgentRun", () => {
   ]);
  });
 
- it("an error outcome adds the exception event with its type only", () => {
+ it("an error outcome adds the exception event, its message masked", () => {
   const { exporter, port } = setup();
   port.trackAgentRun({ runId: "r" }).end({ status: "failed", error: new RangeError("api_key=sk-secret") });
   const [span] = exporter.getFinishedSpans();
-  expect(span!.events).toEqual([{ name: "exception", attributes: { "exception.type": "RangeError" } }]);
+  expect(span!.events).toEqual([{ name: "exception", attributes: expect.objectContaining({ "exception.type": "RangeError" }) }]);
   expect(JSON.stringify(span)).not.toContain("sk-secret");
  });
 });

@@ -278,6 +278,11 @@ const RECORD_METRIC: Readonly<Record<NonNullable<MetricOptions["kind"]>, (measur
   histogram: ({ meter, name, value, settings, attributes }) => meter.createHistogram(name, settings).record(value, attributes),
 };
 
+/** Cost is never sent, and token counts only when the host allows them. */
+function sendableMetric({ name }: { name: string }, { aiFields }: OtelAdapterOptions): boolean {
+  return !/cost/i.test(name) && (aiFields?.tokens === true || !/token/i.test(name));
+}
+
 /** Lazily owns one private SDK meter; the SDK reuses instruments and bounds attribute cardinality.
  * No global provider registration. Readers export cumulative counter sums, last-value gauges and histograms.
  * @param required Configured service identity and trace route.
@@ -294,7 +299,7 @@ function createMetrics({ config, context }: { config: ObservabilityConfigEnabled
     metric({ name, value }: MetricInput, { kind = "gauge", unit, attributes = {} }: MetricOptions = {}) {
       if (closed || !Number.isFinite(value)) return;
       // Reject rather than truncate: distinct dynamic names must never alias one instrument.
-      if (name.length > 255) return;
+      if (name.length > 255 || !sendableMetric({ name }, options)) return;
       provider ??= createMetricProvider({ config, describeTelemetryFailure: context.describeTelemetryFailure }, options);
       RECORD_METRIC[kind]({ meter: provider.getMeter(config.tracerName), name, value,
         settings: unit === undefined ? {} : { unit },

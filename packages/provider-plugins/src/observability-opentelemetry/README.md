@@ -17,6 +17,14 @@ The provider implements `@jini-ai/observability`, exporting traces and metrics
 to a host-configured OTLP/HTTP endpoint. Existing authentication and privacy behavior remains
 with the provider. This server-only plugin has no browser consent adapter.
 
+## What is sent
+
+An error goes as `exception.type`, `error.code`, `exception.message` and `exception.stacktrace`.
+Message and stack are masked first: keys, emails, phone numbers and home folders are hidden. A library
+that quotes something a person typed inside its own error message still has that text sent. No prompt,
+reply, conversation id or cost is sent, attribute names are a fixed list, and token counts go only when
+the host passes `aiFields.tokens`.
+
 Sources remain in `packages/provider-plugins/src/observability-opentelemetry`.
 Both `build` and `prepack` call the existing single-plugin builder, using this package's
 version for the generated artifact. The npm release is **0.7.8** in Jini's fixed

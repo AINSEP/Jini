@@ -92,3 +92,18 @@ test('the OpenTelemetry metric labels carry none of it', async () => {
     assertNothingPrivate(JSON.stringify(sent));
   } finally { await dispose({}); }
 });
+
+test('the OpenTelemetry adapter sends no cost metric, and token metrics only when the host allows tokens', async () => {
+  for (const tokens of [false, true]) {
+    const exporter = new InMemoryMetricExporter(AggregationTemporality.CUMULATIVE);
+    const reader = new PeriodicExportingMetricReader({ exporter, exportIntervalMillis: 60_000, exportTimeoutMillis: 5000 });
+    const config = { serviceName: 'svc', tracerName: 'svc.tracer', endpoint: 'https://collector.invalid/otlp', auth: 'none' };
+    const { port, dispose } = createOpenTelemetryProvider(config, withHost({ exportEnabled: true, spanProcessors: [], metricReaders: [reader], aiFields: { tokens } }));
+    try {
+      for (const name of ['agent.cost.usd', 'agent.tokens.input', 'jobs.done']) await port.metric({ name, value: 1 }, { kind: 'counter' });
+      await reader.forceFlush();
+      const names = exporter.getMetrics().flatMap(batch => batch.scopeMetrics).flatMap(scope => scope.metrics).map(metric => metric.descriptor.name);
+      assert.deepEqual([...new Set(names)].sort(), tokens ? ['agent.tokens.input', 'jobs.done'] : ['jobs.done']);
+    } finally { await dispose({}); }
+  }
+});
