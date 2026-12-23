@@ -48,6 +48,7 @@ import {
 } from '@jini-ai/daemon';
 import { openSqliteEventLog } from '@jini-ai/daemon/store/event-log/sqlite';
 import { createConsoleLogger, type Clock, type Logger } from '@jini-ai/core/primitives';
+import { redactSecrets } from '@jini-ai/core/redaction';
 import type { AgentExecutorRuntimePorts } from '@jini-ai/daemon/ports/runtime';
 
 /** Where a composition's durable state lives. */
@@ -161,7 +162,11 @@ async function closeFailedAcquisition(
 function capabilityProbeWarning({ logger = createConsoleLogger({ prefix: '[agent-executor]' }) }: { logger?: Pick<Logger, 'warn'> | undefined }) {
   return ({ agentId, reason, exitCode, detail, retryAfterMs }: CapabilityProbeFailure): void => {
     const why = exitCode === undefined ? reason : `${reason} ${exitCode}`;
-    logger.warn({ message: `${agentId}: the --help capability probe failed (${why}: ${detail}). Optional CLI flags stay off; a run after ${retryAfterMs / 1000}s probes again.` });
+    logger.warn({
+      message: redactSecrets({
+        input: `${agentId}: the --help capability probe failed (${why}: ${detail}). Optional CLI flags stay off; a run after ${retryAfterMs / 1000}s probes again.`,
+      }),
+    });
   };
 }
 
