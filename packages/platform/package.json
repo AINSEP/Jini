@@ -50,6 +50,7 @@
       "./web": "node",
       "./command": "node",
       "./process": "node",
+      "./open-browser": "node",
       "./installer": "node",
       "./process/supervisor": "node",
       "./toolchain": "node",
@@ -78,6 +79,7 @@
         "./installer": "fs",
         "./command": "os",
         "./process": "os",
+        "./open-browser": "os",
         "./process/supervisor": "os",
         "./toolchain": "os",
         "./proxy-env": "os",
@@ -300,6 +302,11 @@
       "types": "./dist/process.d.ts",
       "import": "./dist/process.js",
       "default": "./dist/process.js"
+    },
+    "./open-browser": {
+      "types": "./dist/open-browser.d.ts",
+      "import": "./dist/open-browser.js",
+      "default": "./dist/open-browser.js"
     },
     "./process/supervisor": {
       "types": "./dist/process/supervisor.d.ts",
