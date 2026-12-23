@@ -3,4 +3,3 @@
  * @module
  */
 export * from '@jini-ai/observability/browser-diagnostics';
-export { default } from '@jini-ai/observability/browser-diagnostics';

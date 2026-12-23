@@ -13,5 +13,3 @@ Change imports as follows.
 | `@jini-ai/diagnostics/observability` | `@jini-ai/observability` |
 | `@jini-ai/diagnostics/observability/<name>` | `@jini-ai/observability/<name>` |
 | `@jini-ai/diagnostics/<name>` (any other) | `@jini-ai/observability/<name>` |
-
-`@jini-ai/observability` has never been published, so publish it by hand once before the release that depends on it.
