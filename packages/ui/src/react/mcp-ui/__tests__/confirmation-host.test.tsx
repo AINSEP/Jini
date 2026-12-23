@@ -1,3 +1,5 @@
+// Load the real SDK before timing the confirmation fixture's DOM assertions.
+import '@mcp-ui/client';
 import { render, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { mountSurface } from '../../../features/mcp-ui/__tests__/surfaces/mount-surface.js';
