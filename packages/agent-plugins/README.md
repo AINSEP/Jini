@@ -286,6 +286,9 @@ reaches any file in that folder. Resolve the manifest (`require.resolve` or
 portable assets. Stage that directory beneath the host's bundled-source root, then call the existing
 `seedBundledAgentPlugins({ layout, workspaceId, sourceRoot })`. Read contributions through trusted
 installed-package readers. Seeding preserves digest selection and operator activation decisions.
+A folder is packed again only when a file in it or in its published copy changed (a stat stamp kept
+in `bundled-seed-records.json`). A host that ships sources inside an `.asar` archive, where stats are
+synthetic, passes `sourceVersion` to `seedBundledAgentPlugins` to get the same saving.
 
 A plugin folder imports nothing from a sibling plugin folder (`scripts/check-agent-plugin-content.ts`
 and the packed-isolation gate refuse it), so resolving one subpath never loads another plugin's
@@ -432,6 +435,11 @@ For a host that needs only activation, use `createAgentPluginActivations` with
 `createNodeAgentPluginEffects({ withFileLock, writeJsonFileAtomicAsync, readBootIdentity })` instead of supplying unused network/provisioning
 ports. Retain one returned object for the process lifetime. See `API.md` for the
 object-shaped reads, filters and optional legacy metadata reader.
+
+The installed-package index is cached in memory per ports object. A lifecycle built for one call
+(such as the `createLifecycle` override for an admitted update) starts cold, so route repeated reads
+(listing, reference resolution, activation changes) through the retained one. Listed plugin objects
+are shared between callers; treat them as read-only.
 
 ### Host plugin readers
 

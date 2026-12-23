@@ -113,6 +113,7 @@ import type { Dirent } from "node:fs";
 import path from "node:path";
 import { createPackagePathsModule } from "./package-paths.js";
 import { createActivationModule } from "./activation.js";
+import { createInstalledIndexCache } from './installed-index-cache.js';
 import { createResolveAgentPluginRefsModule } from "./resolve-agent-plugin-refs.js";
 import { createAgentPluginUpdateStore, settleAgentPluginUpdateJournal } from "./update-store.js";
 import type { AgentPluginLifecyclePorts } from "./ports.js";
@@ -326,6 +327,7 @@ async function stageForRemoval({ ports, packagesDir, packageRoot }: {
     throw error;
   }
 
+  createInstalledIndexCache(ports).forget(path.basename(packageRoot));
   return { quarantined, original: packageRoot, originalMode };
 }
 
