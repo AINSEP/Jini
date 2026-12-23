@@ -23,8 +23,15 @@
  */
 import { z } from 'zod/v3';
 import { ComponentIdSchema, FunctionCallSchema, CallIdSchema } from './common-types.js';
+import { A2UI_RENDER_RECEIPT_ACTION } from './surface-properties.js';
 
 const PROTOCOL_VERSION = 'v1.0' as const;
+
+function declaresRenderReceipt({ action }: { action?: unknown }): boolean {
+  if (typeof action !== 'object' || action === null || !('event' in action)) return false;
+  const { event } = action;
+  return typeof event === 'object' && event !== null && 'name' in event && event.name === A2UI_RENDER_RECEIPT_ACTION;
+}
 
 /**
  * A component's wire shape is only closed by its *catalog's* own per-type schema (e.g. `Text`
@@ -39,7 +46,12 @@ export const WireComponentSchema = z
     id: ComponentIdSchema,
     component: z.string().min(1),
   })
-  .passthrough();
+  .passthrough()
+  // Reserve this name before catalog validation so custom components cannot declare it either.
+  .refine(component => !declaresRenderReceipt(component), {
+    message: 'This action name is reserved for render receipts',
+    path: ['action', 'event', 'name'],
+  });
 
 /** `agent_to_renderer.json#/$defs/ComponentsList` — "A list containing UI components for the surface." `minItems: 1`. */
 export const ComponentsListSchema = z.array(WireComponentSchema).min(1);
