@@ -1,5 +1,5 @@
 import type { ProjectFilesystemPort } from '../core/project-filesystem.js';
-import { ProjectError, type ProjectLimits } from '../core/project.js';
+import { ProjectError, type ProjectLimits, type SkippedProjectFile } from '../core/project.js';
 
 export interface FileTreePolicy {
   /** Host authority intersects mandatory exclusions, including for external captures. */
@@ -53,6 +53,24 @@ function assertSegment({ segment }: { segment: string }): void {
   if (reservedName || /[<>:"|?*\x00-\x1f\x7f]/.test(segment) || /[. ]$/.test(segment) || DEVICE.test(segment)) {
     throw new ProjectError({ code: 'INVALID_PATH', message: `nonportable path segment: ${segment}` });
   }
+}
+/** Separate listed names the project can write back from those it cannot.
+ * @throws ProjectError LIMIT when a path is too deep; only unwritable names are set aside.
+ * @complexity O(total path length) time and space.
+ */
+export function splitWritablePaths({ paths, maxDepth }: { paths: readonly string[]; maxDepth: number }, _options = {}): {
+  names: string[]; skipped: SkippedProjectFile[];
+} {
+  const names: string[] = [];
+  const skipped: SkippedProjectFile[] = [];
+  for (const relativePath of paths) {
+    try { names.push(canonicalPath({ relativePath, maxDepth })); }
+    catch (error) {
+      if (!(error instanceof ProjectError) || error.code !== 'INVALID_PATH') throw error;
+      skipped.push({ relativePath, code: 'INVALID_PATH', message: error.message });
+    }
+  }
+  return { names, skipped };
 }
 /** Validate all candidate file AND directory spellings; a delete/create case-only rename passes.
  * @complexity O(total prefix lengths) time and space; no pairwise path comparisons.

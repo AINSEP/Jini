@@ -7,7 +7,7 @@ import type { ProposedEdit } from '../core/apply.js';
 import type { ApplyOutcome, Snapshot } from '../core/types.js';
 import { ProjectError, type FileChange, type FileTreeProject, type ProjectCandidate, type ProjectDiagnostic,
   type ProjectErrorCode, type ProjectLimits, type ProjectValidator, type RevisionBinary, type RevisionContents, type RevisionToken,
-  type TurnResult } from '../core/project.js';
+  type SkippedProjectFile, type TurnResult } from '../core/project.js';
 import { assertCandidatePaths, createProjectPaths, projectLimits, type FileTreePolicy, type ProjectPaths } from './paths.js';
 import { createProjectStore, prepareDirectories, revisionToken, type Current, type Manifest, type ProjectStore } from './store.js';
 
@@ -152,6 +152,7 @@ export async function openFileTreeProject(input: OpenFileTreeProjectInput, optio
 
 type ProjectState = {
   current: Current | null; closed: boolean; selectingCapture: Current['observed'] | undefined; queue: Promise<unknown>;
+  skipped: readonly SkippedProjectFile[];
 };
 type ProjectContext = Parameters<typeof assembleProject>[0] & { state: ProjectState; rawHistory: EditHistory };
 
@@ -161,7 +162,7 @@ type ProjectContext = Parameters<typeof assembleProject>[0] & { state: ProjectSt
 function assembleProject({ store, paths, limits, historyLimit, validator }: {
   store: ProjectStore; paths: ProjectPaths; limits: Required<ProjectLimits>; historyLimit: number; validator: ProjectValidator | undefined;
 }): FileTreeProject {
-  const state: ProjectState = { current: null, closed: false, selectingCapture: undefined, queue: Promise.resolve() };
+  const state: ProjectState = { current: null, closed: false, selectingCapture: undefined, queue: Promise.resolve(), skipped: [] };
   const pointer = createRevisionPointer(state, store);
   const rawHistory = createEditHistory({ target: pointer }, { limit: historyLimit });
   const context: ProjectContext = { store, paths, limits, historyLimit, validator, state, rawHistory };
@@ -250,7 +251,8 @@ async function collect(context: ProjectContext): Promise<void> {
 /** Drift becomes a normal revision without overwriting what npm/editor/user just wrote. */
 async function captureLocked(context: ProjectContext): Promise<Map<string, Uint8Array>> {
   const { store } = context;
-  const { files, observed, verified } = await store.scan({ current: context.state.current });
+  const { files, observed, verified, skipped } = await store.scan({ current: context.state.current });
+  context.state.skipped = skipped;
   const revisionId = await store.prepare({ files, verified });
   const previous = context.state.current?.revision;
   if (!context.state.current) context.state.current = await store.select({ current: null, revisionId, captured: observed });
@@ -419,6 +421,7 @@ function createProjectAdapters(context: ProjectContext): FileTreeProject {
     capture: () => serial(context, () => locked(context, async () => { await captureLocked(context); await collect(context); return revisionToken({ current: selected(context) }); })),
     snapshot: () => serial(context, () => locked(context, async () => { await captureLocked(context); return { revisionId: selected(context).revision }; })),
     restore: ({ snapshot }, options = {}) => restoreRevision(context, { revisionId: snapshot.revisionId, ...options }),
+    listSkippedFiles: () => serial(context, async () => context.state.skipped.map(file => ({ ...file }))),
     readRevision: input => readRevision(context, input), readBytes: input => readRevisionBytes(context, input),
     close: () => serial(context, () => locked(context, async () => { rawHistory.clear(); await collect(context); context.state.closed = true; })),
   };
