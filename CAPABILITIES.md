@@ -507,7 +507,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/http-kit` | Mount Express JSON routes and guards on an existing listener. | `defineJsonRoute`, `mountJsonRoute`, `mountPackHttp` |
-| `@jini-ai/http-kit` | Receive bounded same-origin browser observability batches on a host-mounted route. | `registerBrowserObservabilityRoute` |
+| `@jini-ai/http-kit` | Receive bounded same-origin browser observability batches on a host-mounted route. | `registerBrowserObservabilityRoute`, `createBrowserObservabilityHandler` (plain `node:http`) |
 | `@jini-ai/http-kit/local-access` | Issue expiring one-use pairing links and apply separate shell-cookie and MCP-bearer policies, duplicate-header checks and host-defined refusal statuses. | `createLocalAccessPairing`, `decideLocalAccess` |
 | `@jini-ai/http-kit/node-bridge` | Serve files with an admitted length, optional disposition, custom 416 headers and a success CSP. | `sendFileResponse` |
 | `@jini-ai/http-kit` | Set outbound SSE headers and close stalled streams at a hard deadline. | `createSseChannel` |

@@ -1,9 +1,10 @@
+import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import express from 'express';
 import { expect, it, vi } from 'vitest';
 import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
 import { createBrowserObservabilityPort } from '@jini-ai/diagnostics/observability';
-import { registerBrowserObservabilityRoute } from '../browser-observability.js';
+import { createBrowserObservabilityHandler, registerBrowserObservabilityRoute } from '../browser-observability.js';
 
 it('batches browser signals, redacts exact secrets and refuses malformed batches', async () => {
   const app = express();
@@ -58,6 +59,28 @@ it('returns one receipt per stored browser error, carrying the incident ID the p
     const incidentId = reportError.mock.calls[0]?.[0].context.incidentId;
     expect(incidentId).toMatch(/^ERR-[0-9A-F]{4}(-[0-9A-F]{4}){3}$/);
     expect(await response.json()).toEqual({ accepted: 2, receipts: [{ ingressId: expect.any(String), errorId: incidentId }] });
+  } finally {
+    await new Promise<void>(resolve => { server.close(() => resolve()); });
+  }
+});
+
+it('serves the same ingress from a plain node:http server', async () => {
+  const reportError = vi.fn();
+  const handle = createBrowserObservabilityHandler({
+    path: '/telemetry', adapter: { originPolicy: { isSameOrigin: () => true } },
+    observability: { ...createNoopObservabilityPort({}), reportError },
+  });
+  const server = createServer((incoming, out) => void handle({ incoming, out })).listen(0, '127.0.0.1');
+  try {
+    await new Promise<void>(resolve => server.once('listening', resolve));
+    const path = `http://127.0.0.1:${(server.address() as AddressInfo).port}/telemetry`;
+    const post = (body: string) => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body });
+    const event = { type: 'error', error: { message: 'render failed' }, context: { operation: 'studio.render', attributes: {} } };
+    expect(await (await post(JSON.stringify([event]))).json()).toEqual({ accepted: 1, receipts: [expect.any(Object)] });
+    expect(reportError).toHaveBeenCalledTimes(1);
+    const invalid = await post('[{"type":"metric"}]');
+    expect(invalid.status).toBe(400);
+    expect(await invalid.json()).toMatchObject({ error: { code: 'OBSERVABILITY_INVALID_BATCH' } });
   } finally {
     await new Promise<void>(resolve => { server.close(() => resolve()); });
   }

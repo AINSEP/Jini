@@ -2,10 +2,12 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import express, { type Express } from 'express';
 import { z } from 'zod';
 import { browserObservabilityBatchBytes, browserObservabilityBatchSize, type AgentRunTrackingOptions, type AgentRunTrackingOutcome, type ObservabilityPort } from '@jini-ai/core/contracts/observability';
-import { ok, type RouteHostContext } from '@jini-ai/core/contracts/server';
+import { jsonRoute, ok, type JsonRouteSpec, type RouteHostContext } from '@jini-ai/core/contracts/server';
 import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
 import { redactSecrets } from '@jini-ai/core/redaction';
 import { mountJsonRoute } from './adapter.js';
+import { reportRouteInternalError } from './internal-error.js';
+import { createNodeDispatcher, type NodeDispatcher } from './node-bridge.js';
 
 const redact = (input: string) => redactSecrets({ input });
 const label = z.string().max(256).transform(redact);
@@ -132,32 +134,55 @@ function deliver(port: ObservabilityPort, event: Exclude<Event, { type: 'error' 
   }
 }
 
+interface IngressAnswer {
+  accepted: number;
+  receipts: BrowserErrorReceipt[];
+}
+
+/** The one route both mounts serve, so their validation, guard and delivery cannot drift apart. */
+function ingressSpec({ path, observability }: { path: string; observability: ObservabilityPort }): JsonRouteSpec<Event[], IngressAnswer, object> {
+  return {
+    method: 'post', path, requireSameOrigin: true, maxBodyBytes: browserObservabilityBatchBytes,
+    parse: ({ body }) => {
+      const batch = events.safeParse(body);
+      // Refuse a malformed batch before recording any of its events.
+      if (!batch.success) return { ok: false, error: { code: 'OBSERVABILITY_INVALID_BATCH', message: 'Expected a bounded batch of browser observability events.' } };
+      return ok({ value: batch.data });
+    },
+    handle: async ({ input }) => {
+      const receipts: BrowserErrorReceipt[] = [];
+      for (const event of input) {
+        if (event.type !== 'error') await deliver(observability, event);
+        else {
+          const receipt = await deliverError(observability, event);
+          if (receipt) receipts.push(receipt);
+        }
+      }
+      // Receipts follow the order of the batch's error events.
+      return ok({ value: { accepted: input.length, receipts } });
+    },
+  };
+}
+
 /** Mounts the browser port's ingress with the usual HTTP route policy and a bounded body. */
 export function registerBrowserObservabilityRoute(
   { app, path, observability, adapter }: { app: Express; path: string; observability: ObservabilityPort; adapter: RouteHostContext },
 ): void {
-  mountJsonRoute({
-    app, deps: {}, adapter,
-    spec: {
-      method: 'post', path, requireSameOrigin: true, maxBodyBytes: browserObservabilityBatchBytes,
-      parse: ({ body }) => {
-        const batch = events.safeParse(body);
-        // Refuse a malformed batch before recording any of its events.
-        if (!batch.success) return { ok: false, error: { code: 'OBSERVABILITY_INVALID_BATCH', message: 'Expected a bounded batch of browser observability events.' } };
-        return ok({ value: batch.data });
-      },
-      handle: async ({ input }) => {
-        const receipts: BrowserErrorReceipt[] = [];
-        for (const event of input) {
-          if (event.type !== 'error') await deliver(observability, event);
-          else {
-            const receipt = await deliverError(observability, event);
-            if (receipt) receipts.push(receipt);
-          }
-        }
-        // Receipts follow the order of the batch's error events.
-        return ok({ value: { accepted: input.length, receipts } });
-      },
-    },
-  }, { bodyParsers: [express.json({ limit: browserObservabilityBatchBytes })] });
+  mountJsonRoute(
+    { app, deps: {}, adapter, spec: ingressSpec({ path, observability }) },
+    { bodyParsers: [express.json({ limit: browserObservabilityBatchBytes })] },
+  );
+}
+
+/**
+ * The same ingress for a plain `node:http` server: call the result with each request and response.
+ * A request for another route goes to `next` when given, else it is answered 404.
+ */
+export function createBrowserObservabilityHandler(
+  { path, observability, adapter }: { path: string; observability: ObservabilityPort; adapter: RouteHostContext },
+): NodeDispatcher['handle'] {
+  const dispatcher = createNodeDispatcher({}, adapter.errors ? { reporter: adapter.errors.reporter } : {});
+  const route = jsonRoute({ spec: ingressSpec({ path, observability }), deps: {}, reportInternalError: reportRouteInternalError }, { host: adapter });
+  dispatcher.server.route({ ...route, maxBodyBytes: browserObservabilityBatchBytes });
+  return dispatcher.handle;
 }
