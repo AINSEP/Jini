@@ -333,6 +333,10 @@ interrupted runs are not.
   keeps the run's trace id, which opens the run's steps. A different trace id on the reported error is
   kept in the `incident.trace_id` attribute. An error the run recovered from keeps its own row.
 - **Without an id** the row is `run.failure:<trace id>`, updated if the run is delivered again.
+- **Known limit: a run that fails before its process starts** keeps only a general cause, and can show as two
+  rows. A fix is planned for the next release.
+- **Known limit: a host's own report.** A host that calls `reportError` for a run failure without putting that
+  error ID on the run's error event gets two rows.
 
 ## Errors from a page
 

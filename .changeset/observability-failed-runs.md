@@ -12,3 +12,7 @@ destination with less than full capture no longer receives output that a full-ca
 and every error message it receives is at most 512 characters. Process output (stderr) is never used as a
 run's error message, and the local trace file saves text marked as output only as a label below full
 capture.
+
+Known limits: a run that fails before its process starts keeps only a general cause, and can show as two
+rows (a fix is planned for the next release). A host that calls `reportError` for a run failure without
+putting that error ID on the run's error event also gets two rows.
