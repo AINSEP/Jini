@@ -1,7 +1,6 @@
 ---
-'@jini-ai/core': patch
 '@jini-ai/observability': patch
+'@jini-ai/chat': patch
 ---
 
-A template placeholder such as `password={pwd}` is no longer masked. Only a bare name in braces,
-unquoted and with no digits, is left as written.
+A template such as `password={pwd}` that a person types in chat is no longer masked. Only a bare name in braces, unquoted and with no digits, is left as written. `redactSecretShapes` takes `keepPlaceholders` for this and is strict without it, so logs, saved errors and exports mask it.

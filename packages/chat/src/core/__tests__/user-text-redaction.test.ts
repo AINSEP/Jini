@@ -122,3 +122,11 @@ describe('shared rule classification corpus', () => {
     });
   });
 });
+
+describe('a brace placeholder in a person\'s own message', () => {
+  it('is kept when it is only a name, and masked when it could be a value', () => {
+    const template = 'why does password={pwd} fail?';
+    expect(redactUserText({ text: template })).toEqual({ text: template, secretRedacted: false, count: 0 });
+    expect(redactUserText({ text: 'password={hunter2}' }).secretRedacted).toBe(true);
+  });
+});

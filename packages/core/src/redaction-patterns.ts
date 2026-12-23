@@ -285,11 +285,3 @@ const MASKED_VALUE_RE = new RegExp(`^["']?${GENERATED_MARKER}["']?$`);
 export function isMaskedValue({ value }: { value: string }, _optional: Record<string, never> = {}): boolean {
   return MASKED_VALUE_RE.test(value);
 }
-
-// `password={pwd}` is a template naming its variable, not a password. Only a bare name with no
-// digits counts, and only punctuation may follow it: `{hunter2}` or `{pwd},more` is still masked.
-const PLACEHOLDER_VALUE_RE = /^\{[A-Za-z_]+\}[.,;!)\]}"']*$/;
-/** `label` is the matched text up to the value's first character. Only `=` marks a template. */
-export function isPlaceholderValue({ label, value }: { label: string; value: string }, _optional: Record<string, never> = {}): boolean {
-  return label.slice(0, -1).trimEnd().endsWith('=') && PLACEHOLDER_VALUE_RE.test(value);
-}

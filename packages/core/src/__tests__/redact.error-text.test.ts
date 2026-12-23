@@ -108,13 +108,11 @@ describe('redactThrownText keeps what a failure was caused by', () => {
 });
 
 describe('a brace placeholder after a secret label', () => {
-  it('stays as written when it is only a name', () => {
-    for (const text of ['login failed: password={pwd}', 'set password={pwd}, then retry', 'url password={user_pwd}).'])
-      expect(redactErrorText({ text })).toBe(text);
-  });
-
-  it('is masked when it could be a value', () => {
-    for (const value of ['{hunter2}', '{pwd}rest', '{pwd},more', '"{pwd}"'])
-      expect(redactErrorText({ text: `password=${value}` })).toContain('[REDACTED:labeled_secret]');
+  it('is masked like any other value in saved and exported errors', () => {
+    for (const value of ['{pwd}', '{hunter2}', '"{pwd}"']) {
+      const text = `login failed: password=${value}`;
+      expect(redactErrorText({ text })).toContain('[REDACTED:labeled_secret]');
+      expect(redactThrownText({ error: new Error(text) }).message).toContain('[REDACTED:labeled_secret]');
+    }
   });
 });

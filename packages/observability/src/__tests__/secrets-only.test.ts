@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
+import { redactLogText } from "../log-buffer.js";
 import { redactSecretShapes as redact } from "../redaction/secrets-only.js";
 const policy = { additionalRules: [{ kind: "examplehost_api_key", pattern: /(examplehost_ak_[0-9a-f]{12}\.)[A-Za-z0-9_-]{20,}/g, replacement: ({ match: m }: { match: readonly (string | undefined)[] }) => `${m[1]}[REDACTED:examplehost_api_key]` }] };
 const redactSecretShapes = (text: string) => redact({ text, policy });
@@ -421,9 +422,12 @@ test("code-aware entropy check: each refusal rule alone", () => {
   ] as const) assert.equal(flagged(content), expected, content);
 });
 
-test("a brace placeholder stays only when it is a bare name", () => {
+test("a brace placeholder is masked unless the caller asks to keep it", () => {
+  assert.ok(redactSecretShapes("login failed: password={pwd}").text.includes("[REDACTED:labeled_secret]"));
+  assert.ok(redactLogText("login failed: password={pwd}").includes("[REDACTED:labeled_secret]"));
+  const keeping = (text: string) => redact({ text, policy: { keepPlaceholders: true } }).text;
   for (const text of ["login failed: password={pwd}", "set password={pwd}, then retry", "password={user_pwd}&x=1"])
-    assert.equal(redactSecretShapes(text).text, text);
+    assert.equal(keeping(text), text);
   for (const text of ["password={hunter2}", "password={pwd}rest", "password={pwd},more"])
-    assert.ok(redactSecretShapes(text).text.includes("[REDACTED:labeled_secret]"), text);
+    assert.ok(keeping(text).includes("[REDACTED:labeled_secret]"), text);
 });

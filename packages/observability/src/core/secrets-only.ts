@@ -54,6 +54,20 @@ const AUTH_HEADER_VALUE_RE = new RegExp(
   "gi",
 );
 
+/** Assignment form only — never a bare prose colon (`password: must be...` is untouched). `keep`
+ *  adds a lookahead for values to leave alone. */
+function assignmentRule(keep: string): BuiltInRule {
+  return {
+    kind: "labeled_secret",
+    pattern: new RegExp(`(?<![A-Za-z0-9])(${LABELED_SECRET_LABELS})(\\s*=\\s*)(?!\\[REDACTED)${keep}([^\\s"'&,;})]+)`, "gi"),
+    replacement: `$1$2[REDACTED:labeled_secret]`,
+  };
+}
+const ASSIGNMENT_RULE = assignmentRule("");
+// `password={pwd}` is a template naming its variable: a bare name in braces, with no digits and
+// nothing but punctuation after it, stays. `{hunter2}` is masked.
+const PLACEHOLDER_KEEPING_RULE = assignmentRule(`(?!\\{[A-Za-z_]+\\}[.,;!)\\]}"']*(?:[\\s&]|$))`);
+
 /**
  * Every rule this module applies, in order. Order matters: `private_key` must run before the
  * reused vendor patterns (inside {@link VENDOR_KEY_RULES}) so a full block keeps this
@@ -120,14 +134,7 @@ const REDACTION_RULES: readonly BuiltInRule[] = [
     pattern: /\b(Bearer|Basic|Token)\s+(?!\[REDACTED)(?=[A-Za-z0-9._~+/=:-]*\d)[A-Za-z0-9._~+/=:-]{16,}/g,
     replacement: `$1 [REDACTED:bearer_token]`,
   },
-  {
-    kind: "labeled_secret",
-    // Assignment form only — never a bare prose colon (`password: must be...` is untouched).
-    // `password={pwd}` is a template naming its variable: a bare name in braces, with no digits and
-    // nothing but punctuation after it, stays. `{hunter2}` is masked.
-    pattern: new RegExp(`(?<![A-Za-z0-9])(${LABELED_SECRET_LABELS})(\\s*=\\s*)(?!\\[REDACTED)(?!\\{[A-Za-z_]+\\}[.,;!)\\]}"']*(?:[\\s&]|$))([^\\s"'&,;})]+)`, "gi"),
-    replacement: `$1$2[REDACTED:labeled_secret]`,
-  },
+  ASSIGNMENT_RULE,
   {
     kind: "labeled_secret",
     // JSON form: `"label":"value"`.
@@ -424,6 +431,9 @@ export interface RedactionPolicy {
    *  field labels ("API token": "Token de API") and placeholders (`Authorization: Bearer <API_KEY>`)
    *  are not owner secrets. Applies vendor key formats, PEM, JWT and `additionalRules` only. */
   readonly vendorOnly?: boolean;
+  /** Opt in only for text a person reads back as they wrote it: a bare `password={pwd}` template
+   *  stays. Logs, saved errors and exports stay strict. Applies to the default scan only. */
+  readonly keepPlaceholders?: boolean;
 }
 
 // Context rules guess from labels/headers/prose; on public package files they only produce false
@@ -449,11 +459,13 @@ export function redactSecretShapes({ text, policy }: { text: string; policy: Red
   }
 
   // Preserve the original policy slot: vendor/JWT matches take precedence over host formats.
-  const applicationRuleSlot = REDACTION_RULES.findIndex(rule => rule.kind === "bearer_token");
+  const builtIn = policy.keepPlaceholders
+    ? REDACTION_RULES.map(rule => (rule === ASSIGNMENT_RULE ? PLACEHOLDER_KEEPING_RULE : rule)) : REDACTION_RULES;
+  const applicationRuleSlot = builtIn.findIndex(rule => rule.kind === "bearer_token");
   const rules = [
-    ...REDACTION_RULES.slice(0, applicationRuleSlot),
+    ...builtIn.slice(0, applicationRuleSlot),
     ...(policy.additionalRules ?? []),
-    ...REDACTION_RULES.slice(applicationRuleSlot),
+    ...builtIn.slice(applicationRuleSlot),
   ];
   return applyRedactionRules({ text, rules });
 }
