@@ -1,24 +1,11 @@
 import type { ReactNode } from "react";
 import type { AgentHandleOptions, AgentHandleProps } from "@jini-ai/core/agent-handles";
 
-/**
- * @file History tab — a real empty state, no fake data. There is no builds/deploys backend this
- * screen can reach. The Full Site tab and never-written deployment table reader were retired
- * on 2026-10-03; this placeholder does not fetch plugin deploys or static publish history.
- *
- * ## Second pass (2026-08-15) — what changed and why
- *
- * It was two grey sentences centered in a tall blank card. That is what `.empty-state` gives you,
- * and it is the right default for a list that merely happens to be empty right now — Media with
- * nothing uploaded, Integrations with no webhooks. This tab is a different thing: the feature does
- * not exist yet, and it will not fill up by itself. An empty state for a durable condition has to
- * do more than say "nothing here", or it reads as an unfinished screen rather than an honest one.
- *
- * So: a mark, a title, one sentence saying what WOULD appear here, and a real next step pointing at
- * the thing that does exist today. What it deliberately does NOT do is draw an empty table header,
- * a filter bar, or a set of placeholder rows — scaffolding for data that has never existed would
- * imply a capability this instance does not have.
- */
+import type { PublishHistoryEntry } from "../site/static-publish/publish-history.js";
+
+export type HistoryTabRun = Pick<PublishHistoryEntry,
+  "kind" | "target" | "projectName" | "url" | "reachable" | "status" | "publishedAt" | "triggeredBy">;
+
 export interface HistoryTabProps {
   readonly classes: { readonly tab: string; readonly card: string; readonly empty: string; readonly mark: string; readonly title: string; readonly body: string; readonly secondaryButton: string };
   useAdminLocaleHook: (
@@ -26,14 +13,68 @@ export interface HistoryTabProps {
   ) => string;
   t: (required: { locale: string; key: string }, optional?: Record<string, never>) => string;
   historyIcon: ReactNode;
+  /** The host owns history retrieval and can pass a snapshot of the recorded runs. */
+  runs?: readonly HistoryTabRun[];
+  loading?: boolean;
+  error?: string | null;
   publishHref: string;
   agentHandle: (
     required: { handle: string }, optional?: AgentHandleOptions,
   ) => AgentHandleProps;
 }
 
-export function HistoryTab({ useAdminLocaleHook, t, historyIcon, publishHref, agentHandle, classes }: HistoryTabProps) {
+function historyUrl(value: string): string | undefined {
+  const url = URL.parse(value);
+  if (url?.protocol === "https:" || url?.protocol === "http:") return url.href;
+}
+
+function historyStatus(run: HistoryTabRun): string {
+  // A provider can return a URL as soon as it accepts the request, before the site is live.
+  if (run.status === "started") return "Accepted";
+  if (run.reachable) return "Reachable";
+  if (run.status === "uploaded") return "Uploaded";
+  return run.status;
+}
+
+function HistoryRun({ run, text }: { run: HistoryTabRun; text: (key: string) => string }) {
+  const href = historyUrl(run.url);
+  return (
+    <li>
+      <h3>{run.projectName}</h3>
+      <p>{run.target} · {text(historyStatus(run))}</p>
+      <p><time dateTime={run.publishedAt}>{run.publishedAt}</time> · {text(run.triggeredBy === "agent_tool" ? "Agent" : "Admin")}</p>
+      {href && <p><a href={href}>{run.url}</a></p>}
+    </li>
+  );
+}
+
+function SuppliedHistory({ runs, loading, error, classes, text }: HistoryTabProps & { text: (key: string) => string }) {
+  const ordered = runs?.toSorted((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+  return (
+    <div className={classes.tab}>
+      <div className={classes.card}>
+        <h2 className={classes.title}>{text("Publishing history")}</h2>
+        {error ? <p role="alert" className={classes.body}>{error}</p>
+          : loading ? <p role="status" className={classes.body}>{text("Loading publishing history…")}</p>
+          : ordered?.length ? (
+            <ol>
+              {ordered.map((run, index) => (
+                <HistoryRun key={JSON.stringify([run.kind, run.target, run.projectName, run.publishedAt, index])} run={run} text={text} />
+              ))}
+            </ol>
+          ) : <p className={classes.body}>{text("No deploys yet")}</p>}
+      </div>
+    </div>
+  );
+}
+
+export function HistoryTab(props: HistoryTabProps) {
+  const { useAdminLocaleHook, t, historyIcon, publishHref, agentHandle, classes } = props;
   const locale = useAdminLocaleHook({});
+  if (props.runs !== undefined || props.loading || props.error) {
+    return <SuppliedHistory {...props} text={key => t({ locale, key })} />;
+  }
+  // Hosts without history keep the explanatory empty state and its publishing link.
   return (
     <div className={classes.tab}>
       <div
