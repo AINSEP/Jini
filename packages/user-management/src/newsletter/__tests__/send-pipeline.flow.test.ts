@@ -376,6 +376,17 @@ test("completeIfDrained flips a drained sending campaign to sent and nothing els
   assert.deepEqual(await drained.campaigns.findById({ workspaceId: WS, id: "camp-1" }), campaign({ status: "sent" }));
 });
 
+test("completeIfDrained does not overwrite a pause committed before its transaction", async () => {
+  const h = harness({ sends: [sendRow({ status: "delivered" })] });
+  const transaction = h.campaigns.transaction.bind(h.campaigns);
+  h.campaigns.transaction = async (required) => {
+    await h.campaigns.saveCampaignRow(campaign({ status: "paused" }));
+    return transaction(required);
+  };
+  assert.deepEqual(await completeIfDrained({ deps: h.deps, input }), { campaign: null });
+  assert.equal((await h.campaigns.findById({ workspaceId: WS, id: "camp-1" }))?.status, "paused");
+});
+
 // ---------------------------------------------------------------- pause / resume
 
 test("pauseCampaign pauses a sending campaign and refuses unknown or non-sending ones", async () => {
