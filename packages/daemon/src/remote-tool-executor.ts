@@ -274,17 +274,18 @@ function settleTerminal(line: TerminalWireLine, settlers: CallSettlers): void {
 /** Only callers that authenticated the peer may promote an ID from a typed terminal result. */
 function readPeerResult({ result }: { result: ToolExecutionResult }): ToolExecutionResult {
   const { errorId, status, errorKind } = result;
-  if (status === 'failed' && errorKind === 'validation') {
-    const { recordIds: raw, ...rest } = result;
-    const recordIds = ToolInputError.validateRecordIds(raw);
-    return recordIds ? { ...rest, recordIds } : rest;
-  }
+  if (status === 'failed' && errorKind === 'validation') return readPeerValidation(result);
   // Permission refusals never carry incident references, even if a peer provides one.
   if (status === 'failed' && errorKind === 'forbidden') return settledPermissionRefusal(result);
   if (typeof errorId !== 'string' || !isToolIncidentId({ value: errorId })) return result;
   if (status === 'timed-out' || status === 'cancelled') return stampToolIncident({ result, errorId });
   if (status !== 'failed' || errorKind !== 'internal') return result;
   return stampToolIncident({ result: { ...result, error: toolIncidentMessage({ errorId }) }, errorId });
+}
+
+function readPeerValidation({ recordIds: raw, ...rest }: ToolExecutionResult): ToolExecutionResult {
+  const recordIds = ToolInputError.validateRecordIds(raw);
+  return recordIds ? { ...rest, recordIds } : rest;
 }
 
 /** Starts one POST that settles through `settlers`; returns a cancel that destroys it and resolves `cancelled`. */

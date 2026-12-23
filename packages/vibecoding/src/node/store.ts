@@ -481,16 +481,18 @@ async function recover(context: StoreContext): Promise<Current | null> {
 async function select(context: StoreContext, { current, revisionId, captured }: {
   current: Current | null; revisionId: string; captured?: Readonly<Record<string, Fingerprint>> | undefined;
 }): Promise<Current> {
-  const { root, filesystem, currentPath, checkpoint } = context;
+  const { filesystem, currentPath, checkpoint } = context;
   await manifest(context, { revisionId });
-  if (current?.generation === Number.MAX_SAFE_INTEGER) throw new ProjectError({ code: 'LIMIT', message: 'generation exhausted' });
-  const next: Current = { version: 1, root, revision: revisionId, generation: (current?.generation ?? 0) + 1,
-    priorRevisions: retainedRevisions(current, revisionId, context.retainLimit),
-    ...(current?.revisionPins === undefined ? {} : { revisionPins: current.revisionPins }),
-    pending: captured ? null : { from: current?.revision ?? null }, observed: captured ?? {} };
+  const next = selectionJournal(context, current, revisionId, captured);
   await filesystem.writeJsonFileAtomicAsync({ filePath: currentPath, data: next });
   await checkpoint('journal');
   return captured ? next : materialize(context, { current: next });
+}
+function selectionJournal({ root, retainLimit }: StoreContext, current: Current | null, revisionId: string, captured: Current['observed'] | undefined): Current {
+  if (current?.generation === Number.MAX_SAFE_INTEGER) throw new ProjectError({ code: 'LIMIT', message: 'generation exhausted' });
+  return { version: 1, root, revision: revisionId, generation: (current?.generation ?? 0) + 1,
+    priorRevisions: retainedRevisions(current, revisionId, retainLimit), revisionPins: current?.revisionPins,
+    pending: captured ? null : { from: current?.revision ?? null }, observed: captured ?? {} };
 }
 /** Keep distinct previous selections, most recent first, without pinning the current ID twice. */
 function retainedRevisions(current: Current | null, revisionId: string, limit: number): string[] {

@@ -27,14 +27,14 @@ export function changeRevisionPin(
   if (!PIN_ID.test(pinId)) throw new ProjectError({ code: 'INVALID_CHANGE', message: 'invalid revision pin identifier' });
   const pins = new Map(Object.entries(previous ?? {}));
   const pinned = pins.get(pinId);
+  if (release && pinned !== revisionId) return previous;
   if (release) {
-    if (pinned !== revisionId) return previous;
     pins.delete(pinId);
-  } else {
-    if (pinned === revisionId) return previous;
-    if (pinned !== undefined) throw new ProjectError({ code: 'CONFLICT', message: 'revision pin is already in use' });
-    if (pins.size >= MAX_PINS) throw new ProjectError({ code: 'LIMIT', message: 'revision pin limit reached' });
-    pins.set(pinId, revisionId);
+    return Object.fromEntries(pins);
   }
+  if (pinned === revisionId) return previous;
+  if (pinned !== undefined) throw new ProjectError({ code: 'CONFLICT', message: 'revision pin is already in use' });
+  if (pins.size >= MAX_PINS) throw new ProjectError({ code: 'LIMIT', message: 'revision pin limit reached' });
+  pins.set(pinId, revisionId);
   return Object.fromEntries(pins);
 }

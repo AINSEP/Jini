@@ -146,11 +146,14 @@ function legacyFailureResult(
   const notes = formatNormalizationNotes(normalizationNotes);
   const auditDetail = notes === undefined ? text : `${text}\n${notes}`;
   const error = guidance ? `${auditDetail}\n\n${guidance}` : auditDetail;
-  const recordIds = err instanceof ToolInputError ? err.recordIds : undefined;
   return { auditDetail, result: {
     executionId, status: 'failed', error, errorKind,
-    ...(normalizationNotes.length ? { normalizationNotes } : {}), ...(recordIds ? { recordIds } : {}),
+    ...(normalizationNotes.length ? { normalizationNotes } : {}), ...validationRecordIds(err),
   } };
+}
+
+function validationRecordIds(error: unknown): Pick<ToolExecutionResult, 'recordIds'> {
+  return error instanceof ToolInputError && error.recordIds ? { recordIds: error.recordIds } : {};
 }
 
 const UNEXPECTED_RESULT = 'The tool returned an unexpected result.';
