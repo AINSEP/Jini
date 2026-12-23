@@ -8,6 +8,11 @@ export type EditorImage = { id: string; label: string };
 export type EditorImageSource = {
   images: readonly EditorImage[];
   fetch?: typeof globalThis.fetch;
+  /**
+   * Reads an image the person names by address. A host that has this decides which addresses are allowed.
+   * Without it the page fetches the address itself with `fetch`, checking only for HTTPS, the type and the size.
+   */
+  readLink?(url: string): Promise<Blob>;
   resolve(input: { id: string }): Promise<string | undefined>;
 };
 
