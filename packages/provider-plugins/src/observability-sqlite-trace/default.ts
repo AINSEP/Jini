@@ -82,9 +82,14 @@ export type DefaultSqliteTraceOptions = TraceSettingsOptions & HostDriverOptions
 /** For callers the types do not stop, such as plain JavaScript. */
 class IncompleteTraceDriverError extends TypeError {
   readonly code = 'sqlite_trace_driver_incomplete' as const;
-  constructor(missing: keyof TraceDriver) {
-    super(`SQLite trace needs open and openReader from one SQLite library, but ${missing} is missing. Give both, or neither to use better-sqlite3 (code sqlite_trace_driver_incomplete).`);
+  constructor(readonly missing: keyof TraceDriver) {
+    super(incompleteDriverText(missing));
   }
+}
+
+/** Built from the option's name alone, so it can be logged: it holds nothing from a caught value. */
+function incompleteDriverText(missing: keyof TraceDriver): string {
+  return `SQLite trace needs open and openReader from one SQLite library, but ${missing} is missing. Give both, or neither to use better-sqlite3 (code sqlite_trace_driver_incomplete).`;
 }
 
 /** better-sqlite3 for both connections; throws when it cannot run here. */
@@ -122,7 +127,7 @@ function hostDriver({ open, openReader }: DefaultSqliteTraceOptions): TraceDrive
 
 /** What the console says and what `onFailure` receives. Only better-sqlite3 has an install to fix. */
 function driverFailure(cause: unknown, ownLibrary: boolean): { detail: string; error: Error } {
-  if (cause instanceof IncompleteTraceDriverError) return { detail: cause.message, error: cause };
+  if (cause instanceof IncompleteTraceDriverError) return { detail: incompleteDriverText(cause.missing), error: cause };
   const detail = ownLibrary
     ? 'The host SQLite opener failed; check the library behind its open option.'
     : 'Install better-sqlite3 and check that its native binary matches this Node runtime.';

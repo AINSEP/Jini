@@ -38,6 +38,11 @@ function cellClass({ columns }: Shape, column: number): string | undefined {
   return classes(spec.unit !== undefined && 'jini-obs-num', spec.primary !== true && column > 0 && 'jini-obs-extra');
 }
 
+function ariaSort(active: { descending: boolean } | undefined): 'ascending' | 'descending' | undefined {
+  if (active === undefined) return undefined;
+  return active.descending ? 'descending' : 'ascending';
+}
+
 function Heading({ shape, column }: { shape: Shape; column: number }) {
   const { label, hint, unit } = shape.columns[column]!;
   const { sort, onSort } = shape;
@@ -48,7 +53,7 @@ function Heading({ shape, column }: { shape: Shape; column: number }) {
   const arrow = <span aria-hidden="true" className="jini-obs-arrow">{active === undefined ? '' : active.descending ? '\u2193' : '\u2191'}</span>;
   return (
     <th scope="col" className={cellClass(shape, column)} title={hint}
-      aria-sort={active === undefined ? undefined : active.descending ? 'descending' : 'ascending'}>
+      aria-sort={ariaSort(active)}>
       {onSort === undefined ? text : (
         <button type="button" className="jini-obs-sort" onClick={() => onSort(column)}>
           {unit === undefined ? <>{text}{arrow}</> : <>{arrow}{text}</>}

@@ -124,15 +124,21 @@ function collectUrlCredentials(pass: SpanPass): void {
  * later one. */
 function collectRawPasswords({ text, add }: SpanPass): void {
   for (const { run, offset } of urlRuns({ text })) {
-    const end = run.lastIndexOf('@');
-    for (const match of run.matchAll(USER_AND_PORT_RE)) {
-      const start = (match.index ?? 0) + match[1]!.length;
-      if (start >= end) break;
-      if (isPlainAddress({ user: match[2]!, rest: match[3]! })) continue;
-      if (!isMaskedValue({ value: run.slice(start, end) })) add(offset + start, offset + end, CATEGORY.urlCredentials);
-      break;
-    }
+    const span = rawPasswordSpan({ run });
+    if (span === undefined || isMaskedValue({ value: run.slice(span.start, span.end) })) continue;
+    add(offset + span.start, offset + span.end, CATEGORY.urlCredentials);
   }
+}
+
+/** From the first `//user:` of a run that is not a plain address to its last `@`. */
+function rawPasswordSpan({ run }: { run: string }): { start: number; end: number } | undefined {
+  const end = run.lastIndexOf('@');
+  for (const match of run.matchAll(USER_AND_PORT_RE)) {
+    const start = (match.index ?? 0) + match[1]!.length;
+    if (start >= end) return undefined;
+    if (!isPlainAddress({ user: match[2]!, rest: match[3]! })) return { start, end };
+  }
+  return undefined;
 }
 
 /** The pieces of `text` that hold an `@` and that one URL cannot run past. */
