@@ -148,7 +148,7 @@ export class SqlNewsletterSubscriptionRepo implements NewsletterSubscriptionRepo
     listId: string;
   }, optional: { limit?: number; cursor?: string | null } = {}): Promise<ListPage<SubscriptionRow>> {
     const limit = Math.min(optional.limit ?? DEFAULT_LIST_LIMIT, DEFAULT_LIST_LIMIT);
-    const after = optional.cursor != null ? decodeListCursor({ cursor: optional.cursor, shape: ['string'] }) : null;
+    const after = optional.cursor != null ? decodeListCursor({ cursor: optional.cursor, shape: ['string'] }, { list: `newsletter-subscriptions:${required.listId}` }) : null;
     const rows = await this.kernel.run((db) => {
       let query = db
         .withTables<SubscriptionTableViews>()
@@ -162,7 +162,7 @@ export class SqlNewsletterSubscriptionRepo implements NewsletterSubscriptionRepo
         .limit(limit + 1)
         .execute();
     });
-    return pageFromOverfetch({ rows: rows.map(toSubscriptionRecord), limit, positionOf: row => [row.id] });
+    return pageFromOverfetch({ rows: rows.map(toSubscriptionRecord), limit, positionOf: row => [row.id] }, { list: `newsletter-subscriptions:${required.listId}` });
   }
 
   async listSubscribed(required: { workspaceId: string; listId: string }): Promise<SubscriptionRow[]> {

@@ -75,7 +75,7 @@ export class SqliteDatabaseLedgerRepo implements LedgerReadPort, BootLedgerPort 
     cursor?: string | null;
     limit: number;
   }): Promise<{ items: LedgerRow[]; nextCursor: string | null }> {
-    const decoded = filter.cursor ? decodeKeysetCursor({ cursor: filter.cursor }) : null;
+    const decoded = filter.cursor ? decodeKeysetCursor({ cursor: filter.cursor }, { list: "database-ledger" }) : null;
     const rows = await this.deps.db.run((db) => {
       let query = db
         .selectFrom("database_ledger")
@@ -106,7 +106,7 @@ export class SqliteDatabaseLedgerRepo implements LedgerReadPort, BootLedgerPort 
     }));
 
     const last = page[page.length - 1];
-    const nextCursor = rows.length > filter.limit && last ? encodeKeysetCursor({ createdAt: last.created_at, id: last.id }) : null;
+    const nextCursor = rows.length > filter.limit && last ? encodeKeysetCursor({ createdAt: last.created_at, id: last.id }, { list: "database-ledger" }) : null;
     return { items, nextCursor };
   }
 

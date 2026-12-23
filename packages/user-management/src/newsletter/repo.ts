@@ -89,7 +89,7 @@ export class SqlNewsletterCampaignRepo implements NewsletterCampaignRepoPort {
    */
   async list(required: { workspaceId: string }, optional: { limit?: number; cursor?: string | null } = {}): Promise<ListPage<CampaignRecord>> {
     const limit = Math.min(optional.limit ?? DEFAULT_LIST_LIMIT, DEFAULT_LIST_LIMIT);
-    const after = optional.cursor != null ? decodeListCursor({ cursor: optional.cursor, shape: ['string'] }) : null;
+    const after = optional.cursor != null ? decodeListCursor({ cursor: optional.cursor, shape: ['string'] }, { list: 'newsletter-campaigns' }) : null;
     const rows = await this.kernel.run((db) => {
       // One bounded page of envelopes per list call; bodies are loaded only by findById.
       let query = db.withTables<CampaignTableViews>().selectFrom(this.tables.campaigns).selectAll().where("workspace_id", "=", required.workspaceId);
@@ -99,7 +99,7 @@ export class SqlNewsletterCampaignRepo implements NewsletterCampaignRepoPort {
         .limit(limit + 1)
         .execute();
     });
-    return pageFromOverfetch({ rows: rows.map(row => toCampaignRecord({ row, onUnreadableBody: this.onUnreadableBody })), limit, positionOf: campaign => [campaign.id] });
+    return pageFromOverfetch({ rows: rows.map(row => toCampaignRecord({ row, onUnreadableBody: this.onUnreadableBody }, { list: 'newsletter-campaigns' })), limit, positionOf: campaign => [campaign.id] });
   }
 
   async saveCampaignRow(campaign: CampaignRecord): Promise<void> {
