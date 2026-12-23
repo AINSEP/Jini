@@ -14,11 +14,12 @@ interface LaunchesPanelProps {
   locale: string | undefined;
   read: NonNullable<TracePort['readLaunches']>;
   scope: TraceScope;
+  useLaunchesHook?: typeof useLaunches;
 }
 
 /** Every recorded start of the app and how it ended, newest first. */
-export function LaunchesPanel({ t, locale, read, scope }: LaunchesPanelProps) {
-  const query = useLaunches({ read, scope });
+export function LaunchesPanel({ t, locale, read, scope, useLaunchesHook = useLaunches }: LaunchesPanelProps) {
+  const query = useLaunchesHook({ read, scope });
   return <section className="jini-settings-section" aria-label={t('Launches')}>
     <h3>{t('Launches')}</h3>
     <TraceLoad t={t} query={query}>{(report: TraceLaunches) => <Launches t={t} locale={locale} report={report} />}</TraceLoad>

@@ -110,9 +110,9 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Translate copy outside React | `@jini-ai/core/text` | `createStandaloneTranslate` reads the current locale, falls back per key and interpolates values |
 | Install skills into a workspace or publish them to a host registry | `@jini-ai/agentic/skills/install` | `createSkillInstaller` with optional registry publishing, source catalog and compatibility policy |
 | Install, activate and remove plugins | `@jini-ai/agent-plugins/lifecycle` | `createAgentPluginLifecycle` |
-| Restore many plugin switches at once, read plugins with their on/off verdict, or tell whether plugins changed | `@jini-ai/agent-plugins/lifecycle` | `setAgentPluginsEnabled`, `listInstalledAgentPluginsWithState` (`pluginId`, `enabledOnly`), `listInstalledAgentPluginNames`, `isAgentPluginEnabled`, `readAgentPluginsRevision` (pass `skillRoots` to cover installed skills) from `createAgentPluginLifecycle`. Refresh guidance and tools only when the revision changes; pass the listing to `findTrustedPluginPackages` as `listed`. |
-| Remove old bundled plugin revisions at start | `@jini-ai/agent-plugins/lifecycle` | Pass `pruneSupersededBundled: true` to `seedBundledAgentPlugins`; edited, user-installed and mid-update copies stay. |
-| Start without repacking unchanged bundled plugins | `@jini-ai/agent-plugins/lifecycle` | Automatic in `seedBundledAgentPlugins`; pass `sourceVersion` when the sources are inside an `.asar` archive. |
+| Restore many plugin switches at once, read plugins with their on/off verdict, or tell whether plugins changed | `@jini-ai/agent-plugins/lifecycle` | setAgentPluginsEnabled, listInstalledAgentPluginsWithState (pluginId, enabledOnly), listInstalledAgentPluginNames, isAgentPluginEnabled, readAgentPluginsRevision (pass skillRoots to cover installed skills) from `createAgentPluginLifecycle`. Refresh guidance and tools only when the revision changes; pass the listing to findTrustedPluginPackages as listed. |
+| Remove old bundled plugin revisions at start | `@jini-ai/agent-plugins/lifecycle` | Pass `pruneSupersededBundled: true` to seedBundledAgentPlugins; edited, user-installed and mid-update copies stay. |
+| Start without repacking unchanged bundled plugins | `@jini-ai/agent-plugins/lifecycle` | Automatic in seedBundledAgentPlugins; pass sourceVersion when the sources are inside an `.asar` archive. |
 | Serve an agent plugin over stdio | `@jini-ai/agent-plugins/lifecycle` | `servePluginStdio` |
 | Queue a fenced delivery in a synchronous SQLite transaction | `@jini-ai/infra/events/outbox/sql` | `createSyncSqliteFencedEnqueue` writes to the same table as the fenced worker. |
 | Keep a desktop notification inbox | `@jini-ai/infra/notifications` | `createDesktopNotifications` and `createSqliteNotificationStore` preserve read state, honor quiet hours, and give each delivery a stable ID. There is no Electron system-notification channel or click callback yet: the host shows the alert and opens the page. Search for desktop notification or alert. |
@@ -150,7 +150,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Launch your server as a desktop sidecar | `@jini-ai/desktop-host` | `createNodeSidecarLauncher` |
 | Publish a deploy | `@jini-ai/devops/deploy` | `publishDeploy` |
 | Deliver webhooks with retries | `@jini-ai/integrations/webhooks` | `startWebhookDeliveryWorker` |
-| Send a plain-text message to a Slack, Discord or (opt-in) other https webhook | `@jini-ai/integrations/webhooks` | `sendTextNotification`; `allowAnyHttps` posts `{ text }` to another public https link through the guarded client. |
+| Send a plain-text message to a Slack, Discord or (opt-in) other https webhook | `@jini-ai/integrations/webhooks` | `sendTextNotification`; allowAnyHttps posts `{ text }` to another public https link through the guarded client. |
 | Send a Slack message from an agent | `@jini-ai/agent-plugins/slack` | The `jini/slack` plugin receives direct and allowed channel messages over Socket Mode and sends approved threaded replies. Search for Slack posting, chat integrations, connected apps. |
 | Build an admin shell and side navigation | `@jini-ai/admin/react/shell` | `AdminShell`, `useAdminShellSession`. Search for dashboard layout, admin navigation, sidebar. |
 | Collect privacy-aware web analytics or record a page view | `@jini-ai/analytics` | `ingestHit`, `AnalyticsPrivacyPolicy`. Search for analytics beacon, traffic, pageview, UTM. |
@@ -169,10 +169,10 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Load and validate app plugin manifests | `@jini-ai/plugins/host` | `validateManifest`, `createHookRegistry`. Search for extension hooks, plugin lifecycle, manifest validation. |
 | Add an inbox for notifications in a React Native app | `@jini-ai/rn-app-modules/notifications` | `NotificationsInboxView`. Search for mobile notifications, notification center. |
 | Supervise a daemon process across restarts and shutdown | `@jini-ai/sidecar/supervisor` | `createDaemonSupervisor`. Search for child lifecycle, sidecar, daemon restart. |
-| Teach the assistant how your app works and where each request goes | `@jini-ai/agent-plugins` README, "App playbook plugin (template)" | An always-loaded plugin your app owns; your host reads `alwaysLoaded` and adds the skill to its prompt overlay. |
-| Replace better-sqlite3 with Node's built-in SQLite | `@jini-ai/db/kernel/sqlite` | `openNodeSqliteClient`: raw/pluck rows, `Buffer` blobs, `SQLITE_*` codes, `serialize`, read-only snapshots. No `safeIntegers`, `aggregate` or `loadExtension`. |
+| Teach the assistant how your app works and where each request goes | `@jini-ai/agent-plugins` README, "App playbook plugin (template)" | An always-loaded plugin your app owns; your host reads alwaysLoaded and adds the skill to its prompt overlay. |
+| Replace better-sqlite3 with Node's built-in SQLite | `@jini-ai/db/kernel/sqlite` | `openNodeSqliteClient`: raw/pluck rows, Buffer blobs, `SQLITE_*` codes, serialize, read-only snapshots. No safeIntegers, aggregate or loadExtension. |
 | Add a command palette, tabbed dialog, or resource board | `@jini-ai/ui` | `CommandPalette`, `TabbedDialog`, `ResourceBoard`. Search for keyboard commands, modal tabs, item boards. |
-| Let people drop, paste or browse files, with your own "Add files" button too | `@jini-ai/ui` | `FileDropzone`; pass `pickerRef` (`FileDropzonePicker`) to open the file dialog from a control outside the zone. |
+| Let people drop, paste or browse files, with your own "Add files" button too | `@jini-ai/ui` | `FileDropzone`; pass pickerRef (`FileDropzonePicker`) to open the file dialog from a control outside the zone. |
 | Add buttons, form controls, menus, and confirmation dialogs | `@jini-ai/ui-kit/react` | `Button`, `TextField`, `Select`, `Menu`, `ConfirmDialog`. Search for React controls, input components, modal confirmation. |
 | Authenticate users, validate sessions, and check permissions | `@jini-ai/user-management/server` | `login`, `validateSession`, `authorize`. Search for identity, roles, grants, access control. |
 | Apply agent edits and undo a turn's changes | `@jini-ai/vibecoding` | `applyEdits`, `createTurnChangeReceipt`, `undoTurnChangeReceipt`. Search for edit history, patch application, undo. |
@@ -183,7 +183,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Warn or stop when the disk or storage is nearly full before writing | `@jini-ai/db/data-modules`, `@jini-ai/db/sqlite` | `checkDiskHeadroom` reports free and required bytes; `assertDatabaseCopySpace` throws `DatabaseDiskSpaceError` before a database copy. These are checks before a write, not a background monitor or a UI banner. Search for low disk space, disk full, storage quota or free space. |
 | Screenshot a web page, including an unpublished draft | `@jini-ai/integrations/web-screenshot/web-screenshot`, `@jini-ai/diagnostics/web-evidence/web-screenshot/agent-tools` | `createWebScreenshotService` captures a URL or a draft target; `createWebScreenshotCatalog` describes the `web_screenshot_page` tool. For a draft, pass `createOwnSiteOpener` (`@jini-ai/integrations/web-screenshot/own-site-opener`) a `resolvePreviewPath` that returns your preview route. Search for capture a preview of a draft, visual check before publishing or screenshot by entry ID. |
 | Scrub keys and passwords out of saved chats, logs or errors | `@jini-ai/core/redaction`, `@jini-ai/chat/core` | `redactSecrets` for any text; `redactUserText` and `redactUserMessage` for chat messages. The chat SQLite store (`@jini-ai/chat/store/legacy/sqlite`) redacts user text on save. Search for remove API keys, mask tokens, sanitize transcript or secret leak. |
-| Redact secrets from streaming output as it arrives | `@jini-ai/core/redaction` | `createStreamingRedactor` catches a secret split across chunks. For live replies, `vendorKeys: true` masks provider keys and returns text during `push`; `redactVendorKeys` is the batch form. Search for streaming redaction, redact stream or mask live output. |
+| Redact secrets from streaming output as it arrives | `@jini-ai/core/redaction` | `createStreamingRedactor` catches a secret split across chunks. For live replies, `vendorKeys: true` masks provider keys and returns text during push; `redactVendorKeys` is the batch form. Search for streaming redaction, redact stream or mask live output. |
 | Drag and drop files or a whole folder into a chat | `@jini-ai/ui/browser`, `@jini-ai/admin/screens/fs-files/use-folder-drop.hooks` | `useFileDropTarget` expands dropped folders into files (the chat pane already uses it). On desktop, the admin folder-drop hook and `folder-drop-port` link the folder path instead. Search for drop a directory, folder upload or attach a folder. |
 | Show where an image or media file is used before deleting it | `@jini-ai/cms/media/site/where-used`, `@jini-ai/cms/admin-http/routes/media/where-used` | `findMediaWhereUsed` and `mediaWhereUsedRoute`. Search for is this image used, references, usage or orphaned media. |
 | Return one page of rows plus a next cursor | `@jini-ai/core/list-page`, `@jini-ai/core/keyset-cursor` | `parseListPageRequest`, `pageFromOverfetch`, `pageFromArray` and `listPageForModel`, which tells an agent the list is not complete. The limit counts rows, not bytes. Search for pagination, as many rows as fit, truncated results or load more. |
@@ -795,7 +795,7 @@ After `runProgram` rejects, read the bounded stderr from `stderr` on the origina
 |`core`|`bind-dictionary-names` `i18n-common` `module` `react` `settings-tabs`|
 |`deployment`|`Deployment.hooks` `api/deployment-api` `api/deployment-api.types` `deployment-i18n` `host/hooks/deployment-overview-port.hooks` `host/hooks/dockerfile-source-port.hooks` `host/hooks/publish-credentials-port.hooks`|
 |`forms`|`adapters/http` `adapters/memory` `conformance` `react`|
-|`media`|`adapters/http` `adapters/memory` `conformance` `react`|
+|`media`|`adapters/http` `adapters/memory` `conformance` `react` `react/media.css`|
 |`pages`|`PageEditor` `PageEditorPreview` `Pages` `Pages.hooks` `ThemePageDetailsModal.hooks` `api/pages-api` `api/pages-api.types` `lib/embed-placeholder` `lib/page-preview-youtube` `lib/prettify-html` `page-editor-host`|
 |`pages`|`page-editor-i18n` `page-editor-rules` `page-route-rules` `pages-i18n` `pages-list-rules`|
 |`pages/hooks`|`page-editor-host.hooks` `pages-port.hooks` `pages-tab-url.hooks` `theme-canvas-port.hooks` `theme-canvas-wrapper` `theme-pages-fake-port` `theme-pages-port.hooks` `use-editor-html-jump.hooks`|
@@ -808,7 +808,7 @@ After `runProgram` rejects, read the bounded stderr from `stderr` on the origina
 |`posts/posts-i18n`|`create-posts-dictionary` `posts-editor-header-i18n` `posts-errors-i18n` `posts-list-i18n` `posts-list-sort-i18n` `posts-save-feedback-i18n` `posts-settings-dialog-i18n` `posts-slug-collision-i18n`|
 |`posts/posts-i18n`|`posts-template-preview-i18n` `posts-toolbar-blocks-i18n` `posts-toolbar-marks-i18n` `posts-toolbar-style-i18n` `posts-trash-dialog-i18n` `posts-url-dialog-i18n`|
 |`publish-content`|`screen/hooks/publish-availability.store` `screen/hooks/publish-request.store` `screen/hooks/use-publish-section-button.hooks` `screen/publish-scope`|
-|`react`|`entities` `kit` `overlays` `settings/SettingsPageLayout` `shell` `shell/Placeholder` `shell/appearance` `sidebar-customization` `testing-kit`|
+|`react`|`entities` `kit` `overlays` `settings/SettingsPageLayout` `shell` `shell/Placeholder` `shell/appearance` `sidebar-customization` `testing-kit` `data-table.css`|
 |`recovery`|`api/recovery-api` `recovery-i18n` `rules`|
 |`recovery/hooks`|`recovery-port.hooks` `restore-flow-port.hooks` `use-recovery-navigation.hooks` `use-recovery.hooks` `use-restore-flow.hooks`|
 |`redirects`|`adapters/http` `adapters/memory` `conformance` `react`|
@@ -849,9 +849,9 @@ After `runProgram` rejects, read the bounded stderr from `stderr` on the origina
 |`screens/menus/hooks`|`menus-dependencies.hooks` `use-menu-editor-state.hooks` `use-menu-editor-writes.hooks` `use-menu-editor.hooks` `use-menus.hooks` `use-route-guarded-menu-editor.hooks`|
 |`screens/menus/menus-i18n`|`create-menus-dictionary` `menus-editor-i18n` `menus-item-advanced-i18n` `menus-item-fields-i18n` `menus-list-i18n` `menus-page-link-i18n`|
 |`screens/observability`|`Observability` `api/observability-api` `api/observability-api.types` `observability-i18n` `observability-visuals` `observability.css` `queries-panel` `recent-errors-panel` `recent-errors-rules` `recent-errors.css`|
-|`screens/observability`|`tool-gaps-panel`|
+|`screens/observability`|`tool-gaps-panel` `speed-panel` `speed-rules` `trace-port`|
 |`screens/observability/hooks`|`observability-status-dependencies.hooks` `recent-server-errors-dependencies.hooks` `use-observability-status.hooks` `use-observability-tab.hooks` `use-queries-tab.hooks` `use-recent-error-item.hooks`|
-|`screens/observability/hooks`|`use-recent-server-errors.hooks`|
+|`screens/observability/hooks`|`use-recent-server-errors.hooks` `use-speed.hooks`|
 |`screens/plugins`|`AddAgentPluginPanel` `AddPluginPanel` `AgentPluginDisableConfirmDialog` `AgentPluginLinkedLock` `AgentPluginManageButton` `AgentPluginMaturity` `AgentPluginMemoryPanel` `AgentPluginRow` `AgentPluginSurfaceFrame`|
 |`screens/plugins`|`AgentPluginUpdateControl` `AgentPlugins` `AgentPlugins.hooks` `PackageFilesModal` `PluginPackageFilesModal` `PluginProviderSettingField` `PluginProviderSettingField.hooks` `PluginRemoveConfirmDialog` `PluginRow`|
 |`screens/plugins`|`Plugins` `add-plugin-tab-soon` `admin-surface-theme` `agent-plugins-binding` `agent-plugins-visuals` `api/plugins-api` `api/plugins-api.types` `composer-capabilities` `composer-skills.hooks` `plugins-binding`|
@@ -878,7 +878,7 @@ After `runProgram` rejects, read the bounded stderr from `stderr` on the origina
 |`screens/taxonomy/hooks`|`use-taxonomy-html-embed.hooks` `use-taxonomy.hooks` `use-term-detail-panel.hooks` `use-term-list-reveal.hooks` `use-term-picker.hooks`|
 |`screens/taxonomy/taxonomy-i18n`|`create-taxonomy-dictionary` `taxonomy-detail-i18n` `taxonomy-hooks-i18n` `taxonomy-merge-i18n` `taxonomy-screen-i18n` `taxonomy-term-picker-i18n`|
 |`screens/trash`|`Trash` `api/trash-api` `hooks/trash-port.hooks` `hooks/use-trash.hooks` `rules` `trash-i18n/create-trash-dictionary`|
-|`screens/app-identity`|App name, icon and web address settings. `AppIdentity` `hooks/use-app-identity.hooks` `rules`|
+|`screens/app-identity`|`AppIdentity` `hooks/use-app-identity.hooks` `rules`|
 |`screens/workspace`|`Workspace` `hooks/use-workspace.hooks` `hooks/workspace-port.hooks` `rules`|
 |`security`|`access-token-categories` `access-token-providers` `access-token-rows` `adapters/http` `adapters/memory` `api/security-api` `api/security-api.types` `conformance` `custom-credential-forms` `react` `react/live/Security`|
 |`security`|`react/live/security-panel-bindings` `security-i18n`|
@@ -987,7 +987,7 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 
 | Prefix | Subpaths |
 |---|---|
-|`.`|`a2ui` `admin-widgets` `admin-widgets.css` `app-version` `browser` `build-identity` `canvas-support` `charts` `charts/browser` `charts/react` `core` `fetch-query` `fetch-query/tanstack` `find` `find-bar` `import-handoff` `interactive-ui`|
+|`.`|`a2ui` `admin-widgets` `admin-widgets.css` `app-version` `browser` `build-identity` `canvas-support` `charts` `charts/browser` `charts/react` `core` `fetch-query` `fetch-query/tanstack` `find` `find-bar` `import-handoff` `interactive-ui` `remixicon.woff2`|
 |`.`|`interactive-ui.css` `interactive-ui/manifests` `live-views` `load-failure.css` `mcp-ui` `number-stepper` `panel-kit` `preview-modal-shell` `react-kit` `react/testing` `remixicon.css` `renderers` `resource-monitor` `settings-dialog.css`|
 |`.`|`site-card` `site-card.css` `sortable` `sortable/react` `sortable/style.css` `styles/*` `tab-strip` `tabbed-dialog.css` `theme` `visible-interval` `zoom` `diagrams` `diagrams/browser` `diagrams/react`|
 |`mcp-ui`|`cards` `credential-card` `secret-card` `sign-in-card` `surfaces`|
@@ -1001,6 +1001,7 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 | `@jini-ai/ui-kit` | Framework-free component contract, agent attrs, guarded confirmation controller. | `KIT_CONTRACT`, `createConfirmController`, `needs` |
 | `@jini-ai/ui-kit/react` | Injectable component facades, icon buttons with native tooltips, action-port presses and optional click events, provider, overlays, guarded confirmation. | `KitProvider`, `Button`, `IconButton`, `Select`, `ConfirmDialog`, `Tabs`, `Menu` |
 | `@jini-ai/ui-kit/react/native/styles.css` | Style native primary, secondary, and ghost buttons with host theme tokens and built-in fallbacks. | `jini-btn-primary`, `jini-btn-secondary`, `jini-btn-ghost` |
+| `@jini-ai/ui-kit/react/native/dialog.css` | Style native dialogs with host theme tokens. | stylesheet |
 
 | Prefix | Subpaths |
 |---|---|
@@ -1088,7 +1089,7 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 |`admin-http/routes/skills`|`files` `guidance` `install` `list` `set-enabled` `uninstall`|
 |`admin-http/routes/system`|`assistant-daemon` `assistant-owner-grant` `assistant-permanent-deletes` `assistant-subagents` `browser-telemetry` `credential-copy` `custom-credentials` `deployment-overview` `dockerfile-source` `export-site`|
 |`admin-http/routes/system`|`mail-activity` `mail-dns` `mail-providers` `mail-status` `mail-test-send` `module-status` `observability-status` `server-logs` `site-backups` `site-imports` `site-share-password` `site-shares` `sites`|
-|`admin-http/routes/system`|`source-control-credentials` `tool-gaps`|
+|`admin-http/routes/system`|`source-control-credentials` `tool-gaps` `timings`|
 |`admin-http/routes/system/publish-credentials`|`create` `delete` `list` `shared` `update` `verify`|
 |`admin-http/routes/system/publish-site`|`destinations` `preview` `status` `targets` `trigger`|
 |`admin-http/routes/taxonomy`|`assign-terms` `create-taxonomy` `create-term` `delete-taxonomy` `delete-term` `list` `merge-confirm` `merge-execute` `merge-plan` `rename-term`|
@@ -1187,6 +1188,7 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/commerce` | Catalog, checkout and webhooks. Disabled in production composition. | `checkout`, `payOrder`, `toSiteProducts`, `readCommerceStatus` |
+| `@jini-ai/commerce/host` | Run the store as one host module: checkout, settlement worker, storefront routes and tools. | `createCommerceModule`, `migrateCommerceCatalog`, `commerceSettlementLockKey` |
 
 | Prefix | Subpaths |
 |---|---|
@@ -1344,7 +1346,7 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 |`newsletter`|`repo-sends` `repo-subscribers` `repo.memory` `repo.rows` `send-pipeline` `subscriptions` `tool-registrations` `tool-registrations.deps` `types` `unsubscribe`|
 |`project-keys`|`attached-vault` `create-vault` `service` `site-references` `site-sealer` `sql/attachments` `tools`|
 |`public-http`|`routes/mail/feedback` `routes/newsletter/confirm` `routes/newsletter/unsubscribe`|
-|`react`|`kit` `mail/Email` `mail/EmailProviderTab` `mail/EmailTemplateEditor` `mail/email-view.types` `members/api/members-api` `members/members-i18n` `roles/api/roles-api` `testing` `users/api/users-api`|
+|`react`|`kit` `mail/Email` `mail/EmailProviderTab` `mail/EmailTemplateEditor` `mail/email-view.types` `mail/email.css` `members/api/members-api` `members/members-i18n` `roles/api/roles-api` `testing` `users/api/users-api`|
 |`react/auth`|`RecoveryCodesCard` `local-owner-signin` `owner-mfa-api` `owner-passkey-api` `owner-recovery-api`|
 
 ## capability · `@jini-ai/theming`
@@ -1358,7 +1360,7 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 
 | Prefix | Subpaths |
 |---|---|
-|`.`|`fallback` `react` `react.css` `server`|
+|`.`|`fallback` `glass` `react` `react.css` `server` `shell.css`|
 
 ## capability · `@jini-ai/rn-app-modules`
 
@@ -1424,11 +1426,13 @@ connector-catalog · [README](packages/connectors/README.md)
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
 | `@jini-ai/connectors/ports` | Declare the host-bound connector interfaces and data types; no runtime code. | `ConnectorInstaller`, `RegistryFetch`, `ListingCache`, `Clock`, `ConnectorCatalogPort`, `ConnectorsCopy`, `ConnectorListing` | universal | none yet |
-| `@jini-ai/connectors/catalog` | Read and validate bounded MCP registry pages with optional stale cache fallback, normalize entries using the shared HTTPS endpoint policy, apply trust policy, merge curated rows and accept a URL. | `createRegistryClient`, `normalizeEntry`, `filterListings`, `curatedConnectors`, `mergeCurated`, `listingFromUrl`, `parseConnectorInput`, `marketplaceListings` | universal | none yet |
+| `@jini-ai/connectors/catalog` | Read and validate bounded MCP registry pages with optional stale cache fallback, normalize entries using the shared HTTPS endpoint policy, apply trust policy, merge curated rows and accept a URL. | `createRegistryClient`, `normalizeEntry`, `filterListings`, curatedConnectors, `mergeCurated`, `listingFromUrl`, `parseConnectorInput`, `marketplaceListings` | universal | none yet |
 | `@jini-ai/connectors/folder` | Watch and validate local connector files and atomically save server.json definitions. | `createConnectorFolder`, `writeConnectorFile` | node | none yet |
 | `@jini-ai/connectors/mcp` | Create and resume hosted MCP connections, preserve local arguments and report stored availability through `ConnectorInstaller`. | `createMcpFederationInstaller` | node | none yet |
 | `@jini-ai/connectors/tools` | Agent tools for finding and connecting a connector, with a risk map and human confirmation bound to the normalized target. | `getConnectorsAgentToolCatalog`, `createConnectorToolHandlers`, `connectorsDerivedRisk`, `previewConnectorConnect` | universal | none yet |
 | `@jini-ai/connectors/react` | Browser connector page and card over host-supplied ports and copy, with workspace-scoped actions, resumable sign-in, Marketplace search and file import. | `ConnectorsPage`, `ConnectorCard`, `AddConnectorDialog`, `useConnectorCatalog`, `useConnectorInstaller`, `ConnectorUiProvider` | browser | none yet |
+| `@jini-ai/connectors/react/styles.css` | Style the connector page, cards and dialogs with host theme tokens. | stylesheet | browser | none yet |
+| `@jini-ai/connectors/samples/*` | Sample connector definition files a host can offer. | sample files | universal | none yet |
 
 ## integration · `@jini-ai/integrations`
 

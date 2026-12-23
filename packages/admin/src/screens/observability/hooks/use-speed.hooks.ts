@@ -72,6 +72,11 @@ export function useLaunches(
   }, { staleTime: 0 });
 }
 
+/** A thrown value's text for the dialog itself; nothing here is logged or stored. */
+function caughtErrorText(cause: unknown): string {
+  return cause instanceof Error ? speedErrorText({ error: cause }) : String(cause);
+}
+
 /** The Clear button's dialog: whether it is open, under way, failed or done. */
 export function useClearTrace({ clear, onCleared }: { clear: NonNullable<TracePort['clearTrace']>; onCleared: () => void }) {
   const [open, setOpen] = useState(false);
@@ -87,7 +92,7 @@ export function useClearTrace({ clear, onCleared }: { clear: NonNullable<TracePo
       setCleared(true);
       onCleared();
     } catch (cause) {
-      setError(speedErrorText({ error: cause instanceof Error ? cause : new Error(String(cause)) }));
+      setError(caughtErrorText(cause));
     } finally {
       setPending(false);
     }

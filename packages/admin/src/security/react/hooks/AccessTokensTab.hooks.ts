@@ -117,6 +117,11 @@ function errorList({ access: s, other: o, t }: { access: AccessSnapshot | null; 
 function grantedRefresh({ host, reload }: { host: SecurityCredentialsHost; reload: () => void }, _optional = {}) {
   return () => { host.onCredentialsChanged?.({}); if (!host.onCredentialsChanged || !host.refreshSignal) reload(); };
 }
+/** What the two stores say about themselves: the open draft, their errors, the execution mode and an owed restart. */
+function storeNotices({ access: s, other: o, t }: { access: AccessSnapshot | null; other: OtherSnapshot | null; t: SecurityTranslator }, _optional = {}) {
+  return { draft: s?.draft ?? null, errors: errorList({ access: s, other: o, t }), executionMode: s?.executionMode ?? null,
+    restartNotice: o?.restartRequired ? t(MCP_REMOVED_RESTART_MESSAGE) : null };
+}
 export function useAccessTokensTab({ permissions = [], params = {} }: TabViewProps, _optional = {}) {
   const ports = useSecurityPorts({}); const t = useSecurityTranslation({}); const host = useSecurityCredentialsHost({}); const key = permissions.join('\0'); const canRead = permissions.includes('security.read');
   const access = useController({ create: () => createAccessTokensController({ api: ports.securityApi, permissions }, hostOptions({ host })), dependencies: [ports.securityApi, key, host.refreshSignal, host.describeError, host.draftError] }, { start: ({ controller }) => { void controller.load({}); } });
@@ -130,8 +135,7 @@ export function useAccessTokensTab({ permissions = [], params = {} }: TabViewPro
   const reload = () => { void access.controller?.load({}); void other.controller?.load({}); };
   return { denied: !canRead, ...tabStatus({ access: s, other: o }), rows, ...otherPart, sections: credentialSections({ groups, otherRows: otherPart.otherRows }), groups, hostingEmpty: hostingEmpty({ snapshot: s, groups, query, category }), categories: CATEGORIES, query, category, ...counts, countText: credentialCountText({ total: counts.total, matched: counts.matched, query }, { t }), removal,
     accessRemoval: accessRemovalView({ removal, snapshot: s, t }),
-    restartNotice: o?.restartRequired ? t(MCP_REMOVED_RESTART_MESSAGE) : null,
-    draft: s?.draft ?? null, errors: errorList({ access: s, other: o, t }), executionMode: s?.executionMode ?? null,
+    ...storeNotices({ access: s, other: o, t }),
     t, canAddCustom: permissions.includes('custom-credentials.write'),
     addCustom() { access.controller?.begin({ kind: 'custom' }); },
     onQuery({ value }: { value: string }) { access.controller?.filter({ query: value }); },

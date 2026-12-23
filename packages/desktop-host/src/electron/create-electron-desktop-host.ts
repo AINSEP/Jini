@@ -81,6 +81,17 @@ function bindShutdownWaits(
   };
 }
 
+/** `bindShutdownWaits` for the host's own window port; a replaced one never uses this factory. */
+function bindAppWindowWaits(
+  required: Parameters<typeof bindShutdownWaits>[0],
+  overrides: Pick<Partial<DesktopHostPorts>, 'windowLifecycle'> & ElectronShutdownWaitOptions,
+): ElectronBrowserWindowFactory {
+  if (overrides.beforeClose && overrides.windowLifecycle) {
+    throw new TypeError('createElectronDesktopHost: beforeClose cannot reach a replaced windowLifecycle port.');
+  }
+  return bindShutdownWaits(required, overrides);
+}
+
 export function createElectronDesktopHost(
   surfaces: ElectronDesktopHostSurfaces,
   overrides: Partial<DesktopHostPorts> & ElectronShutdownWaitOptions & {
@@ -95,10 +106,7 @@ export function createElectronDesktopHost(
     return window;
   };
   surfaces.app.onWillQuit?.({ listener: () => storage.flush() });
-  if (overrides.beforeClose && overrides.windowLifecycle) {
-    throw new TypeError('createElectronDesktopHost: beforeClose cannot reach a replaced windowLifecycle port.');
-  }
-  const createAppWindow = bindShutdownWaits({ app: surfaces.app, createBrowserWindow }, overrides);
+  const createAppWindow = bindAppWindowWaits({ app: surfaces.app, createBrowserWindow }, overrides);
   const ports: DesktopHostPorts = {
     singleInstance: overrides.singleInstance ?? createElectronSingleInstanceLockPort({ app: surfaces.app }),
     windowLifecycle: overrides.windowLifecycle ?? createElectronWindowLifecyclePort({ createBrowserWindow: createAppWindow }),

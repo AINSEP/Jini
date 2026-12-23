@@ -126,6 +126,8 @@ const bridgeRules = `/* The one mapping from design-system tokens to Jini's them
   --jini-theme-chat-user-bubble: var(--chat-user-bubble);
   --jini-theme-chat-user-bubble-ink: var(--chat-user-bubble-ink);
 
+  /* The appearance settings of this package (react/appearance.css). */
+  --jini-theming-weight-strong: var(--weight-strong);
 }
 
 /* Native controls, scrollbars and form fields follow the resolved scheme. */

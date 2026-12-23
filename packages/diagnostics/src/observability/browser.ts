@@ -142,6 +142,29 @@ function browserError({ error, context }: ErrorReport, secrets: readonly string[
   };
 }
 
+/** A finished agent run. Only the known options and usage counts are copied, so nothing else crosses the wire. */
+function agentEvent({ runId, options, status, usage, timing, label, failure }: {
+  runId: string; options: { [Key in keyof AgentRunTrackingOptions]?: AgentRunTrackingOptions[Key] | undefined }; status: AgentRunTrackingOutcome['status'];
+  usage: AgentRunTrackingOutcome['usage'] | undefined; timing: BrowserTiming; label: (text: string) => string; failure: { error?: string };
+}): BrowserObservabilityEvent {
+  const { traceparent, conversationId, agentName } = options;
+  return {
+    type: 'agent', input: { runId: label(runId) }, timing,
+    options: {
+      ...(traceparent === undefined ? {} : { traceparent: label(traceparent) }),
+      ...(conversationId === undefined ? {} : { conversationId: label(conversationId) }),
+      ...(agentName === undefined ? {} : { agentName: label(agentName) }),
+    },
+    outcome: { status, ...(usage === undefined ? {} : {
+      usage: {
+        ...(usage.inputTokens === undefined ? {} : { inputTokens: usage.inputTokens }),
+        ...(usage.outputTokens === undefined ? {} : { outputTokens: usage.outputTokens }),
+        ...(usage.costUsd === undefined ? {} : { costUsd: usage.costUsd }),
+      },
+    }), ...failure },
+  };
+}
+
 /** A same-origin browser port for completed telemetry. The host owns the route and its policy.
  * A full queue drops its oldest event and `droppedCount` counts the losses. Queued events are sent when
  * the page is hidden; `dispose` stops watching for that. */
@@ -214,21 +237,7 @@ export function createBrowserObservabilityPort(
     return {
       run,
       end: ({ status, usage, error }) => {
-        enqueue({
-          type: 'agent', input: { runId: label(runId) }, timing: elapsed(),
-          options: {
-            ...(traceparent === undefined ? {} : { traceparent: label(traceparent) }),
-            ...(conversationId === undefined ? {} : { conversationId: label(conversationId) }),
-            ...(agentName === undefined ? {} : { agentName: label(agentName) }),
-          },
-          outcome: { status, ...(usage === undefined ? {} : {
-            usage: {
-              ...(usage.inputTokens === undefined ? {} : { inputTokens: usage.inputTokens }),
-              ...(usage.outputTokens === undefined ? {} : { outputTokens: usage.outputTokens }),
-              ...(usage.costUsd === undefined ? {} : { costUsd: usage.costUsd }),
-            },
-          }), ...errorOutcome(error) },
-        });
+        enqueue(agentEvent({ runId, options: { traceparent, conversationId, agentName }, status, usage, timing: elapsed(), label, failure: errorOutcome(error) }));
       },
     };
   };

@@ -70,6 +70,7 @@ export interface EmbedInsertControlProps<Type extends string = string> {
    *  Omit to leave every element below (including the dialogs this control opens) untagged. */
   agentHandle?: string;
   useAdminLocaleHook: () => string;
+  useEmbedMenuDismissHook?: typeof useEmbedMenuDismiss;
   /** The host's shared-components dictionary lookup. */
   translate: (required: { locale: string; key: string }) => string;
   agentHandleAttributes: AgentHandleAttributes;
@@ -199,14 +200,14 @@ function WidgetShortcutPicker<Type extends string>(props: {
  * this control's own elements, or any dialog it opens, are tagged.
  */
 export function EmbedInsertControl<Type extends string>({ useEmbed, agentHandle: base,
-  useAdminLocaleHook, translate, agentHandleAttributes, MediaPickerDialog, WidgetPickerDialog, WidgetSelectionDialog, ...props }: EmbedInsertControlProps<Type>) {
+  useAdminLocaleHook, useEmbedMenuDismissHook = useEmbedMenuDismiss, translate, agentHandleAttributes, MediaPickerDialog, WidgetPickerDialog, WidgetSelectionDialog, ...props }: EmbedInsertControlProps<Type>) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const locale = useAdminLocaleHook();
   const t = createEmbedInsertControlTranslator({ locale, translate });
   const state = useEmbed({ editor: props.editor });
   const { open, setOpen, setWidgetMode, setMediaPicking, formControl, menuControl, galleryControl } = state;
   const containerRef = useRef<HTMLSpanElement>(null);
-  useEmbedMenuDismiss({ open, containerRef, onDismiss: ({ escaped }) => {
+  useEmbedMenuDismissHook({ open, containerRef, onDismiss: ({ escaped }) => {
     setOpen(false);
     if (escaped) triggerRef.current?.focus();
   } });

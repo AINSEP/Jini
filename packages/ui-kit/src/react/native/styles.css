@@ -115,7 +115,7 @@
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  min-height: var(--jini-control-h, 37px);
+  min-height: var(--jini-ui-kit-control-h, 37px);
   padding: 8px 10px;
   font: inherit;
   color: var(--jini-text, FieldText);

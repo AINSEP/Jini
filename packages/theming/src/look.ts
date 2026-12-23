@@ -1,11 +1,12 @@
 import type { ThemeCssOptions } from './css.js';
+import { themeTokens } from './contract.js';
 import type { ThemeBackdrop, ThemeLayout } from './images.js';
 import { readThemeTokens } from './package.js';
 
 /** What a host puts on the root element for the active theme. A null attribute is removed. */
 export type ThemeLook = {
   attributes: Record<'data-shell' | 'data-backdrop' | 'data-nav' | 'data-topbar', string | null>;
-  /** Sets --canvas-image for both colour modes; empty when the theme has no pictures. */
+  /** Hands the theme's tokens and pictures to shell.css; empty when the theme asks for no frame. */
   css: string;
 };
 
@@ -35,7 +36,15 @@ function canvasCss(backdrop: ThemeBackdrop | undefined): string {
 }
 
 /**
- * Turn a theme into root attributes and the picture rule that `@jini-ai/theming/shell.css` reads.
+ * shell.css reads only --jini-theming-* names, so themes keep writing the plain token names. A token
+ * the theme leaves out stays unset here too, and shell.css falls back as if it had read the plain one.
+ */
+const shellTokens: readonly string[] = ['--bg', '--surface', '--border-strong', '--highlight', '--highlight-ink', '--nav-bg',
+  '--canvas-image', ...themeTokens.filter(token => token.group === 'Frame').map(token => token.name)];
+const shellTokensCss = `:root {\n${shellTokens.map(name => `  --jini-theming-${name.slice(2)}: var(${name});\n`).join('')}}\n`;
+
+/**
+ * Turn a theme into root attributes and the rules that `@jini-ai/theming/shell.css` reads.
  * A theme with no frame tokens, pictures or layout gets no attributes, so it looks as it always did.
  */
 export function themeLook({ sheets, layout = {}, backdrop }: ThemeLookInput, options: ThemeCssOptions = {}): ThemeLook {
@@ -47,7 +56,7 @@ export function themeLook({ sheets, layout = {}, backdrop }: ThemeLookInput, opt
       'data-nav': layout.navigation ?? null,
       'data-topbar': layout.topbar ?? null,
     },
-    css: canvasCss(backdrop),
+    css: framed ? shellTokensCss + canvasCss(backdrop) : '',
   };
 }
 

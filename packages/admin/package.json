@@ -877,7 +877,8 @@
         "src/shell/components/AssistantDock/assistant-runtime-preferences.ts",
         "src/screens/skills/SkillInstallConfirmation.tsx",
         "src/screens/skills/skills-i18n.ts",
-        "src/screens/skills/skill-failure.ts"
+        "src/screens/skills/skill-failure.ts",
+        "src/screens/app-identity/rules.ts"
       ],
       "forbidden": {
         "universal": [

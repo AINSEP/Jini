@@ -18,5 +18,6 @@ registers its own tool over the same `load` and `save`.
 **Classes the host must style:** `jini-app-identity-page` (the screen's wrapper; cap its width) and
 `jini-app-identity-icon` (the 64px icon preview). The rest are shared with the workspace screen:
 `jini-page`, `jini-page-header*`, `jini-notice`, `jini-integrations-form`, `jini-form-measure`,
-`jini-save-error`, `jini-save-success`. A failed load uses `LoadFailureNotice`; import
-`@jini-ai/ui/load-failure.css`.
+`jini-save-error`, `jini-save-success`. A failed load draws the admin kit's optional
+`LoadFailureNotice` component (with `@jini-ai/ui`'s, also import `@jini-ai/ui/load-failure.css`), or a
+plain `jini-notice jini-notice-error` box without one.
