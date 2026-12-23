@@ -94,8 +94,11 @@ export function renderChartTable(
   if (spec.totals && columns.length > 0) {
     const totals = spec.totals;
     const cells = tableTotalsCells({ columns, totals, numericKeys: numeric, locale, fractionDigits: digits });
-    appendTotalsRow({ table, cells: cells.map(cell => {
-      const formatted = formatChartColumn({ spec, key: cell.key, value: totals[cell.key] });
+    appendTotalsRow({ table, cells: cells.map((cell, index) => {
+      const value = totals[cell.key];
+      // Keep the row header when the totals record does not provide one.
+      if (index === 0 && (value == null || value === '')) return cell;
+      const formatted = formatChartColumn({ spec, key: cell.key, value });
       return formatted === undefined ? cell : { ...cell, text: formatted };
     }) });
   }

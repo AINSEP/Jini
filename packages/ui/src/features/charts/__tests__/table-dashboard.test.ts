@@ -78,6 +78,7 @@ it('validates and presents explicit date, currency and missing-value meanings', 
   const chart: ChartSpec = {
     kind: 'bar', categoryKey: 'day', series: [{ key: 'cost' }, { key: 'rate' }],
     data: [{ day: '2026-02-03', cost: -12.5 }],
+    totals: { cost: -12.5, rate: 1 },
     format: { locale: 'en-US' },
     columns: {
       day: { meaning: { kind: 'date' } },
@@ -89,6 +90,8 @@ it('validates and presents explicit date, currency and missing-value meanings', 
   expect(chartSpecPropsSchema.safeParse({ spec: {
     ...chart, columns: { cost: { meaning: { kind: 'currency', code: 'dollars' } } },
   } }).success).toBe(false);
-  const row = renderInto(chart).querySelector<HTMLTableRowElement>('tbody tr')!;
+  const table = renderInto(chart);
+  const row = table.querySelector<HTMLTableRowElement>('tbody tr')!;
   expect(Array.from(row.cells, cell => cell.textContent)).toEqual(['Feb 3, 2026', '-$12.50', '–']);
+  expect(Array.from(table.querySelectorAll('tfoot th, tfoot td'), cell => cell.textContent)).toEqual(['Total', '-$12.50', '1%']);
 });
