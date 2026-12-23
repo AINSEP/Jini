@@ -39,14 +39,16 @@ test("a repoint failure propagates before term updates or audit writes", async (
   const hooks = buildMergeTermHooks({ ...ceremony, workspaceId: "ws", fromTermId: "from", intoTermId: "into", actorId: "actor", clock: { nowMs: () => Date.parse(AT) },
     entryTermRepo: { countOverlap: async () => 0, repointTerm: async (p) => { assert.deepEqual(p, { fromTermId: "from", intoTermId: "into" }); seen.push("repoint"); throw new Error("storage failed"); } },
     termRepo: {
-      findByIdFull: async () => { seen.push("term-read"); return null; },
+      findByIdFull: async ({ id }) => {
+        seen.push(`read:${id}`);
+        return { id, taxonomyId: "topics", parentId: null, name: id, status: "active", updatedAt: AT, version: 1 };
+      },
       update: async () => { seen.push("term-write"); },
     },
     taxonomyRevisionRepo: { insert: async (row) => { seen.push("revision"); return row; } },
   });
   await assert.rejects(hooks.executeMutation(await hooks.computePlan({})), { message: "storage failed" });
-  // Planning reads the source term once, to check the merge target.
-  assert.deepEqual(seen, ["term-read", "repoint"]);
+  assert.deepEqual(seen, ["read:from", "read:into", "repoint"]);
 });
 
 test("an absent source term still returns the repointed count without inventing a revision", async () => {
