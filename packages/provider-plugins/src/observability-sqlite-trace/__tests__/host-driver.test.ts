@@ -1,10 +1,9 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { openDefaultLocalTrace } from '../default.js';
-import { openSqliteTraceDatabase } from '../load.js';
+import { openSqliteTraceDatabase, openSqliteTraceReadConnection as openReader } from '../load.js';
 
 const loaded = vi.hoisted(() => [] as string[]);
 
@@ -24,7 +23,6 @@ const crash = (crashId: string) => ({
   kind: 'process_crash' as const, crashId, at: Date.now(), role: 'daemon' as const, launchId: null,
   appVersion: '1.0.0', reason: 'oom' as const, exitCode: null,
 });
-const openReader = ({ path }: { path: string }) => new DatabaseSync(path, { readOnly: true, timeout: 5000 });
 let dataDir: string;
 beforeEach(() => {
   dataDir = mkdtempSync(join(tmpdir(), 'trace-host-driver-'));

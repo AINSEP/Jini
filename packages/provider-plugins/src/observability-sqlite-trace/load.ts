@@ -9,6 +9,7 @@ import { adaptTraceDriver, checkPendingWal, enableTraceWal } from './node-databa
 import type { OpenSqliteTraceDatabase } from './contract.js';
 import type { SqliteTraceDiagnostic, SqliteTraceFailureObservability } from './failures.js';
 import type { LaunchOptions } from './launch.js';
+import type { OpenTraceReadConnection } from './timings.js';
 
 export type { SqliteTraceDiagnostic, SqliteTraceFailureFields, SqliteTraceFailureKind, SqliteTraceFailureObservability } from './failures.js';
 
@@ -85,11 +86,18 @@ export interface SqliteTraceHandle {
   close(): Promise<void>;
 }
 
+/** The read-only counterpart of `openSqliteTraceDatabase`: what a host gives as `openReader`, or as
+ * `open` on `createTraceTimingsReader`. */
+export const openSqliteTraceReadConnection = (({ path }) => {
+  const { DatabaseSync } = require('node:sqlite') as typeof import('node:sqlite');
+  return new DatabaseSync(path, { readOnly: true, timeout: 5000 });
+}) satisfies OpenTraceReadConnection;
+
 /** Open the same synchronous SQLite adapter used by the packaged trace loader. */
 export const openSqliteTraceDatabase = (({ path }, { validateSchema = true } = {}) => {
   const { DatabaseSync } = require('node:sqlite') as typeof import('node:sqlite');
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  checkPendingWal({ path, openReader: () => new DatabaseSync(path, { readOnly: true, timeout: 5000 }) }, { validateSchema });
+  checkPendingWal({ path, openReader: () => openSqliteTraceReadConnection({ path }) }, { validateSchema });
   const db = new DatabaseSync(path, { timeout: 5000 });
   enableTraceWal(db, { validateSchema });
   return adaptTraceDriver({

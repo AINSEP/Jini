@@ -149,13 +149,15 @@ read-only connection, the same as `open` on `createTraceTimingsReader`. With bot
 `better-sqlite3` is never loaded. On Node's built-in `node:sqlite`:
 
 ```ts
-import { DatabaseSync } from 'node:sqlite';
 import { openDefaultLocalTrace } from '@jini-ai/provider-plugins/observability-sqlite-trace/default';
-import { openSqliteTraceDatabase } from '@jini-ai/provider-plugins/observability-sqlite-trace/load';
+import {
+  openSqliteTraceDatabase,
+  openSqliteTraceReadConnection,
+} from '@jini-ai/provider-plugins/observability-sqlite-trace/load';
 
 const trace = openDefaultLocalTrace({ appName, dataDir }, {
   open: openSqliteTraceDatabase,
-  openReader: ({ path }) => new DatabaseSync(path, { readOnly: true, timeout: 5000 }),
+  openReader: openSqliteTraceReadConnection,
 });
 ```
 
