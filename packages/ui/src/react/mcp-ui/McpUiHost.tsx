@@ -56,7 +56,7 @@ export function McpUiHost({
   const wrapperRef = useRef<HTMLDivElement>(null);
   const hostTokens = hooks.useHostSurfaceTokens(wrapperRef);
   const { html, sessionKey } = resolveThemedViewSession({ html: props.html, sessionKey: props.sessionKey, hostTokens });
-  const host = hooks.useMcpUiHost({ ...props, html, sessionKey, rendererPending: AppRenderer === undefined });
+  const host = hooks.useMcpUiHost({ ...props, html, sessionKey, rendererPending: AppRenderer === undefined || hostTokens === undefined });
   const height = resolveFrameHeight({ reported: host.size?.height }, props);
   const capped = isFrameHeightCapped({ reported: host.size?.height }, props);
 

@@ -98,7 +98,7 @@ export function createServerReconnect(deps: ServerReconnectDeps, optional: Serve
 
   // Nothing else probes once requests have given up, so without this the banner stays up after the
   // server returns. A sleep already pending when this is stopped fires once more and does nothing.
-  const probe = () => orFallback({ work: deps.probe, fallback: false, step: "Probe server readiness" });
+  const probe = () => orFallback({ work: () => deps.probe(), fallback: false, step: "Probe server readiness" });
 
   function probeSlowly(): void {
     let active = true;

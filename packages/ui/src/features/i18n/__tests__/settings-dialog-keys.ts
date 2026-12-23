@@ -105,6 +105,8 @@ export const SETTINGS_DIALOG_KEYS = [
   "Language",
   "Live from CLI",
   "Loading install paths…",
+  "Could not load this view.",
+  "Try again",
   "Loading…",
   "Local CLI",
   "MCP server installed.",
