@@ -43,6 +43,27 @@ function optionalObject<T extends object>({ bag, name }: { readonly bag: Readonl
   return value as T;
 }
 
+function optionalLaunch(optional: Readonly<Record<string, unknown>>) {
+  const launch = optional.launch;
+  if (launch === undefined) return {};
+  if (launch === null || typeof launch !== 'object' || Array.isArray(launch)) {
+    throw new InvalidTraceProviderOption('launch must be an object');
+  }
+  const { appVersion, windowsRoot } = launch as Record<string, unknown>;
+  if (appVersion !== undefined && (typeof appVersion !== 'string' || !appVersion.trim() || /\p{Cc}/u.test(appVersion))) {
+    throw new InvalidTraceProviderOption('launch.appVersion must be a non-empty version string');
+  }
+  if (windowsRoot !== undefined && !validWindowsRoot(windowsRoot)) {
+    throw new InvalidTraceProviderOption('launch.windowsRoot must be an absolute Windows system directory');
+  }
+  return { launch: { appVersion, windowsRoot } };
+}
+
+function validWindowsRoot(value: unknown): value is string {
+  return typeof value === 'string' && /^[a-z]:[\\/]/i.test(value) && !/[<>:"|?*\p{Cc}]/u.test(value.slice(2))
+    && !value.split(/[\\/]/).includes('..');
+}
+
 function failureObservabilityOptions(optional: Readonly<Record<string, unknown>>) {
   const port = optionalObject<SqliteTraceFailureObservability>({ bag: optional, name: 'failureObservability' });
   // Omit the option for hosts using only the diagnostic callback.
@@ -61,6 +82,7 @@ function createTraceStore(required: Readonly<Record<string, unknown>>, optional:
   const resourceSampling = optionalObject<ResourceSamplerOptions>({ bag: optional, name: 'resourceSampling' });
   return createSqliteTraceStore({ open, path, tags: { app, scenario, commit }, capture, errorText, ...(retention === undefined ? {} : { retention }), ...(exactSecrets === undefined ? {} : { exactSecrets }) }, {
     ...failureObservabilityOptions(optional),
+    ...optionalLaunch(optional),
     ...(onFailure === undefined ? {} : { onFailure }),
     ...(resourceSampling === undefined ? {} : { resourceSampling }),
   });
