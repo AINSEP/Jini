@@ -3,7 +3,15 @@ export interface SqliteCalendarStoreOptions {
   workspaceId: string;
   nowMs?: () => number;
   newId?: () => string;
+  /** Told about each saved change, after it is saved. A failure goes to `report` and does not fail the save. */
+  publish?: (change: CalendarChange) => void | Promise<void>;
+  /** Told about subscriber failures and about saved events that could not be read. */
+  report?: (error: unknown) => void;
 }
+
+export type CalendarChange =
+  | { type: 'calendar.event.changed'; id: string; event: CalendarEvent }
+  | { type: 'calendar.event.deleted'; id: string; etag: string };
 
 export interface CalendarStore {
   listByRange(input: {
@@ -37,9 +45,7 @@ export interface CalendarHostStore extends CalendarStore {
   importEvents(input: { events: readonly CalendarImportEvent[]; signal?: AbortSignal }): Promise<CalendarImportResult>;
 }
 
-export type SqliteCalendarCoreOptions = Omit<SqliteCalendarStoreOptions, 'newId'> & {
-  report?: (error: unknown) => void;
-};
+export type SqliteCalendarCoreOptions = Omit<SqliteCalendarStoreOptions, 'newId' | 'publish'>;
 
 /**
  * What createSqliteCalendarCore returns, for a host that changes an event inside its own synchronous
