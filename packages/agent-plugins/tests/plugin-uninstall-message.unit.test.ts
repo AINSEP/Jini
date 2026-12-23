@@ -57,11 +57,15 @@ it.each(['"bundled"', '{"enabled":"yes","origin":"operator-installed"}'])('names
       await expect(operation(request)).rejects.toBeInstanceOf(AgentPluginNotUninstallableError);
       await expect(operation(request)).rejects.toThrow(message);
     }
-    // Refusal preserves plugin state, but each uninstall must release its own coordination lock.
+    // Refusal preserves plugin state, but each uninstall must release its own coordination locks: the plugin
+    // lock first, then the workspace identity lock around it. Nothing but those lock files is removed.
     const lockPath = path.join(await realpath(workspace.staging), '.plugin-state-test-plugin.lock');
+    const identityLockPath = path.join(workspace.root, '.publisher-identity.lock');
     expect(remove.mock.calls).toEqual([
       [lockPath, { force: true }],
+      [identityLockPath, { force: true }],
       [lockPath, { force: true }],
+      [identityLockPath, { force: true }],
     ]);
     expect(await readdir(workspace.staging)).toEqual([]);
     expect(rename).not.toHaveBeenCalled();
