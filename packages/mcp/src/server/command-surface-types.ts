@@ -113,5 +113,7 @@ export interface CommandSurfaceHost<Ctx = undefined> {
   readonly commandInvocation?: (context: Ctx) => Omit<InvocationKey, 'tool'> | undefined;
   /** Stable authenticated caller/run key for paging. Without it, only a stdioFor binding pages results. */
   readonly resultScope?: (context: Ctx) => string;
+  /** Optional authenticated caller key shared by that caller’s legacy runs. Used for the paging quota. */
+  readonly resultOwner?: (context: Ctx) => string;
   readonly observe?: (event: CommandObservation<Ctx>) => void | Promise<void>;
 }

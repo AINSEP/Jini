@@ -242,8 +242,7 @@ it('pages a large structured result instead of leaving the JSON body inline', as
 
 it('keeps another caller’s page when one caller cycles through many run scopes', async () => {
   let id = 0;
-  const pages = createToolResultPages({}, { generateId: () => `saved-${++id}`, scopeOf: ctx => ctx.baseUrl,
-    ownerOf: ctx => ctx.baseUrl.split('/')[0] });
+  const pages = createToolResultPages({}, { generateId: () => `saved-${++id}`, callerOf: ctx => ({ scope: ctx.baseUrl, owner: ctx.baseUrl.split('/')[0]! }) });
   const context = (baseUrl: string) => ({ baseUrl, fetchImpl: fetch });
   const result = { content: [{ type: 'text' as const, text: 'x'.repeat(15_000) }] };
   const alice = context('alice/run');

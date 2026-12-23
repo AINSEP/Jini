@@ -16,6 +16,8 @@ const MAX_CALLER_CHARS = 4_000_000;
 const SMALL_BLOCK_CHARS = 1024;
 const READ_INSTEAD = 'Do not repeat a write. Use a narrower read-only command.';
 
+type CallerScope = { scope: ResultScope; owner?: ResultScope };
+
 type SaveCatalog = (result: CallToolResult) => CallToolResult;
 
 // The LRU holds at most 32 scopes, 32 pages and 2M characters per scope, and 8M characters total.
@@ -96,16 +98,20 @@ const READ_TOOL_RESULT_INPUT_SCHEMA: McpToolDef['inputSchema'] = {
  * Pages belong to one run or one caller scope.
  */
 export function createToolResultPages(_required: Record<string, never>, {
-  generateId = randomUUID, scopeOf, ownerOf, delegated = false,
-}: { generateId?: () => string; scopeOf?: (ctx: McpToolContext) => ResultScope | undefined; ownerOf?: (ctx: McpToolContext) => ResultScope | undefined; delegated?: boolean } = {}) {
+  generateId = randomUUID, scopeOf, callerOf, delegated = false,
+}: { generateId?: () => string; scopeOf?: (ctx: McpToolContext) => ResultScope | undefined; callerOf?: (ctx: McpToolContext) => CallerScope | undefined; delegated?: boolean } = {}) {
   const store = createPageStore(generateId);
   const catalog = createCatalogResultStorage(generateId);
   const run = {};
   let closed = false;
-  const callerScope = (ctx?: McpToolContext) => scopeOf ? ctx && scopeOf(ctx) : run;
+  function callerScope(ctx?: McpToolContext): CallerScope | undefined {
+    if (callerOf) return ctx && callerOf(ctx);
+    const scope = scopeOf ? ctx && scopeOf(ctx) : run;
+    return scope === undefined ? undefined : { scope };
+  }
   return {
     tool: createReadToolResult((id, ctx) => {
-      const scope = callerScope(ctx);
+      const scope = callerScope(ctx)?.scope;
       return scope === undefined ? undefined : store.read(scope, id) ?? catalog.read(scope, id);
     }),
     project({ result, ctx, oversize = 'refuse' }: {
@@ -114,13 +120,13 @@ export function createToolResultPages(_required: Record<string, never>, {
       // Late calls must not refill a closed store. Keep any specific failure already returned by the tool.
       if (closed) return result.isError === true ? result : pageFailure(
         'TOOL_RESULT_UNAVAILABLE', `The run closed before its tool result could be delivered. ${READ_INSTEAD}`);
-      const scope = callerScope(ctx);
+      const caller = callerScope(ctx);
       // Unbound callers have no authorized continuation channel.
-      if (scope === undefined) return result;
+      if (caller === undefined) return result;
+      const { scope, owner } = caller;
       const saveCatalog: SaveCatalog | undefined = oversize === 'catalog'
         ? result => saveCatalogResult(result, text => catalog.save(scope, text), { ctx, delegated })
         : undefined;
-      const owner = ctx === undefined ? undefined : ownerOf?.(ctx);
       return projectToolResult(result, (texts, chars) => store.save(scope, owner, texts, chars), delegated, saveCatalog);
     },
     clear(_required: Record<string, never>) { closed = true; store.clear(); catalog.clear(); },
