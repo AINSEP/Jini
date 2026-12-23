@@ -69,6 +69,29 @@ function missNextMessageUpdate(): void {
   });
 }
 
+it('redacts checkpoints and a terminal reply restored from an older checkpoint', async () => {
+  await setup();
+  const redactAssistantReply = ({ text }: { text: string }) => text.replaceAll('private value', '[hidden]');
+  const openLedger = () => createChatRunLedger({ kernel: f.kernel, isDaemonRunId }, { redactAssistantReply });
+  const input = progress({ content: 'A private value.', events: [
+    { kind: 'text', text: 'A private ' }, { kind: 'thinking', text: 'private ' },
+    { kind: 'text', text: 'value.' }, { kind: 'thinking', text: 'value' },
+  ] });
+  expect(await openLedger().checkpoint(input)).toBe(true);
+  expect(row().content).toBe('A [hidden].');
+  expect(events()).toEqual([{ kind: 'text', text: 'A [hidden].' }, { kind: 'thinking', text: '[hidden]' }]);
+
+  // A checkpoint saved before the policy was installed must also be safe at terminal recovery.
+  const oldLedger = createChatRunLedger({ kernel: f.kernel, isDaemonRunId });
+  expect(await oldLedger.checkpoint(input)).toBe(true);
+  const recovered = await openLedger().durable!.load({ messageId: run.messageId });
+  expect(recovered?.message.content).toBe(input.content);
+  expect(await openLedger().settle({ ...input, content: recovered!.message.content,
+    events: recovered!.message.events!, status: 'failed', endedAt: 42 })).toBe(true);
+  expect(row().content).toBe('A [hidden].');
+  expect(events()).toEqual([{ kind: 'text', text: 'A [hidden].' }, { kind: 'thinking', text: '[hidden]' }]);
+});
+
 describe('checkpoint memory bound (cause 3)', () => {
   it('never parses the saved events_json, even while only tools progress', async () => {
     const ledger = await setup({ events: [{ kind: 'text', text: 'saved' }, toolUse('t1')] });

@@ -32,6 +32,22 @@ const user = (id: string, createdAt: number): ChatMessage => ({ id, role: 'user'
 const answer = (id: string, createdAt: number, runId?: string): ChatMessage =>
   ({ id, role: 'assistant', content: id, createdAt, ...(runId ? { runId, runStatus: 'succeeded' } : {}) });
 
+it('redacts whole assistant text and thinking before appending to history', async () => {
+  f = runtimeFixture();
+  const store = createChatHistoryStore({ kernel: f.kernel, scope, isDaemonRunId }, {
+    redactAssistantReply: ({ text }) => text.replaceAll('private value', '[hidden]'),
+  });
+  await store.create({ id: 'c' });
+  const message: ChatMessage = { id: 'a', role: 'assistant', content: 'A private value.', events: [
+    { kind: 'text', text: 'A private ' }, { kind: 'thinking', text: 'private ' },
+    { kind: 'text', text: 'value.' }, { kind: 'thinking', text: 'value' },
+  ] };
+  await store.appendMessage({ conversationId: 'c', message });
+  expect(await store.message({ conversationId: 'c', messageId: 'a' })).toMatchObject({
+    content: 'A [hidden].', events: [{ kind: 'text', text: 'A [hidden].' }, { kind: 'thinking', text: '[hidden]' }],
+  });
+});
+
 describe('createChatHistoryStore legacy turn repair', () => {
   it('moves an orphan daemon answer after the earlier-clock question that follows it', async () => {
     expect(await transcript([answer('a', 10, 'daemon-1'), user('q', 9)])).toEqual(['q', 'a']);

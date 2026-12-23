@@ -550,3 +550,17 @@ For one release, `{ transport: 'gen-ui' }` in `AssistantTransportOptions` explic
 `useForkFromMessage` creates a conversation, saves its seed, and then selects it
 through host ports. Supply `summarize` to use a host model. AssistantDock uses the
 shared client's default fork handler when the host does not provide an override.
+
+### Assistant reply redaction at storage
+
+Pass an optional `redactAssistantReply: ({ text }) => string` to the owner-scoped chat
+store factory and to `createChatRunLedger`. Hosts that instantiate `createDurableRunStore`
+directly can pass the same option there. Use the same deterministic, idempotent policy at
+each entry point. The policy receives complete reply text or thinking available at that
+write, including checkpoints and recovered replies. It should handle sensitive prefixes
+that may appear in unfinished checkpoints. When redacted event text changes length or
+content, the saved copy groups that text at its first event so split values cannot survive
+in separate events. Tool and card events retain their ordering. This option covers the
+owner-scoped transcript and run projections. It leaves live streams, separate daemon logs,
+legacy stores, and existing history outside a new write as they are. When omitted, assistant
+reply persistence keeps its existing behavior.
