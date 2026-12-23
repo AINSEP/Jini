@@ -91,3 +91,19 @@ test("clearing the trace asks first, needs system.write and never widens a misty
   await assert.rejects(() => tool.handler(context({ before: "2026-01-01T00:00:00Z" })), /observability_invalid_timing_filter/);
   assert.equal(cleared.length, 1);
 });
+
+test("a read tool exists only when the reader has the read, needs system.read and parses its arguments", async () => {
+  const queries: unknown[] = [];
+  const permissions: unknown[] = [];
+  const none = { readTimings: async () => ({ rows: [], truncated: false }), readSlowest: async () => [], readExamples: async () => [] };
+  const registrations = buildObservabilityRegistrations({ workspaceId: "site", testErrorMessage,
+    authorize: async input => { permissions.push(input.permission); return { allowed: true, reason: "matched" }; },
+    traceTimings: { ...none, readFreezes: async query => { queries.push(query); return { rows: [], truncated: false }; } } });
+  const reads = registrations.map(entry => entry.descriptor.id).filter(id => id.startsWith("observability_read_"));
+  assert.deepEqual(reads.sort(), ["observability_read_examples", "observability_read_freezes", "observability_read_slowest", "observability_read_timings"]);
+  const tool = registrations.find(entry => entry.descriptor.id === "observability_read_freezes")!;
+  await tool.handler(context({ sinceIso: "2026-01-01T00:00:00Z", roles: ["server"] }));
+  assert.deepEqual(queries, [{ since: Date.parse("2026-01-01T00:00:00Z"), roles: ["server"] }]);
+  assert.deepEqual(permissions, ["system.read"]);
+  await assert.rejects(() => tool.handler(context({ since: "2026-01-01T00:00:00Z" })), /observability_invalid_read_input/);
+});

@@ -85,7 +85,7 @@ function queryOf(input: unknown): TraceTimingsQuery {
 
 /** The reader's own refusals (no file yet, an out-of-range filter) are the caller's to act on, so their
  * text and code are passed through. Anything else stays an internal failure. */
-async function read<T>(work: () => Promise<T>): Promise<T> {
+export async function readRefusalsAsInput<T>(work: () => Promise<T>): Promise<T> {
   try { return await work(); } catch (error) {
     const code = (error as { code?: unknown }).code;
     if (error instanceof Error && typeof code === "string" && code.startsWith("sqlite_trace_")) {
@@ -105,8 +105,8 @@ export async function runTimingTool(
 ): Promise<unknown> {
   const source = available(reader);
   const query = queryOf(input);
-  if (name === "observability_read_timings") return read(() => source.readTimings(query));
-  return { traces: await read(() => source.readSlowest(query)) };
+  if (name === "observability_read_timings") return readRefusalsAsInput(() => source.readTimings(query));
+  return { traces: await readRefusalsAsInput(() => source.readSlowest(query)) };
 }
 
 export const clearTraceTool: AgentToolDefinition = {
