@@ -15,7 +15,7 @@ const PREFIXED = [
   'DB_PASSWORD', 'db-password', 'dbPassword', 'DBPassword', '--password', 'MYSQL_PWD', 'JWT_SECRET',
   'STRIPE_API_KEY', 'openaiApiKey', 'GITHUB_TOKEN', 'slackToken', 'app_client_secret', 'session_cookie',
   'AWS_SECRET_ACCESS_KEY', 'aws_secret_access_key', 'secret_access_key', 'secretAccessKey', 'SecretAccessKey',
-  'secret-access-key', 'ssh_private_key',
+  'secret-access-key', 'ssh_private_key', 'PGPASSWORD',
 ];
 
 // Secrets that begin like code, a count or a field name.
@@ -37,6 +37,7 @@ const UNTOUCHED = [
   'confirmationToken: approval.confirmationToken });', 'const RunStoreToken = token<RunStore>({ id });',
   'dbPassword: readFromVault(name),', 'const actionToken = parts[index];', '"set_secret": {',
   'counts: { exact_secret: 2 }', 'generateToken: (input) => input',
+  'sessionCookie: { secure: true }', 'readCookie: () => document.cookie', 'has_cookie: true',
 ];
 
 describe('@jini-ai/core — redact — a secret label ending a longer name', () => {
@@ -60,6 +61,10 @@ describe('@jini-ai/core — redact — a secret label ending a longer name', () 
 
   it('masks a numeric token field', () => {
     expect(redactValue({ value: { otp_token: Number(digits) } })).toEqual({ otp_token: MASK });
+  });
+
+  it.each(['session_cookie', 'sessionCookie', 'SESSION_COOKIE'])('masks every pair of a %s header', (name) => {
+    expect(redact(`${name}: a=${value}; b=${second}`)).toBe(`${name}: ${MASK}`);
   });
 
   it('reads a closed call as code only after a gap', () => {

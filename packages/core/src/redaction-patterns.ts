@@ -157,7 +157,7 @@ export interface SecretRedactionOptions {
 // correlation ID uses uppercase hex and is meant to reach the model and be quoted to an
 // operator; delegated-tool-calls is the route segment named in delegated tool failures.
 // Matching the ENTIRE run keeps a secret glued onto either spelling redactable.
-const SECRET_LABELS = 'authorization|bearer|api[-_]?key|access[-_]?token|refresh[-_]?token|id[-_]?token|auth[-_]?token|client[-_]?secret|signing[-_]?secret|webhook[-_]?secret|password|passwd|pwd|secret|cookie';
+const SECRET_LABELS = 'authorization|bearer|api[-_]?key|access[-_]?token|refresh[-_]?token|id[-_]?token|auth[-_]?token|client[-_]?secret|signing[-_]?secret|webhook[-_]?secret|pgpassword|password|passwd|pwd|secret|cookie';
 // Keep historical URL categories and the bounded sanitizer's vocabulary stable.
 const SERIALIZED_SECRET_LABELS = `${SECRET_LABELS}|x[-_](?:goog[-_])?api[-_]?key|api key|token|set[-_]cookie|(?:private|access|secret)[-_]?key|secret[-_ ]?access[-_ ]?key`;
 export const EMPTY_QUOTED_ASSIGNMENT_RE = new RegExp(`\\b(?:${SERIALIZED_SECRET_LABELS})\\s*[:=]\\s*$`, 'i');
@@ -222,6 +222,9 @@ export const CUSTOM_AUTH_HEADER_RE = new RegExp(
 );
 // Cookie pairs belong to one header value, including pairs after a semicolon and a space.
 export const COOKIE_HEADER_RE = /\bcookie\s*:\s*([^\r\n]+)/gi;
+// The same under a longer name (`session_cookie`), where the value must open with a `name=` pair so
+// that code and settings stay readable. Every match must be passed to secretNamePosition.
+export const LONGER_COOKIE_HEADER_RE = /cookie\s*:\s*([^\s=;,{}()[\]<>"'`]{1,128}=(?![=>])[^\r\n]*)/gi;
 export const PROVIDER_API_KEY_QUERY = /([?&]key=)([^&\s"']+)/gi;
 // URL userinfo and signed query values have explicit credential context; unlike opaque runs,
 // they are safe to recognize in the conservative policy. Keep scheme/host and query names
