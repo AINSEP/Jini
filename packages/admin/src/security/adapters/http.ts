@@ -4,6 +4,7 @@ import type { CredentialTokenHint } from '@jini-ai/core/contracts/site/secrets-c
 import type { AdminCredentialCopyResult, AdminCredentialCopySource } from '@jini-ai/core/contracts/site/api-security-api-types';
 import type { AdminCustomConnectionInput, AdminCustomCredentialCategoryId, AdminCustomCredentialsSnapshot, AdminCustomCredentialSummary } from '@jini-ai/core/contracts/site/api-security-api-types';
 import type { CredentialKind, CredentialSummary, CredentialProvider, CredentialField, RequestOptions, CredentialCategory, RootKeyStatus, RootKeyResult, RootKeyPreview, RootKeyReveal, OtherCredentialSummary } from '../models.js';
+import { externalMcpStoresSecret, type ExternalMcpSecretPresence } from '../other-credentials.rules.js';
 type RawRow = Omit<CredentialSummary, 'kind' | 'providerId' | 'lastVerification'> & { providerId?: string };
 /** Explicit projection: a verify result never carries more than its declared fields. */
 function verificationOf({ verification: v }: { verification: AdminPublishCredentialVerification }, _optional = {}): AdminPublishCredentialVerification {
@@ -158,7 +159,12 @@ function maskedHint({ hint, tail }: { hint?: CredentialTokenHint | null | undefi
   return bare ? { tokenHint: { last4: bare.slice(-4) } } : {};
 }
 type SingleReply = { data: { isSet: boolean; updatedAt: string | null; tokenHint?: CredentialTokenHint | null; masked?: string | null } };
-type McpServerReply = { serverId: string; label: string; envNames: readonly string[]; builtIn?: boolean; accessTokenHint?: CredentialTokenHint | null };
+type McpServerReply = ExternalMcpSecretPresence & { serverId: string; label: string; builtIn?: boolean; accessTokenHint?: CredentialTokenHint | null };
+/** A server whose only secret is a token has no variable names to count; saying "none" would read as nothing stored. */
+function envNamesOf({ server }: { server: McpServerReply }): { envNames?: readonly string[] } {
+  const tokenOnly = server.envNames.length === 0 && (server.hasAccessToken === true || server.oauth?.hasStoredToken === true);
+  return tokenOnly ? {} : { envNames: Object.freeze([...server.envNames]) };
+}
 /** `tokenHints: true` projects the server's masked hints (P46 policy flag); off, no hint is read at all. */
 export function createHttpOtherCredentials({ transport, workspacePath }: { transport: SecurityTransportPort; workspacePath: string }, { mediaLabels = {}, tokenHints = false }: { mediaLabels?: Readonly<Record<string, string>>; tokenHints?: boolean } = {}): OtherCredentialsPort {
   const base = trimBase({ workspacePath });
@@ -174,7 +180,7 @@ export function createHttpOtherCredentials({ transport, workspacePath }: { trans
       if (store === 'site-assistant' || store === 'admin-byok') { const r = await request<SingleReply>(singles[store].path, 'GET', options); return r.data.isSet ? [{ store, id: store, label: singles[store].label, category: 'ai', configured: true, supportsReplace: true, updatedAt: r.data.updatedAt, ...hintOf({ hint: r.data.tokenHint, tail: r.data.masked }) }] : []; }
       if (store === 'media-provider') { const map = await request<MediaMap>(MEDIA_PROVIDERS_PATH, 'GET', options); return Object.entries(map).filter(([, entry]) => entry.apiKeyConfigured).map(([id, entry]) => ({ store, id, label: mediaLabels[id] ?? id, category: 'media' as CredentialCategory, configured: true, supportsReplace: true, ...hintOf({ hint: entry.apiKeyHint, tail: entry.apiKeyTail }) })); }
       // A host's built-in servers are not user credentials, so they are never listed (or removable) here.
-      const { servers } = await request<{ servers: readonly McpServerReply[] }>('/mcp-servers', 'GET', options); return servers.filter(s => !s.builtIn).map(s => ({ store, id: s.serverId, label: s.label, category: 'ai', configured: true, supportsReplace: false, envNames: Object.freeze([...s.envNames]), ...hintOf({ hint: s.accessTokenHint }) }));
+      const { servers } = await request<{ servers: readonly McpServerReply[] }>('/mcp-servers', 'GET', options); return servers.filter(s => !s.builtIn && externalMcpStoresSecret({ server: s })).map(s => ({ store, id: s.serverId, label: s.label, category: 'ai', configured: true, supportsReplace: false, ...envNamesOf({ server: s }), ...hintOf({ hint: s.accessTokenHint }) }));
     },
     async replace({ store, id, token }, options = {}) {
       if (!token.trim()) throw new Error('Enter a credential');

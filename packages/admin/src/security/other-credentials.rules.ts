@@ -15,6 +15,20 @@ export function otherStorePlaceholders({ rows, loaded }: { rows: readonly OtherC
 }
 /** A row's value fact: the masked hint when the server approved one, else an MCP env-name count in
  * whole-sentence plural forms, else plain "Configured". */
+/** The fields of one external server reply that say whether a secret is stored for it. */
+export interface ExternalMcpSecretPresence {
+  readonly envNames: readonly string[]; readonly hasAccessToken?: boolean; readonly accessTokenHint?: unknown;
+  readonly oauth?: { readonly hasStoredToken?: boolean } | undefined;
+}
+/**
+ * A configured server is not a saved credential: one that was never signed in and has no key stores
+ * nothing, and listing it reads as a saved token. A reply that says nothing about tokens at all
+ * (an older server) keeps its row, because absence there is not evidence.
+ */
+export function externalMcpStoresSecret({ server }: { server: ExternalMcpSecretPresence }, _optional: Record<string, never> = {}): boolean {
+  if (server.envNames.length > 0 || server.accessTokenHint || server.hasAccessToken || server.oauth?.hasStoredToken) return true;
+  return server.hasAccessToken === undefined && server.oauth === undefined;
+}
 export function otherValueFact({ row, t }: { row: OtherCredentialSummary; t: SecurityTranslator }, _optional: Record<string, never> = {}): string {
   if (row.tokenHint) return `••••${row.tokenHint.last4}`;
   if (!row.envNames) return t('otherConfigured');
