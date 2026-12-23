@@ -1,3 +1,7 @@
+## 0.7.49
+
+- Cancel an active hold-to-talk recording when text composition starts.
+
 ## 0.7.48
 
 - Keep the push-to-talk button at its normal size in narrow rows.

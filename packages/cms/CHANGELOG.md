@@ -1,3 +1,29 @@
+## 0.7.49
+
+- The warning about an unknown embed type in a page now names the type when it is a short, plain lowercase word. Any other text is left out of the log.
+
+- Reject supplied HTML when creating through the document-only post or page service.
+
+- Set or clear a video's WebVTT caption asset, language, and label from the media details dialog.
+
+- Return focus to the Embed button when the menu closes after an outside press.
+
+- Allow another field to receive focus when clicking it dismisses the Embed menu.
+
+- Use page wording when a page cannot be moved to Trash.
+
+- Let a draft page's automatic address follow its title until the address is edited or the page is first published.
+
+- The permanent-delete confirmation card no longer says twice that the delete cannot be undone. The warning line says it; the description now only asks the person to review the items.
+
+- Include video caption tracks when publishing their videos.
+
+- Read legacy and nested API refusals consistently and preserve incident references from either format.
+
+- Reserve the canonical host’s admin paths as redirect destinations across schemes and ports.
+
+- Show the old and new publisher when a site plugin replacement declares a different publisher, including at preview, install, and activation.
+
 ## 0.7.48
 
 - Tag new pagination cursors for the list that issued them and reject cursors tagged for another list. Existing untagged cursors can still resume pagination during an upgrade.

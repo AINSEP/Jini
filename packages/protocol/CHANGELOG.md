@@ -1,3 +1,11 @@
+## 0.7.49
+
+- Show each approval card of a batched call with its own outcome, also after the chat is reloaded. A card from an older chat that cannot be matched to an item reads "Cancelled" only when that is certain, and "Done" otherwise.
+
+- Support power and decimal rounding in live formulas and localized currency formatting for their results.
+
+- Read legacy and nested API refusals consistently and preserve incident references from either format.
+
 ## 0.7.48
 
 - Include the reserved-action marker in envelope validation errors for render receipt actions.

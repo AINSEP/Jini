@@ -1,3 +1,9 @@
+## 0.7.49
+
+- The restore screen shows the restore point's time in the viewer's time zone and describes what it counts in plain words.
+
+- Allow stopped database copies to preserve existing foreign-key violations and identify which verification check failed.
+
 ## 0.7.48
 
 - Tag new pagination cursors for the list that issued them and reject cursors tagged for another list. Existing untagged cursors can still resume pagination during an upgrade.

@@ -1,5 +1,11 @@
 # @jini-ai/cookie-consent
 
+## 0.7.49
+
+- Retry loading the consent policy on the next request if no policy has loaded yet. Concurrent requests share one read.
+
+- Cookie Consent warns while the published privacy page still carries the "ADD YOUR CONTACT EMAIL" prompt; it does not block publishing. Unmanaged content without a file name is now listed by its tag, so each finding says where it is.
+
 ## 0.7.48
 
 - Update HTML parsing and serialization to parse5 8.1.1.

@@ -1,3 +1,39 @@
+## 0.7.49
+
+- Format fractional chart values as percentages on axes, labels, and tooltips with an optional percent style.
+
+- Use the host’s CLI detection wording in the execution mode selector, with a neutral default.
+
+- Give compact agent cards equal heights in grids without expanded settings.
+
+- Show a visible keyboard focus ring on labelled post, collection entry, widget, and menu editor fields.
+
+- `ExecutionTab` loads its model list by itself again for a host that does not pass `credentialRead`. Waiting for the initial credential read and for a required key now happens only when that prop is forwarded, and `useExecutionCredential`'s `canDiscoverModels` is once more `false` only for a stored key that belongs to another endpoint.
+
+- Return focus to a nearby control after a dialog closes when its opener is gone.
+
+- Allow custom content in the header actions menu trigger and item buttons.
+
+- Show and edit once and cron schedules in routine forms while keeping the default picker focused on recurring schedules.
+
+- The schedule picker no longer offers a Once or Cron tab to a picker hook that has no setter for it, and a routine binding without `allowOnceAndCron` hands on none. A saved once or cron schedule is still named on the trigger.
+
+- The custom accent color picker has a pencil icon and a tooltip, so it no longer looks like a second copy of a swatch.
+
+- Saved connections show the chosen option's name instead of its stored code, a failed request to a hosted MCP server says so in plain words with the underlying cause, and the "not loaded" line reads correctly for one tool and no longer lists "*" as a tool.
+
+- The "saved" and error lines of the execution credential form now clear when the provider or endpoint changes.
+
+- Closing an Agent Plugin's memory dialog with unsaved text now asks before discarding it (close button, backdrop and Escape). A host that passes its own memory hook returns `dirty` to get the prompt. The preview modal no longer reacts to Escape pressed inside a dialog stacked on top of it.
+
+- Use theme tokens for settings font weights and the select chevron colour. A host changes the chevron colour with `--jini-ui-control-chevron-color`.
+
+- The source list now says why a load, removal or update failed: a host API error or a recognised refusal shows its own text, with its error id when there is one. Any other error keeps the generic sentence.
+
+- Translate the toast dismiss button and accessible label.
+
+- Wait for the saved credential check before listing models in Execution settings. When the provider requires a key and none is available, leave discovery idle.
+
 ## 0.7.48
 
 - Confirm dialogs for plugins and collection lifecycle actions put Cancel first and the action last, at the end of the row, like the shared confirm dialog. The notification sound and desktop settings show a switch instead of a grey On/Off text button.

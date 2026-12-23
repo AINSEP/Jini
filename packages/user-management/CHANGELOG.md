@@ -1,3 +1,13 @@
+## 0.7.49
+
+- Report attached key read failures separately from missing grants, and retain safe credential storage errors and their causes.
+
+- Explain when a saved authenticator cannot be read and point the person to a recovery code or passkey.
+
+- When purging a user, keep a frozen access policy and its permissions if another access key still references it.
+
+- A stored or typed name with an underscore, a capital or a dot (an email template field, a form answer key, a provider or plugin id) no longer crashes the screen that shows it. These names now pass through `agentHandleSegment` before becoming part of an agent handle. Names that were already valid keep the same handle.
+
 ## 0.7.48
 
 - Tag new pagination cursors for the list that issued them and reject cursors tagged for another list. Existing untagged cursors can still resume pagination during an upgrade.

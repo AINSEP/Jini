@@ -1,3 +1,13 @@
+## 0.7.49
+
+- Keep a stable calendar status line and show the add icon when a day is hovered or focused. Adjacent dates in the month grid use plain day numbers.
+
+- Format fractional chart values as percentages on axes, labels, and tooltips with an optional percent style.
+
+- Show failures from composer capability sources and allow retry while keeping available choices visible.
+
+- Closing an Agent Plugin's memory dialog with unsaved text now asks before discarding it (close button, backdrop and Escape). A host that passes its own memory hook returns `dirty` to get the prompt. The preview modal no longer reacts to Escape pressed inside a dialog stacked on top of it.
+
 ## 0.7.48
 
 - Installed plugins are no longer re-read on every call. An unchanged package is walked once per process (each listing still reads the directories, so installs, removals and edited manifests made by another process are seen), concurrent callers share one read, and a failed read is not kept. Listing or resolving one plugin reads only that plugin's folder. New on the lifecycle: `setAgentPluginsEnabled` applies many on/off decisions from one listing and writes only the ones that change something; `listInstalledAgentPluginsWithState` returns installed plugins with their verdict; `isAgentPluginEnabled` reads only the activation record; and `readAgentPluginsRevision` is a cheap cross-process value that changes when installed or switched plugins do (for the workspace or for one scope), and with installed skills when the host passes their folders as `skillRoots`. `listInstalledAgentPluginNames` returns ids and verdicts without reading a manifest or guide. It and `listInstalledAgentPluginsWithState` take `pluginId` (look up one) and `enabledOnly` (off plugins are not read). `findTrustedPluginPackages` takes `listed`, the unnarrowed result of `listInstalledAgentPluginsWithState`, to judge it without listing the disk again. `seedBundledAgentPlugins` takes `pruneSupersededBundled` (off by default) to remove earlier builds' revisions of bundled plugins. A copy is removed only when its files still pack to its own digest, so edited and user-installed copies stay, as does everything for a plugin with an unfinished update. Seeding no longer reads, hashes and packs a bundled plugin when neither its shipped folder nor its published copy changed since the last start, judged by a stat stamp of every file in both. Inside an `.asar` archive it always packs unless the host passes `sourceVersion`, which must change whenever the shipped files do.
