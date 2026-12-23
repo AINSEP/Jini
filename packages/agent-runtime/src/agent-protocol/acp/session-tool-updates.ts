@@ -3,6 +3,7 @@ import { createDsmlArtifactTextSuppressor } from './text-suppression.js';
 import type { UnknownRecord } from './types.js';
 import { isAcpCompletedStatus, isAcpTerminalFailureStatus, acpToolCallId, isAcpArtifactWriteLabel, isAcpArtifactWriteUpdate, acpArtifactWritePath } from './updates.js';
 import { type AcpSessionState, type AcpSessionEffects } from './session-types.js';
+import { mirrorNativeToolEvent } from './session-native-tools.js';
 // Mirror artifact-write tool calls into the daemon's canonical
 // tool_use/tool_result event shape so a run-artifacts scanner can see
 // ACP file writes. Without this, an ACP agent that emits only
@@ -35,7 +36,8 @@ export function mirrorArtifactWriteToolEvent({
   update: UnknownRecord;
   toolCallId: string | null;
 }, _optional: Record<string, never> = {}): void {
-  if (!toolCallId) return;
+  // A call already announced as the agent's own tool stays with that mirror to its end.
+  if (!toolCallId || state.acpNativeToolCalls.get(toolCallId)?.started) return;
   const isWriteCall = isAcpArtifactWriteLabel({ update }) || state.acpArtifactWriteToolCallIds.has(toolCallId);
   if (!isWriteCall) return;
   let st = state.acpArtifactRunEventState.get(toolCallId);
@@ -106,5 +108,6 @@ export function handleToolCallUpdate({
     state.acpArtifactWriteToolCallIds.add(toolCallId);
   }
   mirrorArtifactWriteToolEvent({ state, effects, update, toolCallId });
+  mirrorNativeToolEvent({ state, effects, update, toolCallId });
   updateDsmlSuppressorForToolCall({ state, update, toolCallId });
 }

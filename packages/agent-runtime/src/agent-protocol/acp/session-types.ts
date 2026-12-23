@@ -1,4 +1,5 @@
 import type { ExecutionProfile } from './types.js';
+import type { AcpNativeToolCall } from './session-native-tools.js';
 import type { RuntimeBuildOptions } from '@jini-ai/core/contracts/agents';
 import type { ArtifactTextSuppressor } from '@jini-ai/core/text';
 import type { JsonRpcId, UnknownRecord, AcpChildProcess } from './types.js';
@@ -168,6 +169,8 @@ export interface AcpSessionState {
   // across its frames and whether we have already mirrored it into canonical
   // tool_use/tool_result events. See `mirrorArtifactWriteToolEvent`.
   acpArtifactRunEventState: Map<string, { path: string | null; emitted: boolean }>;
+  /** The agent's own file and shell calls still being collected, see `mirrorNativeToolEvent`. */
+  acpNativeToolCalls: Map<string, AcpNativeToolCall>;
 }
 
 /**
