@@ -41,7 +41,7 @@ it('keeps the confirmation timer referenced so a command-line caller gets its re
   const child = launcher();
   const timers = vi.spyOn(globalThis, 'setTimeout');
   const opening = openBrowser({ url: 'http://example.test' }, { platform: 'linux' });
-  expect((timers.mock.results.at(-1)?.value as NodeJS.Timeout).hasRef()).toBe(true);
+  expect((timers.mock.results.at(-1)!.value as NodeJS.Timeout).hasRef()).toBe(true);
   child.emit('exit', 0);
   await opening;
   timers.mockRestore();
