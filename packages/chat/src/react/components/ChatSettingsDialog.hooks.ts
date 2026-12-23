@@ -50,6 +50,15 @@ export interface ChatStopOnExitPort {
   onChange(input: { on: boolean }): void;
 }
 /**
+ * The "Use multiple agents" switch. The host saves the value and applies it to the next run with
+ * `resolveMultipleAgents` (`@jini-ai/agent-runtime`), which turns the saved choice into the run's
+ * subagent permission and the instruction to use it.
+ */
+export interface ChatMultipleAgentsPort {
+  on: boolean; busy?: boolean; error?: string | null;
+  onChange(input: { on: boolean }): void;
+}
+/**
  * The host's chat history compaction setting (`createChatMaintenanceForKernel`'s
  * `historyCompaction`, on by default). The switch's info tip carries `HISTORY_COMPACTION_INFO`.
  */
@@ -74,6 +83,7 @@ export function useChatSettingsDialog(_required: Record<string, never>, _optiona
 export function useChatSettingsView(required: {
   displaySections: readonly ChatSettingsSection[]; permissions: ChatPermissionsPort; t?: (key: string) => string;
   alwaysOn?: ChatAlwaysOnPort | undefined;
+  multipleAgents?: ChatMultipleAgentsPort | undefined;
   historyCompaction?: ChatHistoryCompactionPort | undefined;
   stopOnExit?: ChatStopOnExitPort | undefined;
   agentHandle?: string | undefined;
@@ -83,10 +93,11 @@ export function useChatSettingsView(required: {
   const [tab, setTab] = useState<ChatSettingsTab>('display');
   const disabled = !permissions.canEdit || !!permissions.busy;
   const alwaysOn = alwaysOnView({ port: required.alwaysOn, t, descriptionId: `${id}-always-on` });
+  const multipleAgents = multipleAgentsView({ port: required.multipleAgents, t, descriptionId: `${id}-multiple-agents` });
   const historyCompaction = historyCompactionView({ port: required.historyCompaction, t, descriptionId: `${id}-history-compaction` });
   const stopOnExit = stopOnExitView({ port: required.stopOnExit, t, descriptionId: `${id}-stop-on-exit` });
   const behaviorRow = permissions.capabilities.some(item => item.tab === 'behavior');
-  const tabs = settingsTabs({ behavior: !!(alwaysOn || historyCompaction || stopOnExit) || behaviorRow, t, base: required.agentHandle });
+  const tabs = settingsTabs({ behavior: !!(alwaysOn || multipleAgents || historyCompaction || stopOnExit) || behaviorRow, t, base: required.agentHandle });
   return { t, permissions,
     ...activeTab({ tab, tabs }), tabs,
     setTab: (next: string) => setTab(tabs.find(entry => entry.id === next)?.id ?? 'display'),
@@ -103,6 +114,7 @@ export function useChatSettingsView(required: {
       description: t('Turn every capability below on or off at once.'),
       onCheckedChange: ({ checked }: { checked: boolean }) => { if (!disabled) permissions.onChange({ enabled: checked }); } },
     alwaysOn,
+    multipleAgents,
     stopOnExit,
     historyCompaction,
     capabilities: permissions.capabilities.map(item => ({ ...item, tab: item.tab ?? 'permissions', descriptionId: `${id}-${item.key}`,
@@ -141,6 +153,15 @@ function stopOnExitView({ port, t, descriptionId }: { port: ChatStopOnExitPort |
   const disabled = !!port.busy;
   return { label: t('Stop AI chat when you exit chat assistant'), checked: !!port.on, disabled, descriptionId,
     description: t('Stops the current reply when you close the chat assistant.'), error: port.error ?? null,
+    onCheckedChange: ({ checked }: { checked: boolean }) => { if (!disabled) port.onChange({ on: checked }); } };
+}
+
+/** The multiple agents switch, absent when the host offers no port; its explanation is an info tip. */
+function multipleAgentsView({ port, t, descriptionId }: { port: ChatMultipleAgentsPort | undefined; t: (key: string) => string; descriptionId: string }) {
+  if (!port) return undefined;
+  const disabled = !!port.busy;
+  return { label: t('Use multiple agents'), checked: port.on, disabled, descriptionId,
+    tooltip: t('When this is on, the main agent can use subagents for work.'), error: port.error ?? null,
     onCheckedChange: ({ checked }: { checked: boolean }) => { if (!disabled) port.onChange({ on: checked }); } };
 }
 

@@ -3,7 +3,7 @@ import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react
 import { TabBar } from '@jini-ai/ui/tab-strip';
 import { agentHandleProps } from '@jini-ai/core/agent-handles';
 import { closeLightboxDialog, InfoTip, openLightboxDialog } from '@jini-ai/ui/admin-widgets';
-import { useChatSettingsView, type ChatAlwaysOnPort, type ChatHistoryCompactionPort, type ChatPermissionsPort, type ChatSettingsSection, type ChatStopOnExitPort } from './ChatSettingsDialog.hooks.js';
+import { useChatSettingsView, type ChatAlwaysOnPort, type ChatHistoryCompactionPort, type ChatMultipleAgentsPort, type ChatPermissionsPort, type ChatSettingsSection, type ChatStopOnExitPort } from './ChatSettingsDialog.hooks.js';
 import { ChatSettingsSegmented } from './ChatSettingsSegmented.js';
 
 /** One switch row, with optional inline description and help beside the control and label.
@@ -46,6 +46,8 @@ export function ChatSettingsDialog({ useChatSettingsViewHook = useChatSettingsVi
   personalCliToolsFetch?: typeof globalThis.fetch;
   /** The chat's Always on setting; absent hides the switch (hosts without live chats). */
   alwaysOn?: ChatAlwaysOnPort;
+  /** "Use multiple agents" under Agent behavior, with an info tip; absent hides the switch (agents without subagents). */
+  multipleAgents?: ChatMultipleAgentsPort;
   /** The host's history compaction setting; absent hides the switch. Its info tip carries `HISTORY_COMPACTION_INFO`. */
   historyCompaction?: ChatHistoryCompactionPort;
   /** "Stop AI chat when you exit chat assistant" under Agent behavior; absent hides the switch. */
@@ -185,6 +187,7 @@ function renderBehavior(vm: ReturnType<typeof useChatSettingsView>) {
   return <>
     <div className="jini-chat-settings-behavior">
       {vm.alwaysOn && renderPortSwitch(vm.alwaysOn)}
+      {vm.multipleAgents && renderPortSwitch(vm.multipleAgents)}
       {vm.stopOnExit && renderPortSwitch(vm.stopOnExit)}
       {renderMovedRows(vm)}
     </div>
@@ -193,11 +196,14 @@ function renderBehavior(vm: ReturnType<typeof useChatSettingsView>) {
 }
 
 /** A host setting saved through its own port, with that port's save error under it. */
-function renderPortSwitch(view: NonNullable<ReturnType<typeof useChatSettingsView>['stopOnExit']>) {
+function renderPortSwitch(view: {
+  label: string; checked: boolean; disabled: boolean; descriptionId: string; error: string | null;
+  description?: string; tooltip?: string; onCheckedChange: (input: { checked: boolean }) => void;
+}) {
   return <div>
     <SettingSwitch label={view.label} checked={view.checked} disabled={view.disabled}
       onChange={checked => view.onCheckedChange({ checked })}
-      description={view.description} descriptionId={view.descriptionId} />
+      description={view.description} descriptionId={view.descriptionId} tooltip={view.tooltip} />
     {view.error && <p role="alert" className="jini-chat-settings-error">{view.error}</p>}
   </div>;
 }
