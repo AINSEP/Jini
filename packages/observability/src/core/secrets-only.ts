@@ -54,27 +54,42 @@ const AUTH_HEADER_VALUE_RE = new RegExp(
   "gi",
 );
 
-const ASSIGNMENT_START = String.raw`(?<![A-Za-z0-9])(${LABELED_SECRET_LABELS})(\s*=\s*)`;
+/** Where a label starts and its separator ends: groups 1 and 2 of every assignment rule. */
+interface NamedStart {
+  readonly start: string;
+  readonly flags: string;
+}
+
+const WHOLE_NAME: NamedStart = { start: String.raw`(?<![A-Za-z0-9])(${LABELED_SECRET_LABELS})(\s*=\s*)`, flags: "gi" };
+
+// `dbPassword`, `clientSecret`, `DBPassword`: a label that is the last step of a camel-case name. The case is the
+// boundary, so these rules run without `i`. Paging and tokenizer names (`nextPageToken`) are not credentials.
+const CAMEL_NAME = String.raw`(?:(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z]))` +
+  String.raw`(?!(?<=[Nn]ext|[Pp]rev|[Pp]revious|[Pp]age|[Cc]ontinuation|[Ss]ync|[Rr]esume|[Ss]top|[Pp]ad|[Ee]os|[Bb]os|[Uu]nk|[Ss]ep|[Cc]ls|[Mm]ax|[Mm]in)Token)` +
+  "(?:Password|Passwd|Pwd|Secret|Token|ApiKey|APIKey|AccessKey|PrivateKey)";
+const CAMEL_CLOSED = String.raw`(${CAMEL_NAME}(?:\\?["'])?)(\s*[:=]\s*)`;
+// `currentPwd: /srv/app` is a working directory.
+const NOT_A_DIRECTORY = String.raw`(?!(?<=Pwd\\?["']?\s{0,4}[:=]\s{0,4})~?/)`;
 
 /** Assignment form only — never a bare prose colon (`password: must be...` is untouched). `keep`
  *  adds a lookahead for values to leave alone. A value behind `\"` belongs to the quoted rules. */
 function assignmentRule(keep: string): BuiltInRule {
   return {
     kind: "labeled_secret",
-    pattern: new RegExp(String.raw`${ASSIGNMENT_START}(?!\[REDACTED)(?!\\["'])${keep}([^\s"'&,;})]+)`, "gi"),
+    pattern: new RegExp(String.raw`${WHOLE_NAME.start}(?!\[REDACTED)(?!\\["'])${keep}([^\s"'&,;})]+)`, WHOLE_NAME.flags),
     replacement: `$1$2[REDACTED:labeled_secret]`,
   };
 }
 
 /** `label="value"`: the quotes stay and only the value is masked. The closing quote is never
  *  consumed, so a value cut off before it is masked to the end of its line and no further. */
-function quotedAssignmentRules(keep: string): readonly BuiltInRule[] {
+function quotedAssignmentRules(keep: string, { start, flags }: NamedStart): readonly BuiltInRule[] {
   const rule = (opening: string, character: string): BuiltInRule => ({
     kind: "labeled_secret",
     // A value that is one whole marker was already masked. A marker with more text beside it is
     // masked again: `"sk-…;hunter2"` would otherwise keep `hunter2`.
     pattern: new RegExp(
-      String.raw`${ASSIGNMENT_START}${opening}(?!\[REDACTED:[\w:-]+\](?:\3|[\r\n]|$))${keep}(?:${character})+`, "gi",
+      String.raw`${start}${opening}(?!\[REDACTED:[\w:-]+\](?:\3|[\r\n]|$))${keep}(?:${character})+`, flags,
     ),
     replacement: `$1$2$3[REDACTED:labeled_secret]`,
   });
@@ -85,10 +100,29 @@ function quotedAssignmentRules(keep: string): readonly BuiltInRule[] {
   ];
 }
 
+/** Unquoted values under a camel-case name. Glued to `=`, any value but a switch or small count is taken.
+ * Spaced or after `:` it must be one long word that does not read as a call or member reference. */
+function camelBareRules(keep: string): readonly BuiltInRule[] {
+  const rule = (start: string, value: string): BuiltInRule => ({
+    kind: "labeled_secret",
+    pattern: new RegExp(String.raw`${start}(?!\[REDACTED)${NOT_A_DIRECTORY}${value}`, "g"),
+    replacement: `$1$2[REDACTED:labeled_secret]`,
+  });
+  const word = String.raw`[^\s"'\\&,;})]`;
+  const ordinary = String.raw`(?!(?:true|false|null|undefined|none|yes|no|on|off|\d{1,3})(?![^\s"'\\&,;)\]}.]))`;
+  return [
+    rule(`(${CAMEL_NAME})(=)`, String.raw`${ordinary}${keep}(${word}+)`),
+    rule(CAMEL_CLOSED, String.raw`(?![A-Za-z_$][\w$]{0,63}[.(\[<])${keep}(${word}{12,})`),
+  ];
+}
+
 // `password={pwd}` is a template naming its variable: a bare name in braces, with no digits and
 // nothing but punctuation after it (or nothing but the braces inside quotes), stays. `{hunter2}` is masked.
 const assignmentRules = (keep: { readonly bare: string; readonly quoted: string }): readonly BuiltInRule[] =>
-  [assignmentRule(keep.bare), ...quotedAssignmentRules(keep.quoted)];
+  [
+    assignmentRule(keep.bare), ...quotedAssignmentRules(keep.quoted, WHOLE_NAME),
+    ...camelBareRules(keep.bare), ...quotedAssignmentRules(keep.quoted, { start: CAMEL_CLOSED, flags: "g" }),
+  ];
 const ASSIGNMENT_RULES = assignmentRules({ bare: "", quoted: "" });
 const PLACEHOLDER_KEEPING_RULES = assignmentRules({
   bare: String.raw`(?!\{[A-Za-z_]+\}[.,;!)\]}"']*(?:[\s&]|$))`,
