@@ -3,6 +3,7 @@ import { sql } from "kysely";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { openSqlite } from "../../__tests__/helpers.js";
 import { closeSqliteConnection, sqliteKernel } from "../sqlite/index.js";
+import { openNodeSqliteClient } from "../sqlite/node-client.js";
 
 function connection() {
   const db = openSqlite(":memory:", {});
@@ -36,7 +37,9 @@ test("a connection observeNativeSqlite already wraps records each statement once
 });
 
 test.each([false, true])("records streamed rows once at completion, cancellation or failure (wrapped: %s)", async (wrapped) => {
-  const db = connection();
+  const db = openNodeSqliteClient(":memory:");
+  onTestFinished(() => closeSqliteConnection({ source: db }));
+  db.exec("CREATE TABLE notes (body TEXT)");
   db.exec("INSERT INTO notes VALUES ('first'), ('second')");
   const observability = recorder();
   const source = wrapped ? observeNativeSqlite({ db: db as unknown as SqliteDb, tables: ["notes"] }, { observability }) : db;
