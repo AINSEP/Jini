@@ -114,7 +114,8 @@ function changeField({ draft, change, saved, locale }: {
       draft.fields = draft.fields.filter(({ id }) => id !== field.id);
       break;
     case 'edit':
-      replaceField(draft, { id: field.id, ...change.field });
+      // The printed words belong to the spot the field was placed on: an edit neither drops nor rewrites them.
+      replaceField(draft, { ...change.field, id: field.id, caption: field.caption });
       break;
     case 'apply':
       applyValue(draft, field, change, saved, locale);
@@ -202,7 +203,8 @@ type Placement = NonNullable<SigningBatch['placements']>[number];
 type Ownership = { automatic: Owned; explicit: Owned };
 
 /** The value a newly placed field starts with. A batch never writes another signer's signing date. */
-function placedValue(field: PdfSigningField, { initialValue, caption }: Pick<Placement, 'initialValue' | 'caption'>, owned: Ownership, at: string) {
+function placedValue(field: PdfSigningField, initialValue: Placement['initialValue'], owned: Ownership, at: string) {
+  const { caption } = field;
   if (field.kind !== 'date') return initialValue;
   if (initialValue === undefined) {
     return dateSignedLabel.test(field.label ?? caption ?? 'Date signed') && owned.automatic(field) ? localSigningDate(at) : undefined;
@@ -215,14 +217,14 @@ function placedFields({ current, batch, ownership, at, locale }: {
   current: PdfSigningDraft; batch: SigningBatch; ownership: (fields: PdfSigningField[]) => Ownership; at: string; locale?: string | undefined;
 }): PdfSigningField[] {
   const existingBlanks = new Set(current.fields.flatMap(({ blank }) => blank ? [blank.id] : []));
-  const placed = (batch.placements ?? []).map(({ initialValue, caption, ...properties }) => {
+  const placed = (batch.placements ?? []).map(({ initialValue, ...properties }) => {
     if (properties.blank && existingBlanks.has(properties.blank.id)) throw new CommandRefusal('INPUT', 'A field already uses that blank. Use its fieldId instead.');
     if (properties.blank) existingBlanks.add(properties.blank.id);
-    return { field: { ...properties, id: randomUUID() }, initialValue, caption };
+    return { field: { ...properties, id: randomUUID() }, initialValue };
   });
   const owned = ownership([...current.fields, ...placed.map(({ field }) => field)]);
-  return placed.map(({ field, ...start }) => {
-    const value = placedValue(field, start, owned, at);
+  return placed.map(({ field, initialValue }) => {
+    const value = placedValue(field, initialValue, owned, at);
     if (isMark(field.kind)) {
       if (!batch.marks || value !== undefined) throw new CommandRefusal('INPUT', 'Leave signature or initials blanks out of fill-only requests, and never supply a signature as text.');
       return field;
@@ -241,7 +243,8 @@ function planValues({ fields, values, owned, at, locale }: {
     if (updates.has(fieldId)) throw new CommandRefusal('INPUT', 'Give only one value per signing field.');
     const before = emptyTarget(fields, fieldId);
     if (isMark(before.kind)) throw new CommandRefusal('INPUT', 'Use a saved signature or initials for this field.');
-    if (before.kind === 'date' && mayBeSigningDate(before.label) && !owned(before)) throw new CommandRefusal('INPUT', notOwnersDate);
+    // A field saved without a caption is judged by its label alone: the page is not read again here.
+    if (before.kind === 'date' && mayBeSigningDate(before.label, before.caption) && !owned(before)) throw new CommandRefusal('INPUT', notOwnersDate);
     updates.set(fieldId, { before, after: { ...before, value: fieldValue(before, value, at, locale) } });
   }
   return updates;

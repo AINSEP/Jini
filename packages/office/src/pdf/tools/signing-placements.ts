@@ -18,8 +18,10 @@ export function resolveBlank(signing: Pick<PdfSigningService, 'blank'>, id: stri
   const blank = signing.blank(id, blankId);
   if (!blank) throw new CommandRefusal('INPUT', 'placements.blankId is unavailable for this PDF. Read pdf.find_text again and use a returned blankId.');
   if (properties.dateFormat && properties.kind !== 'date') throw new CommandRefusal('INPUT', 'Only a date placement can specify dateFormat.');
-  const label = properties.label ?? printedDateLabel(properties.kind, blank.caption);
-  const named = { ...properties, ...(label && { label }) };
+  const caption = blankCaption(signing, id, blankId);
+  const label = properties.label ?? printedDateLabel(properties.kind, caption);
+  // Stored with the field, so a later value is judged by the printed words too and not only by the name given here.
+  const named = { ...properties, ...(label && { label }), ...(caption && { caption }) };
   if (blank.checkbox) {
     // The printed box is itself printed content, so there is nothing to move away from.
     if (properties.kind !== 'checkbox') throw new CommandRefusal('INPUT', 'This blankId is a printed checkbox. Use kind checkbox with value true.');
