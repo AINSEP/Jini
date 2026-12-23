@@ -20,9 +20,8 @@ jobs:
     with:
       checksum: ${{ needs.build.outputs.checksum }}
 
-  release-candidate:
-    # The reusable workflow succeeds only after its checks and every workspace-tests matrix shard pass.
-    needs: [build, full-suites]
+  contracts:
+    needs: build
     # Pinned: Playwright 1.58.2 cannot install Chromium on ubuntu-latest (26.04) — remove when Playwright supports it.
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -53,10 +52,37 @@ jobs:
           CANVAS_CHROMIUM_BIN: google-chrome
         run: node --test scripts/browser-tests/canvas.test.mjs scripts/browser-tests/diagram.test.mjs
 
+  packed-install:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/restore-build
+        with:
+          checksum: ${{ needs.build.outputs.checksum }}
+
+      - run: pnpm check:packed-install
+
+  candidate-import:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/restore-build
+        with:
+          checksum: ${{ needs.build.outputs.checksum }}
+
       - run: pnpm exec tsx scripts/publish-pending.ts --plan
       - run: pnpm guard:plugins
       - run: pnpm guard:plugins:catalog
-      - run: pnpm check:packed-install
       - run: pnpm guard:plugins:packed
 
       - name: Pack candidate
@@ -114,4 +140,22 @@ jobs:
 
           await import('@jini-ai/cms/presentation/html');
           await import('@jini-ai/agent-plugins/cloudflare/lib/forms.mjs');
+          NODE
+
+  release-candidate:
+    # A skipped dependency would otherwise skip this gate and leave a green workflow.
+    if: ${{ always() }}
+    needs: [build, full-suites, contracts, packed-install, candidate-import]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every candidate job
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          node --input-type=module - <<'NODE'
+          for (const [name, job] of Object.entries(JSON.parse(process.env.NEEDS))) {
+            if (job.result === 'success') continue;
+            console.error(name, job.result);
+            process.exitCode = 1;
+          }
           NODE
