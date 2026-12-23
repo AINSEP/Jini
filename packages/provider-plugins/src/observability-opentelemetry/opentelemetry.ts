@@ -42,6 +42,7 @@ import {
 } from "@jini-ai/core/contracts/observability";
 import type { ObservabilityConfigEnabled, ObservabilityProviderContext, SpanScopePort, TraceSpanPort } from "./contract.js";
 import { createOtelObservabilityPort, type ExporterFactory, type TraceSpanKind, type TracerPort, type TracerProviderFactory } from "./otel-port.js";
+import { exportAttributes, type AllowedAiFields } from "../export-attributes.js";
 import { createProviderTelemetryReporter, type DescribeTelemetryFailure, type ProviderTelemetryOptions } from "../telemetry-reporter.js";
 import { trimCharsEnd } from '@jini-ai/core/text';
 
@@ -58,6 +59,8 @@ export interface OtelAdapterOptions extends ProviderTelemetryOptions {
   endpoint?: string | undefined;
   /** Host attribution (e.g. which site sent the span), added to the resource; `service.name` stays the host's. */
   resourceAttributes?: Readonly<Record<string, string>>;
+  /** What may be sent about AI work: model, tool names, tokens. Absent sends none of them. */
+  aiFields?: AllowedAiFields | undefined;
 }
 
 /**
@@ -294,7 +297,8 @@ function createMetrics({ config, context }: { config: ObservabilityConfigEnabled
       if (name.length > 255) return;
       provider ??= createMetricProvider({ config, describeTelemetryFailure: context.describeTelemetryFailure }, options);
       RECORD_METRIC[kind]({ meter: provider.getMeter(config.tracerName), name, value,
-        settings: unit === undefined ? {} : { unit }, attributes: context.redactOperationAttributes({ attributes }) });
+        settings: unit === undefined ? {} : { unit },
+        attributes: context.redactOperationAttributes({ attributes: exportAttributes(attributes, { aiFields: options.aiFields }) }) });
     },
     async shutdown() { closed = true; await provider?.shutdown(); },
   };
@@ -313,7 +317,7 @@ export function createOtelObservabilityAdapter({ config, context, scope }: { con
   const reporter = createProviderTelemetryReporter({ endpoint: config.endpoint, describeTelemetryFailure: context.describeTelemetryFailure }, options);
   const { shutdown, ...factories } = createOtelFactories({ describeTelemetryFailure: context.describeTelemetryFailure }, options);
   const metrics = createMetrics({ config, context }, options);
-  const port = { ...createOtelObservabilityPort({ config, ...factories }, { scope, helpers: { errorType: context.errorType, redactOperationAttributes: context.redactOperationAttributes, redactLabel: context.redactLabel }, ...(options.exportEnabled === true ? { metric: metrics.metric } : {}) }), metric: metrics.metric, supportsMetric: true };
+  const port = { ...createOtelObservabilityPort({ config, ...factories }, { scope, aiFields: options.aiFields, helpers: { errorType: context.errorType, redactOperationAttributes: context.redactOperationAttributes, redactLabel: context.redactLabel }, ...(options.exportEnabled === true ? { metric: metrics.metric } : {}) }), metric: metrics.metric, supportsMetric: true };
   reporter.initialized({ message: options.exportEnabled === true ? "OpenTelemetry exporting" : "OpenTelemetry export disabled" });
   return { port, dispose: async () => {
     try { await Promise.all([shutdown(), metrics.shutdown()]); reporter.result({ phase: "shutdown", outcome: "ok" }); }

@@ -108,7 +108,8 @@ function startOpenTelemetryAdapter(required: Parameters<typeof createOtelObserva
  * @param required `{ serviceName, tracerName?, endpoint?, tracesEndpoint?, auth?, username?, token?, headers? }`; credentials are
  *   `token` (+ `username`; see {@link otlpAuthHeaders}) and/or `headers` (object or the card's `Name=Value,…` text). `tracerName` defaults to `serviceName`. `attribution.attributes`
  *   (host-named, e.g. which site) go on every span's resource.
- * @param optional `{ context, scope, exportEnabled?, spanProcessors?, metricReaders? }`: `context` is diagnostics' helpers as the
+ * @param optional `{ context, scope, exportEnabled?, aiFields?, spanProcessors?, metricReaders? }`: `aiFields`
+ *   (`{ model, toolNames, tokens }`, each false when absent) says what may be sent about AI work; `context` is diagnostics' helpers as the
  *   domain's provider contract registers them, `scope` the host's active-span scope; explicit host permission
  *   (defaults false) and SDK test seams. Denied instances keep local tracing without exporters.
  * @returns `{ port, dispose }`. @throws OpenTelemetryProviderConfigError at initialize when `context` or `scope` is incomplete;
@@ -130,7 +131,8 @@ export function createOpenTelemetryProvider(required: Readonly<Record<string, un
   const resourceAttributes = attributionOf({ value: required.attribution }).attributes;
   const options: OtelAdapterOptions = { exportEnabled: optional.exportEnabled === true, endpoint, metricReaders, ...(headers ? { headers } : {}), ...(spanProcessors ? { spanProcessors } : {}), resourceAttributes,
     signal: optional.signal as AbortSignal | undefined,
-    reportTelemetry: optional.reportTelemetry as OtelAdapterOptions['reportTelemetry'], info: optional.info as OtelAdapterOptions['info'] };
+    reportTelemetry: optional.reportTelemetry as OtelAdapterOptions['reportTelemetry'], info: optional.info as OtelAdapterOptions['info'],
+    aiFields: optional.aiFields as OtelAdapterOptions['aiFields'] };
   const { port, dispose } = startOpenTelemetryAdapter({ config, context, scope }, options);
   return { port, dispose: (_required: Record<string, never>, _optional: Record<string, never> = {}) => dispose() };
 }

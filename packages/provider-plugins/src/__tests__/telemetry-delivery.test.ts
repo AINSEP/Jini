@@ -80,8 +80,8 @@ it("provider factory options reach both sanitized initialization logs exactly on
   expect(() => broken.result({ phase: "export", outcome: "failed", error: new Error("private") })).not.toThrow();
 });
 
-it("the default Sentry provider sends the actual fixed diagnostic exception with traces at zero", async () => {
-  const items: { type: string; payload: { exception?: { values: { value: string }[] } } }[] = [];
+it("the default Sentry provider sends the fixed diagnostic exception, without its message, with traces at zero", async () => {
+  const items: { type: string; payload: { tags?: Record<string, string>; exception?: { values: { value?: string }[] } } }[] = [];
   const transport = (options: Parameters<typeof createTransport>[0]) => createTransport(options, async request => {
     const lines = String(request.body).split("\n").filter(Boolean);
     for (let i = 1; i + 1 < lines.length; i += 2) items.push({ type: JSON.parse(lines[i]!).type, payload: JSON.parse(lines[i + 1]!) });
@@ -92,7 +92,8 @@ it("the default Sentry provider sends the actual fixed diagnostic exception with
   await tracker.trace({ name: "telemetry.test", run: async () => tracker.error({ error: new Error("Tovu test error — safe to ignore") }, { context: { operation: "telemetry.test" } }) });
   await resource.dispose({});
   expect(items.map(item => item.type)).toEqual(["event"]);
-  expect(items[0]!.payload.exception!.values.map(value => value.value)).toEqual(["Tovu test error — safe to ignore"]);
+  expect(items[0]!.payload.exception!.values.map(value => value.value ?? "")).toEqual([""]);
+  expect(items[0]!.payload.tags).toMatchObject({ operation: "telemetry.test" });
 });
 
 it.each([200, 401, 429])("Sentry export reports the actual HTTP %i without endpoint credentials", async statusCode => {

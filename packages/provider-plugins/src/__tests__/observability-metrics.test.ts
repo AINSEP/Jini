@@ -38,7 +38,7 @@ test('revocation drops queued OTLP traces and metrics; a fresh factory still flu
   } finally { await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }
 });
 
-test("the SDK aggregates counter increments, defaults to last-value gauge, and exports histogram units and safe attributes", async () => {
+test("the SDK aggregates counter increments, defaults to last-value gauge, and exports histogram units and only listed attributes", async () => {
   const exporter = new InMemoryMetricExporter(AggregationTemporality.CUMULATIVE);
   const reader = new PeriodicExportingMetricReader({ exporter, exportIntervalMillis: 60_000, exportTimeoutMillis: 5000 });
   const before = metrics.getMeterProvider();
@@ -50,8 +50,8 @@ test("the SDK aggregates counter increments, defaults to last-value gauge, and e
     tracker.metric({ name: "jobs", value: 3 }, { kind: "counter", unit: "{job}" });
     tracker.metric({ name: "queue", value: 7 });
     tracker.metric({ name: "queue", value: 4 });
-    tracker.metric({ name: "latency", value: 10 }, { kind: "histogram", unit: "ms", attributes: { credential: "AKIA" + "A".repeat(16), queue: "publish" } });
-    tracker.metric({ name: "latency", value: 30 }, { kind: "histogram", unit: "ms", attributes: { credential: "AKIA" + "A".repeat(16), queue: "publish" } });
+    tracker.metric({ name: "latency", value: 10 }, { kind: "histogram", unit: "ms", attributes: { credential: "AKIA" + "A".repeat(16), queue: "publish", jobName: "publish" } });
+    tracker.metric({ name: "latency", value: 30 }, { kind: "histogram", unit: "ms", attributes: { credential: "AKIA" + "A".repeat(16), queue: "publish", jobName: "publish" } });
     await reader.forceFlush();
     const [batch] = exporter.getMetrics();
     assert.ok(batch);
@@ -70,7 +70,7 @@ test("the SDK aggregates counter increments, defaults to last-value gauge, and e
     assert.equal(queue.dataPoints[0]!.value, 4);
     assert.ok(latency.dataPointType === DataPointType.HISTOGRAM);
     assert.equal(latency.descriptor.unit, "ms");
-    assert.deepEqual(latency.dataPoints[0]!.attributes, { credential: "[REDACTED:credential]", queue: "publish" });
+    assert.deepEqual(latency.dataPoints[0]!.attributes, { jobName: "publish" });
     assert.equal(latency.dataPoints[0]!.value.count, 2);
     assert.equal(latency.dataPoints[0]!.value.sum, 40);
     assert.equal(metrics.getMeterProvider(), before);

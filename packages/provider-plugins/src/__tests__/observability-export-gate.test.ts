@@ -34,7 +34,7 @@ test.each([
     expect(resource.port.reportError({ error: browserError, context: { operation: 'admin.browser.error' } })).toBeUndefined();
     resource.port.reportError({ error: new Error('manual test'), context: { operation: 'telemetry.test' } });
     resource.port.trackOperation({ name: 'site.publish' }).end({ outcome: 'completed', failed: false });
-    expect(Boolean(resource.port.crashUpload)).toBe(allowed);
+    expect(resource.port.crashUpload).toBeUndefined();
   } finally { await resource.dispose({}); }
   expect(recording.sends.length > 0).toBe(allowed);
 });

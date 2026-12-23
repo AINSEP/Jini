@@ -1,6 +1,9 @@
 /** The OpenTelemetry semantic-convention mapping for the observability port: spans, attributes and
  * exception events over injected, OTel-shaped factory ports. Vendor code lives in its provider, so the
- * vendor-neutral port package never names OTel. */
+ * vendor-neutral port package never names OTel.
+ *
+ * Nothing a person typed is meant to leave: no message, a closed list of attribute names, values that
+ * look like names from code, and AI details only as `aiFields` allows. Cost is never sent. */
 import type {
  ExporterFactory, ObservabilityConfigEnabled, ObservabilityHelpers, SpanScopePort,
  TraceSpanKind, TraceSpanPort, TracerPort, TracerProviderFactory,
@@ -9,14 +12,23 @@ import {
  traceIdsFromTraceparent,
  type AgentRunStatus, type AgentRunTrackingOutcome, type FinishedOperation, type ObservabilityPort, type TraceIds,
 } from '@jini-ai/core/contracts/observability';
+import { exportAttributes, exportId, exportName, type AllowedAiFields } from '../export-attributes.js';
 
 
 export type { ExporterFactory, TraceSpanKind, TracerPort, TracerProviderFactory } from './contract.js';
 interface OtelAdapterDependencies {
  config: ObservabilityConfigEnabled; exporterFactory: ExporterFactory; tracerProviderFactory: TracerProviderFactory;
 }
-interface OtelAdapterOptions { scope?: SpanScopePort; helpers: ObservabilityHelpers; metric?: ObservabilityPort["metric"]; }
+interface OtelAdapterOptions { scope?: SpanScopePort; helpers: ObservabilityHelpers; metric?: ObservabilityPort["metric"]; aiFields?: AllowedAiFields | undefined; }
 type Attributes = Record<string, string | number>;
+
+/** Names the engine itself writes on finished work, beyond the list every adapter shares. */
+const ENGINE_ATTRIBUTES = [
+ 'db.system', 'db.operation', 'db.table', 'http.method', 'http.route', 'http.status_code', 'http.request.method',
+ 'url.scheme', 'server.address', 'server.port', 'http.response.status_code', 'error.type', 'gen_ai.agent.name',
+];
+const ENGINE_IDS = ['agent.run.id', 'http.request_id'];
+const TOKEN_ATTRIBUTES = ['gen_ai.usage.input_tokens', 'gen_ai.usage.output_tokens'];
 
 /** Decode before classifying; malformed encodings and non-label segments fail closed.
  * Only short alphabetic route words survive; ids, emails and opaque tokens become placeholders.
@@ -70,7 +82,27 @@ function once<O>(handler: (outcome: O) => void): (outcome: O) => void {
 
 interface OtelCtx {
  readonly tracer: TracerPort; readonly scope: SpanScopePort | undefined; readonly helpers: ObservabilityHelpers; readonly reportedSpans: WeakSet<TraceSpanPort>;
- readonly metric: ObservabilityPort["metric"] | undefined;
+ readonly metric: ObservabilityPort["metric"] | undefined; readonly aiFields: AllowedAiFields;
+}
+
+/** What of a caller's attributes goes on a span. */
+function spanAttributes({ ctx, attributes }: { ctx: OtelCtx; attributes: Readonly<Record<string, unknown>> }, { exactSecrets }: { exactSecrets?: readonly string[] | undefined } = {}): Attributes {
+ const also = ctx.aiFields.tokens === true ? [...ENGINE_ATTRIBUTES, ...TOKEN_ATTRIBUTES] : ENGINE_ATTRIBUTES;
+ const ids = ENGINE_IDS.flatMap(name => {
+  const id = exportId(attributes[name], { exactSecrets });
+  return id === undefined ? [] : [[name, id] as const];
+ });
+ return ctx.helpers.redactOperationAttributes({ attributes: { ...exportAttributes(attributes, { aiFields: ctx.aiFields, exactSecrets, also }), ...Object.fromEntries(ids) } });
+}
+
+/** `invoke_agent <id>` is the one operation name the engine builds with a space in it. */
+function spanName(name: string): string {
+ const agent = name.startsWith('invoke_agent ') ? exportName(name.slice('invoke_agent '.length)) : undefined;
+ return agent ? `invoke_agent ${agent}` : exportName(name) ?? (name.startsWith('invoke_agent') ? 'invoke_agent' : 'operation');
+}
+
+function outcomeLabel({ ctx, outcome }: { ctx: OtelCtx; outcome: string }): string {
+ return exportName(ctx.helpers.redactLabel({ text: outcome })) ?? 'error';
 }
 
 /** Sets final attributes and ends, preserving an exception already recorded by reportError.
@@ -115,8 +147,9 @@ function sampledParent({ traceparent }: { traceparent: string | undefined }): { 
 
 function trackRequest({ ctx, input, requestId, traceparent }: { ctx: OtelCtx; input: RequestInput; requestId?: string; traceparent?: string }): ReturnType<ObservabilityPort['trackRequest']> {
  // The id the response echoes is recorded on the span, so a reported id finds its trace.
+ const sentId = exportId(requestId);
  const span = start({ ctx, name: input.method, kind: 'server', attributes: {
-  'http.method': input.method, 'http.target': 'unmatched', ...(requestId ? { 'http.request.id': requestId } : {}),
+  'http.method': input.method, 'http.target': 'unmatched', ...(sentId ? { 'http.request.id': sentId } : {}),
  } }, sampledParent({ traceparent }));
  return { ...(requestId ? { requestId } : {}), run: runIn({ ctx, span }), end: once((outcome: RequestEnd) => {
   // Routing finishes after startSpan, so open with a provisional name and assign the final
@@ -135,9 +168,10 @@ function trackDbQuery({ ctx, system }: { ctx: OtelCtx; system: string }): Return
  const span = start({ ctx, name: 'db', kind: 'client', attributes: { 'db.system.name': system } });
  return { run: runIn({ ctx, span }), end: once(({ operation, table, error }) => {
   // Same provisional-name timing as requests: the query is built inside the tracked body.
-  const op = operation.toUpperCase();
-  span.updateName({ name: table ? `${op} ${table}` : op });
-  finishWithOutcome({ ctx, span, attributes: { 'db.operation.name': op, ...(table ? { 'db.collection.name': table } : {}) } }, { error });
+  const op = exportName(operation.toUpperCase()) ?? 'QUERY';
+  const from = exportName(table);
+  span.updateName({ name: from ? `${op} ${from}` : op });
+  finishWithOutcome({ ctx, span, attributes: { 'db.operation.name': op, ...(from ? { 'db.collection.name': from } : {}) } }, { error });
  }) };
 }
 
@@ -151,13 +185,17 @@ function trackOutboundCall({ ctx, method, url }: { ctx: OtelCtx; method: string;
  }) };
 }
 
+function countCompleted({ ctx, name, failed }: { ctx: OtelCtx; name: string; failed: boolean }): void {
+ ctx.metric?.({ name: 'operation.completed', value: 1 }, { kind: 'counter', attributes: { 'operation.name': name, 'operation.failed': failed ? 1 : 0 } });
+}
+
 function trackOperation({ ctx, name, attributes = {}, traceparent }: { ctx: OtelCtx; name: string; attributes?: Attributes; traceparent?: string }): ReturnType<ObservabilityPort['trackOperation']> {
- const { redactOperationAttributes, redactLabel } = ctx.helpers;
- const span = start({ ctx, name, kind: 'internal', attributes: redactOperationAttributes({ attributes }) }, traceparent ? { traceparent } : {});
+ const operationName = spanName(name);
+ const span = start({ ctx, name: operationName, kind: 'internal', attributes: spanAttributes({ ctx, attributes }) }, traceparent ? { traceparent } : {});
  return { run: runIn({ ctx, span }), traceIds: () => span.ids?.(), end: once(({ outcome, failed, attributes: settled = {} }) => {
   // The feature decides what counts as failure; its outcome label doubles as the error type.
-  finish({ ctx, span, attributes: redactOperationAttributes({ attributes: { ...settled, 'operation.outcome': outcome } }) }, failed ? { failure: redactLabel({ text: outcome }) } : {});
-  ctx.metric?.({ name: 'operation.completed', value: 1 }, { kind: 'counter', attributes: { 'operation.name': name, 'operation.failed': failed ? 1 : 0 } });
+  finish({ ctx, span, attributes: spanAttributes({ ctx, attributes: { ...settled, 'operation.outcome': outcome } }) }, failed ? { failure: outcomeLabel({ ctx, outcome }) } : {});
+  countCompleted({ ctx, name: operationName, failed });
  }) };
 }
 
@@ -165,12 +203,12 @@ function trackOperation({ ctx, name, attributes = {}, traceparent }: { ctx: Otel
  * active span here belongs to the delivery, not to the work. */
 function recordFinished({ ctx, operation }: { ctx: OtelCtx; operation: FinishedOperation }): void {
  const { kind, name, startedAt, durationMs, outcome, failed, attributes = {}, traceparent } = operation;
- const { redactOperationAttributes, redactLabel } = ctx.helpers;
- const span = ctx.tracer.startSpan({ name, kind: 'internal', startTime: startedAt,
-  attributes: redactOperationAttributes({ attributes: { ...attributes, 'operation.kind': kind, 'operation.outcome': outcome } }),
+ const operationName = spanName(name);
+ const span = ctx.tracer.startSpan({ name: operationName, kind: 'internal', startTime: startedAt,
+  attributes: spanAttributes({ ctx, attributes: { ...attributes, 'operation.kind': kind, 'operation.outcome': outcome } }),
  }, traceparent ? { traceparent } : {});
- finish({ ctx, span, attributes: {} }, { endTime: startedAt + Math.max(0, durationMs), ...(failed ? { failure: redactLabel({ text: outcome }) } : {}) });
- ctx.metric?.({ name: 'operation.completed', value: 1 }, { kind: 'counter', attributes: { 'operation.name': name, 'operation.failed': failed ? 1 : 0 } });
+ finish({ ctx, span, attributes: {} }, { endTime: startedAt + Math.max(0, durationMs), ...(failed ? { failure: outcomeLabel({ ctx, outcome }) } : {}) });
+ countCompleted({ ctx, name: operationName, failed });
 }
 
 function correlatedSpan({ scope, trace }: { scope: SpanScopePort | undefined; trace: TraceIds | undefined }): TraceSpanPort | undefined {
@@ -186,20 +224,32 @@ function validLink(trace: TraceIds | undefined): trace is TraceIds {
   && /^(?!0{16}$)[a-f0-9]{16}$/.test(trace.spanId);
 }
 
-function reportError({ ctx, error, context }: { ctx: OtelCtx; error: unknown; context: Parameters<ObservabilityPort['reportError']>[0]['context'] }): boolean {
- const { errorType, redactOperationAttributes } = ctx.helpers;
+type ErrorContext = Parameters<ObservabilityPort['reportError']>[0]['context'];
+
+/** The names a report puts on a span. The error itself contributes its type and nothing else. */
+function reportedNames({ ctx, error, context }: { ctx: OtelCtx; error: unknown; context: ErrorContext }): { operation: string; type: string; incidentId: string | undefined } {
+ const { exactSecrets } = context;
+ const label = context.incidentId ? exportName(context.label, { exactSecrets }) : undefined;
+ return {
+  operation: exportName(context.operation, { exactSecrets }) ?? 'unknown',
+  type: label ?? exportName(ctx.helpers.errorType({ error }), { exactSecrets }) ?? 'Error',
+  incidentId: exportId(context.incidentId, { exactSecrets }),
+ };
+}
+
+function reportError({ ctx, error, context }: { ctx: OtelCtx; error: unknown; context: ErrorContext }): boolean {
  try {
   // Inside a tracker's run() the exception lands on that tracker's span; elsewhere it is its own
   // short root span. Type only, never the message: the same export rule errorType documents.
   const active = correlatedSpan({ scope: ctx.scope, trace: context.trace });
   // Explicit IDs can come from a sibling provider. A link preserves correlation without assuming parentage or sampling.
   const link = validLink(context.trace) ? context.trace : undefined;
+  const { operation, type, incidentId } = reportedNames({ ctx, error, context });
   const span = active ?? start({
-   ctx, name: `error ${context.operation}`, kind: 'internal',
-   attributes: redactOperationAttributes({ attributes: context.attributes ?? {} }),
+   ctx, name: `error ${operation}`, kind: 'internal',
+   attributes: spanAttributes({ ctx, attributes: context.attributes ?? {} }, { exactSecrets: context.exactSecrets }),
   }, { root: true, ...(link ? { link } : {}) });
-  const type = context.incidentId && context.label ? context.label : errorType({ error });
-  span.addEvent({ name: 'exception', attributes: { 'exception.type': type, 'operation.name': context.operation, ...(context.incidentId ? { 'incident.id': context.incidentId } : {}) } });
+  span.addEvent({ name: 'exception', attributes: { 'exception.type': type, 'operation.name': operation, ...(incidentId ? { 'incident.id': incidentId } : {}) } });
   span.setAttribute({ name: 'error.type', value: type });
   span.setStatus({ code: 'error', description: type });
   ctx.reportedSpans.add(span);
@@ -214,23 +264,24 @@ function reportError({ ctx, error, context }: { ctx: OtelCtx; error: unknown; co
 function agentUsageAttributes({ usage }: { usage: AgentRunTrackingOutcome['usage'] }, _optional = {}): Attributes {
  const attributes: Attributes = {};
  if (!usage) return attributes;
- // Unreported usage stays absent; a reported zero is still usage, and pricing is never estimated.
+ // Unreported usage stays absent; a reported zero is still usage.
  for (const [name, value] of [['gen_ai.usage.input_tokens', usage.inputTokens], ['gen_ai.usage.output_tokens', usage.outputTokens]] as const) {
   if (value !== undefined && Number.isInteger(value) && value >= 0) attributes[name] = value;
  }
- if (usage.costUsd !== undefined && Number.isFinite(usage.costUsd) && usage.costUsd >= 0) attributes['gen_ai.usage.cost_usd'] = usage.costUsd;
  return attributes;
 }
 
-function trackAgentRun({ ctx, runId, conversationId, agentName, traceparent }: { ctx: OtelCtx; runId: string; conversationId?: string; agentName?: string; traceparent?: string }): ReturnType<ObservabilityPort['trackAgentRun']> {
+function trackAgentRun({ ctx, runId, agentName, traceparent }: { ctx: OtelCtx; runId: string; agentName?: string; traceparent?: string }): ReturnType<ObservabilityPort['trackAgentRun']> {
  const startedAt = ctx.metric ? performance.now() : 0;
+ const agent = exportName(agentName);
+ const sentRunId = exportId(runId);
  // A run outlives the request that started it, so it is its own trace rather than a long child.
- const span = start({ ctx, name: agentName ? `invoke_agent ${agentName}` : 'invoke_agent', kind: 'internal', attributes: {
-  'gen_ai.operation.name': 'invoke_agent', ...(agentName ? { 'gen_ai.agent.name': agentName } : {}),
-  ...(conversationId ? { 'gen_ai.conversation.id': conversationId } : {}), 'agent.run.id': runId,
+ const span = start({ ctx, name: agent ? `invoke_agent ${agent}` : 'invoke_agent', kind: 'internal', attributes: {
+  'gen_ai.operation.name': 'invoke_agent', ...(agent ? { 'gen_ai.agent.name': agent } : {}), ...(sentRunId ? { 'agent.run.id': sentRunId } : {}),
  } }, { root: true, ...(traceparent ? { traceparent } : {}) });
  return { run: runIn({ ctx, span }), end: once(({ status, error, usage }) => {
-  finishWithOutcome({ ctx, span, attributes: { 'agent.run.status': status, ...agentUsageAttributes({ usage }) } }, { error, ...(FAILED_RUN_STATUSES.has(status) ? { softFailure: status } : {}) });
+  const tokens = ctx.aiFields.tokens === true ? agentUsageAttributes({ usage }) : {};
+  finishWithOutcome({ ctx, span, attributes: { 'agent.run.status': status, ...tokens } }, { error, ...(FAILED_RUN_STATUSES.has(status) ? { softFailure: status } : {}) });
   ctx.metric?.({ name: 'agent.run.duration', value: performance.now() - startedAt }, { kind: 'histogram', unit: 'ms' });
   ctx.metric?.({ name: 'agent.run.completed', value: 1 }, { kind: 'counter', attributes: { 'agent.run.status': status } });
  }) };
@@ -239,13 +290,13 @@ function trackAgentRun({ ctx, runId, conversationId, agentName, traceparent }: {
 /** Builds request, DB, outbound, agent-run and operation spans, and exception events for reported errors, through injected provider/exporter factories.
  * @param required Explicit config and structural factories. Hosts wrap their SDK here.
  * @param options Domain helpers (redaction and error labels, handed over as the factory context) and optional host scope storage; with it, spans started inside a tracker's run() are its children.
- * @returns One adapter whose spans end once, with final names, redacted attributes and error status.
+ * @returns One adapter whose spans end once, with final names, listed attributes and error status.
  * @throws Provider/exporter errors propagate during setup. No globals or SDK imports are used.
  */
-export function createOtelObservabilityPort({ config, exporterFactory, tracerProviderFactory }: OtelAdapterDependencies, { scope, helpers, metric }: OtelAdapterOptions): ObservabilityPort {
+export function createOtelObservabilityPort({ config, exporterFactory, tracerProviderFactory }: OtelAdapterDependencies, { scope, helpers, metric, aiFields = {} }: OtelAdapterOptions): ObservabilityPort {
  const exporter = exporterFactory.create({ endpoint: config.endpoint });
  const provider = tracerProviderFactory.create({ serviceName: config.serviceName, exporter });
- const ctx: OtelCtx = { tracer: provider.getTracer({ name: config.tracerName }), scope, helpers, metric, reportedSpans: new WeakSet<TraceSpanPort>() };
+ const ctx: OtelCtx = { tracer: provider.getTracer({ name: config.tracerName }), scope, helpers, metric, aiFields, reportedSpans: new WeakSet<TraceSpanPort>() };
  return {
   supportsMetric: false,
   activeTraceIds: (_required = {}, _optional = {}) => scope?.active()?.ids?.(),
@@ -258,6 +309,7 @@ export function createOtelObservabilityPort({ config, exporterFactory, tracerPro
   trackOperation: ({ name, attributes, traceparent }) => trackOperation({ ctx, name, ...(attributes ? { attributes } : {}), ...(traceparent ? { traceparent } : {}) }),
   recordFinished: (operation) => recordFinished({ ctx, operation }),
   reportError: ({ error, context }) => reportError({ ctx, error, context }),
-  trackAgentRun: ({ runId }, { conversationId, agentName, traceparent } = {}) => trackAgentRun({ ctx, runId, ...(conversationId ? { conversationId } : {}), ...(agentName ? { agentName } : {}), ...(traceparent ? { traceparent } : {}) }),
+  // The conversation id is not sent: it ties runs to one person.
+  trackAgentRun: ({ runId }, { agentName, traceparent } = {}) => trackAgentRun({ ctx, runId, ...(agentName ? { agentName } : {}), ...(traceparent ? { traceparent } : {}) }),
  };
 }

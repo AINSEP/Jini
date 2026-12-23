@@ -34,7 +34,7 @@ test("noop: trackOperation returns one shared frozen tracker and reportError doe
 
 test("otel: an operation is one internal span carrying its attributes and outcome; a non-failed outcome leaves status unset", () => {
   const exporter = new InMemorySpanExporter();
-  const port = createPort(CONFIG, exporter);
+  const port = createPort(CONFIG, exporter, { aiFields: { toolNames: true } });
   port.trackOperation({ name: "tool.call", attributes: { "tool.id": "pages_list" } }).end({ outcome: "denied", failed: false });
   const [span] = exporter.getFinishedSpans();
   assert.equal(span?.name, "tool.call");
@@ -46,13 +46,14 @@ test("otel: an operation is one internal span carrying its attributes and outcom
 test("otel: a failed outcome sets error status and error.type to the outcome label; end is once-only", () => {
   const exporter = new InMemorySpanExporter();
   const tracker = createPort(CONFIG, exporter).trackOperation({ name: "tool.call" });
-  tracker.end({ outcome: "timed-out", failed: true, attributes: { "tool.error_kind": "internal" } });
+  tracker.end({ outcome: "timed-out", failed: true, attributes: { jobName: "publish", "tool.error_kind": "internal" } });
   tracker.end({ outcome: "completed", failed: false });
   assert.equal(exporter.getFinishedSpans().length, 1);
   const [span] = exporter.getFinishedSpans();
   assert.equal(span?.status.code, "error");
   assert.equal(span?.attributes["error.type"], "timed-out");
-  assert.equal(span?.attributes["tool.error_kind"], "internal");
+  assert.equal(span?.attributes["jobName"], "publish");
+  assert.equal(span?.attributes["tool.error_kind"], undefined, "a name outside the closed list is not sent");
 });
 
 test.each([false, true])("otel: an operation records one completion with failed=%s despite repeated end", (failed) => {

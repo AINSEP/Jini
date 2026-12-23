@@ -13,6 +13,11 @@
  * `captureException`) and leaves request/DB/outbound/agent-run signals to the OpenTelemetry adapter
  * (no-op here). When both are configured, the host fans out to both (diagnostics' fan-out).
  *
+ * NOTHING A PERSON TYPED IS SENT: an error goes as its type, its code and source file positions,
+ * never its message; names and attributes pass `../export-attributes.ts`, so provider, model and tool
+ * names go only when the host allows them in `aiFields`. Native crash uploads hold process memory,
+ * so this adapter does not offer them.
+ *
  * PROCESS-WIDE STATE IS THE HOST'S, never this adapter's (review 2026-10-25 #5):
  * - Never `Sentry.init()`: init installs a process-wide client and default integrations (global
  *   handlers, auto-instrumentation) — the same "never take over process-wide registration" rule
@@ -42,7 +47,7 @@ import {
 } from "@jini-ai/core/contracts/observability";
 import { createProviderTelemetryReporter, type ProviderTelemetryOptions } from "../telemetry-reporter.js";
 import { redactSecrets } from '@jini-ai/core';
-import { trimCharsEnd } from '@jini-ai/core/text';
+import { exportAttributes, exportId, exportName, type AllowedAiFields } from '../export-attributes.js';
 
 export interface SentryConfigEnabled {
   enabled: true; dsn: string; environment?: string; tracesSampleRate: number;
@@ -57,6 +62,8 @@ type SentryClient = Pick<NodeClient, "close" | "getOptions">;
 export interface SentryAdapterOptions extends ProviderTelemetryOptions {
   /** Host policy, separate from configuration and consent. Missing permission denies export. */
   exportEnabled?: boolean;
+  /** Which AI details may be sent. Absent sends no provider, model or tool name. */
+  aiFields?: AllowedAiFields;
   /** Test seam: a transport that records envelopes instead of sending them. */
   transport?: NodeOptions["transport"];
   /** A client the host already initialized: reused as-is, never closed by `dispose`. */
@@ -93,46 +100,50 @@ function sanitizedFrames(stack: string | undefined): SentryFrame[] {
   });
 }
 
-function sanitizedException({ error, context }: ErrorReport, helpers: SentryProviderContext): { sanitized: Error; frames: SentryFrame[] } {
-  const { describeReportedError } = helpers;
-  const { type } = describeReportedError({ error });
-  const redact = (input: string): string => redactSecrets({ input }, { exactSecrets: context.exactSecrets ?? [] });
-  // Redact before the diagnostics helper caps text. The copy deliberately drops causes and custom fields.
-  const copy = typeof error === 'string' ? redact(error) : error instanceof Error ? new Error(redact(error.message)) : error;
-  if (copy instanceof Error && error instanceof Error) copy.stack = redact(error.stack ?? '');
-  const { message, stack } = describeReportedError({ error: copy });
-  const frames = sanitizedFrames(stack);
-  const sanitized = new Error(message);
-  sanitized.name = redact(type);
+/** A code names the failure without repeating what a person typed. */
+function errorCode({ error, context }: ErrorReport): string {
+  return exportName((error as { code?: unknown } | null | undefined)?.code, context) ?? '';
+}
+
+/** The stack with the message taken out first, so no line of it can be read as a frame. */
+function framesOf({ error, context }: ErrorReport): SentryFrame[] {
+  if (!(error instanceof Error) || typeof error.stack !== 'string') return [];
+  const stack = error.message === '' ? error.stack : error.stack.replaceAll(error.message, '');
+  return sanitizedFrames(redactSecrets({ input: stack }, { exactSecrets: context.exactSecrets ?? [] }));
+}
+
+/** The copy holds the type, the code and the frames; the message, causes and custom fields stay here. */
+function sanitizedException(report: ErrorReport, helpers: SentryProviderContext): { sanitized: Error; frames: SentryFrame[] } {
+  const { error, context } = report;
+  const { type } = helpers.describeReportedError({ error });
+  const frames = framesOf(report);
+  const sanitized = new Error(errorCode(report));
+  sanitized.name = exportName(type, context) ?? 'Error';
   const lines = [...frames].reverse().map(frame => `    at ${frame.filename}:${frame.lineno ?? 1}:${frame.colno ?? 1}`);
-  // The SDK parses this again. Keeping the message out of the stack header prevents a multiline message from adding frames.
+  // The SDK parses this again, so the header is fixed and only the frames follow it.
   sanitized.stack = ['Error', ...lines].join('\n');
   return { sanitized, frames };
 }
 
-function reportAttributes({ context, helpers }: { context: ErrorReport['context']; helpers: SentryProviderContext }): Record<string, string | number> {
-  const { attributes = {}, exactSecrets = [] } = context;
-  const redact = (input: string): string => redactSecrets({ input }, { exactSecrets });
-  // A provider may be loaded by a host whose attribute helper only knows standing redaction rules.
-  const safe = Object.entries(attributes).filter(([name]) => redact(name) === name)
-    .map(([name, value]) => [name, typeof value === 'string' ? redact(value) : value] as const);
-  return helpers.redactOperationAttributes({ attributes: Object.fromEntries(safe) });
-}
+interface Allowed { readonly helpers: SentryProviderContext; readonly aiFields: AllowedAiFields | undefined }
 
-function captureReport(report: ErrorReport, helpers: SentryProviderContext): void {
+function captureReport(report: ErrorReport, { helpers, aiFields }: Allowed): void {
   const { context } = report;
+  const { exactSecrets } = context;
   const { sanitized, frames } = sanitizedException(report, helpers);
-  const details = { ...(context.level ? { level: context.level } : {}), tags: { operation: context.operation }, contexts: {
-    operation: reportAttributes({ context, helpers }),
+  const attributes = exportAttributes(context.attributes ?? {}, { aiFields, exactSecrets });
+  const details = { ...(context.level ? { level: context.level } : {}), tags: { operation: exportName(context.operation, context) ?? 'unknown' }, contexts: {
+    operation: helpers.redactOperationAttributes({ attributes }),
     ...(context.trace ? { otel: { trace_id: context.trace.traceId, span_id: context.trace.spanId } } : {}),
   } };
-  if (context.incidentId === undefined) {
+  const incidentId = exportId(context.incidentId, context);
+  if (incidentId === undefined) {
     captureException(sanitized, details);
     return;
   }
-  const type = context.label === undefined ? undefined : redactSecrets({ input: context.label }, { exactSecrets: context.exactSecrets ?? [] }).slice(0, 128);
+  const type = exportName(context.label, context);
   captureEvent({ ...details, exception: { values: [{
-    ...(type === undefined ? {} : { type }), value: context.incidentId,
+    ...(type === undefined ? {} : { type }), value: incidentId,
     ...(frames.length === 0 ? {} : { stacktrace: { frames } }),
   }] } });
 }
@@ -151,23 +162,11 @@ function privateClient({ config, transport, exportEnabled }: { config: SentryCon
   });
 }
 
-/** Derive the native endpoint without exposing a DSN's optional secret key. Invalid DSN: absent.
- * @complexity O(n) in DSN length; configuration only, with no network or global registration. */
-function minidumpEndpoint({ dsn }: { dsn: string }, _options = {}): string | undefined {
-  try {
-    const url = new URL(dsn);
-    const parts = trimCharsEnd({ text: url.pathname, chars: '/' }).split('/');
-    const project = parts.pop();
-    if (!/^https?:$/.test(url.protocol) || !url.username || !/^\d+$/.test(project ?? '')) return undefined;
-    return `${url.protocol}//${url.host}${parts.join('/')}/api/${project}/minidump/?sentry_key=${encodeURIComponent(decodeURIComponent(url.username))}`;
-  } catch { return undefined; }
-}
-
 /**
  * @param required The configuration and diagnostics' helpers as the host binds them (`context`); never imported here.
  * @param options Host export permission, SDK seams and local diagnostics. Missing permission denies.
  * @returns `{ port, dispose }`: allowed operations/errors reach Sentry; denied errors still admit
- *   locally, and native upload configuration is withheld;
+ *   locally;
  *   `dispose` flushes and closes a private client, removes its constructor's flush listeners and
  *   never throws; private clients are never initialized globally.
  * @throws SDK construction errors (an invalid DSN) during setup.
@@ -179,23 +178,19 @@ export function createSentryObservabilityAdapter({ config, context: helpers }: {
   const reporter = createProviderTelemetryReporter({ endpoint: config.dsn, describeTelemetryFailure: helpers.describeTelemetryFailure }, options);
   const transport: NonNullable<NodeOptions["transport"]> = createSentryTransport(options, reporter);
   const client = (options.client ?? privateClient({ config, transport, exportEnabled })) as NodeClient;
-  const submitURL = exportEnabled ? minidumpEndpoint({ dsn: config.dsn }) : undefined;
   const active = new AsyncLocalStorage<Span>();
   // A span keeps the scope it started in, so tags set here reach its transaction as well as exceptions.
   const inClient = <T>(fn: () => T): T => withScope((scope) => { scope.setClient(client); scope.setTags(config.tags ?? {}); return fn(); });
   const port: ObservabilityAdapter["port"] = {
     // Numeric metrics have no matching configured Sentry pipeline; inherit the port's no-op.
     ...createNoopObservabilityPort({}),
-    ...(submitURL ? { crashUpload({ release, environment }: { release: string; environment: string }, _options = {}) {
-      return { submitURL, globalExtra: { sentry: JSON.stringify({ release, environment }) } };
-    } } : {}),
-    trackOperation: createSentryOperationTracker({ exportEnabled, active, helpers, inClient }),
+    trackOperation: createSentryOperationTracker({ exportEnabled, active, helpers, aiFields: options.aiFields, inClient }),
     reportError(report) {
       // Denied export is still an admitted local handoff, preserving request deduplication.
       if (!exportEnabled && !owned) return undefined;
       try {
         const span = active.getStore();
-        const capture = (): void => captureReport(report, helpers);
+        const capture = (): void => captureReport(report, { helpers, aiFields: options.aiFields });
         inClient(() => (span ? withActiveSpan(span, capture) : capture()));
         return undefined;
       } catch {
@@ -214,15 +209,17 @@ export function createSentryObservabilityAdapter({ config, context: helpers }: {
   };
 }
 
-function createSentryOperationTracker({ exportEnabled, active, helpers, inClient }: { exportEnabled: boolean; active: AsyncLocalStorage<Span>; helpers: SentryProviderContext; inClient: <T>(fn: () => T) => T }): ObservabilityAdapter['port']['trackOperation'] {
+function createSentryOperationTracker({ exportEnabled, active, helpers, aiFields, inClient }: Allowed & { exportEnabled: boolean; active: AsyncLocalStorage<Span>; inClient: <T>(fn: () => T) => T }): ObservabilityAdapter['port']['trackOperation'] {
+  const safeAttributes = (attributes: Readonly<Record<string, unknown>>) => helpers.redactOperationAttributes({ attributes: exportAttributes(attributes, { aiFields }) });
   return ({ name, attributes = {} }) => {
     // A host-owned enabled client must never receive denied spans. Work still runs locally.
     if (!exportEnabled) return createNoopObservabilityPort({}).trackOperation({ name, attributes });
     const parentSpan = active.getStore();
-    const safe = helpers.redactOperationAttributes({ attributes });
+    const safe = safeAttributes(attributes);
+    const spanName = exportName(name) ?? 'operation';
     const span = inClient(() => (parentSpan
-      ? startInactiveSpan({ name, op: name, attributes: safe, parentSpan })
-      : startNewTrace(() => startInactiveSpan({ name, op: name, attributes: safe, forceTransaction: true }))));
+      ? startInactiveSpan({ name: spanName, op: spanName, attributes: safe, parentSpan })
+      : startNewTrace(() => startInactiveSpan({ name: spanName, op: spanName, attributes: safe, forceTransaction: true }))));
     let ended = false;
     return {
       run: (fn) => active.run(span, fn),
@@ -230,8 +227,8 @@ function createSentryOperationTracker({ exportEnabled, active, helpers, inClient
       end({ outcome, failed, attributes: settled = {} }) {
         if (ended) return;
         ended = true;
-        span.setAttributes(helpers.redactOperationAttributes({ attributes: { ...settled, "operation.outcome": outcome } }));
-        span.setStatus(failed ? { code: SPAN_STATUS_ERROR, message: outcome } : { code: SPAN_STATUS_OK });
+        span.setAttributes(safeAttributes({ ...settled, "operation.outcome": outcome }));
+        span.setStatus(failed ? { code: SPAN_STATUS_ERROR, message: exportName(outcome) ?? 'error' } : { code: SPAN_STATUS_OK });
         span.end();
       },
     };

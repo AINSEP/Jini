@@ -34,6 +34,7 @@ Don't use when: You want to read existing runtime errors or server output withou
 Arguments: Takes no arguments; omit input or pass an empty object {}.
 Returns: { providers } listing each providerId and the array of signals ("error", "span", "analytics", "metric") accepted locally; local acceptance is not proof of remote delivery, and analytics still requires telemetry consent.
 Side effects: Emits synthetic diagnostic error, span, metric, and telemetry_test analytics events to configured trackers (no confirmation needed); does not alter site content or user records.
+At the vendor: an exporting error tracker may receive no message text; look for the operation telemetry.test.
 Fails when: Input is not an object or contains any keys (ToolInputError), telemetry testing is not configured on this server (ToolInputError), the caller lacks admin system.write permission (OBSERVABILITY_FORBIDDEN), or the AbortSignal is aborted.
 Keywords: test telemetry, send test error, verify observability. Examples: "Send a test error to make sure our error tracking is working." / "Test whether our telemetry providers are receiving diagnostic events."`,
     sideEffects: "mutates-durable-state", authorization: { permission: "system.write" },
