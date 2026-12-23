@@ -17,7 +17,7 @@
 :is(.jini-office-sticky-card, .jini-office-sticky-window)[data-color='pink'] { --jini-office-sticky-color: var(--jini-danger); }
 :is(.jini-office-sticky-card, .jini-office-sticky-window)[data-color='gray'] { --jini-office-sticky-color: var(--jini-muted); }
 .jini-office-sticky-card.jini-office-card, .jini-office-sticky-window {
-  color: var(--jini-office-stickies-card-ink, var(--jini-foreground, CanvasText));
+  color: var(--jini-office-stickies-card-ink, var(--jini-foreground, var(--jini-text, CanvasText)));
   background: var(--jini-office-stickies-card-bg, color-mix(in srgb, var(--jini-office-stickies-card-tint, var(--jini-office-sticky-color)) 17%, var(--jini-surface, Canvas)));
 }
 .jini-office-sticky-card.jini-office-card {
@@ -47,7 +47,7 @@
 .jini-office-sticky-choice select {
   max-width: 100%;
   min-height: var(--jini-office-icon-button-size, var(--jini-icon-button-size, 2rem));
-  color: var(--jini-office-stickies-card-ink, var(--jini-foreground, CanvasText));
+  color: var(--jini-office-stickies-card-ink, var(--jini-foreground, var(--jini-text, CanvasText)));
   background: var(--jini-office-surface, var(--jini-surface));
   border: var(--jini-office-border-width, var(--jini-border-width)) solid var(--jini-office-border, var(--jini-border));
   border-radius: var(--jini-office-r-sm, var(--jini-r-sm, var(--jini-radius-sm, 6px)));

@@ -22,6 +22,7 @@ it.each([false, true, undefined])('offers To-do conversion unless the host has n
     useTaskAction: () => ({ run: () => {}, busy: false, error: '' }),
     draftControl: (control: string) => ({ 'data-control': control }),
     maxTextLength: 12,
+    buttonClassNames: { create: 'host-primary', handle: 'host-handle' },
     describeFailure: String,
     invoke: vi.fn(),
   } as unknown as StickyBoardUi;
@@ -32,6 +33,8 @@ it.each([false, true, undefined])('offers To-do conversion unless the host has n
     expect(host.querySelector('button[aria-label="Convert sticky to To-do"]') !== null).toBe(tasksAvailable !== false);
     expect(host.querySelector('textarea')?.getAttribute('data-control')).toBe('text');
     expect(host.querySelector('textarea')?.getAttribute('maxlength')).toBe('12');
+    expect(host.querySelector('button[aria-label="New sticky"]')?.className).toBe('jini-office-button is-primary host-primary');
+    expect(host.querySelector('button[aria-label="Reorder sticky"]')?.className).toBe('jini-office-icon-button jini-office-sticky-handle host-handle');
   } finally {
     await act(async () => root.unmount());
     window.close();
