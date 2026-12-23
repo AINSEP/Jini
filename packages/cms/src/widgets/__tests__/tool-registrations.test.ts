@@ -206,6 +206,17 @@ test("instance and region tools return the model-facing views", async () => {
   assert.deepEqual({ trashed: trashed.trashed, cancelled: trashed.cancelled, widgetInstanceId: trashed.widgetInstanceId, title: trashed.title }, { trashed: true, cancelled: false, widgetInstanceId: "id-2", title: "Note" });
 });
 
+test("the region tools accept an area's id as well as its key, and binding by id creates nothing", async () => {
+  const call = caller(buildWidgetsToolRegistrations({ deps: makeFixture().deps }));
+  const bound = (await call("widgets_bind_region", { regionKey: "footer" })) as { area: { id: string } };
+  const areaId = bound.area.id;
+  assert.deepEqual(await call("widgets_bind_region", { regionKey: areaId }), bound);
+  assert.deepEqual(await call("widgets_set_region_placements", { regionKey: areaId, baseVersion: 1, placements: [] }),
+    { area: { id: areaId, regionKey: "footer", version: 2, updatedAt: NOW } });
+  assert.deepEqual(await call("widgets_get_region", { regionKey: areaId }), await call("widgets_get_region", { regionKey: "footer" }));
+  assert.deepEqual(((await call("widgets_list_regions", {})) as { regions: Array<{ regionKey: string }> }).regions.map(({ regionKey }) => regionKey), ["footer"]);
+});
+
 test("an unbound region is reported with the model-facing not-found code", async () => {
   const call = caller(buildWidgetsToolRegistrations({ deps: makeFixture().deps }));
   const error = await rejection(call("widgets_get_region", { regionKey: "missing" }));

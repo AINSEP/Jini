@@ -18,7 +18,7 @@ import { parseWidgetAreaPayload } from "./payload-fields.js";
 import { WidgetAreaNotFoundError } from "./errors.js";
 import { bindWidgetArea, mutateWidgetAreaPlacements } from "./region-area-service.js";
 import type { WidgetsHandlerArgs } from "./tool-handlers.types.js";
-import { WIDGET_AREA_CONTENT_TYPE, type WidgetAreaEntry, type WidgetPlacementNode } from "./types.js";
+import { WIDGET_AREA_CONTENT_TYPE, type WidgetAreaEntry, type WidgetPlacementNode, type WidgetRegionBindingRow } from "./types.js";
 
 
 /** What a Widgets region tool returns to the model — see {@link toWidgetAreaToolView}. `doc`/`workspaceId` are dropped: placements are returned separately, already resolved. */
@@ -34,6 +34,22 @@ function placementContent({ content }: { content: unknown }, _options: Record<st
   return { content: content as JsonObject };
 }
 
+/** The binding a tool call names, by region key or by area id: `widgets_list_regions` returns both, and
+ *  models send either. A region key wins if one ever equals another area's id.
+ *  @complexity One lookup; a value that is not a region key also reads the workspace's bindings. */
+async function findRegionBinding({ deps, region }: { deps: WidgetsHandlerArgs["deps"]; region: string }): Promise<WidgetRegionBindingRow | null> {
+  const byKey = await deps.widgetBindingRepo.findByRegion({ workspaceId: deps.workspaceId, regionKey: region });
+  if (byKey) return byKey;
+  const bindings = await deps.widgetBindingRepo.listByWorkspace({ workspaceId: deps.workspaceId });
+  return bindings.find((binding) => binding.areaEntryId === region) ?? null;
+}
+
+async function requireRegionBinding({ deps, region }: { deps: WidgetsHandlerArgs["deps"]; region: string }): Promise<WidgetRegionBindingRow> {
+  const binding = await findRegionBinding({ deps, region });
+  if (!binding) throw new WidgetAreaNotFoundError({ message: `region '${region}' is not bound` });
+  return binding;
+}
+
 export const widgetsListRegionsHandler = ({ deps }: WidgetsHandlerArgs): ToolHandler => async (ctx) => {
   await requireWidgetPermission({ authorize: deps.authorize, actor: { principalId: ctx.principal.id }, workspaceId: deps.workspaceId, permission: "widgets.read" });
   const bindings = await listWidgetRegionsWithCounts(deps);
@@ -42,11 +58,11 @@ export const widgetsListRegionsHandler = ({ deps }: WidgetsHandlerArgs): ToolHan
 };
 
 export const widgetsGetRegionHandler = ({ deps }: WidgetsHandlerArgs): ToolHandler => async (ctx) => {
-  const regionKey = requireString({ input: requireInputRecord({ input: ctx.input }), key: "regionKey" });
+  const region = requireString({ input: requireInputRecord({ input: ctx.input }), key: "regionKey" });
   await requireWidgetPermission({ authorize: deps.authorize, actor: { principalId: ctx.principal.id }, workspaceId: deps.workspaceId, permission: "widgets.read" });
 
-  const binding = await deps.widgetBindingRepo.findByRegion({ workspaceId: deps.workspaceId, regionKey });
-  if (!binding) throw new WidgetAreaNotFoundError({ message: `region '${regionKey}' is not bound` });
+  const binding = await requireRegionBinding({ deps, region });
+  const { regionKey } = binding;
   const areaEntry = await deps.entryRepo.findById({ workspaceId: deps.workspaceId, id: binding.areaEntryId });
   if (!areaEntry || areaEntry.type !== WIDGET_AREA_CONTENT_TYPE) {
     throw new WidgetAreaNotFoundError({ message: `region area entry for '${regionKey}' was not found` });
@@ -57,11 +73,13 @@ export const widgetsGetRegionHandler = ({ deps }: WidgetsHandlerArgs): ToolHandl
 };
 
 export const widgetsBindRegionHandler = ({ deps }: WidgetsHandlerArgs): ToolHandler => async (ctx) => {
-  const regionKey = requireString({ input: requireInputRecord({ input: ctx.input }), key: "regionKey" });
+  const region = requireString({ input: requireInputRecord({ input: ctx.input }), key: "regionKey" });
   // `bindWidgetArea` itself carries NO authorize() call (it is designed to double as a boot/theme-
   // activation seeding step, see its own doc comment) — the human region-bind route gates
   // inline before calling it, and this handler does the identical inline `widgets.place` check.
   await requireWidgetPermission({ authorize: deps.authorize, actor: { principalId: ctx.principal.id }, workspaceId: deps.workspaceId, permission: "widgets.place" });
+  // An existing area's id means that area. Used as a key it would create a second, unreachable one.
+  const regionKey = (await findRegionBinding({ deps, region }))?.regionKey ?? region;
   const { areaEntry } = await bindWidgetArea({
     deps: deps.composeRegionDeps(),
     input: { workspaceId: deps.workspaceId, regionKey },
@@ -71,7 +89,7 @@ export const widgetsBindRegionHandler = ({ deps }: WidgetsHandlerArgs): ToolHand
 
 export const widgetsSetRegionPlacementsHandler = ({ deps }: WidgetsHandlerArgs): ToolHandler => async (ctx) => {
   const input = requireInputRecord({ input: ctx.input });
-  const regionKey = requireString({ input: input, key: "regionKey" });
+  const region = requireString({ input: input, key: "regionKey" });
   const baseVersion = requireNumber({ input: input, key: "baseVersion" });
   if (!Array.isArray(input.placements)) throw new ToolInputError({ message: "'placements' (array) is required" });
 
@@ -88,8 +106,7 @@ export const widgetsSetRegionPlacementsHandler = ({ deps }: WidgetsHandlerArgs):
     return { placementId, widgetEntryId, enabled: raw.enabled, ...placementContent({ content: raw.content }) };
   });
 
-  const binding = await deps.widgetBindingRepo.findByRegion({ workspaceId: deps.workspaceId, regionKey });
-  if (!binding) throw new WidgetAreaNotFoundError({ message: `region '${regionKey}' is not bound` });
+  const binding = await requireRegionBinding({ deps, region });
 
   const { areaEntry } = await mutateWidgetAreaPlacements({
     deps: deps.composeRegionDeps(),

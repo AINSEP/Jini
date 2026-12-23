@@ -88,7 +88,7 @@ const BASE_VERSION_SCHEMA = {
 const REGION_KEY_SCHEMA = {
   type: "string",
   minLength: 1,
-  description: `A theme-declared widget region key (e.g. 'header', 'footer', 'sidebar'). Call ${hostReadRef({ entity: "widget_region" })} to see which are currently bound.`,
+  description: `A theme-declared widget region key (e.g. 'header', 'footer', 'sidebar'), or the id of an existing widget area. Call ${hostReadRef({ entity: "widget_region" })} to see which are currently bound.`,
 } as const;
 
 /** One placement in a region's ordered list, as published to the model. */
@@ -187,7 +187,7 @@ Fails when: The bindings cannot be loaded or you lack permission.`,
     description: `Read one widget area’s placements in order.
 Use when: You want to inspect a sidebar, check broken widgets, or get the version before changing placements.
 Don't use when: You want to find all the places a particular widget appears. Use widgets_get_instance.
-Arguments: Get the area key from widgets_list_regions.
+Arguments: Get the area key or area id from widgets_list_regions.
 Returns: Read area.version for the next write, and placements for slot ids, widget titles and types, and broken links.
 Side effects: Reads the widget area without changing it.
 Fails when: The area is missing or its placements are unavailable to you.`,
