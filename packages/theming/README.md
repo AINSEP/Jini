@@ -32,10 +32,56 @@ the document root to the resolved light or dark scheme.
   `{ family, weight, style, file: "fonts/brand.woff2" }` in the manifest's `fonts` list.
   Font imports must be leading HTTPS imports on the host allowlist, which defaults to empty.
   Other resource functions, `!important` and reserved `--jini-*` properties are rejected.
+- Optionally list `backdrop: { light, dark }` pictures (`images/name.webp`, `.png` or `.jpg`, 2 MB
+  each by default) and `layout: { navigation: "pill", topbar: "separate" }`. See Frame themes.
 
 Use `checkThemePackage({ manifest, css, files }, policy)` to validate. The server's
-JSON format uses `{ manifest, css, fonts }` with base64 strings keyed by font path.
+JSON format uses `{ manifest, css, fonts, images }` with base64 strings keyed by file path.
 The export result is ready for `importTheme({ package: exported })`.
+
+## Frame themes
+
+A theme can also frame the admin shell and assistant dock: a picture behind the page, frosted
+panels with gaps between them, a pill navigation and a separate top bar. A theme that sets none of
+the frame tokens (the `Frame` group in the token table), lists no pictures and asks for no layout is
+left as it was.
+
+1. To offer the built-in Glass theme, add one from `@jini-ai/theming/glass` to the `themes` you give
+   `createAppearance`: `glassTheme`, or `createGlassTheme` with your own pictures.
+
+   ```ts
+   import { createGlassTheme } from '@jini-ai/theming/glass';
+
+   const glass = createGlassTheme({ pictures: {
+     light: { type: 'webp', bytes: dayBytes }, dark: { type: 'webp', bytes: nightBytes },
+   } });
+   ```
+
+   Glass ships no pictures. Without them the panels float over a soft gradient made from the
+   `--canvas-*` tokens. Yours pass the same size and file checks as an imported package's, and a
+   refused one throws an error with code `THEME_PICTURE_INVALID`. Its panels keep body text at
+   4.5:1 even over pure black or pure white, so any picture is safe.
+2. Load `@jini-ai/theming/shell.css` after Jini's admin and dock styles.
+3. Whenever the theme changes, mark the root element:
+
+   ```ts
+   import { applyThemeLook, themeLook } from '@jini-ai/theming';
+
+   applyThemeLook(document.documentElement, themeLook({
+     sheets: [themeCss], layout: card.layout, backdrop,
+   }, policy)); // the same font import policy as createAppearance
+   ```
+
+   Take `backdrop` from `service.backdrop({ id })`, which is empty for a theme without pictures.
+   For a theme of your own you can also give addresses the page can load, such as `/day.webp`.
+4. For the pill navigation, give `AdminShell` `railDefaultCollapsed`.
+
+A theme pasted or imported on top of a built-in keeps that built-in's pictures and layout unless it
+brings its own. Removing the active theme returns to the built-in it was layered on.
+
+Picture addresses are written into a `<style>` element, so a content security policy must allow
+them (`data:` for the ones `service.backdrop` returns). The panels turn solid, and the picture is dropped, when the
+reader asks for reduced transparency or more contrast, or the browser cannot blur behind a panel.
 
 ## Wire a host
 

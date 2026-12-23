@@ -3,6 +3,7 @@ import { convert } from '@asamuzakjp/css-color';
 import { accentInk, isAccent, type AppearanceSettings, type FontChoice } from './appearance.js';
 import { maxThemeCssBytes, normalizeSelector, splitThemeCss, stripCssComments, themeCssText, utf8Bytes, validateThemeCss, type ThemeCssOptions } from './css.js';
 import { requiredTokens } from './contract.js';
+import { backdropSchemes, imageProblem, type ThemeBackdrop, type ThemeLayout } from './images.js';
 import { fail, isWoff2, readManifest, swatchKeys,
   type PackageManifest, type PackageResult, type Preview, type Scheme, type Swatch, type ThemeFont } from './manifest.js';
 
@@ -12,10 +13,12 @@ const blockNames = {
 } as const;
 const swatchTokens = { bg: '--bg', surface: '--surface', text: '--fg', accent: '--highlight', border: '--border' };
 
-export type CheckedPackage = { name: string; description: string; preview?: Preview; css: string; fonts: (ThemeFont & { data: Uint8Array })[] };
+export type CheckedPackage = { name: string; description: string; preview?: Preview; css: string; fonts: (ThemeFont & { data: Uint8Array })[];
+  backdrop?: ThemeBackdrop; layout?: ThemeLayout; images: { file: string; data: Uint8Array }[] };
 export type ThemePackage = { manifest: PackageManifest; css: string };
-export type ThemePackageUpload = { manifest: unknown; css: string; fonts?: Record<string, string> };
-export type ExportedTheme = ThemePackage & { fonts: Record<string, string> };
+/** `fonts` and `images` map the paths named in manifest.json to base64. */
+export type ThemePackageUpload = { manifest: unknown; css: string; fonts?: Record<string, string>; images?: Record<string, string> };
+export type ExportedTheme = ThemePackage & { fonts: Record<string, string>; images?: Record<string, string> };
 export type LookOptions = ThemeCssOptions & { fontChoices?: readonly FontChoice[] };
 type Look = Pick<AppearanceSettings, 'font' | 'accent'>;
 
@@ -112,6 +115,8 @@ function lookOverrides(look: Look, options: LookOptions): { imports: string[]; o
   if (isAccent(look.accent)) {
     overrides.set('--highlight', look.accent);
     overrides.set('--highlight-ink', accentInk(look.accent));
+    // The pill navigation draws its current icon on the accent, so it needs the same readable ink.
+    overrides.set('--nav-pill-ink', accentInk(look.accent));
   }
   return { imports: font?.imports ?? [], overrides };
 }
@@ -129,8 +134,9 @@ export function composeThemeCss(sheets: readonly string[], look: Look, options: 
 }
 
 /** manifest.json and theme.css for the active look, in the same format that import accepts. */
-export function exportPackage({ name, description, sheets, look, fonts = [] }: {
+export function exportPackage({ name, description, sheets, look, fonts = [], backdrop, layout }: {
   name: string; description?: string; sheets: readonly string[]; look: Look; fonts?: ThemeFont[];
+  backdrop?: ThemeBackdrop | undefined; layout?: ThemeLayout | undefined;
 }, options: LookOptions = {}): ThemePackage {
   const css = composeThemeCss(sheets, look, options);
   const { maxThemeCssBytes } = resolveThemePackageLimits(options.packageLimits);
@@ -139,7 +145,7 @@ export function exportPackage({ name, description, sheets, look, fonts = [] }: {
   }
   const preview = exportPreview(previewFromCss([css], options));
   const manifest: PackageManifest = { name, ...(description ? { description } : {}), schemes: ['light', 'dark'], fonts,
-    ...(preview ? { preview } : {}) };
+    ...(preview ? { preview } : {}), ...(backdrop ? { backdrop } : {}), ...(layout ? { layout } : {}) };
   return { manifest, css };
 }
 
@@ -159,6 +165,20 @@ function checkedFonts(listed: ThemeFont[], files: Record<string, Uint8Array>, li
   return { ok: true, value: fonts };
 }
 
+function checkedImages(backdrop: ThemeBackdrop | undefined, files: Record<string, Uint8Array>,
+  { maxPackageImageBytes }: ThemePackageLimits): PackageResult<CheckedPackage['images']> {
+  const images: CheckedPackage['images'] = [];
+  // Both modes may share one picture.
+  for (const file of new Set(backdrop ? backdropSchemes.map(scheme => backdrop[scheme]) : [])) {
+    const data = files[file];
+    if (!(data instanceof Uint8Array)) return fail('A backdrop picture listed in manifest.json is missing from the package.');
+    const problem = imageProblem(file, data, maxPackageImageBytes);
+    if (problem) return fail(problem);
+    images.push({ file, data });
+  }
+  return { ok: true, value: images };
+}
+
 function checkedCss(input: unknown, options: ThemeCssOptions): PackageResult<string> {
   if (typeof input !== 'string' && !(input instanceof Uint8Array)) return fail('A design system needs a theme.css file.');
   const checked = validateThemeCss(input, options);
@@ -171,7 +191,7 @@ function checkedCss(input: unknown, options: ThemeCssOptions): PackageResult<str
   return { ok: true, value: css };
 }
 
-/** Validate manifest, token-only CSS, and each listed WOFF2 file. */
+/** Validate manifest, token-only CSS, and each listed WOFF2 file and backdrop picture. */
 export function checkThemePackage({ manifest, css, files }: { manifest: unknown; css: unknown; files: Record<string, Uint8Array> },
   options: ThemeCssOptions = {}): PackageResult<CheckedPackage> {
   const limits = resolveThemePackageLimits(options.packageLimits);
@@ -179,10 +199,13 @@ export function checkThemePackage({ manifest, css, files }: { manifest: unknown;
   if (!raw.ok) return raw;
   const fonts = checkedFonts(raw.value.fonts, files, limits);
   if (!fonts.ok) return fonts;
+  const images = checkedImages(raw.value.backdrop, files, limits);
+  if (!images.ok) return images;
   const sheet = checkedCss(css, options);
   if (!sheet.ok) return sheet;
-  const { name, description = '', preview } = raw.value;
-  return { ok: true, value: { name, description, ...(preview ? { preview } : {}), css: sheet.value, fonts: fonts.value } };
+  const { name, description = '', preview, backdrop, layout } = raw.value;
+  return { ok: true, value: { name, description, ...(preview ? { preview } : {}), css: sheet.value, fonts: fonts.value,
+    images: images.value, ...(backdrop ? { backdrop } : {}), ...(layout ? { layout } : {}) } };
 }
 
 /** Chunking avoids hitting the argument limit for an otherwise valid font file. */

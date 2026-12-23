@@ -3,6 +3,7 @@ export const maxThemeCssBytes = 1_048_576;
 export const maxPackageFonts = 128;
 export const maxPackageFontBytes = 8_388_608;
 export const maxPackageTotalFontBytes = 33_554_432;
+export const maxPackageImageBytes = 2_097_152;
 
 /** Host budgets for a single design-system package. Byte limits apply before decoding. */
 export interface ThemePackageLimits {
@@ -11,6 +12,8 @@ export interface ThemePackageLimits {
   readonly maxPackageFonts: number;
   readonly maxPackageFontBytes: number;
   readonly maxPackageTotalFontBytes: number;
+  /** Per backdrop picture; a theme has at most two. */
+  readonly maxPackageImageBytes: number;
   readonly maxZipBytes: number;
 }
 
@@ -21,11 +24,12 @@ export function resolveThemePackageLimits(overrides: Partial<ThemePackageLimits>
     maxPackageFonts: fontCount = maxPackageFonts,
     maxPackageFontBytes: fontBytes = maxPackageFontBytes,
     maxPackageTotalFontBytes: totalFontBytes = maxPackageTotalFontBytes,
-    maxZipBytes = manifestBytes + cssBytes + totalFontBytes + 65_536,
+    maxPackageImageBytes: imageBytes = maxPackageImageBytes,
+    maxZipBytes = manifestBytes + cssBytes + totalFontBytes + 2 * imageBytes + 65_536,
   } = overrides;
   const resolved = {
     maxManifestBytes: manifestBytes, maxThemeCssBytes: cssBytes, maxPackageFonts: fontCount,
-    maxPackageFontBytes: fontBytes, maxPackageTotalFontBytes: totalFontBytes, maxZipBytes,
+    maxPackageFontBytes: fontBytes, maxPackageTotalFontBytes: totalFontBytes, maxPackageImageBytes: imageBytes, maxZipBytes,
   };
   validateLimits(resolved);
   return resolved;
@@ -47,3 +51,4 @@ export const cssSizeError = (limit: number): string => `Theme CSS can be up to $
 export const fontCountError = (limit: number): string => `A design system can bring up to ${limit} font files.`;
 export const fontSizeError = (limit: number): string => `Each font file can be up to ${limit} bytes.`;
 export const totalFontSizeError = (limit: number): string => `Font files can use up to ${limit} bytes per package.`;
+export const imageSizeError = (limit: number): string => `Each backdrop picture can be up to ${limit} bytes.`;

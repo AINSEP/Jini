@@ -1,16 +1,22 @@
+import type { ThemeBackdrop, ThemeLayout } from './images.js';
 import type { PackageManifest, Preview, ThemeFont } from './manifest.js';
 
 export const modes = ['light', 'dark', 'system'] as const;
 export type ColorMode = typeof modes[number];
 export type FontChoice = { id: string; label: string; family: string; importUrl?: string };
-export type BuiltInTheme = { id: string; manifest: PackageManifest; css: string };
+export type BuiltInTheme = {
+  id: string; manifest: PackageManifest; css: string;
+  /** Bytes of the pictures manifest.backdrop names, keyed `images/…`, so that an export can carry them. */
+  images?: Readonly<Record<string, Uint8Array>>;
+};
 export type ImportedTheme = {
   id: string; name: string; base: string; css: string;
   description?: string; preview?: Preview; fonts?: ThemeFont[];
+  backdrop?: ThemeBackdrop; layout?: ThemeLayout;
 };
 
 export type AppearanceSettings = { theme: string; mode: ColorMode; font: string; accent: string | null };
-export type ThemeCard = { id: string; name: string; builtIn: boolean; description?: string; preview?: Preview };
+export type ThemeCard = { id: string; name: string; builtIn: boolean; description?: string; preview?: Preview; layout?: ThemeLayout };
 export type AppearanceState = AppearanceSettings & { imported: ImportedTheme[]; themes: ThemeCard[] };
 
 export const appearanceRefusalText = {
@@ -23,6 +29,9 @@ export const appearanceRefusalText = {
   'font-invalid': 'Replace the unreadable font with a valid WOFF2 file.',
   'font-too-large': 'Reduce the size of the font files to fit the design-system package limits.',
   'stored-font-invalid': 'A saved font is damaged or missing. Reimport the design system with a valid font.',
+  'image-invalid': 'Replace the unreadable backdrop picture with a valid image file.',
+  'image-too-large': 'Reduce the size of the backdrop pictures to fit the package limits.',
+  'stored-image-invalid': 'A saved backdrop picture is damaged or missing. Reimport the theme with a valid picture.',
   'theme-limit': 'Remove an imported design system before adding another.',
   'theme-name-taken': 'Choose a different name for this design system.',
   'export-too-large': 'Reduce the size of the active theme CSS before exporting.',

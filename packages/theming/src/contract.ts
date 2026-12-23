@@ -5,7 +5,7 @@
  * Required tokens are the identity of a design system. Every other token falls back to the
  * default design system, then to Jini's own default theme.
  */
-export type ThemeTokenGroup = 'Type' | 'Colour' | 'Accent' | 'Sidebar' | 'Status' | 'Shape' | 'Space';
+export type ThemeTokenGroup = 'Type' | 'Colour' | 'Accent' | 'Sidebar' | 'Status' | 'Shape' | 'Space' | 'Frame';
 export type ThemeToken = { name: string; group: ThemeTokenGroup; required: boolean; description: string };
 
 const token = (group: ThemeTokenGroup, required: boolean) => (name: string, description: string): ThemeToken =>
@@ -54,11 +54,33 @@ export const themeTokens: readonly ThemeToken[] = [
   token('Accent', false)('--accent-text', 'Text that uses the brand colour.'),
   token('Accent', false)('--accent-dim', 'A soft tint of the brand colour.'),
 
-  token('Sidebar', false)('--nav-bg', 'Sidebar and top bar background.'),
+  token('Sidebar', false)('--nav-bg', 'Sidebar and top bar background. A see-through value is laid over the panel colour.'),
   token('Sidebar', false)('--nav-border', 'Line between the sidebar, the top bar and the page.'),
   token('Sidebar', false)('--nav-active-bg', 'Background of the current page in the sidebar.'),
   token('Sidebar', false)('--nav-active-fg', 'Text of the current page in the sidebar.'),
   token('Sidebar', false)('--nav-active-marker', 'Marker beside the current page in the sidebar.'),
+
+  // The frame around the page. @jini-ai/theming/shell.css reads these; a theme that sets none is framed as before.
+  ...([
+    ['--shell-tint', 'Colour of the large panels: sidebar, page and chat.'],
+    ['--shell-opacity', 'How solid those panels are, from 0% to 100%.'],
+    ['--shell-blur', 'Blur behind those panels, from 0px to 40px.'],
+    ['--shell-saturate', 'Colour strength behind those panels, from 0.5 to 2.'],
+    ['--shell-brightness', 'Brightness behind those panels, from 0.4 to 1.5.'],
+    ['--shell-gap', 'Space between the panels, from 0px to 40px.'],
+    ['--shell-inset-block', 'Space above and below the panels, from 0px to 64px.'],
+    ['--shell-inset-inline', 'Space left and right of the panels, from 0px to 160px.'],
+    ['--shell-radius', 'Corner radius of the panels, from 0px to 32px.'],
+    ['--shell-border', 'Outline colour of the panels.'],
+    ['--shell-shadow', 'Shadow under the panels.'],
+    ['--float-tint', 'Colour of dialogs, menus and pickers.'],
+    ['--float-opacity', 'How solid dialogs and menus are, from 0% to 100%.'],
+    ['--card-sheen', 'Colour of the light fading down from the top edge of a card.'],
+    ['--nav-pill-ink', 'Icon colour on the current page in the pill navigation.'],
+    ['--canvas-from', 'First colour of the soft gradient behind the panels, used when there is no picture.'],
+    ['--canvas-to', 'Last colour of that gradient.'],
+    ['--canvas-glow', 'Colour of the soft light in its upper left corner.'],
+  ] as const).map(([name, description]) => token('Frame', false)(name, description)),
 
   token('Status', false)('--ok', 'Success text and icons.'),
   token('Status', false)('--ok-bg', 'Success background.'),

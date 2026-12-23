@@ -1379,7 +1379,7 @@ select.jini-input {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: var(--jini-bg);
+  background: var(--jini-toggle-thumb-bg, var(--jini-bg));
   box-shadow: var(--jini-shadow-xs);
   transition: transform 120ms var(--jini-ease-out);
 }
@@ -3673,7 +3673,7 @@ button.jini-connector-action.is-loading { cursor: wait; }
   width: 14px;
   left: 3px;
   bottom: 3px;
-  background-color: var(--jini-bg);
+  background-color: var(--jini-toggle-thumb-bg, var(--jini-bg));
   border-radius: 50%;
   transition: transform 0.2s;
 }
@@ -3746,7 +3746,7 @@ button.jini-connector-action.is-loading { cursor: wait; }
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: var(--jini-bg);
+  background: var(--jini-toggle-thumb-bg, var(--jini-bg));
   box-shadow: var(--jini-shadow-xs);
   transition: transform 120ms var(--jini-ease-out);
 }

@@ -439,7 +439,7 @@ export const CHAT_PANE_STYLES = `
   left: 0;
   z-index: 4;
   padding: 0 16px 14px;
-  background: linear-gradient(to bottom, transparent, var(--jini-chat-bg) 22px);
+  background: linear-gradient(to bottom, transparent, var(--jini-chat-composer-fade, var(--jini-chat-bg)) 22px);
 }
 .jini-chat-pane__suggestions {
   display: flex;
@@ -1400,7 +1400,7 @@ export const CHAT_PANE_STYLES = `
   gap: 1px;
   padding: 4px;
   color: var(--jini-chat-text);
-  background: var(--jini-chat-panel);
+  background: var(--jini-chat-popover-bg, var(--jini-chat-panel));
   border: 1px solid var(--jini-chat-border);
   border-radius: 10px;
   box-shadow: var(--jini-chat-popover-shadow, 0 18px 46px rgba(13, 12, 10, .15), 0 2px 8px rgba(13, 12, 10, .06));
@@ -1884,7 +1884,7 @@ export const CHAT_PANE_STYLES = `
   display: flex;
   justify-content: flex-end;
   padding: 3px;
-  background: var(--jini-chat-subtle);
+  background: var(--jini-chat-code-toolbar-bg, var(--jini-chat-subtle));
   border: 1px solid var(--jini-chat-border);
   border-bottom: 0;
   border-radius: 8px 8px 0 0;
