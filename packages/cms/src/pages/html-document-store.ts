@@ -1,5 +1,4 @@
-import { postEventActor } from "../posts/post-write-effects.js";
-import { ledgerActorKind } from "../core/mutation-actor.js";
+import { ledgerActorKind, postEventActor } from "../core/mutation-actor.js";
 import type { PluginEmbedDiagnostic, PagesHtmlDocumentStoreScope, PagesHtmlDocumentStorePort, PageHtmlInverse } from "@jini-ai/core/contracts/site/page-html-store";
 import { nowIso as clockNowIso, type Clock as ClockPort, type UUID } from "@jini-ai/core/primitives";
 import { assertEntityLive, type PostStatus } from "../core/index.js";

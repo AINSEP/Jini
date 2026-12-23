@@ -59,6 +59,24 @@ export function requiredMutationActor(
   return checkedMutationActor({ principalId, actor }) as MutationActor;
 }
 
+/** The `post_revisions.actor_id` fallback: a write that names no principal is the system's own. */
+export const SYSTEM_ACTOR_ID = "system";
+
+/**
+ * The actor a content write's events carry. The execution channel supplies the kind and the principal id
+ * still governs authorization, so a vouched actor naming somebody else is refused. Without a vouched
+ * actor the event records none: neither a missing `actorId` (the ledger's {@link SYSTEM_ACTOR_ID}
+ * fallback) nor a principal id says which channel wrote, and provenance that is not known stays
+ * unknown rather than guessed. An autonomous job explicitly supplies a system actor.
+ * It lives here, not in `posts/`, because page writers need it and may not reach into another feature.
+ * @throws {ConflictingMutationActorError} When `actor.id` is not the write's principal.
+ * @complexity O(1).
+ */
+export function postEventActor(required: { actorId: string | undefined; actor: MutationActor | undefined }, _optional: Record<string, never> = {}): MutationActor | undefined {
+  if (required.actor) return checkedMutationActor({ principalId: required.actorId ?? SYSTEM_ACTOR_ID, actor: required.actor });
+  return undefined;
+}
+
 /** A user channel cannot distinguish an owner from a member in the ledger vocabulary. */
 export function ledgerActorKind(actor: MutationActor | undefined): RecordedActorKind | undefined {
   const kind = actor?.kind;

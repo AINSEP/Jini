@@ -1,4 +1,4 @@
-import { postEventActor } from "../posts/post-write-effects.js";
+import { postEventActor } from "../core/mutation-actor.js";
 import type { PagesHtmlDocumentStoreDeps } from "./html-document-store.js";
 import type { PageHtmlInverse, PagesHtmlDocumentStoreScope, PluginEmbedDiagnostic } from "@jini-ai/core/contracts/site/page-html-store";
 import { nowIso as clockNowIso } from "@jini-ai/core/primitives";

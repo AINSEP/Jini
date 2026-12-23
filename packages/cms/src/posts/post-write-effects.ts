@@ -4,8 +4,10 @@ import { isTrashed } from "@jini-ai/core/contracts/site/soft-delete";
 import type { PostStatus } from "../core/index.js";
 import { isLiveAt } from "@jini-ai/core/scheduled-publish";
 import type { MutationActor, OutboxPort } from "@jini-ai/core/contracts/events";
-import { checkedMutationActor, ledgerActorKind } from "../core/mutation-actor.js";
+import { ledgerActorKind, postEventActor } from "../core/mutation-actor.js";
 import { announcePendingGoLive } from "../entries/go-live.js";
+
+export { postEventActor };
 
 /** Who a revision is attributed to; an absent actor is {@link SYSTEM_ACTOR_ID}, absent delegation `null`. */
 interface RevisionAttribution {
@@ -220,20 +222,6 @@ export async function enqueueContentWrite(
     payload: { contentType: post.kind, entryId: post.id, actorId, source: source ?? "service", initialStatus: post.status },
     ...actorEnvelope({ actor: eventActor }),
   });
-}
-
-/**
- * The actor a post write's events carry. The execution channel supplies the kind and the principal id
- * still governs authorization, so a vouched actor naming somebody else is refused. Without a vouched
- * actor the event records none: neither a missing `actorId` (the ledger's {@link SYSTEM_ACTOR_ID}
- * fallback) nor a principal id says which channel wrote, and provenance that is not known stays
- * unknown rather than guessed. An autonomous job explicitly supplies a system actor.
- * @throws {ConflictingMutationActorError} When `actor.id` is not the write's principal.
- * @complexity O(1).
- */
-export function postEventActor(required: { actorId: string | undefined; actor: MutationActor | undefined }, _optional: Record<string, never> = {}): MutationActor | undefined {
-  if (required.actor) return checkedMutationActor({ principalId: required.actorId ?? SYSTEM_ACTOR_ID, actor: required.actor });
-  return undefined;
 }
 
 /** The envelope fields a stamped actor adds; nothing at all for an unattributed event. @complexity O(1). */
