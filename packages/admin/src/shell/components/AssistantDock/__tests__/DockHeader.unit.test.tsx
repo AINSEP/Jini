@@ -63,7 +63,7 @@ describe("DockHeader", () => {
   it("feeds the host's chat cleanup to the switcher, with its selection actions in the list, never in the header row", () => {
     const props = headerProps();
     const Header = vi.fn((_props: DockHeaderProps) => null);
-    const chatCleanup: DockChatCleanup = { listHooks: {}, open: true, selectedIds: ["b"], select: vi.fn(),
+    const chatCleanup: DockChatCleanup = { listHooks: { useT: () => (key: string) => key, useConversationListView: vi.fn() }, open: true, selectedIds: ["b"], select: vi.fn(),
       togglePin: vi.fn(), visibleConversations: ({ conversations }) => conversations };
     const ChatCleanupSelectionActions = vi.fn((_props: { cleanup: DockChatCleanup; confirm: DockHeaderProps["conversationDelete"]["confirm"] }) => <p>delete selected</p>);
     render(<DockCleanupHeader {...props} DockHeader={Header} chatCleanup={chatCleanup} ChatCleanupSelectionActions={ChatCleanupSelectionActions} />);
