@@ -331,7 +331,7 @@ describe('MessageRow showUsageLine', () => {
     ]);
     const view = render(<MessageRow message={replies} runSucceeded />);
     expect([...view.container.querySelectorAll('.jini-message-usage')].map(line => line.textContent?.replace('●', '').trim()))
-      .toEqual(['Done · 2s · $0.25 · total $0.25', 'Done · 3s · $0.50 · total $0.75']);
+      .toEqual(['Done · 2s · $0.25', 'Done · 3s · $0.50 · total $0.75']);
     view.rerender(<MessageRow message={replies} runSucceeded showUsageLine={false} />);
     expect(view.container.querySelectorAll('.jini-message-usage')).toHaveLength(0);
     expect(screen.getByText('First answer.')).toBeInTheDocument();

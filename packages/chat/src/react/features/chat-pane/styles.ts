@@ -378,7 +378,7 @@ export const CHAT_PANE_STYLES = `
  * Keep copy and fork visible for keyboard and touch users. Finished replies already end
  * in a row of controls, so they need less space before the next message.
  */
-.jini-chat-pane .jini-message-assistant:has(> .jini-message-actions--assistant) {
+.jini-chat-pane .jini-message-assistant[data-finished] {
   margin-bottom: var(--jini-space-2, 8px);
 }
 .jini-chat-pane .jini-message-actions {
@@ -1094,6 +1094,10 @@ export const CHAT_PANE_STYLES = `
 .jini-composer-spinner,
 .jini-runtime-spinner,
 .jini-icon-spin { animation: jini-chat-spin .8s linear infinite; }
+.jini-runtime-loading { flex: none; color: var(--jini-chat-text); }
+@media (prefers-reduced-motion: reduce) {
+  .jini-runtime-spinner, .jini-runtime-loading { animation: none; }
+}
 @keyframes jini-chat-spin { to { transform: rotate(360deg); } }
 /* The model/effort cluster sits at the trailing edge beside send (owner, 2026-10-18); the "+"
    stays at the start. The auto margin takes the free space, and gives it back first when a narrow

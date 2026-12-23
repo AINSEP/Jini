@@ -4,6 +4,7 @@ import { AgentIcon, RemixIcon, useAgentHandle, useOverlayContainer } from '@jini
 import { agentHandleProps } from '@jini-ai/core/agent-handles';
 
 import { NativeToolPolicyWarning, RuntimeModeButtons, RuntimeAgentList, RuntimeBarMenus, RuntimeByokEffort, RuntimeByokDetails, RuntimeRescanFooter } from './RuntimePickerSections.js';
+import { Icon } from '../../../components/Icon.js';
 import { useT } from '../../../hooks/context.js';
 import { definedProps } from '../../../util/defined-props.js';
 import {
@@ -17,6 +18,7 @@ import type {
 } from '../types.js';
 
 interface RuntimeTriggerProps {
+  scanning?: boolean;
   base: string | undefined;
   picker: UseAgentRuntimePickerResult;
   isApi: boolean;
@@ -25,7 +27,7 @@ interface RuntimeTriggerProps {
   t: (key: string) => string;
 }
 
-function RuntimeTriggerIcon({ picker, isApi, byokRuntime, agentIconBasePath }: Omit<RuntimeTriggerProps, 't' | 'base'>): ReactNode {
+function RuntimeTriggerIcon({ picker, isApi, byokRuntime, agentIconBasePath }: Omit<RuntimeTriggerProps, 't' | 'base' | 'scanning'>): ReactNode {
   const basePath = definedProps({ source: { basePath: agentIconBasePath } });
   if (!isApi) {
     return <AgentIcon id={picker.selectedAgent?.id ?? ''} size={22} className="jini-runtime-agent-icon" {...basePath} />;
@@ -36,7 +38,15 @@ function RuntimeTriggerIcon({ picker, isApi, byokRuntime, agentIconBasePath }: O
   return <RemixIcon name="link" size={20} className="jini-runtime-agent-icon" />;
 }
 
-function RuntimeTrigger({ base, picker, isApi, byokRuntime, agentIconBasePath, t }: RuntimeTriggerProps): ReactNode {
+function waitingForModels({ picker, isApi, scanning }: RuntimeTriggerProps) {
+  const agent = picker.selectedAgent;
+  // Keep cached models and the agent mark available throughout a background refresh.
+  return !isApi && !agent?.models?.length && (agent?.discoveryPending ?? scanning);
+}
+
+function RuntimeTrigger(props: RuntimeTriggerProps): ReactNode {
+  const { base, picker, isApi, byokRuntime, agentIconBasePath, t } = props;
+  const loading = waitingForModels(props);
   return (
     <button
       {...agentHandleProps({}, { base, action: 'trigger', role: 'button', label: t('Choose agent') })}
@@ -45,6 +55,7 @@ function RuntimeTrigger({ base, picker, isApi, byokRuntime, agentIconBasePath, t
       className={isApi ? 'jini-runtime-trigger' : 'jini-runtime-trigger jini-runtime-trigger--icon-only'}
       aria-label={t('Choose agent')}
       aria-haspopup="dialog"
+      aria-busy={loading || undefined}
       aria-expanded={picker.open}
       aria-controls={picker.dialogId}
       title={`${picker.triggerTitle} · ${picker.modelLabel}`}
@@ -54,7 +65,8 @@ function RuntimeTrigger({ base, picker, isApi, byokRuntime, agentIconBasePath, t
           claim about what answers the next message. `AgentIcon` resolves the brand asset the host
           ships (e.g. `gemini.svg`); the generic link glyph is the fallback for a provider the host
           has no mark for, which is honest rather than wrong. */}
-      <RuntimeTriggerIcon picker={picker} isApi={isApi} byokRuntime={byokRuntime} agentIconBasePath={agentIconBasePath} />
+      {loading ? <Icon name="spinner" size={22} className="jini-runtime-loading" />
+        : <RuntimeTriggerIcon picker={picker} isApi={isApi} byokRuntime={byokRuntime} agentIconBasePath={agentIconBasePath} />}
       {/* The agent name stays in the text (visually hidden; the icon already names it) so the
           trigger still reads "Choose agent" when none is picked; "agent · model" is the hover
           title above. In local mode the model is its own drop-up beside this button, so only
@@ -180,7 +192,7 @@ export function AgentRuntimePicker({
 
   return (
     <div className="jini-runtime-picker">
-      <RuntimeTrigger base={base} picker={picker} isApi={isApi} byokRuntime={byokRuntime} agentIconBasePath={agentIconBasePath} t={t} />
+      <RuntimeTrigger scanning={scanning} base={base} picker={picker} isApi={isApi} byokRuntime={byokRuntime} agentIconBasePath={agentIconBasePath} t={t} />
       {/* Each menu owns its keyboard focus, so API effort sits beside the runtime trigger. */}
       {isApi ? (
         <RuntimeByokEffort base={base} byokRuntime={byokRuntime} onSelect={onByokReasoningChange} t={t} effortMenuFooter={effortMenuFooter} />

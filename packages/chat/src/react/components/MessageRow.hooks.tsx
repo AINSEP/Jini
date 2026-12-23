@@ -191,6 +191,7 @@ function createSectionRenderer({
       className="jini-message jini-message-assistant"
       data-message-id={message.id}
       data-run-status={message.runStatus}
+      data-finished={footer && !pending && !runInProgress ? true : undefined}
       data-agent-element={`chat-message-${message.id}`}
       data-agent-role="region"
       data-agent-label="A reply from the assistant"
