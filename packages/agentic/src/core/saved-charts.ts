@@ -117,6 +117,7 @@ export function createSavedCharts({ store, parseChart, mintId, now }: {
   store: ChartStore; parseChart: (raw: unknown) => ChartSpec; mintId: () => string; now: () => string;
 }) {
   return {
+    features: { search: store.search !== undefined, replace: store.replace !== undefined },
     save(input: ChartMetadata & { scope: string; title: string; snapshot: unknown; folderId?: string | null; source?: ChartSource }, mutation?: ChartMutation) {
       const at = now();
       return store.insert({ scope: input.scope, chart: {
@@ -244,10 +245,10 @@ const chartDiscovery = {
     ] },
   },
   change: {
-    id: 'chart.change', title: 'Manage a saved visual', purpose: 'Rename, duplicate, pin, trash, restore, or replace the data of a saved chart or table.',
+    id: 'chart.change', title: 'Manage a saved visual', purpose: 'Rename, duplicate, pin, trash, or restore a saved chart or table.',
     use: 'You want to organize a visual you already saved.',
     avoid: 'You are saving a new chart with new data. Use chart.save.',
-    args: 'Pass id and expectedRevision from the chart.inspect record view. Set change.kind to rename, duplicate, pin, trash, restore, or replace. Provide change.snapshot for replace and change.title for rename, optionally for duplicate, and change.pinned for pin.',
+    args: 'Pass id and expectedRevision from the chart.inspect record view. Set change.kind to rename, duplicate, pin, trash, or restore. Provide change.title for rename, optionally for duplicate, and change.pinned for pin.',
     returns: 'The resulting record, or null when the item is missing or its revision changed.',
     effects: 'Changes the selected saved item or creates a copy if you choose duplicate.',
     failure: 'ToolInputError for malformed input, invalid id or expectedRevision, or invalid change. The store may refuse the change.',
@@ -280,6 +281,12 @@ export function createSavedChartToolRegistrations({ charts, policy }: { charts: 
   const title = str('Title of the chart or table.');
   const folderId = { description: 'Saved folder id, or null for the top level.', anyOf: [str('Saved folder id.'), { type: 'null' }] };
   const metadata = { name: str('A separate name for the saved item.'), description: str('Description of the saved item.'), notes: str('Notes about the saved item.') };
+  const searchProperties = charts.features.search
+    ? { query: str('Search by words across title, name, description and notes.') } : {};
+  const changeKinds = ['rename', 'duplicate', 'pin', 'trash', 'restore'];
+  const replacementProperties = charts.features.replace
+    ? { snapshot: { type: 'object', description: 'The replacement snapshot when change.kind is replace.' } } : {};
+  if (charts.features.replace) changeKinds.push('replace');
   const useChartId = 'Use the ID of a chart or table returned by chart.list.';
   const make = (entry: ChartDiscovery, readOnly: boolean, properties: Record<string, unknown>, required: string[],
     example: { inputExample: Readonly<Record<string, JsonValue>>; usageNotes?: string },
@@ -298,7 +305,7 @@ export function createSavedChartToolRegistrations({ charts, policy }: { charts: 
   });
   return [
     make(chartDiscovery.list, true,
-      { folderId, query: str('Search by words across title, name, description and notes.'), cursor: str('Cursor returned by the previous list page.'),
+      { folderId, ...searchProperties, cursor: str('Cursor returned by the previous list page.'),
         limit: arg.number({ description: 'Maximum number of saved items to return.' }, { integer: true, minimum: 1, maximum: 100 }) }, [], { inputExample: { limit: 20 } }, (args, scope) => charts.list({
         scope, ...folder(args.folderId), ...(args.query === undefined ? {} : { query: text(args.query, 'query') }), ...(typeof args.cursor === 'string' ? { cursor: args.cursor } : {}),
         ...(typeof args.limit === 'number' ? { limit: args.limit } : {}),
@@ -330,9 +337,8 @@ export function createSavedChartToolRegistrations({ charts, policy }: { charts: 
     make(chartDiscovery.change, false,
       { id, expectedRevision: str('Current revision from the saved chart record.'),
         change: { type: 'object', description: 'The action to apply to the saved item.', required: ['kind'], properties: {
-        kind: { enum: ['rename', 'duplicate', 'pin', 'trash', 'restore', 'replace'],
-          description: 'Rename gives a new title, duplicate copies the chart, pin changes its pinned state, trash hides it, and restore brings it back.' },
-        title, snapshot: { type: 'object', description: 'Replacement chart or table snapshot.' }, pinned: arg.boolean({ description: 'Whether to pin the saved item when kind is pin.' }),
+        kind: { enum: changeKinds },
+        title, ...replacementProperties, pinned: arg.boolean({ description: 'Whether to pin the saved item when kind is pin.' }),
       }, additionalProperties: false } }, ['id', 'expectedRevision', 'change'], {
         inputExample: { id: 'example-chart', expectedRevision: 'example-revision', change: { kind: 'rename', title: 'Example totals' } },
         usageNotes: 'Use the chart ID and current revision returned by chart.get.',

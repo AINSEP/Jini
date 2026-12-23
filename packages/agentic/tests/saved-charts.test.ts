@@ -128,12 +128,21 @@ it('opens the stored data via existing component IDs and does not render a trash
 it('finds words across saved chart metadata and replaces data under the existing revision', async () => {
   const charts = fixture();
   const scope = 'library';
-  const snapshot = { kind: 'table', columns: [{ key: 'n', label: 'Count' }], rows: [{ n: 2 }] };
-  const chart = await charts.save({ scope, title: 'Orders', name: 'January', description: 'Online', notes: 'Audited', snapshot });
-  expect((await charts.list({ scope, query: 'audited january ORDERS online' })).items.map(({ id }) => id)).toEqual([chart.id]);
-  expect((await charts.list({ scope, query: 'orders pending' })).items).toEqual([]);
-  const replacement = { ...snapshot, rows: [{ n: 3 }] };
-  const key = { scope, id: chart.id, expectedRevision: chart.revision };
-  expect(await charts.replace({ ...key, snapshot: replacement })).toMatchObject({ id: chart.id, revision: '2', snapshot: replacement });
-  expect(await charts.replace({ ...key, snapshot })).toBeNull();
+  const tools = createSavedChartToolRegistrations({ charts, policy: { authorize: () => 'allow' } });
+  const run = (id: string, input: unknown) => tools.find(({ descriptor }) => descriptor.id === id)!.handler({
+    principal: { id: scope }, run: { id: 'run' }, executionId: 'call', signal: new AbortController().signal, input,
+  });
+  const spec: ChartSpec = { kind: 'bar', categoryKey: 'day', series: [{ key: 'n' }], data: [{ day: 'Mo', n: 2 }] };
+  const snapshot = { kind: 'chart', spec };
+  const chart = await run('chart.save', { title: 'Orders', name: 'January', description: 'Online', notes: 'Audited', snapshot }) as SavedChart;
+
+  expect(await run('chart.list', { query: 'audited january ORDERS online' })).toMatchObject({ items: [{ id: chart.id }] });
+  expect(await run('chart.list', { query: 'orders pending' })).toMatchObject({ items: [] });
+
+  const replacement = { ...snapshot, spec: { ...spec, data: [{ day: 'Mo', n: 3 }] } };
+  const key = { id: chart.id, expectedRevision: chart.revision };
+  expect(await run('chart.change', { ...key, change: { kind: 'replace', snapshot: replacement } })).toMatchObject({
+    id: chart.id, revision: '2', snapshot: replacement,
+  });
+  expect(await run('chart.change', { ...key, change: { kind: 'replace', snapshot } })).toBeNull();
 });
