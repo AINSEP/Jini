@@ -4,13 +4,22 @@
   "symbols": {
    "DbOpsPort": "interface:619ff1ebc5",
    "PGLITE_SOCKET_FILE": "variable:5b813d88ba",
+   "PG_OID": "variable:702f347b50",
    "PG_PARSERS": "variable:12b82d7d39",
+   "PgCursor": "interface:e6305b74f4",
+   "PgModule": "interface:b43de08357",
+   "PgPool": "interface:289913f786",
+   "PgPoolClient": "interface:058f2be461",
+   "PgPoolOptions": "interface:73d7c5871d",
+   "PgQueryResult": "interface:af0fd62de2",
    "RestoreCapability": "interface:b53889acdd",
    "RestoreCostClass": "type:50db5a78d4",
    "RestoreKind": "type:8300bf3c1d",
    "RestorePoint": "interface:025ddcbede",
    "TransferNaming": "interface:d8014add6f",
    "WatermarkReader": "type:d8713522b8",
+   "parseInt8": "function:fdb9cc9299",
+   "pgTypesFor": "function:2ccede7819",
    "restorePointFilename": "function:cf9edc9a9c",
    "sanitizeForFilename": "function:9b37474df2"
   }
@@ -33,7 +42,7 @@
    "PluginProvenance": "interface:e4b8069a48",
    "PluginStore": "type:5130628722",
    "PluginTier": "type:2023fb2d73",
-   "RecoveryResult": "interface:b8d09dfa97",
+   "RecoveryResult": "interface:e7e7bb10ee",
    "TableDecl": "interface:4055da58f2",
    "advanceJournalPhase": "function:2d4b85d95a",
    "beginJournalEntry": "function:4e82be2de3",
@@ -49,7 +58,7 @@
    "isIncompletePhase": "function:127071e85e",
    "journalEntryOf": "function:b1f27f6eb4",
    "pluginKernel": "function:1bbf6ca9e0",
-   "recoverIncompleteDataModuleMigrations": "function:c2e25454af",
+   "recoverIncompleteDataModuleMigrations": "function:a1adc1cb05",
    "restoreFromSnapshot": "function:bf7c4ae39a",
    "restoreSqliteSnapshots": "function:4b13ec37e6",
    "snapshotDb": "function:a1b9c52a62",
@@ -79,7 +88,7 @@
   "types": "./dist/gated-mutations/index.d.ts",
   "symbols": {
    "GatedMutationTokensTable": "interface:5592201e73",
-   "SqlTokenStore": "class:c7b45d3032",
+   "SqlTokenStore": "class:a4a98b9771",
    "TokenStoreSqlRequired": "interface:9a60f0f192",
    "TokenStoreTables": "interface:32c5084db7"
   }
@@ -87,7 +96,7 @@
  "./kernel": {
   "types": "./dist/kernel/index.d.ts",
   "symbols": {
-   "ColumnAffinity": "type:1930dcf2e0",
+   "ColumnAffinity": "type:5d17052234",
    "DbTransport": "type:4bfd0ff4ed",
    "IdleTurnRefusal": "type:b21fd0bc65",
    "IdleTurnResult": "type:5cdd874e5d",
@@ -100,6 +109,7 @@
    "StorageOps": "interface:80c7b1c2b1",
    "TableShape": "interface:718a0f0c63",
    "TurnLock": "class:2e1b35f094",
+   "assertOutsideTransaction": "function:e393ca0b9d",
    "autoIdColumnSql": "function:25c37b55b6",
    "buildKernel": "function:71e4b83a68",
    "checkpointWal": "function:74f25a8a8e",
@@ -114,6 +124,7 @@
    "listIndexes": "function:994f94c2d3",
    "listTables": "function:26b6df552d",
    "nowIso": "function:d0c0f76ddc",
+   "outsideTransactionOf": "function:4b7a0f3234",
    "postgresLockKey": "function:b0b2eb04ad",
    "readSchemaShape": "function:7aa44d962b",
    "renderDatabaseTypes": "function:fccaa9b255",
@@ -121,7 +132,8 @@
    "tableExists": "function:e1756b051d",
    "verifyLedgerReadBack": "function:e1e3744c21",
    "withIdleTurn": "function:3c9274013b",
-   "withKernelSessionLock": "function:05458eb826"
+   "withKernelSessionLock": "function:05458eb826",
+   "withOwnedKernelTransaction": "function:18964de2cf"
   }
  },
  "./kernel/pglite": {
@@ -147,25 +159,38 @@
  "./kernel/sqlite": {
   "types": "./dist/kernel/sqlite/index.d.ts",
   "symbols": {
+   "NodeSqliteClient": "interface:3a585258c3",
+   "NodeSqliteClientOptions": "interface:66d9ef9cc7",
+   "NodeSqliteClientStatement": "type:db77da4e90",
    "SqliteConnectionSource": "type:1707c05d7b",
    "SqliteExtendedTableColumn": "interface:6ddb8257b0",
    "SqliteForeignKeyViolation": "interface:59fa9a6f9b",
    "SqliteKernel": "type:d1c327c5ff",
+   "SqliteMigrationLedgerEntry": "interface:8ddf859be0",
+   "SqliteObservationOptions": "interface:f7a6a57681",
+   "SqliteQuickCheckSource": "type:7d5b727e8c",
+   "SqliteReadClient": "interface:7d1440fce4",
+   "SqliteReadonlyOpener": "type:5642286a9d",
    "SqliteSchemaObject": "interface:b008fa55da",
    "SqliteTableColumn": "interface:bd95fca47f",
+   "SyncSqliteConnection": "interface:b9a448956f",
    "closeSqliteConnection": "function:d15bbf0f5c",
    "copySqliteInto": "function:255d28ac1e",
-   "openMemorySqliteKernel": "function:c72882e915",
-   "openSqliteFileKernel": "function:1f8b570353",
+   "openMemorySqliteKernel": "function:37d71fafc2",
+   "openNodeSqliteClient": "function:06894ffcde",
+   "openSqliteFileKernel": "function:3a7d36c2e2",
+   "quickCheckSqlite": "function:7965ab6f53",
+   "readSqliteMigrationLedger": "function:13382d055c",
+   "readSqliteTextColumn": "function:aece2a3d04",
    "sqliteClientOf": "function:2cd16add2d",
    "sqliteConnectionOf": "function:03bc3a1b8b",
    "sqliteForeignKeyCheckedTransaction": "function:15d5101097",
-   "sqliteKernel": "function:dc1a02d3cf",
+   "sqliteHasColumn": "function:fd363c388e",
+   "sqliteKernel": "function:77221be2ac",
    "sqliteOps": "function:090554fd98",
    "sqliteSchemaObjects": "function:f7599de86f",
    "sqliteTableExtendedInfo": "function:279d143bb8",
    "sqliteTableInfo": "function:0cac4b9ae7",
-   "SyncSqliteConnection": "interface:b9a448956f",
    "withSyncSqliteTransaction": "function:9db69c86a5"
   }
  },
@@ -195,8 +220,8 @@
    "assertValidSteps": "function:8aa6d0a16f",
    "executeDdl": "function:c25f5494fc",
    "hasLedger": "function:749287cee2",
-   "migrate": "function:fa284980fb",
-   "runMigrations": "function:b86de21f36",
+   "migrate": "function:95719e8ea8",
+   "runMigrations": "function:2aa36a9b94",
    "sourceChecksum": "function:6f0de3c3b2"
   }
  },
@@ -220,7 +245,6 @@
  "./pglite": {
   "types": "./dist/pglite/index.d.ts",
   "symbols": {
-   "PGLITE_LOW_MEMORY_SETTINGS": "variable:17e4a31b18",
    "PgliteClass": "type:93fd81fb0e",
    "PgliteOwner": "interface:d15aad9c85",
    "PgliteOwnerLockedError": "class:86912feaaa",
@@ -239,14 +263,17 @@
   }
  },
  "./postgres": {
-  "types": "./dist/postgres/index.d.ts",
+  "types": "./dist/core/pg-types.d.ts",
   "symbols": {
+   "PG_OID": "variable:702f347b50",
+   "PG_PARSERS": "variable:12b82d7d39",
    "PgCursor": "interface:e6305b74f4",
    "PgModule": "interface:b43de08357",
    "PgPool": "interface:289913f786",
    "PgPoolClient": "interface:058f2be461",
    "PgPoolOptions": "interface:73d7c5871d",
    "PgQueryResult": "interface:af0fd62de2",
+   "parseInt8": "function:fdb9cc9299",
    "pgTypesFor": "function:2ccede7819"
   }
  },
@@ -254,8 +281,7 @@
   "types": "./dist/react/recovery/Recovery.d.ts",
   "symbols": {
    "Recovery": "function:c418693635",
-   "RecoveryProps": "interface:7a3c991f84",
-   "RestoreFlowProps": "interface:e08cbd23e9"
+   "RecoveryProps": "interface:7a3c991f84"
   }
  },
  "./recovery": {
@@ -278,10 +304,10 @@
    "CreateRestorePointValue": "interface:cdd7864f3f",
    "DatabaseContextEnvelope": "interface:2100d37a1c",
    "DeepLinkRestorePointLookupPort": "interface:a0e36b12e0",
-   "DegradedBanner": "interface:4d43f9a0e4",
-   "DegradedBannerActionKind": "type:7250092650",
-   "DegradedBannerCapabilities": "interface:31562a82ef",
-   "DegradedBannerKind": "type:03e9f2962d",
+   "DegradedBanner": "type:5a91072d2f",
+   "DegradedBannerActionKind": "type:6a35fde019",
+   "DegradedBannerCapabilities": "type:74f0730df7",
+   "DegradedBannerKind": "type:1759ee3778",
    "DisclosureResult": "interface:65cf258324",
    "DisclosureWatermarkSourcePort": "interface:a70b0ec5cf",
    "ExecuteRestoreGatewayPort": "interface:72c3a20208",
@@ -294,7 +320,7 @@
    "MigrationAlreadyInFlightError": "class:2f93bdbdfb",
    "MigrationRunsRepoPort": "interface:cbf3506b5e",
    "OperationLockAcquireFailure": "interface:17793177eb",
-   "OperationLockAcquireResult": "interface:df3342bb40",
+   "OperationLockAcquireResult": "interface:3ab83ceeb8",
    "OperationLockError": "interface:0e06c403a4",
    "OperationLockHandle": "interface:e8d1187946",
    "OperationLockPort": "interface:a01d1b8fa8",
@@ -329,29 +355,40 @@
    "reconcileInterruptedMigrationOnBoot": "function:0695e0ffe4",
    "resolveDeepLinkContext": "function:ae5d2120b5",
    "resolveDegradedBanner": "function:97d7cb1aaa",
-   "toRecoveryResult": "function:f40cf97045"
+   "toRecoveryResult": "function:79781ddd82"
   }
  },
  "./recovery/*": {
   "types": null,
   "symbols": {}
  },
+ "./recovery/tool-registrations": {
+  "types": "./dist/recovery/tool-registrations.d.ts",
+  "symbols": {
+   "RecoveryToolBindingDeps": "interface:2a543ecb29",
+   "RecoveryToolDeps": "interface:5cfe6a9bc4",
+   "RecoveryToolHost": "interface:aa4c0569bd",
+   "bindRecoveryTools": "function:f482d12ac9",
+   "buildRecoveryRegistrations": "function:196e5832c3",
+   "contributeRecoveryTools": "function:7265521199",
+   "recoveryDerivedRisk": "variable:b22014bdf2"
+  }
+ },
  "./secrets-vault": {
-  "types": "./dist/secrets-vault/index.d.ts",
+  "types": "./dist/migrate/secrets-vault/entry.d.ts",
   "symbols": {
    "SecretsVaultDatabase": "interface:ce15e6861f",
+   "SecretsVaultForeignKey": "interface:4b7c93bf10",
    "SecretsVaultTable": "interface:534649b73a",
-   "SqlSecretsVaultRepo": "class:0650a9beaa"
+   "SqlSecretsVaultRepo": "class:0650a9beaa",
+   "VAULT_PROVIDER_ID_PATTERN": "variable:542d11e105",
+   "createSecretsVaultMigrations": "function:f40a40588d",
+   "secretsVaultMigrations": "variable:9ccff4758b"
   }
  },
  "./settings": {
-  "types": "./dist/settings/index.d.ts",
+  "types": "./dist/settings/repo.sql.d.ts",
   "symbols": {
-   "SettingDefinitionsTable": "interface:74abfccadc",
-   "SettingRevisionsTable": "interface:3255dec598",
-   "SettingValuesGlobalTable": "interface:3d4026ffd9",
-   "SettingValuesUserTable": "interface:8155e0b275",
-   "SettingValuesWorkspaceTable": "interface:988b9e61cb",
    "SettingsSqlRequired": "interface:a140c4da48",
    "SettingsTables": "interface:bf5d407fd3",
    "SqlSettingsRepo": "class:881d21d532"
@@ -368,6 +405,15 @@
    "InMemorySiteStatusRepo": "class:b8cb7b4a10"
   }
  },
+ "./site/tool-registrations": {
+  "types": "./dist/site/tool-registrations.d.ts",
+  "symbols": {
+   "DatabaseToolDeps": "interface:d244060dd6",
+   "buildDatabaseRegistrations": "function:ff1bf65fc7",
+   "contributeDatabaseTools": "function:a1b6b5c30c",
+   "databaseDerivedRisk": "variable:0504dbe11b"
+  }
+ },
  "./sqlite": {
   "types": "./dist/sqlite/index.d.ts",
   "symbols": {
@@ -380,23 +426,27 @@
    "DaemonDbTableInfo": "interface:ee44f3773a",
    "DatabaseCopy": "interface:d88cd37758",
    "DatabaseCopyFs": "interface:460c36f1fe",
-   "DatabaseDiskSpaceError": "class:950ca1d0ba",
-   "DbIntegrityIssue": "interface:8e28e737aa",
+   "DatabaseDiskSpaceError": "class:cba6be521c",
+   "DbIntegrityIssue": "interface:168ee368e3",
    "DbIntegrityIssueKind": "type:caa4cd9185",
    "DbIntegrityReport": "interface:3367ccba2e",
    "IntegerSource": "type:46ee3f23d3",
    "IntegerStatement": "interface:5d0b6d5a2d",
    "ListMigrationCopiesRequired": "interface:38d9ae851b",
    "ListedDatabaseCopy": "interface:0c68ade6ec",
+   "NodeSqliteConnection": "interface:399283d9a5",
+   "NodeSqliteStatement": "interface:78d50db63e",
+   "NodeSqliteUnavailableError": "class:4d390951bc",
    "PruneMigrationCopiesRequired": "interface:c6e08217d2",
    "ReadonlySqliteCopyOpener": "type:9916876735",
-   "SqliteClientError": "class:ffb1ce5e35",
+   "SqliteClientError": "class:e3b580e7fa",
    "SqliteDbOpsAdapter": "class:45c824b307",
    "SqliteDbOpsAdapterDeps": "interface:f4add4c5c9",
    "StoppedSqliteOpener": "type:b5ad52fc6b",
    "TransactionSession": "interface:dfdcf1448f",
    "VerifyDbOptions": "interface:8fc043aa18",
    "Work": "type:0715da5e40",
+   "acquireSqliteLock": "function:d54bc9feb9",
    "assertDatabaseCopySpace": "function:08ccc46f36",
    "assertSqliteStopped": "function:32f44e8b3b",
    "checkpointStoppedSqliteWal": "function:8a26a37aed",
@@ -408,12 +458,13 @@
    "inspectSqliteDatabase": "function:095239dc8b",
    "inspectStoppedSqlite": "function:4bf4efadff",
    "listMigrationCopies": "function:d557e7859d",
-   "openSqliteConnection": "function:b1fd8e4121",
+   "openNodeSqlite": "function:b40d867c7f",
+   "openSqliteConnection": "function:0279902b11",
    "pruneDatabaseCopies": "function:44a70b9818",
    "pruneMigrationCopies": "function:e5bcd3ab87",
    "quickCheckSqliteCopy": "function:c9392d1cf5",
    "selectDatabaseCopiesToPrune": "function:cfcf12aa2e",
-   "verifySqliteIntegrity": "function:c1788fe0f8",
+   "verifySqliteIntegrity": "function:284f493985",
    "withSqliteTransaction": "function:6029cb090c"
   }
  },
@@ -432,7 +483,7 @@
    "DEFAULT_TIMELINE_PAGE_SIZE": "variable:a1fb9ddc52",
    "DatabaseDestinationStorePort": "interface:a81e39352b",
    "DatabasePermissionRequest": "interface:8e6f6425eb",
-   "DatabaseReadToolPorts": "interface:e19166b8e3",
+   "DatabaseReadToolPorts": "interface:a70f09f830",
    "DatabaseTransferPlan": "interface:bb77d7a379",
    "DatabaseTransferPlanContent": "interface:d81c329d9d",
    "DatabaseTransferPlanStore": "class:90d2b7a416",
@@ -456,13 +507,14 @@
    "SavedDatabaseDestination": "interface:51ab36a95e",
    "SnapshotFilePort": "interface:66eb639635",
    "SurfaceExchange": "type:50ba4a0b27",
-   "SurfaceMessage": "type:3b73557b7e",
+   "SurfaceMessage": "type:511146a269",
    "TakeDatabaseTransferPlanResult": "type:090ab368fd",
    "TransferSurfacePorts": "interface:cd4d8342ba",
    "ValidationError": "class:45dc87e125",
    "createDatabaseReadTools": "function:9524dd5f79",
    "createDatabaseTransferTools": "function:e1d90e82c1",
    "createRestorePoint": "function:b5e2fc43ed",
+   "databaseTransferAgentToolCatalog": "variable:a17340b4a7",
    "defaultDbMessages": "variable:ea665281e7",
    "getDatabaseAgentToolCatalog": "function:03f38aca74",
    "getDatabaseTransferAgentToolCatalog": "function:2884ea14c7",
@@ -540,6 +592,7 @@
    "quoteLiteral": "function:4321aea2d4",
    "reseedIdentitySql": "function:b346feb93a",
    "runCopy": "function:9b81301cc0",
+   "siteSchemaName": "function:835102398f",
    "topologicalTableCopyOrder": "function:2c3b2df947"
   }
  },
@@ -559,7 +612,8 @@
    "DatabaseTransferRunSummary": "type:c642f4d712",
    "DestinationUnreadableError": "class:3add0d942a",
    "SavedDatabaseDestination": "interface:51ab36a95e",
-   "SealedDatabaseDestinationStore": "class:a4f367c2a3"
+   "SealedDatabaseDestinationStore": "class:a4f367c2a3",
+   "authorizeDestinationVaultContext": "function:33993f90d0"
   }
  },
  "./verified-origin": {

@@ -1,22 +1,54 @@
 {
- "./web-evidence/testing": {
-  "types": "./dist/web-evidence/testing/fake-clock.d.ts",
-  "symbols": {
-   "FakeCaptureClock": "class:147d19cde2"
-  }
- },
  ".": {
   "types": "./dist/index.d.ts",
   "symbols": {
+   "AgentCliLogOptions": "interface:523410a9a9",
+   "CollectedFile": "interface:ef3da4c70b",
+   "CrashReportLookup": "interface:9d804a0640",
+   "CrashReportOptions": "interface:14d8bfb9f3",
+   "DIAGNOSTICS_CONTENT_TYPE": "variable:1953a83f4b",
+   "DIAGNOSTICS_EXPORT_PATH": "variable:415f7c9ad6",
+   "DIAGNOSTICS_FILENAME_PREFIX": "variable:59d1752435",
+   "DiagnosticsAppInfo": "interface:c4d36db2b5",
+   "DiagnosticsArchiveFactoryPort": "interface:488fccd739",
+   "DiagnosticsArchivePort": "interface:2f8152c135",
+   "DiagnosticsContext": "interface:d2deb1eb94",
+   "DiagnosticsExportInput": "interface:6003f4e13e",
+   "DiagnosticsExportOptions": "interface:c51557f913",
+   "DiagnosticsExportResult": "interface:7a5e1816dd",
+   "DiagnosticsFilesystemPort": "interface:b41ee9cdbe",
+   "DiagnosticsManifest": "interface:2d4690abcd",
+   "DiagnosticsPorts": "interface:9271a81f7d",
+   "DiagnosticsSystemPort": "interface:701f64ef4a",
+   "ErrorRedactionOptions": "interface:0dab7c3d27",
+   "LogSource": "interface:e71ae8d952",
+   "LogSourceKind": "type:5a9e03d744",
+   "MachineInfo": "interface:4d54ab7f44",
    "MemoryGrowthWarning": "interface:546fe6db39",
-   "MemoryKindSummary": "interface:0f7c9ecfd5",
+   "MemoryKindSummary": "interface:e7bf19368e",
    "ProcessMemoryReading": "interface:4104d0a67e",
    "RedactionOptions": "interface:9e3b671634",
+   "SafeErrorSummary": "interface:5b56dc7cbf",
+   "SafeErrorSummaryOptions": "interface:04662d8864",
    "aggregateProcessMemory": "function:fceb8a8eb7",
+   "buildAgentCliLogSources": "function:4f7e03908a",
+   "buildDiagnosticsZip": "function:a8506626f6",
+   "buildMachineInfo": "function:0ea2094675",
+   "buildManifest": "function:6a349032da",
+   "buildRunEventLogSources": "function:10af93dbc5",
+   "collectLogSource": "function:07dcce49dc",
+   "collectLogSources": "function:2e6957258a",
    "createMemoryGrowthDetector": "function:ff5e4692d5",
+   "createNodeDiagnosticsPorts": "function:d70bdbc751",
    "createStallWatchdog": "function:86d2528365",
+   "diagnosticsFileName": "function:1845fc44c2",
+   "findMacOSCrashReports": "function:099797fff8",
    "maskLocalPaths": "function:42a15d9cb3",
+   "redactJsonText": "function:0f23c1af1c",
+   "redactJsonValue": "function:16dd00c231",
    "redactText": "function:22d890307e",
+   "redactedError": "function:e6764fd6b5",
+   "safeErrorSummary": "function:8f2dc77e91",
    "selectProcessTree": "function:f4f04d7432"
   }
  },
@@ -34,14 +66,15 @@
  "./console-tee": {
   "types": "./dist/console-tee.d.ts",
   "symbols": {
-   "ConsoleTeeBuffer": "interface:bfcece9f9f",
+   "ConsoleTeeBuffer": "interface:34209afb82",
    "ConsoleTeeLevel": "type:047168479b",
-   "InstallConsoleTeeOptional": "interface:0bee70a09a",
+   "ConsoleTeeLine": "interface:50a062b45f",
+   "InstallConsoleTeeOptional": "interface:b92b0a8205",
    "InstallConsoleTeeRequired": "interface:1f2351122d",
-   "RedactedOutputSinkOptional": "interface:9b26c0d4fe",
+   "RedactedOutputSinkOptional": "interface:82b4cea1cb",
    "RetainedOutputTail": "interface:a0f85963ff",
    "TeeableConsole": "type:33225186b9",
-   "createRedactedOutputSink": "function:b5c16c735b",
+   "createRedactedOutputSink": "function:f4207c255d",
    "installConsoleTee": "function:0d88f47933"
   }
  },
@@ -67,45 +100,100 @@
    "redactLocalText": "function:cd502aa112"
   }
  },
+ "./log-file": {
+  "types": "./dist/log-file.d.ts",
+  "symbols": {
+   "ConsoleLogFileOptions": "interface:f900162f5b",
+   "DurableIncidentFileSink": "interface:f6da176f50",
+   "IncidentLogMetadata": "type:37bbede52a",
+   "IncidentWriteError": "class:89a62672f0",
+   "LogBuffer": "interface:d8bf19e5b3",
+   "LogBufferOptions": "interface:ad51733249",
+   "LogEntry": "interface:428aa8760e",
+   "LogFields": "type:ff70c01620",
+   "LogFileOptions": "interface:1a3caa8ed6",
+   "LogFileSink": "interface:3793d21861",
+   "LogIncident": "type:78ffaac804",
+   "LogIncidentRead": "interface:b0aa800852",
+   "LogInput": "type:056529c259",
+   "TextLogSink": "interface:36d652eb5f",
+   "createDurableIncidentFileSink": "function:fcc20fa812",
+   "createLogBuffer": "function:4928409b57",
+   "createRotatingLogFileSink": "function:500bcd3931",
+   "createRotatingTextLogSink": "function:fa462d0137",
+   "installConsoleLogFile": "function:7cf513f331",
+   "readLogFileIncidents": "function:0de0a91803",
+   "readLogFileTail": "function:d67a1c3e7d"
+  }
+ },
  "./observability": {
   "types": "./dist/observability/index.d.ts",
   "symbols": {
+   "BrowserObservabilityEvent": "type:5700a8b62d",
+   "BrowserPage": "interface:c8eed0b93e",
+   "BrowserTiming": "type:94ab287e0c",
+   "ErrorRedactionOptions": "interface:0dab7c3d27",
    "FetchLike": "type:ea2b6f6f32",
    "GlobalErrorReport": "interface:c1933f7019",
    "GlobalErrorReportingArgs": "interface:d2ab5bfb59",
-   "GlobalErrorReportingOptions": "interface:f29bd13d63",
+   "GlobalErrorReportingOptions": "interface:e6b021c0f5",
    "GlobalErrorTarget": "type:092c325a80",
+   "IngressReceipt": "type:a5d3ccd0a1",
    "InstrumentableKernel": "interface:24e6c610ac",
+   "InvalidRendererFaultError": "class:09be12592f",
    "ObservabilityConfig": "type:546c83384f",
    "ObservabilityConfigDisabled": "interface:da9f8ffeed",
    "ObservabilityConfigEnabled": "interface:a0ec9ec562",
    "ObservabilityExportFacts": "interface:f00e70a396",
+   "ObservabilitySelfTestCheck": "type:f585378133",
+   "ObservabilitySelfTestResult": "interface:c9bfb85470",
    "ProviderDeliveryStatus": "interface:d48c2376fc",
    "ProviderTelemetryReport": "interface:0be5b63a1d",
    "ProviderTelemetryStatus": "interface:69ba6a997d",
    "QueryDescription": "interface:f34138e33d",
-   "ReportedErrorDescription": "interface:1005dcab50",
+   "RendererFault": "type:56c72500d6",
+   "RendererFaultHandlerPorts": "type:c41f402582",
+   "RendererFaultIngressPorts": "interface:3f5b8483d7",
+   "RendererFaultScope": "interface:0d7b06988f",
+   "RendererOperationContext": "interface:17c2c12485",
+   "ReportedErrorDescription": "interface:5fca65c166",
+   "RequestHookOptions": "interface:2f8607130c",
+   "RequestIdGenerator": "interface:cad17976d8",
+   "RequestLogPort": "interface:5f1203fd36",
+   "RequestMetricsPort": "interface:75006764ae",
+   "RequestObservation": "interface:a95849afbd",
+   "SafeErrorSummary": "interface:5b56dc7cbf",
+   "SafeErrorSummaryOptions": "interface:04662d8864",
    "SpanScopePort": "interface:713aa79182",
    "TelemetryDeliveryMonitor": "interface:a1bfaf11c2",
    "TelemetryTestResult": "interface:0dee5b3451",
    "TelemetryTestSignal": "type:a9a0dfc2b7",
-   "TraceSpanPort": "interface:ca0d1f5f0c",
+   "TraceSpanPort": "interface:00f277c803",
    "TrackerOptions": "interface:73d36cc39b",
    "TrackerProviders": "interface:f5c7f6c75e",
+   "acceptRendererFault": "function:1d6eb1f1d3",
+   "browserObservabilityBatchBytes": "variable:533fbc399f",
+   "browserObservabilityBatchSize": "variable:4ad2294707",
    "combineObservabilityPorts": "function:9802ac52d3",
+   "createBrowserObservabilityPort": "function:f7ccfbde76",
+   "createHookObservabilityPort": "function:f673ca3459",
    "createNoopTracker": "function:4b929f1c15",
+   "createRendererFaultRelay": "function:be5d58b924",
    "createTelemetryDeliveryMonitor": "function:f3ec4e04f1",
    "describeQueryNode": "function:333a11c3f9",
    "describeReportedError": "function:4711c49793",
    "describeTelemetryFailure": "function:e74b2d11db",
    "errorType": "function:c43beb4721",
-   "installGlobalErrorReporting": "function:e5a787a998",
+   "handleRendererFaultV1": "function:3f8b05aba6",
+   "installGlobalErrorReporting": "function:50f841e927",
    "instrumentStorageKernel": "function:8f016b1a04",
    "observabilityExportAllowed": "function:1b8178e1aa",
    "observabilityProviderContract": "variable:a25abfa017",
    "redactLabel": "function:9577691eae",
-   "redactOperationAttributes": "function:378ea882dd",
+   "redactOperationAttributes": "function:8e369a856b",
+   "redactedError": "function:e6764fd6b5",
    "resolveObservabilityConfig": "function:8983abbb11",
+   "safeErrorSummary": "function:8f2dc77e91",
    "trackFetch": "function:df66dc513a",
    "trackHttpClient": "function:b62115ed08"
   }
@@ -115,22 +203,23 @@
   "symbols": {
    "ErrorReportScope": "interface:0bba6ea15c",
    "createAsyncLocalSpanScope": "function:b503e968e5",
-   "createTelemetryTestProbe": "function:e208e5e021",
+   "createTelemetryTestProbe": "function:ed9b8a768d",
    "createTracker": "function:6d635717a3",
    "createTrackerWarning": "function:eba25d5b9d",
-   "redactedError": "function:7f4a8de4b8",
-   "reportErrorOnce": "function:830a1c17f4",
+   "observabilityNodeProviderContext": "variable:47b73c8889",
+   "redactedError": "function:e6764fd6b5",
+   "reportErrorOnce": "function:c4c5260cef",
    "runWithErrorReportScope": "function:8852decc7e"
   }
  },
  "./observability/tool-registrations": {
   "types": "./dist/observability/tool-registrations.d.ts",
   "symbols": {
-   "ObservabilityCatalogArgs": "interface:5730312c9f",
-   "ObservabilityToolDeps": "interface:c7fe609721",
+   "ObservabilityCatalogArgs": "interface:75f6ffa389",
+   "ObservabilityToolDeps": "interface:f5efbb15e9",
    "buildObservabilityRegistrations": "function:7b93a886f0",
    "contributeObservabilityTools": "function:ce7c56ed81",
-   "createObservabilityAgentToolCatalog": "function:d026ca64bc",
+   "createObservabilityAgentToolCatalog": "function:c1e73c02dc",
    "observabilityDerivedRisk": "variable:f19ffb193c"
   }
  },
@@ -142,25 +231,36 @@
    "scanTrackedRepo": "function:d04ad8698c"
   }
  },
+ "./redaction/repo-secret-scan.node": {
+  "types": "./dist/redaction/repo-secret-scan.node.d.ts",
+  "symbols": {
+   "createRepoSecretCheck": "function:54114fee9b",
+   "scanGitHistoryForSecrets": "function:2da1b494ff",
+   "scanRepoForSecrets": "function:9f1cacb741"
+  }
+ },
  "./redaction/secrets-only": {
   "types": "./dist/redaction/secrets-only.d.ts",
   "symbols": {
    "PEM_PATTERN_NAME": "variable:4fba23fc84",
-   "RedactionPolicy": "interface:419da0405f",
+   "RedactionPolicy": "interface:bbbd1827b5",
    "RedactionRule": "interface:4d753c668d",
    "SECRET_PATTERNS": "variable:944cad241e",
    "SecretRedaction": "interface:20b483383d",
    "SecretScanHit": "interface:8c2fda2048",
    "pageMessageRedactorSource": "function:a0813ad387",
+   "pageSecretRedactionRules": "function:8d99a73cb6",
    "redactPageMessage": "function:2fe2355f5b",
+   "redactPageSecretText": "function:16af4082ba",
    "redactSecretShapes": "function:a3202bc475",
-   "scanTextForSecrets": "function:a935151454"
+   "scanTextForSecrets": "function:a935151454",
+   "shannonEntropy": "function:d829378774"
   }
  },
  "./server-logs/agent-tools": {
   "types": "./dist/server-logs/agent-tools.d.ts",
   "symbols": {
-   "serverLogsAgentToolCatalog": "variable:62ee09f876"
+   "serverLogsAgentToolCatalog": "variable:f41a1296c4"
   }
  },
  "./server-logs/read-server-logs": {
@@ -168,6 +268,7 @@
   "symbols": {
    "DEFAULT_SERVER_LOG_LIMIT": "variable:dce30b2547",
    "MAX_CONTAINS_LENGTH": "variable:efcb547942",
+   "MAX_ID_LENGTH": "variable:73725b9a60",
    "MAX_SERVER_LOG_LIMIT": "variable:7bc70984cf",
    "SERVER_LOG_LEVELS": "variable:b4be584570",
    "ServerLogFilterError": "class:36d8b0efaa",
@@ -210,6 +311,15 @@
   "symbols": {
    "ToolGapReaderRequired": "interface:4d79f949b0",
    "createToolGapReader": "function:1a02df7668"
+  }
+ },
+ "./tool-audit/tool-registrations": {
+  "types": "./dist/tool-audit/tool-registrations.d.ts",
+  "symbols": {
+   "ToolGapsRegistrationOptions": "interface:d69418e5f6",
+   "buildToolGapsRegistrations": "function:28e7dc11f6",
+   "toolGapsAgentToolCatalog": "variable:d8e38d6425",
+   "toolGapsDerivedRisk": "variable:a84d5ed77c"
   }
  },
  "./web-evidence": {
@@ -273,8 +383,6 @@
  "./web-evidence/agent-tools": {
   "types": "./dist/web-evidence/agent-tools.d.ts",
   "symbols": {
-   "AgentToolDefinition": "type:b4d7d744be",
-   "AgentToolSideEffect": "type:1baebbfbe6",
    "SITE_EVIDENCE_TOOL_ID": "variable:4af01c4b3f",
    "siteEvidenceAgentToolCatalog": "variable:7dfbc76e7c"
   }
@@ -283,7 +391,6 @@
   "types": "./dist/web-evidence/capture-budget.d.ts",
   "symbols": {
    "CaptureBudget": "interface:38d20316f0",
-   "CaptureBudgetLimits": "interface:0f34c6ffdb",
    "CaptureRequest": "interface:45ebc50372",
    "captureBudget": "function:93cd1d9ded"
   }
@@ -298,8 +405,8 @@
  "./web-evidence/live-url": {
   "types": "./dist/web-evidence/live-url.d.ts",
   "symbols": {
-   "FetchLiveUrlDeps": "interface:046a93c6ad",
-   "FetchLiveUrlInput": "interface:48dbe75ba7",
+   "FetchLiveUrlDeps": "interface:f6fbe9bdee",
+   "FetchLiveUrlInput": "interface:3681a91e56",
    "LiveEgressRefusal": "type:bc063b2c35",
    "LiveHttpClient": "interface:c93a35085e",
    "LiveOriginPolicy": "interface:5a6304f18d",
@@ -307,8 +414,8 @@
    "LivePageResult": "type:6851e3f62d",
    "LivePeerRepo": "interface:a8d3f0951b",
    "LivePeerRow": "interface:bf6d3f9a27",
-   "LivePublishHistory": "interface:0434197e11",
-   "fetchLiveUrl": "function:e3b8d6c954",
+   "LivePublishHistory": "interface:588bb2d954",
+   "fetchLiveUrl": "function:864e53eab0",
    "listKnownLiveOrigins": "function:f50e18bec9"
   }
  },
@@ -326,7 +433,6 @@
  "./web-evidence/playwright": {
   "types": "./dist/web-evidence/playwright-browser.d.ts",
   "symbols": {
-   "AbortReason": "type:f6894099f4",
    "COOKIE_DISMISS_SELECTORS": "variable:7b49046811",
    "CapturedJsonResponse": "interface:ce7b9f9a12",
    "ClosableBrowser": "interface:a2d6dfd892",
@@ -353,13 +459,9 @@
    "RenderRequestRefused": "class:8d6dd29d4b",
    "RenderResponse": "interface:3e4d4cb84d",
    "RenderSession": "interface:47e41a009a",
-   "RequestDecision": "type:c18557c50f",
    "RequestRouter": "interface:1016d4e706",
-   "RequestRouterOptions": "interface:2d8ea48880",
-   "RequestRouterReport": "interface:cadd90c251",
+   "RequestRouterOptions": "interface:57c013913e",
    "RouteLike": "interface:3ef887ad4c",
-   "RoutedRequest": "interface:00a38aa4ff",
-   "TimedOutPhase": "type:ceb20fed34",
    "createJsonCapture": "function:0aaa219686",
    "createLazyBrowser": "function:5ee17d7eee",
    "createRenderBrowserPool": "function:3f59046fd4",
@@ -382,14 +484,14 @@
    "CaptureBrowserLauncher": "interface:b0de95dbea",
    "CaptureChromium": "interface:138ae1b108",
    "CaptureContext": "interface:1ad49e732a",
-   "CaptureContextOptions": "interface:fe2c3753da",
+   "CaptureContextOptions": "interface:8baedb53e8",
    "CaptureHttpClient": "interface:8fd171523b",
    "CaptureLaunchOptions": "interface:44b96c2e42",
    "CapturePage": "interface:b5c4933f17",
    "IDLE_CLOSE_MS": "variable:797b461403",
    "PlaywrightPageCaptureDeps": "interface:769c03bd67",
-   "PlaywrightPageCaptureOptions": "interface:8d91c649f3",
-   "createPlaywrightPageCapture": "function:c5010a2a85"
+   "PlaywrightPageCaptureOptions": "interface:9b2ebd5ec1",
+   "createPlaywrightPageCapture": "function:58af7865cb"
   }
  },
  "./web-evidence/published-page": {
@@ -400,8 +502,7 @@
    "FetchPublishedPageOptions": "interface:949f7699f0",
    "LoopbackSiteServer": "interface:eb8294cd04",
    "PublishedPageFetchTracker": "type:c64961a940",
-   "PublishedPageMetadata": "interface:17257c71d2",
-   "PublishedPageResult": "type:b8dfc81cd0",
+   "PublishedPageResult": "type:ce81999abf",
    "fetchPublishedPage": "function:a9b0aee921",
    "openLoopbackSiteServer": "function:2fb3ecb891"
   }
@@ -412,29 +513,26 @@
    "resolveSitePath": "function:9ba3f230d2"
   }
  },
+ "./web-evidence/testing": {
+  "types": "./dist/web-evidence/testing/fake-clock.d.ts",
+  "symbols": {
+   "FakeCaptureClock": "class:147d19cde2"
+  }
+ },
  "./web-evidence/web-screenshot/agent-tools": {
   "types": "./dist/web-evidence/web-screenshot/agent-tools.d.ts",
   "symbols": {
    "AgentToolDefinition": "type:e8bd587e9c",
-   "createWebScreenshotCatalog": "function:3cc26b01a7"
+   "createWebScreenshotCatalog": "function:ab67efc4f2"
   }
  },
  "./web-evidence/web-screenshot/tool-registrations": {
   "types": "./dist/web-evidence/web-screenshot/tool-registrations.d.ts",
   "symbols": {
    "WebScreenshotToolDeps": "interface:c87e980869",
-   "buildWebScreenshotRegistrations": "function:5aee253126",
-   "contributeWebScreenshotTools": "function:b040bc0f61",
+   "buildWebScreenshotRegistrations": "function:0a30b5b4b0",
+   "contributeWebScreenshotTools": "function:5950970b27",
    "webScreenshotDerivedRisk": "variable:5be9b862e9"
-  }
- },
- "./tool-audit/tool-registrations": {
-  "types": "./dist/tool-audit/tool-registrations.d.ts",
-  "symbols": {
-   "ToolGapsRegistrationOptions": "interface:d69418e5f6",
-   "buildToolGapsRegistrations": "function:28e7dc11f6",
-   "toolGapsAgentToolCatalog": "variable:d8e38d6425",
-   "toolGapsDerivedRisk": "variable:a84d5ed77c"
   }
  }
 }

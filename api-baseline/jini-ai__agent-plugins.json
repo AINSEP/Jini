@@ -27,27 +27,27 @@
    "ADMIN_SURFACE_MIN_HEIGHT": "variable:2c87c92b78",
    "ADMIN_SURFACE_STATE_LIMITS": "variable:87dc8118fe",
    "ADMIN_SURFACE_THEME_TOKENS": "variable:a4dfea5372",
-   "AdminSurfaceAction": "interface:18ce090fcd",
+   "AdminSurfaceAction": "type:46aa3df667",
    "AdminSurfaceActionError": "class:442b144761",
-   "AdminSurfaceActionFailure": "interface:672242cb48",
+   "AdminSurfaceActionFailure": "type:cd509334db",
    "AdminSurfaceActionHandler": "type:07065112c9",
-   "AdminSurfaceActionOutcome": "type:bf35ccccf9",
+   "AdminSurfaceActionOutcome": "type:a2f55fcb9c",
    "AdminSurfaceActionRequest": "interface:66ed931db6",
    "AdminSurfaceActionResponse": "type:e482d0d422",
-   "AdminSurfaceActionSchema": "type:bc05d9e289",
-   "AdminSurfaceAuthorizationStart": "interface:f371dae8a0",
-   "AdminSurfaceBootstrap": "interface:1f0b9ec479",
+   "AdminSurfaceActionSchema": "type:bc6422b147",
+   "AdminSurfaceAuthorizationStart": "type:6abc921593",
+   "AdminSurfaceBootstrap": "type:7ebd1ddcd3",
    "AdminSurfaceBootstrapCall": "interface:a6b249af50",
    "AdminSurfaceCallbackFieldKey": "interface:f90d593787",
    "AdminSurfaceCapabilities": "type:08ca54a12a",
    "AdminSurfaceCapabilitiesPort": "type:c77e2c5f22",
    "AdminSurfaceCapabilityDeclarations": "interface:35659c6e17",
    "AdminSurfaceColorScheme": "type:5d0824b8c2",
-   "AdminSurfaceConnectionAction": "type:500f5101f9",
+   "AdminSurfaceConnectionAction": "type:76a6a3d3cb",
    "AdminSurfaceConnectionDeclaration": "interface:23f27b7f04",
-   "AdminSurfaceConnectionState": "type:4fd825592c",
-   "AdminSurfaceConnectionStatus": "interface:e4b614a8eb",
-   "AdminSurfaceConnections": "interface:a76e112bc6",
+   "AdminSurfaceConnectionState": "type:d80490b7f8",
+   "AdminSurfaceConnectionStatus": "type:ebfc68bb50",
+   "AdminSurfaceConnections": "type:70a69e3e5b",
    "AdminSurfaceCspDirective": "type:3bf16fcd59",
    "AdminSurfaceDeliveryBinding": "type:6462461e89",
    "AdminSurfaceDeliveryBindingDraft": "type:cb6190eb70",
@@ -71,18 +71,18 @@
    "AdminSurfacePluginStatePersistence": "interface:4f93bde454",
    "AdminSurfacePublicConfig": "interface:bb9fb9e8bc",
    "AdminSurfaceResizeMessage": "interface:b1950ebbf6",
-   "AdminSurfaceRevocationOutcome": "type:a2e8d8b76b",
-   "AdminSurfaceSignInAttempt": "interface:529a7c3053",
-   "AdminSurfaceState": "interface:9971ce2ddd",
-   "AdminSurfaceStateValue": "type:37f5e3b019",
+   "AdminSurfaceRevocationOutcome": "type:fffdb73d0e",
+   "AdminSurfaceSignInAttempt": "type:e684acd2a1",
+   "AdminSurfaceState": "type:302a806c9e",
+   "AdminSurfaceStateValue": "type:3b87fd5ec7",
    "AdminSurfaceTheme": "interface:eb8c455713",
    "AdminSurfaceThemeMessage": "interface:b2761d84fe",
    "AdminSurfaceThemeToken": "type:11f5df3958",
    "AdminSurfaceToolContext": "interface:8507bbf9bb",
    "AdminSurfaceToolSource": "interface:67a41169e2",
-   "AgentPluginStateScope": "interface:6767493a3e",
-   "AgentPluginStateStore": "interface:829066a2c5",
-   "AgentPluginStateSummary": "interface:a8bc289b8b",
+   "AgentPluginStateScope": "type:065d3f86d9",
+   "AgentPluginStateStore": "type:b07a866889",
+   "AgentPluginStateSummary": "type:b2e4b64b0c",
    "LoadedAdminSurface": "interface:1d42666280",
    "LoadedAdminSurfaceHandlers": "type:b01c3ab9ab",
    "PLUGIN_STATE_MAX_KEYS": "variable:4776ac8b95",
@@ -101,7 +101,7 @@
    "defineAdminSurfaceContribution": "function:168856a763",
    "defineAdminSurfaceHandlerContribution": "function:e4077c065b",
    "openAdminSurfaceLink": "function:67a3447299",
-   "parseAdminSurfacesFile": "function:461d32faab",
+   "parseAdminSurfacesFile": "function:cea57d06a9",
    "readAdminSurfaceFile": "function:89427558f6",
    "readAdminSurfaceResize": "function:3e81202831",
    "readAdminSurfaceTheme": "function:a3b12f63ec",
@@ -149,7 +149,8 @@
   "symbols": {
    "HostSignInLink": "interface:b7c7c98d25",
    "IssuedSignInCollector": "interface:e2dc4d909f",
-   "createIssuedSignInCollector": "function:20ab75e916"
+   "createIssuedSignInCollector": "function:20ab75e916",
+   "readInstalledAdminSurfaceFile": "function:756770ed33"
   }
  },
  "./ai-engineering": {
@@ -168,11 +169,35 @@
   "types": null,
   "symbols": {}
  },
+ "./apply-to-jobs": {
+  "types": null,
+  "symbols": {}
+ },
+ "./apply-to-jobs/*": {
+  "types": null,
+  "symbols": {}
+ },
+ "./calendar": {
+  "types": null,
+  "symbols": {}
+ },
+ "./calendar/*": {
+  "types": null,
+  "symbols": {}
+ },
  "./calendly": {
   "types": null,
   "symbols": {}
  },
  "./calendly/*": {
+  "types": null,
+  "symbols": {}
+ },
+ "./charts-echarts": {
+  "types": null,
+  "symbols": {}
+ },
+ "./charts-echarts/*": {
   "types": null,
   "symbols": {}
  },
@@ -208,6 +233,14 @@
   "types": null,
   "symbols": {}
  },
+ "./computer-use": {
+  "types": null,
+  "symbols": {}
+ },
+ "./computer-use/*": {
+  "types": null,
+  "symbols": {}
+ },
  "./connect": {
   "types": "./dist/connect/index.d.ts",
   "symbols": {
@@ -224,7 +257,7 @@
    "AgentPluginConnectApiConnectionsPort": "interface:2a80257809",
    "AgentPluginConnectApprovalsPort": "interface:d90de19bea",
    "AgentPluginConnectCardSpec": "type:184cd8b05f",
-   "AgentPluginConnectDeps": "interface:24fb072fcc",
+   "AgentPluginConnectDeps": "interface:5fd8b1486a",
    "AgentPluginConnectHost": "interface:053c676c02",
    "AgentPluginConnectMessages": "interface:42aefcf40f",
    "AgentPluginConnectOptions": "type:6d1dcae793",
@@ -262,7 +295,7 @@
    "InstalledAgentPluginServers": "interface:9a35cf952d",
    "LoadPluginCredentialCards": "type:613f643045",
    "ParsedTokenMap": "type:5b6b1ce3c5",
-   "PlannedAgentPluginMcpUpsert": "interface:d003f55bf9",
+   "PlannedAgentPluginMcpUpsert": "interface:c3a7924bcf",
    "PluginCredentialCardPorts": "interface:14173fb2f1",
    "ProvisionAgentPluginMcpServersInput": "interface:9f672ee237",
    "ProvisionAgentPluginMcpServersResult": "interface:39a4f22be7",
@@ -340,9 +373,9 @@
    "AgentPluginConnectionTarget": "interface:a68c9273ac",
    "AgentPluginDisclosureMessages": "interface:10266eba40",
    "AgentPluginDisclosureSource": "interface:bec279931f",
-   "AgentPluginExecutableContributionRegistry": "interface:ef81a92bd3",
-   "AgentPluginExecutableContributions": "interface:4efc88044c",
-   "AgentPluginExecutableRegistrationRequired": "interface:c00cc85d44",
+   "AgentPluginExecutableContributionRegistry": "interface:e2ee68964f",
+   "AgentPluginExecutableContributions": "interface:ca43c2c922",
+   "AgentPluginExecutableRegistrationRequired": "interface:fd13149a4a",
    "AgentPluginExecutableRuntimeHost": "interface:56187bcf58",
    "AgentPluginRateLimiter": "interface:f954a816b6",
    "AgentPluginStateReaderFor": "type:76ded30fc8",
@@ -361,6 +394,32 @@
    "registerAgentPluginExecutableTools": "function:65494efcab"
   }
  },
+ "./connect/host-deps": {
+  "types": "./dist/connect/host-deps.d.ts",
+  "symbols": {
+   "AgentPluginConnectHostDeps": "interface:d597c305a3",
+   "createAgentPluginConnectDeps": "function:5db932acc2",
+   "resolveAgentPluginConnectRedirectUri": "function:ee1e451982"
+  }
+ },
+ "./connect/installed-plugin": {
+  "types": "./dist/connect/installed-plugin.d.ts",
+  "symbols": {
+   "ResolvedAgentPluginForConnect": "interface:59bcd13ffd",
+   "resolveInstalledAgentPlugin": "function:3e6ba2b158"
+  }
+ },
+ "./connect/new-site-agent-plugin-tokens": {
+  "types": "./dist/connect/new-site-agent-plugin-tokens.d.ts",
+  "symbols": {
+   "describeNewSiteAgentPluginTokenRefusal": "function:fcd225c2b8",
+   "firstNewSiteAgentPluginTokenRefusal": "function:facda0c8b9",
+   "listBundledAgentPluginServers": "function:83ac4920b9",
+   "listNewSiteAgentPluginTokenSignInPlugins": "function:2f936bad9b",
+   "parseNewSiteAgentPluginTokens": "function:d4b99a628f",
+   "resolveBundledAgentPlugin": "function:7e649cecc5"
+  }
+ },
  "./connect/plugin-host": {
   "types": "./dist/connect/plugin-host/index.d.ts",
   "symbols": {
@@ -373,6 +432,25 @@
    "PluginHostMessages": "interface:6ae25df138",
    "PortablePluginHost": "interface:9bacffc01d",
    "createPluginHost": "function:7e7f7d12b6"
+  }
+ },
+ "./core/export-props": {
+  "types": "./dist/core/export-props.d.ts",
+  "symbols": {
+   "Entry": "type:690d78f933",
+   "validateAgentPluginExportProps": "function:66db482df5"
+  }
+ },
+ "./core/folder-zip-error": {
+  "types": "./dist/core/folder-zip-error.d.ts",
+  "symbols": {
+   "FolderZipError": "class:9cc8238ad2"
+  }
+ },
+ "./core/provider-plugin-link": {
+  "types": "./dist/core/provider-plugin-link.d.ts",
+  "symbols": {
+   "linkedProviderOf": "function:98ebb54d29"
   }
  },
  "./database": {
@@ -391,6 +469,30 @@
   "types": null,
   "symbols": {}
  },
+ "./diagrams": {
+  "types": null,
+  "symbols": {}
+ },
+ "./diagrams/*": {
+  "types": null,
+  "symbols": {}
+ },
+ "./discord": {
+  "types": null,
+  "symbols": {}
+ },
+ "./discord/*": {
+  "types": null,
+  "symbols": {}
+ },
+ "./email": {
+  "types": null,
+  "symbols": {}
+ },
+ "./email/*": {
+  "types": null,
+  "symbols": {}
+ },
  "./expo-rn": {
   "types": null,
   "symbols": {}
@@ -403,18 +505,22 @@
   "types": null,
   "symbols": {}
  },
+ "./ffmpeg-transcode/*": {
+  "types": null,
+  "symbols": {}
+ },
  "./ffmpeg-transcode/adapter": {
   "types": "./dist/ffmpeg-transcode/adapter.d.ts",
   "symbols": {
    "FfmpegMediaTranscoderOptional": "interface:dd57ce261b",
-   "FfmpegMediaTranscoderRequired": "interface:1f0b7c1008",
+   "FfmpegMediaTranscoderRequired": "interface:3776c4a18a",
    "VIDEO_TRANSCODE_TIMEOUT_MS": "variable:2141507a0d",
-   "VideoBinaries": "interface:032da7101b",
+   "VideoBinaries": "interface:983176d748",
    "VideoBinaryFinder": "type:666e184fb5",
    "VideoExtractionLock": "interface:7fcf4e81dd",
-   "VideoProcessRunner": "type:749bc14b16",
+   "VideoProcessRunner": "type:4cc1856e79",
    "buildVideoTranscodeArgs": "function:24181aa2d6",
-   "createFfmpegMediaTranscoder": "function:f744d511bb"
+   "createFfmpegMediaTranscoder": "function:e14bb573a1"
   }
  },
  "./fly": {
@@ -431,7 +537,6 @@
    "FOLDER_EMPTY": "variable:9e643dfbc0",
    "FOLDER_MAX_FILES": "variable:1a27fd25a7",
    "FOLDER_UNREADABLE": "variable:b91751fb31",
-   "FolderZipError": "class:9cc8238ad2",
    "crc32": "function:efe4abee15",
    "zipFolderFiles": "function:b5935cddd1"
   }
@@ -468,6 +573,14 @@
   "types": null,
   "symbols": {}
  },
+ "./gmail": {
+  "types": null,
+  "symbols": {}
+ },
+ "./gmail/*": {
+  "types": null,
+  "symbols": {}
+ },
  "./google-forms": {
   "types": null,
   "symbols": {}
@@ -499,6 +612,21 @@
  "./higgsfield-media/*": {
   "types": null,
   "symbols": {}
+ },
+ "./home-assistant": {
+  "types": null,
+  "symbols": {}
+ },
+ "./home-assistant/*": {
+  "types": null,
+  "symbols": {}
+ },
+ "./html-fragment": {
+  "types": "./dist/html-fragment.d.ts",
+  "symbols": {
+   "readAgentPluginAsset": "function:1bfc20ee56",
+   "readAgentPluginHtmlFragment": "function:212179517f"
+  }
  },
  "./jev": {
   "types": null,
@@ -562,19 +690,21 @@
    "AgentPluginIntegrity": "type:4eea3cb6ac",
    "AgentPluginLayout": "type:08d4efab5f",
    "AgentPluginLayoutPort": "interface:d85ecc33eb",
-   "AgentPluginLifecycleOptional": "type:fd2ee9742c",
-   "AgentPluginLifecyclePorts": "interface:4e5821ec44",
-   "AgentPluginLifecycleRequired": "type:11add0c515",
+   "AgentPluginLifecycleOptional": "type:cd4b3dd2bd",
+   "AgentPluginLifecyclePorts": "interface:e69b03559d",
+   "AgentPluginLifecycleRequired": "type:bdca1e2157",
    "AgentPluginManifest": "interface:0243f71b24",
    "AgentPluginMcpConfig": "interface:c642887fd5",
    "AgentPluginMcpProvisioningPort": "interface:08ae0a5915",
-   "AgentPluginMetadata": "interface:04ffbf0663",
+   "AgentPluginMetadata": "interface:c290310332",
    "AgentPluginNotFoundError": "class:e8d11993c8",
    "AgentPluginNotInstalledError": "class:077809f488",
    "AgentPluginNotUninstallableError": "class:0289d0756b",
    "AgentPluginOrigin": "type:f5d8db2afb",
    "AgentPluginOutboundGuardPort": "interface:60b98cc660",
    "AgentPluginProcessPort": "interface:381df1f7f0",
+   "AgentPluginScopeActivationsUnreadableError": "class:2ebb53e2c0",
+   "AgentPluginScopeOffRecord": "interface:9981ae286c",
    "AgentPluginSearchCandidate": "interface:b5d4b2ae1c",
    "AgentPluginSearchMatch": "interface:8736c2dc0b",
    "AgentPluginSearchSkill": "interface:6d4d9e05cc",
@@ -591,6 +721,7 @@
    "AutomaticAgentPluginLoadResult": "interface:74e8598a6e",
    "AutomaticAgentPluginMatch": "interface:831b68f91c",
    "AutomaticAgentPluginPorts": "interface:e7277e9ab9",
+   "BROWSER_DRIVER_CAPABILITY": "variable:c0655ed2b9",
    "BUNDLED_DIGESTS_FILENAME": "variable:8dd69b1e30",
    "BundledAgentPluginDigests": "type:04a85ba757",
    "BundledAgentPluginEnableOutcome": "type:72021736fd",
@@ -610,7 +741,10 @@
    "InstallAgentPluginRequired": "interface:532bc01acf",
    "InstalledAgentPlugin": "interface:5bc71adf58",
    "InstalledAgentPluginFromUrl": "interface:3bed5b7d6d",
+   "InstalledAgentPluginName": "interface:6059b7391e",
+   "InstalledAgentPluginQuery": "interface:7cfabd561e",
    "InstalledAgentPluginSkill": "interface:b99bf06a89",
+   "InstalledAgentPluginState": "interface:bdb63253fa",
    "InstalledDigestIdentity": "interface:402ff1fb54",
    "LegacyAgentPluginIdentity": "interface:70222d84ad",
    "LegacyMcpAliases": "interface:c2c654178e",
@@ -630,24 +764,42 @@
    "ParseAgentPluginManifestResult": "type:3de3c84d87",
    "ParseAgentPluginMcpConfigResult": "type:c3df5359a9",
    "PluginActivationReaderPorts": "interface:8e64ea4437",
-   "PluginContributionDefinition": "interface:dba2b12222",
-   "PluginContributionParseResult": "type:7123311683",
+   "PluginCallScope": "interface:b8f4d58b15",
+   "PluginChannelService": "interface:2d102b2141",
+   "PluginContributionDefinition": "interface:49eae2ba73",
+   "PluginContributionParseResult": "type:30669694e7",
    "PluginContributionPorts": "interface:e25cfcede5",
    "PluginContributionResult": "interface:385c46cd74",
    "PluginCredentialCard": "interface:49c9ac2963",
    "PluginCredentialField": "interface:03707f19ad",
+   "PluginCredentialGrant": "interface:0ccba9b971",
+   "PluginLocaleStrings": "type:7b01dc66bf",
+   "PluginLocalization": "interface:43f79d1e93",
    "PluginManifest": "interface:981332f8e2",
    "PluginManifestAuthor": "interface:a4d04da65d",
    "PluginModuleImportPort": "type:ca34bc4fec",
+   "PluginResourceRequest": "interface:483bbe11e5",
+   "PluginServiceKind": "type:5bbab82823",
+   "PluginServiceScope": "interface:04784ec86a",
+   "PluginStdioLaunch": "interface:4b597b183c",
+   "PluginStdioPorts": "interface:962941bbd5",
+   "PluginStdioRequest": "interface:4d005c9e75",
+   "PluginStdioRevision": "interface:3835d7c579",
+   "PluginStdioServerError": "class:2c618ac434",
+   "PluginStdioServerOptions": "interface:efba270ed6",
+   "PluginStdioServerRequired": "interface:5d4d8c1a12",
+   "PluginStdioSession": "interface:c63de41240",
+   "PluginStdioTool": "interface:f85d581596",
    "ProviderContributionDescriptor": "interface:0c7d451ab7",
    "ReadBundledPluginFile": "type:4df99a4edc",
-   "RemoteMcpServerConfig": "interface:f581a4c4b3",
+   "RemoteMcpServerConfig": "interface:d746941dc2",
    "ResolveAgentPluginRefsResult": "type:81e2f19758",
    "RetireBundledAgentPluginsOptional": "interface:56c36a74a1",
    "RetireBundledAgentPluginsRequired": "interface:ca73f41682",
    "RetiredAgentPluginOutcome": "type:32fb4ef2ca",
-   "RetiredAgentPluginSuccessorOutcome": "type:7021705397",
-   "SeedBundledAgentPluginsOptional": "interface:1ba330c0e0",
+   "RetiredAgentPluginSuccessorOutcome": "type:a1c066f5cd",
+   "SCOPE_ACTIVATIONS_FILENAME": "variable:ae74d0f2b7",
+   "SeedBundledAgentPluginsOptional": "interface:d39472e758",
    "SeedBundledAgentPluginsRequired": "interface:898b2227b8",
    "SeedBundledAgentPluginsResult": "interface:d283e27ecb",
    "SeededAgentPluginOutcome": "type:d36c816d49",
@@ -656,12 +808,15 @@
    "SetAgentPluginActivationRequired": "interface:306ffbf5b6",
    "SetAgentPluginEnabledInput": "interface:cbb190c5a8",
    "SetAgentPluginEnabledResult": "interface:fb229a9dd9",
+   "SetAgentPluginsEnabledInput": "interface:2927ac33f7",
+   "SetAgentPluginsEnabledOutcome": "type:f357c81327",
+   "SetScopeAgentPluginEnabledRequired": "interface:969e7b9c7b",
    "SkillFileReader": "interface:eb45cd890d",
    "SkillFileResult": "interface:8f40f695a4",
    "StagedTree": "interface:c48f56457a",
-   "StdioMcpServerConfig": "interface:399aac4e44",
-   "TrustedPluginPackage": "interface:30e934f555",
-   "TrustedPluginPackagesQuery": "interface:ef99ed38aa",
+   "StdioMcpServerConfig": "interface:239d4216ed",
+   "TrustedPluginPackage": "interface:f1c1fd5533",
+   "TrustedPluginPackagesQuery": "interface:84ed8031d7",
    "TrustedPluginVerdict": "type:7c364296d1",
    "UninstallAgentPluginOptional": "interface:a692eafcf7",
    "UninstallAgentPluginRequired": "interface:3e6e39f19d",
@@ -669,18 +824,22 @@
    "UpdateAgentPluginRequired": "interface:b45a47301d",
    "UpdateAgentPluginResult": "interface:fb9bdef78e",
    "agentPluginDependentWarnings": "function:36974ab938",
-   "agentVisiblePluginCandidate": "function:621ee99175",
+   "agentVisiblePluginCandidate": "function:ff64c5e064",
+   "asPluginChannelService": "function:d9f794d5be",
    "checkAgentPluginCompatibility": "function:bff4692d9e",
    "classifyBundledPluginFile": "function:810f0efc4c",
    "contributeProviders": "function:a73cb62064",
-   "createAgentPluginActivations": "function:a98be8f4c9",
+   "createAgentPluginActivations": "function:fe2dbd3da9",
    "createAgentPluginLayout": "function:07b16a4480",
-   "createAgentPluginLifecycle": "function:cbbc64217e",
+   "createAgentPluginLifecycle": "function:2e790de320",
+   "createAgentPluginSiteLayout": "function:d880a16357",
    "createAutomaticAgentPluginUse": "function:7a4756541a",
    "createPluginContributionLoader": "function:91849dd6a0",
+   "createPluginStdioCaller": "function:8a132ce66d",
    "createSkillFileReader": "function:cfa60bca9f",
    "createVersionedPluginActivationReader": "function:771de6a6a6",
    "defineExecutablePluginContribution": "function:c4410755cf",
+   "definePluginServiceContribution": "function:e2e2e60190",
    "defineProviderContribution": "function:d47d4b38b6",
    "describeAgentPluginCompatibility": "function:8f78898c32",
    "fetchAgentPluginArchive": "function:8af33048c2",
@@ -690,40 +849,40 @@
    "parseAgentPluginExports": "function:50a4cbdffb",
    "parseAgentPluginManifest": "function:3d237ba466",
    "parseAgentPluginMcpConfig": "function:f3f1217d9e",
+   "parseChannelServicesFile": "function:58d53e30b7",
    "parseCredentialCardUsedFor": "function:513ff5a08e",
    "parsePluginCredentialCards": "function:bfe0b9fe3d",
    "planAgentPluginToolGrant": "function:93572ef4ae",
    "planAgentPluginUpdate": "function:c43178184e",
    "projectAgentPluginSearchPage": "function:bbdbcd8da6",
+   "providesBrowserDriver": "function:9aea61139a",
    "provisionAgentPluginMcp": "function:58e0df7c8e",
    "readAgentPluginCompatibilityMetadata": "function:4cd642871c",
    "readAgentPluginCompatibilityWarnings": "function:c596411e12",
    "readAgentPluginExtension": "function:3653d2c922",
+   "readAgentPluginLoginProxyServerIds": "function:6dbba9dab5",
    "readAgentPluginMetadata": "function:35a8dcede6",
    "readAgentPluginPortableExtension": "function:8c827cb037",
    "readChatAgentPluginState": "function:b5ce5ce5c7",
    "removeAgentPluginMcp": "function:ae9ff8301e",
    "resolveAgentPluginIdentityNamespace": "function:85c7a60417",
+   "servePluginStdio": "function:fed57cc6a0",
    "syncAgentPluginMcpEnabled": "function:27eb7c1651",
-   "validateAgentPluginExportProps": "function:66db482df5",
    "validateMcpManifest": "function:c12eaf1e0f",
-   "validatePluginManifest": "function:3f5cefebb0",
-   "PluginStdioServerError": "class:2c618ac434",
-   "PluginStdioServerOptions": "interface:efba270ed6",
-   "PluginStdioServerRequired": "interface:5d4d8c1a12",
-   "PluginStdioTool": "interface:f85d581596",
-   "servePluginStdio": "function:fed57cc6a0"
+   "validatePluginManifest": "function:3f5cefebb0"
   }
  },
  "./lifecycle/host-tools": {
   "types": "./dist/lifecycle/host-tools/index.d.ts",
   "symbols": {
    "AgentPluginHostToolPorts": "interface:74fcc7b6db",
+   "AgentPluginScopeContext": "interface:656eb1e93b",
+   "AgentPluginScopeResolver": "type:0da4864399",
    "AgentPluginSearchToolInput": "interface:696d68a2ce",
    "AgentPluginSkillDetail": "interface:0a7ffcd554",
-   "AgentPluginToolGate": "interface:5baca6d175",
-   "AgentPluginToolIdentity": "interface:b95088a9e2",
-   "AgentPluginToolSource": "interface:bbba15c6b3",
+   "AgentPluginToolGate": "interface:7d5c72198a",
+   "AgentPluginToolIdentity": "interface:648cd2793d",
+   "AgentPluginToolSource": "interface:629acababf",
    "ApplyHostToolApprovalPolicy": "type:bb9f8341c0",
    "HostGuidancePort": "interface:89e8df12b5",
    "HostSearchToolNames": "interface:9adac2e8bc",
@@ -731,38 +890,50 @@
    "HostToolMessages": "interface:bd416d989e",
    "HostToolPermissions": "interface:f9d38f6295",
    "HostToolSurfaces": "interface:a04af1033d",
-   "HostToolsActivationsPort": "type:6781eef0a9",
+   "HostToolsActivationsPort": "type:b43b08ea13",
    "HostToolsLayoutPort": "interface:136d64d11e",
    "HostToolsLifecyclePort": "type:ab33eab880",
    "HostToolsMemoryPort": "interface:b3fc7a7c20",
    "IdentifiedAgentPluginSearchCandidate": "type:e924e9d9f8",
+   "InstalledAgentPluginSkill": "interface:49df905dce",
+   "PLUGIN_UI_SET_LOOK": "variable:2b85fdf079",
    "PROVIDER_STATUS_TOOL_ID": "variable:d825c19c36",
+   "PluginLookPort": "interface:19f881227f",
    "PluginMaturity": "type:beeae27ed9",
    "PluginToolGuidance": "interface:6e449d2ea6",
-   "ProviderSettingFieldProjection": "interface:b0ee075e89",
+   "PluginUiLookHandlerSources": "type:167443cc8f",
+   "ProviderSettingFieldProjection": "interface:a277c66299",
    "ProviderStatusMessages": "interface:9a79419a0f",
    "ProviderStatusPorts": "interface:f3c6ec9db1",
-   "ProviderStatusRow": "interface:35684ffbba",
+   "ProviderStatusRow": "interface:e206dbed58",
    "RequireHostToolPermission": "type:8f52ce77f0",
+   "ScopeActivationReads": "interface:ef51003706",
+   "ScopeHiddenToolsRequired": "interface:3de0cb3862",
+   "SetPluginUiLook": "type:2c2b6b24f0",
    "UNTESTED_PLUGIN_GUIDANCE": "variable:88913baa0e",
    "WRITE_PLUGIN_NOTE": "variable:ed4ce6409e",
    "agentPluginSearchDerivedRisk": "variable:1d30d49a7d",
-   "agentPluginSearchToolCatalog": "function:3b1a3bafd3",
+   "agentPluginSearchToolCatalog": "function:a69686d557",
    "agentPluginToolDerivedRisk": "function:6ae1238e7e",
-   "buildAgentPluginSearchRegistrations": "function:4f2898add8",
+   "buildAgentPluginSearchRegistrations": "function:37e03999f0",
    "buildAgentPluginToolRegistrations": "function:14351b8d45",
-   "buildPluginMemoryRegistrations": "function:88f64ba759",
-   "createAgentPluginToolGate": "function:60aecf412f",
+   "buildPluginMemoryRegistrations": "function:75635b4371",
+   "createAgentPluginToolGate": "function:08f1d74c98",
    "createProviderStatusTools": "function:291c4f4af7",
+   "listInstalledAgentPluginSkills": "function:c483aad4f4",
+   "listToolIdsHiddenForScope": "function:aab1cc279c",
    "loadAgentPluginSearchCandidates": "function:1b553dd8f4",
    "loadInstalledAgentPluginToolSources": "function:da1e8450b6",
    "pluginNoteHandler": "function:83dd5308d4",
    "pluginNoteRisk": "variable:c358322c15",
-   "pluginNoteToolCatalog": "function:079a01342a",
+   "pluginNoteToolCatalog": "function:66149ea770",
+   "pluginUiLookHandler": "function:ff86bd3931",
+   "pluginUiLookRisk": "variable:79de92ba79",
+   "pluginUiLookToolCatalog": "function:5150912c65",
    "readInstalledAgentPluginIdentity": "function:b368e7aac1",
    "readPluginMaturity": "function:05fecf27ee",
    "readProviderPluginLink": "function:1f0cc7584a",
-   "registerInstalledAgentPluginTools": "function:6f9d974ca7"
+   "registerInstalledAgentPluginTools": "function:dc876bedb3"
   }
  },
  "./lifecycle/mail": {
@@ -777,7 +948,7 @@
    "MailCatalogDeps": "interface:c13a5377b6",
    "MailCredentialCard": "interface:1268a9917f",
    "MailCredentialRow": "interface:dcc20454bf",
-   "MailProviderCatalog": "interface:41224b7545",
+   "MailProviderCatalog": "interface:63b1775ffc",
    "MailSelectionInput": "interface:77608d82a0",
    "MailSelectionPorts": "interface:8d5f4dea99",
    "asMailAdapterModule": "function:21da508cb3",
@@ -794,17 +965,17 @@
   "types": "./dist/lifecycle/tools/index.d.ts",
   "symbols": {
    "AgentPluginAdditionalTool": "interface:5f9f674293",
-   "AgentPluginContractTool": "interface:f2e6fa6e5a",
+   "AgentPluginContractTool": "interface:d3c3229d6c",
    "AgentPluginHttpOptions": "interface:18d22eb6d3",
    "AgentPluginLimitResult": "type:fe4bff3ef0",
-   "AgentPluginStateReader": "interface:ca8a4f88ed",
-   "AgentPluginStateValue": "type:5a94cd3e57",
+   "AgentPluginStateReader": "type:0634731c66",
+   "AgentPluginStateValue": "type:2b4896cc4b",
    "AgentPluginToolCapabilities": "interface:2688274bb1",
    "AgentPluginToolCapabilitiesPort": "type:7040b1442d",
    "AgentPluginToolCapabilityScope": "interface:33e9771394",
-   "AgentPluginToolDescriptor": "interface:7e86a5e6c7",
+   "AgentPluginToolDescriptor": "interface:f7c37c4c68",
    "AgentPluginToolDisclosure": "interface:63f24ec667",
-   "AgentPluginToolEffect": "type:ea1a7bb42f",
+   "AgentPluginToolEffect": "type:3f04d6f174",
    "AgentPluginToolInvocation": "interface:689c79489f",
    "AgentPluginToolModule": "interface:0440f25683",
    "AgentPluginToolProjectionPorts": "interface:559cceb56b",
@@ -821,10 +992,15 @@
  "./lifecycle/yauzl": {
   "types": "./dist/lifecycle/yauzl-archive-reader.d.ts",
   "symbols": {
+   "AgentPluginArchiveAdmissionError": "class:6b7d3b94f0",
+   "ArchiveAdmissionError": "type:b4d9951ad5",
+   "ArchiveBudget": "interface:09f5d0203b",
+   "ValidatedPluginArchive": "interface:87eedbe2b6",
+   "ValidatingArchiveReader": "interface:2e989725ab",
    "YauzlEntry": "interface:f677d84cdf",
-   "YauzlPort": "interface:f5a88f41fc",
+   "YauzlPort": "interface:f5865d374d",
    "YauzlZipFile": "interface:deb97366e2",
-   "createYauzlAgentPluginArchiveReader": "function:d7f3173c28"
+   "createYauzlAgentPluginArchiveReader": "function:87c22343cf"
   }
  },
  "./manifest": {
@@ -840,7 +1016,7 @@
    "AgentPluginIdentityReadOptions": "interface:848234d9bc",
    "AgentPluginManifest": "interface:0243f71b24",
    "AgentPluginMcpConfig": "interface:c642887fd5",
-   "AgentPluginMetadata": "interface:04ffbf0663",
+   "AgentPluginMetadata": "interface:c290310332",
    "AgentPluginServerMetadata": "interface:9019ba443e",
    "AgentPluginServerMetadataReader": "type:ccfa5d6e1b",
    "AgentPluginTokenAuth": "interface:7bdb980948",
@@ -856,10 +1032,12 @@
    "ParseAgentPluginMcpConfigResult": "type:c3df5359a9",
    "PluginCredentialCard": "interface:49c9ac2963",
    "PluginCredentialField": "interface:03707f19ad",
+   "PluginLocaleStrings": "type:7b01dc66bf",
+   "PluginLocalization": "interface:43f79d1e93",
    "PluginManifest": "interface:981332f8e2",
    "PluginManifestAuthor": "interface:a4d04da65d",
-   "RemoteMcpServerConfig": "interface:f581a4c4b3",
-   "StdioMcpServerConfig": "interface:399aac4e44",
+   "RemoteMcpServerConfig": "interface:d746941dc2",
+   "StdioMcpServerConfig": "interface:239d4216ed",
    "isAgentPluginName": "function:e17a3cd2f7",
    "parseAgentPluginExports": "function:50a4cbdffb",
    "parseAgentPluginManifest": "function:3d237ba466",
@@ -868,13 +1046,21 @@
    "parsePluginCredentialCards": "function:bfe0b9fe3d",
    "readAgentPluginCompatibilityWarnings": "function:c596411e12",
    "readAgentPluginExtension": "function:3653d2c922",
+   "readAgentPluginLoginProxyServerIds": "function:6dbba9dab5",
    "readAgentPluginMetadata": "function:35a8dcede6",
    "readAgentPluginPortableExtension": "function:8c827cb037",
    "resolveAgentPluginIdentityNamespace": "function:85c7a60417",
-   "validateAgentPluginExportProps": "function:66db482df5",
    "validateMcpManifest": "function:c12eaf1e0f",
    "validatePluginManifest": "function:3f5cefebb0"
   }
+ },
+ "./meetings": {
+  "types": null,
+  "symbols": {}
+ },
+ "./meetings/*": {
+  "types": null,
+  "symbols": {}
  },
  "./meilisearch": {
   "types": null,
@@ -889,6 +1075,62 @@
   "symbols": {}
  },
  "./netlify/*": {
+  "types": null,
+  "symbols": {}
+ },
+ "./notion": {
+  "types": null,
+  "symbols": {}
+ },
+ "./notion/*": {
+  "types": null,
+  "symbols": {}
+ },
+ "./observability": {
+  "types": null,
+  "symbols": {}
+ },
+ "./observability/*": {
+  "types": null,
+  "symbols": {}
+ },
+ "./office": {
+  "types": null,
+  "symbols": {}
+ },
+ "./office/*": {
+  "types": null,
+  "symbols": {}
+ },
+ "./office/docs": {
+  "types": null,
+  "symbols": {}
+ },
+ "./office/export": {
+  "types": null,
+  "symbols": {}
+ },
+ "./office/notes": {
+  "types": null,
+  "symbols": {}
+ },
+ "./office/pdf": {
+  "types": null,
+  "symbols": {}
+ },
+ "./office/slides": {
+  "types": null,
+  "symbols": {}
+ },
+ "./office/spreadsheets": {
+  "types": null,
+  "symbols": {}
+ },
+ "./office/stickies": {
+  "types": null,
+  "symbols": {}
+ },
+ "./office/styles.css": {
   "types": null,
   "symbols": {}
  },
@@ -926,6 +1168,42 @@
    "withWorkspaceMigrationLock": "function:4fb0160eed"
   }
  },
+ "./plugin-ui": {
+  "types": "./dist/plugin-ui/index.d.ts",
+  "symbols": {
+   "FullCalendarStyleAdoption": "interface:452a14cce7",
+   "HostCssFinding": "interface:a994a3b770",
+   "HostCssFindingKind": "type:af210c7352",
+   "HostTokenAliases": "type:2b2ce0a85c",
+   "PLUGIN_UI_HOST_TOKENS": "variable:29dbbe7da5",
+   "PLUGIN_UI_LAYERS": "variable:9d3af18191",
+   "PLUGIN_UI_LAYER_ORDER": "variable:57e37f1e43",
+   "PLUGIN_UI_LOOKS": "variable:8222712e03",
+   "PLUGIN_UI_LOOK_ATTRIBUTE": "variable:ddebf4f077",
+   "PLUGIN_UI_LOOK_LAYERS": "variable:1096cecfc6",
+   "PLUGIN_UI_ROOT_ATTRIBUTE": "variable:9e16c279b6",
+   "PLUGIN_UI_VENDOR_LAYER": "variable:78e42d842a",
+   "PluginLookPort": "interface:19f881227f",
+   "PluginUiError": "class:3eb818dcd9",
+   "PluginUiHostToken": "type:25a05dfb4c",
+   "PluginUiIsolateMount": "interface:9caec92d32",
+   "PluginUiLook": "type:6321373804",
+   "PluginUiLookController": "interface:42c69d4a61",
+   "PluginUiSheetLook": "type:2c1749da82",
+   "adoptFullCalendarStyles": "function:203a3055a2",
+   "assertPluginUiId": "function:78364bc31d",
+   "assertPluginUiLook": "function:090bec2ae6",
+   "createPluginUiLookController": "function:7f0e183bbf",
+   "diagnoseHostCss": "function:0e25e741e8",
+   "hasCssScopeSupport": "function:06553c6900",
+   "hostTokenAliasesCss": "function:9f9c1db69a",
+   "isPluginUiLook": "function:87a014a281",
+   "pluginUiRootSelector": "function:1b566e8c6f",
+   "scopePluginCss": "function:301c2bac7b",
+   "scopePluginLookCss": "function:22645fdeb3",
+   "scopePluginVendorCss": "function:54cc5dab5d"
+  }
+ },
  "./posthog": {
   "types": null,
   "symbols": {}
@@ -956,10 +1234,28 @@
    "createAgentPluginInstallPort": "function:c2660891a7"
   }
  },
+ "./react/AgentPluginDetailsModal": {
+  "types": "./dist/react/AgentPluginDetailsModal.d.ts",
+  "symbols": {
+   "AgentPluginDetailsModal": "function:8b50465690",
+   "AgentPluginDetailsModalProps": "interface:52f5958175"
+  }
+ },
  "./react/installed-skills-composer-source": {
   "types": "./dist/react/installed-skills-composer-source.d.ts",
   "symbols": {
-   "createInstalledSkillsComposerCapabilitySource": "function:8250afa0d4"
+   "createInstalledSkillsComposerCapabilitySource": "function:444056a33c"
+  }
+ },
+ "./react/use-agent-plugins.hooks": {
+  "types": "./dist/react/use-agent-plugins.hooks.d.ts",
+  "symbols": {
+   "AgentPluginListRow": "interface:c2f6a74a0a",
+   "AgentPluginsController": "interface:56960fc419",
+   "AgentPluginsDependencies": "interface:5c008e37d6",
+   "InspectedAgentPlugin": "interface:658d16ce6f",
+   "useAgentPlugins": "function:3e5f7e43a2",
+   "useWiredAgentPlugins": "function:86d54e9461"
   }
  },
  "./render": {
@@ -986,6 +1282,30 @@
   "types": null,
   "symbols": {}
  },
+ "./scheduler": {
+  "types": null,
+  "symbols": {}
+ },
+ "./scheduler/*": {
+  "types": null,
+  "symbols": {}
+ },
+ "./scheduler/notify/core": {
+  "types": null,
+  "symbols": {}
+ },
+ "./scheduler/notify/macos": {
+  "types": null,
+  "symbols": {}
+ },
+ "./security-guidance": {
+  "types": null,
+  "symbols": {}
+ },
+ "./security-guidance/*": {
+  "types": null,
+  "symbols": {}
+ },
  "./sentry": {
   "types": null,
   "symbols": {}
@@ -1007,6 +1327,14 @@
   "symbols": {}
  },
  "./shopify/*": {
+  "types": null,
+  "symbols": {}
+ },
+ "./signal": {
+  "types": null,
+  "symbols": {}
+ },
+ "./signal/*": {
   "types": null,
   "symbols": {}
  },
@@ -1094,6 +1422,17 @@
    "loadCredentialSchemeRegistryFromSource": "function:ced802cb47"
   }
  },
+ "./site/automatic-agent-plugins": {
+  "types": "./dist/site/automatic-agent-plugins.d.ts",
+  "symbols": {
+   "AskAgentPluginChoice": "type:be3263aa84",
+   "AutomaticPluginDeps": "interface:4098c22448",
+   "AutomaticPluginRun": "interface:2318dd3cea",
+   "bindAutomaticGuidanceResolver": "function:2121b469f7",
+   "createAutomaticPluginRuns": "function:8999a6d44a",
+   "createScopedAutomaticPluginRuns": "function:1eec57d3a2"
+  }
+ },
  "./site/bundled-contribution-sources": {
   "types": "./dist/site/bundled-contribution-sources.d.ts",
   "symbols": {
@@ -1116,6 +1455,15 @@
    "upgradeRenamedBundledPlugins": "function:5e9e191c6c"
   }
  },
+ "./site/bundled-selection": {
+  "types": "./dist/site/bundled-selection.d.ts",
+  "symbols": {
+   "BundledPluginSelection": "interface:fea6e2ec90",
+   "BundledSelectionError": "class:fd826f04a6",
+   "BundledSelectionErrorCode": "type:da04f6c925",
+   "readBundledPluginSelection": "function:a2fa15a133"
+  }
+ },
  "./site/customize-tool": {
   "types": "./dist/site/customize-tool.d.ts",
   "symbols": {
@@ -1129,6 +1477,33 @@
   "symbols": {
    "DeploySplitActivationPort": "interface:70820e2800",
    "carryPluginRenameActivation": "function:a490b2ff22"
+  }
+ },
+ "./site/exports/diagnostics": {
+  "types": "./dist/site/exports/diagnostics.d.ts",
+  "symbols": {
+   "PluginEmbedValidationError": "class:033e7faacb",
+   "PluginExportSelection": "type:ce95492a05",
+   "SelectedPluginExport": "interface:664d4cb662",
+   "checkPluginExportConfig": "function:19a8b4570e",
+   "selectPluginExport": "function:6425b78d36"
+  }
+ },
+ "./site/exports/runtime": {
+  "types": "./dist/site/exports/runtime.d.ts",
+  "symbols": {
+   "PluginExportRenderSession": "interface:aed33745d8",
+   "PluginExportRuntime": "interface:68742d648c",
+   "createPluginExportRuntime": "function:cc272588e0"
+  }
+ },
+ "./site/exports/source": {
+  "types": "./dist/site/exports/source.d.ts",
+  "symbols": {
+   "PluginExportPackage": "interface:9462390006",
+   "PluginExportSource": "interface:8395fe5dd7",
+   "createPluginExportSource": "function:4236cb7b53",
+   "pluginExportFileUrl": "function:c82f5ff56b"
   }
  },
  "./site/host-plugin-guidance": {
@@ -1159,10 +1534,58 @@
    "resolveBundledHostSignals": "function:b1b557d695"
   }
  },
+ "./site/install-tool": {
+  "types": "./dist/site/install-tool.d.ts",
+  "symbols": {
+   "AGENT_PLUGINS_INSTALL_TOOL_ID": "variable:87184738e5",
+   "AGENT_PLUGINS_UPDATE_TOOL_ID": "variable:e375ec02df",
+   "AgentPluginsInstallToolDeps": "type:06302a5656",
+   "bindAgentPluginsInstallTools": "function:f5105e40cb",
+   "buildRegistrations": "function:bffeca2821",
+   "contributeAgentPluginsInstallTools": "function:587e9a5c42",
+   "derivedRisk": "variable:f12a513ea4"
+  }
+ },
+ "./site/install-upload": {
+  "types": "./dist/site/install-upload.d.ts",
+  "symbols": {
+   "AgentPluginUploadError": "class:a512d21181",
+   "AgentPluginUploadErrorCode": "type:c491933bcd",
+   "AgentPluginUploadPreview": "interface:e5e9a4e47b",
+   "InstallUploadedAgentPluginOptional": "interface:05126c34b2",
+   "InstallUploadedAgentPluginRequired": "interface:e4463fb76f",
+   "InstalledUploadedAgentPlugin": "interface:e3f47e98de",
+   "UPLOADED_AGENT_PLUGIN_TRUST_WARNING": "variable:94b7e5b290",
+   "UpdatedUploadedAgentPlugin": "type:f77085acf8",
+   "bindAgentPluginUpload": "function:92b2deaac1",
+   "createAgentPluginUpload": "function:3f4d1712ea",
+   "installUploadedAgentPlugin": "function:544766481a",
+   "previewUploadedAgentPlugin": "function:626c73257a",
+   "toObjectArgArchiveReader": "function:fb0988f58e",
+   "toZeroArgArchiveReader": "function:a22050b3ef"
+  }
+ },
+ "./site/memory": {
+  "types": "./dist/site/memory.d.ts",
+  "symbols": {
+   "appendPluginNotes": "function:4803c65986",
+   "createPluginMemoryBindings": "function:cdede1ff26",
+   "migrateSiblingAgentPluginLayouts": "function:e00f2134df",
+   "migrateSiteAgentPluginLayouts": "function:58530c54aa"
+  }
+ },
  "./site/memory-i18n": {
   "types": "./dist/site/memory-i18n.d.ts",
   "symbols": {
    "memoryText": "function:e8660ed856"
+  }
+ },
+ "./site/plugin-memory": {
+  "types": "./dist/site/plugin-memory.d.ts",
+  "symbols": {
+   "AgentPluginMemoryHostPorts": "interface:5cbe268814",
+   "bindAgentPluginMemory": "function:50290285ac",
+   "bindAgentPluginMemoryHost": "function:211d1e13cf"
   }
  },
  "./site/provider-plugin-link": {
@@ -1174,7 +1597,6 @@
    "ProviderFacePorts": "interface:9587095f97",
    "bindProviderFacePorts": "function:12971e317e",
    "followProviderActivations": "function:f234aad8a5",
-   "linkedProviderOf": "function:98ebb54d29",
    "syncProviderFaces": "function:6547f697f1"
   }
  },
@@ -1198,15 +1620,22 @@
    "PluginCredentialsPort": "interface:4847e3eed6"
   }
  },
+ "./site/set-enabled": {
+  "types": "./dist/site/set-enabled.d.ts",
+  "symbols": {
+   "createSetAgentPluginEnabled": "function:ca0f8ac3eb",
+   "setAgentPluginEnabled": "function:fa377e2597"
+  }
+ },
  "./site/soon-lock": {
   "types": "./dist/site/soon-lock.d.ts",
   "symbols": {
    "AgentPluginNotReadyError": "class:c96dab5457",
    "SOON_LOCK_ACTOR": "variable:dfd0e0194b",
    "SoonCatalogPort": "interface:7b2d83e885",
-   "assertAgentPluginReady": "function:3eb5db1e4c",
+   "assertAgentPluginReady": "function:9654847abf",
    "findSoonAgentPlugin": "function:583fd17731",
-   "lockSoonAgentPlugins": "function:ea063d41ae",
+   "lockSoonAgentPlugins": "function:fa22546972",
    "readHostPluginMaturity": "function:3b4bc11878"
   }
  },
@@ -1224,6 +1653,16 @@
    "supersededPackageRefusal": "function:b56e8522f5"
   }
  },
+ "./site/tool-catalog": {
+  "types": "./dist/site/tool-catalog.d.ts",
+  "symbols": {
+   "AGENT_PLUGINS_INSTALL_TOOL_ID": "variable:87184738e5",
+   "AGENT_PLUGINS_UPDATE_TOOL_ID": "variable:e375ec02df",
+   "agentPluginGuidanceRisk": "variable:d1b1273d90",
+   "createAgentPluginGuidanceCatalog": "function:f844f09021",
+   "createAgentPluginsInstallCatalog": "function:ea01381afc"
+  }
+ },
  "./site/uninstall-tool": {
   "types": "./dist/site/uninstall-tool.d.ts",
   "symbols": {
@@ -1237,6 +1676,24 @@
    "UninstallAgentPluginRequired": "type:ab937a9836",
    "runAgentPluginUninstall": "function:13446003c9"
   }
+ },
+ "./site/update-effects": {
+  "types": "./dist/site/update-effects.d.ts",
+  "symbols": {
+   "UpdateMcpDeps": "type:c64fc355bf",
+   "UpdateMcpHostDeps": "type:20616738fa",
+   "createAgentPluginUpdateEffects": "function:afc599efbe",
+   "createDeferredAgentPluginUpdateEffects": "function:929b92b49a",
+   "requireUpdateMcpDeps": "function:11595d2b96"
+  }
+ },
+ "./slack": {
+  "types": null,
+  "symbols": {}
+ },
+ "./slack/*": {
+  "types": null,
+  "symbols": {}
  },
  "./slide-design": {
   "types": null,
@@ -1254,16 +1711,24 @@
   "types": null,
   "symbols": {}
  },
+ "./spreadsheets": {
+  "types": null,
+  "symbols": {}
+ },
+ "./spreadsheets/*": {
+  "types": null,
+  "symbols": {}
+ },
  "./spreadsheets/analysis": {
   "types": "./dist/spreadsheets/types/engine.d.ts",
   "symbols": {
-   "SheetAnalysis": "interface:fc294c4280",
-   "SheetResult": "interface:e4d4018542",
+   "SheetAnalysis": "interface:4e22e8bd96",
+   "SheetResult": "interface:5437679cad",
    "SheetRow": "type:537ce52459",
    "SheetTable": "interface:63b70526c1",
    "SheetValue": "type:06af5d19b6",
-   "createArqueroAnalysis": "function:2e003915f4",
-   "createSpreadsheetEngine": "function:6a8a9316ba"
+   "createArqueroAnalysis": "function:f09aa85406",
+   "createSpreadsheetEngine": "function:d031bfbf58"
   }
  },
  "./spreadsheets/sqlite": {
@@ -1288,6 +1753,14 @@
   "types": null,
   "symbols": {}
  },
+ "./telegram": {
+  "types": null,
+  "symbols": {}
+ },
+ "./telegram/*": {
+  "types": null,
+  "symbols": {}
+ },
  "./ui-ux-design": {
   "types": null,
   "symbols": {}
@@ -1301,6 +1774,30 @@
   "symbols": {}
  },
  "./vercel/*": {
+  "types": null,
+  "symbols": {}
+ },
+ "./weather": {
+  "types": null,
+  "symbols": {}
+ },
+ "./weather/*": {
+  "types": null,
+  "symbols": {}
+ },
+ "./web-search": {
+  "types": null,
+  "symbols": {}
+ },
+ "./web-search/*": {
+  "types": null,
+  "symbols": {}
+ },
+ "./whatsapp": {
+  "types": null,
+  "symbols": {}
+ },
+ "./whatsapp/*": {
   "types": null,
   "symbols": {}
  },

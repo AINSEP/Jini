@@ -3,7 +3,7 @@
   "types": "./dist/api-connections/index.d.ts",
   "symbols": {
    "ApiConnectionAccessTokens": "interface:b27c472c8b",
-   "ApiConnectionAccount": "interface:43f4de2929",
+   "ApiConnectionAccount": "type:736a478617",
    "ApiConnectionAttempt": "interface:d0ad62ddcf",
    "ApiConnectionBoundedField": "interface:22dd4aed7c",
    "ApiConnectionByoCredential": "interface:bf4dcea773",
@@ -11,12 +11,11 @@
    "ApiConnectionByoRefusal": "type:67758d5441",
    "ApiConnectionCallbackFieldRules": "type:efccd355ed",
    "ApiConnectionCallbackInbox": "interface:8d90a7ff39",
-   "ApiConnectionCallbackKey": "interface:2240c617b9",
+   "ApiConnectionCallbackKey": "type:3cc80c543a",
    "ApiConnectionClientConfig": "interface:b2d9076e22",
    "ApiConnectionClientKind": "type:29f0d670fd",
    "ApiConnectionConnectDeps": "interface:b2ee3315b4",
    "ApiConnectionConnectMessages": "interface:d102e959e2",
-   "ApiConnectionConnectStatus": "type:a0e3af7cd3",
    "ApiConnectionDeclaration": "interface:cd88e19364",
    "ApiConnectionDescriptor": "interface:b8b2cadf29",
    "ApiConnectionDisconnectDeps": "type:f76b5a9e9b",
@@ -36,7 +35,7 @@
    "ApiConnectionPreparedSignIn": "interface:731b40a69d",
    "ApiConnectionRecord": "interface:f69b02d7c3",
    "ApiConnectionRecordStore": "interface:645a22415b",
-   "ApiConnectionRemoteRevocation": "type:ea2317d433",
+   "ApiConnectionRemoteRevocation": "type:7e32d9142b",
    "ApiConnectionRevocationFailure": "type:a394dc05a6",
    "ApiConnectionRuntime": "type:c9ea447815",
    "ApiConnectionRuntimeHostDeps": "interface:bd178b6e0d",
@@ -45,14 +44,14 @@
    "ApiConnectionServiceDeps": "interface:0e9cfa92e5",
    "ApiConnectionSharedConnections": "interface:bc872c3a0f",
    "ApiConnectionSharedFactoryInput": "interface:3685c4346c",
-   "ApiConnectionSharedIssuingContext": "interface:eaa52b8661",
+   "ApiConnectionSharedIssuingContext": "type:f4b979e7b9",
    "ApiConnectionSharedStorage": "interface:e0351b9462",
-   "ApiConnectionSignInAttempt": "interface:0bef40f5b6",
+   "ApiConnectionSignInAttempt": "type:eada396e67",
    "ApiConnectionSignInLink": "type:194c0573de",
    "ApiConnectionSignInStart": "interface:525994e8d7",
    "ApiConnectionStagedSwitch": "interface:15c9754d42",
    "ApiConnectionStartLoopback": "type:fc20172540",
-   "ApiConnectionStatus": "type:71c5ad950a",
+   "ApiConnectionStatus": "type:1fa8b13bea",
    "ApiConnectionStatusView": "interface:77a90ce86a",
    "ApiConnectionSwitchResult": "type:032eb0554e",
    "ApiConnectionTokenStore": "type:373c203c50",
@@ -62,16 +61,15 @@
    "ConnectionBudget": "interface:5a4795d992",
    "ConnectionBudgetExceededError": "class:15da07b4e4",
    "ConnectionBudgetLimiter": "interface:f5dcf1f1b3",
-   "ConnectionBudgetLimiterProfile": "interface:425be8c187",
+   "ConnectionBudgetLimiterProfile": "interface:371075b603",
    "ConnectionBudgetScope": "type:161ea06cde",
    "ConnectionBudgetTarget": "interface:13787ce312",
-   "ConnectionBudgets": "type:9cecd593cf",
    "CreateConnectionBudgetLimiter": "type:e0ea59f2a9",
    "DeclaredApiConnection": "interface:1746835827",
    "GrantCutover": "type:f524723050",
    "GrantFence": "interface:4b590bd5a9",
    "GrantKey": "type:29bd1cb279",
-   "GrantMigrationDeps": "interface:17ccad2932",
+   "GrantMigrationDeps": "interface:63fc4aeeba",
    "GrantRead": "type:3c14cd6e91",
    "GrantReadDiagnostic": "type:0b1f59c84c",
    "GrantRevision": "type:6052fded07",
@@ -82,8 +80,10 @@
    "HostedGrantSnapshot": "interface:259c32c960",
    "HostedGrantTransactions": "interface:727a6035df",
    "HostedGrantWriter": "interface:9dfb927b42",
-   "IssuanceSource": "interface:928a285b79",
-   "IssuanceV2": "type:c113e26016",
+   "IssuanceSource": "interface:181e8fcd3b",
+   "IssuanceV2": "type:141a621be9",
+   "LegacyDynamicIssuance": "type:0151e81619",
+   "LegacyStaticIssuance": "type:e2976477e5",
    "PluginHttp": "interface:de24add2e7",
    "SealedGrantRefreshDeps": "interface:8f054ca440",
    "SharedOAuthConnection": "interface:9c42aad9c9",
@@ -99,17 +99,17 @@
    "byoClientLabel": "function:d014e8fda0",
    "checkApiConnectionClientNamespace": "function:d577cf799c",
    "createApiConnectionGenerationReader": "function:63f973017b",
-   "createApiConnectionHost": "function:4ca8d10327",
+   "createApiConnectionHost": "function:8aebede2a4",
    "createApiConnectionService": "function:2370dcfa98",
    "createConnectionBudgets": "function:6c8d17118e",
    "createConnectionHookHttp": "function:c9669a9472",
    "createHostedGrantFence": "function:ce993626c6",
    "createSharedOAuthConsumer": "function:c8ba4265dd",
    "createSignInHandoffs": "function:434719bb49",
-   "createTransactionalHostedGrantWriter": "function:930811cb64",
+   "createTransactionalHostedGrantWriter": "function:624be5e56a",
    "createVaultOAuthTokenStore": "function:7d9a251e3d",
    "deriveApiConnectionKey": "function:14e56cac74",
-   "disconnectApiConnection": "function:09dd474526",
+   "disconnectApiConnection": "function:bb3ed53927",
    "migrateGrant": "function:b2dda85384",
    "parseApiConnectionDescriptor": "function:40acefccd9",
    "parseApiConnectionsFile": "function:6153e4428b",
@@ -129,6 +129,13 @@
    "createBundledClientNamespaceReader": "function:eaf18024a1"
   }
  },
+ "./api-connections/contribution": {
+  "types": "./dist/api-connections/contribution.d.ts",
+  "symbols": {
+   "API_CONNECTIONS_FILENAME": "variable:f74ffc3087",
+   "loadDeclaredApiConnections": "function:ec7fc1239a"
+  }
+ },
  "./api-connections/form-delivery-connection": {
   "types": "./dist/api-connections/form-delivery-connection.d.ts",
   "symbols": {
@@ -144,7 +151,7 @@
   "symbols": {
    "DeviceAuthorizationStore": "interface:2c744e5c50",
    "ExternalMcpOAuthDeps": "interface:119a2bc1e9",
-   "ExternalMcpOAuthService": "interface:4474d19158",
+   "ExternalMcpOAuthService": "interface:a37cfe8c19",
    "HostedMcpOAuthFailure": "interface:90a671373f",
    "HostedMcpSignInCopy": "interface:0d65dd9e89",
    "HostedMcpSignInPorts": "interface:7d9fed276d",
@@ -152,12 +159,20 @@
    "SharedMcpConfiguration": "interface:95bddc37e5",
    "SharedSignInAttachments": "interface:2f45904e29",
    "SharedSignInBindings": "interface:bf5092b339",
-   "SharedSignInIssuingContext": "interface:92d9923c6f",
+   "SharedSignInIssuingContext": "type:d72428a928",
    "SharedSignInOwner": "interface:144e2bad85",
    "SharedSignInTransaction": "type:63b8ccfadc",
    "createDeviceAuthorizationStore": "function:379f0fd6de",
    "createHostedMcpSignInService": "function:9c8ff751ca",
    "createSharedExternalMcpOAuth": "function:26d7a354fc"
+  }
+ },
+ "./api-connections/hosted-mcp/sql": {
+  "types": "./dist/api-connections/hosted-mcp/sql/index.d.ts",
+  "symbols": {
+   "SqlDeviceAuthorizationStoreRequired": "interface:1d97f4ed8d",
+   "createSqlDeviceAuthorizationStore": "function:c81b0a3285",
+   "deviceAad": "function:1b375fcee8"
   }
  },
  "./api-connections/hosted-mcp/sqlite-vault": {
@@ -172,11 +187,11 @@
   "types": "./dist/api-connections/shared-api.d.ts",
   "symbols": {
    "SharedApiConnectionDeps": "interface:4312aa95f5",
-   "SharedApiKeyAttachments": "interface:3f67841143",
+   "SharedApiKeyAttachments": "type:82f5e0bae0",
    "SharedApiOwnerStorage": "interface:60f6e0166e",
-   "SharedApiSiteBindings": "interface:e1597d27dd",
-   "SharedApiTransaction": "type:7d5b125b17",
-   "createSharedApiConnections": "function:58f2d92ba6"
+   "SharedApiSiteBindings": "interface:cd19132556",
+   "SharedApiTransaction": "type:2b3faf6778",
+   "createSharedApiConnections": "function:bb18a28a95"
   }
  },
  "./api-connections/shared-oauth-disconnect": {
@@ -187,6 +202,7 @@
    "SharedOAuthDisconnectInspection": "interface:90d53d6ad2",
    "SharedOAuthDisconnectReport": "interface:ccfb2e3827",
    "SharedOAuthDisconnectStorage": "interface:0779f173a1",
+   "createNodeSharedOAuthDisconnect": "function:d38e378a86",
    "disconnectSharedOAuth": "function:5091731f5f",
    "inspectSharedOAuthDisconnect": "function:75fe37f3df"
   }
@@ -209,7 +225,7 @@
   "symbols": {
    "ApiConnectionArchiveEntry": "interface:42682d60cd",
    "ApiConnectionVaultPolicy": "interface:fee0720904",
-   "ApiConnectionVaultRecordStore": "interface:c37a3ac758",
+   "ApiConnectionVaultRecordStore": "type:b9ef28e0d4",
    "createApiConnectionVaultRecordStore": "function:b7d3947672",
    "createApiConnectionVaultTokenStore": "function:e692a300b4",
    "rebindApiConnectionArchive": "function:44cd8b700b"
@@ -218,44 +234,44 @@
  "./credentialed-http": {
   "types": "./dist/credentialed-http/index.d.ts",
   "symbols": {
-   "AuthFailureDiagnostic": "interface:94fae4a4ee",
+   "AuthFailureDiagnostic": "type:6a110e81e3",
    "ConsoleCredentialedRequestAuditLog": "class:77c9c578be",
-   "CredentialConnection": "interface:6ca7bf10ce",
+   "CredentialConnection": "type:c83bfa9c20",
    "CredentialConnectionProbeInput": "interface:70112374b1",
-   "CredentialConnectionProbeStatus": "type:d058d98c13",
+   "CredentialConnectionProbeStatus": "type:1f65203d1a",
    "CredentialNotFoundError": "class:f18cb06dac",
    "CredentialResolverPort": "interface:84c10cfe95",
    "CredentialSchemeRegistry": "interface:dc70d21210",
    "CredentialSchemeRegistryPort": "interface:6f1660a8c8",
-   "CredentialSchemeRule": "interface:3741ac92a0",
+   "CredentialSchemeRule": "interface:ef86ede9c1",
    "CredentialTarget": "interface:9d02842590",
    "CredentialedRequestAuditEntry": "interface:c3e755fec8",
    "CredentialedRequestAuditPort": "interface:450f583b29",
    "CredentialedRequestDeclinedResult": "interface:8b12d81562",
    "CredentialedRequestDeps": "interface:cbf5a9c7bd",
    "CredentialedRequestErrorPolicyPort": "interface:186782bccc",
-   "CredentialedRequestExecutedResult": "interface:9d4ca349d0",
+   "CredentialedRequestExecutedResult": "type:a4c730ba0d",
    "CredentialedRequestOptions": "interface:30abcd7e4f",
    "CredentialedRequestOutcome": "type:994ed7ee3a",
    "CredentialedRequestTransportError": "class:ec0c8195ec",
    "CredentialedRequestValidationError": "class:107b5e9ed5",
-   "CustomCredentialCheckStatus": "type:85fceca1a8",
+   "CustomCredentialCheckStatus": "type:1b1bc6e8fe",
    "CustomCredentialVerificationOptions": "interface:1e9ccd2cb4",
-   "CustomCredentialVerificationResult": "interface:36d41f0249",
+   "CustomCredentialVerificationResult": "type:7ba5e7c5b4",
    "InMemoryCredentialedRequestAuditLog": "class:eb3745c531",
    "MakeCredentialedRequestInput": "interface:27529c8be9",
    "ResolvedCredential": "interface:a40e1adf5e",
    "SelfDescribingTokenMatch": "interface:e2be960043",
+   "StrictCredentialDeps": "type:6be97575ef",
+   "Upload": "type:239e233068",
    "buildAuthorizationHeader": "function:1f7486bc46",
    "detectSelfDescribingAuthScheme": "function:1ee3fd5ea0",
    "makeCredentialedRequest": "function:f0e8565b4f",
    "parseCredentialSchemesFile": "function:ed83bce307",
    "probeCredentialConnection": "function:02e6f6e054",
    "resolveRequestTarget": "function:883e9c3874",
-   "verifyCustomCredential": "function:c6d09ba2ae",
-   "Upload": "type:239e233068",
-   "StrictCredentialDeps": "type:6be97575ef",
-   "sendCredentialedOnce": "function:c5a4a6721c"
+   "sendCredentialedOnce": "function:c5a4a6721c",
+   "verifyCustomCredential": "function:c6d09ba2ae"
   }
  },
  "./credentialed-http/sets": {
@@ -264,7 +280,7 @@
    "CreateCredentialSetInput": "interface:fbf5cb057c",
    "CredentialSetCall": "interface:a88a18ba52",
    "CredentialSetInventoryDeps": "interface:ce8b9b7c9d",
-   "CredentialSetOpenDeps": "interface:0beeb240b3",
+   "CredentialSetOpenDeps": "interface:e7077463d8",
    "CredentialSetPrepareInput": "type:aee4c2a86e",
    "CredentialSetReadDeps": "interface:3082347c68",
    "CredentialSetResolveDeps": "interface:c468b560be",
@@ -277,7 +293,7 @@
    "CredentialSetVaultPolicy": "interface:2cbdbeea9c",
    "CredentialSetVaultRepo": "class:898eec8419",
    "CredentialSetVaultService": "interface:9c8c0a2bfb",
-   "CredentialSetWriteDeps": "interface:71c8ed7efa",
+   "CredentialSetWriteDeps": "interface:88f84386df",
    "CustomCredentialConcurrentModificationError": "class:58f3e80624",
    "CustomCredentialDuplicateLabelError": "class:dc1d3ca422",
    "CustomCredentialNotFoundError": "class:2ad10ac247",
@@ -286,7 +302,7 @@
    "UpdateCredentialSetInput": "interface:c195a310c5",
    "createCredentialSet": "function:66925a53f1",
    "credentialSetVaultRecord": "function:f0e94d167d",
-   "credentialSetVaultScope": "function:5227c5953e",
+   "credentialSetVaultScope": "function:c46d9ec9a4",
    "deleteCredentialSet": "function:205d24f62f",
    "describeCredentialSet": "function:02acb7c08a",
    "describeCredentialSetByLabel": "function:b7de509114",
@@ -320,7 +336,7 @@
    "CredentialToolPolicy": "interface:5e868e38e9",
    "CredentialToolSetsPort": "interface:b60e91184b",
    "CredentialToolSetupFailure": "interface:7b08055868",
-   "CredentialToolSurfaces": "interface:a419364f15",
+   "CredentialToolSurfaces": "interface:07cc13298a",
    "CredentialWriteFilesRequest": "interface:cb2fbc5614",
    "CustomCredentialSecretCards": "interface:4dbd7b5d65",
    "CustomCredentialToolHost": "interface:5189c11ad3",
@@ -328,7 +344,8 @@
    "CustomCredentialToolVocabulary": "interface:ae0839b52a",
    "createCredentialCopyRegistrations": "function:5772277235",
    "createCredentialSaveHandlers": "function:f8aef419b9",
-   "createCredentialToolRegistrations": "function:66922d093f"
+   "createCredentialToolRegistrations": "function:66922d093f",
+   "loadCreateCredentialProviders": "function:4dbe88abb6"
   }
  },
  "./custom-credentials/agent-tools": {
@@ -370,7 +387,7 @@
  "./custom-credentials/custom-credential-create-ui": {
   "types": "./dist/custom-credentials/custom-credential-create-ui.d.ts",
   "symbols": {
-   "buildCreateForm": "function:1bd419c978",
+   "buildCreateForm": "function:b5d227dc37",
    "buildCreateOutcome": "function:e06b35392e"
   }
  },
@@ -411,42 +428,62 @@
  "./media-providers": {
   "types": "./dist/media-providers/index.d.ts",
   "symbols": {
+   "ASYNC_OPERATION_SCHEMA_VERSION": "variable:9a382a1a9b",
    "AUDIO_DURATIONS_SEC": "variable:c9a25242e1",
    "AUDIO_MODELS_BY_KIND": "variable:0827f56f3a",
+   "AnyPollingVendorAdapter": "type:114f3b10af",
+   "AsyncOperationClaimOptions": "interface:cf41afaf56",
+   "AsyncOperationCreateInput": "interface:58d8b51e3e",
+   "AsyncOperationError": "interface:c3dd86eb76",
+   "AsyncOperationPatch": "interface:21d6e3904d",
+   "AsyncOperationReconcileResult": "interface:ffb8c57e1b",
+   "AsyncOperationRecord": "interface:98890e5dd2",
+   "AsyncOperationResult": "interface:635e54ea98",
+   "AsyncOperationStatus": "type:d9f3404eea",
+   "AsyncOperationStore": "interface:94a143bd90",
    "AttachmentStaging": "interface:782641eae7",
    "AttachmentStagingOptions": "interface:07f3c51013",
    "AudioKind": "type:d7d9475a63",
    "BuiltVideoRequest": "interface:ef8c5cee58",
+   "CREDENTIAL_IN_STATE_MESSAGE": "variable:0db452acdc",
    "CUSTOM_IMAGE_MODEL_ID": "variable:e66215120f",
    "CapabilityRegistryToken": "variable:1981d7c4a4",
+   "DEFAULT_DEADLINE_MS": "variable:91140f41e7",
+   "DEFAULT_GRACE_MS": "variable:768c671220",
+   "DEFAULT_MAX_ATTEMPTS": "variable:2fb779360e",
    "DEFAULT_MEDIA_EXECUTION_POLICY": "variable:197037498f",
+   "DEFAULT_PERSIST_RETRY_DELAYS_MS": "variable:5fc5d37c0b",
+   "DEFAULT_POLL_INTERVAL_MS": "variable:eeb8269d0a",
+   "DnsLookupAddress": "interface:11fc1d7709",
+   "DnsLookupFn": "type:69ab143a02",
+   "ExpectedLatencyClass": "type:ca265e1483",
    "ExtraBodyParamDef": "interface:970cc83a54",
+   "HexEnvelopeAudioMeta": "interface:4b7d604456",
+   "HexEnvelopeAudioParserOptions": "interface:6121482b41",
    "IMAGE_MODELS": "variable:296b8a528c",
+   "ImageAssetPolicy": "interface:a04389bdf8",
+   "ImageRouterVideoConfig": "interface:4921b36d69",
+   "ImageRouterVideoMeta": "interface:c95228684a",
    "MEDIA_ASPECTS": "variable:dbc2fd6c84",
    "MEDIA_CAPABILITY_SEED": "variable:161b50b92c",
    "MEDIA_PROVIDERS": "variable:533a17cd7b",
    "MEDIA_PROVIDER_CONTRACT": "variable:f8e3a7c887",
    "MEDIA_PROVIDER_ID_ALIASES": "variable:1740c65745",
    "MediaDispatchEngine": "interface:2c587853b6",
-   "MediaDispatchEngineOptions": "interface:61a28deda6",
+   "MediaDispatchEngineOptions": "interface:62d01f2238",
    "MediaDispatchEngineRequired": "interface:8605598c00",
-   "MediaExecutionMode": "type:95a9585028",
-   "MediaExecutionPolicy": "interface:16b4777db1",
    "MediaFamily": "type:a46455a5a5",
-   "MediaGenerationRequest": "interface:e1ecc37a84",
-   "MediaGenerationRequestInit": "type:a0be30b09f",
-   "MediaGenerationResult": "interface:9ac0e32752",
+   "MediaGenerationRequest": "interface:985a8e91f7",
+   "MediaGenerationRequestInit": "type:50dd1fbea2",
+   "MediaGenerationResult": "interface:efb9ccfb9a",
    "MediaImageReference": "interface:79c7a35813",
-   "MediaModel": "interface:9cca162139",
    "MediaModelCatalog": "interface:7722dd809c",
-   "MediaPolicy": "interface:0b04ddb95d",
-   "MediaPolicyDenial": "interface:641004a77a",
-   "MediaPolicyDenialCode": "type:3a19bc8d2b",
-   "MediaPolicyTarget": "interface:6b75a23ba3",
+   "MediaOutboundOptions": "interface:1368cbb662",
    "MediaPolicyToken": "variable:82ffb904ff",
-   "MediaProvider": "interface:5f8cffc486",
-   "MediaProviderContribution": "interface:b86cd6f3e2",
-   "MediaProviderModel": "interface:943a4cdb54",
+   "MediaProviderContribution": "interface:3230d84ec6",
+   "MediaProviderError": "class:cd63cffa9b",
+   "MediaProviderErrorCode": "type:ffe7063886",
+   "MediaProviderModel": "interface:70ceb0f32a",
    "MediaProviderRegistry": "interface:fe81ab40ec",
    "MediaSpeechFormat": "type:8ddf7a440c",
    "MediaSurface": "type:e39c4955fe",
@@ -455,63 +492,118 @@
    "MediaTaskError": "interface:8c6f4f183c",
    "MediaTaskListOptions": "interface:9c8d1dbee4",
    "MediaTaskPatch": "interface:a8514e5db5",
-   "MediaTaskReconcileOptions": "interface:0b5af1352d",
-   "MediaTaskReconcileResult": "interface:71d0d8eb48",
    "MediaTaskStatus": "type:015d7ebda6",
    "MediaTaskStore": "interface:98a13f2fab",
    "MediaTaskStoreToken": "variable:de1bab5dfa",
    "MediaType": "type:9f71d87061",
    "ModelCapability": "interface:63c5ed7227",
    "NormalizedVideoResponse": "interface:da571a3b16",
+   "OperationRuntimeDeps": "interface:fd759d5692",
    "PROVIDER_CREDENTIAL_ENV_VARS": "variable:abdc35f845",
-   "ProviderCredentials": "interface:e393402095",
-   "RenderContext": "interface:ec17e7cae6",
-   "RenderResult": "interface:b262a40431",
+   "PollDueParams": "interface:9b8caa77b9",
+   "PollDueStats": "interface:014d247f43",
+   "PollOutcome": "type:1364f591ef",
+   "PollingVendorAdapter": "interface:0486c6c60f",
+   "ProviderCredentials": "interface:dc40a340fc",
+   "RawBytesParserOptions": "interface:9f16f7103e",
+   "RecoverParams": "interface:0745cb4428",
+   "RecoverResult": "interface:b36e36aed1",
+   "RenderContext": "interface:e92c83aaf0",
+   "RenderResult": "interface:48ac3b66a1",
+   "RequestSigner": "type:761d76fd1e",
+   "SignedVendorRequest": "interface:d9c7f5808d",
+   "SqliteAsyncOperationStore": "interface:2cc589916d",
    "SqliteMediaTaskStore": "interface:c21f3ddd02",
-   "VENDOR_API_BASE_URLS": "variable:40c7acd4d9",
+   "StartOperationOutcome": "type:7c74b5cc36",
+   "StartOperationParams": "interface:d3410718a6",
+   "SubmitOutcome": "type:6732ab6359",
+   "UnsignedVendorRequest": "interface:558f539909",
+   "VENDOR_API_BASE_URLS": "variable:745385240f",
    "VIDEO_LENGTHS_SEC": "variable:6aeba3838e",
    "VIDEO_MODELS": "variable:3c068e892a",
-   "VendorAdapter": "interface:050ced0acb",
+   "VendorAdapter": "interface:becbc004af",
    "VendorAdapterLookup": "interface:c86127ecaf",
    "VendorAdapterRegistry": "class:22e1f15d32",
-   "VendorCredentialGuard": "type:a272f6bcbb",
-   "VendorRequest": "interface:721593ae28",
-   "VendorRequestBuilder": "type:08df1c517a",
-   "VendorResponseParser": "type:467d77f137",
+   "VendorCredentialGuard": "type:9b882c3eb6",
+   "VendorRequest": "type:fa66870639",
+   "VendorRequestBuilder": "type:ed03ed9c60",
+   "VendorResponseParser": "type:e8c5d45ec3",
    "VideoBuildInput": "interface:eecf3d05ec",
+   "assertAndFetchExternalAsset": "function:9ef90546b9",
+   "assertExternalAssetUrl": "function:f8b3c32e03",
+   "assertNoCredentialMaterial": "function:dea55876c4",
+   "buildRenderContext": "function:76cfb4d60f",
    "buildVideoRequest": "function:c39cbcc917",
    "builtinMediaProviderContributions": "function:e2ced6d449",
    "canonicalMediaProviderId": "function:66b7eded44",
+   "catalogMediaProviderContribution": "function:c5d32e958c",
    "createAllowlistMediaPolicy": "function:0471a144f5",
+   "createBearerSigner": "function:81a4635c07",
    "createBuiltinVendorAdapterRegistry": "function:7be4b7bc24",
    "createCapabilityRegistry": "function:07cb61720c",
    "createFsAttachmentStaging": "function:8660279907",
-   "createInMemoryMediaTaskStore": "function:ef69cf6fa6",
+   "createHexEnvelopeAudioParser": "function:ef5ca4c037",
+   "createImageRouterVideoPollingAdapter": "function:6bddc5c4c9",
+   "createInMemoryAsyncOperationStore": "function:d33df33792",
+   "createInMemoryMediaTaskStore": "function:469813d4e9",
    "createMediaDispatchEngine": "function:3a9f2f64f9",
    "createMediaProviderRegistry": "function:aecd87f538",
    "createMediaWire": "function:60375fec5e",
+   "createRawBytesParser": "function:8c0c4a98b9",
+   "createSqliteAsyncOperationStore": "function:fa768e13fd",
    "createSqliteMediaTaskStore": "function:189d44c5ff",
-   "createVendorAdapterRegistry": "function:9c8b6ed468",
+   "createVendorAdapterRegistry": "function:53fb148322",
    "customImageOverridesOpenAIModel": "function:fa2dd7262e",
+   "defaultMediaOutboundMessages": "variable:f391aa6d1b",
    "deriveVideoFamily": "function:25a3786d31",
+   "dispatchVendorRequest": "function:936b6e0f5d",
    "findMediaModel": "function:c89b0ac67b",
    "findProvider": "function:f7b6708970",
+   "hydrateAsyncOperationRecord": "function:9540392bfe",
+   "imageRouterSizeFor": "function:30f08185f9",
+   "isBlockedExternalApiHostname": "function:204e90a3c7",
+   "isConfigurableMediaProvider": "function:4795529f74",
+   "isLoopbackApiHost": "function:9484884f5a",
    "mediaProviderCatalogPolicy": "variable:6e1118f63d",
    "mediaProviderDefinition": "function:35cea98519",
    "mediaProviderRegistryId": "function:459c88ef3f",
    "mediaVendorRegistry": "variable:ef0edb0cc7",
    "modelsForSurface": "function:8163a427a6",
    "normalizeMediaProviderMap": "function:b09b333757",
-   "normalizeModelId": "function:fde55366e8",
+   "normalizeModelId": "function:235a375506",
    "normalizeVideoResponse": "function:c5b8991c41",
+   "openRouterAspectFor": "function:86d4fda0a4",
+   "pollDueOperations": "function:36bba89e4f",
    "projectAsyncOperationRecord": "function:e8da7985c7",
+   "recoverAfterRestart": "function:03edb3e630",
+   "renderAIHubMixImage": "function:4017f78edd",
+   "renderAIHubMixTTS": "function:159d93e16c",
    "renderCustomOpenAIImage": "function:f00fbd78f5",
+   "renderElevenLabsSfx": "function:7f03d05295",
+   "renderElevenLabsTTS": "function:1265c01338",
+   "renderFishAudioTTS": "function:d690c0282e",
+   "renderImageRouterImage": "function:57de4793dc",
+   "renderImageRouterVideo": "function:2e6307a857",
+   "renderMinimaxTTS": "function:8e798440bc",
+   "renderNanoBananaImage": "function:c15a166080",
+   "renderOpenAIImage": "function:2769467042",
+   "renderOpenAISpeech": "function:5da1b59a86",
+   "renderOpenRouterImage": "function:cdd97bb05f",
+   "renderSenseAudioImage": "function:d27fc676c5",
+   "renderSenseAudioTTS": "function:bd2cb3b9bb",
+   "renderStub": "function:7957ecbd36",
+   "renderVolcengineImage": "function:74782a654e",
+   "requireApiKey": "function:1a3d6a2564",
    "resolveProviderCredentialsFromEnv": "function:32138aedfe",
    "resolveWireModel": "function:6dde400d24",
    "snapDuration": "function:e291dde6eb",
    "snapResolutionToken": "function:0d8052438b",
    "snapSizeToSupported": "function:498b585153",
-   "snapVeoSize": "function:185ee09a3b"
+   "snapVeoSize": "function:185ee09a3b",
+   "startOperation": "function:3066ba31a3",
+   "svgPlaceholder": "function:7d28fe5dc3",
+   "validateBaseUrlResolved": "function:0fe8325adc",
+   "withUnsignedRequestInit": "function:c73e0216c3"
   }
  },
  "./media-providers/catalog": {
@@ -527,7 +619,9 @@
    "ExtraBodyParamDef": "interface:970cc83a54",
    "IMAGE_MODELS": "variable:296b8a528c",
    "IMAGE_MODEL_IDS": "variable:aa739d81ca",
-   "ImageModelCatalog": "interface:28a862e9f6",
+   "ImageCostQuote": "type:81e74082c1",
+   "ImageCostRequest": "interface:75f4931eca",
+   "ImagePriceSource": "interface:bebafe9c1b",
    "MEDIA_ASPECTS": "variable:dbc2fd6c84",
    "MEDIA_PROVIDERS": "variable:533a17cd7b",
    "MEDIA_PROVIDER_ID_ALIASES": "variable:1740c65745",
@@ -537,7 +631,7 @@
    "ModelCapability": "interface:63c5ed7227",
    "NormalizedVideoResponse": "interface:da571a3b16",
    "PROVIDER_CREDENTIAL_ENV_VARS": "variable:abdc35f845",
-   "VENDOR_API_BASE_URLS": "variable:40c7acd4d9",
+   "VENDOR_API_BASE_URLS": "variable:745385240f",
    "VIDEO_LENGTHS_SEC": "variable:6aeba3838e",
    "VIDEO_MODELS": "variable:3c068e892a",
    "VideoBuildInput": "interface:eecf3d05ec",
@@ -545,9 +639,17 @@
    "findMediaModel": "function:c89b0ac67b",
    "findProvider": "function:f7b6708970",
    "imageModelIdsFrom": "function:5acc937060",
+   "isConfigurableMediaProvider": "function:4795529f74",
    "mediaProviderCatalogPolicy": "variable:6e1118f63d",
    "modelsForSurface": "function:8163a427a6",
-   "normalizeMediaProviderMap": "function:b09b333757"
+   "normalizeMediaProviderMap": "function:b09b333757",
+   "quoteImageCost": "function:d91151ceda"
+  }
+ },
+ "./media-providers/catalog-projection": {
+  "types": "./dist/media-providers/catalog-projection.d.ts",
+  "symbols": {
+   "projectMediaProviderCatalog": "function:9d87ea651f"
   }
  },
  "./media-providers/deepinfra": {
@@ -559,6 +661,7 @@
  "./media-providers/node": {
   "types": "./dist/media-providers/dispatch/node.d.ts",
   "symbols": {
+   "NodeMediaHttpClientOptions": "interface:30fa47365c",
    "createNodeMediaHttpClient": "function:3335558ca6",
    "nodeMediaGuardedFetch": "variable:7cca3360aa"
   }
@@ -582,10 +685,51 @@
    "resolveByokFooterStatusLine": "function:0cfca442d2"
   }
  },
+ "./react/credentials/access-token-forms": {
+  "types": "./dist/react/credentials/access-token-forms.d.ts",
+  "symbols": {
+   "accessTokenExistingRowReadyToSave": "function:f41e3398b5",
+   "accessTokenExtraFieldIdSuffix": "function:e04994bc72",
+   "accessTokenReplaceReadyToSave": "function:b49290aa7a",
+   "accessTokenRowReadyToSave": "function:53c18452e7",
+   "buildAccessTokenConnectionInput": "function:0864b2ee92",
+   "buildAccessTokenUpdatePatch": "function:286ffce234",
+   "classifyAccessTokenSubmitError": "function:929d2e5ea4"
+  }
+ },
  "./react/credentials/credential-copy": {
   "types": "./dist/react/credentials/credential-copy.d.ts",
   "symbols": {
    "storedCredentialHint": "function:98bf2cc316"
+  }
+ },
+ "./react/credentials/other-credential-stores": {
+  "types": "./dist/react/credentials/other-credential-stores.d.ts",
+  "symbols": {
+   "OtherCredentialStoreId": "type:730a3d5bed",
+   "OtherCredentialStoreInfo": "interface:607795fadc",
+   "accessTokensCountText": "function:fcc075978c",
+   "envNamesFact": "function:84532da672",
+   "maskedTailFact": "function:1bf69f02bf",
+   "mediaProviderCatalogFrom": "function:b309afe970",
+   "mediaProviderLabel": "function:f91230598b",
+   "otherCredentialMatchesQuery": "function:ad153ac654",
+   "otherCredentialStoreInfo": "function:7890aa3d4a"
+  }
+ },
+ "./react/credentials/OtherCredentialsSection": {
+  "types": "./dist/react/credentials/OtherCredentialsSection.d.ts",
+  "symbols": {
+   "OtherCredentialEntry": "function:ed84dd4eb2",
+   "bindOtherCredentialEntry": "function:3a7cf84f6b"
+  }
+ },
+ "./react/credentials/OtherCredentialsSection.hooks": {
+  "types": "./dist/react/credentials/OtherCredentialsSection.hooks.d.ts",
+  "symbols": {
+   "OtherCredentialRowState": "interface:6e1ee7ae5b",
+   "rowHandleBase": "function:e74a1184ef",
+   "useOtherCredentialRemoveDialog": "function:83df57b3c8"
   }
  },
  "./react/site-key/hooks/use-site-key-recovery.hooks": {
@@ -664,6 +808,20 @@
    "visibleIntegrationsError": "function:6ac22e6d60"
   }
  },
+ "./saved-requests": {
+  "types": "./dist/saved-requests/index.d.ts",
+  "symbols": {
+   "SavedRequestCredentialResolverPort": "interface:cdc502c070",
+   "SavedRequestDefinition": "interface:abc0567753",
+   "SavedRequestDeps": "interface:64839a7d99",
+   "SavedRequestError": "class:5b3c02638e",
+   "SavedRequestErrorCode": "type:7732bedc12",
+   "SavedRequestOutputField": "interface:7af571d4b5",
+   "SavedRequestResult": "interface:96e021d7d1",
+   "executeSavedRequest": "function:7a3ccdb64e",
+   "parseSavedRequestDefinition": "function:261e0c152f"
+  }
+ },
  "./secrets": {
   "types": "./dist/secrets/index.d.ts",
   "symbols": {
@@ -692,13 +850,14 @@
  "./vendor-credentials/vault-adapter": {
   "types": "./dist/vendor-credentials/vault-adapter.d.ts",
   "symbols": {
-   "CredentialSetVaultAdapter": "class:307a20657b",
+   "CredentialSetVaultAdapter": "class:13e1ab4d21",
    "CredentialVaultAdapterPolicy": "interface:596695fe00",
-   "CredentialVaultServiceArgs": "interface:23611978e1",
+   "CredentialVaultServiceArgs": "interface:339c4bbc1a",
    "VendorCredentialSetVaultRepo": "class:c033e13a36",
+   "bindCredentialVaultAdapters": "function:c266557d31",
    "createCredentialVaultBinding": "function:26ba1bd727",
    "credentialHint": "function:36490e2184",
-   "credentialScope": "function:f2f83d17b2",
+   "credentialScope": "function:c10fb5a4cd",
    "toSourceControlCredentialRecord": "function:9c988d8f42",
    "toVendorCredentialRecord": "function:7c884c085e"
   }
@@ -716,14 +875,26 @@
  "./web-screenshot/capture-retention": {
   "types": "./dist/web-screenshot/capture-retention.d.ts",
   "symbols": {
+   "BindCaptureRetentionRequired": "interface:38213c3808",
+   "CaptureCleanupOwner": "interface:90528ec912",
    "CaptureEntry": "interface:56f02ca1e7",
    "CaptureFs": "interface:dadb595f42",
+   "CaptureRetentionBinding": "interface:027e43627b",
    "CaptureRetentionPreview": "interface:f774cde31c",
    "CaptureRetentionResult": "interface:844b875ac4",
    "ListOwnedCaptures": "type:0bb3c953d1",
    "RemoveOwnedCapture": "type:f83d91cbdb",
+   "bindCaptureRetention": "function:5b6be0be86",
    "createCaptureFilePorts": "function:79a66ba168",
-   "createCaptureRetention": "function:932f37fa50"
+   "createCaptureRetention": "function:25e73350be"
+  }
+ },
+ "./web-screenshot/capture-root-file-lock": {
+  "types": "./dist/web-screenshot/capture-root-file-lock.d.ts",
+  "symbols": {
+   "CAPTURE_LOCK_NAME": "variable:2cf7eaa57d",
+   "CaptureFileLockRunner": "type:e709c88cb5",
+   "createCaptureRootFileLock": "function:0cc898a764"
   }
  },
  "./web-screenshot/desktop-page-capture": {
@@ -731,7 +902,7 @@
   "symbols": {
    "IsNativeRenderError": "type:a4cb29f1d3",
    "NativeRenderError": "interface:963705b0f9",
-   "NativeUrlCapture": "interface:c061725a5a",
+   "NativeUrlCapture": "interface:42c9b978f3",
    "createDesktopPageCapture": "function:99d9b0bb0a",
    "createPageCaptureForHost": "function:81eb7089d7"
   }
@@ -741,7 +912,8 @@
   "symbols": {
    "OpenLoopbackSite": "type:8260c3c468",
    "RenderableTheme": "interface:2e77954534",
-   "createOwnSiteOpener": "function:cf0318470f"
+   "ResolvePreviewPath": "type:35da5cb550",
+   "createOwnSiteOpener": "function:863b46bac1"
   }
  },
  "./web-screenshot/screenshot-image": {
@@ -755,16 +927,20 @@
   "symbols": {
    "CAPTURE_LIMITS": "variable:d40f730d8e",
    "CaptureFile": "interface:18b0252170",
+   "ColorScheme": "type:bd3deb98d4",
    "DEFAULT_WAIT_MS": "variable:df584191d2",
    "EncodeTiles": "type:d275def49a",
    "EncodedTile": "interface:f8169e7dd8",
    "JPEG_QUALITY": "variable:c8c5f116d9",
+   "LocalOriginProvider": "type:192d925373",
    "MAX_FULL_PAGE_HEIGHT_PX": "variable:e8d8dfb016",
    "MAX_QUEUE_WAIT_MS": "variable:ebffe18bf4",
    "MAX_URL_LENGTH": "variable:429ac0417c",
+   "MAX_VIEWPORT_PX": "variable:e35ff8df2d",
    "MAX_WAIT_MS": "variable:75078c1f12",
-   "OpenOwnSite": "type:4847861c04",
-   "OwnSiteServer": "interface:cc69283098",
+   "MIN_VIEWPORT_PX": "variable:f732ba921c",
+   "OpenOwnSite": "type:eba764d236",
+   "OwnSiteServer": "interface:892c1a623d",
    "PageCaptureError": "class:2bebfee316",
    "SaveCaptureFiles": "type:573d38d874",
    "TILE_HEIGHT_PX": "variable:50a38a7328",
@@ -775,11 +951,11 @@
    "ViewportPreset": "type:2bdbc34c9e",
    "WEB_SCREENSHOT_TOOL_ID": "variable:572cd50f81",
    "WebScreenshotEvent": "interface:519dec3d79",
-   "WebScreenshotInput": "interface:4d400bf2ef",
+   "WebScreenshotInput": "interface:b48317ae0b",
    "WebScreenshotPorts": "interface:58142997c7",
-   "WebScreenshotService": "interface:81c0aac216",
+   "WebScreenshotService": "interface:d64e035fb8",
    "captureRelativePaths": "function:430a3784fb",
-   "createWebScreenshotService": "function:225bb3eed9",
+   "createWebScreenshotService": "function:e3ba0ec12b",
    "readWebScreenshotInput": "function:5db9154a3f"
   }
  },
@@ -803,12 +979,14 @@
    "PauseSubscriptionOptional": "interface:dc336d9187",
    "PauseSubscriptionRequired": "interface:0a6824fcde",
    "ProcessDueDeliveriesDeps": "interface:4021153423",
-   "ProcessDueDeliveriesOptional": "interface:4fc224b0ef",
+   "ProcessDueDeliveriesOptional": "interface:da8ad6b611",
    "ProcessDueDeliveriesRequired": "interface:16f408864c",
    "ProcessDueDeliveriesResult": "interface:ce73c6d7b9",
    "SecretVersion": "type:f17537158e",
    "SignPayloadInput": "interface:a8b04f5a5e",
    "SignatureVocabulary": "interface:b43082f2dd",
+   "TextNotificationError": "class:e5fe902b75",
+   "TextNotificationOptions": "type:c7b6f4e651",
    "UpdateSubscriptionInput": "interface:4fa00f801c",
    "UpdateSubscriptionRequired": "interface:ccf684f78b",
    "VerifySignatureInput": "interface:9a37c84ef3",
@@ -851,6 +1029,7 @@
    "nodeWebhookDeliveryScheduler": "variable:5b8f925e9b",
    "pauseSubscription": "function:ff98f45535",
    "processDueDeliveries": "function:504030bd88",
+   "sendTextNotification": "function:ac95976759",
    "signPayload": "function:b20d9861fb",
    "startWebhookDeliveryWorker": "function:3b26ecb4c3",
    "updateSubscription": "function:aa2758ec64",
@@ -893,6 +1072,14 @@
   "symbols": {
    "SealViolation": "interface:d11863542c",
    "findSealCallsInSource": "function:3394a6c114"
+  }
+ },
+ "./webhooks/site/seal-aad-invariant.node": {
+  "types": "./dist/webhooks/site/seal-aad-invariant.node.d.ts",
+  "symbols": {
+   "createNonSecretSealCallPredicate": "function:72f150bdd8",
+   "findSealCallsWithoutAad": "function:06547f0e15",
+   "runSealAadCheck": "function:94298d874f"
   }
  },
  "./webhooks/site/signing": {
@@ -956,7 +1143,7 @@
    "WebhooksDeleteSteps": "interface:85d87b9202",
    "WebhooksNotConfirmedResult": "type:b9a4a40de3",
    "WebhooksPackageToolDeps": "interface:755145bf8e",
-   "WebhooksToolSurfaces": "interface:6cc3e4f1cc",
+   "WebhooksToolSurfaces": "type:aa7b8ebe4e",
    "buildWebhooksToolRegistrations": "function:8a0a44a3ea",
    "getWebhooksAgentToolCatalog": "function:27a1ef3956",
    "toWebhookDeliveryView": "function:5919d91c9f",

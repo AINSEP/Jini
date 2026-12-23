@@ -1,7 +1,11 @@
 {
  "./catalog": {
-  "types": null,
-  "symbols": {}
+  "types": "./catalog.d.ts",
+  "symbols": {
+   "CatalogEntry": "interface:b977a9a3c9",
+   "CatalogLocaleStrings": "type:9d9eef9782",
+   "default": "variable:f4b5de3584"
+  }
  },
  "./package.json": {
   "types": null,

@@ -7,10 +7,17 @@
    "ApiOriginGuardMiddlewareDeps": "interface:511d3d77c4",
    "BodySizeLimitOptional": "type:dc426235a1",
    "BodySizeLimitRequired": "interface:36ae3bae47",
+   "BrowserErrorReceipt": "type:2d2f87ef8f",
    "ClientIpPolicy": "interface:9966bdd24f",
    "ClientIpSource": "interface:2a90fadba4",
    "Clock": "interface:7229e2675d",
-   "CounterStore": "interface:09e952eedd",
+   "CloseLiveChatDeps": "interface:73379f604c",
+   "CloseLiveChatRequest": "interface:fb9e17dea7",
+   "CloseLiveChatResult": "interface:6bf4bb863e",
+   "CloseLiveChats": "type:445d02e78d",
+   "CounterExpiry": "interface:f57c2b794c",
+   "CounterStore": "interface:831e55085b",
+   "CounterStoreCapacityError": "class:6b62bce54a",
    "CounterWindow": "interface:addca4e755",
    "DaemonAuthRequired": "interface:07290521ae",
    "ErrorResponseFactory": "type:7bca76d8d1",
@@ -19,45 +26,55 @@
    "JsonRouteSpec": "interface:7d207ad9fa",
    "OwnedRunListRequired": "interface:5b1e4bbc29",
    "RateLimitProfile": "interface:371075b603",
-   "RawRouteSpec": "interface:073092e314",
+   "RawRouteSpec": "interface:1d3294d4fc",
+   "RouteDepsSource": "type:1117fcb5b1",
    "RouteInternalErrorContext": "interface:a7266168db",
-   "RouteMountOptions": "interface:6bd7ba7c85",
+   "RouteMountOptions": "interface:b35f1234c6",
    "RouteRegistration": "interface:dd8f03278d",
    "RouteRequestOptIns": "interface:d69dca3ffe",
    "RunAccessDecision": "type:8c32e6c63b",
    "RunOwnershipRequired": "interface:aea1c988a8",
    "StrictBearerTokenDeps": "interface:202e2692f9",
    "TrustProxySetting": "type:4402ca5eb5",
-   "applyRequestTracking": "function:ac06147353",
+   "TrustedOriginPolicy": "interface:9ef734cc07",
+   "TrustedOriginRequest": "interface:3d3a54353a",
+   "applyRequestTracking": "function:985d9bf385",
+   "createBrowserObservabilityHandler": "function:73c4843361",
    "createCompatApiError": "function:b72ee5c81d",
    "createCompatApiErrorResponse": "function:6ace5d310f",
    "createDaemonAuthMiddleware": "function:2daa3c56c7",
-   "createMemoryCounterStore": "function:99c1f89bab",
+   "createExpressErrorResponder": "function:8f97d0216a",
+   "createMemoryCounterStore": "function:aa58bdccae",
    "createOwnedRunListHandler": "function:f867dc5bbe",
    "createRateLimiter": "function:117b280693",
    "createReporterRouteInternalError": "function:a1c437599f",
-   "createRequestTrackingMiddleware": "function:d8e6648f69",
+   "createRequestTrackingMiddleware": "function:bacebac65c",
    "createRunOwnershipMiddleware": "function:8b1fc6fffa",
    "createSseChannel": "function:6b5949a137",
+   "defineCloseLiveChatRoute": "function:b083c6e320",
    "defineJsonRoute": "function:e75d1a6b82",
    "defineRawRoute": "function:7e6fcd052f",
    "getRouteRegistrationInventory": "function:06809fd314",
    "guardedRouteKey": "function:c04e992e0f",
    "installRouteRegistrationGuard": "function:da822df729",
+   "isTrustedOrigin": "function:765928c036",
    "localOriginFromHeader": "function:83ea0a0288",
    "logCompletedRequest": "function:621db323d4",
-   "mountJsonRoute": "function:e29b69fe55",
+   "markRequestDatabaseWork": "function:d6b7b74645",
+   "markRequestRoute": "function:286a0b9fac",
+   "mountJsonRoute": "function:eb11f2d8b4",
    "mountPackHttp": "function:5bca9d0d56",
-   "mountRawRoute": "function:41b9eb22ea",
+   "mountRawRoute": "function:92943d84e4",
    "normalizeLocalAuthority": "function:bd90bc6a31",
    "passesSameOriginGuard": "function:cff4462e58",
    "rawInput": "function:9f8c1b7fc6",
    "recordRouteRegistrations": "function:f8f43d79ac",
    "registerApiBearerAuthMiddleware": "function:a1563bf718",
    "registerApiOriginGuardMiddleware": "function:81fe30bb0e",
+   "registerBrowserObservabilityRoute": "function:d0456db906",
    "rejectOversizedJsonBody": "function:d053045660",
-   "reportRouteInternalError": "function:e75cae7f47",
-   "requestedAfterCursor": "function:fa080c39af",
+   "reportRouteInternalError": "function:880d14ecbc",
+   "requestedAfterCursor": "function:12e6b3012e",
    "requireLocalDaemonRequest": "function:55b9ae8f35",
    "requireStrictBearerToken": "function:5c4cf0a586",
    "resolveClientIp": "function:cf6f709e8a",
@@ -66,16 +83,53 @@
    "sendJson": "function:0f6d7ef441",
    "sendRawApiError": "function:331a5d2c98",
    "timingSafeTokenMatch": "function:83a5a4c58d",
+   "trackNodeRequest": "function:c6f496990a",
    "validateLocalDaemonRequest": "function:9de8fc35cb"
+  }
+ },
+ "./admin/request-auth": {
+  "types": "./dist/admin/request-auth.d.ts",
+  "symbols": {
+   "bindAdminRequestAuth": "function:aec302865d"
+  }
+ },
+ "./admin/request-ports": {
+  "types": "./dist/admin/request-ports.d.ts",
+  "symbols": {
+   "AdminForbiddenArgs": "interface:361a0deba8",
+   "AdminHostTypes": "interface:9cfb47ae46",
+   "AdminJsonRouteMountOptions": "interface:d275b4a809",
+   "AdminJsonRoutePortDeps": "interface:75c2249ac6",
+   "AdminMountPreflight": "interface:83f21dc2e7",
+   "AdminPreflightArgs": "interface:3c022fc34f",
+   "AdminReporter": "type:5ccf091ca4",
+   "AdminRequestHostPorts": "interface:d724434d80",
+   "AdminRouteAuthorization": "type:12e8780894",
+   "AdminRoutePorts": "interface:ad85e9b7f5",
+   "AdminWorkspaceRefusalArgs": "interface:253f469c67",
+   "AdminWorkspaceRefusalReply": "interface:7c252e4a6c",
+   "SessionCredentialGate": "interface:8ea16d50f9",
+   "bindAdminRequestPorts": "function:a91c963ce5"
   }
  },
  "./agent-plugin-pages": {
   "types": "./dist/agent-plugin-pages.d.ts",
   "symbols": {
-   "AgentPluginPageReaderPorts": "interface:fee98e4716",
+   "AgentPluginPageOptions": "interface:28a616a960",
+   "AgentPluginPageReaderPorts": "interface:ec6d78d15b",
+   "AgentPluginPageResponse": "type:2102813599",
    "AgentPluginPageRoutePorts": "interface:82de603183",
-   "createAgentPluginPageHandler": "function:df17bd1e0c",
-   "registerAgentPluginPageRoutes": "function:8c35eec6ec"
+   "createAgentPluginPageHandler": "function:1b2d005f27",
+   "registerAgentPluginPageRoutes": "function:f954cad9ae"
+  }
+ },
+ "./build-identity": {
+  "types": "./dist/build-identity.d.ts",
+  "symbols": {
+   "BuildIdentityHttpDeps": "interface:497199f34f",
+   "BuildIdentityResponse": "interface:41bb091ff1",
+   "buildIdentityRoute": "function:cb9a2e77d7",
+   "defineBuildIdentityRoute": "function:0c46834bf7"
   }
  },
  "./dev-proxy": {
@@ -88,10 +142,52 @@
    "stripHopByHopHeaders": "function:0b5e941a7c"
   }
  },
+ "./health": {
+  "types": "./dist/health.d.ts",
+  "symbols": {
+   "HealthHttpDeps": "interface:6a154ff01e",
+   "HealthReadinessResult": "interface:08ce6b2e17",
+   "LivenessResponse": "interface:629f6a0af1",
+   "ReadinessResponse": "interface:fb921408ca",
+   "VersionResponse": "interface:a5ba7f7d31",
+   "defineLivenessRoute": "function:461e138400",
+   "defineReadinessRoute": "function:7494c8502d",
+   "defineVersionRoute": "function:66cb475079",
+   "livenessRoute": "function:a5b6c5e963",
+   "readinessRoute": "function:b8140c44fe",
+   "versionRoute": "function:a5e0d68827"
+  }
+ },
  "./html-response": {
   "types": "./dist/html-response.d.ts",
   "symbols": {
    "captureHtmlResponse": "function:6da08d3cf7"
+  }
+ },
+ "./local-access": {
+  "types": "./dist/local-access.d.ts",
+  "symbols": {
+   "LocalAccessApproval": "interface:3067d45949",
+   "LocalAccessCode": "type:11605db79b",
+   "LocalAccessMode": "type:d7f05e8ec0",
+   "LocalAccessModeOptions": "interface:0dc424dee6",
+   "LocalAccessModeStore": "interface:e58a676c7a",
+   "LocalAccessOptions": "interface:d7cd1e56e4",
+   "LocalAccessOutcome": "type:ce89d7349c",
+   "LocalAccessPolicy": "interface:5e2b7ee9e6",
+   "LocalAccessRequest": "type:1e451333ef",
+   "LocalAccessSecretStore": "interface:c176dd100f",
+   "LocalAccessToolOptions": "interface:2d1f48f2ae",
+   "LocalUpgradeHandler": "type:b7d73c7dde",
+   "createLocalAccessMiddleware": "function:20509d15de",
+   "createLocalAccessModeStore": "function:a5d016377f",
+   "createLocalAccessPack": "function:86d8fb3a7c",
+   "createLocalAccessPairing": "function:aea8a94b51",
+   "createLocalAccessSecretStore": "function:cb6387de91",
+   "createLocalAccessUpgradeGuard": "function:6ad8e6a259",
+   "createNodeLocalAccess": "function:a9228887e3",
+   "decideLocalAccess": "function:4385b95013",
+   "localAccessMode": "variable:f5cf3516e1"
   }
  },
  "./middleware": {
@@ -114,24 +210,47 @@
   "types": "./dist/node-bridge.d.ts",
   "symbols": {
    "BodySource": "type:d8bb0673e3",
+   "BoundedBodyFailure": "type:bf0d4446a5",
+   "BoundedBodyOptions": "interface:c0a3e3b786",
+   "BoundedBodyResult": "type:23f44d457d",
+   "BoundedBytesOptions": "interface:a91518094b",
    "ByteBodyResult": "type:6993a2c45b",
-   "NodeDispatchOptions": "interface:0ffe326cd2",
-   "NodeDispatcher": "interface:ffabbd8dfe",
-   "NodeDispatcherOptions": "interface:789ff76852",
+   "NodeDispatchOptions": "interface:ab487e6f32",
+   "NodeDispatchRoute": "interface:eb4aa84711",
+   "NodeDispatcher": "interface:cf5fa52ee0",
+   "NodeDispatcherOptions": "interface:0be7450c87",
+   "RequestMetadataPolicy": "interface:81038815fe",
+   "RequestMetadataResult": "type:e82cd4115d",
+   "SendWebResponseOptions": "interface:08a01fd7e7",
    "UnhandledErrorReport": "interface:2bd72ddd17",
-   "createNodeDispatcher": "function:e3029a5047",
+   "createNodeDispatcher": "function:cf8aec36b1",
    "maxReserializedJsonBytes": "function:6c318b6388",
    "nodeRequestHeaders": "function:0fb47c7701",
-   "readBoundedBytes": "function:a7bdb0b950",
+   "readBoundedBody": "function:62dd7453e1",
+   "readBoundedBytes": "function:0f8c004c3d",
    "sendBoundedBodyRefusal": "function:616cf1d233",
-   "sendFileResponse": "function:58d34a25c1",
-   "sendWebResponse": "function:acf54277f6"
+   "sendFileResponse": "function:bcfb7bfb06",
+   "sendWebResponse": "function:9279aded22",
+   "validateRequestMetadata": "function:c5c45b2ebe"
+  }
+ },
+ "./node-listener": {
+  "types": "./dist/node-listener.d.ts",
+  "symbols": {
+   "NodeListener": "interface:ec0640a19e",
+   "NodeListenerLimits": "interface:909e1c16d3",
+   "createNodeListener": "function:f6764e9c1e"
   }
  },
  "./observability": {
   "types": "./dist/observability.d.ts",
   "symbols": {
-   "logCompletedRequest": "function:621db323d4"
+   "applyRequestTracking": "function:985d9bf385",
+   "createRequestTrackingMiddleware": "function:bacebac65c",
+   "logCompletedRequest": "function:621db323d4",
+   "markRequestDatabaseWork": "function:d6b7b74645",
+   "markRequestRoute": "function:286a0b9fac",
+   "trackNodeRequest": "function:c6f496990a"
   }
  },
  "./range": {
@@ -148,10 +267,12 @@
    "ClientIpPolicy": "interface:9966bdd24f",
    "ClientIpSource": "interface:2a90fadba4",
    "Clock": "interface:7229e2675d",
-   "CounterStore": "interface:09e952eedd",
+   "CounterExpiry": "interface:f57c2b794c",
+   "CounterStore": "interface:831e55085b",
+   "CounterStoreCapacityError": "class:6b62bce54a",
    "CounterWindow": "interface:addca4e755",
    "RateLimitProfile": "interface:371075b603",
-   "createMemoryCounterStore": "function:99c1f89bab",
+   "createMemoryCounterStore": "function:aa58bdccae",
    "createRateLimiter": "function:117b280693",
    "resolveClientIp": "function:cf6f709e8a"
   }
@@ -160,14 +281,22 @@
   "types": "./dist/request-id.d.ts",
   "symbols": {
    "REQUEST_ID_HEADER": "variable:9b8c0b40fa",
-   "resolveRequestId": "function:b7e330e3ac"
+   "ResolvedTraceIds": "interface:672fd57dab",
+   "resolveRequestId": "function:b7e330e3ac",
+   "resolveTraceIds": "function:dc5f6f6c41"
   }
  },
  "./settings": {
   "types": "./dist/settings/index.d.ts",
   "symbols": {
-   "SettingsErrorMapping": "interface:828bcf14f3",
-   "respondToSettingsError": "function:bb37e9c016"
+   "PrincipalResolver": "type:37660976cc",
+   "Scheduler": "interface:51c8453667",
+   "SettingsErrorMapping": "interface:289f3d0aba",
+   "SettingsHttpOptions": "interface:02c30381ec",
+   "SettingsHttpRequired": "interface:d60c8f55b8",
+   "SettingsRoutes": "interface:0bf9d5477a",
+   "registerSettingsRoutes": "function:70c12d6341",
+   "respondToSettingsError": "function:a24f677e82"
   }
  }
 }

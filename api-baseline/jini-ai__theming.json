@@ -1,0 +1,119 @@
+{
+ ".": {
+  "types": "./dist/index.d.ts",
+  "symbols": {
+   "AppearanceRefusalCode": "type:2f75a6255b",
+   "AppearanceSettings": "type:87f7d874ff",
+   "AppearanceState": "type:0156e357ef",
+   "BuiltInTheme": "type:5d5082a91d",
+   "CheckedPackage": "type:decd0e4f45",
+   "ColorMode": "type:8040eb6013",
+   "ExportedTheme": "type:483e102434",
+   "FontChoice": "type:ffd2d7236e",
+   "ImportedTheme": "type:8a92747cec",
+   "LookOptions": "type:c3e5219721",
+   "PackageManifest": "type:c458f0b58c",
+   "PackageResult": "type:810f08aaf6",
+   "Preview": "type:f721631516",
+   "Scheme": "type:52ae1fc5ff",
+   "Swatch": "type:3da6f0e359",
+   "ThemeBackdrop": "type:a5afcf2c54",
+   "ThemeCard": "type:1fc3e140f1",
+   "ThemeCssOptions": "type:3683ac59e2",
+   "ThemeFont": "type:2dfc22d1b3",
+   "ThemeLayout": "type:f6239161d4",
+   "ThemeLook": "type:9b4238fc8a",
+   "ThemeLookInput": "type:6f2101c114",
+   "ThemePackage": "type:af4b12615f",
+   "ThemePackageLimits": "interface:a8f5e58e52",
+   "ThemePackageUpload": "type:014bdd5ed6",
+   "ThemeToken": "type:bea39d789b",
+   "ThemeTokenGroup": "type:505edefc36",
+   "Validation": "type:8a2dbc2c4d",
+   "accentInk": "function:da40a1df02",
+   "applyThemeLook": "function:8e87a029ad",
+   "backdropSchemes": "variable:46f28ae3ef",
+   "checkThemePackage": "function:b1e8f0c6d2",
+   "composeThemeCss": "function:9613c3260e",
+   "defaultAppearance": "variable:b06b2ad015",
+   "defaultTheme": "variable:f548589c6b",
+   "effectiveTokens": "function:0492a6815b",
+   "exportPackage": "function:16c3a13b1f",
+   "isAccent": "variable:f48226724c",
+   "isMode": "variable:00248cf601",
+   "isThemeFont": "function:ff32bd66bc",
+   "isThemeFontPath": "function:a1b42e2911",
+   "isThemeImage": "function:8fc4422c8d",
+   "isThemeImagePath": "function:d0bf390782",
+   "isWoff2": "function:81718f475d",
+   "maxImportedThemes": "variable:5275538fe9",
+   "maxManifestBytes": "variable:1f492220c0",
+   "maxPackageFontBytes": "variable:1d22b01fb3",
+   "maxPackageFonts": "variable:503ae0e584",
+   "maxPackageImageBytes": "variable:39dba7ebd9",
+   "maxPackageTotalFontBytes": "variable:b2b1774039",
+   "maxThemeCssBytes": "variable:e2142158bf",
+   "modes": "variable:e10a2cf01f",
+   "previewFromCss": "function:923f18a9ee",
+   "readThemeTokens": "function:463cfd99ae",
+   "requiredTokens": "variable:fcc79bf7d8",
+   "resolveToken": "function:e2dcca9d5b",
+   "splitThemeCss": "function:befced3d1b",
+   "themeLook": "function:03ba28c4f7",
+   "themeTokens": "variable:3256be2eec",
+   "toBase64": "function:3b1f657086",
+   "validateThemeCss": "function:7a5a537021"
+  }
+ },
+ "./fallback": {
+  "types": "./dist/fallback.d.ts",
+  "symbols": {
+   "FallbackTheme": "type:cee4f3a5a2",
+   "createJiniFallbackCss": "function:9a49d260f1",
+   "createThemeSheet": "function:d8189d6d47",
+   "themeBridgeCss": "function:4dc9706864"
+  }
+ },
+ "./glass": {
+  "types": "./dist/glass.d.ts",
+  "symbols": {
+   "GlassPicture": "type:8590db2624",
+   "GlassPictures": "type:5281750b5c",
+   "GlassThemeOptions": "type:c3927911f3",
+   "createGlassTheme": "function:c07fb4edbe",
+   "glassTheme": "variable:25b7951346"
+  }
+ },
+ "./react": {
+  "types": "./dist/react/index.d.ts",
+  "symbols": {
+   "Appearance": "function:145871dd4b",
+   "AppearanceClient": "type:72dcabc69a",
+   "AppearanceCopy": "type:26329431c1",
+   "AppearanceCopyOverrides": "type:d9b4af7f3e",
+   "AppearanceHostTab": "type:39254c2dad",
+   "AppearanceProps": "type:0b9516194a",
+   "AppearanceTabControl": "type:60a5a33456",
+   "defaultAppearanceCopy": "variable:c3f4933d20",
+   "readThemeUpload": "function:e097f19ddb"
+  }
+ },
+ "./react.css": {
+  "types": null,
+  "symbols": {}
+ },
+ "./server": {
+  "types": "./dist/server/index.d.ts",
+  "symbols": {
+   "AppearanceOptions": "type:058b94cfff",
+   "AppearanceService": "interface:e055646128",
+   "AppearanceStore": "type:46d4475e6c",
+   "createAppearance": "function:c9ecc780c5",
+   "createAppearanceToolRegistrations": "function:791493b694"
+  }
+ },
+ "./shell.css": {
+  "types": null,
+  "symbols": {}
+ }
+}

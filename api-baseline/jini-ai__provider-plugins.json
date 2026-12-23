@@ -19,7 +19,22 @@
   "types": null,
   "symbols": {}
  },
+ "./charts-echarts/*": {
+  "types": null,
+  "symbols": {}
+ },
  "./charts-recharts/*": {
+  "types": null,
+  "symbols": {}
+ },
+ "./charts-recharts/runtime": {
+  "types": "./dist/charts-recharts/runtime/index.d.ts",
+  "symbols": {
+   "RECHARTS_DEFAULT_PROVIDER": "variable:d064e83306",
+   "createRechartsRuntimeSource": "function:51cadd9b36"
+  }
+ },
+ "./diagram-dagre/*": {
   "types": null,
   "symbols": {}
  },
@@ -51,14 +66,23 @@
   "types": null,
   "symbols": {}
  },
+ "./observability-opentelemetry/exporter": {
+  "types": "./dist/observability-opentelemetry/exporter.d.ts",
+  "symbols": {
+   "OtlpExporterDependencies": "interface:575fe6cc14",
+   "createOtlpExporter": "function:e59a870ebb"
+  }
+ },
  "./observability-opentelemetry/port": {
   "types": "./dist/observability-opentelemetry/otel-port.d.ts",
   "symbols": {
    "ExporterFactory": "interface:d8cee9285d",
    "TraceSpanKind": "type:dc2c763271",
-   "TracerPort": "interface:9b4dea9f67",
+   "TracerPort": "interface:052db15528",
    "TracerProviderFactory": "interface:ea1de01798",
-   "createOtelObservabilityPort": "function:be4b7795ae"
+   "createOtelObservabilityPort": "function:de68512c80",
+   "outboundTargetAttributes": "function:e6f07071a5",
+   "redactRequestTarget": "function:b7f7351bf5"
   }
  },
  "./observability-sentry": {
@@ -69,18 +93,69 @@
   "types": null,
   "symbols": {}
  },
+ "./observability-sqlite-trace": {
+  "types": null,
+  "symbols": {}
+ },
+ "./observability-sqlite-trace/*": {
+  "types": null,
+  "symbols": {}
+ },
+ "./observability-sqlite-trace/default": {
+  "types": "./dist/observability-sqlite-trace/default.d.ts",
+  "symbols": {
+   "AppTrace": "interface:7bab15080f",
+   "AppTraceOptions": "type:1349f85854",
+   "DefaultSqliteTraceOptions": "type:b1a947bc30",
+   "openAppTrace": "function:60dc8d1348",
+   "openDefaultLocalTrace": "function:d4b00c70d7"
+  }
+ },
  "./observability-sqlite-trace/load": {
   "types": "./dist/observability-sqlite-trace/load.d.ts",
   "symbols": {
-   "OpenSqliteTraceOptions": "interface:7395306f0c",
-   "OpenSqliteTraceSettings": "interface:b8aecab9c7",
+   "OpenSqliteTraceOptions": "interface:3715fd8de4",
+   "OpenSqliteTraceSettings": "interface:9268b7c157",
    "SqliteTraceDiagnostic": "interface:1970df18b8",
    "SqliteTraceFailureFields": "interface:109c1af7dd",
    "SqliteTraceFailureKind": "type:a0d879e562",
    "SqliteTraceFailureObservability": "type:13f2f13f3e",
-   "SqliteTraceHandle": "interface:e2c5df2cfe",
+   "SqliteTraceHandle": "interface:270b83a173",
    "SqliteTraceProviderLoader": "type:fdd6a129e5",
-   "openSqliteTrace": "function:967f9042f0"
+   "SqliteTraceProvidersLoader": "type:3e885eae30",
+   "openSqliteTrace": "function:9a1361608a",
+   "openSqliteTraceDatabase": "variable:8487f1d3e0",
+   "openSqliteTraceReadConnection": "variable:5dce85f1be"
+  }
+ },
+ "./observability-sqlite-trace/reader": {
+  "types": "./dist/observability-sqlite-trace/reader.d.ts",
+  "symbols": {
+   "OpenTraceReadConnection": "type:e6fbbd804e",
+   "ProcessProbe": "type:743c333f09",
+   "ProcessState": "interface:53f1572932",
+   "TraceContinuation": "type:53dccb3133",
+   "TraceMemoryView": "interface:dbc6de6af9",
+   "TraceObservabilitySource": "interface:abef6145bf",
+   "TracePageOptions": "interface:699b8bcc5a",
+   "TraceReadConnection": "interface:9674f06d90",
+   "TraceSessionRow": "type:c2544bf7cb",
+   "TraceTimeline": "interface:c2bceb1887",
+   "TraceTimelineEvent": "type:e30aff4262",
+   "TraceTimelineSelector": "type:fa548e9dbd",
+   "TraceTimingError": "class:4ce9e031c3",
+   "TraceTimingSource": "interface:277e492224",
+   "createTraceObservabilityReader": "function:76523b6b22",
+   "createTraceTimingsReader": "function:a4907cd498",
+   "listSessionTraces": "function:9b25c6c237",
+   "pruneCompletedTraces": "function:86de0e84a4",
+   "readSlowestTraces": "function:0e0e6cf4e4",
+   "readTraceLaunches": "function:369f305ff8",
+   "readTraceMemory": "function:4fbc8285fd",
+   "readTraceSpans": "function:5821a04d04",
+   "readTraceTimeline": "function:b6407f3ec0",
+   "readTraceTimingExamples": "function:80bc9cd4de",
+   "readTraceTimings": "function:9cbe873135"
   }
  },
  "./observability-sqlite-trace/server": {
@@ -92,8 +167,8 @@
    "SqliteTraceFailureKind": "type:a0d879e562",
    "SqliteTraceFailureObservability": "type:13f2f13f3e",
    "TraceProcessRole": "type:10bb39a964",
-   "createSqliteObservabilityProvider": "function:684b9c1920",
-   "createSqliteTraceProvider": "function:f9353aac1d",
+   "createSqliteObservabilityProvider": "function:6d866be678",
+   "createSqliteTraceProvider": "function:3c44c98105",
    "default": "variable:ee4c89ada8"
   }
  },
@@ -110,6 +185,14 @@
   "symbols": {}
  },
  "./plugins/*": {
+  "types": null,
+  "symbols": {}
+ },
+ "./xai": {
+  "types": null,
+  "symbols": {}
+ },
+ "./xai/*": {
   "types": null,
   "symbols": {}
  },
@@ -132,6 +215,16 @@
    "OAuthTokenResponse": "interface:85b8074deb",
    "ResolvedOAuthCredential": "interface:06484d1d94",
    "StoredOAuthToken": "interface:a2fc95ca3d"
+  }
+ },
+ "./xai/preset": {
+  "types": "./dist/xai/preset.d.ts",
+  "symbols": {
+   "XAI_OAUTH_PROVIDER_CONFIG": "variable:1de8d34649",
+   "XAI_OAUTH_PROVIDER_ID": "variable:4f01a1d3d1",
+   "XAI_OAUTH_REDIRECT_HOST": "variable:1b9ba41d71",
+   "XAI_OAUTH_REDIRECT_PATH": "variable:8bf9f53952",
+   "XAI_OAUTH_REDIRECT_PORT": "variable:5296f7ad49"
   }
  },
  "./xai/routes": {
