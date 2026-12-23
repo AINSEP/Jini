@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, it, vi } from 'vitest';
 import * as traceLoader from '../load.js';
+import { createLaunchRecorder } from '../launch.js';
 import { enableTraceWal } from '../node-database.js';
 import { migrate } from '../schema.js';
 import { createSqliteObservabilityProvider, createSqliteTraceProvider } from '../index.js';
@@ -157,6 +158,21 @@ it('validates factory launch options and shares a launch until both providers cl
   } finally {
     reader?.close();
     await Promise.all([ai.dispose({}), observability.dispose({})]);
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it('rolls back launch row stamps when the launch record cannot be stored', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'trace-launch-'));
+  const db = traceLoader.openSqliteTraceDatabase({ path: join(root, 'trace.sqlite') });
+  try {
+    await migrate({ db });
+    const recorder = createLaunchRecorder({ tags: { app: 'test', scenario: 'launch', commit: 'test' } });
+    vi.spyOn(db, 'run').mockImplementationOnce(() => { throw new Error('Launch write failed'); });
+    await expect(recorder.attach(db)).rejects.toThrow('Launch write failed');
+    expect(await db.query({ sql: "SELECT name FROM sqlite_temp_schema WHERE type = 'trigger'" })).toEqual([]);
+  } finally {
+    db.close();
     await rm(root, { recursive: true, force: true });
   }
 });
