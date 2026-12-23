@@ -8,8 +8,11 @@ import type { ChatMessage } from '../../core/index.js';
  * scrollHeight/clientHeight rounding difference should not by itself stop the sticky-follow. */
 const AT_BOTTOM_THRESHOLD_PX = 4;
 
-function isScrolledToBottom(el: { scrollHeight: number; scrollTop: number; clientHeight: number }): boolean {
-  return el.scrollHeight - el.scrollTop - el.clientHeight <= AT_BOTTOM_THRESHOLD_PX;
+/** A position this close to the bottom IS the bottom: only fractional rounding separates them. */
+const ROUNDING_PX = 1;
+
+function distanceFromBottom(el: { scrollHeight: number; scrollTop: number; clientHeight: number }): number {
+  return el.scrollHeight - el.scrollTop - el.clientHeight;
 }
 
 /** Whether the transcript is taller than its box, i.e. there is anywhere to scroll at all. */
@@ -20,8 +23,10 @@ export function hasOverflow(el: { scrollHeight: number; clientHeight: number }):
 /**
  * The sticky-follow flag after a `scroll` event.
  *
- * At the bottom always re-sticks. Otherwise only a move UP (the position went down since the last
- * event) unsticks. A `scroll` event is dispatched a frame after the scroll that caused it, so the
+ * A move UP (the position went down since the last event) unsticks, even inside the bottom slack:
+ * otherwise a small scroll up is followed straight back down. A move up that lands exactly on the
+ * bottom is the browser clamping the position (the box grew taller), not the user. Without such a
+ * move, at the bottom re-sticks. A `scroll` event is dispatched a frame after the scroll that caused it, so the
  * event for an auto-scroll can arrive after more streamed rows already grew the content: the
  * position is unchanged but no longer at the bottom. Reading that as "the user scrolled away" is
  * what left a tool-heavy run's final reply below the fold (demo dry-run, 2026-10-05).
@@ -34,9 +39,11 @@ export function nextStickToBottom(
     wasSticking: boolean; previousScrollTop: number; previousScrollHeight?: number;
   },
 ): boolean {
-  if (isScrolledToBottom(el)) return true;
   const shrink = Math.max(0, previousScrollHeight - el.scrollHeight);
-  return wasSticking && el.scrollTop >= previousScrollTop - shrink;
+  const movedUp = el.scrollTop < previousScrollTop - shrink;
+  const distance = distanceFromBottom(el);
+  if (movedUp && distance > ROUNDING_PX) return false;
+  return wasSticking || distance <= AT_BOTTOM_THRESHOLD_PX;
 }
 
 /**
