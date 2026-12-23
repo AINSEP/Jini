@@ -728,8 +728,11 @@ export async function runGoogleToolTurn(requiredArgs: Pick<GoogleTurnOptions, "a
 
     const verdict = toolLoopVerdict({ ended: endGuard.hasEnded(), hasExecutor: Boolean(executeTool), exitReason: () => turnExitReason(outcome, toolTurns) });
     if (verdict.stop || !executeTool) {
-      // Hosts without an executor still receive calls from a normally completed request.
-      if (!executeTool && verdict.emit === 'stop') emitPendingToolUseEvents({ toolCalls: outcome.toolCalls, onEvent: options.onEvent });
+      // A completed provider request still reports its calls at the host tool-step limit.
+      // Output truncation can cut the arguments short, so that verdict publishes none.
+      if (verdict.emit === 'stop' || verdict.emit === 'max_tool_turns') {
+        emitPendingToolUseEvents({ toolCalls: outcome.toolCalls, onEvent: options.onEvent });
+      }
       if (verdict.emit) emitEnd(verdict.emit);
       break;
     }
