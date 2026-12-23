@@ -102,11 +102,19 @@ test('draft filling runs without a card and stale signing requests fail before r
 test('the finish card lists each filled field with its page and value', async () => {
   const { db, signing, run, review } = await fixture();
   try {
-    const added = await signing.update({ id, revision: 0, change: { action: 'add', fields: [{ ...position, kind: 'text', label: 'Tenant' }] } });
+    const added = await signing.update({ id, revision: 0, change: { action: 'add', fields: [
+      { ...position, kind: 'text', label: 'Tenant' }, { ...position, y: 0.6, kind: 'signature' },
+    ] } });
+    signing.adopt({ appearance: { kind: 'type', name: 'Sam Rivera', initials: 'SR', font: 'Allura' } });
     await run('pdf.fill_fields', { id, revision: 1, values: [{ fieldId: added.fields[0]!.id, value: 'Sam Rivera' }] });
+    // An agent cannot reach the finish card until a signature or initials is on the draft.
+    await run('pdf.apply_saved_signature', { id, revision: 2 });
     review.mockResolvedValueOnce(false);
-    await expect(run('pdf.finish_signing', { id, revision: 2 })).rejects.toMatchObject({ code: 'APPROVAL_DECLINED' });
-    expect(review).toHaveBeenCalledWith(expect.objectContaining({ rows: [{ label: 'Tenant · Page 1 (1)', value: 'Sam Rivera' }] }));
+    await expect(run('pdf.finish_signing', { id, revision: 3 })).rejects.toMatchObject({ code: 'APPROVAL_DECLINED' });
+    expect(review).toHaveBeenCalledWith(expect.objectContaining({ rows: [
+      { label: 'Tenant · Page 1 (1)', value: 'Sam Rivera' },
+      { label: 'Sign here · Page 1 (2)', value: 'Sam Rivera (Sign here)' },
+    ] }));
   } finally { db.close(); }
 });
 

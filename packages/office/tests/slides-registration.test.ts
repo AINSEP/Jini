@@ -53,7 +53,7 @@ it('preserves the native image command’s frontend scope in the registry', () =
     .toBe('authenticated-frontend');
 });
 
-const libraryId = (n: number) => `LIB:00000000-0000-4000-8000-00000000000${n}`;
+const libraryId = (n: number): `LIB:${string}` => `LIB:00000000-0000-4000-8000-00000000000${n}`;
 
 function agentRunner(register: ReturnType<typeof fixture>['register']) {
   return (id: string, input: unknown) => register.mock.calls.find(([entry]) => entry.descriptor.id === id)![0].handler({
