@@ -74,6 +74,9 @@ export interface ObservabilityStore {
   readonly timings?: ObservabilityReader;
   /** `{}` clears everything. */
   readonly clear?: (request: TraceClearRequest) => Promise<TraceClearResult>;
+  /** What the store really does with error text. Absent on a store written before the option, which
+   * ignores a requested `errorText`; a host that asked for `'type'` must check this. */
+  readonly errorText?: StoredErrorText;
   close(): Promise<void>;
 }
 
@@ -83,11 +86,12 @@ export type StoredErrorText = 'type' | 'redacted';
 
 /** Two of these are choices the host makes out loud, so neither has a default written here. */
 export interface ObservabilityStoreOptions extends LocalTraceOpenOptions {
-  /** Absent keeps what the store does today. */
-  readonly errorText?: StoredErrorText;
+  /** Absent keeps what the store does today. When given it wins over `capture`, so `'type'` keeps no
+   * message text even in a `'full'` capture. */
+  readonly errorText?: StoredErrorText | undefined;
   /** With a list, a run without a reported cost reads back as an estimate from it. Without one it
    * reads back as `null`. Applied when reading, so what is stored is only what was reported. */
-  readonly prices?: AiPriceList;
+  readonly prices?: AiPriceList | undefined;
 }
 
 /** Opens a store, or returns `undefined` when it cannot, so a missing driver never stops the app. */

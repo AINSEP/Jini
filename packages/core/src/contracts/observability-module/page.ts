@@ -77,13 +77,13 @@ export interface ObservabilityPageOptions<Node> {
   readonly data: ObservabilityPageData;
   readonly slots: ObservabilityUiSlots<Node>;
   /** The module's tabs to show, in this order. Absent shows every tab that has something to read. */
-  readonly tabs?: readonly ObservabilityTabId[];
+  readonly tabs?: readonly ObservabilityTabId[] | undefined;
   /** Replaces a tab's label. */
-  readonly labels?: Readonly<Partial<Record<ObservabilityTabId, string>>>;
-  readonly addedTabs?: readonly ObservabilityAddedTab<Node>[];
-  readonly addedPanels?: readonly ObservabilityAddedPanel<Node>[];
+  readonly labels?: Readonly<Partial<Record<ObservabilityTabId, string>>> | undefined;
+  readonly addedTabs?: readonly ObservabilityAddedTab<Node>[] | undefined;
+  readonly addedPanels?: readonly ObservabilityAddedPanel<Node>[] | undefined;
   /** Absent uses the module's own ranges. */
-  readonly ranges?: readonly ObservabilityTimeRange[];
-  readonly defaultTab?: string;
-  readonly defaultRange?: string;
+  readonly ranges?: readonly ObservabilityTimeRange[] | undefined;
+  readonly defaultTab?: string | undefined;
+  readonly defaultRange?: string | undefined;
 }
