@@ -168,8 +168,12 @@ function sheetEditor({ root, state, bindings, target, loadGrid, appearance, read
     schedule();
   }
 
-  async function send(revision, grid) {
-    return bindings.patch({ ...target, revision, patch: { op: 'sheet.capture', grid } }, saveSignal);
+  async function send(snapshot, grid) {
+    const change = grid.captureChange?.(snapshot.gridPatches === true);
+    const patch = change?.patch ?? { op: 'sheet.capture', grid: grid.capture() };
+    const saved = await bindings.patch({ ...target, revision: snapshot.revision, patch }, saveSignal);
+    if (saved) change?.accept();
+    return saved;
   }
 
   function save() {
@@ -184,7 +188,7 @@ function sheetEditor({ root, state, bindings, target, loadGrid, appearance, read
     if (state.loading || grid.editing()) return schedule();
     const version = editVersion;
     const result = await change(() => {
-      state.sending = { version, done: send(snapshot.revision, grid.capture()) };
+      state.sending = { version, done: send(snapshot, grid) };
       return state.sending.done;
     }, true);
     state.sending = undefined;
@@ -241,15 +245,13 @@ function sheetEditor({ root, state, bindings, target, loadGrid, appearance, read
 
   /** Commits an open cell edit, then saves the workbook after any save that is still running. */
   async function saveLatest({ grid, sending, snapshot }) {
-    let workbook;
     try {
       if (grid.editing()) await grid.finishEditing?.({});
-      workbook = grid.capture();
+      const latest = sending ? await sending.done : snapshot;
+      return await send(latest, grid);
     } finally {
       close();
     }
-    const { revision } = sending ? await sending.done : snapshot;
-    return send(revision, workbook);
   }
 
   function destroy() {

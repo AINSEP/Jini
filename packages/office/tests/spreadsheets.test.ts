@@ -11,8 +11,9 @@ import { createMemoryOffice, createMemoryUnitOfWork } from '../src/testing.js';
 import { createNodeSheetCodec, encodeWorkbook } from '../src/spreadsheets/node.js';
 import { calculateWorkbook } from '../src/spreadsheets/calculate.js';
 import { createWorkbookSqliteAnalysis } from '@jini-ai/office/spreadsheets/sqlite';
-import { buildSpreadsheetTools, registerSpreadsheetTools, type SpreadsheetToolHost } from '../src/spreadsheets/tools.js';
-import { captureWorkbook, numberFormats } from '../src/spreadsheets/workbook.js';
+import { buildSpreadsheetTools, registerSpreadsheetTools, sheetPatchSchema, type SpreadsheetToolHost } from '../src/spreadsheets/tools.js';
+import { diffGrid } from '../src/spreadsheets/grid-diff.js';
+import { captureWorkbook, numberFormats, restoreWorkbook, workbookGrid } from '../src/spreadsheets/workbook.js';
 
 const ref = 'spreadsheet-one' as WorkbookRef;
 const processor = { readXlsx, writeXlsx: xlsxExporter.write, detectCsvDelimiter };
@@ -304,4 +305,27 @@ it('runs Office queries beyond the previous SQL and result row caps and reports 
   await expect(limited.query({ ...query, sql: query.sql + ' '.repeat(1000) })).rejects.toMatchObject({
     code: 'invalid-range', message: 'Spreadsheet limit sqlChars (9000) exceeded. Raise sheetLimits.sqlChars in the host settings.',
   });
+});
+
+it('saves a style-only edit on a workbook larger than a capture and refuses a stale revision', async () => {
+  const worksheets = [{
+    name: 'Data', rows: 225, columns: 1,
+    cells: Array.from({ length: 225 }, (_, row) => ({ row, column: 0, value: 'a'.repeat(30_000) })),
+  }];
+  const workbook = { format: 'xlsx' as const, worksheets };
+  const port = fixture();
+  const initial = await port.create({ ref, title: 'Data', workbook });
+  const before = restoreWorkbook(workbook, 'Data');
+  const after = structuredClone(before);
+  after.sheets!['sheet-0']!.cellData![0]![0]!.s = { bl: 1 };
+  const grid = JSON.stringify(after);
+  expect(sheetPatchSchema.safeParse({ op: 'sheet.capture', grid }).success).toBe(false);
+  const delta = diffGrid(before, after, [])!;
+  expect(delta.tabs[0]?.cells).toEqual([{ row: 0, column: 0, style: '{"bl":1}' }]);
+  expect(sheetPatchSchema.safeParse(delta).success).toBe(true);
+  const saved = await port.edit({ ref, expectedRevision: initial.revision, patch: delta });
+  const savedGrid = workbookGrid(saved.workbook.grid);
+  expect(savedGrid.sheets!['sheet-0']!.cellData![0]![0]!.s).toEqual({ bl: 1 });
+  expect(saved.workbook.worksheets).toEqual(worksheets);
+  await expect(port.edit({ ref, expectedRevision: initial.revision, patch: delta })).rejects.toMatchObject({ code: 'stale-revision' });
 });

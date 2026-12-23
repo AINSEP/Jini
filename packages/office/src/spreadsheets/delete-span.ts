@@ -2,7 +2,7 @@ import type { ICellData, IWorkbookData, IWorksheetData } from '@univerjs/core';
 import { OfficeError } from '../core/errors.js';
 import { eachFormula, gridTab, sameName } from './layout.js';
 import { checkCoordinates } from './limits.js';
-import type { SheetChart, SheetPatch, WorkbookContent } from './model.js';
+import type { SheetChart, SheetGridSpan, SheetPatch, WorkbookContent } from './model.js';
 import { formatPoints, mapCellReferences, parsePoint, type RefPoint } from './references.js';
 import { captureWorkbook, restoreWorkbook, workbookGrid } from './workbook.js';
 
@@ -145,12 +145,20 @@ export function deleteSpan(content: WorkbookContent, patch: DeletePatch) {
   const first = content.workbook.worksheets[0]!.name;
   const target = patch.sheet ?? first;
   const grid = restoreWorkbook(content.workbook, 'Workbook');
-  const { tab } = gridTab(grid, target);
-  expandSharedFormulas(grid, workbookGrid(content.workbook.grid));
+  deleteGridSpan(grid, workbookGrid(content.workbook.grid), { ...span, sheet: target });
+  content.charts = deleteGridCharts(content.charts, first, { ...span, sheet: target });
+  content.workbook = captureWorkbook(JSON.stringify(grid), content.workbook.format);
+}
+
+export function deleteGridSpan(grid: Grid, saved: Grid, span: Pick<SheetGridSpan, 'axis' | 'from' | 'to' | 'sheet'>) {
+  const { tab } = gridTab(grid, span.sheet);
+  expandSharedFormulas(grid, saved);
   shiftCells(tab, span);
   shiftMerges(tab, span);
   shiftFreeze(tab, span);
-  shiftFormulas(grid, target, span);
-  content.charts = content.charts.flatMap((chart) => (chart.sheet ?? first) === target ? shiftChart(chart, span) : [chart]);
-  content.workbook = captureWorkbook(JSON.stringify(grid), content.workbook.format);
+  shiftFormulas(grid, span.sheet, span);
+}
+
+export function deleteGridCharts(charts: SheetChart[], first: string, span: Pick<SheetGridSpan, 'axis' | 'from' | 'to' | 'sheet'>) {
+  return charts.flatMap(chart => (chart.sheet ?? first) === span.sheet ? shiftChart(chart, span) : [chart]);
 }

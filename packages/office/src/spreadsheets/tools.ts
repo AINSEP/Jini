@@ -43,7 +43,23 @@ const cellStyle = z.strictObject({
   align: z.enum(['left', 'center', 'right']), verticalAlign: z.enum(['top', 'middle', 'bottom']), wrap: z.boolean(),
 }).partial();
 
+const nativeIndex = z.number().int().min(0);
+const nativeRange = z.strictObject({ startRow: nativeIndex, endRow: nativeIndex, startColumn: nativeIndex, endColumn: nativeIndex });
+const nativeAxis = z.enum(['row', 'column']);
+const nativeCell = z.strictObject({ row: nativeIndex, column: nativeIndex,
+  value: z.string().max(6_000_000).nullable().optional(), style: z.string().max(120_000).nullable().optional() });
+const nativeTab = z.strictObject({
+  sheet: sheetName,
+  cells: z.array(nativeCell),
+  axes: z.array(z.strictObject({ axis: nativeAxis, index: nativeIndex, data: z.string().max(120_000).nullable() })),
+  merges: z.strictObject({ add: z.array(nativeRange), remove: z.array(nativeRange) }).optional(),
+  dimensions: z.strictObject({ rows: nativeIndex, columns: nativeIndex }).optional(),
+  freeze: z.string().max(128).nullable().optional(),
+});
+
 export const sheetPatchSchema = z.discriminatedUnion('op', [
+  z.strictObject({ op: z.literal('sheet.grid'), tabs: z.array(nativeTab),
+    spans: z.array(z.strictObject({ sheet: sheetName, action: z.enum(['insert', 'delete']), axis: nativeAxis, from: nativeIndex, to: nativeIndex })) }),
   z.strictObject({ op: z.literal('sheet.capture'), grid: z.string().min(2).max(6_000_000) }),
   z.strictObject({ op: z.literal('sheet.edit'), edits: z.array(edit) }),
   rangeInput.extend({ op: z.literal('sheet.set_range'), values: rows }),

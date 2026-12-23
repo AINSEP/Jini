@@ -29,6 +29,7 @@ export type WorkbookSnapshot = WorkbookContent & {
   pending: number;
   canUndo: boolean;
   reveal?: WorkbookReveal | undefined;
+  gridPatches?: true;
 };
 
 export type WorkbookCreate = EditorTarget & { title: string; workbook?: SheetDocument };
@@ -84,7 +85,7 @@ function checkRevision(value: Version, expectedRevision?: number) {
 }
 
 function snapshot({ ref, revision, row }: Version): WorkbookSnapshot {
-  return { ...row.draft, ref, revision, title: row.title, pending: row.pending, canUndo: row.canUndo, reveal: row.reveal };
+  return { ...row.draft, ref, revision, title: row.title, pending: row.pending, canUndo: row.canUndo, reveal: row.reveal, gridPatches: true };
 }
 
 function nextReveal(content: WorkbookContent, patch: SheetPatch): WorkbookReveal | undefined {

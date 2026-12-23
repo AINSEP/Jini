@@ -1,11 +1,13 @@
 /// <reference lib="dom" />
 import { OfficeError } from '../core/errors.js';
-import { SetSelectionsOperation, type ISetSelectionsOperationParams } from '@univerjs/sheets';
+import { InsertRowMutation, InsertColMutation, RemoveRowMutation, RemoveColMutation, SetSelectionsOperation, type ISetSelectionsOperationParams } from '@univerjs/sheets';
 import type { FWorkbook } from '@univerjs/sheets/facade';
 import { DISABLE_AUTO_FOCUS_KEY, UniverSheetsCorePreset } from '@univerjs/preset-sheets-core';
 import enUS from '@univerjs/preset-sheets-core/locales/en-US';
 import esES from '@univerjs/preset-sheets-core/locales/es-ES';
 import { CommandType, createUniver, DOCS_NORMAL_EDITOR_UNIT_ID_KEY, IContextService, LocaleType, mergeLocales, type IRange, type IWorksheetData } from '@univerjs/presets';
+import { diffGrid } from './grid-diff.js';
+import type { SheetGridSpan, SheetPatch } from './model.js';
 import { followGridFocus } from './grid-focus.js';
 import { idFor, readGridCell, restoreWorkbook } from './workbook.js';
 import type { SheetCell, SheetDocument, SheetEdit, Worksheet } from './ports.js';
@@ -102,6 +104,38 @@ function gridPreset(container: HTMLElement, full: boolean) {
     disableAutoFocus: true, sheets: { enableFillHandle: full }, formula: { functionScreenTips: full } });
 }
 
+const spanMutations = new Map([
+  [InsertRowMutation.id, { axis: 'row', action: 'insert' }],
+  [InsertColMutation.id, { axis: 'column', action: 'insert' }],
+  [RemoveRowMutation.id, { axis: 'row', action: 'delete' }],
+  [RemoveColMutation.id, { axis: 'column', action: 'delete' }],
+] as const);
+
+function gridCapture(workbook: FWorkbook) {
+  let saved = structuredClone(workbook.save());
+  let spans: SheetGridSpan[] = [];
+  return {
+    record(id: string, payload: unknown) {
+      const mutation = spanMutations.get(id);
+      if (!mutation) return;
+      const params = payload as { subUnitId?: string; range?: IRange } | undefined;
+      const sheet = params?.subUnitId && workbook.getSheetBySheetId(params.subUnitId)?.getSheetName();
+      const range = params?.range;
+      if (!sheet || !range) return;
+      const [from, to] = mutation.axis === 'row' ? [range.startRow, range.endRow] : [range.startColumn, range.endColumn];
+      spans.push({ ...mutation, sheet, from, to });
+    },
+    change(incremental: boolean) {
+      const snapshot = structuredClone(workbook.save());
+      const count = spans.length;
+      const delta = incremental ? diffGrid(saved, snapshot, spans.slice(0, count)) : undefined;
+      const patch: SheetPatch = delta ?? { op: 'sheet.capture', grid: JSON.stringify(snapshot) };
+      // Keep the baseline until the host acknowledges this exact revision.
+      return { patch, accept: () => { saved = snapshot; spans = spans.slice(count); } };
+    },
+  };
+}
+
 export function mountSheetGrid({ container, name, document, onChange, onEditing, onSelection, initialSelection, full = false, dark = false, locale = 'en' }: GridOptions) {
   container.dataset.colorScheme = dark ? 'dark' : 'light';
   const { univer, univerAPI } = createUniver({
@@ -111,8 +145,13 @@ export function mountSheetGrid({ container, name, document, onChange, onEditing,
   try {
     const workbook = univerAPI.createWorkbook(restoreWorkbook(document, name));
     restoreSelection(workbook, initialSelection);
+    const capture = full ? gridCapture(workbook) : undefined;
     const changes = full
-      ? workbook.onCommandExecuted(({ id, type }) => { if (nativeChanges(id, type)) onChange?.(); })
+      ? workbook.onCommandExecuted(({ id, type, params }) => {
+        if (!nativeChanges(id, type)) return;
+        capture?.record(id, params);
+        onChange?.();
+      })
       : onChange && univerAPI.addEvent(univerAPI.Event.SheetValueChanged, onChange);
     const started = onEditing && univerAPI.addEvent(univerAPI.Event.SheetEditStarted, onEditing);
     const ended = onEditing && univerAPI.addEvent(univerAPI.Event.SheetEditEnded, () => onChange?.());
@@ -140,6 +179,7 @@ export function mountSheetGrid({ container, name, document, onChange, onEditing,
       activeSheet: () => workbook.getActiveSheet().getSheetName(),
       editing: () => workbook.isCellEditing(),
       capture: () => JSON.stringify(workbook.save()),
+      ...(capture && { captureChange: capture.change }),
       finishEditing,
       edits: async ({ since = document.worksheets }: { since?: Worksheet[] }) => {
         await finishEditing({});

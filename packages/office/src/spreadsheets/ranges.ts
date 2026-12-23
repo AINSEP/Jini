@@ -5,6 +5,7 @@ import { applyNumberFormat, captureWorkbook } from './workbook.js';
 import type { WorkbookContent, SheetPatch, Matrix } from './model.js';
 import { assertVisible, mergedRanges, rowPastMerges } from './merges.js';
 import { applyLayout, layoutKeys, manageSheet, type FormatPatch } from './layout.js';
+import { applyGridChanges } from './grid-changes.js';
 import { deleteSpan } from './delete-span.js';
 
 export function emptyWorksheet(name: string): Worksheet {
@@ -182,6 +183,7 @@ function formatCells(content: WorkbookContent, patch: FormatPatch) {
 
 export async function patchWorkbook(content: WorkbookContent, patch: SheetPatch, calculate?: (document: SheetDocument) => Promise<SheetDocument>) {
   const next = structuredClone(content);
+  if (patch.op === 'sheet.grid') return applyGridChanges(next, patch);
   if (patch.op === 'sheet.capture') return captureNative(next, patch.grid);
   if (patch.op === 'sheet.format') return formatCells(next, patch);
   if (patch.op === 'sheet.manage_sheet') return manageSheet(next, patch);
@@ -192,7 +194,7 @@ export async function patchWorkbook(content: WorkbookContent, patch: SheetPatch,
   return next;
 }
 
-function applyPatch(next: WorkbookContent, patch: Exclude<SheetPatch, { op: 'sheet.capture' | 'sheet.format' | 'sheet.manage_sheet' }>) {
+function applyPatch(next: WorkbookContent, patch: Exclude<SheetPatch, { op: 'sheet.capture' | 'sheet.format' | 'sheet.manage_sheet' | 'sheet.grid' }>) {
   switch (patch.op) {
     case 'sheet.edit':
     case 'sheet.set_range':

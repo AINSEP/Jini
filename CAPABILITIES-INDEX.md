@@ -3703,6 +3703,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/office/spreadsheets/univer` | `mountSheetGrid` | browser | unscanned |
 | `@jini-ai/office/slides` | Host-controlled revision-checked deck trash. | `DeckTrashPort` |
 | `@jini-ai/office/slides` | Convert and import editable presentations with host readers and picture storage. | `convertPresentation`, `importPresentation`, `PresentationSource`, `DeckImportPort`, `DeckImportResult`, `DeckImportCounts` |
+| `@jini-ai/office/spreadsheets` | Revision-checked incremental grid edits. | `SheetGridPatch`, `SheetGridSpan`, `SheetGridChange`, `SheetGridCell`, `SheetGridAxis`, `SheetGridRange` |
 | `@jini-ai/office/spreadsheets/xlsx` | `createNodeSheetCodec` (optional XLSX layout import), `encodeWorkbook`, `WorkbookFileProcessor` | node | unscanned |
 | `@jini-ai/office/export/styles.css` | stylesheet | browser | — |
 | `@jini-ai/office/notes/sqlite` | `createSqliteNotesStorage`, `notesSchemaV1`, `migrateStickies` | node | — |
