@@ -50,6 +50,11 @@ import type { MediaPort } from "./media-port.hooks.js";
  * get wrongly included in the patch, silently reverting the other operator's committed change. See
  * `rules.ts`'s `diffMediaMetadata` doc for the other half of this fix.
  *
+ * The one thing that does move the baseline is this panel's own successful save: the asset the server
+ * answers with becomes the new snapshot, and the draft is re-seeded from it at the same moment (a field
+ * typed into while the save ran keeps the typed value). Without that a host that keeps the panel open
+ * would send the old version again, and the second save would be refused as a conflict.
+ *
  * `htmlAttributesError` (2026-09-07): a LIVE, as-you-type hint only — computed from `draft
  * .htmlAttributes` via `rules.ts`'s `parseMediaHtmlAttributes`/`describeMediaHtmlAttributeError`,
  * shown so an operator sees why a value would be rejected before clicking Save. It must NEVER gate
@@ -199,9 +204,20 @@ async function copyText({ text, setCopied, deps }: {
   }
 }
 
-async function save({ baselineRef, draft, editedCaptions, editedDescription, onCancel, onSaved, saveMutation, item }: {
+/** The draft after a save: a field takes the stored value unless it was typed into while the save ran. @complexity O(1). */
+function rebaseDraft({ draft, sent, saved }: { draft: MediaDraft; sent: MediaDraft; saved: AdminMedia }, _optional: Record<string, never> = {}): MediaDraft {
+  const typed = Object.entries(draft).filter(([field, value]) => value !== sent[field as keyof MediaDraft]);
+  return { ...initialMediaDraft({ item: saved }), ...Object.fromEntries(typed) };
+}
+
+/** Forgets an edit the save has stored, so the field reads the new baseline; a newer edit stays. */
+function settle<T>(sent: T) {
+  return (current: T) => (current === sent ? undefined : current);
+}
+
+async function save({ baselineRef, draft, editedCaptions, editedDescription, onCancel, onSaved, onStored, saveMutation, item }: {
     baselineRef: RefObject<AdminMedia>; draft: MediaDraft; editedCaptions: AdminMedia["captions"]; editedDescription: string | undefined;
-    onCancel: () => void; onSaved: () => void; item: AdminMedia;
+    onCancel: () => void; onSaved: () => void; onStored: (saved: AdminMedia) => void; item: AdminMedia;
     saveMutation: MutationResult<{ target: { id: string }; patch: MediaMetadataPatch }, { media: AdminMedia }>;
   }, _optional = {}) {
     const patch = withDescriptionPatch({ patch: diffMediaMetadata({ item: baselineRef.current, draft }), stored: baselineRef.current.description, edited: editedDescription });
@@ -212,7 +228,8 @@ async function save({ baselineRef, draft, editedCaptions, editedDescription, onC
     }
     try {
       // The list can refresh while the dialog is open. Guard against the version that seeded the draft.
-      await saveMutation.mutate({ input: { target: { id: item.id }, patch: { ...patch, expectedVersion: baselineRef.current.version } } });
+      const { media } = await saveMutation.mutate({ input: { target: { id: item.id }, patch: { ...patch, expectedVersion: baselineRef.current.version } } });
+      onStored(media);
       onSaved();
     } catch {
       // already surfaced through saveMutation.error -> error below
@@ -230,9 +247,11 @@ function useMediaCaptionTrack({ hooks, port, baseline }: {
     key: ["media", "caption-files"],
     fetch: async () => (await port.listMedia()).media.filter(asset => asset.status === "active" && asset.contentType === "text/vtt" && asset.kind !== "document"),
   }, { enabled: supportsCaptions });
-  if (!supportsCaptions) return { editedCaptions };
+  const settleCaptions = (sent: AdminMedia["captions"]) => setEditedCaptions(settle(sent));
+  if (!supportsCaptions) return { editedCaptions, settleCaptions };
   return {
     editedCaptions,
+    settleCaptions,
     captionTrack: {
       value: editedCaptions === undefined ? baseline.captions : editedCaptions,
       setValue: setEditedCaptions,
@@ -254,11 +273,11 @@ export function useEditMediaPanel({ hooks, deps, ...props }: EditMediaPanelHookP
   const [draft, setDraft] = useState<MediaDraft>(() => initialMediaDraft({ item }));
   // Frozen at mount, exactly like `draft`'s own `useState` initializer above — `useRef(item)` only
   // reads its argument on the FIRST render, so this stays the value `draft` was seeded from even as
-  // `props.item` keeps advancing underneath it. See this file's own header.
+  // `props.item` keeps advancing underneath it. Only a successful save moves it. See this file's own header.
   const baselineRef = useRef<AdminMedia>(item);
   // `undefined` until the operator types, so an untouched field never reaches the patch.
   const [editedDescription, setEditedDescription] = useState<string | undefined>(undefined);
-  const { captionTrack, editedCaptions } = useMediaCaptionTrack({ hooks, port, baseline: baselineRef.current });
+  const { captionTrack, editedCaptions, settleCaptions } = useMediaCaptionTrack({ hooks, port, baseline: baselineRef.current });
   const saveMutation = hooks.useFetchMutation({
     run: ({ input }: { input: { target: { id: string }; patch: MediaMetadataPatch } }) => port.updateMedia(input.target, input.patch),
   }, {
@@ -288,6 +307,12 @@ export function useEditMediaPanel({ hooks, deps, ...props }: EditMediaPanelHookP
     [creators.data],
   );
   const createdByLabel = mediaCreatedByLabel({ item, unknownLabel: deps.translate({ locale: locale, key: "Unknown" }) }, { userNames });
+  const onStored = (saved: AdminMedia) => {
+    baselineRef.current = saved;
+    setDraft((current) => rebaseDraft({ draft: current, sent: draft, saved }));
+    setEditedDescription(settle(editedDescription));
+    settleCaptions(editedCaptions);
+  };
   return {
     draft,
     ...(captionTrack ? { captionTrack } : {}),
@@ -299,7 +324,7 @@ export function useEditMediaPanel({ hooks, deps, ...props }: EditMediaPanelHookP
     htmlAttributesError, saving: saveMutation.status === "pending", error, hashCopied, urlCopied, embedCopied, publicUrl, embedSnippet,
     copyHash: () => copyText({ text: item.sha256, setCopied: setHashCopied, deps }), copyUrl: () => copyText({ text: publicUrl, setCopied: setUrlCopied, deps }),
     copyEmbedCode: () => copyText({ text: embedSnippet, setCopied: setEmbedCopied, deps }), createdByLabel,
-    save: () => save({ baselineRef, draft, editedCaptions, editedDescription, onCancel, onSaved, saveMutation, item }),
+    save: () => save({ baselineRef, draft, editedCaptions, editedDescription, onCancel, onSaved, onStored, saveMutation, item }),
   };
 }
 
