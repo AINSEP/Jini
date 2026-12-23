@@ -2,6 +2,7 @@ import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/repo
 import type { AGUIEvent, RunAgentInput } from '@ag-ui/core';
 import { EventSchemas } from '@ag-ui/core/schemas';
 import { readSseFrames } from '../run-events/entry.js';
+import { APPROVAL_DELIVERY_UNKNOWN_CODE, carriesApprovalDeliveryUnknown } from '../ag-ui/approval-delivery.js';
 import type { AgUiClient } from './ag-ui-transport.js';
 
 /** The fetch agent's own run handle: the common {@link AgUiClient} port, typed with the official event union. */
@@ -22,12 +23,15 @@ const MISSING_STREAM = 'The assistant response had no event stream. Send the mes
 
 /** A stream failure that downstream adapters can forward without serializing a private exception. */
 export class AgUiFetchFailure extends Error {
-  constructor({ message, status }: { message: string; status?: number | undefined }, _optional = {}) {
+  constructor({ message, status }: { message: string; status?: number | undefined }, { source }: { source?: unknown } = {}) {
     super(message);
     this.status = status;
+    // The private failure stays behind; only the one known code is carried forward.
+    if (carriesApprovalDeliveryUnknown({ value: source })) this.code = APPROVAL_DELIVERY_UNKNOWN_CODE;
   }
 
   readonly status: number | undefined;
+  readonly code?: string;
 }
 
 function publicFetchFailure({ failure, phase, signal }: { failure: unknown; phase: "request" | "body"; signal: AbortSignal },
@@ -39,7 +43,7 @@ function publicFetchFailure({ failure, phase, signal }: { failure: unknown; phas
     : 'The assistant connection stopped. Send the message again.';
   const safeCopy = recordFailureCopy({ error: failure, message, step: "Read assistant response", operation: "chat.stream" }, { reporter });
   const status = failure instanceof Error && "status" in failure && typeof failure.status === "number" ? failure.status : undefined;
-  return new AgUiFetchFailure({ message: safeCopy, status });
+  return new AgUiFetchFailure({ message: safeCopy, status }, { source: failure });
 }
 
 /**
