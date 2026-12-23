@@ -10,6 +10,7 @@ import { ProjectError, type FileChange, type FileTreeProject, type ProjectCandid
   type ProjectErrorCode, type ProjectLimits, type ProjectValidator, type RevisionBinary, type RevisionContents, type RevisionToken,
   type SkippedProjectFile, type TurnResult } from '../core/project.js';
 import { assertCandidatePaths, createProjectPaths, projectLimits, type FileTreePolicy, type ProjectPaths } from './paths.js';
+import { changeRevisionPin } from './revision-pins.js';
 import { createProjectStore, prepareDirectories, revisionToken, type Current, type Manifest, type ProjectStore } from './store.js';
 
 export interface OpenFileTreeProjectInput {
@@ -353,7 +354,24 @@ async function readRevisionBytes(context: ProjectContext, { revisionId, relative
     const { files } = await retainedManifest({ store, revisionId });
     const file = files.find(({ path }) => path === relativePath);
     if (!file) fail('INVALID_PATH', `file not in revision ${revisionId}: ${relativePath}`);
-    return Uint8Array.from(await store.object({ file }));
+    const bytes = await store.object({ file });
+    // The object read owns a fresh buffer, so the caller gets a plain byte view without a second copy.
+    return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  }));
+}
+
+function updateRevisionPin(context: ProjectContext, input: { revisionId: string; pinId: string }, release: boolean): Promise<void> {
+  const { store, state } = context;
+  return serial(context, () => locked(context, async () => {
+    const current = selected(context);
+    if (!release) await retainedManifest({ store, revisionId: input.revisionId });
+    const revisionPins = changeRevisionPin(current.revisionPins, { ...input, release });
+    if (revisionPins !== current.revisionPins) {
+      const next = { ...current, revisionPins };
+      await store.writeCurrent(next);
+      state.current = next;
+    }
+    if (release) await collect(context);
   }));
 }
 
@@ -425,6 +443,12 @@ function createProjectAdapters(context: ProjectContext): FileTreeProject {
     restore: ({ snapshot }, options = {}) => restoreRevision(context, { revisionId: snapshot.revisionId, ...options }),
     listSkippedFiles: () => serial(context, async () => context.state.skipped.map(file => ({ ...file }))),
     readRevision: input => readRevision(context, input), readBytes: input => readRevisionBytes(context, input),
+    listRevisionFiles: ({ revisionId }) => serial(context, () => storeLocked(context, async () => {
+      const { files } = await retainedManifest({ store: context.store, revisionId });
+      return files.map(({ path, hash, size }) => ({ path, sha256: hash, size }));
+    })),
+    pinRevision: input => updateRevisionPin(context, input, false),
+    releaseRevisionPin: input => updateRevisionPin(context, input, true),
     close: () => serial(context, () => locked(context, async () => { rawHistory.clear(); await collect(context); context.state.closed = true; })),
   };
   return project;

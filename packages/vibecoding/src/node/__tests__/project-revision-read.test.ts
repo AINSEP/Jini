@@ -73,6 +73,30 @@ test('both reads refuse a revision that is no longer kept', async () => {
   await expect(project.readBytes({ revisionId, relativePath: 'assets/photo.jpg' })).rejects.toMatchObject(expired);
 });
 
+test('lists manifest data without reading objects and keeps a pinned revision through reopen', async () => {
+  const { input, project, replaceImage, revisionId } = await fixture(1);
+  const pin = { revisionId, pinId: 'receipt-before' };
+  const sha256 = createHash('sha256').update(IMAGE).digest('hex');
+  const object = join(input.stateDir, 'objects', sha256);
+  await fs.rename(object, join(input.stateDir, 'temporary-object'));
+  expect(await project.listRevisionFiles!({ revisionId })).toEqual([
+    { path: 'assets/photo.jpg', sha256, size: IMAGE.byteLength },
+    { path: 'index.ts', sha256: createHash('sha256').update('\uFEFFbefore').digest('hex'), size: 9 },
+  ]);
+  await fs.rename(join(input.stateDir, 'temporary-object'), object);
+  await project.pinRevision!(pin);
+  await replaceImage(REPLACED);
+  await replaceImage(Uint8Array.from([0xff]));
+  await project.close();
+
+  const reopened = await openFileTreeProject(input, { historyLimit: 1 });
+  expect(await reopened.readBytes({ revisionId, relativePath: 'assets/photo.jpg' })).toEqual(IMAGE);
+  await reopened.releaseRevisionPin!(pin);
+  await reopened.releaseRevisionPin!(pin);
+  await expect(reopened.listRevisionFiles!({ revisionId })).rejects.toMatchObject({ code: 'SNAPSHOT_EXPIRED' });
+  await reopened.close();
+});
+
 test('target.snapshot() still returns text trees and refuses binary ones', async () => {
   const { project } = await fixture();
   await expect(project.target.snapshot()).rejects.toMatchObject({ code: 'INVALID_CHANGE' });
