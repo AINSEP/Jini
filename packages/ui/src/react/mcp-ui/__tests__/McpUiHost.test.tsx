@@ -21,6 +21,8 @@ const SANDBOX_URL = new URL('https://sandbox.example.test/sandbox_proxy.html');
 describe('McpUiHost', () => {
   it('mounts AppRenderer, which creates a real sandboxed iframe pointed at the configured sandbox proxy URL', async () => {
     const { container } = render(<McpUiHost title="A view" html="<p>hi</p>" sandboxProxyUrl={SANDBOX_URL} />);
+    // Join the real import already started by mounting, then assert the renderer's DOM.
+    await act(async () => { await import('@mcp-ui/client'); });
     await waitFor(() => expect(container.querySelector('iframe')).not.toBeNull());
     const iframe = container.querySelector('iframe')!;
     expect(iframe.src).toBe(SANDBOX_URL.href);
