@@ -1,8 +1,8 @@
-// Pointer-drag-resizable split pane: one side has a persisted, clamped width;
-// the split container exposes a `style` with the CSS custom properties/grid
-// columns needed to render both panes plus a handle. RAF-throttled pointer
+// Pointer-drag-resizable split pane: one pane has a persisted, clamped size.
+// The split container exposes a `style` with the CSS custom properties/grid
+// tracks needed to render both panes plus a handle. RAF-throttled pointer
 // tracking, RTL-aware, keyboard-resizable (arrow keys/Home/End on the handle),
-// ResizeObserver-clamped so the primary pane's max width shrinks with the
+// ResizeObserver-clamped so the primary pane's maximum shrinks with the
 // container instead of overflowing it, localStorage-persisted (skipped
 // entirely outside the browser or when storage is unavailable). Not tied to
 // any one feature domain — feature-local hooks live inside their own
@@ -22,9 +22,19 @@ import {
 } from 'react';
 
 export interface UseResizableSplitPaneOptions {
-  /** localStorage key the last-committed width persists under. Omit to use a generic, package-neutral default key. */
+  /** Direction of movement. In vertical mode render the secondary pane, separator, then bottom pane. */
+  orientation?: 'horizontal' | 'vertical';
+  /** Accessible name and tooltip when spreading handleProps. */
+  handleLabel?: string;
+  /** Bottom pane dimensions in pixels. Omitted values fall back to their width counterparts. */
+  defaultHeight?: number;
+  minHeight?: number;
+  maxHeight?: number;
+  handleHeight?: number;
+  minSecondaryHeight?: number;
+  /** localStorage key the last-committed size persists under. Omit to use a generic, package-neutral default key. */
   storageKey?: string;
-  /** Width (px) used before any persisted value is read, and as the Home-key target. Default 460. */
+  /** Width (px) used when no persisted value is available. Default 460. */
   defaultWidth?: number;
   /** Hard floor (px) the primary pane's width is clamped to. Default 345. */
   minWidth?: number;
@@ -34,12 +44,31 @@ export interface UseResizableSplitPaneOptions {
   handleWidth?: number;
   /** Minimum width (px) the secondary pane keeps; the primary pane's effective max shrinks to preserve it. Default 400. */
   minSecondaryWidth?: number;
-  /** Pixels moved per ArrowLeft/ArrowRight keypress on the handle. Default 16. */
+  /** Pixels moved per arrow keypress on the handle. Default 16. */
   keyboardStep?: number;
 }
 
 export interface ResizableSplitPaneController {
-  /** The primary pane's current committed width (px). */
+  /** Height aliases for the committed size and limits in vertical mode. */
+  height?: number;
+  maxHeight?: number;
+  secondaryMinHeight?: number;
+  /** Spread onto a focusable separator to bind both input methods and the current accessible range. */
+  handleProps: {
+    role: 'separator';
+    tabIndex: 0;
+    title: string;
+    'aria-label': string;
+    'aria-orientation': 'horizontal' | 'vertical';
+    'aria-valuenow': number;
+    'aria-valuemin': number;
+    'aria-valuemax': number;
+    style: CSSProperties;
+    onPointerDown: ResizableSplitPaneController['onHandlePointerDown'];
+    onKeyDown: ResizableSplitPaneController['onHandleKeyDown'];
+    onBlur: ResizableSplitPaneController['onHandleBlur'];
+  };
+  /** The primary pane's current committed width (px), or bottom height in vertical mode. */
   width: number;
   /** The primary pane's current effective max width (px), narrowed by container size. */
   maxWidth: number;
@@ -47,17 +76,18 @@ export interface ResizableSplitPaneController {
   secondaryMinWidth: number;
   /** True while a pointer drag is in progress. */
   isResizing: boolean;
-  /** Attach to the split container element (the one whose grid-template-columns this hook manages). */
+  /** Attach to the split container element (the one whose grid tracks this hook manages). */
   containerRef: RefObject<HTMLDivElement | null>;
   /** Attach to the drag handle element's onPointerDown. */
   onHandlePointerDown: (event: ReactPointerEvent<HTMLElement>) => void;
-  /** Attach to the drag handle element's onKeyDown (ArrowLeft/ArrowRight/Home/End). */
+  /** Attach to the drag handle element's onKeyDown (arrows on the active axis, Home and End). */
   onHandleKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => void;
   /** Attach to the drag handle element's onBlur — cancels an in-progress drag if focus leaves mid-resize. */
   onHandleBlur: () => void;
-  /** Spread onto the split container: sets the CSS custom properties and grid-template-columns for the current width. */
+  /** Spread onto the split container: sets the CSS custom properties and grid tracks for the current size. */
   containerStyle: CSSProperties & {
     '--resizable-split-pane-primary-width': string;
+    '--resizable-split-pane-primary-height'?: string;
     '--resizable-split-pane-secondary-track': string;
   };
 }
@@ -99,18 +129,28 @@ export function saveWidth({ storageKey, width, min, max }: { storageKey: string;
   }
 }
 
-function applyContainerWidth(
-  container: HTMLDivElement | null,
-  width: number,
-  secondaryTrack: string,
-  handleWidth: number,
-): void {
-  if (!container) return;
-  container.style.setProperty('--resizable-split-pane-primary-width', `${width}px`);
-  container.style.gridTemplateColumns = `${width}px ${handleWidth}px ${secondaryTrack}`;
+/** The same tracks drive the initial render and live drag. The bottom pane follows the handle. */
+function gridTracks(vertical: boolean, size: number, handle: number, secondary: string) {
+  return vertical
+    ? { gridTemplateRows: `${secondary} ${handle}px ${size}px` }
+    : { gridTemplateColumns: `${size}px ${handle}px ${secondary}` };
 }
 
+function applyContainerSize(
+  container: HTMLDivElement | null,
+  size: number,
+  secondaryTrack: string,
+  handleSize: number,
+  vertical: boolean,
+): void {
+  if (!container) return;
+  container.style.setProperty(vertical ? '--resizable-split-pane-primary-height' : '--resizable-split-pane-primary-width', `${size}px`);
+  Object.assign(container.style, gridTracks(vertical, size, handleSize, secondaryTrack));
+}
+
+// Normalize height options once so both axes share the existing width limits, persistence and cancellation.
 interface SplitPaneConfig {
+  vertical: boolean;
   storageKey: string;
   defaultWidth: number;
   minWidth: number;
@@ -121,11 +161,26 @@ interface SplitPaneConfig {
   minNormalContainerWidth: number;
 }
 
-function resolveSplitPaneConfig(options: UseResizableSplitPaneOptions): SplitPaneConfig {
+function bottomPaneOptions(options: UseResizableSplitPaneOptions) {
+  return {
+    storageKey: options.storageKey ?? 'jini.resizable-split-pane.height',
+    defaultWidth: options.defaultHeight ?? options.defaultWidth,
+    minWidth: options.minHeight ?? options.minWidth,
+    maxWidth: options.maxHeight ?? options.maxWidth,
+    handleWidth: options.handleHeight ?? options.handleWidth,
+    minSecondaryWidth: options.minSecondaryHeight ?? options.minSecondaryWidth,
+    keyboardStep: options.keyboardStep,
+  };
+}
+
+function resolveSplitPaneConfig(input: UseResizableSplitPaneOptions): SplitPaneConfig {
+  const vertical = input.orientation === 'vertical';
+  const options = vertical ? bottomPaneOptions(input) : input;
   const minWidth = options.minWidth ?? 345;
   const handleWidth = options.handleWidth ?? 8;
   const minSecondaryWidth = options.minSecondaryWidth ?? 400;
   return {
+    vertical,
     storageKey: options.storageKey ?? DEFAULT_STORAGE_KEY,
     defaultWidth: options.defaultWidth ?? 460,
     minWidth,
@@ -159,14 +214,14 @@ function useContainerMeasurement({
   setSecondaryMinWidth,
   setMaxWidth,
 }: ContainerMeasurementDeps) {
-  const { maxWidthOption, handleWidth, minSecondaryWidth, minNormalContainerWidth } = config;
+  const { vertical, maxWidthOption, handleWidth, minSecondaryWidth, minNormalContainerWidth } = config;
 
   useLayoutEffect(() => {
     const container = containerRef.current;
     if (!container) return undefined;
 
     const updateAllowedWidth = () => {
-      const containerWidth = container.clientWidth;
+      const containerWidth = vertical ? container.clientHeight : container.clientWidth;
       const unmeasured = !Number.isFinite(containerWidth) || containerWidth <= 0;
       const nextSecondaryMin = !unmeasured && containerWidth < minNormalContainerWidth ? 0 : minSecondaryWidth;
       const nextMax =
@@ -189,12 +244,23 @@ function useContainerMeasurement({
 
     window.addEventListener('resize', updateAllowedWidth);
     return () => window.removeEventListener('resize', updateAllowedWidth);
-  }, [renderPreferredWidth, minNormalContainerWidth, minSecondaryWidth, maxWidthOption, handleWidth, containerRef, preferredWidthRef, maxWidthRef, setSecondaryMinWidth, setMaxWidth]);
+  }, [vertical, renderPreferredWidth, minNormalContainerWidth, minSecondaryWidth, maxWidthOption, handleWidth, containerRef, preferredWidthRef, maxWidthRef, setSecondaryMinWidth, setMaxWidth]);
+}
+
+/** A host can redock the same instance. Restore the new axis before measuring its grid. */
+function useRestoreAxisSize(config: SplitPaneConfig, preferred: MutableRefObject<number>) {
+  const { vertical, storageKey, defaultWidth, minWidth, maxWidthOption } = config;
+  const previousAxis = useRef(vertical);
+  useLayoutEffect(() => {
+    if (previousAxis.current === vertical) return;
+    previousAxis.current = vertical;
+    preferred.current = readSavedWidth({ storageKey, defaultWidth, min: minWidth, max: maxWidthOption });
+  }, [vertical, storageKey, defaultWidth, minWidth, maxWidthOption, preferred]);
 }
 
 /** The committed/preferred width, its container-narrowed max, and the CSS it renders into the container. */
 function useSplitPaneWidth(config: SplitPaneConfig, containerRef: RefObject<HTMLDivElement | null>) {
-  const { storageKey, defaultWidth, minWidth, maxWidthOption, handleWidth, minSecondaryWidth } = config;
+  const { vertical, storageKey, defaultWidth, minWidth, maxWidthOption, handleWidth, minSecondaryWidth } = config;
   const [width, setWidth] = useState(() => readSavedWidth({ storageKey, defaultWidth, min: minWidth, max: maxWidthOption }));
   const [maxWidth, setMaxWidth] = useState(maxWidthOption);
   const [secondaryMinWidth, setSecondaryMinWidth] = useState(minSecondaryWidth);
@@ -202,17 +268,19 @@ function useSplitPaneWidth(config: SplitPaneConfig, containerRef: RefObject<HTML
   const preferredWidthRef = useRef(width);
   const maxWidthRef = useRef(maxWidth);
 
+  useRestoreAxisSize(config, preferredWidthRef);
+
   const secondaryTrack = secondaryMinWidth === 0 ? 'minmax(0, 1fr)' : `minmax(${secondaryMinWidth}px, 1fr)`;
 
   const renderPreferredWidth = useCallback(
     (preferredWidth: number, effectiveMax = maxWidthRef.current, opts: ApplyWidthOptions = {}): number => {
       const next = clampWidthForMax(preferredWidth, minWidth, maxWidthOption, effectiveMax);
       widthRef.current = next;
-      applyContainerWidth(containerRef.current, next, secondaryTrack, handleWidth);
+      applyContainerSize(containerRef.current, next, secondaryTrack, handleWidth, vertical);
       if (opts.commitState !== false) setWidth(next);
       return next;
     },
-    [minWidth, maxWidthOption, secondaryTrack, handleWidth, containerRef],
+    [minWidth, maxWidthOption, secondaryTrack, handleWidth, vertical, containerRef],
   );
 
   const applyWidth = useCallback(
@@ -230,8 +298,8 @@ function useSplitPaneWidth(config: SplitPaneConfig, containerRef: RefObject<HTML
 
   useEffect(() => {
     widthRef.current = width;
-    applyContainerWidth(containerRef.current, width, secondaryTrack, handleWidth);
-  }, [width, secondaryTrack, handleWidth, containerRef]);
+    applyContainerSize(containerRef.current, width, secondaryTrack, handleWidth, vertical);
+  }, [width, secondaryTrack, handleWidth, vertical, containerRef]);
 
   useEffect(() => {
     maxWidthRef.current = maxWidth;
@@ -252,14 +320,14 @@ interface DragRefs {
   preferredWidthRef: MutableRefObject<number>;
   resizeStartPreferredWidthRef: MutableRefObject<number>;
   resizeStateRef: MutableRefObject<{
-    startClientX: number;
+    startPosition: number;
     startWidth: number;
-    isRtl: boolean;
+    reversed: boolean;
     hasMoved: boolean;
   } | null>;
   pointerCleanupRef: MutableRefObject<(() => void) | null>;
   pointerFrameRef: MutableRefObject<number | null>;
-  pendingPointerClientXRef: MutableRefObject<number | null>;
+  pendingPositionRef: MutableRefObject<number | null>;
 }
 
 function useDragRefs(widthRef: DragRefs['widthRef'], preferredWidthRef: DragRefs['preferredWidthRef']): DragRefs {
@@ -267,7 +335,7 @@ function useDragRefs(widthRef: DragRefs['widthRef'], preferredWidthRef: DragRefs
   const resizeStateRef = useRef<DragRefs['resizeStateRef']['current']>(null);
   const pointerCleanupRef = useRef<(() => void) | null>(null);
   const pointerFrameRef = useRef<number | null>(null);
-  const pendingPointerClientXRef = useRef<number | null>(null);
+  const pendingPositionRef = useRef<number | null>(null);
   return useMemo(
     () => ({
       widthRef,
@@ -276,18 +344,18 @@ function useDragRefs(widthRef: DragRefs['widthRef'], preferredWidthRef: DragRefs
       resizeStateRef,
       pointerCleanupRef,
       pointerFrameRef,
-      pendingPointerClientXRef,
+      pendingPositionRef,
     }),
     [widthRef, preferredWidthRef],
   );
 }
 
-/** Applies the last queued pointer X (RAF-throttled by the caller) to the pane width. */
+/** Applies the last queued pointer coordinate (RAF-throttled by the caller) to the pane width. */
 function createPendingMoveFlusher({ refs, applyWidth }: {
   refs: DragRefs;
   applyWidth: (width: number, opts: ApplyWidthOptions) => number;
 }) {
-  const updateWidthFromClientX = (clientX: number) => {
+  const updateFromPosition = (position: number) => {
     // Non-null assertion, not a guard: finishResize (the only place
     // resizeStateRef is cleared) always tears down the pointermove
     // listener that reaches this function in the same synchronous call
@@ -295,10 +363,10 @@ function createPendingMoveFlusher({ refs, applyWidth }: {
     // returning — so no queued pointermove/RAF callback can ever
     // observe a null state here.
     const state = refs.resizeStateRef.current!;
-    const delta = clientX - state.startClientX;
+    const delta = position - state.startPosition;
     if (delta === 0 && !state.hasMoved) return;
     state.hasMoved = true;
-    const rawWidth = state.startWidth + (state.isRtl ? -delta : delta);
+    const rawWidth = state.startWidth + (state.reversed ? -delta : delta);
     applyWidth(rawWidth, { commitState: false });
   };
 
@@ -307,13 +375,19 @@ function createPendingMoveFlusher({ refs, applyWidth }: {
       cancelAnimationFrame(refs.pointerFrameRef.current);
       refs.pointerFrameRef.current = null;
     }
-    const clientX = refs.pendingPointerClientXRef.current;
-    refs.pendingPointerClientXRef.current = null;
-    if (clientX !== null) updateWidthFromClientX(clientX);
+    const position = refs.pendingPositionRef.current;
+    refs.pendingPositionRef.current = null;
+    if (position !== null) updateFromPosition(position);
   };
 }
 
+// Up always grows a bottom pane, including in RTL. Only column movement follows text direction.
+function reversedAxis(vertical: boolean, container: HTMLElement | null) {
+  return vertical || (container !== null && window.getComputedStyle(container).direction === 'rtl');
+}
+
 interface PointerDragDeps {
+  vertical: boolean;
   event: ReactPointerEvent<HTMLElement>;
   container: HTMLDivElement;
   refs: DragRefs;
@@ -323,18 +397,18 @@ interface PointerDragDeps {
 }
 
 /** Starts a window-level pointer drag session (move/up/cancel/blur), recording the start state. */
-function beginPointerDrag({ event, container, refs, applyWidth, restoreStartWidth, finishResize }: PointerDragDeps) {
+function beginPointerDrag({ vertical, event, container, refs, applyWidth, restoreStartWidth, finishResize }: PointerDragDeps) {
   const flushPendingPointerMove = createPendingMoveFlusher({ refs, applyWidth });
 
   refs.resizeStateRef.current = {
-    startClientX: event.clientX,
+    startPosition: vertical ? event.clientY : event.clientX,
     startWidth: refs.widthRef.current,
-    isRtl: window.getComputedStyle(container).direction === 'rtl',
+    reversed: reversedAxis(vertical, container),
     hasMoved: false,
   };
 
   const handlePointerMove = (moveEvent: PointerEvent) => {
-    refs.pendingPointerClientXRef.current = moveEvent.clientX;
+    refs.pendingPositionRef.current = vertical ? moveEvent.clientY : moveEvent.clientX;
     if (refs.pointerFrameRef.current !== null) return;
     refs.pointerFrameRef.current = requestAnimationFrame(() => {
       refs.pointerFrameRef.current = null;
@@ -372,7 +446,7 @@ function teardownDrag(refs: DragRefs) {
     cancelAnimationFrame(refs.pointerFrameRef.current);
     refs.pointerFrameRef.current = null;
   }
-  refs.pendingPointerClientXRef.current = null;
+  refs.pendingPositionRef.current = null;
   refs.resizeStateRef.current = null;
 }
 
@@ -384,7 +458,7 @@ function usePointerResize({ config, containerRef, paneWidth }: {
   containerRef: RefObject<HTMLDivElement | null>;
   paneWidth: SplitPaneWidth;
 }) {
-  const { storageKey, minWidth, maxWidthOption } = config;
+  const { vertical, storageKey, minWidth, maxWidthOption } = config;
   const { widthRef, preferredWidthRef, applyWidth, renderPreferredWidth } = paneWidth;
   const [isResizing, setIsResizing] = useState(false);
   const refs = useDragRefs(widthRef, preferredWidthRef);
@@ -420,9 +494,9 @@ function usePointerResize({ config, containerRef, paneWidth }: {
       pointerCleanupRef.current?.();
       setIsResizing(true);
       resizeStartPreferredWidthRef.current = preferredWidthRef.current;
-      beginPointerDrag({ event, container, refs, applyWidth, restoreStartWidth, finishResize });
+      beginPointerDrag({ vertical, event, container, refs, applyWidth, restoreStartWidth, finishResize });
     },
-    [applyWidth, finishResize, restoreStartWidth, containerRef, refs, pointerCleanupRef, resizeStartPreferredWidthRef, preferredWidthRef],
+    [vertical, applyWidth, finishResize, restoreStartWidth, containerRef, refs, pointerCleanupRef, resizeStartPreferredWidthRef, preferredWidthRef],
   );
 
   const onHandleBlur = useCallback(() => {
@@ -435,24 +509,22 @@ function usePointerResize({ config, containerRef, paneWidth }: {
 }
 
 
-/** ArrowLeft/ArrowRight/Home/End on the handle (RTL-aware), persisting each committed width. */
+/** Arrow keys on the active axis, Home and End persist each committed size. */
 function useKeyboardResize({ config, containerRef, paneWidth }: {
   config: SplitPaneConfig;
   containerRef: RefObject<HTMLDivElement | null>;
   paneWidth: SplitPaneWidth;
 }) {
-  const { storageKey, minWidth, maxWidthOption, keyboardStep } = config;
+  const { vertical, storageKey, minWidth, maxWidthOption, keyboardStep } = config;
   const { widthRef, maxWidthRef, applyWidth } = paneWidth;
 
   return useCallback(
     (event: ReactKeyboardEvent<HTMLElement>) => {
       const container = containerRef.current;
-      const isRtl = container ? window.getComputedStyle(container).direction === 'rtl' : false;
-      // ArrowRight grows the pane in LTR and shrinks it in RTL; ArrowLeft is the mirror.
-      const rightStep = (isRtl ? -1 : 1) * keyboardStep;
+      const step = (reversedAxis(vertical, container) ? -1 : 1) * keyboardStep;
       const nextWidth = new Map<string, number>([
-        ['ArrowLeft', widthRef.current - rightStep],
-        ['ArrowRight', widthRef.current + rightStep],
+        [vertical ? 'ArrowUp' : 'ArrowLeft', widthRef.current - step],
+        [vertical ? 'ArrowDown' : 'ArrowRight', widthRef.current + step],
         ['Home', minWidth],
         ['End', maxWidthRef.current],
       ]).get(event.key);
@@ -461,7 +533,7 @@ function useKeyboardResize({ config, containerRef, paneWidth }: {
       const next = applyWidth(nextWidth);
       saveWidth({ storageKey, width: next, min: minWidth, max: maxWidthOption });
     },
-    [applyWidth, keyboardStep, minWidth, maxWidthOption, storageKey, containerRef, widthRef, maxWidthRef],
+    [vertical, applyWidth, keyboardStep, minWidth, maxWidthOption, storageKey, containerRef, widthRef, maxWidthRef],
   );
 }
 
@@ -474,20 +546,39 @@ export function useResizableSplitPane(
   const { isResizing, onHandlePointerDown, onHandleBlur } = usePointerResize({ config, containerRef, paneWidth });
   const onHandleKeyDown = useKeyboardResize({ config, containerRef, paneWidth });
   const { width, maxWidth, secondaryMinWidth, secondaryTrack } = paneWidth;
+  const { vertical } = config;
+  const label = options.handleLabel ?? 'Resize pane';
 
   return {
     width,
     maxWidth,
     secondaryMinWidth,
+    ...(vertical && { height: width, maxHeight: maxWidth, secondaryMinHeight: secondaryMinWidth }),
     isResizing,
     containerRef,
     onHandlePointerDown,
     onHandleKeyDown,
     onHandleBlur,
+    handleProps: {
+      role: 'separator',
+      tabIndex: 0,
+      title: label,
+      'aria-label': label,
+      // ARIA describes the separator itself, perpendicular to the drag direction.
+      'aria-orientation': vertical ? 'horizontal' : 'vertical',
+      'aria-valuenow': width,
+      'aria-valuemin': Math.min(config.minWidth, maxWidth),
+      'aria-valuemax': maxWidth,
+      style: { touchAction: 'none', cursor: vertical ? 'row-resize' : 'col-resize' },
+      onPointerDown: onHandlePointerDown,
+      onKeyDown: onHandleKeyDown,
+      onBlur: onHandleBlur,
+    },
     containerStyle: {
-      '--resizable-split-pane-primary-width': `${width}px`,
+      '--resizable-split-pane-primary-width': vertical ? '' : `${width}px`,
+      ...(vertical && { '--resizable-split-pane-primary-height': `${width}px` }),
       '--resizable-split-pane-secondary-track': secondaryTrack,
-      gridTemplateColumns: `${width}px ${config.handleWidth}px ${secondaryTrack}`,
+      ...gridTracks(vertical, width, config.handleWidth, secondaryTrack),
     },
   };
 }
