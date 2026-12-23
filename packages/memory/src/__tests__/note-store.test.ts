@@ -66,7 +66,8 @@ describe('createNoteStore', () => {
     const id = store.deriveId(input);
     await store.writeIndex({ dataDir, body: '# Notes' });
 
-    const bothChecked = Promise.withResolvers<void>();
+    let bothChecked!: () => void;
+    const waitForBothChecks = new Promise<void>(resolve => { bothChecked = resolve; });
     let missingChecks = 0;
     const lstat = (async (target: PathLike) => {
       try {
@@ -74,8 +75,8 @@ describe('createNoteStore', () => {
       } catch (error) {
         if (String(target).endsWith(`/${id}.md`) && (error as NodeJS.ErrnoException).code === 'ENOENT') {
           // Both stores must observe absence before either can publish a body.
-          if (++missingChecks === 2) bothChecked.resolve();
-          await bothChecked.promise;
+          if (++missingChecks === 2) bothChecked();
+          await waitForBothChecks;
         }
         throw error;
       }
