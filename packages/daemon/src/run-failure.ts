@@ -54,7 +54,7 @@ export function runErrorPayload(data: RunErrorPayload, runId: string, secrets: r
 }
 
 function safeApiError(error: NonNullable<RunErrorPayload['error']>, message: string, secrets: readonly string[] | undefined) {
-  const { retryable, requestId } = error;
+  const { retryable, requestId, resetsAtMs } = error;
   const exactSecrets = secrets ?? [];
   const typed = fromThrown({ error }, { exactSecrets });
   // Unreadable secrets: the vendor's text and its details stay out.
@@ -63,6 +63,7 @@ function safeApiError(error: NonNullable<RunErrorPayload['error']>, message: str
   return {
     code: typed.code, message: text ?? message,
     ...(retryable === undefined ? {} : { retryable }),
+    ...(typeof resetsAtMs === 'number' && Number.isFinite(resetsAtMs) ? { resetsAtMs } : {}),
     ...(requestId === undefined ? {} : { requestId: safeStderr(requestId, exactSecrets) }),
     ...(details === undefined ? {} : { details: redactValue({ value: details }, { redactPii: false, exactSecrets }) }),
   };

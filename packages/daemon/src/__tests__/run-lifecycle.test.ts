@@ -386,6 +386,21 @@ describe('RunLifecycle — emit', () => {
     expect(delivered.map((e) => e.kind)).toEqual(['start', 'agent', 'agent']);
   });
 
+  it('delivers a finite reset time to subscribers and drops a nonfinite one', async () => {
+    const { lifecycle } = makeLifecycle();
+    const { run } = await lifecycle.start({ contextRef: 'ctx' });
+    const errors: unknown[] = [];
+    await lifecycle.stream({ runId: run.id, onEvent: (event) => {
+      if (event.kind === 'error') errors.push(event.payload.error);
+    } });
+    for (const resetsAtMs of [1234, Infinity]) {
+      const error = { code: 'RATE_LIMITED', message: 'Try again later', resetsAtMs };
+      await lifecycle.emit({ runId: run.id, input: { event: 'error', data: { message: error.message, error } } });
+    }
+    expect(errors[0]).toHaveProperty('resetsAtMs', 1234);
+    expect(errors[1]).not.toHaveProperty('resetsAtMs');
+  });
+
   it('throws on an unknown runId', async () => {
     const { lifecycle } = makeLifecycle();
     await expect(lifecycle.emit({ runId: 'no-such-run', input: { event: 'agent', data: { type: 'status', label: 'x' } } })).rejects.toThrow(
