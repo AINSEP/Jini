@@ -887,6 +887,34 @@ describe('typed delegated publication — real MCP wire and existing daemon owne
     expect(await client.listTools()).toEqual(withdrawn);
   });
 
+  it('withdraws a refreshed contract from the pinned connection and publishes it in a fresh one', async () => {
+    const original = operation({ id: 'mcp__live__inspect' });
+    const replacement = operation({ id: original.id, inputSchema: { type: 'object', properties: { limit: { type: 'number' } } } });
+    let refresh!: (descriptors: readonly ToolDescriptor[]) => Promise<void>;
+    const { client } = await bootWireServer({
+      tools: TOOL_CATALOG_TOOLS, fetchImpl: async () => Response.json(replacement),
+      delegatedTools: {
+        runId: 'run', initialTools: [original],
+        subscribeFederatedDescriptors(install) { refresh = install; },
+      },
+    });
+    const listEntry = async (current: Client) => (await current.listTools()).tools.find(tool => tool.annotations?.title === original.id);
+    const changed = vi.fn();
+    client.setNotificationHandler(ToolListChangedNotificationSchema, changed);
+    expect((await listEntry(client))?.inputSchema).toEqual(concreteSchema);
+    await refresh([structuredClone(original)]);
+    expect(changed).not.toHaveBeenCalled();
+    await refresh([replacement]);
+    expect(await listEntry(client)).toBeUndefined();
+    expect(changed).toHaveBeenCalledOnce();
+    await refresh([replacement]);
+    await client.callTool({ name: 'describe_tool', arguments: { id: original.id } });
+    expect(await listEntry(client)).toBeUndefined();
+    expect(changed).toHaveBeenCalledOnce();
+    const fresh = await bootWireServer({ delegatedTools: { runId: 'next', initialTools: [replacement] } });
+    expect((await listEntry(fresh.client))?.inputSchema).toEqual(replacement.inputSchema);
+  });
+
   it('keeps federation frozen at connect when upstream tools later change', async () => {
     let remoteTools = [{ name: 'inspect', inputSchema: { type: 'object' as const }, annotations: { readOnlyHint: true } }];
     const list = vi.fn(async () => remoteTools);

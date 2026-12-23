@@ -11,6 +11,7 @@ import { ToolInputError } from '@jini-ai/core';
  * with nominal private fields; default adapters translate those contracts to the real SDK.
  */
 import type { Readable, Writable } from 'node:stream';
+import { isDeepStrictEqual } from 'node:util';
 import { createToolExposure, type ToolDescriptor, type ToolExposurePromotion } from '@jini-ai/core';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
@@ -383,6 +384,7 @@ function createToolPublisher({ index, server, options, ctx, diagnostics }: {
   descriptors = [];
   const changed = toolListNotifier(notify);
   let admittedFederatedIds: ReadonlySet<string> | undefined;
+  const changedContracts = new Set<string>();
   const publishTool: NonNullable<McpToolContext['publishTool']> = async ({ descriptor }, _optional = {}) => {
     // A describe request may have started before the host withdrew this connection.
     if (isWithdrawnFederatedTool(descriptor.id, admittedFederatedIds)) return { skipped: 'not-found' };
@@ -406,7 +408,7 @@ function createToolPublisher({ index, server, options, ctx, diagnostics }: {
   const install = async (snapshot: readonly ToolDescriptor[]) => {
     descriptors = snapshot.filter(item => item.id.startsWith(FEDERATED_TOOL_ID_PREFIX))
       .flatMap(descriptor => startupDescriptor({ descriptor, remember, reportIgnoredExample }));
-    const ids = descriptors.map(descriptor => descriptor.id);
+    const ids = compatibleFederatedIds({ descriptors, pinned: exposure.getSnapshot({}), changedContracts });
     const delta = exposure.promote({ toolIds: ids });
     descriptors = [];
     for (const id of ids) reasons.delete(id);
@@ -415,6 +417,30 @@ function createToolPublisher({ index, server, options, ctx, diagnostics }: {
     await changed(syncFederatedTools({ index, options, delta, visible: admittedFederatedIds }));
   };
   return { context: { publishTool }, subscribe: (signal: AbortSignal) => options.subscribeFederatedDescriptors?.(install, signal) };
+}
+
+// A concrete contract is pinned for the connection. Once it changes, a fresh connection
+// is needed to publish it, even if subsequent refreshes describe the same replacement.
+function compatibleFederatedIds({ descriptors, pinned, changedContracts }: {
+  descriptors: readonly ToolDescriptor[];
+  pinned: ToolExposurePromotion['snapshot'];
+  changedContracts: Set<string>;
+}): string[] {
+  const previous = new Map(pinned.tools.map(tool => [tool.descriptor.id, tool.descriptor]));
+  const ids: string[] = [];
+  for (const descriptor of descriptors) {
+    const prior = previous.get(descriptor.id);
+    if (prior && !isDeepStrictEqual(federatedContract(prior), federatedContract(descriptor))) {
+      changedContracts.add(descriptor.id);
+    }
+    if (!changedContracts.has(descriptor.id)) ids.push(descriptor.id);
+  }
+  return ids;
+}
+
+function federatedContract(descriptor: ToolDescriptor) {
+  const { inputSchema, outputSchema, inputExample, description, readOnly, sideEffects, requiresConfirmation, scheduledSpendApproval } = descriptor;
+  return { inputSchema, outputSchema, inputExample, description, readOnly, sideEffects, requiresConfirmation, scheduledSpendApproval };
 }
 
 function isWithdrawnFederatedTool(id: string, admitted: ReadonlySet<string> | undefined): boolean {
