@@ -1,9 +1,9 @@
-import { cssSizeError, fontSizeError, imageSizeError, resolveThemePackageLimits, totalFontSizeError, type ThemePackageLimits } from './package-limits.js';
+import { cssSizeError, fontSizeError, resolveThemePackageLimits, totalFontSizeError, type ThemePackageLimits } from './package-limits.js';
 import { convert } from '@asamuzakjp/css-color';
 import { accentInk, isAccent, type AppearanceSettings, type FontChoice } from './appearance.js';
 import { maxThemeCssBytes, normalizeSelector, splitThemeCss, stripCssComments, themeCssText, utf8Bytes, validateThemeCss, type ThemeCssOptions } from './css.js';
 import { requiredTokens } from './contract.js';
-import { backdropSchemes, isThemeImage, type ThemeBackdrop, type ThemeLayout } from './images.js';
+import { backdropSchemes, imageProblem, type ThemeBackdrop, type ThemeLayout } from './images.js';
 import { fail, isWoff2, readManifest, swatchKeys,
   type PackageManifest, type PackageResult, type Preview, type Scheme, type Swatch, type ThemeFont } from './manifest.js';
 
@@ -172,8 +172,8 @@ function checkedImages(backdrop: ThemeBackdrop | undefined, files: Record<string
   for (const file of new Set(backdrop ? backdropSchemes.map(scheme => backdrop[scheme]) : [])) {
     const data = files[file];
     if (!(data instanceof Uint8Array)) return fail('A backdrop picture listed in manifest.json is missing from the package.');
-    if (data.byteLength > maxPackageImageBytes) return fail(imageSizeError(maxPackageImageBytes));
-    if (!isThemeImage(file, data, maxPackageImageBytes)) return fail('A backdrop picture does not match its file type.');
+    const problem = imageProblem(file, data, maxPackageImageBytes);
+    if (problem) return fail(problem);
     images.push({ file, data });
   }
   return { ok: true, value: images };

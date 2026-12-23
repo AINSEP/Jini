@@ -40,7 +40,7 @@ export interface AppearanceService {
   remove(input: Input, options?: CallOptions): Promise<AppearanceState>;
   exportActive(): Promise<ExportedTheme>;
   fonts(input: Input): Promise<{ fonts: StoredFont[] }>;
-  /** An imported theme's pictures as data: URLs, ready for `themeLook`. */
+  /** A theme's pictures as data: URLs, ready for `themeLook`; empty when it has none. */
   backdrop(input: Input): Promise<{ backdrop?: ThemeBackdrop }>;
 }
 
@@ -140,6 +140,14 @@ function registerTheme(stored: Stored, theme: ImportedTheme): void {
   stored.theme = theme.id;
 }
 
+type Pictures = { backdrop: ThemeBackdrop; files: Readonly<Record<string, Uint8Array>> };
+
+/** A built-in's files live with the host; its pictures are used only when it hands over their bytes. */
+function builtInPictures({ manifest, images }: BuiltInTheme): Pictures | undefined {
+  const backdrop = readBackdrop(manifest.backdrop);
+  return backdrop && images?.[backdrop.light] && images[backdrop.dark] ? { backdrop, files: images } : undefined;
+}
+
 function exportLook(stored: Stored, context: StoreContext, custom: ImportedTheme | undefined): Parameters<typeof exportPackage>[0] {
   const base = context.themes.find(item => item.id === (custom?.base ?? stored.theme));
   if (custom) {
@@ -147,10 +155,9 @@ function exportLook(stored: Stored, context: StoreContext, custom: ImportedTheme
     return { ...custom, sheets, look: stored };
   }
   if (!base) return refuse('Provide a built-in design system before exporting the default look.', 'theme-not-found');
-  // A built-in's files live with the host; its pictures are exported only when it hands over their bytes.
-  const { backdrop: listed, ...manifest } = base.manifest;
-  const backdrop = readBackdrop(listed);
-  const carried = backdrop && base.images?.[backdrop.light] && base.images[backdrop.dark] ? { backdrop } : {};
+  const { backdrop: _listed, ...manifest } = base.manifest;
+  const pictures = builtInPictures(base);
+  const carried = pictures ? { backdrop: pictures.backdrop } : {};
   return { ...manifest, ...carried, sheets: [base.css], look: stored, fonts: [] };
 }
 
@@ -176,13 +183,19 @@ async function exportActive(context: StoreContext): Promise<ExportedTheme> {
     ...await exportImages(context, custom, stored, result.manifest.backdrop) };
 }
 
+async function themePictures(context: StoreContext, id: unknown): Promise<Pictures | undefined> {
+  const custom = (await readSettings(context)).imported.find(item => item.id === id);
+  if (custom) return custom.backdrop && { backdrop: custom.backdrop, files: await readImages(context.store, custom) };
+  const builtIn = context.themes.find(item => item.id === id);
+  return builtIn ? builtInPictures(builtIn) : refuse('That theme was removed.', 'theme-not-found');
+}
+
 async function themeBackdrop(context: StoreContext, input: Input): Promise<{ backdrop?: ThemeBackdrop }> {
-  const theme = (await readSettings(context)).imported.find(item => item.id === input.id);
-  if (!theme) return refuse('That theme was removed.', 'theme-not-found');
-  if (!theme.backdrop) return {};
-  const files = await readImages(context.store, theme);
+  const pictures = await themePictures(context, input.id);
+  if (!pictures) return {};
+  const { backdrop, files } = pictures;
   const dataUrl = (path: string): string => `data:${imageMimeType(path)};base64,${toBase64(files[path]!)}`;
-  return { backdrop: { light: dataUrl(theme.backdrop.light), dark: dataUrl(theme.backdrop.dark) } };
+  return { backdrop: { light: dataUrl(backdrop.light), dark: dataUrl(backdrop.dark) } };
 }
 
 async function listFonts(context: StoreContext, input: Input): Promise<{ fonts: StoredFont[] }> {

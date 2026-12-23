@@ -5,7 +5,7 @@
  * Load it after Jini's admin and dock styles. Nothing here matches until `applyThemeLook` marks
  * the root element, so a theme without frame tokens, pictures or layout looks as it always did:
  *
- *   data-shell             the theme asks for a frame
+ *   data-shell             the theme asks for a frame; without a picture the page is a soft gradient
  *   data-backdrop          it has a picture (--canvas-image)
  *   data-nav="pill"        the collapsed sidebar floats as a pill (pass railDefaultCollapsed)
  *   data-topbar="separate" the top bar is its own pill above the page
@@ -13,7 +13,8 @@
  * Theme tokens, each optional (the clamps keep a theme from making the page unusable):
  *   --shell-tint, --shell-opacity, --shell-blur, --shell-saturate, --shell-brightness,
  *   --shell-gap, --shell-inset-block, --shell-inset-inline, --shell-radius, --shell-border,
- *   --shell-shadow, --float-tint, --float-opacity, --card-sheen, --nav-pill-ink
+ *   --shell-shadow, --float-tint, --float-opacity, --card-sheen, --nav-pill-ink,
+ *   --canvas-from, --canvas-to, --canvas-glow (the gradient; each is --bg when unset)
  */
 :root:root[data-shell] {
   --jini-look-filter: blur(clamp(0px, var(--shell-blur, 0px), 40px))
@@ -24,14 +25,17 @@
   --jini-look-edge-inline: clamp(0px, var(--shell-inset-inline, var(--jini-look-gap)), 160px);
   --jini-look-corner: clamp(0px, var(--shell-radius, 0px), 32px);
   --jini-look-float-fill: color-mix(in srgb, var(--float-tint, var(--surface)) var(--float-opacity, 100%), transparent);
-  --jini-theme-app-bg: var(--canvas-image, none) center / cover no-repeat fixed var(--bg);
+  --jini-look-canvas: radial-gradient(120% 90% at 12% 0%, var(--canvas-glow, var(--bg)), transparent 62%),
+    linear-gradient(160deg, var(--canvas-from, var(--bg)), var(--canvas-to, var(--bg)));
+  --jini-theme-app-bg: var(--canvas-image, var(--jini-look-canvas)) center / cover no-repeat fixed var(--bg);
   --jini-theme-shell-bg: color-mix(in srgb, var(--shell-tint, var(--bg)) var(--shell-opacity, 100%), transparent);
   --jini-theme-chat-panel: transparent;
   --jini-chat-popover-bg: var(--jini-look-float-fill);
   --jini-chat-composer-fade: var(--jini-look-float-fill);
 }
 
-:root[data-shell] body { background: var(--jini-theme-app-bg); }
+/* The shorthand fixes only its last layer; the gradient has two. */
+:root[data-shell] body { background: var(--jini-theme-app-bg); background-attachment: fixed; }
 
 :root:root[data-shell] .jini-admin-layout {
   gap: var(--jini-look-gap);
