@@ -65,3 +65,12 @@ test("a failing or silent port refuses with the reason", async () => {
   assert.deepEqual(silent, { approved: false, reason: "Refused: nobody answered the approval request in time." });
   assert.equal(signal?.aborted, true);
 });
+
+test("a browser card names the site and cannot be remembered across turns", async () => {
+  const { port, specs } = harness();
+  const action = { ...call("computer"), browserOrigin: "https://one.test" };
+  await port.approve(action, context());
+  await port.approve(action, context({ turnId: "next" }));
+  assert.deepEqual(specs.map(spec => spec.alternatives), [undefined, undefined]);
+  assert.match(specs[0]!.details[0]!.value, /one\.test/);
+});

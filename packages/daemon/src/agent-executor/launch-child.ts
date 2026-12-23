@@ -170,7 +170,13 @@ async function acquireLiveTurn(admission: Parameters<NonNullable<ExecutorScope['
   const { scope, staged: { prepared: { admitted: { input } } } } = admission;
   const warm = scope.warm!;
   const kept = input.liveChat || input.warmChat ? await warm.acquire(admission) : undefined;
-  return kept ?? (scope.options.personalToolApproval ? warm.singleTurn(admission) : undefined);
+  if (kept || !scope.options.personalToolApproval) return kept;
+  const turn = await warm.singleTurn(admission);
+  // A plain one-shot process cannot hold a browser action for a card.
+  if (!turn && input.chromeIntegration && admission.staged.invocation.args.includes('--chrome')) {
+    throw new Error('Browser approval requires a working tool hook.');
+  }
+  return turn;
 }
 
 function asksOverAcp({ personalServers, prepared }: StagedLaunch, turn: LiveTurn | undefined) {
