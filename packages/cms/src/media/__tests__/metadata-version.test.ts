@@ -51,11 +51,13 @@ test.each([
     return save(required);
   });
   const read = vi.spyOn(deps.mediaRepo, "findById");
-  await expect(updateMediaMetadata({ deps, input: { ...input, expectedVersion: 7, description: "Assistant replacement" } }))
-    .rejects.toBeInstanceOf(MediaVersionConflictError);
+  const pending = updateMediaMetadata({ deps, input: { ...input, expectedVersion: 7, description: "Assistant replacement" } });
+  await expect(pending).rejects.toBeInstanceOf(MediaVersionConflictError);
+  await expect(pending).rejects.toMatchObject({ currentVersion: 8 });
   expect(conditional.mock.calls).toHaveLength(1);
   expect(conditional.mock.calls[0]?.[0].ifVersion).toBe(7);
-  expect(read.mock.calls).toHaveLength(1);
+  // One read for the edit, one after the refusal to report the stored version.
+  expect(read.mock.calls).toHaveLength(2);
   expect(await deps.mediaRepo.findById(input)).toStrictEqual(current);
 });
 
