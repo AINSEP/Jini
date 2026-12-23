@@ -1,4 +1,4 @@
-import { SECRET_SHAPE_PATTERNS } from "@jini-ai/core/redaction";
+import { PRIVATE_KEY_RULE, VENDOR_KEY_RULES, DOTTED_VENDOR_KEY_RULES } from "@jini-ai/core/redaction";
 import jsTokens, { type JSXToken, type Token } from "js-tokens";
 
 // Paths and network addresses are useful failure diagnostics and are not credential values.
@@ -25,21 +25,11 @@ export interface RedactionRule {
 type BuiltInRule = Omit<RedactionRule, "replacement"> & { readonly replacement: string };
 type PageRule = { readonly source: string; readonly flags: string; readonly replacement: string };
 
-/** Adds the `g` flag when a source pattern (e.g. one of {@link SECRET_SHAPE_PATTERNS}, authored for a
- *  single `RegExp.exec` caller) does not already carry it — `String.replace` only replaces every
- *  match when the pattern is global. Mirrors `secret-scan-guard.ts`'s own `scanTextForSecrets`. */
+/** Adds the `g` flag to a caller's rule pattern that lacks it — `String.replace` only replaces every
+ *  match when the pattern is global. */
 function withGlobalFlag(flags: string): string {
   return flags.includes("g") ? flags : `${flags}g`;
 }
-
-/** {@link SECRET_SHAPE_PATTERNS} reused for redaction — see this file's header. Each vendor pattern is
- *  wrapped in the same `RedactionRule` shape as every rule below, so the loop in
- *  {@link redactSecretShapes} treats them identically. */
-const REUSED_CREDENTIAL_RULES: readonly BuiltInRule[] = SECRET_SHAPE_PATTERNS.map((vendor) => ({
-  kind: "credential",
-  pattern: new RegExp(vendor.pattern.source, withGlobalFlag(vendor.pattern.flags)),
-  replacement: "[REDACTED:credential]",
-}));
 
 /** Labels a bare `label=value`, `"label":"value"`, or `?label=value` assignment may carry — see
  *  this file's header's Must NOT change list for why a bare prose colon (`password: must be...`)
@@ -64,21 +54,13 @@ const AUTH_HEADER_VALUE_RE = new RegExp(
 );
 
 /**
- * Every rule this module applies, in order. Order matters: `private_key` must run before the
- * reused PEM pattern (inside {@link REUSED_CREDENTIAL_RULES}) so a full block keeps this
- * policy's private_key marker rather than the generic credential marker; `auth_header` must run
+ * Every rule this module applies, in order. Order matters: core's private-key rule must run before
+ * its reused PEM pattern so a full block keeps the private_key marker; `auth_header` must run
  * before the bare `bearer_token` rule so a header's own scheme+token is not ALSO caught by the
- * looser bare-token rule.
+ * looser bare-token rule. The vendor key formats live in core, which the live-reply stream shares.
  */
 const REDACTION_RULES: readonly BuiltInRule[] = [
-  {
-    kind: "private_key",
-    // Matches a full PEM block, including a truncated one with no `-----END-----` line (the
-    // `$` alternative). `\1` backreferences the captured key type (e.g. "RSA ") so a
-    // "BEGIN RSA PRIVATE KEY" block cannot be closed by an unrelated "END EC PRIVATE KEY" line.
-    pattern: /-----BEGIN ([A-Z ]*)PRIVATE KEY-----[\s\S]*?(?:-----END \1PRIVATE KEY-----|$)/g,
-    replacement: "[REDACTED:private_key]",
-  },
+  PRIVATE_KEY_RULE,
   {
     kind: "auth_header",
     // Digest carries several quoted credentials; consume the complete list before the one-token
@@ -124,52 +106,7 @@ const REDACTION_RULES: readonly BuiltInRule[] = [
     pattern: /:\/\/(?<=\b[a-z][a-z0-9+.-]*:\/\/)(?!\[REDACTED)[^\s/@:]+:[^\s/?]+@/gi,
     replacement: "://[REDACTED:url_credentials]@",
   },
-  ...REUSED_CREDENTIAL_RULES,
-  {
-    kind: "stripe_key",
-    pattern: /(?<!\w)(?:sk|rk)_(?:live|test)_[0-9A-Za-z]{16,}/g,
-    replacement: "[REDACTED:stripe_key]",
-  },
-  {
-    kind: "stripe_key",
-    pattern: /(?<!\w)whsec_[A-Za-z0-9]{24,}/g,
-    replacement: "[REDACTED:stripe_key]",
-  },
-  {
-    kind: "github_token",
-    // Covers `ghs_`/`ghu_`/`ghr_` and lengths the exact-length SECRET_SHAPE_PATTERNS entries miss.
-    pattern: /(?<!\w)gh[pousr]_[A-Za-z0-9]{30,}/g,
-    replacement: "[REDACTED:github_token]",
-  },
-  {
-    kind: "openai_key",
-    pattern: /(?<![A-Za-z0-9_-])sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}/g,
-    replacement: "[REDACTED:openai_key]",
-  },
-  {
-    kind: "anthropic_key",
-    // SECRET_SHAPE_PATTERNS' own `sk-ant-` entry needs 90+ trailing characters, which is right for the
-    // repo-wide static check (a committed key is whole) but wrong here (2026-09-16 security review):
-    // an upstream 401 often echoes a TRUNCATED key, and `sk-[A-Za-z0-9]{40,}` cannot cover it either
-    // because `sk-ant-api03-` carries hyphens. The prefix alone is specific enough at this length.
-    pattern: /(?<![A-Za-z0-9_-])sk-ant-[A-Za-z0-9_-]{20,}/g,
-    replacement: "[REDACTED:anthropic_key]",
-  },
-  {
-    kind: "google_api_key",
-    pattern: /(?<![A-Za-z0-9_.-])AQ\.[A-Za-z0-9_-]{20,}/g,
-    replacement: "[REDACTED:google_api_key]",
-  },
-  {
-    kind: "aws_access_key",
-    pattern: /(?<![0-9A-Z])ASIA[0-9A-Z]{16}(?![0-9A-Z])/g,
-    replacement: "[REDACTED:aws_access_key]",
-  },
-  {
-    kind: "jwt",
-    pattern: /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g,
-    replacement: "[REDACTED:jwt]",
-  },
+  ...VENDOR_KEY_RULES,
   {
     kind: "bearer_token",
     // Bare scheme outside a header line. The value must be at least 16 characters AND contain a
@@ -227,10 +164,7 @@ const REDACTION_RULES: readonly BuiltInRule[] = [
 ];
 
 // These dotted vendor formats were already part of the opt-in code policy.
-const CODE_VENDOR_RULES: readonly BuiltInRule[] = [
-  { kind: "google_oauth", pattern: /ya29\.[\w-]{20,}/g, replacement: "[REDACTED:google_oauth]" },
-  { kind: "sendgrid_key", pattern: /SG\.[\w-]{16,}\.[\w-]{16,}/g, replacement: "[REDACTED:sendgrid_key]" },
-];
+const CODE_VENDOR_RULES: readonly BuiltInRule[] = DOTTED_VENDOR_KEY_RULES;
 
 function applyRedactionRules(
   { text, rules }: { text: string; rules: readonly (RedactionRule | BuiltInRule)[] },

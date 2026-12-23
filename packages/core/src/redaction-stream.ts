@@ -1,5 +1,6 @@
 import { createExactRedactionStream } from './redaction-stream-exact.js';
 import { createLineRedactionStream } from './redaction-stream-lines.js';
+import { chainRedactors, createVendorKeyStream } from './redaction-stream-vendor.js';
 import { redactSecrets } from './redact.js';
 import type { SecretRedactionOptions } from './redaction-patterns.js';
 
@@ -17,6 +18,14 @@ export interface StreamingRedactionOptions extends SecretRedactionOptions {
    * extraPatterns match across lines, is not caught.
    */
   lines?: boolean;
+  /**
+   * Vendor-key mode, for live replies: masks provider key shapes and private key blocks (the same
+   * result as redactVendorKeys) and returns text from push as soon as it cannot be part of one.
+   * maxHold bounds one candidate: a longer one becomes a marker, its remainder is dropped, and the
+   * stream resumes. A private key header with no key content after it is released. May be combined with
+   * exactSecrets; label, header and PII rules do not run.
+   */
+  vendorKeys?: boolean;
 }
 
 export interface StreamingRedactor {
@@ -47,6 +56,15 @@ function validatePolicy(options: StreamingRedactionOptions): void {
   if (options.lines !== undefined && typeof options.lines !== 'boolean') {
     invalidOption('lines must be a boolean');
   }
+  validateVendorMode(options);
+}
+
+function validateVendorMode(options: StreamingRedactionOptions): void {
+  if (options.vendorKeys === undefined || options.vendorKeys === false) return;
+  if (options.vendorKeys !== true) invalidOption('vendorKeys must be a boolean');
+  const unsupported = (['lines', 'policy', 'redactPii', 'diagnosticToolIds', 'extraPatterns'] as const)
+    .filter(name => options[name] !== undefined);
+  if (unsupported.length > 0) invalidOption(`vendorKeys cannot be combined with ${unsupported.join(', ')}`);
 }
 
 function validateRules(options: StreamingRedactionOptions): void {
@@ -98,10 +116,16 @@ export function createStreamingRedactor(options: StreamingRedactionOptions = {})
 
 function selectRedactor(options: StreamingRedactionOptions, limit: number): StreamingRedactor {
   if (options.lines === true) return createLineRedactionStream(snapshotRules(options), limit);
+  if (options.vendorKeys === true) return createVendorStages(options, limit);
   // Exact-only has finite literal rules and can prove when input is safe to release.
   return options.policy === 'exact-only'
     ? createExactRedactionStream(options, limit)
     : createBufferedRedactor(snapshotRules(options), limit);
+}
+
+function createVendorStages(options: StreamingRedactionOptions, limit: number): StreamingRedactor {
+  const vendor = createVendorKeyStream(limit);
+  return options.exactSecrets?.length ? chainRedactors(createExactRedactionStream(options, limit), vendor) : vendor;
 }
 
 /** Fix the policy for the lifetime of the stream, including caller-owned rule arrays. */
