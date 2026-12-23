@@ -218,6 +218,16 @@
   background: color-mix(in srgb, var(--jini-calendar-accent) 25%, transparent);
   border-radius: var(--jini-radius-sm, .25rem);
   pointer-events: none;
+  /* Above the cards' titles; its time range sits at the end being chosen. */
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  overflow: hidden;
+  padding-inline: var(--jini-space-1, .25rem);
+  color: var(--jini-calendar-ink);
+  font-size: var(--jini-font-size-xs, .75rem);
+  line-height: 1.2;
 }
 .jini-calendar__entry {
   position: relative;
@@ -254,14 +264,18 @@
   inset-block: 0;
   inset-inline-end: 0;
   inline-size: 1.75em;
-  display: none;
+  /* Unseen until wanted, but always there to take the pointer: a handle that is removed when the
+     pointer leaves the card makes the browser drag the card instead, which moves the event. */
+  display: grid;
+  opacity: 0;
   place-items: center;
   color: var(--jini-calendar-accent);
   cursor: ew-resize;
 }
 .jini-calendar__entry .jini-calendar__event[aria-pressed="true"] + .jini-calendar__resize { color: var(--jini-calendar-on-accent); }
 /* Reserve space for the resize handle only while it is visible inside the painted button. */
-.jini-calendar__entry:is(:hover, :focus-within) > .jini-calendar__resize { display: grid; }
+.jini-calendar__entry:is(:hover, :focus-within) > .jini-calendar__resize,
+.jini-calendar__entry > .jini-calendar__resize[data-dragging] { opacity: 1; }
 .jini-calendar__entry:is(:hover, :focus-within) > button.jini-calendar__event:has(+ .jini-calendar__resize) {
   padding-inline-end: 1.75em;
 }
@@ -286,6 +300,9 @@
   padding-block: 0;
   border-block-end: thin solid var(--jini-calendar-base);
 }
+.jini-calendar__timed > .jini-calendar__entry:not([data-short]) > button.jini-calendar__event { padding-block-start: .125rem; }
+/* Titles stay readable where the current-time line crosses them. */
+.jini-calendar__label { position: relative; z-index: 2; }
 /* A quarter hour is .75rem tall, so a short card's one line is set close and a little smaller. */
 .jini-calendar__timed > .jini-calendar__entry[data-short] > button.jini-calendar__event {
   justify-content: center;
@@ -301,11 +318,22 @@
 .jini-calendar__timed > .jini-calendar__entry[data-placed] > .jini-calendar__resize {
   inset: auto 0 0;
   inline-size: auto;
-  block-size: .5rem;
+  /* A short card keeps most of its height for itself. */
+  block-size: min(.5rem, 33%);
   overflow: hidden;
-  font-size: .5rem;
-  line-height: 1;
+  /* A bar stands in for the arrow, which points sideways. */
+  font-size: 0;
+  line-height: 0;
+  place-content: center;
   cursor: ns-resize;
+  /* Above the lifted title, which would otherwise take the drag and move the event. */
+  z-index: 3;
+}
+.jini-calendar__timed > .jini-calendar__entry[data-placed] > .jini-calendar__resize::after {
+  content: '';
+  inline-size: 1.5rem;
+  block-size: .125rem;
+  background: currentColor;
 }
 .jini-calendar__timed > .jini-calendar__entry[data-placed]:is(:hover, :focus-within) > button.jini-calendar__event:has(+ .jini-calendar__resize) {
   padding-inline-end: var(--jini-space-1, .25rem);

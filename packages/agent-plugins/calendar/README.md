@@ -127,7 +127,7 @@ publishes no changes: refresh an open page afterwards.
    `setSourceVisible(id, visible)`.
    Events are added by clicking a date (a whole day) or a time (half an hour),
    or by dragging over several. A card is dragged to move it, or by its handle
-   to change its end, in half hours. From the keyboard: arrows on a day's column,
+   to change its end, in half hours; the new times are drawn while dragging. From the keyboard: arrows on a day's column,
    or Shift and arrows on a date, then Enter; Alt and arrows moves the focused
    event, with Shift its end.
 5. Styling. Load `@jini-ai/ui/styles/plugin-layers.css` before any other stylesheet

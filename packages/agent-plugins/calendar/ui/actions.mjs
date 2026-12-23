@@ -227,9 +227,12 @@ const commands = {
   },
 };
 
+// The resize handle lies over part of its card, so a click on it is a click on the card.
+const cardOf = (element) => element.closest('[data-resize]')?.previousElementSibling ?? element;
+
 function activate(context, element) {
   const { root, state } = context;
-  const button = activeButton(root, element, state.mode);
+  const button = activeButton(root, cardOf(element), state.mode);
   if (!button) return;
   const { action } = button.dataset;
   if (action === 'day') state.view = 'day';
@@ -286,7 +289,11 @@ export function bindActions(context) {
     if (control.matches('select[data-view]')) {
       state.view = control.value;
       navigate(context, state.date);
-    } else if (control.name === 'allDay') toggleAllDay({ form: control.form });
+    } else if (control.name === 'allDay') {
+      toggleAllDay({ form: control.form });
+      // Only a whole-day end is the day after the last one.
+      control.form.querySelector('[data-end-label]').textContent = control.checked ? context.text.end : context.text.endTimed;
+    }
   });
 
   listen('submit', (event) => {

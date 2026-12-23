@@ -75,8 +75,35 @@ function nudged(value, { days = 0, minutes = 0 }, allDay) {
   return wallAt(value, days * dayMinutes + minutes);
 }
 
+// The end a dragged handle would give, drawn before it is dropped. Without a time scale the days it
+// would cover are marked instead.
+function resizePreview({ root, text, wall }) {
+  let shown = '';
+  // Redrawn only when the range changes: dragover fires continually.
+  function show(span) {
+    const key = span ? `${span.start}/${span.end}` : '';
+    if (key === shown) return;
+    shown = key;
+    // The browser scrolls during a drag; scrolling to the box as well would fight the pointer.
+    markPicked(root, span, { text, follow: false });
+  }
+  const covered = (start, end) =>
+    ({ allDay: true, start: start.slice(0, 10), end: shiftDate({ date: wallAt(end, -1).slice(0, 10), days: 1 }) });
+  return {
+    clear: () => show(),
+    over({ item }, cell) {
+      const start = item.allDay ? item.start : wall(item.start);
+      const end = draggedEnd({ item, ...cell }, wall);
+      if (end <= start) return show();
+      const scaled = item.allDay || root.querySelector('.jini-calendar__timed');
+      show(scaled ? { allDay: item.allDay, start, end } : covered(start, end));
+    },
+  };
+}
+
 function bindMove({ root, listen, state, save, moveHost, notify, text }) {
   const wall = wallClock({ timeZone: state.timeZone });
+  const preview = resizePreview({ root, text, wall });
   const local = (item, value) => item.allDay ? value : wall(value);
   let source;
 
@@ -103,25 +130,35 @@ function bindMove({ root, listen, state, save, moveHost, notify, text }) {
     return hosted ? moveHosted(item, patch.start) : moveOwn(item, patch);
   }
 
+  function finish() {
+    delete source?.handle.dataset.dragging;
+    source = undefined;
+    preview.clear();
+  }
+
   // Keep the card in its original cell until the host confirms the update.
   listen('dragstart', (event) => {
+    finish();
     const handle = event.target.closest('[draggable="true"]');
     if (!handle || isForm(state.mode)) return event.preventDefault();
     const { resize, host } = handle.dataset;
     const item = cardItem(handle.dataset);
     source = { handle, item, hosted: host !== undefined, resizing: resize !== undefined, grab: grabPoint(event) };
+    if (source.resizing) handle.dataset.dragging = '';
     event.dataTransfer?.setData('text/plain', text.dragged);
   });
-  listen('dragend', () => { source = undefined; });
+  listen('dragend', finish);
   listen('dragover', (event) => {
-    if (source && event.target.closest('[data-day]')) event.preventDefault();
+    if (!source || !event.target.closest('[data-day]')) return;
+    event.preventDefault();
+    if (source.resizing) preview.over(source, dropCell(event));
   });
   listen('drop', (event) => {
     const cell = dropCell(event);
     if (!cell.day || !source?.handle.isConnected) return;
     event.preventDefault();
     const dropped = { ...source, ...cell };
-    source = undefined;
+    finish();
     const { item, resizing } = dropped;
     apply(dropped, resizing ? { end: draggedEnd(dropped, wall) }
       : { start: movedStart({ ...dropped, start: local(item, item.start), allDay: item.allDay }) });
@@ -129,6 +166,8 @@ function bindMove({ root, listen, state, save, moveHost, notify, text }) {
 
   // The same moves from the keyboard. The card keeps focus, so the keys can be repeated.
   listen('keydown', async (event) => {
+    // A browser ends a drag itself on Escape; this also covers one that only sends the key.
+    if (event.key === 'Escape') return finish();
     const step = event.altKey && nudges[event.key];
     const card = step && event.target.closest('button[draggable="true"]');
     if (!card || isForm(state.mode)) return;
@@ -155,7 +194,7 @@ function pickedSpan(one, other) {
 }
 
 // The part of a timed range that falls in one day's column.
-function drawSlot(cell, span) {
+function drawSlot(cell, span, { text, follow }) {
   const column = cell.querySelector('.jini-calendar__timed');
   const within = (wall) => (Date.parse(`${wall}Z`) - Date.parse(cell.dataset.day)) / minuteMs;
   const start = Math.max(0, within(span.start));
@@ -165,17 +204,18 @@ function drawSlot(cell, span) {
   box.className = 'jini-calendar__draft';
   box.style.setProperty('--jini-calendar-start', String(start));
   box.style.setProperty('--jini-calendar-end', String(end));
+  box.textContent = `${text.clock(span.start)} – ${text.clock(span.end)}`;
   column.append(box);
-  box.scrollIntoView?.({ block: 'nearest' });
+  if (follow) box.scrollIntoView?.({ block: 'nearest' });
 }
 
 // Show the range being chosen, or nothing.
-function markPicked(root, span) {
+function markPicked(root, span, { text, follow = true } = {}) {
   for (const box of root.querySelectorAll('.jini-calendar__draft')) box.remove();
   for (const cell of root.querySelectorAll('.jini-calendar__day')) {
     delete cell.dataset.picked;
     if (!span) continue;
-    if (!span.allDay) drawSlot(cell, span);
+    if (!span.allDay) drawSlot(cell, span, { text, follow });
     else if (cell.dataset.day >= span.start && cell.dataset.day < span.end) cell.dataset.picked = '';
   }
 }
@@ -251,7 +291,7 @@ function bindPick({ root, listen, state, render, text }) {
     // The button was let go outside the calendar.
     if (!event.buttons) return clear();
     const spot = spotAt(event);
-    if (alike(anchor, spot)) markPicked(root, pickedSpan(anchor, spot));
+    if (alike(anchor, spot)) markPicked(root, pickedSpan(anchor, spot), { text });
   });
   listen('pointercancel', clear);
   listen('pointerup', (event) => {
@@ -283,7 +323,7 @@ function bindPick({ root, listen, state, render, text }) {
     event.preventDefault();
     cursor = { element: event.target, ...next };
     const span = pickedSpan(next.from, next.to);
-    markPicked(root, span);
+    markPicked(root, span, { text });
     announce(span);
   });
 }

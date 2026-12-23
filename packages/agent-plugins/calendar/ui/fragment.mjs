@@ -21,7 +21,7 @@ function editor({ text, day, event, scope, draft }) {
     <label>${escape(text.title)}<input name="title" required maxlength="160" value="${escape(name)}"></label>
     <label><input type="checkbox" name="allDay" ${allDay ? 'checked' : ''}> ${escape(text.allDay)}</label>
     <label>${escape(text.start)}<input name="start" type="${type}" required value="${initial(start)}" step="any"></label>
-    <label>${escape(text.end)}<input name="end" type="${type}" required value="${initial(end)}" step="any"></label>
+    <label><span data-end-label>${escape(allDay ? text.end : text.endTimed)}</span><input name="end" type="${type}" required value="${initial(end)}" step="any"></label>
     <label>${escape(text.location)}<input name="location" maxlength="1024" value="${escape(location)}"></label>
     <label>${escape(text.notes)}<textarea name="notes" maxlength="8192">${escape(notes)}</textarea></label>
     <div><button type="submit" class="jini-calendar__primary">${escape(text.save)}</button>

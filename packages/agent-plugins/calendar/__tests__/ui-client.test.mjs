@@ -192,6 +192,62 @@ test('invalid resize is refused and valid resize updates the end only', async (t
   assert.deepEqual(calls[1].input, { eventId: 'event', etag: '42', currentTitle: item.title, currentStart: item.start, end: '2026-03-04T10:00:00', timeZone: 'UTC' });
 });
 
+// jsdom has no layout or hover and takes drag events wherever they are sent, so it cannot show a
+// drag slipping from a handle to its card. That needs real mouse drags in a browser; these tests
+// cover what the handle and the drag draw and do.
+test('a click on the resize handle opens the event, as a click on the card does', async (t) => {
+  const { find, calls } = await mount(t);
+  find('[data-resize]').click();
+  assert.equal(find('aside h3').textContent, item.title);
+  assert.equal(find('[data-action="select"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(calls.length, 1);
+});
+
+test('the new end is drawn with its times while resizing, and cleared however the drag ends', async (t) => {
+  const { find, root, window, fire } = await mount(t);
+  const boxes = () => [...root.querySelectorAll('.jini-calendar__draft')];
+  const over = (day) => fire(find(`[data-day="${day}"]`), 'dragover');
+  const endings = [
+    () => fire(find('[data-resize]'), 'dragend'),
+    () => find('[data-resize]').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+    () => fire(find('[data-day="2026-03-04"]'), 'drop'),
+  ];
+  for (const end of endings) {
+    fire(find('[data-resize]'), 'dragstart');
+    over('2026-03-02');
+    assert.equal(boxes().length, 0);
+    over('2026-03-04');
+    const drawn = boxes();
+    assert.deepEqual(drawn.map((box) => [box.closest('[data-day]').dataset.day, box.textContent]),
+      [['2026-03-03', '09:00 \u2013 10:00'], ['2026-03-04', '09:00 \u2013 10:00']]);
+    over('2026-03-04');
+    assert.equal(boxes()[0], drawn[0]);
+    end();
+    assert.equal(boxes().length, 0);
+  }
+});
+
+test('the resize handle is only faded out, never removed, when the pointer is elsewhere', async () => {
+  const sheet = await readFile(new URL('../ui/calendar.css', import.meta.url), 'utf8');
+  // Narrow month and week columns offer no handle at any time, so there is nothing to slip off.
+  const css = sheet.replace(/@container \(24rem < width <= 40rem\) \{[\s\S]*?\n\}\n/, '').replace(/\/\*[\s\S]*?\*\//g, '');
+  const handle = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, selectors]) =>
+    selectors.split(',').some((selector) => /\.jini-calendar__resize(\[[^\]]*\])?$/.test(selector.trim())));
+  assert.ok(handle.some(([, , body]) => /opacity: 0;/.test(body) && /display: grid;/.test(body)));
+  for (const [, selectors, body] of handle) {
+    assert.doesNotMatch(body, /display: none|visibility|pointer-events/, selectors.trim());
+  }
+});
+
+test('only a whole-day end is labelled as the day after the last one', async (t) => {
+  const { find, action } = await mount(t);
+  action('new').click();
+  const label = () => find('form [data-end-label]').textContent;
+  assert.equal(label(), 'End');
+  find('form').elements.allDay.click();
+  assert.equal(label(), 'End (exclusive)');
+});
+
 test('the editor defaults to one hour, rejects bad spans, and saves exclusive all-day ends', async (t) => {
   const { find, calls, fire } = await mount(t);
   find('[data-date="2026-03-04"]').click();
