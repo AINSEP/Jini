@@ -1,5 +1,5 @@
 import { describeErrorParts, redactSecrets, type ErrorDescriber } from '@jini-ai/core';
-import { redactSecretShapes } from '../core/secrets-only.js';
+import { redactSecretShapes } from './core/secrets-only.js';
 type Attributes = Record<string, string | number>;
 
 /** A low-cardinality error label: an approved code (`ECONNREFUSED`, `SQLITE_CONSTRAINT`), else the

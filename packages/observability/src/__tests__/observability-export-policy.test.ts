@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { observabilityExportAllowed } from '../observability/index.js';
+import { observabilityExportAllowed } from '../index.js';
 
 test.each([
   ['missing evidence', {}, false],

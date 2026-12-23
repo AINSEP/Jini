@@ -4,7 +4,7 @@ import { performance } from 'node:perf_hooks';
 import type {
   ObservabilityProcessRole, ObservabilitySignalSink, ResourceSampleSignal,
 } from '@jini-ai/core/contracts/observability-module';
-import { createStallWatchdog } from '../../stall-watchdog.js';
+import { createStallWatchdog } from '../stall-watchdog.js';
 
 export interface ProcessSamplingOptions {
   /** @default 30_000 */

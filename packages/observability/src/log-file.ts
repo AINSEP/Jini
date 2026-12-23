@@ -6,7 +6,7 @@ import { appendFile, mkdir, open } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
 import type { ServerLogMetadata } from "@jini-ai/core/contracts/site/platform-server-logs";
 import { createPrivateKeyLineRedactor, redactValue } from "@jini-ai/core/redaction";
-import type { IngressReceipt } from "./observability/renderer-fault.js";
+import type { IngressReceipt } from "./renderer-fault.js";
 import { installConsoleTee, type InstallConsoleTeeOptional } from "./console-tee.js";
 import {
   createLogBufferCapture, encodeLogEntry, redactLogInput, redactLogText, validateLogLimit,

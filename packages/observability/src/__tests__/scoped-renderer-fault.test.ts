@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createDurableIncidentFileSink } from '../../log-file.js';
+import { createDurableIncidentFileSink } from '../log-file.js';
 import { expect, it } from 'vitest';
 import { createRendererFaultRelay, handleRendererFaultV1, type RendererFaultHandlerPorts } from '../renderer-fault.js';
 

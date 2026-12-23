@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { createHookObservabilityPort } from '../observability/index.js';
+import { createHookObservabilityPort } from '../index.js';
 test('request IDs, structured logs and metrics use injected values and finish once', () => {
  const events: unknown[] = []; let tick = 10;
  const port = createHookObservabilityPort({ clock: { nowMs: () => tick }, requestIdGenerator: { generate: () => 'generated-1' } }, {

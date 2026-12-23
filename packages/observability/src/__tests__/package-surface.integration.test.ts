@@ -1,10 +1,10 @@
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
-import * as root from "../index.js";
+import * as root from "../support-bundle/index.js";
 import * as secrets from "../redaction/secrets-only.js";
-import * as observability from "../observability/index.js";
-import * as observabilityNode from "../observability/node.js";
+import * as observability from "../index.js";
+import * as observabilityNode from "../node.js";
 import * as evidence from "../web-evidence/index.js";
 import * as browser from "../web-evidence/playwright-browser.js";
 import * as dns from "../domain-dns/index.js";

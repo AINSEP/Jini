@@ -6,7 +6,7 @@ export type { CollectedFile } from "./types.js";
 import { join } from "node:path";
 import { readDirectorySafe, statSafe } from "./discovery-filesystem.js";
 
-import { redactJsonText, redactText, type RedactionOptions } from "./redaction.js";
+import { redactJsonText, redactText, type RedactionOptions } from "../redaction.js";
 
 export type LogSourceKind = "json" | "text";
 

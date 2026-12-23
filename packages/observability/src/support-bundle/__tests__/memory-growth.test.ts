@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { aggregateProcessMemory, createMemoryGrowthDetector } from '../memory-growth.js';
-import { createTracker, runWithErrorReportScope } from '../observability/node.js';
+import { createTracker, runWithErrorReportScope } from '../../node.js';
 import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
 import type { ErrorReport } from '@jini-ai/core/contracts/observability';
 

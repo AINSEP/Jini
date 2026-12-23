@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeReportedError } from '../observability/errors.js';
+import { describeReportedError } from '../errors.js';
 
 describe('describeReportedError with a failed program', () => {
   it('keeps a redacted, bounded stderr tail with the exit code and signal', () => {

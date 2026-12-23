@@ -1,6 +1,6 @@
 import type { DiagnosticsPorts } from "./ports.js";
 
-import { redactJsonValue, type RedactionOptions } from "./redaction.js";
+import { redactJsonValue, type RedactionOptions } from "../redaction.js";
 import { buildManifest, buildMachineInfo, type DiagnosticsContext, type DiagnosticsManifest, type MachineInfo } from "./manifest.js";
 import { collectLogSources, findMacOSCrashReports, type CollectedFile, type CrashReportLookup, type CrashReportOptions, type LogSource } from "./sources.js";
 

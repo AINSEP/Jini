@@ -1,6 +1,6 @@
 import { redactSecrets } from "@jini-ai/core/redaction";
 import { describe, expect, it, vi } from "vitest";
-import * as root from "../../index.js";
+import * as root from "../support-bundle/index.js";
 import { redactedError, safeErrorSummary } from "../index.js";
 
 describe("safeErrorSummary", () => {

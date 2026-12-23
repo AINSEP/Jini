@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { resolveObservabilityConfig } from "../observability/config.js";
+import { resolveObservabilityConfig } from "../config.js";
 const names = { serviceName: "sample", tracerName: "sample.requests" };
 test("no explicit endpoint disables telemetry", () => assert.deepEqual(resolveObservabilityConfig(names), { enabled: false }));
 test("blank endpoints disable telemetry", () => assert.deepEqual(resolveObservabilityConfig(names, { endpoint: "", tracesEndpoint: "   " }), { enabled: false }));

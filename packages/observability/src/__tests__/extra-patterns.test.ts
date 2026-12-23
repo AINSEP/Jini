@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { redactLocalText } from '../local-text.js';
-import { redactedError } from '../observability/report-error.js';
+import { redactedError } from '../report-error.js';
 import { redactText } from '../redaction.js';
 
 // A host-owned key shape Jini's built-in catalog cannot know about (hosts inject their own prefixes).

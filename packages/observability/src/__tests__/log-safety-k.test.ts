@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { createTrackerWarning } from '../tracker.js';
-import { openPlaywrightRenderBrowser } from '../../web-evidence/playwright-runtime.js';
-import { collectPageEvidence } from '../../web-evidence/collect-page-evidence.js';
+import { openPlaywrightRenderBrowser } from '../web-evidence/playwright-runtime.js';
+import { collectPageEvidence } from '../web-evidence/collect-page-evidence.js';
 
 it('keeps the tracker warning once and uses the default safe warning sink', () => {
   const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {});
