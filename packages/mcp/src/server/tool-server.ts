@@ -100,7 +100,7 @@ export interface McpDelegatedToolsOptions extends CreateExecuteDelegatedToolTool
   /** Resolve these through the authenticated daemon before running a client without refresh. */
   readonly initialTools?: readonly ToolDescriptor[];
   /** Bound by the run host to authenticated discovery. Supply a full admitted snapshot. */
-  readonly subscribeFederatedDescriptors?: (install: (descriptors: readonly ToolDescriptor[]) => Promise<void>, signal: AbortSignal) => void;
+  readonly subscribeFederatedDescriptors?: (install: (descriptors: readonly ToolDescriptor[], options?: { keepAdmitted: ReadonlySet<string> }) => Promise<void>, signal: AbortSignal) => void;
   /** Defaults to F0's 64 tools and 256 KiB of schemas; new entries are skipped at the cap. */
   readonly maxTools?: number;
   readonly maxSchemaBytes?: number;
@@ -405,10 +405,14 @@ function createToolPublisher({ index, server, options, ctx, diagnostics }: {
     } else await changed(false);
     return publicationOutcome({ toolId: descriptor.id, delta });
   };
-  const install = async (snapshot: readonly ToolDescriptor[]) => {
-    descriptors = snapshot.filter(item => item.id.startsWith(FEDERATED_TOOL_ID_PREFIX))
+  const install = async (snapshot: readonly ToolDescriptor[], { keepAdmitted }: { keepAdmitted?: ReadonlySet<string> } = {}) => {
+    const pinned = exposure.getSnapshot({});
+    // A failed refresh can withdraw tools but has no new definitions to publish.
+    const available = keepAdmitted ? pinned.tools.filter(tool =>
+      keepAdmitted.has(tool.descriptor.id) && index.has(tool.wireName)).map(tool => tool.descriptor) : snapshot;
+    descriptors = available.filter(item => item.id.startsWith(FEDERATED_TOOL_ID_PREFIX))
       .flatMap(descriptor => startupDescriptor({ descriptor, remember, reportIgnoredExample }));
-    const ids = compatibleFederatedIds({ descriptors, pinned: exposure.getSnapshot({}), changedContracts });
+    const ids = compatibleFederatedIds({ descriptors, pinned, changedContracts });
     const delta = exposure.promote({ toolIds: ids });
     descriptors = [];
     for (const id of ids) reasons.delete(id);
