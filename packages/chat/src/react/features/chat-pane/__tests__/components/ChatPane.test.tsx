@@ -1550,6 +1550,9 @@ describe('ChatPane per-message queue', () => {
     expect(transport.calls).toHaveLength(2);
     expect(transport.calls[1]!.input.history.at(-1)?.content).toBe('were you stuck?\n\nadd the footer icons');
     expect(transport.calls[1]!.input.attachments).toEqual([image]);
+    const interrupted = transport.calls[1]!.input.history.find(message => message.runStatus === 'failed');
+    expect(interrupted).toBeDefined();
+    expect(transport.calls[1]!.input.continueAfterAssistantId).toBe(interrupted!.id);
     expect(screen.getByText('Service unavailable')).toBeInTheDocument();
     expect(screen.queryByTestId('chat-pane-queued')).toBeNull();
   });

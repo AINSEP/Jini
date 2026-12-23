@@ -4,7 +4,7 @@ import { redactUserMessage } from "../user-text-redaction.js";
 import type { ChatMessage } from "../messages.js";
 import type { RunHandlers, StartRunInput } from "../transport.js";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
-import { frontendBinding, historyForTranscript, newestUserMessage, resolveLocalCliPrompt, runPrompt } from "./transport-prompt.js";
+import { frontendBinding, historyForTranscript, localCliReplayHistory, newestUserMessage, resolveLocalCliPrompt, runPrompt } from "./transport-prompt.js";
 import { capturePluginUsage, consumeByokStream, subscribeToRun, type TransportCtx } from "./transport-stream.js";
 import type { AssistantExecutionConfig, AssistantTransportOptions } from "./transport.js";
 import type { LocalRunLaunch } from "./ag-ui-transport.js";
@@ -252,7 +252,7 @@ export function buildLocalCliContextRef(
   return {
     prompt: transport.ports.projectPrompt({ prompt, context: input.context }, {}),
     // Select one complete transcript after binding; concatenating it with the tail repeats turns.
-    coldStartContext: transport.ports.projectPrompt({ prompt: runPrompt({ history: input.history }), context: input.context }, {}),
+    coldStartContext: transport.ports.projectPrompt({ prompt: runPrompt({ history: localCliReplayHistory(input) }), context: input.context }, {}),
     // The transcript is already sanitized; retain only the CURRENT user's signal across the
     // daemon JSON boundary. Replaying an old signal reports another paste on every later turn.
     ...(newestUserMessage({ history: input.history }, {})?.secretRedaction?.secretRedacted ? { secretRedacted: true } : {}),

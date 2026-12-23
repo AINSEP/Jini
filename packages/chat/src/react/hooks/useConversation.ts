@@ -43,6 +43,8 @@ export interface UseConversationOptions extends UserTextRedactionOptions {
 }
 
 export interface SendMessageOptions {
+  /** Continue the queue without replaying this interrupted turn. */
+  continueAfterAssistantId?: string;
   /** Queue flushes reuse the input receipts recorded when they were queued. */
   acceptedInputs?: AcceptedChatInput[];
   /** Called after transport acceptance; rejection never consumes the draft or recall slot. */
@@ -135,6 +137,7 @@ function runStartInput(
     userMessageId,
     // Reply IDs already change on explicit Retry, so they also identify provider attempts.
     attemptId: assistantMessageId,
+    ...(sendOptions.continueAfterAssistantId === undefined ? {} : { continueAfterAssistantId: sendOptions.continueAfterAssistantId }),
     assistantMessageId,
     history,
     ...(agentId !== undefined ? { agentId } : {}),

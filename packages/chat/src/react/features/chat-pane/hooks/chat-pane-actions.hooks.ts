@@ -123,7 +123,7 @@ function useQueuedFlushEffect({ options, state, controllers, composerState, queu
   const interrupted = last?.runStatus === 'failed' || last?.runStatus === 'canceled';
   // The click and the completion effect share the same synchronous reservation. Only the
   // completion effect may steer, and neither path can take a restored message.
-  const drain = (target: ReturnType<typeof queuedMidRunTarget>) => {
+  const drain = (target: ReturnType<typeof queuedMidRunTarget>, continueAfterAssistantId?: string) => {
     if (queuedTurn === null || startingPromptRef.current || queuedConversationIdRef.current !== options.conversationId) return;
     const releaseFlush = queueActions.beginFlush();
     if (releaseFlush === null) return;
@@ -135,7 +135,8 @@ function useQueuedFlushEffect({ options, state, controllers, composerState, queu
       void sendIntoRunningTurn({ ...target, turn: queuedTurn, inputs, attachments }).finally(releaseFlush);
       return;
     }
-    void sendGuardedPrompt({ redaction: queuedTurn, inputs, attachments }).finally(releaseFlush);
+    void sendGuardedPrompt({ redaction: queuedTurn, inputs, attachments,
+      ...(continueAfterAssistantId === undefined ? {} : { continueAfterAssistantId }) }).finally(releaseFlush);
   };
   const blocked = uploadsBlockFlush({ activeUploadCount, attachmentError });
   useEffect(() => {
@@ -163,7 +164,7 @@ function useQueuedFlushEffect({ options, state, controllers, composerState, queu
   });
   if (!interrupted || blocked || sendBlocker !== null || queueActions.isReserved()) return {};
   return {
-    ...(queuedTurn ? { continueQueue: () => drain(null) } : {}),
+    ...(queuedTurn ? { continueQueue: () => drain(null, last.id) } : {}),
     ...retryAction({ conversation, queueActions, id: last.id, state }),
   };
 }
