@@ -38,10 +38,12 @@ export async function activateAssistantDaemon(
 
 /** Format only the server's public refusal fields; empty/malformed payloads retain HTTP recovery guidance. */
 function activationRefusalMessage({ status, body }: { status: number; body: unknown }, _optionalArgs = {}): string {
-  const { message, code, detail } = readAdminErrorBody(body);
-  const reason = typeof message === "string" && message.trim() ? message
+  const { message, code, detail, action, errorId } = readAdminErrorBody(body);
+  const sentence = typeof message === "string" && message.trim() ? message
     : `The assistant service returned HTTP ${status}. Restart the site or the app.`;
-  const details = [code, detail].filter((value): value is string => typeof value === 'string' && value.length > 0);
+  // The next step stays on the sentence's line, so a notice that headlines one line keeps both.
+  const reason = [sentence, action].filter(Boolean).join(' ');
+  const details = [code, detail, errorId].filter((value): value is string => typeof value === 'string' && value.length > 0);
   return details.length ? `${reason}\nDetails: HTTP ${status}; ${details.join('; ')}` : reason;
 }
 

@@ -9,6 +9,7 @@
  */
 import type { describeRequestFailure, formatUserFacingError, RequestFailureVocabulary, SecretRedactionOptions, UserFacingError } from "@jini-ai/core";
 import { getAdminDraftIdentity } from "./admin-draft-identity.js";
+import { readServerRefusal } from "../../core/transport/error-body.js";
 
 /** The slice of a failure channel (`@jini-ai/ui/panel-kit`'s `createFailureChannel`) the reporter publishes to. */
 export interface AdminFailureChannelPort {
@@ -100,15 +101,14 @@ function redactedRoute({ path }: { path: string }, _options = {}): string {
   return clean.split("/").slice(0, 32).map(segment => (segment === "" || /^(?:[a-z][a-z-]{0,39}|v\d{1,2})$/.test(segment) ? segment : ":id")).join("/");
 }
 
-/** The server's own small `{error, code}` refusal, in plain words; anything larger or differently
- * shaped is never stringified. The formatter still redacts and bounds the result.
+/** The server's own refusal in plain words, with its next step. Only those known fields are read;
+ * the body is never stringified. The formatter still redacts and bounds the result.
  * @complexity O(1), fixed field checks. */
 function serverReply({ body }: { body: unknown }, _options = {}): string | undefined {
-  const reply = record({ value: body });
-  const { error, code } = reply;
-  if (Object.keys(reply).length > 4 || typeof error !== "string" || typeof code !== "string") return undefined;
-  if (error.length > 300 || !/^[A-Z][A-Z0-9_]{0,63}$/.test(code)) return undefined;
-  return `The server answered ${code}: ${error}.`;
+  const refusal = readServerRefusal({ body });
+  if (!refusal) return undefined;
+  const said = `The server answered ${refusal.code}: ${refusal.message}.`;
+  return refusal.action ? `${said} ${refusal.action}` : said;
 }
 
 /** Step and cause for one failed response. A route the vocabulary names keeps its approved wording;

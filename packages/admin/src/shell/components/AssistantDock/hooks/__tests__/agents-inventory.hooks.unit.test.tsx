@@ -216,6 +216,15 @@ it("labels a failed inventory response with its method, route and host diagnosti
   });
 });
 
+it("shows the server's sentence, next step and error ID for a refused inventory", async () => {
+  const body = { error: "Port in use.", code: "AGENT_FAILED", action: "Restart the site.", errorId: "ERR-1" };
+  const original = new InventoryError({ message: "Port in use.", status: 503 }, { code: "AGENT_FAILED", body });
+  const response = new Response(null, { status: 503 });
+  const request: Request = async (_input, options) => { throw options!.errorFactory!({ error: original, response }); };
+  await expect(fetchAgents({ request, agentsUrl: "/api/agents", fetchTimeoutMs: 500, ApiError: InventoryError }))
+    .rejects.toThrow("Port in use. Restart the site. Error ID: ERR-1");
+});
+
 it.each([
   { label: "expired", freshness: "fresh", expiresAt: "1970-01-01T00:00:01.000Z", deadline: 31_000 },
   { label: "stale", freshness: "stale", expiresAt: "1970-01-01T00:05:00.000Z", deadline: 31_000 },
