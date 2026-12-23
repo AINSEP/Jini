@@ -10,7 +10,7 @@ import type { ConsentProblem } from '@jini-ai/core/contracts/site/core-consent-r
 import { consentCategoryRows, DEFAULT_MAX_AGE_MS as CONSENT_MAX_AGE_MS } from '../contracts/policy.js';
 import { CONSENT_MAX_CSS_LENGTH } from '../render/css.js';
 import { SITE_CONSENT_BANNER_MODES, SITE_CONSENT_DEFAULT_CSS, SITE_CONSENT_DEFAULTS, SITE_CONSENT_PLACEMENTS, SITE_CONSENT_TEXT_LIMITS, withSiteConsentDefaultCss } from './config.js';
-import { consentDeclarationReadiness, type ConsentDeclarationEvidence } from './readiness.js';
+import { consentDeclarationReadiness, privacyPlaceholderWarnings, type ConsentDeclarationEvidence, type ConsentWarning } from './readiness.js';
 import { renderSiteConsentPreview, siteBannerMode } from './cookie-consent.js';
 import { createSiteConsentHostDecision } from './host-choices.js';
 import { invalidConsentCopy } from './copy-validation.js';
@@ -66,6 +66,21 @@ async function declarationDiagnostics({ ports, path, html, config }: {
   };
   return consentDeclarationReadiness({ html, ...await ports.declarationEvidence({ path }),
     bannerMode: siteBannerMode({ config }), heldWhenConsentOff: config.heldWhenConsentOff, hostChoices: config.hostChoices });
+}
+
+/** Only a policy page on this site can be read; an external link is the owner's to check. A page that
+ * cannot be rendered is reported to the host here and left to the missing-page problem. */
+async function privacyPageWarnings({ ports, config }: { ports: ConsentServicePorts; config: Pick<ConsentConfig, 'privacyPolicyUrl'> }, _optional = {}): Promise<ConsentWarning[]> {
+  const url = config.privacyPolicyUrl ?? '';
+  if (!url.startsWith('/') || url.startsWith('//')) return [];
+  try {
+    const path = ports.consentPagePath({ path: url });
+    const page = await ports.renderPage({ path });
+    return page.ok ? privacyPlaceholderWarnings({ html: page.html, path }) : [];
+  } catch (error) {
+    ports.reportConsentFailure({ message: 'The privacy page could not be checked for unfinished text.', error });
+    return [];
+  }
 }
 
 /** Unsaved input takes precedence over the draft, then the effective published/legacy policy.
@@ -158,7 +173,8 @@ function createConsentReadiness({ ports, read, problems }: { ports: ConsentServi
       if (!completePage) blockingProblems.push({ code: 'PAGE_UNAVAILABLE', message: 'The rendered page is unavailable or exceeds the 1 MB audit limit.' });
       const dryRun = await declarationDiagnostics({ ports, path, html: page.html, config });
       blockingProblems.push(...dryRun.problems);
-      return { ...metadata, ready: blockingProblems.length === 0, categories: dryRun.categories, declarations: dryRun.declarations, warnings: dryRun.warnings, truncated: dryRun.truncated || page.truncated,
+      const warnings = [...await privacyPageWarnings({ ports, config }), ...dryRun.warnings];
+      return { ...metadata, ready: blockingProblems.length === 0, categories: dryRun.categories, declarations: dryRun.declarations, warnings, truncated: dryRun.truncated || page.truncated,
         limitations: ['One server-rendered page sample; dynamic requests, server cookies and legal compliance require separate review.'] };
     } catch (error) {
       ports.reportConsentFailure({ message: 'The page could not be rendered; readiness remains unavailable.', error });
