@@ -108,3 +108,24 @@ test('only owner requests can approve a command or the announced file deletions'
   expect(requestApproval).toHaveBeenCalledTimes(2);
   expect(requestApproval.mock.calls[1]![0].targets).toHaveLength(2);
 });
+
+test('a directory approval releases ordinary deletes but declines additional command permissions', async () => {
+  const cwd = process.cwd();
+  const requestApproval = vi.fn(async () => ({ approved: true, allowDirectoryForTurn: cwd }));
+  const { turn, feed, sent } = await openSession(cwd, { requestApproval });
+  turn.attach({ stdout() {}, stderr() {}, fail() {}, finish: async () => {} });
+  turn.dispatch!({ prompt: 'clean', imagePaths: [] });
+  const owner = { threadId: 'thread-1', turnId: 't' };
+  feed({ method: 'turn/started', params: { ...owner, turn: { id: 't' } } });
+  const method = 'item/commandExecution/requestApproval';
+  for (const [id, decision, extra] of [
+    [93, 'accept', {}],
+    [94, 'accept', {}],
+    [95, 'decline', { additionalPermissions: { network: { enabled: true } } }],
+    [96, 'decline', { networkApprovalContext: { host: 'example.test', protocol: 'https' } }],
+  ] as const) {
+    feed({ id, method, params: { ...owner, itemId: String(id), command: 'rm draft.txt', ...extra } });
+    await vi.waitFor(() => expect(sent).toContainEqual({ id, result: { decision } }));
+  }
+  expect(requestApproval).toHaveBeenCalledOnce();
+});

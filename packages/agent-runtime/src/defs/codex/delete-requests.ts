@@ -15,12 +15,19 @@ function deletedPaths(value: unknown) {
   return paths;
 }
 
+function requestsAdditionalAuthority(frame: Frame) {
+  return ['additionalPermissions', 'networkApprovalContext', 'proposedExecpolicyAmendment',
+    'proposedNetworkPolicyAmendments'].some(key => frame[key] != null);
+}
+
 function operation(item: Frame, cwd: string): NativeOperation | undefined {
   if (item.type === 'fileChange') {
     const paths = deletedPaths(item.changes);
     if (paths.length) return { kind: 'native', tool: 'fileChange', paths };
   }
   if (item.type !== 'commandExecution' || typeof item.command !== 'string') return;
+  // This approval port only describes deletion. It cannot authorize an expanded permission request.
+  if (requestsAdditionalAuthority(item)) return;
   if (classifyDeleteShell(item.command).mode === 'pass') return;
   return { kind: 'shell', command: item.command, cwd: typeof item.cwd === 'string' ? item.cwd : cwd };
 }
@@ -47,6 +54,7 @@ export class DeleteRequests {
     const item = this.items.get(id);
     if (item && item.type !== type) return false;
     this.items.delete(id);
+    if (type === 'commandExecution' && item && requestsAdditionalAuthority(item)) return false;
     const op = operation({ ...item, ...params, type }, this.turn.cwd ?? '');
     return !!op && !await this.turn.decide(id, op);
   }
