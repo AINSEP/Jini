@@ -147,13 +147,15 @@ describe.runIf(process.platform !== 'win32')('warm Claude stream-json sessions',
       request: { subtype: 'hook_callback', callback_id: 'owner-turn', input: { agent_id: 'worker', tool_name, tool_input } } });
     ask('mcp__claude-in-chrome__file_upload', {});
     ask('Bash', { command: 'rm file' });
-    await vi.waitFor(() => expect(requestApproval).toHaveBeenCalledOnce());
+    await vi.waitFor(() => {
+      const replies = child.frames.map(line => JSON.parse(line).response).filter(Boolean);
+      expect(replies).toEqual(expect.arrayContaining([
+        expect.objectContaining({ request_id: 'Bash', response: {} }),
+        expect.objectContaining({ response: { hookSpecificOutput: expect.objectContaining({ permissionDecision: 'deny' }) } }),
+      ]));
+    });
+    expect(requestApproval).toHaveBeenCalledOnce();
     expect(approve).toHaveBeenCalledOnce();
-    const replies = child.frames.map(line => JSON.parse(line).response).filter(Boolean);
-    expect(replies).toEqual(expect.arrayContaining([
-      expect.objectContaining({ request_id: 'Bash', response: {} }),
-      expect.objectContaining({ response: { hookSpecificOutput: expect.objectContaining({ permissionDecision: 'deny' }) } }),
-    ]));
     child.answer('done');
     child.result();
     await f.lifecycle.waitForTerminal({ runId: run.id });
