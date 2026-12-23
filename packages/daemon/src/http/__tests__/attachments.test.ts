@@ -1307,6 +1307,16 @@ describe('createDiskAttachmentStore', () => {
     await expect(stat(secondPath)).resolves.toBeDefined();
   });
 
+  it('reports zero deletions without an owner for an owned upload', async () => {
+    const { store } = await diskStore();
+    const batchId = 'batch-owned-cleanup';
+    const { attachment, filePath } = await stage(store, batchId, 'owned.txt', 'owned', 'owner');
+    const paths = [attachment.path];
+    await expect(store.deleteUnclaimed({ batchId, paths })).resolves.toBe(0);
+    await expect(stat(filePath)).resolves.toBeDefined();
+    await expect(store.deleteUnclaimed({ batchId, paths, ownerId: 'owner' })).resolves.toBe(1);
+  });
+
   it('ignores a capability id belonging to a different batch', async () => {
     const { store } = await diskStore();
     const other = await stage(store, 'batch-0022', 'other.txt', 'other');

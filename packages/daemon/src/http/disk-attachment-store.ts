@@ -256,13 +256,16 @@ function createAttachmentListPendingForOwnerMethod({ records }: { records: Map<s
 function createAttachmentDeleteUnclaimedMethod({ resolveBatchDirectory, records, deleteRecord }: { resolveBatchDirectory: ReturnType<typeof createBatchDirectoryResolver>; records: Map<string, AttachmentRecord>; deleteRecord: ReturnType<typeof createAttachmentRecordDeleter> }): AttachmentStore["deleteUnclaimed"] {
   return async function deleteUnclaimed({ batchId, paths, ownerId }: Parameters<AttachmentStore['deleteUnclaimed']>[0]) {
     const batchDirectory = resolveBatchDirectory(batchId);
+    let deleted = 0;
     for (const attachmentId of new Set(paths)) {
       const record = records.get(attachmentId);
       if (record && record.batchId === batchId && record.ownerId === ownerId && record.claimedRunId === undefined) {
         await deleteRecord(record);
+        deleted++;
       }
     }
     await removeEmptyBatch(batchDirectory);
+    return deleted;
   };
 }
 
