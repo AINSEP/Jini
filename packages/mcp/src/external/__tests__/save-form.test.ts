@@ -348,7 +348,7 @@ test("common form fields preserve blank prefills, required flags, order and perm
   for (const transport of ["stdio", "streamable_http"]) {
     const fields = buildExternalMcpSaveFormFields({ input: { id: "server", transport, label: "", url: "", allowedToolNames: "", writeAllowedToolNames: "" }, isUpdate: false });
     assert.deepEqual(fields.slice(0, 2), [
-      { kind: "string", name: "id", label: "ID", required: true, value: "server", hint: "Lowercase letters, digits and dashes." },
+      { kind: "string", name: "id", label: "ID", required: true, disabled: true, value: "server", hint: "Set for this request. For a different ID, cancel and ask again." },
       { kind: "string", name: "label", label: "Display name", value: "" },
     ]);
     assert.deepEqual(fields.filter(field => ["allowedToolNames", "writeAllowedToolNames"].includes(field.name)), []);
@@ -408,4 +408,9 @@ test("buildExternalMcpSaveForm: the Credentials detail names the auth mode the c
   assert.equal(credentialsOf("none"), "None needed");
   assert.equal(credentialsOf("static_env"), "API key / token");
   assert.equal(credentialsOf(), "API key / token");
+});
+
+test("the id of a new connection is shown read-only, since a save under another id is refused", () => {
+  const id = buildExternalMcpSaveFormFields({ input: { id: "srv-1", transport: "stdio" }, isUpdate: false }).find((f) => f.name === "id");
+  assert.equal(id?.disabled, true);
 });

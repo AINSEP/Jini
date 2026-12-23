@@ -124,14 +124,19 @@ export function Integrations({ useIntegrationsHook, kit, ServerLabel, translate,
     deleting, onCreate, onTogglePause, onDelete, t, locale,
   } = useIntegrationsHook();
 
-  if (error) return <div className="notice error">{error}</div>;
-  if (!subscriptions) return <div className="notice">{t({ key: "Loading integrations…" })}</div>;
+  // The error takes the whole tab only when there is no list to show. A failed pause or delete
+  // leaves the loaded list on screen and reports above it.
+  if (!subscriptions) {
+    if (error) return <div className="notice error">{error}</div>;
+    return <div className="notice">{t({ key: "Loading integrations…" })}</div>;
+  }
 
   const { ConfirmDialog } = kit;
   const rowMenuHandles = buildAgentListHandles({ prefix: "integrations-row", ids: subscriptions.map((subscription) => subscription.id) });
 
   return (
     <div className="integrations-tab-body">
+      {error ? <div className="notice error" role="alert">{error}</div> : null}
       {/* Providers owns the page heading. The intro, form and empty state share the same width. */}
       {renderIntegrationsIntro({ t, formOpen, setFormOpen })}
 

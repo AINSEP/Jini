@@ -36,17 +36,25 @@ function storedAlt(media: JsonObject | undefined): string | undefined {
   return typeof media?.alt === 'string' && media.alt.length > 0 ? media.alt : undefined;
 }
 
+/** A Media item without its own caption shows the library's, as the editor's placeholder says.
+ * Legacy galleries keep showing only what they authored. */
+function figureCaption({ image, media, useLibrary }: { image: GalleryImage; media: JsonObject | undefined; useLibrary: boolean }): string {
+  const stored = useLibrary && typeof media?.caption === 'string' && media.caption.length > 0 ? media.caption : undefined;
+  const caption = image.caption ?? stored;
+  return caption === undefined ? '' : `<figcaption>${escapeHtml({ text: caption })}</figcaption>`;
+}
+
 /** Render one ordered figure using the host's established image renderer and alt fallback.
  * Missing alt is flagged in markup as well as validation; an explicit empty alt stays decorative.
  */
-function renderFigure({ image, records, renderImage }: { image: GalleryImage; records: Record<string, JsonObject>; renderImage: GalleryImageRenderer }): string {
+function renderFigure({ image, records, renderImage, useLibrary }: { image: GalleryImage; records: Record<string, JsonObject>; renderImage: GalleryImageRenderer; useLibrary: boolean }): string {
   const key = image.slug ?? image.mediaId;
   const media = recordFor({ key, records });
   if (key !== undefined && !media) return '';
   const alt = image.alt ?? storedAlt(media);
   const missingAlt = alt === undefined ? ' data-jini-alt-missing="true"' : '';
   const markup = renderImage({ image: { ...image, alt: alt ?? '' }, media });
-  const caption = image.caption === undefined ? '' : `<figcaption>${escapeHtml({ text: image.caption })}</figcaption>`;
+  const caption = figureCaption({ image, media, useLibrary });
   return `<figure class="jini-gallery-item"${missingAlt}>${markup}${caption}</figure>`;
 }
 
@@ -98,6 +106,7 @@ export function renderGallery(
   // parseGalleryConfig only admits html mode with a string `html`, so the cast cannot widen.
   if (gallery.mode === 'html') return renderRawHtml?.({ html: gallery.html as string, media: records }) ?? '';
   if (gallery.images.length === 0) return emptyGalleryNote(gallery);
-  const figures = gallery.images.map(image => renderFigure({ image, records, renderImage })).join('');
+  const useLibrary = gallery.mode === 'media';
+  const figures = gallery.images.map(image => renderFigure({ image, records, renderImage, useLibrary })).join('');
   return renderGalleryWrapper({ gallery, figures });
 }
