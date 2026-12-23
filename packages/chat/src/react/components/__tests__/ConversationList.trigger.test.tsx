@@ -55,6 +55,23 @@ describe('ConversationList trigger', () => {
     expect(screen.getByTestId('conversation-list')).not.toContainElement(screen.getByText('Saved'));
   });
 
+  it('leaves arrow keys to pinned controls and respects handled search events', () => {
+    renderList({ pinnedRow: <select aria-label="View"><option>Recent</option><option>Saved</option></select> });
+    fireEvent.click(screen.getByTestId('conversation-trigger'));
+    const select = screen.getByRole('combobox', { name: 'View' });
+    select.focus();
+    expect(fireEvent.keyDown(select, { key: 'ArrowDown' })).toBe(true);
+    expect(select).toHaveFocus();
+
+    const search = screen.getByTestId('conversation-search');
+    search.focus();
+    search.addEventListener('keydown', event => event.preventDefault(), { once: true });
+    fireEvent.keyDown(search, { key: 'ArrowDown' });
+    expect(search).toHaveFocus();
+    fireEvent.keyDown(search, { key: 'ArrowDown' });
+    expect(screen.getByTestId('conversation-select-c1')).toHaveFocus();
+  });
+
   it('keeps its native title by default', () => {
     renderList();
     const trigger = screen.getByTestId('conversation-trigger');
