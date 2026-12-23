@@ -278,6 +278,24 @@ function appliedErrorText({ errorText }: { errorText: TraceErrorText | undefined
   return errorText ?? 'redacted';
 }
 
+type StoreExtras = {
+  onFailure?: FailureReporter;
+  resourceSampling?: ResourceSamplerOptions;
+  failureObservability?: SqliteTraceFailureObservability;
+  /** Records this process start and stamps each new row with it. Opens the file straight away. */
+  launch?: LaunchOptions | undefined;
+  /** Told once for each crash brought in from its waiting file. */
+  onCrashImported?: CrashImported | undefined;
+};
+
+type LocalTraceStore = SqliteTraceStore & {
+  readonly signals: ObservabilitySignalSink; readonly samplesResources?: true;
+  /** Opens the file now rather than with the first write; rejects when it cannot. */
+  open(): Promise<void>;
+  /** Whether the file has been opened. */
+  opened(): boolean;
+};
+
 /** Opens on first use, writes in order through one queue, and closes once. A failed write is reported
  * through `onFailure` and never rejects into a run.
  */
@@ -293,21 +311,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
   appRoot?: string | undefined;
   /** Errors from these origins arrive with no usable code locations, so they group by operation. */
   minifiedOrigins?: readonly ErrorOrigin[] | undefined;
-}, optional: {
-  onFailure?: FailureReporter;
-  resourceSampling?: ResourceSamplerOptions;
-  failureObservability?: SqliteTraceFailureObservability;
-  /** Records this process start and stamps each new row with it. Opens the file straight away. */
-  launch?: LaunchOptions | undefined;
-  /** Told once for each crash brought in from its waiting file. */
-  onCrashImported?: CrashImported | undefined;
-} = {}): SqliteTraceStore & {
-  readonly signals: ObservabilitySignalSink; readonly samplesResources?: true;
-  /** Opens the file now rather than with the first write; rejects when it cannot. */
-  open(): Promise<void>;
-  /** Whether the file has been opened. */
-  opened(): boolean;
-} {
+}, optional: StoreExtras = {}): LocalTraceStore {
   const capture = required.capture ?? 'full';
   const secrets = [...(required.exactSecrets ?? [])];
   const errorText = appliedErrorText({ errorText: required.errorText });

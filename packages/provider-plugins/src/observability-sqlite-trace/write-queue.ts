@@ -116,25 +116,34 @@ async function lostRecords(options: WriterOptions, { opened, batch, cause }: {
   return batch.length;
 }
 
+/** The one connection. A queued batch and `use` can both be first; they must share it. */
+function sharedConnection(connect: WriterOptions['connect']) {
+  let db: SqliteTraceDatabase | undefined;
+  let opening: Promise<SqliteTraceDatabase> | undefined;
+  let reached = false;
+  return {
+    current: () => db,
+    /** Stays true after a close, for a reader that asks whether the file was ever opened. */
+    opened: () => reached,
+    release: () => { db = undefined; },
+    open(): Promise<SqliteTraceDatabase> {
+      if (db) return Promise.resolve(db);
+      opening ??= connect().then(opened => { reached = true; return db = opened; }).finally(() => { opening = undefined; });
+      return opening;
+    },
+  };
+}
+
 export function createWriteQueue(options: WriterOptions) {
   const pending: CreateStatements[] = [];
   const barrier = createFlushBarrier();
-  let db: SqliteTraceDatabase | undefined;
-  let opening: Promise<SqliteTraceDatabase> | undefined;
+  const link = sharedConnection(options.connect);
   let using: Promise<unknown> = Promise.resolve();
   let active: Promise<void> | undefined;
   let closing: Promise<void> | undefined;
   let inFlight = 0;
   let dropped = 0;
   let persisted = 0;
-  let reached = false;
-
-  /** A queued batch and `use` can both be first; they must share one connection. */
-  function connection(): Promise<SqliteTraceDatabase> {
-    if (db) return Promise.resolve(db);
-    opening ??= options.connect().then(opened => { reached = true; return db = opened; }).finally(() => { opening = undefined; });
-    return opening;
-  }
 
   async function writeBatch() {
     const batch = pending.splice(0, barrier.batchSize());
@@ -142,7 +151,7 @@ export function createWriteQueue(options: WriterOptions) {
     const reportedDrops = dropped;
     let committed = false;
     try {
-      const opened = db ?? await connection();
+      const opened = link.current() ?? await link.open();
       const written = await options.serialize(() => commitBatch(opened, batch, reportedDrops - persisted));
       persisted = reportedDrops;
       committed = true;
@@ -151,7 +160,7 @@ export function createWriteQueue(options: WriterOptions) {
       await options.afterCommit(opened);
     } catch (cause) {
       // Records that were committed must never be written again.
-      const lost = await lostRecords(options, { opened: committed ? undefined : db, batch, cause });
+      const lost = await lostRecords(options, { opened: committed ? undefined : link.current(), batch, cause });
       // Added after the wait: records refused at the door meanwhile are counted in `dropped` too.
       dropped += lost;
     } finally {
@@ -190,7 +199,7 @@ export function createWriteQueue(options: WriterOptions) {
   /** Runs `work` on the writer's own connection, after everything already queued and between batches. */
   function use<T>(work: (db: SqliteTraceDatabase) => Promise<T>): Promise<T> {
     if (closing) return Promise.reject(new Error('The trace is closed.'));
-    const result = barrier.flush().then(connection).then(opened => options.serialize(() => work(opened)));
+    const result = barrier.flush().then(link.open).then(opened => options.serialize(() => work(opened)));
     // Close waits for it, so the connection is never closed under it.
     using = Promise.allSettled([using, result]);
     return result;
@@ -201,14 +210,15 @@ export function createWriteQueue(options: WriterOptions) {
     write: (create: () => Statement, incident = false) => enqueue(() => [create()], incident),
     writeGroup: enqueue,
     droppedWrites: () => dropped,
-    opened: () => reached,
+    opened: link.opened,
     flush: barrier.flush,
     close: () => closing ??= Promise.resolve(active).then(() => using).then(async () => {
+      const db = link.current();
       if (db) {
         await saveLosses(options, { opened: db, count: dropped - persisted });
         await options.close(db);
       }
-      db = undefined;
+      link.release();
       options.shutdown();
     }),
   };
