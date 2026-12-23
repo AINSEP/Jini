@@ -7,6 +7,10 @@ default to one day. Supply both endpoints and the allDay flag to switch forms.
 Keep queries to 50 days or less. Include the time zone for accurate date boundaries.
 Results are capped at 200. Narrow the range if it fills the limit.
 
+A saved event that cannot be read is left out of a list and named in `skipped`
+(the store also passes it to `onSkipped` and `report`). Reading, changing or
+deleting that event is refused, and the saved row is left as it is.
+
 Use the id and etag from the current master for writes. NOT_FOUND means the
 master no longer exists. A deletion is permanent.
 

@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { migrateCalendar } from '../lib/schema.mjs';
 import { createSqliteCalendarStore } from '../lib/sqlite-store.mjs';
+import listEvents from '../tools/list-events.mjs';
 
 function database(t) {
   const db = new DatabaseSync(':memory:');
@@ -62,7 +63,9 @@ test('series persist as JSON, list once past the master end and refuse corrupt d
   assert.deepEqual(await reopened.listByRange({ ...range, end: '2026-03-31T00:00:00Z' }), [master]);
   db.exec("UPDATE agent_plugin_calendar_events SET recurrence = '{'");
   await assert.rejects(reopened.get({ id: master.id }), { code: 'CORRUPT_EVENT' });
-  await assert.rejects(reopened.listByRange(range), { code: 'CORRUPT_EVENT' });
+  await assert.rejects(reopened.update({ id: master.id, etag: master.etag, event: { title: 'x' } }), { code: 'CORRUPT_EVENT' });
+  await assert.rejects(reopened.delete({ id: master.id, etag: master.etag }), { code: 'CORRUPT_EVENT' });
+  assert.equal(db.prepare('SELECT recurrence FROM agent_plugin_calendar_events').get().recurrence, '{');
 });
 
 test('same-millisecond edits advance revisions and soft delete requires the current etag', async t => {
@@ -200,4 +203,18 @@ test('SQLite restore publishes the restored event as a change', async t => {
   changes.length = 0;
   const restored = await store.restore(tombstone);
   assert.deepEqual(changes, [{ type: 'calendar.event.changed', id, event: restored }]);
+});
+
+test('a list leaves out an unreadable event, returns the rest and names it', async t => {
+  const db = database(t);
+  const reports = [];
+  let count = 0;
+  const store = createSqliteCalendarStore({ db, workspaceId: 'A', newId: () => `e${++count}`, report: error => reports.push(error.message) });
+  const broken = await store.create({ event: series });
+  const sound = await store.create({ event: day });
+  db.exec(`UPDATE agent_plugin_calendar_events SET recurrence = '{' WHERE id = '${broken.id}'`);
+  const tool = listEvents.withWorkspace({ store, timeZone: 'UTC' });
+  const window = { ...range, start: '2026-03-07T00:00:00Z' };
+  assert.deepEqual(await tool.invoke({ input: { range: window } }), { events: [sound], skipped: [broken.id] });
+  assert.deepEqual(reports, ['Calendar event "e1" could not be read and was left out of the list.']);
 });

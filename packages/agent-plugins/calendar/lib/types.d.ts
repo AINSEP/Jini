@@ -11,6 +11,8 @@ export interface CalendarStore {
     end: string;
     timeZone?: string;
     signal?: AbortSignal;
+    /** Called for each saved event that could not be read. The others are still returned. */
+    onSkipped?: (event: { id: string }) => void;
   }): Promise<readonly CalendarEvent[]>;
   get(input: { id: string; signal?: AbortSignal }): Promise<CalendarEvent | undefined>;
   create(input: { event: CalendarEventInput; signal?: AbortSignal }): Promise<CalendarEvent>;

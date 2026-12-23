@@ -18,6 +18,7 @@ The host closes the database.
    `capabilities.calendar` with the same fields. Keep normal permission and
    confirmation checks. Successful reads return `{events}` or `{event}`,
    writes return `{event}` or `{deleted:true}`, and refusals return `{error}`.
+   A list also returns `skipped`, the ids of saved events that could not be read.
 2. Import `calendarSourceContribution` from `lib/event-source.mjs` and pass
    `{defineProviderContribution,store,onOmitted}` with the lifecycle owner and
    an optional safe diagnostic callback. Load that definition through the

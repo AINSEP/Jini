@@ -1,7 +1,7 @@
 import { bounds, dayBounds, overlaps } from './range.mjs';
 import { getOccurrence } from './recurrence.mjs';
 import { normalizeEvent } from './schemas.mjs';
-import { check } from './validate.mjs';
+import { CalendarRefusal, check } from './validate.mjs';
 
 // Both adapters complete a read/modify/write without yielding. A database shared
 // across processes must additionally compare the previous revision in the write.
@@ -27,6 +27,14 @@ export function bindCalendarStore({ rows, nowMs = Date.now, newId = () => global
 
   const emit = change => publishCalendarChange({ publish, report, change });
 
+  function skipper(onSkipped) {
+    return id => {
+      const message = `Calendar event ${JSON.stringify(id)} could not be read and was left out of the list.`;
+      report?.(new CalendarRefusal('CORRUPT_EVENT', message));
+      onSkipped?.({ id });
+    };
+  }
+
   const store = {
     async addException({ exception, ...input }) {
       return changeException({ ...input, originalStart: exception.originalStart }, exception);
@@ -36,10 +44,10 @@ export function bindCalendarStore({ rows, nowMs = Date.now, newId = () => global
       return changeException(input);
     },
 
-    async listByRange({ signal, ...range }) {
+    async listByRange({ signal, onSkipped, ...range }) {
       signal?.throwIfAborted();
       bounds(range);
-      return rows.list(range, dayBounds(range));
+      return rows.list(range, dayBounds(range), skipper(onSkipped));
     },
 
     async get({ id, signal }) {

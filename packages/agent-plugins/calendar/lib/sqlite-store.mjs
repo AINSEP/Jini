@@ -85,7 +85,15 @@ export function createSqliteCalendarStore({ db, workspaceId, nowMs = Date.now, n
       check(insert.run(...values(event, workspaceId), event.createdAt).changes, 'CHANGED');
     },
     replace: (event, etag) => update.run(...values(event, workspaceId), etag).changes,
-    list: (range, days) => list.all(workspaceId, days.end, days.start, range.end, range.start).map(decode),
+    // One damaged row must not hide the others. It is only left out, never rewritten.
+    list: (range, days, skip) => list.all(workspaceId, days.end, days.start, range.end, range.start).flatMap(row => {
+      try {
+        return [decode(row)];
+      } catch {
+        skip(row.id);
+        return [];
+      }
+    }),
   };
   const timestamp = () => new Date(nowMs()).toISOString();
   return {
