@@ -16,6 +16,9 @@ const RESOLVERS: typeof HTML_EMBED_RESOLVERS = {
   plugin: (refs, deps, context) => resolvePluginExportEmbeds({ refs, port: deps.pluginExports, workspaceId: context.workspaceId }),
 };
 
+/** Type names come from page HTML and have no length limit there. */
+const MAX_LOGGED_TYPE_LENGTH = 80;
+
 /**
  * Resolved embed IR, keyed by embed type then by the referenced id (`resolved.get(ref.type)?.get(
  * ref.id)`). A type absent from the outer map means either nothing of that type was found on the
@@ -80,7 +83,7 @@ export async function resolveHtmlPageEmbeds(
       // a type genuinely unowned anywhere is worth the loud warning.
       if (!THEME_OWNED_MARKER_TYPES.has(type)) {
         report.warn({ message: "resolveHtmlPageEmbeds: unknown embed type, every occurrence degrades to the placeholder" }, {
-          meta: { occurrences: typeRefs.length },
+          meta: { type: type.slice(0, MAX_LOGGED_TYPE_LENGTH), occurrences: typeRefs.length },
         });
       }
       continue;

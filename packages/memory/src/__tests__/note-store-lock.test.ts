@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createNoteStore } from '../note-store.js';
 
 const config = { validTypes: ['user'], defaultType: 'user' };
+const lock = { fileLock: { withFileLock } };
 
 let dataDir: string;
 
@@ -40,10 +41,10 @@ function holdLock({ pid }: { pid: number }): void {
 describe('note store folder lock', () => {
   it('does not let a replacement destroy a note another store renames meanwhile', async () => {
     const input = { type: 'user', name: 'Budget', body: 'saved plan' };
-    const other = createNoteStore(config);
+    const other = createNoteStore(config, lock);
     const original = await other.upsertEntry({ dataDir, input });
     let renamed: Promise<unknown> | undefined;
-    const replacing = createNoteStore(config, { filesystem: slowIndex(async () => {
+    const replacing = createNoteStore(config, { ...lock, filesystem: slowIndex(async () => {
       if (renamed) return;
       renamed = other.updateTreeNode({ dataDir, id: original.id, patch: { name: 'Plan' } });
       await Promise.race([renamed, delay(100)]);
@@ -56,8 +57,8 @@ describe('note store folder lock', () => {
   });
 
   it('keeps both notes in the index when two stores create at once', async () => {
-    const first = createNoteStore(config, { filesystem: slowIndex(() => delay(30)) });
-    const second = createNoteStore(config, { filesystem: slowIndex(() => delay(30)) });
+    const first = createNoteStore(config, { ...lock, filesystem: slowIndex(() => delay(30)) });
+    const second = createNoteStore(config, { ...lock, filesystem: slowIndex(() => delay(30)) });
     await first.writeIndex({ dataDir, body: '# Notes\n\n' });
 
     await Promise.all([
@@ -70,7 +71,7 @@ describe('note store folder lock', () => {
 
   it('takes over the lock of a process that no longer exists and leaves no lock file', async () => {
     holdLock({ pid: spawnSync(process.execPath, ['-e', '']).pid! });
-    const store = createNoteStore(config);
+    const store = createNoteStore(config, lock);
 
     await store.upsertEntry({ dataDir, input: { type: 'user', name: 'Alpha' } });
 

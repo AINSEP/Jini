@@ -55,8 +55,8 @@ describe('PluginProviderSettingsDialog', () => {
   it('before the card loads: titled dialog, no subtitle, no fields, Save disabled, focus hook told there is no card', () => {
     const { html, buttons, dialogs, fields, events, focusCalls } = render({});
     expect(events).toEqual([['use', 'maps']]);
-    expect(dialogs[0]).toMatchObject({ open: true, title: '«{name} settings»'.replace('{name}', 'Maps'), pending: false, className: 'settings-dialog jini-domain-dialog provider-settings-dialog' });
-    expect(html).not.toContain('provider-settings-subtitle');
+    expect(dialogs[0]).toMatchObject({ open: true, title: '«{name} settings»'.replace('{name}', 'Maps'), pending: false, className: 'settings-dialog jini-domain-dialog jini-admin-provider-settings-dialog' });
+    expect(html).not.toContain('jini-admin-provider-settings-subtitle');
     expect(fields).toEqual([]);
     expect(buttons.map((b) => [b.variant, b.disabled, b.type])).toEqual([['secondary', false, undefined], ['primary', true, 'submit']]);
     expect(buttons[0]!.attrs).toEqual({ 'data-agent-element': 'plugin-maps-settings-close', 'data-agent-role': 'button', 'data-agent-label': 'Close Maps settings' });
@@ -71,7 +71,7 @@ describe('PluginProviderSettingsDialog', () => {
     [card({ store: 'project', usedBy: ['alpha', 'beta'] }), '«Used by alpha, beta»'],
     [card({ store: 'project' }), '«Saved to your project — not used by any site yet»'],
   ])('subtitles the store the values are sealed in (%#)', (loaded, text) => {
-    expect(render({ card: loaded }).html).toContain(`<p class="provider-settings-subtitle">${text}</p>`);
+    expect(render({ card: loaded }).html).toContain(`<p class="jini-admin-provider-settings-subtitle">${text}</p>`);
   });
 
   it('shows both re-entry notices when the card reports them, and neither otherwise', () => {
@@ -79,7 +79,7 @@ describe('PluginProviderSettingsDialog', () => {
     expect(both).toContain("«Saved keys for this plugin can&#x27;t be read on this machine. Enter them again here and save.»");
     expect(both).toContain('«Legacy key notice»');
     const none = render({ card: card() }).html;
-    expect(none).not.toContain('provider-settings-notice');
+    expect(none).not.toContain('jini-admin-provider-settings-notice');
   });
 
   it('wires each field with its id, handle words, value, and the required rule fed entered and effective values', () => {
@@ -137,7 +137,7 @@ describe('PluginProviderSettingsDialog', () => {
     expect(rendered.dialogs[0]!.pending).toBe(true);
     expect(rendered.buttons.map((b) => b.disabled)).toEqual([true, true, false]);
     expect(rendered.buttons[2]!.pending).toBe(true);
-    expect(rendered.html).toContain('<span class="provider-settings-spinner" aria-hidden="true"></span>«Saving…»');
+    expect(rendered.html).toContain('<span class="jini-admin-provider-settings-spinner" aria-hidden="true"></span>«Saving…»');
     expect(rendered.html).toContain('<p class="save-error" role="alert">Bad key</p>');
   });
 

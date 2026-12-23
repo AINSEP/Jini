@@ -328,3 +328,6 @@
 /* Select chevrons take the control's text color. Zero specificity, so a host's own value wins
    whichever stylesheet loads first. */
 :where(:root) { --jini-ui-control-chevron-color: currentColor; }
+
+/* The custom accent icon sits on any chosen color: white with a dark edge stays visible on all of them. */
+:where(:root) { --jini-ui-swatch-icon-ink: #fff; --jini-ui-swatch-icon-edge: #000; }

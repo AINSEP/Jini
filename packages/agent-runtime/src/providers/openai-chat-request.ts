@@ -154,6 +154,27 @@ function openAiStreamFailure(
   return `${init.providerLabel} stream ended before a finish reason`;
 }
 
+/** Reduces frames into `state` until the stream ends, and says whether it closed with `[DONE]`. */
+async function readOpenAiFrames(
+  { init, state, chunks }: { init: OpenAiCompatibleRequestInit; state: OpenAiStreamState; chunks: AsyncIterable<Uint8Array | string> },
+): Promise<boolean> {
+  for await (const frame of decodeSseStream({ source: chunks })) {
+    // No `hasEnded()` re-check at the top of this loop: the only in-loop call to `emitEnd`
+    // (contamination, below) is immediately followed by `return`, and every other call site is a
+    // pre-loop early `return` or runs after it — traced across all the call sites in this function,
+    // its caller and `requestOpenAiCompatibleStream`. `hasEnded()` is still consulted after this loop,
+    // to decide whether pending tool_use events should still be emitted (a contaminating delta can
+    // arrive on a *later* chunk than the one that set `finish_reason`).
+    const result = processOpenAiStreamFrame({ state, frame, onEvent: init.onEvent });
+    if (result === 'done') return true;
+    if (result === 'contaminated') {
+      init.emitEnd('contaminated');
+      return false;
+    }
+  }
+  return false;
+}
+
 /** Interpret SSE only after the protected request has settled, including bounded retries. */
 async function reduceOpenAiCompatibleStream({ init, body }: { init: OpenAiCompatibleRequestInit; body: AsyncIterable<Uint8Array | string> }, _options = {}): Promise<OpenAiCompatibleRequestOutcome> {
   const { onEvent, hasEnded } = init;
@@ -168,22 +189,7 @@ async function reduceOpenAiCompatibleStream({ init, body }: { init: OpenAiCompat
   };
 
   const watched = watchStreamBreak({ body }, { signal: init.signal });
-  let sawDone = false;
-  for await (const frame of decodeSseStream({ source: watched.chunks })) {
-    // No `hasEnded()` re-check at the top of this loop: the only in-loop call to `emitEnd`
-    // (contamination, below) is immediately followed by `break`, and every other call site is a
-    // pre-loop early `return` — traced across all five call sites in this function and
-    // `requestOpenAiCompatibleStream`, same proof as
-    // `anthropic-messages.ts#runSingleAnthropicRequest`. `hasEnded()` is still consulted once,
-    // after this loop, to decide whether pending tool_use events should still be emitted (a
-    // contaminating delta can arrive on a *later* chunk than the one that set `finish_reason`).
-    const result = processOpenAiStreamFrame({ state: state, frame: frame, onEvent: onEvent });
-    if (result === 'done' || result === 'contaminated') {
-      sawDone = result === 'done';
-      if (result === 'contaminated') init.emitEnd('contaminated');
-      break;
-    }
-  }
+  const sawDone = await readOpenAiFrames({ init, state, chunks: watched.chunks });
 
   const failure = hasEnded() ? null : openAiStreamFailure({ init, cut: watched.failure(), complete: sawDone || state.finishReason !== null });
   if (failure !== null) {

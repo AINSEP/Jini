@@ -28,11 +28,16 @@ export function computeContentDirty({ page, draft, pageAcceptsHtmlBody }: { page
   return metaDirty || (pageAcceptsHtmlBody({ page, html: draft.html }) && draft.html !== draft.savedHtml);
 }
 
+/** Only an unedited draft address can follow its title; a published address never moves. */
+function canFollowTitle(page: AdminPost | null, edited: boolean, slug: string): page is AdminPost {
+  return page !== null && !edited && slug === page.slug && page.status === "draft" && !page.everPublished;
+}
+
 /** The host's title-to-address rule when this address should follow the title; otherwise `undefined`. */
 function followingSlugRule(rules: Pick<PageEditorDependencies, "derivePostSlugBase" | "isAutomaticPostSlug">, page: AdminPost | null, edited: boolean, slug: string) {
   const { derivePostSlugBase, isAutomaticPostSlug } = rules;
   if (!derivePostSlugBase || !isAutomaticPostSlug) return undefined;
-  if (!page || edited || slug !== page.slug || page.status !== "draft" || page.everPublished) return undefined;
+  if (!canFollowTitle(page, edited, slug)) return undefined;
   // Older reads lack a publication history flag. Their placeholder addresses can still follow a title.
   return (page.everPublished === false || /^untitled(?:-\d+)?$/.test(page.slug)) && isAutomaticPostSlug(page)
     ? derivePostSlugBase : undefined;

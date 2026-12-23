@@ -177,6 +177,15 @@ function useAgentPluginUploadSources(
   return { drop, folderUpload };
 }
 
+/** What the success line names: the returned row, or the uploaded file when the server sent no row. */
+function installedSummary({ result, file, rules }: {
+  result: Awaited<ReturnType<AgentPluginInstallPort["installZip"]>>; file: File; rules: AgentPluginInstallHost["rules"];
+}) {
+  const { agentPlugin, alreadyInstalled } = result;
+  if (!agentPlugin) return { name: file.name, alreadyInstalled, enabled: true };
+  return { name: rules.agentPluginDisplayName(agentPlugin), alreadyInstalled, enabled: agentPlugin.enabled };
+}
+
 function createAgentPluginInstaller(
   { locked, file, setBusy, setError, port, replace, options, setWarnings, t, onInstalled, setInstalled, setFile, setReplace, host }:
     Pick<ReturnType<typeof useAgentPluginInstallState>, "locked" | "file" | "setBusy" | "setError" | "replace" | "setWarnings"
@@ -193,7 +202,7 @@ function createAgentPluginInstaller(
       const result = await port.installZip({ file, sha256: await port.sha256({ file }), replace, ...(options.update ? { update: options.update } : {}) });
       setWarnings((result.warnings ?? []).map((warning) => host.rules.agentPluginWarningText({ warning, translate: t })));
       if (result.agentPlugin) onInstalled(result.agentPlugin);
-      setInstalled({ name: result.agentPlugin ? host.rules.agentPluginDisplayName(result.agentPlugin) : file.name, alreadyInstalled: result.alreadyInstalled, enabled: result.agentPlugin?.enabled ?? true });
+      setInstalled(installedSummary({ result, file, rules: host.rules }));
       setFile(null);
       setReplace(false);
     } catch (e) {

@@ -107,8 +107,9 @@ export function useSavedPreference<T>(
       invalidate({ key: queryKey });
     };
     const queue = queues.current;
-    // Hosts diff against the previous value. Apply each edit to the last successful write so a
-    // rejected change is neither retried implicitly nor treated as already persisted.
+    // Hosts diff consecutive successful requests. Queue those writes in the same order as the edits.
+    // Apply each edit to the last successful write so a rejected change is neither retried
+    // implicitly nor treated as already persisted.
     const tail = (queue.get(queueKey) ?? Promise.resolve(previous)).then(async (saved) => {
       const candidate = saved === previous ? next : edit(saved);
       try {

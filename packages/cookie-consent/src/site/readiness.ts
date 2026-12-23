@@ -6,7 +6,7 @@ import { scriptsDeliveredWhenConsentOff, validateScripts } from '../contracts/sc
 import { trackerHold, type HostChoices } from '../contracts/trackers.js';
 import { parse, type DefaultTreeAdapterMap } from 'parse5';
 import type { ConsentProblem } from '@jini-ai/core/contracts/site/core-consent-refusal';
-import { PRIVACY_CONTACT_PLACEHOLDER } from './privacy-page-template.js';
+import { PRIVACY_CONTACT_PLACEHOLDER } from './config.js';
 
 type Node = DefaultTreeAdapterMap['childNode'];
 export interface ConsentWarning extends ConsentProblem { source?: string | null; tag?: string; attributes?: string[]; host?: string }

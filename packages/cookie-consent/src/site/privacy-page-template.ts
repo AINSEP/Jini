@@ -1,7 +1,5 @@
 import { escapeHtml } from '@jini-ai/core/text';
-
-/** The prompt the initial copy carries until the owner supplies a contact address. */
-export const PRIVACY_CONTACT_PLACEHOLDER = 'ADD YOUR CONTACT EMAIL';
+import { PRIVACY_CONTACT_PLACEHOLDER } from './config.js';
 
 /** Initial editable copy only; owner edits are never regenerated. Escapes all interpolated text.
  * @param required Site title and seeded owner's contact, when available.

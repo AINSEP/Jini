@@ -23,7 +23,8 @@ function createComposerReload(
 ) {
   let lastRows = new Map<string, readonly ComposerCapability[]>();
   let shown = "";
-  /** Reproject only current work; a failed source keeps its last visible rows. */
+  /** Reproject only current work; an unchanged catalog retains its React state identity.
+   * A failed source keeps its last visible rows. */
   return async (_required = {}, { force = false } = {}) => {
     const current = ++state.generation;
     const isCurrent = () => !state.cancelled && current === state.generation;
@@ -53,7 +54,8 @@ function createComposerReload(
       const projection = await projectComposerCapabilities({ sources });
       if (!isCurrent()) return;
       lastRows = readRows;
-      // Binding functions are derived from each row's serializable fields.
+      // An unchanged catalog keeps its state, so refreshes do not re-render the dock. JSON drops
+      // `resolve`; every source's binding is derived from the serialized fields (item id).
       const next = JSON.stringify([...projection.byItemId.values()]);
       const changed = next !== shown;
       shown = next;

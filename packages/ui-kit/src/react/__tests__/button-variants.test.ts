@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { createElement as h } from 'react';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
-import { Button, IconButton } from '../index.js';
+import { Button, IconButton, Tooltip } from '../index.js';
 
 afterEach(cleanup);
 
@@ -46,4 +46,17 @@ it('gives an IconButton the ghost look unless a variant is named', () => {
 
   expect(screen.getByRole('button', { name: 'Inspect' }).className).toBe('jini-btn jini-btn-ghost');
   expect(screen.getByRole('button', { name: 'Delete' }).className).toBe('jini-btn jini-btn-danger');
+});
+
+it('places only its own tooltip bubble, not a trigger that carries the shared tooltip class', () => {
+  render(h('div', null,
+    h('button', { className: 'jini-tooltip', 'data-tooltip': 'Refresh' }, 'Reload'),
+    h(Tooltip, { content: 'More information', children: 'Info', attrs: { 'data-agent-element': 'info' } }),
+  ));
+  fireEvent.focus(document.querySelector('[data-agent-element="info"]')!);
+  const css = readFileSync('src/react/native/styles.css', 'utf8');
+  const selector = /(:where\(\.jini-tooltip[^{]*\)) \{\s*position: absolute/.exec(css)?.[1] ?? '';
+
+  expect(screen.getByRole('tooltip').matches(selector)).toBe(true);
+  expect(screen.getByRole('button', { name: 'Reload' }).matches(selector)).toBe(false);
 });

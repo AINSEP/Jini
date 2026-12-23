@@ -304,7 +304,7 @@ export interface GoogleStreamState {
   usage: Record<string, unknown> | null;
 }
 
-/** Normalize the snapshot to the fields consumed by the chat usage reducers. */
+/** Adds the shared `input_tokens`/`output_tokens` fields (the only ones the chat usage reducers read) to raw Gemini `usageMetadata`. */
 function normalizeGoogleUsage(usage: Record<string, unknown>): Record<string, unknown> {
   const input = typeof usage.promptTokenCount === 'number' ? usage.promptTokenCount : undefined;
   const candidate = typeof usage.candidatesTokenCount === 'number' ? usage.candidatesTokenCount : undefined;
@@ -312,12 +312,13 @@ function normalizeGoogleUsage(usage: Record<string, unknown>): Record<string, un
   return {
     ...usage,
     ...(input === undefined ? {} : { input_tokens: input }),
-    // Thinking tokens count as output even when the provider reports them separately.
+    // Thoughts are reported separately from candidates; they count as output, as thinking/reasoning
+    // tokens already do inside Anthropic's `output_tokens` and OpenAI's `completion_tokens`.
     ...(candidate !== undefined || thoughts !== undefined ? { output_tokens: (candidate ?? 0) + (thoughts ?? 0) } : {}),
   };
 }
 
-/** Store frame usage so the request can report a single snapshot when it ends. */
+/** Normalizes raw Gemini `usageMetadata` and emits usage. When deferred, stores frame usage so the request can report a single snapshot when it ends. */
 export function applyGoogleUsage({ state, data, onEvent }: { state: GoogleStreamState; data: Record<string, unknown>; onEvent: (event: GoogleTurnEvent) => void }, { deferUsage = false }: { deferUsage?: boolean } = {}): void {
   if (!isRecord(data.usageMetadata)) return;
   // A later snapshot can omit fields it did not report again.
@@ -730,11 +731,13 @@ export async function runGoogleToolTurn(requiredArgs: Pick<GoogleTurnOptions, "a
   let toolTurns = 0;
   let lastFinishReason: string | null = null;
 
-  /** `'error'` (after reporting it) for a turn that cannot be acted on, else the regular loop exit reason. */
+  /** `'error'` (after reporting it) for a failed content-free turn or one that cannot be acted on, else the regular loop exit reason. */
   const turnExitReason = (outcome: SingleRequestOutcome, turns: number) => {
     const reason = providerToolLoopExitReason({ requestsTools: true, toolCallCount: outcome.toolCalls.length, toolTurns: turns, maxToolTurns }, { finishReason: outcome.finishReason });
     // Thinking alone can exhaust the output budget. Treat that as a cutoff even with no visible text.
     if (reason === 'output_limit') return reason;
+    // Thinking can consume the entire output budget without producing any answer. Preserve
+    // the reason for operator diagnostics rather than turning a content-free response into stop.
     const failure = googleTurnFailure({ toolTurns: turns, outcome });
     if (failure === null) return reason;
     options.onEvent({ type: 'error', message: redactSecrets({ input: failure }, { exactSecrets: [options.apiKey] }) });
