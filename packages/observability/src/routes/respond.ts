@@ -1,5 +1,6 @@
 /** @file One route as data, with the answers every route shares. */
 import { jsonResponse, readJsonBody, sameOriginRefusal, statusForError, type OriginContext, type ServerApiError } from '@jini-ai/core/contracts/server';
+import { QUIET_REQUEST_HEADER } from '@jini-ai/core/contracts/observability';
 import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
 import type { ObservabilityRoute, ObservabilityRouteAccess } from '@jini-ai/core/contracts/observability-module';
 
@@ -73,7 +74,9 @@ export function toRoute(definition: RouteDefinition, { onError, origin }: RouteP
       try {
         const refused = method === 'POST' && origin !== undefined ? sameOriginRefusal({ request, origin }) : undefined;
         if (refused) return refused;
-        return jsonResponse({ status: 200, body: await answer(request) });
+        // A page posts to the ingress all day; a fast, successful post is not worth a row of its own.
+        const headers: Record<string, string> = access === 'ingest' ? { [QUIET_REQUEST_HEADER]: '1' } : {};
+        return jsonResponse({ status: 200, body: await answer(request) }, { headers });
       } catch (error) {
         return failureAnswer({ error, route: definition, onError });
       }

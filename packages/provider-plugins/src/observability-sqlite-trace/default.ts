@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { noopAiTraceSink, type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import {
-  createNoopObservabilityPort, type LocalTraceOpenOptions, type ObservabilityAdapter,
+  createNoopObservabilityPort, SLOW_WORK_MS, type LocalTraceOpenOptions, type ObservabilityAdapter,
   type TraceClearRequest, type TraceClearResult, type TraceTimingsReader,
 } from '@jini-ai/core/contracts/observability';
 import type {
@@ -329,7 +329,7 @@ export function openAppTrace(
     ...options,
     // `??` rather than a spread order: an explicit `undefined` must not widen what is captured.
     capture: options.capture ?? (required.development ? 'full' : 'metadata'),
-    recordDbQueries: options.recordDbQueries ?? 50,
+    recordDbQueries: options.recordDbQueries ?? SLOW_WORK_MS,
     retention: appTraceRetention(options.retention),
   }, { appVersion, windowsRoot, role }));
 }

@@ -14,7 +14,21 @@ export interface RequestTrackingInput { method: string; path: string; }
 export interface RequestTrackingOptions { requestId?: string; /** The caller's W3C parent, when the request carried one. */ traceparent?: string; }
 /** The mount-aware pattern is available only after routing; raw paths are known at request start.
  * Use a fixed 'unmatched' label for misses: attacker-controlled paths would make grouping unbounded. */
-export interface RequestTrackingOutcome { statusCode: number; routePattern: string; attributes?: RequestSpanAttributes; }
+export interface RequestTrackingOutcome {
+ statusCode: number; routePattern: string; attributes?: RequestSpanAttributes;
+ /** Set for a post to the telemetry package's own ingress. See {@link leavesNoRecord}. */
+ quietWhenFast?: boolean | undefined;
+}
+/** The telemetry package's own ingress sets this response header, and request tracking reads it, so
+ * the route is recognised wherever a host mounts it. */
+export const QUIET_REQUEST_HEADER = 'x-jini-quiet-request';
+/** Work that took longer than this many milliseconds is slow. */
+export const SLOW_WORK_MS = 50;
+/** True for a request that asked to be quiet, succeeded and was not slow. It leaves no record, so a
+ * page's own telemetry posts do not push useful rows out of a capped store. */
+export function leavesNoRecord({ outcome, durationMs }: { outcome: RequestTrackingOutcome; durationMs: number }): boolean {
+ return outcome.quietWhenFast === true && outcome.statusCode < 400 && durationMs <= SLOW_WORK_MS;
+}
 /** Two standard numbers on a request span: the database work that request did. A host that measures
  * them sets them when the request ends; its values replace any a port counted itself. */
 export interface RequestSpanAttributes { readonly 'db.query_count'?: number; readonly 'db.query_time_ms'?: number; }

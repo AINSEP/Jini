@@ -1,7 +1,7 @@
 /** @file Wraps the recording port so that what is saved is also offered for export. The store sees
  * exactly what it saw before; the export record is built from the closed field lists. */
 import {
-  requestDatabaseWork, type ErrorReport, type ObservabilityPort, type TraceIds, type TrackerScope,
+  leavesNoRecord, requestDatabaseWork, type ErrorReport, type ObservabilityPort, type TraceIds, type TrackerScope,
 } from '@jini-ai/core/contracts/observability';
 import type { AiExportFields } from '@jini-ai/core/contracts/observability-module';
 import { exportedGroupId, exportedThrownText, spanErrorMessage, type ExportErrorText } from './error-text.js';
@@ -40,17 +40,20 @@ function spanIds(port: ObservabilityPort, tracker: { traceIds?(): TraceIds | und
   };
 }
 
-function exported<O>({ port, sink, tracker, settle }: {
+function exported<O>({ port, sink, tracker, settle, skip }: {
   port: ObservabilityPort; sink: ExportSink; tracker: Inner<O>;
   settle: (outcome: O, allowed: AiExportFields) => Settled;
+  /** True for work that leaves no record, so it is not sent either. */
+  skip?: ((required: { outcome: O; durationMs: number }) => boolean) | undefined;
 }) {
   const startedAt = Date.now();
   const ids = spanIds(port, tracker);
   let ended = false;
   const emit = (outcome: O): void => {
     const allowed = sink.allowed();
-    if (allowed === undefined) return;
-    sink.offer(spanRecord(sink.base(startedAt), { ...settle(outcome, allowed), ...ids.read(), durationMs: Date.now() - startedAt }));
+    const durationMs = Date.now() - startedAt;
+    if (allowed === undefined || skip?.({ outcome, durationMs }) === true) return;
+    sink.offer(spanRecord(sink.base(startedAt), { ...settle(outcome, allowed), ...ids.read(), durationMs }));
   };
   return {
     run: <T>(work: () => T): T => {
@@ -74,7 +77,7 @@ const method = (value: string): string | undefined => (/^[A-Z]{1,16}$/.test(valu
 function requestPort(port: ObservabilityPort, sink: ExportSink): Wrapped['trackRequest'] {
   return (input, options) => {
     const tracker = port.trackRequest(input, options);
-    const span = exported({ port, sink, tracker, settle: ({ statusCode, routePattern, attributes }) => ({
+    const span = exported({ port, sink, tracker, skip: leavesNoRecord, settle: ({ statusCode, routePattern, attributes }) => ({
       ...requestDatabaseWork(attributes),
       operation: 'http.request',
       name: [method(input.method), safeRoute(routePattern)].filter(Boolean).join(' ') || 'http.request',

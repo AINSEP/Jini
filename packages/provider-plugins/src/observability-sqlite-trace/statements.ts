@@ -55,3 +55,11 @@ export function update<Row extends Readonly<Record<string, unknown>>>({ table, r
     params: [...assignments.map(([, value]) => value), ...conditions.map(([, value]) => value)],
   };
 }
+
+export function remove({ table, where }: ExistingRow): Statement {
+  const conditions = Object.entries(where);
+  return {
+    sql: `DELETE FROM ${quote({ name: table })} WHERE ${conditions.map(([column]) => `${quote({ name: column })} = ?`).join(' AND ')}`,
+    params: conditions.map(([, value]) => value),
+  };
+}

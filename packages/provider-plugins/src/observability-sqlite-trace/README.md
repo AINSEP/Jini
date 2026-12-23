@@ -570,6 +570,10 @@ Run local tracing on in development, off in production unless the host chooses:
 no environment variable for this. When queries are filtered (`recordDbQueries`), `db.query` rows
 cover only the slow and failed ones; the totals are on each request span.
 
+A page's own telemetry posts are the one kind of request that leaves no `http.request` row, and only
+when the post succeeds and takes 50 ms or less. The telemetry ingress marks its answer with the
+`x-jini-quiet-request` response header, so a host's route adapter must pass response headers on.
+
 ```ts
 import { readTraceTimings, readSlowestTraces, readTraceTimingExamples, readTraceSpans } from '@jini-ai/provider-plugins/observability-sqlite-trace/reader';
 

@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Express, Request, RequestHandler } from 'express';
 // Structural port satisfied by diagnostics/observability, with host-owned logging and tracing.
-import type { ObservabilityPort, RequestSpanAttributes, TrackerScope } from '@jini-ai/core/contracts/observability';
+import { QUIET_REQUEST_HEADER, type ObservabilityPort, type RequestSpanAttributes, type TrackerScope } from '@jini-ai/core/contracts/observability';
 import { runInTracker, settleTracker, startTrackedLifecycle } from '@jini-ai/core/errors/idioms';
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
 
@@ -79,7 +79,8 @@ function attachTracking({ out, tracker, fallbackRoute }: {
     out.off('finish', finish);
     out.off('close', close);
     const { [routePattern]: route = fallbackRoute(), [databaseWork]: attributes } = out as MarkedResponse;
-    settleTracker({ end: () => tracker.end({ statusCode, routePattern: route, ...(attributes ? { attributes } : {}) }) });
+    const quiet = out.getHeader(QUIET_REQUEST_HEADER) === undefined ? {} : { quietWhenFast: true };
+    settleTracker({ end: () => tracker.end({ statusCode, routePattern: route, ...(attributes ? { attributes } : {}), ...quiet }) });
   };
   out.once('finish', finish);
   out.once('close', close);

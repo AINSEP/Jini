@@ -142,6 +142,7 @@ export function createTraceIdentifiers(settings: { tags: SqliteTraceTags; secret
     spanEnd: (input: SpanEnd): SpanEnd => ({
       ...input, spanId: protect('spanId', input.spanId), attributes: attributes(input.attributes, protect),
     }),
+    spanRef: (input: { readonly spanId: string }) => ({ spanId: protect('spanId', input.spanId) }),
     error: (input: TraceErrorRecord): TraceErrorRecord => traceError(input,
       input.exactSecrets?.length ? protectId(settings, input.exactSecrets) : protect),
   };

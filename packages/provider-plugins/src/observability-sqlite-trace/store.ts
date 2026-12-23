@@ -13,7 +13,7 @@ import type { ErrorOrigin, FatalCrashReporter, ObservabilitySignalSink } from '@
 import type { OpenSqliteTraceDatabase, ResourceSampleRecord, SqliteTraceDatabase, SqliteTraceTags, SpanEnd, SpanStart, TraceErrorRecord } from './contract.js';
 import { aiTraceStatement, fillRunModel, turnPayloadStatement, type AiTraceRowSettings } from './ai-trace-rows.js';
 import { runFailureStatements } from './run-failure-rows.js';
-import { errorStatement, resourceSampleStatement, spanEndStatement, spanStartStatement } from './observability-rows.js';
+import { errorStatement, resourceSampleStatement, spanDiscardStatement, spanEndStatement, spanStartStatement } from './observability-rows.js';
 import { createResourceSampler, type ResourceSampler, type ResourceSamplerOptions } from './resource-sampler.js';
 import { createRetentionMaintenance, type TraceRetention } from './retention.js';
 import { clearTrace } from './clear.js';
@@ -44,6 +44,8 @@ export interface SqliteTraceStore {
   turnStarted(required: { readonly traceId: string; readonly turnId: string }): void;
   recordSpan(required: SpanStart): void;
   finishSpan(required: SpanEnd): void;
+  /** Removes a span written at the start of work that turned out to need no record. */
+  discardSpan(required: { readonly spanId: string }): void;
   /** Whether the error was admitted to the local queue. */
   recordError(required: TraceErrorRecord): boolean;
   recordResourceSample(required: ResourceSampleRecord): void;
@@ -243,6 +245,18 @@ function aiEventRecorder({ queue, settings, sampler }: AiRecording) {
   };
 }
 
+/** The store's span half: the start of a span, its end, and taking back one not worth keeping. */
+function spanPorts({ queue, settings, ids, admit }: {
+  queue: ReturnType<typeof createWriteQueue>; settings: Parameters<typeof spanStartStatement>[0]['settings'];
+  ids: ReturnType<typeof createTraceIdentifiers>; admit: ReturnType<typeof admitIdentifiers>;
+}): Pick<SqliteTraceStore, 'recordSpan' | 'finishSpan' | 'discardSpan'> {
+  return {
+    recordSpan: admit(ids.span, input => queue.write(() => spanStartStatement({ input, settings }))),
+    finishSpan: admit(ids.spanEnd, input => queue.write(() => spanEndStatement({ input, settings }))),
+    discardSpan: admit(ids.spanRef, input => queue.write(() => spanDiscardStatement({ input, settings }))),
+  };
+}
+
 /** The store's AI-run half: events, turn starts and the payload sizes reported for a turn. */
 function aiRecordingPorts({ queue, settings, sampler, ids, admit, report }: AiRecording & {
   ids: ReturnType<typeof createTraceIdentifiers>; admit: ReturnType<typeof admitIdentifiers>; report: FailureReporter;
@@ -344,8 +358,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     errorText,
     tags: settings.tags,
     ...aiRecordingPorts({ queue, settings: signalSettings, sampler, ids, admit, report }),
-    recordSpan: admit(ids.span, input => queue.write(() => spanStartStatement({ input, settings }))),
-    finishSpan: admit(ids.spanEnd, input => queue.write(() => spanEndStatement({ input, settings }))),
+    ...spanPorts({ queue, settings, ids, admit }),
     recordError: input => writeError(input) ?? false,
     recordResourceSample: admit(ids.sample, input => queue.write(() => resourceSampleStatement({ input, settings }))),
     flush: queue.flush,

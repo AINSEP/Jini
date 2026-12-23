@@ -70,6 +70,20 @@ function recordEverything({ server, crash }: ReturnType<typeof setup>, bad: stri
 }
 
 describe('export', () => {
+  it('does not send a fast, successful request to the telemetry ingress, and does send a failed one', async () => {
+    const sent: ExportedRecord[] = [];
+    const subject = setup(async batch => { sent.push(...batch); });
+    const { observability } = subject.server.recorder;
+    observability.trackRequest({ method: 'POST', path: 'unmatched' }).end({ statusCode: 200, routePattern: '/quiet', quietWhenFast: true });
+    observability.trackRequest({ method: 'POST', path: 'unmatched' }).end({ statusCode: 500, routePattern: '/broken', quietWhenFast: true });
+    observability.trackRequest({ method: 'POST', path: 'unmatched' }).end({ statusCode: 200, routePattern: '/other' });
+    await subject.server.close();
+    const wire = JSON.stringify(sent);
+    expect(wire).not.toContain('/quiet');
+    expect(wire).toContain('/broken');
+    expect(wire).toContain('/other');
+  });
+
   it('does not send the stderr of a run that only exited, when the store keeps all of it', async () => {
     const sent: ExportedRecord[] = [];
     const saved: unknown[] = [];

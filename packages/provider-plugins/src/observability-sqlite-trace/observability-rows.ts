@@ -1,6 +1,6 @@
 import type { ResourceSampleRecord, SpanEnd, SpanStart, SqliteTraceTags, TraceErrorRecord } from './contract.js';
 import { attributeJson, isTracePseudonym, mask, maskErrorText } from './redaction.js';
-import { ERROR_KEY, SPAN_KEY, update, upsert, type Statement } from './statements.js';
+import { ERROR_KEY, SPAN_KEY, remove, update, upsert, type Statement } from './statements.js';
 
 /** Evidence text is bounded like a stack: a guard's samples must fit one row, not grow the file. */
 const MAX_DETAILS_CHARS = 16_384;
@@ -35,6 +35,10 @@ export function spanEndStatement({ input, settings }: { input: SpanEnd; settings
     error_type: optionalText(input.errorType, masked),
     error_message: optionalText(input.errorMessage, text => maskErrorText({ text, secrets, homeDir })),
   } });
+}
+
+export function spanDiscardStatement({ input, settings }: { input: { readonly spanId: string }; settings: RowSettings }): Statement {
+  return remove({ table: 'spans', where: { ...settings.tags, span_id: input.spanId } });
 }
 
 // Mask strings before serialization. A ten-digit RSS value can look like a phone number.

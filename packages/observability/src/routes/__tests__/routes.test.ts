@@ -25,6 +25,15 @@ async function call(route: ObservabilityRoute, path: string, body?: unknown, typ
 }
 
 describe('mountObservabilityRoutes', () => {
+  it('marks the answer of its own ingress as quiet, and no other answer', async () => {
+    const routes = mount({ ingest: { observability: {} as ObservabilityPort } });
+    const request = new Request('http://app.test/browser', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '[]' });
+    const accepted = await routes.get('browser_measurements')!.handler({ request, params: {} });
+    expect(accepted.headers.get('x-jini-quiet-request')).toBe('1');
+    const read = await routes.get('timings')!.handler({ request: new Request('http://app.test/timings'), params: {} });
+    expect(read.headers.get('x-jini-quiet-request')).toBeNull();
+  });
+
   it('mounts only the reads the reader has, each with an access level', () => {
     const routes = mount();
     expect([...routes.keys()]).toEqual(['timings', 'timing_examples', 'timing_slowest']);

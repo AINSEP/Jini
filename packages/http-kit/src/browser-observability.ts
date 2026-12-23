@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import express, { type Express } from 'express';
 import { z } from 'zod';
-import { browserObservabilityBatchBytes, browserObservabilityBatchSize, recordFinishedOperation, type AgentRunTrackingOptions, type AgentRunTrackingOutcome, type ObservabilityPort } from '@jini-ai/core/contracts/observability';
+import { browserObservabilityBatchBytes, browserObservabilityBatchSize, QUIET_REQUEST_HEADER, recordFinishedOperation, type AgentRunTrackingOptions, type AgentRunTrackingOutcome, type ObservabilityPort } from '@jini-ai/core/contracts/observability';
 import { jsonRoute, ok, type JsonRouteSpec, type RouteHostContext } from '@jini-ai/core/contracts/server';
 import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
 import { redactSecrets } from '@jini-ai/core/redaction';
@@ -205,7 +205,8 @@ export function registerBrowserObservabilityRoute(
   { app, path, observability, adapter }: { app: Express; path: string; observability: ObservabilityPort; adapter: RouteHostContext },
 ): void {
   mountJsonRoute(
-    { app, deps: {}, adapter, spec: ingressSpec({ path, observability }) },
+    // A page posts here all day; a fast, successful post is not worth a row of its own.
+    { app, deps: {}, adapter, spec: { ...ingressSpec({ path, observability }), responseHeaders: { [QUIET_REQUEST_HEADER]: '1' } } },
     { bodyParsers: [express.json({ limit: browserObservabilityBatchBytes })] },
   );
 }
@@ -220,6 +221,11 @@ export function createBrowserObservabilityHandler(
 ): NodeDispatcher['handle'] {
   const dispatcher = createNodeDispatcher({}, adapter.errors ? { reporter: adapter.errors.reporter } : {});
   const route = jsonRoute({ spec: ingressSpec({ path, observability }), deps: {}, reportInternalError: reportRouteInternalError }, { host: adapter });
-  dispatcher.server.route({ ...route, maxBodyBytes: browserObservabilityBatchBytes });
+  const handler: typeof route.handler = async call => {
+    const response = await route.handler(call);
+    response.headers.set(QUIET_REQUEST_HEADER, '1');
+    return response;
+  };
+  dispatcher.server.route({ ...route, handler, maxBodyBytes: browserObservabilityBatchBytes });
   return dispatcher.handle;
 }
