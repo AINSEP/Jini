@@ -99,6 +99,17 @@ test('draft filling runs without a card and stale signing requests fail before r
   } finally { db.close(); }
 });
 
+test('the finish card lists each filled field with its page and value', async () => {
+  const { db, signing, run, review } = await fixture();
+  try {
+    const added = await signing.update({ id, revision: 0, change: { action: 'add', fields: [{ ...position, kind: 'text', label: 'Tenant' }] } });
+    await run('pdf.fill_fields', { id, revision: 1, values: [{ fieldId: added.fields[0]!.id, value: 'Sam Rivera' }] });
+    review.mockResolvedValueOnce(false);
+    await expect(run('pdf.finish_signing', { id, revision: 2 })).rejects.toMatchObject({ code: 'APPROVAL_DECLINED' });
+    expect(review).toHaveBeenCalledWith(expect.objectContaining({ rows: [{ label: 'Tenant · Page 1 (1)', value: 'Sam Rivera' }] }));
+  } finally { db.close(); }
+});
+
 test('signing reports explicit approval outcomes without applying the command', async () => {
   const { db, signing, run, review } = await fixture();
   try {
