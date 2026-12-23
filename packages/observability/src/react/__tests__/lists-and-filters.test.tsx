@@ -13,7 +13,7 @@ describe('the host\'s own reads', () => {
   it('keeps the later entry of a missing tool, and only the time range', () => {
     const rows = gapRows(
       [gap('a', '2026-01-02T00:00:00Z', null), gap('a', '2026-01-02T00:00:00Z', 'no tool to resize'), gap('old', '2020-01-01T00:00:00Z', null)],
-      { since: Date.parse('2026-01-01T00:00:00Z') },
+      { rangeId: 'all', since: Date.parse('2026-01-01T00:00:00Z') },
     );
     expect(rows).toEqual({ rows: [gap('a', '2026-01-02T00:00:00Z', 'no tool to resize')], truncated: false });
   });
@@ -32,7 +32,7 @@ describe('the host\'s own reads', () => {
       kind: 'job_run' as const, at: 2, jobId, name: jobId, queue: null, state, attempt: 1, maxAttempts: null, enqueuedAt: 1,
       startedAt: 1, endedAt: 2, errorCode: null, stuck: false, waitedMs: 0,
     });
-    const readJobs = vi.fn(async ({ states }: { states?: readonly string[] }) => ({
+    const readJobs = vi.fn(async ({ states }: { states?: readonly string[] } = {}) => ({
       rows: [job('one', 'failed'), job('two', 'succeeded')].filter(row => states?.includes(row.state) ?? true), truncated: false,
     }));
     render(<ObservabilityPage data={{ readJobs }} />);
@@ -49,7 +49,7 @@ describe('the host\'s own reads', () => {
       runId, traceId: runId, launchId: null, agentId, provider: null, model: null, startedAt: 1, endedAt: 2, outcome: 'failed' as const,
       usage: null, waitedMs: null, firstReplyMs: null, turns: 1, toolCalls: 0, toolErrors: 0, errorCode: null,
     });
-    const readAiRuns = vi.fn(async ({ agentId }: { agentId?: string }) => ({
+    const readAiRuns = vi.fn(async ({ agentId }: { agentId?: string } = {}) => ({
       rows: [run('one', 'alpha'), run('two', 'beta')].filter(row => agentId === undefined || row.agentId === agentId),
       truncated: false,
     }));
