@@ -46,7 +46,7 @@ export interface ConversationCreationActions {
 }
 
 export interface ConversationListProps {
-  hooks: ConversationListHooks;
+  hooks?: ConversationListHooks | undefined;
   selectable?: boolean;
   selectedIds?: readonly string[];
   onTogglePin?: (required: { id: string; pinned: boolean }) => void;
@@ -129,8 +129,9 @@ function PinButton({ item, t, onTogglePin }: {
 
 /** Only the host-supported actions are rendered; row selection remains independent. Icon-only, so
  *  each carries a hover tooltip naming what it does. */
-function ConversationActions({ itemId, editing, canRename, canDelete, onRename, onDelete, t }: {
+function ConversationActions({ itemId, title, editing, canRename, canDelete, onRename, onDelete, t }: {
   itemId: string;
+  title: string;
   editing: boolean;
   canRename: boolean;
   canDelete: boolean;
@@ -149,7 +150,7 @@ function ConversationActions({ itemId, editing, canRename, canDelete, onRename, 
     >
       <Icon name="pencil" size={12} />
     </button> : null}
-    {canDelete ? <ConversationRowMenu itemId={itemId} label={t('More actions')} deleteLabel={t('Delete conversation')}
+    {canDelete ? <ConversationRowMenu itemId={itemId} label={t('More actions')} accessibleLabel={t('More actions') + ' ' + title} deleteLabel={t('Delete conversation')}
       onDelete={onDelete} /> : null}
   </>;
 }
@@ -255,7 +256,7 @@ function ConversationRow({ item, view, t, activeConversationId, selectable, sele
       <ConversationItemBody item={item} view={view} t={t} onRename={onRename} />
       {/* After the title with rename and delete, so all row icons share one column. */}
       {onTogglePin ? <PinButton item={item} t={t} onTogglePin={onTogglePin} /> : null}
-      <ConversationActions itemId={item.id} editing={editingId === item.id}
+      <ConversationActions itemId={item.id} title={item.title ?? t('Untitled')} editing={editingId === item.id}
         canRename={Boolean(onRename)} canDelete={Boolean(onDelete)}
         onRename={() => startRename(item.id)} onDelete={() => requestDelete(item)} t={t} />
     </div>
@@ -327,7 +328,7 @@ export function ConversationList({
   emptyState,
   pinnedRow,
   triggerLabel,
-  nativeTitle = true, hooks, report, selectable, selectedIds, onTogglePin, onSelectionChange, selectionActions,
+  nativeTitle = true, hooks = defaultConversationListHooks, report, selectable, selectedIds, onTogglePin, onSelectionChange, selectionActions,
 }: ConversationListProps, _optional = {}) {
   const t = hooks.useT();
   const view = hooks.useConversationListView({ savedConversations, activeConversationId, onSelect, onCreate, creationActions, onDelete, onRename, onSearch, confirmDelete, emptyState, t }, { report });

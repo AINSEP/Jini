@@ -25,7 +25,7 @@ interface RefusedSend {
 }
 
 /** Staged files belong to one queued message, including a message without any files. */
-export type QueuedChatInput = AcceptedChatInput & { attachments: ChatAttachment[]; liveMessageId?: string };
+export type QueuedChatInput = AcceptedChatInput & { attachments: ChatAttachment[]; liveMessageId?: string; restored?: boolean; needsReattach?: string[]; storedId?: string };
 
 export interface PaneState {
   guard: ReturnType<typeof useUserTextGuard>;
@@ -47,11 +47,13 @@ export interface PaneState {
   typedAnswerGenerationRef: RefObject<number>;
   typedAnswerConversationRef: RefObject<string | null | undefined>;
   queuedConversationIdRef: RefObject<string | null | undefined>;
+  queuedStorageRef: RefObject<UseChatPaneOptions['queueStorage']>;
+  hydratedQueueRef: RefObject<{ id: string; storage: NonNullable<UseChatPaneOptions['queueStorage']> } | undefined>;
   mountedRef: RefObject<boolean>;
   attachmentGenerationRef: RefObject<number>;
   attachmentBatchIdRef: RefObject<string>;
   batchConversationIdRef: RefObject<string | null | undefined>;
-  activeUploadsRef: RefObject<Set<AbortController>>;
+  activeUploadsRef: RefObject<Map<AbortController, string[]>>;
 }
 
 export interface PaneControllers {
@@ -68,6 +70,7 @@ export interface PaneControllers {
 export interface PaneQueue {
   activity: ChatPaneActivity;
   queuedInputs: QueuedChatInput[];
+  automaticInputs: QueuedChatInput[];
   queuedTurn: UserTextRedaction | null;
 }
 
@@ -112,6 +115,8 @@ export function usePaneState(options: UseChatPaneOptions, _optional = {}): PaneS
   // flush time so a prompt queued behind a streaming run in one conversation can never be posted
   // into a different one the caller switched to before that run finished.
   const queuedConversationIdRef = useRef<string | null | undefined>(undefined);
+  const queuedStorageRef = useRef(options.queueStorage);
+  const hydratedQueueRef = useRef<PaneState['hydratedQueueRef']['current']>(undefined);
   const mountedRef = useRef(true);
   const attachmentGenerationRef = useRef(0);
   // Every attachment staged for one turn must share one upload batch (the daemon refuses a turn
@@ -122,13 +127,13 @@ export function usePaneState(options: UseChatPaneOptions, _optional = {}): PaneS
   );
   const attachmentBatchIdRef = useRef(initialAttachmentBatchId);
   const batchConversationIdRef = useRef(options.conversationId);
-  const activeUploadsRef = useRef(new Set<AbortController>());
+  const activeUploadsRef = useRef(new Map<AbortController, string[]>());
   return {
     guard, activeUploadCount, setActiveUploadCount, attachmentError, setAttachmentError,
     storedQueuedInputs, setQueuedInputs, queuedUploadOwnersRef, queuedForLiveDeliveryRef,
     submittedComposerRef, startingPromptRef, refusedSendRef, typedAnswerNotice, setTypedAnswerNotice,
     deliveringTypedAnswerRef, answeredQuestionIdRef, typedAnswerGenerationRef, typedAnswerConversationRef,
-    queuedConversationIdRef, mountedRef, attachmentGenerationRef, attachmentBatchIdRef, batchConversationIdRef, activeUploadsRef,
+    queuedConversationIdRef, queuedStorageRef, hydratedQueueRef, mountedRef, attachmentGenerationRef, attachmentBatchIdRef, batchConversationIdRef, activeUploadsRef,
   };
 }
 
@@ -179,10 +184,12 @@ export function usePaneQueue({ options, state, controllers }: Pick<PaneEnvironme
   const activity: ChatPaneActivity = resolveChatPaneActivity(selectedAgent, conversation);
 
   const queuedInputs = useMemo(() => unconsumedQueuedInputs({ inputs: storedQueuedInputs, messages: conversation.messages }), [storedQueuedInputs, conversation.messages]);
-  const queuedTurn = useMemo(() => queuedInputs.reduce<UserTextRedaction | null>((queued, input) => appendQueuedTurn({
+  // Keep restored rows out of both the next-turn batch and live steering, even after a new run.
+  const automaticInputs = useMemo(() => queuedInputs.filter(input => !input.restored), [queuedInputs]);
+  const queuedTurn = useMemo(() => automaticInputs.reduce<UserTextRedaction | null>((queued, input) => appendQueuedTurn({
     queued, next: { text: input.text, secretRedacted: input.secretRedaction?.secretRedacted ?? false,
       count: input.secretRedaction?.count ?? 0 },
-  }), null), [queuedInputs]);
+  }), null), [automaticInputs]);
   const releaseStateRef = useRef({ streaming: conversation.isStreaming, queued: queuedInputs.length > 0 });
   releaseStateRef.current = { streaming: conversation.isStreaming, queued: queuedInputs.length > 0 };
   useEffect(() => {
@@ -213,11 +220,11 @@ export function usePaneQueue({ options, state, controllers }: Pick<PaneEnvironme
     return () => {
       mountedRef.current = false;
       attachmentGenerationRef.current += 1;
-      for (const controller of activeUploadsRef.current) controller.abort();
+      for (const controller of activeUploadsRef.current.keys()) controller.abort();
       activeUploadsRef.current.clear();
     };
   }, []);
-  return { activity, queuedInputs, queuedTurn };
+  return { activity, queuedInputs, automaticInputs, queuedTurn };
 }
 
 export function usePaneComposerState({ options, state, controllers }: Pick<PaneEnvironment, 'options' | 'state' | 'controllers'>, _optional = {}): PaneComposerState {

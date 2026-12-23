@@ -16,6 +16,7 @@
       ".": "browser",
       "./core": "universal",
       "./file-diff": "universal",
+      "./code-editor": "browser",
       "./browser": "browser",
       "./visible-interval": "universal",
       "./mcp-ui": "browser",
@@ -91,7 +92,8 @@
         "src/features/panel-kit/hooks/use-serial-writes.hooks.ts",
         "src/theme/color-scheme.ts",
         "src/browser",
-        "src/renderers/react/i18n.tsx"
+        "src/renderers/react/i18n.tsx",
+        "src/renderers/code-scheme.ts"
       ]
     },
     "optionalPeerEntries": {
@@ -134,6 +136,11 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./code-editor": {
+      "types": "./dist/features/code-editor/index.d.ts",
+      "import": "./dist/features/code-editor/index.js",
+      "default": "./dist/features/code-editor/index.js"
     },
     "./file-diff": {
       "types": "./dist/file-diff.d.ts",

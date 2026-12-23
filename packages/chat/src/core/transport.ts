@@ -91,6 +91,8 @@ export interface StartRunInput {
   userMessageId?: string;
   /** One provider attempt. Reuse on network resend; allocate anew on explicit Retry. */
   attemptId?: string;
+  /** Explicit queue continuation omits the interrupted turn from Local CLI replay. */
+  continueAfterAssistantId?: string;
   /** The logical assistant message identity, allocated before acceptance. */
   assistantMessageId?: string;
   history: ChatMessage[];

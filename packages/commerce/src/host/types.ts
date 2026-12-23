@@ -82,7 +82,8 @@ export interface CommerceModule {
   runtime: CommerceRuntime;
   catalog: CommerceCatalogReader;
   toolRegistrations(required: CommerceToolPorts): ToolRegistration[];
-  /** Mount before any body parser: providers sign the bytes they sent. Use publicPrefix when a proxy rewrites the mount prefix. */
+  /** Mount before any body parser: providers sign the bytes they sent.
+   * Supply publicPrefix with the full public path when mounting a nested router or when a proxy rewrites the prefix. */
   registerWebhooks(router: IRouter, optional?: { prefix?: string; publicPrefix?: string }): void;
   /** Mount after the JSON body parser and before any catch-all page route. */
   registerStorefront<TTheme extends object, TVisitor>(router: IRouter, web: CommerceStorefrontWeb<TTheme, TVisitor>): void;

@@ -18,6 +18,7 @@ export const USERS_TRANSLATIONS_A: Record<string, Record<string, string>> = {
   "New user": "Nuevo usuario",
 
   Username: "Nombre de usuario",
+  "Use {min}–{max} characters.": "Usa entre {min} y {max} caracteres.",
   "Email (optional)": "Correo electrónico (opcional)",
   ...translationEntry({ source: "Password", translated: "Contraseña" }),
   "Create user": "Crear usuario",
@@ -81,6 +82,7 @@ export const USERS_TRANSLATIONS_A: Record<string, Record<string, string>> = {
     "New user": "Pengguna baru",
 
     Username: "Nama pengguna",
+    "Use {min}–{max} characters.": "Gunakan {min}–{max} karakter.",
     "Email (optional)": "Email (opsional)",
     Password: "Kata sandi",
     "Create user": "Buat pengguna",
@@ -141,6 +143,7 @@ export const USERS_TRANSLATIONS_A: Record<string, Record<string, string>> = {
     "New user": "Neuer Benutzer",
 
     Username: "Benutzername",
+    "Use {min}–{max} characters.": "Verwende {min}–{max} Zeichen.",
     "Email (optional)": "E-Mail (optional)",
     Password: "Passwort",
     "Create user": "Benutzer erstellen",
@@ -201,6 +204,7 @@ export const USERS_TRANSLATIONS_A: Record<string, Record<string, string>> = {
     "New user": "新建用户",
 
     Username: "用户名",
+    "Use {min}–{max} characters.": "请使用 {min}–{max} 个字符。",
     "Email (optional)": "电子邮箱（可选）",
     Password: "密码",
     "Create user": "创建用户",
@@ -261,6 +265,7 @@ export const USERS_TRANSLATIONS_A: Record<string, Record<string, string>> = {
     "New user": "新增使用者",
 
     Username: "使用者名稱",
+    "Use {min}–{max} characters.": "請使用 {min}–{max} 個字元。",
     "Email (optional)": "電子郵件（選填）",
     Password: "密碼",
     "Create user": "建立使用者",
@@ -321,6 +326,7 @@ export const USERS_TRANSLATIONS_A: Record<string, Record<string, string>> = {
     "New user": "Novo usuário",
 
     Username: "Nome de usuário",
+    "Use {min}–{max} characters.": "Use de {min} a {max} caracteres.",
     "Email (optional)": "E-mail (opcional)",
     Password: "Senha",
     "Create user": "Criar usuário",

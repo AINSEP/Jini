@@ -6,7 +6,7 @@ import { askDeleteApproval, withinWorkspace, type DeleteApprovalProposal, type D
 import { createNativeDeleteHook, nativeProposal } from './native-delete-hook.js';
 import { executeNativeWithPolicy, type NativeOperation } from './native-delete-policy.js';
 
-type Entry = { id: string; operation: NativeOperation };
+type Entry = { id: string; operation: NativeOperation; provisionalShellCwd?: true };
 type Group = { entries: Entry[]; sealed?: boolean; answer?: Promise<Map<string, DeleteApprovalProposal | undefined>> };
 type Proposal = DeleteApprovalProposal;
 
@@ -22,7 +22,8 @@ function combine(proposals: Proposal[]): Proposal {
 }
 
 function covered(directory: string, proposal: Proposal) {
-  if (proposal.mode === 'raw-command') return withinWorkspace(directory, proposal.cwd);
+  // A command's working directory says nothing about its actual delete targets.
+  if (proposal.mode === 'raw-command') return false;
   return proposal.targets.every(t => t.realPath !== directory && withinWorkspace(directory, t.realPath));
 }
 
@@ -55,10 +56,12 @@ export class NativeDeleteTurn {
     }
   }
 
-  private async review(proposals: Proposal[], scope: DeleteScope) {
-    const remaining = proposals.filter(p => ![...this.grants].some(directory => covered(directory, p)));
+  private async review(proposals: Proposal[], scope: DeleteScope, fresh = false) {
+    const remaining = fresh ? proposals : proposals.filter(p => ![...this.grants].some(directory => covered(directory, p)));
     if (!remaining.length) return;
-    const answer = await askDeleteApproval(combine(remaining), scope);
+    const proposal = combine(remaining);
+    const answer = await askDeleteApproval(proposal, scope);
+    if (proposal.mode === 'raw-command') return;
     const directory = answer.allowDirectoryForTurn;
     if (!directory || !remaining.some(p => covered(directory, p))) return;
     // External paths get an individual card. They never extend the workspace grant.
@@ -74,8 +77,23 @@ export class NativeDeleteTurn {
     return snapshots;
   }
 
-  private async authorize(id: string, group: Group | undefined, proposal: Proposal, scope: DeleteScope) {
-    if (!group) {
+  private async reviewMovedShell(entry: Entry | undefined, operation: NativeOperation, proposal: Proposal, scope: DeleteScope) {
+    if (!entry?.provisionalShellCwd || entry.operation.kind !== 'shell') return;
+    if (operation.kind !== 'shell' || operation.command !== entry.operation.command) {
+      return { approved: false, reason: 'Delete request changed' };
+    }
+    if (await realpath(operation.cwd) === await realpath(entry.operation.cwd)) return;
+    // The hook is authoritative about its own shell. Other calls in the message
+    // may run in a different directory and cannot share this corrected approval.
+    await this.review([proposal], scope, true);
+    return { approved: true };
+  }
+
+  private async authorize(id: string, group: Group | undefined, operation: NativeOperation, proposal: Proposal, scope: DeleteScope) {
+    const entry = group?.entries.find(candidate => candidate.id === id);
+    const moved = await this.reviewMovedShell(entry, operation, proposal, scope);
+    if (moved) return moved;
+    if (!group || group.entries.length === 1) {
       await this.review([proposal], scope);
     } else {
       group.answer ??= this.reviewGroup(group, scope);
@@ -88,9 +106,8 @@ export class NativeDeleteTurn {
   private takeGroup(id: string) {
     const group = this.groups.get(id);
     this.groups.delete(id);
-    if (!group) return undefined;
-    group.sealed = true;
-    return group.entries.length > 1 ? group : undefined;
+    if (group) group.sealed = true;
+    return group;
   }
 
   async decide(id: string, operation: NativeOperation, cancelled?: AbortSignal): Promise<string | undefined> {
@@ -101,7 +118,7 @@ export class NativeDeleteTurn {
     const batch = this.takeGroup(id);
     const port: DeleteScope['port'] = {
       ...(this.port.validatePath ? { validatePath: (path, root) => this.port.validatePath!(path, root) } : {}),
-      requestApproval: proposal => this.authorize(id, batch, proposal, scope),
+      requestApproval: proposal => this.authorize(id, batch, operation, proposal, scope),
     };
     // The CLI owns execution. Wait for every revision check before releasing its original call.
     let released = false;

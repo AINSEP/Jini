@@ -123,6 +123,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Read chart labels and preferred defaults declared in plugin manifests | `@jini-ai/plugins/host/node`, `@jini-ai/ui/charts` | `admitBrowserProviderAssets`, `selectChartProviders` |
 | Learn whether a mounted chart was drawn or fell back to its table | `@jini-ai/ui/charts/react`, `@jini-ai/ui/charts/browser` | `ChartDrawReportContext`, `ChartDrawOutcome`, `MountChartOptions.onSettled` |
 | Ask a renderer to confirm a surface was drawn | `@jini-ai/protocol/a2ui` | `A2UI_RENDER_RECEIPT_PROPERTY`, `A2UI_RENDER_RECEIPT_ACTION`, `buildRenderReceiptMessage` |
+| Edit source with syntax colors, line numbers and line navigation | `@jini-ai/ui/code-editor` | `CodeEditor`, `CodeEditorProps` |
 | Align before-and-after file lines for side-by-side display | `@jini-ai/ui/file-diff` | `fileDiff`, `DiffRow`, `FileDiffResult` |
 | Read original CSV and workbook cells for trusted imports | `@jini-ai/file-processor` | `createFileReader` |
 | Keep original text in owner-selected metadata files | `@jini-ai/file-processor` | `createFileReader` |
@@ -779,7 +780,7 @@ After `runProgram` rejects, read the bounded stderr from `stderr` on the origina
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/admin/screens/routines/Routines` | Edit recurring routine schedules with the host picker while preserving saved one-time and cron schedules. | `bindRoutineSchedulePicker`, `isPickerSchedule`, `isPickerKind`, `toPickerSchedule`, `PickerSchedule` |
-| `@jini-ai/admin/screens/themes/ThemeFileEditor` | Edit one theme source file, compare it with the stored version after a save conflict, and save through the host's authenticated request. | `ThemeFileEditor` |
+| `@jini-ai/admin/screens/themes/ThemeFileEditor` | Edit one theme source file through the host's authenticated request, without overwriting a version someone else saved. | `ThemeFileEditor` |
 | `@jini-ai/admin` | Framework-free panel, route and transport contracts. | `AdminPanel`, `resolvePanels`, `buildNav` |
 | `@jini-ai/admin/screens/settings/settings-ui-bindings` | Adapt host UI kit components and bind the version-only Settings About panel. | `createSettingsUiKitAdapters`, `bindSettingsAboutPanel` |
 | `@jini-ai/admin/agent-plugins` | Run operator installs, uninstalls and activation through host-authorized mutation ports. | `createAgentPluginsController`, `AgentPluginAdminMutationPort`, `OperatorInstallSource` |

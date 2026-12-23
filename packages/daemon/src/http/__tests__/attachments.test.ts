@@ -1307,6 +1307,16 @@ describe('createDiskAttachmentStore', () => {
     await expect(stat(secondPath)).resolves.toBeDefined();
   });
 
+  it('reports zero deletions without an owner for an owned upload', async () => {
+    const { store } = await diskStore();
+    const batchId = 'batch-owned-cleanup';
+    const { attachment, filePath } = await stage(store, batchId, 'owned.txt', 'owned', 'owner');
+    const paths = [attachment.path];
+    await expect(store.deleteUnclaimed({ batchId, paths })).resolves.toBe(0);
+    await expect(stat(filePath)).resolves.toBeDefined();
+    await expect(store.deleteUnclaimed({ batchId, paths, ownerId: 'owner' })).resolves.toBe(1);
+  });
+
   it('ignores a capability id belonging to a different batch', async () => {
     const { store } = await diskStore();
     const other = await stage(store, 'batch-0022', 'other.txt', 'other');
@@ -1607,6 +1617,20 @@ describe('DELETE /api/attachments', () => {
     expect(response.status).toBe(204);
     expect(await response.text()).toBe('');
     await expect(stat(staged.filePath)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it.each([undefined, 'owner'])('lets an ownerless guest clean up only an ownerless upload (upload owner: %s)', async uploadOwner => {
+    const { url, store } = await harness({ resolveOwnerId: () => undefined });
+    const batchId = 'batch-delete-guest';
+    const { attachment, filePath } = await stage(store, batchId, 'notes.txt', 'notes', uploadOwner);
+    const response = await fetch(url, {
+      method: 'DELETE',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ batchId, paths: [attachment.path] }),
+    });
+    expect(response.status).toBe(204);
+    if (uploadOwner) await expect(stat(filePath)).resolves.toBeDefined();
+    else await expect(stat(filePath)).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
   it('rejects a malformed cleanup request', async () => {

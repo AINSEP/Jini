@@ -12,7 +12,7 @@ test("direct site-key entry and a permission downgrade hide both its button and 
     useAdminLocaleHook: () => "en",
     useSecurityPermissionsHook: () => ({ canManageSiteKey }),
     kit: {
-      TabBar: ({ tabs, activeId, onChange }) => <div>{tabs.map(tab => <button key={tab.id} aria-pressed={activeId === tab.id} onClick={() => onChange(tab.id)}>{tab.label}</button>)}</div>,
+      TabBar: ({ tabs, activeId, onChange }) => <div role="tablist">{tabs.map(tab => <button key={tab.id} aria-pressed={activeId === tab.id} onClick={() => onChange(tab.id)}>{tab.label}</button>)}</div>,
       AccessTokensIcon: () => null,
       SiteKeyIcon: () => null,
     },
@@ -28,16 +28,19 @@ test("direct site-key entry and a permission downgrade hide both its button and 
     onTabChange: vi.fn(),
   };
   const view = render(<Security {...props} />);
+  expect(view.queryByRole("tablist")).toBeNull();
   expect(view.queryByRole("button", { name: "Site key" })).toBeNull();
   expect(view.queryByText("Site key body")).toBeNull();
   expect(SiteKey).not.toHaveBeenCalled();
   expect(view.getByText("Access tokens body")).toBeTruthy();
   canManageSiteKey = true;
   view.rerender(<Security {...props} />);
+  expect(view.getByRole("tablist")).toBeTruthy();
   expect(view.getByRole("button", { name: "Site key" }).getAttribute("aria-pressed")).toBe("true");
   expect(view.getByText("Site key body")).toBeTruthy();
   canManageSiteKey = false;
   view.rerender(<Security {...props} />);
+  expect(view.queryByRole("tablist")).toBeNull();
   expect(view.queryByRole("button", { name: "Site key" })).toBeNull();
   expect(view.queryByText("Site key body")).toBeNull();
   expect(view.getByText("Access tokens body")).toBeTruthy();

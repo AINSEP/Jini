@@ -74,7 +74,7 @@ export const contributeFormPublish = (required: FormPublishDeps, _optional = {})
 
 function createFormWriter(required: FormPublishDeps): RepoPublishTypeConfig<HtmlFormDefinitionRecord, FormBag["form"], FormBag>["write"] {
   const { executeCommand, createFormDefinition, updateFormDefinition, setFormDefinitionStatus } = required;
-  return async ({ ports, deps, workspaceId, id, state, existing, principalId }): Promise<void> => {
+  return async ({ ports, deps, workspaceId, id, state, existing, principalId }) => {
     const writeDeps = { ...required.gatewayDeps({ deps, entityType: "form" }), repo: ports.repo, executeCommand };
     const actor = { id: principalId, kind: "user" as const };
     const name = state.name as string;
@@ -85,9 +85,9 @@ function createFormWriter(required: FormPublishDeps): RepoPublishTypeConfig<Html
       ? await updateFormDefinition({ deps: writeDeps, input: { workspaceId, actor, formId: existing.id, patch: { name, fields, ...(notify === undefined ? {} : { notify }), ...authoring } } }, { expectedVersion: existing.version })
       : await createFormDefinition({ deps: writeDeps, input: { workspaceId, actor, name, slug: id, fields, ...authoring } });
     const status = state.status as FormDefinitionStatus;
-    if (definition.status !== status) {
-      await setFormDefinitionStatus({ deps: writeDeps, input: { workspaceId, actor, formId: definition.id, status } }, { expectedVersion: definition.version });
-    }
+    const stored = definition.status === status ? definition
+      : (await setFormDefinitionStatus({ deps: writeDeps, input: { workspaceId, actor, formId: definition.id, status } }, { expectedVersion: definition.version })).definition;
+    return { storedRow: publishableForm(stored) };
   };
 }
 

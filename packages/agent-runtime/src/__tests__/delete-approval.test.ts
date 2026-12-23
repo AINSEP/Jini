@@ -351,7 +351,7 @@ it.each(['exact', 'trailing slash', 'dot', 'symlink', 'letter case'])(
   },
 );
 
-it('scopes raw and resolved grants to one turn and still asks about external targets', async () => {
+it('asks about raw commands and external targets independently of directory grants', async () => {
   const folder = realpathSync(root);
   const cards: DeleteApprovalProposal[] = [];
   const open = () => new NativeDeleteTurn({ requestApproval: async proposal => {
@@ -365,11 +365,13 @@ it('scopes raw and resolved grants to one turn and still asks about external tar
   expect(await turn.decide('first', shell('rm a'))).toBeUndefined();
   expect(await turn.decide('second', shell('rm *'))).toBeUndefined();
   expect(await turn.decide('third', shell('rm b'))).toBeUndefined();
-  expect(cards).toHaveLength(1);
+  expect(cards).toHaveLength(2);
   expect(await turn.decide('external', shell('rm ../external'))).toBeUndefined();
   turn.end();
-  expect(await open().decide('next', shell('rm *'))).toBeUndefined();
-  expect(cards.map(card => card.mode)).toEqual(['targets', 'targets', 'raw-command']);
+  const next = open();
+  expect(await next.decide('next', shell('rm *'))).toBeUndefined();
+  expect(await next.decide('resolved', shell('rm a'))).toBeUndefined();
+  expect(cards.map(card => card.mode)).toEqual(['targets', 'raw-command', 'targets', 'raw-command', 'targets']);
 });
 
 it('checks each serial sibling against the message the person approved', async () => {

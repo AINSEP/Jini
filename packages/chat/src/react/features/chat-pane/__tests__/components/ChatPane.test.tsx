@@ -13,7 +13,7 @@ import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { ChatPane } from '../../components/ChatPane.js';
 import { createTypedAnswerPoster } from '../../create-typed-answer-poster.js';
 import { CHAT_PANE_STYLES } from '../../styles.js';
-import type { ChatPaneActivity, ChatPaneAgent, ChatPaneComposerHandle, DeliverTypedAnswer } from '../../types.js';
+import type { ChatPaneActivity, ChatPaneAgent, ChatPaneComposerHandle, ChatPaneRunContextInput, DeliverTypedAnswer } from '../../types.js';
 
 const agents: ChatPaneAgent[] = [{
   id: 'codex',
@@ -1521,12 +1521,12 @@ describe('ChatPane accepted input recording', () => {
 // MOVE: Owner regression, 2026-10-20: preserve each submitted message and the screenshot's owner,
 // while delivery remains one paid run. Inspect rendered bubbles as well as the transport payload.
 describe('ChatPane per-message queue', () => {
-  async function queueOwnerMessages(_required: {}, { reporter }: { reporter?: Pick<ErrorReporter, 'record'> } = {}) {
+  async function queueOwnerMessages(_required: {}, { reporter, runContext }: { reporter?: Pick<ErrorReporter, 'record'>; runContext?: (input: ChatPaneRunContextInput) => Record<string, never> } = {}) {
     const transport = createFakeChatTransport();
     const image = { path: 'attachment:footer', name: 'footer.png', kind: 'image' as const };
     let transcript: ChatMessage[] = [];
     const view = renderWithChatSurfaces(<ChatPane transport={transport} agents={agents} initialDraft="first turn"
-      uploadAttachments={async () => [image]} onMessagesChange={messages => { transcript = messages; }} reporter={reporter} />);
+      uploadAttachments={async () => [image]} onMessagesChange={messages => { transcript = messages; }} reporter={reporter} {...(runContext ? { runContext } : {})} />);
     await userEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(transport.calls).toHaveLength(1));
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'were you stuck?' } });
@@ -1538,6 +1538,127 @@ describe('ChatPane per-message queue', () => {
     await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue(''));
     return { ...view, transport, image, transcript: () => transcript };
   }
+
+  it('keeps a terminal error on its own reply and continues the entire queue once', async () => {
+    const { transport, image } = await queueOwnerMessages({});
+    act(() => transport.calls[0]!.handlers.onTerminal?.({ status: 'failed', events: [], error: new Error('Service unavailable') }));
+    expect(screen.getByText('Service unavailable')).toBeInTheDocument();
+    expect(screen.getAllByTestId('chat-pane-queued')).toHaveLength(2);
+    expect(transport.calls).toHaveLength(1);
+    const resume = screen.getByRole('button', { name: 'Continue queue' });
+    await act(async () => { resume.click(); resume.click(); });
+    expect(transport.calls).toHaveLength(2);
+    expect(transport.calls[1]!.input.history.at(-1)?.content).toBe('were you stuck?\n\nadd the footer icons');
+    expect(transport.calls[1]!.input.attachments).toEqual([image]);
+    const interrupted = transport.calls[1]!.input.history.find(message => message.runStatus === 'failed');
+    expect(interrupted).toBeDefined();
+    expect(transport.calls[1]!.input.continueAfterAssistantId).toBe(interrupted!.id);
+    expect(screen.getByText('Service unavailable')).toBeInTheDocument();
+    expect(screen.queryByTestId('chat-pane-queued')).toBeNull();
+  });
+
+  it('keeps the reserved text and files after a host dispatch error without replacing new typing', async () => {
+    let shouldThrow = true;
+    const runContext = ({ prompt }: ChatPaneRunContextInput) => {
+      if (prompt !== 'first turn' && shouldThrow) throw new Error('Context unavailable');
+      return {};
+    };
+    const { transport, image } = await queueOwnerMessages({}, { runContext });
+    act(() => transport.fail(new Error('Interrupted')));
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'new draft' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Continue queue' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not send the queued message');
+    expect(transport.calls).toHaveLength(1);
+    expect(screen.getAllByTestId('chat-pane-queued')).toHaveLength(2);
+    expect(screen.getByRole('textbox')).toHaveValue('new draft');
+
+    await userEvent.upload(screen.getByTestId('composer-attachment-input'), new File(['new pixels'], 'footer.png', { type: 'image/png' }));
+    await waitFor(() => expect(screen.getByTestId('composer-attachment-tray')).toBeInTheDocument());
+    shouldThrow = false;
+    await userEvent.click(screen.getByRole('button', { name: 'Continue queue' }));
+    expect(transport.calls).toHaveLength(2);
+    expect(transport.calls[1]!.input.attachments).toEqual([image]);
+    expect(screen.queryByTestId('chat-pane-queued')).toBeNull();
+    expect(screen.getByRole('textbox')).toHaveValue('new draft');
+    expect(screen.getByTestId('composer-attachment-tray')).toHaveTextContent('footer.png');
+  });
+
+  it('retries a refused queued batch from the error banner without sending the draft', async () => {
+    const { transport } = await queueOwnerMessages({});
+    const start = transport.startRun;
+    transport.startRun = vi.fn<typeof start>().mockRejectedValueOnce(new Error('Batch refused')).mockImplementation(start);
+    act(() => transport.fail(new Error('Interrupted')));
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'unfinished draft' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Continue queue' }));
+    const banner = (await screen.findByText(/Batch refused/)).closest('[role="alert"]')!;
+    await userEvent.click(within(banner as HTMLElement).getByRole('button', { name: 'Retry' }));
+    expect(transport.calls.at(-1)?.input.history.at(-1)?.content).toBe('were you stuck?\n\nadd the footer icons');
+    expect(screen.getByRole('textbox')).toHaveValue('unfinished draft');
+  });
+
+  it('restores the original partial reply and reports a refused retry separately', async () => {
+    const transport = createFakeChatTransport();
+    transport.startRun = vi.fn<typeof transport.startRun>().mockRejectedValue(new Error('Replacement unavailable'));
+    const original: ChatMessage = {
+      id: 'interrupted-reply', role: 'assistant', content: 'Original partial reply', runStatus: 'canceled',
+      events: [{ kind: 'text', text: 'Original partial reply' }],
+    };
+    const messages: ChatMessage[] = [{ id: 'request', role: 'user', content: 'Original request' }, original];
+    const onMessagesChange = vi.fn<(messages: ChatMessage[]) => void>();
+    renderWithChatSurfaces(<ChatPane transport={transport} agents={agents}
+      initialMessages={messages} onMessagesChange={onMessagesChange} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Retry turn' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Replacement unavailable');
+    expect(screen.getByText('Original partial reply')).toBeInTheDocument();
+    expect(onMessagesChange).toHaveBeenLastCalledWith(messages);
+    expect(screen.getByRole('button', { name: 'Retry turn' })).toBeEnabled();
+    expect(transport.startRun).toHaveBeenCalledOnce();
+  });
+
+  it('hides queue recovery controls while disabled and never starts another turn', async () => {
+    const transport = createFakeChatTransport();
+    const initialMessages: ChatMessage[] = [
+      { id: 'request', role: 'user', content: 'First request' },
+      { id: 'reply', role: 'assistant', content: 'Partial reply', runStatus: 'canceled' },
+    ];
+    const view = renderWithChatSurfaces(<ChatPane transport={transport} agents={agents} initialMessages={initialMessages} disabled />);
+    expect(screen.getByText('Partial reply')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry turn' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Continue queue' })).toBeNull();
+    expect(transport.calls).toHaveLength(0);
+    view.rerender(<ChatPane transport={transport} agents={agents} initialMessages={initialMessages} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Retry turn' }));
+    expect(transport.calls).toHaveLength(1);
+  });
+
+  it('can retry the failed turn while a refused queue batch is held', async () => {
+    const { transport } = await queueOwnerMessages({});
+    const start = transport.startRun;
+    transport.startRun = vi.fn<typeof start>().mockRejectedValueOnce(new Error('Batch refused')).mockImplementation(start);
+    act(() => transport.fail(new Error('Interrupted')));
+    await userEvent.click(screen.getByRole('button', { name: 'Continue queue' }));
+    expect(await screen.findByText(/Batch refused/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Retry turn' }));
+    expect(transport.calls.map(call => call.input.history.at(-1)?.content)).toEqual(['first turn', 'first turn']);
+    expect(screen.getAllByTestId('chat-pane-queued')).toHaveLength(2);
+  });
+
+  it('retries only the interrupted turn and waits for success before draining', async () => {
+    const { transport, transcript } = await queueOwnerMessages({});
+    act(() => transport.fail(new Error('Connection lost')));
+    expect(screen.getByText('Connection lost')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Retry turn' }));
+    expect(transport.calls.map(call => call.input.history.at(-1)?.content)).toEqual(['first turn', 'first turn']);
+    await waitFor(() => expect(transcript().at(-1)).toMatchObject({ runStatus: 'running', runId: 'run-2' }));
+    expect(screen.getAllByTestId('chat-pane-queued')).toHaveLength(2);
+    act(() => transport.calls[1]!.handlers.onTerminal?.({ status: 'canceled', events: [] }));
+    expect(screen.getAllByTestId('chat-pane-queued')).toHaveLength(2);
+    expect(transport.calls).toHaveLength(2);
+    await userEvent.click(screen.getByRole('button', { name: 'Retry turn' }));
+    await act(async () => transport.finish());
+    expect(transport.calls).toHaveLength(4);
+    expect(transport.calls[3]!.input.history.at(-1)?.content).toBe('were you stuck?\n\nadd the footer icons');
+  });
 
   it('shows two queued bubbles with the screenshot only on message 2 and an empty composer', async () => {
     await queueOwnerMessages({});

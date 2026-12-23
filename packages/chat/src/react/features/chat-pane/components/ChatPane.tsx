@@ -168,6 +168,7 @@ function buildChatPaneArguments({ p, transport, runtimeView, apiModeConfigured }
 }, _optional = {}) {
   return definedProps({ source: {
     transport,
+    disabled: p.disabled,
     useQueuedMessagesHook: p.useQueuedMessagesHook,
     report: p.report,
     reporter: p.reporter,
@@ -183,6 +184,7 @@ function buildChatPaneArguments({ p, transport, runtimeView, apiModeConfigured }
     initialDraft: p.initialDraft,
     composerHistoryScope: p.composerHistoryScope,
     composerHistoryStorage: p.composerHistoryStorage,
+    queueStorage: p.queueStorage,
     composerHistoryCap: p.composerHistoryCap,
     validateAttachments: p.validateAttachments,
     uploadAttachments: p.uploadAttachments,

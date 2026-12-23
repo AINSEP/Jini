@@ -331,15 +331,15 @@ The resolver canonicalizes parents, rejects traversal and uses lstat on the last
 
 A chat host can pass `personalToolApproval` and `nativeDeleteApproval` independently as
 executor options. The browser integration uses the first port for fresh cards. A known site
-is the HTTP or HTTPS origin of the most recent navigation for that tab. Unknown sites
-require approval on each action. A scheduled approval never creates a site grant.
+comes from the latest browser result that confirms the tab's HTTP or HTTPS origin. Actions
+that can navigate clear the known site until the browser confirms it again. Unknown sites
+require approval on each acting call. A scheduled approval never creates a site grant.
 
 The second option accepts a `DeleteApprovalPort`. Live sessions hold each request while
 the host decides. Calls announced together in one assistant message share one card.
 External targets require individual review. A directory grant lasts for the current turn
-and covers raw commands by their working directory. A raw command can affect paths outside
-that directory, so offer the grant only with suitable filesystem restrictions. Omit both
-options to retain the original session behavior.
+and covers resolved targets within that directory. Each raw command needs its own approval.
+Omit both options to retain the original session behavior.
 
 #### Direct native execution
 

@@ -38,6 +38,12 @@ async function openMenu(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe('opening and listing', () => {
+  it('opens with the default hooks when a host supplies no overrides', async () => {
+    render(<ConversationList conversations={ITEMS} activeConversationId="c1" onSelect={vi.fn()} onCreate={vi.fn()} />);
+    await openMenu(userEvent.setup());
+    expect(screen.getByTestId('conversation-select-c1')).toHaveTextContent(ITEMS[0]!.title!);
+  });
+
   it('shows clean stored titles in the row, trigger tooltip and accessible label without renaming', async () => {
     const conversations = [{ id: 'c1', title: 'Page: **Plannie** at **plannie' }];
     const { props, user } = setup({ conversations });
@@ -116,6 +122,16 @@ describe('the four actions', () => {
     expect(props.onDelete).toHaveBeenCalledWith('c2');
     // The delete button sits inside the row; without stopPropagation this would also select it.
     expect(props.onSelect).not.toHaveBeenCalled();
+  });
+
+  it('cancels the delete menu pointer focus change before the click', async () => {
+    const { user, props } = setup();
+    await openMenu(user);
+    await user.click(screen.getByTestId('conversation-actions-c2'));
+    const item = screen.getByTestId('conversation-delete-c2');
+    expect(fireEvent.mouseDown(item)).toBe(false);
+    fireEvent.click(item);
+    await waitFor(() => expect(props.onDelete).toHaveBeenCalledWith('c2'));
   });
 
   it('does not delete when confirmation is declined', async () => {
@@ -420,7 +436,12 @@ describe('host-supported conversation actions', () => {
       {...(rename ? { onRename } : {})} {...(remove ? { onDelete } : {})} />);
     await openMenu(user);
     expect(screen.queryAllByRole('button', { name: 'Rename chat' })).toHaveLength(rename ? ITEMS.length : 0);
-    expect(screen.queryAllByRole('button', { name: 'More actions' })).toHaveLength(remove ? ITEMS.length : 0);
+    expect(screen.queryAllByRole('button', { name: /^More actions / })).toHaveLength(remove ? ITEMS.length : 0);
+    for (const item of ITEMS) {
+      const name = 'More actions ' + (item.title ?? 'Untitled');
+      if (remove) expect(screen.getByRole('button', { name })).toHaveAttribute('data-testid', 'conversation-actions-' + item.id);
+      else expect(screen.queryByRole('button', { name })).toBeNull();
+    }
     expect(screen.queryByRole('menuitem', { name: 'Delete conversation' })).toBeNull();
     const row = screen.getByTestId('conversation-select-c2');
     if (rename) {

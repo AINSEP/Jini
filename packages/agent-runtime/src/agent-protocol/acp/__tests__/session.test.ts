@@ -1334,7 +1334,7 @@ describe('attachAcpSession', () => {
       expect(JSON.stringify(send.mock.calls)).not.toContain('SECRET');
     });
 
-    it('asks the personal-tool adapter first, with the arguments an earlier update gave', async () => {
+    it.each([{}, undefined])('asks the personal-tool adapter with the earlier update when the request sends %j', async (rawInput) => {
       const child = new FakeAcpChild();
       const personalToolPermission = vi.fn((_request: AcpPermissionRequest) => Promise.resolve({ outcome: 'selected' as const, optionId: 'once' }));
       const onPermissionRequest = vi.fn(() => ({ outcome: 'cancelled' as const }));
@@ -1342,7 +1342,7 @@ describe('attachAcpSession', () => {
       handshakeToSessionNew(child);
       emitUpdate(child, { sessionUpdate: 'tool_call_update', toolCallId: 'call-1', status: 'in_progress', rawInput: { to: 'someone' } });
       emitLine(child, { jsonrpc: '2.0', id: 25, method: 'session/request_permission', params: {
-        sessionId: 'sess-1', toolCall: { toolCallId: 'call-1', title: 'mail_send' },
+        sessionId: 'sess-1', toolCall: { toolCallId: 'call-1', title: 'mail_send', rawInput },
         options: [{ optionId: 'once', kind: 'allow_once' }],
       } });
       await Promise.resolve();
@@ -1352,20 +1352,26 @@ describe('attachAcpSession', () => {
       expect(lastWrite(child)).toEqual({ jsonrpc: '2.0', id: 25, result: { outcome: { outcome: 'selected', optionId: 'once' } } });
     });
 
-    it.each([{}, { to: 'another recipient' }])('cancels when the permission request changes the tool arguments to %j', (rawInput) => {
+    it.each([
+      [undefined, {}],
+      [{}, {}],
+      [{ to: 'someone' }, { to: 'another recipient' }],
+    ])('omits uncertain arguments from the request passed to host policy (%j, %j)', async (seen, rawInput) => {
       const child = new FakeAcpChild();
-      const personalToolPermission = vi.fn(async () => ({ outcome: 'selected' as const, optionId: 'once' }));
-      const onPermissionRequest = vi.fn(() => ({ outcome: 'selected' as const, optionId: 'once' }));
+      const personalToolPermission = vi.fn((_request: AcpPermissionRequest) => undefined);
+      const onPermissionRequest = vi.fn((_request: AcpPermissionRequest) => ({ outcome: 'selected' as const, optionId: 'once' }));
       attachAcpSession({ child: child as any, prompt: 'hello', send: vi.fn() }, { personalToolPermission, onPermissionRequest });
       handshakeToSessionNew(child);
-      emitUpdate(child, { sessionUpdate: 'tool_call_update', toolCallId: 'call-1', status: 'in_progress', rawInput: { to: 'someone' } });
+      if (seen) emitUpdate(child, { sessionUpdate: 'tool_call_update', toolCallId: 'call-1', status: 'in_progress', rawInput: seen });
       emitLine(child, { jsonrpc: '2.0', id: 25, method: 'session/request_permission', params: {
         sessionId: 'sess-1', toolCall: { toolCallId: 'call-1', title: 'mail_send', rawInput },
         options: [{ optionId: 'once', kind: 'allow_once' }],
       } });
-      expect(personalToolPermission).not.toHaveBeenCalled();
-      expect(onPermissionRequest).not.toHaveBeenCalled();
-      expect(lastWrite(child)).toEqual({ jsonrpc: '2.0', id: 25, result: { outcome: { outcome: 'cancelled' } } });
+      await Promise.resolve();
+      expect(personalToolPermission).toHaveBeenCalledOnce();
+      expect(personalToolPermission.mock.calls[0]?.[0]).not.toHaveProperty('toolInput');
+      expect(onPermissionRequest).toHaveBeenCalledWith(personalToolPermission.mock.calls[0]?.[0]);
+      expect(lastWrite(child)).toEqual({ jsonrpc: '2.0', id: 25, result: { outcome: { outcome: 'selected', optionId: 'once' } } });
     });
 
     it('hands the handler a null sessionId when the agent sends a non-string one', async () => {

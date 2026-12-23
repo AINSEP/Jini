@@ -169,6 +169,23 @@ function EnabledSwitch({ listing, copy, state, installedId, onToggle, Switch }: 
   );
 }
 
+function ConnectorCardHeader({ listing, copy, labels, showSource, showTrust }:
+  Pick<ConnectorCardProps, 'listing' | 'copy'> & { labels: ReturnType<typeof resolveCopy>; showSource: boolean; showTrust: boolean }) {
+  const publisher = listing.publisherName?.trim();
+  return (
+    <header className="jini-connectors-card__header">
+      <CardIcon key={listing.iconUrl} iconUrl={listing.iconUrl} />
+      <h3 className="jini-connectors-card__title">{listing.title}</h3>
+      <div className="jini-connectors-card__meta">
+        {publisher && publisher !== listing.publisher ? <span className="jini-connectors-card__publisher">{publisher}</span> : null}
+        {listing.source === 'registry' && listing.publisher ? <span className="jini-connectors-card__publisher">{listing.publisher}</span> : null}
+        {showTrust ? <TrustBadge listing={listing} copy={copy} /> : null}
+        {showSource ? <span className="jini-connectors-card__source">{sourceLabel(listing.source, labels)}</span> : null}
+      </div>
+    </header>
+  );
+}
+
 export function ConnectorCard({
   listing,
   copy,
@@ -187,18 +204,9 @@ export function ConnectorCard({
   onRetry,
 }: ConnectorCardProps) {
   const labels = resolveCopy(copy);
-  const publisher = listing.publisherName?.trim();
   return (
     <article className="jini-connectors-card" data-connector-id={listing.id} data-state={state}>
-      <header className="jini-connectors-card__header">
-        <CardIcon key={listing.iconUrl} iconUrl={listing.iconUrl} />
-        <h3 className="jini-connectors-card__title">{listing.title}</h3>
-        <div className="jini-connectors-card__meta">
-          {publisher && publisher !== listing.publisher ? <span className="jini-connectors-card__publisher">{publisher}</span> : null}
-          {showTrust ? <TrustBadge listing={listing} copy={copy} /> : null}
-          {showSource ? <span className="jini-connectors-card__source">{sourceLabel(listing.source, labels)}</span> : null}
-        </div>
-      </header>
+      <ConnectorCardHeader listing={listing} copy={copy} labels={labels} showSource={showSource} showTrust={showTrust} />
       {listing.description === '' ? null : (
         <p className="jini-connectors-card__description">{listing.description}</p>
       )}

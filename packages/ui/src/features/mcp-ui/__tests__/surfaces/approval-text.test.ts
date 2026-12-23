@@ -101,6 +101,16 @@ describe('message text on approval cards', () => {
     ]);
   });
 
+  it('opens the readable words of an HTML email body while keeping the source available', () => {
+    const html = '<p>Hi Sam &amp; Kim.</p>';
+    const to = { label: 'Recipient', value: 'sam@example.com' };
+    const bodyRows = [{ label: 'Body', value: 'Hi Sam & Kim.' }, { label: 'Body', value: html }];
+    expect(approve({ to: to.value, body: html }, [to]).details).toEqual([to, ...bodyRows]);
+    expect(approve({ to: to.value, body: html }, [to, { label: 'Mensaje', value: html }]).details).toEqual([
+      to, ...bodyRows.map(row => ({ ...row, label: 'Mensaje' })),
+    ]);
+  });
+
   it('reads a crafted run of colons once and keeps prose after a # or @ open', () => {
     const colons = `.a {${':'.repeat(100_000)}}`;
     expect(body(colons).querySelector('.mcpui-detail-code')).toBeNull();

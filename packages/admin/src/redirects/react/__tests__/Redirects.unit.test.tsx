@@ -150,7 +150,7 @@ describe("Redirects — table actions and bulk import", () => {
     await user.type(screen.getByRole("textbox", { name: /JSON array/ }), JSON.stringify(batch).replace(/\[/g, "[[").replace(/\{/g, "{{"));
     await user.click(screen.getByRole("button", { name: "Import" }));
     await waitFor(() => expect(importing).toHaveBeenCalledWith(batch));
-    const importedRow = (await screen.findByText("/import-old", { selector: "td" })).closest("tr")!;
+    const importedRow = (await screen.findByRole("cell", { name: "/import-old" })).closest("tr")!;
     expect(within(importedRow).getByText("/import-new")).toBeInTheDocument();
     expect((await port.listRedirects()).data).toHaveLength(2);
   });

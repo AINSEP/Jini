@@ -163,6 +163,9 @@ export type {
   UseChatPaneWorkingDirectoryResult,
 } from './features/chat-pane/index.js';
 
+export { availableMessageId } from './hooks/available-message-id.js';
+export { preparedQueueText } from './hooks/prepared-queue-text.js';
+
 export {
   useRunStream,
 } from './hooks/useRunStream.js';
@@ -387,6 +390,7 @@ export type {
 } from '../embed-widget/browser/frontend-session-bridge.js';
 
 export { createBrowserComposerHistoryStorage } from './hooks/composer-history-storage.js';
+export { createBrowserChatQueueStorage, type ChatQueueStoragePort } from './features/chat-pane/hooks/queue-storage.js';
 export type { ComposerHistoryStoragePort } from '../core/composer-history.js';
 
 // ChatPane consumers share the same redaction and draft/preview state owners.
