@@ -101,7 +101,7 @@
   background: var(--jini-warning, currentColor);
 }
 
-.jini-obs-name { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; min-inline-size: 7rem; }
+.jini-obs-name { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; min-inline-size: 9.5rem; }
 .jini-obs .jini-obs-link { padding: 0; border: 0; background: none; text-align: start; text-decoration: underline; }
 .jini-obs .jini-obs-more { display: none; flex: none; inline-size: 2rem; block-size: 2rem; border: 0; background: none; color: var(--jini-obs-muted); }
 
