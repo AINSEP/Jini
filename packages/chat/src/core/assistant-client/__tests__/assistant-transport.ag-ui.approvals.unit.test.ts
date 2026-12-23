@@ -443,3 +443,23 @@ it.each(["detach", "cancel"] as const)("a parked turn loses its answer right on 
   expect(handlers.onDone).toHaveBeenCalledExactlyOnceWith([]);
   expect(handlers.onError).not.toHaveBeenCalled();
 });
+
+it("an answer that may have been delivered is its own refusal, never retried or called expired", async () => {
+  const { client, handlers, observers, inputs, input } = composed();
+  const started = client.startAgUiRun({ input, handlers });
+  observers[0]!.next({ type: "RUN_STARTED", threadId: "thread", runId: "ag-1" });
+  observers[0]!.next(wireInterrupt("ag-1"));
+  await started;
+
+  const fallback = vi.fn(async () => ({ content: [{ type: "text" as const, text: "fallback" }] }));
+  const route = routeApprovalToolCall({ approvals: client.approvals, fallback, copy: { sent: "Sent", notSent: "Answer not sent" } });
+  const call = { name: "approval", arguments: { __exchangeId: "exchange", decision: "confirm" } };
+  const first = route(call);
+  observers[1]!.error(Object.assign(new Error("HTTP 409"), { status: 409, payload: { error: { code: "APPROVAL_DELIVERY_UNKNOWN" } } }));
+  const lost = { isError: true, structuredContent: { mayHaveBeenDelivered: true },
+    content: [{ type: "text", text: "Your answer may have been delivered. Check the conversation before answering again." }] };
+  expect(await first).toEqual(lost);
+  expect(await route(call)).toEqual(lost);
+  expect(inputs).toHaveLength(2);
+  expect(fallback).not.toHaveBeenCalled();
+});
