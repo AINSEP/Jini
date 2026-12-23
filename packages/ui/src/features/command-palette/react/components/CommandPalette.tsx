@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, type KeyboardEvent, type MouseEvent } from 'react';
 import type { useT } from '../../../i18n/index.js';
 import type { CommandPaletteItem } from '../../types.js';
 import type { useWiredCommandPalette } from '../hooks/useCommandPalette.js';
@@ -17,6 +17,25 @@ export interface CommandPaletteProps {
   useWiredCommandPalette: typeof useWiredCommandPalette;
   useTHook: typeof useT;
   useCommandPaletteViewHook: typeof useCommandPaletteView;
+}
+
+/**
+ * The key handler sits on the search input, so a press anywhere else in the panel must not take focus
+ * from it: Escape and the arrows would stop working. Cancelling the mouse-down keeps focus and still
+ * lets rows receive their click. The input is left alone so text selection in it works.
+ * The press also stops here, so it never reaches the backdrop's close handler.
+ */
+function keepSearchFocused(event: MouseEvent) {
+  event.stopPropagation();
+  if ((event.target as Element).tagName !== 'INPUT') event.preventDefault();
+}
+
+/**
+ * The dialog is modal and the search input is its only tab stop, so Tab and Shift+Tab have nowhere to go
+ * inside it; the default would move focus to the page behind.
+ */
+function keepTabInside(event: KeyboardEvent) {
+  if (event.key === 'Tab') event.preventDefault();
 }
 
 /**
@@ -61,8 +80,15 @@ export function CommandPalette(required: CommandPaletteProps, _optional = {}) {
   const activeResult = palette.results[palette.cursor];
 
   return (
-    <div className="jini-command-palette-overlay" onMouseDown={onClose} role="dialog" aria-modal="true" aria-label={resolvedLabel}>
-      <div className="jini-command-palette" onMouseDown={(event) => event.stopPropagation()}>
+    <div
+      className="jini-command-palette-overlay"
+      onMouseDown={onClose}
+      onKeyDown={keepTabInside}
+      role="dialog"
+      aria-modal="true"
+      aria-label={resolvedLabel}
+    >
+      <div className="jini-command-palette" onMouseDown={keepSearchFocused}>
         <input
           ref={setInputRef}
           className="jini-command-palette__input"
