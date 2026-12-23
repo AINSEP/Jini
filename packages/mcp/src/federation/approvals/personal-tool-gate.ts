@@ -57,9 +57,10 @@ export function createPersonalToolApprovalGate<Context extends FederatedConfirma
     async approve(call, context) {
       const risk = classifyPersonalToolCall({ toolName: call.toolName, args: call.input, annotations: call.annotations });
       if (risk.confirmation === "none") return { approved: true };
-      // A schedule's approval never covers a payment, so it is not even consulted for one.
-      if (!risk.spends && context.preapproved?.()) return { approved: true };
-      const confirm = risk.spends || risk.unreadable ? everyTime : remembering;
+      // Consult the schedule only when the call is eligible for a remembered decision.
+      const requiresFreshApproval = risk.spends || risk.unreadable;
+      if (!requiresFreshApproval && context.preapproved?.()) return { approved: true };
+      const confirm = requiresFreshApproval ? everyTime : remembering;
       return decision(await confirm({ context: await required.contextFor({ call, context }), request: confirmationRequest(call, risk) }));
     },
   };
