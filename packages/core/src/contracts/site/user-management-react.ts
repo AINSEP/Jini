@@ -17,6 +17,8 @@ export interface AdminUser {
 }
 
 export interface AdminIdentityUser {
+  /** Capture this when opening an editor so a list refresh cannot advance its version. */
+  version?: number | undefined;
   principalId: string;
   workspaceId: string;
   username: string;
@@ -89,7 +91,7 @@ export interface UsersPort extends Pick<RolesPort, "listRoles" | "listPolicies">
   ): Promise<{ user: AdminIdentityUser }>;
   updateUser(
     target: { principalId: string },
-    options?: { email?: string | undefined; username?: string | undefined },
+    options?: { email?: string | undefined; username?: string | undefined; expectedVersion?: number | undefined },
   ): Promise<{ user: AdminIdentityUser }>;
   disableUser(required: { principalId: string }): Promise<{ user: AdminIdentityUser }>;
   enableUser(required: { principalId: string }): Promise<{ user: AdminIdentityUser }>;

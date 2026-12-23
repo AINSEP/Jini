@@ -71,7 +71,7 @@ export function createUsersCreateAction({ state }: { state: ReturnType<typeof us
 }
 
 export function createUsersPanelActions({ state }: { state: ReturnType<typeof useUsersState> }, _optional: Record<string, never> = {}) {
-  const { setGrantError, setGrantSaving, setPendingRoleId, setPendingPolicyId, setEditEmail, toggleGenerationRef, setExpandedId, updateEmailMutation, editEmail, describeError, translate } = state;
+  const { setGrantError, setGrantSaving, setPendingRoleId, setPendingPolicyId, setEditEmail, emailVersion, setEmailVersion, toggleGenerationRef, setExpandedId, updateEmailMutation, editEmail, describeError, translate } = state;
   function toggleExpanded(user: AdminIdentityUser) {
     setGrantError(null);
     // A still-in-flight grant for the panel being LEFT can no longer clear this itself
@@ -81,6 +81,7 @@ export function createUsersPanelActions({ state }: { state: ReturnType<typeof us
     setPendingRoleId("");
     setPendingPolicyId("");
     setEditEmail(user.email ?? "");
+    setEmailVersion(user.version);
     toggleGenerationRef.current += 1;
     setExpandedId((current) => (current === user.principalId ? null : user.principalId));
   }
@@ -92,11 +93,15 @@ export function createUsersPanelActions({ state }: { state: ReturnType<typeof us
   // now derives from `updateEmailMutation.status` since (unlike `grantSaving`) it was already this
   // one mutation's own dedicated flag.
   async function onSaveEmail({ principalId }: { principalId: string }) {
+    const generation = toggleGenerationRef.current;
     setGrantError(null);
     try {
-      await updateEmailMutation.mutate({ input: { principalId, email: editEmail } });
+      const basis = emailVersion === undefined ? {} : { expectedVersion: emailVersion };
+      const { user } = await updateEmailMutation.mutate({ input: { principalId, email: editEmail, ...basis } });
+      // A second save in this panel follows our own write, never a different panel's response.
+      if (generation === toggleGenerationRef.current) setEmailVersion(user.version);
     } catch (e) {
-      setGrantError(describeError(e, translate("failed to update email")));
+      if (generation === toggleGenerationRef.current) setGrantError(describeError(e, translate("failed to update email")));
     }
   }
   const emailSaving = updateEmailMutation.status === "pending";
