@@ -81,10 +81,10 @@ await store.readIndex({ dataDir });
 store.events.on('change', event => console.log(event.kind, event.id));
 ```
 
-## Several processes, one notes folder
+## Several stores or processes, one notes folder
 
-Stores in one process take turns by themselves. If more than one process changes the same folder, give
-every store the same lock file implementation, or two processes can overwrite each other's changes:
+A store runs its own changes one at a time. If more than one store or process changes the same folder,
+give every store the same lock, or they can overwrite each other's changes:
 
 ```ts
 import { withFileLock } from '@jini-ai/platform/fs/file-lock';

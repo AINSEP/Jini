@@ -37,10 +37,10 @@
  *  - Change-listener exceptions are isolated from the write path: a
  *    throwing listener cannot make an already-committed write look like a
  *    failed API call.
- *  - Every mutation holds one lock per folder around its whole
- *    read-check-write, so two stores in this process cannot act on each
- *    other's stale reads. The injected `fileLock` extends that to other
- *    processes. Reads take no lock.
+ *  - A store runs its own mutations one at a time per folder. With the
+ *    injected `fileLock`, every mutation also holds one lock per folder
+ *    around its whole read-check-write, so two stores (or two processes)
+ *    cannot act on each other's stale reads. Reads take no lock.
  */
 import { promises as nodeFilesystem } from 'node:fs';
 import path from 'node:path';
@@ -66,7 +66,7 @@ export interface NoteStoreOptionalArgs {
   /** Single safe segment under each supplied data root. */
   subdir?: string;
   filesystem?: NoteStoreFilesystemPort;
-  /** Needed when several processes change the same folder. Without it, only the stores in this process take turns. */
+  /** Folder lock, needed when more than one store or process changes the same folder. Without it, only this store's own changes take turns. */
   fileLock?: NoteStoreLockPort;
   now?: () => number;
   /** Unique, safe filename segment for an atomic-write temporary file. */

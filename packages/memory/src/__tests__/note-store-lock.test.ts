@@ -6,9 +6,10 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { withFileLock } from '@jini-ai/platform/fs/file-lock';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { createNoteStore, type NoteStoreOptionalArgs } from '../note-store.js';
+import { createNoteStore } from '../note-store.js';
 
 const config = { validTypes: ['user'], defaultType: 'user' };
+const lock = { fileLock: { withFileLock } };
 
 let dataDir: string;
 
@@ -37,10 +38,7 @@ function holdLock({ pid }: { pid: number }): void {
   }));
 }
 
-describe.each<[string, Pick<NoteStoreOptionalArgs, 'fileLock'>]>([
-  ['stores in one process', {}],
-  ['stores with a host lock file', { fileLock: { withFileLock } }],
-])('note store folder lock: %s', (_name, lock) => {
+describe('note store folder lock', () => {
   it('does not let a replacement destroy a note another store renames meanwhile', async () => {
     const input = { type: 'user', name: 'Budget', body: 'saved plan' };
     const other = createNoteStore(config, lock);
@@ -70,12 +68,10 @@ describe.each<[string, Pick<NoteStoreOptionalArgs, 'fileLock'>]>([
 
     expect((await first.listActiveEntries({ dataDir })).map(entry => entry.id).sort()).toEqual(['user_alpha', 'user_beta']);
   });
-});
 
-describe('note store host lock file', () => {
   it('takes over the lock of a process that no longer exists and leaves no lock file', async () => {
     holdLock({ pid: spawnSync(process.execPath, ['-e', '']).pid! });
-    const store = createNoteStore(config, { fileLock: { withFileLock } });
+    const store = createNoteStore(config, lock);
 
     await store.upsertEntry({ dataDir, input: { type: 'user', name: 'Alpha' } });
 
