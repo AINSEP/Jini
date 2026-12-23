@@ -88,7 +88,7 @@ export function buildPermanentDeleteRegistrations(deps: PermanentDeleteToolDeps,
       return { plan, authorize };
     }, describe: ({ prepared: { plan } }) => ({
         toolId: spec.name, errorCode: "PERMANENT_DELETE", title: `Permanently delete ${spec.subject}?`,
-        description: "Review the exact saved items below. This action cannot be undone.",
+        description: "Review the exact saved items below.",
         details: plan.details, warning: plan.warning ?? "Permanent deletion has no undo or restore.",
         danger: true, confirmLabel: "Permanently delete",
     }), run: async ({ ctx, prepared: { plan, authorize } }) => {
