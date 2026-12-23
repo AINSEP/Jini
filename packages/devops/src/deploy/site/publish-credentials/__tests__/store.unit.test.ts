@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest";
+import { ToolInputError } from "@jini-ai/core";
 import { buildVaultAad } from "@jini-ai/platform/secrets/credential-sets";
 import { createPublishCredential, deletePublishCredential, describeCredential, healAccountLabel, listPublishCredentials, PublishCredentialDuplicateLabelError, PublishCredentialNotFoundError, PublishCredentialSecretStoreUnconfiguredError, updatePublishCredential } from "../store.js";
 import { findPublishCredentialRecord, hasDefaultForPublish, resolveDefaultForPublish, resolveForPublish } from "../store-resolution.js";
@@ -154,4 +155,11 @@ it("a key made incompatible after inventory cannot publish using the stale metad
   } finally {
     list.mockRestore();
   }
+});
+
+it("skips the label heal when the shared key is only visible through a read-only view", async () => {
+  const { deps, project } = storeFixture([credentialTarget("docs", "docs-vendor")], { withProject: true });
+  await createPublishCredential(deps, build("Shared", "shared-token-2345"));
+  vi.spyOn(project.vault, "patchMeta").mockRejectedValue(new ToolInputError({ message: "read only" }));
+  await expect(healAccountLabel(deps, { workspaceId, id: "key-1", accountLabel: "team-account", expectedBasis: { id: "key-1", revision: 1 } })).resolves.toBeNull();
 });

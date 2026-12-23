@@ -23,6 +23,9 @@ export interface DockerfileSourceController {
    *  and, via `useDirtyGuard`, a native `beforeunload` prompt against losing an un-saved edit by
    *  closing or reloading the tab. Always `false` before `snapshot` has loaded. */
   isDirty: boolean;
+  /** Asks before unsaved edits are dropped by something this tab cannot see, such as switching to
+   *  another Deployment tab. True = go ahead. Absent when the injected dirty guard offers none. */
+  confirmLeave?: () => boolean;
   /** Already-formatted, translated LOAD error — `null` while loading or once loaded successfully.
    *  Distinct from {@link saveError}: a failed load and a failed save are different failures that
    *  can both be true at once (load succeeded earlier, THIS save attempt just failed). */
@@ -228,7 +231,7 @@ export function useDockerfileSource(
     t: Translate; locale: string;
     useFetchQueryHook: FetchQueryAdapter["useFetchQuery"];
     useFetchMutationHook: FetchQueryAdapter["useFetchMutation"];
-    useDirtyGuardHook(required: { current: string; original: string | null }): { isDirty: boolean };
+    useDirtyGuardHook(required: { current: string; original: string | null }, optional?: { translate?: Translate }): { isDirty: boolean; confirmLeave?(): boolean };
     readSaveConflict(required: { error: unknown }): { exists: boolean; contents: string | null } | null;
     describeFailure(required: { error: unknown; locale: string; operation: "load" | "save" }): string;
     writeClipboard(required: { contents: string }): Promise<void>;
@@ -237,9 +240,8 @@ export function useDockerfileSource(
 ): DockerfileSourceController {
   const source = useDockerfileDraft({ port, locale, useFetchQueryHook, describeFailure });
   const { snapshot, draft, setDraft, error } = source;
-  // No `translate`: this hook reads only `isDirty`, never the guard's translated leave-confirm, so
-  // the identity translator it used to pass was never called (and equals the guard's own default).
-  const { isDirty } = useDirtyGuardHook({ current: draft, original: snapshot ? (snapshot.contents ?? "") : null });
+  // `translate` words the guard's leave-confirm, which the Deployment shell asks on a tab switch.
+  const { isDirty, confirmLeave } = useDirtyGuardHook({ current: draft, original: snapshot ? (snapshot.contents ?? "") : null }, { translate: t });
 
   const { copied, copy } = useDockerfileCopy({ draft, writeClipboard });
   const save = useDockerfileSave({ port, locale, source, useFetchMutationHook, readSaveConflict, describeFailure });
@@ -249,6 +251,7 @@ export function useDockerfileSource(
     draft,
     setDraft,
     isDirty,
+    ...(confirmLeave ? { confirmLeave: () => confirmLeave() } : {}),
     error,
     ...save,
     copied,

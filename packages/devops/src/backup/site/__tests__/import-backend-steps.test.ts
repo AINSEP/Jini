@@ -108,6 +108,11 @@ describe("owner setup, slug and view", () => {
     expect(importSiteSlug({ displayName: "日本語", host: host() })).toBe("imported-site");
     expect(() => importSiteSlug({ displayName: "Bad Slug", host: host({ assertPortableName }) })).toThrow("not portable");
   });
+  it("accepts a site title that ends in a period or space, since the folder name is the slug", () => {
+    const assertPortableName = ({ name }: { name: string }) => { if (/[. ]$/.test(name)) throw new Error("not portable"); };
+    expect(importSiteSlug({ displayName: "Acme Inc.", host: host({ assertPortableName }) })).toBe("acme-inc");
+    expect(importSiteSlug({ displayName: "Acme . ", host: host({ assertPortableName }) })).toBe("acme");
+  });
   it("builds the owner-setup link under the caller's setupBase only while setup is pending", () => {
     expect(siteImportView({ row: row(), setupBase: "/imports" }).setupUrl).toBe("/imports/imp-1/owner");
     expect(siteImportView({ row: row({ status: "ready" }), setupBase: "/imports" }).setupUrl).toBeUndefined();

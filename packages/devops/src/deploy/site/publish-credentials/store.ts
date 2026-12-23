@@ -1,3 +1,4 @@
+import { ToolInputError } from "@jini-ai/core";
 import type { VendorCredentialSetRecord } from "@jini-ai/core/contracts/site/vendor-credentials";
 import type { CredentialProjectHalf } from "@jini-ai/core/contracts/site/credential-project-half";
 import {
@@ -462,6 +463,8 @@ export async function deletePublishCredential(deps: {
  * call without a basis after verification; those calls safely do nothing because reading a fresh
  * basis here would silently attach an old probe's account to a replacement credential.
  * Written in the owning site/project store, with no envelope/default/timestamp changes.
+ * A site reading a shared key through its attached-only view cannot write the owner's row; that
+ * refusal is a skipped heal, not an error, because the label is display-only and the save stands.
  * @returns The committed basis, or null when no conditional heal was possible.
  */
 export async function healAccountLabel(deps: { repo: VendorCredentialSetRepoPort }, input: {
@@ -469,8 +472,14 @@ export async function healAccountLabel(deps: { repo: VendorCredentialSetRepoPort
 }): Promise<{ id: UUID; revision: number } | null> {
   if (!input.expectedBasis || input.expectedBasis.id !== input.id) return null;
   const owner = await ownerOf(deps.repo, input);
-  return owner.repo.updateAccountLabelIfRevision({ workspaceId: owner.workspaceId, id: input.id,
-    accountLabel: input.accountLabel, expectedRevision: input.expectedBasis.revision });
+  try {
+    return await owner.repo.updateAccountLabelIfRevision({ workspaceId: owner.workspaceId, id: input.id,
+      accountLabel: input.accountLabel, expectedRevision: input.expectedBasis.revision });
+  } catch (error) {
+    // The attached view refuses every write with a ToolInputError; storage failures are other types.
+    if (error instanceof ToolInputError) return null;
+    throw error;
+  }
 }
 
 /** Jini checks exact ownership before opening. Keep the typed error used by HTTP and daemon

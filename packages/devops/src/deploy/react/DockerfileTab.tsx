@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import type { agentHandle } from "@jini-ai/core/agent-handles";
 import { LayersIcon } from "./deployment-visuals.js";
 import type { DockerfileSourceController } from "./hooks/use-dockerfile-source.hooks.js";
@@ -42,13 +43,10 @@ import { type Translate } from '@jini-ai/core/text';
  * in a new second line that names the Save button specifically, since a reader who has just watched
  * this tab grow a Save button has a new, reasonable reason to wonder whether it also rebuilds.
  *
- * `useDirtyGuard` is wired for the one form of "leaving with unsaved changes" this tab can protect
- * against on its own — closing or reloading the browser tab (`beforeunload`). It is deliberately NOT
- * wired to `TabBar`'s own tab-switch or to sidebar navigation: `Deployment.tsx`'s `deploymentTabPanel`
- * unmounts this component when the operator switches to another of the five tabs, same as leaving any
- * other screen in this admin, and NO editor screen in this app guards THAT kind of navigation today
- * (only in-app "back" links some screens wire individually) — extending that pattern app-wide is a
- * separate, larger decision than "make this one tab editable."
+ * `useDirtyGuard` covers closing or reloading the browser tab (`beforeunload`). `Deployment.tsx`
+ * also unmounts this component when the operator switches to another Deployment tab, which would
+ * drop the draft, so the tab hands its `confirmLeave` to that shell through `leaveGuardRef`.
+ * Sidebar navigation is still not guarded here.
  */
 export interface DockerfileTabProps {
   useDockerfileSourceHook(): DockerfileSourceController;
@@ -56,6 +54,8 @@ export interface DockerfileTabProps {
   dockerfileLineCountLabel(required: { translate: Translate; count: number }, optional?: Record<string, never>): string;
   agentHandle: typeof agentHandle;
   lineIcon: { viewBox: string; fill: string; stroke: string; strokeWidth: number; strokeLinecap: "round"; strokeLinejoin: "round"; "aria-hidden": true };
+  /** Filled while this tab is mounted with its leave-confirm; `Deployment` asks it before a tab switch. */
+  leaveGuardRef?: { current: (() => boolean) | null };
 }
 
 /** How many lines the editor's current draft has. A trailing newline is not a line, hence the
@@ -274,9 +274,14 @@ function DockerfileEditorActions({ controller, hasContent, download, dockerfileL
 }
 
 export function DockerfileTab(props: DockerfileTabProps) {
-  const { useDockerfileSourceHook, download, dockerfileLineCountLabel, agentHandle, lineIcon } = props;
+  const { useDockerfileSourceHook, download, dockerfileLineCountLabel, agentHandle, lineIcon, leaveGuardRef } = props;
   const controller = useDockerfileSourceHook();
-  const { snapshot, error, t } = controller;
+  const { snapshot, error, t, confirmLeave } = controller;
+  useEffect(() => {
+    if (!leaveGuardRef) return undefined;
+    leaveGuardRef.current = confirmLeave ?? null;
+    return () => { leaveGuardRef.current = null; };
+  });
   const errorNotice = error ? (
     <div
       className="notice error"
