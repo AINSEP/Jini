@@ -52,6 +52,17 @@ describe('L5-injected-edge', () => {
     expect(gate()).toEqual([]);
   });
 
+  it('allows the deprecated diagnostics forwarder to reach observability, and nothing else', () => {
+    manifest('observability');
+    manifest('diagnostics', { dependencies: { '@jini-ai/observability': '*' } });
+    put('packages/diagnostics/src/index.ts', "export * from '@jini-ai/observability';");
+    expect(gate()).toEqual([]);
+
+    put('packages/diagnostics/src/bad.ts', "export * from '@jini-ai/platform';");
+    put('packages/daemon/src/bad.ts', "import '@jini-ai/observability';");
+    expect(gate()).toEqual([`${L5} packages/daemon/src/bad.ts`, `${L5} packages/diagnostics/src/bad.ts`]);
+  });
+
   it.each(['desktop-host', 'sidecar'])('allows %s to declare platform and import only its process entry', owner => {
     manifest(owner, { dependencies: { '@jini-ai/platform': '*' } });
     put(`packages/${owner}/src/process.ts`, "import '@jini-ai/platform/process';");

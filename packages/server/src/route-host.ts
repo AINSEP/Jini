@@ -23,12 +23,13 @@ export const packageVersion = (require('../package.json') as { readonly version:
 /** A standalone daemon supplies its own local incident sink when the host supplies no ports. */
 export function createLocalRouteErrors({ clock }: { clock: Clock }, _optional: Record<string, never> = {}): RouteErrorPorts {
   const observability = createNoopObservabilityPort({});
+  const randomHex = ({ bytes }: { bytes: number }): string => randomBytes(bytes).toString('hex');
   const reporter = createErrorReporter({
     catalog: createErrorCatalog({ sentences: [CORE_ERROR_SENTENCES], scopes: [] }),
-    ids: { newId: () => mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString('hex') }) },
+    ids: { newId: () => mintToolErrorId({ randomHex }) },
     clock, logger: createConsoleLogger({ prefix: '[@jini-ai/server]' }), observability,
     versions: { app: packageVersion, jini: packageVersion },
-  });
+  }, { randomHex });
   return { reporter, observability: { trackOperation: observability.trackOperation } };
 }
 

@@ -15,4 +15,5 @@ Records that are lost are now counted and shown.
 - A log record or line too long for its size limit is cut and marked ` [cut]` instead of dropped, and
   `cutCount` on the log buffer and file sinks says how often.
 - When the host's ID port fails, the error reporter mints a unique ID rather than giving every such
-  failure the same one, and the SQLite trace store does the same for a row that arrives without one.
+  failure the same one, if the host passes it a `randomHex` source. The SQLite trace store does the
+  same for a row that arrives without one.

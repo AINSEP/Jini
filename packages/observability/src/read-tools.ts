@@ -20,18 +20,9 @@ export interface ReadToolSources {
   readonly serverLogs?: ServerLogSourcePort | undefined;
 }
 
-interface ReadToolText {
-  readonly suffix: string;
-  readonly purpose: string;
-  readonly what: string;
-  readonly useWhen: string;
-  readonly dontUse: string;
-  readonly returns: string;
-  readonly keywords: string;
-  readonly example: string;
-}
+type ToolText = Omit<AgentToolDefinition, "inputSchema">;
 
-const ROWS = "{ rows, truncated, recording? }. recording: false means nothing records this yet";
+const READ = { permission: "system.read" } as const;
 const NO_REASON = "no reason given";
 
 /** A failed job with no code says so, as the page does; a blank would read as no error. */
@@ -41,162 +32,238 @@ function statedReasons(result: unknown): unknown {
   return { ...read, rows };
 }
 
-const TEXTS: readonly (ReadToolText & { readonly method: keyof ObservabilityReader })[] = [{
-  suffix: "examples", method: "readExamples",
-  purpose: "List single recorded occurrences of one kind and name of work.",
-  what: "Returns recent occurrences behind one timing row, each with its trace id.",
-  useWhen: "You have a kind and name from observability_read_timings and need occurrences of it to open.",
-  dontUse: "You want percentiles (use observability_read_timings) or the slowest work of any name (use observability_read_slowest).",
-  returns: "{ examples }, each with its duration, outcome, failed, attributes and traceId",
-  keywords: "examples, occurrences, samples of a request or query", example: "show me some calls of that query",
-}, {
-  suffix: "trace_spans", method: "readTraceSpans",
-  purpose: "List every recorded step of one trace.",
-  what: "Returns the spans stored under one trace id, oldest first.",
-  useWhen: "You have a traceId and need everything that happened inside it, as a tree.",
-  dontUse: "You have no traceId yet (use observability_read_slowest or observability_read_examples).",
-  returns: "{ spans, truncated }; parentSpanId rebuilds the tree",
-  keywords: "trace, spans, waterfall, steps", example: "what happened inside that request?",
-}, {
-  suffix: "launches", method: "readLaunches",
-  purpose: "List the times the app was started and how each run of it ended.",
-  what: "Returns one row per process start, newest first.",
-  useWhen: "The user asks when the app started or whether it ended unexpectedly, or you need to compare versions.",
-  dontUse: "You want crash details (use observability_read_crashes).",
-  returns: "{ launches, truncated } with version, system, times and status (stopped, running, ended_unexpectedly, unknown)",
-  keywords: "launches, restarts, versions, ended unexpectedly", example: "when did the app last restart?",
-}, {
-  suffix: "ai_runs", method: "readAiRuns",
-  purpose: "List AI runs with their agent, model, tokens, waits, tool calls and outcome.",
-  what: "Returns one row per AI run.",
-  useWhen: "The user asks about particular AI runs that were slow, failed or used many tokens.",
-  dontUse: "You want figures per agent or model (use observability_read_ai_totals).",
-  returns: `${ROWS}. null means not known, never zero`,
-  keywords: "ai runs, agent, model, tokens, retries, slow reply", example: "why did the last AI run take so long?",
-}, {
-  suffix: "ai_totals", method: "readAiTotals",
-  purpose: "Summarize AI runs per agent and model: counts, failures, tokens and waits.",
-  what: "Returns one row per agent and model over the range.",
-  useWhen: "The user asks which agent or model is slow, failing or using the most tokens.",
-  dontUse: "You want single runs (use observability_read_ai_runs).",
-  returns: `${ROWS}; percentiles are null when no run had the value`,
-  keywords: "ai totals, usage by model, token totals", example: "which model used the most tokens this week?",
-}, {
-  suffix: "error_groups", method: "readErrorGroups",
-  purpose: "List errors grouped by likely cause, with counts and where they were thrown.",
-  what: "Returns one row per group of errors that look like one cause.",
-  useWhen: "The user asks what is failing, what broke after an update or how often something fails.",
-  dontUse: "You need one group's single occurrences (use observability_read_error_occurrences) or log lines (use system_read_server_logs).",
-  returns: `${ROWS}. A group with groupedBy "operation" is rougher and can hold two faults; message is null when the app saves no text`,
-  keywords: "errors, failures, exceptions, what is broken", example: "what has been failing today?",
-}, {
-  suffix: "error_occurrences", method: "readErrorOccurrences",
-  purpose: "List single errors of one error group.",
-  what: "Returns the stored errors of one group.",
-  useWhen: "You have a groupId from observability_read_error_groups and need each error, its operation or its trace.",
-  dontUse: "You have no groupId yet (use observability_read_error_groups).",
-  returns: `${ROWS}; message and stack hold only types and locations when the app saves no text`,
-  keywords: "error occurrences, stack, when did it fail", example: "show each time that error happened",
-}, {
-  suffix: "error", method: "readError",
-  purpose: "Look up one error by its ERR id, with its steps and the server log lines around it.",
-  what: "Returns the saved error for one id, the steps of its trace and related server log lines.",
-  useWhen: "The user quotes an error id (it starts with ERR), or you have one from a log line or another read.",
-  dontUse: "You have no error id (use observability_read_error_groups).",
-  returns: `{ row, outcome, steps?, serverLogs?, recording? }. outcome "expired": the age or size limit removed it. "unknown": nothing is stored under the id, and it cannot be told whether it was ever saved. serverLogs.matchedBy "time" means the lines were only logged around the same time`,
-  keywords: "error id, reference, look up an error, ERR", example: "what was error ERR-1234?",
-}, {
-  suffix: "crashes", method: "readCrashes",
-  purpose: "List processes that ended without being asked to.",
-  what: "Returns one row per crash.",
-  useWhen: "The user says the app closed, died or restarted on its own.",
-  dontUse: "You want errors the app survived (use observability_read_error_groups).",
-  returns: `${ROWS}. A crash whose handler never ran has no error facts`,
-  keywords: "crash, crashed, closed by itself, killed", example: "why did the app close?",
-}, {
-  suffix: "resource_samples", method: "readResourceSamples",
-  purpose: "List single readings of memory and processor use.",
-  what: "Returns the recorded readings.",
-  useWhen: "You need exact readings over a short range.",
-  dontUse: "The range is long; the row limit cuts it (use observability_read_resource_series).",
-  returns: ROWS,
-  keywords: "memory, processor, cpu, readings", example: "what was memory use just before the freeze?",
-}, {
-  suffix: "resource_series", method: "readResourceSeries",
-  purpose: "Chart memory and processor use over time, averaged and peak per stretch of time.",
-  what: "Returns readings gathered into stretches of bucketMs milliseconds.",
-  useWhen: "The user asks whether memory or processor use is growing or high.",
-  dontUse: "You need exact single readings (use observability_read_resource_samples).",
-  returns: `${ROWS}; each row has the average and peak for one process role, not a total`,
-  keywords: "memory over time, cpu usage, leak, growing", example: "is memory use growing?",
-}, {
-  suffix: "freezes", method: "readFreezes",
-  purpose: "List the times a process stopped responding and for how long.",
-  what: "Returns the recorded freezes.",
-  useWhen: "The user says the app hangs, freezes or stops responding.",
-  dontUse: "A single request is slow but the app still answers (use observability_read_slowest).",
-  returns: ROWS,
-  keywords: "freeze, hang, unresponsive, stuck", example: "did the app freeze today?",
-}, {
-  suffix: "jobs", method: "readJobs",
-  purpose: "List background jobs at their latest state, with waits and stuck jobs.",
-  what: "Returns one row per job attempt.",
-  useWhen: "The user asks about particular background jobs that failed, wait or are stuck.",
-  dontUse: "You want the size of the backlog (use observability_read_job_totals; do not count these rows).",
-  returns: `${ROWS}. errorCode '${NO_REASON}' means a failed job's app reported none`,
-  keywords: "jobs, queue, background work, stuck job", example: "which jobs failed?",
-}, {
-  suffix: "job_totals", method: "readJobTotals",
-  purpose: "Count background jobs waiting, running, stuck and ended.",
-  what: "Returns the backlog now and the jobs that ended in the range.",
-  useWhen: "The user asks how big the queue is or whether jobs are keeping up.",
-  dontUse: "You want the jobs themselves (use observability_read_jobs).",
-  returns: "{ queued, running, stuck, oldestQueuedAt, succeeded, failed, canceled, interrupted, truncated, recording? }",
-  keywords: "queue size, backlog, job counts", example: "how many jobs are waiting?",
-}, {
-  suffix: "startup_steps", method: "readStartupSteps",
-  purpose: "List how long each step of starting the app took.",
-  what: "Returns the recorded start-up steps; launchId ties one start together.",
-  useWhen: "The user asks why the app is slow to start.",
-  dontUse: "You want request or page timings (use observability_read_timings).",
-  returns: ROWS,
-  keywords: "startup, launch time, slow to start", example: "why does the app take so long to start?",
-}, {
-  suffix: "page_paints", method: "readPagePaints",
-  purpose: "List how single page views felt: paint, first byte, interaction delay and layout shift.",
-  what: "Returns one row per page view.",
-  useWhen: "You need single views of a page.",
-  dontUse: "You want figures per page; the row limit would skew them (use observability_read_page_paint_totals).",
-  returns: `${ROWS}. A figure is null when the browser did not report it`,
-  keywords: "page views, paint, layout shift", example: "show recent views of the settings page",
-}, {
-  suffix: "page_paint_totals", method: "readPagePaintTotals",
-  purpose: "Report how fast each page felt over all its views: typical and slow figures.",
-  what: "Returns one row per page, with p50 (typical) and p95 (slow) and how many views each rests on.",
-  useWhen: "The user asks which pages feel slow or jumpy.",
-  dontUse: "You want server request times (use observability_read_timings).",
-  returns: `${ROWS}. Treat a figure with few samples as weak`,
-  keywords: "page speed, slow page, first contentful paint, interaction", example: "which page is slowest to appear?",
-}];
+/** Each text is a whole literal, so the description check can read it. The Arguments line repeats the route table. */
+const READER_TOOLS: readonly (readonly [keyof ObservabilityReader, ToolText])[] = [
+  ["readExamples", {
+    name: "observability_read_examples", sideEffects: "none", authorization: READ,
+    purpose: "List single recorded occurrences of one kind and name of work.",
+    description: `Returns recent occurrences behind one timing row, each with its trace id.
+Use when: You have a kind and name from observability_read_timings and need occurrences of it to open.
+Don't use when: You want percentiles (use observability_read_timings) or the slowest work of any name (use observability_read_slowest).
+Arguments: Required: kind, name. Optional: sinceIso, untilIso, appVersion, arch, limit. Times are ISO-8601; without sinceIso only the last 24 hours are read.
+Returns: { examples }, each with its duration, outcome, failed, attributes and traceId.
+Side effects: None; read-only.
+Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
+Keywords: examples, occurrences, samples of a request or query. Example requests: "show me some calls of that query"`,
+  }],
+  ["readTraceSpans", {
+    name: "observability_read_trace_spans", sideEffects: "none", authorization: READ,
+    purpose: "List every recorded step of one trace.",
+    description: `Returns the spans stored under one trace id, oldest first.
+Use when: You have a traceId and need everything that happened inside it, as a tree.
+Don't use when: You have no traceId yet (use observability_read_slowest or observability_read_examples).
+Arguments: Required: traceId. Optional: limit.
+Returns: { spans, truncated }; parentSpanId rebuilds the tree.
+Side effects: None; read-only.
+Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
+Keywords: trace, spans, waterfall, steps. Example requests: "what happened inside that request?"`,
+  }],
+  ["readLaunches", {
+    name: "observability_read_launches", sideEffects: "none", authorization: READ,
+    purpose: "List the times the app was started and how each run of it ended.",
+    description: `Returns one row per process start, newest first.
+Use when: The user asks when the app started or whether it ended unexpectedly, or you need to compare versions.
+Don't use when: You want crash details (use observability_read_crashes).
+Arguments: Optional: sinceIso, untilIso, appVersion, arch, limit. Times are ISO-8601; without sinceIso only the last 24 hours are read.
+Returns: { launches, truncated } with version, system, times and status (stopped, running, ended_unexpectedly, unknown).
+Side effects: None; read-only.
+Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
+Keywords: launches, restarts, versions, ended unexpectedly. Example requests: "when did the app last restart?"`,
+  }],
+  ["readAiRuns", {
+    name: "observability_read_ai_runs", sideEffects: "none", authorization: READ,
+    purpose: "List AI runs with their agent, model, tokens, waits, tool calls and outcome.",
+    description: `Returns one row per AI run.
+Use when: The user asks about particular AI runs that were slow, failed or used many tokens.
+Don't use when: You want figures per agent or model (use observability_read_ai_totals).
+Arguments: Optional: sinceIso, untilIso, appVersion, limit, agentId, model, outcome. Times are ISO-8601; without sinceIso only the last 24 hours are read.
+Returns: { rows, truncated, recording? }. recording: false means nothing records this yet. null means not known, never zero.
+Side effects: None; read-only.
+Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
+Keywords: ai runs, agent, model, tokens, retries, slow reply. Example requests: "why did the last AI run take so long?"`,
+  }],
+  ["readAiTotals", {
+    name: "observability_read_ai_totals", sideEffects: "none", authorization: READ,
+    purpose: "Summarize AI runs per agent and model: counts, failures, tokens and waits.",
+    description: `Returns one row per agent and model over the range.
+Use when: The user asks which agent or model is slow, failing or using the most tokens.
+Don't use when: You want single runs (use observability_read_ai_runs).
+Arguments: Optional: sinceIso, untilIso, appVersion, limit, agentId, model, outcome. Times are ISO-8601; without sinceIso only the last 24 hours are read.
+Returns: { rows, truncated, recording? }. recording: false means nothing records this yet; percentiles are null when no run had the value.
+Side effects: None; read-only.
+Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
+Keywords: ai totals, usage by model, token totals. Example requests: "which model used the most tokens this week?"`,
+  }],
+  ["readErrorGroups", {
+    name: "observability_read_error_groups", sideEffects: "none", authorization: READ,
+    purpose: "List errors grouped by likely cause, with counts and where they were thrown.",
+    description: `Returns one row per group of errors that look like one cause.
+Use when: The user asks what is failing, what broke after an update or how often something fails.
+Don't use when: You need one group's single occurrences (use observability_read_error_occurrences) or log lines (use system_read_server_logs).
+Arguments: Optional: sinceIso, untilIso, appVersion, limit, origins, excludeOrigins. Times are ISO-8601; without sinceIso only the last 24 hours are read.
+Returns: { rows, truncated, recording? }. recording: false means nothing records this yet. A group with groupedBy "operation" is rougher and can hold two faults; message is null when the app saves no text.
+Side effects: None; read-only.
+Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
+Keywords: errors, failures, exceptions, what is broken. Example requests: "what has been failing today?"`,
+  }],
+  ["readErrorOccurrences", {
+    name: "observability_read_error_occurrences", sideEffects: "none", authorization: READ,
+    purpose: "List single errors of one error group.",
+    description: `Returns the stored errors of one group.
+Use when: You have a groupId from observability_read_error_groups and need each error, its operation or its trace.
+Don't use when: You have no groupId yet (use observability_read_error_groups).
+Arguments: Required: groupId. Optional: sinceIso, untilIso, appVersion, limit. Times are ISO-8601; without sinceIso only the last 24 hours are read.
+Returns: { rows, truncated, recording? }. recording: false means nothing records this yet; message and stack hold only types and locations when the app saves no text.
+Side effects: None; read-only.
+Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
+Keywords: error occurrences, stack, when did it fail. Example requests: "show each time that error happened"`,
+  }],
+  ["readError", {
+    name: "observability_read_error", sideEffects: "none", authorization: READ,
+    purpose: "Look up one error by its ERR id, with its steps and the server log lines around it.",
+    description: `Returns the saved error for one id, the steps of its trace and related server log lines.
+Use when: The user quotes an error id (it starts with ERR), or you have one from a log line or another read.
+Don't use when: You have no error id (use observability_read_error_groups).
+Arguments: Required: errorId. No other fields.
+Returns: { row, outcome, steps?, serverLogs?, recording? }. outcome "expired": the age or size limit removed it. "unknown": nothing is stored under the id, and it cannot be told whether it was ever saved. serverLogs.matchedBy "time" means the lines were only logged around the same time.
+Side effects: None; read-only.
+Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
+Keywords: error id, reference, look up an error, ERR. Example requests: "what was error ERR-1234?"`,
+  }],
+  ["readCrashes", {
+    name: "observability_read_crashes", sideEffects: "none", authorization: READ,
+    purpose: "List processes that ended without being asked to.",
+    description: `Returns one row per crash.
+Use when: The user says the app closed, died or restarted on its own.
+Don't use when: You want errors the app survived (use observability_read_error_groups).
+Arguments: Optional: sinceIso, untilIso, appVersion, limit, roles. Times are ISO-8601; without sinceIso only the last 24 hours are read.
+Returns: { rows, truncated, recording? }. recording: false means nothing records this yet. A crash whose handler never ran has no error facts.
+Side effects: None; read-only.
+Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
+Keywords: crash, crashed, closed by itself, killed. Example requests: "why did the app close?"`,
+  }],
+  ["readResourceSamples", {
+    name: "observability_read_resource_samples", sideEffects: "none", authorization: READ,
+    purpose: "List single readings of memory and processor use.",
+    description: `Returns the recorded readings.
+Use when: You need exact readings over a short range.
+Don't use when: The range is long; the row limit cuts it (use observability_read_resource_series).
+Arguments: Optional: sinceIso, untilIso, appVersion, limit, roles. Times are ISO-8601; without sinceIso only the last 24 hours are read.
+Returns: { rows, truncated, recording? }. recording: false means nothing records this yet.
+Side effects: None; read-only.
+Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
+Keywords: memory, processor, cpu, readings. Example requests: "what was memory use just before the freeze?"`,
+  }],
+  ["readResourceSeries", {
+    name: "observability_read_resource_series", sideEffects: "none", authorization: READ,
+    purpose: "Chart memory and processor use over time, averaged and peak per stretch of time.",
+    description: `Returns readings gathered into stretches of bucketMs milliseconds.
+Use when: The user asks whether memory or processor use is growing or high.
+Don't use when: You need exact single readings (use observability_read_resource_samples).
+Arguments: Required: bucketMs. Optional: sinceIso, untilIso, appVersion, limit, roles. Times are ISO-8601; without sinceIso only the last 24 hours are read.
+Returns: { rows, truncated, recording? }. recording: false means nothing records this yet; each row has the average and peak for one process role, not a total.
+Side effects: None; read-only.
+Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
+Keywords: memory over time, cpu usage, leak, growing. Example requests: "is memory use growing?"`,
+  }],
+  ["readFreezes", {
+    name: "observability_read_freezes", sideEffects: "none", authorization: READ,
+    purpose: "List the times a process stopped responding and for how long.",
+    description: `Returns the recorded freezes.
+Use when: The user says the app hangs, freezes or stops responding.
+Don't use when: A single request is slow but the app still answers (use observability_read_slowest).
+Arguments: Optional: sinceIso, untilIso, appVersion, limit, roles. Times are ISO-8601; without sinceIso only the last 24 hours are read.
+Returns: { rows, truncated, recording? }. recording: false means nothing records this yet.
+Side effects: None; read-only.
+Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
+Keywords: freeze, hang, unresponsive, stuck. Example requests: "did the app freeze today?"`,
+  }],
+  ["readJobs", {
+    name: "observability_read_jobs", sideEffects: "none", authorization: READ,
+    purpose: "List background jobs at their latest state, with waits and stuck jobs.",
+    description: `Returns one row per job attempt.
+Use when: The user asks about particular background jobs that failed, wait or are stuck.
+Don't use when: You want the size of the backlog (use observability_read_job_totals; do not count these rows).
+Arguments: Optional: sinceIso, untilIso, appVersion, limit, states, stuckAfterMs. Times are ISO-8601; without sinceIso only the last 24 hours are read.
+Returns: { rows, truncated, recording? }. recording: false means nothing records this yet. errorCode 'no reason given' means a failed job's app reported none.
+Side effects: None; read-only.
+Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
+Keywords: jobs, queue, background work, stuck job. Example requests: "which jobs failed?"`,
+  }],
+  ["readJobTotals", {
+    name: "observability_read_job_totals", sideEffects: "none", authorization: READ,
+    purpose: "Count background jobs waiting, running, stuck and ended.",
+    description: `Returns the backlog now and the jobs that ended in the range.
+Use when: The user asks how big the queue is or whether jobs are keeping up.
+Don't use when: You want the jobs themselves (use observability_read_jobs).
+Arguments: Optional: sinceIso, untilIso, appVersion, stuckAfterMs. Times are ISO-8601; without sinceIso only the last 24 hours are read.
+Returns: { queued, running, stuck, oldestQueuedAt, succeeded, failed, canceled, interrupted, truncated, recording? }.
+Side effects: None; read-only.
+Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
+Keywords: queue size, backlog, job counts. Example requests: "how many jobs are waiting?"`,
+  }],
+  ["readStartupSteps", {
+    name: "observability_read_startup_steps", sideEffects: "none", authorization: READ,
+    purpose: "List how long each step of starting the app took.",
+    description: `Returns the recorded start-up steps; launchId ties one start together.
+Use when: The user asks why the app is slow to start.
+Don't use when: You want request or page timings (use observability_read_timings).
+Arguments: Optional: sinceIso, untilIso, appVersion, limit, roles, launchId. Times are ISO-8601; without sinceIso only the last 24 hours are read.
+Returns: { rows, truncated, recording? }. recording: false means nothing records this yet.
+Side effects: None; read-only.
+Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
+Keywords: startup, launch time, slow to start. Example requests: "why does the app take so long to start?"`,
+  }],
+  ["readPagePaints", {
+    name: "observability_read_page_paints", sideEffects: "none", authorization: READ,
+    purpose: "List how single page views felt: paint, first byte, interaction delay and layout shift.",
+    description: `Returns one row per page view.
+Use when: You need single views of a page.
+Don't use when: You want figures per page; the row limit would skew them (use observability_read_page_paint_totals).
+Arguments: Optional: sinceIso, untilIso, appVersion, limit. Times are ISO-8601; without sinceIso only the last 24 hours are read.
+Returns: { rows, truncated, recording? }. recording: false means nothing records this yet. A figure is null when the browser did not report it.
+Side effects: None; read-only.
+Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
+Keywords: page views, paint, layout shift. Example requests: "show recent views of the settings page"`,
+  }],
+  ["readPagePaintTotals", {
+    name: "observability_read_page_paint_totals", sideEffects: "none", authorization: READ,
+    purpose: "Report how fast each page felt over all its views: typical and slow figures.",
+    description: `Returns one row per page, with p50 (typical) and p95 (slow) and how many views each rests on.
+Use when: The user asks which pages feel slow or jumpy.
+Don't use when: You want server request times (use observability_read_timings).
+Arguments: Optional: sinceIso, untilIso, appVersion, limit. Times are ISO-8601; without sinceIso only the last 24 hours are read.
+Returns: { rows, truncated, recording? }. recording: false means nothing records this yet. Treat a figure with few samples as weak.
+Side effects: None; read-only.
+Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
+Keywords: page speed, slow page, first contentful paint, interaction. Example requests: "which page is slowest to appear?"`,
+  }],
+];
 
-const EXPORT_STATUS: ReadToolText = {
-  suffix: "export_status",
+const EXPORT_STATUS: ToolText = {
+  name: "observability_read_export_status", sideEffects: "none", authorization: READ,
   purpose: "Report whether recorded data is being sent to an outside monitoring service and how the last attempt went.",
-  what: "Returns the state of each configured exporter. It never includes addresses or secrets.",
-  useWhen: "The user asks whether export is on, working or dropping data.",
-  dontUse: "You want the recorded data itself (use the other observability_read tools).",
-  returns: "{ exporters: [{ providerId, enabled, lastExport: { outcome, at, host, errorClass?, statusCode? } | null, dropped, refused? }] }",
-  keywords: "export, sentry, opentelemetry, sending, monitoring service", example: "is our data reaching the monitoring service?",
+  description: `Returns the state of each configured exporter. It never includes addresses or secrets.
+Use when: The user asks whether export is on, working or dropping data.
+Don't use when: You want the recorded data itself (use the other observability_read tools).
+Arguments: Takes no arguments.
+Returns: { exporters: [{ providerId, enabled, lastExport: { outcome, at, host, errorClass?, statusCode? } | null, dropped, refused? }] }.
+Side effects: None; read-only.
+Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
+Keywords: export, sentry, opentelemetry, sending, monitoring service. Example requests: "is our data reaching the monitoring service?"`,
 };
 
-const LOSSES: ReadToolText = {
-  suffix: "losses",
+const LOSSES: ToolText = {
+  name: "observability_read_losses", sideEffects: "none", authorization: READ,
   purpose: "Report how many records were made and then lost before they could be saved.",
-  what: "Returns one count for this app since it started. It does not include records an outside service missed.",
-  useWhen: "Figures look short, or the user asks whether anything went unrecorded.",
-  dontUse: "You want what an outside service missed (use observability_read_export_status).",
-  returns: "{ notSaved }",
-  keywords: "lost records, dropped records, missing data, incomplete counts", example: "did we lose any records?",
+  description: `Returns one count for this app since it started. It does not include records an outside service missed.
+Use when: Figures look short, or the user asks whether anything went unrecorded.
+Don't use when: You want what an outside service missed (use observability_read_export_status).
+Arguments: Takes no arguments.
+Returns: { notSaved }.
+Side effects: None; read-only.
+Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
+Keywords: lost records, dropped records, missing data, incomplete counts. Example requests: "did we lose any records?"`,
 };
 
 const stringArray = { type: "array", items: { type: "string" }, maxItems: 50 };
@@ -217,47 +284,23 @@ const SCHEMAS: Readonly<Record<QueryKey, Readonly<Record<string, unknown>>>> = {
 
 const argumentName = (key: QueryKey): string => ARGUMENT[key] ?? key;
 
-function argumentsText({ keys, required = [] }: ReadDefinition): string {
-  const list = (chosen: readonly QueryKey[]) => chosen.map(argumentName).join(", ");
-  const optional = keys.filter(key => !required.includes(key));
-  const needed = required.length ? `Required: ${list(required)}. ` : "";
-  const ranged = keys.includes("since") ? " Times are ISO-8601; without sinceIso only the last 24 hours are read." : "";
-  return `${needed}${optional.length ? `Optional: ${list(optional)}.` : "No other fields."}${ranged}`;
-}
-
-function definition(tool: ReadToolText, { args, schema }: { args: string; schema: Record<string, unknown> }): AgentToolDefinition {
-  return {
-    name: `observability_read_${tool.suffix}`, purpose: tool.purpose,
-    description: `${tool.what}
-Use when: ${tool.useWhen}
-Don't use when: ${tool.dontUse}
-Arguments: ${args}
-Returns: ${tool.returns}.
-Side effects: None; read-only.
-Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
-Keywords: ${tool.keywords}. Example requests: "${tool.example}"`,
-    sideEffects: "none", authorization: { permission: "system.read" },
-    inputSchema: schema,
-  };
-}
-
 /** The route table says which arguments each read takes, so the page and the tools agree. */
 const readOf = (method: keyof ObservabilityReader): ReadDefinition => READS.find(read => read.method === method)!;
 
-function readDefinition(tool: ReadToolText & { readonly method: keyof ObservabilityReader }): AgentToolDefinition {
-  const read = readOf(tool.method);
+function readDefinition([method, tool]: readonly [keyof ObservabilityReader, ToolText]): AgentToolDefinition {
+  const read = readOf(method);
   const required = (read.required ?? []).map(argumentName);
-  return definition(tool, { args: argumentsText(read), schema: {
+  return { ...tool, inputSchema: {
     type: "object", additionalProperties: false,
     properties: Object.fromEntries(read.keys.map(key => [argumentName(key), SCHEMAS[key]])),
     ...(required.length ? { required } : {}),
-  } });
+  } };
 }
 
 export const readToolCatalog: readonly AgentToolDefinition[] = [
-  ...TEXTS.map(readDefinition),
-  ...[EXPORT_STATUS, LOSSES].map(read =>
-    definition(read, { args: "Takes no arguments.", schema: { type: "object", additionalProperties: false, properties: {} } })),
+  ...READER_TOOLS.map(readDefinition),
+  ...[EXPORT_STATUS, LOSSES].map(tool =>
+    ({ ...tool, inputSchema: { type: "object", additionalProperties: false, properties: {} } })),
 ];
 
 export const readToolNames: readonly string[] = readToolCatalog.map(tool => tool.name);
@@ -347,8 +390,8 @@ function withLogs(run: Run, logs: ServerLogSourcePort): Run {
 /** The read tools this host can serve, by name. */
 export function readToolRunners({ reader, readExportStatus, readLosses, serverLogs }: ReadToolSources): ReadonlyMap<string, Run> {
   const runners = new Map<string, Run>();
-  for (const { suffix, method } of TEXTS) {
-    if (reader && typeof reader[method] === "function") runners.set(`observability_read_${suffix}`, readerTool({ method, reader }));
+  for (const [method, { name }] of READER_TOOLS) {
+    if (reader && typeof reader[method] === "function") runners.set(name, readerTool({ method, reader }));
   }
   const lookup = runners.get("observability_read_error");
   if (lookup && serverLogs) runners.set("observability_read_error", withLogs(lookup, serverLogs));

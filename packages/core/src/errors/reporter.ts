@@ -45,6 +45,9 @@ export interface ErrorReporterOptions {
   readonly redaction?: SecretRedactionOptions;
   /** A reporter bound to one request, run, or job may share this token across its boundaries. */
   readonly occurrence?: object;
+  /** Cryptographic entropy for a stand-in ID when the ID port fails, so each failure still gets its own
+   * reference. Core reads no ambient random source: without this the record carries `UNAVAILABLE_ERROR_ID`. */
+  readonly randomHex?: (required: { bytes: number }) => string;
 }
 interface IncidentDetails { label: string; time: string | undefined }
 
@@ -208,6 +211,7 @@ const MAX_ATTRIBUTES = 16;
 interface ReporterContext {
   readonly ports: ErrorReporterPorts; readonly redaction: SecretRedactionOptions; readonly describer: ErrorDescriber;
   readonly occurrence: object | undefined;
+  readonly randomHex: ErrorReporterOptions['randomHex'];
   readonly reported: WeakMap<object, WeakMap<object, IncidentReceipt>>;
   readonly reporting: WeakMap<object, IncidentReceipt>;
 }
@@ -353,7 +357,7 @@ function recordIncident(required: IncidentInput, optional: RecordFailureOptions 
   const incidents = incidentsFor({ context, occurrence: optional.occurrence ?? context.occurrence });
   const prior = key === undefined ? undefined : context.reporting.get(key) ?? incidents?.get(key);
   if (prior !== undefined) return prior;
-  const errorId = optional.errorId ?? newIncidentId(context.ports.ids);
+  const errorId = optional.errorId ?? newIncidentId(context);
   const details: IncidentDetails = { label: 'Error', time: undefined };
   const incident = new IncidentReceipt({ errorId, details });
   publishIncident({ input: required, key, incidents, incident, details }, optional);
@@ -361,14 +365,13 @@ function recordIncident(required: IncidentInput, optional: RecordFailureOptions 
 }
 
 /** A failing ID port must not give unrelated incidents one shared ID, so another is minted here. */
-function newIncidentId(ids: IdGenerator): string {
-  return attempt<string | undefined>({ read: () => ids.newId(), fallback: undefined })
-    ?? attempt({ read: () => mintToolErrorId({ randomHex: runtimeRandomHex }), fallback: UNAVAILABLE_ERROR_ID });
+function newIncidentId({ ports, randomHex }: ReporterContext): string {
+  return attempt<string | undefined>({ read: () => ports.ids.newId(), fallback: undefined }) ?? standInId({ randomHex });
 }
 
-function runtimeRandomHex({ bytes }: { bytes: number }): string {
-  const values = globalThis.crypto.getRandomValues(new Uint8Array(bytes));
-  return Array.from(values, value => value.toString(16).padStart(2, '0')).join('');
+function standInId({ randomHex }: Pick<ReporterContext, 'randomHex'>): string {
+  if (randomHex === undefined) return UNAVAILABLE_ERROR_ID;
+  return attempt({ read: () => mintToolErrorId({ randomHex }), fallback: UNAVAILABLE_ERROR_ID });
 }
 
 /** Keep the incident visible to a reentrant sink while the host record and tracker copy are written. */
@@ -489,7 +492,7 @@ export function createErrorReporter(required: ErrorReporterPorts, optional: Erro
   // The catalog's codes and labelled classes extend what a record may name; a catalog whose
   // vocabulary cannot be read still leaves the built-in describer.
   const describer = attempt<ErrorDescriber>({ read: () => createErrorDescriber(required.catalog.describerVocabulary()), fallback: { describeErrorParts, describeErrorForLog } });
-  const context: ReporterContext = { ports: required, redaction: optional.redaction ?? {}, describer, occurrence: optional.occurrence, reported: new WeakMap(), reporting: new WeakMap() };
+  const context: ReporterContext = { ports: required, redaction: optional.redaction ?? {}, describer, occurrence: optional.occurrence, randomHex: optional.randomHex, reported: new WeakMap(), reporting: new WeakMap() };
   return {
     describe: (args, options = {}) => describeFailure({ context, ...args }, options),
     record: (args, options = {}) => {

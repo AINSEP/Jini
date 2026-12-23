@@ -51,12 +51,17 @@
       "./react/styles.css": "browser",
       "./browser": "browser"
     },
-    "runtime": "node",
+    "runtime": "universal",
     "isolation": {
       "entries": {
         "./console-tee": "logging",
-        "./log-file": "logging"
-      }
+        "./log-file": "logging",
+        "./react": "client"
+      },
+      "shared": [
+        "src/routes/read-table.ts",
+        "src/server-logs/read-server-logs.ts"
+      ]
     },
     "optionalPeerEntries": {
       "kysely": [

@@ -8,14 +8,6 @@ export class InvalidObservabilityExportTarget extends Error {
   readonly code = 'observability_export_target_refused';
 }
 
-/** The only headers that may be saved with a value: they name a format or a data set, never a
- * sign-in. Every other header may sign in (services use names of their own), so it names a secret. */
-const PLAIN_HEADERS = new Set([
-  'accept', 'content-type', 'user-agent', 'x-axiom-dataset', 'x-honeycomb-dataset', 'x-scope-orgid',
-]);
-/** Where plain http:// stays on this computer. Anywhere else the secret would travel unencrypted. */
-const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
-
 function address(endpoint: string): URL {
   let url: URL;
   try {
@@ -23,7 +15,9 @@ function address(endpoint: string): URL {
   } catch {
     throw new InvalidObservabilityExportTarget('The export address is not a complete web address.');
   }
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && LOOPBACK.has(url.hostname))) {
+  // Where plain http:// stays on this computer. Anywhere else the secret would travel unencrypted.
+  const loopback = new Set(['localhost', '127.0.0.1', '[::1]']);
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback.has(url.hostname))) {
     throw new InvalidObservabilityExportTarget(
       'The export address must start with https://. http:// is allowed only for localhost, 127.0.0.1 and [::1].',
     );
@@ -53,7 +47,12 @@ function requireSecretName(credentialRef: string | null): void {
 function requireSafeHeader(name: string, header: ObservabilityExportHeader): void {
   if (holdsSecret(name)) throw new InvalidObservabilityExportTarget('An export header name looks like a secret.');
   if (!('value' in header)) return requireSecretName(header.credentialRef);
-  if (!PLAIN_HEADERS.has(name.toLowerCase()) || holdsSecret(header.value)) {
+  // The only headers that may be saved with a value: they name a format or a data set, never a
+  // sign-in. Every other header may sign in (services use names of their own), so it names a secret.
+  const plain = new Set([
+    'accept', 'content-type', 'user-agent', 'x-axiom-dataset', 'x-honeycomb-dataset', 'x-scope-orgid',
+  ]);
+  if (!plain.has(name.toLowerCase()) || holdsSecret(header.value)) {
     throw new InvalidObservabilityExportTarget(
       `The export header "${name}" must name a stored secret instead of holding a value.`,
     );

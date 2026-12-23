@@ -194,9 +194,11 @@ describe('never throws', () => {
     return { ids: createSequenceIds({ ids: [ID] }), clock: createFixedClock({ iso: NOW }), logger, observability, catalog, versions: { app: '4.2.0', jini: '0.7.2' }, entries, reports };
   };
   const boom = (): never => { throw new Error('port down'); };
+  let minted = 0;
+  const randomHex = ({ bytes }: { bytes: number }): string => (++minted).toString(16).padStart(bytes * 2, '0');
   const run = (overrides: Partial<ErrorReporterPorts>) => {
     const base = ports();
-    const described = createErrorReporter({ ...base, ...overrides }).describe({ error: new Error('x'), step: STEP, operation: OPERATION, tracker, scope: 'members', fallback }, { audience: 'signed-in' });
+    const described = createErrorReporter({ ...base, ...overrides }, { randomHex }).describe({ error: new Error('x'), step: STEP, operation: OPERATION, tracker, scope: 'members', fallback }, { audience: 'signed-in' });
     return { described, entries: base.entries, reports: base.reports };
   };
 
@@ -229,7 +231,7 @@ describe('never throws', () => {
 
   test('a failing ID port gives each failure its own reference', () => {
     const base = ports();
-    const reporter = createErrorReporter({ ...base, ids: { newId: boom } });
+    const reporter = createErrorReporter({ ...base, ids: { newId: boom } }, { randomHex });
     const reference = () => tryRecordFailureReference({ error: new Error('x'), step: STEP, operation: OPERATION }, { reporter });
     const first = reference();
     const second = reference();
@@ -237,12 +239,10 @@ describe('never throws', () => {
     expect(base.entries.map(entry => entry.meta?.errorId)).toEqual([first, second]);
   });
 
-  test('with no random source either, the record carries the stand-in ID and UI boundaries get no reference', () => {
+  test.each([{ source: 'no', options: {} }, { source: 'a failing', options: { randomHex: boom } }])('with $source random source either, the record carries the stand-in ID and UI boundaries get no reference', ({ options }) => {
     const base = ports();
-    const reporter = createErrorReporter({ ...base, ids: { newId: boom } });
-    const random = vi.spyOn(globalThis.crypto, 'getRandomValues').mockImplementation(boom);
+    const reporter = createErrorReporter({ ...base, ids: { newId: boom } }, options);
     expect(tryRecordFailureReference({ error: new Error('x'), step: STEP, operation: OPERATION }, { reporter })).toBeUndefined();
-    random.mockRestore();
     expect(base.entries.map(entry => entry.meta?.errorId)).toEqual([UNAVAILABLE_ERROR_ID]);
   });
 
