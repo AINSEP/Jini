@@ -1,6 +1,7 @@
 import { usePersonalCliToolsSetting } from './PersonalCliToolsSwitch.hooks.js';
 import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { TabBar } from '@jini-ai/ui/tab-strip';
+import { agentHandleProps } from '@jini-ai/core/agent-handles';
 import { closeLightboxDialog, InfoTip, openLightboxDialog } from '@jini-ai/ui/admin-widgets';
 import { useChatSettingsView, type ChatAlwaysOnPort, type ChatHistoryCompactionPort, type ChatPermissionsPort, type ChatSettingsSection, type ChatStopOnExitPort } from './ChatSettingsDialog.hooks.js';
 import { ChatSettingsSegmented } from './ChatSettingsSegmented.js';
@@ -14,13 +15,15 @@ function SettingSwitch(required: {
   label: string; checked: boolean; disabled?: boolean | undefined; onChange: (checked: boolean) => void;
   description?: string | undefined; descriptionId: string; className?: string | undefined;
   tooltip?: string | undefined;
+  handle?: string | undefined;
 }) {
   const inputId = useId();
   return <div className={['jini-chat-settings-row', required.className].filter(Boolean).join(' ')}>
     <input id={inputId} type="checkbox" role="switch" className="jini-checkbox jini-chat-settings-switch"
       checked={required.checked} disabled={required.disabled}
       aria-describedby={[required.description ? required.descriptionId : '', required.tooltip ? `${required.descriptionId}-tooltip` : ''].filter(Boolean).join(' ') || undefined}
-      onChange={event => required.onChange(event.currentTarget.checked)} />
+      onChange={event => required.onChange(event.currentTarget.checked)}
+      {...agentHandleProps({}, { base: required.handle, role: 'checkbox', label: required.label })} />
     <div className="jini-chat-settings-text">
       <span className="jini-chat-settings-label-row">
         <label htmlFor={inputId} className="jini-chat-settings-label">{required.label}</label>
@@ -49,6 +52,8 @@ export function ChatSettingsDialog({ useChatSettingsViewHook = useChatSettingsVi
   stopOnExit?: ChatStopOnExitPort;
   /** A host control after the display groups (the dock's chat cleanup); absent shows nothing extra. */
   displayExtra?: ReactNode;
+  /** Base handle that makes the dialog's tabs addressable to agents, as `<base>-tab-<id>`. */
+  agentHandle?: string;
 }) {
   const vm = useChatSettingsViewHook(required);
   const dialogRef = useRef<HTMLDialogElement>(null), closeRef = useRef<HTMLButtonElement>(null), titleId = useId();
@@ -103,9 +108,24 @@ function renderDisplaySection(section: ReturnType<typeof useChatSettingsView>["d
   );
   return <fieldset key={section.key} className="jini-chat-settings-group">
     {section.label && <legend className="jini-chat-settings-legend">{section.label}</legend>}
-    {section.items.map(item => <SettingSwitch key={item.key} label={item.label} checked={!!item.checked}
-      disabled={item.disabled} onChange={item.change} description={item.hint} descriptionId={item.hintId} tooltip={item.tooltip} />)}
+    {section.items.map(renderDisplayItem)}
   </fieldset>;
+}
+
+function renderDisplayItem(item: ReturnType<typeof useChatSettingsView>["display"][number]["items"][number]) {
+  if (item.role === 'menuitem') return <SettingAction key={item.key} item={item} />;
+  return <SettingSwitch key={item.key} label={item.label} checked={!!item.checked} handle={item.handle}
+    disabled={item.disabled} onChange={item.change} description={item.hint} descriptionId={item.hintId} tooltip={item.tooltip} />;
+}
+
+/** A display row that does something instead of holding a value. */
+function SettingAction({ item }: { item: ReturnType<typeof useChatSettingsView>["display"][number]["items"][number] }) {
+  return <div className="jini-chat-settings-row">
+    <button type="button" className="jini-chat-settings-action" disabled={item.disabled} onClick={item.change}
+      aria-haspopup={item.hasPopup} aria-describedby={item.hint ? item.hintId : undefined}
+      {...agentHandleProps({}, { base: item.handle, role: 'button', label: item.label })}>{item.label}</button>
+    {item.hint && <p id={item.hintId} className="jini-chat-settings-description">{item.hint}</p>}
+  </div>;
 }
 
 /** The history compaction group: a switch with the warning in its info tip. */

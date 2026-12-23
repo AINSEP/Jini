@@ -1,5 +1,6 @@
 import type { ChatPersonalCliToolsPort } from './PersonalCliToolsSwitch.hooks.js';
 import { useId, useState } from 'react';
+import { agentSubHandle } from '@jini-ai/core/agent-handles';
 import { HISTORY_COMPACTION_INFO } from '../../core/history-compaction.js';
 
 /** Structural display port: hosts pass the very same actions used by their quick settings menu. */
@@ -9,7 +10,13 @@ export interface ChatSettingsSection {
   /** One help tip beside a radio group's legend, e.g. a bulleted line per option, in place of one per option. */
   tooltip?: string;
   items: readonly {
+    /** 'menuitemradio' is one choice of a group, 'menuitem' is a button that runs `onSelect` (opening
+     * another view, say); anything else is a switch. */
     key: string; label: string; role?: string; checked?: boolean; hint?: string;
+    /** Makes the control addressable to agents under this handle; absent publishes nothing. */
+    handle?: string;
+    /** Set on a button whose `onSelect` opens a dialog. */
+    hasPopup?: 'dialog';
     /** Interactive help for a switch row. Radio options share their section's `tooltip` instead. */
     tooltip?: string;
     disabled?: boolean; onSelect?: () => void;
@@ -69,6 +76,7 @@ export function useChatSettingsView(required: {
   alwaysOn?: ChatAlwaysOnPort | undefined;
   historyCompaction?: ChatHistoryCompactionPort | undefined;
   stopOnExit?: ChatStopOnExitPort | undefined;
+  agentHandle?: string | undefined;
 }, _optional: Record<string, never> = {}) {
   const t = required.t ?? ((key: string) => key), permissions = required.permissions;
   const id = useId();
@@ -78,7 +86,7 @@ export function useChatSettingsView(required: {
   const historyCompaction = historyCompactionView({ port: required.historyCompaction, t, descriptionId: `${id}-history-compaction` });
   const stopOnExit = stopOnExitView({ port: required.stopOnExit, t, descriptionId: `${id}-stop-on-exit` });
   const behaviorRow = permissions.capabilities.some(item => item.tab === 'behavior');
-  const tabs = settingsTabs({ behavior: !!(alwaysOn || historyCompaction || stopOnExit) || behaviorRow, t });
+  const tabs = settingsTabs({ behavior: !!(alwaysOn || historyCompaction || stopOnExit) || behaviorRow, t, base: required.agentHandle });
   return { t, permissions,
     ...activeTab({ tab, tabs }), tabs,
     setTab: (next: string) => setTab(tabs.find(entry => entry.id === next)?.id ?? 'display'),
@@ -105,9 +113,9 @@ export function useChatSettingsView(required: {
 }
 
 /** The behavior tab shows only when it has a row, so a host that offers none sees two tabs. */
-function settingsTabs({ behavior, t }: { behavior: boolean; t: (key: string) => string }) {
+function settingsTabs({ behavior, t, base }: { behavior: boolean; t: (key: string) => string; base: string | undefined }) {
   const ids: ChatSettingsTab[] = behavior ? ['display', 'permissions', 'behavior'] : ['display', 'permissions'];
-  return ids.map(id => ({ id, label: t(TAB_LABELS[id]) }));
+  return ids.map(id => ({ id, label: t(TAB_LABELS[id]), ...(base ? { handle: agentSubHandle({ base, action: `tab-${id}` }) } : {}) }));
 }
 
 /** Falls back to Display when the selected tab's last row went away. */

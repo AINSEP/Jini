@@ -46,6 +46,23 @@ describe('advanced chat settings', () => {
     expect(change).toHaveBeenCalledWith({ key: 'shell', enabled: false });
     expect(within(dialog).getByText('Permission changes apply to the next run.')).toBeTruthy();
   });
+  it('draws a menuitem as a button and publishes the handles the host supplies', async () => {
+    const user = userEvent.setup(), open = vi.fn(), blocked = vi.fn();
+    render(<ChatSettingsDialog open onClose={vi.fn()} agentHandle="chat-settings" displaySections={[{ key: 'keys', items: [
+      { key: 'keys', label: 'API keys', role: 'menuitem', hasPopup: 'dialog', handle: 'chat-api-keys', onSelect: open },
+      { key: 'locked', label: 'Locked', role: 'menuitem', disabled: true, onSelect: blocked },
+    ] }]} permissions={{ enabled: true, canEdit: true, capabilities: [], onChange: vi.fn() }} />);
+    const button = screen.getByRole('button', { name: 'API keys' });
+    expect(button).toHaveAttribute('data-agent-element', 'chat-api-keys');
+    expect(button).toHaveAttribute('aria-haspopup', 'dialog');
+    button.focus();
+    await user.keyboard('{Enter}');
+    expect(open).toHaveBeenCalledOnce();
+    await user.click(screen.getByRole('button', { name: 'Locked' }));
+    expect(blocked).not.toHaveBeenCalled();
+    expect(screen.getByRole('tab', { name: 'Agent permissions' })).toHaveAttribute('data-agent-element', 'chat-settings-tab-permissions');
+  });
+
   it('shows personal CLI settings and sends changes to the app settings owner', async () => {
     const user = userEvent.setup(), onChange = vi.fn();
     render(<ChatSettingsDialog open onClose={vi.fn()} displaySections={[]} permissions={{
