@@ -1,5 +1,6 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
+import { terminalReasonNotice } from '../../../core/run-events/entry.js';
 import type { ChatMessage } from '../../../core/index.js';
 import { clearExtEventRenderers, registerExtEventRenderer } from '../../ext-event-renderer-registry.js';
 import { MessageRow } from '../MessageRow.js';
@@ -66,4 +67,14 @@ it('does not headline a failure with the line a CLI prints as it starts', () => 
   }] };
   render(<MessageRow message={message} />);
   expect(screen.getByRole('status')).toHaveTextContent('exit 7 (AGENT_EXECUTION_FAILED)');
+});
+
+
+it('shows an output-limit notice below the saved partial answer', () => {
+  const event = terminalReasonNotice({ reason: 'output_limit', notice: { kind: 'status', label: 'Tool step limit' } });
+  expect(event).toMatchObject({ kind: 'status', code: 'output_limit' });
+  render(<MessageRow message={{ id: 'partial', role: 'assistant', content: 'Partial answer.', runStatus: 'succeeded',
+    events: event ? [event] : [] }} />);
+  expect(screen.getByText('Partial answer.')).toBeInTheDocument();
+  expect(screen.getByRole('status')).toHaveTextContent('The response reached its output limit.');
 });

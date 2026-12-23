@@ -131,9 +131,15 @@ export function terminalFailureParts({ message }: { message: ChatMessage }, _opt
   };
 }
 
+function outputLimitNotice(events: ChatMessage['events']): string | null {
+  const notice = events?.findLast(event => event.kind === 'status' && event.code === 'output_limit');
+  return notice?.kind === 'status' ? notice.label : null;
+}
+
 /** Terminal failure belongs to the message. Legacy resend instructions are display-only;
  * changing this copy must never execute or reopen an old terminal run. */
 export function terminalMessageNotice({ message }: { message: ChatMessage }, _optional = {}): string | null {
+  if (message.runStatus === 'succeeded') return outputLimitNotice(message.events);
   if (message.runStatus !== 'failed' && message.runStatus !== 'canceled') return null;
   const reason = message.runStatus === 'failed' ? savedFailureReason(message.events) : null;
   if (reason) return reason;

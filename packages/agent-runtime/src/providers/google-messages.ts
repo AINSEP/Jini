@@ -702,11 +702,9 @@ export async function runGoogleToolTurn(requiredArgs: Pick<GoogleTurnOptions, "a
 
   /** `'error'` (after reporting it) for a failed content-free turn, else the regular loop exit reason. */
   const turnExitReason = (outcome: Awaited<ReturnType<typeof runSingleGoogleRequest>>, turns: number) => {
-    if (!isFailedEmptyGoogleTurn({ toolTurns: turns, outcome })) {
-      return providerToolLoopExitReason({ requestsTools: true, toolCallCount: outcome.toolCalls.length, toolTurns: turns, maxToolTurns: maxToolTurns });
-    }
-    // Thinking can consume the entire output budget without producing any answer. Preserve
-    // the reason for operator diagnostics rather than turning a content-free response into stop.
+    const reason = providerToolLoopExitReason({ requestsTools: true, toolCallCount: outcome.toolCalls.length, toolTurns: turns, maxToolTurns }, { finishReason: outcome.finishReason });
+    // Thinking alone can exhaust the output budget. Treat that as a cutoff even with no visible text.
+    if (reason === 'output_limit' || !isFailedEmptyGoogleTurn({ toolTurns: turns, outcome })) return reason;
     options.onEvent({ type: 'error', message: redactSecrets({
       input: `Google returned no text or tool calls (${outcome.finishReason ?? 'missing finish reason'})`,
     }, { exactSecrets: [options.apiKey] }) });

@@ -11,7 +11,7 @@ export function TerminalNotice({ message, notice, useTHook = useT, useCopyToClip
   const { copied, copy } = useCopyToClipboardHook();
   const failure = terminalFailureParts({ message });
   if (!failure) {
-    return <div className={message.runStatus === 'canceled' ? 'jini-chat-pane__notice' : 'jini-message-error'} role="status">{t(notice)}</div>;
+    return <div className={message.runStatus === 'failed' ? 'jini-message-error' : 'jini-chat-pane__notice'} role="status">{t(notice)}</div>;
   }
   const key = 'chat.toolCard.copyDetails';
   const copyLabel = t(key) === key ? 'Copy details' : t(key);
