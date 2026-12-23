@@ -2,8 +2,11 @@ import { OfficeError } from '../core/errors.js';
 import ExcelJS from 'exceljs';
 import type { CellValue, Worksheet as ExcelSheet } from 'exceljs';
 import { fromBufferPromise, type Entry, type ZipFile } from 'yauzl';
-import type { NumberFormat } from './workbook.js';
-import type { SheetCell, SheetEdit, SheetValue } from './ports.js';
+import type { IWorkbookData } from '@univerjs/core';
+import { initialWorkbook, type NumberFormat } from './workbook.js';
+import { sheetLimits } from './limits.js';
+import { importSizes, importStyles, prepareLayout } from './xlsx-layout.js';
+import type { SheetCell, SheetDocument, SheetEdit, SheetValue } from './ports.js';
 
 async function validateEntrySize(zip: ZipFile, entry: Entry) {
   const stream = await zip.openReadStreamPromise(entry);
@@ -71,18 +74,39 @@ function readSheets({ workbook }: { workbook: ExcelJS.Workbook }) {
 type ProcessorCell = Omit<SheetCell, 'value'> & { value: SheetValue | Date | { error: string } };
 
 export interface WorkbookFileProcessor {
-  readXlsx(input: { bytes: Uint8Array }): Promise<readonly { name: string; rows: number; columns: number; cells: readonly ProcessorCell[] }[]>;
+  readXlsx(input: { bytes: Uint8Array; onLayout?: (workbook: ExcelJS.Workbook) => void }): Promise<readonly { name: string; rows: number; columns: number; cells: readonly ProcessorCell[] }[]>;
   writeXlsx(input: { document: ReadonlyArray<{ name: string; rows: number; columns: number;
     cells: readonly (Omit<SheetCell, 'formula'> & { formula?: string; numberFormat?: string })[] }>; limits: Record<string, never> }):
     Promise<{ bytes: Uint8Array }>;
   detectCsvDelimiter(text: string): string;
 }
 
-export async function readXlsx({ bytes }: { bytes: Uint8Array }, readTypedXlsx: WorkbookFileProcessor['readXlsx']) {
-  const sheets = await readTypedXlsx({ bytes });
+export async function readXlsx(input: Parameters<WorkbookFileProcessor['readXlsx']>[0], readTypedXlsx: WorkbookFileProcessor['readXlsx']) {
+  const sheets = await readTypedXlsx(input);
   return sheets.map((sheet) => ({ ...sheet, cells: sheet.cells.map(({ value, ...cell }) => ({
     ...cell, value: value instanceof Date ? value.toISOString() : typeof value === 'object' && value !== null ? value.error : value,
   })) }));
+}
+
+export async function importXlsx(
+  { bytes, name, maxGridBytes = sheetLimits.gridBytes }: { bytes: Uint8Array; name: string; maxGridBytes?: number },
+  readTypedXlsx: WorkbookFileProcessor['readXlsx'],
+): Promise<SheetDocument> {
+  let source: ExcelJS.Workbook | undefined;
+  const worksheets = await readXlsx({ bytes, onLayout: workbook => { source = workbook; } }, readTypedXlsx);
+  const document = { format: 'xlsx' as const, worksheets };
+  if (!source) return document;
+  const grid = initialWorkbook({ name, worksheets });
+  importSizes(grid, source);
+  const minimal = JSON.stringify(grid);
+  const remaining = maxGridBytes - Buffer.byteLength(minimal);
+  if (remaining < 0) throw new OfficeError('invalid-range', 'The spreadsheet layout exceeds the grid size limit.');
+  if (importStyles(grid, source, remaining)) {
+    const styled = JSON.stringify(grid);
+    if (Buffer.byteLength(styled) <= maxGridBytes) return { ...document, grid: styled };
+  }
+  // Leaving the grid unmarked keeps the template's original layout on export.
+  return { ...document, grid: minimal };
 }
 
 function formulaForCopy({ value, formula }: { value: CellValue; formula: string }) {
@@ -124,13 +148,21 @@ export async function saveXlsx({ bytes, edits }: { bytes: Uint8Array; edits: She
   return new Uint8Array(await workbook.xlsx.writeBuffer());
 }
 
-export async function exportXlsx(sheets: ReturnType<typeof readSheets>, writeXlsx: WorkbookFileProcessor['writeXlsx'], original?: Uint8Array, formats?: Map<string, NumberFormat[]>) {
-  // The shared writer handles new workbooks. The template path retains rich cells and array metadata.
-  if (!original) return writeNewWorkbook(sheets, writeXlsx, formats);
-  const workbook = await workbookFrom({ bytes: original });
+export async function exportXlsx(
+  sheets: ReturnType<typeof readSheets>, writeXlsx: WorkbookFileProcessor['writeXlsx'], original?: Uint8Array,
+  formats?: Map<string, NumberFormat[]>, grid: Partial<IWorkbookData> = {},
+) {
+  // The shared writer still handles blank workbooks. Use the layout writer for captured grids.
+  if (!original && !grid.sheetOrder) return writeNewWorkbook(sheets, writeXlsx, formats);
+  const workbook = original ? await workbookFrom({ bytes: original }) : new ExcelJS.Workbook();
   const names = new Set(sheets.map(({ name }) => name));
   for (const existing of workbook.worksheets) if (!names.has(existing.name)) workbook.removeWorksheet(existing.id);
-  for (const sheet of sheets) putWorksheet(workbook, sheet, formats?.get(sheet.name) ?? []);
+  for (const sheet of sheets) {
+    const target = workbook.getWorksheet(sheet.name) ?? workbook.addWorksheet(sheet.name);
+    const finish = prepareLayout(grid, target, sheet, Boolean(original));
+    putWorksheet(target, sheet, finish ? [] : formats?.get(sheet.name) ?? []);
+    finish?.();
+  }
   workbook.calcProperties.fullCalcOnLoad = true;
   const bytes = new Uint8Array(await workbook.xlsx.writeBuffer());
   return bytes;
@@ -153,14 +185,16 @@ async function writeNewWorkbook(sheets: ReturnType<typeof readSheets>, writeXlsx
   return (await writeXlsx({ document, limits: {} })).bytes;
 }
 
-function putWorksheet(workbook: ExcelJS.Workbook, sheet: ReturnType<typeof readSheet>, formats: NumberFormat[]) {
-  const target = workbook.getWorksheet(sheet.name) ?? workbook.addWorksheet(sheet.name);
+function putWorksheet(target: ExcelSheet, sheet: ReturnType<typeof readSheet>, formats: NumberFormat[]) {
   const next = new Map(sheet.cells.map((cell) => [cell.row * 16_384 + cell.column, cell]));
   for (const previous of readSheet({ sheet: target }).cells) {
     if (!next.has(previous.row * 16_384 + previous.column)) target.getCell(previous.row + 1, previous.column + 1).value = null;
   }
   for (const source of sheet.cells) putCell(target, source);
-  for (const { row, column, pattern } of formats) target.getCell(row + 1, column + 1).numFmt = pattern;
+  for (const { row, column, pattern } of formats) {
+    const cell = target.getCell(row + 1, column + 1);
+    cell.style = { ...cell.style, numFmt: pattern };
+  }
 }
 
 function putCell(target: ExcelSheet, { row, column, value, formula }: SheetCell) {

@@ -34,14 +34,15 @@ function readSheet({ worksheet, offset, limits }: { worksheet: Worksheet; offset
 }
 
 async function loadWorkbook(
-  { bytes, limits, xlsxByteBudget }: { bytes: Uint8Array; limits: FileReadLimits; xlsxByteBudget?: boolean },
+  { bytes, limits, xlsxByteBudget, includeColumns }: { bytes: Uint8Array; limits: FileReadLimits; xlsxByteBudget?: boolean; includeColumns?: boolean },
   options: FileOperationOptions,
 ) {
   const { default: engine } = await loadEngine(() => import('exceljs'), 'exceljs');
   const workbook = new engine.Workbook();
   // Validation and column formatting ranges can allocate objects for cells absent from the XML.
   // Neither is needed to read underlying values or formulas.
-  const ignoreNodes = ['drawing', 'picture', 'hyperlinks', 'extLst', 'cols', 'dataValidations', 'conditionalFormatting', 'tableParts'];
+  const ignoreNodes = ['drawing', 'picture', 'hyperlinks', 'extLst', 'dataValidations', 'conditionalFormatting', 'tableParts'];
+  if (!includeColumns) ignoreNodes.push('cols');
   // Workbook loading preserves sparse rows and names even when archive parts are out of order.
   try {
     const checked = await preflightXlsxArchive({ bytes, limits, xlsxByteBudget, signal: options.signal });
@@ -123,7 +124,11 @@ export type XlsxArchiveBudget = Pick<FileReadLimits, 'maxInputBytes' | 'maxExpan
 
 /** Read every populated cell and cached formula result without evaluating formulas. */
 export async function readXlsx(
-  { bytes, limits: overrides = {}, archiveBudget }: { bytes: Uint8Array; limits?: Partial<FileReadLimits>; archiveBudget?: XlsxArchiveBudget },
+  { bytes, limits: overrides = {}, archiveBudget, onLayout }: {
+    bytes: Uint8Array; limits?: Partial<FileReadLimits>; archiveBudget?: XlsxArchiveBudget;
+    /** Inspect the decoded workbook after validation. Treat the workbook as read-only. */
+    onLayout?: (workbook: ExcelJS.Workbook) => void;
+  },
   options: FileOperationOptions = {},
 ): Promise<readonly XlsxSheet[]> {
   const { maxColumns, maxRows, maxSheets, maxOutputBytes } = spreadsheetLimits;
@@ -132,9 +137,11 @@ export async function readXlsx(
   const archiveLimits = archiveBudget === undefined ? limits : resolveLimits({
     ...limits, maxInputBytes: archiveBudget.maxInputBytes, maxExpandedBytes: archiveBudget.maxExpandedBytes,
   });
-  const { workbook, mergeType } = await loadWorkbook({ bytes, limits: archiveLimits, xlsxByteBudget: archiveBudget !== undefined }, options);
+  const { workbook, mergeType } = await loadWorkbook({ bytes, limits: archiveLimits, xlsxByteBudget: archiveBudget !== undefined, includeColumns: Boolean(onLayout) }, options);
   try {
-    return typedSheets({ workbook, mergeType, limits, signal: options.signal });
+    const sheets = typedSheets({ workbook, mergeType, limits, signal: options.signal });
+    onLayout?.(workbook);
+    return sheets;
   } catch (cause) {
     options.signal?.throwIfAborted();
     if (cause instanceof FileProcessingError) throw cause;

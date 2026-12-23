@@ -3700,7 +3700,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/office/spreadsheets/tools` | `buildSpreadsheetTools`, `registerSpreadsheetTools`, `editorAddress`, `sheetName`, `a1Range`, `chartInput`, `rangeInput`, `sheetPatchSchema`, `sheetRequest`, `SpreadsheetCaller`, `SpreadsheetToolHost`, `SpreadsheetTool` | universal | unscanned |
 | `@jini-ai/office/spreadsheets/univer-calc` | `calculateWorkbook` | node | unscanned |
 | `@jini-ai/office/spreadsheets/univer` | `mountSheetGrid` | browser | unscanned |
-| `@jini-ai/office/spreadsheets/xlsx` | `createNodeSheetCodec`, `encodeWorkbook`, `WorkbookFileProcessor` | node | unscanned |
+| `@jini-ai/office/spreadsheets/xlsx` | `createNodeSheetCodec` (optional XLSX layout import), `encodeWorkbook`, `WorkbookFileProcessor` | node | unscanned |
 | `@jini-ai/office/export/styles.css` | stylesheet | browser | — |
 | `@jini-ai/office/notes/sqlite` | `createSqliteNotesStorage`, `notesSchemaV1`, `migrateStickies` | node | — |
 | `@jini-ai/office/notes/wire` | `noteId`, `noteLink`, `noteBody`, `noteDraft`, `noteQuery`, `noteUpdate`, `NoteDraft`, `NoteLink`, `Note`, `NoteSummary`, `NotePage`, `documentSourceRef`, `sourceRef`, `SourceRef`, `DocumentSourceRef`, `sourceReference`, `LinkOption`, `LibraryEntry`, `NotesLibraryPreview`, `notesMutation`, `NotesMutation`, `editTaskDraftInput`, `NotesOperations`, `OfficeNotesReader` | universal | — |

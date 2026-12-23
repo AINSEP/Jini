@@ -1,4 +1,5 @@
 import { OfficeError } from '../core/errors.js';
+import { checkCoordinates } from './limits.js';
 import type { SheetCell } from './ports.js';
 import { workbookGrid } from './workbook.js';
 
@@ -25,6 +26,20 @@ function hides({ startRow, endRow, startColumn, endColumn }: MergeRange, { row, 
   if (value === null && !formula) return false;
   return row >= startRow && row <= endRow && column >= startColumn && column <= endColumn
     && (row !== startRow || column !== startColumn);
+}
+
+export function nonOverlappingMerges(ranges: readonly MergeRange[]) {
+  const accepted: MergeRange[] = [];
+  for (const range of ranges) {
+    checkCoordinates(range.startRow, range.startColumn);
+    checkCoordinates(range.endRow, range.endColumn);
+    if (range.endRow < range.startRow || range.endColumn < range.startColumn) {
+      throw new OfficeError('invalid-range', 'The merge has invalid worksheet coordinates.');
+    }
+    if (!accepted.some(other => range.startRow <= other.endRow && other.startRow <= range.endRow &&
+      range.startColumn <= other.endColumn && other.startColumn <= range.endColumn)) accepted.push(range);
+  }
+  return accepted;
 }
 
 export function assertVisible(ranges: MergeRange[], cells: readonly SheetCell[]) {

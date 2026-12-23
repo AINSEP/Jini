@@ -60,6 +60,10 @@ function scanWorksheet(
   let mergedRanges = 0;
   parser.on('opentag', ({ name, attributes }: SaxesTagPlain) => {
     switch (name) {
+      case 'col':
+        // Column declarations are expanded by the layout reader, even when a sheet is empty.
+        requireWithin({ count: Number(attributes.max), max: 16_384, message: 'An Excel worksheet has a column outside its bounds.' });
+        break;
       case 'row':
         inspectRow(attributes.r);
         break;

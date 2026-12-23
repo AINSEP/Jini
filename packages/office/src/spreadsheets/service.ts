@@ -53,6 +53,7 @@ export function createSheets({ codec, analysis, sheetLimits }: {
   };
   return {
     open,
+    ...(codec.importWorkbook && { importWorkbook: codec.importWorkbook }),
     save,
     inspect: async (input: Selection) => {
       const { table: data, ...source } = await table(input);

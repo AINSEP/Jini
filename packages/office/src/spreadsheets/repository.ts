@@ -155,8 +155,12 @@ export function createWorkbookPort(store: RevisionedStore<WorkbookRow, WorkbookR
     importFile: async ({ ref, file }) => {
       const format = sheetFormat({ name: file.name, mime: file.mimeType });
       if (!format) throw new OfficeError('bad-format', 'Choose a CSV or XLSX spreadsheet.');
-      const worksheets = await required(adapters.sheets, 'file').open({ format, bytes: file.bytes });
-      return create({ ref, title: file.name, workbook: { format, worksheets } }, file);
+      const sheets = required(adapters.sheets, 'file');
+      const gridBytes = adapters.sheetLimits?.gridBytes;
+      const workbook = format === 'xlsx' && sheets.importWorkbook
+        ? await sheets.importWorkbook({ bytes: file.bytes, name: file.name, ...(gridBytes === undefined ? {} : { maxGridBytes: gridBytes }) })
+        : { format, worksheets: await sheets.open({ format, bytes: file.bytes }) };
+      return create({ ref, title: file.name, workbook }, file);
     },
     export: async (input) => {
       const current = await load(input);
