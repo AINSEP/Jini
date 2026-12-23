@@ -156,6 +156,18 @@ describe('Langfuse mapping edges (pure, no client)', () => {
     expect(toLangfuseCall({ event: tool }).body.metadata).not.toHaveProperty('failureStage');
   });
 
+  it('a failed turn or run sends the captured error text, masked, and the label without it', () => {
+    const errorContent = { chars: 30, text: 'no reply for someone@example.com' };
+    const failed = toLangfuseCall({ event: { ...turn, error: 'model_error', errorContent } }).body;
+    expect(failed.statusMessage).toContain('no reply for');
+    expect(failed.statusMessage).not.toContain('someone@example.com');
+    expect(toLangfuseCall({ event: { ...turn, error: 'model_error', errorContent: { chars: 30 } } }).body.statusMessage).toBe('model_error');
+    const finished = { kind: 'run_finished', traceId: 't', at: 0, outcome: 'failed', error: { message: 'run_error', code: 'E_RUN', content: errorContent }, totals: { turns: 1, toolCalls: 0, toolErrors: 0, inputTokens: null, outputTokens: null, costUsd: null } } as const;
+    const output = toLangfuseCall({ event: finished }).body.output as { error: string };
+    expect(output.error).toContain('no reply for');
+    expect(output.error).not.toContain('someone@example.com');
+  });
+
   it('run_finished carries the policy-applied error message and code as output', () => {
     const finished = { kind: 'run_finished', traceId: 't', at: 0, outcome: 'failed', error: { message: '[redacted]', code: 'E_RUN' }, totals: { turns: 1, toolCalls: 0, toolErrors: 0, inputTokens: null, outputTokens: null, costUsd: null } } as const;
     expect(toLangfuseCall({ event: finished }).body).toMatchObject({ output: { error: '[redacted]', code: 'E_RUN' }, tags: ['outcome:failed'] });

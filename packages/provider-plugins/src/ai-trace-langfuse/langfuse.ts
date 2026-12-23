@@ -5,7 +5,8 @@
  * `ai-trace-langfuse` provider plugin (moved out of the former `@jini-ai/agent-runtime/ai-trace/langfuse`
  * subpath 2026-10-25, Langfuse review #10). Maps run → Langfuse trace, model turn → generation,
  * tool call → span (child of the generation that requested it), failures → `level: 'ERROR'` with
- * the error class as `statusMessage`.
+ * the error class (tool calls) or the captured, masked error text (turns and runs) as
+ * `statusMessage`; the short label when capture kept no text.
  *
  * Why the `langfuse` JS SDK client shape rather than Langfuse's OTel endpoint: the SDK client is
  * four methods (`trace`/`generation`/`span`/`flushAsync`) with Langfuse's own batching, retry and
@@ -20,6 +21,7 @@
  */
 import { Langfuse } from 'langfuse';
 import type { AiCapturedText, AiTraceEvent, AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
+import { redactErrorText } from '@jini-ai/core/redaction';
 
 type Body = Record<string, unknown>;
 
@@ -40,6 +42,11 @@ export interface LangfuseCall {
 function contentMeta(name: string, captured: AiCapturedText | null): Body {
   if (!captured) return {};
   return { [`${name}Chars`]: captured.chars, ...(captured.truncated ? { [`${name}Truncated`]: true } : {}), ...(captured.redactions ? { [`${name}Redactions`]: captured.redactions } : {}) };
+}
+
+/** The captured error text, masked again, when capture kept it; the short label otherwise. */
+function errorTextOr(label: string, captured: AiCapturedText | null | undefined): string {
+  return captured?.text ? redactErrorText({ text: captured.text }) : label;
 }
 
 function iso(at: number | null): string | undefined {
@@ -78,10 +85,10 @@ const MAPPERS: { [K in AiTraceEvent['kind']]: (event: Extract<AiTraceEvent, { ki
       ...(e.parentTrace ? { parentTraceId: e.parentTrace.traceId, parentSpanId: e.parentTrace.spanId } : {}) } } }),
   model_turn: (e) => ({
     method: 'generation',
-    body: { id: e.turnId, traceId: e.traceId, name: `turn-${e.index}`, model: e.model ?? undefined, input: e.input?.text ?? null, output: e.output?.text ?? null, startTime: iso(e.startedAt), endTime: iso(e.endedAt), completionStartTime: iso(e.ttftMs === null ? null : e.startedAt + e.ttftMs), usageDetails: usageDetails(e.usage), costDetails: e.costUsd === null ? undefined : { total: e.costUsd }, level: e.error ? 'ERROR' : 'DEFAULT', statusMessage: e.error ?? undefined, metadata: modelTurnMetadata({ event: e }) },
+    body: { id: e.turnId, traceId: e.traceId, name: `turn-${e.index}`, model: e.model ?? undefined, input: e.input?.text ?? null, output: e.output?.text ?? null, startTime: iso(e.startedAt), endTime: iso(e.endedAt), completionStartTime: iso(e.ttftMs === null ? null : e.startedAt + e.ttftMs), usageDetails: usageDetails(e.usage), costDetails: e.costUsd === null ? undefined : { total: e.costUsd }, level: e.error ? 'ERROR' : 'DEFAULT', statusMessage: e.error === null ? undefined : errorTextOr(e.error, e.errorContent), metadata: modelTurnMetadata({ event: e }) },
   }),
   tool_call: (e) => ({ method: 'span', body: { id: `${e.traceId}:tool:${e.toolCallId}`, traceId: e.traceId, parentObservationId: e.turnId, name: `tool:${e.name}`, input: e.input?.text ?? null, output: e.output?.text ?? null, startTime: iso(e.startedAt), endTime: iso(e.endedAt), level: toolLevel(e), statusMessage: e.errorClass ?? (e.endedAt === null ? 'unresolved' : undefined), metadata: { toolName: e.name, toolCallId: e.toolCallId, isError: e.isError, errorClass: e.errorClass, ...(e.failureStage ? { failureStage: e.failureStage } : {}), ...contentMeta('input', e.input), ...contentMeta('output', e.output) } } }),
-  run_finished: (e) => ({ method: 'trace', body: { id: e.traceId, output: e.error ? { error: e.error.message, code: e.error.code } : null, tags: [`outcome:${e.outcome}`], metadata: { outcome: e.outcome, ...e.totals } } }),
+  run_finished: (e) => ({ method: 'trace', body: { id: e.traceId, output: e.error ? { error: errorTextOr(e.error.message, e.error.content), code: e.error.code } : null, tags: [`outcome:${e.outcome}`], metadata: { outcome: e.outcome, ...e.totals } } }),
 };
 
 /** Pure mapping, exported so the mapping can be asserted without any client. */
