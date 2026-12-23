@@ -16,7 +16,7 @@
 import { AppRenderer } from '@mcp-ui/client';
 import { useRef } from 'react';
 import { useHostSurfaceTokens } from './useHostSurfaceTokens.js';
-import { resolveFrameHeight, resolveThemedViewSession } from './mcp-ui-host-frame.js';
+import { isFrameHeightCapped, resolveFrameHeight, resolveThemedViewSession } from './mcp-ui-host-frame.js';
 import { useMcpUiHost, type McpUiHostOptions } from './useMcpUiHost.js';
 
 export interface McpUiHostProps extends McpUiHostOptions {
@@ -27,7 +27,8 @@ export interface McpUiHostProps extends McpUiHostOptions {
   readonly initialHeight?: number;
   /** Follow the View's reported height. Defaults to `true`. */
   readonly autoResize?: boolean;
-  /** Ceiling for the followed height, so a View reporting an enormous size cannot push the rest of the page off-screen. */
+  /** Ceiling for the followed height, so a View reporting an enormous size cannot push the rest of the page off-screen.
+   *  While it cuts the View's reported height, the wrapper carries `data-mcpui-capped`. */
   readonly maxHeight?: number | undefined;
 }
 
@@ -47,6 +48,7 @@ export function McpUiHost({ hooks = defaultMcpUiHostHooks, ...props }: McpUiHost
   const { html, sessionKey } = resolveThemedViewSession({ html: props.html, sessionKey: props.sessionKey, hostTokens });
   const host = hooks.useMcpUiHost({ ...props, html, sessionKey });
   const height = resolveFrameHeight({ reported: host.size?.height }, props);
+  const capped = isFrameHeightCapped({ reported: host.size?.height }, props);
 
   return (
     <div
@@ -54,6 +56,7 @@ export function McpUiHost({ hooks = defaultMcpUiHostHooks, ...props }: McpUiHost
       className={className}
       data-mcpui-host=""
       data-mcpui-state={host.state}
+      data-mcpui-capped={capped ? '' : undefined}
       aria-label={title}
       // `colorScheme: 'normal'` (inherited by the iframe) keeps the frame see-through on a dark
       // host. Chrome paints an iframe's canvas OPAQUE (white) whenever the frame element's used

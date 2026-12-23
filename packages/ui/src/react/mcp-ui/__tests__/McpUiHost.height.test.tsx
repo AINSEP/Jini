@@ -50,6 +50,16 @@ describe('McpUiHost frame height after a size report', () => {
     expect(frameHeight()).toBe('720px');
   });
 
+  it('marks the wrapper only while the ceiling cuts the reported height', () => {
+    reportedSize.current = { width: 300, height: 5000 };
+    const view = <McpUiHost title="A view" html="<p>hi</p>" sandboxProxyUrl={SANDBOX_URL} maxHeight={600} />;
+    const { container, rerender } = render(view);
+    expect(container.querySelector('[data-mcpui-capped]')).not.toBeNull();
+    reportedSize.current = { width: 300, height: 410 };
+    rerender(<McpUiHost title="A view" html="<p>hi</p>" sandboxProxyUrl={SANDBOX_URL} maxHeight={600} />);
+    expect(container.querySelector('[data-mcpui-capped]')).toBeNull();
+  });
+
   it('never lets a reported height drop below 1px', () => {
     reportedSize.current = { width: 300, height: 0 };
     expect(frameHeight()).toBe('1px');
