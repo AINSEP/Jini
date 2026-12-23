@@ -100,10 +100,11 @@ function detailTexts(value: unknown): string[] {
   return [shownText({ value })];
 }
 
-/** The host's rows, then any long text they left out, then the names of short arguments they left out. */
+/** The host's rows, then any long text they left out, then the names of short arguments they left out.
+ * A host that says its rows are complete gets no names; long text is still shown. */
 function afterHostRows(
   { all, details, labels, locale }: { all: readonly Field[]; details: readonly SurfaceDetail[]; labels: Labels; locale: string },
-  _options = {},
+  { detailsAreComplete = false }: { detailsAreComplete?: boolean } = {},
 ): SurfaceDetail[] {
   const bodyValues = new Set(all.filter(field => isHtmlBody(field.path, field.value)).map(field => field.value));
   const texts = details.flatMap((detail) => detailTexts(detail.value));
@@ -112,7 +113,8 @@ function afterHostRows(
     : texts.some((text) => containsWord({ text, word: part }));
   const missing = all.filter((field) => !field.parts.every(isShown));
   const long = missing.filter((field) => isHtmlBody(field.path, field.value) || field.parts.some((text) => isLongText({ text })));
-  const names = missing.filter((field) => !long.includes(field)).map((field) => field.path || approvalText({ locale, key: 'Input' }));
+  const names = detailsAreComplete ? []
+    : missing.filter((field) => !long.includes(field)).map((field) => field.path || approvalText({ locale, key: 'Input' }));
   return [
     ...details.flatMap(detail => bodyRows(detail, bodyValues.has(detail.value) ? 'body' : detail.label)),
     ...long.flatMap((field) => fieldRows({ field, labels, locale })),
@@ -136,10 +138,10 @@ function pickFields({ all }: { all: readonly Field[] }, _options = {}): Field[] 
  * @complexity O(n * (depth + d)) for n input bytes and d host detail texts. */
 export function approvalRows(
   { input, details, labels, locale }: { input: unknown; details: readonly SurfaceDetail[]; labels: Labels; locale: string },
-  _options = {},
+  options: { detailsAreComplete?: boolean } = {},
 ): { details: readonly SurfaceDetail[]; more?: string } {
   const all = fields({ value: input });
-  if (details.length) return { details: afterHostRows({ all, details, labels, locale }) };
+  if (details.length) return { details: afterHostRows({ all, details, labels, locale }, options) };
   const picked = pickFields({ all });
   const rest = all.length - picked.length;
   return {
