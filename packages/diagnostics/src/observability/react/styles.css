@@ -20,13 +20,15 @@
 
 .jini-obs-bar-row {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
+  /* Controls that do not fit beside the tabs take their own row above them. Wrapping upwards also
+     turns the cross axis round, so flex-start is the bottom edge. */
+  flex-wrap: wrap-reverse;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 0 1rem;
   border-block-end: 1px solid var(--jini-obs-border);
 }
-.jini-obs-bar-row > .jini-obs-tabs { flex: 1 1 16rem; }
+.jini-obs-bar-row > .jini-obs-tabs { flex: 1 1 auto; }
 .jini-obs-controls { display: flex; gap: 0.5rem; margin-inline-start: auto; padding-block: 0.25rem; }
 .jini-obs-controls select,
 .jini-obs-button {
@@ -162,7 +164,7 @@
 /* A phone: the name and one time column; the rest when a row is opened. The time range moves above
  * the tabs, so the tabs stay on their line. */
 @container (max-width: 600px) {
-  .jini-obs-controls { order: -1; flex-basis: 100%; justify-content: flex-end; }
+  .jini-obs-controls { flex-basis: 100%; justify-content: flex-end; }
   .jini-obs-table .jini-obs-extra { display: none; }
   .jini-obs .jini-obs-more { display: inline-block; }
   .jini-obs-detail { display: table-row; }
