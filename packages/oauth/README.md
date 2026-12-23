@@ -166,6 +166,15 @@ Discovery defaults to `createIssuerBoundDiscoveryPolicy({})`, which requires HTT
 
 Supply DNS, address policy, dispatcher construction, HTTP and URL guard ports to `createDnsPinnedOAuthTransport`, and call `close({})` at shutdown. Request inputs retain method/body/headers/cancellation; the adapter checks IP literals before fetch (Node skips DNS lookup for them) and forces its dispatcher and redirect refusal. Hosts own their native DNS and Undici dependencies.
 
+### Refusing private targets
+
+For servers a user adds, discovered metadata can name an internal host. Two checks are needed:
+
+1. `createOAuthUrlGuard({ assertAllowed }, { publicTargetsOnly: true })` refuses URLs that name a local, private, loopback, link-local or reserved host.
+2. A transport that checks the resolved address: pass `createOAuthPublicAddressPolicy({})` as the `addressPolicy` of `createDnsPinnedOAuthTransport`, or give `createDnsPinnedOAuthHttpPorts` a client from `createHttpClient` in `@jini-ai/platform/http/guarded`. Both refuse redirects.
+
+With the first alone, a public name that resolves to a private address is not caught. A deliberate LAN server goes in `allowedPrivateHosts` on both; loopback development uses `allowLoopbackHttp` on the guard and `allowLoopback` on the address policy.
+
 The provider primitives preserve the existing fixed-issuer raw token and error contracts. Their HTTP, entropy, clock and scheduler dependencies are required ports. Their synchronous pending cache is distinct from the owner-bound async pending-authorization store. The complete contracts and those distinctions are in [API.md](https://github.com/AINSEP/Jini/blob/main/packages/oauth/API.md).
 
 The main API now owns PKCE/state, fixed-issuer code exchange, refresh and pending storage. It depends on `@jini-ai/core`; clocks implement `nowMs()`. PKCE defaults to 32 bytes; `{ verifierBytes: 64 }` preserves provider verifier length. Grant results are normalized `OAuthTokenSet`; the redundant raw-wire API and subpath are removed. Hosts can replace reserved-parameter/registration prose with `defaultOAuthMessages` through the `messages` option. Registration wire identity remains `clientDisplayName`, `softwareId`, and `redirectUris`.
