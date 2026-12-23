@@ -8,13 +8,14 @@ import { useChatPane, type UseChatPaneOptions } from '../../hooks/useChatPane.ho
 function open(queueStorage: ChatQueueStoragePort, options: Partial<UseChatPaneOptions> = {}) {
   const transport = createFakeChatTransport();
   const agents = [{ id: 'agent', name: 'Agent', available: true }];
-  const pane = renderHook((conversationId: string) => useChatPane({ conversationId, transport, agents, queueStorage, ...options }),
-    { initialProps: 'queue-a', reactStrictMode: true });
+  const pane = renderHook(({ conversationId, storage }: { conversationId: string; storage: ChatQueueStoragePort }) =>
+    useChatPane({ conversationId, transport, agents, queueStorage: storage, ...options }),
+  { initialProps: { conversationId: 'queue-a', storage: queueStorage }, reactStrictMode: true });
   async function send(text: string) {
     act(() => pane.result.current.composer.setDraft(text));
     await act(() => pane.result.current.send());
   }
-  return { ...pane, transport, send };
+  return { ...pane, transport, send, rerender: (conversationId: string, storage = queueStorage) => pane.rerender({ conversationId, storage }) };
 }
 
 it('restores only unsent text by conversation and never auto-flushes it, even after another run', async () => {
@@ -69,4 +70,26 @@ it('uses the current guard once for restored text, receipts and host context', a
   const user = pane.transport.calls[0]?.input.history.at(-1);
   expect(user?.content).toBe('clean text');
   expect(acceptedInputEvent({ event: user!.events![0]! })?.data).toMatchObject({ id: 'saved', text: 'clean text' });
+});
+
+function memoryStorage(entries: { id: string; text: string }[] = []) {
+  let value: string | null = entries.length ? JSON.stringify(entries) : null;
+  return {
+    read: () => value,
+    write: vi.fn(({ value: next }: { value: string | null }) => { value = next; }),
+  };
+}
+
+it('rehydrates when the storage owner changes under the same conversation id', async () => {
+  const first = memoryStorage([{ id: 'first', text: 'first owner' }]);
+  const second = memoryStorage([{ id: 'second', text: 'second owner' }]);
+  const pane = open(first);
+  expect(pane.result.current.queuedMessages.map(input => input.id)).toEqual(['first']);
+  pane.rerender('queue-a', second);
+  expect(pane.result.current.queuedMessages.map(input => input.id)).toEqual(['second']);
+  expect(second.write).not.toHaveBeenCalled();
+  act(() => pane.result.current.cancelQueuedMessage({ id: 'second' }));
+  expect(second.read()).toBeNull();
+  expect(first.read()).toBe(JSON.stringify([{ id: 'first', text: 'first owner' }]));
+  expect(first.write).not.toHaveBeenCalled();
 });

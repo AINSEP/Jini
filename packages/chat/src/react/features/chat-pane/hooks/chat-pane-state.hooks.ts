@@ -47,6 +47,7 @@ export interface PaneState {
   typedAnswerGenerationRef: RefObject<number>;
   typedAnswerConversationRef: RefObject<string | null | undefined>;
   queuedConversationIdRef: RefObject<string | null | undefined>;
+  queuedStorageRef: RefObject<UseChatPaneOptions['queueStorage']>;
   mountedRef: RefObject<boolean>;
   attachmentGenerationRef: RefObject<number>;
   attachmentBatchIdRef: RefObject<string>;
@@ -113,6 +114,7 @@ export function usePaneState(options: UseChatPaneOptions, _optional = {}): PaneS
   // flush time so a prompt queued behind a streaming run in one conversation can never be posted
   // into a different one the caller switched to before that run finished.
   const queuedConversationIdRef = useRef<string | null | undefined>(undefined);
+  const queuedStorageRef = useRef(options.queueStorage);
   const mountedRef = useRef(true);
   const attachmentGenerationRef = useRef(0);
   // Every attachment staged for one turn must share one upload batch (the daemon refuses a turn
@@ -129,7 +131,7 @@ export function usePaneState(options: UseChatPaneOptions, _optional = {}): PaneS
     storedQueuedInputs, setQueuedInputs, queuedUploadOwnersRef, queuedForLiveDeliveryRef,
     submittedComposerRef, startingPromptRef, refusedSendRef, typedAnswerNotice, setTypedAnswerNotice,
     deliveringTypedAnswerRef, answeredQuestionIdRef, typedAnswerGenerationRef, typedAnswerConversationRef,
-    queuedConversationIdRef, mountedRef, attachmentGenerationRef, attachmentBatchIdRef, batchConversationIdRef, activeUploadsRef,
+    queuedConversationIdRef, queuedStorageRef, mountedRef, attachmentGenerationRef, attachmentBatchIdRef, batchConversationIdRef, activeUploadsRef,
   };
 }
 

@@ -140,6 +140,11 @@ function useQueuedFlushEffect({ options, state, controllers, composerState, queu
   };
   const blocked = uploadsBlockFlush({ activeUploadCount, attachmentError });
   useEffect(() => {
+    if (state.queuedStorageRef.current !== options.queueStorage) {
+      cancelQueued();
+      state.queuedStorageRef.current = options.queueStorage;
+      return;
+    }
     if (queuedConversationIdRef.current !== options.conversationId && queue.queuedInputs.length) {
       // A prompt belongs to the pane that queued it. Never post it into the next conversation.
       cancelQueued();

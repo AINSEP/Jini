@@ -15,20 +15,22 @@ function pendingNames(state: PaneState) {
 export function useQueuePersistence({ options, state }: PaneEnvironment, _optional = {}) {
   const { conversationId, queueStorage } = options;
   const { storedQueuedInputs, queuedConversationIdRef, setQueuedInputs } = state;
-  const scope = useRef<{ id: string; inputs: typeof storedQueuedInputs } | undefined>(undefined);
+  const scope = useRef<{ id: string; storage: NonNullable<typeof queueStorage>; inputs: typeof storedQueuedInputs; hydratingFrom: typeof storedQueuedInputs | undefined } | undefined>(undefined);
   useEffect(() => {
     if (!queueStorage || !conversationId) {
       scope.current = undefined;
       return;
     }
-    if (scope.current?.id !== conversationId) {
+    if (scope.current?.id !== conversationId || scope.current.storage !== queueStorage) {
       const restored = readQueue(queueStorage, conversationId);
-      scope.current = { id: conversationId, inputs: storedQueuedInputs };
+      scope.current = { id: conversationId, storage: queueStorage, inputs: restored, hydratingFrom: storedQueuedInputs };
       queuedConversationIdRef.current = conversationId;
       setQueuedInputs(restored);
       return;
     }
     // Strict Mode can repeat the mount effect before the restored rows have committed.
+    if (scope.current.hydratingFrom === storedQueuedInputs) return;
+    scope.current.hydratingFrom = undefined;
     if (scope.current.inputs === storedQueuedInputs) return;
     scope.current.inputs = storedQueuedInputs;
     writeQueue(queueStorage, conversationId, storedQueuedInputs, pendingNames(state));
