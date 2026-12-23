@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { fromJSONSchema, z } from 'zod';
 import type { ChartSpec } from '@jini-ai/core/contracts/charts';
-import { createSavedCharts, createSavedChartToolRegistrations, type ChartStore, type SavedChart } from '../src/core/saved-charts.js';
+import { matchesSavedChartWords, createSavedCharts, createSavedChartToolRegistrations, type ChartStore, type SavedChart } from '../src/core/saved-charts.js';
 
 // Keep the fixture parser transparent so the snapshot test measures the service's detachment.
 const fixtureChart = z.custom<ChartSpec>(raw => raw !== null && typeof raw === 'object' && 'kind' in raw && raw.kind === 'bar');
@@ -18,6 +18,18 @@ function fixture() {
     async get({ scope, id }) { return rows.get(scope + '/' + id) ?? null; },
     async list({ scope, folderId }) { return { items: [...rows].filter(([key, chart]) =>
       key.startsWith(scope + '/') && !chart.trashed && (folderId === undefined || folderId === chart.folderId)).map(([, row]) => row), nextCursor: null }; },
+    async search(input) {
+      const page = await store.list(input);
+      return { ...page, items: page.items.filter(chart => matchesSavedChartWords(chart, input.words)) };
+    },
+    async replace({ scope, id, expectedRevision, snapshot, now }) {
+      const key = scope + '/' + id;
+      const row = rows.get(key);
+      if (!row || row.revision !== expectedRevision) return null;
+      const updated = { ...row, snapshot, updatedAt: now, revision: '2' };
+      rows.set(key, updated);
+      return updated;
+    },
     async change({ scope, id, expectedRevision, change, now, duplicateId }) {
       const key = scope + '/' + id;
       const row = rows.get(key);
@@ -111,4 +123,17 @@ it('opens the stored data via existing component IDs and does not render a trash
   } });
   await charts.change({ scope, id: saved.id, expectedRevision: saved.revision, change: { kind: 'trash' } });
   expect(await charts.open({ scope, id: saved.id })).toBeNull();
+});
+
+it('finds words across saved chart metadata and replaces data under the existing revision', async () => {
+  const charts = fixture();
+  const scope = 'library';
+  const snapshot = { kind: 'table', columns: [{ key: 'n', label: 'Count' }], rows: [{ n: 2 }] };
+  const chart = await charts.save({ scope, title: 'Orders', name: 'January', description: 'Online', notes: 'Audited', snapshot });
+  expect((await charts.list({ scope, query: 'audited january ORDERS online' })).items.map(({ id }) => id)).toEqual([chart.id]);
+  expect((await charts.list({ scope, query: 'orders pending' })).items).toEqual([]);
+  const replacement = { ...snapshot, rows: [{ n: 3 }] };
+  const key = { scope, id: chart.id, expectedRevision: chart.revision };
+  expect(await charts.replace({ ...key, snapshot: replacement })).toMatchObject({ id: chart.id, revision: '2', snapshot: replacement });
+  expect(await charts.replace({ ...key, snapshot })).toBeNull();
 });
