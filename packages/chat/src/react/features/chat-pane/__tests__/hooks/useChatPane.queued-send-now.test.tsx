@@ -255,9 +255,34 @@ describe('queue coordination injection', () => {
     const transport = createFakeChatTransport();
     const { result } = renderHook(() => useChatPane({ transport, agents, useQueuedMessagesHook: injected }));
     expect(injected).toHaveBeenCalled();
-    expect(injected.mock.calls.at(-1)![0].stopCurrentReply).toBe(result.current.conversation.cancelAndWait);
+    // The pane hands the queue the unmarked Stop; the host gets a marked one (next test).
+    expect(injected.mock.calls.at(-1)![0].stopCurrentReply).not.toBe(result.current.conversation.cancelAndWait);
     expect(result.current.queuedMessageBusyId).toBeNull();
     expect(result.current.queuedMessageError).toBeNull();
+  });
+
+  it.each([
+    { caller: 'host', outcome: 'releases', runs: 2 },
+    { caller: 'queue', outcome: 'holds', runs: 1 },
+  ])('the $caller Stop $outcome a message submitted behind it', async ({ caller, runs }) => {
+    const injected = vi.fn((options: UseQueuedMessagesOptions) => useQueuedMessages(options));
+    const transport = createFakeChatTransport();
+    let confirm!: () => void;
+    transport.stopRun = vi.fn(() => new Promise<void>(resolve => { confirm = resolve; }));
+    const { result } = renderHook(() => useChatPane({ transport, agents, useQueuedMessagesHook: injected }));
+    act(() => result.current.composer.setDraft('start'));
+    await act(() => result.current.send());
+    const stop = caller === 'host'
+      ? result.current.conversation.cancelAndWait
+      : injected.mock.calls.at(-1)![0].stopCurrentReply;
+    let stopping!: Promise<void>;
+    act(() => { stopping = stop(); });
+    act(() => result.current.composer.setDraft('after the stop'));
+    await act(() => result.current.send());
+    await act(async () => { confirm(); await stopping; });
+    expect(transport.stopRun).toHaveBeenCalledOnce();
+    await waitFor(() => expect(transport.calls).toHaveLength(runs));
+    expect(result.current.queuedMessages).toHaveLength(2 - runs);
   });
 
   it('a removed failed selection cannot be sent by a stale callback in the same tick', async () => {
