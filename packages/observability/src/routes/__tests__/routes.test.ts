@@ -26,7 +26,7 @@ async function call(route: ObservabilityRoute, path: string, body?: unknown, typ
 
 describe('mountObservabilityRoutes', () => {
   it('marks the answer of its own ingress as quiet, and no other answer', async () => {
-    const routes = mount({ ingest: { observability: {} as ObservabilityPort } });
+    const routes = mount({ ingest: { observability: {} as ObservabilityPort }, origin: { originPolicy: { isSameOrigin: () => true } } as unknown as OriginContext });
     const request = new Request('http://app.test/browser', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '[]' });
     const accepted = await routes.get('browser_measurements')!.handler({ request, params: {} });
     expect(accepted.headers.get('x-jini-quiet-request')).toBe('1');
