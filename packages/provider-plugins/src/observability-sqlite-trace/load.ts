@@ -38,7 +38,7 @@ export interface OpenSqliteTraceOptions {
   onFailure?(error: unknown, event: SqliteTraceDiagnostic): void;
   failureObservability?: SqliteTraceFailureObservability;
   /** Records this process start as a launch and stamps each new row with it. */
-  launch?: Pick<LaunchOptions, 'appVersion' | 'windowsRoot'> | undefined;
+  launch?: Pick<LaunchOptions, 'appVersion' | 'windowsRoot' | 'role'> | undefined;
   /** The user's home folder, hidden in stored error messages and stacks. */
   homeDir?: string | undefined;
   /** The application's own folder. A saved crash keeps code locations relative to it. */

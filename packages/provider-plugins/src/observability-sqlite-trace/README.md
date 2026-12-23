@@ -612,6 +612,13 @@ The status is judged from the process list of the machine doing the read, so it 
 file copied from another machine or written from another container. A process killed before its
 queued stop was written also reads as `ended_unexpectedly`.
 
+The next start that records a launch also writes one crash for each earlier launch of the same app and
+scenario that reads `ended_unexpectedly`: reason `ended_unexpectedly`, dated at its last beat, under the
+launch's process role (`processRole` on the openers, `launch.role` on the factories). It is left out when
+that launch already saved a crash for the same role, or any crash when it named no role. Each launch is
+judged once, and `onCrashImported` is told. Launches recorded before this was added are not reported. A
+process that exits without `dispose` is reported too, so dispose on every normal way out.
+
 - Percentiles are nearest-rank: the smallest recorded duration at or above that share of the rows.
 - Work that is still running is left out.
 - Requests group by method and route pattern, never by the raw path.

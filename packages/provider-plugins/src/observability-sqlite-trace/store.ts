@@ -19,6 +19,7 @@ import { createFatalCrashReporter } from './fatal.js';
 import { reportedErrorFacts } from './error-facts.js';
 import { createSignalSink } from './signal-sink.js';
 import { removeSignalRows } from './signal-tables.js';
+import { noticeUnexpectedEnds } from './unexpected-end.js';
 import { createLaunchRecorder, currentLaunchId, label, pruneLaunches, type LaunchOptions, type LaunchRecorder } from './launch.js';
 import { assertTraceFile, migrate } from './schema.js';
 import { createWriteQueue } from './write-queue.js';
@@ -118,6 +119,18 @@ function crashLaunch(launch: LaunchOptions | undefined) {
   return launch === undefined ? undefined : { launchId: currentLaunchId(), appVersion: label(launch.appVersion, 64) };
 }
 
+/** A notice that fails is tried again at the next open and leaves tracing itself working. */
+async function noticeEnds(db: SqliteTraceDatabase, { tags, report, imported }: {
+  tags: SqliteTraceTags; report: FailureReporter; imported: CrashImported | undefined;
+}): Promise<void> {
+  const failed = ({ error }: { error: unknown }) => report({ error: new SqliteTraceFailure('crash', error) });
+  try {
+    await noticeUnexpectedEnds({ db, tags, imported, report: failed });
+  } catch (error) {
+    failed({ error });
+  }
+}
+
 async function openDatabase({ options, report, launch, imported }: {
   options: DatabaseOptions; report: FailureReporter; launch: LaunchRecorder | undefined; imported: CrashImported | undefined;
 }): Promise<SqliteTraceDatabase> {
@@ -132,6 +145,8 @@ async function openDatabase({ options, report, launch, imported }: {
       if (launch !== undefined) await attachLaunch(db, launch, report);
       // Before the first batch, so a crash is visible as soon as anything else is.
       await importWaiting(db, { path: options.path, report, imported });
+      // After the import, so a launch that did save its crash is not counted again.
+      if (launch !== undefined) await noticeEnds(db, { tags: launch.tags, report, imported });
     });
     return db;
   } catch (error) {

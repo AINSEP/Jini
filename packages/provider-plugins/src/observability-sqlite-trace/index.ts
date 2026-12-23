@@ -59,14 +59,22 @@ function optionalLaunch(optional: Readonly<Record<string, unknown>>) {
   if (launch === null || typeof launch !== 'object' || Array.isArray(launch)) {
     throw new InvalidTraceProviderOption('launch must be an object');
   }
-  const { appVersion, windowsRoot } = launch as Record<string, unknown>;
+  const { appVersion, windowsRoot, role } = launch as Record<string, unknown>;
   if (appVersion !== undefined && !validAppVersion(appVersion)) {
     throw new InvalidTraceProviderOption('launch.appVersion must be a non-empty version string');
   }
   if (windowsRoot !== undefined && !validWindowsRoot(windowsRoot)) {
     throw new InvalidTraceProviderOption('launch.windowsRoot must be an absolute Windows system directory');
   }
-  return { launch: { appVersion, windowsRoot } };
+  return { launch: { appVersion, windowsRoot, ...launchRole(role) } };
+}
+
+function launchRole(role: unknown): { role?: string } {
+  if (role === undefined) return {};
+  if (typeof role !== 'string' || !role.trim()) {
+    throw new InvalidTraceProviderOption('launch.role must be a non-empty string');
+  }
+  return { role };
 }
 
 function validAppVersion(value: unknown): value is string {

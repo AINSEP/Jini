@@ -7,7 +7,7 @@ import {
   type TraceClearRequest, type TraceClearResult, type TraceTimingsReader,
 } from '@jini-ai/core/contracts/observability';
 import type {
-  ErrorOrigin, FatalCrashReporter, ImportedCrash, JobStuckLimits, ObservabilityReader, ObservabilitySignalSink,
+  ErrorOrigin, FatalCrashReporter, ImportedCrash, JobStuckLimits, ObservabilityProcessRole, ObservabilityReader, ObservabilitySignalSink,
 } from '@jini-ai/core/contracts/observability-module';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { createSqliteAiTraceSink } from './ai-trace-sink.js';
@@ -62,6 +62,9 @@ interface TraceSettingsOptions extends Omit<LocalTraceOpenOptions, 'retention'> 
   /** The application's own version, kept on the launch record.
    * Given, this process start is recorded as a launch. */
   appVersion?: string | undefined;
+  /** What this process is, e.g. `daemon`, kept on its launch record. A later start reports a launch that
+   * ended unexpectedly under this role, unless a crash was already saved for it. */
+  processRole?: ObservabilityProcessRole | undefined;
   /** Origins whose code is minified with no source map; their errors are grouped by operation. */
   minifiedOrigins?: readonly ErrorOrigin[] | undefined;
   /** How long a job may wait, or run, before the reads call it stuck. @default 15 minutes */
@@ -146,8 +149,8 @@ export function openDefaultLocalTrace(
   required: { appName: string; dataDir: string },
   options: DefaultSqliteTraceOptions = {},
 ) {
-  const { appVersion, windowsRoot } = options;
-  return openLocalTrace(required, options, appVersion === undefined ? undefined : { appVersion, windowsRoot });
+  const { appVersion, windowsRoot, processRole: role } = options;
+  return openLocalTrace(required, options, appVersion === undefined ? undefined : { appVersion, windowsRoot, role });
 }
 
 /** An option the host left out stays out, so the store keeps its own behaviour. */
@@ -162,7 +165,7 @@ function errorOptions({ errorText, exactSecrets, homeDir, appRoot, minifiedOrigi
 function openLocalTrace(
   { appName, dataDir }: { appName: string; dataDir: string },
   options: DefaultSqliteTraceOptions,
-  launch?: Pick<LaunchOptions, 'appVersion' | 'windowsRoot'>,
+  launch?: Pick<LaunchOptions, 'appVersion' | 'windowsRoot' | 'role'>,
 ) {
   const { path, retention, scenario, commit, onFailure, capture, recordDbQueries, errorText } = options;
   // The host's reporter gets every failure; neither a throw nor a rejection from it may escape.
@@ -311,7 +314,7 @@ function appTraceRetention(retention: AppTraceOptions['retention']) {
  */
 export function openAppTrace(
   required: { appName: string; dataDir: string; development: boolean },
-  { enabled = required.development, appVersion, windowsRoot, ...options }: AppTraceOptions = {},
+  { enabled = required.development, appVersion, windowsRoot, processRole: role, ...options }: AppTraceOptions = {},
 ): AppTrace {
   if (!enabled) return appTraceOf(undefined);
   return appTraceOf(openLocalTrace(required, {
@@ -320,5 +323,5 @@ export function openAppTrace(
     capture: options.capture ?? (required.development ? 'full' : 'metadata'),
     recordDbQueries: options.recordDbQueries ?? 50,
     retention: appTraceRetention(options.retention),
-  }, { appVersion, windowsRoot }));
+  }, { appVersion, windowsRoot, role }));
 }

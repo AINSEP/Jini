@@ -69,8 +69,20 @@ async function isStored(db: SqliteTraceDatabase, { tags, crashId }: CrashRecord)
   return rows.length > 0;
 }
 
+/** Whether a launch already has a crash, of one process role or, with `null`, of any. */
+export async function hasLaunchCrash(
+  db: SqliteTraceDatabase, { launchId, role }: { launchId: string; role: string | null },
+): Promise<boolean> {
+  const table = await db.query({ sql: "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'crashes'" });
+  if (table.length === 0) return false;
+  const rows = await db.query(role === null
+    ? { sql: 'SELECT 1 FROM crashes WHERE launch_id = ?', params: [launchId] }
+    : { sql: 'SELECT 1 FROM crashes WHERE launch_id = ? AND role = ?', params: [launchId, role] });
+  return rows.length > 0;
+}
+
 /** Runs inside the caller's transaction. Returns the crashes that were not stored before. */
-async function writeCrashes(db: SqliteTraceDatabase, records: readonly CrashRecord[]): Promise<CrashRecord[]> {
+export async function writeCrashes(db: SqliteTraceDatabase, records: readonly CrashRecord[]): Promise<CrashRecord[]> {
   await db.exec({ sql: CREATE_CRASHES });
   await db.exec({ sql: 'CREATE INDEX IF NOT EXISTS crashes_by_occurred_at ON crashes (occurred_at)' });
   const columns = await db.query({ sql: 'PRAGMA table_info(errors)' });
@@ -92,7 +104,7 @@ export async function storeCrashes(db: SqliteTraceDatabase, records: readonly Cr
 /** Told once for each crash imported, without its message or stack. */
 export type CrashImported = (crash: ImportedCrash) => void;
 
-function announce(records: readonly CrashRecord[], imported: CrashImported, report: (input: { error: unknown }) => void): void {
+export function announce(records: readonly CrashRecord[], imported: CrashImported, report: (input: { error: unknown }) => void): void {
   for (const { at, role, appVersion, errorType, errorCode, traceId } of records) {
     try {
       imported({ at, role, appVersion, errorType, errorCode, traceId });

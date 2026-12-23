@@ -9,6 +9,7 @@
 import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import os from 'node:os';
+import type { ObservabilityProcessRole } from '@jini-ai/core/contracts/observability-module';
 import type { SqliteTraceDatabase, SqliteTraceTags } from './contract.js';
 import type { Statement } from './statements.js';
 
@@ -18,6 +19,8 @@ export const LAUNCH_TABLES = ['runs', 'turns', 'tool_calls', 'spans', 'errors', 
 export interface LaunchOptions {
   /** The host application's own version. */
   appVersion?: string | undefined;
+  /** What this process is, e.g. `daemon`. A launch that ended unexpectedly is noticed under it. */
+  role?: ObservabilityProcessRole | undefined;
   /** Reads the computer's model name. Replaceable so a test starts no system command. */
   readComputerModel?: (() => Promise<string | undefined>) | undefined;
   /** The folder Windows is installed in, from the host's own environment. @default 'C:\\Windows' */
@@ -31,7 +34,8 @@ const CREATE_LAUNCHES = `CREATE TABLE IF NOT EXISTS launches (
   launch_id TEXT PRIMARY KEY, app TEXT NOT NULL, scenario TEXT NOT NULL, "commit" TEXT NOT NULL,
   pid INTEGER NOT NULL, app_version TEXT, os TEXT NOT NULL, os_version TEXT NOT NULL, arch TEXT NOT NULL,
   cpu_model TEXT, computer_model TEXT, memory_bytes INTEGER NOT NULL, node_version TEXT NOT NULL,
-  electron_version TEXT, started_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL, stopped_at INTEGER, active_connections INTEGER NOT NULL DEFAULT 0
+  electron_version TEXT, started_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL, stopped_at INTEGER, active_connections INTEGER NOT NULL DEFAULT 0,
+  role TEXT, end_noticed INTEGER
 ) STRICT`;
 
 /** The same for every store in this process, so both ports of a host describe one launch. */
@@ -57,11 +61,15 @@ function cpuModel(): string | null {
   return model === 'unknown' ? null : model;
 }
 
-function launchRow({ tags, appVersion }: { tags: SqliteTraceTags; appVersion: string | undefined }) {
+function launchRow({ tags, appVersion, role }: {
+  tags: SqliteTraceTags; appVersion: string | undefined; role: string | undefined;
+}) {
   const startedAt = Math.round(performance.timeOrigin);
   return {
     launch_id: currentLaunchId(), app: tags.app, scenario: tags.scenario, commit: tags.commit,
-    pid: process.pid, app_version: label(appVersion, 64),
+    pid: process.pid, app_version: label(appVersion, 64), role: label(role, 64),
+    // 0: to be judged once if it never stops. A row from an older version has null and is left alone.
+    end_noticed: 0,
     os: os.platform(), os_version: osVersion(), arch: process.arch,
     cpu_model: cpuModel(), memory_bytes: os.totalmem(),
     node_version: process.versions.node, electron_version: process.versions.electron ?? null,
@@ -105,17 +113,22 @@ export async function readComputerModel({ windowsRoot }: Pick<LaunchOptions, 'wi
   }
 }
 
-async function ensureLaunchConnectionCount(db: SqliteTraceDatabase) {
+/** Columns added since the table first shipped. `end_noticed` has no default, so older rows stay null. */
+const ADDED_COLUMNS = { active_connections: 'INTEGER NOT NULL DEFAULT 0', role: 'TEXT', end_noticed: 'INTEGER' };
+
+async function ensureLaunchColumns(db: SqliteTraceDatabase) {
   const columns = await db.query({ sql: 'PRAGMA table_info(launches)' });
-  if (!columns.some(column => column.name === 'active_connections')) {
-    await db.exec({ sql: 'ALTER TABLE launches ADD COLUMN active_connections INTEGER NOT NULL DEFAULT 0' });
+  for (const [name, type] of Object.entries(ADDED_COLUMNS)) {
+    if (!columns.some(column => column.name === name)) {
+      await db.exec({ sql: `ALTER TABLE launches ADD COLUMN ${name} ${type}` });
+    }
   }
 }
 
 async function addLaunchSchema(db: SqliteTraceDatabase): Promise<void> {
   await db.transaction({ work: async () => {
     await db.exec({ sql: CREATE_LAUNCHES });
-    await ensureLaunchConnectionCount(db);
+    await ensureLaunchColumns(db);
     for (const table of LAUNCH_TABLES) {
       const columns = await db.query({ sql: `PRAGMA table_info(${table})` });
       if (!columns.some(column => column.name === 'launch_id')) {
@@ -159,13 +172,14 @@ export async function pruneLaunches(db: SqliteTraceDatabase, { before }: { befor
 type Write = (create: () => Statement, incident?: boolean) => unknown;
 
 export function createLaunchRecorder({ tags }: { tags: SqliteTraceTags }, options: LaunchOptions = {}) {
-  const row = launchRow({ tags, appVersion: options.appVersion });
+  const row = launchRow({ tags, appVersion: options.appVersion, role: options.role });
   const id = row.launch_id;
   let timer: NodeJS.Timeout | undefined;
   let attached = false;
   const set = (column: 'last_seen_at' | 'computer_model', value: number | string): Statement => (
     { sql: `UPDATE launches SET ${column} = ? WHERE launch_id = ?`, params: [value, id] });
   return {
+    tags,
     /** Prepares a new connection: the schema, this launch's row and the row stamps. */
     async attach(db: SqliteTraceDatabase): Promise<void> {
       await addLaunchSchema(db);
