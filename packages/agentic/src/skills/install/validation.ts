@@ -44,10 +44,22 @@ export interface SkillBundleOptions {
 function copyMetadata(value: unknown, budget: { remaining: number }, depth = 0): JsonValue {
   budget.remaining -= typeof value === "string" ? value.length + 1 : 1;
   if (budget.remaining < 0 || depth > 12) throw new Error("Metadata exceeds the reporting limit");
-  if (value === null || typeof value === "string" || typeof value === "boolean") return value;
-  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (value === null) return null;
+  switch (typeof value) {
+    case "string":
+    case "boolean":
+      return value;
+    case "number":
+      if (Number.isFinite(value)) return value;
+      break;
+    case "object":
+      return copyMetadataContainer(value, budget, depth);
+  }
+  throw new Error("Metadata must be plain data");
+}
+
+function copyMetadataContainer(value: object, budget: { remaining: number }, depth: number): JsonValue {
   if (Array.isArray(value)) return value.map(item => copyMetadata(item, budget, depth + 1));
-  if (typeof value !== "object") throw new Error("Metadata must be plain data");
   return Object.fromEntries(Object.entries(value).map(([key, item]) => {
     budget.remaining -= key.length;
     return [key, copyMetadata(item, budget, depth + 1)];
@@ -134,10 +146,14 @@ function validateBundleFile({ file, prefix, seen, budget }: { file: SkillUploadF
 
 /** Allowed locations are SKILL.md, README.md, LICENSE and the references/scripts/assets folders;
  * text extensions anywhere there, image extensions only under assets/. */
+function isNoticeFile(relative: string, noticeFiles: readonly string[] | undefined): boolean {
+  return !relative.includes("/") && !SKILL_FOLDERS.has(relative) && noticeFiles?.includes(relative) === true;
+}
+
 function classifySkillFile({ relative }: { relative: string }, { noticeFiles }: SkillBundleOptions): { extension: string; isText: boolean } {
   const extension = path.posix.extname(relative).toLowerCase();
   const top = relative.split("/")[0]!;
-  if (top === relative && noticeFiles?.includes(relative)) return { extension, isText: true };
+  if (isNoticeFile(relative, noticeFiles)) return { extension, isText: true };
   if (!ROOT_FILES.has(relative) && !SKILL_FOLDERS.has(top)) throw new SkillInputError({ message: `Unsupported skill file location: ${relative}` });
   const isText = relative === "LICENSE" || TEXT_EXTENSIONS.has(extension);
   if (!isText && !(top === "assets" && ASSET_EXTENSIONS.has(extension))) throw new SkillInputError({ message: `Unsupported skill file type: ${relative}` });
