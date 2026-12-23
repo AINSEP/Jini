@@ -223,7 +223,7 @@ describe('routing invocations', () => {
     FakeEventSource.last?.emit({ type: 'invocation', invocationId: 'i1', capabilityId: 'cms.publish', input: { id: 7 } });
     await flush();
 
-    expect(cms).toHaveBeenCalledWith('cms.publish', { id: 7 });
+    expect(cms).toHaveBeenCalledWith('cms.publish', { id: 7 }, { signal: expect.any(AbortSignal) });
     expect(postedBodies()[0]).toMatchObject({ ok: true, output: { published: true } });
   });
 
@@ -529,7 +529,7 @@ describe('frame and transport boundaries', () => {
     FakeEventSource.last?.emit({ type: 'attached', sessionId: 's1', bindToken: 't1' });
     FakeEventSource.last?.emit({ type: 'invocation', invocationId: 'i1', capabilityId: 'page.click', input: {} });
     await flush();
-    expect(executor).toHaveBeenCalledWith('page.click', {});
+    expect(executor).toHaveBeenCalledWith('page.click', {}, { signal: expect.any(AbortSignal) });
     expect(postedBodies()[0]).toMatchObject({ ok: true, output: 'from executor' });
   });
 

@@ -18,6 +18,7 @@ import type { IdGenerator } from '../primitives/ids.js';
 import type { Logger } from '../primitives/logger.js';
 import { toIsoDateTime, type Clock } from '../primitives/time.js';
 import { redactSecrets } from '../redact.js';
+import { isAbortError } from '../text/is-abort-error.js';
 import { type SecretRedactionOptions } from '../redaction-patterns.js';
 import type { UserFacingError } from '../user-facing-error.js';
 import type { ApprovedCause } from './approved-cause.js';
@@ -565,6 +566,19 @@ interface RunOperationRequired<T> {
   classify?: (value: T) => OperationVerdict;
   /** Claims a thrown value as a cancellation (a client that went away). Only a `cancelled` answer is honoured. */
   settle?: (error: unknown) => OperationVerdict | undefined;
+  /** The caller's own cancel signal, also handed to the work. Once it has aborted, a throw that is that
+   * abort ends the operation `cancelled` with nothing reported. Any other throw is still a failure. */
+  signal?: AbortSignal | undefined;
+}
+
+const CANCELLED: OperationVerdict = Object.freeze({ outcome: 'cancelled', failed: false });
+
+/** Both parts are needed: a timeout inside the work throws an abort while the caller still waits, and
+ * work can break for its own reasons after the caller left. */
+function abortVerdict({ signal, error }: { signal: AbortSignal | undefined; error: unknown }): OperationVerdict | undefined {
+  if (signal === undefined || !signal.aborted) return undefined;
+  const causedByAbort = error instanceof Error && error.cause !== undefined && error.cause === signal.reason;
+  return error === signal.reason || causedByAbort || isAbortError({ error }) ? CANCELLED : undefined;
 }
 
 function settleThrown<T>(required: { run: RunOperationRequired<T>; tracker: OperationTracker; error: unknown }, optional: DescribeFailureOptions): OperationRunResult<T> {
@@ -572,7 +586,9 @@ function settleThrown<T>(required: { run: RunOperationRequired<T>; tracker: Oper
   const settled = attempt<OperationVerdict | undefined>({ fallback: undefined, read: () => run.settle?.(error) });
   // Only cancellation may skip the reporter. Any other answer is ignored, so a settle hook cannot
   // relabel an incident as a refusal and hide it from the host record.
-  if (settled?.outcome === 'cancelled') return { ok: false, cancelled: true, verdict: settled };
+  const cancelled = settled?.outcome === 'cancelled' ? settled
+    : attempt<OperationVerdict | undefined>({ fallback: undefined, read: () => abortVerdict({ signal: run.signal, error }) });
+  if (cancelled !== undefined) return { ok: false, cancelled: true, verdict: cancelled };
   const { reporter } = run.deps;
   const options = optional.attributes === undefined && run.attributes !== undefined ? { ...optional, attributes: run.attributes } : optional;
   const failure = attempt({ fallback: incidentResponse({ fallback: run.fallback }),

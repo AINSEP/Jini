@@ -2,11 +2,17 @@ import { hasAvifSignature, hasGifSignature, hasJpegSignature, hasPngSignature, h
 
 export type BinaryMediaMime =
   | 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp' | 'image/avif'
+  | 'image/heic' | 'image/tiff' | 'image/vnd.adobe.photoshop'
   | 'audio/wav' | 'audio/aiff' | 'audio/flac' | 'audio/ogg' | 'audio/mp4'
   | 'audio/aac' | 'audio/mpeg' | 'video/quicktime' | 'video/mp4' | 'video/webm';
 
 const audioBrands: ReadonlySet<string> = new Set(['M4A ', 'M4B ', 'M4P ']);
-const videoBrands: ReadonlySet<string> = new Set(['isom', 'iso2', 'mp41', 'mp42', 'avc1']);
+/** `iso3` to `iso9` are the later base-media editions, which fragmented MP4 files declare. */
+const videoBrands: ReadonlySet<string> = new Set([
+  'isom', 'iso2', 'iso3', 'iso4', 'iso5', 'iso6', 'iso7', 'iso8', 'iso9', 'mp41', 'mp42', 'avc1', 'M4V ',
+]);
+/** HEVC still images, single and sequence. The shared `mif1` brand alone does not name the codec. */
+const heicBrands: ReadonlySet<string> = new Set(['heic', 'heix', 'heim', 'heis', 'hevc', 'hevx', 'hevm', 'hevs']);
 const oggMarkers = ['OpusHead', '\x01vorbis', '\x7fFLAC'];
 
 function matches(body: Uint8Array, offset: number, tag: string): boolean {
@@ -24,18 +30,26 @@ function sniffFtyp(body: Uint8Array): BinaryMediaMime | undefined {
   if (hasAvifSignature({ body })) return 'image/avif';
   if (matches(body, 8, 'qt  ')) return 'video/quicktime';
 
-  return sniffMp4Brands(body, end);
+  return classifyBrands(readBrands(body, end));
 }
 
-function sniffMp4Brands(body: Uint8Array, end: number): 'audio/mp4' | 'video/mp4' | undefined {
-  let hasVideoBrand = false;
+/** The major brand first, then the compatible ones. */
+function readBrands(body: Uint8Array, end: number): string[] {
+  const brands: string[] = [];
   // The four bytes after the major brand are the minor version, not another brand.
   for (let offset = 8; offset < end; offset += offset === 8 ? 8 : 4) {
-    const brand = String.fromCharCode(body[offset]!, body[offset + 1]!, body[offset + 2]!, body[offset + 3]!);
-    if (audioBrands.has(brand)) return 'audio/mp4';
-    if (videoBrands.has(brand)) hasVideoBrand = true;
+    brands.push(String.fromCharCode(body[offset]!, body[offset + 1]!, body[offset + 2]!, body[offset + 3]!));
   }
-  return hasVideoBrand ? 'video/mp4' : undefined;
+  return brands;
+}
+
+function classifyBrands(brands: readonly string[]): 'image/heic' | 'audio/mp4' | 'video/mp4' | undefined {
+  if (brands.some(brand => heicBrands.has(brand))) return 'image/heic';
+  // Apple video lists the audio brand as compatible, so its own major brand decides first. A generic
+  // major brand such as `isom` says nothing about the tracks, so there an audio brand still wins.
+  if (brands[0] === 'M4V ') return 'video/mp4';
+  if (brands.some(brand => audioBrands.has(brand))) return 'audio/mp4';
+  return brands.some(brand => videoBrands.has(brand)) ? 'video/mp4' : undefined;
 }
 
 function hasOggAudioMarker(body: Uint8Array): boolean {
@@ -158,11 +172,23 @@ function sniffAudioFrame(body: Uint8Array): 'audio/aac' | 'audio/mpeg' | undefin
   return hasMpegFrameHeader(second, third) ? 'audio/mpeg' : undefined;
 }
 
+/** Photoshop documents: version 1 is PSD, version 2 is the large-document PSB. */
+function hasPhotoshopSignature(body: Uint8Array): boolean {
+  return matches(body, 0, '8BPS\0\x01') || matches(body, 0, '8BPS\0\x02');
+}
+
+/** Little- or big-endian TIFF. Camera raw formats built on TIFF open with the same bytes. */
+function hasTiffSignature(body: Uint8Array): boolean {
+  return matches(body, 0, 'II*\0') || matches(body, 0, 'MM\0*');
+}
+
 function sniffImageSignature(input: { body: Uint8Array }): BinaryMediaMime | undefined {
   if (hasPngSignature(input)) return 'image/png';
   if (hasJpegSignature(input)) return 'image/jpeg';
   if (hasGifSignature(input)) return 'image/gif';
   if (hasWebpSignature(input)) return 'image/webp';
+  if (hasPhotoshopSignature(input.body)) return 'image/vnd.adobe.photoshop';
+  if (hasTiffSignature(input.body)) return 'image/tiff';
   return undefined;
 }
 
