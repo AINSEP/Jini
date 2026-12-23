@@ -61,6 +61,10 @@ function structuralSearchPhrases(command: CommandDefinition): readonly string[] 
   return Array.isArray(queries) ? queries.filter(phrase => typeof phrase === 'string') : [];
 }
 
+function searchPhrasesFor(original: SurfaceCommand, descriptor: ToolDescriptor): readonly string[] {
+  return isStructuralCommand(original) ? structuralSearchPhrases(original) : descriptor.metadata?.search?.queries ?? [];
+}
+
 function indexedRow({ original, descriptor }: { original: SurfaceCommand; descriptor: ToolDescriptor }) {
   const { id, description = id, purpose, inputSchema, metadata } = descriptor;
   // Structural command aliases are search vocabulary. Only registered descriptor copy is public.
@@ -72,7 +76,7 @@ function indexedRow({ original, descriptor }: { original: SurfaceCommand; descri
   return { id, inputSchema, inputSignature: discoveryInputSignature({ inputSchema }), source: 'command',
     ...catalogProvenance(commandSource(original), metadata),
     description, ...(purpose === undefined ? {} : { purpose }), keywords, usageNotes: original.usageNotes ?? '',
-    searchPhrases: structural ? structuralSearchPhrases(original) : metadata?.search?.queries ?? [] };
+    searchPhrases: searchPhrasesFor(original, descriptor) };
 }
 
 function createDefaultIndex(rows: readonly ReturnType<typeof indexedRow>[], engine: ToolSearchEngine | undefined) {

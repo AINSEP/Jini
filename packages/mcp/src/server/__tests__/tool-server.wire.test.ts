@@ -1,4 +1,5 @@
 import { ToolInputError } from '@jini-ai/core';
+import { statusForError } from '@jini-ai/core/contracts/server';
 import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { createApiError } from '@jini-ai/protocol';
 import { splitServerFixture } from '../../__tests__/args-fixtures.js';
@@ -385,7 +386,7 @@ async function daemonFixture(registrations: readonly ToolRegistration[], delegat
       reportInternalError: ({ message }) => createApiError({ code: 'INTERNAL_ERROR', message }),
     } }, init.signal ? { signal: init.signal } : {});
     if (result.ok) return Response.json(result.value);
-    const status = result.error.code === 'TOOL_OPERATION_DENIED' ? 403 : 400;
+    const status = statusForError({ error: result.error });
     return Response.json({ error: result.error }, { status });
   };
   const tools = [

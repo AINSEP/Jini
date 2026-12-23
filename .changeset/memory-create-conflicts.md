@@ -1,4 +1,5 @@
 ---
+"@jini-ai/core": patch
 "@jini-ai/daemon": patch
 "@jini-ai/memory": patch
 ---
