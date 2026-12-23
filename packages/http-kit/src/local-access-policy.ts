@@ -59,6 +59,8 @@ export interface LocalAccessPolicy {
   readonly rejectDuplicateHeaders?: boolean;
   /** Require a case-sensitive Bearer scheme, one ASCII space, and no surrounding whitespace. */
   readonly strictBearer?: boolean;
+  /** Gate JSON checks on request framing and optionally exempt exact application paths. */
+  readonly jsonBodyPolicy?: { readonly exemptPaths?: readonly string[] };
   /** Override HTTP refusal status by reason. */
   readonly refusalStatuses?: Partial<Record<LocalAccessCode, number>>;
 }
@@ -154,8 +156,23 @@ function allowsFetchSite({ headers, opaque }: { headers: Headers; opaque: boolea
   return site === undefined || site === 'same-origin' || site === 'none' || (opaque && site === 'cross-site');
 }
 
-function requiresJson({ method, route }: LocalAccessRequest) {
-  return route !== 'upload' && !['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase());
+function hasFramedBody(headers: Headers) {
+  if (headers.has('transfer-encoding')) return true;
+  const length = headers.get('content-length');
+  // Chunked bodies can only be measured after reading the stream. Treat ambiguous lengths as body framing too.
+  return length !== undefined && (length.length !== 1 || !/^0+(?![\s\S])/.test(length[0]!));
+}
+
+function requiresJson(request: LocalAccessRequest, headers: Headers, policy: LocalAccessPolicy) {
+  if (request.route === 'upload') return false;
+  if (!policy.jsonBodyPolicy) return !['GET', 'HEAD', 'OPTIONS'].includes(request.method.toUpperCase());
+  if (!hasFramedBody(headers)) return false;
+  const path = applicationPath(request);
+  return path === undefined || policy.jsonBodyPolicy.exemptPaths?.includes(path) !== true;
+}
+
+function applicationPath(request: LocalAccessRequest) {
+  return isOriginPath(request.path) ? (request.basePath ?? '') + request.path : undefined;
 }
 
 function checkSecret({ headers, url, policy }: {
@@ -242,10 +259,10 @@ function isOriginPath(path: string | undefined): path is string {
 }
 
 function isPublicPage(request: LocalAccessRequest, headers: Headers, policy: LocalAccessPolicy) {
-  if (!policy.allowUnauthenticatedPages || !isOrdinaryGet(request, headers) || !isOriginPath(request.path)) {
+  if (!policy.allowUnauthenticatedPages || !isOrdinaryGet(request, headers)) {
     return false;
   }
-  const path = (request.basePath ?? '') + request.path;
+  const path = applicationPath(request);
   // Treat ambiguous targets as protected because downstream routers may normalize them.
   if (!isOriginPath(path) || /[%:;]/.test(path) || path.includes('//')) return false;
   return !/^\/api(?:\/|$)/i.test(path) && !/(?:^|\/)\.{1,2}(?:\/|$)/.test(path);
@@ -261,7 +278,7 @@ function isExternalPageNavigation(headers: Headers) {
 function admitOpaqueAsset(request: LocalAccessRequest, headers: Headers, policy: LocalAccessPolicy) {
   const { path } = request;
   if (!policy.admitOpaqueAsset || !isOrdinaryGet(request, headers) ||
-      headers.has('authorization') || !isOriginPath(path)) return undefined;
+      headers.has('authorization') || hasFramedBody(headers) || !isOriginPath(path)) return undefined;
   const dest = headers.get('sec-fetch-dest');
   const mode = headers.get('sec-fetch-mode');
   // The host must see unambiguous browser metadata when deciding whether to serve the asset.
@@ -331,7 +348,7 @@ function checkRouteAccess({ request, headers, url, policy, opaque, mode, fetchAl
   if (!fetchAllowed && !(publicPage && isExternalPageNavigation(headers))) {
     return refuse({ code: 'FETCH_SITE', policy });
   }
-  if (requiresJson(request) && !isJson({ headers })) return refuse({ code: 'JSON_REQUIRED', policy });
+  if (requiresJson(request, headers, policy) && !isJson({ headers })) return refuse({ code: 'JSON_REQUIRED', policy });
   return finishRouteAccess({ headers, url, policy, opaque, mode, publicPage });
 }
 

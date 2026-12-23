@@ -136,3 +136,21 @@ it('identifies only a verified launcher credential after browser admission', () 
   expect(check([...credential, 'Origin', 'https://foreign.example'])).toMatchObject({ code: 'ORIGIN_MISMATCH' });
   expect(check([...credential, 'Origin', 'null'])).toMatchObject({ code: 'ORIGIN_NULL' });
 });
+
+it.each([
+  ['empty', 'POST', '/api/items', [], 415, 200],
+  ['zero length', 'POST', '/api/items', ['Content-Length', '0'], 415, 200],
+  ['positive length', 'POST', '/api/items', ['Content-Length', '1'], 415, 415],
+  ['chunked', 'POST', '/api/items', ['Transfer-Encoding', 'chunked'], 415, 415],
+  ['JSON', 'POST', '/api/items', ['Content-Length', '2', 'Content-Type', 'application/json'], 200, 200],
+  ['GET with a body', 'GET', '/api/items', ['Content-Length', '1'], 200, 415],
+  ['exact exemption', 'POST', '/api/text', ['Transfer-Encoding', 'chunked'], 415, 200],
+  ['nearby route', 'POST', '/api/text/other', ['Transfer-Encoding', 'chunked'], 415, 415],
+] as const)('selects the JSON policy using request framing (%s)', (_name, method, path, headers, off, on) => {
+  const request = { method, path, rawHeaders: ['Host', new URL(origin).host, ...headers] };
+  const policy = { origin, secret: createLocalAccessSecretStore(), mode: 'open' } as const;
+  for (const [options, expected] of [[{}, off], [{ jsonBodyPolicy: { exemptPaths: ['/api/text'] } }, on]] as const) {
+    const result = decideLocalAccess(request, { ...policy, ...options });
+    expect(result.ok ? 200 : result.status).toBe(expected);
+  }
+});
