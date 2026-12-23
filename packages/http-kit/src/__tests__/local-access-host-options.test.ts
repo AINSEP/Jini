@@ -154,3 +154,21 @@ it.each([
     expect(result.ok ? 200 : result.status).toBe(expected);
   }
 });
+
+it.each([
+  [{}, '/'],
+  [{ shellCookiePath: '/shell' }, '/shell'],
+] as const)('sets and clears the shell session at the same path (%j)', (options, path) => {
+  const store = createLocalAccessSecretStore({ ...options, bearerToken: 'session', shellCookieName: 'shell' });
+  const origin = 'https://localhost';
+  const attributes = '; Path=' + path + '; HttpOnly; SameSite=Strict; Secure';
+  expect(store.cookie({ origin })).toBe('shell=session' + attributes);
+  expect(store.clearCookie({ origin })).toBe('shell=' + attributes + '; Max-Age=0');
+  const pairing = createLocalAccessPairing({ origin, path: '/pair', secret: store });
+  const code = new URL(pairing.link()).searchParams.get('code')!;
+  expect(pairing.redeem({ code })).toBe(store.cookie({ origin }));
+});
+
+it('rejects cookie paths that could alter the Set-Cookie attributes', () => {
+  expect(() => createLocalAccessSecretStore({ shellCookiePath: '/shell; Secure' })).toThrow();
+});

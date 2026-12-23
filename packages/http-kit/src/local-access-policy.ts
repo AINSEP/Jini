@@ -9,6 +9,7 @@ export const localAccessMode = z.enum(['open', 'locked']);
 export type LocalAccessMode = z.infer<typeof localAccessMode>;
 const opaqueOriginMode = z.enum(['refuse', 'bearer-only']);
 const shellCookieNameSchema = z.string().regex(/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/);
+const shellCookiePathSchema = z.string().regex(/^\/[^;\x00-\x20\x7f-\uffff]*(?![\s\S])/);
 const launcherHeaderSchema = z.string().regex(/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+(?![\s\S])/)
   .refine(name => {
     const lower = name.toLowerCase();
@@ -33,6 +34,8 @@ export interface LocalAccessSecretStore {
   /** Optional distinct shell secret. The legacy store uses the launch token for both. */
   shellToken?(): string;
   cookie(required: { origin: string }): string;
+  /** Serialize an expired cookie using the same scope as cookie(). */
+  clearCookie?(required: { origin: string }): string;
 }
 
 export interface LocalAccessPolicy {
@@ -110,20 +113,38 @@ function defaultCookieName({ url }: { url: URL }) {
   return 'local_access_' + (url.port || (url.protocol === 'https:' ? '443' : '80'));
 }
 
+function shellCookieScope(origin: string, path: string, name?: string) {
+  const url = boundOrigin({ origin });
+  if (!url) throw Object.assign(new Error(refusals.INVALID_POLICY[1]), { code: 'INVALID_POLICY' });
+  const secure = url.protocol === 'https:' ? '; Secure' : '';
+  return {
+    name: name ?? defaultCookieName({ url }),
+    attributes: '; Path=' + path + '; HttpOnly; SameSite=Strict' + secure,
+  };
+}
+
 /** Mint once per listener boot. Unlike a single-use boot exchange, MCP reconnects must work. */
-export function createLocalAccessSecretStore({ separateShellToken = false, bearerToken, shellCookieName }: { separateShellToken?: boolean; bearerToken?: string; shellCookieName?: string } = {}): LocalAccessSecretStore {
-  // Cookie names must be HTTP tokens so they cannot introduce Set-Cookie attributes.
+export function createLocalAccessSecretStore(
+  { separateShellToken = false, bearerToken, shellCookieName, shellCookiePath = '/' }: {
+    separateShellToken?: boolean; bearerToken?: string; shellCookieName?: string; shellCookiePath?: string;
+  } = {},
+): LocalAccessSecretStore & Required<Pick<LocalAccessSecretStore, 'clearCookie'>> {
+  // Cookie names and paths cannot introduce Set-Cookie attributes.
   const configuredName = shellCookieNameSchema.optional().parse(shellCookieName);
+  const configuredPath = shellCookiePathSchema.parse(shellCookiePath);
   const token = bearerToken ?? randomBytes(32).toString('base64url');
   const shell = separateShellToken ? randomBytes(32).toString('base64url') : token;
+  const scope = (origin: string) => shellCookieScope(origin, configuredPath, configuredName);
   return {
     token: () => token,
     shellToken: () => shell,
     cookie({ origin }) {
-      const url = boundOrigin({ origin });
-      if (!url) throw Object.assign(new Error(refusals.INVALID_POLICY[1]), { code: 'INVALID_POLICY' });
-      const secure = url.protocol === 'https:' ? '; Secure' : '';
-      return (configuredName ?? defaultCookieName({ url })) + '=' + shell + '; Path=/; HttpOnly; SameSite=Strict' + secure;
+      const { name, attributes } = scope(origin);
+      return name + '=' + shell + attributes;
+    },
+    clearCookie({ origin }) {
+      const { name, attributes } = scope(origin);
+      return name + '=' + attributes + '; Max-Age=0';
     },
   };
 }

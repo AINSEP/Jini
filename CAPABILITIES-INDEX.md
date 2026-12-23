@@ -3424,6 +3424,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 |---|---|
 | `@jini-ai/http-kit/node-bridge` | `sendFileResponse` supports admitted file lengths, optional disposition, custom 416 headers and a success CSP. |
 | `@jini-ai/http-kit/local-access` | `createLocalAccessPairing` issues expiring one-use links and `decideLocalAccess` applies credential, duplicate-header and refusal policies. |
+| `@jini-ai/http-kit/local-access` | `createLocalAccessSecretStore().clearCookie` expires the shell cookie with its configured name and path. |
 | `@jini-ai/http-kit` | `createSseChannel` sets outbound SSE headers and closes stalled streams at a hard deadline. |
 | `@jini-ai/http-kit` | Mount Express JSON route packs and guards; opens no listener. |
 | `@jini-ai/http-kit/admin/request-auth` | authenticated principal and credential-kind readers over injected request storage. |
