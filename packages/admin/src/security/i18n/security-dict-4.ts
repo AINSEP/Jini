@@ -5,6 +5,7 @@
 
 export const SECURITY_DICT_PART_4: Record<string, Record<string, string>> = {
   fa: {
+    "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "این سرور از پیکربندی شما حذف شده است، اما دستیار همچنان آن را اجرا می‌کند. برای خارج‌کردن آن، دستیار را دوباره راه‌اندازی کنید.",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "پروژه — استفاده‌شده در:",
     "Project — not used by any site yet": "پروژه — هنوز هیچ سایتی از آن استفاده نمی‌کند",
@@ -108,6 +109,7 @@ export const SECURITY_DICT_PART_4: Record<string, Record<string, string>> = {
     "Your credentials need their original site key — use the card above.": "اطلاعات ورود شما به کلید اصلی سایت نیاز دارد؛ از کارت بالا استفاده کنید.",
   },
   hi: {
+    "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "यह सर्वर आपके कॉन्फ़िगरेशन से हटा दिया गया है, लेकिन सहायक अभी भी इसे चला रहा है। इसे अनलोड करने के लिए सहायक को पुनः आरंभ करें।",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "प्रोजेक्ट — इस्तेमाल करने वाली साइटें:",
     "Project — not used by any site yet": "प्रोजेक्ट — अभी किसी साइट पर इस्तेमाल नहीं",
@@ -211,6 +213,7 @@ export const SECURITY_DICT_PART_4: Record<string, Record<string, string>> = {
     "Your credentials need their original site key — use the card above.": "आपकी सहेजी गई क्रेडेंशियल को मूल साइट कुंजी चाहिए — ऊपर दिए कार्ड का उपयोग करें।",
   },
   bn: {
+    "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "এই সার্ভারটি আপনার কনফিগারেশন থেকে সরানো হয়েছে, কিন্তু সহকারী এখনও এটি চালাচ্ছে। এটি আনলোড করতে সহকারী পুনরায় চালু করুন।",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "প্রজেক্ট — ব্যবহার করছে:",
     "Project — not used by any site yet": "প্রজেক্ট — এখনও কোনো সাইট ব্যবহার করছে না",

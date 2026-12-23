@@ -5,6 +5,7 @@
 
 export const SECURITY_DICT_PART_3: Record<string, Record<string, string>> = {
   uk: {
+    "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "Цей сервер було видалено з вашої конфігурації, але асистент досі його виконує. Перезапустіть асистента, щоб вивантажити його.",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "Проєкт — використовують:",
     "Project — not used by any site yet": "Проєкт — поки не використовується жодним сайтом",
@@ -108,6 +109,7 @@ export const SECURITY_DICT_PART_3: Record<string, Record<string, string>> = {
     "Your credentials need their original site key — use the card above.": "Для ваших облікових даних потрібен початковий ключ сайту — скористайтеся карткою вище.",
   },
   id: {
+    "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "Server ini dihapus dari konfigurasi Anda, tetapi asisten masih menjalankannya. Mulai ulang asisten untuk membongkarnya.",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "Proyek — dipakai oleh:",
     "Project — not used by any site yet": "Proyek — belum dipakai situs mana pun",
@@ -211,6 +213,7 @@ export const SECURITY_DICT_PART_3: Record<string, Record<string, string>> = {
     "Your credentials need their original site key — use the card above.": "Kredensial Anda memerlukan kunci situs aslinya; gunakan kartu di atas.",
   },
   ar: {
+    "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "تمت إزالة هذا الخادم من إعداداتك، لكن المساعد لا يزال يشغّله. أعد تشغيل المساعد لإلغاء تحميله.",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "المشروع — تستخدمه:",
     "Project — not used by any site yet": "المشروع — لا يستخدمه أي موقع بعد",

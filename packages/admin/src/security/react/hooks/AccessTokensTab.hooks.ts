@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { MCP_REMOVED_RESTART_MESSAGE } from '../../other-credentials.rules.js';
 import { useController } from '../../../core/react/use-controller.js';
 import type { TabViewProps } from '@jini-ai/core/contracts/admin-module';
 import { createAccessTokensController } from '../../controllers/access-tokens.controller.js';
@@ -129,6 +130,7 @@ export function useAccessTokensTab({ permissions = [], params = {} }: TabViewPro
   const reload = () => { void access.controller?.load({}); void other.controller?.load({}); };
   return { denied: !canRead, ...tabStatus({ access: s, other: o }), rows, ...otherPart, sections: credentialSections({ groups, otherRows: otherPart.otherRows }), groups, hostingEmpty: hostingEmpty({ snapshot: s, groups, query, category }), categories: CATEGORIES, query, category, ...counts, countText: credentialCountText({ total: counts.total, matched: counts.matched, query }, { t }), removal,
     accessRemoval: accessRemovalView({ removal, snapshot: s, t }),
+    restartNotice: o?.restartRequired ? t(MCP_REMOVED_RESTART_MESSAGE) : null,
     draft: s?.draft ?? null, errors: errorList({ access: s, other: o, t }), executionMode: s?.executionMode ?? null,
     t, canAddCustom: permissions.includes('custom-credentials.write'),
     addCustom() { access.controller?.begin({ kind: 'custom' }); },

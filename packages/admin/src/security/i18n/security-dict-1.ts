@@ -6,6 +6,7 @@
 /** Feature-specific Security copy. Shared chrome such as Save and Cancel falls back to COMMON_I18N. */
 export const SECURITY_DICT_PART_1: Record<string, Record<string, string>> = {
   en: {
+    "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "Project — used by:",
     "Project — not used by any site yet": "Project — not used by any site yet",
@@ -56,6 +57,7 @@ export const SECURITY_DICT_PART_1: Record<string, Record<string, string>> = {
     "Your credentials need their original site key — use the card above.": "Your credentials need their original site key — use the card above.",
   },
   es: {
+    "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "Este servidor se eliminó de tu configuración, pero el asistente aún lo ejecuta. Reinicia el asistente para descargarlo.",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "Proyecto — lo usan:",
     "Project — not used by any site yet": "Proyecto — ningún sitio lo usa aún",
@@ -122,6 +124,7 @@ export const SECURITY_DICT_PART_1: Record<string, Record<string, string>> = {
     "Your credentials need their original site key — use the card above.": "Tus credenciales necesitan su clave del sitio original; usa la tarjeta de arriba.",
   },
   de: {
+    "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "Dieser Server wurde aus Ihrer Konfiguration entfernt, aber der Assistent führt ihn noch aus. Starten Sie den Assistenten neu, um ihn zu entladen.",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "Projekt — verwendet von:",
     "Project — not used by any site yet": "Projekt — noch von keiner Website verwendet",
@@ -188,6 +191,7 @@ export const SECURITY_DICT_PART_1: Record<string, Record<string, string>> = {
     "Your credentials need their original site key — use the card above.": "Ihre Zugangsdaten benötigen den ursprünglichen Website-Schlüssel – verwenden Sie die Karte oben.",
   },
   fr: {
+    "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "Ce serveur a été supprimé de votre configuration, mais l'assistant l'exécute encore. Redémarrez l'assistant pour le décharger.",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "Projet — utilisée par :",
     "Project — not used by any site yet": "Projet — aucun site ne l’utilise encore",
@@ -254,6 +258,7 @@ export const SECURITY_DICT_PART_1: Record<string, Record<string, string>> = {
     "Your credentials need their original site key — use the card above.": "Vos identifiants nécessitent leur clé du site d'origine ; utilisez la carte ci-dessus.",
   },
   it: {
+    "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "Questo server è stato rimosso dalla tua configurazione, ma l'assistente lo sta ancora eseguendo. Riavvia l'assistente per scaricarlo.",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "Progetto — usata da:",
     "Project — not used by any site yet": "Progetto — non ancora usata da nessun sito",
@@ -320,6 +325,7 @@ export const SECURITY_DICT_PART_1: Record<string, Record<string, string>> = {
     "Your credentials need their original site key — use the card above.": "Le tue credenziali richiedono la chiave del sito originale: usa la scheda sopra.",
   },
   "pt-BR": {
+    "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "Este servidor foi removido da sua configuração, mas o assistente ainda o está executando. Reinicie o assistente para descarregá-lo.",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "Projeto — usada por:",
     "Project — not used by any site yet": "Projeto — ainda não usada por nenhum site",

@@ -5,6 +5,7 @@
 
 export const SECURITY_DICT_PART_6: Record<string, Record<string, string>> = {
   th: {
+    "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "เซิร์ฟเวอร์นี้ถูกลบออกจากการกำหนดค่าของคุณแล้ว แต่ผู้ช่วยยังคงเรียกใช้อยู่ รีสตาร์ทผู้ช่วยเพื่อยกเลิกการโหลด",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "โปรเจกต์ — ใช้โดย:",
     "Project — not used by any site yet": "โปรเจกต์ — ยังไม่มีเว็บไซต์ใดใช้",
@@ -108,6 +109,7 @@ export const SECURITY_DICT_PART_6: Record<string, Record<string, string>> = {
     "Your credentials need their original site key — use the card above.": "ข้อมูลรับรองของคุณต้องใช้คีย์เว็บไซต์เดิม ใช้การ์ดด้านบน",
   },
   "zh-CN": {
+    "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "此服务器已从您的配置中移除，但助手仍在运行它。重启助手以卸载它。",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "项目 — 使用的站点：",
     "Project — not used by any site yet": "项目 — 尚无站点使用",
@@ -211,6 +213,7 @@ export const SECURITY_DICT_PART_6: Record<string, Record<string, string>> = {
     "Your credentials need their original site key — use the card above.": "您的凭据需要原来的站点密钥；请使用上方卡片。",
   },
   "zh-TW": {
+    "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "此伺服器已從您的設定中移除，但助理仍在執行它。重新啟動助理以卸載它。",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "專案 — 使用的網站：",
     "Project — not used by any site yet": "專案 — 尚無網站使用",

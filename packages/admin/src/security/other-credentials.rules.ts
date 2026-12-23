@@ -22,6 +22,8 @@ export function otherValueFact({ row, t }: { row: OtherCredentialSummary; t: Sec
   if (count === 0) return t('otherEnvNamesNone');
   return count === 1 ? t('otherEnvNamesOne') : t('otherEnvNamesMany', { count });
 }
+/** Shown when a removed server is still loaded by the running assistant; same sentence as the MCP screen's. */
+export const MCP_REMOVED_RESTART_MESSAGE = 'This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.';
 /** External MCP deletes the server itself; every other store deletes only the saved copy. */
 export function otherRemoveBodyKey({ store }: { store: OtherStoreId }, _optional: Record<string, never> = {}): string {
   return store === 'external-mcp' ? 'otherRemoveBodyMcp' : 'otherRemoveBody';

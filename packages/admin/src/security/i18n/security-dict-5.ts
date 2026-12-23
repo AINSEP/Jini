@@ -5,6 +5,7 @@
 
 export const SECURITY_DICT_PART_5: Record<string, Record<string, string>> = {
   ur: {
+    "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "یہ سرور آپ کی کنفیگریشن سے ہٹا دیا گیا ہے، لیکن اسسٹنٹ اب بھی اسے چلا رہا ہے۔ اسے ان لوڈ کرنے کے لیے اسسٹنٹ کو دوبارہ شروع کریں۔",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "پروجیکٹ — استعمال کرنے والی سائٹس:",
     "Project — not used by any site yet": "پروجیکٹ — ابھی کوئی سائٹ استعمال نہیں کرتی",
@@ -108,6 +109,7 @@ export const SECURITY_DICT_PART_5: Record<string, Record<string, string>> = {
     "Your credentials need their original site key — use the card above.": "آپ کی اسناد کو سائٹ کی اصل کلید چاہیے — اوپر والا کارڈ استعمال کریں۔",
   },
   ja: {
+    "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "このサーバーは設定から削除されましたが、アシスタントは引き続き実行しています。アンロードするにはアシスタントを再起動してください。",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "プロジェクト — 使用中のサイト:",
     "Project — not used by any site yet": "プロジェクト — まだどのサイトでも使われていません",
@@ -211,6 +213,7 @@ export const SECURITY_DICT_PART_5: Record<string, Record<string, string>> = {
     "Your credentials need their original site key — use the card above.": "保存済み認証情報には元のサイトキーが必要です。上のカードを使用してください。",
   },
   ko: {
+    "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "이 서버는 구성에서 제거되었지만 어시스턴트는 여전히 실행 중입니다. 언로드하려면 어시스턴트를 재시작하세요.",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "프로젝트 — 사용 중인 사이트:",
     "Project — not used by any site yet": "프로젝트 — 아직 사용하는 사이트 없음",

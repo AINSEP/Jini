@@ -1,4 +1,5 @@
 import type { useMergedSecretsOrder } from "./AccessTokensTab.hooks.js";
+import { MCP_REMOVED_RESTART_MESSAGE } from "../other-credentials.rules.js";
 import { useRef } from "react";
 import { agentHandle, agentHandleSegment } from "@jini-ai/core/agent-handles";
 import { type Translate } from "@jini-ai/core/text";
@@ -46,6 +47,7 @@ export function AccessTokensBody({ bindings, controller, otherController,
 
 function StoreNotices({ controller, otherController }: { controller: AccessTokensController; otherController: OtherCredentialsController }, _optional: Record<string, never> = {}) {
   return <>
+    {otherController.restartRequired ? <p className="notice error" role="status">{controller.t(MCP_REMOVED_RESTART_MESSAGE)}</p> : null}
     {controller.loadError ? (
       <p className="notice error" role="status" {...agentHandle({ handle: "security-access-tokens-load-error" }, { role: "status", label: "Shows the error when saved access tokens could not be loaded" })}>
         {controller.loadError}

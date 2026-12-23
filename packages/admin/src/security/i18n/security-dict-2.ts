@@ -5,6 +5,7 @@
 
 export const SECURITY_DICT_PART_2: Record<string, Record<string, string>> = {
   pl: {
+    "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "Ten serwer został usunięty z Twojej konfiguracji, ale asystent nadal go uruchamia. Uruchom ponownie asystenta, aby go wyładować.",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "Projekt — używany przez:",
     "Project — not used by any site yet": "Projekt — jeszcze nieużywany przez żadną witrynę",
@@ -71,6 +72,7 @@ export const SECURITY_DICT_PART_2: Record<string, Record<string, string>> = {
     "Your credentials need their original site key — use the card above.": "Twoje dane uwierzytelniające wymagają oryginalnego klucza witryny — użyj karty powyżej.",
   },
   hu: {
+    "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "Ezt a szervert eltávolították a konfigurációdból, de az asszisztens még mindig futtatja. Indítsd újra az asszisztenst az eltávolításához.",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "Projekt — használja:",
     "Project — not used by any site yet": "Projekt — még egy webhely sem használja",
@@ -137,6 +139,7 @@ export const SECURITY_DICT_PART_2: Record<string, Record<string, string>> = {
     "Your credentials need their original site key — use the card above.": "A hitelesítő adatokhoz az eredeti webhelykulcs kell — használja a fenti kártyát.",
   },
   tr: {
+    "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "Bu sunucu yapılandırmanızdan kaldırıldı, ancak asistan onu hâlâ çalıştırıyor. Kaldırmak için asistanı yeniden başlatın.",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "Proje — kullanan:",
     "Project — not used by any site yet": "Proje — henüz hiçbir site kullanmıyor",
@@ -240,6 +243,7 @@ export const SECURITY_DICT_PART_2: Record<string, Record<string, string>> = {
     "Your credentials need their original site key — use the card above.": "Kimlik bilgileriniz için özgün site anahtarı gerekiyor; yukarıdaki kartı kullanın.",
   },
   ru: {
+    "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "Этот сервер был удалён из вашей конфигурации, но ассистент всё ещё его выполняет. Перезапустите ассистента, чтобы выгрузить его.",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "Проект — используют:",
     "Project — not used by any site yet": "Проект — пока не используется ни одним сайтом",
