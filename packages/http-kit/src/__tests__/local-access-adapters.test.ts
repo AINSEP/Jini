@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { Socket } from 'node:net';
@@ -7,10 +8,16 @@ import express from 'express';
 import { expect, it, vi } from 'vitest';
 import {
   createLocalAccessMiddleware, createLocalAccessSecretStore, createLocalAccessUpgradeGuard, createNodeLocalAccess,
-  type LocalAccessMode,
+  type LocalAccessMode, type LocalAccessOptions,
 } from '../local-access.js';
 
-async function fixture(rawNode = false, localAgentsEnabled = false) {
+type FixtureSettings = {
+  policy?: Pick<LocalAccessOptions, 'admitOpaqueAsset' | 'allowUnauthenticatedPages' | 'launcherCredential' |
+    'jsonBodyPolicy' | 'onLauncherRequest'>;
+  shellCookiePath?: string;
+};
+
+async function fixture(rawNode = false, localAgentsEnabled = false, settings: FixtureSettings = {}) {
   const app = express();
   const server = createServer().listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -23,26 +30,43 @@ async function fixture(rawNode = false, localAgentsEnabled = false) {
     set: async (change: { mode: LocalAccessMode }) => mode = change.mode,
     subscribe: () => () => {},
   };
-  const options = { origin, modes, localAgentsEnabled, secret: createLocalAccessSecretStore() };
+  const secret = createLocalAccessSecretStore(settings);
+  const options = { origin, modes, localAgentsEnabled, secret, ...settings.policy };
   const accepted = vi.fn();
+  const seen = vi.fn<(request: IncomingMessage) => void>();
   const isUpload = (req: IncomingMessage) => req.url === '/upload';
-  const upgradeHandler: Parameters<typeof createNodeLocalAccess>[0]['upgrade'] = (_req, socket, head) => {
+  const upgradeHandler: Parameters<typeof createNodeLocalAccess>[0]['upgrade'] = (req, socket, head) => {
     accepted(head);
+    seen(req);
+    const key = req.headers['sec-websocket-key'];
+    if (typeof key === 'string') {
+      // The WebSocket handshake requires this digest for the protocol response field.
+      const digest = createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+      socket.end('HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n' +
+        'Sec-WebSocket-Accept: ' + digest + '\r\n\r\n');
+      return;
+    }
     socket.end('HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n');
   };
   if (rawNode) {
     const guarded = createNodeLocalAccess({
-      ...options, isUpload, request: (_req, res) => res.writeHead(204).end(), upgrade: upgradeHandler,
+      ...options, isUpload, request: (req, res) => {
+        seen(req);
+        res.writeHead(204).end();
+      }, upgrade: upgradeHandler,
     });
     server.on('request', guarded.request);
     server.on('upgrade', guarded.upgrade);
   } else {
     app.use(createLocalAccessMiddleware({ ...options, isUpload }));
-    app.use((_req, res) => res.sendStatus(204));
+    app.use((req, res) => {
+      seen(req);
+      res.sendStatus(204);
+    });
     server.on('request', app);
     server.on('upgrade', createLocalAccessUpgradeGuard({ ...options, accept: upgradeHandler }));
   }
-  return { ...options, accepted, server };
+  return { ...options, accepted, seen, server };
 }
 
 async function upgrade({ origin, from }: { origin: string; from: string }) {
@@ -155,5 +179,150 @@ it('selects distinct credentials and refusal statuses per route over Node HTTP',
     expect(await wrong.json()).toMatchObject({ code: 'SECRET_INVALID', status: 401 });
   } finally {
     server.close();
+  }
+});
+
+type Probe = {
+  path: string;
+  headers?: Record<string, string>;
+  websocket?: boolean;
+  method?: string;
+  body?: string;
+};
+
+function probe(origin: string, { path, headers, websocket, method, body }: Probe) {
+  const handshake = {
+    Connection: 'Upgrade', Upgrade: 'websocket',
+    'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==',
+  };
+  return new Promise<number | undefined>((resolve, reject) => {
+    const req = request(origin + path, {
+      agent: false, method: method ?? 'GET', headers: { ...headers, ...(websocket && handshake) },
+    });
+    req.once('error', reject);
+    req.once('response', res => {
+      res.resume();
+      resolve(res.statusCode);
+    });
+    req.once('upgrade', (res, socket) => {
+      socket.destroy();
+      if (res.headers['sec-websocket-accept'] !== 's3pPLMBiTxaQ9kYGzzhZRbK+xOo=') {
+        reject(new Error('Invalid WebSocket handshake'));
+        return;
+      }
+      resolve(res.statusCode);
+    });
+    req.end(body);
+  });
+}
+
+type AdmissionOption = 'admitOpaqueAsset' | 'allowUnauthenticatedPages' | 'launcherCredential' | 'jsonBodyPolicy';
+type AdmissionCase = [
+  name: string, probe: Probe, baseline: number,
+  whenEnabled?: [option: AdmissionOption, status: number, blockedBy?: AdmissionOption],
+];
+
+function admissionCases(origin: string, bearer: string): AdmissionCase[] {
+  const crossSite = { 'Sec-Fetch-Site': 'cross-site' };
+  const navigation = { ...crossSite, 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Dest': 'document' };
+  const frame = { ...navigation, 'Sec-Fetch-Dest': 'iframe' };
+  const script = { ...crossSite, 'Sec-Fetch-Mode': 'cors', 'Sec-Fetch-Dest': 'script' };
+  const opaque = { ...script, Origin: 'null' };
+  const launcher = { 'X-Launch-Key': 'key' };
+  const authorized = { Authorization: 'Bearer ' + bearer };
+  const chunked = { ...authorized, 'Transfer-Encoding': 'chunked' };
+  const asset = '/frame/key/module.js?v=1';
+  return [
+    ['same-origin page', { path: '/page', headers: { Origin: origin } }, 401, ['allowUnauthenticatedPages', 204]],
+    ['same-site subresource', { path: '/page', headers: { ...script, 'Sec-Fetch-Site': 'same-site' } }, 403],
+    ['cross-origin page', { path: '/page', headers: { ...navigation, Origin: 'https://foreign.example' } }, 403],
+    ['opaque asset', { path: asset, headers: opaque }, 403, ['admitOpaqueAsset', 204]],
+    ['opaque frame', { path: asset, headers: { ...frame, Origin: 'null' } }, 403],
+    ['external document', { path: '/page', headers: navigation }, 403, ['allowUnauthenticatedPages', 204]],
+    ['external document with Origin', { path: '/page', headers: { ...navigation, Origin: origin } }, 403],
+    ['external frame', { path: '/page', headers: frame }, 403],
+    ['external script', { path: '/page', headers: script }, 403],
+    ['external API document', { path: '/api', headers: navigation }, 403],
+    ['same-origin upgrade', { path: '/page', headers: { Origin: origin }, websocket: true }, 401],
+    ['external upgrade', { path: '/page', headers: navigation, websocket: true }, 403],
+    ['opaque upgrade', { path: asset, headers: opaque, websocket: true }, 403],
+    ['launcher request', { path: '/api', headers: launcher }, 401, ['launcherCredential', 204]],
+    ['launcher upgrade', { path: '/api', headers: launcher, websocket: true }, 401, ['launcherCredential', 101]],
+    ['foreign launcher', { path: '/api', headers: { ...launcher, ...crossSite } }, 403],
+    ['external navigation with launcher header', { path: '/page', headers: { ...navigation, ...launcher } },
+      403, ['allowUnauthenticatedPages', 204, 'launcherCredential']],
+    ['bodyless write', { path: '/api', method: 'POST', headers: authorized }, 415, ['jsonBodyPolicy', 204]],
+    ['chunked write', { path: '/api', method: 'POST', headers: chunked, body: 'x' }, 415],
+    ['chunked exemption', { path: '/api/text?q=1', method: 'POST', headers: chunked, body: 'x' },
+      415, ['jsonBodyPolicy', 204]],
+  ];
+}
+
+function expectedStatus(row: AdmissionCase, policy: NonNullable<FixtureSettings['policy']>) {
+  const [, , baseline, whenEnabled] = row;
+  if (!whenEnabled) return baseline;
+  const [option, status, blockedBy] = whenEnabled;
+  return policy[option] && !(blockedBy && policy[blockedBy]) ? status : baseline;
+}
+
+function expectRewrittenPath(req: IncomingMessage, rawNode: boolean) {
+  expect(req.url).toBe('/assets/module.js?v=1');
+  if (!rawNode) expect(req).toHaveProperty('originalUrl', '/assets/module.js?v=1');
+}
+
+function launcherHeaders(req: IncomingMessage) {
+  return {
+    header: req.headers['x-launch-key'],
+    distinct: req.headersDistinct['x-launch-key'],
+    raw: req.rawHeaders.some((name, index) => index % 2 === 0 && name.toLowerCase() === 'x-launch-key'),
+  };
+}
+
+it.each(['Express', 'Node HTTP'])('checks local access options off and on through %s', async host => {
+  const launcher = vi.fn(launcherHeaders);
+  const opaqueAsset: NonNullable<LocalAccessOptions['admitOpaqueAsset']> = ({ path, fetchDest, fetchMode }) =>
+    path === '/frame/key/module.js' && fetchDest === 'script' && fetchMode === 'cors'
+      ? '/assets/module.js' : false;
+  const policies = {
+    off: {}, cookie: {},
+    opaque: { admitOpaqueAsset: opaqueAsset },
+    pages: { allowUnauthenticatedPages: true },
+    launcher: { launcherCredential: { header: 'X-Launch-Key', token: 'key' }, onLauncherRequest: launcher },
+    json: { jsonBodyPolicy: { exemptPaths: ['/api/text'] } },
+  };
+  const variants: Record<string, NonNullable<FixtureSettings['policy']>> = {
+    ...policies,
+    all: { ...policies.opaque, ...policies.pages, ...policies.launcher, ...policies.json },
+  };
+  const rawNode = host === 'Node HTTP';
+  for (const [variant, policy] of Object.entries(variants)) {
+    const cookiePath = variant === 'all' || variant === 'cookie' ? '/shell' : '/';
+    const { server, origin, modes, seen, secret } = await fixture(rawNode, false, { policy, shellCookiePath: cookiePath });
+    try {
+      await modes.set({ mode: 'locked' });
+      for (const row of admissionCases(origin, secret.token())) {
+        const [name, input] = row;
+        seen.mockClear();
+        launcher.mockClear();
+        const expected = expectedStatus(row, policy);
+        expect(await probe(origin, input), variant + ' / ' + name).toBe(expected);
+        const admitted = expected < 400;
+        expect(seen).toHaveBeenCalledTimes(Number(admitted));
+        if (name === 'opaque asset' && admitted) expectRewrittenPath(seen.mock.calls[0]![0], rawNode);
+        if (admitted && row[3]?.[0] === 'launcherCredential') {
+          const [req] = seen.mock.calls[0]!;
+          expect(launcher).toHaveBeenCalledExactlyOnceWith(req);
+          const removed = { header: undefined, distinct: undefined, raw: false };
+          expect(launcher.mock.results[0]?.value).toEqual(removed);
+          expect(launcherHeaders(req)).toEqual(removed);
+        } else {
+          expect(launcher).not.toHaveBeenCalled();
+        }
+      }
+      expect(secret.cookie({ origin })).toContain('; Path=' + cookiePath + ';');
+      expect(secret.clearCookie({ origin })).toContain('; Path=' + cookiePath + ';');
+    } finally {
+      await new Promise<void>((resolve, reject) => server.close(err => err ? reject(err) : resolve()));
+    }
   }
 });

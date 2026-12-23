@@ -40,6 +40,34 @@ Local access controls which clients can reach the service. It does not
 authenticate a user. Check the user's session and permissions on every
 protected route, including GET requests, in both Open and Locked modes.
 
+## Stricter host policies
+
+The Express middleware, raw Node listener and upgrade guard use the same local
+access policy. Keep admission ahead of body parsers and routing. Each option
+below is independent and defaults to the existing behavior.
+
+- `admitOpaqueAsset` receives the router-relative `path`, `fetchDest` and `fetchMode`
+  for an eligible `Origin: null` GET without an Authorization header. Validate
+  the asset route, fetch metadata and per-frame credential in the callback.
+  Return `true` to keep the path, a replacement pathname to remove the credential
+  before routing, or `false` to fall through to the regular policy. The query
+  string is preserved. Configure CORS for admitted assets at the host.
+- `allowUnauthenticatedPages` opens ordinary GETs on unambiguous paths outside
+  `/api` and its descendants. Put protected reads under that prefix or apply
+  their own guard. A request from another site still needs origin-free document
+  navigation metadata to use this option.
+- `launcherCredential` accepts a `header` name and `token`. Use a dedicated request
+  header and scope this policy to routes the launcher can access. The adapters
+  strip the header even when its value is invalid. Use `onLauncherRequest` to
+  handle verified launcher requests, or check `launcher` on a successful
+  `decideLocalAccess` result when building a custom adapter.
+- `jsonBodyPolicy` requires JSON when HTTP framing indicates a body. A transfer
+  encoding is treated as a body because the guard runs before the stream is
+  read. Use `exemptPaths` for exact application paths, excluding query strings.
+- Pass `shellCookiePath` to `createLocalAccessSecretStore` to set a path other
+  than `/`. Send the result of `clearCookie({ origin })` as `Set-Cookie` to expire
+  the matching cookie.
+
 ## Changing modes
 
 Ask the agent to check local access (`settings.local_access.get`) or to lock it

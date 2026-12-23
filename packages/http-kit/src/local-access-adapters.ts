@@ -21,21 +21,24 @@ function admit({ request, options, upgrade = false }: {
   request: IncomingMessage; options: LocalAccessOptions; upgrade?: boolean;
 }) {
   const { modes, credentialForRequest, isUpload, onLauncherRequest, ...policy } = options;
-  const rawHeaders = request.rawHeaders;
-  if (policy.launcherCredential) stripLauncherHeader(request, policy.launcherCredential.header.toLowerCase());
-  const upload = !upgrade && isUpload?.(request) === true;
+  const originalHeaders = stripLauncherHeader(request, policy.launcherCredential?.header);
+  const route = classifyRoute(request, upgrade, isUpload);
   const credential = credentialForRequest?.(request);
   const [path, query] = splitRequestTarget(request.url ?? '');
   const result = decideLocalAccess({
-    rawHeaders,
+    rawHeaders: originalHeaders ?? request.rawHeaders,
     path,
     basePath: expressBaseUrl(request),
     upgrade,
     method: request.method ?? '',
-    route: upload ? 'upload' : 'json',
+    route,
   }, { ...policy, mode: modes.get(), ...(credential !== undefined && { credential }) });
-  if (result.ok) applyAdmission(request, result, query, onLauncherRequest);
+  applyAdmission(request, result, query, onLauncherRequest);
   return result;
+}
+
+function classifyRoute(request: IncomingMessage, upgrade: boolean, isUpload: LocalAccessOptions['isUpload']) {
+  return !upgrade && isUpload?.(request) === true ? 'upload' : 'json';
 }
 
 function splitRequestTarget(target: string): [path: string, query: string] {
@@ -45,26 +48,31 @@ function splitRequestTarget(target: string): [path: string, query: string] {
 
 function applyAdmission(
   request: IncomingMessage,
-  result: Extract<LocalAccessOutcome, { ok: true }>,
+  result: LocalAccessOutcome,
   query: string,
   onLauncherRequest: LocalAccessOptions['onLauncherRequest'],
 ) {
+  if (!result.ok) return;
   if (result.rewritePath !== undefined) rewriteRequestPath(request, result.rewritePath + query);
   if (result.launcher) onLauncherRequest?.(request);
 }
 
-function stripLauncherHeader(request: IncomingMessage, header: string) {
+function stripLauncherHeader(request: IncomingMessage, configuredName: string | undefined) {
+  if (typeof configuredName !== 'string' || !configuredName) return undefined;
+  const header = configuredName.toLowerCase();
+  const original = request.rawHeaders;
   const remaining: string[] = [];
-  for (let index = 0; index < request.rawHeaders.length; index += 2) {
-    if (request.rawHeaders[index]!.toLowerCase() !== header) {
-      remaining.push(request.rawHeaders[index]!, request.rawHeaders[index + 1]!);
+  for (let index = 0; index < original.length; index += 2) {
+    if (original[index]!.toLowerCase() !== header) {
+      remaining.push(original[index]!, original[index + 1]!);
     }
   }
-  if (remaining.length === request.rawHeaders.length) return;
+  if (remaining.length === original.length) return undefined;
   // Node can cache both views of the original header list independently.
   delete request.headers[header];
   delete request.headersDistinct[header];
   request.rawHeaders = remaining;
+  return original;
 }
 
 function rewriteRequestPath(request: IncomingMessage, rewritten: string) {

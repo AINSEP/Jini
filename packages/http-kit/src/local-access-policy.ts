@@ -9,7 +9,7 @@ export const localAccessMode = z.enum(['open', 'locked']);
 export type LocalAccessMode = z.infer<typeof localAccessMode>;
 const opaqueOriginMode = z.enum(['refuse', 'bearer-only']);
 const shellCookieNameSchema = z.string().regex(/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/);
-const shellCookiePathSchema = z.string().regex(/^\/[^;\x00-\x20\x7f-\uffff]*(?![\s\S])/);
+const shellCookiePathSchema = z.string().regex(/^\/[\x21-\x3a\x3c-\x7e]*(?![\s\S])/);
 const launcherHeaderSchema = z.string().regex(/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+(?![\s\S])/)
   .refine(name => {
     const lower = name.toLowerCase();
@@ -45,7 +45,7 @@ export interface LocalAccessPolicy {
   readonly localAgentsEnabled?: boolean;
   /** Defaults to 'refuse'. Only enable 'bearer-only' for previews trusted with the launch token. */
   readonly opaqueOrigin?: z.infer<typeof opaqueOriginMode>;
-  /** Admit an unauthenticated opaque asset GET. A returned path replaces the request pathname. */
+  /** Admit an opaque asset GET without a bearer. A returned path replaces the router-relative pathname. */
   readonly admitOpaqueAsset?: (request: {
     path: string; fetchDest?: string; fetchMode?: string;
   }) => boolean | string | undefined;
@@ -174,7 +174,8 @@ function checkHost({ headers, url }: { headers: Headers; url: URL }): LocalAcces
 function allowsFetchSite({ headers, opaque }: { headers: Headers; opaque: boolean }) {
   const site = headers.get('sec-fetch-site')?.join(',');
   // Browsers can classify an opaque frame as cross-site even when the local shell hosts it.
-  return site === undefined || site === 'same-origin' || site === 'none' || (opaque && site === 'cross-site');
+  if (site === 'cross-site') return opaque;
+  return site === undefined || site === 'same-origin' || site === 'none';
 }
 
 function hasFramedBody(headers: Headers) {
@@ -276,7 +277,7 @@ function isOrdinaryGet(request: LocalAccessRequest, headers: Headers) {
 }
 
 function isOriginPath(path: string | undefined): path is string {
-  return path !== undefined && /^\/(?!\/)[^\\?#\x00-\x20\x7f]*(?![\s\S])/.test(path);
+  return path !== undefined && /^\/(?!\/)[A-Za-z0-9._~!$&'()*+,;=:@%/-]*(?![\s\S])/.test(path);
 }
 
 function isPublicPage(request: LocalAccessRequest, headers: Headers, policy: LocalAccessPolicy) {
@@ -291,22 +292,26 @@ function isPublicPage(request: LocalAccessRequest, headers: Headers, policy: Loc
 
 function isExternalPageNavigation(headers: Headers) {
   const site = headers.get('sec-fetch-site')?.join(',');
-  return (site === 'cross-site' || site === 'same-site') && !headers.has('origin') &&
-    headers.get('sec-fetch-mode')?.join(',') === 'navigate' &&
+  if (site !== 'cross-site' && site !== 'same-site') return false;
+  return !headers.has('origin') && headers.get('sec-fetch-mode')?.join(',') === 'navigate' &&
     headers.get('sec-fetch-dest')?.join(',') === 'document';
 }
 
-function admitOpaqueAsset(request: LocalAccessRequest, headers: Headers, policy: LocalAccessPolicy) {
-  const { path } = request;
-  if (!policy.admitOpaqueAsset || !isOrdinaryGet(request, headers) ||
-      headers.has('authorization') || hasFramedBody(headers) || !isOriginPath(path)) return undefined;
+function opaqueAssetMetadata(headers: Headers) {
   const dest = headers.get('sec-fetch-dest');
   const mode = headers.get('sec-fetch-mode');
   // The host must see unambiguous browser metadata when deciding whether to serve the asset.
   if ((dest?.length ?? 0) > 1 || (mode?.length ?? 0) > 1) return undefined;
-  const result = policy.admitOpaqueAsset({
-    path, ...(dest && { fetchDest: dest[0]! }), ...(mode && { fetchMode: mode[0]! }),
-  });
+  return { ...(dest && { fetchDest: dest[0]! }), ...(mode && { fetchMode: mode[0]! }) };
+}
+
+function admitOpaqueAsset(request: LocalAccessRequest, headers: Headers, policy: LocalAccessPolicy) {
+  const { path } = request;
+  if (!policy.admitOpaqueAsset || !isOriginPath(path)) return undefined;
+  if (!isOrdinaryGet(request, headers) || headers.has('authorization') || hasFramedBody(headers)) return undefined;
+  const metadata = opaqueAssetMetadata(headers);
+  if (!metadata) return undefined;
+  const result = policy.admitOpaqueAsset({ path, ...metadata });
   if (result === true) return { ok: true } as const;
   if (typeof result === 'string' && isOriginPath(result)) return { ok: true, rewritePath: result } as const;
   return undefined;
@@ -366,11 +371,16 @@ function checkRouteAccess({ request, headers, url, policy, opaque, mode, fetchAl
   opaque: boolean; mode: LocalAccessMode; fetchAllowed: boolean;
 }): LocalAccessOutcome {
   const publicPage = !opaque && isPublicPage(request, headers, policy);
-  if (!fetchAllowed && !(publicPage && isExternalPageNavigation(headers))) {
+  if (!fetchAllowed && !allowsExternalPage(headers, policy, publicPage)) {
     return refuse({ code: 'FETCH_SITE', policy });
   }
   if (requiresJson(request, headers, policy) && !isJson({ headers })) return refuse({ code: 'JSON_REQUIRED', policy });
   return finishRouteAccess({ headers, url, policy, opaque, mode, publicPage });
+}
+
+function allowsExternalPage(headers: Headers, policy: LocalAccessPolicy, publicPage: boolean) {
+  // The navigation exception is for public content and must not admit a launcher identity.
+  return publicPage && !hasLauncherHeader(headers, policy) && isExternalPageNavigation(headers);
 }
 
 function finishRouteAccess({ headers, url, policy, opaque, mode, publicPage }: {
@@ -397,7 +407,8 @@ function checkLockedCredential({ headers, url, policy, opaque, mode }: {
 /**
  * Refuse Origin: null by default. The asset callback can admit an opaque GET.
  * Other opaque requests require the launch bearer in both modes when enabled.
- * O(header bytes). No ambient config, proxy identity, response side effects or allowlist fallback.
+ * A shell cookie cannot authenticate a preview.
+ * Reads explicit request and policy inputs without writing a response.
  */
 export function decideLocalAccess(request: LocalAccessRequest, policy: LocalAccessPolicy): LocalAccessOutcome {
   const url = boundOrigin(policy);
