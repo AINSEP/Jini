@@ -78,6 +78,19 @@ test('the fragment lays out calendar and host events together, in time order and
   assert.doesNotMatch(fragment.querySelector('.jini-calendar__timed').innerHTML, /\sstyle=/);
 });
 
+test('a short card keeps its title on its one line and in its accessible name', () => {
+  const fragment = JSDOM.fragment(renderCalendarFragment({
+    today: '2026-03-03', view: 'day', timeZone: 'UTC',
+    events: [timed('call', '2026-03-03T09:00:00Z', '2026-03-03T09:15:00Z'), timed('long', '2026-03-03T11:00:00Z', '2026-03-03T12:00:00Z')],
+  }));
+  const [short, long] = fragment.querySelectorAll('.jini-calendar__timed > .jini-calendar__entry');
+  assert.equal(short.querySelector('.jini-calendar__label').textContent, 'call 09:00');
+  assert.equal(short.querySelector('button').title, 'call');
+  assert.ok(short.hasAttribute('data-short'));
+  assert.equal(long.querySelector('.jini-calendar__label').textContent, '11:00 long');
+  assert.ok(!long.hasAttribute('data-short'));
+});
+
 test('month and list cards carry no time layout', () => {
   for (const view of ['month', 'list']) {
     const fragment = JSDOM.fragment(renderCalendarFragment({

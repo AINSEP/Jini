@@ -273,6 +273,11 @@
   padding-block: 0;
   border-block-end: thin solid var(--jini-calendar-base);
 }
+.jini-calendar__timed > .jini-calendar__entry[data-short] .jini-calendar__label {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .jini-calendar__timed > .jini-calendar__entry > button.jini-calendar__host:not([aria-pressed="true"]) { background: var(--jini-calendar-base); }
 .jini-calendar__now {
   position: absolute;

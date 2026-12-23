@@ -48,15 +48,22 @@ function details(event, deleting, scope, locale, timeZone) {
   </aside>`;
 }
 
-// Timed cards wrap their text inside the card's height; `place` is set only on an hour grid.
+// A card drawn shorter than this has room for one line of text.
+const isShort = ({ start, end }) => end - start < 45;
+
+// Timed cards wrap their text inside the card's height; `place` is set only on an hour grid. A
+// short one puts the title first, so that a narrow column cuts off the time and not the title.
 function card(time, title, place) {
-  const text = `<strong>${escape(time)}</strong> ${title}`;
-  return place ? `<span class="jini-calendar__label">${text}</span>` : text;
+  const clock = `<strong>${escape(time)}</strong>`;
+  if (!place) return `${clock} ${title}`;
+  const text = isShort(place) ? `${title} ${clock}` : `${clock} ${title}`;
+  return `<span class="jini-calendar__label">${text}</span>`;
 }
 
 function placement(place) {
   if (!place) return '';
-  return ['start', 'end', 'column', 'width', 'columns'].map((key) => ` data-${key}="${place[key]}"`).join('');
+  const box = ['start', 'end', 'column', 'width', 'columns'].map((key) => ` data-${key}="${place[key]}"`).join('');
+  return isShort(place) ? `${box} data-short` : box;
 }
 
 function entry(event, index, active, place) {
