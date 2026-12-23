@@ -5,12 +5,13 @@ import { runOpenAiToolTurn } from '../openai-chat.js';
 
 const dnsLookup = async () => [{ address: '8.8.8.8', family: 4 }];
 const DROPPED = 'socket hang up';
+const encoder = new TextEncoder();
 
 /** A fetch whose body yields the frames and then, when `drop` is set, fails like a lost connection. */
 function replying(frames: readonly unknown[], { drop = false }: { drop?: boolean } = {}) {
   return async () => ({ ok: true, status: 200, text: async () => '', body: {
     async *[Symbol.asyncIterator]() {
-      for (const frame of frames) yield `data: ${typeof frame === 'string' ? frame : JSON.stringify(frame)}\n\n`;
+      for (const frame of frames) yield encoder.encode(`data: ${typeof frame === 'string' ? frame : JSON.stringify(frame)}\n\n`);
       if (drop) throw new Error(DROPPED);
     },
   } });
