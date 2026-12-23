@@ -49,7 +49,7 @@ Automatic delivery notices are stored at the hop cap, so they can not be answere
 Every row is validated again on read; rows written directly to the file that fail validation are dropped.
 
 A host that keeps chats addressable while their agent sleeps uses `createMailboxInbox({ directory?, now?, heartbeatMs? })`
-from `@jini-ai/mcp`. The inbox uses
+from `@jini-ai/daemon/live-chat/node`:
 one database handle and one heartbeat for every address it holds, with `hold`, `release`, `pendingFor`, `ack`, `send` and `close`.
 
 ## What you get
