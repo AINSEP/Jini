@@ -85,7 +85,8 @@ function mapToolFrame(name: string | null, obj: Record<string, unknown>): FetchS
   }
   return {};
 }
-const UNSUCCESSFUL_ENDS: ReadonlySet<unknown> = new Set(['failed', 'cancelled', 'canceled']);
+// 'error' is the reason the engine's model-provider streams give a failed turn.
+const UNSUCCESSFUL_ENDS: ReadonlySet<unknown> = new Set(['failed', 'error', 'cancelled', 'canceled']);
 
 /** An unsuccessful terminal frame can be the only failure notice a transport receives. */
 export function resolveChatEndError({ status, message }: { status: unknown; message: string }): Error | undefined {
