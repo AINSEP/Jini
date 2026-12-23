@@ -182,6 +182,8 @@ interface SetupOptions {
   fetchFn?: NonNullable<McpFederationInstallerDeps['http']>['fetchFn'];
   guard?: NonNullable<McpFederationInstallerDeps['http']>['guard'];
   omitDiscovery?: boolean;
+  repo?: InMemoryExternalMcpServerRepo;
+  keepsListingId?: boolean;
 }
 
 const answering = (status: number, headers: Record<string, string> = { 'content-type': 'application/json' }) =>
@@ -195,7 +197,7 @@ const initialized = answeringJson({ jsonrpc: '2.0', id: 1, result: initializeRes
 
 function setup(options: SetupOptions = {}) {
   const ports = createPorts();
-  const repo = new InMemoryExternalMcpServerRepo(ports);
+  const repo = options.repo ?? new InMemoryExternalMcpServerRepo(ports);
   const oauth = options.oauth === undefined ? defaultOAuth() : options.oauth;
   const installer = createMcpFederationInstaller({
     workspaceId: WORKSPACE,
@@ -205,6 +207,7 @@ function setup(options: SetupOptions = {}) {
     keyring,
     clock,
     ports,
+    ...(options.keepsListingId === undefined ? {} : { keepsListingId: options.keepsListingId }),
     ...(options.omitDiscovery ? {} : {
       http: { fetchFn: options.fetchFn ?? initialized, guard: options.guard ?? { assertSafeUrl: ({ raw }) => new URL(raw) } },
       discoverResourceMetadata: discoverProtectedResourceMetadata,
@@ -258,6 +261,18 @@ it('installs a catalog connector through the real tool handler and resumes its s
     expect(delivery).toMatchObject({ serverId: DOCS_ID, authUrl: `https://auth.example/start?server=${DOCS_ID}` });
   }
   expect(oauth?.beginConnect).toHaveBeenCalledTimes(2);
+});
+
+it('lists a catalog name again after a fresh start, and none for a pasted address', async () => {
+  const first = setup({ keepsListingId: true });
+  const item = listing({ auth: 'oauth' });
+  await first.installer.connect({ listing: item });
+  await first.installer.connect({ url: 'https://pasted.example/mcp' });
+  const fresh = setup({ keepsListingId: true, repo: first.repo }).installer;
+  const rows = await fresh.list();
+  expect(rows.find((row) => row.id === DOCS_ID)?.listingId).toBe(item.id);
+  expect(rows.filter((row) => row.listingId !== undefined)).toHaveLength(1);
+  expect(rows).toHaveLength(2);
 });
 
 describe('createMcpFederationInstaller connect', () => {

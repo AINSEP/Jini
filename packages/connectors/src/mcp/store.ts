@@ -33,6 +33,8 @@ export type ConnectorAuthMode = InstalledConnector['auth'];
 /** One saved connection, as the installer needs to see it. */
 export interface ConnectorStoreRow {
   readonly serverId: string;
+  /** The catalog name the connection was added from, where the store keeps one. */
+  readonly listingId?: string;
   readonly label: string | null;
   readonly transport: ExternalMcpServerRecord['transport'];
   readonly url: ExternalMcpServerRecord['url'];
@@ -77,6 +79,11 @@ export interface HostedConnectorStoreDeps {
   readonly clock: Clock;
   /** Host-bound store ports (credential policy, settings link, vault service). */
   readonly ports: HostedMcpStorePorts;
+  /**
+   * Set when `repo` stores `catalogListingId` (for `SqlExternalMcpServerRepo`, a nullable text column
+   * `catalog_listing_id`). Left off, the name is never written, so a table without the column works.
+   */
+  readonly keepsListingId?: boolean;
 }
 
 const STORE_AUTH_MODE = { oauth: 'oauth', headers: 'static_env', none: 'none' } as const;
@@ -113,13 +120,22 @@ function encodeLaunchArgs(args: readonly string[]): string {
   return raw;
 }
 
+// Only a catalog's own names are kept: a pasted or folder connection is private to its owner, and a
+// kept name is later looked up in the catalog.
+function catalogNameFields(listing: ConnectorListing, keep: boolean | undefined): { catalogListingId?: string } {
+  const fromCatalog = listing.source === 'registry' || listing.source === 'curated';
+  return keep === true && fromCatalog ? { catalogListingId: listing.id } : {};
+}
+
 // Shape the shared store input without coupling it to transport launch or authentication callbacks.
 export function connectorStoreInput({ listing, serverId, launch, headerToken, deps }: {
   listing: ConnectorStoreCreate['listing'];
   serverId: string;
   launch: LocalConnectorLaunch | undefined;
   headerToken: string | undefined;
-  deps: Pick<HostedConnectorStoreDeps, 'workspaceId' | 'principalId'> & { readonly allowedToolNames?: readonly string[] };
+  deps: Pick<HostedConnectorStoreDeps, 'workspaceId' | 'principalId' | 'keepsListingId'> & {
+    readonly allowedToolNames?: readonly string[];
+  };
 }): SaveExternalMcpServerInput {
   const { authMode, ...credentials } = connectorStoreAuthFields(listing.auth, headerToken);
   return {
@@ -136,6 +152,7 @@ export function connectorStoreInput({ listing, serverId, launch, headerToken, de
     allowedToolNames: (deps.allowedToolNames ?? []).join(','),
     writeAllowedToolNames: '',
     principalId: deps.principalId,
+    ...catalogNameFields(listing, deps.keepsListingId),
     ...credentials,
   };
 }
@@ -152,6 +169,7 @@ function isAuthorized(record: ExternalMcpServerRecord): boolean {
 function toRow(record: ExternalMcpServerRecord): ConnectorStoreRow {
   return {
     serverId: record.serverId,
+    ...(record.catalogListingId ? { listingId: record.catalogListingId } : {}),
     label: record.label,
     transport: record.transport,
     url: record.url,
@@ -191,7 +209,10 @@ export function createHostedConnectorStore(deps: HostedConnectorStoreDeps): Conn
     async create({ serverId, listing, launch, headerToken, allowedToolNames }) {
       const input = connectorStoreInput({
         listing, serverId, launch, headerToken,
-        deps: { workspaceId: deps.workspaceId, principalId: deps.principalId, allowedToolNames },
+        deps: {
+          workspaceId: deps.workspaceId, principalId: deps.principalId, allowedToolNames,
+          ...(deps.keepsListingId === undefined ? {} : { keepsListingId: deps.keepsListingId }),
+        },
       });
       try {
         await saveExternalMcpServer(storeDeps(), input);

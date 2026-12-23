@@ -226,6 +226,12 @@ function savedWorkingDirectory({ transport, cwd, existing }: {
   return { cwd: directory };
 }
 
+// Left out entirely when unknown, so a record from a host that does not store it stays as it was.
+function savedCatalogListingId(input: SaveExternalMcpServerInput, existing: ExternalMcpServerRecord | null): Pick<ExternalMcpServerRecord, "catalogListingId"> {
+  const catalogListingId = input.catalogListingId ?? existing?.catalogListingId;
+  return catalogListingId === undefined ? {} : { catalogListingId };
+}
+
 /** Builds the row a save will write from the stored row it read (`null` for a create); re-run on the
  *  fresh row when a runtime write moved a credential between that read and the write (M4). */
 async function buildSavedRecord(deps: HostedMcpStoreDeps, input: SaveExternalMcpServerInput, parsed: ParsedSaveTarget, existing: ExternalMcpServerRecord | null): Promise<ExternalMcpServerRecord> {
@@ -244,6 +250,7 @@ async function buildSavedRecord(deps: HostedMcpStoreDeps, input: SaveExternalMcp
     serverId,
     label: input.label?.trim() || null,
     provisionedByPluginId: input.provisionedByPluginId ?? existing?.provisionedByPluginId ?? null,
+    ...savedCatalogListingId(input, existing),
     transport: input.transport,
     authMode,
     enabled: input.enabled,

@@ -1,4 +1,4 @@
-/** @file Looks up the listings of stored connections that the loaded catalog page does not describe. */
+/** @file Looks up, by catalog name, the listings of stored connections the loaded page does not describe. */
 
 import { useEffect, useMemo, useState } from 'react';
 import type { ConnectorCatalogPort, ConnectorListing } from '../ports/index.js';
@@ -13,8 +13,9 @@ export interface UseSavedListingsProps {
 }
 
 /**
- * Asks the catalog once per stored connection missing from the curated and loaded listings.
- * A failed lookup adds nothing, so that row keeps what it already shows.
+ * Asks the catalog once per stored connection that carries a catalog name and is missing from the
+ * curated and loaded listings. A connection id is never sent: it names no catalog entry, and it can
+ * identify a private server. A failed lookup adds nothing, so that row keeps what it already shows.
  *
  * @complexity O(installed x listings) per change.
  */
@@ -28,8 +29,8 @@ export function useSavedListings({ port, page, curated, installer }: UseSavedLis
     if (cache.port === undefined || page.status === 'loading') return;
     const listings = [...(curated ?? []), ...page.listings, ...cache.found];
     for (const row of installed) {
-      const id = row.listingId ?? row.id;
-      if (cache.asked.has(id) || listings.some((listing) => describesRow(listing, row, installer))) continue;
+      const id = row.listingId;
+      if (id === undefined || cache.asked.has(id) || listings.some((listing) => describesRow(listing, row, installer))) continue;
       cache.asked.add(id);
       const { port: asked } = cache;
       void Promise.resolve().then(() => asked.find({ id })).then(
