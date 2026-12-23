@@ -77,7 +77,7 @@ describe("createPostsDictionary", () => {
     });
     expect(dictionary.es?.["Content"]).toBe("Texto del producto");
     expect(dictionary.es?.["Zzz product"]).toBe("Producto");
-    expect(Object.keys(dictionary.es ?? {})).toHaveLength(148 + 1);
+    expect(Object.keys(dictionary.es ?? {})).toHaveLength(EXPECTED_KEYS_PER_LOCALE.es! + 1);
   });
 });
 
