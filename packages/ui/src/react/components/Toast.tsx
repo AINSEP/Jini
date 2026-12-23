@@ -199,14 +199,15 @@ function ToastActionButton({ actionLabel, actionAriaLabel, onAction }: {
 function ToastDismissButton({ code, onDismiss }: { code: string | null | undefined; onDismiss: (() => void) | undefined }) {
   const t = useT();
   if (!onDismiss) return null;
+  const label = t('Dismiss');
   return (
     <button
       type="button"
       className={code ? 'jini-toast-dismiss' : 'jini-toast-close'}
       onClick={onDismiss}
-      aria-label={t('Dismiss')}
+      aria-label={label}
     >
-      {code ? t('Dismiss') : <Icon name="close" size={13} />}
+      {code ? label : <Icon name="close" size={13} />}
     </button>
   );
 }
