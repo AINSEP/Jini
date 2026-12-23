@@ -207,9 +207,11 @@ export function EmbedInsertControl<Type extends string>({ useEmbed, agentHandle:
   const state = useEmbed({ editor: props.editor });
   const { open, setOpen, setWidgetMode, setMediaPicking, formControl, menuControl, galleryControl } = state;
   const containerRef = useRef<HTMLSpanElement>(null);
-  useEmbedMenuDismissHook({ open, containerRef, onDismiss: ({ escaped }) => {
+  useEmbedMenuDismissHook({ open, containerRef, onDismiss: ({ outsidePress }) => {
+    // Keep the pointer press from shifting focus away from the trigger after dismissal.
+    outsidePress?.preventDefault();
     setOpen(false);
-    if (escaped) triggerRef.current?.focus();
+    triggerRef.current?.focus();
   } });
 
   if (!props.editor) return null;

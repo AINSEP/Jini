@@ -1,3 +1,4 @@
+import type { AdminMediaDto } from '@jini-ai/core/contracts/site/cms-media';
 import type { MediaProviderOption as CoreMediaProviderOption } from '@jini-ai/core';
 import type { MediaAsset as PickerAsset } from '../contracts/media-picker.js';
 export interface MediaAsset extends PickerAsset {
@@ -37,6 +38,8 @@ export interface UploadInput {
   readonly dataBase64: string;
 }
 export interface MediaMetadataPatch {
+  readonly captions?: AdminMediaDto["captions"];
+  readonly expectedVersion?: number;
   /** Independent of title; clearing a title must never rewrite a readable reference. */
   readonly slug?: string;
   readonly width?: number | null;

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { VIEWER_TIME_ZONE } from '../../../shell/lib/viewer-time-zone.js';
 import type { MediaAsset } from '../../models.js';
 import type { MediaApiPort } from '../../ports.js';
 import { formatByteSize } from '@jini-ai/core/text';
@@ -34,7 +35,7 @@ function menuItems({ props }: { props: MediaCardProps }, _optional: Record<strin
     ? [{ id, label, ...(id === 'purge' ? { attrs: { 'data-jini-variant': 'danger' } } : {}), onPress, disabled }]
     : []);
 }
-function metadata({ item }: { item: MediaAsset }, { locale = 'en-US', viewerTimeZone }: { locale?: string | undefined; viewerTimeZone?: string | undefined } = {}) {
+function metadata({ item }: { item: MediaAsset }, { locale = 'en-US', viewerTimeZone = VIEWER_TIME_ZONE }: { locale?: string | undefined; viewerTimeZone?: string | undefined } = {}) {
   const byteSize = item.byteSize === undefined ? null : formatByteSize({ bytes: item.byteSize }, { locale });
   const uploadDate = formatUploadDate({ createdAt: item.createdAt }, { locale, viewerTimeZone });
   return { byteSize, uploadDate, metadataSeparator: byteSize && uploadDate ? ' · ' : '' };

@@ -650,6 +650,8 @@ export interface UpdateMediaMetadataInput {
   /** Version the caller inspected. A mismatch refuses the entire patch, including a CAS race;
    * omitted retains the existing server-side read/merge/retry behavior. */
   expectedVersion?: number | undefined;
+  /** Omit to leave the track alone, or send null to clear it. */
+  captions?: MediaRecord["captions"];
   title?: string | undefined;
   alt?: string | undefined;
   caption?: string | undefined;
@@ -692,6 +694,8 @@ export interface UpdateMediaMetadataInput {
 
 export interface UpdateMediaMetadataDeps {
   clock: Clock;
+  /** Required when setting a track so its recorded MIME type can be verified. */
+  readContentType?: (required: { sha256: string }) => Promise<string | null>;
   /** `saveIfVersion` makes the edit a compare-and-set on the version it read. */
   mediaRepo: MediaRepoPort & Pick<VersionedMediaRepoPort, "saveIfVersion">;
 }

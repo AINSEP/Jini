@@ -119,6 +119,19 @@ describe("initial load — existing widget (widgetId set)", () => {
     expect(result.current.error).toBe("failed to load widget");
   });
 
+  it("keeps the draft and stops saving after a widget re-read returns not found", async () => {
+    const get = vi.spyOn(api, "getWidget").mockResolvedValue({ widget: EXISTING_WIDGET, whereUsed: WHERE_USED });
+    const update = vi.spyOn(api, "updateWidget");
+    const { result } = renderHook(() => useWiredWidgetInstanceEditor({ widgetId: "w1", widgetType: null }));
+    await waitFor(() => expect(result.current.widget?.id).toBe("w1"));
+    act(() => result.current.setTitle("My draft"));
+    get.mockRejectedValue(Object.assign(new Error("Not found"), { status: 404 }));
+    await act(async () => { await result.current.reload?.(); });
+    await act(async () => { await result.current.save(); });
+    expect(result.current).toMatchObject({ inTrash: true, title: "My draft" });
+    expect(update).not.toHaveBeenCalled();
+  });
+
   it("reloads when widgetId changes across a rerender", async () => {
     const getWidget = vi
       .spyOn(api, "getWidget")

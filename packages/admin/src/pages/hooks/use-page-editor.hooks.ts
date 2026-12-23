@@ -126,6 +126,8 @@ import { pageEditorRecoveryView } from "./page-editor-recovery.hooks.js";
 import type { Translate } from "@jini-ai/core/text";
 
 export interface PageEditorController {
+  inTrash?: boolean;
+  loadError?: unknown;
   /** `null` until the initial load settles. */
   page: AdminPost | null;
   error: string | null;

@@ -2,6 +2,7 @@ import { useWidgetInstanceQuery } from './WidgetsQuery.hooks.js';
 import type { AdminWidget, AdminWidgetType, AdminWidgetWhereUsed, WidgetsTranslate as Translate } from '../../models.js';
 import type { DirtyGuard } from '../../../react/kit.js';
 export interface WidgetInstanceEditorController {
+  inTrash?: boolean;
   isNew: boolean;
   widget: AdminWidget | null;
   whereUsed: AdminWidgetWhereUsed;
@@ -35,15 +36,15 @@ import { useEffect, useRef } from 'react';
 import { useDirtyGuard } from '../../../react/kit.js';
 import { useWidgetsController } from './WidgetsPorts.hooks.js';
 import { createWidgetInstanceEditorController, createWidgetEditorState } from '../../controllers/instance-editor.controller.js';
-import type { AdminWidgetsPort } from '../../ports.js';
+import type { AdminWidgetsPort, WidgetsEventsPort } from '../../ports.js';
 import type { WidgetEditorParams, WidgetSlugRedirectPath } from '../../models.js';
 import { widgetsEnglish } from '../../messages.en.js';
-import { widgetEntityKey } from '../../rules.js';
+import { WIDGETS_LIBRARY_RESOURCE, widgetEntityKey } from '../../rules.js';
 import { useWidgetsPorts, useWidgetsOptions } from './WidgetsPorts.hooks.js';
 import { useWidgetsNavigate } from './navigation.hooks.js';
 export function useWidgetInstanceEditor(
   { params, api, defaultConfig }: { params: WidgetEditorParams; api: AdminWidgetsPort; defaultConfig: (type: AdminWidgetType) => Record<string, unknown> },
-  { t = widgetsEnglish, navigate, slugRedirectPath }: { t?: Translate | undefined; navigate?: ((path: string, options?: { replace?: boolean }) => void) | undefined; slugRedirectPath?: WidgetSlugRedirectPath | undefined } = {},
+  { t = widgetsEnglish, navigate, slugRedirectPath, events }: { events?: WidgetsEventsPort | undefined; t?: Translate | undefined; navigate?: ((path: string, options?: { replace?: boolean }) => void) | undefined; slugRedirectPath?: WidgetSlugRedirectPath | undefined } = {},
 ): WidgetInstanceEditorController {
   const cachedApi = useWidgetInstanceQuery({ api, widgetId: params.widgetId });
   const paramsRef = useRef(params);
@@ -58,14 +59,18 @@ export function useWidgetInstanceEditor(
     if (paramsRef.current.widgetId === params.widgetId && paramsRef.current.widgetType === params.widgetType) return;
     paramsRef.current = params; controller?.setParams({ params });
   }, [controller, params.widgetId, params.widgetType]);
+  useEffect(() => {
+    if (!controller || !events || params.widgetId === null) return undefined;
+    return events.subscribe({ resource: WIDGETS_LIBRARY_RESOURCE, onRefresh: () => { void controller.load({}, { checkOnly: true }); } });
+  }, [controller, events, params.widgetId]);
   const state = snapshot ?? createWidgetEditorState({ params, defaultConfig });
   // New unsaved widgets have no original to compare with and leave without a prompt.
   const { confirmLeave } = useDirtyGuard({ current: { title: state.title, config: state.config }, original: state.widget ? { title: state.widget.title, config: state.widget.config } : null }, { host: window, translate: t });
   return { ...state, widgetType: state.widgetType as AdminWidgetType | null, setTitle: title => controller?.setTitle({ title }), setConfig: config => controller?.setConfig({ config }), save: async () => { await controller?.save(); }, reload: () => controller?.load(), confirmLeave, t };
 }
 export function useWiredWidgetInstanceEditor(params: WidgetEditorParams): WidgetInstanceEditorController {
-  const { widgetsApi: api, widgetsNavigation } = useWidgetsPorts();
+  const { widgetsApi: api, widgetsNavigation, widgetsEvents } = useWidgetsPorts();
   const { t, defaultConfig, slugRedirectPath, navigationBase = '/admin' } = useWidgetsOptions();
   const navigate = useWidgetsNavigate({ navigation: widgetsNavigation, navigationBase });
-  return useWidgetInstanceEditor({ params, api, defaultConfig }, { t, navigate, slugRedirectPath });
+  return useWidgetInstanceEditor({ params, api, defaultConfig }, { t, navigate, slugRedirectPath, events: widgetsEvents });
 }

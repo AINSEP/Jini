@@ -1,3 +1,4 @@
+import { LoadFailure } from "../../../react/components/LoadFailure.js";
 import { AdminRecoveryBoundary } from '../../../core/react/bind-react.js';
 import type { ComponentProps, ComponentType, ReactElement } from "react";
 import type { KitChatPaneProps, KitChatSettingsDialogProps, KitJiniChatProviderProps } from "../../../react/kit.js";
@@ -107,6 +108,11 @@ function DockChatPaneContents({ dock, kit, hooks, deps, ...slots }: PaneProps): 
       <SkillInstallConfirmation install={skillInstall} locale={locale} {...SKILL_INSTALL_CONFIRMATION_HOST} />
       {pageActivationError && <div className="jini-chat-pane__notice" role="alert">{t({ key: pageActivationError })}</div>}
       {dock.forkError && <div className="jini-chat-pane__notice" role="alert">{dock.forkError.message} ({dock.forkError.code})</div>}
+      {dock.composerCatalogFailure && (
+        <LoadFailure message={t({ key: "Could not load composer capabilities." })}
+          error={dock.composerCatalogFailure.error} onRetry={dock.composerCatalogFailure.retry}
+          t={(key) => t({ key })} className="jini-chat-pane__notice" />
+      )}
       {/* ChatPane takes `transport` directly as well as via the provider — the package's
           components read their dependencies from props, not implicitly from context. */}
       <div className="admin-chat-dock-drop" data-testid="admin-chat-driver-root" {...{ [deps.localCliDataAttribute]: executionPolicy.visibility }} data-conversation-id={chats.activeId ?? ""} ref={discoveryDraft.rootRef} style={{ display: "contents" }} onClickCapture={captureComposerClick} onChangeCapture={discoveryDraft.captureDraft} onDropCapture={folderDrop.handleDropCapture}>

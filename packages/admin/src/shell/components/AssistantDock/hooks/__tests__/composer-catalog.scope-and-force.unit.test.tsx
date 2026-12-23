@@ -107,3 +107,28 @@ it("reports a failed catalog reload and retains the last rendered discovery choi
   expect(reportFailure).toHaveBeenCalledExactlyOnceWith(failure);
   expect([...result.current.composerCapabilities.byItemId.keys()]).toEqual(["initial"]);
 });
+
+
+it("exposes an initial catalog failure and retries while keeping the bundled choices available", async () => {
+  const failure = new Error("Installed capabilities unavailable");
+  const reload = vi.fn().mockRejectedValueOnce(failure).mockResolvedValueOnce([
+    { groupId: "installed", groupLabel: "Installed", item: { id: "installed", label: "Installed" } },
+  ]);
+  const input: Parameters<typeof useComposerCapabilities>[0] = {
+    useBootScopeHook: () => ({ queryScope: "scope", checking: false, principalId: "operator" }),
+    createInstalledSource: () => ({ id: "installed", list: reload, reload, supportsFailureReporting: true }),
+    createBundledSource: () => ({ id: "bundled", list: async () => [
+      { groupId: "bundled", groupLabel: "Bundled", item: { id: "bundled", label: "Bundled" } },
+    ] }),
+    deps: { startVisibleInterval: () => () => {} }, window: new EventTarget(), document,
+    skillsChangedEvent: "skills-changed", getAssistantDockOpen: () => false,
+    subscribeToAssistantDock: () => () => {}, reportFailure: vi.fn(),
+  };
+  const { result } = renderHook(() => useComposerCapabilities(input));
+  await waitFor(() => expect(result.current.composerCatalogFailure?.error).toBe(failure));
+  expect([...result.current.composerCapabilities.byItemId.keys()]).toEqual(["bundled"]);
+  await act(async () => { await result.current.composerCatalogFailure?.retry(); });
+  expect(reload).toHaveBeenLastCalledWith({}, { force: true, throwOnFailure: true });
+  expect([...result.current.composerCapabilities.byItemId.keys()]).toEqual(["bundled", "installed"]);
+  expect(result.current.composerCatalogFailure).toBeUndefined();
+});

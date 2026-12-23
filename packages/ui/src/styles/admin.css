@@ -307,3 +307,10 @@
 
 /* A date in a list table stays on one line. */
 .list-table td.date-cell { white-space: nowrap; }
+
+/* Editor labels pair compact fields with accessible names. Keep the keyboard outline visible
+   even when an editor uses an underline or no border for its resting state. */
+.jini-admin-content :is(.a11y-label-wrap, .jini-a11y-label-wrap, .jini-menu-page-link-label) > :is(input, select, textarea):focus-visible {
+  outline: 2px solid var(--jini-admin-focus-ring, Highlight);
+  outline-offset: 2px;
+}

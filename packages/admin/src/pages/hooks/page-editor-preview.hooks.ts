@@ -175,9 +175,9 @@ export function usePageEditorPreviewSubmit(input: ReturnType<typeof usePageEdito
   // `clearStandingDraft` call, and `discardRecoveredDraft` below) — auto-clearing here on a merely
   // quiet moment is not one of those two things.
   useEffect(() => {
-    if (!page || !contentDirty) return;
+    if (!page || !contentDirty || input.inTrash) return;
     autosave.scheduleAutosave(buildPageAutosaveDraft({ page, form: { title, slug, html } }));
-  }, [page, contentDirty, title, slug, html, autosave.scheduleAutosave, buildPageAutosaveDraft]);
+  }, [page, contentDirty, title, slug, html, autosave.scheduleAutosave, buildPageAutosaveDraft, input.inTrash]);
 
   // Match the view's published-and-clean live preview; drafts and dirty pages submit pending HTML.
   useEffect(

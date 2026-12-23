@@ -245,6 +245,12 @@ it("a reviewed replacement swaps the live file without re-recording a content ty
   expect(await f.contentTypeStore.getMany({ workspaceId: "site", sha256s: [sha256] })).toEqual(new Map());
 });
 
+it("includes the caption asset even without HTML attributes", async () => {
+  const f = await boundFixture();
+  const entity = { ...f.entity, state: { ...f.entity.state, captions: { assetId: "captions", srclang: "en" } } };
+  expect(f.handler.references!({ entity })).toEqual([{ entityType: "media", key: "captions" }]);
+});
+
 it("an item without string html attributes references no other media", async () => {
   const f = await boundFixture();
   expect(f.handler.references!({ entity: { ...f.entity, state: { ...f.entity.state, htmlAttributes: null } } })).toEqual([]);

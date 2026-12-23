@@ -929,6 +929,52 @@ test("document pages pass their original structured body to the preview embed re
   expect(link).toHaveAttribute("href", "https://www.youtube.com/watch?v=doc-video");
 });
 
+test("an untitled page follows its title until the address field is edited", async () => {
+  const binding = editorBinding({ page: { ...editorPage, title: "Untitled", slug: "untitled" } });
+  const { result } = renderHook(() => binding.useWiredPageEditor({ routeSlug: "untitled" }));
+  await waitFor(() => expect(result.current.page?.slug).toBe("untitled"));
+  act(() => result.current.setTitle("A new page"));
+  expect(result.current.slug).toBe("a-new-page");
+  act(() => result.current.setSlug("custom"));
+  act(() => result.current.setTitle("Another title"));
+  expect(result.current.slug).toBe("custom");
+});
+
+test("a page that disappears on refresh keeps its draft and rejects further saves", async () => {
+  const binding = editorBinding();
+  const { result } = renderHook(() => binding.useWiredPageEditor({ routeSlug: "page" }));
+  await waitFor(() => expect(result.current.page?.id).toBe(editorPage.id));
+  act(() => result.current.setHtml("<p>Unsaved</p>"));
+  vi.mocked(binding.port.getPage).mockRejectedValue(Object.assign(new Error("Not found"), { status: 404 }));
+  await act(async () => { binding.refresh(); });
+  await waitFor(() => expect(result.current.inTrash).toBe(true));
+  await act(async () => { await result.current.save(); });
+  expect(result.current.html).toBe("<p>Unsaved</p>");
+  expect(binding.port.updatePost).not.toHaveBeenCalled();
+  expect(binding.port.updatePageHtml).not.toHaveBeenCalled();
+});
+
+test("saving a source edit keeps the surrounding markup verbatim", async () => {
+  const binding = editorBinding();
+  const source = '<div></div><div style="display:inline-block">Old</div><div style="white-space:pre-wrap"> x </div><pre>  y\r\n </pre><div>z</div>';
+  binding.external({ ...editorPage, bodyHtml: source });
+  const Editor = bindPageEditor(editorViewFixture({ binding }));
+  render(<Editor slug="page" />);
+  fireEvent.click(await screen.findByRole("tab", { name: "HTML" }));
+  const input = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Page HTML" });
+  expect(input.value).toBe(source.replace("\r\n", "\n"));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Save anyway" }));
+  await waitFor(() => expect(binding.port.updatePageHtml).toHaveBeenCalledWith(expect.objectContaining({ html: source })));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Save" })).toBeEnabled());
+  const edited = source.replace("Old", "New");
+  fireEvent.change(input, { target: { value: input.value.replace("Old", "New") } });
+  fireEvent.click(screen.getByRole("button", { name: "Save •" }));
+  await waitFor(() => expect(binding.port.updatePageHtml).toHaveBeenCalledWith(
+    expect.objectContaining({ html: edited }),
+  ));
+});
+
 test("dev pane diagnostics report surface changes once and do not repeat for source keystrokes", async () => {
   const user = userEvent.setup();
   const binding = editorBinding();
