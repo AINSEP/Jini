@@ -24,6 +24,7 @@ export const PLUGINS_DICT_PART_8: Record<string, Record<string, string>> = {
     "Saved — leave blank to keep": "ذخیره شده — برای حفظ، خالی بگذارید",
     "failed to load plugin settings": "بارگیری تنظیمات افزونه ناموفق بود",
     "failed to save plugin settings": "ذخیرهٔ تنظیمات افزونه ناموفق بود",
+    "These settings were changed elsewhere, so nothing was saved. Your entries are kept, and the other fields now show the latest saved values. Check them, then save again.": "این تنظیمات در جای دیگری تغییر کرده‌اند، بنابراین چیزی ذخیره نشد. آنچه وارد کرده‌اید حفظ شده و بقیهٔ فیلدها اکنون آخرین مقادیر ذخیره‌شده را نشان می‌دهند. آن‌ها را بررسی کنید و دوباره ذخیره کنید.",
     "Custom…": "سفارشی…",
     "Custom {label}": "{label} سفارشی",
     // Agent Plugin compatibility, dependents and explicit update (2026-10-21).

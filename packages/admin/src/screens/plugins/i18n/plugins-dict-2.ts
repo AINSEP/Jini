@@ -24,6 +24,7 @@ export const PLUGINS_DICT_PART_2: Record<string, Record<string, string>> = {
     "Saved — leave blank to keep": "Tersimpan — kosongkan untuk mempertahankan",
     "failed to load plugin settings": "gagal memuat pengaturan plugin",
     "failed to save plugin settings": "gagal menyimpan pengaturan plugin",
+    "These settings were changed elsewhere, so nothing was saved. Your entries are kept, and the other fields now show the latest saved values. Check them, then save again.": "Pengaturan ini telah diubah di tempat lain, jadi tidak ada yang disimpan. Isian Anda tetap ada, dan bidang lainnya kini menampilkan nilai tersimpan terbaru. Periksa lalu simpan lagi.",
     "Custom…": "Kustom…",
     "Custom {label}": "{label} kustom",
     // Agent Plugin compatibility, dependents and explicit update (2026-10-21).

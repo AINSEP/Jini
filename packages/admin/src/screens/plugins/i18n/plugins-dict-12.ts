@@ -24,6 +24,7 @@ export const PLUGINS_DICT_PART_12: Record<string, Record<string, string>> = {
     "Saved — leave blank to keep": "Zapisano — zostaw puste, aby zachować",
     "failed to load plugin settings": "nie udało się wczytać ustawień wtyczki",
     "failed to save plugin settings": "nie udało się zapisać ustawień wtyczki",
+    "These settings were changed elsewhere, so nothing was saved. Your entries are kept, and the other fields now show the latest saved values. Check them, then save again.": "Te ustawienia zmieniono w innym miejscu, więc nic nie zapisano. Twoje wpisy zostały zachowane, a pozostałe pola pokazują teraz najnowsze zapisane wartości. Sprawdź je i zapisz ponownie.",
     "Custom…": "Własny…",
     "Custom {label}": "{label}: własna wartość",
     // Agent Plugin compatibility, dependents and explicit update (2026-10-21).
