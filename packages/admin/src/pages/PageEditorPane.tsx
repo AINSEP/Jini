@@ -142,16 +142,15 @@ function PageEditorPreviewPane({ kit, deps, useThemePreviewFrameHook, html, body
   );
 }
 
-function PageEditorHtmlPane({ setHtml, draftHtml, setDraftHtml, htmlTextareaRef, onHtmlScroll, t }: Pick<Parameters<typeof PageEditorPane>[0], "setHtml" | "draftHtml" | "setDraftHtml" | "htmlTextareaRef" | "onHtmlScroll" | "t">, _optional = {}) {
+function PageEditorHtmlPane({ setHtml, html, setDraftHtml, htmlTextareaRef, onHtmlScroll, t }: Pick<Parameters<typeof PageEditorPane>[0], "setHtml" | "html" | "setDraftHtml" | "htmlTextareaRef" | "onHtmlScroll" | "t">, _optional = {}) {
   return (
     <textarea
         ref={htmlTextareaRef}
         className="page-html-source"
-        value={draftHtml}
+        value={html}
         onChange={(e) => {
-          // Raw pass-through, same as before this tab had any formatting — an edit made on top of
-          // the pretty-printed baseline becomes the new working copy verbatim, not reformatted
-          // again mid-keystroke (which would fight the operator's cursor position).
+          // Only authored source goes in the editable field, so changing it cannot include
+          // whitespace a host formatter added for display.
           setDraftHtml(e.target.value);
           setHtml(e.target.value);
         }}

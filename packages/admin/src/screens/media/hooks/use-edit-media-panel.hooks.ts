@@ -197,7 +197,7 @@ async function copyText({ text, setCopied, deps }: {
   }
 }
 
-  async function save({ baselineRef, draft, editedCaptions, editedDescription, onCancel, onSaved, saveMutation, item }: {
+async function save({ baselineRef, draft, editedCaptions, editedDescription, onCancel, onSaved, saveMutation, item }: {
     baselineRef: RefObject<AdminMedia>; draft: MediaDraft; editedCaptions: AdminMedia["captions"]; editedDescription: string | undefined;
     onCancel: () => void; onSaved: () => void; item: AdminMedia;
     saveMutation: MutationResult<{ target: { id: string }; patch: MediaMetadataPatch }, { media: AdminMedia }>;
@@ -220,6 +220,29 @@ async function copyText({ text, setCopied, deps }: {
     }
   }
 
+function useMediaCaptionTrack({ hooks, port, baseline }: {
+  hooks: EditMediaPanelDependencies["hooks"];
+  port: MediaPort;
+  baseline: AdminMedia;
+}) {
+  const [editedCaptions, setEditedCaptions] = useState<AdminMedia["captions"]>();
+  const supportsCaptions = baseline.captions !== undefined;
+  const captionFiles = hooks.useFetchQuery({
+    key: ["media", "caption-files"],
+    fetch: async () => (await port.listMedia()).media.filter(asset => asset.status === "active" && asset.contentType === "text/vtt" && asset.kind !== "document"),
+  }, { enabled: supportsCaptions });
+  if (!supportsCaptions) return { editedCaptions };
+  return {
+    editedCaptions,
+    captionTrack: {
+      value: editedCaptions === undefined ? baseline.captions : editedCaptions,
+      setValue: setEditedCaptions,
+      choices: captionFiles.data ?? [],
+      failed: Boolean(captionFiles.error),
+    },
+  };
+}
+
 export function useEditMediaPanel({ hooks, deps, ...props }: EditMediaPanelHookProps & EditMediaPanelDependencies, _optional = {}): EditMediaPanelController {
   const { port, locale } = deps; const { item, onSaved, onCancel } = props;
   const [draft, setDraft] = useState<MediaDraft>(() => initialMediaDraft({ item }));
@@ -229,18 +252,7 @@ export function useEditMediaPanel({ hooks, deps, ...props }: EditMediaPanelHookP
   const baselineRef = useRef<AdminMedia>(item);
   // `undefined` until the operator types, so an untouched field never reaches the patch.
   const [editedDescription, setEditedDescription] = useState<string | undefined>(undefined);
-  const [editedCaptions, setEditedCaptions] = useState<AdminMedia["captions"]>();
-  const supportsCaptions = baselineRef.current.captions !== undefined;
-  const captionFiles = hooks.useFetchQuery({
-    key: ["media", "caption-files"],
-    fetch: async () => (await port.listMedia()).media.filter(asset => asset.status === "active" && asset.contentType === "text/vtt" && asset.kind !== "document"),
-  }, { enabled: supportsCaptions });
-  const captionTrack = supportsCaptions ? {
-    value: editedCaptions === undefined ? baselineRef.current.captions : editedCaptions,
-    setValue: setEditedCaptions,
-    choices: captionFiles.data ?? [],
-    failed: Boolean(captionFiles.error),
-  } : undefined;
+  const { captionTrack, editedCaptions } = useMediaCaptionTrack({ hooks, port, baseline: baselineRef.current });
   const saveMutation = hooks.useFetchMutation({
     run: ({ input }: { input: { target: { id: string }; patch: MediaMetadataPatch } }) => port.updateMedia(input.target, input.patch),
   }, {

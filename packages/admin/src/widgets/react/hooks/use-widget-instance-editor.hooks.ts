@@ -50,7 +50,7 @@ export function useWidgetInstanceEditor(
   const paramsRef = useRef(params);
   // Saves compare with the latest rendered identity, before a route effect can run.
   const renderedKey = useRef(widgetEntityKey({ params })); renderedKey.current = widgetEntityKey({ params });
-  const latest = useRef({ t, navigate, slugRedirectPath, events: widgetsEvents }); latest.current = { t, navigate, slugRedirectPath };
+  const latest = useRef({ t, navigate, slugRedirectPath }); latest.current = { t, navigate, slugRedirectPath };
   const { controller, snapshot } = useWidgetsController({ create: () => createWidgetInstanceEditorController({ api: cachedApi, params: paramsRef.current, defaultConfig }, {
     getEntityKey: () => renderedKey.current, t: key => latest.current.t(key), navigate: (path, options) => latest.current.navigate?.(path, options),
     slugRedirectPath: (base, id, item) => latest.current.slugRedirectPath?.(base, id, item) ?? null,
@@ -61,7 +61,7 @@ export function useWidgetInstanceEditor(
   }, [controller, params.widgetId, params.widgetType]);
   useEffect(() => {
     if (!controller || !events || params.widgetId === null) return undefined;
-    return events.subscribe({ resource: WIDGETS_LIBRARY_RESOURCE, onRefresh: () => { void controller.checkForTrash(); } });
+    return events.subscribe({ resource: WIDGETS_LIBRARY_RESOURCE, onRefresh: () => { void controller.load({}, { checkOnly: true }); } });
   }, [controller, events, params.widgetId]);
   const state = snapshot ?? createWidgetEditorState({ params, defaultConfig });
   // New unsaved widgets have no original to compare with and leave without a prompt.

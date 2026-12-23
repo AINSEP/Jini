@@ -135,10 +135,11 @@ it("keeps both rows locked while their toggles are pending", async () => {
   act(() => { requests.push(result.current.onToggleEnabled(metrics)); });
   act(() => { requests.push(result.current.onToggleEnabled(search)); });
   act(() => { requests.push(result.current.onToggleEnabled(metrics)); });
-  expect(setPluginEnabled).toHaveBeenCalledTimes(2);
+  await waitFor(() => expect(setPluginEnabled).toHaveBeenCalledTimes(2));
   expect(result.current.rowSavingIds).toEqual(new Set(["metrics", "search"]));
   await act(async () => { pending.resolve(); await Promise.all(requests); });
   expect(result.current.rowSavingIds?.size).toBe(0);
+  expect(setPluginEnabled).toHaveBeenCalledTimes(2);
 });
 
 it("requires explicit confirmation and refreshes the list after removing the selected row", async () => {

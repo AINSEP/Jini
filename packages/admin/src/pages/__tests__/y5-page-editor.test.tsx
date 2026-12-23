@@ -929,6 +929,17 @@ test("document pages pass their original structured body to the preview embed re
   expect(link).toHaveAttribute("href", "https://www.youtube.com/watch?v=doc-video");
 });
 
+test("an untitled page follows its title until the address field is edited", async () => {
+  const binding = editorBinding({ page: { ...editorPage, title: "Untitled", slug: "untitled" } });
+  const { result } = renderHook(() => binding.useWiredPageEditor({ routeSlug: "untitled" }));
+  await waitFor(() => expect(result.current.page?.slug).toBe("untitled"));
+  act(() => result.current.setTitle("A new page"));
+  expect(result.current.slug).toBe("a-new-page");
+  act(() => result.current.setSlug("custom"));
+  act(() => result.current.setTitle("Another title"));
+  expect(result.current.slug).toBe("custom");
+});
+
 test("a page that disappears on refresh keeps its draft and rejects further saves", async () => {
   const binding = editorBinding();
   const { result } = renderHook(() => binding.useWiredPageEditor({ routeSlug: "page" }));

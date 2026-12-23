@@ -26,7 +26,7 @@ export function usePageEditorRecovery(input: ReturnType<typeof usePageEditorPrev
     discardStandingDraft: autosave.clearStandingDraft,
     supersedeStandingDraftBasis: autosave.supersedeBasis,
     onReadFailed: ({ id, error }) => {
-      if (!isReadNotFound({ error })) return false;
+      if (!isReadNotFound(error)) return false;
       input.markPageTrashed(id);
       return true;
     },

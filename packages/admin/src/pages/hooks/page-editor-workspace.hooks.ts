@@ -30,7 +30,9 @@ export function computeContentDirty({ page, draft, pageAcceptsHtmlBody }: { page
 }
 
 function pageAddressFollowsTitle(page: AdminPost | null, edited: boolean, slug: string): boolean {
-  return page !== null && !edited && slug === page.slug && page.status === "draft" && !page.everPublished && isAutomaticPostSlug(page);
+  if (!page || edited || slug !== page.slug || page.status !== "draft" || page.everPublished) return false;
+  // Older reads lack a publication history flag. Their placeholder addresses can still follow a title.
+  return (page.everPublished === false || /^untitled(?:-\d+)?$/.test(page.slug)) && isAutomaticPostSlug(page);
 }
 
 export function usePageEditorWorkspace(input: ReturnType<typeof usePageEditorLoad>, _optional = {}) {
@@ -114,8 +116,8 @@ export function usePageEditorHtmlWorkspace(input: ReturnType<typeof usePageEdito
   const { useWiredEditorHtmlJump } = deps.hooks;
   const { prettifyHtml, pageEditableHtml } = deps;
 
-  // Keep the textarea's working value separate from persisted HTML so switching views alone
-  // cannot dirty the document. The default adapter seeds the textarea with verbatim source.
+  // Keep the host's formatted display value separate from authored HTML so switching views alone
+  // cannot dirty the document. The textarea itself reads the authored source.
   const [draftHtml, setDraftHtml] = useState(() => prettifyHtml({ html }));
 
   // Per-tab scroll memory (2026-09-16) — see `PageEditorController.htmlTextareaRef`'s own doc for the

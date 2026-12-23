@@ -21,19 +21,20 @@ function createComposerReload(
     setCatalog: CatalogSetter;
   },
 ) {
-  const lastRows = new Map<string, readonly ComposerCapability[]>();
+  let lastRows = new Map<string, readonly ComposerCapability[]>();
   let shown = "";
   /** Reproject only current work; a failed source keeps its last visible rows. */
   return async (_required = {}, { force = false } = {}) => {
     const current = ++state.generation;
     const isCurrent = () => !state.cancelled && current === state.generation;
     let failure: CatalogState["failure"];
+    const readRows = new Map(lastRows);
     const withFallback = (source: ComposerCapabilitySource): ComposerCapabilitySource => ({
       id: source.id,
       async list() {
         try {
           const rows = await source.list({ throwOnFailure: true });
-          if (isCurrent()) lastRows.set(source.id, rows);
+          readRows.set(source.id, rows);
           return rows;
         } catch (error) {
           if (isCurrent()) {
@@ -51,6 +52,7 @@ function createComposerReload(
       }].map(withFallback);
       const projection = await projectComposerCapabilities({ sources });
       if (!isCurrent()) return;
+      lastRows = readRows;
       // Binding functions are derived from each row's serializable fields.
       const next = JSON.stringify([...projection.byItemId.values()]);
       const changed = next !== shown;
@@ -59,7 +61,11 @@ function createComposerReload(
     } catch (error) {
       if (!isCurrent()) return;
       reportFailure(error);
-      setCatalog(previous => ({ ...previous, scope: queryScope, failure: { error } }));
+      setCatalog(previous => ({
+        scope: queryScope,
+        projection: previous.scope === queryScope ? previous.projection : emptyComposerCapabilityProjection(),
+        failure: { error },
+      }));
     }
   };
 }

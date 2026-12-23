@@ -13,7 +13,8 @@ export function PluginRows({ hooks, deps, kit, plugins, controller, rowHandleByI
       {plugins.map((plugin) => {
         const handle = rowHandleById.get(plugin.id);
         if (handle === undefined) throw new Error(`plugin ${plugin.id} has no row handle`);
-        const rowSavingId = controller.rowSavingIds?.has(plugin.id) ? plugin.id : controller.rowSavingId;
+        const busy = controller.rowSavingIds?.has(plugin.id) ?? controller.rowSavingId === plugin.id;
+        const rowSavingId = busy ? plugin.id : null;
         const action = tab === "installed"
           ? InstalledPluginAction({ plugin, locale, rowSavingId, onToggleEnabled, deps })
           : DownloadedPluginAction({ plugin, t, locale, rowSavingId, onToggleEnabled, onRequestRemove, removeBlocker: deps.pluginRemoveBlocker(plugin), deps, kit });

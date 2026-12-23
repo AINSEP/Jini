@@ -4,7 +4,7 @@ import { createFormEditorController, type FormEditorState } from "../../controll
 import { formEditorBaseline, formEditorDraft } from "../../form-editor-dirty.js";
 import { formHtmlEmbed } from "../../html-rules.js";
 import { formSaveInput, isVersionConflict, sameFormDefinition } from "../../form-editor-refresh.js";
-import type { FormEditorGeneration, FormEditorRefresh, TaggedFormRead } from "./use-form-editor-refresh.hooks.js";
+import type { FormEditorGeneration, FormEditorRefresh, FormReadTag, TaggedFormRead } from "./use-form-editor-refresh.hooks.js";
 import { formView, type AdminFormDefinition, type AdminFormField, type AdminFormNotify } from "../../models.js";
 import { FORM_TABS, KEYS, nextTabIndex, visibleFormEditorError } from "../../rules.js";
 import { useRef, useState } from "react";
@@ -46,12 +46,12 @@ export function useFormEditorQueries({ port, formId, isNew, generation }: { port
   } });
   // Tagged at fetch start with the requested route and its generation, so the refresh rule can tell
   // a read begun before a write or a route change from one it may apply.
-  const list = useFetchQuery({ key: KEYS.form(formId), fetch: (): Promise<TaggedFormRead> => {
+  const list = useFetchQuery({ key: KEYS.form(formId), fetch: (): Promise<(TaggedFormRead & { missing?: never }) | { missing: Error; read: FormReadTag; data?: never }> => {
     const read = generation.readTag();
     return port.getFormDefinition({ id: formId }).then(
       form => ({ data: formView({ form }), read }),
       (error: unknown) => {
-        if (isReadNotFound({ error })) return { missing: error, read };
+        if (isReadNotFound(error)) return { missing: error, read };
         throw error;
       },
     );
@@ -99,7 +99,7 @@ export function useFormEditorMutations({ port, formId }: { port: AdminFormsPort;
 type EditorActionDeps = {
   isNew: boolean; state: FormEditorSnapshot; stateController: EditorStateController; setters: ReturnType<typeof useFormEditorSetters>;
   mutations: ReturnType<typeof useFormEditorMutations>; navigate: Navigate; t: Translate;
-  generation: FormEditorGeneration; refresh: Pick<FormEditorRefresh, "applyIncoming" | "conflict" | "afterWrite" | "isInTrash">;
+  generation: FormEditorGeneration; refresh: Pick<FormEditorRefresh, "applyIncoming" | "conflict" | "afterWrite"> & Partial<Pick<FormEditorRefresh, "isInTrash">>;
   clipboard: { writeText: (text: string) => Promise<void> } | undefined;
 };
 
@@ -182,8 +182,8 @@ export function useFormEditorActions(deps: EditorActionDeps, _optional = {}) {
   return {
     onModeChange: (next: "builder" | "html") => { deps.stateController?.changeMode({ mode: next }, { submitLabel: deps.t("Send") }); },
     copyEmbed: () => copyEmbed(deps),
-    handleSave: () => deps.refresh.isInTrash() ? Promise.resolve() : handleSave(deps),
-    handleStatusToggle: () => deps.refresh.isInTrash() ? Promise.resolve() : handleStatusToggle(deps),
+    handleSave: () => deps.refresh.isInTrash?.() ? Promise.resolve() : handleSave(deps),
+    handleStatusToggle: () => deps.refresh.isInTrash?.() ? Promise.resolve() : handleStatusToggle(deps),
   };
 }
 

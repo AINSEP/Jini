@@ -20,9 +20,8 @@ import type { FormsEventsPort } from "../../ports.js";
 
 type StateController = ReturnType<typeof createFormEditorController> | null;
 export interface FormReadTag { readonly formId: string; readonly token: object }
-export type TaggedFormRead =
-  | { readonly data: AdminFormDefinition; readonly read: FormReadTag; readonly missing?: never }
-  | { readonly missing: Error; readonly read: FormReadTag; readonly data?: never };
+export interface TaggedFormRead { readonly data: AdminFormDefinition; readonly read: FormReadTag }
+type FormReadResult = NonNullable<ReturnType<typeof import("./use-form-editor-parts.hooks.js").useFormEditorQueries>["list"]["data"]>;
 interface RouteState { readonly formId: string; token: object; writes: number }
 export type FormEditorGeneration = ReturnType<typeof useFormEditorGeneration>;
 
@@ -59,12 +58,12 @@ export interface FormEditorReload {
 }
 const IDLE = { available: false, confirmOpen: false, pending: false };
 type ReloadState = typeof IDLE;
-type ListQuery = { data: TaggedFormRead | undefined; isFetching: boolean; refetch: () => void };
+type ListQuery = { data: FormReadResult | undefined; isFetching: boolean; refetch: () => void };
 type Refs = { list: { current: ListQuery }; pendingRefresh: { current: boolean }; forceToken: { current: object | null }; sawFetch: { current: boolean } };
 
 /** One read result: drop other routes and stale generations, defer while busy, else apply. */
 function consumeRead({ tagged, formId, generation, refs, requestRead, applyIncoming, setReload, onMissing }: {
-  onMissing: () => void; tagged: TaggedFormRead; formId: string; generation: FormEditorGeneration; refs: Refs; requestRead: () => void;
+  onMissing: () => void; tagged: FormReadResult; formId: string; generation: FormEditorGeneration; refs: Refs; requestRead: () => void;
   applyIncoming: (input: { form: AdminFormDefinition; force?: boolean }) => FormRefreshDecision; setReload: (update: (r: ReloadState) => ReloadState) => void;
 }) {
   if (tagged.read.formId !== formId) return;
@@ -85,18 +84,24 @@ export function useFormEditorRefresh({ stateController, formId, isNew, list, eve
   const [reload, setReload] = useState<ReloadState>(IDLE);
   const refs: Refs = { list: useRef(list), pendingRefresh: useRef(false), forceToken: useRef<object | null>(null), sawFetch: useRef(false) };
   refs.list.current = list;
-  const handledRef = useRef<TaggedFormRead | null>(null);
+  const handledRef = useRef<FormReadResult | null>(null);
   const seededRouteRef = useRef<string | null>(null);
   const [trashedRoute, setTrashedRoute] = useState<string | null>(null);
   const trashedRouteRef = useRef<string | null>(null);
   const inTrash = trashedRoute === formId;
-  const onMissing = () => {
+  const onMissing = useCallback(() => {
     if (seededRouteRef.current !== formId) return;
     trashedRouteRef.current = formId;
     setTrashedRoute(formId);
     setReload(IDLE);
-  };
-  useEffect(() => { setReload(IDLE); refs.pendingRefresh.current = false; refs.forceToken.current = null; }, [formId]);
+  }, [formId]);
+  useEffect(() => {
+    setReload(IDLE);
+    setTrashedRoute(null);
+    trashedRouteRef.current = null;
+    refs.pendingRefresh.current = false;
+    refs.forceToken.current = null;
+  }, [formId]);
   const requestRead = useCallback(() => {
     if (generation.busy()) { refs.pendingRefresh.current = true; return; }
     refs.sawFetch.current = false;
@@ -118,10 +123,10 @@ export function useFormEditorRefresh({ stateController, formId, isNew, list, eve
   // mistake its settled fetch for a failure.
   useEffect(() => {
     const tagged = list.data;
-    if (!stateController || isNew || !tagged || handledRef.current === tagged) return;
+    if (!stateController || isNew || inTrash || !tagged || handledRef.current === tagged) return;
     handledRef.current = tagged;
     consumeRead({ tagged, formId, generation, refs, requestRead, applyIncoming, setReload, onMissing });
-  }, [list.data, stateController, isNew, formId, generation, requestRead, applyIncoming]);
+  }, [list.data, stateController, isNew, formId, generation, requestRead, applyIncoming, inTrash, onMissing]);
   useEffect(() => {
     if (!reload.pending) { refs.sawFetch.current = false; return; }
     if (list.isFetching) { refs.sawFetch.current = true; return; }

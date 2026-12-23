@@ -68,7 +68,11 @@ export function usePageEditorSave(input: ReturnType<typeof usePageEditorPreviewW
         if (!settlement.isCurrent({ generation })) return;
         applySavedPage({
           pageSaveSuccessMessage, pageUnchangedSaveMessage,
-          updated,
+          updated: {
+            ...updated,
+            // Keep the publication basis through saves whose response does not include the read-only flag.
+            everPublished: updated.everPublished ?? (updated.status === "published" || basis.everPublished === true),
+          },
           form: { templateChoice, html: bodyHtml, nextStatus, basisVersion: basis.version },
           canSaveHtml: plan.canSaveHtml,
           setters: { setPage, setSlug, setStatus, setSavedTemplateChoice, setSavedHtml, setMessage },
@@ -148,7 +152,7 @@ export function usePageEditorActions(input: ReturnType<typeof usePageEditorSave>
     if (!page || input.blockedPageId.current === page.id) return;
     const attemptedStatus = saveConflict?.attemptedStatus;
     const fresh = await readPage(page.id).then(({ post }) => post, (error: unknown) => {
-      if (isReadNotFound({ error })) input.markPageTrashed(page.id);
+      if (isReadNotFound(error)) input.markPageTrashed(page.id);
       return null;
     });
     if (!fresh) {

@@ -117,20 +117,25 @@ function assertMetadataEditsValid({ input }: { input: UpdateMediaMetadataInput }
   assertDescriptionWithinLimit(input.description);
 }
 
-/** Check the submitted reference before the same compare-and-set as the other fields. */
-async function resolveCaptionEdit({ deps, input }: UpdateMediaMetadataRequired, video: MediaRecord): Promise<MediaRecord["captions"]> {
-  const { captions, workspaceId } = input;
-  if (captions == null) return captions;
+function assertCaptionFields(captions: NonNullable<MediaRecord["captions"]>): void {
   if (typeof captions.assetId !== "string" || !captions.assetId.trim()
       || typeof captions.srclang !== "string" || !/^[a-z]{2,8}(?:-[a-z0-9]{1,8})*$/i.test(captions.srclang.trim())
       || (captions.label != null && typeof captions.label !== "string")) {
     throw new MediaValidationError({ message: "Choose a WebVTT caption file and enter a language tag such as en or pt-BR." });
   }
+}
+
+/** Check the submitted reference before the same compare-and-set as the other fields. */
+async function resolveCaptionEdit({ deps, input }: UpdateMediaMetadataRequired, video: MediaRecord): Promise<MediaRecord["captions"]> {
+  const { captions, workspaceId } = input;
+  if (captions == null) return captions;
+  assertCaptionFields(captions);
   const track = await deps.mediaRepo.findById({ workspaceId, id: captions.assetId.trim() });
   if (!track || track.id === video.id || track.status !== "active" || track.kind === "document" || track.source.private) {
     throw new MediaValidationError({ message: "Choose an active WebVTT caption file from the media library." });
   }
-  if (deps.readContentType) await assertCaptionTypes({ readContentType: deps.readContentType, video, track });
+  if (!deps.readContentType) throw new MediaValidationError({ message: "Caption files cannot be verified by this media library." });
+  await assertCaptionTypes({ readContentType: deps.readContentType, video, track });
   return { assetId: track.id, srclang: captions.srclang.trim(), label: captions.label?.trim() || null };
 }
 

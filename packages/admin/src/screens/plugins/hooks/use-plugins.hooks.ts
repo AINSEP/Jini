@@ -68,10 +68,9 @@ export interface PluginsController {
   plugins: AdminPluginDto[] | null;
   error: string | null;
   rowError: string | null;
-  /** In-flight enable/disable OR remove request, keyed by plugin id — one at a time, one row action
-   *  at a time overall (a remove in flight on one row and a toggle in flight on another still share
-   *  this single field). See `usePlugins`'s own `@tradeoffs` note for what that gives up. */
+  /** The most recently started pending row, for hosts that render a single busy indicator. */
   rowSavingId: string | null;
+  /** All rows with a pending update or removal. */
   rowSavingIds?: ReadonlySet<string>;
   onToggleEnabled: (plugin: AdminPluginDto) => Promise<void>;
   /** Deletes a `"site"` plugin's on-disk artifact via `PLUGIN_UNINSTALL` and re-fetches the list —

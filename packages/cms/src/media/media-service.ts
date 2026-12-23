@@ -694,7 +694,7 @@ export interface UpdateMediaMetadataInput {
 
 export interface UpdateMediaMetadataDeps {
   clock: Clock;
-  /** Recorded MIME lookup for validating caption edits against stored bytes. */
+  /** Required when setting a track so its recorded MIME type can be verified. */
   readContentType?: (required: { sha256: string }) => Promise<string | null>;
   /** `saveIfVersion` makes the edit a compare-and-set on the version it read. */
   mediaRepo: MediaRepoPort & Pick<VersionedMediaRepoPort, "saveIfVersion">;

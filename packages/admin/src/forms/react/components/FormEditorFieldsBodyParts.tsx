@@ -35,6 +35,7 @@ export function FormEditorModeSwitch(
 /** Copy embed, copy feedback, Disable/Enable (saved forms only) and Save/Create. */
 export function FormEditorActions({ props }: { props: FormEditorFieldsBodyProps }) {
   const { isNew, form, saving, onStatusToggle, onSave, t, onCopyEmbed, copyFeedback } = props;
+  const disabled = saving || props.inTrash;
   /* `form-actions` is a spacing-only hook layered on top of the shared `.editor-actions`
      flex row. `.editor-actions` sets direction/gap/alignment but no top margin, and this row
      is not a `.field-group`, so the `.field-group + .field-group` rhythm that separates every
@@ -54,7 +55,7 @@ export function FormEditorActions({ props }: { props: FormEditorFieldsBodyProps 
         <button
           type="button"
           className={form.status === "active" ? "btn-warning" : "btn-secondary"}
-          disabled={saving || props.inTrash}
+          disabled={disabled}
           onClick={onStatusToggle}
           {...agentHandle({ handle: "form-editor-status-toggle" }, {
             role: "button",
@@ -67,7 +68,7 @@ export function FormEditorActions({ props }: { props: FormEditorFieldsBodyProps 
       ) : null}
       <button
         type="button"
-        disabled={saving || props.inTrash}
+        disabled={disabled}
         onClick={onSave}
         {...agentHandle({ handle: "form-editor-save" }, {
           role: "button",

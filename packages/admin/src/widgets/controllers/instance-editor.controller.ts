@@ -1,5 +1,4 @@
-import { isReadNotFound } from '../../core/load-error.js';
-import { describeLoadError } from '../../core/load-error.js';
+import { describeLoadError, isReadNotFound } from '../../core/load-error.js';
 import { createControllerStore } from '@jini-ai/core/admin-runtime';
 import { resolveWidgetSaveError, widgetApiError, widgetSlugRedirectPath, widgetEntityKey } from '../rules.js';
 import { widgetsEnglish } from '../messages.en.js';
@@ -25,7 +24,7 @@ async function loadExistingWidget(
     if (redirect) navigate?.(redirect, { replace: true });
   } catch (error) {
     if (!isLiveLoad({ ticket })) return;
-    if (store.getSnapshot().widget && isReadNotFound({ error })) {
+    if (store.getSnapshot().widget && isReadNotFound(error)) {
       store.set({ patch: { inTrash: true, message: null, error: t('This widget is in Trash. Your draft is still here.') } });
     } else if (!checkOnly) {
       store.set({ patch: { error: describeLoadError({ e: widgetApiError({ error }) ?? error, fallback: t('failed to load widget') }) } });
@@ -71,21 +70,17 @@ export function createWidgetInstanceEditorController(
   const store = createControllerStore({ initial: createWidgetEditorState({ params, defaultConfig }) });
   const isLiveLoad = ({ ticket }: { ticket: number }) => ticket === generation && !store.signal.aborted;
   const isLiveSave = ({ savingFor }: { savingFor: string }) => currentKey() === savingFor && !store.signal.aborted;
-  async function load(_required: Record<string, never> = {}, _optional: Record<string, never> = {}) {
-    generation += 1;
-    const ticket = generation;
-    const isNew = params.widgetId === null;
-    store.set({ patch: { isNew, saving: false } });
-    if (isNew) {
-      store.set({ patch: { widget: null, title: '', config: defaultConfig(params.widgetType ?? 'text'), whereUsed: { count: 0, references: [] }, loading: false, widgetType: params.widgetType } });
+  async function load(_required: Record<string, never> = {}, { checkOnly = false } = {}) {
+    const current = store.getSnapshot();
+    if (current.inTrash) return;
+    if (checkOnly && (params.widgetId === null || !current.widget || current.loading)) return;
+    const ticket = ++generation;
+    if (params.widgetId === null) {
+      store.set({ patch: createWidgetEditorState({ params, defaultConfig }) });
       return;
     }
-    await loadExistingWidget({ api, store, t, ticket, requestedId: params.widgetId!, isLiveLoad, navigate, slugRedirectPath, checkOnly: false });
-  }
-  async function checkForTrash() {
-    if (params.widgetId === null || !store.getSnapshot().widget || store.getSnapshot().inTrash) return;
-    const ticket = ++generation;
-    await loadExistingWidget({ api, store, t, ticket, requestedId: params.widgetId, isLiveLoad, navigate, slugRedirectPath, checkOnly: true });
+    if (!checkOnly) store.set({ patch: { isNew: false, saving: false } });
+    await loadExistingWidget({ api, store, t, ticket, requestedId: params.widgetId, isLiveLoad, navigate, slugRedirectPath, checkOnly });
   }
   async function save(_required: Record<string, never> = {}, _optional: Record<string, never> = {}) {
     const { widgetType, isNew, widget, title, config, inTrash } = store.getSnapshot();
@@ -95,7 +90,7 @@ export function createWidgetInstanceEditorController(
     try {
       if (isNew || widget) await persistWidget({ api, store, isNew, widget, widgetType, title, config, savingFor, isLiveSave, navigate, t });
     } catch (error) {
-      if (isLiveSave({ savingFor })) store.set({ patch: resolveWidgetSaveError({ error }, { t }) });
+      if (isLiveSave({ savingFor }) && !store.getSnapshot().inTrash) store.set({ patch: resolveWidgetSaveError({ error }, { t }) });
     } finally {
       if (isLiveSave({ savingFor })) store.set({ patch: { saving: false } });
     }
