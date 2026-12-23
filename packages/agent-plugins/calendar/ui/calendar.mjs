@@ -136,9 +136,39 @@ function keepTime({ document, signal, tick }) {
   signal.addEventListener('abort', () => clearTimeout(timer));
 }
 
-async function listEvents(invoke, range) {
+const pageSize = 200;
+const shortestSplit = 3_600_000;
+
+// The list tool returns at most one page, so a fuller range is read again in halves. The budget keeps
+// a range that cannot be split far enough from asking without end.
+async function listEvents(invoke, range, budget = { calls: 32 }) {
+  budget.calls -= 1;
+  const result = await listPage(invoke, range);
+  if (result.error || result.events.length < pageSize) return result;
+  const start = Date.parse(range.start);
+  const end = Date.parse(range.end);
+  if (end - start <= shortestSplit || budget.calls < 2) return { ...result, truncated: true };
+  const middle = new Date(start + Math.floor((end - start) / 2)).toISOString();
+  const early = await listEvents(invoke, { ...range, end: middle }, budget);
+  const late = await listEvents(invoke, { ...range, start: middle }, budget);
+  return joinHalves(early, late);
+}
+
+// An event that crosses the middle is in both halves. Keeping the first keeps the start order.
+function joinHalves(early, late) {
+  const error = early.error ?? late.error;
+  if (error) return { error };
+  const key = ({ id, originalStart }) => JSON.stringify([id, originalStart]);
+  const seen = new Set(early.events.map(key));
+  return {
+    events: [...early.events, ...late.events.filter((event) => !seen.has(key(event)))],
+    truncated: early.truncated || late.truncated,
+  };
+}
+
+async function listPage(invoke, range) {
   try {
-    const result = await invoke('calendar_list_events', { range, limit: 200 });
+    const result = await invoke('calendar_list_events', { range, limit: pageSize });
     if (result?.error || !Array.isArray(result?.events)) {
       return { error: result?.error || 'CALENDAR_UNAVAILABLE' };
     }
@@ -174,23 +204,25 @@ function requests({ root, listeners, state, invoke, host, render, notify, text }
   let revision = 0;
   let saving = false;
 
+  // Resolves to true once everything asked for is on the page.
   async function refresh() {
     if (listeners.signal.aborted || saving) return;
     const request = ++revision;
     const { days, range } = visibleRange(state);
     // A form outlives a reload; a question about an event that may have changed does not.
     if (!isForm(state.mode)) state.mode = state.master = state.scope = undefined;
-    Object.assign(state, { days, events: [], hostEvents: [], pending: true });
+    Object.assign(state, { days, events: [], hostEvents: [], truncated: false, pending: true });
     render();
     const [result, hosted] = await Promise.all([listEvents(invoke, range), listHostEvents({ host, range, text })]);
     // Navigation can overtake an earlier response, even if the bridge cannot cancel it.
     if (request !== revision) return;
     state.pending = false;
     state.hostEvents = hosted.events;
-    if (!result.error) state.events = result.events;
+    if (!result.error) Object.assign(state, { events: result.events, truncated: result.truncated });
     render();
     if (hosted.failure) reportHostFailure({ root, text, failure: hosted.failure });
     if (result.error) notify(result.error);
+    return !hosted.failure && !result.error;
   }
 
   // An expanded row may have a moved date or title override. Never use it as the series draft.
@@ -233,8 +265,14 @@ function requests({ root, listeners, state, invoke, host, render, notify, text }
     if (listeners.signal.aborted) return;
     root.inert = false;
     // A save cuts off a load still in flight, so a refused one loads again before saying why.
-    if (!code || state.pending) await refresh();
-    if (code) notify(code);
+    const loaded = (!code || state.pending) && await refresh();
+    if (code) return notify(code);
+    // A failed reload keeps its own message.
+    if (loaded) confirm(name);
+  }
+
+  function confirm(name) {
+    root.querySelector('[role="status"]').textContent = name === 'calendar_delete_event' ? text.deleted : text.saved;
   }
 
   return {

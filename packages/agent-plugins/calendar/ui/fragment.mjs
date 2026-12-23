@@ -142,9 +142,9 @@ function panelContent({ text, mode, draftDate, date, current, scope, event, loca
   return event ? details({ text, event, mode, scope, locale, timeZone }) : '';
 }
 
-function statusText({ text, pending, count, hosted }) {
+function statusText({ text, pending, truncated, count, hosted }) {
   if (pending) return text.loading;
-  if (count === 200) return text.limit;
+  if (truncated) return text.limit;
   return count || hosted ? '' : text.empty;
 }
 
@@ -250,7 +250,7 @@ function dayContent({ text, view, day, chips }) {
  */
 export function renderCalendarFragment({
   today, selected, view = 'month', events = [], timeZone, date = today, locale = calendarLocale(),
-  weekStart, pending, mode, scope, master, originalStart, draftDate, viewLabels, hostEvents = [], messages,
+  weekStart, pending, truncated, mode, scope, master, originalStart, draftDate, viewLabels, hostEvents = [], messages,
   days = visibleRange({ date, view, timeZone, locale, weekStart }).days,
 }) {
   const text = calendarText(locale, messages);
@@ -289,7 +289,7 @@ export function renderCalendarFragment({
   const names = viewNames({ text, locale, labels: viewLabels });
   return `${calendarToolbar({ text, view, heading, pending, names })}
     <div class="jini-calendar__legend">${escape(text.legend(timeZone))}</div>
-    <div role="status">${escape(statusText({ text, pending, count: events.length, hosted: hostEvents.length }))}</div>
+    <div role="status">${escape(statusText({ text, pending, truncated, count: events.length, hosted: hostEvents.length }))}</div>
     <div class="jini-calendar__layout">
       ${view === 'list' ? `<ul class="jini-calendar__list">${cells}</ul>`
         : `<div class="jini-calendar__grid" data-view="${escape(view)}">${weekdayHeader(view, days, weekday, weekdayNarrow)}${hourAxis(view, locale)}${cells}</div>`}${panel}

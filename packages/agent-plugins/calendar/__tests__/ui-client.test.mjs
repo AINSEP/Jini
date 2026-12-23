@@ -69,6 +69,24 @@ test('Sunday week navigation and Today pass matching ranges to the list tool', a
   assert.deepEqual(calls[2], current);
 });
 
+test('a range past one page of events is read in halves, and a save says so', async (t) => {
+  const events = Array.from({ length: 201 }, (_, index) => ({
+    ...item, id: `e${index}`, start: new Date(Date.parse(item.start) + index * 60000).toISOString(),
+    end: new Date(Date.parse(item.start) + (index + 1) * 60000).toISOString(),
+  }));
+  const list = ({ range }) => ({ events: events.filter((event) =>
+    event.start < range.end && event.end > range.start).slice(0, 200) });
+  const { find, action, root } = await mount(t, (name, input) => name === 'calendar_list_events' ? list(input) : {});
+  await setImmediate();
+  assert.equal(root.querySelectorAll('[data-action="select"]').length, 201);
+  assert.equal(find('[role="status"]').textContent, '');
+  action('select').click();
+  action('delete').click();
+  action('confirm-delete').click();
+  await setImmediate();
+  assert.equal(find('[role="status"]').textContent, 'Event deleted.');
+});
+
 test('drag cancellation leaves position unchanged and a drop updates by etag', async (t) => {
   const { action, find, calls, fire } = await mount(t);
   const entry = action('select');
