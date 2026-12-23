@@ -50,3 +50,12 @@ test('a real symlink leaves the external target permissions and content untouche
   assert.equal(fs.readFileSync(content, 'utf8'), 'keep');
   assert.equal(fs.statSync(content).mode, mode);
 });
+
+test('the permission walk yields to the event loop before removal', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'remove-directory-tree-'));
+  removalRoots.push(root);
+  fs.writeFileSync(path.join(root, 'one.txt'), 'x');
+  let ticked = false;
+  setImmediate(() => { ticked = true; });
+  await removeDirectoryTree({ root }, { remove: async () => assert.equal(ticked, true) });
+});

@@ -249,7 +249,8 @@ export function buildExternalMcpSaveFormFields({ input, isUpdate }: { input: Ext
   const isOAuth = input.authMode === "oauth";
 
   return [
-    ...(isUpdate ? [] : [{ kind: "string" as const, name: "id", label: "ID", required: true, value: input.id, hint: "Lowercase letters, digits and dashes." }]),
+    // Read-only: the save is bound to the prepared id and refuses any other (tool-registrations.ts).
+    ...(isUpdate ? [] : [{ kind: "string" as const, name: "id", label: "ID", required: true, disabled: true, value: input.id, hint: "Set for this request. For a different ID, cancel and ask again." }]),
     { kind: "string", name: "label", label: "Display name", ...fieldValue({ value: input.label }) },
     ...(isStdio ? buildStdioTransportFields(input) : [{ kind: "string" as const, name: "url", label: "URL", required: true, ...fieldValue({ value: input.url }), placeholder: "https://…" }]),
     ...(isStdio ? [buildEnvField({ isUpdate })] : []),
