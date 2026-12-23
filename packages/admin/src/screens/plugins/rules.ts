@@ -301,12 +301,12 @@ function createPluginPresentationRules({ productName, pluginConflictLines }: Pic
   /**
    * The row's one-line subline, shown under its name/version heading and repeated inside its
    * expander's own quarantine/errors context: `source · tier · status` (e.g. `"site · tier-3 ·
-   * valid"`), each value in words. `AdminPluginDto` has no free-text description field (unlike
-   * `AgentPluginListRow`), so this is built from the trust/health signal the type already carries
-   * rather than inventing prose. Values are no longer rendered verbatim: `plugin.source`/`tier`/`status`
-   * are domain enum values, not copy, so the maps above word them. The pre-split table rendered them
-   * with no `t()` wrapping there either; now `translate` localizes them. Keep the summary short so
-   * people can scan a list. The expanded facts explain access in full.
+   * valid"`). `AdminPluginDto` has no free-text description field (unlike `AgentPluginListRow`), so this
+   * is built from the trust/health signal the type already carries rather than inventing prose.
+   * Values were rendered verbatim, not translated — `plugin.source`/`tier`/`status` are domain
+   * enum values, not copy, matching how the pre-split table rendered them (no `t()` wrapping there
+   * either) — until the maps above gave each one its wording. Keep the summary short so people can
+   * scan a list. The expanded facts explain access in full.
    *
    * @complexity O(1).
    */

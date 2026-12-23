@@ -31,7 +31,8 @@ export interface DockHeaderSlots {
   readonly headerActions?: ReactNode;
   /** One host row above the search and scrolling conversation list. */
   readonly pinnedChatRow?: ReactNode;
-  /** Host-controlled preferences appended to this dock’s gear menu.\n   * Host-controlled sections shown after the stock gear controls. */
+  /** Host-controlled preferences appended to this dock’s gear menu.
+   * Host-controlled sections shown after the stock gear controls. */
   readonly additionalSettingsMenuSections?: readonly DockSettingsMenuSection[];
 }
 
