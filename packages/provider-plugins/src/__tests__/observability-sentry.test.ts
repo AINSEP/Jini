@@ -433,14 +433,14 @@ test.each(['non-Error', 'stackless Error'])('an incident with %s exports its mes
   } finally { await resource.dispose(); capture.mockRestore(); }
 });
 
-test.each([true, false])('tagged=%s exports safe frames and a masked message, without frame URL data, home paths or causes', async tagged => {
+test.each([true, false])('tagged=%s exports safe frames and a masked message and cause, without frame URL data or home paths', async tagged => {
   const { items, transport } = recordingTransport();
   // An older host's helper only recognizes the attribute argument.
   const context = { ...OBSERVABILITY_CONTEXT, redactOperationAttributes: (input: Parameters<typeof OBSERVABILITY_CONTEXT.redactOperationAttributes>[0]) =>
     OBSERVABILITY_CONTEXT.redactOperationAttributes(input) };
   const { port, dispose } = sentryAdapter({ config: CONFIG, context }, { exportEnabled: true, transport });
   const id = 'ERR-1111-2222-3333-4444';
-  const cause = new Error('private nested cause');
+  const cause = new Error(`Disk refused the write for jo@example.com with ${SECRET}, see /Users/private-home/cause.log`);
   const original = new Error('Write failed with moss', { cause });
   original.stack = [
     'Error: Write failed with moss',
@@ -456,9 +456,10 @@ test.each([true, false])('tagged=%s exports safe frames and a masked message, wi
   const events = items.filter(item => item.type === 'event');
   assert.equal(events.length, 1);
   const body = JSON.stringify(events);
-  for (const secret of ['moss', 'private-attribute-key', 'privateFunction', 'secret-user', 'secret-pass', 'query-canary', 'fragment-canary', 'private-home', 'secret-folder', 'private nested cause']) {
+  for (const secret of ['moss', 'private-attribute-key', 'privateFunction', 'secret-user', 'secret-pass', 'query-canary', 'fragment-canary', 'private-home', 'secret-folder', 'jo@example.com', SECRET]) {
     assert.equal(body.includes(secret), false, secret);
   }
+  assert.ok(body.includes('Disk refused the write for '), 'the rest of the cause arrives');
   const [exception] = events[0]!.payload.exception.values;
   assert.equal(events[0]!.payload.contexts.operation.jobName, 'known-host');
   assert.equal(exception.stacktrace.frames.some((frame: { filename?: string }) => frame.filename === 'safe-source.js'), true);

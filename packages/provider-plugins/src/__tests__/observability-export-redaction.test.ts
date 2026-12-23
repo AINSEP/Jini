@@ -1,5 +1,6 @@
 /** What a person typed leaves through neither exporting adapter, except in an error's own message
- * and stack, which go with keys, emails, phone numbers and home folders masked. */
+ * and stack and those of its causes, which go with keys, emails, phone numbers and home folders
+ * masked. */
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { createTransport } from '@sentry/node';
@@ -17,9 +18,10 @@ const PRIVATE = [
   '12 Harbour Street, Springfield',
 ];
 
-/** An error's message does leave; these are the parts of one that must not. */
+/** An error's message does leave, and so does a cause's; these are the parts of one that must not. */
 const MASKED = [PRIVATE[0]!, 'sam@example.com', '+1 415 555 0134', '/Users/private-home'];
 const MESSAGE = `Delivery failed for ${MASKED[1]} with ${MASKED[0]}, call ${MASKED[2]}, see ${MASKED[3]}/mail.log`;
+const CAUSE = `Mailbox refused ${MASKED[1]} with ${MASKED[0]}, call ${MASKED[2]}, see ${MASKED[3]}/queue.log`;
 
 function attributesFrom(text: string): Record<string, string> {
   const names = ['unlisted', 'jobName', 'model', 'toolName', 'route', 'http.route', 'db.table', 'agent.run.id', 'http.request_id', 'gen_ai.agent.name'];
@@ -29,7 +31,7 @@ function attributesFrom(text: string): Record<string, string> {
 /** Every input a person's text could reach. The route template is left out: the router writes it. */
 function useEveryInput(port: ObservabilityPort, text: string): void {
   const attributes = attributesFrom(text);
-  const error = Object.assign(new Error(MESSAGE, { cause: new Error(text) }), { code: text, name: text });
+  const error = Object.assign(new Error(MESSAGE, { cause: new Error(CAUSE) }), { code: text, name: text });
   const encoded = encodeURIComponent(text);
   port.reportError({ error, context: { operation: text, attributes, incidentId: text, label: text } });
   port.reportError({ error, context: { operation: 'jobs.run', attributes } });
@@ -52,6 +54,7 @@ function assertNothingPrivate(sent: string): void {
 function assertMasked(sent: string): void {
   assertNothingPrivate(sent);
   assert.ok(sent.includes('Delivery failed for '), 'the message arrives');
+  assert.ok(sent.includes('Mailbox refused '), 'the cause arrives');
 }
 
 test('the Sentry adapter sends none of it, with every AI field allowed', async () => {
