@@ -1,7 +1,8 @@
+import { MfaSecretUnavailableError } from '../../core/errors.js';
 import { assertVersionedWrite } from "@jini-ai/core/optimistic-concurrency";
 import { resetUserPassword } from '../admin-crud-service.js';
 import { issueRecoveryCodes, resetOwnerPassword } from '../recovery-codes.js';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { seedIdentity } from '../seed.js';
 import { NodeSessionTokens } from '../session-tokens.js';
 import { createTransactionalInMemoryIdentityRepos } from '../repo.memory-transactions.js';
@@ -237,5 +238,19 @@ test('an enrollment proof cannot activate a different principal', async () => {
   expect(await f.deps.store.factor(f.scope)).toBeNull();
   expect(await f.deps.store.factor({ ...f.scope, principalId: 'another-owner' })).toBeNull();
   expect(f.pending().find(proof => proof.purpose === 'enroll')?.attempts).toBe(0);
+  expect(await f.sessions()).toEqual([]);
+});
+
+test('an unreadable saved authenticator refuses sign-in before verifying a code', async () => {
+  const f = await fixture();
+  await f.enroll();
+  const login = await f.login();
+  if (!('pendingToken' in login)) throw new Error('missing challenge');
+  f.deps.secrets.open = async () => { throw new Error('Cannot read saved authenticator'); };
+  const verify = vi.spyOn(f.deps.totp, 'verify');
+
+  await expect(completeOwnerLogin({ deps: f.deps, input: { workspaceId: 'a', pendingToken: login.pendingToken, code: '123456' } }))
+    .rejects.toBeInstanceOf(MfaSecretUnavailableError);
+  expect(verify).not.toHaveBeenCalled();
   expect(await f.sessions()).toEqual([]);
 });

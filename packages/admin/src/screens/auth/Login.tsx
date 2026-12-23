@@ -55,7 +55,7 @@ export function Login({ onLogin, useLoginHook, useAdminLocaleHook, productName, 
           <SecretInput label={t("Password")} locale={locale} id="login-password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         </div>
         </>}
-        {failure ? <ErrorNotice failure={failure} t={t} className="jini-login-error" /> : error ? <div className="jini-login-error">{error}</div> : null}
+        {failure ? <ErrorNotice failure={failure} t={t} className="jini-login-error" /> : error ? <div className="jini-login-error">{t(error)}</div> : null}
         <button disabled={busy}>{busy ? t("Signing in…") : mfa ? t("Verify code") : t("Sign in")}</button>
         {mfa ? <button type="button" disabled={busy} onClick={mfa.cancel}>{t("Cancel")}</button> : null}
       </form>
