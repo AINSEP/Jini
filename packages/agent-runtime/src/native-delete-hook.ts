@@ -85,19 +85,31 @@ async function runShell(operation: Shell, targets: ResolvedDeleteTarget[], scope
   return targets.map(t => ({ path: t.requestedPath, status: 'deleted' as const }));
 }
 
+function checkShellDirectory(requested: Shell, canonical: Shell, scope: DeleteScope, execute: NativeExecution): NativeExecution {
+  return async (operation, targets) => {
+    // The live CLI releases its original call, so check the original directory spelling.
+    const current = await realpath(requested.cwd).catch(() => undefined);
+    if (current !== canonical.cwd) throw new DeleteApprovalError('CHANGED', requested.cwd, 'Working directory changed');
+    if (scope.signal.aborted) throw new DeleteApprovalError('CANCELLED', '', 'Turn ended');
+    await execute(operation, targets);
+  };
+}
+
 export function createNativeDeleteHook(scope: DeleteScope, { wholeCall = false }: { wholeCall?: boolean } = {}): NativeDeleteHook {
-  return async (operation, execute) => {
+  return async (requested, execute) => {
     try {
-      operation = await canonicalOperation(operation);
+      const operation = await canonicalOperation(requested);
+      const release = requested.kind === 'shell' && operation.kind === 'shell'
+        ? checkShellDirectory(requested, operation, scope, execute) : execute;
       const proposal = await proposalFor(operation, scope);
       if (proposal) await askDeleteApproval(proposal, scope);
       const targets = proposal?.mode === 'targets' ? [...proposal.targets] : [];
       // A live protocol can only release the original call. Check the entire set first.
       if (wholeCall) {
-        await launch(operation, targets, scope, execute);
+        await launch(operation, targets, scope, release);
         return [];
       }
-      if (operation.kind === 'shell') return await runShell(operation, targets, scope, execute);
+      if (operation.kind === 'shell') return await runShell(operation, targets, scope, release);
       return await runSeparate(scope, targets, execute, target => ({ ...operation, paths: [target.realPath] }));
     } catch (error) {
       return [failure(error)];

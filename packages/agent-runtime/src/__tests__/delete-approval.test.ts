@@ -134,6 +134,22 @@ it('blocks a real shell before launch and executes only after acceptance', async
   }
 });
 
+it('keeps the original working directory bound to a live shell approval', async () => {
+  mkdirSync(path('first'));
+  mkdirSync(path('second'));
+  writeFileSync(path('first/a'), 'draft');
+  symlinkSync('first', path('current'));
+  const execute = vi.fn(async () => {});
+  const hook = createNativeDeleteHook(binding(async proposal => {
+    expect(proposal).toMatchObject({ targets: [{ realPath: path('first/a') }] });
+    unlinkSync(path('current'));
+    symlinkSync('second', path('current'));
+    return { approved: true };
+  }), { wholeCall: true });
+  expect(await hook({ kind: 'shell', command: 'rm a', cwd: path('current') }, execute)).toMatchObject([{ code: 'CHANGED' }]);
+  expect(execute).not.toHaveBeenCalled();
+});
+
 it.each(['rm *', 'rm $file', 'rm $(pwd)', 'python -c pass', 'node -e x', 'perl -e x', 'sh -c x', 'bash -c x',
   'eval x', 'ls | xargs rm', 'find . -exec rm {} +', 'sed -i s/a/b/ a', 'dd of=a', 'rsync --delete a b',
   'tee a', 'echo x >| a', 'cd sub && rm a', 'git clean -fd', 'git reset --hard', 'git restore a',
