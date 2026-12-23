@@ -74,6 +74,15 @@ function AppearanceThemeControl({ theme, onThemeChange, ariaLabel, agentHandle, 
   );
 }
 
+/** Decorative pencil over the custom color input; clicks pass through to the input. */
+function CustomAccentIcon() {
+  return (
+    <svg className="jini-accent-custom-icon" aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
+      <path d="M11 2.5 13.5 5 6 12.5l-3.2.7.7-3.2z" />
+    </svg>
+  );
+}
+
 /**
  * Theme (system/light/dark) segmented control + accent-color swatch grid
  * with a custom color picker. Origin: `AppearanceSection` in
@@ -139,14 +148,19 @@ export function AppearanceTab({
               />
             );
           })}
-          <input
-            type="color"
-            aria-label={resolvedCustomAccentAriaLabel}
-            className="jini-accent-swatch-picker"
-            value={resolvedAccent}
-            onChange={(event) => onAccentColorChange(event.target.value)}
-            {...agentHandleProps({}, { base: agentHandle, ...({ action: 'custom-accent', role: 'field', label: resolvedCustomAccentAriaLabel }) })}
-          />
+          {/* A bare color input looks like one more swatch of the current color. */}
+          <span className="jini-accent-custom">
+            <input
+              type="color"
+              title={resolvedCustomAccentAriaLabel}
+              aria-label={resolvedCustomAccentAriaLabel}
+              className="jini-accent-swatch-picker"
+              value={resolvedAccent}
+              onChange={(event) => onAccentColorChange(event.target.value)}
+              {...agentHandleProps({}, { base: agentHandle, ...({ action: 'custom-accent', role: 'field', label: resolvedCustomAccentAriaLabel }) })}
+            />
+            <CustomAccentIcon />
+          </span>
         </div>
       </div>
     </section>
