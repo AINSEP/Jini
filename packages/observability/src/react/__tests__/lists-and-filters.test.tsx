@@ -47,7 +47,7 @@ describe('the host\'s own reads', () => {
   it('keeps the same select, with every choice, when the filter goes back to all', async () => {
     const run = (runId: string, agentId: string) => ({
       runId, traceId: runId, launchId: null, agentId, provider: null, model: null, startedAt: 1, endedAt: 2, outcome: 'failed' as const,
-      usage: null, waitedMs: null, firstReplyMs: null, turns: 1, toolCalls: 0, toolErrors: 0, errorCode: null,
+      usage: null, waitedMs: null, firstReplyMs: null, turns: 1, toolCalls: 0, toolErrors: 0, retries: null, errorCode: null,
     });
     const readAiRuns = vi.fn(async ({ agentId }: { agentId?: string } = {}) => ({
       rows: [run('one', 'alpha'), run('two', 'beta')].filter(row => agentId === undefined || row.agentId === agentId),
