@@ -42,6 +42,9 @@ export interface ExecutionTabProps {
    *  the operator these are the CLIs "on this machine". */
   localCliScopeLabel?: string;
   ariaLabel?: string;
+  /** The host's own name for the bring-your-own-key tab, already translated. Defaults to "API key";
+   *  the key field's label inside the tab is unaffected. */
+  byokTabLabel?: string;
   /**
    * Pass-throughs to the internal `ByokProviderForm`'s identically-named props — see that
    * component's own doc comments for the full contract (write-only credential display, the
@@ -127,6 +130,7 @@ export function ExecutionTab({
   renderAgentIcon,
   localCliScopeLabel,
   ariaLabel,
+  byokTabLabel,
   apiKeyFooter,
   formFooter,
   apiKeyStoredExternally,
@@ -142,10 +146,7 @@ export function ExecutionTab({
   const canDiscoverModels = modelDiscoveryAllowed({ config, presets, hostCanDiscoverModels, credentialRead });
   const { tab, selectedPreset, setMode, commitBaseUrl, isBaseUrlApproved } = useExecutionTabViewHook({ config, onConfigChange, port, presets, canDiscoverModels, describeProbeError, credentialReadSettled: credentialRead?.status === 'settled' });
 
-  const modes: ReadonlyArray<{ id: ExecutionMode; title: string; meta: string }> = [
-    { id: 'local-cli', title: t('Local CLI'), meta: localCliScopeLabel ?? t('Runs a code-agent CLI detected by the host.') },
-    { id: 'byok', title: t('API key'), meta: t('Use your own API credentials') },
-  ];
+  const modes = executionModes({ t }, { localCliScopeLabel, byokTabLabel });
 
   return (
     <div className="jini-settings-execution" aria-label={ariaLabel ?? t('Execution mode')}>
@@ -183,6 +184,16 @@ export function ExecutionTab({
       )}
     </div>
   );
+}
+
+/** The two segments' wording: the host's where it gave some, this package's otherwise. */
+function executionModes({ t }: { t: ReturnType<typeof useT> }, { localCliScopeLabel, byokTabLabel }: {
+  localCliScopeLabel?: string | undefined; byokTabLabel?: string | undefined;
+} = {}): ReadonlyArray<{ id: ExecutionMode; title: string; meta: string }> {
+  return [
+    { id: 'local-cli', title: t('Local CLI'), meta: localCliScopeLabel ?? t('Runs a code-agent CLI detected by the host.') },
+    { id: 'byok', title: byokTabLabel ?? t('API key'), meta: t('Use your own API credentials') },
+  ];
 }
 
 /** The Local CLI ↔ API key segmented control. Local CLI is disabled, with the host's reason as its
