@@ -1,3 +1,4 @@
+import { agentHandleProps } from '@jini-ai/core/agent-handles';
 import { useConfirmButton } from './ConfirmButton.hooks.js';
 
 /**
@@ -43,6 +44,8 @@ export interface ConfirmButtonProps {
    *  page (one "Delete" per table row) and the row's own text doesn't disambiguate them for a
    *  screen-reader user navigating control-by-control rather than row-by-row. */
   ariaLabel?: string;
+  /** Publishes a handle for this button when supplied. */
+  agentHandle?: string;
   /** Injectable seam for the armed/disarmed state hook. Defaults to the real
    *  {@link useConfirmButton}; a test can pass a fake here to exercise `ConfirmButton`'s rendering
    *  without driving the real Escape/outside-click/blur dismissal logic. */
@@ -85,6 +88,7 @@ export function ConfirmButton({ useConfirmButton: useConfirmButtonState = useCon
         onClick={handleClick}
         onBlur={handleBlur}
         aria-label={props.ariaLabel}
+        {...agentHandleProps({}, { base: props.agentHandle, role: 'button', label: props.ariaLabel ?? label })}
       >
         {label}
       </button>
