@@ -6,8 +6,8 @@ import type { TabViewProps } from '@jini-ai/core/contracts/admin-module';
 import { useMediaController } from './MediaPorts.hooks.js';
 import { createLibraryController } from '../../controllers/library.controller.js';
 import { settleFromCache, useSharedMediaLibrary } from './MediaPage.hooks.js';
-import { useMediaPorts } from './MediaPorts.hooks.js';
-import { mediaMessagesEn } from '../../messages.en.js';
+import { useMediaMessages, useMediaPorts } from './MediaPorts.hooks.js';
+import type { MediaMessages } from '../../messages.en.js';
 import { canReplaceMedia, canRestoreMedia, canTrashMedia } from '../../rules.js';
 import type { MediaAsset, MediaContentTabId } from '../../models.js';
 import type { LibraryState } from '../../controllers/library.controller.js';
@@ -15,11 +15,7 @@ import type { MediaApiPort } from '../../ports.js';
 import { omitKeys } from '@jini-ai/core/records';
 type LibraryController = ReturnType<typeof createLibraryController>;
 type Announce = (required: { message: string; focus: { id: string; index: number } }) => void;
-const EMPTY_LABELS: Readonly<Record<MediaContentTabId, string>> = {
-  images: 'No images yet. Upload an image to see it here.',
-  videos: 'No videos yet. Upload a video to see it here.',
-  all: 'No media found',
-};
+const EMPTY_LABELS: Readonly<Record<MediaContentTabId, keyof MediaMessages>> = { images: 'emptyImages', videos: 'emptyVideos', all: 'empty' };
 function contentFilter({ params }: { params: TabViewProps['params'] }, _optional: Record<string, never> = {}): MediaContentTabId {
   return params.filter === 'images' || params.filter === 'videos' ? params.filter : 'all';
 }
@@ -58,11 +54,9 @@ function purgeDialogView({ snapshot }: { snapshot: LibraryState | null }, _optio
   const pending = snapshot?.pendingPurge;
   return { open: !!pending, pending: snapshot?.busy ?? false, ...(pending ? { filename: pending.title } : {}) };
 }
-const STATUS_OPTIONS: readonly { value: string; label: string }[] = [
-  { value: 'all', label: 'All statuses' }, { value: 'active', label: 'Active' }, { value: 'trashed', label: 'Trash' },
-];
-function statusOptions({ api }: { api: MediaApiPort }, _optional: Record<string, never> = {}) {
-  return STATUS_OPTIONS.filter(option => option.value !== 'trashed' || canTrashMedia({ api }));
+function statusOptions({ api, t }: { api: MediaApiPort; t: MediaMessages }, _optional: Record<string, never> = {}) {
+  const options = [{ value: 'all', label: t.allStatuses }, { value: 'active', label: t.active }, { value: 'trashed', label: t.trash }];
+  return options.filter(option => option.value !== 'trashed' || canTrashMedia({ api }));
 }
 function queryHandlers({ controller }: { controller: LibraryController | null }, _optional: Record<string, never> = {}) {
   return {
@@ -226,6 +220,7 @@ export function useLibraryTab(
   _optional: Record<string, never> = {},
 ) {
   const filter = contentFilter({ params });
+  const t = useMediaMessages({});
   const { mediaApi, controller, snapshot } = useLibraryController({ filter });
   const gridRef = useRef<HTMLDivElement>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -239,7 +234,7 @@ export function useLibraryTab(
   const announce: Announce = ({ message, focus }) => { setSuccess(message); setFocusAfterAction(focus); };
   const actions = cardActions({ items, pendingIds, can, controller, announce, onEdit: edit.edit, onReplace: edit.replace, onPreview: setLightboxIndex });
   return {
-    emptyLabel: EMPTY_LABELS[filter],
+    emptyLabel: t[EMPTY_LABELS[filter]],
     canUpload: can.canUpload,
     success,
     gridRef,
@@ -253,7 +248,7 @@ export function useLibraryTab(
     editing: edit.editing,
     startAtReplace: edit.startAtReplace,
     ...editPanelDelete({ api: mediaApi, can, controller, item: edit.editing, closeEdit: edit.closeEdit }),
-    statusOptions: statusOptions({ api: mediaApi }),
+    statusOptions: statusOptions({ api: mediaApi, t }),
     closeEdit: edit.closeEdit,
     saved: edit.saved,
     lightboxIndex,
@@ -264,6 +259,6 @@ export function useLibraryTab(
     ...progressView({ snapshot, filter }),
     purgeDialog: purgeDialogView({ snapshot }),
     ...libraryWrites({ controller, can, items, gridRef, setSuccess, setFocusAfterPurge }),
-    t: mediaMessagesEn,
+    t,
   };
 }

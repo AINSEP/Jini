@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { MediaAsset } from '../../models.js';
 import type { MediaFoldersPort } from '../../ports.js';
+import { mediaMessagesEn, type MediaMessages } from '../../messages.en.js';
 
 export const MEDIA_FOLDER_DRAG_TYPE = 'application/x-jini-media-id';
 type Item = Pick<MediaAsset, 'id' | 'title' | 'version' | 'status'>;
@@ -8,23 +9,25 @@ type FolderPage = Awaited<ReturnType<MediaFoldersPort['listFolders']>>;
 type FolderLink = { id: string | null; name: string };
 const ROOT = 'root:';
 
-function FolderPopover({ page, error, folderLink, onNext }: {
+function FolderPopover({ page, error, folderLink, onNext, messages }: {
+  messages: MediaMessages;
   page: FolderPage | null; error: boolean; folderLink: (link: FolderLink) => ReactNode; onNext(value: string): void;
 }) {
   return <details className="jini-media-folder-popover">
-    <summary>Folders</summary>
+    <summary>{messages.folders}</summary>
     {page?.items.map(folderLink)}
-    {page?.nextCursor && <button type="button" onClick={() => onNext(page.nextCursor!)}>More folders</button>}
-    {error && <p role="alert">Could not load folders.</p>}
+    {page?.nextCursor && <button type="button" onClick={() => onNext(page.nextCursor!)}>{messages.moreFolders}</button>}
+    {error && <p role="alert">{messages.foldersError}</p>}
   </details>;
 }
 
-export function FolderBar({ folderId, listFolders, items, onNavigate, onMove }: {
+export function FolderBar({ folderId, listFolders, items, onNavigate, onMove, messages = mediaMessagesEn }: {
   folderId: string | null;
   listFolders: MediaFoldersPort['listFolders'];
   items: readonly Item[];
   onNavigate(input: { folderId: string | null }): void;
   onMove?: (input: { item: Item; folderId: string | null }) => Promise<boolean>;
+  messages?: MediaMessages;
 }) {
   const [page, setPage] = useState<FolderPage | null>(null);
   const [error, setError] = useState(false);
@@ -55,22 +58,22 @@ export function FolderBar({ folderId, listFolders, items, onNavigate, onMove }: 
     </button>;
   }
   return <div className="jini-media-folder-bar">
-    <nav aria-label="Media folders">{folderLink({ id: null, name: 'Library' })}{page?.breadcrumb.map(folderLink)}</nav>
-    <FolderPopover page={page} error={error} folderLink={folderLink} onNext={value => setCursor({ parent: folderId, value })} />
+    <nav aria-label={messages.foldersNav}>{folderLink({ id: null, name: messages.library })}{page?.breadcrumb.map(folderLink)}</nav>
+    <FolderPopover page={page} error={error} folderLink={folderLink} messages={messages} onNext={value => setCursor({ parent: folderId, value })} />
     {onMove && <form onSubmit={event => {
       event.preventDefault();
       if (destination) move(itemId, destination === ROOT ? null : destination.slice(3));
     }}>
-      <label>Item to move <select value={itemId} onChange={event => setItemId(event.target.value)}>
-        <option value="">Choose item</option>
+      <label>{messages.itemToMove} <select value={itemId} onChange={event => setItemId(event.target.value)}>
+        <option value="">{messages.chooseItem}</option>
         {available.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
       </select></label>
-      <label>Move to folder <select value={destination} onChange={event => setDestination(event.target.value)}>
-        <option value="">Choose folder</option>
-        {folderId !== null && <option value={ROOT}>Library</option>}
+      <label>{messages.moveToFolder} <select value={destination} onChange={event => setDestination(event.target.value)}>
+        <option value="">{messages.chooseFolder}</option>
+        {folderId !== null && <option value={ROOT}>{messages.library}</option>}
         {page?.items.map(({ id, name }) => <option key={id} value={`id:${id}`}>{name}</option>)}
       </select></label>
-      <button type="submit" disabled={!itemId || !destination}>Move</button>
+      <button type="submit" disabled={!itemId || !destination}>{messages.move}</button>
     </form>}
   </div>;
 }

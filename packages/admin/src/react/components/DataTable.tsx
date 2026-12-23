@@ -60,7 +60,7 @@ import type { DataTableSortDirection, DataTableSortState } from '../../core/data
  * ## Styling contract
  *
  * Unstyled, like everything in this layer: `.table-scroll` and `.list-table` are emitted for the
- * host stylesheet to define. The wrapper is not decorative — `overflow-x: auto` on it is what makes
+ * host stylesheet to define, or import the optional `@jini-ai/admin/react/data-table.css`. The wrapper is not decorative — `overflow-x: auto` on it is what makes
  * a wide table scroll instead of breaking the page, and it is also why `RowMenu` portals its popup
  * out to `document.body` rather than positioning inside this box.
  */

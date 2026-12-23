@@ -39,8 +39,8 @@ export function useKitProvider(required: KitProviderProps, _optional: Record<str
     };
   }, [toast, required.toast]);
   return useMemo<KitContextValue>(() => ({ kit, overlayContainer, toast, agent: required.agent, report: required.report,
-    cancelLabel: required.cancelLabel ?? 'Cancel', guard: required.guard ?? kit.guard }),
-  [kit, overlayContainer, toast, required.agent, required.cancelLabel, required.guard, required.report]);
+    cancelLabel: required.cancelLabel ?? 'Cancel', confirmLabels: required.confirmLabels, guard: required.guard ?? kit.guard }),
+  [kit, overlayContainer, toast, required.agent, required.cancelLabel, required.confirmLabels, required.guard, required.report]);
 }
 function useOverlayRoot(required: { supplied: HTMLElement | null | undefined }) {
   const [root, setRoot] = useState<HTMLElement | null>(required.supplied ?? null);

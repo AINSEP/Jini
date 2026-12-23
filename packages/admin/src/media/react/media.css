@@ -1,0 +1,123 @@
+/* Optional look for the media library. Hosts import `@jini-ai/admin/media/react/media.css`.
+   `:where()` keeps every rule at zero specificity, so a host rule wins. Buttons, menus and dialogs
+   come from the UI kit's stylesheets, and the full-size viewer from the shared lightbox stylesheet. */
+:where(.jini-media-library, .jini-media-providers-panel) { display: grid; gap: 16px; min-width: 0; }
+:where(.jini-media-library-filters[hidden]) { display: none; }
+:where(.jini-media-success:empty) { display: none; }
+:where(.jini-media-success) { margin: 0; color: var(--jini-success, inherit); }
+:where(.jini-media-library, .jini-media-edit-modal-body) :where(.jini-field-error, .jini-save-error) { margin: 0; color: var(--jini-danger, #b42318); }
+
+/* Hidden text and labels that only assistive technology reads. */
+:where(.jini-media-card, .jini-media-providers-panel) :where(.jini-visually-hidden, .jini-sr-only) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Form controls: one column, label above its input. */
+:where(.jini-media-library, .jini-media-edit-modal-body, .jini-media-providers-panel) :where(input:not([type='checkbox'], [type='file']), select, textarea) {
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 7px 10px;
+  font: inherit;
+  color: var(--jini-text, FieldText);
+  background: var(--jini-control-bg, Field);
+  border: 1px solid var(--jini-control-border, var(--jini-border-strong, GrayText));
+  border-radius: var(--jini-radius-sm, 6px);
+}
+:where(.jini-media-library, .jini-media-edit-modal-body, .jini-media-providers-panel) :where(.jini-field-label) { display: block; margin-bottom: 4px; font-size: var(--jini-font-size-sm, 13px); font-weight: 600; }
+
+/* Folders */
+:where(.jini-media-folder-bar) { display: grid; gap: 8px; }
+:where(.jini-media-folder-bar) :where(nav, form) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+:where(.jini-media-folder-bar) :where(button, summary) {
+  padding: 5px 10px;
+  font: inherit;
+  color: var(--jini-text, ButtonText);
+  background: var(--jini-bg-panel, ButtonFace);
+  border: 1px solid var(--jini-border, GrayText);
+  border-radius: var(--jini-radius-sm, 6px);
+  cursor: pointer;
+}
+:where(.jini-media-folder-bar) :where(button:disabled) { opacity: 0.5; cursor: not-allowed; }
+:where(.jini-media-folder-popover) { position: relative; }
+:where(.jini-media-folder-popover) :where(summary) { width: fit-content; }
+:where(.jini-media-folder-popover[open]) > :where(button) { margin: 6px 6px 0 0; }
+
+/* Toolbar */
+:where(.jini-media-upload) { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+:where(.jini-media-upload-filename) { overflow-wrap: anywhere; color: var(--jini-text-muted, inherit); }
+:where(.jini-media-order-control) { justify-self: end; }
+
+/* Cards */
+:where(.jini-media-grid) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 16px; }
+:where(.jini-media-grid-empty) { display: block; }
+:where(.jini-media-grid-empty) :where(.jini-card) {
+  padding: 40px 16px;
+  text-align: center;
+  color: var(--jini-text-muted, inherit);
+  border: 1px dashed var(--jini-border-strong, GrayText);
+  border-radius: var(--jini-radius, 8px);
+}
+:where(.jini-media-grid-empty) :where(.jini-empty-state-title) { margin: 0; }
+:where(.jini-media-card) {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--jini-text, CanvasText);
+  background: var(--jini-bg-panel, var(--jini-surface, Canvas));
+  border: 1px solid var(--jini-border, GrayText);
+  border-radius: var(--jini-radius, 8px);
+}
+:where(.jini-media-card-preview) {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  background: var(--jini-bg-subtle, color-mix(in srgb, currentColor 6%, transparent));
+}
+:where(.jini-media-card-media) { display: block; width: 100%; height: 100%; object-fit: cover; }
+:where(.jini-media-card-placeholder) { padding: 12px; text-align: center; color: var(--jini-text-muted, inherit); }
+:where(.jini-media-card-placeholder-text) { margin: 0 0 6px; }
+:where(.jini-media-card-placeholder-link) { color: var(--jini-link, LinkText); overflow-wrap: anywhere; }
+:where(.jini-media-card-edit, .jini-media-card-expand) { position: absolute; top: 8px; z-index: 1; padding: 6px; line-height: 0; }
+:where(.jini-media-card-edit) { left: 8px; }
+:where(.jini-media-card-expand) { right: 8px; }
+/* This one wraps the picture itself. It has to beat the kit's two-class button colours. */
+.jini-media-card-preview .jini-media-card-expand.jini-media-card-expand-fill { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; background: none; border: 0; border-radius: 0; }
+:where(.jini-media-card-body) { display: grid; gap: 6px; padding: 12px; }
+:where(.jini-media-card-title) { margin: 0; overflow: hidden; font-size: var(--jini-font-size-base, 14px); text-overflow: ellipsis; white-space: nowrap; }
+:where(.jini-media-card-meta) { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+:where(.jini-media-card-size) { margin: 0; font-size: var(--jini-font-size-xs, 12px); color: var(--jini-text-muted, inherit); }
+
+/* Edit dialog and picker */
+:where(.jini-media-edit-modal-body, .jini-media-edit-modal-body .jini-field-group) { display: grid; gap: 14px; min-width: 0; }
+:where(.jini-media-edit-modal-body) :where(.jini-field-row, .jini-field-group-row) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 14px; }
+:where(.jini-media-edit-modal-body) :where(input:not([type='checkbox'], [type='file']), select, textarea) { width: 100%; }
+:where(.jini-media-edit-modal-body) :where(.jini-field-readonly-row) { display: flex; align-items: center; gap: 8px; min-width: 0; }
+:where(.jini-media-edit-modal-body) :where(.jini-field-readonly) { min-width: 0; overflow-wrap: anywhere; }
+:where(.jini-media-edit-modal-body) :where(.jini-field-mono) { font-family: var(--jini-font-mono, monospace); font-size: var(--jini-font-size-sm, 13px); }
+:where(.jini-media-edit-modal-body) :where(.jini-field-hint) { margin: 0; font-size: var(--jini-font-size-xs, 12px); color: var(--jini-text-muted, inherit); }
+:where(.jini-media-edit-modal-body) :where(.jini-editor-actions) { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+:where(.jini-media-replace-controls) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+:where(.jini-media-picker-footer) { display: flex; justify-content: space-between; gap: 8px; margin-top: 16px; }
+
+/* AI provider keys */
+:where(.jini-media-provider-list) { display: grid; gap: 12px; }
+:where(.jini-media-provider-divider) { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--jini-border, GrayText); }
+:where(.jini-media-provider-card) { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--jini-border, GrayText); border-radius: var(--jini-radius, 8px); }
+:where(.jini-media-provider-card-head) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+:where(.jini-media-provider-fields) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 10px; }
+:where(.jini-media-provider-field) { position: relative; display: block; min-width: 0; }
+:where(.jini-media-provider-field) :where(input) { width: 100%; }
+:where(.jini-media-provider-field--secret) :where(input) { padding-inline-end: 40px; }
+:where(.jini-media-provider-field--secret) :where(.jini-input-affix-btn) { position: absolute; inset-block: 0; inset-inline-end: 4px; padding: 0 8px; color: inherit; background: none; border: 0; cursor: pointer; }
+:where(.jini-media-provider-save-row) { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }

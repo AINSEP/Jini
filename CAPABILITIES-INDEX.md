@@ -59,6 +59,8 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/admin/media/adapters/memory` | `createMemoryMediaApi`, `createMemoryMediaProviders` | universal | — |
 | `@jini-ai/admin/media/conformance` | `runMediaApiConformance` | universal | — |
 | `@jini-ai/admin/media/react` | `media`, `useMediaPorts`, `useGallerySelection`, `GallerySelectionImage`, `MediaPageProps`, `MediaControllerContext` | browser | Tovu, OM |
+| `@jini-ai/admin/media/react/media.css` | stylesheet | browser | — |
+| `@jini-ai/admin/react/data-table.css` | stylesheet | browser | — |
 | `@jini-ai/admin/pages/PageEditor` | `bindPageEditor`, `PageEditor`, `PageEditorProps` | browser | — |
 | `@jini-ai/admin/pages/PageEditorPreview` | `PagePreview`, `PreviewEmbeds` | browser | — |
 | `@jini-ai/admin/pages/Pages` | `pagesListNotice`, `Pages`, `PagesThemeTabController`, `PagesListSorting`, `PagesListPaths`, `PagesProps` | browser | Tovu |
@@ -859,6 +861,8 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/admin/media/adapters/memory` | In-memory media assets/providers for fixtures and previews. |
 | `@jini-ai/admin/media/conformance` | Media API conformance scenarios; explicit validation helper. |
 | `@jini-ai/admin/media/react` | React media library page bound to the media module. |
+| `@jini-ai/admin/media/react/media.css` | Optional layout and theme styles for the media library, its dialogs and provider keys. |
+| `@jini-ai/admin/react/data-table.css` | Optional layout and theme styles for DataTable. |
 | `@jini-ai/admin/pages/hooks/page-editor-host.hooks` | Bind page editor shell hooks and rules with injected API, theme, locale, browser and navigation ports. |
 | `@jini-ai/admin/pages/page-editor-host` | Assemble page editor chrome and rules with injected UI/CMS, theme and host hooks. |
 | `@jini-ai/admin/react` | Admin React hooks, primitives and screens; shared controls use ui-kit. |
@@ -4205,7 +4209,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/ui-kit` | Framework-free component contract, agent attrs, guarded confirmation controller. |
 | `@jini-ai/ui-kit/react` | Injectable component facades, provider, overlays, guarded confirmation. |
 | `@jini-ai/ui-kit/react/native` | Native default implementations of the 16 implemented kit controls. |
-| `@jini-ai/ui-kit/react/native/styles.css` | Optional native Button variant styles and hidden-state rules. |
+| `@jini-ai/ui-kit/react/native/styles.css` | Optional Button variant (danger and warning included), Menu, Tooltip, form field, Select and Notice styles, and hidden-state rules. |
 | `@jini-ai/ui-kit/react/native/dialog.css` | Optional layout and theme styles for the native Dialog and ConfirmDialog, narrow screens included. |
 
 ## `@jini-ai/user-management`
