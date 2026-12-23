@@ -35,6 +35,16 @@ describe('A2uiSurfaceCard render receipt', () => {
     expect(notAsked).not.toHaveBeenCalled();
   });
 
+  it('contains a synchronous receipt callback failure', async () => {
+    const send = vi.fn(() => { throw new Error('The receipt could not be sent'); });
+    const events = surface({ renderReceipt: true });
+    const view = renderWithChatSurfaces(card(events, send));
+    await waitFor(() => expect(send).toHaveBeenCalledOnce());
+    view.rerender(card([...events], send));
+    await new Promise(resolve => setTimeout(resolve, 10));
+    expect(send).toHaveBeenCalledOnce();
+  });
+
   it('passes on what a registry chart says it drew, and claims nothing when charts cannot say', async () => {
     const DrawReport = createContext<ExpectChartDraw | null>(null);
     function TableChart() {
