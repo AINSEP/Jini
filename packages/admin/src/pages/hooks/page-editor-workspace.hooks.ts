@@ -42,7 +42,13 @@ function usePageTrashState(page: AdminPost | null) {
     blockedPageId.current = id;
     setTrashedPageId(id);
   };
-  return { blockedPageId, markPageTrashed, inTrash: page !== null && page.id === trashedPageId };
+  const markPageLoaded = useCallback((id: string) => {
+    // Only a fresh read of the missing record can lift its save block.
+    if (blockedPageId.current !== id) return;
+    blockedPageId.current = null;
+    setTrashedPageId(null);
+  }, []);
+  return { blockedPageId, markPageTrashed, markPageLoaded, inTrash: page !== null && page.id === trashedPageId };
 }
 
 export function usePageEditorWorkspace(input: ReturnType<typeof usePageEditorLoad>, _optional = {}) {
@@ -50,7 +56,7 @@ export function usePageEditorWorkspace(input: ReturnType<typeof usePageEditorLoa
   const { useDevicePreviewDevice, useSettlementGeneration, useStandingDraftAutosave, useWiredInteractiveEditorFlush } = deps.hooks;
 
   const [page, setPage] = useState<AdminPost | null>(null);
-  const { inTrash, markPageTrashed, blockedPageId } = usePageTrashState(page);
+  const { inTrash, markPageTrashed, markPageLoaded, blockedPageId } = usePageTrashState(page);
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<unknown>();
   const [message, setMessage] = useState<string | null>(null);
@@ -113,7 +119,7 @@ export function usePageEditorWorkspace(input: ReturnType<typeof usePageEditorLoa
   // `page` rather than `routeSlug`: the recovery check needs the row's REAL id (routeSlug can be a
   // stale/legacy bookmark), and must not run at all before the id is known.
   const autosave = useStandingDraftAutosave({ port, entryId: page?.id ?? null, enabled: page !== null && !inTrash, serverUpdatedAt: page?.updatedAt });
-  return { ...input, page, setPage, inTrash, markPageTrashed, blockedPageId, error, setError, loadError, setLoadError, message, setMessage, title, setTitle, slug, setSlug, editSlug, followsTitle, status, setStatus, templateChoice, setTemplateChoice, savedTemplateChoice, setSavedTemplateChoice, availableTemplates, setAvailableTemplates, activeThemeId, setActiveThemeId, activeThemeApiVersion, setActiveThemeApiVersion, activeThemeTier, setActiveThemeTier, showTemplateModal, setShowTemplateModal, html, setHtml, savedHtml, setSavedHtml, view, setView, interactiveEditorRef, flushInteractiveEdits, setHtmlFromCanvas, device, setDevice, previewExpanded, setPreviewExpanded, saving, setSaving, saveSettlement, setSaveSettlement, confirmingDelete, setConfirmingDelete, confirmingUnchangedSave, setConfirmingUnchangedSave, deleting, setDeleting, saveConflict, setSaveConflict, settlement, autosave };
+  return { ...input, page, setPage, inTrash, markPageTrashed, markPageLoaded, blockedPageId, error, setError, loadError, setLoadError, message, setMessage, title, setTitle, slug, setSlug, editSlug, followsTitle, status, setStatus, templateChoice, setTemplateChoice, savedTemplateChoice, setSavedTemplateChoice, availableTemplates, setAvailableTemplates, activeThemeId, setActiveThemeId, activeThemeApiVersion, setActiveThemeApiVersion, activeThemeTier, setActiveThemeTier, showTemplateModal, setShowTemplateModal, html, setHtml, savedHtml, setSavedHtml, view, setView, interactiveEditorRef, flushInteractiveEdits, setHtmlFromCanvas, device, setDevice, previewExpanded, setPreviewExpanded, saving, setSaving, saveSettlement, setSaveSettlement, confirmingDelete, setConfirmingDelete, confirmingUnchangedSave, setConfirmingUnchangedSave, deleting, setDeleting, saveConflict, setSaveConflict, settlement, autosave };
 }
 
 export function usePageEditorHtmlWorkspace(input: ReturnType<typeof usePageEditorWorkspace>, _optional = {}) {

@@ -954,6 +954,31 @@ test("a page that disappears on refresh keeps its draft and rejects further save
   expect(binding.port.updatePageHtml).not.toHaveBeenCalled();
 });
 
+test("a fresh read of a restored page clears the save block", async () => {
+  const binding = editorBinding();
+  const { result, rerender } = renderHook(
+    ({ routeSlug }) => binding.useWiredPageEditor({ routeSlug }), { initialProps: { routeSlug: "page" } },
+  );
+  await waitFor(() => expect(result.current.page?.id).toBe(editorPage.id));
+  vi.mocked(binding.port.getPage).mockRejectedValue(Object.assign(new Error("Not found"), { status: 404 }));
+  await act(async () => { binding.refresh(); });
+  await waitFor(() => expect(result.current.inTrash).toBe(true));
+
+  vi.mocked(binding.port.getPage).mockImplementation(async ({ routeSlug }) => ({
+    post: routeSlug === "other" ? { ...editorPage, id: "other-id", slug: "other" } : editorPage,
+  }));
+  rerender({ routeSlug: "other" });
+  await waitFor(() => expect(result.current.page?.id).toBe("other-id"));
+  rerender({ routeSlug: "page" });
+  await waitFor(() => expect(result.current.page?.id).toBe(editorPage.id));
+  expect(result.current.inTrash).toBe(false);
+  act(() => result.current.setTitle("Restored and edited"));
+  await act(async () => { await result.current.save(); });
+  expect(binding.port.updatePost).toHaveBeenCalledWith(expect.objectContaining({
+    patch: expect.objectContaining({ title: "Restored and edited" }),
+  }));
+});
+
 test("saving a source edit keeps the surrounding markup verbatim", async () => {
   const binding = editorBinding();
   const source = '<div></div><div style="display:inline-block">Old</div><div style="white-space:pre-wrap"> x </div><pre>  y\r\n </pre><div>z</div>';

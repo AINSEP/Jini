@@ -113,7 +113,7 @@ function describePageLoadError({ error, t }: { error: unknown; t: (key: string) 
 }
 
 export function usePageEditorHydration(input: ReturnType<typeof usePageEditorWorkspace>, _optional = {}): void {
-  const { routeSlug, deps, navigate, t, locale, initial, hydratedRoute, setPage, setError, setLoadError, setTitle, setSlug, setStatus, setTemplateChoice, setSavedTemplateChoice, setAvailableTemplates, setActiveThemeId, setActiveThemeApiVersion, setActiveThemeTier, setHtml, setSavedHtml, loadAttempt } = input;
+  const { routeSlug, deps, navigate, t, locale, initial, hydratedRoute, setPage, setError, setLoadError, setTitle, setSlug, setStatus, setTemplateChoice, setSavedTemplateChoice, setAvailableTemplates, setActiveThemeId, setActiveThemeApiVersion, setActiveThemeTier, setHtml, setSavedHtml, loadAttempt, markPageLoaded } = input;
 
   const { editorTemplateOptions, pageEditableHtml, slugRedirectPath } = deps;
 
@@ -138,6 +138,7 @@ export function usePageEditorHydration(input: ReturnType<typeof usePageEditorWor
       .then(([{ post }, { activeThemeTemplates, activeThemeId: themeId, activeThemeApiVersion: themeApiVersion, activeThemeTier: themeTier }]) => {
         if (cancelled) return;
         hydratedRoute.current = routeSlug;
+        markPageLoaded(post.id);
         setAvailableTemplates(editorTemplateOptions({ templates: activeThemeTemplates, savedTemplate: post.templateChoice }));
         setActiveThemeId(themeId);
         setActiveThemeApiVersion(themeApiVersion);
@@ -157,5 +158,5 @@ export function usePageEditorHydration(input: ReturnType<typeof usePageEditorWor
     return () => {
       cancelled = true;
     };
-  }, [routeSlug, initial, editorTemplateOptions, pageEditableHtml, slugRedirectPath, loadAttempt]);
+  }, [routeSlug, initial, editorTemplateOptions, pageEditableHtml, slugRedirectPath, loadAttempt, markPageLoaded]);
 }
