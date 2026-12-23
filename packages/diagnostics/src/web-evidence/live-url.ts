@@ -93,7 +93,10 @@ async function configuredLiveOrigins({ originRegistry, workspaceId }: LiveOrigin
 
 /** One slash joins the recorded directory and the root-relative page path. */
 function liveBasePath(address: URL): string {
-  return address.pathname.replace(/\/+$/, "");
+  const path = address.pathname;
+  let end = path.length;
+  while (end > 0 && path[end - 1] === "/") end--;
+  return path.slice(0, end);
 }
 
 /** Only the origin itself is accepted for explicit selection, never a path/userinfo-bearing URL. */
@@ -133,6 +136,15 @@ function resolveLivePath({ path, origin, reservedSegments }: { path: string; ori
   }
 }
 
+/** Check both the requested site path and the actual outgoing path against the same policy. */
+function initialLiveUrl({ path, origin, basePath, reservedSegments }: {
+  path: string; origin: string; basePath: string; reservedSegments: ReadonlySet<string>;
+}): string {
+  const pagePath = resolveLivePath({ path, origin, reservedSegments });
+  if (!basePath) return origin + pagePath;
+  return origin + resolveLivePath({ path: basePath + pagePath, origin, reservedSegments });
+}
+
 /** Validates raw and resolved same-origin paths before URL normalization can erase traversal. */
 function redirectTarget({ location, current, origin, basePath, reservedSegments }: { location: string; current: string; origin: string; basePath: string; reservedSegments: ReadonlySet<string> }, _optional = {}): string | null {
   let next: URL;
@@ -167,10 +179,8 @@ export async function fetchLiveUrl(
 async function fetchWithinDeadline({ deps, input, options, deadline }: { deps: FetchLiveUrlDeps; input: FetchLiveUrlInput; options: PageBodyOptions; deadline: AbortSignal }, _optional = {}): Promise<LivePageResult> {
   const started = Date.now();
   const { origin, basePath } = selectLiveAddress({ known: await deps.listKnownOrigins(), requested: input.origin });
-  const path = resolveLivePath({ path: input.path, origin, reservedSegments: deps.reservedSegments });
   const rawReadCap = options.textOnly || options.find !== undefined ? MAX_MAX_BODY_BYTES : options.maxBytes ?? DEFAULT_MAX_BODY_BYTES;
-  // Check both the requested site path and the actual outgoing path against the same policy.
-  let url = origin + (basePath ? resolveLivePath({ path: basePath + path, origin, reservedSegments: deps.reservedSegments }) : path);
+  let url = initialLiveUrl({ path: input.path, origin, basePath, reservedSegments: deps.reservedSegments });
   const redirects: string[] = [];
   for (;;) {
     deadline.throwIfAborted();
