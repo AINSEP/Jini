@@ -14,6 +14,11 @@ Supply the host's `loadPackagedProviderPlugins` from `@jini-ai/plugins/host/node
 trace artifact's integrity and set it up once for both contracts. The adapter opens a separate SQLite trace file using Node's built-in
 driver. The returned close function drains both providers and releases their handles.
 
+The second argument also takes `launch: { appVersion, windowsRoot }`, `homeDir` and `appRoot`, with the
+meanings they have under [`openDefaultLocalTrace`](#one-call-local-store-opendefaultlocaltrace). The handle's
+`fatal` [saves a crash](#saving-a-crash). Both factories take the same three as optional arguments and
+return `fatal` beside their port.
+
 ```ts
 import { loadPackagedProviderPlugins } from '@jini-ai/plugins/host/node';
 import { openSqliteTrace } from '@jini-ai/provider-plugins/observability-sqlite-trace/load';
@@ -182,8 +187,8 @@ screen does not show "nothing measured" as "nothing slow".
 ### Saving a crash
 
 A queued write needs the event loop to run again, which a dying process never does. `fatal.reportFatal` saves
-one crash before it returns, and never throws. It is on the result of both openers and on
-`createSqliteTraceStore`, and absent when the trace is off or held only in memory.
+one crash before it returns, and never throws. It is on the result of the three openers, both provider
+factories and `createSqliteTraceStore`, and absent when the trace is off or held only in memory.
 
 ```ts
 const result = trace.fatal?.reportFatal({ crash, error });

@@ -2,6 +2,7 @@
  * @file The provider factories: one AI trace sink, one observability port, both over the
  * plugin's own SQLite file, plus the plugin definition registering both contracts.
  */
+import type { FatalCrashReporter } from '@jini-ai/core/contracts/observability-module';
 import type { PluginSdk } from '@jini-ai/core/contracts/plugin-sdk';
 import { readSqliteTraceConfiguration, SqliteTraceProviderConfigError, type SqliteTraceSettings } from './configuration.js';
 import type { TraceErrorText } from './error-evidence.js';
@@ -10,6 +11,7 @@ import { createSqliteAiTraceSink } from './ai-trace-sink.js';
 import { createSqliteTraceObservabilityPort } from './observability-port.js';
 import { InvalidResourceSampling, type ResourceSamplerOptions } from './resource-sampler.js';
 import type { OpenSqliteTraceDatabase } from './contract.js';
+import { fatalOf } from './fatal.js';
 
 import type { SqliteTraceDiagnostic, SqliteTraceFailureObservability } from './failures.js';
 
@@ -97,19 +99,24 @@ function createTraceStore(required: Readonly<Record<string, unknown>>, optional:
   const exactSecrets = optionalStringList({ bag: optional, name: 'exactSecrets' });
   const homeDir = optionalString({ bag: optional, name: 'homeDir' });
   const onFailure = optionalFunction<(event: SqliteTraceDiagnostic) => void>({ bag: optional, name: 'onFailure' });
+  const appRoot = optionalString({ bag: optional, name: 'appRoot' });
+  // A loader that hands back only ports cannot carry `fatal` on the factory's result.
+  const onFatalReporter = optionalFunction<(fatal: FatalCrashReporter) => void>({ bag: optional, name: 'onFatalReporter' });
   const resourceSampling = optionalObject<ResourceSamplerOptions>({ bag: optional, name: 'resourceSampling' });
-  return createSqliteTraceStore({ open, path, tags: { app, scenario, commit }, capture, errorText: factoryErrorText({ errorText, capture }), homeDir, ...(retention === undefined ? {} : { retention }), ...(exactSecrets === undefined ? {} : { exactSecrets }) }, {
+  const store = createSqliteTraceStore({ open, path, tags: { app, scenario, commit }, capture, errorText: factoryErrorText({ errorText, capture }), homeDir, appRoot, ...(retention === undefined ? {} : { retention }), ...(exactSecrets === undefined ? {} : { exactSecrets }) }, {
     ...failureObservabilityOptions(optional),
     ...optionalLaunch(optional),
     ...(onFailure === undefined ? {} : { onFailure }),
     ...(resourceSampling === undefined ? {} : { resourceSampling }),
   });
+  if (store.fatal !== undefined) onFatalReporter?.(store.fatal);
+  return store;
 }
 
 /** `ai_trace/sqlite_trace`: every AI run, turn and tool call, as rows. */
 export function createSqliteTraceProvider(required: Readonly<Record<string, unknown>>, optional: Readonly<Record<string, unknown>> = {}) {
   const store = createTraceStore(required, optional);
-  return { port: createSqliteAiTraceSink({ store }), droppedWrites: store.droppedWrites, dispose: (_required: Record<string, never>) => store.close({}) };
+  return { ...fatalOf(store), port: createSqliteAiTraceSink({ store }), droppedWrites: store.droppedWrites, dispose: (_required: Record<string, never>) => store.close({}) };
 }
 
 /** `observability/sqlite_trace`: request, database, outbound, agent-run and operation spans plus errors. */
@@ -124,6 +131,7 @@ export function createSqliteObservabilityProvider(required: Readonly<Record<stri
   const store = createTraceStore(required, optional);
   try {
     return {
+      ...fatalOf(store),
       port: createSqliteTraceObservabilityPort({ store }, { ...(now === undefined ? {} : { now }), ...(mintId === undefined ? {} : { mintId }), recordDbQueries }),
       droppedWrites: store.droppedWrites,
       dispose: (_required: Record<string, never>) => store.close({}),

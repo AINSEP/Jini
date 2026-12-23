@@ -33,6 +33,10 @@ describe('redactErrorText hides', () => {
     { input: 'at C:\\Users\\Carol Jones\\app\\main.js:3:1', expected: 'at ~\\app\\main.js:3:1' },
     { input: '{"path":"C:\\\\Users\\\\carol\\\\a.txt"}', expected: '{"path":"~\\\\a.txt"}' },
     { input: 'open /mnt/c/Users/carol/a.txt', expected: 'open ~/a.txt' },
+    { input: 'open /System/Volumes/Data/Users/alice/a.txt', expected: 'open ~/a.txt' },
+    { input: 'at /var/home/bob/app/index.js:10:5', expected: 'at ~/app/index.js:10:5' },
+    { input: 'at /export/home/bob/app/index.js:10:5', expected: 'at ~/app/index.js:10:5' },
+    { input: 'open /Volumes/Second Disk/Users/alice/a.txt', expected: 'open ~/a.txt' },
   ])('the user folder in $input', ({ input, expected }) => {
     expect(redactErrorText({ text: input })).toBe(expected);
   });
@@ -42,6 +46,8 @@ describe('redactErrorText hides', () => {
     { homeDir: 'D:\\Profiles\\Dana Fox', input: 'at D:/Profiles/Dana%20Fox/x.js:1', expected: 'at ~/x.js:1' },
     { homeDir: '/root', input: 'at /root/x.js and /rootfs/y.js', expected: 'at ~/x.js and /rootfs/y.js' },
     { homeDir: '/', input: 'at /srv/x.js', expected: 'at /srv/x.js' },
+    { homeDir: '/root', input: 'at /srv/root/x.js and file:///root/y.js', expected: 'at /srv/root/x.js and file://~/y.js' },
+    { homeDir: '/srv/people/dana', input: 'at /mnt/disk/srv/people/dana/x.js', expected: 'at /mnt/disk~/x.js' },
   ])('the home folder the host passes: $homeDir', ({ homeDir, input, expected }) => {
     expect(redactErrorText({ text: input }, { homeDir })).toBe(expected);
   });
@@ -58,6 +64,7 @@ describe('redactErrorText keeps', () => {
     'at load (/srv/app/dist/store.js:118:24)',
     'at node_modules/.pnpm/pkg@1.2.3/node_modules/pkg/index.js:4:2',
     'GET https://example.com/home/page returned 500',
+    'GET https://example.com/var/home/page returned 500',
     'GET /users/42 returned 404',
   ])('%s', (input) => {
     expect(redactErrorText({ text: input })).toBe(input);

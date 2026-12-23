@@ -26,10 +26,13 @@ const SEPARATOR = String.raw`[\\/]{1,4}`;
 const NAME = String.raw`[^\\/\s:*?"<>|'()\[\],;]{1,64}`;
 // Windows folder names may hold spaces, so a drive path reads on when a separator follows.
 const DRIVE_NAME = String.raw`(?:[^\\/\r\n:*?"<>|]{1,64}(?=[\\/])|${NAME})`;
+// What may stand between the start of a POSIX path and its user folder: a WSL drive, or where macOS,
+// immutable Linux and network homes keep users.
+const USERS_PARENT = String.raw`(?:(?:/mnt)?/[a-z](?=/Users/)|/System/Volumes/Data(?=/Users/)|/Volumes/[^/\r\n:]{1,64}(?=/Users/)|/(?:var|export)(?=/home/))`;
 const USER_FOLDERS: readonly RegExp[] = [
   new RegExp(String.raw`(?<![A-Za-z0-9])[A-Za-z]:${SEPARATOR}Users${SEPARATOR}${DRIVE_NAME}`, 'gi'),
   // Not after a host name, so `example.com/home/page` stays readable.
-  new RegExp(String.raw`(?<![\w.~-])(?:(?:/mnt)?/[a-z](?=/Users/))?/(?:Users|home)/${NAME}`, 'g'),
+  new RegExp(String.raw`(?<![\w.~-])${USERS_PARENT}?/(?:Users|home)/${NAME}`, 'g'),
 ];
 
 /**
@@ -71,7 +74,10 @@ function hostFolder({ homeDir }: { homeDir: string | undefined }): RegExp[] {
   if (!segments.some((segment) => !/^[A-Za-z]:$/.test(segment))) return [];
   const lead = /^[\\/]/.test(homeDir) ? String.raw`[\\/]` : '';
   const body = segments.map((segment) => spellings({ segment })).join(SEPARATOR);
-  return [new RegExp(String.raw`${lead}${body}(?![\w-]|\.\w)`, 'gi')];
+  // A one-segment home such as `/root` is also an ordinary folder name, so it must start the path.
+  // A longer one is matched behind any prefix, such as a mounted volume.
+  const start = segments.length === 1 ? String.raw`(?<![\w.~-])` : '';
+  return [new RegExp(String.raw`${start}${lead}${body}(?![\w-]|\.\w)`, 'gi')];
 }
 
 function spellings({ segment }: { segment: string }): string {

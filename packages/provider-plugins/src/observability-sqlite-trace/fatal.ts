@@ -34,3 +34,8 @@ export function createFatalCrashReporter({ path, ...settings }: CrashSettings & 
     },
   };
 }
+
+/** Spreads the crash reporter onto a handle only where there is one. */
+export function fatalOf({ fatal }: { readonly fatal?: FatalCrashReporter }): { fatal?: FatalCrashReporter } {
+  return fatal === undefined ? {} : { fatal };
+}

@@ -11,6 +11,7 @@ import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { createSqliteAiTraceSink } from './ai-trace-sink.js';
 import { defaultTraceRetention, readSqliteTraceConfiguration, type SqliteTraceSettings } from './configuration.js';
 import type { TraceErrorText } from './error-evidence.js';
+import { fatalOf } from './fatal.js';
 import type { LaunchOptions } from './launch.js';
 import { adaptTraceDriver, enableTraceWal } from './node-database.js';
 import { createSqliteTraceObservabilityPort } from './observability-port.js';
@@ -63,11 +64,6 @@ export function openDefaultLocalTrace(
 /** An option the host left out stays out, so the store keeps its own behaviour. */
 function errorOptions({ errorText, homeDir, appRoot }: DefaultSqliteTraceOptions, settings: SqliteTraceSettings) {
   return { homeDir, appRoot, ...(errorText === undefined ? {} : { errorText: settings.errorText }) };
-}
-
-/** Adds the crash reporter only where there is one. */
-function fatalOf({ fatal }: { readonly fatal?: FatalCrashReporter }): { fatal?: FatalCrashReporter } {
-  return fatal === undefined ? {} : { fatal };
 }
 
 function openLocalTrace(
