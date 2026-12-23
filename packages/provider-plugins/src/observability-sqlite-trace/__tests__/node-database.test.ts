@@ -116,3 +116,18 @@ it('builds the lookup index inline for a new file and off thread for an existing
     await rm(root, { recursive: true, force: true });
   }
 });
+
+it('keeps the trace database usable when the optional index worker fails', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'trace-index-'));
+  const db = traceLoader.openSqliteTraceDatabase({ path: join(root, 'trace.sqlite') });
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    await db.buildIndex!({ sql: 'CREATE INDEX optional_idx ON missing_table (trace_id)' });
+    expect(warn).toHaveBeenCalledExactlyOnceWith('Could not build the optional SQLite trace index.');
+    expect(db.query({ sql: 'SELECT 1 AS ready' })).toEqual([{ ready: 1 }]);
+  } finally {
+    warn.mockRestore();
+    db.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
