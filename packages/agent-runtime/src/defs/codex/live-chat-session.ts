@@ -14,6 +14,10 @@ import {
   CodexPersonalApprovals, codexAskingThreadParams, codexCanAsk, codexThreadAsks, listCodexPluginServers,
 } from './personal-tool-approval.js';
 
+function configuredApprovalPolicy(config: unknown) {
+  return (config as Frame | undefined)?.approval_policy;
+}
+
 type Platform = { child: ChildProcess; stderr: Buffer; signal: NodeJS.Signals };
 type Ports = RuntimeLiveSessionPorts<Platform>;
 
@@ -34,7 +38,8 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
   private finishing?: Promise<void>;
   private sink: LiveTurnSink<Platform> | undefined;
   private owner = false;
-  private ownerApprovalPolicy: unknown;
+  private threadApprovalPolicy: unknown;
+  private launchApprovalPolicy: unknown;
   private deletes: DeleteRequests | undefined;
   private personal: PersonalToolBinding | undefined;
   private asks = false;
@@ -115,8 +120,8 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
 
   private respond(frame: Frame) {
     const ownerTurn = this.isOwnerTurn(frame.params as Frame | undefined);
-    // As with exec, interactive escalation is declined. Configured owner permissions apply directly.
-    // Only deletes can ask, and a delete card cannot authorize other permission changes.
+    // As with exec, interactive escalation is declined. A delete card cannot authorize
+    // other permission changes, and ordinary work keeps the owner's launch policy.
     const message = ownerTurn ? 'Interactive approval is unavailable (CODEX_LIVE_APPROVAL_DECLINED).'
       : 'No owner turn can authorize this request (CODEX_LIVE_OWNER_REQUIRED).';
     switch (frame.method) {
@@ -134,7 +139,7 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
   }
 
   private async respondDelete(frame: Frame, deletes: DeleteRequests | undefined) {
-    const accepted = deletes && await deletes.approve(frame.method, frame.params as Frame).catch(() => false);
+    const accepted = deletes && await deletes.approve(frame.method, frame.params as Frame, this.launchApprovalPolicy).catch(() => false);
     if (this.closing) return;
     const open = this.owner && !this.cancelPending && this.deletes === deletes;
     this.send({ id: frame.id, result: { decision: accepted && open ? 'accept' : 'decline' } });
@@ -205,13 +210,19 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
     // Reassert the owner approval policy on every turn. Keep the thread's sandbox profile,
     // since app-server's legacy sandbox response cannot describe every permission profile.
     // The sandbox is set when the thread starts or resumes, so turns do not repeat it.
-    this.ownerApprovalPolicy = result.approvalPolicy;
+    this.threadApprovalPolicy = result.approvalPolicy;
     return true;
   }
 
   /** Asks for approvals when this Codex can; otherwise, or if it refuses, opens the thread as before. */
   private async openThread(resume: string | null | undefined, args: readonly string[], userAgent: unknown) {
-    const asking = this.personal && codexCanAsk({ userAgent }) ? await this.askingParams() : undefined;
+    const canAsk = !!this.personal && codexCanAsk({ userAgent });
+    const launchPolicy = codexResumeOverrides({ args })?.approvalPolicy;
+    const config = canAsk || (this.deletes && launchPolicy === undefined) ? await this.readConfig() : undefined;
+    // The explicit launch override also takes precedence when resuming. Once the
+    // thread starts, its reported policy describes the approval interception.
+    this.launchApprovalPolicy = launchPolicy ?? configuredApprovalPolicy(config);
+    const asking = canAsk ? await this.askingParams(config) : undefined;
     const asked = asking && await this.openAskingThread(resume, args, asking);
     const options = this.deletes ? { approvalPolicy: 'untrusted', approvalsReviewer: 'user' } : {};
     return asked ?? this.startOrResume(resume, args, options);
@@ -234,14 +245,23 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
     return resume ? this.resumeThread(resume, args, params) : this.rpc('thread/start', params);
   }
 
-  private async askingParams() {
+  private async readConfig() {
     try {
-      // Without the working folder, servers from the project's own config are left out.
+      // Without the working folder, the project's own configuration is left out.
       const read = await this.rpc('config/read', { includeLayers: false, cwd: this.cwd });
+      return read.config;
+    } catch {
+      return undefined;
+    }
+  }
+
+  private async askingParams(config: unknown) {
+    try {
+      if (config == null) throw new Error('Configuration unavailable.');
       const plugins = await listCodexPluginServers({ rpc: (method, params) => this.rpc(method, params), cwd: this.cwd });
       this.unlistedPlugins = !plugins.complete;
       if (this.unlistedPlugins) this.ports.warn({ message: 'Codex could not list every plugin MCP server (CODEX_LIVE_PLUGIN_APPROVAL_UNSUPPORTED).' });
-      return codexAskingThreadParams({ config: read.config, hostServerName: this.ports.requiredServerName, pluginServers: plugins.servers, nativeDeletes: !!this.deletes });
+      return codexAskingThreadParams({ config, hostServerName: this.ports.requiredServerName, pluginServers: plugins.servers, nativeDeletes: !!this.deletes });
     } catch {
       this.ports.warn({ message: 'Codex could not list the personal MCP servers (CODEX_LIVE_PERSONAL_APPROVAL_UNSUPPORTED).' });
       return undefined;
@@ -350,7 +370,7 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
     this.emit({ type: 'thread.started', thread_id: this.threadId });
     try {
       const result = await this.rpc('turn/start', { threadId: this.threadId, clientUserMessageId: ownerMessageId,
-        approvalPolicy: this.ownerApprovalPolicy, input: [
+        approvalPolicy: this.threadApprovalPolicy, input: [
         { type: 'text', text: prompt, text_elements: [] },
         ...imagePaths.map(path => ({ type: 'localImage', path })),
       ] });
