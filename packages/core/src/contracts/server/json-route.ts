@@ -519,15 +519,23 @@ function finalAnswer<I, O, D, C>({ spec, result, request }: { readonly spec: Jso
   return tag({ response: jsonResponse({ status: spec.successStatus ?? 200, body: result.value }), verdict: COMPLETED });
 }
 
+function isServerApiError(value: object): value is ServerApiError {
+  const fields = value as Partial<Record<'code' | 'message', unknown>>;
+  return typeof fields.code === 'string' && typeof fields.message === 'string';
+}
+
 function replyBodyOutcome(body: unknown, host: RouteHostContext | undefined): RouteOutcome | undefined {
   if (typeof body !== 'object' || body === null) return undefined;
   const outcome = routeErrorOutcome({ answer: body });
-  if (outcome || !('error' in body) || typeof body.error !== 'object' || body.error === null) return outcome;
+  if (outcome || !('error' in body)) return outcome;
   const error = body.error;
-  if ('code' in error && typeof error.code === 'string' && 'message' in error && typeof error.message === 'string') {
-    if (host?.ownsReturnedIncident?.({ error: error as ServerApiError })) return 'incident';
-  }
-  return routeErrorOutcome({ answer: error });
+  if (typeof error !== 'object' || error === null) return undefined;
+  return routeErrorOutcome({ answer: error }) ?? hostIncidentOutcome(error, host);
+}
+
+function hostIncidentOutcome(error: object, host: RouteHostContext | undefined): RouteOutcome | undefined {
+  if (isServerApiError(error) && host?.ownsReturnedIncident?.({ error })) return 'incident';
+  return undefined;
 }
 
 function explicitReplyVerdict({ reply, host }: { reply: RouteReply; host: RouteHostContext | undefined }): OperationVerdict {
