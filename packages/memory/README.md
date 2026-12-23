@@ -4,7 +4,7 @@
 
 This section supersedes the deferred-conversion notes and positional note-store examples below.
 All note-store methods now receive a required object. The factory takes the required taxonomy and
-an optional object containing `subdir`, `filesystem`, `now`, and `ids`. The native filesystem port
+an optional object containing `subdir`, `filesystem`, `fileLock`, `now`, and `ids`. The native filesystem port
 retains Node method signatures; host-owned helper callbacks receive objects. Root exports include
 the note-store port and input types. The root runtime is explicitly Node.
 
@@ -38,8 +38,7 @@ Hosts own prompt composition and any policy for treating index links as active n
 npm install @jini-ai/memory
 ```
 
-No dependencies at all — not even another `@jini-ai/*` package. No peer dependencies. Everything it
-uses is a Node built-in.
+Depends only on `@jini-ai/core`. No peer dependencies. Everything else it uses is a Node built-in.
 
 ## What you get
 
@@ -82,10 +81,20 @@ await store.readIndex({ dataDir });
 store.events.on('change', event => console.log(event.kind, event.id));
 ```
 
+## Several processes, one notes folder
+
+Stores in one process take turns by themselves. If more than one process changes the same folder, give
+every store the same lock file implementation, or two processes can overwrite each other's changes:
+
+```ts
+import { withFileLock } from '@jini-ai/platform/fs/file-lock';
+const store = createNoteStore({ validTypes: ['fact'], defaultType: 'fact' }, { fileLock: { withFileLock } });
+```
+
 ## What's swappable
 
-The host supplies the type taxonomy, data directory, and optional filesystem, clock, ID and
-subdirectory ports. The on-disk format and internal ID calculation stay fixed. Upserts maintain
+The host supplies the type taxonomy, data directory, and optional filesystem, folder lock, clock,
+ID and subdirectory ports. The on-disk format and internal ID calculation stay fixed. Upserts maintain
 index links; hosts can inspect or edit the raw index with `readIndex` and `writeIndex`.
 
 ## Runtime

@@ -1,10 +1,7 @@
 import path from 'node:path';
-import { stat } from 'node:fs/promises';
 import type { FileLockPort } from '@jini-ai/core/contracts/runtime';
-import { withFileLock } from '@jini-ai/platform/fs/file-lock';
-import { isMissingFile } from './note-store-files.js';
 
-/** The repo's file-lock contract; the default is platform's exclusively-created lock file. */
+/** The repo's file-lock contract, injected by a host whose processes share a notes folder. */
 export type NoteStoreLockPort = FileLockPort;
 
 /** Does not end in `.md`, so no listing can read it as a note. */
@@ -12,30 +9,31 @@ const NOTE_LOCK_FILE = '.notes.lock';
 /** Only an owner whose liveness is unknown ages out; a note write takes milliseconds. */
 const STALE_AFTER_MS = 30_000;
 
-const LOCAL_DISK_LOCK: NoteStoreLockPort = { withFileLock };
+/** The last change per folder in this process, shared by every store so that they take turns. */
+const folderTails = new Map<string, Promise<void>>();
 
-/** A host filesystem that is not the local disk has no folder here to put a lock file in. */
-async function isOnLocalDisk(folder: string): Promise<boolean> {
-  try {
-    await stat(folder);
-    return true;
-  } catch (error) {
-    if (isMissingFile(error)) return false;
-    throw error;
-  }
+function runInTurn<T>({ folder, run }: { folder: string; run: () => Promise<T> }): Promise<T> {
+  const result = (folderTails.get(folder) ?? Promise.resolve()).then(run);
+  const tail = result.then(() => undefined, () => undefined);
+  folderTails.set(folder, tail);
+  void tail.then(() => {
+    if (folderTails.get(folder) === tail) folderTails.delete(folder);
+  });
+  return result;
 }
 
 /**
- * Run one read-check-write while holding the folder's lock. `run` receives `assertHeld` so the write
- * can be refused if the lock was taken over; a wait past the deadline throws without running it.
+ * Run one read-check-write while no other store changes the folder. Without a `fileLock` that covers
+ * this process only. With one, `run` receives `assertHeld` so the write can be refused if the lock was
+ * taken over, and a wait past the deadline throws without running it.
  */
 export async function withNoteFolderLock<T>(
   { folder, run }: { folder: string; run: (assertHeld?: () => Promise<void>) => Promise<T> },
   { fileLock }: { fileLock?: NoteStoreLockPort | undefined } = {},
 ): Promise<T> {
-  if (!fileLock && !await isOnLocalDisk(folder)) return run();
+  if (!fileLock) return runInTurn({ folder, run: () => run() });
   const lockPath = path.join(folder, NOTE_LOCK_FILE);
-  return (fileLock ?? LOCAL_DISK_LOCK).withFileLock(
+  return fileLock.withFileLock(
     { lockPath, run: lock => run(() => lock.assertHeld({})) },
     {
       staleMs: STALE_AFTER_MS,

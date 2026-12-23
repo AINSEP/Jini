@@ -6,7 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { withFileLock } from '@jini-ai/platform/fs/file-lock';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { createNoteStore } from '../note-store.js';
+import { createNoteStore, type NoteStoreOptionalArgs } from '../note-store.js';
 
 const config = { validTypes: ['user'], defaultType: 'user' };
 
@@ -37,13 +37,16 @@ function holdLock({ pid }: { pid: number }): void {
   }));
 }
 
-describe('note store folder lock', () => {
+describe.each<[string, Pick<NoteStoreOptionalArgs, 'fileLock'>]>([
+  ['stores in one process', {}],
+  ['stores with a host lock file', { fileLock: { withFileLock } }],
+])('note store folder lock: %s', (_name, lock) => {
   it('does not let a replacement destroy a note another store renames meanwhile', async () => {
     const input = { type: 'user', name: 'Budget', body: 'saved plan' };
-    const other = createNoteStore(config);
+    const other = createNoteStore(config, lock);
     const original = await other.upsertEntry({ dataDir, input });
     let renamed: Promise<unknown> | undefined;
-    const replacing = createNoteStore(config, { filesystem: slowIndex(async () => {
+    const replacing = createNoteStore(config, { ...lock, filesystem: slowIndex(async () => {
       if (renamed) return;
       renamed = other.updateTreeNode({ dataDir, id: original.id, patch: { name: 'Plan' } });
       await Promise.race([renamed, delay(100)]);
@@ -56,8 +59,8 @@ describe('note store folder lock', () => {
   });
 
   it('keeps both notes in the index when two stores create at once', async () => {
-    const first = createNoteStore(config, { filesystem: slowIndex(() => delay(30)) });
-    const second = createNoteStore(config, { filesystem: slowIndex(() => delay(30)) });
+    const first = createNoteStore(config, { ...lock, filesystem: slowIndex(() => delay(30)) });
+    const second = createNoteStore(config, { ...lock, filesystem: slowIndex(() => delay(30)) });
     await first.writeIndex({ dataDir, body: '# Notes\n\n' });
 
     await Promise.all([
@@ -67,10 +70,12 @@ describe('note store folder lock', () => {
 
     expect((await first.listActiveEntries({ dataDir })).map(entry => entry.id).sort()).toEqual(['user_alpha', 'user_beta']);
   });
+});
 
+describe('note store host lock file', () => {
   it('takes over the lock of a process that no longer exists and leaves no lock file', async () => {
     holdLock({ pid: spawnSync(process.execPath, ['-e', '']).pid! });
-    const store = createNoteStore(config);
+    const store = createNoteStore(config, { fileLock: { withFileLock } });
 
     await store.upsertEntry({ dataDir, input: { type: 'user', name: 'Alpha' } });
 
