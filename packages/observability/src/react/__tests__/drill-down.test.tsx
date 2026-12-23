@@ -36,7 +36,7 @@ describe('one trace', () => {
       return { entries, matched: entries.length, buffered: 1, truncated: false, capturing: true };
     });
     const data = { readErrorGroups: answer([group]), readErrorOccurrences: answer([occurrence]), readServerLogs };
-    render(<ObservabilityPage data={data} />);
+    render(<ObservabilityPage data={data} defaultTab="errors" />);
     fireEvent.click(await screen.findByRole('button', { name: 'TypeError' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Show logs' }));
     expect(await screen.findByText('pool closed')).toBeDefined();
