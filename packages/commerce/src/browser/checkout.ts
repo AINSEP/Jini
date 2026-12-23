@@ -167,5 +167,5 @@ async function buy(state: CheckoutState): Promise<void> {
 }
 
 /** External-script payload; no inline script or provider code is needed in host templates. */
-export const COMMERCE_CHECKOUT_SCRIPT = `(()=>{${[bindCommerceCheckout, createCheckoutState, showOrder, restoreOrder, post, navigate, prepareOrder,
+export const COMMERCE_CHECKOUT_SCRIPT = `(()=>{${[bindCommerceCheckout, createCheckoutState, showOrder, restoreOrder, post, checkoutRefusal, navigate, prepareOrder,
   offerNewOrder, paymentRefusal, reportError, startNewOrder, finish, buy].map(helper => helper.toString()).join(";")};(${installCommerceCheckout.toString()})({document,fetch:window.fetch.bind(window),storage:window.sessionStorage,navigate:({url})=>window.location.assign(url)});})();`;
