@@ -66,7 +66,7 @@ export function Menus(props: MenusProps, _optional: Record<string, never> = {}) 
           {
             key: "actions",
             headerLabel: t("Actions"),
-            cell: (menu) => <button onClick={() => requestTrash(menu)}>{t("Trash")}</button>,
+            cell: (menu) => <button onClick={() => requestTrash(menu)} aria-label={`${t("Trash")}: ${menu.title}`}>{t("Trash")}</button>,
           },
         ]}
       />

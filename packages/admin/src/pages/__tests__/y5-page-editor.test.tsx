@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { writePage, PageBodyWriteError } from "@jini-ai/cms/react/pages/hooks/page-editor-save";
+import { derivePostSlugBase, isAutomaticPostSlug } from "@jini-ai/cms/posts/slug";
 import { AdminApiError } from "@jini-ai/core/admin-runtime";
 import type { ReactNode, ComponentProps } from "react";
 import userEvent from "@testing-library/user-event";
@@ -168,6 +169,7 @@ function editorBinding({ page = editorPage }: { page?: AdminPost } = {}) {
     parseEmbedMarkerConfig: () => ({ problem: "none" }), embedMarkerTarget: () => undefined,
     prettifyHtml, unchangedSaveHandlers, pageDirtyGuardBaseline, pageRefreshMayHaveUnsavedEdits,
     pageEditableHtml, pageAcceptsHtmlBody, createEmbedPlaceholderDescriber, slugRedirectPath,
+    derivePostSlugBase, isAutomaticPostSlug,
     editorTemplateOptions, pagePreviewFormTarget, buildPageAutosaveDraft, buildPageSavePlan,
     pagePartialSaveMessage, pageSaveSuccessMessage, pageUnchangedSaveMessage,
     writePage, applySavedPage, applySaveFailure, PageBodyWriteError, readVersionConflict,
@@ -927,6 +929,86 @@ test("document pages pass their original structured body to the preview embed re
   const link = await screen.findByRole("link", { name: "Watch on YouTube" });
   expect(readEmbeds).toHaveBeenCalledWith({ html: "", bodyJson: page.bodyJson });
   expect(link).toHaveAttribute("href", "https://www.youtube.com/watch?v=doc-video");
+});
+
+test("an untitled page follows its title until the address field is edited", async () => {
+  const binding = editorBinding({ page: { ...editorPage, title: "Untitled", slug: "untitled" } });
+  const { result } = renderHook(() => binding.useWiredPageEditor({ routeSlug: "untitled" }));
+  await waitFor(() => expect(result.current.page?.slug).toBe("untitled"));
+  act(() => result.current.setTitle("A new page"));
+  expect(result.current.slug).toBe("a-new-page");
+  act(() => result.current.setSlug("custom"));
+  act(() => result.current.setTitle("Another title"));
+  expect(result.current.slug).toBe("custom");
+});
+
+test("without the host's address rule the address stays as stored", async () => {
+  const binding = editorBinding({ page: { ...editorPage, title: "Untitled", slug: "untitled" } });
+  Reflect.deleteProperty(binding.deps, "derivePostSlugBase");
+  const { result } = renderHook(() => binding.useWiredPageEditor({ routeSlug: "untitled" }));
+  await waitFor(() => expect(result.current.page?.slug).toBe("untitled"));
+  act(() => result.current.setTitle("A new page"));
+  expect(result.current.slug).toBe("untitled");
+});
+
+test("a page that disappears on refresh keeps its draft and rejects further saves", async () => {
+  const binding = editorBinding();
+  const { result } = renderHook(() => binding.useWiredPageEditor({ routeSlug: "page" }));
+  await waitFor(() => expect(result.current.page?.id).toBe(editorPage.id));
+  act(() => result.current.setHtml("<p>Unsaved</p>"));
+  vi.mocked(binding.port.getPage).mockRejectedValue(Object.assign(new Error("Not found"), { status: 404 }));
+  await act(async () => { binding.refresh(); });
+  await waitFor(() => expect(result.current.inTrash).toBe(true));
+  await act(async () => { await result.current.save(); });
+  expect(result.current.html).toBe("<p>Unsaved</p>");
+  expect(binding.port.updatePost).not.toHaveBeenCalled();
+  expect(binding.port.updatePageHtml).not.toHaveBeenCalled();
+});
+
+test("a fresh read of a restored page clears the save block", async () => {
+  const binding = editorBinding();
+  const { result, rerender } = renderHook(
+    ({ routeSlug }) => binding.useWiredPageEditor({ routeSlug }), { initialProps: { routeSlug: "page" } },
+  );
+  await waitFor(() => expect(result.current.page?.id).toBe(editorPage.id));
+  vi.mocked(binding.port.getPage).mockRejectedValue(Object.assign(new Error("Not found"), { status: 404 }));
+  await act(async () => { binding.refresh(); });
+  await waitFor(() => expect(result.current.inTrash).toBe(true));
+
+  vi.mocked(binding.port.getPage).mockImplementation(async ({ routeSlug }) => ({
+    post: routeSlug === "other" ? { ...editorPage, id: "other-id", slug: "other" } : editorPage,
+  }));
+  rerender({ routeSlug: "other" });
+  await waitFor(() => expect(result.current.page?.id).toBe("other-id"));
+  rerender({ routeSlug: "page" });
+  await waitFor(() => expect(result.current.page?.id).toBe(editorPage.id));
+  expect(result.current.inTrash).toBe(false);
+  act(() => result.current.setTitle("Restored and edited"));
+  await act(async () => { await result.current.save(); });
+  expect(binding.port.updatePost).toHaveBeenCalledWith(expect.objectContaining({
+    patch: expect.objectContaining({ title: "Restored and edited" }),
+  }));
+});
+
+test("saving a source edit keeps the surrounding markup verbatim", async () => {
+  const binding = editorBinding();
+  const source = '<div></div><div style="display:inline-block">Old</div><div style="white-space:pre-wrap"> x </div><pre>  y\r\n </pre><div>z</div>';
+  binding.external({ ...editorPage, bodyHtml: source });
+  const Editor = bindPageEditor(editorViewFixture({ binding }));
+  render(<Editor slug="page" />);
+  fireEvent.click(await screen.findByRole("tab", { name: "HTML" }));
+  const input = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Page HTML" });
+  expect(input.value).toBe(source.replace("\r\n", "\n"));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Save anyway" }));
+  await waitFor(() => expect(binding.port.updatePageHtml).toHaveBeenCalledWith(expect.objectContaining({ html: source })));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Save" })).toBeEnabled());
+  const edited = source.replace("Old", "New");
+  fireEvent.change(input, { target: { value: input.value.replace("Old", "New") } });
+  fireEvent.click(screen.getByRole("button", { name: "Save •" }));
+  await waitFor(() => expect(binding.port.updatePageHtml).toHaveBeenCalledWith(
+    expect.objectContaining({ html: edited }),
+  ));
 });
 
 test("dev pane diagnostics report surface changes once and do not repeat for source keystrokes", async () => {

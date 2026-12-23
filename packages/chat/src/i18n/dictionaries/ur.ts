@@ -62,6 +62,7 @@ export const UR: ChatDictionary = {
   "Default": "طے شدہ",
   "Delete \"{title}\"? This cannot be undone.": "\"{title}\" حذف کریں؟ اسے واپس نہیں لایا جا سکتا۔",
   "Delete conversation": "گفتگو حذف کریں",
+  "Denied: {target}": "مسترد ہوا: {target}",
   "Describe tool": "ٹول کی تفصیل دیں",
   "Desktop chat": "ڈیسک ٹاپ چیٹ",
   "Details:": "تفصیلات:",
@@ -246,4 +247,6 @@ export const UR: ChatDictionary = {
   "⚠ no renderer yet for component type “{type}”": "⚠ کمپوننٹ قسم ”{type}“ کے لیے ابھی رینڈرر نہیں",
   "⚠ unresolved ({reason})": "⚠ حل نہیں ہوا ({reason})",
   "⚠ dynamic (template) child lists are not implemented by this port": "⚠ اس عمل درآمد میں ٹیمپلیٹ پر مبنی متحرک ذیلی فہرستوں کی حمایت نہیں ہے",
+  "✓ Answered: {target}": "✓ جواب دیا گیا: {target}",
+  "✓ Approved: {target}": "✓ منظور ہوا: {target}",
 };

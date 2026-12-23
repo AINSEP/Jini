@@ -53,7 +53,7 @@ export const PLUGINS_DICT_PART_7: Record<string, Record<string, string>> = {
     // Agent Plugins "Add a plugin" tab (2026-10-06).
     "Add a plugin": "Добавить плагин",
     "Install a package you already have.": "Установите пакет, который у вас уже есть.",
-    "Install an Agent Plugin package from a .zip. New plugins stay off until you switch them on in Installed.": "Установите пакет плагина агента из .zip. Новые плагины остаются выключенными, пока вы не включите их на вкладке «Установлено».",
+    "Install an Agent Plugin package from a .zip. New plugins are switched on; a replaced or updated version keeps its on/off setting.": "Установите пакет плагина агента из .zip. Новые плагины включены; при замене или обновлении версии настройка включения сохраняется.",
     "Upload a .zip": "Загрузить .zip",
     "Drop a .zip here": "Перетащите .zip сюда",
     "An agent-plugins.org package with plugin.json at its top. Up to 32 MiB.": "Пакет agent-plugins.org с plugin.json в корне. До 32 МиБ.",
@@ -74,6 +74,11 @@ export const PLUGINS_DICT_PART_7: Record<string, Record<string, string>> = {
     "Plugin URL": "URL плагина",
     "Add from URL": "Добавить по URL",
     "{name} is already installed.": "{name} уже установлен.",
+    "{name} is installed and switched on.": "{name} установлен и включён.",
+    "Discard unsaved changes?": "Отменить несохранённые изменения?",
+    "Your changes to this note have not been saved.": "Изменения в этой заметке не сохранены.",
+    "Discard changes": "Отменить изменения",
+    "Keep editing": "Продолжить редактирование",
     "{name} is installed and switched off. Turn it on in Installed.": "{name} установлен и выключен. Включите его на вкладке «Установлено».",
     "The .zip is larger than the 32 MiB limit.": "Размер .zip превышает лимит 32 МиБ.",
     "The upload arrived damaged. Try again.": "Файл повредился при загрузке. Попробуйте ещё раз.",
@@ -111,6 +116,7 @@ export const PLUGINS_DICT_PART_7: Record<string, Record<string, string>> = {
     "Capabilities": "Возможности",
     "Hooks": "Хуки",
     "This plugin runs code with full access to this computer and every site on it.": "Этот плагин выполняет код с полным доступом к этому компьютеру и всем сайтам на нём.",
+    "The plugin publisher changed from {previousPublisher} to {newPublisher}.": "Издатель плагина сменился с {previousPublisher} на {newPublisher}.",
     "It stays off in every workspace until you turn it on.": "Он остаётся выключенным во всех рабочих пространствах, пока вы его не включите.",
     // AW-7 Tier 1 + plugin-conflicts install preview (2026-10-04).
     "Content type": "Тип контента",

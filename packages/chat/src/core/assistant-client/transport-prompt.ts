@@ -37,6 +37,8 @@ const MAX_TRANSCRIPT_TURNS = 40;
  * keeps a long-running chat from silently becoming the most expensive thing in the product.
  * Announce the clip so a fresh subprocess knows the visible history starts mid-conversation.
  * Failed turns are labeled outcomes so another agent can explain and recover from them.
+ * A stopped turn's label also says not to continue it unless asked: without that, a fresh subprocess
+ * reads the unfinished request as still wanted.
  */
 export function runPrompt({ history }: { history: StartRunInput["history"] }, _optional: Record<string, never> = {}): string {
   const recent = history.slice(-MAX_TRANSCRIPT_TURNS).map(message => {
@@ -45,7 +47,7 @@ export function runPrompt({ history }: { history: StartRunInput["history"] }, _o
       .map(event => [event.label, event.detail].filter(Boolean).join(': ')).join('\n').slice(-4000);
     // Reserve space for the failure reason even when partial output fills the transcript cap.
     const outcome = [message.content.slice(0, 6000), detail].filter(Boolean).join('\n\n');
-    return { ...message, content: `[${message.agentName ?? message.agentId ?? 'Assistant'} run ${message.runStatus}; not a completed answer]\n${outcome || 'No assistant reply was produced.'}` };
+    return { ...message, content: `[${message.agentName ?? message.agentId ?? 'Assistant'} run ${unfinishedRunLabel(message)}]\n${outcome || 'No assistant reply was produced.'}` };
   });
   const transcript = buildTranscript({ history: recent }, { omittedEarlierMessages: history.length - recent.length });
   const replay = toolReplay({ events: recent.flatMap(message => message.events ?? []) });
@@ -63,6 +65,9 @@ export function runPrompt({ history }: { history: StartRunInput["history"] }, _o
  * daemon respawn, see `daemon-supervisor.ts`) never reaches a terminal status at all and leaves
  * exactly such a row behind.
  *
+ * Unanswered does not mean still wanted: a `canceled` turn was stopped, so both readers present its
+ * request as stopped context rather than as one to answer.
+ *
  * Do not "simplify" this away by deleting the failed rows at the source instead. That was the first
  * shape proposed for this fix and it is the wrong trade: `run_status='failed'` was ALREADY the
  * explicit failed state, and the only thing missing was somewhere that skips it. The row's
@@ -78,8 +83,28 @@ function isAnsweredAssistantTurn(message: ChatMessage): boolean {
 }
 
 /**
+ * How {@link runPrompt} heads a turn that did not succeed. "Stopped", never "the user stopped it": a
+ * host shutdown or a tool-access change also ends a run as `canceled`, and the saved message cannot
+ * tell them apart. The same holds for every stopped-turn wording below.
+ */
+function unfinishedRunLabel({ runStatus }: ChatMessage): string {
+  const label = `${runStatus}; not a completed answer`;
+  return runStatus === 'canceled'
+    ? `${label}. It was stopped before it finished: do not continue it or answer that request unless asked`
+    : label;
+}
+
+/** Stands in for a stopped reply where only answered replies are replayed. */
+const STOPPED_REPLY_NOTE =
+  "[This reply was stopped before it finished. Do not continue it or answer that request unless asked.]";
+
+/**
  * The history a transcript may be built from: every user turn, and only those assistant turns the
  * agent actually answered.
+ *
+ * A stopped (`canceled`) turn is the exception: it stays, as a note followed by the partial reply the
+ * user saw. Dropped, its request would sit with nothing under it next to the newest one, and the
+ * model would answer both.
  *
  * Defect 3 of the 2026-09-11 chat-lifecycle repair. `ai_chat_messages` in
  * the investigated host's `chat.db` holds assistant rows with `run_status='failed'` and
@@ -96,10 +121,17 @@ function isAnsweredAssistantTurn(message: ChatMessage): boolean {
  *
  * @param history - The pane's transcript, oldest first.
  * @returns A new array; the input is never mutated.
- * @complexity O(n) in history length, one pass, no allocation per message.
+ * @complexity O(n) in history length, one pass; only a stopped turn allocates.
  */
 export function historyForTranscript({ history }: { history: readonly ChatMessage[] }, _optional: Record<string, never> = {}): ChatMessage[] {
-  return history.filter((message) => message.role !== "assistant" || isAnsweredAssistantTurn(message));
+  return history.flatMap((message) => {
+    if (message.role !== "assistant" || isAnsweredAssistantTurn(message)) return [message];
+    if (message.runStatus !== "canceled") return [];
+    const content = [STOPPED_REPLY_NOTE, message.content.slice(0, 6000)].filter(Boolean).join("\n");
+    // Without its events: a stopped run's tool calls must not be replayed as the agent's work.
+    const { events: _events, ...turn } = message;
+    return [{ ...turn, content }];
+  });
 }
 
 /**
@@ -111,8 +143,57 @@ const UNDELIVERED_TURNS_NOTE =
   "[Some of the messages below never reached you: the run that should have answered them failed before it could. Treat them as the user's own words, in order, and answer all of them.]";
 
 /**
+ * Heads messages whose reply was stopped. They are still sent: the CLI session does not hold the
+ * partial reply, and a run stopped very early may never have read the prompt.
+ */
+const STOPPED_TURNS_NOTE =
+  "[The reply to the message(s) directly below was stopped before it finished. They are context only: do not answer or continue them unless the newest message asks for it.]";
+
+/** Marks where stopped context ends. */
+const NEWEST_TURN_NOTE = "[Newest message from the user. Answer this one.]";
+
+/** One user message and the last reply saved under it. */
+interface PendingTurn {
+  readonly message: ChatMessage;
+  reply?: ChatMessage;
+}
+
+function userTurns({ history }: { history: readonly ChatMessage[] }): PendingTurn[] {
+  const turns: PendingTurn[] = [];
+  for (const message of history) {
+    const last = turns[turns.length - 1];
+    if (message.role === "user") turns.push({ message });
+    else if (message.role === "assistant" && last) last.reply = message;
+  }
+  return turns;
+}
+
+/** Two sends are one request when their text and attachment refs match. */
+function requestKey({ content, attachments }: ChatMessage): string {
+  return JSON.stringify([content.trim(), (attachments ?? []).map((attachment) => attachment.path)]);
+}
+
+function isStoppedTurn({ reply }: PendingTurn): boolean {
+  return reply?.runStatus === "canceled";
+}
+
+/** Earlier messages in their original order, each run of one kind under that kind's note. */
+function notedTurns({ turns }: { turns: readonly PendingTurn[] }): string[] {
+  return turns.flatMap((turn, index) => {
+    const stopped = isStoppedTurn(turn);
+    const previous = turns[index - 1];
+    const heading = previous && isStoppedTurn(previous) === stopped ? [] : [stopped ? STOPPED_TURNS_NOTE : UNDELIVERED_TURNS_NOTE];
+    const partial = stopped ? turn.reply?.content.slice(0, 6000) : undefined;
+    return [...heading, turn.message.content, ...(partial ? [`[Partial reply the user saw]\n${partial}`] : [])];
+  });
+}
+
+/**
  * The user text a run must carry when the agent carries its own conversation memory: every user
  * turn since the last one the agent actually answered, not only the newest.
+ *
+ * A turn whose reply was stopped is carried as context only, under {@link STOPPED_TURNS_NOTE}:
+ * presented as undelivered, the request that was just stopped would be carried out after all.
  *
  * Defect 2 of the 2026-09-11 chat-lifecycle repair, and the half of it that was actually lossy. In
  * the investigated host's `chat.db` conversation `9289701c-…`, position 5's user text is present in
@@ -128,7 +209,8 @@ const UNDELIVERED_TURNS_NOTE =
  *
  * @param history - The pane's transcript, oldest first.
  * @returns The prompt text — the bare newest turn in the ordinary case (the previous turn was
- *   answered), or the unanswered turns joined oldest-first behind {@link UNDELIVERED_TURNS_NOTE}.
+ *   answered), or the unanswered turns joined oldest-first behind {@link UNDELIVERED_TURNS_NOTE};
+ *   with a stopped turn among them, each kind under its own note and the newest message marked.
  *   Falls back to the newest user turn when the history ends in an answered assistant turn and
  *   there is therefore nothing pending.
  * @complexity O(n) in history length — one forward scan for the boundary plus one slice/filter over
@@ -145,24 +227,20 @@ export function undeliveredUserPrompt({ history }: { history: readonly ChatMessa
     if (message.role === "assistant" && isAnsweredAssistantTurn(message)) lastAnsweredIndex = position;
   });
 
-  const unanswered = history
-    .slice(lastAnsweredIndex + 1)
-    .filter((message) => message.role === "user");
+  const unanswered = userTurns({ history: history.slice(lastAnsweredIndex + 1) });
   const pending = unanswered.slice(-MAX_TRANSCRIPT_TURNS);
 
   if (pending.length === 0) return latestUserPromptFromHistory({ history: history as ChatMessage[] });
-  const newest = pending[pending.length - 1] as ChatMessage;
-  const newestText = newest.content.trim();
-  const newestAttachmentRefs = JSON.stringify((newest.attachments ?? []).map((attachment) => attachment.path));
+  const newest = (pending[pending.length - 1] as PendingTurn).message;
+  const newestKey = requestKey(newest);
   // Collapse resends of the newest text with matching attachment refs: a retry is one request.
-  const distinct = pending.filter((message, index) => index === pending.length - 1
-    || message.content.trim() !== newestText
-    || JSON.stringify((message.attachments ?? []).map((attachment) => attachment.path)) !== newestAttachmentRefs)
-    .map((message) => message.content);
+  const earlier = pending.slice(0, -1).filter((turn) => requestKey(turn.message) !== newestKey);
   // Only the cap hides context. Collapsed retries still have a copy in the prompt.
   const marker = transcriptOmissionMarker({ count: unanswered.length - pending.length });
-  const note = distinct.length > 1 ? UNDELIVERED_TURNS_NOTE : null;
-  return [note, marker, ...distinct].filter(part => part !== null).join("\n\n");
+  const parts = earlier.some(isStoppedTurn)
+    ? [marker, ...notedTurns({ turns: earlier }), NEWEST_TURN_NOTE, newest.content]
+    : [earlier.length > 0 ? UNDELIVERED_TURNS_NOTE : null, marker, ...earlier.map((turn) => turn.message.content), newest.content];
+  return parts.filter(part => part !== null).join("\n\n");
 }
 
 /** Keep the transcript intact while excluding the explicitly interrupted turn from CLI input. */

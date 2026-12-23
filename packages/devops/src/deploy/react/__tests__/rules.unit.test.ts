@@ -86,6 +86,11 @@ it.each([
   expect(publishRunStatusLabelKey({ run: { status, ...(ok === undefined ? {} : { result: { ok } }) } })).toBe(publishLabel);
 });
 
+it('labels a partial publish with a warning', () => {
+  expect(runStatusTone({ status: 'completed' }, { ok: 'partial' })).toBe('warning');
+  expect(publishRunStatusLabelKey({ run: { status: 'completed', result: { ok: 'partial' } } })).toBe('Partially published');
+});
+
 it('treats omitted required values as incomplete but permits omitted optional fields', () => {
   const fields = [{ name: 'repository', label: 'Repository', required: true }, { name: 'branch', label: 'Branch', required: false }];
   expect(requiredFieldsFilled({ fields, values: {} })).toBe(false);

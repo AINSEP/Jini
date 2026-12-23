@@ -62,6 +62,7 @@ export const AR: ChatDictionary = {
   "Default": "افتراضي",
   "Delete \"{title}\"? This cannot be undone.": "هل تريد حذف \"{title}\"؟ لا يمكن التراجع عن هذا الإجراء.",
   "Delete conversation": "حذف المحادثة",
+  "Denied: {target}": "تم الرفض: {target}",
   "Describe tool": "وصف الأداة",
   "Desktop chat": "محادثة سطح المكتب",
   "Details:": "التفاصيل:",
@@ -246,4 +247,6 @@ export const AR: ChatDictionary = {
   "⚠ no renderer yet for component type “{type}”": "⚠ لا يوجد عارض بعد لنوع المكوّن «{type}»",
   "⚠ unresolved ({reason})": "⚠ لم يُحلّ ({reason})",
   "⚠ dynamic (template) child lists are not implemented by this port": "⚠ هذا التنفيذ لا يدعم قوائم العناصر الفرعية الديناميكية المستندة إلى القوالب",
+  "✓ Answered: {target}": "✓ تمت الإجابة: {target}",
+  "✓ Approved: {target}": "✓ تمت الموافقة: {target}",
 };

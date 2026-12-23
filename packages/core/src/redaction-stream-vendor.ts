@@ -20,6 +20,8 @@ const SEPARATORS = new RegExp(KEY_SEPARATOR, 'y');
 const OPEN_UNIT = new RegExp(keyUnit({ end: false }), 'y');
 const LAST_UNIT = new RegExp(keyUnit({ end: true }), 'y');
 const LEADING_KEY_CHARS = new RegExp(String.raw`^${KEY_CHAR}*(?:\.\.\.|…)?`);
+/** A line number whose divider has not arrived, or whose dash may belong to an END line. */
+const OPEN_LINE_NUMBER = /^\d{1,20}(?: ?|-{1,6}(?:E(?:ND?)?)?)$/;
 const PARTIAL_ELLIPSIS = /^\.{1,2}$/;
 /** A run that is key text whatever follows it. */
 const SURE_RUN = new RegExp(`^(?:(?:MI|MH|MC|b3Bl)${KEY_CHAR}*|${KEY_CHAR}{16,})$`);
@@ -123,9 +125,17 @@ function stepOpenLine(state: State, key: Key, at: number, final: boolean): strin
   return last > 0 ? mask(state, key, at + last) : endKey(state, key);
 }
 
+/** Digits at the start of a line that could still turn into a line number. They may only wait within
+ * the hold limit. */
+function lineNumberArriving(state: State, at: number, final: boolean): boolean {
+  if (final || state.held.length >= state.limit) return false;
+  return OPEN_LINE_NUMBER.test(state.held.slice(at)) && /(?:\n|\\n)[ \t]*$/.test(state.held.slice(0, at));
+}
+
 function stepKey(state: State, key: Key, final: boolean): string | undefined {
   if (key.midRun && !skipRun(state, key)) return final ? endKey(state, key) : undefined;
   const at = matchAt(SEPARATORS, state.held, 0);
+  if (lineNumberArriving(state, at, final)) return undefined;
   if (state.held.startsWith(key.footer, at)) {
     const marker = mask(state, key, at + key.footer.length);
     state.key = undefined;

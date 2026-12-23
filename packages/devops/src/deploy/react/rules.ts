@@ -5,6 +5,7 @@ import type { ExportRunSnapshot } from "@jini-ai/core/contracts/site/export-run"
 import type { AdminPublishTargetField, AdminPublishTargetCredentialSpec, AdminPublishTargetDescriptor } from "@jini-ai/core/contracts/site/deployment-admin";
 export type { AdminPublishTargetField, AdminPublishTargetCredentialSpec, AdminPublishTargetDescriptor } from "@jini-ai/core/contracts/site/deployment-admin";
 import { trimChars } from "@jini-ai/core/primitives";
+import { agentHandleSegment } from "@jini-ai/core/agent-handles";
 
 /**
  * @file Pure data and computation for the Deployment panel — no React, no fetch, no `t()` calls
@@ -206,8 +207,10 @@ export function credentialFieldHandleId(
   { providerId, fieldName, tokenField, asciiSlug }: { providerId: string; fieldName: string; tokenField: string; asciiSlug: Parameters<typeof fieldNameHandleSegment>[0]["asciiSlug"] },
   _options = {},
 ): string {
-  if (fieldName === tokenField) return `deployment-static-site-credentials-token-${providerId}`;
-  return `deployment-static-site-credentials-${fieldName === "accountId" ? "account" : fieldNameHandleSegment({ fieldName, asciiSlug })}-${providerId}`;
+  // A provider id is host data and may hold characters a handle cannot.
+  const provider = agentHandleSegment({ value: providerId });
+  if (fieldName === tokenField) return `deployment-static-site-credentials-token-${provider}`;
+  return `deployment-static-site-credentials-${fieldName === "accountId" ? "account" : fieldNameHandleSegment({ fieldName, asciiSlug })}-${provider}`;
 }
 
 /** How a host's credential is named mid-sentence: its token field's own label ("API token",
@@ -340,11 +343,12 @@ export function ownerPasswordLabelKey({ defaultOwnerPasswordUnsafe, copy }: { de
  *  routes failed, or a publish `StaticPublishOutcome` with `ok: false`). @complexity O(1). */
 export function runStatusTone(
   { status }: { status: "idle" | "running" | "completed" | "errored" },
-  { ok = true }: { ok?: boolean | undefined } = {},
+  { ok = true }: { ok?: boolean | 'partial' | undefined } = {},
 ): "neutral" | "warning" | "ok" | "error" {
   if (status === "idle") return "neutral";
   if (status === "running") return "warning";
   if (status === "errored") return "error";
+  if (ok === 'partial') return "warning";
   return ok === false ? "error" : "ok";
 }
 
@@ -363,11 +367,16 @@ export function exportRunStatusLabelKey({ run }: { run: Pick<ExportRunSnapshot, 
  *  {@link exportRunStatusLabelKey} documents, and the same `result.ok` distinction for a completed
  *  run that nonetheless failed (bad config, no credential, a rejected provider call — see
  *  `StaticPublishOutcome`'s own `code` union). @complexity O(1). */
-export function publishRunStatusLabelKey({ run }: { run: { status: "idle" | "running" | "completed" | "errored"; result?: { ok: boolean } } | undefined }, _options = {}): string {
+export function publishRunStatusLabelKey({ run }: { run: { status: "idle" | "running" | "completed" | "errored"; result?: { ok: boolean | 'partial' } } | undefined }, _options = {}): string {
   const status = run?.status ?? "idle";
   const fixedLabel = PUBLISH_RUN_FIXED_LABEL_KEYS[status];
   if (fixedLabel) return fixedLabel;
-  return run?.result?.ok === false ? "Publish failed" : "Published";
+  switch (run?.result?.ok) {
+    case true: return "Published";
+    case false: return "Publish failed";
+    case 'partial': return "Partially published";
+    default: return "Publish finished";
+  }
 }
 
 /** The statuses whose label does not depend on the run's result. */

@@ -1,3 +1,19 @@
+## 0.7.49
+
+- Allow the visitor assistant to set published checkboxes, radio buttons and switches with the same confirmation as a text field edit.
+
+- Register saved-chart tools when a host omits optional search and replacement capabilities.
+
+- Allow participating chart stores to replace data at the current revision and search words across chart titles and metadata.
+
+- Let hosts accept additional skill notice files and report selected metadata and requested tools during installation.
+
+- A visitor page tool now refuses a published element when clicking it would also activate a control around it, such as the checkbox an enclosing label belongs to.
+
+- A visitor `page.click` now refuses checkboxes, radios and switches, including through their labels, and names `page.set_checked`, which asks for confirmation. Drivers without a publication are unchanged.
+
+- A visitor `page.set_checked` now refuses to select a radio when doing so would clear a checked radio that the page did not publish for filling.
+
 ## 0.7.48
 
 - Route one-shot render receipts separately from interactive surface answers.

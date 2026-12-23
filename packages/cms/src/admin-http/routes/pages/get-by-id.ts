@@ -26,7 +26,7 @@ export interface PageEmbedSummary { plugin: string; component: string; displayNa
 export interface PageGetRouteDeps {
   workspaceId: string;
   /** The host's id-or-slug post lookup (throws its own not-found error for an unknown key). */
-  readPage: (required: { workspaceId: string; idOrSlug: string }) => Promise<{ post: AdminPageRecord }>;
+  readPage: (required: { workspaceId: string; idOrSlug: string }) => Promise<{ post: AdminPageRecord; everPublished?: boolean }>;
   /** The host's admin post DTO. Method syntax: the host binds it with its own, richer row type. */
   toAdminPageResponse(required: { post: AdminPageRecord }): object;
   isPostNotFound: (required: { err: unknown }) => boolean;
@@ -55,6 +55,11 @@ async function pagePluginEmbeds(required: { html: string; workspaceId: string; r
   });
 }
 
+function withPublicationHistory(response: object, everPublished: boolean | undefined): object {
+  if (everPublished === undefined || !("post" in response) || typeof response.post !== "object" || response.post === null) return response;
+  return { ...response, post: { ...response.post, everPublished } };
+}
+
 /**
  * GET one page (SPEC-002 api.spec.md `PAGE_GET`) — the host's id-or-slug post lookup (same `post`
  * table and repo the posts by-id route uses, but id-or-slug rather than id-only: the Pages editor URL
@@ -79,10 +84,10 @@ export const pageGetRoute = defineJsonRoute<{ idOrSlug: string }, object, PageGe
   handle: async ({ input, deps, authorize }) => {
     await authorizePageRead({ authorize });
     try {
-      const { post } = await deps.readPage({ workspaceId: deps.workspaceId, idOrSlug: input.idOrSlug });
+      const { post, everPublished } = await deps.readPage({ workspaceId: deps.workspaceId, idOrSlug: input.idOrSlug });
       // Kind mismatch — treated identically to not-found (api.spec.md §6/§7).
       if (post.kind !== "page") rejectRoute({ status: 404, error: `page '${input.idOrSlug}' was not found`, code: "ENTRY_NOT_FOUND" });
-      const response = deps.toAdminPageResponse({ post });
+      const response = withPublicationHistory(deps.toAdminPageResponse({ post }), everPublished);
       const pluginEmbeds = await pagePluginEmbeds({ html: post.bodyHtml ?? "", workspaceId: deps.workspaceId, runtime: deps.pluginExports() });
       return ok({ value: pluginEmbeds.length ? { ...response, pluginEmbeds } : response });
     } catch (err) {

@@ -72,7 +72,7 @@ async function fixture() {
     readPdf: async () => ({ bytes, name: 'Original.pdf' }), invokeAsUser: async () => {},
   });
   registerPdfAgentCommands({ registry, api, library, allowed: () => true });
-  const review = vi.fn(async () => true);
+  const review = vi.fn<NonNullable<Parameters<typeof runPdfCommand>[3]>>(async () => true);
   const run = (tool: string, input: unknown) => runPdfCommand(definitions.get(tool)!, input, { actor: 'agent' }, review);
   return { db, bytes, signing, library, beforePublish, review, run, kernel };
 }
@@ -96,6 +96,23 @@ test('draft filling runs without a card and stale signing requests fail before r
     const restored = signing.state({ id }).draft;
     expect(restored.revision).toBe(3);
     expect(restored.fields[0]!.value).toBeUndefined();
+  } finally { db.close(); }
+});
+
+test('signing reports explicit approval outcomes without applying the command', async () => {
+  const { db, signing, run, review } = await fixture();
+  try {
+    await signing.update({ id, revision: 0, change: { action: 'add', fields: [{ ...position, kind: 'signature' }] } });
+    signing.adopt({ appearance: { kind: 'type', name: 'Sam Rivera', initials: 'SR', font: 'Allura' } });
+    review.mockResolvedValueOnce({ accepted: false, reason: 'expired' });
+    await expect(run('pdf.fill_and_sign', { id, revision: 1 })).rejects.toMatchObject({
+      code: 'APPROVAL_EXPIRED', status: 'expired', message: 'Command approval expired.',
+    });
+    review.mockResolvedValueOnce({ accepted: false, reason: 'declined' });
+    await expect(run('pdf.fill_and_sign', { id, revision: 1 })).rejects.toMatchObject({
+      code: 'APPROVAL_DECLINED', status: 'declined', message: 'Command approval was declined.',
+    });
+    expect(signing.state({ id }).draft.revision).toBe(1);
   } finally { db.close(); }
 });
 

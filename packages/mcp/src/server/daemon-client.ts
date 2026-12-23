@@ -18,6 +18,8 @@ const DEFAULT_TIMEOUT_MS = 15_000;
 /** Cap on a daemon response body. Comfortably larger than any real status/run envelope, small enough to bound worst-case memory from a hostile/broken daemon. */
 const DEFAULT_MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
 
+type DaemonConflict = { kind: 'conflict'; message: string; action: string };
+
 /**
  * Thrown for a non-2xx daemon response. `status` lets a tool distinguish an unsupported route (404)
  * from other failures without pattern-matching the public error message.
@@ -26,11 +28,13 @@ export class DaemonHttpError extends Error {
   readonly status: number;
   readonly code: string | undefined;
   readonly commandRecovery?: CommandInputRecovery;
-  constructor({ message, status }: { message: string; status: number }, { code, commandRecovery }: { code?: string | undefined; commandRecovery?: CommandInputRecovery } = {}) {
+  readonly conflict?: DaemonConflict;
+  constructor({ message, status }: { message: string; status: number }, { code, commandRecovery, conflict }: { code?: string | undefined; commandRecovery?: CommandInputRecovery; conflict?: DaemonConflict } = {}) {
     super(message);
     this.status = status;
     this.code = code;
     if (commandRecovery) this.commandRecovery = commandRecovery;
+    if (conflict) this.conflict = conflict;
     this.name = 'DaemonHttpError';
   }
 }
@@ -198,8 +202,24 @@ function daemonHttpError({ resp, data }: { resp: Response; data: unknown }, opti
   if (receipt !== undefined && daemonResponseAuthenticated({ resp, options })) {
     return new RecordedDaemonHttpError(required, receipt);
   }
-  const commandRecovery = daemonCommandRecovery({ resp, code, details: envelope?.details });
-  return new DaemonHttpError(required, { code, ...(commandRecovery ? { commandRecovery } : {}) });
+  return new DaemonHttpError(required, { code, ...daemonRefusalDetails({ resp, code, details: envelope?.details }, options) });
+}
+
+function daemonRefusalDetails(
+  input: { resp: Response; code: string | undefined; details: unknown }, options: DaemonRequestOptions,
+) {
+  const commandRecovery = daemonCommandRecovery(input);
+  const conflict = readDaemonConflict(input, options);
+  return { ...(commandRecovery ? { commandRecovery } : {}), ...(conflict ? { conflict } : {}) };
+}
+
+function readDaemonConflict(
+  { resp, code, details }: { resp: Response; code: string | undefined; details: unknown }, options: DaemonRequestOptions,
+): DaemonConflict | undefined {
+  if (resp.status !== 409 || resp.redirected || code !== 'CONFLICT' || typeof details !== 'object' || details === null) return undefined;
+  const { kind, message, action } = details as Partial<DaemonConflict>;
+  if (kind !== 'conflict' || typeof message !== 'string' || typeof action !== 'string') return undefined;
+  return { kind, message: safeDiagnostic({ text: message }, options), action: safeDiagnostic({ text: action }, options) };
 }
 
 function daemonCommandRecovery({ resp, code, details }: { resp: Response; code: string | undefined; details: unknown }) {

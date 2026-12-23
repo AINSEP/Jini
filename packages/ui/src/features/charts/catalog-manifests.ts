@@ -42,6 +42,7 @@ function specDescription({ kinds }: { kinds: readonly ChartKind[] }, _options: R
     : 'No chart provider is enabled, so the data shows as a table.';
   return 'Any chart from one neutral spec, with one or more series: { spec: { kind, data: rows, categoryKey, '
     + 'series: [{ key, label? }] } }. Every row carries the category and a number (or null) for every series key. '
+    + 'For percentages, set spec.format.style to "percent" and pass fractions such as 0.0312 for 3.12%. '
     + `Set spec.provider to prefer one provider. ${drawn}`;
 }
 

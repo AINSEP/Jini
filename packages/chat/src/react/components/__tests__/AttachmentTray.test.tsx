@@ -23,6 +23,25 @@ describe('AttachmentTray', () => {
     expect(container.querySelector('[data-agent-element]')).toBeNull();
   });
 
+  it('scrolls to a newly staged attachment without taking focus from the composer', () => {
+    const attachments = Array.from({ length: 5 }, (_, index) => ({ path: `file-${index}`, name: `File ${index}`, kind: 'file' as const }));
+    const onRemove = vi.fn();
+    const composer = (files: typeof attachments) => <><textarea aria-label="Message" /><AttachmentTray attachments={files} onRemove={onRemove} /></>;
+    const { rerender } = render(composer(attachments.slice(0, 4)));
+    const tray = screen.getByTestId('composer-attachment-tray');
+    Object.defineProperties(tray, { scrollHeight: { value: 124 }, clientHeight: { value: 88 } });
+    const input = screen.getByRole('textbox');
+    input.focus();
+
+    rerender(composer(attachments));
+    expect(tray.scrollTop).toBe(124);
+    expect(input).toHaveFocus();
+
+    tray.scrollTop = 0;
+    rerender(composer(attachments.slice(0, 4)));
+    expect(tray.scrollTop).toBe(0);
+  });
+
   it('shows a spinning placeholder chip while an upload runs, and drops it when done', () => {
     const { rerender } = render(<AttachmentTray attachments={[]} onRemove={() => {}} uploading />);
     const chip = screen.getByTestId('attachment-uploading-chip');

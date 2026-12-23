@@ -6,7 +6,7 @@ import type { AgentPluginInstallController } from "./hooks/use-agent-plugin-inst
 
 /**
  * The Agent Plugins "Add a plugin" tab: upload one `.zip` (drop or pick) or a picked folder (zipped
- * in the browser), installed switched off.
+ * in the browser). A first install is switched on; a replaced version keeps its on/off state.
  * "From a URL" is shown disabled as Coming soon: the server has no fetch-and-install route yet, so
  * a working-looking field would be one the operator tries and fails. State lives in
  * `use-agent-plugin-install.hooks.ts`; the card is the shared `InstallTabCard` Skills and Plugins

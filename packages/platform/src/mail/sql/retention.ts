@@ -9,7 +9,7 @@ export const MAIL_CAPTURE_RETENTION_MS = 7 * 24 * 60 * 60_000;
 export const MAIL_RETENTION_INTERVAL_MS = 60_000;
 
 /** The clock and both windows a purge pass reads; each defaults to the owner policy above. */
-export interface MailRetentionOptions { now?: () => number; activityRetentionMs?: number; captureRetentionMs?: number }
+export interface MailRetentionOptions { now?: () => number; activityRetentionMs?: number; captureRetentionMs?: number; storeErrorMessage?: boolean }
 
 /** One atomic privacy pass; the clock and the windows are injected for deterministic boundary tests.
  * Rows strictly older than their window are expired, across every workspace (owner process pass).
@@ -18,6 +18,7 @@ export async function purgeExpiredMail<DB>({ db }: MailRepoDeps<DB>, options: Ma
   const now = options.now ?? Date.now;
   const activityBefore = new Date(now() - (options.activityRetentionMs ?? MAIL_ACTIVITY_RETENTION_MS)).toISOString();
   const captureBefore = new Date(now() - (options.captureRetentionMs ?? MAIL_CAPTURE_RETENTION_MS)).toISOString();
+  const clearErrorMessage = options.storeErrorMessage === true ? sql`, error_message = NULL` : sql``;
   await db.transaction(async () => {
     await db.execute(sql`DELETE FROM mail_capture WHERE created_at < ${captureBefore}`);
     await db.execute(sql`DELETE FROM mail_activity_attempts WHERE created_at < ${activityBefore}`);
@@ -26,7 +27,7 @@ export async function purgeExpiredMail<DB>({ db }: MailRepoDeps<DB>, options: Ma
     await db.execute(sql`DELETE FROM mail_send_ledger WHERE created_at < ${activityBefore}
       AND updated_at < ${activityBefore} AND outcome IN ('sent', 'failed', 'unknown')`);
     // In-flight reservations cannot be deleted: that would authorize a duplicate delivery.
-    await db.execute(sql`UPDATE mail_send_ledger SET activity_retained = 0, provider_message_id = NULL, error_code = NULL
+    await db.execute(sql`UPDATE mail_send_ledger SET activity_retained = 0, provider_message_id = NULL, error_code = NULL${clearErrorMessage}
       WHERE created_at < ${activityBefore} AND activity_retained = 1`);
     // Keep verified event IDs and suppression state; discard completed feedback's activity metadata.
     await db.execute(sql`UPDATE mail_feedback_inbox SET recipient = '', provider_message_id = '', occurred_at = received_at

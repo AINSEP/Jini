@@ -1,3 +1,7 @@
+## 0.7.49
+
+- Format fractional chart values as percentages on axes, labels, and tooltips with an optional percent style.
+
 ## 0.7.48
 
 - - `openAppTrace({ appName, dataDir, development })` opens a host's own SQLite trace file: on in

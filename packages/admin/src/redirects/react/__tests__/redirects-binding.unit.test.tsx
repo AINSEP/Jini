@@ -193,7 +193,7 @@ describe('redirects leaf components', () => {
     const useRedirectsHook = () => ({ ...useWiredRedirects(), rowMenuHandles: [] });
     render(scope({ api, children: <RedirectsPage useRedirectsHook={useRedirectsHook} /> }));
     expect(await screen.findByText('/old')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Load hits' })).not.toHaveAttribute('data-agent-element');
+    expect(screen.getByRole('button', { name: 'Load hits: /old' })).not.toHaveAttribute('data-agent-element');
   });
 
   it('reports an import parse error and lists each failed item without a created list', () => {

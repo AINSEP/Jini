@@ -185,18 +185,35 @@ test("a placement request after the editor has detached does not mint a placemen
   expect(live.commands.insertWidgetEmbed.mock.calls).toEqual([]);
 });
 
-test("the open menu closes on Escape and on a press outside it, not on one inside", () => {
+test("outside controls take focus while Escape and presses on the page return it to Embed", () => {
   const control: WidgetAddControlState = { pickerType: null, error: null, setPickerType: () => {}, handleUseExisting: () => {}, handleCreateNew: () => {} };
   const setOpen = vi.fn();
   const state: EmbedInsertControlState = {
     open: true, setOpen, widgetMode: false, setWidgetMode: vi.fn(), mediaPicking: false, setMediaPicking: vi.fn(),
     formControl: control, menuControl: control, galleryControl: control, insertWidget: vi.fn(),
   };
-  render(<EmbedInsertControl editor={editor()} useEmbed={() => state} useAdminLocaleHook={() => "en"} translate={({ key }) => key} agentHandleAttributes={agentHandle}
-    MediaPickerDialog={() => null} WidgetPickerDialog={() => null} WidgetSelectionDialog={() => null} />);
+  render(<>
+    <EmbedInsertControl editor={editor()} useEmbed={() => state} useAdminLocaleHook={() => "en"} translate={({ key }) => key} agentHandleAttributes={agentHandle}
+      MediaPickerDialog={() => null} WidgetPickerDialog={() => null} WidgetSelectionDialog={() => null} />
+    <input aria-label="Other field" />
+  </>);
   fireEvent.pointerDown(screen.getByRole("menuitem", { name: "Form" }));
   expect(setOpen).not.toHaveBeenCalled();
-  fireEvent.pointerDown(document.body);
+  const trigger = screen.getByRole("button", { name: "Embed" });
+  trigger.blur();
+  const outsidePress = new Event("pointerdown", { bubbles: true, cancelable: true });
+  fireEvent(document.body, outsidePress);
+  // The body cannot take focus, so the press is cancelled and focus lands on Embed.
+  expect(outsidePress.defaultPrevented).toBe(true);
+  expect(document.activeElement).toBe(trigger);
+  trigger.blur();
+  const field = screen.getByRole("textbox", { name: "Other field" });
+  const inputPress = new Event("pointerdown", { bubbles: true, cancelable: true });
+  fireEvent(field, inputPress);
+  // Left uncancelled, so the browser's own pointer action can focus the input.
+  expect(inputPress.defaultPrevented).toBe(false);
+  expect(trigger).not.toHaveFocus();
   fireEvent.keyDown(document, { key: "Escape" });
-  expect(setOpen.mock.calls).toEqual([[false], [false]]);
+  expect(document.activeElement).toBe(trigger);
+  expect(setOpen.mock.calls).toEqual([[false], [false], [false]]);
 });

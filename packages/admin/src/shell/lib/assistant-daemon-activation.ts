@@ -1,3 +1,5 @@
+import { readAdminErrorBody } from "../../core/transport/error-body.js";
+
 /** The slice of the host's frontend-session bridge this binding drives (structural, not a library import). */
 export interface PageBindingBridge {
   rebind(required: { signal?: AbortSignal | undefined }, optional?: Record<string, never>): Promise<unknown>;
@@ -26,19 +28,20 @@ export async function activateAssistantDaemon(
   });
   if (!response.ok) {
     // A non-JSON refusal still surfaces the HTTP status and recovery guidance below.
-    const body = await response.json().catch((cause: unknown) => {
+    const body: unknown = await response.json().catch((cause: unknown) => {
       if (cause instanceof SyntaxError) return undefined;
       throw new Error(`The assistant could not read its page service response (HTTP ${response.status}). Reload this admin page, then retry your message.`, { cause });
-    }) as { error?: unknown; code?: unknown; detail?: unknown } | undefined;
+    });
     throw new Error(activationRefusalMessage({ status: response.status, body }));
   }
 }
 
 /** Format only the server's public refusal fields; empty/malformed payloads retain HTTP recovery guidance. */
-function activationRefusalMessage({ status, body }: { status: number; body: { error?: unknown; code?: unknown; detail?: unknown } | undefined }, _optionalArgs = {}): string {
-  const reason = typeof body?.error === "string" && body.error.trim() ? body.error
+function activationRefusalMessage({ status, body }: { status: number; body: unknown }, _optionalArgs = {}): string {
+  const { message, code, detail } = readAdminErrorBody(body);
+  const reason = typeof message === "string" && message.trim() ? message
     : `The assistant service returned HTTP ${status}. Restart the site or the app.`;
-  const details = [body?.code, body?.detail].filter((value): value is string => typeof value === 'string' && value.length > 0);
+  const details = [code, detail].filter((value): value is string => typeof value === 'string' && value.length > 0);
   return details.length ? `${reason}\nDetails: HTTP ${status}; ${details.join('; ')}` : reason;
 }
 

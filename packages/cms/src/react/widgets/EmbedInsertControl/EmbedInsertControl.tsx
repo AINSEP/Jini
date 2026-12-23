@@ -186,6 +186,19 @@ function WidgetShortcutPicker<Type extends string>(props: {
   );
 }
 
+const POINTER_FOCUS_TARGETS = [
+  'a[href]', 'area[href]', 'button', 'input:not([type="hidden"])', 'select', 'textarea',
+  'summary', 'iframe', 'audio[controls]', 'video[controls]', '[tabindex]', '[contenteditable]:not([contenteditable="false"])',
+].join(',');
+
+function canMovePointerFocus(event: Event): boolean {
+  return event.composedPath().some(target => {
+    if (!(target instanceof Element) || target.matches(':disabled') || target.closest('[inert]')) return false;
+    if (target instanceof HTMLLabelElement) return target.control !== null && !target.control.matches(':disabled');
+    return target.matches(POINTER_FOCUS_TARGETS);
+  });
+}
+
 /**
  * The toolbar's single "Embed" trigger — opens a small inline menu of four choices (Media, Form,
  * Menu, Widget…) in place of the old separate Media/Insert-widget buttons.
@@ -207,9 +220,12 @@ export function EmbedInsertControl<Type extends string>({ useEmbed, agentHandle:
   const state = useEmbed({ editor: props.editor });
   const { open, setOpen, setWidgetMode, setMediaPicking, formControl, menuControl, galleryControl } = state;
   const containerRef = useRef<HTMLSpanElement>(null);
-  useEmbedMenuDismissHook({ open, containerRef, onDismiss: ({ escaped }) => {
+  useEmbedMenuDismissHook({ open, containerRef, onDismiss: ({ outsidePress }) => {
     setOpen(false);
-    if (escaped) triggerRef.current?.focus();
+    if (outsidePress && canMovePointerFocus(outsidePress)) return;
+    // The browser would move focus to the page body after a press with no focusable target.
+    outsidePress?.preventDefault();
+    triggerRef.current?.focus();
   } });
 
   if (!props.editor) return null;

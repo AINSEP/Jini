@@ -151,6 +151,31 @@ describe('page.drag', () => {
 });
 
 describe('page.set_checked', () => {
+  it('exposes the visitor tool for published checkboxes, radios and switches only', async () => {
+    root.dataset.agentPublication = 'published';
+    node('switch').addEventListener('click', () => node('switch').setAttribute('aria-checked', 'true'));
+    node('notes').insertAdjacentHTML('afterend', `
+      <input type="checkbox" data-agent-element="disabled" disabled>
+      <input type="checkbox" data-agent-element="unpublished">
+      <button type="button" role="switch" name="secret_token" aria-checked="false" data-agent-element="protected">Protected</button>`);
+    const port = page({ publication: { revision: 'published', elements: [
+      { handle: 'check', action: 'fill' }, { handle: 'radio', action: 'fill' },
+      { handle: 'switch', action: 'fill' }, { handle: 'entry', action: 'fill' },
+      { handle: 'disabled', action: 'fill' }, { handle: 'protected', action: 'fill' },
+    ] } });
+    expect(port.capabilityIds).toContain('page.set_checked');
+    const change = (handle: string) => port.execute({ capabilityId: 'page.set_checked', input: { handle, checked: true } });
+    for (const handle of ['check', 'radio', 'switch']) {
+      await expect(change(handle)).resolves.toEqual({ handle, checked: true, changed: true });
+    }
+    for (const handle of ['entry', 'disabled', 'unpublished']) {
+      await expect(change(handle)).rejects.toThrow(/Published action unavailable|no element published/i);
+    }
+    await expect(change('protected')).rejects.toThrow(/protected field/i);
+    await expect(port.execute({ capabilityId: 'page.fill', input: { handle: 'check', text: 'false' } })).rejects.toThrow(/refusing to fill/i);
+    expect(node<HTMLInputElement>('check').checked).toBe(true);
+  });
+
   const protectedFieldError = {
     name: 'ToolInputError',
     message: 'Refusing to read or change the checked state of a protected field.',

@@ -475,6 +475,19 @@ describe('runAnthropicToolTurn', () => {
     expect(events).toContainEqual({ type: 'error', message: 'upstream error' });
   });
 
+  it('publishes no tool_use for a reply that stopped at the output limit', async () => {
+    const body = sseBody(messageStart(), toolUseBlock(0, 'toolu_1', 'delete_item', {}), messageDelta('max_tokens'), messageStop());
+    vi.mocked(pinnedFetch).mockImplementation(vi.fn().mockResolvedValue(okResponse(body)));
+    const events: AnthropicTurnEvent[] = [];
+    const executeTool = vi.fn(async () => ({ content: 'ok' }));
+
+    await runAnthropicToolTurn({ apiKey: 'sk-ant', model: 'claude-opus-4-8', maxTokens: 256, messages: baseMessages, onEvent: (e) => events.push(e) }, { executeTool });
+
+    expect(executeTool).not.toHaveBeenCalled();
+    expect(events.filter((e) => e.type === 'tool_use')).toEqual([]);
+    expect(events.filter((e) => e.type === 'end')).toEqual([{ type: 'end', reason: 'output_limit', status: 'succeeded' }]);
+  });
+
   it('round-trips an image inside a tool_result: emits it on tool_result and sends it in the continuation request body', async () => {
     const firstBody = sseBody(messageStart(), toolUseBlock(0, 'toolu_1', 'take_screenshot', {}), messageDelta('tool_use'), messageStop());
     const secondBody = sseBody(messageStart('m2'), textBlock(0, 'looks right'), messageDelta('end_turn'), messageStop());

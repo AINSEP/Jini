@@ -46,6 +46,15 @@ export interface PreviewModalShellController<V extends PreviewModalViewLike> {
   primaryMenuRef: RefObject<HTMLDivElement | null>;
 }
 
+/**
+ * True when the key press belongs to a native dialog opened on top of the shell, such as a confirm
+ * prompt. A dialog that contains the shell is not on top of it.
+ */
+function ownedByStackedDialog(target: EventTarget | null, stage: HTMLElement | null): boolean {
+  const dialog = target instanceof Element ? target.closest('dialog[open]') : null;
+  return dialog !== null && !dialog.contains(stage);
+}
+
 /** Fullscreen flag + enter/exit; Escape in fullscreen exits it instead of closing the modal. */
 function useFullscreen({ stageRef, onClose }: {
   stageRef: RefObject<HTMLDivElement | null>;
@@ -57,16 +66,19 @@ function useFullscreen({ stageRef, onClose }: {
   // instead of dismissing the whole modal.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || ownedByStackedDialog(e.target, stageRef.current)) return;
       if (fullscreen) {
         setFullscreen(false);
         return;
       }
+      // Consume the key, so a dialog that `onClose` opens (an unsaved-changes prompt) is not
+      // cancelled by the same press.
+      e.preventDefault();
       onClose();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [onClose, fullscreen]);
+  }, [onClose, fullscreen, stageRef]);
 
   // Mirror native fullscreen state into React so a browser-level Escape
   // (consumed by the browser, not always delivered as a keydown) still

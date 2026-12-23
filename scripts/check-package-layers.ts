@@ -14,9 +14,11 @@ import { injectionViolations, type InjectionOptions } from './lib/injection-gate
 export interface LayerViolation { rule: string; file: string; reason: string }
 const layers: Readonly<Record<string, number>> = {
   core: 0, protocol: 1, 'ui-kit': 1,
-  platform: 2, oauth: 2, db: 2, observability: 2, sandbox: 2, memory: 2,
+  platform: 2, oauth: 2, db: 2, observability: 2, sandbox: 2,
   // The deprecated forwarder over observability, and the only package allowed to be a pure forwarder.
   diagnostics: 3,
+  // The note store shares platform's cross-process file lock.
+  memory: 3,
   // Consent is a vendor-free, framework-free policy capability, shared by browser and server adapters.
   artifacts: 2, voice: 2, 'computer-use': 2, 'desktop-host': 2, vibecoding: 2, 'cookie-consent': 2,
   theming: 2,

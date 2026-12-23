@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type { ChatMessage } from '../../core/messages.js';
-import { terminalMessageNotice } from '../../core/durable-projection.js';
+import { outputLimitNotice, terminalMessageNotice } from '../../core/durable-projection.js';
 import { failedToolCallCount } from '../../core/tool-events.js';
 import { conversationUsage, type ChatUsageSummary } from '../../core/turn-usage.js';
 import { formatUsageCost } from '../../core/usage-format.js';
@@ -12,18 +12,22 @@ function usageStopReasonLabel(reason: string | undefined): string {
   return /abort|interrupt|cancel|max_tokens|max_tool_turns|length|tool_use/i.test(value) ? 'Interrupted' : 'Done';
 }
 
+function terminalUsageLabel(message: ChatMessage | undefined): string | undefined {
+  if (!message) return undefined;
+  if (message.runStatus === 'failed') return 'Failed';
+  if (message.runStatus === 'canceled') {
+    return /stopped/i.test(terminalMessageNotice({ message }) ?? '') ? 'Stopped' : 'Canceled';
+  }
+  if (message.runStatus === 'succeeded' && outputLimitNotice(message.events)) return 'Interrupted';
+  return undefined;
+}
+
 /** A run's terminal state wins over its last model response; interrupted usage never claims success.
  * Missing lifecycle data keeps the legacy completed label. O(n) in terminal notice events. */
 export function usageEndLabel(
   { usage, message, awaitingAnswer = false }: { usage: ChatUsageSummary; message?: ChatMessage; awaitingAnswer?: boolean }, _options = {},
 ): string {
-  const status = message?.runStatus;
-  if (status === 'failed') return 'Failed';
-  if (status === 'canceled') {
-    return /stopped/i.test(terminalMessageNotice({ message: message! }) ?? '') ? 'Stopped' : 'Canceled';
-  }
-  if (awaitingAnswer) return 'Waiting for your answer';
-  return usageStopReasonLabel(usage.stopReason);
+  return terminalUsageLabel(message) ?? (awaitingAnswer ? 'Waiting for your answer' : usageStopReasonLabel(usage.stopReason));
 }
 
 /** The words for the end line: a plain success that had failed tool calls says how many. Other

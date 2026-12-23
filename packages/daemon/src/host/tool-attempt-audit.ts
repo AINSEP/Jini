@@ -28,7 +28,9 @@ export function auditRunCatalog({ catalog, audit, runId, principalId }: {
 }): ToolCatalogQuery | undefined {
   if (!catalog || !audit) return catalog;
   const identity: ToolCatalogAuditIdentity = { workspaceId: audit.workspaceId, runId, principalId };
-  return withToolCatalogAudit({ ...audit, catalog, identity,
+  const audited = withToolCatalogAudit({ ...audit, catalog, identity,
     searchToolId: 'search_tools', describeToolId: 'describe_tool',
   }, { onSinkError: audit.onSinkError });
+  // The startup batch reads the same scoped catalog, but no model asked for it, so it adds no attempt.
+  return { ...audited, describeForStartup: ({ id }) => catalog.describe({ id }) };
 }

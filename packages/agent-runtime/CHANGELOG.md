@@ -1,3 +1,25 @@
+## 0.7.49
+
+- Report the final usage snapshot once per provider request, including interrupted requests.
+
+- Anthropic tool calls are now published only once the reply is known to be usable. A reply cut off at the output limit, or ended by an error, no longer leaves a `tool_use` event that never gets a result.
+
+- Recognize exhausted usage allowances as rate limits and keep disk quota and context limit errors distinct.
+
+- Expose reported base input and output token rates as optional model metadata when the CLI provides them. Unknown rates remain absent, and older CLIs can still list models without pricing.
+
+- When the connection drops part-way through an Anthropic, Google, OpenAI or Azure reply, the turn now reports the error and ends with exactly one `end` event, after the usage seen so far, instead of rejecting with no `end`. A request the caller aborted still rejects. An OpenAI-compatible stream that ends with neither a finish reason nor `[DONE]` is reported as interrupted, not complete.
+
+- Wait for the provider finish reason before displaying calls that may be cut off by the output limit.
+
+- A Gemini reply that requests tools but ends without a finish reason, or with a reason other than STOP, no longer runs or publishes those tool calls. The turn reports an error instead.
+
+- An Ollama reply that requests tools but whose stream ends before the `done: true` record no longer runs or publishes those tool calls. The turn reports an error instead.
+
+- Report a truncated response with the exact terminal reason `output_limit`, show a notice in chat, and stop before executing any tools from the cut-off response. Consumers with an exhaustive list of reasons must handle `output_limit` as a finished turn with potentially partial content.
+
+- Count streaming token usage once per model response, including responses that request tools.
+
 ## 0.7.48
 
 - Show and keep an ACP agent's own file, shell, search and web tool calls in the chat transcript, with secrets redacted and output capped. Before, only artifact writes were recorded.

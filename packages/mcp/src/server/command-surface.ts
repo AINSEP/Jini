@@ -106,11 +106,17 @@ async function invokeHost<Ctx>({ host, bound, dispatch, legacy }: {
 function resultScopeFor<Ctx>(host: CommandSurfaceHost<Ctx>, context: Ctx, bound: object | undefined) {
   const legacyScope = host.resultScope?.(context);
   // Retain any host liveness check, then bind durable pages to all authenticated actor fields.
+  // Resolve the run and quota owner from the same authenticated identity.
   if (host.commandInvocation) {
     const actor = host.commandInvocation(context)?.actor;
-    return actor && JSON.stringify([actor.scope, actor.principal, actor.run, legacyScope]);
+    if (!actor) return undefined;
+    return { scope: JSON.stringify([actor.scope, actor.principal, actor.run, legacyScope]),
+      owner: JSON.stringify([actor.scope, actor.principal]) };
   }
-  return legacyScope ?? bound;
+  const owner = host.resultOwner?.(context);
+  if (legacyScope !== undefined) return owner === undefined ? { scope: legacyScope }
+    : { scope: JSON.stringify([owner, legacyScope]), owner };
+  return bound === undefined ? undefined : { scope: bound, ...(owner === undefined ? {} : { owner }) };
 }
 
 type ContextOptions<Ctx> = { readonly context: Ctx };
@@ -131,7 +137,7 @@ export function createCommandSurfaceWithSchema<Ctx>(host: CommandSurfaceHost<Ctx
   const contextOf = (ctx: HostContext) => ctx[contextKey] as Ctx;
   const observer = commandObserver(host.observe, contextOf);
   const pages = createToolResultPages({}, {
-    scopeOf: (ctx: HostContext) => resultScopeFor(host, contextOf(ctx), ctx[boundScopeKey]),
+    callerOf: (ctx: HostContext) => resultScopeFor(host, contextOf(ctx), ctx[boundScopeKey]),
     delegated: true,
   });
   const snapshot = commandSnapshots(

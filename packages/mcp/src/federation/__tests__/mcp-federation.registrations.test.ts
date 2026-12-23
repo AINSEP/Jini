@@ -142,6 +142,20 @@ test.each([
   expect(session.calls).toEqual([{ name, arguments: valid }]);
 });
 
+test("publishes a schema-checked example for a federated tool", async () => {
+  const inputSchema = { type: "object", properties: { limit: { type: "integer", minimum: 2 } },
+    required: ["limit"], additionalProperties: false };
+  const tools = [{ name: "list", inputSchema }];
+  const session = new InMemoryMcpSession({ tools });
+  const { deps } = fakeDeps();
+  const config = { ...CONFIG, allowedToolNames: ["list"] };
+  const { registrations } = buildFederatedMcpRegistrations({ tools, session, config, deps, nativeToolIds: new Set() });
+  const { descriptor } = registrationFor(registrations, `mcp__${config.connectionId}__list`);
+  const surface = createCommandSurface({ commands: [descriptor], dispatch: vi.fn() });
+  const described = await surface.executeTool({ name: "describe_tool", input: { id: descriptor.id } });
+  expect(JSON.parse(String(described.content))).toMatchObject({ inputExample: { limit: 2 } });
+});
+
 test("does not let a remote schema example masquerade as a host-authored example", async () => {
   const inputSchema = { type: "object", properties: { id: { type: "string" } }, required: ["id"] };
   const tools = [{ name: "lookup", inputSchema: { ...inputSchema, examples: [{ id: 42 }] }, annotations: { readOnlyHint: true } }];

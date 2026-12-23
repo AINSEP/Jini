@@ -30,7 +30,7 @@ export function RedirectsPage({ useRedirectsHook = useWiredRedirects, useRedirec
   // the table on screen (`status` stays `'success'`), where the old
   // `if (!redirects)` guard blanked the whole page after every single edit.
   if (listStatus === "error" && !redirects) {
-    return <LoadFailure message={t("Could not load redirects.")} detail={describeLoadError({ e: listError, fallback: "failed to load redirects" })} onRetry={reload} t={t} />;
+    return <LoadFailure message={t("Could not load redirects.")} error={listError} detail={describeLoadError({ e: listError, fallback: "failed to load redirects" })} onRetry={reload} t={t} />;
   }
   if (!redirects) return <div className="notice">{t("Loading redirects…")}</div>;
 

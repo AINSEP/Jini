@@ -1,7 +1,7 @@
 import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 import { expect, test, vi } from "vitest";
 import { SecretsVaultService, InMemoryVaultRepo, createVaultMetaParsers } from "@jini-ai/platform/secrets/credential-sets";
-import type { VaultRecord, VaultRepoPort, SealedSecret } from "@jini-ai/core/contracts/vault";
+import { VaultError, type VaultRecord, type VaultRepoPort, type SealedSecret } from "@jini-ai/core/contracts/vault";
 import { CredentialSetVaultAdapter, createCredentialVaultBinding, toSourceControlCredentialRecord, toVendorCredentialRecord, credentialScope, type CredentialVaultAdapterPolicy } from "../vault-adapter.js";
 
 const policy: CredentialVaultAdapterPolicy = { ownerKey: "host", acceptedKinds: ["vendor", "custom", "source-control"], metaParsers: createVaultMetaParsers({}), openService: required => new SecretsVaultService(required) };
@@ -83,4 +83,20 @@ test("the protected service keyring exposes only activeKey", () => {
   const openService = vi.fn(policy.openService);
   createCredentialVaultBinding({ policy: { ...policy, openService } }).open({ repo: { vault: new InMemoryVaultRepo({}) }, storageError: () => new Error("storage") });
   expect(Object.keys(openService.mock.calls[0]![0].keyring)).toEqual(["activeKey"]);
+});
+
+
+test("credential storage preserves safe failures and keeps other details in the cause", async () => {
+  const binding = createCredentialVaultBinding({ policy });
+  const unknown = new Error("private storage diagnostic");
+  const refusal = new VaultError({ code: "context" });
+  const activeKey = vi.fn().mockRejectedValueOnce(refusal).mockRejectedValueOnce(unknown);
+  const open = binding.open({
+    repo: { vault: new InMemoryVaultRepo({}) }, storageError: () => new Error("Credential storage is unavailable"),
+    keyring: { activeKey, derive: vi.fn(), deriveSigningSecret: vi.fn() },
+  });
+  const save = () => open.put({ ...binding.scope({ workspaceId: "site", kind: "source-control" }), id: "row",
+    expectedRevision: null, provider: "provider", label: "label", meta: {}, payload: { token: "fixture" } });
+  await expect(save()).rejects.toBe(refusal);
+  await expect(save()).rejects.toMatchObject({ message: "Credential storage is unavailable", cause: unknown });
 });

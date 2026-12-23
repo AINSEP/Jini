@@ -7,6 +7,7 @@
  * corrected retry under the same idempotency key is not mistaken for a duplicate.
  */
 import { createHash } from "node:crypto";
+import { safeMailProviderText } from "./provider-error.js";
 import type { MailCapturePort, MailDeliveryLane, MailerPort, MailSendLedgerPort, MailSuppressionRepoPort } from "@jini-ai/core/contracts/mail";
 import type { MailLaneLimiter } from "./rate-limit.js";
 import type { EmailAddress, MailerBatchRequired, MailerOptional, MailerSendOptions, MailerSendResult, MailerSendRequired, OutboundEmail } from "@jini-ai/core/contracts/mail";
@@ -176,7 +177,7 @@ export function createMailDeliveryPolicy(required: MailDeliveryPolicyDeps, optio
       const reserved = await required.ledger.reserve({ ...key, payloadHash, lane, providerId: required.providerId }, { reclaimUnknown });
       if (reserved.status === "existing") return existingResult({ existing: reserved, payloadHash, nowIso });
       const result = await dispatch({ message: tested.message, send });
-      await required.ledger.mark({ ...key, outcome: outcomeOf(result), ...(result.ok ? { providerMessageId: result.providerMessageId } : { errorCode: result.errorCode }) });
+      await required.ledger.mark({ ...key, outcome: outcomeOf(result), ...(result.ok ? { providerMessageId: result.providerMessageId } : { errorCode: result.errorCode, errorMessage: safeMailProviderText({ text: result.message }) }) });
       return result;
     },
   };

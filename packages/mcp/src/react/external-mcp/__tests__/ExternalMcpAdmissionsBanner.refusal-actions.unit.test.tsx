@@ -34,8 +34,8 @@ it("lists missing tools and distinguishes restart in progress from a refusal", (
     onAllowWrite={vi.fn()} onRequestRemove={vi.fn()} describeHeadline={() => "Saved tools differ"} />;
   const view = render(banner(controller));
   expect(view.getByRole("heading", { name: "archive" }).textContent).toBe("archive");
-  expect(view.getByText("Live now: 1 tools. Saved: 3 tools — write, delete are not loaded.").textContent)
-    .toBe("Live now: 1 tools. Saved: 3 tools — write, delete are not loaded.");
+  expect(view.getByText("Tools live now: 1. Tools saved: 3. Not loaded: write, delete.").textContent)
+    .toBe("Tools live now: 1. Tools saved: 3. Not loaded: write, delete.");
   expect(view.getByText("This ends any conversation in progress.").textContent).toBe("This ends any conversation in progress.");
   fireEvent.click(view.getByRole("button", { name: "Restart the assistant" }));
   expect(restart).toHaveBeenCalledOnce();

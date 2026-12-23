@@ -62,6 +62,7 @@ export const TR: ChatDictionary = {
   "Default": "Varsayılan",
   "Delete \"{title}\"? This cannot be undone.": "\"{title}\" silinsin mi? Bu işlem geri alınamaz.",
   "Delete conversation": "Konuşmayı sil",
+  "Denied: {target}": "Reddedildi: {target}",
   "Describe tool": "Aracı açıkla",
   "Desktop chat": "Masaüstü sohbeti",
   "Details:": "Ayrıntılar:",
@@ -246,4 +247,6 @@ export const TR: ChatDictionary = {
   "⚠ no renderer yet for component type “{type}”": "⚠ “{type}” bileşen türü için henüz oluşturucu yok",
   "⚠ unresolved ({reason})": "⚠ Çözümlenemedi ({reason})",
   "⚠ dynamic (template) child lists are not implemented by this port": "⚠ Bu uygulama şablon tabanlı dinamik alt öğe listelerini desteklemiyor",
+  "✓ Answered: {target}": "✓ Yanıtlandı: {target}",
+  "✓ Approved: {target}": "✓ Onaylandı: {target}",
 };

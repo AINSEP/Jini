@@ -27,7 +27,7 @@ export interface AuthPasskeySignInProps {
 
 /** The host's admin HTTP error class, as the login failure copy needs it. */
 export interface LoginApiErrorPort {
-  isApiError(e: unknown): e is { status: number; body?: { errorId?: unknown } | null | undefined };
+  isApiError(e: unknown): e is { status: number; body?: unknown };
 }
 
 /** What the base login controller hands back (username/password/MFA state and the submit handler). */

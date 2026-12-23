@@ -7,6 +7,7 @@ import { isTerminalRunStatus, type ChatRunStatus } from "../../core/messages.js"
 import { sql, type ExpressionBuilder } from "kysely";
 import { messageReadVersion } from "../sql/read-version.js";
 import { spliceEventsJson } from "./events-json.js";
+import { redactReplyForStorage, type AssistantReplyRedactionOptions } from '../assistant-reply-redaction.js';
 import { persistedEvents } from "../../core/persisted-events.js";
 import { checkpointDelta, checkpointState, codePoints, hasNewToolKey, keepToolCheckpoints, mergedCheckpointEvents } from "./checkpoint-delta.js";
 import { savedToolReader, type SavedTools } from "./saved-tool-entries.js";
@@ -121,10 +122,10 @@ function ledgerLog(): LedgerLog {
 }
 
 /** The kernel, the clock, the code-only logger and the dialect-specific version expressions every ledger operation shares. */
-function ledgerContext({ kernel, now, log }: { kernel: LedgerKernel; now: () => number; log: LedgerLog }) {
+function ledgerContext({ kernel, now, log, redaction }: { kernel: LedgerKernel; now: () => number; log: LedgerLog; redaction: AssistantReplyRedactionOptions }) {
   const version = messageReadVersion({ kernel });
   const returnedVersion = kernel.dialect === 'sqlite' ? sql<string | null>`null` : version;
-  return { kernel, now, log, version, returnedVersion, savedTools: savedToolReader({ kernel }) };
+  return { kernel, now, log, redaction, version, returnedVersion, savedTools: savedToolReader({ kernel }) };
 }
 type Ctx = ReturnType<typeof ledgerContext>;
 
@@ -220,7 +221,8 @@ async function writeFullCheckpoint({ ctx, progress, optional }: { ctx: Ctx; prog
 async function checkpointRun({ ctx, progress: streamed, optional }: { ctx: Ctx; progress: RunProgress; optional: CheckpointOptions }): Promise<boolean> {
   // Both write paths and the receipt use the persisted projection. It is reference-stable per
   // event, so the next checkpoint's delta still matches this one's receipt.
-  const progress = { ...streamed, events: persistedEvents(streamed.events) };
+  const safe = redactReplyForStorage(streamed, ctx.redaction);
+  const progress = { ...streamed, content: safe.content, events: persistedEvents(safe.events) };
   let persisted = false;
   let receipt: CheckpointState | undefined;
   // Publish the watch receipt only after COMMIT. A rollback must not advance its CAS base.
@@ -251,20 +253,27 @@ async function anyActiveRun({ kernel }: { kernel: LedgerKernel }): Promise<boole
 
 /** The content and events a settlement writes: the longer text wins, saved tool barriers survive. */
 function settledProjection(
-  { saved, settlement }: { saved: { content: string; events_json: string | null }; settlement: Settlement }, _optional = {},
+  { saved, settlement }: { saved: { content: string; events_json: string | null }; settlement: Settlement },
+  redaction: AssistantReplyRedactionOptions = {},
 ): { content: string; events: AgentEvent[] } {
-  const content = settlement.content.length >= saved.content.length ? settlement.content : saved.content;
+  const keepIncoming = settlementIsAtLeastAsLong({ incoming: settlement.content, saved: saved.content }, redaction);
+  const content = keepIncoming ? settlement.content : saved.content;
   const savedEvents = savedRunEvents({ json: saved.events_json });
   // The saved row is already in persisted form; project the settlement too before merging, or the
   // JSON dedupe sees every cut raw line (and every cut tool input) as new and stores it twice.
   const incoming = persistedEvents(settlement.events);
-  const events = content === settlement.content
-    ? keepToolCheckpoints(savedEvents, incoming)
-    : retainSavedEvents(savedEvents, incoming);
-  if (content !== settlement.content) {
+  const events = keepIncoming ? keepToolCheckpoints(savedEvents, incoming) : retainSavedEvents(savedEvents, incoming);
+  if (!keepIncoming) {
     if (!events.some((event) => event.kind === "text")) events.unshift({ kind: "text", text: saved.content });
   }
   return { content, events };
+}
+
+function settlementIsAtLeastAsLong({ incoming, saved }: { incoming: string; saved: string }, redaction: AssistantReplyRedactionOptions): boolean {
+  // A redaction marker can expand the checkpoint. Compare the incoming text in its saved form too.
+  // It can also shorten it, so both sides are measured as they would be stored.
+  const storedLength = (content: string) => redactReplyForStorage({ content, events: [] }, redaction).content.length;
+  return storedLength(incoming) >= storedLength(saved);
 }
 
 /** The terminal write of a settlement; false when the guarded update matched no row. */
@@ -296,15 +305,16 @@ async function touchChat({ kernel, conversationId, at }: { kernel: LedgerKernel;
   );
 }
 
-async function settleRun({ kernel, settlement }: { kernel: LedgerKernel; settlement: Settlement }): Promise<boolean> {
+async function settleRun({ ctx, settlement }: { ctx: Ctx; settlement: Settlement }): Promise<boolean> {
+  const { kernel, redaction } = ctx;
   return kernel.transaction(async () => {
     await kernel.lockKey(runLockKey(settlement));
     const saved = await kernel.run((db) => db.selectFrom("ai_chat_messages").select(["content", "events_json"])
       .where(activeRunPredicate({ run: settlement })).executeTakeFirst());
     if (!saved) return false;
-    const projection = settledProjection({ saved, settlement });
+    const projection = settledProjection({ saved, settlement }, redaction);
     const terminal = verifyClaimedSurface(settlement, projection);
-    if (!await writeTerminal({ kernel, settlement: terminal, projection })) return false;
+    if (!await writeTerminal({ kernel, settlement: terminal, projection: redactReplyForStorage(projection, redaction) })) return false;
     await touchChat({ kernel, conversationId: settlement.conversationId, at: settlement.endedAt });
     return true;
   });
@@ -366,13 +376,15 @@ async function cancelStuckRun({ ctx, row, required }: { ctx: Ctx; row: StuckRow;
   return kernel.transaction(async () => {
     await kernel.lockKey(runLockKey({ conversationId: row.conversation_id, messageId: row.id, runId: row.run_id ?? "" }));
     const matches = stuckRowPredicate({ row });
-    const current = await kernel.run((db) => db.selectFrom("ai_chat_messages").select("events_json")
+    const current = await kernel.run((db) => db.selectFrom("ai_chat_messages").select(["content", "events_json"])
       .where(matches).executeTakeFirst());
     if (!current) return false;
     const endedAt = required.now ?? ctx.now();
     const events: AgentEvent[] = [...savedRunEvents({ json: current.events_json }), { kind: "status", label: "Stopped. Saved work is above." }];
+    const safe = redactReplyForStorage({ content: current.content, events }, ctx.redaction);
     const result = await kernel.run((db) => db.updateTable("ai_chat_messages")
-      .set({ run_status: "canceled", ended_at: endedAt, events_json: JSON.stringify(persistedEvents(events)) })
+      .set({ run_status: "canceled", ended_at: endedAt, events_json: JSON.stringify(persistedEvents(safe.events)),
+        ...(ctx.redaction.redactAssistantReply ? { content: safe.content } : {}) })
       .where(matches).executeTakeFirst());
     if (Number(result.numUpdatedRows) === 0) return false;
     await touchChat({ kernel, conversationId: row.conversation_id, at: endedAt });
@@ -416,13 +428,13 @@ async function reconcileStuckRuns(
  */
 export function createChatRunLedger<DB extends ChatDatabase>(
   { kernel: hostKernel, isDaemonRunId }: { kernel: ChatKernel<DB>; isDaemonRunId: RunIdPolicy },
-  { now = () => Date.now(), log = ledgerLog() }:
-  { now?: () => number; log?: LedgerLog } = {},
+  { now = () => Date.now(), log = ledgerLog(), ...redaction }:
+  { now?: () => number; log?: LedgerLog } & AssistantReplyRedactionOptions = {},
 ): ChatRunLedger {
   const kernel = chatKernelTables<DB, ChatDatabase>({ kernel: hostKernel }, {});
-  const ctx = ledgerContext({ kernel, now, log });
+  const ctx = ledgerContext({ kernel, now, log, redaction });
   return {
-    durable: createDurableRunStore({ kernel, isDaemonRunId }, {}),
+    durable: createDurableRunStore({ kernel, isDaemonRunId }, redaction),
     hasActiveRuns: (_required = {}, _optional = {}) => anyActiveRun({ kernel }),
     unlessSettled({ run, write }, _optional = {}) {
       return kernel.transaction(async () => {
@@ -431,7 +443,7 @@ export function createChatRunLedger<DB extends ChatDatabase>(
         return { written: true, value: await write() } as const;
       });
     },
-    settle: (settlement, _optional = {}) => settleRun({ kernel, settlement }),
+    settle: (settlement, _optional = {}) => settleRun({ ctx, settlement }),
     checkpoint: (progress, optional = {}) => checkpointRun({ ctx, progress, optional }),
     reconcileInterrupted: (required = {}, optional = {}) => reconcileStuckRuns({ ctx, required, optional }),
   };

@@ -1,4 +1,4 @@
-import { agentHandle, buildAgentListHandles } from "@jini-ai/core/agent-handles";
+import { agentHandle, buildAgentListHandles, agentHandleSegment } from "@jini-ai/core/agent-handles";
 import type { PolicyPermissionController } from "./PolicyRow.js";
 
 
@@ -25,7 +25,7 @@ function PolicyPermissionList({ policyId, permission, t }: PolicyPermissionListP
   // Only the currently-open policy's own permission list is ever mounted at once, so a handle
   // needs to be unique within THIS list, not across every policy — same reasoning `Roles`' own
   // per-policy `agentBase` already applies one level up.
-  const removeHandles = buildAgentListHandles({ prefix: `policy-permission-remove-${policyId}`, ids: permission.rows.map((row) => row.id) }
+  const removeHandles = buildAgentListHandles({ prefix: `policy-permission-remove-${agentHandleSegment({ value: policyId })}`, ids: permission.rows.map((row) => row.id) }
   );
   return (
     <ul className="jini-roles-permission-list">

@@ -1,6 +1,7 @@
 import { useFetchQuery, useFetchMutation, useCachedLoader, useInvalidate } from "../../../react/kit.js";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
+import { publisherChangeNotice } from "../publisher-change.js";
 import type { AdminPluginDto } from "@jini-ai/core/contracts/site/cms-plugins";
 import type { PluginRules, PluginsLocaleTranslate } from "../rules.js";
 
@@ -68,10 +69,11 @@ export interface PluginsController {
   plugins: AdminPluginDto[] | null;
   error: string | null;
   rowError: string | null;
-  /** In-flight enable/disable OR remove request, keyed by plugin id — one at a time, one row action
-   *  at a time overall (a remove in flight on one row and a toggle in flight on another still share
-   *  this single field). See `usePlugins`'s own `@tradeoffs` note for what that gives up. */
+  publisherNotice?: string | null;
+  /** The most recently started pending row, for hosts that render a single busy indicator. */
   rowSavingId: string | null;
+  /** All rows with a pending update or removal. */
+  rowSavingIds?: ReadonlySet<string>;
   onToggleEnabled: (plugin: AdminPluginDto) => Promise<void>;
   /** Deletes a `"site"` plugin's on-disk artifact via `PLUGIN_UNINSTALL` and re-fetches the list —
    *  the Downloaded tab's Remove control, gated behind `PluginRemoveConfirmDialog` before this is
@@ -139,20 +141,13 @@ function findPluginById({ plugins, id }: {
  * Loads the plugin list and toggles one plugin's activation at a time.
  *
  * @complexity One GET on mount plus one PATCH + one re-fetch GET per successful toggle.
- * @tradeoffs In-flight state is a single `rowSavingId` (ui.spec.md §0 mandates mirroring
- * `Roles.tsx`), so toggling a second row while the first is still in flight re-enables the first
- * row's button — EC-11's single-flight guarantee is per-row-at-a-time, not per-row-concurrent. A
- * `Set` of in-flight ids would close that, at the cost of diverging from the mandated convention.
- * What is NOT part of that tradeoff, and is guarded below: the row whose request is still on the
- * wire must never be unlocked by an UNRELATED row's request settling — see both `finally` blocks.
- * @overallScore 92
  */
 export function usePlugins({ port, locale, t, installPort, translate, isApiError, folderZip, rules }: PluginsDependencies): PluginsController {
   const {
-    loader, plugins, canInstallFolder, write, error, rowError, setRowError, rowSavingId, setRowSavingId, expandedIds, setExpandedIds, inspectedPluginId,
+    loader, plugins, canInstallFolder, write, error, rowError, setRowError, publisherNotice, setPublisherNotice, rowSavingIds, pendingRows, setRowSavingIds, expandedIds, setExpandedIds, inspectedPluginId,
     setInspectedPluginId, settingsPluginId, setSettingsPluginId, settingsNotice, setSettingsNotice, pendingRemoveId, setPendingRemoveId, reload,
   } = usePluginsState({ port, locale, t, translate, rules });
-  const { onToggleEnabled, onRemovePlugin } = createPluginActions({ rowSavingId, setRowSavingId, setRowError, write, port, loader, locale, t, translate, rules });
+  const { onToggleEnabled, onRemovePlugin } = createPluginActions({ pendingRows, setRowSavingIds, setRowError, setPublisherNotice, write, port, loader, locale, t, translate, rules });
 
   const install = usePluginInstall({ port: installPort, t, onInstalled: reload, isApiError, folderZip, rules });
 
@@ -163,7 +158,9 @@ export function usePlugins({ port, locale, t, installPort, translate, isApiError
     error,
     reload,
     rowError,
-    rowSavingId,
+    publisherNotice,
+    rowSavingId: [...rowSavingIds].at(-1) ?? null,
+    rowSavingIds,
     onToggleEnabled,
     onRemovePlugin,
     expandedIds,
@@ -194,33 +191,38 @@ export function usePlugins({ port, locale, t, installPort, translate, isApiError
 }
 
 function createPluginActions(
-  { rowSavingId, setRowSavingId, setRowError, write, port, loader, locale, t, translate, rules }:
-    Pick<ReturnType<typeof usePluginsState>, "rowSavingId" | "setRowSavingId" | "setRowError" | "write" | "loader"> &
+  { pendingRows, setRowSavingIds, setRowError, setPublisherNotice, write, port, loader, locale, t, translate, rules }:
+    Pick<ReturnType<typeof usePluginsState>, "pendingRows" | "setRowSavingIds" | "setRowError" | "setPublisherNotice" | "write" | "loader"> &
     Pick<Parameters<typeof usePlugins>[0], "port" | "locale" | "t" | "translate" | "rules">
 ) {
   async function writeRow({ plugin, input, fallbackKey }: { plugin: AdminPluginDto; input: () => Promise<unknown>; fallbackKey: string }) {
     // EC-11: a second activation of this row's own toggle while its request is outstanding is a
     // no-op — the client-side single-flight discipline is the guard, no `Idempotency-Key` is sent.
-    if (rowSavingId === plugin.id) return;
-    setRowSavingId(plugin.id);
+    // Take the lock synchronously so repeated activations before React renders share it.
+    const pending = pendingRows.current;
+    if (pending.has(plugin.id)) return;
+    pending.add(plugin.id);
+    setRowSavingIds(new Set(pending));
     setRowError(null);
+    setPublisherNotice(null);
     try {
       await write.mutate({ input });
       await loader.load().catch(() => {}); // Join invalidation before unlocking; query.error owns a failed read.
     } catch (e) {
       setRowError(rules.describeApiError({ e, fallback: translate({ locale, key: fallbackKey }) }, { translate: t }));
     } finally {
-      // Only clear THIS row's lock — `rowSavingId` is shared with `onRemovePlugin`, and the EC-11
-      // guard above is per-row, so a second row's action starts freely while this one is still
-      // outstanding. An unconditional `setRowSavingId(null)` here would re-enable THAT row's control
-      // the moment this request settled, while its own request was still on the wire (same S4b bug
-      // fixed in `use-posts.hooks.ts` 26fbe22c5 / `use-pages.hooks.ts` f4f2fe899).
-      setRowSavingId((current) => (current === plugin.id ? null : current));
+      // Release only this request's lock so other pending rows stay disabled.
+      pending.delete(plugin.id);
+      setRowSavingIds(new Set(pending));
     }
   }
 
   const onToggleEnabled = (plugin: AdminPluginDto) => writeRow({
-    plugin, input: () => port.setPluginEnabled({ id: plugin.id, patch: { enabled: !plugin.enabled } }), fallbackKey: "failed to update plugin",
+    plugin, fallbackKey: "failed to update plugin",
+    input: async () => {
+      const result = await port.setPluginEnabled({ id: plugin.id, patch: { enabled: !plugin.enabled } });
+      setPublisherNotice(publisherChangeNotice(result.publisherChange, t));
+    },
   });
   const onRemovePlugin = (plugin: AdminPluginDto) => writeRow({
     plugin, input: () => port.uninstallPlugin({ id: plugin.id }), fallbackKey: "failed to remove plugin",
@@ -245,7 +247,9 @@ function usePluginsState(
   const write = useFetchMutation({ run: ({ input }: { input: () => Promise<unknown> }) => input() }, { invalidates: [["plugins"]] });
   const error = query.error?.message ?? null;
   const [rowError, setRowError] = useState<string | null>(null);
-  const [rowSavingId, setRowSavingId] = useState<string | null>(null);
+  const [publisherNotice, setPublisherNotice] = useState<string | null>(null);
+  const pendingRows = useRef(new Set<string>());
+  const [rowSavingIds, setRowSavingIds] = useState<ReadonlySet<string>>(new Set());
   const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(new Set());
   const [inspectedPluginId, setInspectedPluginId] = useState<string | null>(null);
   const [settingsPluginId, setSettingsPluginId] = useState<string | null>(null);
@@ -262,7 +266,7 @@ function usePluginsState(
   // failure, so the promise it returns never rejects (a second catch could never run).
   useContentRefreshSubscription({ resource: rules.PLUGINS_RESOURCE, onRefresh: () => { void reload(); } });
   return {
-    loader, plugins, canInstallFolder, write, error, rowError, setRowError, rowSavingId, setRowSavingId, expandedIds, setExpandedIds, inspectedPluginId,
+    loader, plugins, canInstallFolder, write, error, rowError, setRowError, publisherNotice, setPublisherNotice, rowSavingIds, pendingRows, setRowSavingIds, expandedIds, setExpandedIds, inspectedPluginId,
     setInspectedPluginId, settingsPluginId, setSettingsPluginId, settingsNotice, setSettingsNotice, pendingRemoveId, setPendingRemoveId, reload,
   };
 }

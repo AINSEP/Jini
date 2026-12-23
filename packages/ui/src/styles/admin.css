@@ -94,7 +94,7 @@
   
   border: 1px solid color-mix(in oklab, var(--jini-accent) 45%, var(--jini-border-strong));
   border-radius: var(--jini-radius-sm); padding: 0.55rem 0.7rem; min-height: 37px;
-  font-family: var(--jini-font-ui); font-size: var(--jini-font-size-sm); font-weight: 400; letter-spacing: normal;
+  font-family: var(--jini-font-ui); font-size: var(--jini-font-size-sm); font-weight: var(--jini-font-weight-normal, 400); letter-spacing: normal;
   cursor: pointer; text-align: left;
   transition: border-color 0.14s, box-shadow 0.14s;
 }
@@ -111,7 +111,7 @@
 .jini-ui-select-trigger-chevron {
   width: 14px; height: 14px; flex-shrink: 0;
   /* The SVG describes the shape; the control supplies the color outside the isolated image. */
-  background-color: currentColor;
+  background-color: var(--jini-ui-control-chevron-color, currentColor);
   mask: var(--jini-control-chevron-image) center / 14px no-repeat;
 }
 
@@ -307,3 +307,10 @@
 
 /* A date in a list table stays on one line. */
 .list-table td.date-cell { white-space: nowrap; }
+
+/* Editor labels pair compact fields with accessible names. Keep the keyboard outline visible
+   even when an editor uses an underline or no border for its resting state. */
+.jini-admin-content :is(.a11y-label-wrap, .jini-a11y-label-wrap, .jini-menu-page-link-label) > :is(input, select, textarea):focus-visible {
+  outline: 2px solid var(--jini-accent, Highlight);
+  outline-offset: 2px;
+}

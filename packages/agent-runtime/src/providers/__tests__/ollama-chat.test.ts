@@ -337,6 +337,19 @@ describe('runOllamaToolTurn', () => {
     expect(result.finishReason).toBeNull();
   });
 
+  it('ends with an error and runs no tool when the stream closes before the done record', async () => {
+    vi.mocked(pinnedFetch).mockImplementation(vi.fn().mockResolvedValue(okResponse(ndjsonBody(toolCallLine('delete_item', {}, 'call_1')))));
+    const events: OllamaTurnEvent[] = [];
+    const executeTool = vi.fn(async () => ({ content: 'ok' }));
+
+    await runOllamaToolTurn({ apiKey, model: 'llama3', messages: baseMessages, onEvent: (event) => events.push(event) }, { executeTool });
+
+    expect(executeTool).not.toHaveBeenCalled();
+    expect(events.filter((event) => event.type === 'tool_use')).toEqual([]);
+    expect(events.filter((event) => event.type === 'error')).toHaveLength(1);
+    expect(events.filter((event) => event.type === 'end')).toEqual([{ type: 'end', reason: 'error' }]);
+  });
+
   it('ends cleanly when the connection closes right after a newline-terminated content line with no done marker', async () => {
     // Nothing is left buffered at end of stream, so the decoder has no trailing line to parse.
     const body = ndjsonBody(textLine('complete line'));

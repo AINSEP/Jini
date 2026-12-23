@@ -1,6 +1,6 @@
 import type { CredentialTokenHint } from "@jini-ai/core/contracts/site/secrets-credential-token";
 import type { CredentialCategory, CredentialKind } from "./models.js";
-import { legacyCredentialLabel } from "./rules.js";
+import { credentialDefaultOn, credentialServesProvider, legacyCredentialLabel } from "./rules.js";
 
 /** Which store a token row came from (a structural twin of the host's own kind union). */
 export type AccessTokenKind = CredentialKind;
@@ -38,6 +38,8 @@ export interface RawCredentialSummary {
   readonly tokenHint?: CredentialTokenHint | null;
   readonly id: string;
   readonly providerId: string;
+  readonly publishHosts?: readonly string[] | undefined;
+  readonly defaultFor?: readonly string[] | undefined;
   readonly label: string;
   readonly isDefault: boolean;
   readonly createdAt: string;
@@ -58,6 +60,11 @@ export interface AccessTokenRow {
   readonly tokenHint?: CredentialTokenHint | null;
   readonly kind: AccessTokenKind;
   readonly providerId: string;
+  /** Publish rows: every host the token works for, and the hosts that use it by default. */
+  readonly publishHosts?: readonly string[] | undefined;
+  readonly defaultFor?: readonly string[] | undefined;
+  /** Set only on a row listed under a second host its token works for: the provider it is stored under. */
+  readonly homeProviderId?: string;
   readonly id: string;
   readonly name: string;
   readonly rawLabel: string;
@@ -109,7 +116,7 @@ export function buildAccessTokenRows(
       legacyIndexByProvider.set(raw.providerId, index + 1);
       name = legacyCredentialLabel({ providerLabel: providerLabel({ ref: { kind, providerId: raw.providerId } }), index });
     }
-    return { kind, ...(raw.credentialType ? { credentialType: raw.credentialType } : {}), ...(raw.worksFor ? { worksFor: raw.worksFor } : {}), providerId: raw.providerId, id: raw.id, ...(raw.tokenHint ? { tokenHint: raw.tokenHint } : {}), name, rawLabel: raw.label, isDefault: raw.isDefault, createdAt: raw.createdAt, updatedAt: raw.updatedAt };
+    return { kind, ...(raw.credentialType ? { credentialType: raw.credentialType } : {}), ...(raw.worksFor ? { worksFor: raw.worksFor } : {}), ...(raw.publishHosts ? { publishHosts: raw.publishHosts } : {}), ...(raw.defaultFor ? { defaultFor: raw.defaultFor } : {}), providerId: raw.providerId, id: raw.id, ...(raw.tokenHint ? { tokenHint: raw.tokenHint } : {}), name, rawLabel: raw.label, isDefault: raw.isDefault, createdAt: raw.createdAt, updatedAt: raw.updatedAt };
   });
 }
 
@@ -207,8 +214,29 @@ export function accessTokenNameTaken(
   );
 }
 
-/** Every saved row for one provider, in the order the server returned them.
+/** Every saved row for one provider, in the order the server returned them. A publish token that
+ *  also works for this provider is listed here too, carrying this provider's id and default flag.
  *  @complexity O(n) in this workspace's total saved-credential count (small). */
 export function accessTokenRowsForProvider({ rows, ref }: { rows: readonly AccessTokenRow[]; ref: AccessTokenProviderRef }, _optional: Record<string, never> = {}): AccessTokenRow[] {
-  return rows.filter((row) => row.kind === ref.kind && row.providerId === ref.providerId);
+  return rows.filter((row) => row.kind === ref.kind && credentialServesProvider({ row, providerId: ref.providerId }))
+    .map((row) => row.providerId === ref.providerId ? row
+      : { ...row, providerId: ref.providerId, homeProviderId: row.providerId, isDefault: credentialDefaultOn({ row, providerId: ref.providerId }) });
+}
+
+/** The id a row's page elements are built from. A token listed under two hosts renders twice, so
+ *  the second listing adds its host to stay unique. */
+export function accessTokenRowElementId({ row }: { row: AccessTokenRow }, _optional: Record<string, never> = {}): string {
+  return row.homeProviderId === undefined ? row.id : `${row.id}-${row.providerId}`;
+}
+
+/** After a token is made the default it takes over every host it now serves by default, including
+ *  hosts other rows are stored under. */
+export function withDefaultHostsTaken<T extends { id: string; providerId: string; isDefault: boolean; defaultFor?: readonly string[] | undefined }>(
+  { rows, promoted }: { rows: readonly T[]; promoted: T }, _optional: Record<string, never> = {},
+): T[] {
+  const taken = promoted.defaultFor ?? [];
+  return rows.map((row) => row.id === promoted.id ? row : {
+    ...row, isDefault: row.isDefault && !taken.includes(row.providerId),
+    ...(row.defaultFor ? { defaultFor: row.defaultFor.filter((host) => !taken.includes(host)) } : {}),
+  });
 }

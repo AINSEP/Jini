@@ -62,6 +62,7 @@ export const ID: ChatDictionary = {
   "Default": "Bawaan",
   "Delete \"{title}\"? This cannot be undone.": "Hapus \"{title}\"? Tindakan ini tidak dapat dibatalkan.",
   "Delete conversation": "Hapus percakapan",
+  "Denied: {target}": "Ditolak: {target}",
   "Describe tool": "Jelaskan alat",
   "Desktop chat": "Chat desktop",
   "Details:": "Detail:",
@@ -246,4 +247,6 @@ export const ID: ChatDictionary = {
   "⚠ no renderer yet for component type “{type}”": "⚠ Belum ada perender untuk jenis komponen “{type}”",
   "⚠ unresolved ({reason})": "⚠ Tidak dapat diselesaikan ({reason})",
   "⚠ dynamic (template) child lists are not implemented by this port": "⚠ Implementasi ini tidak mendukung daftar anak dinamis berbasis templat",
+  "✓ Answered: {target}": "✓ Sudah dijawab: {target}",
+  "✓ Approved: {target}": "✓ Disetujui: {target}",
 };

@@ -121,7 +121,8 @@ function connectionLevelEntry(
     // Every saved name for a connection that is not running: all of them are missing, which is the
     // count line's whole job. Empty for the disabled-but-running arm, where the live tools ARE the
     // saved ones and nothing is missing.
-    notLoaded: liveEntry ? [] : savedNames,
+    // "*" is the "every tool" marker, not a tool name, so it is never listed as a missing one.
+    notLoaded: liveEntry ? [] : savedNames.filter((name) => name !== "*"),
     savedToolCount: savedNames.length,
     entries: [
       {

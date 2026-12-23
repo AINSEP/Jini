@@ -111,6 +111,18 @@ describe('usePreviewModalShell — Escape key handling', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it('leaves Escape to a native dialog stacked on the shell', () => {
+    const onClose = vi.fn();
+    renderHook(() => usePreviewModalShell({ views, onClose }));
+    const dialog = document.body.appendChild(document.createElement('dialog'));
+    dialog.setAttribute('open', '');
+    act(() => {
+      dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    dialog.remove();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('ignores non-Escape keys', () => {
     const onClose = vi.fn();
     renderHook(() => usePreviewModalShell({ views, onClose }));

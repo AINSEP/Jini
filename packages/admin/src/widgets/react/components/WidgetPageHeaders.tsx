@@ -143,13 +143,13 @@ function WidgetEditorHeader({ t, title, description, handle, agentLabel, backLin
 }
 
 /** Back link, title and Save of the widget instance editor. */
-export function WidgetInstanceEditorHeader({ t, isNew, message, error, saving, save, onBackClick }: { t: Translate; isNew: boolean; message: string | null; error: string | null; saving: boolean; save: () => void; onBackClick: (event: MouseEvent<HTMLAnchorElement>) => void }, _optional: Record<string, never> = {}) {
+export function WidgetInstanceEditorHeader({ t, isNew, message, error, saving, inTrash, save, onBackClick }: { inTrash?: boolean | undefined; t: Translate; isNew: boolean; message: string | null; error: string | null; saving: boolean; save: () => void; onBackClick: (event: MouseEvent<HTMLAnchorElement>) => void }, _optional: Record<string, never> = {}) {
   return (
     <WidgetEditorHeader t={t} title={t(isNew ? "New widget" : "Edit widget")}
       description="Configure this widget's title and settings."
       handle="widget-instance-header" agentLabel="Widget editor header — the back link, the widget's title, and the Save button"
       backLink={<WidgetBackLink t={t} href="/admin/widgets" destination="Widgets" handle="widget-instance-back" agentLabel="Back to Widgets" onClick={onBackClick} />}
-      actions={<WidgetRegionEditorHeaderActions message={message} error={error} saving={saving} onSave={save} t={t} handle="widget-instance-save" agentLabel="Save this widget" />} />
+      actions={<WidgetRegionEditorHeaderActions message={message} error={error} saving={saving} disabled={inTrash} onSave={save} t={t} handle="widget-instance-save" agentLabel="Save this widget" />} />
   );
 }
 

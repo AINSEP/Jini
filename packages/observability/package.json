@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/observability",
-  "version": "0.7.48",
+  "version": "0.7.49",
   "description": "Observability for agent apps: tracing and tracker ports, trace routes and page, secret redaction, log collection, web evidence and support-bundle zips.",
   "license": "Apache-2.0",
   "repository": {

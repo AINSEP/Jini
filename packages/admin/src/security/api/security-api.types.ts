@@ -24,6 +24,10 @@ export interface AdminPublishCredentialSummary {
   readonly tokenHint?: CredentialTokenHint | null;
   id: string;
   providerId: AdminPublishCredentialProviderId;
+  /** Every host this connection can publish to; one token can serve more than `providerId`. */
+  readonly publishHosts?: readonly string[];
+  /** The hosts that use this connection by default (the server picks one default per host). */
+  readonly defaultFor?: readonly string[];
   label: string;
   configured: true;
   /** Whether THIS connection is the one `triggerPublish` uses for its `providerId` when a workspace

@@ -53,7 +53,7 @@ export const PLUGINS_DICT_PART_6: Record<string, Record<string, string>> = {
     // Agent Plugins "Add a plugin" tab (2026-10-06).
     "Add a plugin": "Adicionar um plugin",
     "Install a package you already have.": "Instale um pacote que você já tem.",
-    "Install an Agent Plugin package from a .zip. New plugins stay off until you switch them on in Installed.": "Instale um pacote de Plugin de agentes a partir de um .zip. Plugins novos ficam desativados até você ativá-los em Instalado.",
+    "Install an Agent Plugin package from a .zip. New plugins are switched on; a replaced or updated version keeps its on/off setting.": "Instale um pacote de Plugin de agentes a partir de um .zip. Plugins novos ficam ativados; uma versão substituída ou atualizada mantém a configuração de ativação.",
     "Upload a .zip": "Enviar um .zip",
     "Drop a .zip here": "Solte um .zip aqui",
     "An agent-plugins.org package with plugin.json at its top. Up to 32 MiB.": "Um pacote do agent-plugins.org com plugin.json no nível superior. Até 32 MiB.",
@@ -74,6 +74,11 @@ export const PLUGINS_DICT_PART_6: Record<string, Record<string, string>> = {
     "Plugin URL": "URL do plugin",
     "Add from URL": "Adicionar pela URL",
     "{name} is already installed.": "{name} já está instalado.",
+    "{name} is installed and switched on.": "{name} foi instalado e está ativado.",
+    "Discard unsaved changes?": "Descartar alterações não salvas?",
+    "Your changes to this note have not been saved.": "As alterações nesta nota não foram salvas.",
+    "Discard changes": "Descartar alterações",
+    "Keep editing": "Continuar editando",
     "{name} is installed and switched off. Turn it on in Installed.": "{name} foi instalado e está desativado. Ative-o em Instalado.",
     "The .zip is larger than the 32 MiB limit.": "O .zip ultrapassa o limite de 32 MiB.",
     "The upload arrived damaged. Try again.": "O envio chegou corrompido. Tente novamente.",
@@ -96,6 +101,7 @@ export const PLUGINS_DICT_PART_6: Record<string, Record<string, string>> = {
     "Capabilities": "Recursos",
     "Hooks": "Hooks",
     "This plugin runs code with full access to this computer and every site on it.": "Este plugin executa código com acesso total a este computador e a todos os sites nele.",
+    "The plugin publisher changed from {previousPublisher} to {newPublisher}.": "O publicador do plugin mudou de {previousPublisher} para {newPublisher}.",
     "It stays off in every workspace until you turn it on.": "Ele fica desativado em todos os espaços de trabalho até você ativá-lo.",
     // AW-7 Tier 1 + plugin-conflicts install preview (2026-10-04).
     "Content type": "Tipo de conteúdo",

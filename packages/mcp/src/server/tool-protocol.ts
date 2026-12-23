@@ -514,6 +514,10 @@ function isDaemonRefusal(error: unknown): error is DaemonHttpError {
 
 /** Only an approval timeout without an authenticated daemon receipt needs a local incident. */
 function daemonRefusalResult({ error, ctx }: { error: DaemonHttpError; ctx: McpToolContext }): CallToolResult {
+  if (error.conflict) {
+    const { message, action } = error.conflict;
+    return { ...errorResult({ message: `${message} ${action}` }), structuredContent: error.conflict };
+  }
   if (error.status === 408 && error.code === 'TOOL_APPROVAL_TIMEOUT' && !readDaemonIncident({ error })) {
     const id = mcpFailureReference({ error, step: 'Wait for tool approval', operation: 'mcp.tool.call', ctx });
     const message = safeDiagnostic({ text: error.message }, daemonCallOptions({ ctx }));

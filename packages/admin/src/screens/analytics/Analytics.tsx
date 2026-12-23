@@ -32,8 +32,20 @@ export interface AnalyticsProps {
   useAnalyticsHook: () => AnalyticsController;
 }
 
+/** The empty table's second line: what to expect depends on whether anything is recording visits. */
+function EmptyHint({ tracking, t }: Pick<AnalyticsController, "tracking" | "t">) {
+  if (!tracking) return <p className="jini-empty-state-hint">{t({ key: "Once the site beacon starts sending traffic, recent hits will appear here." })}</p>;
+  if (tracking.active) return <p className="jini-empty-state-hint">{t({ key: "Visits are being recorded. Recent hits will appear here." })}</p>;
+  return (
+    <p className="jini-empty-state-hint">
+      {t({ key: "Visits are not being recorded yet." })}
+      {tracking.setupHref ? <> <a href={tracking.setupHref}>{t({ key: "Turn on tracking" })}</a></> : null}
+    </p>
+  );
+}
+
 export function Analytics({ useAnalyticsHook }: AnalyticsProps, _optional: Record<string, never> = {}) {
-  const { hits, error, t, reload } = useAnalyticsHook();
+  const { hits, error, t, reload, tracking } = useAnalyticsHook();
 
   if (error) return <LoadFailure message={t({ key: "Could not load analytics." })} detail={error} onRetry={reload} t={(key) => t({ key })} className="jini-notice jini-notice-error" />;
   if (!hits) return <div className="jini-notice">{t({ key: "Loading recent hits…" })}</div>;
@@ -62,7 +74,7 @@ export function Analytics({ useAnalyticsHook }: AnalyticsProps, _optional: Recor
           <div className="jini-card">
             <div className="jini-empty-state">
               <p className="jini-empty-state-title">{t({ key: "No hits recorded yet." })}</p>
-              <p className="jini-empty-state-hint">{t({ key: "Once the site beacon starts sending traffic, recent hits will appear here." })}</p>
+              <EmptyHint tracking={tracking} t={t} />
             </div>
           </div>
         }

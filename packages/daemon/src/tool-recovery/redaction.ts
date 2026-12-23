@@ -122,10 +122,11 @@ export function describeDelegatedInternalError({ context, reporter, redactSecret
 }
 
 /**
- * The two error-disclosure options the agent daemon spreads into `delegatedToolRoutes`, as
- * one value so the daemon and its tests wire the identical pair: a failure this layer already
+ * The error-disclosure options the agent daemon spreads into `delegatedToolRoutes`, as
+ * one value so the daemon and its tests wire the identical set: a failure this layer already
  * ID-tagged answers `422 TOOL_EXECUTION_FAILED`, and every other internal error answers `500` with
- * {@link describeDelegatedInternalError}'s id and words.
+ * {@link describeDelegatedInternalError}'s id and words. The recovery facts of a call that Stop
+ * cancelled are redacted the same way, with no id and no record.
  *
  * @param deps - The host reporter (the SAME instance the tool stack records through, so a thrown
  *   object dedupes across both) and the host redactor.
@@ -134,10 +135,12 @@ export function describeDelegatedInternalError({ context, reporter, redactSecret
 export function delegatedToolErrorDisclosure(deps: DelegatedToolErrorDisclosureDeps, _optional = {}): {
   readonly isModelSafeToolFailure: (required: { result: ToolExecutionResult }) => boolean;
   readonly describeInternalError: (context: DelegatedInternalErrorContext) => DelegatedToolErrorDisclosureResult;
+  readonly redactRecoveryMessage: (required: { text: string }) => string;
 } {
   return {
     isModelSafeToolFailure: ({ result }) => isRedactedToolFailure({ result }, {}),
     describeInternalError: (context) => describeDelegatedInternalError({ context, ...deps }, {}),
+    redactRecoveryMessage: ({ text }) => deps.redactSecretShapes({ text }).text,
   };
 }
 

@@ -142,18 +142,42 @@ function PageEditorPreviewPane({ kit, deps, useThemePreviewFrameHook, html, body
   );
 }
 
-function PageEditorHtmlPane({ setHtml, draftHtml, setDraftHtml, htmlTextareaRef, onHtmlScroll, t }: Pick<Parameters<typeof PageEditorPane>[0], "setHtml" | "draftHtml" | "setDraftHtml" | "htmlTextareaRef" | "onHtmlScroll" | "t">, _optional = {}) {
+function rawSourceOffset(html: string, offset: number): number {
+  let rawOffset = 0;
+  for (let index = 0; index < offset; index += 1) {
+    if (html[rawOffset] === "\r" && html[rawOffset + 1] === "\n") rawOffset += 1;
+    rawOffset += 1;
+  }
+  return rawOffset;
+}
+
+/** Textareas normalize line endings. Apply the edit to the raw source so unaffected lines
+ * retain their original bytes, including when the source contains mixed line endings. */
+function applySourceEdit(html: string, next: string): string {
+  if (!html.includes("\r")) return next;
+  const text = html.replace(/\r\n?/g, "\n");
+  let start = 0;
+  while (start < Math.min(text.length, next.length) && text[start] === next[start]) start += 1;
+  let end = text.length;
+  let nextEnd = next.length;
+  while (end > start && nextEnd > start && text[end - 1] === next[nextEnd - 1]) {
+    end -= 1;
+    nextEnd -= 1;
+  }
+  return html.slice(0, rawSourceOffset(html, start)) + next.slice(start, nextEnd) + html.slice(rawSourceOffset(html, end));
+}
+
+function PageEditorHtmlPane({ setHtml, html, setDraftHtml, htmlTextareaRef, onHtmlScroll, t }: Pick<Parameters<typeof PageEditorPane>[0], "setHtml" | "html" | "setDraftHtml" | "htmlTextareaRef" | "onHtmlScroll" | "t">, _optional = {}) {
   return (
     <textarea
         ref={htmlTextareaRef}
         className="page-html-source"
-        value={draftHtml}
+        value={html}
         onChange={(e) => {
-          // Raw pass-through, same as before this tab had any formatting — an edit made on top of
-          // the pretty-printed baseline becomes the new working copy verbatim, not reformatted
-          // again mid-keystroke (which would fight the operator's cursor position).
+          // Only authored source goes in the editable field, so changing it cannot include
+          // whitespace a host formatter added for display.
           setDraftHtml(e.target.value);
-          setHtml(e.target.value);
+          setHtml(applySourceEdit(html, e.target.value));
         }}
         onScroll={(e) => onHtmlScroll(e.currentTarget.scrollTop)}
         spellCheck={false}

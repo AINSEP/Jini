@@ -1,9 +1,9 @@
 import { isolatedOpenCodePermissions } from '../opencode/mcp-config.js';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { agentCapabilities } from '../../runtime-state.js';
 import { opencodeAgentDef } from '../opencode/index.js';
-import { DEFAULT_MODEL_OPTION, parseLineSeparatedModels } from '../shared.js';
-import { cliOutputDiscoveryDeps, discoveryContext, offlineDiscoveryDeps } from './discovery-fakes.js';
+import { DEFAULT_MODEL_OPTION } from '../shared.js';
+import { discoveryContext, offlineDiscoveryDeps } from './discovery-fakes.js';
 
 afterEach(() => {
   agentCapabilities.delete('opencode');
@@ -152,8 +152,32 @@ describe('opencodeAgentDef.discoverModels', () => {
     expect(catalog.models.map((model) => model.id)).toEqual(['anthropic/claude-sonnet-5', 'openai/gpt-5', 'google/gemini-2.5-pro']);
   });
 
+  it('uses the CLI metadata when it reports rates and leaves unknown pricing absent', async () => {
+    const entries = [
+      ['provider/paid', { cost: { input: 0.5, output: 2 } }],
+      ['provider/free-name', {}],
+      ['provider/unpriced', { cost: { input: 0, output: 0 } }],
+    ] as const;
+    const stdout = entries.map(([id, metadata]) => `${id}\n${JSON.stringify(metadata, null, 2)}`).join('\r\n');
+    const deps = offlineDiscoveryDeps();
+    const listing = vi.fn(async () => ({ stdout, stderr: '' }));
+    deps.process.run = listing;
+    const catalog = await opencodeAgentDef.discoverModels({ context: discoveryContext }, { deps });
+    expect(listing).toHaveBeenLastCalledWith(expect.objectContaining({ args: ['models', '--verbose'] }));
+    expect(catalog.models).toEqual([
+      { id: 'provider/paid', label: 'provider/paid', identityKind: 'concrete', cost: { input: 0.5, output: 2 } },
+      { id: 'provider/free-name', label: 'provider/free-name', identityKind: 'concrete' },
+      { id: 'provider/unpriced', label: 'provider/unpriced', identityKind: 'concrete' },
+    ]);
+  });
+
   it('parses `opencode models` output through the def\'s own listModels parser', async () => {
-    const catalog = await opencodeAgentDef.discoverModels({ context: discoveryContext }, { deps: cliOutputDiscoveryDeps({ stdout: 'provider/a\nprovider/a\nprovider/b\n' }) });
+    const deps = offlineDiscoveryDeps();
+    deps.process.run = async ({ args }) => {
+      if (args.includes('--verbose')) throw new Error('Unknown argument: verbose');
+      return { stdout: 'provider/a\nprovider/a\nprovider/b\n', stderr: '' };
+    };
+    const catalog = await opencodeAgentDef.discoverModels({ context: discoveryContext }, { deps });
     expect(catalog.freshness).toBe('fresh');
     expect(catalog.models.map((model) => model.id)).toEqual(['provider/a', 'provider/b']);
   });

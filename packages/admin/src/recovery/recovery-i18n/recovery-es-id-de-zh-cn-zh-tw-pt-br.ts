@@ -14,15 +14,15 @@ export const RECOVERY_ES_ID_DE_ZH_CN_ZH_TW_PT_BR: Readonly<Record<string, Readon
   "posts/pages writes": "escrituras de posts/páginas",
   "plugin-table rows": "filas de tablas de plugins",
   "Unblock (not yet available)": "Desbloquear (aún no disponible)",
-  "No unblock route exists yet — see this screen's file header.":
-    "Aún no existe una ruta de desbloqueo — consulta el encabezado del archivo de esta pantalla.",
+  "Unblocking is not available yet.":
+    "Todavía no se puede desbloquear.",
   "No restore points yet.": "Aún no hay puntos de restauración.",
   Trigger: "Origen",
   "Cost class": "Clase de costo",
   "No restore-point mechanism available — see the runbook.": "No hay mecanismo de puntos de restauración disponible — consulta el runbook.",
   "Restore…": "Restaurar…",
-  "This covers watermark-stamped write paths only (posts/pages and plugin-table writes today) and is NOT a complete count of everything written since this restore point — change-sets, taxonomy writes, Collections entries, and sessions are not yet counted here.":
-    "Esto cubre únicamente las rutas de escritura marcadas con watermark (hoy, escrituras de posts/páginas y de tablas de plugins) y NO es un recuento completo de todo lo escrito desde este punto de restauración — los change-sets, las escrituras de taxonomía, las entradas de Colecciones y las sesiones aún no se cuentan aquí.",
+  "These counts cover only posts, pages and plugin data. They are not everything that changed since this restore point: edit history, categories and tags, collection entries and sign-ins are not counted.":
+    "Estos recuentos solo cubren entradas, páginas y datos de plugins. No son todo lo que ha cambiado desde este punto de restauración: no se cuentan el historial de ediciones, las categorías y etiquetas, las entradas de colecciones ni los inicios de sesión.",
   "I understand this count is partial, not exhaustive, and accept the loss window described above.":
     "Entiendo que este recuento es parcial, no exhaustivo, y acepto la ventana de pérdida descrita anteriormente.",
   "Acknowledge the disclosure above to continue.": "Confirma la divulgación anterior para continuar.",
@@ -46,12 +46,12 @@ export const RECOVERY_ES_ID_DE_ZH_CN_ZH_TW_PT_BR: Readonly<Record<string, Readon
   "Restore this site to a previous point in time using a captured restore point.":
     "Restaura este sitio a un punto anterior en el tiempo usando un punto de restauración capturado.",
   "Loading restore points…": "Cargando puntos de restauración…",
-  "Computing the discarded-write-window disclosure…": "Calculando la divulgación de la ventana de escritura descartada…",
+  "Checking what a restore would discard…": "Comprobando qué se perdería al restaurar…",
   // Hook-level notice/error strings (use-recovery.hooks.ts, use-restore-flow.hooks.ts) — these
   // never got translated during the JSX-only pass since they live in `.hooks.ts` files.
   "failed to load Recovery": "no se pudo cargar Recuperación",
-  "Failed to compute the discarded-write-window disclosure":
-    "No se pudo calcular la divulgación de la ventana de escritura descartada",
+  "Couldn't work out what a restore would discard":
+    "No se pudo calcular qué se perdería al restaurar",
   "Failed to plan the restore": "No se pudo planificar la restauración",
   "Failed to confirm the restore": "No se pudo confirmar la restauración",
   "Failed to execute the restore": "No se pudo ejecutar la restauración",
@@ -66,15 +66,15 @@ export const RECOVERY_ES_ID_DE_ZH_CN_ZH_TW_PT_BR: Readonly<Record<string, Readon
   "posts/pages writes": "penulisan pos/halaman",
   "plugin-table rows": "baris tabel plugin",
   "Unblock (not yet available)": "Buka blokir (belum tersedia)",
-  "No unblock route exists yet — see this screen's file header.":
-    "Belum ada rute buka blokir — lihat header file layar ini.",
+  "Unblocking is not available yet.":
+    "Membuka blokir belum tersedia.",
   "No restore points yet.": "Belum ada titik pemulihan.",
   Trigger: "Pemicu",
   "Cost class": "Kelas biaya",
   "No restore-point mechanism available — see the runbook.": "Tidak ada mekanisme titik pemulihan yang tersedia — lihat runbook.",
   "Restore…": "Memulihkan…",
-  "This covers watermark-stamped write paths only (posts/pages and plugin-table writes today) and is NOT a complete count of everything written since this restore point — change-sets, taxonomy writes, Collections entries, and sessions are not yet counted here.":
-    "Ini hanya mencakup jalur penulisan yang diberi watermark (saat ini penulisan pos/halaman dan tabel plugin) dan BUKAN jumlah lengkap dari semua yang ditulis sejak titik pemulihan ini — change-set, penulisan taksonomi, entri Koleksi, dan sesi belum dihitung di sini.",
+  "These counts cover only posts, pages and plugin data. They are not everything that changed since this restore point: edit history, categories and tags, collection entries and sign-ins are not counted.":
+    "Jumlah ini hanya mencakup pos, halaman, dan data plugin. Ini bukan semua yang berubah sejak titik pemulihan ini: riwayat penyuntingan, kategori dan tag, entri koleksi, dan data masuk tidak dihitung.",
   "I understand this count is partial, not exhaustive, and accept the loss window described above.":
     "Saya memahami bahwa jumlah ini bersifat parsial, tidak lengkap, dan menerima jendela kehilangan yang dijelaskan di atas.",
   "Acknowledge the disclosure above to continue.": "Setujui pengungkapan di atas untuk melanjutkan.",
@@ -98,10 +98,10 @@ export const RECOVERY_ES_ID_DE_ZH_CN_ZH_TW_PT_BR: Readonly<Record<string, Readon
   "Restore this site to a previous point in time using a captured restore point.":
     "Pulihkan situs ini ke titik waktu sebelumnya menggunakan titik pemulihan yang telah diambil.",
   "Loading restore points…": "Memuat titik pemulihan…",
-  "Computing the discarded-write-window disclosure…": "Menghitung pengungkapan jendela penulisan yang dibuang…",
+  "Checking what a restore would discard…": "Memeriksa apa yang akan hilang jika dipulihkan…",
   "failed to load Recovery": "gagal memuat Pemulihan",
-  "Failed to compute the discarded-write-window disclosure":
-    "Gagal menghitung pengungkapan jendela penulisan yang dibuang",
+  "Couldn't work out what a restore would discard":
+    "Tidak dapat memeriksa apa yang akan hilang jika dipulihkan",
   "Failed to plan the restore": "Gagal merencanakan pemulihan",
   "Failed to confirm the restore": "Gagal mengonfirmasi pemulihan",
   "Failed to execute the restore": "Gagal menjalankan pemulihan",
@@ -116,15 +116,15 @@ export const RECOVERY_ES_ID_DE_ZH_CN_ZH_TW_PT_BR: Readonly<Record<string, Readon
   "posts/pages writes": "Schreibvorgänge für Beiträge/Seiten",
   "plugin-table rows": "Zeilen der Plugin-Tabellen",
   "Unblock (not yet available)": "Blockierung aufheben (noch nicht verfügbar)",
-  "No unblock route exists yet — see this screen's file header.":
-    "Es gibt noch keine Route zum Aufheben der Blockierung — siehe den Datei-Header dieses Bildschirms.",
+  "Unblocking is not available yet.":
+    "Das Entsperren ist noch nicht möglich.",
   "No restore points yet.": "Noch keine Wiederherstellungspunkte.",
   Trigger: "Auslöser",
   "Cost class": "Kostenklasse",
   "No restore-point mechanism available — see the runbook.": "Kein Wiederherstellungspunkt-Mechanismus verfügbar — siehe das Runbook.",
   "Restore…": "Wiederherstellen…",
-  "This covers watermark-stamped write paths only (posts/pages and plugin-table writes today) and is NOT a complete count of everything written since this restore point — change-sets, taxonomy writes, Collections entries, and sessions are not yet counted here.":
-    "Dies deckt nur mit Wasserzeichen versehene Schreibpfade ab (heute Beiträge/Seiten und Plugin-Tabellen) und ist KEINE vollständige Zählung von allem, was seit diesem Wiederherstellungspunkt geschrieben wurde — Change-Sets, Taxonomie-Schreibvorgänge, Sammlungseinträge und Sitzungen werden hier noch nicht gezählt.",
+  "These counts cover only posts, pages and plugin data. They are not everything that changed since this restore point: edit history, categories and tags, collection entries and sign-ins are not counted.":
+    "Diese Zahlen umfassen nur Beiträge, Seiten und Plugin-Daten. Sie sind nicht alles, was sich seit diesem Wiederherstellungspunkt geändert hat: Bearbeitungsverlauf, Kategorien und Schlagwörter, Sammlungseinträge und Anmeldungen werden nicht mitgezählt.",
   "I understand this count is partial, not exhaustive, and accept the loss window described above.":
     "Ich verstehe, dass diese Zahl unvollständig, nicht erschöpfend ist, und akzeptiere das oben beschriebene Verlustfenster.",
   "Acknowledge the disclosure above to continue.": "Bestätigen Sie die obige Offenlegung, um fortzufahren.",
@@ -148,10 +148,10 @@ export const RECOVERY_ES_ID_DE_ZH_CN_ZH_TW_PT_BR: Readonly<Record<string, Readon
   "Restore this site to a previous point in time using a captured restore point.":
     "Stellen Sie diese Website mithilfe eines erfassten Wiederherstellungspunkts auf einen früheren Zeitpunkt zurück.",
   "Loading restore points…": "Wiederherstellungspunkte werden geladen…",
-  "Computing the discarded-write-window disclosure…": "Die Offenlegung des verworfenen Schreibfensters wird berechnet…",
+  "Checking what a restore would discard…": "Es wird geprüft, was beim Wiederherstellen verloren ginge…",
   "failed to load Recovery": "Wiederherstellung konnte nicht geladen werden",
-  "Failed to compute the discarded-write-window disclosure":
-    "Die Offenlegung des verworfenen Schreibfensters konnte nicht berechnet werden",
+  "Couldn't work out what a restore would discard":
+    "Es ließ sich nicht ermitteln, was beim Wiederherstellen verloren ginge",
   "Failed to plan the restore": "Die Wiederherstellung konnte nicht geplant werden",
   "Failed to confirm the restore": "Die Wiederherstellung konnte nicht bestätigt werden",
   "Failed to execute the restore": "Die Wiederherstellung konnte nicht ausgeführt werden",
@@ -166,15 +166,15 @@ export const RECOVERY_ES_ID_DE_ZH_CN_ZH_TW_PT_BR: Readonly<Record<string, Readon
   "posts/pages writes": "文章/页面写入",
   "plugin-table rows": "插件表行",
   "Unblock (not yet available)": "解除阻止(尚不可用)",
-  "No unblock route exists yet — see this screen's file header.":
-    "尚无解除阻止的路径 — 请参阅此界面的文件头部说明。",
+  "Unblocking is not available yet.":
+    "暂时无法解除阻止。",
   "No restore points yet.": "尚无还原点。",
   Trigger: "触发方式",
   "Cost class": "成本级别",
   "No restore-point mechanism available — see the runbook.": "没有可用的还原点机制 — 请参阅运行手册。",
   "Restore…": "还原…",
-  "This covers watermark-stamped write paths only (posts/pages and plugin-table writes today) and is NOT a complete count of everything written since this restore point — change-sets, taxonomy writes, Collections entries, and sessions are not yet counted here.":
-    "这仅涵盖带水印标记的写入路径(目前为文章/页面和插件表写入),并不是自该还原点以来所有写入内容的完整统计 — change-set、分类法写入、集合条目和会话目前尚未计入其中。",
+  "These counts cover only posts, pages and plugin data. They are not everything that changed since this restore point: edit history, categories and tags, collection entries and sign-ins are not counted.":
+    "这些数量仅包括文章、页面和插件数据,并非自该还原点以来的全部更改:编辑历史、分类和标签、集合条目和登录记录不计入其中。",
   "I understand this count is partial, not exhaustive, and accept the loss window described above.":
     "我理解此计数是部分的、并非详尽无遗,并接受上述所描述的丢失窗口。",
   "Acknowledge the disclosure above to continue.": "请确认上述披露内容以继续。",
@@ -198,10 +198,10 @@ export const RECOVERY_ES_ID_DE_ZH_CN_ZH_TW_PT_BR: Readonly<Record<string, Readon
   "Restore this site to a previous point in time using a captured restore point.":
     "使用已捕获的还原点将此站点还原到先前的时间点。",
   "Loading restore points…": "正在加载还原点…",
-  "Computing the discarded-write-window disclosure…": "正在计算已丢弃写入窗口的披露信息…",
+  "Checking what a restore would discard…": "正在检查还原会丢弃哪些内容…",
   "failed to load Recovery": "无法加载恢复",
-  "Failed to compute the discarded-write-window disclosure":
-    "无法计算已丢弃写入窗口的披露信息",
+  "Couldn't work out what a restore would discard":
+    "无法确定还原会丢弃哪些内容",
   "Failed to plan the restore": "无法规划还原",
   "Failed to confirm the restore": "无法确认还原",
   "Failed to execute the restore": "无法执行还原",
@@ -216,15 +216,15 @@ export const RECOVERY_ES_ID_DE_ZH_CN_ZH_TW_PT_BR: Readonly<Record<string, Readon
   "posts/pages writes": "文章/頁面寫入",
   "plugin-table rows": "外掛資料表資料列",
   "Unblock (not yet available)": "解除封鎖(尚不可用)",
-  "No unblock route exists yet — see this screen's file header.":
-    "目前尚無解除封鎖的路徑 — 請參閱此畫面的檔案標頭說明。",
+  "Unblocking is not available yet.":
+    "目前尚無法解除封鎖。",
   "No restore points yet.": "尚無還原點。",
   Trigger: "觸發方式",
   "Cost class": "成本等級",
   "No restore-point mechanism available — see the runbook.": "沒有可用的還原點機制 — 請參閱操作手冊。",
   "Restore…": "還原…",
-  "This covers watermark-stamped write paths only (posts/pages and plugin-table writes today) and is NOT a complete count of everything written since this restore point — change-sets, taxonomy writes, Collections entries, and sessions are not yet counted here.":
-    "這僅涵蓋加上浮水印標記的寫入路徑(目前為文章/頁面及外掛資料表寫入),並非自此還原點以來所有寫入內容的完整計數 — change-set、分類法寫入、Collections 項目及工作階段目前尚未計入。",
+  "These counts cover only posts, pages and plugin data. They are not everything that changed since this restore point: edit history, categories and tags, collection entries and sign-ins are not counted.":
+    "這些數量僅包含文章、頁面及外掛資料,並非自此還原點以來的全部變更:編輯記錄、分類與標籤、集合項目及登入紀錄並未計入。",
   "I understand this count is partial, not exhaustive, and accept the loss window described above.":
     "我了解此計數為部分數據、並非詳盡無遺,並接受上述所描述的遺失範圍。",
   "Acknowledge the disclosure above to continue.": "請確認上方揭露內容以繼續。",
@@ -248,10 +248,10 @@ export const RECOVERY_ES_ID_DE_ZH_CN_ZH_TW_PT_BR: Readonly<Record<string, Readon
   "Restore this site to a previous point in time using a captured restore point.":
     "使用擷取的還原點將此網站還原至先前的時間點。",
   "Loading restore points…": "正在載入還原點…",
-  "Computing the discarded-write-window disclosure…": "正在計算已捨棄寫入視窗的揭露資訊…",
+  "Checking what a restore would discard…": "正在檢查還原會捨棄哪些內容…",
   "failed to load Recovery": "無法載入復原",
-  "Failed to compute the discarded-write-window disclosure":
-    "無法計算已捨棄寫入視窗的揭露資訊",
+  "Couldn't work out what a restore would discard":
+    "無法確定還原會捨棄哪些內容",
   "Failed to plan the restore": "無法規劃還原",
   "Failed to confirm the restore": "無法確認還原",
   "Failed to execute the restore": "無法執行還原",
@@ -266,15 +266,15 @@ export const RECOVERY_ES_ID_DE_ZH_CN_ZH_TW_PT_BR: Readonly<Record<string, Readon
   "posts/pages writes": "gravações de posts/páginas",
   "plugin-table rows": "linhas de tabelas de plugins",
   "Unblock (not yet available)": "Desbloquear (ainda não disponível)",
-  "No unblock route exists yet — see this screen's file header.":
-    "Ainda não existe uma rota de desbloqueio — consulte o cabeçalho do arquivo desta tela.",
+  "Unblocking is not available yet.":
+    "O desbloqueio ainda não está disponível.",
   "No restore points yet.": "Ainda não há pontos de restauração.",
   Trigger: "Origem",
   "Cost class": "Classe de custo",
   "No restore-point mechanism available — see the runbook.": "Nenhum mecanismo de ponto de restauração disponível — consulte o runbook.",
   "Restore…": "Restaurar…",
-  "This covers watermark-stamped write paths only (posts/pages and plugin-table writes today) and is NOT a complete count of everything written since this restore point — change-sets, taxonomy writes, Collections entries, and sessions are not yet counted here.":
-    "Isso cobre apenas os caminhos de gravação marcados com watermark (hoje, gravações de posts/páginas e de tabelas de plugins) e NÃO é uma contagem completa de tudo o que foi gravado desde este ponto de restauração — change-sets, gravações de taxonomia, entradas de Coleções e sessões ainda não são contabilizados aqui.",
+  "These counts cover only posts, pages and plugin data. They are not everything that changed since this restore point: edit history, categories and tags, collection entries and sign-ins are not counted.":
+    "Estas contagens abrangem apenas posts, páginas e dados de plugins. Não são tudo o que mudou desde este ponto de restauração: o histórico de edições, categorias e tags, entradas de coleções e logins não são contados.",
   "I understand this count is partial, not exhaustive, and accept the loss window described above.":
     "Entendo que essa contagem é parcial, não exaustiva, e aceito a janela de perda descrita acima.",
   "Acknowledge the disclosure above to continue.": "Confirme a divulgação acima para continuar.",
@@ -298,10 +298,10 @@ export const RECOVERY_ES_ID_DE_ZH_CN_ZH_TW_PT_BR: Readonly<Record<string, Readon
   "Restore this site to a previous point in time using a captured restore point.":
     "Restaure este site para um ponto anterior no tempo usando um ponto de restauração capturado.",
   "Loading restore points…": "Carregando pontos de restauração…",
-  "Computing the discarded-write-window disclosure…": "Calculando a divulgação da janela de gravação descartada…",
+  "Checking what a restore would discard…": "Verificando o que a restauração descartaria…",
   "failed to load Recovery": "falha ao carregar Recuperação",
-  "Failed to compute the discarded-write-window disclosure":
-    "Falha ao calcular a divulgação da janela de gravação descartada",
+  "Couldn't work out what a restore would discard":
+    "Não foi possível verificar o que a restauração descartaria",
   "Failed to plan the restore": "Falha ao planejar a restauração",
   "Failed to confirm the restore": "Falha ao confirmar a restauração",
   "Failed to execute the restore": "Falha ao executar a restauração",

@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { navigate } from "../../../shell/lib/router.js";
 
 import { resolveActiveTabId } from '@jini-ai/core/text';
-const TAB_IDS = ["installed", "downloaded", "add", "marketplace"] as const;
+const TAB_IDS = ["installed", "add", "marketplace"] as const;
 
 /** URL changes (including browser navigation) and shell clicks use the same guarded tab set. */
 export function useAgentPluginTab({ tabId }: { tabId?: string | null }, _optional = {}) {

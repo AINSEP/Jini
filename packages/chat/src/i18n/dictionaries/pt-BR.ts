@@ -62,6 +62,7 @@ export const PT_BR: ChatDictionary = {
   "Default": "Padrão",
   "Delete \"{title}\"? This cannot be undone.": "Excluir \"{title}\"? Isso não pode ser desfeito.",
   "Delete conversation": "Excluir conversa",
+  "Denied: {target}": "Negado: {target}",
   "Describe tool": "Descrever ferramenta",
   "Desktop chat": "Chat do desktop",
   "Details:": "Detalhes:",
@@ -246,4 +247,6 @@ export const PT_BR: ChatDictionary = {
   "⚠ no renderer yet for component type “{type}”": "⚠ Ainda não há renderizador para o tipo de componente “{type}”",
   "⚠ unresolved ({reason})": "⚠ Não resolvido ({reason})",
   "⚠ dynamic (template) child lists are not implemented by this port": "⚠ Esta implementação não suporta listas dinâmicas de elementos filhos por modelo",
+  "✓ Answered: {target}": "✓ Respondido: {target}",
+  "✓ Approved: {target}": "✓ Aprovado: {target}",
 };

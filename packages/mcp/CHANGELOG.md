@@ -1,3 +1,21 @@
+## 0.7.49
+
+- Return typed version conflicts to delegated tool callers with instructions to read the latest record before retrying.
+
+- Show schema-validated input examples for federated tools when an example can be generated safely.
+
+- Allow hosts to offer the existing write-access review card when a manually added connection refuses a write. The current call stays refused while a person reviews the grant.
+
+- Limit saved result retention across runs owned by the same authenticated caller. Legacy integrations can supply a stable authenticated `resultOwner` to share the quota across a caller’s runs.
+
+- Preserve the original listener failure as the cause of a roster access-lowering error.
+
+- Saved connections show the chosen option's name instead of its stored code, a failed request to a hosted MCP server says so in plain words with the underlying cause, and the "not loaded" line reads correctly for one tool and no longer lists "*" as a tool.
+
+- The "Add server" form no longer tells you to leave a field blank to keep a stored token or secret; only a saved connection does.
+
+- Rank a tool’s authored search question ahead of results that match only parts of the request.
+
 ## 0.7.48
 
 - Approval cards show related arguments alongside message fields, including file uploads and attachments.

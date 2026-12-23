@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/core",
-  "version": "0.7.48",
+  "version": "0.7.49",
   "description": "The Jini kernel: typed DI tokens, pack composition and lifecycle, the tool registry, redaction, and origin/API-token auth primitives. Zero dependencies.",
   "license": "Apache-2.0",
   "repository": {
@@ -391,6 +391,7 @@
         "src/records.ts",
         "src/tool-input-repairs.ts",
         "src/errors/idioms.ts",
+        "src/errors/error-id.ts",
         "src/errors/reporter.ts",
         "src/errors/disclosure.ts",
         "src/errors/incident-text.ts",

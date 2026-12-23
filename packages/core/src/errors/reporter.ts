@@ -24,7 +24,7 @@ import type { UserFacingError } from '../user-facing-error.js';
 import type { ApprovedCause } from './approved-cause.js';
 import type { ErrorCatalog, ErrorMatch } from './catalog.js';
 import { discloseIncident, type ErrorAudience } from './disclosure.js';
-import { mintToolErrorId } from './error-id.js';
+import { mintToolErrorId, UNAVAILABLE_ERROR_ID } from './error-id.js';
 import { runInTracker, settleTracker, startTrackedLifecycle } from './idioms.js';
 import { describeThrownValue } from './incident-text.js';
 import { interpolateSentence } from './sentences.js';
@@ -111,9 +111,7 @@ export interface ErrorReporter {
 /** UI hosts record action failures and can optionally describe them for display. */
 export type ActionFailureReporter = Pick<ErrorReporter, 'record'> & Partial<Pick<ErrorReporter, 'describe'>>;
 
-/** Means "no ID": the last stand-in, when neither the host's ID port nor the runtime's random source
- * gives one, so the record and the caller still agree on one value. */
-export const UNAVAILABLE_ERROR_ID = 'ERR-0000-0000-0000-0000';
+export { UNAVAILABLE_ERROR_ID } from './error-id.js';
 
 /** Validate an incident reference carried by an upstream transport. */
 export function isIncidentId(value: unknown): value is string {

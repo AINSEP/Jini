@@ -179,6 +179,22 @@ it("refuses a project create or rename that this site's same host and label woul
   ]);
 });
 
+it("keeps a rename saved while an update resolves its credential scope", async () => {
+  const { deps, vault } = fixture();
+  await create(deps);
+  const find = vault.find.bind(vault);
+  vi.spyOn(vault, "find").mockImplementationOnce(async input => {
+    const beforeRename = await find(input);
+    if (!beforeRename) throw new Error("Expected the saved credential");
+    await vault.put({ record: { ...beforeRename, label: "Concurrent rename", revision: 2 }, expectedRevision: 1 });
+    return beforeRename;
+  });
+
+  expect(await updateSourceControlCredential({ deps, input: { ...inspected, isDefault: true } }))
+    .toMatchObject({ label: "Concurrent rename", isDefault: true });
+  expect(await find(inspected)).toMatchObject({ label: "Concurrent rename", revision: 3 });
+});
+
 it("recognizes label uniqueness without classifying a vault revision conflict as a duplicate", async () => {
   expect(isUniqueLabelViolation({ err: Object.assign(new Error("duplicate key"), { code: "23505" }) })).toBe(true);
   const { deps, vault } = fixture();

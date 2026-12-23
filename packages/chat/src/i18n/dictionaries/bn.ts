@@ -62,6 +62,7 @@ export const BN: ChatDictionary = {
   "Default": "ডিফল্ট",
   "Delete \"{title}\"? This cannot be undone.": "\"{title}\" মুছবেন? এটি পূর্বাবস্থায় ফেরানো যাবে না।",
   "Delete conversation": "কথোপকথন মুছুন",
+  "Denied: {target}": "প্রত্যাখ্যাত: {target}",
   "Describe tool": "টুলের বিবরণ দিন",
   "Desktop chat": "ডেস্কটপ চ্যাট",
   "Details:": "বিস্তারিত:",
@@ -246,4 +247,6 @@ export const BN: ChatDictionary = {
   "⚠ no renderer yet for component type “{type}”": "⚠ “{type}” কম্পোনেন্ট ধরনের জন্য এখনও রেন্ডারার নেই",
   "⚠ unresolved ({reason})": "⚠ সমাধান হয়নি ({reason})",
   "⚠ dynamic (template) child lists are not implemented by this port": "⚠ এই বাস্তবায়নে টেমপ্লেট-ভিত্তিক গতিশীল উপাদান তালিকা সমর্থিত নয়",
+  "✓ Answered: {target}": "✓ উত্তর দেওয়া হয়েছে: {target}",
+  "✓ Approved: {target}": "✓ অনুমোদিত: {target}",
 };

@@ -1,5 +1,5 @@
 import type { OpenAiCompatibleRequestOutcome, OpenAiMessageParam, OpenAiTurnEndReason, OpenAiTurnEvent, OpenAiTurnOptions, OpenAiTurnResult } from './openai-chat-types.js';
-import { createTurnEndGuard } from './turn-end-guard.js';
+import { createTurnEndGuard, providerEndEvent } from './turn-end-guard.js';
 import { toolLoopVerdict, providerToolLoopExitReason } from './tool-loop-verdict.js';
 import { buildOpenAiAssistantToolCalls, executeOpenAiToolCalls, buildOpenAiAssistantToolCallMessage, buildOpenAiToolExchangeMessages } from './openai-chat-tool-results.js';
 
@@ -15,7 +15,7 @@ export async function runOpenAiCompatibleLoop({ options, request }: {
 }, toolResultOptions: Parameters<typeof executeOpenAiToolCalls>[1] = {}): Promise<OpenAiTurnResult> {
   const maxToolTurns = options.maxToolTurns ?? 100;
   const executeTool = options.executeTool;
-  const endGuard = createTurnEndGuard<OpenAiTurnEvent>({ onEvent: options.onEvent, makeEndEvent: reason => ({ type: 'end', reason }) });
+  const endGuard = createTurnEndGuard<OpenAiTurnEvent>({ onEvent: options.onEvent, makeEndEvent: providerEndEvent });
   const emitEnd = endGuard.emitEnd;
   let messages = options.messages.slice();
   let toolTurns = 0;
@@ -24,7 +24,7 @@ export async function runOpenAiCompatibleLoop({ options, request }: {
   while (true) {
     const outcome = await request({ messages, emitEnd, hasEnded: endGuard.hasEnded });
     lastFinishReason = outcome.finishReason;
-    const verdict = toolLoopVerdict({ ended: endGuard.hasEnded(), hasExecutor: Boolean(executeTool), exitReason: () => providerToolLoopExitReason({ requestsTools: outcome.finishReason === 'tool_calls', toolCallCount: outcome.toolCalls.length, toolTurns, maxToolTurns }) });
+    const verdict = toolLoopVerdict({ ended: endGuard.hasEnded(), hasExecutor: Boolean(executeTool), exitReason: () => providerToolLoopExitReason({ requestsTools: outcome.finishReason === 'tool_calls', toolCallCount: outcome.toolCalls.length, toolTurns, maxToolTurns }, { finishReason: outcome.finishReason }) });
     if (verdict.stop || !executeTool) {
       if (verdict.emit) emitEnd(verdict.emit);
       break;

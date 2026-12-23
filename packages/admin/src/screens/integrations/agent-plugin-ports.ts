@@ -9,7 +9,8 @@ export interface AgentPluginInstallResult {
   /** True when these exact bytes were already installed; the server changed nothing. */
   alreadyInstalled: boolean;
   warnings?: string[];
-  /** The installed row in `listAgentPlugins`' shape, switched off on a fresh install. */
+  /** The installed row in `listAgentPlugins`' shape: switched on after a first install; a replaced
+   *  or updated plugin keeps its saved on/off state. */
   agentPlugin: AgentPluginListRow | null;
 }
 
@@ -33,6 +34,8 @@ export interface AgentPluginInstallPort {
 export interface AgentPluginsPort {
   listAgentPlugins(): Promise<{ agentPlugins: AgentPluginListRow[] }>;
   setAgentPluginEnabled(required: { pluginId: string; input: { enabled: boolean } }, optional?: Record<string, never>): Promise<{ agentPlugin: AgentPluginListRow }>;
+  /** Reject with the server's refusal when uninstall is unavailable for this package. */
+  uninstallAgentPlugin?(required: { pluginId: string; input: { deleteMemory?: boolean } }, optional?: Record<string, never>): Promise<unknown>;
   /** `AGENT_PLUGIN_FILES` — the read-only package-files listing behind the row's eye button
    *  (`use-agent-plugin-details-modal.hooks.ts`). */
   getAgentPluginFiles(required: { pluginId: string }, optional?: Record<string, never>): Promise<AgentPluginFiles>;

@@ -1,3 +1,37 @@
+## 0.7.49
+
+- Show each approval card of a batched call with its own outcome, also after the chat is reloaded. A card from an older chat that cannot be matched to an item reads "Cancelled" only when that is certain, and "Done" otherwise.
+
+- Format fractional chart values as percentages on axes, labels, and tooltips with an optional percent style.
+
+- Expose reported base input and output token rates as optional model metadata when the CLI provides them. Unknown rates remain absent, and older CLIs can still list models without pricing.
+
+- Export the unavailable incident ID from the error-ID module while keeping the reporter export available.
+
+- Set or clear a video's WebVTT caption asset, language, and label from the media details dialog.
+
+- Record explicit HTTP refusals and failures with the correct operation outcome while preserving incident ownership.
+
+- Allow mail ledgers to retain a bounded, cleaned provider failure message alongside its code. For the SQL adapter, add the nullable error message column and opt in on both the ledger and retention pass.
+
+- Refuse duplicate note creation with HTTP 409. Set `replace: true` to deliberately replace an existing note and receive HTTP 200.
+
+- Mask private key blocks in numbered output, including when a line arrives across multiple stream chunks.
+
+- Let a draft page's automatic address follow its title until the address is edited or the page is first published.
+
+- Show the provider message and a warning for a partial static publish.
+
+- A private key that is cut off before its END line is masked again when each line starts with a line number, as file views and searches print it. This covers a tab, an arrow, a bar, a colon or a dash after the number, in whole text, in streams and line by line.
+
+- Let daemon tool registration log and quarantine individual unclassified tools. Runtime domains can opt in with `skipUnclassified` while strict checks still fail by default.
+
+- Show the old and new publisher when a site plugin replacement declares a different publisher, including at preview, install, and activation.
+
+- Show consent warnings in the results of static publishing and export while preserving the successful outcome.
+
+- Rank a tool’s authored search question ahead of results that match only parts of the request.
+
 ## 0.7.48
 
 - Tag new pagination cursors for the list that issued them and reject cursors tagged for another list. Existing untagged cursors can still resume pagination during an upgrade.

@@ -1,4 +1,4 @@
-import { agentHandle } from "@jini-ai/core/agent-handles";
+import { agentHandle, agentHandleSegment } from "@jini-ai/core/agent-handles";
 import type { Translate } from "@jini-ai/core/text";
 import type { PublishCredentialRowState, PublishCredentialsController } from "./hooks/use-publish-credentials.hooks.js";
 import { credentialFieldHandleId, credentialFormReadyToSave, fieldHelpText, fieldLabelParts } from "./rules.js";
@@ -48,7 +48,7 @@ export function PublishCredentialFields({
 
       <CredentialSaveAction className="deployment-action" ready={readyToSave} saving={row.saving}
         error={row.error} save={() => controller.save(row.providerId)} t={translate}
-        handle={`deployment-static-site-credentials-save-${row.providerId}`} label={`Save the ${row.label} access token`} />
+        handle={`deployment-static-site-credentials-save-${agentHandleSegment({ value: row.providerId })}`} label={`Save the ${row.label} access token`} />
     </>
   );
 }
@@ -125,7 +125,7 @@ function TokenFieldHints({ row, t: translate , deps }: { row: PublishCredentialR
             href={tokenPageUrl}
             target="_blank"
             rel="noreferrer"
-            {...agentHandle({ handle: `deployment-static-site-credentials-token-page-${row.providerId}` }, {
+            {...agentHandle({ handle: `deployment-static-site-credentials-token-page-${agentHandleSegment({ value: row.providerId })}` }, {
               role: "link",
               label: `Open ${row.label}'s own page for creating a personal access token`,
             })}

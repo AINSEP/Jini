@@ -1,5 +1,11 @@
 # @jini-ai/commerce
 
+## 0.7.49
+
+- The external checkout script now includes the helper that reads a refused request, so it shows the shop's own message and offers a new order when a saved order is unavailable.
+
+- Read legacy and nested API refusals consistently and preserve incident references from either format.
+
 ## 0.7.48
 
 - New entry `@jini-ai/commerce/host` with the catalog migration. `migrateCommerceCatalog` creates the catalog tables; the step keeps the id and ledger checksum databases already recorded, so they neither rerun nor refuse it.

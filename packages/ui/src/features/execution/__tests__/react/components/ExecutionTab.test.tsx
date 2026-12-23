@@ -6,6 +6,7 @@ import { I18nProvider } from '../../../../i18n/index.js';
 import { createFakeExecutionPort } from '../../../dependencies.js';
 import type { ExecutionConfig, ExecutionPort, ProviderPreset } from '@jini-ai/core/contracts/execution';
 import { ExecutionTab } from '../../../react/components/ExecutionTab.js';
+import { useExecutionCredential, type ExecutionCredentialEffects, type ExecutionCredentialView } from '../../../react/hooks/use-execution-credential.hooks.js';
 
 /** Synthetic throughout — never a real credential shape anyone issues. */
 const SYNTHETIC_API_KEY = `sk-test-${'0'.repeat(32)}`;
@@ -577,6 +578,74 @@ describe('ExecutionTab — canDiscoverModels and describeProbeError', () => {
     };
     return { port, pending };
   }
+
+  it.each([
+    ['missing', true, 0],
+    ['saved', true, 1],
+    ['failed', true, 1],
+    ['missing', false, 1],
+  ] as const)('waits for a %s credential read before discovering (requires key: %s)', async (outcome, requiresApiKey, requestCount) => {
+    let finishRead!: () => void;
+    const read = new Promise<ExecutionCredentialView>((resolve, reject) => {
+      finishRead = () => {
+        if (outcome === 'failed') reject(new Error('Credential read failed'));
+        else resolve({ isSet: outcome === 'saved', masked: null, baseUrl: null });
+      };
+    });
+    const credentialPort = {
+      loadAdminExecutionCredential: () => read,
+      saveAdminExecutionCredential: async () => { throw new Error('Unexpected save'); },
+    };
+    const effects: ExecutionCredentialEffects<ExecutionCredentialView> = {
+      namespace: 'execution', refreshPort: { publish: () => {}, subscribe: () => () => {} },
+      readLegacyCredential: () => null, clearLegacyCredential: () => {}, describeError: ({ fallback }) => fallback,
+      hasTypedKey: ({ apiKey }) => Boolean(apiKey.trim()), hasUsableKey: ({ stored }) => stored?.isSet === true,
+      storedKeyIsForOtherEndpoint: () => false, storedKeyBlocksProbe: () => false, credentialHint: () => undefined,
+    };
+    const port = createFakeExecutionPort();
+    const requests = vi.spyOn(port, 'listModels');
+    const current = emptyKey();
+    const presets = [{ ...PRESETS[0]!, requiresApiKey }];
+    function Harness() {
+      const credential = useExecutionCredential({ byok: current.byok, onByokChange: () => {}, port: credentialPort, effects });
+      return <ExecutionTab config={current} onConfigChange={() => {}} port={port} presets={presets}
+        canDiscoverModels={credential.canDiscoverModels} credentialRead={credential.credentialRead} />;
+    }
+
+    render(<Harness />);
+    expect(requests).not.toHaveBeenCalled();
+    await act(async () => { finishRead(); });
+    expect(requests).toHaveBeenCalledTimes(requestCount);
+  });
+
+  it('lists models by itself for a host that forwards only canDiscoverModels from the credential hook', async () => {
+    let finishRead!: () => void;
+    const read = new Promise<ExecutionCredentialView>((resolve) => {
+      finishRead = () => resolve({ isSet: true, masked: null, baseUrl: null });
+    });
+    const credentialPort = {
+      loadAdminExecutionCredential: () => read,
+      saveAdminExecutionCredential: async () => { throw new Error('Unexpected save'); },
+    };
+    const effects: ExecutionCredentialEffects<ExecutionCredentialView> = {
+      namespace: 'execution', refreshPort: { publish: () => {}, subscribe: () => () => {} },
+      readLegacyCredential: () => null, clearLegacyCredential: () => {}, describeError: ({ fallback }) => fallback,
+      hasTypedKey: ({ apiKey }) => Boolean(apiKey.trim()), hasUsableKey: ({ stored }) => stored?.isSet === true,
+      storedKeyIsForOtherEndpoint: () => false, storedKeyBlocksProbe: () => false, credentialHint: () => undefined,
+    };
+    const port = createFakeExecutionPort();
+    const requests = vi.spyOn(port, 'listModels');
+    const current = emptyKey();
+    function Harness() {
+      const credential = useExecutionCredential({ byok: current.byok, onByokChange: () => {}, port: credentialPort, effects });
+      return <ExecutionTab config={current} onConfigChange={() => {}} port={port} presets={PRESETS}
+        canDiscoverModels={credential.canDiscoverModels} />;
+    }
+
+    render(<Harness />);
+    await act(async () => { finishRead(); });
+    expect(requests).toHaveBeenCalledTimes(1);
+  });
 
   it('does not discover on mount when the host says it cannot, and shows no error', async () => {
     const port = createFakeExecutionPort({ modelsError: RAW_REFUSAL });

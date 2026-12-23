@@ -1,4 +1,5 @@
 import { describeLoadError } from '../core/load-error.js';
+import { readAdminErrorBody } from '../core/transport/error-body.js';
 import type { RowMenuItem } from "../react/components/RowMenu/RowMenu.js";
 import { AdminApiError as ApiError, describeApiError as describeCoreApiError } from '@jini-ai/core/admin-runtime';
 import type { AdminFormDefinition, AdminFormField } from "./models.js";
@@ -125,6 +126,27 @@ export const KEYS = {
   ],
 };
 
+/** The body of a refused write. Read by shape: a host's own transport throws its own error class, and
+ * only text from the response body is shown, never a port's own exception message. */
+function refusalBody(error: unknown): unknown {
+  return (error as { body?: unknown } | null | undefined)?.body;
+}
+
+function formRefusalMessage(error: unknown): string | null {
+  const { message } = readAdminErrorBody(refusalBody(error));
+  return typeof message === 'string' && message ? message : null;
+}
+
+/** Field name to the server's reason, from a refused save's `details.fieldErrors`. */
+export function formFieldErrors({ error }: { error: unknown }, _optional: Record<string, never> = {}): Readonly<Record<string, string>> {
+  const body = refusalBody(error) as { details?: { fieldErrors?: unknown }; error?: { details?: { fieldErrors?: unknown } } } | undefined;
+  const list = body?.details?.fieldErrors ?? body?.error?.details?.fieldErrors;
+  if (!Array.isArray(list)) return {};
+  return Object.fromEntries((list as ReadonlyArray<{ field?: unknown; reason?: unknown } | null>)
+    .filter(item => typeof item?.field === 'string' && typeof item.reason === 'string')
+    .map(item => [item!.field as string, item!.reason as string]));
+}
+
 /**
  * `useFormEditor`'s error banner, extracted out of that hook (`refactor/fetch-query` complexity
  * pass, 2026-08-12 — same reason `collections/rules.ts`'s `visibleEntryEditorError` was extracted:
@@ -152,8 +174,8 @@ export function visibleFormEditorError(params: {
 }, _optional: Record<string, never> = {}): string | null {
   // Two distinct fallback strings, matching the pre-migration `handleSave`/`handleStatusToggle`
   // catch blocks verbatim ("save failed" vs "status update failed") — not one shared string.
-  if (params.updateError) return describeApiError(params.updateError, params.saveFallback);
-  if (params.createError) return describeApiError(params.createError, params.saveFallback);
+  const saveError = params.updateError ?? params.createError;
+  if (saveError) return formRefusalMessage(saveError) ?? describeApiError(saveError, params.saveFallback);
   if (params.statusError) return describeApiError(params.statusError, params.statusUpdateFallback);
   if (params.hasForm) return null;
   return params.listError ? describeLoadError({ e: params.listError, fallback: params.loadFormFallback }) : null;

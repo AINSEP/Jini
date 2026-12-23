@@ -17,6 +17,7 @@ it('lets the host set settings-dialog and tab-header weights', () => {
 it('paints the native select chevron with the control text color', () => {
   const rule = settings.match(/select\.jini-input\s*\{([^}]+)\}/)?.[1];
   expect(rule).toMatch(/background-image:[^;]*currentColor/);
+  expect(rule).toContain('var(--jini-ui-control-chevron-color, currentColor)');
   // Embedded SVG images do not inherit their element's color, even with stroke="currentColor".
   expect(rule).not.toMatch(/data:image/);
 });

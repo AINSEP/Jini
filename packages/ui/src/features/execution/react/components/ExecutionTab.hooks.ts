@@ -50,9 +50,10 @@ function useEndpointApproval({ initial }: { initial: DiscoveryEndpoint }, _optio
 }
 
 /** Wire execution state and preserve the existing model-discovery triggers. */
-export function useExecutionTabView({ config, onConfigChange, port, presets, canDiscoverModels, describeProbeError }: {
+export function useExecutionTabView({ config, onConfigChange, port, presets, canDiscoverModels, describeProbeError, credentialReadSettled }: {
   config: ExecutionConfig; onConfigChange: (config: ExecutionConfig) => void; port: ExecutionPort;
   presets: readonly ProviderPreset[]; canDiscoverModels: boolean; describeProbeError: ((error: unknown) => string) | undefined;
+  credentialReadSettled?: boolean;
 }, _optional = {}) {
   const { isBaseUrlApproved, commitBaseUrl } = useEndpointApproval({ initial: config.byok });
   const approvedBaseUrl = isBaseUrlApproved({ endpoint: config.byok }) ? config.byok.baseUrl.trim() : null;
@@ -102,7 +103,8 @@ export function useExecutionTabView({ config, onConfigChange, port, presets, can
   // returned 42 models.
   //
   // `canDiscoverModels` is read here but is deliberately not a dependency — see that prop's doc for why
-  // its turning `true` on its own must never probe.
+  // its turning `true` on its own must never probe. The initial credential read has its own trigger
+  // because waiting for that read is distinct from re-pointing a saved key later.
   //
   // Keyed on the APPROVED Base URL, never the typed one (B216): see `useEndpointApproval`. `null`
   // while the current pair and URL are unapproved; the trimmed URL (blank for the host default)
@@ -111,7 +113,7 @@ export function useExecutionTabView({ config, onConfigChange, port, presets, can
     if (config.mode !== 'byok' || typeof port.listModels !== 'function' || !canDiscoverModels) return;
     if (approvedBaseUrl === null) return;
     loadModels({ ...config.byok, baseUrl: approvedBaseUrl });
-  }, [config.mode, port, loadModels, config.byok.protocol, approvedBaseUrl, config.byok.providerId, hasApiKey]);
+  }, [config.mode, port, loadModels, config.byok.protocol, approvedBaseUrl, config.byok.providerId, hasApiKey, credentialReadSettled]);
 
   // All a turn to "cannot discover" does: drop the current result and any response still in flight —
   // e.g. one started before the host learned that its stored key belongs to another endpoint.

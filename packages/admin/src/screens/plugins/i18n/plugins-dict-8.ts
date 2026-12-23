@@ -53,7 +53,7 @@ export const PLUGINS_DICT_PART_8: Record<string, Record<string, string>> = {
     // Agent Plugins "Add a plugin" tab (2026-10-06).
     "Add a plugin": "افزودن افزونه",
     "Install a package you already have.": "بسته‌ای را که از قبل دارید نصب کنید.",
-    "Install an Agent Plugin package from a .zip. New plugins stay off until you switch them on in Installed.": "یک بستهٔ افزونهٔ عامل را از فایل .zip نصب کنید. افزونه‌های جدید تا وقتی آن‌ها را در «نصب‌شده» روشن نکنید خاموش می‌مانند.",
+    "Install an Agent Plugin package from a .zip. New plugins are switched on; a replaced or updated version keeps its on/off setting.": "یک بستهٔ افزونهٔ عامل را از فایل .zip نصب کنید. افزونه‌های جدید روشن هستند؛ نسخهٔ جایگزین‌شده یا به‌روزشده تنظیم روشن/خاموش خود را حفظ می‌کند.",
     "Upload a .zip": "بارگذاری .zip",
     "Drop a .zip here": "فایل .zip را اینجا رها کنید",
     "An agent-plugins.org package with plugin.json at its top. Up to 32 MiB.": "بسته‌ای از agent-plugins.org که plugin.json در بالاترین سطح آن است. حداکثر ۳۲ مبی‌بایت.",
@@ -74,6 +74,11 @@ export const PLUGINS_DICT_PART_8: Record<string, Record<string, string>> = {
     "Plugin URL": "نشانی افزونه",
     "Add from URL": "افزودن از نشانی",
     "{name} is already installed.": "{name} از قبل نصب شده است.",
+    "{name} is installed and switched on.": "{name} نصب شد و روشن است.",
+    "Discard unsaved changes?": "تغییرات ذخیره‌نشده کنار گذاشته شوند؟",
+    "Your changes to this note have not been saved.": "تغییرات این یادداشت ذخیره نشده‌اند.",
+    "Discard changes": "کنار گذاشتن تغییرات",
+    "Keep editing": "ادامهٔ ویرایش",
     "{name} is installed and switched off. Turn it on in Installed.": "{name} نصب شد و خاموش است. آن را در «نصب‌شده» روشن کنید.",
     "The .zip is larger than the 32 MiB limit.": "حجم .zip از سقف ۳۲ مبی‌بایت بیشتر است.",
     "The upload arrived damaged. Try again.": "فایل بارگذاری‌شده آسیب دیده است. دوباره تلاش کنید.",
@@ -111,6 +116,7 @@ export const PLUGINS_DICT_PART_8: Record<string, Record<string, string>> = {
     "Capabilities": "قابلیت‌ها",
     "Hooks": "هوک‌ها",
     "This plugin runs code with full access to this computer and every site on it.": "این افزونه کد را با دسترسی کامل به این رایانه و تمام سایت‌های روی آن اجرا می‌کند.",
+    "The plugin publisher changed from {previousPublisher} to {newPublisher}.": "ناشر افزونه از {previousPublisher} به {newPublisher} تغییر کرده است.",
     "It stays off in every workspace until you turn it on.": "تا زمانی که آن را روشن نکنید، در همه فضاهای کاری خاموش می‌ماند.",
     // AW-7 Tier 1 + plugin-conflicts install preview (2026-10-04).
     "Content type": "نوع محتوا",

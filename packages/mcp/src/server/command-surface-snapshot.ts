@@ -1,3 +1,4 @@
+import { isNonArrayRecord } from '@jini-ai/core/records';
 import { toolRegistryRevision, type ToolDescriptor } from '@jini-ai/core';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { createMemoryCatalog } from '@jini-ai/core/tool-catalog-memory';
@@ -50,16 +51,32 @@ function prepareCommand(original: SurfaceCommand, schema: CommandSchema) {
     unavailableReason: `Command "${id}" is unavailable because its input schema could not be read.` });
 }
 
+function structuralSearchPhrases(command: CommandDefinition): readonly string[] {
+  // Structural hosts can carry their own metadata; read only the search vocabulary shape.
+  const metadata = { value: command.metadata };
+  if (!isNonArrayRecord(metadata)) return [];
+  const search = { value: metadata.value.search };
+  if (!isNonArrayRecord(search)) return [];
+  const { queries } = search.value;
+  return Array.isArray(queries) ? queries.filter(phrase => typeof phrase === 'string') : [];
+}
+
+function searchPhrasesFor(original: SurfaceCommand, descriptor: ToolDescriptor): readonly string[] {
+  return isStructuralCommand(original) ? structuralSearchPhrases(original) : descriptor.metadata?.search?.queries ?? [];
+}
+
 function indexedRow({ original, descriptor }: { original: SurfaceCommand; descriptor: ToolDescriptor }) {
   const { id, description = id, purpose, inputSchema, metadata } = descriptor;
   // Structural command aliases are search vocabulary. Only registered descriptor copy is public.
-  const authoredKeywords = isStructuralCommand(original) ? original.keywords?.join(' ') : descriptor.keywords;
+  const structural = isStructuralCommand(original);
+  const authoredKeywords = structural ? original.keywords?.join(' ') : descriptor.keywords;
   const keywords = [authoredKeywords, metadata?.search?.keywords].filter(Boolean).join(' ');
   // Index authored notes only. Command inspection can append generated example instructions.
   // Every row carries keywords and usage notes, even empty, so all rows index the same fields.
   return { id, inputSchema, inputSignature: discoveryInputSignature({ inputSchema }), source: 'command',
     ...catalogProvenance(commandSource(original), metadata),
-    description, ...(purpose === undefined ? {} : { purpose }), keywords, usageNotes: original.usageNotes ?? '' };
+    description, ...(purpose === undefined ? {} : { purpose }), keywords, usageNotes: original.usageNotes ?? '',
+    searchPhrases: searchPhrasesFor(original, descriptor) };
 }
 
 function createDefaultIndex(rows: readonly ReturnType<typeof indexedRow>[], engine: ToolSearchEngine | undefined) {

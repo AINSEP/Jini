@@ -74,6 +74,8 @@ import { useFormEditorGeneration, useFormEditorRefresh, type FormEditorReload } 
  */
 
 export interface FormEditorController {
+  inTrash?: boolean;
+  loadError?: unknown;
   isNew: boolean;
   /** `null` until the initial load settles (or always, for `isNew`) — the caller renders a loading
    *  state or the empty create form accordingly. */
@@ -103,6 +105,8 @@ export interface FormEditorController {
    *  `?tab=` screens' `replace: true` view-filter switches. */
   onTabChange: (tab: "fields" | "submissions") => void;
   error: string | null;
+  /** The server's reason per field from a refused save, shown beside each input. */
+  fieldErrors?: Readonly<Record<string, string>> | undefined;
   saving: boolean;
   /** Already-persisted field ids on the loaded form — see `existingFieldIdsOf`. */
   existingFieldIds: string[];
@@ -156,18 +160,20 @@ export function useFormEditor(
   const mutations = useFormEditorMutations({ port, formId: props.formId });
   const actions = useFormEditorActions({ isNew, state, stateController, setters, mutations, navigate, t, clipboard, generation, refresh });
   const leave = useFormEditorLeave({ state, isNew, navigate });
-  const { saving, error } = useFormEditorOutcome({ mutations, list, form, t });
+  const { saving, error, fieldErrors } = useFormEditorOutcome({ mutations, list, form, t });
   const tabs = useFormEditorTabs({ tab, formId: props.formId, navigate });
 
   return {
     isNew,
+    inTrash: refresh.inTrash,
+    loadError: list.error ?? list.data?.missing,
     form, provider, setProvider: setters.setProvider,
     providers: discovery.data?.data,
     providersError: discovery.error ? `${t("Could not load form providers")}: ${describeApiError({ e: discovery.error, fallback: t("The settings service did not respond. Try opening this editor again.") })}` : null,
     mode, onModeChange: actions.onModeChange, html, setHtml: setters.setHtml, copyEmbed: actions.copyEmbed, copyFeedback,
     answerColumns: formAnswerColumns({ fields: form?.fields ?? [] }, { yes: t("Yes"), no: t("No") }),
     name, setName: setters.setName, slug, setSlug: setters.setSlug, fields, setFields: setters.setFields,
-    tab, onTabChange: tabs.onTabChange, error, saving,
+    tab, onTabChange: tabs.onTabChange, error, fieldErrors, saving,
     existingFieldIds: existingFieldIdsOf({ form }),
     showTabs: !isNew && form !== null,
     tabRefs: tabs.tabRefs, onTabsKeyDown: tabs.onTabsKeyDown,

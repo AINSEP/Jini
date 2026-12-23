@@ -63,7 +63,7 @@ ECharts draws `bar`, `line`, `area`, `pie`, `donut`, `scatter` and `stacked-bar`
 - Series keys are unique. There is at least one row and one series.
 - `spec.provider: "plugin.echarts"` asks for ECharts when several chart providers are enabled.
 - `axes.x.label` / `axes.y.label` name the axes. `format` (or `axes.x.format` / `axes.y.format`,
-  which win) takes `{ locale?, notation?, precision? }`, with `notation` `"standard"` or `"compact"` (1.5K)
+  which win) takes `{ locale?, notation?, precision?, style? }`, with `notation` `"standard"` or `"compact"` (1.5K)
   and `precision` the most fraction digits a label shows, a whole number from 0 to 20. When a donut's
   total and its slices must agree, set both `notation` and `precision`.
 
@@ -110,3 +110,5 @@ the result will be a table.
 If the chart entries `search_components` returns all report provider `core.table`, no chart
 provider is enabled. The data will show as a table; say so, and tell the user an administrator can
 turn the ECharts chart provider on.
+
+Use `style: "percent"` for fractions such as `0.0312`, which displays as 3.12%. Supply the fraction directly. The default is up to two decimal places.

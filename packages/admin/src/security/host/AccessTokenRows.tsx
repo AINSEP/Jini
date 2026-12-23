@@ -2,7 +2,7 @@ import { useRef } from "react";
 import { agentHandle, agentHandleSegment } from "@jini-ai/core/agent-handles";
 import { formatTimestamp, type Translate } from "@jini-ai/core/text";
 import { sharedKeyReplaceWarning } from "../security-i18n.js";
-import type { AccessTokenProviderRef } from "../access-token-rows.js";
+import { accessTokenRowElementId, type AccessTokenProviderRef } from "../access-token-rows.js";
 import { type AccessTokenProviderInfo } from "../access-token-providers.js";
 import type { AccessTokenAddFormState, AccessTokenExistingRowState, AccessTokensController } from "./hooks/use-access-tokens.hooks.js";
 import type { AccessTokensTabBindings } from "./AccessTokensTab.js";
@@ -71,7 +71,7 @@ function CustomKeyUsage({ state, controller }: { state: AccessTokenExistingRowSt
         event.stopPropagation();
         void controller.setCustomKeyUse({ row: state.row, use: !state.row.usedByThisSite });
       }}
-      {...agentHandle({ handle: `security-access-tokens-use-${agentHandleSegment({ value: state.row.id })}` }, { role: "button", label: `${action} — ${state.name}` })}
+      {...agentHandle({ handle: `security-access-tokens-use-${agentHandleSegment({ value: accessTokenRowElementId({ row: state.row }) })}` }, { role: "button", label: `${action} — ${state.name}` })}
     >{translate(action)}</button>
     <span className="field-hint">{translate("Access is revoked within 30 seconds.")}</span>
     {controller.customKeyBusy[state.row.id]?.error ? <span className="save-error" role="alert">{controller.customKeyBusy[state.row.id]?.error}</span> : null}
@@ -107,7 +107,7 @@ function TokenRowDefaultIndicator({ state, showDefaultUi, controller, t: transla
       // identically-labeled "Make default" buttons are on screen simultaneously. `state.name` is
       // this row's own operator-chosen display name, already unique enough to pick one out.
       aria-label={`${translate("Make default")} — ${state.name}`}
-      {...agentHandle({ handle: `security-access-tokens-default-${agentHandleSegment({ value: state.row.id })}` }, { role: "button", label: `Make ${state.name} the default token` })}
+      {...agentHandle({ handle: `security-access-tokens-default-${agentHandleSegment({ value: accessTokenRowElementId({ row: state.row }) })}` }, { role: "button", label: `Make ${state.name} the default token` })}
     >
       {translate("Make default")}
     </button>
@@ -132,7 +132,7 @@ function ExistingTokenFields({ bindings,
   return (
     <>
       <TokenInputFields bindings={bindings}
-        idPrefix={`security-existing-${agentHandleSegment({ value: state.row.id })}`}
+        idPrefix={`security-existing-${agentHandleSegment({ value: accessTokenRowElementId({ row: state.row }) })}`}
         info={info}
         name={state.name}
         token={state.token}
@@ -224,7 +224,7 @@ function ExistingTokenActions({ bindings, state, info, controller, onRemoveClick
           // way a sighted reader already can. Mirrors the visible text's own saving/idle split so the
           // accessible name never says "Save" while the button reads "Saving…" (WCAG 2.5.3).
           aria-label={`${state.saving ? translate("Saving…") : translate("Save")} — ${state.name}`}
-          {...agentHandle({ handle: `security-access-tokens-save-${agentHandleSegment({ value: state.row.id })}` }, { role: "button", label: `Save this ${info.label} token` })}
+          {...agentHandle({ handle: `security-access-tokens-save-${agentHandleSegment({ value: accessTokenRowElementId({ row: state.row }) })}` }, { role: "button", label: `Save this ${info.label} token` })}
         >
           {state.saving ? translate("Saving…") : translate("Save")}
         </button>
@@ -236,7 +236,7 @@ function ExistingTokenActions({ bindings, state, info, controller, onRemoveClick
           // see `rules.ts`'s `restoreButtonAccessibleName` (`recovery/rules.ts`) for the identical
           // reasoning applied to a different screen's own always-visible destructive control.
           aria-label={`${translate(removeLabel)} — ${state.name}`}
-          {...agentHandle({ handle: `security-access-tokens-remove-${agentHandleSegment({ value: state.row.id })}` }, { role: "button", label: removeTokenHandleLabel({ provider: info.label }) })}
+          {...agentHandle({ handle: `security-access-tokens-remove-${agentHandleSegment({ value: accessTokenRowElementId({ row: state.row }) })}` }, { role: "button", label: removeTokenHandleLabel({ provider: info.label }) })}
         >
           {translate(removeLabel)}
         </button>

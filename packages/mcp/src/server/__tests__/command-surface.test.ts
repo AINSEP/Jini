@@ -36,6 +36,15 @@ it('shows external MCP provenance in search and describe while favoring a compar
   expect(JSON.parse(String(describe.content))).toMatchObject({ id: external.id, ...outbound });
 });
 
+it('matches the complete authored search question before dropping common terms', async () => {
+  const overview = { ...command, id: 'actions.overview', description: 'List available features.',
+    metadata: { search: { queries: ['What can this site do?'] } } };
+  const create = { ...command, id: 'sites.create', description: 'Create a site.' };
+  const surface = mcp.createCommandSurface({ commands: [create, overview], dispatch: vi.fn() });
+  const result = await surface.executeTool({ name: 'search_tools', input: { query: 'what can this site do', limit: 1 } });
+  expect(JSON.parse(String(result.content))).toEqual([expect.objectContaining({ id: overview.id })]);
+});
+
 it('uses one bound surface for MCP definitions and API-key dispatch, with signatures and unchanged operation IDs', async () => {
   const adapter = host();
   const surface = mcp.createCommandSurface(adapter);

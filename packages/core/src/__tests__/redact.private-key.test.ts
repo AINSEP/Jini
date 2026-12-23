@@ -16,6 +16,7 @@ const mentions = [
   `${BEGIN}\n...\nrest of the reply`,
   `const pem = "${BEGIN}\\n...\\n" // yours goes here`,
   `${BEGIN}\n<your key here>\nrest of the reply`,
+  `${BEGIN}\n2: Paste the body here.\n3: Save the file.`,
 ];
 
 // [text up to and including the last key character, text that must survive]
@@ -28,6 +29,13 @@ const forms: readonly (readonly [string, string])[] = [
   [`${BEGIN}\n  > ${body}\n  > ${tail}`, '\n  > and a quoted sentence.'],
   [`${BEGIN}\\n" +\n  "${body}`, '\\n";\nconst other = 1;'],
   [`${BEGIN}\n${body}\n-----END EC PRIVATE KEY-----\n${tail}`, '\nand then this.'],
+  // Cut-off keys as file views and searches print them, with line numbers.
+  [`${BEGIN}\n     2\t${body}\n     3\t${tail}`, '\n     4\tThanks for reading this.'],
+  [`${BEGIN}\r\n     2→${body}\r\n     3→${tail}`, '\r\n     4→Thanks for reading this.'],
+  [`${BEGIN}\n 2 | ${body}\n 3 | ${tail}`, '\n 4 | Thanks for reading this.'],
+  [`${BEGIN}\n2:${body}\n3:${tail}`, '\n4:Thanks for reading this.'],
+  [`${BEGIN}\n2-${body}\n3-${tail}`, '\n4-Thanks for reading this.'],
+  [`${BEGIN}\\n     2→${body}\\n     3→${tail}`, '\\n     4→Thanks for reading this.'],
   [`${BEGIN}\nMIIEv...`, ''],
   [`${BEGIN}\n${body}\n${END}`, ' and the text after the block.'],
 ];
@@ -76,6 +84,24 @@ describe('private key headers', () => {
     expectEverySplit(`Write ${BEGIN} first:\n${block}`, `Write ${BEGIN} first:\n[REDACTED:private_key]`);
   });
 
+  it.each(['\n', '\r\n'])('masks a numbered private-key block with %j line endings', newline => {
+    const input = [`     9\t${BEGIN}`, `    10\t${body}`, `    11\t${tail}`, `    12\t${END}`, '    13\tDone.'].join(newline);
+    expectEverySplit(input, `     9\t[REDACTED:private_key]${newline}    13\tDone.`);
+  });
+
+  it('masks a block whose lines a search numbered with colons and dashes', () => {
+    const input = [`1:${BEGIN}`, `2-${body}`, `3-${tail}`, `4-${END}`, '5-Done here.'].join('\n');
+    expectEverySplit(input, '1:[REDACTED:private_key]\n5-Done here.');
+  });
+
+  it.each(['\t', '→', ' | ', ':', '-'])('masks a cut-off numbered key line by line, divided by %j', divider => {
+    const lines = createPrivateKeyLineRedactor({});
+    expect(lines.redact({ text: ` 1${divider}${BEGIN}` })).toBe(` 1${divider}[REDACTED:credential]`);
+    expect(lines.redact({ text: ` 2${divider}${body}` })).toBe('');
+    expect(lines.redact({ text: ` 3${divider}${tail}` })).toBe('');
+    expect(lines.redact({ text: ` 4${divider}Thanks for reading this.` })).toBe(` 4${divider}Thanks for reading this.`);
+  });
+
   it('never shows key characters while the key is arriving', () => {
     const stream = createStreamingRedactor({ vendorKeys: true });
     const shown = [...`${BEGIN}\n${body}\n${tail}\ndone and dusted`].map(character => stream.push(character)).join('');
@@ -93,7 +119,8 @@ describe('private key headers', () => {
 
 // The separator pattern repeats inside a repeated group, so a header with no END line must not backtrack badly.
 describe('private key rules on hostile text', () => {
-  const fillers = [' ', '\r\n', '<', '<a>', '\\', '\\n', '.', 'the key ', '- ', '// ', '"> ', 'Version: ', 'a\n', `${BEGIN} `];
+  const fillers = [' ', '\r\n', '<', '<a>', '\\', '\\n', '.', 'the key ', '- ', '// ', '"> ', 'Version: ', 'a\n', `${BEGIN} `,
+    '\n1\t', '\n1:', '\n 1', '\n12------', '1| '];
 
   it.each(fillers)('stays linear on 200 KB of %j after a BEGIN line', filler => {
     const text = `${BEGIN}${filler.repeat(Math.ceil(200_000 / filler.length))}!`;

@@ -31,6 +31,7 @@ function installedResult<Request>(required: {
   return {
     installed: true, enabled: false,
     plugin: { id: plugin.id, name: plugin.name, version: plugin.version, tier: plugin.tier, ...(plugin.upgradeFrom ? { upgradeFrom: plugin.upgradeFrom } : {}) },
+    ...(plugin.publisherChange === undefined ? {} : { publisherChange: plugin.publisherChange }),
     warning: required.deps.riskSentence({ preview: plugin }),
     note: required.deps.messages.installedNote(plugin),
   };

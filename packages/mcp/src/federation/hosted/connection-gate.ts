@@ -1,3 +1,4 @@
+import { orFallback } from '@jini-ai/core/errors/idioms';
 import { ToolInputError, type Principal, type RunRef } from "@jini-ai/core";
 import { createConsoleLogger, type UUID } from "@jini-ai/core/primitives";
 import type { ExternalMcpRevocationReason, ExternalMcpServerRecord, ExternalMcpServerRepoPort } from "@jini-ai/core/contracts/hosted-mcp";
@@ -36,6 +37,8 @@ export interface HostedMcpConnectionGatePorts extends ExternalMcpConnectionGateD
   readonly recovery: {
     readonly accessHint: (input: { pluginId: string; serverId: string; refusal: ExternalMcpRevocationReason }) => string;
     readonly pluginOff: (input: { pluginId: string }) => string;
+    /** Publish the host’s access-review card, then return. The card’s usual authorization and human approval still apply. */
+    readonly offerWriteAccess?: (input: { serverId: string; remoteName: string; run: RunRef; principal: Principal }) => void | Promise<void>;
   };
   readonly logUnreadableRow: (input: { connectionId: string; error: unknown }) => void;
 }
@@ -80,6 +83,7 @@ export function createHostedMcpConnectionGate(deps: HostedMcpConnectionGatePorts
     const refusal = isPreset ? null : rosterRefusalFor({ record, call });
     if (refusal !== null) {
       offerPluginAccessCard({ deps, record, refusal });
+      await offerManualWriteAccess({ deps, record, refusal, context, remoteName: call.remoteName });
       throw deps.revoked({ serverId: connectionId, label: record?.label ?? null, remoteName: call.remoteName, reason: refusal });
     }
     const shared = await deps.assertSharedAuthorized?.({ serverId: connectionId });
@@ -109,6 +113,18 @@ function offerPluginAccessCard({ deps, record, refusal }: { deps: HostedMcpConne
   const pluginId = record?.provisionedByPluginId;
   if (!pluginId || !['turned-off', 'tool-not-allowed', 'write-not-allowed'].includes(refusal)) return;
   throw new ToolInputError({ message: deps.recovery.accessHint({ pluginId, serverId: record!.serverId, refusal }) });
+}
+
+async function offerManualWriteAccess({ deps, record, refusal, context, remoteName }: {
+  deps: HostedMcpConnectionGatePorts; record: ExternalMcpServerRecord | null;
+  refusal: ExternalMcpRevocationReason; context: HostedMcpConnectionCallContext; remoteName: string;
+}): Promise<void> {
+  const { run, principal } = context;
+  const offer = deps.recovery.offerWriteAccess;
+  if (refusal !== 'write-not-allowed' || !record || record.provisionedByPluginId || !offer || !run || !principal) return;
+  // A successful offer is only a review opportunity. The denied invocation still never reaches the server.
+  await orFallback({ work: () => offer({ serverId: record.serverId, remoteName, run, principal }),
+    fallback: undefined, step: 'Offer external tool write access review' });
 }
 
 /** The switch for this call: the workspace one, narrowed by the call's scope when there is one. */

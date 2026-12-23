@@ -1,3 +1,9 @@
+## 0.7.49
+
+- The plugin settings dialog uses the `jini-admin-provider-settings-*` class names that the admin stylesheet defines, so its width, subtitle, notices and saving indicator are styled again.
+
+- Show the old and new publisher when a site plugin replacement declares a different publisher, including at preview, install, and activation.
+
 ## 0.7.48
 
 - Contribution tools accept `scopeFor` and pass the resolved `pluginScope` to `isEnabled`.

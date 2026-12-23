@@ -1,5 +1,6 @@
 import { PluginDiscoveryFault } from "../boot-failure.js";
 import { readPluginIdentity } from "@jini-ai/core/plugin-directory";
+import { readDeclaredPublisher, readPublisherChange } from "./publisher-change.js";
 /** Site tier admission belongs to tierPolicy.siteErrors; static validation uses host-supplied
  * catalogs and declaration grammar. */
 /**
@@ -276,7 +277,16 @@ async function discoverOneSiteCandidate(
   const id = idFolderName;
   const name = readStringField(manifestValue, "name") ?? idFolderName;
 
-  return toDiscoveryRecord({ id, name, version: versionFolderName, source: "site", manifestValue, errors });
+  const record = toDiscoveryRecord({ id, name, version: versionFolderName, source: "site", manifestValue, errors });
+  return withPublisherChange(record, idFolderPath, host);
+}
+
+async function withPublisherChange(record: PluginDiscoveryRecord, slot: string, host: ManifestHostPorts): Promise<PluginDiscoveryRecord> {
+  if (!record.manifest) return record;
+  const identity = readPluginIdentity({ manifest: { ...record.manifest }, name: record.id, namespace: host.identityNamespace, legacyNamespace: host.legacyIdentityNamespace });
+  const publisher = readDeclaredPublisher({ manifest: record.manifest, qualifiedId: identity.id });
+  const publisherChange = await readPublisherChange({ slot, version: record.version, publisher });
+  return publisherChange === undefined ? record : { ...record, publisherChange };
 }
 
 /** DUP-01 (`ID_DUPLICATE` half — `SHADOWS_BUILT_IN` is already handled per-record inside

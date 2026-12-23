@@ -1,3 +1,11 @@
+## 0.7.49
+
+- Export the settings type of the SMTP mail transport from `@jini-ai/platform/mail/smtp`.
+
+- Flush the directory after creating a key file on filesystems that support directory synchronization.
+
+- Allow mail ledgers to retain a bounded, cleaned provider failure message alongside its code. For the SQL adapter, add the nullable error message column and opt in on both the ledger and retention pass.
+
 ## 0.7.48
 
 - `describeReportedError` now keeps a redacted tail of a failed program's stderr with its exit code and signal, and `ProgramFailure` carries `exitCode` and `signal`. A diagnostics export also redacts a log's tail before cutting it, so a secret split at the cut is no longer exported in part.

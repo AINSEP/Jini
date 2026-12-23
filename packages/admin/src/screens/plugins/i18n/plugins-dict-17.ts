@@ -53,7 +53,7 @@ export const PLUGINS_DICT_PART_17: Record<string, Record<string, string>> = {
     // Agent Plugins "Add a plugin" tab (2026-10-06).
     "Add a plugin": "เพิ่มปลั๊กอิน",
     "Install a package you already have.": "ติดตั้งแพ็กเกจที่คุณมีอยู่แล้ว",
-    "Install an Agent Plugin package from a .zip. New plugins stay off until you switch them on in Installed.": "ติดตั้งแพ็กเกจปลั๊กอินเอเจนต์จากไฟล์ .zip ปลั๊กอินใหม่จะปิดอยู่จนกว่าคุณจะเปิดในแท็บติดตั้งแล้ว",
+    "Install an Agent Plugin package from a .zip. New plugins are switched on; a replaced or updated version keeps its on/off setting.": "ติดตั้งแพ็กเกจปลั๊กอินเอเจนต์จากไฟล์ .zip ปลั๊กอินใหม่จะเปิดอยู่ ส่วนเวอร์ชันที่แทนที่หรืออัปเดตจะคงการตั้งค่าเปิด/ปิดไว้",
     "Upload a .zip": "อัปโหลด .zip",
     "Drop a .zip here": "วางไฟล์ .zip ที่นี่",
     "An agent-plugins.org package with plugin.json at its top. Up to 32 MiB.": "แพ็กเกจ agent-plugins.org ที่มี plugin.json อยู่ระดับบนสุด สูงสุด 32 MiB",
@@ -74,6 +74,11 @@ export const PLUGINS_DICT_PART_17: Record<string, Record<string, string>> = {
     "Plugin URL": "URL ของปลั๊กอิน",
     "Add from URL": "เพิ่มจาก URL",
     "{name} is already installed.": "ติดตั้ง {name} ไว้แล้ว",
+    "{name} is installed and switched on.": "ติดตั้ง {name} แล้วและเปิดอยู่",
+    "Discard unsaved changes?": "ทิ้งการเปลี่ยนแปลงที่ยังไม่บันทึกไหม",
+    "Your changes to this note have not been saved.": "การเปลี่ยนแปลงในบันทึกนี้ยังไม่ได้บันทึก",
+    "Discard changes": "ทิ้งการเปลี่ยนแปลง",
+    "Keep editing": "แก้ไขต่อ",
     "{name} is installed and switched off. Turn it on in Installed.": "ติดตั้ง {name} แล้วและปิดอยู่ เปิดได้ในแท็บติดตั้งแล้ว",
     "The .zip is larger than the 32 MiB limit.": ".zip มีขนาดเกินขีดจำกัด 32 MiB",
     "The upload arrived damaged. Try again.": "ไฟล์ที่อัปโหลดเสียหาย โปรดลองอีกครั้ง",
@@ -111,6 +116,7 @@ export const PLUGINS_DICT_PART_17: Record<string, Record<string, string>> = {
     "Capabilities": "ความสามารถ",
     "Hooks": "ฮุก",
     "This plugin runs code with full access to this computer and every site on it.": "ปลั๊กอินนี้รันโค้ดที่เข้าถึงคอมพิวเตอร์เครื่องนี้และทุกเว็บไซต์ในเครื่องได้อย่างเต็มที่",
+    "The plugin publisher changed from {previousPublisher} to {newPublisher}.": "ผู้เผยแพร่ปลั๊กอินเปลี่ยนจาก {previousPublisher} เป็น {newPublisher}",
     "It stays off in every workspace until you turn it on.": "ปลั๊กอินจะยังปิดอยู่ในทุกพื้นที่ทำงานจนกว่าคุณจะเปิด",
     // AW-7 Tier 1 + plugin-conflicts install preview (2026-10-04).
     "Content type": "ประเภทเนื้อหา",

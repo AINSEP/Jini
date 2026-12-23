@@ -7,6 +7,8 @@ export type ChartKind = 'bar' | 'line' | 'pie' | (string & {});
 export type ChartValue = string | number | boolean | null | ChartValue[] | { [key: string]: ChartValue };
 
 interface ChartFormat {
+  /** Percent displays fractional values such as 0.0312 as 3.12%. */
+  style?: 'percent' | undefined;
   locale?: string | undefined;
   notation?: 'standard' | 'compact' | undefined;
   /** Most fraction digits a chart label shows (0 to 20). The data table keeps exact values. */

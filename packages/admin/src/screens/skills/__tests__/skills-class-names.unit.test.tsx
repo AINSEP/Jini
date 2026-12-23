@@ -288,12 +288,14 @@ it("discloses a string incident ID from the host error but not a malformed or fo
     describeApiError: ({ fallback }: { fallback: string }) => fallback, redactionOptions: {},
   };
   const known = new AdminApiError({ message: "Save refused", status: 409 }, { body: { errorId: "case-91" } });
+  const enveloped = new AdminApiError({ message: "Save refused", status: 409 }, { body: { error: { code: "CONFLICT", message: "Save refused", errorId: "case-91" } } });
   const malformed = new AdminApiError({ message: "Save refused", status: 409 }, { body: { errorId: 91 } });
   const unadorned = new AdminApiError({ message: "Save refused", status: 409 });
   const foreign = Object.assign(new Error("Read failed"), { body: { errorId: "foreign-93" } });
   const approved = skillFailure({ ...input, error: known });
   expect(approved).toMatchObject({ message: "Could not install skill.", errorId: "case-91", action: "Reload skills before trying the change again." });
   expect(approved.copyText).toContain("Error ID: case-91");
+  expect(skillFailure({ ...input, error: enveloped }).copyText).toContain("Error ID: case-91");
   for (const error of [malformed, unadorned, foreign]) {
     const failure = skillFailure({ ...input, error });
     expect(failure.message).toBe("Could not install skill.");

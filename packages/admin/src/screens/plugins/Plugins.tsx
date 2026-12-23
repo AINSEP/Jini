@@ -247,7 +247,7 @@ export function bindPlugins({ kit, hooks, deps }: Pick<PluginsProps, "kit" | "ho
 }
 
 function PluginsHeader({ controller }: { controller: PluginsController }, _optional = {}) {
-  const { t, rowError, error } = controller;
+  const { t, rowError, error, publisherNotice } = controller;
   return <>
       <div className="page-header">
         <div className="page-header-text">
@@ -258,6 +258,7 @@ function PluginsHeader({ controller }: { controller: PluginsController }, _optio
           </p>
         </div>
       </div>
+      {publisherNotice ? <div className="notice" role="status">{publisherNotice}</div> : null}
       {rowError ? (
         <div className="notice error">
           <span role="alert">{rowError}</span>

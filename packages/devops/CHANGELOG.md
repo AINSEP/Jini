@@ -1,3 +1,13 @@
+## 0.7.49
+
+- Show the provider message and a warning for a partial static publish.
+
+- A stored or typed name with an underscore, a capital or a dot (an email template field, a form answer key, a provider or plugin id) no longer crashes the screen that shows it. These names now pass through `agentHandleSegment` before becoming part of an agent handle. Names that were already valid keep the same handle.
+
+- Show consent warnings in the results of static publishing and export while preserving the successful outcome.
+
+- Keep the latest source-control credential label and provider when an update leaves those fields unchanged.
+
 ## 0.7.48
 
 - Use the latest successful publish address for an origin when the publish history includes timestamps.

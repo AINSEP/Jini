@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/computer-use",
-  "version": "0.7.48",
+  "version": "0.7.49",
   "description": "Desktop computer use under user-granted, audited control sessions: universal session policy with opt-in Cua Driver, SQLite and testing entries.",
   "license": "Apache-2.0",
   "repository": {

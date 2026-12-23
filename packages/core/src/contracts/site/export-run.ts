@@ -36,6 +36,7 @@ export interface ExportRunSnapshot {
   unreferencedThemeFiles?: string[];
   droppedReferences?: { page: string; url: string; attribute: string; reason: "not-exported" | "needs-server" }[];
   basePathRewriteWarning?: string;
+  consentWarning?: string;
   /** Present only when `status` is `"errored"` — always a message, never the raw error object. */
   error?: string;
 }

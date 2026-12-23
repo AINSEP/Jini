@@ -53,7 +53,7 @@ export const PLUGINS_DICT_PART_2: Record<string, Record<string, string>> = {
     // Agent Plugins "Add a plugin" tab (2026-10-06).
     "Add a plugin": "Tambah plugin",
     "Install a package you already have.": "Pasang paket yang sudah Anda miliki.",
-    "Install an Agent Plugin package from a .zip. New plugins stay off until you switch them on in Installed.": "Pasang paket Plugin Agen dari .zip. Plugin baru tetap nonaktif sampai Anda mengaktifkannya di Terpasang.",
+    "Install an Agent Plugin package from a .zip. New plugins are switched on; a replaced or updated version keeps its on/off setting.": "Pasang paket Plugin Agen dari .zip. Plugin baru langsung aktif; versi yang diganti atau diperbarui tetap memakai pengaturan aktif/nonaktifnya.",
     "Upload a .zip": "Unggah .zip",
     "Drop a .zip here": "Letakkan .zip di sini",
     "An agent-plugins.org package with plugin.json at its top. Up to 32 MiB.": "Paket agent-plugins.org dengan plugin.json di tingkat teratas. Maksimal 32 MiB.",
@@ -74,6 +74,11 @@ export const PLUGINS_DICT_PART_2: Record<string, Record<string, string>> = {
     "Plugin URL": "URL plugin",
     "Add from URL": "Tambah dari URL",
     "{name} is already installed.": "{name} sudah terpasang.",
+    "{name} is installed and switched on.": "{name} terpasang dan aktif.",
+    "Discard unsaved changes?": "Buang perubahan yang belum disimpan?",
+    "Your changes to this note have not been saved.": "Perubahan pada catatan ini belum disimpan.",
+    "Discard changes": "Buang perubahan",
+    "Keep editing": "Lanjutkan mengedit",
     "{name} is installed and switched off. Turn it on in Installed.": "{name} terpasang dan nonaktif. Aktifkan di Terpasang.",
     "The .zip is larger than the 32 MiB limit.": "Ukuran .zip melebihi batas 32 MiB.",
     "The upload arrived damaged. Try again.": "Unggahan rusak saat diterima. Coba lagi.",
@@ -111,6 +116,7 @@ export const PLUGINS_DICT_PART_2: Record<string, Record<string, string>> = {
     "Capabilities": "Kemampuan",
     "Hooks": "Hook",
     "This plugin runs code with full access to this computer and every site on it.": "Plugin ini menjalankan kode dengan akses penuh ke komputer ini dan semua situs di dalamnya.",
+    "The plugin publisher changed from {previousPublisher} to {newPublisher}.": "Penerbit plugin berubah dari {previousPublisher} menjadi {newPublisher}.",
     "It stays off in every workspace until you turn it on.": "Plugin tetap nonaktif di semua ruang kerja sampai Anda mengaktifkannya.",
     // AW-7 Tier 1 + plugin-conflicts install preview (2026-10-04).
     "Content type": "Jenis konten",

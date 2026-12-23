@@ -23,7 +23,7 @@ function choose(file: File) {
   fireEvent.change(input, { target: { files: [file] } });
 }
 
-it("hashes the selected bytes once, forwards replacement and reports an off-by-default install", async () => {
+it("hashes the selected bytes once, forwards replacement and reports a replaced plugin that stays off", async () => {
   const hash = deferred<string>();
   const upload = deferred<AgentPluginInstallResult>();
   const sha256 = vi.fn<AgentPluginInstallPort["sha256"]>(() => hash.promise);
@@ -40,7 +40,7 @@ it("hashes the selected bytes once, forwards replacement and reports an off-by-d
   choose(file);
   await user.click(screen.getByRole("checkbox", { name: "Replace existing version" }));
   expect(result.current.replace).toBe(true);
-  expect(result.current.labels.action).toBe("Install (stays off)");
+  expect(result.current.labels.action).toBe("Install");
   act(() => { result.current.install(); result.current.install(); });
   expect(result.current.busy).toBe(true);
   expect(result.current.installDisabled).toBe(true);
@@ -52,6 +52,18 @@ it("hashes the selected bytes once, forwards replacement and reports an off-by-d
   expect(onInstalled).toHaveBeenCalledExactlyOnceWith(plugin);
   expect(result.current).toMatchObject({ busy: false, replace: false, file: null, installDisabled: true,
     installedMessage: "Research $& Notes is installed and switched off. Turn it on in Installed.", warnings: ["Requires notes:write"] });
+});
+
+it("reports a first install as switched on", async () => {
+  const port: AgentPluginInstallPort = {
+    sha256: async () => "sha-of-notes",
+    installZip: async () => ({ alreadyInstalled: false, agentPlugin: { ...plugin, enabled: true } }),
+  };
+  const { result } = renderHook(() => useAgentPluginInstall({ ...baseHost, port, onInstalled: () => undefined, t: key => key }));
+  render(<AddAgentPluginPanel controller={result.current} />);
+  choose(zip());
+  await act(async () => { result.current.install(); });
+  expect(result.current.installedMessage).toBe("Research $& Notes is installed and switched on.");
 });
 
 it("validates selected and dropped archives before any hashing and resets file-scoped replacement", async () => {
@@ -75,14 +87,14 @@ it("validates selected and dropped archives before any hashing and resets file-s
   Object.defineProperty(oversized, "size", { value: 32 * 1024 * 1024 + 1 });
   choose(oversized);
   expect(screen.getByRole("alert")).toHaveTextContent("The .zip is larger than the 32 MiB limit.");
-  expect(screen.getByRole("button", { name: "Install (stays off)" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Install" })).toBeDisabled();
   expect(sha256).not.toHaveBeenCalled();
   const first = zip();
   const second = new File(["other"], "other.zip");
   const zone = screen.getByText("Drop a .zip here").closest("[aria-busy]")!;
   fireEvent.drop(zone, { dataTransfer: { files: [first, second] } });
   expect(screen.getByRole("alert")).toHaveTextContent("Choose one .zip file.");
-  expect(screen.getByRole("button", { name: "Install (stays off)" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Install" })).toBeDisabled();
   fireEvent.drop(zone, { dataTransfer: { files: [first] } });
   expect(screen.getByText("notes.ZIP")).toBeInTheDocument();
   const replace = screen.getByRole("checkbox", { name: "Replace existing version" });
@@ -169,7 +181,7 @@ it.each([{ label: "null", files: null }, { label: "empty list", files: [] }])(
     fireEvent.change(screen.getByLabelText("Upload a .zip"), { target: { files } });
     expect(screen.queryByText("notes.ZIP")).toBeNull();
     expect(screen.getByRole("checkbox", { name: "Replace existing version" })).not.toBeChecked();
-    const install = screen.getByRole("button", { name: "Install (stays off)" });
+    const install = screen.getByRole("button", { name: "Install" });
     expect(install).toBeDisabled();
     await userEvent.click(install);
     expect(sha256.mock.calls).toEqual([]);
@@ -214,7 +226,7 @@ it.each([
   }
   render(<Panel />);
   choose(file);
-  const submit = screen.getByRole("button", { name: updating ? "Update" : "Install (stays off)" });
+  const submit = screen.getByRole("button", { name: updating ? "Update" : "Install" });
   await userEvent.click(submit);
   expect(await screen.findByRole("alert")).toHaveTextContent(message);
   await waitFor(() => expect(submit).toBeEnabled());
