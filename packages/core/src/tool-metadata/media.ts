@@ -82,6 +82,7 @@ export const toolMetadata = {
   },
   "media_trash_asset": {
     title: "Trash a media asset",
+    summary: "This moves the selected media file to the Trash, where it can be restored.",
     search: {
       keywords: "image media photo delete remove trash file picture clip library restore recover images attachment photos pictures get rid",
       queries: [

@@ -4,6 +4,8 @@ import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approva
 /** One copy recipe surface; site files reuse the exact-batch fs writer approval exchange. */
 export const toolMetadata = {
   files_copy: {
+    title: "Copy files",
+    summary: "This copies the chosen files to their destination and may replace files that are already there.",
     search: {
       keywords: "files copy import assets picked local site theme media url folder glob fonts images transfer documents library private custom overwrite rename save document markdown pdf docx brand",
       queries: [

@@ -73,6 +73,7 @@ export const toolMetadata = {
   },
   "redirects_tombstone": {
     title: "Trash a redirect rule",
+    summary: "This moves the selected redirect rule to the Trash, where it can be restored.",
     search: {
       keywords: "url link redirect delete remove trash retire restore undo",
       queries: [

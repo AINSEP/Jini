@@ -90,6 +90,8 @@ export const toolMetadata = {
     approval: { class: 'edit', confirmation: 'direct' },
   },
   "comments_trash_comment": {
+    title: "Move a comment to Trash",
+    summary: "This moves the selected comment to the Trash, where it can be restored.",
     search: {
       keywords: "comment hide remove delete trash reported abusive",
       queries: [

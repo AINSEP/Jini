@@ -19,6 +19,7 @@ export const toolMetadata = {
   },
   "content_post_delete": {
     title: "Trash a post or page",
+    summary: "This moves the selected post or page to the Trash, where it can be restored.",
     search: {
       keywords: "post page blog article delete remove trash take down retire recover restore",
       queries: [
