@@ -6,7 +6,7 @@ import { formHtmlEmbed } from "../../html-rules.js";
 import { formSaveInput, isVersionConflict, sameFormDefinition } from "../../form-editor-refresh.js";
 import type { FormEditorGeneration, FormEditorRefresh, FormReadTag, TaggedFormRead } from "./use-form-editor-refresh.hooks.js";
 import { formView, type AdminFormDefinition, type AdminFormField, type AdminFormNotify } from "../../models.js";
-import { FORM_TABS, KEYS, nextTabIndex, visibleFormEditorError } from "../../rules.js";
+import { FORM_TABS, KEYS, nextTabIndex, formFieldErrors, visibleFormEditorError } from "../../rules.js";
 import { useRef, useState } from "react";
 import { useDirtyGuard, useFetchMutation, useFetchQuery } from "../../../react/kit.js";
 
@@ -227,7 +227,7 @@ export function useFormEditorOutcome({ mutations, list, form, t }: {
     statusUpdateFallback: t("status update failed"),
     loadFormFallback: t("failed to load form"),
   });
-  return { saving, error };
+  return { saving, error, fieldErrors: formFieldErrors({ error: updateError ?? createMutation.error }) };
 }
 
 /** Route-driven tab switching plus the roving-tabindex focus targets of the tab strip. */

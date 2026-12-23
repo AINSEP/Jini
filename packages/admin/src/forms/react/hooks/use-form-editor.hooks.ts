@@ -158,7 +158,7 @@ export function useFormEditor(
   const mutations = useFormEditorMutations({ port, formId: props.formId });
   const actions = useFormEditorActions({ isNew, state, stateController, setters, mutations, navigate, t, clipboard, generation, refresh });
   const leave = useFormEditorLeave({ state, isNew, navigate });
-  const { saving, error } = useFormEditorOutcome({ mutations, list, form, t });
+  const { saving, error, fieldErrors } = useFormEditorOutcome({ mutations, list, form, t });
   const tabs = useFormEditorTabs({ tab, formId: props.formId, navigate });
 
   return {
@@ -171,7 +171,7 @@ export function useFormEditor(
     mode, onModeChange: actions.onModeChange, html, setHtml: setters.setHtml, copyEmbed: actions.copyEmbed, copyFeedback,
     answerColumns: formAnswerColumns({ fields: form?.fields ?? [] }, { yes: t("Yes"), no: t("No") }),
     name, setName: setters.setName, slug, setSlug: setters.setSlug, fields, setFields: setters.setFields,
-    tab, onTabChange: tabs.onTabChange, error, saving,
+    tab, onTabChange: tabs.onTabChange, error, fieldErrors, saving,
     existingFieldIds: existingFieldIdsOf({ form }),
     showTabs: !isNew && form !== null,
     tabRefs: tabs.tabRefs, onTabsKeyDown: tabs.onTabsKeyDown,
