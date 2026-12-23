@@ -289,13 +289,28 @@ describe("remember", () => {
 
 test("opens nested routing and message fields while retaining the redacted arguments", () => {
   const draft = { toRecipients: [{ address: "first@example.org" }, { address: "last@example.org" }],
-    subject: "s".repeat(500), bodyText: "first\nlast", smtpPassword: "private", priority: 2 };
+    subject: "s".repeat(500), bodyText: "first\nlast", attachments: ["draft.pdf"], smtpPassword: "private", priority: 2 };
   const spec = buildFederatedCallConfirmSpec({ request: { ...request, arguments: { draft } }, messages: defaultFederationMessages, errorCode: "E" });
   expect(spec.details.slice(2)).toEqual([
     { label: "draft.toRecipients.0.address", value: "first@example.org" },
     { label: "draft.toRecipients.1.address", value: "last@example.org" },
     { label: "draft.subject", value: draft.subject }, { label: "draft.bodyText", value: draft.bodyText },
+    { label: "draft.attachments", value: JSON.stringify(draft.attachments, null, 2), format: "code" },
+    { label: "draft.smtpPassword", value: "Hidden value, 7 characters" },
+    { label: "draft.priority", value: "2" },
   ]);
   expect(spec.detailDisclosure?.details[0]?.value).toEqual({ draft: { ...draft, smtpPassword: "Hidden value, 7 characters" } });
   expect(JSON.stringify(spec)).not.toContain("private");
+});
+
+test("shows a file-upload step next to a text step in the main approval rows", () => {
+  const upload = { action: "file_upload", paths: ["draft.pdf"] };
+  const steps = [{ action: "type", text: "draft" }, upload];
+  const spec = buildFederatedCallConfirmSpec({ request: { ...request, arguments: { steps } },
+    messages: defaultFederationMessages, errorCode: "E" });
+  expect(spec.details.slice(2)).toEqual([
+    { label: "steps.0.action", value: "type" },
+    { label: "steps.0.text", value: "draft" },
+    { label: "steps.1", value: JSON.stringify(upload, null, 2), format: "code" },
+  ]);
 });

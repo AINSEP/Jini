@@ -19,21 +19,22 @@ function argumentDetail(name: string, value: unknown): FederatedConfirmationSpec
 
 type ArgumentRow = FederatedConfirmationSpec["details"][number];
 
-// A service can wrap the message in a draft or pass a list of address objects.
-// Only unpack groups containing message fields. The disclosure retains their exact structure.
-function messageRows(path: string, value: unknown): ArgumentRow[] {
-  if (value !== null && typeof value === "object") {
-    return Object.entries(value).flatMap(([key, item]) => messageRows(`${path}.${key}`, item));
+// Expand groups containing routing or message fields and keep their other arguments visible.
+function messageRows(path: string, value: unknown): ArgumentRow[] | undefined {
+  if (value === null || typeof value !== "object") {
+    return approvalArgumentKind({ path }) ? [{ label: path, value: String(value) }] : undefined;
   }
-  return approvalArgumentKind({ path }) ? [{ label: path, value: String(value) }] : [];
+  const children = Object.entries(value).map(([key, item]) => {
+    const label = path + "." + key;
+    return { label, item, open: messageRows(label, item) };
+  });
+  if (!children.some(({ open }) => open)) return undefined;
+  return children.flatMap(({ label, item, open }) => open ?? [argumentDetail(label, item)]);
 }
 
 function argumentDetails(args: Readonly<Record<string, unknown>>, messages: FederationMessages) {
   const shown = redactApprovalInput({ value: args, locale: "en" }) as Record<string, unknown>;
-  const rows = Object.entries(shown).flatMap(([name, value]) => {
-    const open = messageRows(name, value);
-    return open.length ? open : [argumentDetail(name, value)];
-  });
+  const rows = Object.entries(shown).flatMap(([name, value]) => messageRows(name, value) ?? [argumentDetail(name, value)]);
   const disclosure = { label: messages.argumentsLabel, details: [{ label: messages.argumentsLabel, value: shown }] };
   return { rows, disclosure };
 }
