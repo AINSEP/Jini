@@ -433,6 +433,19 @@ describe("createTransport", () => {
       assert.equal(doneCount(), 1, "a non-ok response still finishes the run");
     });
 
+    it.each([
+      { code: "RATE_LIMITED", message: "rate limited", errorId: "incident-1" },
+      { error: { code: "RATE_LIMITED", message: "rate limited", details: { errorId: "incident-1" } } },
+    ])("reports a refusal with its error id for %j", async body => {
+      fetchPort = (async () => new Response(JSON.stringify(body), { status: 429 })) as typeof fetch;
+
+      const { handlers, errors, donePromise } = makeHandlers();
+      await transport.startRun(baseInput([userMessage("hi")]), handlers);
+      await donePromise;
+
+      assert.deepEqual(errors.map(error => error.message), ["rate limited (error incident-1)"]);
+    });
+
     it("falls back to a status-coded message when a non-ok response body is not JSON", async () => {
       fetchPort = (async () => new Response("<html>502</html>", { status: 502 })) as typeof fetch;
 

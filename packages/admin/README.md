@@ -469,8 +469,8 @@ inputs; Jini never names one.
   sign-in, redacted unlisted routes, small `{error, code}` replies, "post" -> "page" swap, the
   page-wide classification). The host injects its channel (`@jini-ai/ui/panel-kit`'s
   `createFailureChannel`), its failure vocabulary and redaction options, its "Copy details" app
-  label, the error decoder (`@jini-ai/protocol`'s `decodeApiError`; this package does not depend on
-  protocol) and the server codes a passive read answers while the assistant is not running.
+  label, the error decoder (`@jini-ai/protocol`'s `decodeApiError`, passed in by the host)
+  and the server codes a passive read answers while the assistant is not running.
   `isClipboardRefusal` is a plain export. The host calls the factory once in its composition module.
 
 ## Email template editor styles

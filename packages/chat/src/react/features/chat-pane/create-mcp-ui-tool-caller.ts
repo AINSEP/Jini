@@ -37,6 +37,7 @@
 import { decodeApiError } from '@jini-ai/protocol';
 import type { McpUiToolCall, McpUiToolCallHandler } from '@jini-ai/protocol/mcp-ui';
 import type { SurfaceEmission } from '@jini-ai/core';
+import { withErrorReference } from '../../../core/error-reference.js';
 import type { SurfaceRecoveryInfo } from '../../../core/surface-recovery.js';
 import { readSurfaceRecoveryStream } from './surface-recovery-stream.js';
 
@@ -77,12 +78,16 @@ export interface McpUiToolCallRequest {
  * The rejection for a non-2xx response. A string `code` in the body rides along as `error.data`,
  * which the MCP SDK relays to the View as the JSON-RPC error's `data` — how a dialog learns it is
  * no longer pending (`SURFACE_NOT_PENDING`) and should stay disabled rather than invite a retry.
+ * An incident id rides there too, and is printed with the message.
  */
 function errorFrom(body: unknown, status: number): Error {
   const fallback = `Request failed with status ${status}.`;
-  const { message, code } = decodeApiError({ body }, { fallbackMessage: '' });
-  const error: Error & { data?: { code: string } } = new Error((typeof body === 'string' ? body : message) || fallback);
-  if (code) error.data = { code };
+  const { message, code, errorId } = decodeApiError({ body }, { fallbackMessage: '' });
+  const error: Error & { data?: { code?: string; errorId?: string } } = new Error(
+    withErrorReference({ message: (typeof body === 'string' ? body : message) || fallback, errorId }),
+  );
+  const data = { ...(code ? { code } : {}), ...(errorId ? { errorId } : {}) };
+  if (code || errorId) error.data = data;
   return error;
 }
 
