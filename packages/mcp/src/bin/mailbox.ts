@@ -1,9 +1,17 @@
 import { spawnSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { loadOptionalPeer } from '@jini-ai/core/optional-peer';
 import { planAgentInstall } from '../agent-install/install.js';
-import { defaultPeerName, mailboxTools, openMailbox } from '../server/mailbox.js';
+import { mailboxTools } from '../server/mailbox.js';
 import { createMcpToolServer, type McpToolServerOptions } from '../server/tool-server.js';
+
+/** The daemon owns the mailbox store and is an optional peer, so it loads only when a mailbox command runs. */
+function loadMailboxStore({ importStore = () => import('@jini-ai/daemon/live-chat/node') } = {}) {
+  return loadOptionalPeer({ feature: 'Local peer mailbox', dependency: '@jini-ai/daemon', load: importStore }, {
+    createError: ({ message, cause }) => Object.assign(new Error(message, { cause }), { code: 'MCP_MAILBOX_DAEMON_UNAVAILABLE' }),
+  });
+}
 
 export function mailboxInstallPlans({ entry }: { entry: string }) {
   return (['claude', 'codex'] as const).map(slug => {
@@ -27,6 +35,7 @@ function install() {
 export async function serveMailbox({ name, directory, streams, unique = false }: {
   name: string; unique?: boolean; directory?: string; streams?: Pick<McpToolServerOptions, 'stdin' | 'stdout'>;
 }) {
+  const { openMailbox } = await loadMailboxStore();
   const box = openMailbox({ name, unique, ...(directory ? { directory } : {}) });
   try {
     await createMcpToolServer({
@@ -36,7 +45,9 @@ export async function serveMailbox({ name, directory, streams, unique = false }:
   } finally { box.close(); }
 }
 
-export async function runMailbox({ client = 'cli' }: { client?: string }) {
+export async function runMailbox({ client = 'cli' }: { client?: string }, options: Parameters<typeof loadMailboxStore>[0] = {}) {
+  // Loaded before `install` too: registering a server that cannot start would only fail later.
+  const { defaultPeerName } = await loadMailboxStore(options);
   if (client === 'install') return install();
   const name = process.env.JINI_PEER_NAME || defaultPeerName({ client, cwd: process.cwd() });
   await serveMailbox({ name, unique: !process.env.JINI_PEER_NAME });

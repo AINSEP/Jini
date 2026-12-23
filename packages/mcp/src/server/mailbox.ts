@@ -1,6 +1,5 @@
 import { arg, defineTool } from '@jini-ai/core';
 import type { McpToolDef } from './tool-protocol.js';
-export { openMailbox, createMailboxInbox, defaultPeerName, type PeerMail, type MailboxAddressState, type MailboxInboxMessage } from '@jini-ai/daemon/live-chat/node';
 
 const MAX_TEXT = 4096;
 const NAME = /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,95}$/;
