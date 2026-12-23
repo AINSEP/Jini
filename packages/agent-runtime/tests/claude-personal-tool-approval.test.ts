@@ -120,6 +120,24 @@ test('delegated actions share only a human grant for the same origin in this tur
   expect(preapproved.mock.calls[0]![0]).toMatchObject({ toolId: 'mcp__claude-in-chrome__computer', input: { tabId: 1, action: 'left_click' } });
 });
 
+test.each([1, 2])('checks the original tab for both waiting browser actions when tab %i navigates', async (tabId) => {
+  const pending = Promise.withResolvers<{ approved: true }>();
+  const approve = vi.fn(() => pending.promise);
+  const { hook, answer } = await openTurn({ approval: { approve } }, ['--chrome']);
+  const browser = (name: string, args: object) => hook('mcp__claude-in-chrome__' + name, args);
+  await browser('navigate', { tabId: 1, url: 'https://one.test/' });
+  await browser('computer', { tabId: 1, action: 'left_click' });
+  await browser('form_input', { tabId: 1 });
+  await browser('navigate', { tabId, url: 'https://two.test/' });
+  expect(approve).toHaveBeenCalledOnce();
+  pending.resolve({ approved: true });
+  const expected = tabId === 1 ? { hookSpecificOutput: expect.objectContaining({ permissionDecision: 'deny' }) } : {};
+  await vi.waitFor(() => {
+    expect(answer('mcp__claude-in-chrome__computer')).toEqual(expected);
+    expect(answer('mcp__claude-in-chrome__form_input')).toEqual(expected);
+  });
+});
+
 test('one held decision covers sibling deletes and gives both hooks a refusal reason', async () => {
   const pending = Promise.withResolvers<{ approved: boolean; reason: string }>();
   const requestApproval = vi.fn(() => pending.promise);

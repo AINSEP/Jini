@@ -40,12 +40,14 @@ function originOf(url: unknown) {
   } catch { /* Relative and history navigation leave the destination unknown. */ }
 }
 
+const resetsTabs = (tool: string) => ['select_browser', 'switch_browser', 'tabs_close_mcp', 'tabs_create_mcp'].includes(tool);
+
 function trackSite(tabs: Map<unknown, string>, { tool, input }: Step) {
   if (tool === 'navigate') {
     const origin = originOf(input.url);
     if (origin) tabs.set(input.tabId, origin);
     else tabs.delete(input.tabId);
-  } else if (['select_browser', 'switch_browser', 'tabs_close_mcp', 'tabs_create_mcp'].includes(tool)) {
+  } else if (resetsTabs(tool)) {
     tabs.clear();
   }
 }
@@ -73,34 +75,60 @@ export class BrowserApprovals {
   private readonly grants = new Set<string>();
   private readonly pending = new Map<string, Promise<PersonalToolDecision>>();
 
+  private readonly navigation = new Map<unknown, number>();
+  private revision = 0;
+  private reset = 0;
+
+  private freshness(callSteps: Step[], global: boolean) {
+    const revision = this.revision;
+    const reset = this.reset;
+    const tabs = callSteps.map(({ input: { tabId } }) => ({
+      tabId, origin: this.tabs.get(tabId), navigation: this.navigation.get(tabId),
+    }));
+    return () => reset === this.reset && (!global || revision === this.revision)
+      && tabs.every(({ tabId, origin, navigation }) =>
+        this.tabs.get(tabId) === origin && this.navigation.get(tabId) === navigation);
+  }
+
+  private track(callSteps: Step[]) {
+    for (const step of callSteps) {
+      if (resetsTabs(step.tool) || (step.tool === 'navigate' && step.input.tabId == null)) {
+        this.reset = ++this.revision;
+        this.navigation.clear();
+        this.tabs.clear();
+      } else if (step.tool === 'navigate') {
+        this.navigation.set(step.input.tabId, ++this.revision);
+      }
+      trackSite(this.tabs, step);
+    }
+  }
+
   async decide(call: PersonalHookCall, binding: PersonalToolBinding, context: PersonalToolContext) {
-    const before = this.tabs;
-    const { policy, origin, tabs } = classifyBrowserCall(call.toolName, call.input, before);
+    const callSteps = steps(call.toolName, call.input);
+    const { policy, origin } = classifyBrowserCall(call.toolName, call.input, this.tabs);
     if (policy === 'never') {
-      this.tabs = tabs;
+      this.track(callSteps);
       return { approved: true as const };
     }
+    const global = callSteps.some(step => step.input.tabId == null || resetsTabs(step.tool));
+    const fresh = this.freshness(callSteps, global);
+    const current = () => fresh() && !context.signal.aborted;
     const site = policy === 'site' ? origin : undefined;
-    while (site && this.pending.has(site)) await this.pending.get(site);
-    const answer = this.granted(site) ? { approved: true as const }
-      : await this.request(call, binding, context, origin, site);
-    // A refused batch did not navigate. Concurrent navigation leaves the final site uncertain.
-    if (answer.approved && !context.signal.aborted && this.changesTabs(call.toolName)) {
-      this.tabs = this.tabs === before ? tabs : new Map();
+    const changed = { approved: false as const, reason: 'The browser tab changed while awaiting approval. Try the action again.' };
+    // A second call can wait on a site grant, but it still belongs to its own tab.
+    while (site && this.pending.has(site)) {
+      await this.pending.get(site);
+      if (!current()) return changed;
     }
+    const answer = site && this.grants.has(site) ? { approved: true as const }
+      : await this.request(call, binding, context, { origin, site, current });
+    if (!current()) return changed;
+    if (answer.approved) this.track(callSteps);
     return answer;
   }
 
-  private granted(site: string | undefined) {
-    return site !== undefined && this.grants.has(site);
-  }
-
-  private changesTabs(tool: string) {
-    return ['browser_batch', 'select_browser', 'switch_browser'].includes(tool);
-  }
-
   private async request({ toolId, ...call }: PersonalHookCall, binding: PersonalToolBinding, context: PersonalToolContext,
-    origin: string | undefined, site: string | undefined) {
+    { origin, site, current }: { origin: string | undefined; site: string | undefined; current: () => boolean }) {
     let scheduled = false;
     const preapproved = () => {
       scheduled ||= binding.preapproved?.({ executionId: call.callId, toolId, input: call.input }) === true;
@@ -112,7 +140,7 @@ export class BrowserApprovals {
     const answer = await response;
     if (site) this.pending.delete(site);
     // A scheduled approval covers exactly its call, never the next action on this site.
-    if (answer.approved && !scheduled && site && !context.signal.aborted) this.grants.add(site);
+    if (answer.approved && !scheduled && site && current()) this.grants.add(site);
     return answer;
   }
 }
