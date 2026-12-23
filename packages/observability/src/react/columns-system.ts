@@ -83,7 +83,8 @@ export function startupColumns({ translate, locale }: ColumnContext): readonly C
   ];
 }
 
-function sendError({ lastExport }: ObservabilityExportStatus): string | null {
+function sendError({ lastExport, refused }: ObservabilityExportStatus): string | null {
+  if (refused !== undefined) return refused;
   const parts = [lastExport?.errorClass, lastExport?.statusCode].filter(part => part !== undefined);
   return parts.length === 0 ? null : parts.join(' ');
 }

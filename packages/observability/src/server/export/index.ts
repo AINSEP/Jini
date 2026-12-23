@@ -9,6 +9,8 @@ import { exportedThrownText, groupIdOf, type ExportErrorText } from './error-tex
 import { createExportPipeline, type ExportPipeline, type ExportPipelineDependencies } from './pipeline.js';
 import { createExportingPort } from './port.js';
 import { errorRecord } from './records.js';
+import { InvalidObservabilityExportTarget } from './target.js';
+import { describeTelemetryFailure } from '../../delivery.js';
 
 export { InvalidObservabilityExportTarget } from './target.js';
 
@@ -35,7 +37,26 @@ function sendImportedCrash(pipeline: ExportPipeline, text: ExportErrorText, cras
   }));
 }
 
-/** Settings refused at start-up leave export off and are reported; the app still starts. */
+/** The host's reporter is best effort: neither its throw nor a rejected promise may stop the app or
+ * reach a run. */
+function reporterFor(onFailure: ((failure: { error: Error }) => void) | undefined): (thrown: unknown) => void {
+  return thrown => {
+    const error = thrown instanceof Error
+      ? thrown : new Error('OBSERVABILITY_EXPORT_FAILED: the export could not take a record', { cause: thrown });
+    // The executor runs at once, and turns a throw into a rejection that is dropped here.
+    void new Promise(resolve => resolve(onFailure?.({ error }))).catch(() => {});
+  };
+}
+
+/** The status shows this. A refusal of ours never repeats the address or a header value; anything a
+ * factory threw might, so only its class is shown. */
+function refusalReason(error: unknown): string {
+  return error instanceof InvalidObservabilityExportTarget
+    ? error.message : `The exporter could not be set up (${describeTelemetryFailure({ error }).errorClass}).`;
+}
+
+/** Settings refused at start-up leave export off, are reported and show in the status; the app still
+ * starts. */
 export function createServerExport(
   required: Omit<ExportPipelineDependencies, 'exporter'> & {
     readonly exporter: ObservabilityExporterFactory;
@@ -43,14 +64,16 @@ export function createServerExport(
   },
   optional: {
     readonly settings?: ObservabilityExportSettings | undefined;
-    readonly onFailure?: ((error: unknown) => void) | undefined;
+    readonly onFailure?: ((failure: { error: Error }) => void) | undefined;
   } = {},
 ): ServerExport {
   const pipeline = createExportPipeline(required);
+  const report = reporterFor(optional.onFailure);
   try {
     if (optional.settings !== undefined) pipeline.apply(optional.settings);
   } catch (error) {
-    optional.onFailure?.(error);
+    pipeline.refused(refusalReason(error));
+    report(error);
   }
   return {
     pipeline,
@@ -58,7 +81,7 @@ export function createServerExport(
     // The fan-out keeps one destination's throw from the others, so the store's is reported.
     aiTraceSink: sink => createFanOutAiTraceSink(
       { sinks: [sink, createExportingAiTraceSink({ sink: pipeline, text: required.text })] },
-      optional.onFailure === undefined ? {} : { onSinkError: optional.onFailure },
+      { onSinkError: report },
     ),
     crashImported: crash => sendImportedCrash(pipeline, required.text, crash),
   };

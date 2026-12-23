@@ -32,6 +32,8 @@ export interface ExportPipeline extends ExportSink {
   /** Throws, and changes nothing, when the target or the factory refuses the settings. */
   apply(settings: ObservabilityExportSettings): void;
   status(): readonly ObservabilityExportStatus[];
+  /** Keeps why the start-up settings were refused until settings are accepted. */
+  refused(reason: string): void;
   close(): Promise<void>;
 }
 
@@ -52,6 +54,7 @@ interface State {
   /** The batch now with the service, so that closing can wait for it and count it if it is lost. */
   sending: { readonly done: Promise<void>; readonly outgoing: Outgoing } | undefined;
   closing: boolean;
+  refusal: string | undefined;
 }
 
 interface Outgoing {
@@ -144,6 +147,7 @@ function activate(required: ExportPipelineDependencies, settings: ObservabilityE
 /** Queued records were allowed by the old settings, so a change drops them, and counts them. */
 function apply(required: ExportPipelineDependencies, state: State, settings: ObservabilityExportSettings): void {
   const next = activate(required, settings);
+  state.refusal = undefined;
   const previous = state.active;
   state.active = next;
   state.providerId = next?.exporter.providerId ?? state.providerId;
@@ -178,21 +182,28 @@ async function close(state: State): Promise<void> {
   await retire(active);
 }
 
+function statusOf({ providerId, active, lastExport, dropped, refusal }: State): readonly ObservabilityExportStatus[] {
+  // Refused settings made no exporter to name, and the status must still say what was wrong.
+  if (providerId === undefined && refusal === undefined) return [];
+  return [{
+    providerId: providerId ?? 'export', enabled: active !== undefined, lastExport, dropped,
+    ...(refusal === undefined ? {} : { refused: refusal }),
+  }];
+}
+
 /** Starts off. `apply` turns it on. */
 export function createExportPipeline(required: ExportPipelineDependencies): ExportPipeline {
   const state: State = {
     active: undefined, providerId: undefined, queue: [], lastExport: null, dropped: 0, timer: undefined, sending: undefined,
-    closing: false,
+    closing: false, refusal: undefined,
   };
   return {
     allowed: () => state.active?.aiFields,
     base: (at = Date.now()) => ({ at, appVersion: required.appVersion, role: required.role }),
     offer: record => offer(state, record),
     apply: settings => apply(required, state, settings),
-    status: () => (state.providerId === undefined ? [] : [{
-      providerId: state.providerId, enabled: state.active !== undefined,
-      lastExport: state.lastExport, dropped: state.dropped,
-    }]),
+    status: () => statusOf(state),
+    refused: reason => { state.refusal = reason; },
     close: () => close(state),
   };
 }

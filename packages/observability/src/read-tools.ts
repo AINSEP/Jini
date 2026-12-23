@@ -185,7 +185,7 @@ const EXPORT_STATUS: ReadToolText = {
   what: "Returns the state of each configured exporter. It never includes addresses or secrets.",
   useWhen: "The user asks whether export is on, working or dropping data.",
   dontUse: "You want the recorded data itself (use the other observability_read tools).",
-  returns: "{ exporters: [{ providerId, enabled, lastExport: { outcome, at, host, errorClass?, statusCode? } | null, dropped }] }",
+  returns: "{ exporters: [{ providerId, enabled, lastExport: { outcome, at, host, errorClass?, statusCode? } | null, dropped, refused? }] }",
   keywords: "export, sentry, opentelemetry, sending, monitoring service", example: "is our data reaching the monitoring service?",
 };
 

@@ -157,6 +157,8 @@ export interface ObservabilityExportStatus {
   /** Records that never reached the service: it was slow or away, or the export settings changed
    * before they were sent. */
   readonly dropped: number;
+  /** Why the settings given at start-up were refused. Absent once settings are accepted. */
+  readonly refused?: string;
 }
 
 /** Implemented once per outside service, and passed in by the host. */

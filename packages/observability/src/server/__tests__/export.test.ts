@@ -132,6 +132,30 @@ describe('export', () => {
     for (const piece of planted) expect(JSON.stringify(sent)).not.toContain(piece);
   });
 
+  it('starts with export off when the address is refused and the host\'s reporter throws, and says why', async () => {
+    const failures: string[] = [];
+    const subject = setup(async () => {}, on('http://remote.example/'), {
+      onFailure: ({ error }) => { failures.push(error.message); throw new Error('reporter down'); },
+    });
+    expect(failures).toEqual([expect.stringContaining('must start with https://')]);
+    expect(await subject.server.exportStatus()).toEqual([
+      expect.objectContaining({ enabled: false, refused: expect.stringContaining('must start with https://') }),
+    ]);
+    await subject.server.close();
+  });
+
+  it('gives the host the error of a failing AI trace sink, and a throwing reporter stops nothing', async () => {
+    const failures: string[] = [];
+    const subject = setup(async () => {}, on(), {
+      onFailure: ({ error }) => { failures.push(error.message); throw new Error('reporter down'); },
+    }, { record: () => { throw new Error('sink down'); } });
+    expect(() => subject.server.recorder.aiTraceSink.record(
+      { kind: 'run_started', traceId: 'trace', runId: 'run', at: 1, agentId: 'agent' } as never,
+    )).not.toThrow();
+    expect(failures).toEqual(['sink down']);
+    await subject.server.close();
+  });
+
   it('keeps two errors apart when neither name may be sent', async () => {
     const sent: ExportedRecord[] = [];
     const subject = setup(async batch => { sent.push(...batch); });
@@ -301,6 +325,12 @@ describe('export', () => {
       .toThrow(InvalidObservabilityExportTarget);
     await server.close();
     expect(exportBatch).not.toHaveBeenCalled();
-    await expect(server.exportStatus()).resolves.toEqual([]);
+    // The start-up refusal is shown, and never repeats the address.
+    const status = await server.exportStatus();
+    expect(status).toEqual([{
+      providerId: 'export', enabled: false, lastExport: null, dropped: 0,
+      refused: expect.stringContaining('must not hold a user name'),
+    }]);
+    expect(JSON.stringify(status)).not.toContain('telemetry.example.test');
   });
 });
