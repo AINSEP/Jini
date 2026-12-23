@@ -31,6 +31,10 @@ export interface LocalAccessPolicy {
   readonly localAgentsEnabled?: boolean;
   /** Defaults to 'refuse'. Only enable 'bearer-only' for previews trusted with the launch token. */
   readonly opaqueOrigin?: z.infer<typeof opaqueOriginMode>;
+  /** Admit an unauthenticated opaque asset GET. A returned path replaces the request pathname. */
+  readonly admitOpaqueAsset?: (request: {
+    path: string; fetchDest?: string; fetchMode?: string;
+  }) => boolean | string | undefined;
   readonly secret: LocalAccessSecretStore;
   /** Cookie name to read. Defaults to local_access_ followed by the listener port. */
   readonly shellCookieName?: string;
@@ -48,6 +52,8 @@ const requestSchema = z.object({
   method: z.string().min(1),
   rawHeaders: z.array(z.string()).refine(values => values.length % 2 === 0),
   route: z.enum(['json', 'upload']).optional(),
+  path: z.string().optional(),
+  upgrade: z.boolean().optional(),
 });
 export type LocalAccessRequest = z.input<typeof requestSchema>;
 
@@ -68,7 +74,7 @@ const refusals = {
   SECRET_INVALID: [401, 'The supplied credential does not match this launch.'],
 } as const;
 export type LocalAccessCode = keyof typeof refusals;
-export type LocalAccessOutcome = { ok: true } | {
+export type LocalAccessOutcome = { ok: true; rewritePath?: string } | {
   ok: false; code: LocalAccessCode; status: number; message: string;
 };
 
@@ -210,25 +216,63 @@ function checkOrigin({ headers, origin, url, opaqueMode, policy }: {
   return undefined;
 }
 
+function isOrdinaryGet(request: LocalAccessRequest, headers: Headers) {
+  return request.method === 'GET' && !request.upgrade && !headers.has('upgrade');
+}
+
+function isOriginPath(path: string | undefined): path is string {
+  return path !== undefined && /^\/(?!\/)[^\\?#\x00-\x20\x7f]*(?![\s\S])/.test(path);
+}
+
+function admitOpaqueAsset(request: LocalAccessRequest, headers: Headers, policy: LocalAccessPolicy) {
+  const { path } = request;
+  if (!policy.admitOpaqueAsset || !isOrdinaryGet(request, headers) ||
+      headers.has('authorization') || !isOriginPath(path)) return undefined;
+  const dest = headers.get('sec-fetch-dest');
+  const mode = headers.get('sec-fetch-mode');
+  // The host must see unambiguous browser metadata when deciding whether to serve the asset.
+  if ((dest?.length ?? 0) > 1 || (mode?.length ?? 0) > 1) return undefined;
+  const result = policy.admitOpaqueAsset({
+    path, ...(dest && { fetchDest: dest[0]! }), ...(mode && { fetchMode: mode[0]! }),
+  });
+  if (result === true) return { ok: true } as const;
+  if (typeof result === 'string' && isOriginPath(result)) return { ok: true, rewritePath: result } as const;
+  return undefined;
+}
+
 function checkRequestHeaders(
   request: LocalAccessRequest,
   url: URL,
   modes: z.output<typeof accessModes>,
   policy: LocalAccessPolicy,
-): LocalAccessCode | undefined {
+): LocalAccessOutcome {
   const headers = collectHeaders(request);
   const host = checkHost({ headers, url });
-  if (host) return host;
+  if (host) return refuse({ code: host, policy });
   // Raw values remain available here even when Node merges or discards duplicates.
-  if (policy.rejectDuplicateHeaders && repeatsSecurityHeader(headers)) return 'HEADER_DUPLICATE';
+  if (policy.rejectDuplicateHeaders && repeatsSecurityHeader(headers)) {
+    return refuse({ code: 'HEADER_DUPLICATE', policy });
+  }
+  return checkBrowserRequest({ request, headers, url, modes, policy });
+}
 
+function checkBrowserRequest({ request, headers, url, modes, policy }: {
+  request: LocalAccessRequest; headers: Headers; url: URL;
+  modes: z.output<typeof accessModes>; policy: LocalAccessPolicy;
+}): LocalAccessOutcome {
   const origin = headers.get('origin')?.join(',');
   const opaque = origin === 'null';
+  const fetchAllowed = allowsFetchSite({ headers, opaque });
+  if (opaque && fetchAllowed) {
+    const asset = admitOpaqueAsset(request, headers, policy);
+    if (asset) return asset;
+  }
   const originRefusal = checkOrigin({ headers, origin, url, opaqueMode: modes.opaqueOrigin, policy });
-  if (originRefusal) return originRefusal;
-  if (!allowsFetchSite({ headers, opaque })) return 'FETCH_SITE';
-  if (requiresJson(request) && !isJson({ headers })) return 'JSON_REQUIRED';
-  return checkLockedCredential({ headers, url, policy, opaque, mode: modes.mode });
+  if (originRefusal) return refuse({ code: originRefusal, policy });
+  if (!fetchAllowed) return refuse({ code: 'FETCH_SITE', policy });
+  if (requiresJson(request) && !isJson({ headers })) return refuse({ code: 'JSON_REQUIRED', policy });
+  const code = checkLockedCredential({ headers, url, policy, opaque, mode: modes.mode });
+  return code ? refuse({ code, policy }) : { ok: true };
 }
 
 function checkLockedCredential({ headers, url, policy, opaque, mode }: {
@@ -242,8 +286,8 @@ function checkLockedCredential({ headers, url, policy, opaque, mode }: {
 }
 
 /**
- * Refuse Origin: null by default. With 'bearer-only', opaque requests must present
- * the launch bearer in both modes. A shell cookie cannot authenticate a preview.
+ * Refuse Origin: null by default. The asset callback can admit an opaque GET.
+ * Other opaque requests require the launch bearer in both modes when enabled.
  * O(header bytes). No ambient config, proxy identity, response side effects or allowlist fallback.
  */
 export function decideLocalAccess(request: LocalAccessRequest, policy: LocalAccessPolicy): LocalAccessOutcome {
@@ -252,8 +296,7 @@ export function decideLocalAccess(request: LocalAccessRequest, policy: LocalAcce
   if (!url || !modes.success) return refuse({ code: 'INVALID_POLICY', policy });
   const parsed = requestSchema.safeParse(request);
   if (!parsed.success) return refuse({ code: 'INVALID_REQUEST', policy });
-  const code = checkRequestHeaders(parsed.data, url, modes.data, policy);
-  return code ? refuse({ code, policy }) : { ok: true };
+  return checkRequestHeaders(parsed.data, url, modes.data, policy);
 }
 
 function isJson({ headers }: { headers: Headers }) {

@@ -15,22 +15,37 @@ export interface LocalAccessOptions extends Omit<LocalAccessPolicy, 'mode'> {
   readonly isUpload?: (request: IncomingMessage) => boolean;
 }
 
-function admit({ request, options, upload }: {
-  request: IncomingMessage; options: LocalAccessOptions; upload: boolean;
+function admit({ request, options, upload, upgrade = false }: {
+  request: IncomingMessage; options: LocalAccessOptions; upload: boolean; upgrade?: boolean;
 }) {
   const { modes, credentialForRequest, ...policy } = options;
   const credential = credentialForRequest?.(request);
-  return decideLocalAccess({
+  const target = request.url ?? '';
+  const query = target.indexOf('?');
+  const path = query === -1 ? target : target.slice(0, query);
+  const result = decideLocalAccess({
     rawHeaders: request.rawHeaders,
+    path,
+    upgrade,
     method: request.method ?? '',
     route: upload ? 'upload' : 'json',
   }, { ...policy, mode: modes.get(), ...(credential !== undefined && { credential }) });
+  if (result.ok && result.rewritePath !== undefined) {
+    const rewritten = result.rewritePath + (query === -1 ? '' : target.slice(query));
+    request.url = rewritten;
+    // Express keeps the initial URL separately for routers and downstream logging.
+    if ('originalUrl' in request) request.originalUrl = expressBaseUrl(request) + rewritten;
+  }
+  return result;
+}
+
+function expressBaseUrl(request: IncomingMessage) {
+  return 'baseUrl' in request && typeof request.baseUrl === 'string' ? request.baseUrl : '';
 }
 
 /**
  * Mount before CORS and body parsers. The local surface needs no CORS grants.
- * The one exception is opt-in `opaqueOrigin: 'bearer-only'` access: a host that supports browser previews
- * handles their CORS preflights separately.
+ * Hosts that opt in to serving opaque browser previews configure their own CORS responses.
  */
 export function createLocalAccessMiddleware(options: LocalAccessOptions) {
   return (request: IncomingMessage, response: ServerResponse, next: () => void): void => {
@@ -48,7 +63,7 @@ export type LocalUpgradeHandler = (request: IncomingMessage, socket: Duplex, hea
 /** Install as the sole upgrade listener. EventEmitter cannot prevent a sibling from accepting. */
 export function createLocalAccessUpgradeGuard({ accept, ...options }: LocalAccessOptions & { accept: LocalUpgradeHandler }): LocalUpgradeHandler {
   return (request, socket, head) => {
-    const result = admit({ request, options, upload: false });
+    const result = admit({ request, options, upload: false, upgrade: true });
     if (result.ok) {
       accept(request, socket, head);
       return;

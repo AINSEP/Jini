@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createLocalAccessPairing, createLocalAccessSecretStore, decideLocalAccess, type LocalAccessPolicy } from '../local-access.js';
 
 const origin = 'http://127.0.0.1:19385';
@@ -74,4 +74,25 @@ it.each([undefined, 'null'])('requires an exact bearer header for Origin %s when
       ok: false, code: requestOrigin ? 'ORIGIN_NULL_TOKEN_REQUIRED' : 'BEARER_FORMAT',
     });
   }
+});
+
+it('consults the opaque asset callback only for eligible GET requests', () => {
+  const rawHeaders = ['Host', new URL(origin).host, 'Origin', 'null', 'Sec-Fetch-Site', 'cross-site',
+    'Sec-Fetch-Dest', 'script', 'Sec-Fetch-Mode', 'cors'];
+  const admitOpaqueAsset = vi.fn(() => '/assets/module.js');
+  const policy = { origin, secret: createLocalAccessSecretStore(), admitOpaqueAsset };
+  const candidate = { method: 'GET', path: '/frame/key/module.js', rawHeaders };
+  expect(decideLocalAccess(candidate, policy)).toEqual({ ok: true, rewritePath: '/assets/module.js' });
+  expect(admitOpaqueAsset).toHaveBeenCalledExactlyOnceWith({
+    path: candidate.path, fetchDest: 'script', fetchMode: 'cors',
+  });
+  for (const request of [
+    { ...candidate, method: 'HEAD' },
+    { ...candidate, upgrade: true },
+    { ...candidate, rawHeaders: [...rawHeaders, 'Authorization', 'Bearer invalid'] },
+    { ...candidate, rawHeaders: [...rawHeaders, 'Sec-Fetch-Dest', 'iframe'] },
+  ]) {
+    expect(decideLocalAccess(request, policy)).toMatchObject({ code: 'ORIGIN_NULL' });
+  }
+  expect(admitOpaqueAsset).toHaveBeenCalledOnce();
 });
