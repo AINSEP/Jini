@@ -45,6 +45,34 @@ describe('@jini-ai/core — redact — a URL password with other text after it',
   });
 });
 
+describe('@jini-ai/core — redact — a URL password that holds a raw /, # or ?', () => {
+  const masked = '[REDACTED:url_credentials]';
+  it.each([
+    { input: 'Invalid URL: https://alice:s3cr3t/pw@host.example', expected: `Invalid URL: https://${masked}@host.example` },
+    { input: 'postgres://alice:s3cr3t#pw@db:5432/x', expected: `postgres://${masked}@db:5432/x` },
+    { input: 'redis://:s3cr3t?pw@cache:6379', expected: `redis://${masked}@cache:6379` },
+    { input: '{"db":"https://alice:s3cr3t/pw@host.example","n":1}', expected: `{"db":"https://${masked}@host.example","n":1}` },
+    { input: String.raw`https:\/\/alice:s3cr3t\/pw@host.example`, expected: String.raw`https:\/\/[REDACTED:url_credentials]@host.example` },
+    { input: 'https://alice:s3cr3t@x/pw@host.example', expected: `https://${masked}@host.example` },
+    { input: 'https://alice:p@ss/word@host.example', expected: `https://${masked}@host.example` },
+    { input: 'redis://u:pw1x@cache:6379/0/@x', expected: `redis://${masked}@cache:6379/0/@x` },
+    { input: 'https://a:pw1x@one.example,https://b:s3cr3t/pw@two.example', expected: `https://${masked}@one.example,https://${masked}@two.example` },
+  ])('hides all of the password in $input', ({ input, expected }) => {
+    expect(mask(input)).toBe(expected);
+  });
+
+  it.each([
+    'at http://localhost:3000/a/b.js:10:5',
+    'GET https://example.com:8080/users/@me',
+    String.raw`GET https:\/\/example.com:8080\/users\/@me`,
+    'at file:///C:/app/node_modules/@scope/pkg/index.js:1:2',
+    'at http://[::1]:5173/@vite/client:12:3',
+    '{"url":"https://example.com:8080","handle":"@team"}',
+  ])('keeps %s readable', input => {
+    expect(mask(input)).toBe(input);
+  });
+});
+
 describe('@jini-ai/core — redact — long numbers', () => {
   it('keeps sizes, limits and times readable', () => {
     const input = 'max 2147483647 size 4294967296 quota 10737418240 total 10000000000 at 1700000000000000 ns 1700000000000000000';

@@ -246,6 +246,15 @@ export const CLOSED_STRING_RE = /["'](?:[}\]);>]|,(?=\\{0,8}["'{[]))/;
 export const BARE_DELIMITER_RE = /[,{}]/;
 export const COMPLETE_HOST_RE = /^(?:[\w-]+(?:\.[\w-]+)+|localhost|\[[\dA-Fa-f:.]+\])$/;
 export const COMPLETE_AUTHORITY_RE = /^(?:[\w-]+(?:\.[\w-]+)+|localhost|\[[\dA-Fa-f:.]+\])(?::\d{1,5})?$/;
+// A `/`, `?` or `#` typed raw into a password ends the userinfo `URL_CREDENTIALS_RE` can read, and
+// error messages quote such strings. A port is only digits, so `//user:` followed by anything else
+// with a later `@` is a password. Groups: slashes, user, the text up to the next `/`, `?` or `#`.
+// Not after a third slash, where the authority is empty (`file:///C:/...`).
+export const USER_AND_PORT_RE = /(?<![/\\])((?:\\?\/){2})([^/\s?#:@[\]"'<>]*):([^/\s?#]*)/g;
+// Anchored at the start, so the trailing `\` of an escaped `\/` cannot make it rescan.
+export const PORT_RE = /^\d{1,5}\\*$/;
+export const HOST_PREFIX_RE = /^[^/?#,;"'<>{}()\\]*/;
+export const HOST_WITH_PORT_RE = /^[\w-]+:\d{1,5}$/;
 // A labeled path segment can carry credentials as well. Scan the URL path independently so
 // ordinary file paths and query values do not acquire the path's credential labels.
 // Consume the authority even without a path so successive candidates cannot rescan it.
