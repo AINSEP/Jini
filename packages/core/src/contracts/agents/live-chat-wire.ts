@@ -70,7 +70,7 @@ type ChildRun<Platform extends LiveSessionPlatform> = { child: Platform['child']
 type Run = { runId: string };
 
 export type LiveBinding = {
-  input: { runId: string; newSessionId?: string | null | undefined; resumeSessionId?: string | null | undefined };
+  input: { runId: string; cwd?: string | undefined; newSessionId?: string | null | undefined; resumeSessionId?: string | null | undefined };
   launch: { config: string; servers: Frame; invocation: { args: readonly string[] } };
   staged: { closeToolConnection: (() => Promise<void>) | undefined;
     home?: { path: string; retain(): () => Promise<void> };
