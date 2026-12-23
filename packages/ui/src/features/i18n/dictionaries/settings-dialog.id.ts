@@ -71,6 +71,7 @@ export const SETTINGS_DIALOG_ID: TranslationDict = {
   'Custom accent color': 'Warna aksen kustom',
   'Custom endpoint': 'Endpoint kustom',
   'Custom instructions': 'Instruksi kustom',
+  'Could not save instructions.': "Instruksi tidak dapat disimpan.",
   'Custom model id': 'ID model kustom',
   'Custom…': 'Kustom…',
   'Charcoal': 'Arang',

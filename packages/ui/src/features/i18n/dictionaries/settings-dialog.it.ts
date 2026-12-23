@@ -71,6 +71,7 @@ export const SETTINGS_DIALOG_IT: TranslationDict = {
   'Custom accent color': 'Colore di accento personalizzato',
   'Custom endpoint': 'Endpoint personalizzato',
   'Custom instructions': 'Istruzioni personalizzate',
+  'Could not save instructions.': "Impossibile salvare le istruzioni.",
   'Custom model id': 'ID modello personalizzato',
   'Custom…': 'Personalizzato…',
   'Charcoal': 'Antracite',

@@ -61,6 +61,7 @@ export const SETTINGS_DIALOG_AR: TranslationDict = {
   'Custom accent color': 'لون تمييز مخصص',
   'Custom endpoint': 'نقطة نهاية مخصصة',
   'Custom instructions': 'تعليمات مخصصة',
+  'Could not save instructions.': "تعذّر حفظ التعليمات.",
   'Custom model id': 'معرّف نموذج مخصص',
   'Custom…': 'مخصص…',
   'Charcoal': 'فحمي',

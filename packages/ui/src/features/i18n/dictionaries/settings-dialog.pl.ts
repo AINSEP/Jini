@@ -61,6 +61,7 @@ export const SETTINGS_DIALOG_PL: TranslationDict = {
   'Custom accent color': 'Niestandardowy kolor akcentu',
   'Custom endpoint': 'Niestandardowy punkt końcowy',
   'Custom instructions': 'Niestandardowe instrukcje',
+  'Could not save instructions.': "Nie udało się zapisać instrukcji.",
   'Custom model id': 'Niestandardowy identyfikator modelu',
   'Custom…': 'Niestandardowy…',
   'Charcoal': 'Grafitowy',

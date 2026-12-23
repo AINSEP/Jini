@@ -61,6 +61,7 @@ export const SETTINGS_DIALOG_FA: TranslationDict = {
   'Custom accent color': 'رنگ تأکیدی سفارشی',
   'Custom endpoint': 'نقطهٔ پایانی سفارشی',
   'Custom instructions': 'دستورالعمل‌های سفارشی',
+  'Could not save instructions.': "دستورالعمل‌ها ذخیره نشدند.",
   'Custom model id': 'شناسهٔ مدل سفارشی',
   'Custom…': 'سفارشی…',
   'Charcoal': 'زغالی',

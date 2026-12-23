@@ -74,7 +74,9 @@ test('packs a legacy form with canonical authoring defaults and applies the disa
   const handler = makeHandler(dest);
   const entity = entities[0]!;
   assert.equal(await handler.precheck({ entity }), null);
-  await handler.apply({ entity, expectedVersion: undefined, principalId: 'owner', idempotencyKey: 'publish-booking' });
+  const applied = await handler.apply({ entity, expectedVersion: undefined, principalId: 'owner', idempotencyKey: 'publish-booking' });
+  assert.equal(applied.storedHash, (await handler.inspect({ id: 'booking' }))?.hash);
+  assert.ok(applied.storedHash);
   const created = await dest.findBySlug({ workspaceId: 'ws', slug: 'booking' });
   assert.equal(created?.id, 'id-1');
   assert.equal(created?.status, 'disabled');

@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { askPersonalToolApproval, type PersonalToolDecision } from '@jini-ai/core';
 import { personalToolBinding } from '../live-chat/personal-tools.js';
+import { sessionBinding } from '../live-chat/binding.js';
 import type { ExecutorScope } from '../launch.js';
 
 it.each(['timeout', 'withdrawal', 'answer'] as const)('resumes slow-run notices once after approval %s', async (end) => {
@@ -32,4 +33,24 @@ it.each(['timeout', 'withdrawal', 'answer'] as const)('resumes slow-run notices 
   } finally {
     vi.useRealTimers();
   }
+});
+
+it('pauses the slow-run notice for a delete card until the wait ends', async () => {
+  const lifecycle = { suspendSlowRunNotice: vi.fn(), resumeSlowRunNotice: vi.fn() };
+  const answer = Promise.withResolvers<{ approved: boolean }>();
+  const requestApproval = vi.fn(() => answer.promise);
+  const scope = { lifecycle, options: { nativeDeleteApproval: { requestApproval } } } as unknown as ExecutorScope;
+  const { staged } = sessionBinding({ scope, input: { runId: 'run' },
+    launch: {} as Parameters<typeof sessionBinding>[0]['launch'],
+    staged: { prepared: { resources: {} } } as Parameters<typeof sessionBinding>[0]['staged'] });
+  const controller = new AbortController();
+  const pending = staged.nativeDeleteApproval!.requestApproval({ mode: 'targets', targets: [] },
+    { turnId: 'run', workspaceRoot: '.', signal: controller.signal });
+  expect(lifecycle.suspendSlowRunNotice).toHaveBeenCalledExactlyOnceWith({ runId: 'run' });
+  expect(lifecycle.resumeSlowRunNotice).not.toHaveBeenCalled();
+  controller.abort();
+  expect(lifecycle.resumeSlowRunNotice).toHaveBeenCalledExactlyOnceWith({ runId: 'run' });
+  answer.resolve({ approved: false });
+  await pending;
+  expect(lifecycle.resumeSlowRunNotice).toHaveBeenCalledOnce();
 });

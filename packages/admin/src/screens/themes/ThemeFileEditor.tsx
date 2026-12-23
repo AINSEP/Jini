@@ -26,7 +26,8 @@ export function ThemeFileEditor({ workspaceId, themeId, path, request, t }: Edit
 }
 
 function saveError(cause: unknown) {
-  const code = (cause as { code?: unknown } | null)?.code;
+  const { code, message } = (cause as { code?: unknown; message?: unknown } | null) ?? {};
+  if (typeof message === "string" && message.trim()) return message;
   if (code === "VERSION_CONFLICT") return VERSION_CONFLICT_MESSAGE;
   if (code === "VERSION_CHECK_UNAVAILABLE") return "This host cannot check the file version before saving.";
   return "Could not save this file.";
@@ -74,9 +75,14 @@ function FileEditor({ endpoint, path, request, t }: FileProps) {
     }
   }
 
+  function reload() {
+    if (file && draft !== file.content && !window.confirm(t("Reloading discards your unsaved changes."))) return;
+    setAttempt(value => value + 1);
+  }
+
   return <section aria-busy={pending}>
     {error && <div role="alert">{t(error)} <button type="button" disabled={pending}
-      onClick={() => setAttempt(value => value + 1)}>{t("Reload")}</button></div>}
+      onClick={reload}>{t("Reload")}</button></div>}
     {file && <textarea aria-label={path} value={draft} readOnly={pending || file.editable === false}
       onChange={event => setDraft(event.target.value)} />}
     {file && file.editable !== false && <button type="button" disabled={pending || draft === file.content}

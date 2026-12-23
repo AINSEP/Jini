@@ -1,6 +1,5 @@
 ---
-'@jini-ai/core': patch
 '@jini-ai/daemon': patch
 ---
 
-Match the authenticated owner when removing unclaimed uploads.
+Report when attachment cleanup cannot identify an owner on an ownership-aware host.

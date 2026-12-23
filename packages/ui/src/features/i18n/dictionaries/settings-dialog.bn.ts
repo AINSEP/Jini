@@ -61,6 +61,7 @@ export const SETTINGS_DIALOG_BN: TranslationDict = {
   'Custom accent color': 'কাস্টম হাইলাইট রং',
   'Custom endpoint': 'কাস্টম এন্ডপয়েন্ট',
   'Custom instructions': 'কাস্টম নির্দেশনা',
+  'Could not save instructions.': "নির্দেশাবলি সংরক্ষণ করা যায়নি।",
   'Custom model id': 'কাস্টম মডেল আইডি',
   'Custom…': 'কাস্টম…',
   'Charcoal': 'কয়লা',

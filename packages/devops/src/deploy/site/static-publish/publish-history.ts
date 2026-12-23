@@ -100,6 +100,8 @@ export interface PublishHistoryStore {
   /** Distinct workspace-scoped saved live URLs across the full ledger (t08). At most 201:
    * callers refuse an over-200-address set instead of silently losing older destinations. */
   listLiveUrls(input: { workspaceId: UUID }): Promise<string[]>;
+  /** Distinct live addresses and the latest successful publication for each. Same limit as listLiveUrls. */
+  listLiveUrlPublications?(input: { workspaceId: UUID }): Promise<{ url: string; publishedAt?: string }[]>;
   /** Appends a new row — an append-only ledger, never a replace-in-place. Named for what it is ever
    *  called with, not what it is capable of rejecting: an `ok: false` `StaticPublishOutcome` is never
    *  passed to it at all (the caller, `publish-run.ts`'s `toHistoryEntry`, decides that, not this
@@ -154,6 +156,25 @@ export class InMemoryPublishHistoryStore implements PublishHistoryStore {
       if (urls.size > 200) break;
     }
     return [...urls].sort();
+  }
+
+  async listLiveUrlPublications(input: { workspaceId: UUID }): Promise<{ url: string; publishedAt?: string }[]> {
+    const newest = new Map<string, { url: string; publishedAt?: string }>();
+    const rows = this.entriesByWorkspace.get(input.workspaceId) ?? [];
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const row = rows[i]!;
+      if (!row.url || newest.has(row.url)) continue;
+      // An accepted deploy can still be pending. Keep the address as evidence, but
+      // only completed publications can choose the active directory.
+      if (row.status === "started") continue;
+      newest.set(row.url, { url: row.url, publishedAt: row.publishedAt });
+      if (newest.size > 200) return [...newest.values()];
+    }
+    for (const { url } of rows) {
+      if (url && !newest.has(url)) newest.set(url, { url });
+      if (newest.size > 200) break;
+    }
+    return [...newest.values()];
   }
 
   async recordSuccess(input: { workspaceId: UUID; entry: PublishHistoryEntry }): Promise<void> {

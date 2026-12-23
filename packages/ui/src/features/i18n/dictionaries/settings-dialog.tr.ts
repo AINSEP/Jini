@@ -71,6 +71,7 @@ export const SETTINGS_DIALOG_TR: TranslationDict = {
   'Custom accent color': 'Özel vurgu rengi',
   'Custom endpoint': 'Özel uç nokta',
   'Custom instructions': 'Özel talimatlar',
+  'Could not save instructions.': "Talimatlar kaydedilemedi.",
   'Custom model id': 'Özel model kimliği',
   'Custom…': 'Özel…',
   'Charcoal': 'Kömür',

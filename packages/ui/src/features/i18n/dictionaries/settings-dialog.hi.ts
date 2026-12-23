@@ -61,6 +61,7 @@ export const SETTINGS_DIALOG_HI: TranslationDict = {
   'Custom accent color': 'कस्टम हाइलाइट रंग',
   'Custom endpoint': 'कस्टम एंडपॉइंट',
   'Custom instructions': 'कस्टम निर्देश',
+  'Could not save instructions.': "निर्देश सहेजे नहीं जा सके।",
   'Custom model id': 'कस्टम मॉडल आईडी',
   'Custom…': 'कस्टम…',
   'Charcoal': 'चारकोल',
