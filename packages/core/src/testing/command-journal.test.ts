@@ -62,6 +62,14 @@ function makeFixture({ inverses = [] }: { inverses?: readonly CommandInverse[] }
     if (interruption === 'reply') throw new Error('Reply lost.');
   }
 
+  function assertEligible(preview: Preview): void {
+    if (!approvals.has(binding(preview))) throw new Error('Approval required.');
+    if (preview.action === 'undo' && !state.receipt) throw unavailable;
+    if (preview.targets.some(target => target.version !== state.versions[Number(target.id)])) {
+      throw new Error('Target changed.');
+    }
+  }
+
   function journal(): CommandJournal {
     return {
       async prepare(candidate) {
@@ -91,11 +99,7 @@ function makeFixture({ inverses = [] }: { inverses?: readonly CommandInverse[] }
         const preview = old.preview;
         if (!active || !authorized || definition !== preview.definitionVersion) throw new Error('Authorization changed.');
         if (old.result) return old.result;
-        if (!approvals.has(binding(preview))) throw new Error('Approval required.');
-        if (preview.action === 'undo' && !state.receipt) throw unavailable;
-        if (preview.targets.some(target => target.version !== state.versions[Number(target.id)])) {
-          throw new Error('Target changed.');
-        }
+        assertEligible(preview);
         const result = { resultJson: '{"ok":true}', ...(preview.action === 'apply' ? { receiptId: crypto.randomUUID() } : {}) };
         transaction(preview, result);
         return result;

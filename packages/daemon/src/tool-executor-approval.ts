@@ -1,4 +1,4 @@
-import { APPROVAL_WAIT_TIMEOUT_MS, type RunRef, type ToolDescriptor, isReadOnlyTool } from '@jini-ai/core';
+import { describeToolApprovalAsync, type ToolApprovalDescriber, APPROVAL_WAIT_TIMEOUT_MS, type RunRef, type ToolDescriptor, isReadOnlyTool } from '@jini-ai/core';
 import type { createExecutionAppendEvent } from './tool-executor-audit.js';
 import type { ToolExecutionResult, ExecutionDelegate, ConfirmationDecision, ToolConfirmationRequest } from './tool-executor-types.js';
 import type { createExecutionOperationalFailure, createExecutionTerminal } from './tool-executor-output.js';
@@ -98,7 +98,9 @@ export function createExecutionConfirmGate({ approvalStateChange, delegate, pend
    * keeps its tick count, and the delegate still runs synchronously on entry.
    * Both inline promises and resumable prompts must end even if the delegate never answers.
    */
-  async function confirmGate({ request, controller }: { request: ToolConfirmationRequest; controller: AbortController }): Promise<ToolExecutionResult | undefined> {
+  async function confirmGate({ request, controller, describe }: {
+    request: ToolConfirmationRequest; controller: AbortController; describe?: ToolApprovalDescriber | undefined;
+  }): Promise<ToolExecutionResult | undefined> {
     const { executionId } = request;
     const { signal } = controller;
     if (signal.aborted) return terminal({ executionId, status: 'cancelled' });
@@ -115,9 +117,18 @@ export function createExecutionConfirmGate({ approvalStateChange, delegate, pend
           resolve('deny');
         };
         signal.addEventListener('abort', abandon, { once: true });
-        const decision = delegate.onConfirm?.({ ...request, signal });
-        if (decision !== undefined) Promise.resolve(decision).then(resolve, reject);
-        else if (!signal.aborted) pendingConfirmations.set(executionId, resolve);
+        const show = (card: ToolConfirmationRequest) => {
+          if (signal.aborted) return;
+          const decision = delegate.onConfirm?.({ ...card, signal });
+          if (decision !== undefined) Promise.resolve(decision).then(resolve, reject);
+          else if (!signal.aborted) pendingConfirmations.set(executionId, resolve);
+        };
+        // Reserve the approval wait before looking up names. A second write must
+        // not slip through while the card is being prepared.
+        if (!describe || !request.presentation) return show(request);
+        void describeToolApprovalAsync({
+          describe, input: request.input, principalId: request.principal.id, fallback: request.presentation,
+        }, { signal }).then(presentation => show({ ...request, presentation })).catch(reject);
       });
       // `cancel(executionId)` (called directly, or via the transport-abort listener) resolves a
       // pending confirmation the same way a human `deny` does, but the two are not the same OUTCOME:

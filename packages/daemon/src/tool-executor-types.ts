@@ -176,6 +176,7 @@ export interface AdmittedCall {
   readonly quote?: ToolRegistration['quote'];
   readonly spend?: ToolSpendAuthorization;
   readonly summarizeApproval?: ToolApprovalFormatter | undefined;
+  readonly describeApproval?: ToolRegistration['describeApproval'];
   readonly normalizationNotes: readonly string[];
   readonly invocationRegistry: ToolRegistry;
 }

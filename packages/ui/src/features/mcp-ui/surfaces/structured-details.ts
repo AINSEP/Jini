@@ -199,6 +199,10 @@ export function renderStructuredDetail({ detail }: { detail: SurfaceDetail & { a
   if (detail.approvalKind && typeof detail.value === 'string' && !Object.hasOwn(detail, 'previous')) {
     return renderApprovalText(detail.value, detail.approvalKind);
   }
+  return renderDefaultDetail(detail);
+}
+
+function renderDefaultDetail(detail: SurfaceDetail): string {
   const context: ValueContext = { value: detail.value, path: '', labels: detail.labels ?? {}, format: detail.format };
   const hasPrevious = Object.hasOwn(detail, 'previous');
   const body = hasPrevious ? renderDiff({ ...context, previous: detail.previous }) : renderValue(context);

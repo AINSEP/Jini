@@ -27,7 +27,7 @@ async function confirmCall({ call, confirmGate, appendEvent }: Confirmation & { 
     appendEvent(executionId, 'confirmed', 'approved with the schedule');
     return undefined;
   }
-  return confirmGate({ controller, request: request() });
+  return confirmGate({ controller, request: request(), describe: call.describeApproval });
 }
 
 async function confirmAndRun(
@@ -44,7 +44,7 @@ async function confirmAndRun(
     const declined = await confirmCall({ call, confirmGate, appendEvent }, () => ({
       executionId, principal, run, tool: descriptor,
       presentation: describeToolApproval({ descriptor, input, format: call.summarizeApproval }),
-      input: call.summarizeApproval === undefined ? input : structuredClone(input),
+      input: call.summarizeApproval || call.describeApproval ? structuredClone(input) : input,
     }));
     if (declined) {
       cleanupCancellation();
@@ -199,7 +199,7 @@ function prepareAdmittedInput({ admitted, executionId, appendEvent, validateComm
     appendEvent(executionId, 'failed', failure.error);
     return { failure };
   }
-  if (admitted.summarizeApproval && needsConfirmation({ descriptor, requireConfirmation })) {
+  if ((admitted.summarizeApproval || admitted.describeApproval) && needsConfirmation({ descriptor, requireConfirmation })) {
     // The rendered formatter output and the approved effect must describe the same arguments.
     return { input: structuredClone(input) };
   }
@@ -290,7 +290,7 @@ export function createExecutionExecute({ commandInvocation, registry, openAudit,
       return prepared.failure;
     }
     const call: AdmittedCall = { executionId, controller, principal, run, toolId, input: prepared.input, descriptor: admitted.descriptor, handler: admitted.handler,
-        summarizeApproval: admitted.summarizeApproval, quote: admitted.quote, normalizationNotes: admitted.normalizationNotes, invocationRegistry, operationId };
+        summarizeApproval: admitted.summarizeApproval, describeApproval: admitted.describeApproval, quote: admitted.quote, normalizationNotes: admitted.normalizationNotes, invocationRegistry, operationId };
     return dispatchAdmitted({
       call, commandInvocation, commandScope, confirmGate, appendEvent, cleanupCancellation, failureResult, runHandler,
     }, { requireConfirmation, emitSurface });
