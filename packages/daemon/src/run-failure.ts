@@ -129,13 +129,22 @@ export function reasonEvidence(record: RunRecord, reason: string | undefined): {
   return secrets === undefined ? {} : { reason: safeStderr(reason, secrets) };
 }
 
+/** The general code an error gets when it names none says less than the process's own exit code.
+ * A signal is left out: it can be the cleanup that followed that error. */
+function withExitCode(exit: FailureRecord, reported: FailureRecord | undefined): FailureRecord {
+  const merged = { ...exit, ...reported };
+  return merged.code === 'AGENT_EXECUTION_FAILED' && exit.code.startsWith('AGENT_EXIT_') ? { ...merged, code: exit.code } : merged;
+}
+
 export function terminalEvidence(record: RunRecord, input: FinishRunInput): Pick<RunEndPayload, 'failure' | 'reason'> {
   if (input.status !== 'failed') return {};
   const secrets = secretsOf(record);
-  const exit = fromChildExit({ exitCode: input.code, signal: input.signal, stderrTail: record.stderrTail ?? '' },
+  // Only the runtime's own signal names: any other text stays out of the failure record.
+  const signal = input.signal !== null && Object.hasOwn(constants.signals, input.signal) ? input.signal : null;
+  const exit = fromChildExit({ exitCode: input.code, signal, stderrTail: record.stderrTail ?? '' },
     { runId: input.runId, exactSecrets: secrets ?? [] });
   // Probe diagnostics belong to the failing bridge. A later SIGTERM can be cleanup of its parent.
-  const failure = scrubbed({ ...exit, ...record.lastFailure }, secrets);
+  const failure = scrubbed(withExitCode(exit, record.lastFailure), secrets);
   return { failure, reason: failureReason({ failure }) };
 }
 
