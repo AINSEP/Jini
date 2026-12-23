@@ -38,9 +38,12 @@ export function mountCalendar(
   let shown;
   // False while that position could not be set, as in a calendar mounted in a hidden tab.
   let opened;
+  // The opening whose form is on the page.
+  let drawn;
   const report = changeReporter(onChange);
   function render() {
-    const restoreForm = holdForm(root);
+    const restoreForm = holdForm(root, state.editing === drawn);
+    drawn = state.editing;
     Object.assign(root.dataset, { view: state.view, today: state.today, selected: state.selected ?? '' });
     const focused = root.ownerDocument.activeElement;
     const toolbar = root.querySelector('.jini-calendar__toolbar');
@@ -140,8 +143,9 @@ function changeReporter(onChange) {
 }
 
 // An open form is unsaved work: the same element moves into the redraw, with its text and focus.
-function holdForm(root) {
-  const form = root.querySelector('form.jini-calendar__panel');
+// A form opened afresh, on another event or date, starts clean.
+function holdForm(root, same) {
+  const form = same ? root.querySelector('form.jini-calendar__panel') : null;
   const focused = root.ownerDocument.activeElement;
   return () => {
     const redrawn = root.querySelector('form.jini-calendar__panel');

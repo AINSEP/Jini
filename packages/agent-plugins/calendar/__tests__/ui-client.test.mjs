@@ -278,6 +278,25 @@ test('a reload keeps the open form, its text and focus, and saves against the re
   assert.match(find('[role="status"]').textContent, /event changed/i);
 });
 
+test('opening another form starts clean instead of keeping the one that was open', async (t) => {
+  const { action, calls, find, fire } = await mount(t);
+  action('select').click();
+  action('edit').click();
+  action('new').click();
+  const added = find('form');
+  assert.equal(added.querySelector('h3').textContent, 'New event');
+  assert.equal(added.elements.title.value, '');
+  added.elements.title.value = 'Second';
+  fire(added, 'submit');
+  assert.equal(calls[1].name, 'calendar_create_event');
+  assert.equal(calls[1].input.title, 'Second');
+  assert.equal('eventId' in calls[1].input, false);
+  await setImmediate();
+  find('[data-date="2026-03-04"]').click();
+  find('[data-date="2026-03-06"]').click();
+  assert.equal(find('form').elements.start.value, '2026-03-06');
+});
+
 test('moving or retiming an event leaves its own time zone in place', async (t) => {
   const { createCalendarStore } = await import('../lib/store.mjs');
   const update = await import('../tools/update-event.mjs');

@@ -31,7 +31,8 @@ function reset(state) {
 // A new event, over the chosen days or times when there are any.
 export function openDraft(state, draft) {
   reset(state);
-  Object.assign(state, { mode: 'new', draft, draftDate: draft?.start.slice(0, 10) ?? state.date });
+  // "editing" is fresh for every opened form, so a redraw can tell one opening from another.
+  Object.assign(state, { mode: 'new', draft, draftDate: draft?.start.slice(0, 10) ?? state.date, editing: {} });
 }
 
 function navigate({ state, refresh }, date) {
