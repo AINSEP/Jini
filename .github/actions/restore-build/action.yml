@@ -1,0 +1,32 @@
+name: Restore workspace build
+description: Install dependencies and restore the verified outputs of this run
+inputs:
+  checksum:
+    description: SHA-256 from the build job
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+        registry-url: https://registry.npmjs.org
+        cache: pnpm
+    - run: pnpm install --frozen-lockfile
+      shell: bash
+    # No run-id or token: downloads are confined to the current workflow run.
+    - uses: actions/download-artifact@v4
+      with:
+        name: workspace-${{ github.sha }}
+        path: ${{ runner.temp }}
+    - shell: bash
+      env:
+        CHECKSUM: ${{ inputs.checksum }}
+      run: |
+        test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+        [[ "$CHECKSUM" =~ ^[0-9a-f]{64}$ ]]
+        archive="$RUNNER_TEMP/workspace.tar.zst"
+        printf '%s  %s\n' "$CHECKSUM" "$archive" | sha256sum --check --strict
+        tar --zstd -xpf "$archive"
+        test -s packages/core/dist/index.js

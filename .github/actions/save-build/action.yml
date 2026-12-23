@@ -1,0 +1,28 @@
+name: Save workspace build
+description: Preserve build outputs for other jobs on this commit
+outputs:
+  checksum:
+    description: SHA-256 of the compressed tar archive
+    value: ${{ steps.archive.outputs.checksum }}
+runs:
+  using: composite
+  steps:
+    - id: archive
+      shell: bash
+      run: |
+        # On a clean checkout this includes ignored outputs and rewritten manifests, even
+        # outside dist. Tar keeps executable bits and links across artifact transport.
+        test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+        test -s packages/core/dist/index.js
+        archive="$RUNNER_TEMP/workspace.tar.zst"
+        git ls-files -z --others --modified --exclude='node_modules/' -- packages examples |
+          tar --zstd -cf "$archive" --null -T -
+        echo "checksum=$(sha256sum "$archive" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+    - uses: actions/upload-artifact@v4
+      with:
+        name: workspace-${{ github.sha }}
+        path: ${{ runner.temp }}/workspace.tar.zst
+        if-no-files-found: error
+        compression-level: 0
+        overwrite: true
+        retention-days: 7

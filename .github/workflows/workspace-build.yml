@@ -1,0 +1,31 @@
+name: Workspace build
+
+on:
+  workflow_call:
+    outputs:
+      checksum:
+        value: ${{ jobs.build.outputs.checksum }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      checksum: ${{ steps.save.outputs.checksum }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r --no-bail run build
+      - id: save
+        uses: ./.github/actions/save-build
