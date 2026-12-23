@@ -503,9 +503,11 @@ function ResultBadge({ result, runStreaming, runSucceeded, useTHook = useT }: { 
     );
   // A successful run does not establish a result for each individual call.
   if (!result || result.outcome === 'unknown') {
-    const title = !result && !runSucceeded ? t('Interrupted') : t('Outcome unknown');
+    // Only an interruption is known to have gone wrong; an unconfirmed outcome is not shown as a failure.
+    const interrupted = !result && !runSucceeded;
+    const tone = interrupted ? 'op-status-error' : 'jini-op-status-unknown';
     return (
-      <span className="jini-op-status op-status-error" title={title}>
+      <span className={`jini-op-status ${tone}`} title={interrupted ? t('Interrupted') : t('Outcome unknown')}>
         <Icon name="close" size={14} />
       </span>
     );

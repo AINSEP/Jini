@@ -744,7 +744,7 @@ describe('ToolCard', () => {
 
     it('shows an unknown outcome for an unpaired call even when the run succeeded', () => {
       render(<ToolCard use={{ kind: 'tool_use', id: 'unpaired', name: 'CustomTool', input: {} }} runSucceeded />);
-      expect(screen.getByTitle('Outcome unknown')).toBeInTheDocument();
+      expect(screen.getByTitle('Outcome unknown')).toHaveClass('jini-op-status-unknown');
       expect(screen.queryByTitle('Done')).toBeNull();
     });
 
