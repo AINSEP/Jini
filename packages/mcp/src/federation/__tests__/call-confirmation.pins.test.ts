@@ -295,7 +295,7 @@ test("opens nested routing and message fields while retaining the redacted argum
     { label: "draft.toRecipients.0.address", value: "first@example.org" },
     { label: "draft.toRecipients.1.address", value: "last@example.org" },
     { label: "draft.subject", value: draft.subject }, { label: "draft.bodyText", value: draft.bodyText },
-    { label: "draft.attachments", value: JSON.stringify(draft.attachments, null, 2), format: "code" },
+    { label: "draft.attachments.0", value: "draft.pdf" },
     { label: "draft.smtpPassword", value: "Hidden value, 7 characters" },
     { label: "draft.priority", value: "2" },
   ]);
@@ -311,6 +311,7 @@ test("shows a file-upload step next to a text step in the main approval rows", (
   expect(spec.details.slice(2)).toEqual([
     { label: "steps.0.action", value: "type" },
     { label: "steps.0.text", value: "draft" },
-    { label: "steps.1", value: JSON.stringify(upload, null, 2), format: "code" },
+    { label: "steps.1.action", value: "file_upload" },
+    { label: "steps.1.paths.0", value: "draft.pdf" },
   ]);
 });

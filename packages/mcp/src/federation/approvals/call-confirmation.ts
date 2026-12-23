@@ -19,6 +19,13 @@ function argumentDetail(name: string, value: unknown): FederatedConfirmationSpec
 
 type ArgumentRow = FederatedConfirmationSpec["details"][number];
 
+function siblingRows(path: string, value: unknown): ArgumentRow[] {
+  // Structured code rows are collapsed by the card renderer. Open each sibling's values.
+  const children = value !== null && typeof value === "object" ? Object.entries(value) : [];
+  if (!children.length) return [argumentDetail(path, value)];
+  return children.flatMap(([key, item]) => siblingRows(path + "." + key, item));
+}
+
 // Expand groups containing routing or message fields and keep their other arguments visible.
 function messageRows(path: string, value: unknown): ArgumentRow[] | undefined {
   if (value === null || typeof value !== "object") {
@@ -29,7 +36,7 @@ function messageRows(path: string, value: unknown): ArgumentRow[] | undefined {
     return { label, item, open: messageRows(label, item) };
   });
   if (!children.some(({ open }) => open)) return undefined;
-  return children.flatMap(({ label, item, open }) => open ?? [argumentDetail(label, item)]);
+  return children.flatMap(({ label, item, open }) => open ?? siblingRows(label, item));
 }
 
 function argumentDetails(args: Readonly<Record<string, unknown>>, messages: FederationMessages) {
