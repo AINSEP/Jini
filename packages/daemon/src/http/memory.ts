@@ -65,6 +65,7 @@ import {
   type ReportRouteInternalError,
   type Result,
   type RouteInputContext,
+  type RouteReply,
   type SseEvent,
 } from '@jini-ai/core/contracts/server';
 import type { DaemonRouteHost } from './route-host.js';
@@ -456,7 +457,7 @@ async function createMemoryEntry({ deps, input, replace }: { deps: MemoryRouteDe
   return { kind: existing ? 'replaced' : 'created', entry };
 }
 
-export const memoryCreateEntryRoute = defineJsonRoute<MemoryCreateInput, MemoryEntryResponse, MemoryRouteDeps>({
+export const memoryCreateEntryRoute = defineJsonRoute<MemoryCreateInput, MemoryEntryResponse | RouteReply<MemoryEntryResponse>, MemoryRouteDeps>({
   method: 'post',
   path: '/api/memory',
   parse: parseCreateEntry,
