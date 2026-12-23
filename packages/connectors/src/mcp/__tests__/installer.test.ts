@@ -188,7 +188,8 @@ const answering = (status: number, headers: Record<string, string> = { 'content-
 const answeringJson = (body: unknown) => async () =>
   new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
 
-const initialized = answeringJson({ jsonrpc: '2.0', id: 1, result: { protocolVersion: '2025-06-18' } });
+const initializeResult = { protocolVersion: '2025-06-18', capabilities: {}, serverInfo: { name: 'Fixture', version: '1' } };
+const initialized = answeringJson({ jsonrpc: '2.0', id: 1, result: initializeResult });
 
 function setup(options: SetupOptions = {}) {
   const ports = createPorts();
@@ -687,6 +688,37 @@ describe('asking a server how it signs people in', () => {
     const { installer, oauth } = setup();
     await expect(installer.connect(pasted)).resolves.toMatchObject({ status: 'connected' });
     expect(oauth?.beginConnect).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { id: 2, result: initializeResult },
+    { id: 1, result: { ...initializeResult, protocolVersion: 'unrecognized' } },
+  ])('refuses a JSON response that does not complete initialization (%o)', async (message) => {
+    const { installer, repo } = setup({ fetchFn: answeringJson({ jsonrpc: '2.0', ...message }) });
+    await expect(installer.connect(pasted)).rejects.toMatchObject({ code: 'CONNECTOR_CHECK_FAILED' });
+    expect(await repo.listByWorkspaceId(WORKSPACE)).toEqual([]);
+  });
+
+  it.each([true, false])('requires a matching initialize result in the event stream (%s)', async (matching) => {
+    const cancelled = vi.fn();
+    const stream = new ReadableStream({
+      start(controller) {
+        const send = (message: unknown) => controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(message)}\r\n\r\n`));
+        send({ jsonrpc: '2.0', method: 'notifications/message' });
+        send({ jsonrpc: '2.0', id: 2, result: initializeResult });
+        if (matching) send({ jsonrpc: '2.0', id: 1, result: initializeResult });
+        else controller.close();
+      },
+      cancel: cancelled,
+    });
+    const { installer, repo } = setup({ fetchFn: async () => new Response(stream, { headers: { 'content-type': 'text/event-stream' } }) });
+    if (matching) {
+      await expect(installer.connect(pasted)).resolves.toMatchObject({ status: 'connected' });
+      expect(cancelled).toHaveBeenCalledOnce();
+    } else {
+      await expect(installer.connect(pasted)).rejects.toMatchObject({ code: 'CONNECTOR_CHECK_FAILED' });
+      expect(await repo.listByWorkspaceId(WORKSPACE)).toEqual([]);
+    }
   });
 
   it('saves nothing for an ordinary JSON API that answers 200', async () => {

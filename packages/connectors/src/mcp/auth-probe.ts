@@ -7,16 +7,21 @@
  * an address that was never reached is never reported as connected.
  */
 
+import { decodeSseFrames } from '@jini-ai/core/primitives';
 import type { OAuthHttpPorts } from '@jini-ai/core/contracts/oauth';
 import { ConnectorError } from '../core/errors.js';
 
 const PROBE_TIMEOUT_MS = 10_000;
 const MAX_ANSWER_BYTES = 64 * 1024;
+const MAX_ANSWER_EVENTS = 32;
+const INITIALIZE_ID = 1;
+const PROBE_VERSION = '2025-06-18';
+const MCP_VERSIONS: ReadonlySet<string> = new Set(['2024-11-05', '2025-03-26', PROBE_VERSION, '2025-11-25']);
 const INITIALIZE = JSON.stringify({
   jsonrpc: '2.0',
-  id: 1,
+  id: INITIALIZE_ID,
   method: 'initialize',
-  params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'jini-connectors', version: '1' } },
+  params: { protocolVersion: PROBE_VERSION, capabilities: {}, clientInfo: { name: 'jini-connectors', version: '1' } },
 });
 
 /**
@@ -50,7 +55,7 @@ function checkFailed(url: string, reason: string, cause?: unknown): ConnectorErr
   });
 }
 
-async function initialize({ url, http }: ProbeConnectorAuthInput): Promise<Response> {
+async function initialize({ url, http }: ProbeConnectorAuthInput, signal: AbortSignal): Promise<Response> {
   try {
     return await http.fetchFn({ url }, {
       method: 'POST',
@@ -59,7 +64,7 @@ async function initialize({ url, http }: ProbeConnectorAuthInput): Promise<Respo
       headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
       body: INITIALIZE,
       // Also bounds reading the answer's body.
-      signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+      signal,
     });
   } catch (error) {
     throw new ConnectorError({
@@ -74,25 +79,32 @@ function discard(response: Response): void {
   void response.body?.cancel().catch(() => undefined);
 }
 
-/** @returns The body as text, or null when it exceeds the size cap. */
-async function readCapped(response: Response): Promise<string | null> {
+/** Read bounded bytes and release the body on early success, failure, or deadline. */
+async function* answerChunks(response: Response, signal: AbortSignal): AsyncGenerator<Uint8Array> {
   const reader = response.body?.getReader();
-  if (reader === undefined) return '';
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
-    size += chunk.value.byteLength;
-    if (size > MAX_ANSWER_BYTES) {
-      void reader.cancel().catch(() => undefined);
-      return null;
+  if (!reader) return;
+  const cancel = () => { void reader.cancel().catch(() => undefined); };
+  signal.addEventListener('abort', cancel, { once: true });
+  try {
+    let size = 0;
+    signal.throwIfAborted();
+    for (;;) {
+      const chunk = await reader.read();
+      signal.throwIfAborted();
+      if (chunk.done) return;
+      size += chunk.value.byteLength;
+      if (size > MAX_ANSWER_BYTES) throw new RangeError('its answer is larger than 64 KB');
+      yield chunk.value;
     }
-    chunks.push(chunk.value);
+  } finally {
+    signal.removeEventListener('abort', cancel);
+    cancel();
+    reader.releaseLock();
   }
-  return Buffer.concat(chunks).toString('utf8');
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /** @returns Why a JSON body is not an MCP `initialize` result, or null when it is one. */
@@ -104,19 +116,33 @@ function jsonProblem(text: string): string | null {
     return 'it sent invalid JSON';
   }
   if (!isObject(message) || message['jsonrpc'] !== '2.0') return 'it sent JSON that is not an MCP message';
+  if (message['id'] !== INITIALIZE_ID) return 'its MCP reply did not match the initialize request';
   const { error, result } = message;
   if (isObject(error)) return `JSON-RPC error ${String(error['code'])}: ${String(error['message']).slice(0, 200)}`;
-  if (isObject(result) && typeof result['protocolVersion'] === 'string') return null;
-  return 'it sent JSON that is not an MCP initialize result';
+  return validInitialize(result) ? null : 'it sent JSON that is not an MCP initialize result';
 }
 
-async function readJsonProblem(response: Response): Promise<string | null> {
-  try {
-    const text = await readCapped(response);
-    return text === null ? 'its answer is larger than 64 KB' : jsonProblem(text);
-  } catch (error) {
-    return `its answer could not be read: ${error instanceof Error ? error.message : String(error)}`;
+function validInitialize(result: unknown): boolean {
+  if (!isObject(result)) return false;
+  const { protocolVersion, capabilities, serverInfo } = result;
+  return typeof protocolVersion === 'string' && MCP_VERSIONS.has(protocolVersion) && isObject(capabilities)
+    && isObject(serverInfo) && typeof serverInfo['name'] === 'string' && typeof serverInfo['version'] === 'string';
+}
+
+async function readJsonProblem(response: Response, signal: AbortSignal): Promise<string | null> {
+  const chunks: Uint8Array[] = [];
+  for await (const chunk of answerChunks(response, signal)) chunks.push(chunk);
+  return jsonProblem(Buffer.concat(chunks).toString('utf8'));
+}
+
+async function readStreamProblem(response: Response, signal: AbortSignal): Promise<string | null> {
+  let events = 0;
+  const source = answerChunks(response, signal);
+  for await (const { data } of decodeSseFrames({ source }, { flushFinalFrame: false, maxBufferChars: MAX_ANSWER_BYTES })) {
+    if (jsonProblem(data) === null) return null;
+    if (++events >= MAX_ANSWER_EVENTS) break;
   }
+  return 'its event stream did not send a matching MCP initialize result';
 }
 
 interface Answer {
@@ -126,15 +152,21 @@ interface Answer {
   readonly checkMetadata: boolean;
 }
 
-async function readAnswer(response: Response): Promise<Answer> {
+async function readAnswer(response: Response, signal: AbortSignal): Promise<Answer> {
   const type = response.headers.get('content-type') ?? '';
-  if (response.ok && /application\/json/i.test(type)) {
-    return { problem: await readJsonProblem(response), checkMetadata: true };
+  const json = response.ok && /application\/json/i.test(type);
+  const stream = response.ok && /text\/event-stream/i.test(type);
+  if (!json && !stream) {
+    discard(response);
+    return { problem: '', checkMetadata: !response.ok };
   }
-  // A stream may never end, so its header is enough.
-  discard(response);
-  if (response.ok && /text\/event-stream/i.test(type)) return { problem: null, checkMetadata: false };
-  return { problem: '', checkMetadata: !response.ok };
+  try {
+    const problem = json ? await readJsonProblem(response, signal) : await readStreamProblem(response, signal);
+    return { problem, checkMetadata: json };
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    return { problem: `its answer could not be read: ${detail}`, checkMetadata: json };
+  }
 }
 
 function isRedirect(response: Response): boolean {
@@ -181,12 +213,13 @@ async function signInFromRefusal(
  */
 export async function probeConnectorAuth(input: ProbeConnectorAuthInput): Promise<'oauth' | 'none'> {
   if (!input.approvedPlainHttp) input.http.guard.assertSafeUrl({ raw: input.url, label: 'connector URL' });
-  const response = await initialize(input);
+  const signal = AbortSignal.timeout(PROBE_TIMEOUT_MS);
+  const response = await initialize(input, signal);
   if (isRedirect(response)) {
     discard(response);
     throw checkFailed(input.url, 'answered with a redirect; use the final address');
   }
-  const { problem, checkMetadata } = await readAnswer(response);
+  const { problem, checkMetadata } = await readAnswer(response, signal);
   if (problem === null) return 'none';
   return signInFromRefusal(input, { response, checkMetadata, reason: problem === '' ? '' : ` (${problem})` });
 }
