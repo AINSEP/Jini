@@ -145,6 +145,20 @@ export interface ObservabilityStoreOptions extends LocalTraceOpenOptions {
   /** Absent keeps what the store does today. When given it wins over `capture`, so `'type'` keeps no
    * message text even in a `'full'` capture. */
   readonly errorText?: StoredErrorText | undefined;
+  /** Called once for each crash the store brings in from its waiting files, after it is saved. Never
+   * from a crash handler. */
+  readonly onCrashImported?: ((crash: ImportedCrash) => void) | undefined;
+}
+
+/** A crash of an earlier launch, without its message or stack. */
+export interface ImportedCrash {
+  /** When it happened, in epoch milliseconds. */
+  readonly at: number;
+  readonly role: ObservabilityProcessRole;
+  readonly appVersion: string | null;
+  readonly errorType: string | null;
+  readonly errorCode: string | null;
+  readonly traceId: string | null;
 }
 
 /** Opens a store, or returns `undefined` when it cannot, so a missing driver never stops the app. */

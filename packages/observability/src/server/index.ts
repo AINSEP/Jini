@@ -2,16 +2,19 @@
  * of it unless asked, samples the process and hands out what the app records into and reads from.
  *
  * @agent-note The store is passed in; this entry imports `@jini-ai/core` and this package only.
- * Crash handlers belong to the app: it calls `fatal` from its own. Export is not built yet. */
+ * Crash handlers belong to the app: it calls `fatal` from its own. Export is off unless the app passes
+ * an exporter and settings that turn it on. */
 import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import { noopAiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import {
   createNoopObservabilityPort, type ObservabilityPort, type TraceClearRequest, type TraceClearResult,
 } from '@jini-ai/core/contracts/observability';
 import type {
-  FatalCrashReporter, ObservabilityProcessRole, ObservabilityReader, ObservabilitySignalSink,
-  ObservabilityStore, ObservabilityStoreOpener, ObservabilityStoreOptions, StoredErrorText,
+  FatalCrashReporter, ObservabilityExporterFactory, ObservabilityExportSettings, ObservabilityExportStatus,
+  ObservabilityProcessRole, ObservabilityReader, ObservabilitySignalSink, ObservabilityStore,
+  ObservabilityStoreOpener, ObservabilityStoreOptions, StoredErrorText,
 } from '@jini-ai/core/contracts/observability-module';
+import { createServerExport, type ServerExport } from './export/index.js';
 import { createOffReader } from './off-reader.js';
 import {
   createProcessWatch, type FreezeWatchOptions, type ProcessSamplingOptions, type ProcessWatch, type ProcessWatchHost,
@@ -20,6 +23,7 @@ import {
 export {
   InvalidObservabilityInterval, type FreezeWatchOptions, type ProcessSamplingOptions, type ProcessWatchHost,
 } from './process-watch.js';
+export { InvalidObservabilityExportTarget } from './export/index.js';
 
 export interface ObservabilityServerDependencies {
   readonly appName: string;
@@ -39,6 +43,12 @@ export interface ObservabilityServerOptions {
   /** Event-loop freezes. `false` watches for none. */
   readonly freezes?: FreezeWatchOptions | false | undefined;
   readonly host?: Partial<ProcessWatchHost> | undefined;
+  /** Sends to an outside service. Without it there is no export. */
+  readonly exporter?: ObservabilityExporterFactory | undefined;
+  /** Absent, or `enabled: false`, sends nothing. */
+  readonly exportSettings?: ObservabilityExportSettings | undefined;
+  /** Reads a secret the settings name, when the exporter needs it. */
+  readonly resolveCredential?: ((ref: string) => Promise<string | undefined>) | undefined;
 }
 
 /** What an app records into. Every member is always safe to call. */
@@ -58,7 +68,12 @@ export interface ObservabilityServer {
   readonly fatal?: FatalCrashReporter;
   /** Absent when there is nothing this store can clear. */
   readonly clear?: (request: TraceClearRequest) => Promise<TraceClearResult>;
-  /** Stops sampling and closes the store. */
+  /** Empty when the app passed no exporter, or export was never turned on. */
+  exportStatus(): Promise<readonly ObservabilityExportStatus[]>;
+  /** Changes what is sent while running. Throws, and changes nothing, when the settings are refused.
+   * Absent without an exporter. */
+  readonly applyExportSettings?: (settings: ObservabilityExportSettings) => void;
+  /** Stops sampling, sends what is waiting and closes the store. */
   close(): Promise<void>;
 }
 
@@ -76,12 +91,45 @@ function requireErrorText(store: ObservabilityStore, asked: StoredErrorText | un
   );
 }
 
-function recorderOver(store: ObservabilityStore | undefined, watch: ProcessWatch): ObservabilityRecorder {
+function recorderOver(
+  store: ObservabilityStore | undefined, watch: ProcessWatch, sending: ServerExport | undefined,
+): ObservabilityRecorder {
+  const observability = store?.observability ?? createNoopObservabilityPort({});
+  const aiTraceSink = store?.aiTraceSink ?? noopAiTraceSink;
   return {
-    observability: store?.observability ?? createNoopObservabilityPort({}),
-    aiTraceSink: store?.aiTraceSink ?? noopAiTraceSink,
+    observability: sending?.port(observability) ?? observability,
+    aiTraceSink: sending?.aiTraceSink(aiTraceSink) ?? aiTraceSink,
     record: signal => { store?.signals?.record(signal); },
     measure: input => watch.measure(input),
+  };
+}
+
+function exportFor(options: ObservabilityServerOptions): ServerExport | undefined {
+  const { exporter, exportSettings, store, role } = options;
+  if (exporter === undefined) return undefined;
+  return createServerExport({
+    exporter, resolveCredential: options.resolveCredential ?? (async () => undefined),
+    appVersion: store?.appVersion ?? null, role: role ?? 'main',
+  }, { settings: exportSettings, onFailure: store?.onFailure });
+}
+
+function exportAccess(sending: ServerExport | undefined): Pick<ObservabilityServer, 'exportStatus' | 'applyExportSettings'> {
+  return {
+    exportStatus: async () => sending?.pipeline.status() ?? [],
+    ...(sending === undefined ? {} : { applyExportSettings: (settings: ObservabilityExportSettings) => sending.pipeline.apply(settings) }),
+  };
+}
+
+/** The app's own options, plus the hook that offers an imported crash for export. */
+function storeOptions(options: ObservabilityServerOptions, sending: ServerExport | undefined): ObservabilityStoreOptions {
+  const base = { ...options.store, capture: options.store?.capture ?? 'metadata' };
+  if (sending === undefined) return base;
+  return {
+    ...base,
+    onCrashImported: (crash) => {
+      options.store?.onCrashImported?.(crash);
+      sending.crashImported(crash);
+    },
   };
 }
 
@@ -113,7 +161,8 @@ export function createObservabilityServer(
   optional: ObservabilityServerOptions = {},
 ): ObservabilityServer {
   const { appName, dataDir, openStore } = required;
-  const store = openStore({ appName, dataDir }, { ...optional.store, capture: optional.store?.capture ?? 'metadata' });
+  const sending = exportFor(optional);
+  const store = openStore({ appName, dataDir }, storeOptions(optional, sending));
   if (store !== undefined) requireErrorText(store, optional.store?.errorText);
   let watch: ProcessWatch;
   try {
@@ -121,14 +170,17 @@ export function createObservabilityServer(
   } catch (error) {
     // A refused setting must not leave the store open behind it.
     void Promise.resolve(store?.close()).catch(() => {});
+    void sending?.pipeline.close();
     throw error;
   }
   return {
     recording: store !== undefined,
-    recorder: recorderOver(store, watch),
+    recorder: recorderOver(store, watch, sending),
     ...storeAccess(store),
+    ...exportAccess(sending),
     close: async () => {
       watch.stop();
+      await sending?.pipeline.close();
       await store?.close();
     },
   };

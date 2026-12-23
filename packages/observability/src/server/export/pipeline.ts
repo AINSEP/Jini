@@ -1,0 +1,158 @@
+/** @file The bounded queue between the app's work and the outside service. Recording a signal only
+ * adds to an array; sending happens later, one batch at a time, and no failure reaches the app. */
+import type {
+  AiExportFields, ExportedRecord, ExportedRecordBase, ObservabilityExportAttempt, ObservabilityExporter,
+  ObservabilityExporterFactory, ObservabilityExportSettings, ObservabilityExportStatus, ObservabilityProcessRole,
+} from '@jini-ai/core/contracts/observability-module';
+import { describeTelemetryFailure } from '../../delivery.js';
+import { requireSafeTarget } from './target.js';
+
+const QUEUE_LIMIT = 1000;
+const BATCH_SIZE = 100;
+const SEND_AFTER_MS = 5000;
+const SEND_TIMEOUT_MS = 30_000;
+const CLOSE_TIMEOUT_MS = 2000;
+
+export interface ExportPipelineDependencies {
+  readonly exporter: ObservabilityExporterFactory;
+  readonly resolveCredential: (ref: string) => Promise<string | undefined>;
+  readonly appVersion: string | null;
+  readonly role: ObservabilityProcessRole | null;
+}
+
+/** What the record builders need from the pipeline. */
+export interface ExportSink {
+  /** `undefined` while export is off, so that nothing is built. */
+  allowed(): AiExportFields | undefined;
+  base(at?: number): ExportedRecordBase;
+  offer(record: ExportedRecord | undefined): void;
+}
+
+export interface ExportPipeline extends ExportSink {
+  /** Throws, and changes nothing, when the target or the factory refuses the settings. */
+  apply(settings: ObservabilityExportSettings): void;
+  status(): readonly ObservabilityExportStatus[];
+  close(): Promise<void>;
+}
+
+interface Active {
+  readonly exporter: ObservabilityExporter;
+  readonly host: string;
+  readonly kinds: ReadonlySet<ExportedRecord['kind']>;
+  readonly aiFields: AiExportFields;
+}
+
+interface State {
+  active: Active | undefined;
+  providerId: string | undefined;
+  queue: ExportedRecord[];
+  lastExport: ObservabilityExportAttempt | null;
+  dropped: number;
+  timer: ReturnType<typeof setTimeout> | undefined;
+  sending: boolean;
+}
+
+function within(work: Promise<void>, ms: number): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(Object.assign(new Error('timed out'), { name: 'TimeoutError' })), ms);
+    timer.unref?.();
+    work.then(
+      () => { clearTimeout(timer); resolve(); },
+      (error: unknown) => { clearTimeout(timer); reject(error); },
+    );
+  });
+}
+
+/** One batch. A batch the service does not take is dropped and counted, not tried again. */
+async function sendBatch(state: State, active: Active, timeoutMs: number): Promise<void> {
+  const batch = state.queue.splice(0, BATCH_SIZE);
+  const attempt = { at: new Date().toISOString(), host: active.host };
+  try {
+    await within((async () => active.exporter.export(batch))(), timeoutMs);
+    state.lastExport = { outcome: 'ok', ...attempt };
+  } catch (error) {
+    state.dropped += batch.length;
+    state.lastExport = { outcome: 'failed', ...attempt, ...describeTelemetryFailure({ error }) };
+  }
+}
+
+async function send(state: State): Promise<void> {
+  state.timer = undefined;
+  const { active } = state;
+  if (state.sending || active === undefined || state.queue.length === 0) return;
+  state.sending = true;
+  await sendBatch(state, active, SEND_TIMEOUT_MS);
+  state.sending = false;
+  schedule(state);
+}
+
+function schedule(state: State): void {
+  if (state.sending || state.queue.length === 0) return;
+  const full = state.queue.length >= BATCH_SIZE;
+  if (state.timer !== undefined && !full) return;
+  clearTimeout(state.timer);
+  state.timer = setTimeout(() => { void send(state); }, full ? 0 : SEND_AFTER_MS);
+  state.timer.unref?.();
+}
+
+function offer(state: State, record: ExportedRecord | undefined): void {
+  if (record === undefined || !state.active?.kinds.has(record.kind)) return;
+  if (state.queue.length >= QUEUE_LIMIT) {
+    state.dropped += 1;
+    return;
+  }
+  state.queue.push(record);
+  schedule(state);
+}
+
+function retire(active: Active | undefined): Promise<void> {
+  if (active === undefined) return Promise.resolve();
+  return within((async () => active.exporter.shutdown())(), CLOSE_TIMEOUT_MS).catch(() => {});
+}
+
+function activate(required: ExportPipelineDependencies, settings: ObservabilityExportSettings): Active | undefined {
+  if (!settings.enabled) return undefined;
+  const host = requireSafeTarget(settings.target);
+  const exporter = required.exporter({ target: settings.target, resolveCredential: required.resolveCredential });
+  const { model, toolNames, tokens } = settings.aiFields;
+  return { exporter, host, kinds: new Set(settings.kinds), aiFields: { model, toolNames, tokens } };
+}
+
+/** Queued records were allowed by the old settings, so a change drops them. */
+function apply(required: ExportPipelineDependencies, state: State, settings: ObservabilityExportSettings): void {
+  const next = activate(required, settings);
+  const previous = state.active;
+  state.active = next;
+  state.providerId = next?.exporter.providerId ?? state.providerId;
+  state.queue = [];
+  clearTimeout(state.timer);
+  state.timer = undefined;
+  void retire(previous);
+}
+
+async function close(state: State): Promise<void> {
+  const { active } = state;
+  clearTimeout(state.timer);
+  if (active !== undefined && !state.sending && state.queue.length > 0) await sendBatch(state, active, CLOSE_TIMEOUT_MS);
+  state.active = undefined;
+  state.queue = [];
+  await retire(active);
+}
+
+/** Starts off. `apply` turns it on. */
+export function createExportPipeline(required: ExportPipelineDependencies): ExportPipeline {
+  const state: State = {
+    active: undefined, providerId: undefined, queue: [], lastExport: null, dropped: 0, timer: undefined, sending: false,
+  };
+  return {
+    allowed: () => state.active?.aiFields,
+    base: (at = Date.now()) => ({ at, appVersion: required.appVersion, role: required.role }),
+    offer: record => offer(state, record),
+    apply: settings => apply(required, state, settings),
+    status: () => (state.providerId === undefined ? [] : [{
+      providerId: state.providerId, enabled: state.active !== undefined,
+      lastExport: state.lastExport, dropped: state.dropped,
+    }]),
+    close: () => close(state),
+  };
+}
