@@ -518,5 +518,23 @@ configuration. The executor logs `CLI_ISOLATION_PARTIAL:<runtime>:<what leaks>` 
 for each reported limitation and continues. CLI isolation scopes launch configuration. It does
 not grant or revoke filesystem access.
 
-Personal tools run outside the app's approval cards. In both modes, the transcript and any
+Personal tools run outside the app's approval cards unless the host passes the daemon's
+`personalToolApproval` port. Claude Code and Codex can then ask before a call that spends, posts,
+sends or deletes, and a timeout or a failing port refuses it.
+
+OpenCode can ask about the person's MCP tools too, over ACP. The runtime adds an `ask` rule per
+personal server to `OPENCODE_CONFIG_CONTENT` and keeps everything already there. It asks about every
+tool of such a server, and the port decides which calls need a card. Limits:
+
+- A server that one of your permission rules (or `tools` switches) already names, or any server
+  under a catch-all `deny`, gets no added rule: your rules decide, and other tools of that server
+  follow them, not the port.
+- Agent-level permission settings and managed or remote config are not read, and tools from
+  OpenCode plugins are not covered.
+- If a config file can not be read or parsed, nothing is added and the run is reported as unable to
+  ask.
+- The behaviour was taken from the OpenCode 1.18.31 source; newer major versions are not verified.
+
+Cursor and Antigravity are not supported: their own tools run under their own permissions, and the
+run is reported as unable to ask. In both modes, the transcript and any
 configured AI trace include observed native and MCP tool calls that the CLI reports on its stream.

@@ -13,6 +13,7 @@ import { privateBridgeConfigPath } from './launch-mcp.js';
 import { measureChildSpawn } from './startup-timing.js';
 import { LiveChatLaunchError } from './live-chat/errors.js';
 import type { LiveTurn } from './live-chat/session.js';
+import { unaskedPersonalToolsStatus } from './unasked-personal-tools.js';
 
 /**
  * Resolves once `child` emits `'spawn'`, or rejects on `'error'`. Replicates
@@ -149,9 +150,9 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
   // A live session can take ownership of the staged home during acquire.
   const scratchSession = staged.prepared.resources.preparedRunHome?.sessionPersistence === 'scratch';
   let warm;
-  if (scope.warm && (input.liveChat || input.warmChat)) {
+  if (scope.warm) {
     try {
-      warm = await scope.warm.acquire({ scope, staged, spawn: command => {
+      warm = await acquireLiveTurn({ scope, staged, spawn: command => {
         const result = spawn(command);
         if (result.kind === 'error') throw result.error;
         return { child: result.child, ready: waitForSpawnOrError(result.child) };
@@ -160,15 +161,27 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
       return failWarmLaunch({ scope, staged, error });
     }
   }
-  await reportUnaskedPersonalTools({ scope, runId: input.runId, turn: warm?.turn });
+  await reportUnaskedPersonalTools({ scope, staged, turn: warm?.turn });
   return dispatchChild({ scope, staged, warm, spawn, scratchSession });
 }
 
+/** The chat's live process, or else one for this run alone when it has to ask before personal tools. */
+async function acquireLiveTurn(admission: Parameters<NonNullable<ExecutorScope['warm']>['acquire']>[0]) {
+  const { scope, staged: { prepared: { admitted: { input } } } } = admission;
+  const warm = scope.warm!;
+  const kept = input.liveChat || input.warmChat ? await warm.acquire(admission) : undefined;
+  return kept ?? (scope.options.personalToolApproval ? warm.singleTurn(admission) : undefined);
+}
+
+function asksOverAcp({ personalServers, prepared }: StagedLaunch, turn: LiveTurn | undefined) {
+  return !!personalServers && (turn?.rpc?.format ?? prepared.admitted.streamFormat) === 'acp-json-rpc';
+}
+
 /** A host that asked for approval cards is told when this launch can not show them. */
-async function reportUnaskedPersonalTools({ scope, runId, turn }: { scope: ExecutorScope; runId: string; turn: LiveTurn | undefined }) {
-  if (!scope.options.personalToolApproval || turn?.personalToolApproval === 'supported') return;
-  await scope.lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'status', label: 'personal_tool_approval_unsupported',
-    detail: 'This answer can not ask before your own tools spend, post, send or delete. They run under the agent\'s usual permissions.' } } });
+async function reportUnaskedPersonalTools({ scope, staged, turn }: { scope: ExecutorScope; staged: StagedLaunch; turn: LiveTurn | undefined }) {
+  if (!scope.options.personalToolApproval || turn?.personalToolApproval === 'supported' || asksOverAcp(staged, turn)) return;
+  const { runId } = staged.prepared.admitted.input;
+  await scope.lifecycle.emit({ runId, input: { event: 'agent', data: unaskedPersonalToolsStatus({ servers: staged.personalServers }) } });
 }
 
 function dispatchStagedPrompt({ scope, staged, child, turn, stdinHandle }: {
@@ -179,7 +192,7 @@ function dispatchStagedPrompt({ scope, staged, child, turn, stdinHandle }: {
     cleanupStagedFiles, lock: { releaseStagedResources }, mcpBridge } = staged.prepared;
   return dispatchPrompt({ live: turn?.rpc, scope, streamFormat: turn?.rpc?.format ?? streamFormat, input,
     def: withLivePromptInput(def, turn), child, modelCatalog, cleanupStagedFiles, releaseStagedResources,
-    mcpBridge, overlayDelivery, imageDelivery, stdinHandle, liveTurn: turn });
+    mcpBridge, overlayDelivery, imageDelivery, stdinHandle, liveTurn: turn, personalServers: staged.personalServers });
 }
 
 async function dispatchChild({ scope, staged, warm, spawn, scratchSession }: {

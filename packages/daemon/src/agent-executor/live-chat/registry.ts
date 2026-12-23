@@ -1,10 +1,10 @@
-import type { ChildProcess } from 'node:child_process';
 import { describeErrorForLog } from '@jini-ai/core';
 import { resolveLiveChatCapability, type LiveChatCapability, type LiveChatTransport, type RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import type { RunAgentPayload } from '@jini-ai/protocol';
 import type { AgentExecutorRunInput } from '../contracts.js';
 import type { ExecutorScope, StagedLaunch } from '../launch.js';
 import { streamSessionAdapter } from './adapters/stream-session.js';
+import { cancellation, sessionBinding, type Spawn } from './binding.js';
 import { legacyLiveChatBusyMessage, LiveChatLaunchError, toWarmChatError } from './errors.js';
 import { effectiveLaunchSelection } from './effective-selection.js';
 import { chatPeerIdentity, legacyPeerName, type LiveChatIdentity } from './identity.js';
@@ -12,8 +12,8 @@ import type { ResolvedLiveChats } from './options.js';
 import { createPeerRelay, type PeerRelay } from './peer-relay.js';
 import { liveChatPoolFullDetail } from './pool.js';
 import { holdScratchCleanup } from './scratch-hold.js';
-import { personalToolBinding } from './personal-tools.js';
 import type { BoundLiveTurn, LiveBinding, LiveChatAdapter, LiveLaunch, LiveSession } from './session.js';
+import { startSingleTurn, takesSingleTurn, turnChat } from './single-turn.js';
 
 /** Trusted host identity for one chat run, plus the chat's resolved "Always on" value. */
 export interface LiveChatRunInput extends LiveChatIdentity {
@@ -31,7 +31,6 @@ function adapterFor(state: RegistryState, def: RuntimeAgentDef, transport: LiveC
   return state.supportsLiveWire?.(def) ? streamSessionAdapter : undefined;
 }
 
-type Spawn = (invocation: StagedLaunch['invocation']) => { child: ChildProcess; ready: Promise<void> };
 type Admission = { scope: ExecutorScope; staged: StagedLaunch; spawn: Spawn };
 type LiveStatus = Extract<RunAgentPayload, { type: 'live_chat_status' }>;
 
@@ -156,15 +155,6 @@ function joinTurnQueue(turns: Map<string, Promise<void>>, key: string) {
   return { ready, release: () => { done(); if (turns.get(key) === tail) turns.delete(key); } };
 }
 
-/** Resolves when the cancel listener fires. The listener is removed by `unsubscribe`. */
-function cancellation(scope: ExecutorScope, runId: string) {
-  let cancelled = false;
-  let wake: () => void = () => {};
-  const signal = new Promise<void>(resolve => { wake = resolve; });
-  const unsubscribe = scope.lifecycle.onCancelRequested({ runId, listener: () => { cancelled = true; wake(); } });
-  return { signal, unsubscribe, cancelled: () => cancelled };
-}
-
 /**
  * Overlapping owner turns queue behind the active one rather than failing; a cancel ends the wait.
  * @returns the chat's session (if any) with this turn holding the queue: call `release` once it is bound.
@@ -192,22 +182,6 @@ function refuseOverlap(state: RegistryState, key: string) {
   if (state.turns.has(key) || state.entries.get(key)?.active()) {
     throw new LiveChatLaunchError(legacyLiveChatBusyMessage, 'LIVE_CHAT_BUSY');
   }
-}
-
-function sessionBinding({ scope, input, launch, staged }: {
-  scope: ExecutorScope; input: LiveBinding['input']; launch: LiveLaunch; staged: StagedLaunch;
-}): LiveBinding {
-  const endpoint = staged.prepared.resources.preparedHttpMcp;
-  const resources = staged.prepared.resources;
-  const home = resources.preparedRunHome;
-  const retain = () => {
-    // The first process keeps reading this home after the owner run's cleanup.
-    resources.preparedRunHome = null;
-    return home!.cleanup;
-  };
-  const personalTools = personalToolBinding({ scope, input });
-  return { input, launch, staged: { closeToolConnection: endpoint?.cleanup, ...(personalTools ? { personalTools } : {}),
-    ...(home ? { home: { path: home.path, retain } } : {}) } };
 }
 
 async function tryReuse({ previous, input, launch, staged }: LiveBinding & { previous: LiveSession }) {
@@ -366,6 +340,16 @@ async function acquire(state: RegistryState, { scope, staged, spawn }: Admission
   return launchLive(state, { scope, staged, spawn, chat, adapter, capability });
 }
 
+/** A live session for this run alone, so it can ask before personal tool calls. Undefined: run one-shot. */
+async function singleTurn(state: RegistryState, { scope, staged, spawn }: Admission): Promise<BoundLiveTurn | undefined> {
+  const { input, def } = staged.prepared.admitted;
+  if (state.disposed || !takesSingleTurn({ scope, def })) return;
+  const adapter = adapterFor(state, def, resolveLiveChatCapability({ def }).transport);
+  if (!adapter) return;
+  const chat = liveChatOf(input) ?? turnChat({ input, multiPrincipal: state.live.multiPrincipal });
+  return startSingleTurn({ live: state.live, adapter, chat, scope, staged, spawn });
+}
+
 /**
  * Before an owner turn: hold the chat's peer address (or release it when Always on is off) and
  * prepend any saved peer messages, fenced as untrusted, to the prompt.
@@ -454,6 +438,7 @@ export function createLiveChatRegistry(live: ResolvedLiveChats, { adapters, supp
       const bound = acquire(state, input);
       return live.legacy ? bound.catch(error => { throw toWarmChatError(error); }) : bound;
     },
+    singleTurn: (input: Admission) => singleTurn(state, input),
     close: (input: CloseInput) => closeChats(state, input),
     preparePrompt: (input: Parameters<typeof preparePrompt>[1]) => preparePrompt(state, input),
     /** After a run: `delivered` once its prompt reached the agent, so its peer messages are not offered again. */

@@ -88,23 +88,45 @@ function respondToPermission(reply: PermissionReply, decision: AcpPermissionDeci
   logPermissionDecision({ run, toolCall }, selected === undefined ? {} : { selected });
 }
 
-function askPermissionHandler(reply: PermissionReply, params: UnknownRecord): void {
+/** The arguments of the call asked about: an earlier update's, or else what the request carries. */
+function permissionToolInput({ run, toolCall }: { run: AcpRun; toolCall: UnknownRecord | null }): unknown {
+  const id = typeof toolCall?.toolCallId === 'string' ? toolCall.toolCallId : null;
+  const seen = id === null ? undefined : run.state.toolCallInputs.get(id);
+  if (seen !== undefined) return seen;
+  const sent = asObject({ value: toolCall?.rawInput });
+  return sent && Object.keys(sent).length > 0 ? sent : undefined;
+}
+
+function permissionRequestFor(reply: PermissionReply, params: UnknownRecord, signal: AbortSignal): AcpPermissionRequest {
   const { run, requestId, toolCall, optionRecords } = reply;
-  const { onPermissionRequest, permissionMode, cliParity } = run.options;
+  const toolInput = permissionToolInput({ run, toolCall });
+  return {
+    requestId,
+    sessionId: typeof params.sessionId === 'string' ? params.sessionId : null,
+    toolCall: toolCall ?? null,
+    options: optionRecords,
+    rawParams: params,
+    ...(toolInput === undefined ? {} : { toolInput }),
+    signal,
+  };
+}
+
+function askPermissionHandler(reply: PermissionReply, params: UnknownRecord, signal: AbortSignal): void {
+  const { run, optionRecords } = reply;
+  const { onPermissionRequest, personalToolPermission, permissionMode, cliParity } = run.options;
   const cancel = () => respondToPermission(reply, { outcome: 'cancelled' });
+  const answer = (decision: AcpPermissionDecision | Promise<AcpPermissionDecision>) => {
+    Promise.resolve(decision).then((value) => respondToPermission(reply, value), cancel);
+  };
   try {
+    const request = permissionRequestFor(reply, params, signal);
+    const personal = personalToolPermission?.(request);
+    if (personal) return answer(personal);
     if (!onPermissionRequest) {
       respondToPermission(reply, defaultPermissionDecision({ optionRecords }, { permissionMode, cliParity }));
       return;
     }
-    const request: AcpPermissionRequest = {
-      requestId,
-      sessionId: typeof params.sessionId === 'string' ? params.sessionId : null,
-      toolCall: toolCall ?? null,
-      options: optionRecords,
-      rawParams: params,
-    };
-    Promise.resolve(onPermissionRequest(request)).then((decision) => respondToPermission(reply, decision), cancel);
+    answer(onPermissionRequest(request));
   } catch {
     cancel();
   }
@@ -127,9 +149,13 @@ export function replyPermission({ run, raw }: { run: AcpRun; raw: UnknownRecord 
     respondToPermission(reply, { outcome: 'cancelled' });
     return;
   }
-  run.pendingPermissionRequests.set(id.value, () => logPermissionDecision({ run, toolCall }));
+  const abandoned = new AbortController();
+  run.pendingPermissionRequests.set(id.value, () => {
+    abandoned.abort();
+    logPermissionDecision({ run, toolCall });
+  });
   // Human decision time is outside the agent's inactivity budget. All timer
   // resets stay paused until the last pending permission response is sent.
   clearStageTimer({ run });
-  askPermissionHandler(reply, params);
+  askPermissionHandler(reply, params, abandoned.signal);
 }

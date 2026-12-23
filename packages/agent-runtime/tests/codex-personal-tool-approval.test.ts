@@ -21,10 +21,26 @@ test('puts every personal server and per-tool override in prompt mode, leaving t
   expect(params.config).toEqual({
     'mcp_servers.mail.default_tools_approval_mode': 'prompt',
     'mcp_servers.mail.tools': { send: { approval_mode: 'prompt' } },
+    'apps._default.default_tools_approval_mode': 'prompt',
   });
   expect(codexThreadAsks({ approvalPolicy: params.approvalPolicy })).toBe(true);
   expect(codexThreadAsks({ approvalPolicy: 'never' })).toBe(false);
   expect(codexAskingThreadParams({ hostServerName: 'jini', config: { mcp_servers: { 'a.b': {} } } })).toBeUndefined();
+});
+
+test('puts configured apps and plugin servers in prompt mode, with the person as reviewer', () => {
+  const params = codexAskingThreadParams({ hostServerName: 'jini', pluginServers: [{ plugin: 'notes@hub', server: 'db' }], config: {
+    apps: { drive: { approvals_reviewer: 'auto_review', tools: { 'files/delete': { approval_mode: 'approve' } } } },
+    plugins: { 'notes@hub': { apps: { wiki: { default_tools_approval_mode: 'approve' } } } },
+  } })!;
+  expect(params.config).toEqual({
+    'apps._default.default_tools_approval_mode': 'prompt',
+    'apps.drive.default_tools_approval_mode': 'prompt',
+    'apps.drive.approvals_reviewer': 'user',
+    'apps.drive.tools': { 'files/delete': { approval_mode: 'prompt' } },
+    'plugins.notes@hub.apps.wiki.default_tools_approval_mode': 'prompt',
+    'plugins.notes@hub.mcp_servers.db.default_tools_approval_mode': 'prompt',
+  });
 });
 
 test('approves only a named tool call whose turn is still open', async () => {

@@ -51,6 +51,8 @@ interface WireAcpLifecycleContext extends TerminateChildTreeDeps {
    */
   readonly mcpServers: Extract<McpBridgeDelivery, { kind: 'acp-merge' }>['mcpServers'] | undefined;
   readonly onPermissionRequest: NonNullable<CreateAgentExecutorOptions['acpPermissionHandler']> | undefined;
+  /** Looked at before `onPermissionRequest`; see `acp-personal-tools.ts`. */
+  readonly personalToolPermission?: import('./acp-personal-tools.js').AcpPersonalToolPermission;
   readonly attachAcpSession: AgentRuntimePort['sessions']['attachAcp'];
   readonly identityKind: AgentRuntimePort['models']['identityKind'];
   readonly onCleanupFailure: (context: AgentCleanupFailureContext) => void;
@@ -85,6 +87,7 @@ function acpSessionOptions({ ctx, state }: { ctx: WireAcpLifecycleContext; state
     // to before this field existed.
     ...(ctx.mcpServers !== undefined && ctx.mcpServers.length > 0 ? { mcpServers: [...ctx.mcpServers] } : {}),
     ...(ctx.onPermissionRequest !== undefined ? { onPermissionRequest: ctx.onPermissionRequest } : {}),
+    ...(ctx.personalToolPermission !== undefined ? { personalToolPermission: ctx.personalToolPermission } : {}),
     ...acpRepairOptions({ ctx, state }),
   };
 }
@@ -256,7 +259,7 @@ type RunAcpDispatchInput = Pick<WireAcpLifecycleContext,
 
 type RunAcpDispatchDeps = Pick<WireAcpLifecycleContext,
   keyof TerminateChildTreeDeps | 'registerMessageRelay' | 'lifecycle' | 'attachAcpSession' |
-  'identityKind' | 'onPermissionRequest' | 'onCleanupFailure' | 'reportIo' | 'cleanupStagedFiles' | 'journal' | 'classifyFailure' | 'shouldWarnUnsupportedModel' | 'startupTrace'
+  'identityKind' | 'onPermissionRequest' | 'personalToolPermission' | 'onCleanupFailure' | 'reportIo' | 'cleanupStagedFiles' | 'journal' | 'classifyFailure' | 'shouldWarnUnsupportedModel' | 'startupTrace'
 > & {
   readonly releaseStagedResources: () => Promise<void>;
   readonly failBeforeSpawn: FailBeforeSpawn;
