@@ -88,6 +88,7 @@ export * from './model-discovery-native.js';
 export { getRuntimeModelDiscoveryDeps, defaultModelDiscoveryDeps, parseClaudeInitializeMetadata, parsePiRpcMetadata } from './model-discovery-adapters.js';
 
 export { agentCapabilities, createAgentRuntimeState, defaultRuntimeState, type AgentRuntimeState } from './runtime-state.js';
+export type { CapabilityProbeFailure, CapabilityProbeFailureReporter, CapabilityProbeRetry } from './capability-probe-failure.js';
 
 export * from './native-runtime.js';
 export type { CodexDefOptions, CodexProfileState } from './defs/codex/options.js';
