@@ -327,7 +327,7 @@ export function contributeRoutineTools(required: RoutineToolsRequired, _optional
             if (!ctx.principal?.id) throw new ToolInputError({ message: `${id}: no signed-in principal.` });
             return handler(tools, { ctx, options });
           }])),
-      });
+      }, { skipUnclassified: true });
     },
   };
 }
