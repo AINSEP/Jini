@@ -69,7 +69,8 @@ describe('observability records', () => {
     store.recordError({ errorId: 'e1', operation: 'save', message: 'failed', occurredAt: 1_000 });
     expect(await reader.readJobs({ since: 0 })).toEqual({ rows: [], truncated: false });
     expect(await reader.readJobTotals({ since: 0 })).toMatchObject({ queued: 0, running: 0, stuck: null });
-    expect((await tableNames()).filter(name => SIGNAL_TABLES.includes(name))).toEqual([]);
+    // A saved error writes its own facts and nothing else.
+    expect((await tableNames()).filter(name => SIGNAL_TABLES.includes(name))).toEqual(['error_facts']);
     expect(failures).toEqual([]);
   });
 

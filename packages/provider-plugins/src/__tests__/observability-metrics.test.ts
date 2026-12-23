@@ -154,12 +154,14 @@ test("metrics reject overlong names and bound attributes before aggregation", as
   try {
     port.metric({ name: "x".repeat(256), value: 99 });
     const name = "x".repeat(255);
-    port.metric({ name, value: 1 }, { attributes: Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`label${i}`, "x".repeat(2000)])) });
+    port.metric({ name, value: 1 }, { attributes: {
+      ...Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`label${i}`, "x".repeat(2000)])),
+      jobName: "nightly", surface: "x".repeat(2000),
+    } });
     await reader.forceFlush();
     const measurements = exporter.getMetrics()[0]!.scopeMetrics[0]!.metrics;
     assert.deepEqual(measurements.map(metric => metric.descriptor.name), [name]);
     const attributes = measurements[0]!.dataPoints[0]!.attributes;
-    assert.equal(Object.keys(attributes).length, 64);
-    assert.ok(Object.values(attributes).every(value => String(value).length <= 256));
+    assert.deepEqual(attributes, { jobName: "nightly" }, "only listed names with values shaped like names");
   } finally { await dispose({}); }
 });

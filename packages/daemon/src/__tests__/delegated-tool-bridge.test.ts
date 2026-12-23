@@ -108,6 +108,7 @@ describe('DelegatedToolBridge', () => {
         type: 'tool_result',
         toolUseId: 'call-missing',
         content: 'ToolExecutor: unknown tool "missing"',
+        errorMessage: 'ToolExecutor: unknown tool "missing"',
         isError: true,
       },
     ]);
@@ -199,6 +200,7 @@ describe('DelegatedToolBridge', () => {
       type: 'tool_result',
       toolUseId: 'call-1',
       content: 'boom',
+      errorMessage: 'boom',
       isError: true,
     });
   });
@@ -326,6 +328,7 @@ describe('DelegatedToolBridge', () => {
       type: 'tool_result',
       toolUseId: 'call-1',
       content: 'raw string failure',
+      errorMessage: 'raw string failure',
       isError: true,
     });
   });

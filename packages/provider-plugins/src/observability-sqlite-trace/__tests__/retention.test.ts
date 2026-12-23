@@ -80,8 +80,10 @@ it('continues after a bounded maintenance pass when the file still exceeds its b
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   // A frozen clock keeps the pass's time budget from depending on the speed of this machine.
   const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+  // The last 16 KiB are four empty pages: the index on a run's start and the error facts table with its two indexes.
+  const maxBytes = (192 + 16) * 1024;
   const store = createSqliteTraceStore({ open: () => db, path: ':memory:', tags,
-    retention: { maxAgeMs: 60_000, maxBytes: 192 * 1024 } });
+    retention: { maxAgeMs: 60_000, maxBytes } });
   try {
     store.recordError({ errorId: 'recent', operation: 'dispatch', message: 'recent', occurredAt: Date.now() });
     await store.flush({});
@@ -92,7 +94,7 @@ it('continues after a bounded maintenance pass when the file still exceeds its b
       sql: `SELECT (page_count - freelist_count) * page_size AS bytes
         FROM pragma_page_count(), pragma_freelist_count(), pragma_page_size()`,
     }));
-    expect(result?.bytes).toBeLessThanOrEqual(192 * 1024);
+    expect(result?.bytes).toBeLessThanOrEqual(maxBytes);
     expect(await db.query({ sql: "SELECT message FROM errors WHERE error_id = 'recent'" })).toEqual([{ message: 'recent' }]);
   } finally {
     await store.close({});

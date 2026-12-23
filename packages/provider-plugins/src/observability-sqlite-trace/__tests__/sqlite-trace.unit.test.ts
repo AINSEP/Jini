@@ -141,7 +141,8 @@ describe('sqlite trace store', () => {
     expect(open).toHaveBeenCalledTimes(2);
     expect(working.writes()).toHaveLength(2);
     expect(working.writes()[0]?.params).toContain('r2');
-    expect(working.writes()[1]?.params).toEqual([1]);
+    // The record offered while closing is counted with the one the failed open lost.
+    expect(working.writes()[1]?.params).toEqual([2]);
     expect(working.closed()).toBe(1);
   });
 });

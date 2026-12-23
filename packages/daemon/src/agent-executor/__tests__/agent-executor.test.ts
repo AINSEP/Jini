@@ -7544,7 +7544,7 @@ describe('AgentExecutor — a run whose jini MCP bridge did not connect fails lo
     const events = await collectEvents(lifecycle, runId);
     const message = 'The assistant\'s tools did not load (MCP bridge "jini" status: failed). The run was stopped instead of continuing without them. Bridge exited with code 1: Error [ERR_MODULE_NOT_FOUND]: Cannot find package \'@modelcontextprotocol/sdk\'';
     expect(events.filter((event) => event.kind === 'error').map((event) => event.payload)).toEqual([{
-      message, failure: { code: 'MCP_BRIDGE_UNAVAILABLE', vendorMessage: message, runId, exitCode: 1, stderrTail },
+      message, messageIsOutput: true, failure: { code: 'MCP_BRIDGE_UNAVAILABLE', vendorMessage: message, runId, exitCode: 1, stderrTail },
       error: { code: 'MCP_BRIDGE_UNAVAILABLE', message, details: { exitCode: 1, signal: null, stderrTail, elapsedMs: 12 } },
     }]);
     expect(events.filter((event) => ['agent', 'error', 'end'].includes(event.kind)).map((event) => event.kind)).toEqual(['agent', 'error', 'end']);

@@ -142,8 +142,15 @@ describe('incident', () => {
       expect(written).not.toContain('555-123-4567');
     }
     expect(String(meta.diagnostic)).toContain(readable);
-    const reply = built.reporter.describe({ error: new MemberNotFoundError('jane.roe@example.com is not a member'), step: STEP, operation: OPERATION, tracker, scope: 'members', fallback }, { audience: 'signed-in' });
-    expect(JSON.stringify(reply)).toContain('jane.roe@example.com is not a member');
+    // An own-message refusal publishes the fallback words, so the reply's policy shows through a sentence.
+    const addressed = createErrorCatalog({
+      sentences: [defineErrorSentences({ domain: 'MEMBERS', codes: { MEMBERS_NOT_FOUND: { status: 404, retryable: false, message: 'No member for {given}.', action: 'Check the member list.', audience: 'anyone' } } })],
+      scopes: [defineErrorScope({ scope: 'members', bindings: [{ error: MemberNotFoundError, code: 'MEMBERS_NOT_FOUND', text: { mode: 'sentence', params: ({ error: refused }) => ({ given: refused.message }) } }] })],
+    });
+    const replying = build({ catalog: addressed, redaction: { exactSecrets: ['host-standing-secret'] } });
+    const reply = replying.reporter.describe({ error: new MemberNotFoundError('jane.roe@example.com host-standing-secret'), step: STEP, operation: OPERATION, tracker, scope: 'members', fallback }, { audience: 'signed-in' });
+    expect(reply.error.message).toContain('No member for jane.roe@example.com');
+    expect(JSON.stringify(reply)).not.toContain('host-standing-secret');
   });
 
   test('a value that is not an Error is described from its own data: no getter, toJSON or inspector runs', () => {

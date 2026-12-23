@@ -155,7 +155,7 @@ test("the other moved maps keep their ids and approval classes", () => {
 
 test("projected together, the moved maps gate exactly the plan/policy tools and one secret form", () => {
   const projected = projectToolMetadata<ToolApprovalPolicy>({ domains });
-  assert.equal(Object.keys(projected.byId).length, 83);
+  assert.equal(Object.keys(projected.byId).length, 85);
   assert.deepEqual([...projected.policyConfirmationIds].sort(), [
     "files_copy",
     "identity_policy_delete",

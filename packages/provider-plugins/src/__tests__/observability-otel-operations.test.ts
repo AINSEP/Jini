@@ -105,11 +105,12 @@ test('otel: a tagged incident inside an operation exports its label, ID, code an
 
 test("otel: reportError outside any tracker is its own ended root span", () => {
   const exporter = new InMemorySpanExporter();
-  createPort(CONFIG, exporter, { scope: createAsyncScope() }).reportError({ error: Object.assign(new Error("x"), { code: "ECONNRESET" }), context: { operation: "backup.run", attributes: { "backup.kind": "full" } } });
+  createPort(CONFIG, exporter, { scope: createAsyncScope() }).reportError({ error: Object.assign(new Error("x"), { code: "ECONNRESET" }), context: { operation: "backup.run", attributes: { jobName: "nightly", "backup.kind": "full" } } });
   const [span] = exporter.getFinishedSpans();
   assert.equal(span?.name, "error backup.run");
   assert.equal(span?.status.code, "error");
-  assert.equal(span?.attributes["backup.kind"], "full");
+  assert.equal(span?.attributes["jobName"], "nightly");
+  assert.equal(span?.attributes["backup.kind"], undefined, "a name outside the closed list is left out");
   assert.equal(span?.events[0]?.attributes["exception.type"], "ECONNRESET");
 });
 

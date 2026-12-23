@@ -27,12 +27,18 @@ describe("tracker over the OpenTelemetry adapter", () => {
       "site.publish": {
         errorType: "TypeError",
         status: { code: "error", description: "TypeError" },
-        events: [{ name: "exception", attributes: { "exception.type": "TypeError", "operation.name": "site.publish" } }],
+        events: [{ name: "exception", attributes: {
+          "exception.type": "TypeError", "operation.name": "site.publish",
+          "exception.message": "publish failed", "exception.stacktrace": expect.stringContaining("publish failed"),
+        } }],
       },
       invoke_agent: {
         errorType: "TypeError",
         status: { code: "error", description: "TypeError" },
-        events: [{ name: "exception", attributes: { "exception.type": "TypeError", "operation.name": "assistant.run" } }],
+        events: [{ name: "exception", attributes: {
+          "exception.type": "TypeError", "operation.name": "assistant.run",
+          "exception.message": "publish failed", "exception.stacktrace": expect.stringContaining("publish failed"),
+        } }],
       },
     });
   });

@@ -166,7 +166,7 @@ it('observability-sqlite-trace: runs the integrity-sealed CLI from the packed pl
   expect(JSON.parse(json.stdout)).toEqual({ traces: ['trace-1'], run: [], events: [
     { kind: 'error', app: 'jini', scenario: 'checkout', commit: 'abc123', error_id: incidentId, trace_id: 'trace-1',
       operation: 'checkout.save', message: 'write failed', synthetic: 0, occurred_at: 100, label: null, level: null, span_id: null, stack: null, attributes: '{}',
-      code: null, details: null },
+      code: null, details: null, provisional: null, self_test: 0 },
   ] });
 });
 
