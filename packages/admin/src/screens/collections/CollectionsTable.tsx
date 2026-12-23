@@ -111,7 +111,9 @@ function renderCollectionEmbed(
         {/* aria-live so the swap to "Copied" is announced, as StaticSiteTab's copy button does. */}
         <span aria-live="polite">{copiedKey === ct.key ? t({ key: "Copied" }) : t({ key: "Copy embed code" })}</span>
       </button>
-      {copyFallback?.key === ct.key && <TruncatedTableValue value={copyFallback.snippet} />}
+      {copyFallback?.key === ct.key && <code translate="no" style={{ display: "block", maxInlineSize: "19rem", overflowX: "auto", whiteSpace: "pre" }}>
+        {copyFallback.snippet}
+      </code>}
     </>
   );
 }

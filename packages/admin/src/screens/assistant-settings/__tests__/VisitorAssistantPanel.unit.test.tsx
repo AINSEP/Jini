@@ -61,7 +61,9 @@ it("keeps the enabled assistant switch usable for turning off without a key and 
   expect(enable).toBeChecked();
   await user.click(enable);
   expect(setPublicEnabled.mock.calls).toEqual([[{ publicEnabled: false }]]);
-  await user.selectOptions(screen.getByRole("combobox", { name: "Widget" }), "vanilla");
+  const widget = screen.getByRole("combobox", { name: "Widget" });
+  expect(widget).toHaveAccessibleDescription("About 210 KB to download");
+  await user.selectOptions(widget, screen.getByRole("option", { name: "Lightweight widget (loads faster)" }));
   expect(setWidget.mock.calls).toEqual([[{ widget: "vanilla" }]]);
 
   rerender(<VisitorAssistantPanel {...props}
@@ -71,6 +73,7 @@ it("keeps the enabled assistant switch usable for turning off without a key and 
   expect(enable).toBeDisabled();
   expect(screen.getByRole("combobox", { name: "Widget" })).toBeDisabled();
   expect(screen.getByRole("combobox", { name: "Widget" })).toHaveValue("vanilla");
+  expect(widget).toHaveAccessibleDescription("About 35 KB to download");
 });
 
 it("interpolates the translated more-info label with literal widget names", () => {

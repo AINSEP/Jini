@@ -218,7 +218,7 @@ function TableColumnHeader<Row>(
     <th
       scope="col"
       className={column.headerClassName}
-      style={column.minWidth ? { minWidth: column.minWidth, overflowWrap: "normal" } : undefined}
+      style={column.minWidth ? { minWidth: column.minWidth, overflowWrap: "normal", wordBreak: "normal" } : undefined}
       aria-sort={column.sort ? ariaSortValue(direction) : undefined}
       aria-label={!column.sort && column.header === undefined ? column.headerLabel : undefined}
     >

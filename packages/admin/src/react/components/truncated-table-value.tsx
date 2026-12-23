@@ -8,7 +8,7 @@ export function TruncatedTableValue({ value }: { value: string }) {
   return (
     <span
       tabIndex={0}
-      title={value}
+      translate="no"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onFocus={() => setFocused(true)}

@@ -1,5 +1,5 @@
 import { createElement } from 'react';
-import { TruncatedTableValue } from "../../../react/components/truncated-table-value.js";
+import { TruncatedTableValue } from '../../../react/components/truncated-table-value.js';
 import { RowMenu } from '../../../react/components/RowMenu/RowMenu.js';
 import type { AdminRedirect } from '../../../core/ports/redirects.js';
 import { redirectRowMenuItems } from '../../rules.js';

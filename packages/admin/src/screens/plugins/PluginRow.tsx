@@ -39,7 +39,7 @@ import { type Translate } from '@jini-ai/core/text';
  */
 
 interface PluginRowProps {
-  /** The host's locale hook. */
+  /** Retained for host bindings. The bound translator supplies localized copy. */
   readonly useAdminLocaleHook: () => string;
   hooks?: { usePluginRowFocus: typeof usePluginRowFocus };
   readonly plugin: AdminPluginDto;
@@ -117,8 +117,7 @@ function PluginRowProblems({ plugin, t, usePluginRulesHook = usePluginRules }: {
   );
 }
 
-export function PluginRow({ plugin, t, expanded, onToggleExpanded, agentHandleBase, action, onInspect, onSettings, focused = false, useAdminLocaleHook, hooks = { usePluginRowFocus } }: PluginRowProps) {
-  useAdminLocaleHook();
+export function PluginRow({ plugin, t, expanded, onToggleExpanded, agentHandleBase, action, onInspect, onSettings, focused = false, hooks = { usePluginRowFocus } }: PluginRowProps) {
   const { pluginSubline } = usePluginRules();
   const detailId = useId();
   const headingId = useId();

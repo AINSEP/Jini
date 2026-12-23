@@ -14,7 +14,7 @@ export interface InstructionsTabProps {
    */
   onChange: (value: string | undefined) => void;
   /** The persistence layer's current status for this field. */
-  saveStatus?: SaveState["status"];
+  saveStatus?: SaveState["status"] | undefined;
   title?: string;
   description?: string;
   placeholder?: string;

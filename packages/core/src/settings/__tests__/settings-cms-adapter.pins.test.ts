@@ -127,15 +127,22 @@ test("workspace reset clears a saved platform setting once and skips other scope
   const result = await f.service.reset({ namespace: "core.preferences", scope: "workspace", workspaceId: "workspace-a", ...ctx });
   expect(result).toEqual({ clearedCount: 1, revisionSeqs: [2] });
   expect((await f.repo.getWorkspaceValue({ workspaceId: "workspace-a", settingId: "color-setting" }))?.state).toBe("cleared");
+  await expect(f.service.reset({ namespace: "core.preferences", scope: "workspace", ...ctx }))
+    .resolves.toEqual({ clearedCount: 0, revisionSeqs: [] });
 });
 
-test("a workspace reset without a body workspace lists keys from the auth workspace", async () => {
-  const f = setup([definition({ settingId: "site-color", namespace: "site.preferences", ownerKind: "site", workspaceId: "workspace-a" })]);
+test("a workspace reset uses the auth workspace and prefers its definition for a shared key", async () => {
+  const f = setup([
+    definition({ namespace: "site.preferences" }),
+    definition({ settingId: "site-color", namespace: "site.preferences", ownerKind: "site", workspaceId: "workspace-a", scopes: 2 }),
+  ]);
   await f.set({ namespace: "site.preferences", key: "color", scope: "workspace", workspaceId: "workspace-a", ...ctx, value: "blue" });
   const listed = vi.spyOn(f.repo, "listActiveDefinitions");
   await expect(f.service.reset({ namespace: "site.preferences", scope: "workspace", ...ctx }))
     .resolves.toEqual({ clearedCount: 1, revisionSeqs: [2] });
   expect(listed).toHaveBeenCalledWith({ workspaceId: "workspace-a" });
+  expect(listed).toHaveBeenCalledWith({ workspaceId: null });
+  expect((await f.repo.getWorkspaceValue({ workspaceId: "workspace-a", settingId: "site-color" }))?.state).toBe("cleared");
 });
 
 test("a workspace reset with neither a body nor an auth workspace lists platform keys", async () => {
