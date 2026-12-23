@@ -182,3 +182,26 @@ it("binds the shared file tree in the real viewer with the same row handles and 
   expect(root).toHaveFocus();
   expect(onSelectFile).toHaveBeenCalledExactlyOnceWith("guide.md");
 });
+
+it("hands the host's highlighter and the file's grammar to the code viewer, and none for an unknown type", () => {
+  const codeHighlighter = { highlight: async () => "" };
+  const seen: Array<{ language: string | undefined; highlighter: unknown }> = [];
+  const highlighting = fakeAdminKit({
+    components: {
+      CodeWithLines: (props) => {
+        seen.push({ language: props.language, highlighter: props.highlighter });
+        return <pre>{props.text}</pre>;
+      },
+    },
+    hooks: kit.hooks,
+  });
+  for (const relativePath of ["src/Panel.TSX", "LICENSE", "notes.constructor"]) {
+    const file = { relativePath, content: "x" };
+    render(<AdminKitProvider kit={{ ...highlighting, codeHighlighter }}>
+      <PackageFilesModal title="Package contents" files={[file]} selectedFile={file} handlePrefix="plugin-file"
+        onClose={vi.fn()} t={t} onSelectFile={vi.fn()} status={null} />
+    </AdminKitProvider>);
+    expect(seen.at(-1)).toEqual({ language: relativePath.endsWith("TSX") ? "tsx" : undefined, highlighter: codeHighlighter });
+    cleanup();
+  }
+});
