@@ -1,3 +1,66 @@
+## 0.7.48
+
+- Show and keep an ACP agent's own file, shell, search and web tool calls in the chat transcript, with secrets redacted and output capped. Before, only artifact writes were recorded.
+
+- Use the earlier ACP tool arguments when a permission request sends an empty placeholder, and withhold arguments when the frames disagree.
+
+- Browser approvals check that the tab is still on the approved site before releasing waiting actions.
+
+- Confirm the current browser site from the tab's tool result before reusing an approval, including after redirects and actions that can navigate. Treat scroll-to as a passive action.
+
+- Chat settings can show "Use multiple agents", with an info tip, under "Agent behavior": pass `ChatSettingsDialog` the optional `multipleAgents` port (`ChatMultipleAgentsPort`). The host saves the value and applies it to a run with `resolveMultipleAgents({ on, supportsSubagents })`, which returns the run's `nativeCapabilities.subagents` value and the guidance text to add.
+
+- A failed Claude result now reaches the host as an `error` event with the CLI's own text, so a spent plan limit no longer shows only as an exit code. When the CLI says when the limit resets, the run's error payload carries it as `resetsAtMs` (epoch milliseconds).
+
+- `createCliProbeCache` returns a `fresh({})` method: it resolves with the result of a forced scan whose probe starts after the call, or rejects with that scan's error, in both `background` and `await` modes. Callers waiting for the same scan share it.
+
+- Codex replies made of several messages no longer run together: each message starts a new paragraph, both around tool calls and in live chat sessions.
+
+- Codex token usage now describes the reply it is attached to. A live chat reply counts all of its model calls, not only the last one, and also reports `lastCallInputTokens`, which the context-size notices use. A resumed one-shot Codex run can only report totals that include earlier replies; its `usage` event is marked `includesEarlierTurns`, the reply shows the figure labelled as such, and it is not added to other replies' counts.
+
+- Delete approvals cover deletion only. Command requests for additional permissions require a host approval mechanism that can review them.
+
+- Shell approvals recheck the original working directory path before releasing the command.
+
+- `createRunLifecycle` takes an optional `readExactSecrets({ runId })`: the values it returns are masked in a run's failure text, `finish()` reason, stderr events and MCP bridge probe output on top of the built-in patterns. If it throws, the run goes on, the failure text is left out and `onInternalError` hears of it once per run. While it is set, the end of a stderr chunk that could be the start of a secret is logged with the next chunk or when the run ends. Where failure text is cut to length, the word the cut broke is now left out too (`[cut]` when nothing else remains), and text is redacted before the final cut. The run log's head and tail limit on agent stderr no longer cuts through a word either. `@jini-ai/core/redaction` exports the cuts as `keepTextStart`, `keepTextEnd` and `dropBrokenStart`.
+
+- A request refused with a 403 is no longer reported as "Not logged in" and canceled because the same output mentions authentication. The reply is marked failed and shows the CLI's own line. An explicit sign-in message still counts as signed out.
+
+- An OpenCode launch with a chosen model no longer waits for a new model list when the cached one has expired. The model is checked against the last good list while the refresh runs in the background; a model that list does not have still gets one current check before it is refused.
+
+- Preserve ordinary sandboxed commands and edits allowed by the owner's launch policy when live delete approvals are enabled.
+
+- Allow approved live delete requests carrying a suggested command rule without applying the rule.
+
+- Show the shell's current folder and resolved targets on the delete card when the shell changed folders.
+
+- Use the control request id for personal tool approvals when the hook omits the tool-use id.
+
+- Ask before built-in browser actions when tool approval is enabled. Reading and navigation stay quiet. Site approvals last one turn, and uploads, scripts and shortcuts require a fresh answer.
+
+- Hosts can supply a native delete approval port to review shell commands and file removals before execution. Directory grants expire with the turn, and external targets require review.
+
+- Tool calls from OpenCode 2.x are recognized. Its `run --format json` frames name a call `id` and have no `callID`, so every tool call was dropped from the run. 1.x frames are read as before. The 2.x shapes were taken from upstream's source (v2.6.7); no real 2.x run was made.
+
+- OpenCode's `configuredProviders` now includes providers that are absent from its settings files but appear in its live model list, such as one set up by an environment variable. They carry `source: 'cli'`. `ConfiguredModelProvider.source` is now `'config-file' | 'cli'`.
+
+- Claude live chats can ask before the person's own MCP tools spend, post, send or delete: pass `personalToolApproval` to `createAgentExecutor`, and `approvedSchedule` on a scheduled run so calls approved with the schedule are not asked again. No answer refuses the call. Launches that can not ask report a `personal_tool_approval_unsupported` status. Without the option nothing changes.
+
+- Codex live chat now puts the person's apps (connectors) and installed plugin MCP servers in front of the host's approval port too, not only the servers in `mcp_servers`. A configured per-app, per-account or per-tool reviewer is set back to the person. If a plugin's servers can not be listed, the session is not reported as approval-supported. A plugin that pre-approves one of its own tools in its own manifest is not asked about, because Codex does not report that setting.
+
+- Codex live chats use the `personalToolApproval` port too, from Codex 0.167.0. Older or unreadable versions start as before and report `personal_tool_approval_unsupported`.
+
+- When the host passes `personalToolApproval`, OpenCode runs now ask before the person's own MCP tools spend, post, send or delete. The runtime adds `ask` rules to `OPENCODE_CONFIG_CONTENT` without replacing existing configuration, and the daemon answers OpenCode's ACP permission requests from the port. No answer, a failing port or missing call arguments refuse the call. A run that falls back to `opencode run` can not ask: tools that need approval are refused, and the run reports `personal_tool_approval_refused`. Without the port nothing changes. Cursor and Antigravity are not supported.
+
+- Ask separately about raw delete commands even after a directory has been approved for the turn.
+
+- - `ChatPane` and `Composer` take `workingDirectoryIcon`, a Remix Icon name for the composer's
+    working-directory button. The default is still `folder-line`.
+  - `createMcpOnlyToolPolicy` takes `subagents: true`, which allows delegation and keeps every other native
+    tool denied. The default is still off.
+  - The external driver reads `toolId`, `tool_id` and `name` as the id for `describe_tool`, and
+    `max_results` as the limit for `search_tools`, like the MCP tool server.
+
 ## 0.7.47
 
 - An ACP agent failure now shows the reason the CLI gave, not only "Internal error".

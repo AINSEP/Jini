@@ -1,3 +1,7 @@
+## 0.7.48
+
+- Contribution tools accept `scopeFor` and pass the resolved `pluginScope` to `isEnabled`.
+
 ## 0.7.28
 
 - Release 0.7.28. No functional change in this package; versions move together.

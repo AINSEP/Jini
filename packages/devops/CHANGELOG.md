@@ -1,3 +1,15 @@
+## 0.7.48
+
+- Use the latest successful publish address for an origin when the publish history includes timestamps.
+
+- Update HTML parsing and serialization to parse5 8.1.1.
+
+- Render publishing history on browsers without URL.parse or Array.prototype.toSorted.
+
+- Show host-supplied publishing history, including loading and error states, with accepted requests labeled separately from reachable sites.
+
+- Saving a publish key again for another host it serves now updates the saved key instead of adding a second one, and a shared key seen through a read-only view no longer reports a failure after it has saved. Importing a site whose title ends in a period or space works. Switching deployment tabs asks before dropping an unsaved Dockerfile draft. The database copy card names each left-out reason with its own row count and shows the time zone. A form delivery whose shared connection is no longer permitted now says authorization is required and is not retried.
+
 ## 0.7.47
 
 - A media file is no longer left half written when a write fails, for example on a full disk, and replacing a file can no longer destroy the old one. Backups skip the temporary files used while writing.

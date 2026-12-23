@@ -1,3 +1,120 @@
+## 0.7.48
+
+- New app identity settings screen (name, icon, web address) at `@jini-ai/admin/screens/app-identity/AppIdentity`, with `useAppIdentity` taking the host's load and save. Hosts style `jini-app-identity-page` and `jini-app-identity-icon`. No assistant tool is included; a host registers one over the same port.
+
+- Keep admin chat bindings compatible with the exported chat components and save outcomes, including older hosts whose save callback returns no result.
+
+- A deleted content type no longer offers "Edit fields", and the rest of the consent overview tab is translated in every supported language.
+
+- Saved access tokens: a failed removal of a project key the site does not use now shows its error, a failed re-read after a successful removal is reported as a load problem, and removing an external MCP server that the assistant is still running now says to restart the assistant.
+
+- The "Use a saved key" dialog and the plugin turn-off confirm titles are now translated in every shipped locale.
+
+- The assistant dock no longer adds a "stopped without reporting a cause" card to a turn that already shows why it ended.
+
+- Keep app identity edits when an earlier load finishes after a successful retry.
+
+- The Integrations screen takes a host `tabs` list (`defaultProvidersTabs` and each default tab are exported) and an optional `description`. `bindProvidersPanels` returns External MCP and Always allow as standalone components for mounting elsewhere. Hosts that pass nothing see no change. Each tab now runs its own hooks, so a tab the host leaves out makes no requests, and without a `tabId` the screen keeps the selected tab itself. Tab ids are unchanged and nothing stored changes.
+
+- The "Leave without saving?" prompt is now part of the shared common dictionary, so every editor shows it in the chosen locale.
+
+- Comments, forms, widgets, redirects, SEO and the always-allow list now show why a load failed, with the error code, and offer Try again.
+
+- The media preview's content-type lookup now gives up after 60 seconds instead of staying pending.
+
+- Save preference edits in order and keep the latest choice and its save status visible.
+
+- Keep optimistic settings and save errors scoped to the selected preference namespace and name.
+
+- Confirm dialogs for plugins and collection lifecycle actions put Cancel first and the action last, at the end of the row, like the shared confirm dialog. The notification sound and desktop settings show a switch instead of a grey On/Off text button.
+
+- Plainer admin screens. The authentication intro and provider tabs say what signing in looks like today instead of developer notes. The form editor's provider and spam-protection notes are plain, translated and spaced. The own-key form no longer shows a red error before a key has been entered. Cookie consent lists a repeated finding once, with each file it was found in. A form submission shows the answers first and keeps its schema hash under "Technical details".
+
+- Storage, Database and Email screens now match the other admin screens. Storage has a section label and description, even spacing between cards and plain lists. "Plan migration" and "Use this provider" look like buttons. The mail views have a stylesheet: import `@jini-ai/user-management/react/mail/email.css` once.
+
+- Taxonomy: a refused delete no longer reappears as a page error when you start or cancel another delete.
+
+- Show the browser-agent access switch as on when it is on.
+
+- Use contrasting theme colors for sent messages in light and dark mode.
+
+- Give the chat title a larger rename target and use the available header space. Widen the chat list, move deletion into each row’s actions menu with a larger touch target, and mark scrollable model choices with edge shadows. The fallback list now reads “Suggested models”.
+
+- Menu refreshes wait for a pending save to settle and compare against the saved version, so the editor does not show a conflict for its own save.
+
+- Return a content hash when reading or saving a theme file. Hosts can supply the file reader on save to reject changes to a newer or removed file. The theme file editor keeps conflicting drafts until the editor chooses to reload.
+
+- Show and announce the save status next to custom instructions, using the result of the settings write.
+
+- Hosts can add buttons beside the assistant title and pin a row above the Chats list. The title keeps its own accessible heading.
+
+- Hide the tab bar on the live Security page when Access Tokens is the only available panel.
+
+- Two plugin leaves mount without the full `AdminKit`: `SelectedAgentPluginTray` takes `IconComponent`, and `ProviderSettingField` takes `SecretInputComponent` for secret settings. Both default to the kit.
+
+- Localize queue recovery actions, publishing history labels, and run completion notifications.
+
+- Translate widget choices, file and instructions save errors, and the username length hint.
+
+- The media library now works with hosts whose storage is only files. `MediaApiPort.trash` is optional; without it the card and the edit panel offer permanent deletion behind the confirm dialog, and no trash filter or trash action is shown. The card menu gains "Replace file" when the host allows replacing. An asset with an empty creation date shows no date.
+
+- Show the media title tooltip only when the name is truncated, including after resizing.
+
+- The package-files viewer can highlight source. Set the new optional `codeHighlighter` on the admin kit (usually `createCodeHighlighter()` from `@jini-ai/ui/renderers`); the viewer passes it to `components.CodeWithLines` with a `language` taken from the file name. A host whose `CodeWithLines` forwards only some props needs to forward these two. Without a highlighter the text stays plain.
+
+- Show View Template when a page uses a named template, including a resolved theme default.
+
+- Describe plugin source, access, and status in plain language.
+
+- Apply provider settings styles to the field, required marker and custom input.
+
+- Menu editors remember refresh notifications received during their first load and recheck the menu once it opens.
+
+- The recent entries widget settings now match what the page shows: the default layout is named "List", Sort and Columns appear only when they have an effect, and a cleared "Max items" no longer blocks saving.
+
+- Explain that restoring can discard changes when the number of affected changes is unknown.
+
+- Refresh open menus after an assistant run. Return to the list for a removed menu, or keep unsaved edits visible with a notice.
+
+- A failed save in the media providers tabs (`@jini-ai/ui` and `@jini-ai/admin`) now shows the reason after the label, and so does a failed load, scan or save in the project locations tab. Saving settings for a media provider that has no stored key is still refused, and the message now names the provider and says it needs a key.
+
+- The assistant dock's saved choices (display, Agent plugins, runtime switches and Reply length) now show what was stored once a save succeeds. Before, a value the server adjusted, or one changed elsewhere, could stay hidden behind the choice you made.
+
+- Keep Redirects and Collections columns readable, scroll wide tables within their own region, and reveal long paths on hover or keyboard focus.
+
+- New optional stylesheets `@jini-ai/admin/react/data-table.css` and `@jini-ai/admin/media/react/media.css`. `@jini-ai/ui-kit/react/native/styles.css` now also styles the menu, the tooltip, danger and warning buttons, form fields (text, text area, select) and toned notices. The media library's text can be translated with the `media()` option `useMessages`, and the text ConfirmDialog supplies itself with the KitProvider prop `confirmLabels`. English stays the default.
+
+- Hide the Security tab bar when only one panel is available and retain the panel name.
+
+- - `ChatPane` and `Composer` take `workingDirectoryIcon`, a Remix Icon name for the composer's
+    working-directory button. The default is still `folder-line`.
+  - `createMcpOnlyToolPolicy` takes `subagents: true`, which allows delegation and keeps every other native
+    tool denied. The default is still off.
+  - The external driver reads `toolId`, `tool_id` and `name` as the id for `describe_tool`, and
+    `max_results` as the limit for `search_tools`, like the MCP tool server.
+
+- The Observability screen is now split by kind of work: Overview, Pages, Server requests, Database, AI, Outside services, Background jobs, and Errors and crashes. The timing tabs appear when the host passes `readSpeed`; they show count, failures, percentiles and the slowest run, each example can be opened into its steps, and time window, app version and chip filters apply across tabs. Errors and crashes lists how each launch ended. New server routes serve these reads. Hosts: `readSpeed` is a `TracePort`. A Clear button appears only when it has `clearTrace`; the clear route needs `system.write` and `clearTimings`. Use `hiddenTabs` to leave tabs out and `extraTabs` to add your own at any position. Queries now sits under Database, tool gaps under AI, recent errors under Errors and crashes, and the providers note under Overview; old `?tab=` links still open the right tab.
+
+- Show the server's theme file save error and confirm before reloading over unsaved edits.
+
+- Theme file saves with an expected hash require version checking. The editor sends a precondition when the host advertises support and can still save on hosts without version checking.
+
+- Display deleted dates in the admin locale and allow hosts to supply their own formatter.
+
+- `FileDropzone` takes `pickerRef` so a host button can open the file dialog (`FileDropzonePicker`). A tab with a tag now gets a spaced accessible name. Two Chinese key warnings use a full-width comma, and an unused library-screen string is gone.
+
+- Stylesheets no longer read CSS variables that nothing defines.
+
+  - `@jini-ai/ui` `variables.css`: material roles (panel, overlay, control, border width) now have values without a theme loaded.
+  - `@jini-ai/office`: sizes, fills, weights and selected/danger states in the PDF, Docs, Notes and Stickies stylesheets have fallbacks. The slide dialog scrim uses `--jini-overlay-bg` (it used the blur filter as a background, so there was no scrim).
+  - `@jini-ai/admin` `themes/default/admin.css`: defines the `--jini-admin-*` names its screens and shell read, at zero specificity, so a host's own values still win.
+
+- Describe visitor chat widgets by what visitors get and show download size separately.
+
+- - A failed pause or delete on the webhooks tab now shows above the list instead of replacing the whole tab.
+  - The delivery log no longer says it lists every attempt; it shows the most recent ones.
+  - A Media widget item with no caption of its own now renders the library caption, as the editor's placeholder shows.
+
 ## 0.7.47
 
 - Outline the conversation list's tick boxes clearly in light mode too.

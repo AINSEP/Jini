@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.7.48
+
+- Highlight Present as the main toolbar action and use the page background around the slide preview.
+
+- Check that a signing result still points to the PDF copy published by the request.
+
+- Update HTML parsing and serialization to parse5 8.1.1.
+
+- `@jini-ai/office/pdf/signing` adds `createAsyncPdfSigning`, for hosts whose database is asynchronous. It works over a store port scoped by workspace, keeps each person's saved signature private, and publishes each signed copy once even when a request is retried. `createPdfSigningPort` accepts either service. The SQLite signing store is unchanged. The PDF commands in `@jini-ai/office/pdf/tools` accept either signing service, a `PdfToolLibrary` whose reads may be asynchronous, and an access check that may return a promise, which they await. Register one set of commands for each signing scope. A check that returns a promise is now refused by the SQLite signing service and library at the points inside a write where they cannot wait for it. Command handlers and approval text that were synchronous now return promises. A host that runs commands through `runPdfCommand` or `bindPdfToolCommands` needs no change; one that calls a definition directly must await it.
+
+- The PDFs list has one way to add a file, the drop area: the description line and the "+" button that repeated it are gone, along with the `.jini-office-pdfs-pick` rule.
+
+- Stylesheets no longer read CSS variables that nothing defines.
+
+  - `@jini-ai/ui` `variables.css`: material roles (panel, overlay, control, border width) now have values without a theme loaded.
+  - `@jini-ai/office`: sizes, fills, weights and selected/danger states in the PDF, Docs, Notes and Stickies stylesheets have fallbacks. The slide dialog scrim uses `--jini-overlay-bg` (it used the blur filter as a background, so there was no scrim).
+  - `@jini-ai/admin` `themes/default/admin.css`: defines the `--jini-admin-*` names its screens and shell read, at zero specificity, so a host's own values still win.
+
 ## 0.7.47
 
 - The document editors fit a narrow window: under 560px the less used buttons move into "More tools", and menus and the slash menu stay inside the window.
