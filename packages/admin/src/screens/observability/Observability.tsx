@@ -324,7 +324,8 @@ function timingTabs(context: TabContext): SettingsDialogTab[] {
   return TIMING_TABS.flatMap(({ id, label, subtitle, kinds }) => {
     const extra = extraSection({ id, context });
     if (!read && !extra) return [];
-    const table = read ? <SpeedPanel t={t} label={label} read={read} kinds={kinds} scope={scope} locale={locale} /> : null;
+    // Keyed by tab: the dialog renders only the active panel, unkeyed, so without it React would carry one tab's kind filter, sort and open row into the next.
+    const table = read ? <SpeedPanel key={id} t={t} label={label} read={read} kinds={kinds} scope={scope} locale={locale} /> : null;
     const icon = id === "database" ? <QueriesIcon /> : <GaugeIcon />;
     return [screenTab({ id, label, subtitle, icon, t }, <>{table}{extra}</>)];
   });

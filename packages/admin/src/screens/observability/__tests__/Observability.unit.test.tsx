@@ -197,3 +197,24 @@ it("leaves out hidden tabs and lets a host tab take a hidden id and its place", 
   expect(screen.getAllByRole("tab").map((element) => element.textContent)).toEqual(["Overview", "Our AI", "Errors and crashes"]);
   expect(readToolGaps.mock.calls).toEqual([]);
 });
+
+it("starts each timing tab with its own kind filter", async () => {
+  const user = userEvent.setup();
+  const { props } = setup();
+  const row = { count: 1, failed: 0, p50Ms: 1, p90Ms: 1, p95Ms: 1, p99Ms: 1, maxMs: 1, totalMs: 1, lastSeenAt: 1 };
+  const readSpeed: NonNullable<ObservabilityProps["readSpeed"]> = {
+    readTimings: async ({ kinds } = {}) => {
+      const kind = kinds?.[0] ?? "page";
+      return { truncated: false, rows: [{ ...row, kind, name: `${kind} work` }] };
+    },
+    readExamples: async () => [],
+  };
+  render(<Observability {...props} readSpeed={readSpeed} />);
+  await user.click(screen.getByRole("tab", { name: "Pages" }));
+  await screen.findByRole("button", { name: "page work" });
+  await user.selectOptions(within(screen.getByRole("region", { name: "Pages" })).getByRole("combobox"), "page");
+
+  await user.click(screen.getByRole("tab", { name: "AI" }));
+  expect(await screen.findByRole("button", { name: "turn work" })).toBeVisible();
+  expect(within(screen.getByRole("region", { name: "AI" })).getByRole("combobox")).toHaveValue("");
+});
