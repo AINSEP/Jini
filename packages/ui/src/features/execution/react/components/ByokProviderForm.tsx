@@ -217,7 +217,7 @@ export function ByokProviderForm({
         onTestConnection={onTestConnection}
       />
 
-      <ByokDiscoveryError modelDiscovery={modelDiscovery} />
+      <ByokDiscoveryError modelDiscovery={modelDiscovery} awaitingKey={validation.missing.has('apiKey')} />
 
       <ByokConnectionResult connectionTest={connectionTest} />
 
@@ -506,8 +506,10 @@ function ByokConnectionResult({ connectionTest, useTHook = useT }: {
   );
 }
 
-/** Discovery failure, as an inline hint below the Model row. Renders nothing otherwise. */
-function ByokDiscoveryError({ modelDiscovery, useTHook = useT }: { modelDiscovery: ModelDiscoveryState; useTHook?: typeof useT; }) {
+/** Discovery failure, as an inline hint below the Model row. Renders nothing otherwise.
+ *  While a required key is still missing the person has not done anything wrong yet, so the same
+ *  sentence is a plain hint rather than an error. */
+function ByokDiscoveryError({ modelDiscovery, awaitingKey, useTHook = useT }: { modelDiscovery: ModelDiscoveryState; awaitingKey: boolean; useTHook?: typeof useT; }) {
   const t = useTHook();
   if (modelDiscovery.status !== 'error') return null;
   return (
@@ -519,7 +521,7 @@ function ByokDiscoveryError({ modelDiscovery, useTHook = useT }: { modelDiscover
     // child it grew the field and pushed the bottom-aligned button off the input's line every
     // time discovery failed. Same element, same `.jini-field-hint.is-error[role="status"]`
     // identity host suites locate it by — only its parent changed.
-    <span className="jini-field-hint is-error" role="status">
+    <span className={awaitingKey ? 'jini-field-hint' : 'jini-field-hint is-error'} role="status">
       {/* The inner message goes through `t()` too: a host-side refusal such as the runtime's
           "No API key saved. Save one to load models." is a fixed English
           sentence the shipped dictionaries carry. A provider's free-form error is not a key,

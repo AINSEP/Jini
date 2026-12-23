@@ -7,8 +7,8 @@ import { FORM_COLLECTION_CONTRACT, type FormCollectionCapabilities, type FormCol
 
 export type FormCollectionRegistry = ProviderRegistry<FormCollectionProvider>;
 const BUILTIN_CAPABILITIES: FormCollectionCapabilities = {
-  answers: 'Answers are stored in the built-in inbox.',
-  validation: 'The built-in receiver validates the declared form fields.',
+  answers: "Answers are saved in this site's inbox.",
+  validation: "Answers are checked against your form's fields.",
   spamProtection: 'Hidden-field, timing, duplicate and rate-limit protection apply on the live server.',
 };
 

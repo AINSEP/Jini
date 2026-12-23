@@ -187,6 +187,13 @@ describe('ByokProviderForm live model picker', () => {
     expect(container.textContent).toContain('Could not load live models: boom');
   });
 
+  it('shows a discovery refusal as a plain hint, not an error, while no key has been entered', () => {
+    renderForm({ config: { ...CONFIG, apiKey: '' }, modelDiscovery: { status: 'error', message: 'boom' } });
+    const hint = screen.getByText(/Could not load live models: boom/);
+    expect(hint).toHaveClass('jini-field-hint');
+    expect(hint).not.toHaveClass('is-error');
+  });
+
   it('keeps the plain text box with no datalist when live discovery returned an empty list', () => {
     const { container } = renderForm({ modelDiscovery: { status: 'ok', models: [] } });
     expect(screen.queryByTestId('jini-byok-model-select')).toBeNull();

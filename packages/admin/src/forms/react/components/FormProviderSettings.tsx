@@ -9,22 +9,24 @@ export function FormProviderSettings({ provider = { id: 'builtin', config: {} },
   const selected = choices.find(item => item.id === provider.id);
   const unavailable = unavailableSettings({ selected, providersError, t });
   return <div className="field-group">
-    <label htmlFor="form-provider">{t('Where answers go')}</label>
-    <select id="form-provider" value={provider.id} disabled={choices.length === 0} onChange={event => onProviderChange?.({ id: event.target.value, config: {} })}>
-      {choices.map(item => <option key={item.id} value={item.id} disabled={!item.available}>{t(item.label)}</option>)}
-      {!selected ? <option value={provider.id}>{provider.id}</option> : null}
-    </select>
-    {unavailable ? <p>{unavailable}</p> : <>
+    <div className="field">
+      <label className="field-label" htmlFor="form-provider">{t('Where answers go')}</label>
+      <select id="form-provider" value={provider.id} disabled={choices.length === 0} onChange={event => onProviderChange?.({ id: event.target.value, config: {} })}>
+        {choices.map(item => <option key={item.id} value={item.id} disabled={!item.available}>{t(item.label)}</option>)}
+        {!selected ? <option value={provider.id}>{provider.id}</option> : null}
+      </select>
+    </div>
+    {unavailable ? <p className="muted">{unavailable}</p> : <>
       {selected!.fields.map(field => <div className="field" key={field.key}>
-        <label htmlFor={`form-provider-${field.key}`}>{t(field.label)}</label>
+        <label className="field-label" htmlFor={`form-provider-${field.key}`}>{t(field.label)}</label>
         <input id={`form-provider-${field.key}`} type={field.type} value={provider.config[field.key] ?? ''} onChange={event => onProviderChange?.({ id: provider.id, config: { ...provider.config, [field.key]: event.target.value } })} />
-        {field.helpText ? <p>{t(field.helpText)}</p> : null}
+        {field.helpText ? <p className="muted">{t(field.helpText)}</p> : null}
       </div>)}
-      <p>{t(selected!.answers)}</p>
-      <p>{t(selected!.validation)}</p>
-      {selected!.helpText ? <p>{t(selected!.helpText)}</p> : null}
+      <p className="muted">{t(selected!.answers)}</p>
+      <p className="muted">{t(selected!.validation)}</p>
+      {selected!.helpText ? <p className="muted">{t(selected!.helpText)}</p> : null}
     </>}
-    <p>{t('Switching providers preserves your existing definitions and submission history. Republish every static page containing this form after switching providers.')}</p>
+    <p className="muted">{t("If you change this, your fields and past answers are kept. Then publish again every page that shows this form.")}</p>
   </div>;
 }
 

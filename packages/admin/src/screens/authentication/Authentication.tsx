@@ -112,12 +112,12 @@ function AuthenticationHomePanel({ t }: { t: Translate }): ReactElement {
   return (
     <section className="jini-settings-section" aria-label={t("Authentication overview")}>
       <p className="jini-settings-ui-inert-note" role="note">
-        {t("{product} currently signs administrators in with a local username and password. A provider authentication backend, secure provider-credential storage contract, callback handling, and token lifecycle are not implemented yet.")}
+        {t("{product} signs administrators in with a local username and password. Signing in with another provider is not available yet.")}
       </p>
       <div className="jini-settings-section-card">
         <h3 className="jini-byok-card-title">{t("Provider setup preview")}</h3>
         <p className="jini-field-hint">
-          {t("Open a provider tab to see the credentials an operator will need once the backend capability exists.")}
+          {t("Open a provider tab to see the details you will need once that sign-in option is available.")}
         </p>
       </div>
     </section>
@@ -166,7 +166,7 @@ export function Authentication({ useAdminThemeBoundaryHook, useAdminLocaleHook, 
       id: provider.id,
       label: provider.label,
       title: provider.label,
-      subtitle: `${provider.subtitle} Saving and sign-in are not wired yet.`,
+      subtitle: `${provider.subtitle} ${t("Not available yet.")}`,
       panel: <AuthenticationProviderPanel provider={provider} locale={locale} t={t} productName={productName} SecretInput={SecretInput} />,
     })),
   ];

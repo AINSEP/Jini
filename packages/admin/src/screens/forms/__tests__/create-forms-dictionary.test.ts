@@ -7,28 +7,29 @@ import { createFormsDictionary } from "../create-forms-dictionary.js";
 // -7 per locale: retired expandable field-attributes explainer (w2-014 P15).
 // -9 in es/hi/ur/bn: identical shared words now use common-dictionary fallback (w2-015 A04).
 // +3 per locale: the form editor reload notice, its button and its confirmation (version-aware refresh).
+// +9 per locale: the form provider settings and spam-protection notes. +2: the submission's technical details.
 const EXPECTED_KEYS_PER_LOCALE: Record<string, number> = {
-  es: 139,
-  id: 139,
-  de: 139,
-  "zh-CN": 139,
-  "zh-TW": 139,
-  "pt-BR": 139,
-  ru: 139,
-  fa: 139,
-  ar: 139,
-  ja: 139,
-  ko: 139,
-  pl: 139,
-  hu: 139,
-  fr: 139,
-  uk: 139,
-  tr: 139,
-  th: 139,
-  it: 139,
-  hi: 139,
-  ur: 139,
-  bn: 139,
+  es: 150,
+  id: 150,
+  de: 150,
+  "zh-CN": 150,
+  "zh-TW": 150,
+  "pt-BR": 150,
+  ru: 150,
+  fa: 150,
+  ar: 150,
+  ja: 150,
+  ko: 150,
+  pl: 150,
+  hu: 150,
+  fr: 150,
+  uk: 150,
+  tr: 150,
+  th: 150,
+  it: 150,
+  hi: 150,
+  ur: 150,
+  bn: 150,
 };
 
 describe("createFormsDictionary", () => {
@@ -54,7 +55,7 @@ describe("createFormsDictionary", () => {
     });
     expect(dictionary.es?.["Unknown field"]).toBe("Texto del producto");
     expect(dictionary.es?.["Zzz product"]).toBe("Producto");
-    expect(Object.keys(dictionary.es ?? {})).toHaveLength(139 + 1);
+    expect(Object.keys(dictionary.es ?? {})).toHaveLength(150 + 1);
   });
 
   it.each([

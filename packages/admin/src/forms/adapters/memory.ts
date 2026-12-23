@@ -3,7 +3,7 @@ import type { AdminFormsPort, AdminFormDefinition, AdminFormSubmission, AdminFor
 import { AdminApiError } from '@jini-ai/core/admin-runtime';
 import type { FormsTrashPort } from '../ports.js';
 // Keep this disposable browser fixture independent of the CMS runtime.
-const DEFAULT_PROVIDERS: readonly FormProviderDescription[] = [{ id: 'builtin', label: 'Built-in', fields: [], answers: 'Answers are stored in the built-in inbox.', validation: 'The built-in receiver validates the declared form fields.', frameOrigins: [], available: true }];
+const DEFAULT_PROVIDERS: readonly FormProviderDescription[] = [{ id: 'builtin', label: 'Built-in', fields: [], answers: "Answers are saved in this site's inbox.", validation: "Answers are checked against your form's fields.", frameOrigins: [], available: true }];
 // The contract excludes slug; runtime callers cannot smuggle it through a cast either.
 const PATCHABLE_KEYS = ['name', 'fields', 'notify', 'status', 'mode', 'html', 'provider'] as const;
 /** The allowlisted patch keys the caller actually supplied (an explicit `undefined` is not a value). */
