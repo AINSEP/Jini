@@ -75,6 +75,15 @@ describe('acceptsPublishedPageInput', () => {
     expect(publishedPageActionNeedsConfirmation({ capabilityId: clear.id, input: { handle: 'field' }, publication })).toBe(true);
   });
 
+  test('requires visitor confirmation to change a published fill control and refuses other classes', () => {
+    const check = capability('page.set_checked');
+    const input = { handle: 'field', checked: true };
+    expect(acceptsPublishedPageInput({ capability: check, input, publication })).toBe(true);
+    expect(publishedPageActionNeedsConfirmation({ capabilityId: check.id, input, publication })).toBe(true);
+    expect(acceptsPublishedPageInput({ capability: check, input: { ...input, handle: 'menu' }, publication })).toBe(false);
+    expect(acceptsPublishedPageInput({ capability: check, input: { ...input, handle: 'absent' }, publication })).toBe(false);
+  });
+
   test('rejects non-objects, schema failures and unpublished handles', () => {
     const click = capability('page.click');
     expect(acceptsPublishedPageInput({ capability: click, input: null, publication })).toBe(false);

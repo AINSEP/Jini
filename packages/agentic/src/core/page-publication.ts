@@ -2,7 +2,7 @@ import type { PublishedPageAction, PublishedPageElement, PagePublication } from 
 
 /** Auto never bypasses human confirmation for form operations. Pure and runtime-neutral. */
 export function pageActionNeedsConfirmation({ capabilityId, element }: { capabilityId: string; element?: PublishedPageElement | undefined }, _options = {}): boolean {
-  return ['page.fill', 'page.clear', 'page.select_option'].includes(capabilityId) || (capabilityId === 'page.click' && element?.action === 'submit');
+  return ['page.fill', 'page.clear', 'page.select_option', 'page.set_checked'].includes(capabilityId) || (capabilityId === 'page.click' && element?.action === 'submit');
 }
 
 type TargetRule = readonly PublishedPageAction[] | 'published' | 'no-target';
@@ -14,7 +14,7 @@ const PUBLISHED_ACTION_CLASSES: ReadonlyMap<string, TargetRule> = new Map<string
   ['page.navigate', 'no-target'], ['page.find_elements', 'no-target'],
   ['page.highlight', 'published'], ['page.scroll_to', 'published'], ['page.scroll', 'published'],
   ['page.wait_for', 'published'], ['page.read_text', 'published'],
-  ['page.fill', ['fill']], ['page.clear', ['fill']], ['page.select_option', ['select']],
+  ['page.fill', ['fill']], ['page.clear', ['fill']], ['page.select_option', ['select']], ['page.set_checked', ['fill']],
   ['page.click', ['menu', 'tab', 'accordion', 'carousel', 'media', 'submit']],
 ]);
 

@@ -61,6 +61,7 @@ export function createPublicationFilter({ root, publication, fieldOf }: {
       if (['read', 'highlight', 'scrollTo'].includes(action)) return true;
       if (element.matches(':disabled,[aria-disabled="true"]')) return false;
       if (action === 'fill') return entry.action === 'fill';
+      if (action === 'setChecked') return entry.action === 'fill' && element.matches('input[type="checkbox"],input[type="radio"],[role="switch"][aria-checked="true"],[role="switch"][aria-checked="false"]');
       if (action === 'selectOption') return entry.action === 'select';
       return action === 'click' && allowedClick({ element, entry, fieldOf });
     },
