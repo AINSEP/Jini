@@ -27,3 +27,17 @@ export async function loadUnpdf(): Promise<typeof import('unpdf')> {
     .catch(cause => reportMissingEngine(cause, ['pdfjs-dist'])));
   return unpdf;
 }
+
+/**
+ * unpdf's canvas factory for its bundled pdf.js, plus `getNoAlphaContext`, which the renderer of a
+ * newer `pdfjs-dist` asks the factory for.
+ */
+export async function createPdfCanvasFactory({ canvas }: { canvas: typeof import('@napi-rs/canvas') }) {
+  const { createIsomorphicCanvasFactory } = await loadUnpdf();
+  const Factory = await createIsomorphicCanvasFactory(async () => canvas) as new () => object;
+  return class extends Factory {
+    getNoAlphaContext(surface: Pick<HTMLCanvasElement, 'getContext'>) {
+      return surface.getContext('2d', { alpha: false, willReadFrequently: true });
+    }
+  };
+}

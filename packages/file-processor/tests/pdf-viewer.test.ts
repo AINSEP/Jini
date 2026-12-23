@@ -1,7 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { PDFDocument, popGraphicsState, pushGraphicsState, rgb, translate } from 'pdf-lib';
 import { expect, it } from 'vitest';
-import { createIsomorphicCanvasFactory, getResolvedPDFJS } from 'unpdf';
+import { getResolvedPDFJS } from 'unpdf';
+import { createPdfCanvasFactory } from '../src/read/unpdf-engine.js';
 import { openPdfViewer } from '../src/read/pdf.js';
 import { createPdfViewerReader, findPdfSignatureLines, viewerPdfText } from '../src/read/pdf-viewer.js';
 
@@ -80,7 +81,7 @@ it('distinguishes an empty page from a raster-only scan and bounds rendering to 
   const png = await source.embedPng(await createCanvas(2, 2).encode('png'));
   page.drawImage(png, { x: 100, y: 30, width: 50, height: 50 });
   const pdfjs = await getResolvedPDFJS();
-  const CanvasFactory = await createIsomorphicCanvasFactory(() => import('@napi-rs/canvas'));
+  const CanvasFactory = await createPdfCanvasFactory({ canvas: await import('@napi-rs/canvas') });
   const reader = createPdfViewerReader(data => pdfjs.getDocument({ data, CanvasFactory, verbosity: 0 }), pdfjs.OPS,
     new Set([pdfjs.OPS.paintImageXObject, pdfjs.OPS.paintInlineImageXObject]));
   const opened = await reader.open({ bytes: await source.save() });
