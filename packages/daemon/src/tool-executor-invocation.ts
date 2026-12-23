@@ -21,13 +21,15 @@ type Confirmation = { confirmGate: ReturnType<typeof createExecutionConfirmGate>
 /** Ask the person, unless they approved this exact call together with the schedule that is running it. */
 async function confirmCall({ call, confirmGate, appendEvent }: Confirmation & { call: AdmittedCall },
   request: () => Parameters<Confirmation['confirmGate']>[0]['request']): Promise<ToolExecutionResult | undefined> {
-  const { executionId, run, descriptor, input, controller } = call;
+  const { executionId, run, descriptor, input, controller, describeApproval } = call;
   // A cancelled call must reach the gate, which records the cancellation and starts nothing.
   if (!controller.signal.aborted && approvedWithSchedule({ executionId, run, toolId: descriptor.id, input })) {
     appendEvent(executionId, 'confirmed', 'approved with the schedule');
     return undefined;
   }
-  return confirmGate({ controller, request: request(), describe: call.describeApproval });
+  // The trusted describer looks up normalized values before presentation redaction.
+  const description = describeApproval ? { description: { describe: describeApproval, input } } : {};
+  return confirmGate({ controller, request: request(), ...description });
 }
 
 async function confirmAndRun(

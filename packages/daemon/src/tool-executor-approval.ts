@@ -98,8 +98,9 @@ export function createExecutionConfirmGate({ approvalStateChange, delegate, pend
    * keeps its tick count, and the delegate still runs synchronously on entry.
    * Both inline promises and resumable prompts must end even if the delegate never answers.
    */
-  async function confirmGate({ request, controller, describe }: {
-    request: ToolConfirmationRequest; controller: AbortController; describe?: ToolApprovalDescriber | undefined;
+  async function confirmGate({ request, controller, description }: {
+    request: ToolConfirmationRequest; controller: AbortController;
+    description?: { describe: ToolApprovalDescriber; input: unknown };
   }): Promise<ToolExecutionResult | undefined> {
     const { executionId } = request;
     const { signal } = controller;
@@ -125,9 +126,9 @@ export function createExecutionConfirmGate({ approvalStateChange, delegate, pend
         };
         // Reserve the approval wait before looking up names. A second write must
         // not slip through while the card is being prepared.
-        if (!describe || !request.presentation) return show(request);
+        if (!description || !request.presentation) return show(request);
         void describeToolApprovalAsync({
-          describe, input: request.input, principalId: request.principal.id, fallback: request.presentation,
+          ...description, principalId: request.principal.id, fallback: request.presentation,
         }, { signal }).then(presentation => show({ ...request, presentation })).catch(reject);
       });
       // `cancel(executionId)` (called directly, or via the transport-abort listener) resolves a

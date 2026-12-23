@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CommandInvocationError, createToolRegistry, undoTrashLabels,
-  type DurableCommandJournal, type InvocationKey, type Preview,
+  type DurableCommandJournal, type InvocationKey, type Preview, type ToolApprovalDescriber,
 } from '@jini-ai/core';
 import { createInMemoryCommandInvocationJournal } from '@jini-ai/core/testing/command-journal';
 import { commandApproval, createCommandLifecycle } from '../command-lifecycle.js';
@@ -13,7 +13,7 @@ const command = { commandScope: actor.scope, principal: { id: actor.principal },
   toolId: 'update', operationId: 'call', input: { name: 'current' } };
 const key: InvocationKey = { actor, tool: command.toolId, invocationId: command.operationId };
 
-function fixture() {
+function fixture(describeApproval?: ToolApprovalDescriber) {
   const versions = new Map([['first', '1'], ['second', '2'], ['other', '3']]);
   const invocation = createInMemoryCommandInvocationJournal();
   const registry = createToolRegistry({});
@@ -27,6 +27,7 @@ function fixture() {
     descriptor: { id: 'update', description: 'Update records', inputSchema: { type: 'object',
       properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false } },
     policy: { authorize: () => allowed ? 'allow' : 'deny' },
+    ...(describeApproval ? { describeApproval } : {}),
     handler: () => { throw new Error('The legacy handler must never receive a reversible command'); },
   });
   const registration = {
@@ -80,6 +81,25 @@ describe('durable tool commands', () => {
     expect(card?.expiresInMs).toBe(first.expiresAtMs - 100);
     expect(result).toMatchObject({ status: 'completed', output: { updated: ['first', 'second'] }, receiptId: 'opaque' });
     expect(f.stats()).toEqual({ resolveCount: 1, writes: 2 });
+  });
+
+  it('describes durable commands from the normalized input and shows only redacted input', async () => {
+    const input = { name: 'owner@example.test' };
+    const described: unknown[] = [];
+    const f = fixture(async ({ input: normalized }) => {
+      described.push(structuredClone(normalized));
+      (normalized as typeof input).name = 'changed';
+      return { summary: 'Update the selected record' };
+    });
+    const cards: ToolConfirmationRequest[] = [];
+    const executor = f.executor({ onConfirm(card) { cards.push(card); return 'confirm'; } });
+    expect(await executor.execute({ ...command, input })).toMatchObject({ status: 'completed' });
+    expect(described).toEqual([{ name: 'owner@example.test' }]);
+    expect(cards[0]?.input).toEqual({ name: expect.stringMatching(/^\[REDACTED:/) });
+    expect(cards[0]?.presentation).toMatchObject({ summary: 'Update the selected record', facts: [
+      { label: 'record', value: 'first (version 1)' }, { label: 'record', value: 'second (version 2)' },
+    ] });
+    expect(input.name).toBe('owner@example.test');
   });
 
   it('reads back a committed result after a lost reply without resolving or confirming again', async () => {
