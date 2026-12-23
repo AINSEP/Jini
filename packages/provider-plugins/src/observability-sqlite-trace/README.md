@@ -227,7 +227,8 @@ is also reported through `reportError`, so the two are counted once.
 The record waits in `<trace file>.crashes`, readable only by its owner, and is imported when the trace is next
 opened, into `crashes` and `errors`. It holds the error's type, code and code locations, plus the masked
 message when `errorText` is `'redacted'`. At most 20 wait at a time; a further one returns
-`errorCode: 'sqlite_trace_crash_limit'`. `clear` removes waiting records too.
+`errorCode: 'sqlite_trace_crash_limit'`. `clear` removes waiting records too, except one
+still being written, which counts as after the clear.
 
 ### Clearing the trace
 

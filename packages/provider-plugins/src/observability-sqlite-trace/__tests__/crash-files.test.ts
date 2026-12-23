@@ -17,7 +17,7 @@ let directory: string;
 beforeEach(() => { directory = mkdtempSync(join(tmpdir(), 'trace-crash-files-')); });
 afterEach(() => { rmSync(directory, { recursive: true, force: true }); });
 
-it('a clear of older rows keeps a crash still being saved, and a full clear removes it', () => {
+it('keeps a crash still being saved in a clear of older rows and in a full clear', () => {
   const report = vi.fn();
   writeFileSync(join(directory, 'saving.json.1.tmp'), '{}');
   writeFileSync(join(directory, 'abandoned.json.2.tmp'), '{}');
@@ -27,12 +27,13 @@ it('a clear of older rows keeps a crash still being saved, and a full clear remo
   removeCrashFiles(directory, Date.now(), report);
   expect(readdirSync(directory)).toEqual(['saving.json.1.tmp']);
 
+  writeFileSync(join(directory, 'waiting.json'), '{}');
   removeCrashFiles(directory, undefined, report);
-  expect(readdirSync(directory)).toEqual([]);
+  expect(readdirSync(directory)).toEqual(['saving.json.1.tmp']);
   expect(report).not.toHaveBeenCalled();
 });
 
-it('saves again when a clear removed the temporary file before its rename', () => {
+it('saves a crash although a full clear runs between its write and its rename', () => {
   vi.mocked(renameSync).mockImplementationOnce((from, to) => {
     removeCrashFiles(directory, undefined, () => {});
     renameSync(from, to);

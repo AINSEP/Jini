@@ -67,14 +67,7 @@ export function writeCrashFile({ directory, name, text }: { directory: string; n
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   const waiting = names(directory).filter(entry => entry.endsWith('.json'));
   if (!waiting.includes(name) && waiting.length >= MAX_WAITING_CRASHES) throw new CrashLimitError();
-  const target = join(directory, name);
-  try {
-    writeThenRename(target, text);
-  } catch (error) {
-    // A full clear in another process can remove the temporary file before its rename. Once more.
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    writeThenRename(target, text);
-  }
+  writeThenRename(join(directory, name), text);
 }
 
 /** Only a plain file: a link would read some other file, and a pipe would block the start. */
@@ -129,14 +122,12 @@ export function readWaitingCrashes(directory: string, report: (input: { error: u
   });
 }
 
-/** With `before`, a waiting crash from that time or later stays, and so does one still being saved;
- * anything unreadable goes. */
+/** A crash still being saved stays, in any clear: its writer is about to rename it, so it belongs after
+ * the clear. With `before`, a waiting crash from that time or later stays too; anything else goes. */
 function keptByClear(file: string, before: number | undefined): boolean {
-  if (before === undefined) return false;
   try {
-    // Its writer is about to rename it.
     if (file.endsWith('.tmp')) return !abandoned(file);
-    if (!file.endsWith('.json')) return false;
+    if (before === undefined || !file.endsWith('.json')) return false;
     const parsed = readCrashFile(file);
     return parsed.kind === 'newer' || (parsed.kind === 'record' && parsed.record.at >= before);
   } catch {
