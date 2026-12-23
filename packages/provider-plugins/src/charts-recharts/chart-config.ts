@@ -4,6 +4,7 @@ import { CHART_SERIES_COLORS, seriesCue, type SeriesCue } from './chart-tokens.j
  * Number display options from `ChartSpec.format` / `axes.y.format`; both fields are optional.
  * So is every option in them. */
 export interface ChartNumberFormat {
+  readonly style?: 'percent' | undefined;
   readonly locale?: string | undefined;
   readonly notation?: 'standard' | 'compact' | undefined;
   readonly precision?: number | undefined;
@@ -92,6 +93,11 @@ export function formatChartValue(
   if (value == null) return '';
   if (typeof value !== 'number') return String(value);
   // A spec-supplied notation wins over the call site's default (compact ticks, standard tooltips).
+  if (format?.style === 'percent') {
+    return new Intl.NumberFormat(format.locale ?? 'en-US', {
+      style: 'percent', maximumFractionDigits: format.precision ?? 2,
+    }).format(value);
+  }
   const effective = format?.notation ?? notation;
   return new Intl.NumberFormat(format?.locale ?? 'en-US', { notation: effective, maximumFractionDigits: fractionDigits({ precision: format?.precision, notation: effective }) }).format(value);
 }
