@@ -94,3 +94,13 @@ it('keeps chart data and slide previews to the screen', async () => {
   await expect(agentRunner(register)('deck.chart', { source })).rejects.toThrow('only from the Slides page');
   expect(ports.assets.chart).not.toHaveBeenCalled();
 });
+
+it('keeps the twenty latest versions of a deck for undo', () => {
+  const { store } = fixture();
+  let deck = store.create({ title: 'Version 0', slides: [{ layout: 'image', title: 'Photo', notes: '', image: { reference: libraryId(1), alt: '' } }] });
+  for (let n = 1; n <= 30; n += 1) deck = store.edit({ type: 'rename', id: deck.id, revision: deck.revision, title: `Version ${n}` });
+  let undone = 0;
+  for (; deck.canUndo; undone += 1) deck = store.edit({ type: 'undo', id: deck.id, revision: deck.revision });
+  expect(undone).toBe(20);
+  expect(deck.title).toBe('Version 10');
+});
