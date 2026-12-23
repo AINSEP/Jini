@@ -64,6 +64,10 @@ function withDescription(fallback: ToolApprovalPresentation, result: ReturnType<
   return { ...fallback, summary, ...(facts.length ? { facts } : {}) };
 }
 
+/** The timer pair that ends a lookup; the platform's own by default. */
+interface LookupTimers { readonly start: typeof setTimeout; readonly stop: typeof clearTimeout }
+const PLATFORM_TIMERS: LookupTimers = { start: setTimeout, stop: clearTimeout };
+
 /** Supplement the human confirmation only. Keep required facts, including durable
  * command targets, even when the lookup returns a different set of names.
  * @complexity O(n) in the input snapshot and displayed facts. */
@@ -71,17 +75,12 @@ export async function describeToolApprovalAsync(
   { input, principalId, describe, fallback }: {
     input: unknown; principalId: string; describe: ToolApprovalDescriber; fallback: ToolApprovalPresentation;
   },
-  { signal, startTimer = setTimeout, stopTimer = clearTimeout }: {
-    signal?: AbortSignal;
-    /** The timer pair that ends the lookup; the platform's own by default. */
-    startTimer?: typeof setTimeout;
-    stopTimer?: typeof clearTimeout;
-  } = {},
+  { signal, timers = PLATFORM_TIMERS }: { signal?: AbortSignal; timers?: LookupTimers } = {},
 ): Promise<ToolApprovalPresentation> {
   if (signal?.aborted) return fallback;
   const lookup = new AbortController();
   const stop = () => lookup.abort();
-  const timer = startTimer(stop, 1_500);
+  const timer = timers.start(stop, 1_500);
   signal?.addEventListener('abort', stop, { once: true });
   try {
     // The lookup may ignore cancellation. Never let it hold the card open indefinitely.
@@ -92,7 +91,7 @@ export async function describeToolApprovalAsync(
     // Lookup failures can contain private directory data. Neither log them nor return them to the caller.
     return fallback;
   } finally {
-    stopTimer(timer);
+    timers.stop(timer);
     signal?.removeEventListener('abort', stop);
   }
 }

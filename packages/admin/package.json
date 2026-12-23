@@ -852,6 +852,7 @@
         "src/react/components/truncated-table-value.tsx",
         "src/react/hooks/use-overflow-title.ts",
         "src/shell/hooks/use-content-refresh-subscription.hooks.ts",
+        "src/shell/lib/content-refresh-bus.ts",
         "src/shell/lib/shell-failure-log.ts",
         "src/shell/lib/shell-listeners.ts",
         "src/shell/lib/version-conflict.ts",
