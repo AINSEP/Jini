@@ -1,5 +1,7 @@
 /** Chat-owned copy, including labels selected through rules and runtime state. */
 export const EN = {
+  "Use memory": "Use memory",
+  "Applies to the next message in this chat.": "Applies to the next message in this chat.",
   "(no return value)": "(no return value)",
   "A confirmation is pending human response: \"{title}\". Buttons: {actions}.": "A confirmation is pending human response: \"{title}\". Buttons: {actions}.",
   "A newer message answered this": "A newer message answered this",

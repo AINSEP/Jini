@@ -66,6 +66,12 @@ export interface ChatHistoryCompactionPort {
   on: boolean; busy?: boolean; error?: string | null;
   onChange(input: { on: boolean }): void;
 }
+/** The host saves this per chat and applies it from that chat's next message. */
+export interface ChatMemoryPort {
+  on: boolean; busy?: boolean; error?: string | null;
+  onChange(input: { on: boolean }): void;
+}
+
 /** The chat settings dialog's tabs. */
 export type ChatSettingsTab = 'display' | 'permissions' | 'behavior';
 const TAB_LABELS: Record<ChatSettingsTab, string> = { display: 'Display', permissions: 'Agent permissions', behavior: 'Agent behavior' };
@@ -86,6 +92,7 @@ export function useChatSettingsView(required: {
   multipleAgents?: ChatMultipleAgentsPort | undefined;
   historyCompaction?: ChatHistoryCompactionPort | undefined;
   stopOnExit?: ChatStopOnExitPort | undefined;
+  memory?: ChatMemoryPort | undefined;
   agentHandle?: string | undefined;
 }, _optional: Record<string, never> = {}) {
   const t = required.t ?? ((key: string) => key), permissions = required.permissions;
@@ -96,8 +103,9 @@ export function useChatSettingsView(required: {
   const multipleAgents = multipleAgentsView({ port: required.multipleAgents, t, descriptionId: `${id}-multiple-agents` });
   const historyCompaction = historyCompactionView({ port: required.historyCompaction, t, descriptionId: `${id}-history-compaction` });
   const stopOnExit = stopOnExitView({ port: required.stopOnExit, t, descriptionId: `${id}-stop-on-exit` });
+  const memory = memoryView({ port: required.memory, t, descriptionId: `${id}-memory` });
   const behaviorRow = permissions.capabilities.some(item => item.tab === 'behavior');
-  const tabs = settingsTabs({ behavior: !!(alwaysOn || multipleAgents || historyCompaction || stopOnExit) || behaviorRow, t, base: required.agentHandle });
+  const tabs = settingsTabs({ behavior: [alwaysOn, multipleAgents, historyCompaction, stopOnExit, memory, behaviorRow].some(Boolean), t, base: required.agentHandle });
   return { t, permissions,
     ...activeTab({ tab, tabs }), tabs,
     setTab: (next: string) => setTab(tabs.find(entry => entry.id === next)?.id ?? 'display'),
@@ -116,6 +124,7 @@ export function useChatSettingsView(required: {
     alwaysOn,
     multipleAgents,
     stopOnExit,
+    memory,
     historyCompaction,
     capabilities: permissions.capabilities.map(item => ({ ...item, tab: item.tab ?? 'permissions', descriptionId: `${id}-${item.key}`,
       control: { label: item.label, checked: item.enabled, disabled,
@@ -172,5 +181,14 @@ function historyCompactionView({ port, t, descriptionId }: { port: ChatHistoryCo
   return { legend: t('Chat history'), label: t('Compact chat history'), checked: port.on, disabled, descriptionId,
     description: t('Shrinks the saved history of finished chats. Chats that are still running are never touched.'),
     tooltip: t(HISTORY_COMPACTION_INFO), busy: !!port.busy, saving: t('Saving…'), error: port.error ?? null,
+    onCheckedChange: ({ checked }: { checked: boolean }) => { if (!disabled) port.onChange({ on: checked }); } };
+}
+
+function memoryView({ port, t, descriptionId }: { port: ChatMemoryPort | undefined; t: (key: string) => string; descriptionId: string }) {
+  if (!port) return undefined;
+  const disabled = !!port.busy;
+  return { label: t('Use memory'), checked: port.on, disabled, descriptionId,
+    description: t('Applies to the next message in this chat.'),
+    busyLabel: disabled ? t('Saving…') : undefined, error: port.error ?? null,
     onCheckedChange: ({ checked }: { checked: boolean }) => { if (!disabled) port.onChange({ on: checked }); } };
 }

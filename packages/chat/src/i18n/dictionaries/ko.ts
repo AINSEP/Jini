@@ -1,6 +1,8 @@
 import type { ChatDictionary } from './en.js';
 
 export const KO: ChatDictionary = {
+  "Use memory": "메모리 사용",
+  "Applies to the next message in this chat.": "이 채팅의 다음 메시지부터 적용됩니다.",
   "(no return value)": "(반환값 없음)",
   "A confirmation is pending human response: \"{title}\". Buttons: {actions}.": "사용자 확인을 기다리는 중: “{title}”. 버튼: {actions}.",
   "A newer message answered this": "더 최근 메시지에서 답변했습니다",

@@ -1,6 +1,8 @@
 import type { ChatDictionary } from './en.js';
 
 export const PL: ChatDictionary = {
+  "Use memory": "Używaj pamięci",
+  "Applies to the next message in this chat.": "Obowiązuje od następnej wiadomości w tym czacie.",
   "(no return value)": "(brak wartości zwracanej)",
   "A confirmation is pending human response: \"{title}\". Buttons: {actions}.": "Potwierdzenie czeka na odpowiedź użytkownika: „{title}”. Przyciski: {actions}.",
   "A newer message answered this": "Nowsza wiadomość zawiera odpowiedź",

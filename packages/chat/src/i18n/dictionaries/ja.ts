@@ -1,6 +1,8 @@
 import type { ChatDictionary } from './en.js';
 
 export const JA: ChatDictionary = {
+  "Use memory": "メモリを使用する",
+  "Applies to the next message in this chat.": "このチャットの次のメッセージから適用されます。",
   "(no return value)": "(戻り値なし)",
   "A confirmation is pending human response: \"{title}\". Buttons: {actions}.": "確認への応答を待っています：「{title}」。ボタン：{actions}。",
   "A newer message answered this": "新しいメッセージで回答済みです",

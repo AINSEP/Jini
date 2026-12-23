@@ -1,6 +1,8 @@
 import type { ChatDictionary } from './en.js';
 
 export const TR: ChatDictionary = {
+  "Use memory": "Belleği kullan",
+  "Applies to the next message in this chat.": "Bu sohbetin bir sonraki mesajından itibaren geçerlidir.",
   "(no return value)": "(dönüş değeri yok)",
   "A confirmation is pending human response: \"{title}\". Buttons: {actions}.": "Kullanıcı onayı bekleniyor: “{title}”. Düğmeler: {actions}.",
   "A newer message answered this": "Daha yeni bir mesaj bunu yanıtladı",

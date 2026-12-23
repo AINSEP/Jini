@@ -1,6 +1,8 @@
 import type { ChatDictionary } from './en.js';
 
 export const ZH_CN: ChatDictionary = {
+  "Use memory": "使用记忆",
+  "Applies to the next message in this chat.": "从此聊天的下一条消息开始生效。",
   "(no return value)": "(无返回值)",
   "A confirmation is pending human response: \"{title}\". Buttons: {actions}.": "等待人工确认：“{title}”。按钮：{actions}。",
   "A newer message answered this": "已有更新的消息回答了此问题",

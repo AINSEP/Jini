@@ -1,6 +1,8 @@
 import type { ChatDictionary } from './en.js';
 
 export const AR: ChatDictionary = {
+  "Use memory": "استخدام الذاكرة",
+  "Applies to the next message in this chat.": "يسري على الرسالة التالية في هذه المحادثة.",
   "(no return value)": "(لا توجد قيمة إرجاع)",
   "A confirmation is pending human response: \"{title}\". Buttons: {actions}.": "بانتظار تأكيد المستخدم: «{title}». الأزرار: {actions}.",
   "A newer message answered this": "أجابت رسالة أحدث عن هذا",
