@@ -161,11 +161,12 @@ export async function fromHttpResponse({ response }: { response: Response }, opt
   return record({ status, ...vendorFields(text) }, { ...options, code: options.code || `HTTP_${status}` });
 }
 
-/** Plain text suitable for a status notice or issue report. */
+/** Plain text suitable for a status notice or issue report. The server's or vendor's own sentence
+ * leads, because notices headline the first line; with no sentence the code line leads. */
 export function failureReason({ failure }: { failure: FailureRecord }): string {
   const { code, status, vendorMessage, stderrTail, signal, exitCode, runId } = failure;
   const fields = [code, status && `HTTP ${status}`, exitCode !== undefined && `exit ${exitCode}`, signal, runId && `run ${runId}`];
-  return [fields.filter(Boolean).join(' · '), vendorMessage, stderrTail].filter(Boolean).join('\n');
+  return [vendorMessage, fields.filter(Boolean).join(' · '), stderrTail].filter(Boolean).join('\n');
 }
 
 /** Retain the operation label for existing consumers of Error.message. */
