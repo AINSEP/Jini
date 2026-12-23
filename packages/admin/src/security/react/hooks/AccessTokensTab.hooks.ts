@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { MCP_REMOVED_RESTART_MESSAGE } from '../../other-credentials.rules.js';
+import { KEY_IN_USE_MESSAGE } from '../../credential-failure.js';
 import { useController } from '../../../core/react/use-controller.js';
 import type { TabViewProps } from '@jini-ai/core/contracts/admin-module';
 import { createAccessTokensController } from '../../controllers/access-tokens.controller.js';
@@ -149,7 +150,10 @@ export function useAccessTokensTab({ permissions = [], params = {} }: TabViewPro
     sharedKeys: sharedKeysEntry({ api: ports.securityApi, permissions, t, onGranted: grantedRefresh({ host, reload }) }),
     cancelRemove() { if (!s?.saving && !o?.saving) setRemoval(null); },
     async confirmRemove() { if (!removal) return;
-      const ok = removal.type === 'access' ? await access.controller?.remove({ row: removal.row }) : await other.controller?.remove({ row: removal.row }); if (!ok) throw new Error('Unable to remove credential');
+      const ok = removal.type === 'access' ? await access.controller?.remove({ row: removal.row }) : await other.controller?.remove({ row: removal.row }); if (!ok) {
+        const reason = removal.type === 'access' ? access.controller?.getSnapshot().error : null;
+        throw new Error(reason === KEY_IN_USE_MESSAGE ? t(reason) : 'Unable to remove credential');
+      }
       setRemoval(null); },
     controller: access.controller,
   };
