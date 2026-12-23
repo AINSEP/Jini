@@ -72,13 +72,12 @@ function Step({ step, timeline, context }: { step: TreeStep; timeline: Timeline;
   const start = ((span.startedAt - from) / length) * 100;
   // A step still running reaches the end of the line.
   const width = span.durationMs === null ? 100 - start : (span.durationMs / length) * 100;
+  const database = databaseFacts(span, context).map(([label, value]) => `${translate(label)} ${value}`).join(', ');
   return (
     <li className="jini-obs-step" style={{ paddingInlineStart: `${0.75 + Math.min(depth, DEEPEST) * 0.75}rem` }}>
       <span className="jini-obs-step-name">
         {span.name} <span className="jini-obs-step-kind">{translate(KIND_WORDS.get(span.kind) ?? span.kind)}</span>
-        {databaseFacts(span, context).map(([label, value]) => (
-          <span key={label} className="jini-obs-step-kind"> {`${translate(label)} ${value}`}</span>
-        ))}
+        {database === '' ? null : <span className="jini-obs-step-kind jini-obs-step-database">{database}</span>}
       </span>
       <span className="jini-obs-step-time">
         {span.failed ? <span className="jini-obs-step-failed">{translate('Failed')} </span> : null}{took}
