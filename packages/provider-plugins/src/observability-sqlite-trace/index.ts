@@ -50,13 +50,17 @@ function optionalLaunch(optional: Readonly<Record<string, unknown>>) {
     throw new InvalidTraceProviderOption('launch must be an object');
   }
   const { appVersion, windowsRoot } = launch as Record<string, unknown>;
-  if (appVersion !== undefined && (typeof appVersion !== 'string' || !appVersion.trim() || /\p{Cc}/u.test(appVersion))) {
+  if (appVersion !== undefined && !validAppVersion(appVersion)) {
     throw new InvalidTraceProviderOption('launch.appVersion must be a non-empty version string');
   }
   if (windowsRoot !== undefined && !validWindowsRoot(windowsRoot)) {
     throw new InvalidTraceProviderOption('launch.windowsRoot must be an absolute Windows system directory');
   }
   return { launch: { appVersion, windowsRoot } };
+}
+
+function validAppVersion(value: unknown): value is string {
+  return typeof value === 'string' && !!value.trim() && !/\p{Cc}/u.test(value);
 }
 
 function validWindowsRoot(value: unknown): value is string {

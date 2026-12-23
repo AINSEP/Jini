@@ -198,7 +198,7 @@ function useDockTransport({ props, execution, locale, hooks, deps }: { props: Do
   // driven by `onMessagesChange` starts too late for the run to carry the id. See
   // `AssistantTransportFactoryOptions.ensureConversationId` for the full mechanism.
   const chats = useChatsSeam({ override: useChats }, { principalId });
-  const persistUserTurn = useCallback((conversationId: string, message: ChatMessage) =>
+  const persistUserTurn = useCallback<NonNullable<AssistantTransportInput["persistUserTurn"]>>((conversationId, message) =>
     chats.persistUserTurn({ conversationId, message }), [chats.persistUserTurn]);
   const { transport, daemonStarting } = useAssistantTransportSeam({
     agentBridge,

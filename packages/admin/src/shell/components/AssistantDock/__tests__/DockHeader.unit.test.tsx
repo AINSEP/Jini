@@ -171,7 +171,7 @@ describe("DockHeader conversation tools", () => {
   it("forwards the host's switcher extras and row filter to the conversation list", () => {
     const seen: KitConversationListProps[] = [];
     const listKit = fakeAdminKit({ chat: { ConversationList: (props: KitConversationListProps) => { seen.push(props); return null; } } });
-    const listHooks = { useConversationListView: vi.fn() };
+    const listHooks = { useT: () => (key: string) => key, useConversationListView: vi.fn() };
     const onTogglePin = vi.fn();
     const onSelectionChange = vi.fn();
     const selectionActions = <button type="button">Delete selected</button>;

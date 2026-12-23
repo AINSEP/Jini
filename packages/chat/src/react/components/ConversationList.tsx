@@ -46,7 +46,7 @@ export interface ConversationCreationActions {
 }
 
 export interface ConversationListProps {
-  hooks: ConversationListHooks;
+  hooks?: ConversationListHooks | undefined;
   selectable?: boolean;
   selectedIds?: readonly string[];
   onTogglePin?: (required: { id: string; pinned: boolean }) => void;
@@ -328,7 +328,7 @@ export function ConversationList({
   emptyState,
   pinnedRow,
   triggerLabel,
-  nativeTitle = true, hooks, report, selectable, selectedIds, onTogglePin, onSelectionChange, selectionActions,
+  nativeTitle = true, hooks = defaultConversationListHooks, report, selectable, selectedIds, onTogglePin, onSelectionChange, selectionActions,
 }: ConversationListProps, _optional = {}) {
   const t = hooks.useT();
   const view = hooks.useConversationListView({ savedConversations, activeConversationId, onSelect, onCreate, creationActions, onDelete, onRename, onSearch, confirmDelete, emptyState, t }, { report });

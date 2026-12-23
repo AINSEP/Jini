@@ -38,6 +38,12 @@ async function openMenu(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe('opening and listing', () => {
+  it('opens with the default hooks when a host supplies no overrides', async () => {
+    render(<ConversationList conversations={ITEMS} activeConversationId="c1" onSelect={vi.fn()} onCreate={vi.fn()} />);
+    await openMenu(userEvent.setup());
+    expect(screen.getByTestId('conversation-select-c1')).toHaveTextContent(ITEMS[0]!.title!);
+  });
+
   it('shows clean stored titles in the row, trigger tooltip and accessible label without renaming', async () => {
     const conversations = [{ id: 'c1', title: 'Page: **Plannie** at **plannie' }];
     const { props, user } = setup({ conversations });

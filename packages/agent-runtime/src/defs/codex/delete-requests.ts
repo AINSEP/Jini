@@ -68,8 +68,9 @@ function announcedDetailsMatch(item: Frame, params: Frame) {
 function approvalDetails(item: Frame | undefined, params: Frame, type: string): Frame | undefined {
   if (requestsAdditionalAuthority(params)) return;
   // Inspect both frames so request fields cannot mask an escalation or replace the announced action.
-  if (item && (item.type !== type || requestsAdditionalAuthority(item) || !announcedDetailsMatch(item, params))) return;
-  return { ...item, ...params, type, command: params.command ?? item?.command, changes: params.changes ?? item?.changes };
+  if (!item) return { ...params, type };
+  if (requestsAdditionalAuthority(item) || !announcedDetailsMatch(item, params)) return;
+  return { ...item, ...params, type, command: params.command ?? item.command, changes: params.changes ?? item.changes };
 }
 
 /** The request may carry only an item id. Use details announced on this owner turn alone. */
@@ -92,6 +93,7 @@ export class DeleteRequests {
     const id = String(params.itemId ?? '');
     const type = method === 'item/fileChange/requestApproval' ? 'fileChange' : 'commandExecution';
     const item = this.items.get(id);
+    if (item && item.type !== type) return false;
     this.items.delete(id);
     const request = approvalDetails(item, params, type);
     if (!request) return false;
