@@ -111,7 +111,12 @@
   background: transparent;
 }
 .jini-office-search .jini-office-input { border: 0; }
-.jini-office-search .jini-office-icon { color: var(--jini-office-muted, var(--jini-muted, GrayText)); }
+/* Native placeholder opacity compounds the muted color, especially on dark surfaces. */
+.jini-office-search .jini-office-icon,
+.jini-office-search .jini-office-input::placeholder {
+  color: var(--jini-office-muted, var(--jini-text-muted, var(--jini-muted, currentColor)));
+  opacity: 1;
+}
 
 .jini-office-button,
 .jini-office-filter {
