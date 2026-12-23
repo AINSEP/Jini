@@ -88,6 +88,14 @@ export const MCP_UI_ACTION_PLAN_META_KEY = `${JINI_MCP_UI_METADATA_PREFIX}action
  */
 export const MCP_UI_EXPIRES_AT_META_KEY = `${JINI_MCP_UI_METADATA_PREFIX}expires-at`;
 
+/**
+ * The `_meta` key holding the index of the batch item whose call raised a surface. One batched call
+ * can raise several cards and returns one list of per-item outcomes, so without it a host cannot
+ * tell which outcome belongs to which card. The daemon writes it; `McpUiSurfaceCard` in
+ * `@jini-ai/chat` reads it.
+ */
+export const MCP_UI_BATCH_ITEM_META_KEY = `${JINI_MCP_UI_METADATA_PREFIX}batch-item`;
+
 /** One action in a surface's plan — the `_meta`-safe subset of `surfaces/document.ts`'s `SurfaceAction` (no `type`: that field only affects in-frame `<form>` submission, which has no parent-DOM equivalent). */
 interface McpUiActionPlanAction {
   readonly id: string;
