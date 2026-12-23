@@ -1,5 +1,5 @@
 import { createControllerStore, describeApiError } from '@jini-ai/core/admin-runtime';
-import { queryMedia, countMediaTabs, canRestoreMedia, isRetryableMediaError } from '../rules.js';
+import { queryMedia, countMediaTabs, canRestoreMedia, canTrashMedia, isRetryableMediaError } from '../rules.js';
 import type { MediaApiPort, MediaFoldersPort } from '../ports.js';
 import type { MediaAsset, MediaQuery, UploadInput } from '../models.js';
 export interface LibraryState {
@@ -190,6 +190,14 @@ async function setQuery({ ctx, query }: { ctx: LibraryCtx; query: MediaQuery }) 
   ctx.store.set({ patch: { query, ...(library ? { items: queryMedia({ media: library, query }) } : {}) } });
   if (!library || ctx.readFailed) await load({ ctx });
 }
+async function trash({ ctx, id }: { ctx: LibraryCtx; id: string }) {
+  const { api, store } = ctx;
+  if (!canTrashMedia({ api })) {
+    store.set({ patch: { error: 'Trashing media is unavailable' } });
+    return false;
+  }
+  return write({ ctx, run: () => api.trash!({ id }, { signal: store.signal }), id });
+}
 async function restore({ ctx, id }: { ctx: LibraryCtx; id: string }) {
   const { api, store } = ctx;
   if (!canRestoreMedia({ api })) {
@@ -239,11 +247,11 @@ export function createLibraryController(
       write({ ctx, run: () => api.upload(api.folders ? { ...input, folderId: store.getSnapshot().query.folderId ?? null } : input, { alt, signal: store.signal }) }),
     // Trashing (the reversible first rung of the ladder) has no confirm step — only
     // the irreversible purge step gates on the dialog, matching the original asymmetry.
-    trash: ({ id }: { id: string }, _optional: Record<string, never> = {}) =>
-      write({ ctx, run: () => api.trash({ id }, { signal: store.signal }), id }),
+    trash: (args: { id: string }, _optional: Record<string, never> = {}) => trash({ ctx, ...args }),
     restore: (args: { id: string }, _optional: Record<string, never> = {}) => restore({ ctx, ...args }),
     requestPurge({ item }: { item: MediaAsset }, _optional: Record<string, never> = {}) {
-      if (!store.getSnapshot().busy && item.status === 'trashed')
+      // With no trash there is no first rung, so any asset may go straight to the dialog.
+      if (!store.getSnapshot().busy && (item.status === 'trashed' || !canTrashMedia({ api })))
         store.set({ patch: { pendingPurge: item } });
     },
     cancelPurge(_required: Record<string, never> = {}, _optional: Record<string, never> = {}) {

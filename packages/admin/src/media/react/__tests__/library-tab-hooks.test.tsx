@@ -129,7 +129,7 @@ describe('useLibraryTab', () => {
     const f = mount();
     await f.ready();
     act(() => f.vm().actions[2]!.onEdit!());
-    await act(async () => { await f.api.trash({ id: 'c' }); await f.api.delete({ id: 'c' }); });
+    await act(async () => { await f.api.trash!({ id: 'c' }); await f.api.delete({ id: 'c' }); });
     await act(async () => f.vm().saved());
     expect(document.activeElement).toBe(f.card('b'));
   });

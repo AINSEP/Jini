@@ -3012,6 +3012,10 @@
     {
       "id": "d3fd8719edaa",
       "reason": "Obsolete behaviour: explained why a journal row is not marked after a boot restore, which no longer happens. The kept parts (audit list, run at open) are in the new doc. Was packages/db/src/data-modules/migration-recovery.ts."
+    },
+    {
+      "id": "ff68b2fe0d1b",
+      "reason": "Rewritten in place: purge no longer always requires a trashed asset, because trash is now optional on the port."
     }
   ]
 }

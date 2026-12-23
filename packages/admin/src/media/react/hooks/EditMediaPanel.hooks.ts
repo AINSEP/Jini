@@ -12,6 +12,10 @@ export interface EditMediaPanelProps {
   readonly item: MediaAsset;
   readonly onSaved: (required?: { message?: string }) => void | Promise<void>;
   readonly onClose: () => void;
+  /** Opens with focus on the replace control rather than the title. */
+  readonly startAtReplace?: boolean;
+  /** Offered only by hosts with no trash; the caller owns the confirmation. */
+  readonly onDelete?: () => void;
 }
 /** Draft value for an edited field: pixel sizes parse, optional text clears to null when blank. */
 function draftFieldValue(key: string, value: string) {
@@ -50,17 +54,21 @@ function buildEditFields(
     },
   }));
 }
-function useAutofocusTitle({ ready }: { ready: boolean }) {
+function useAutofocus({ ready, startAtReplace }: { ready: boolean; startAtReplace: boolean }) {
   const titleRef = useRef<HTMLInputElement>(null);
+  const replaceRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     // The controller attaches after the first render. Title is initially disabled;
     // focus it once the draft is ready, rather than letting a later copy button win.
     if (!ready) return;
+    // Not preventScroll: the replace control sits last, so focusing it must scroll to it.
+    const replaceButton = startAtReplace ? replaceRef.current?.querySelector('button') : null;
+    if (replaceButton) { replaceButton.focus(); return; }
     titleRef.current?.focus({ preventScroll: true });
     const dialog = titleRef.current?.closest('dialog');
     if (dialog) dialog.scrollTop = 0;
   }, [ready]);
-  return titleRef;
+  return { titleRef, replaceRef };
 }
 function useCopyRows({ item }: { item: MediaAsset }) {
   const [copied, setCopied] = useState<Record<string, boolean>>({});
@@ -112,14 +120,14 @@ export function useEditMediaPanel(props: EditMediaPanelProps, { usePorts = useMe
   });
   const copies = useCopyRows({ item: props.item });
   const saving = !snapshot || snapshot.saving;
-  const titleRef = useAutofocusTitle({ ready: !!snapshot });
+  const { titleRef, replaceRef } = useAutofocus({ ready: !!snapshot, startAtReplace: props.startAtReplace === true });
   // Live hint ONLY: invalid attributes must never gate saving unrelated dirty metadata.
   // The server revalidates atomically and reports errors through the usual save banner.
   const parsed = parseMediaHtmlAttributes({ text: snapshot?.draft.htmlAttributes ?? '', policy: embedPolicy });
   const hint = parsed.error ? describeMediaHtmlAttributeError({ error: parsed.error }) : null;
   const fields = buildEditFields({ snapshot, controller, titleRef, hint });
   const fieldRows = [[0, 1], [2], [3, 4], [5, 6], [7], [8]].map((indexes, index) => ({ id: index, className: indexes.length > 1 ? 'jini-field-row' : 'jini-field-group-row', fields: indexes.map(i => fields[i]!) }));
-  return { ...props, snapshot, fields, fieldRows, copies, hint, saving, title: `Editing "${props.item.title}"`,
+  return { ...props, replaceRef, snapshot, fields, fieldRows, copies, hint, saving, title: `Editing "${props.item.title}"`,
     canReplace: canReplaceMedia({ api: props.api }),
     async onSave() { if (await controller?.save()) await props.onSaved(); },
     async replace({ input }: { input: UploadInput }, _optional: Record<string, never> = {}) {
