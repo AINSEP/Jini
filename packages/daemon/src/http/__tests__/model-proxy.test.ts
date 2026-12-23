@@ -1208,7 +1208,7 @@ describe('modelProxyRoutes — host-bound tool-turn runners', () => {
     }));
     const frame = (await response.text()).split('\n').find(line => line.startsWith('data: '));
     expect(JSON.parse(frame!.slice('data: '.length))).toEqual({
-      type: 'end', reason: 'output_limit', status: 'succeeded',
+      opaqueCursor: '0', kind: 'end', data: { type: 'end', reason: 'output_limit', status: 'succeeded' },
     });
   });
 

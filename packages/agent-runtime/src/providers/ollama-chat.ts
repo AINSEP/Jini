@@ -107,7 +107,7 @@ import { redactSecrets } from '@jini-ai/core';
 import { createRoleMarkerGuard, emitGuardedTextDelta } from '../role-marker-guard.js';
 import { defaultDnsLookup, pinnedFetch, validateBaseUrlResolved, type PinnedFetch } from './connection-guard.js';
 import { type DnsLookupFn } from '@jini-ai/core/contracts/agents';
-import { createTurnEndGuard, type TurnEndReason } from './turn-end-guard.js';
+import { createTurnEndGuard, providerEndEvent, type TurnEndReason } from './turn-end-guard.js';
 import { trimCharsEnd } from '@jini-ai/core/text';
 import { toolLoopVerdict, providerToolLoopExitReason, emitPendingToolUseEvents } from './tool-loop-verdict.js';
 import { openAiHeaders } from './openai-chat.js';
@@ -189,7 +189,7 @@ export type OllamaTurnEvent =
   | { readonly type: 'usage'; readonly usage: Record<string, unknown> | null }
   | { readonly type: 'fabricated_role_marker'; readonly marker: string; readonly messageId: string }
   | { readonly type: 'error'; readonly message: string; readonly code?: string }
-  | { readonly type: 'end'; readonly reason: OllamaTurnEndReason };
+  | { readonly type: 'end'; readonly reason: OllamaTurnEndReason; readonly status?: 'succeeded' };
 
 export interface OllamaTurnOptions {
   /** Required — see module doc (OD's real handler rejects a request with no apiKey). */
@@ -578,7 +578,7 @@ export async function runOllamaToolTurn(requiredArgs: Pick<OllamaTurnOptions, "a
   const maxToolTurns = options.maxToolTurns ?? DEFAULT_MAX_TOOL_TURNS;
   const executeTool = options.executeTool;
 
-  const endGuard = createTurnEndGuard<OllamaTurnEvent>({ onEvent: options.onEvent, makeEndEvent: (reason) => ({ type: 'end', reason }) });
+  const endGuard = createTurnEndGuard<OllamaTurnEvent>({ onEvent: options.onEvent, makeEndEvent: providerEndEvent });
   const emitEnd = endGuard.emitEnd;
 
   let messages = options.messages.slice();

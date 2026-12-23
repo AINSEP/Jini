@@ -96,7 +96,9 @@ describe('J5 behavior pins before cleanup', () => {
     const events: GoogleTurnEvent[] = [];
     const fetchImpl: PinnedFetch = async () => ({ ok: true, status: 200, text: async () => '', body: { async *[Symbol.asyncIterator]() { yield new TextEncoder().encode(`data: ${JSON.stringify({ candidates: [{ content: { parts }, finishReason }] })}\n\n`); } } });
     expect(await runGoogleToolTurn({ apiKey: 'fixture-key', model: 'gemini', contents: [], onEvent: event => events.push(event) }, { baseUrl: 'http://127.0.0.1', fetchImpl })).toEqual({ finishReason, toolTurns: 0 });
-    expect(events.filter(event => event.type === 'end')).toEqual([{ type: 'end', reason: end }]);
+    expect(events.filter(event => event.type === 'end')).toEqual([
+      { type: 'end', reason: end, ...(end === 'output_limit' ? { status: 'succeeded' } : {}) },
+    ]);
   });
 });
 

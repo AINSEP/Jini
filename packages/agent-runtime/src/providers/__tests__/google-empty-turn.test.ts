@@ -45,7 +45,7 @@ describe('Google empty initial turn', () => {
     });
     expect(events.filter(event => event.type === 'error')).toEqual([]);
     expect(events).toContainEqual({ type: 'usage', usage: { thoughtsTokenCount: 1024, output_tokens: 1024 } });
-    expect(events.at(-1)).toEqual({ type: 'end', reason: 'output_limit' });
+    expect(events.at(-1)).toEqual({ type: 'end', reason: 'output_limit', status: 'succeeded' });
     expect(result.toolTurns).toBe(0);
   });
 
@@ -63,7 +63,7 @@ describe('Google empty initial turn', () => {
     });
     expect(events.filter(event => event.type === 'error')).toEqual([]);
     expect(events.filter(event => event.type === 'text_delta')).toEqual([{ type: 'text_delta', delta: 'Hello!' }]);
-    expect(events.at(-1)).toEqual({ type: 'end', reason: 'output_limit' });
+    expect(events.at(-1)).toEqual({ type: 'end', reason: 'output_limit', status: 'succeeded' });
     expect(calls).toEqual([]);
     expect(events.filter(event => event.type === 'tool_use')).toEqual([]);
   });

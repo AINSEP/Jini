@@ -80,7 +80,7 @@ import { defaultDnsLookup, pinnedFetch, validateBaseUrlResolved, type PinnedFetc
 import { type DnsLookupFn } from '@jini-ai/core/contracts/agents';
 import { parseSseJsonRecord } from './sse-decode.js';
 import { decodeSseStream, type DecodedSseEvent } from '@jini-ai/core/primitives';
-import { createTurnEndGuard, type TurnEndReason } from './turn-end-guard.js';
+import { createTurnEndGuard, providerEndEvent, type TurnEndReason } from './turn-end-guard.js';
 import { createStrictToolRetry } from './openai-chat.js';
 import { type StrictToolRetryState } from './openai-chat-types.js';
 import type { ProviderToolSnapshotOptions, ProviderSchemaFallback } from './provider-tool-policy.js';
@@ -171,7 +171,7 @@ export type AnthropicTurnEvent =
   | { readonly type: 'usage'; readonly usage: Record<string, unknown> | null }
   | { readonly type: 'fabricated_role_marker'; readonly marker: string; readonly messageId: string }
   | { readonly type: 'error'; readonly message: string; readonly code?: string }
-  | { readonly type: 'end'; readonly reason: AnthropicTurnEndReason };
+  | { readonly type: 'end'; readonly reason: AnthropicTurnEndReason; readonly status?: 'succeeded' };
 
 export interface AnthropicTurnOptions {
   readonly apiKey: string;
@@ -681,7 +681,7 @@ export async function runAnthropicToolTurn(requiredArgs: Pick<AnthropicTurnOptio
   const maxToolTurns = options.maxToolTurns ?? DEFAULT_MAX_TOOL_TURNS;
   const executeTool = options.executeTool;
 
-  const endGuard = createTurnEndGuard<AnthropicTurnEvent>({ onEvent: options.onEvent, makeEndEvent: (reason) => ({ type: 'end', reason }) });
+  const endGuard = createTurnEndGuard<AnthropicTurnEvent>({ onEvent: options.onEvent, makeEndEvent: providerEndEvent });
   const emitEnd = endGuard.emitEnd;
 
   let messages = options.messages.slice();
