@@ -234,3 +234,18 @@ it('keeps OpenCode model requests and linked tool executions distinct in the tra
   ]);
   expect(sink.events.filter(event => event.kind === 'model_turn')).toMatchObject([{ model: null }]);
 });
+
+describe('a tool call run through a CLI bridge', () => {
+  it('keeps both rows but counts the call once when only the CLI result names the bridge call', () => {
+    const sink = createRecordingAiTraceSink();
+    const recorder = createAiTraceRecorder({ sink, runId: 'r', agentId: 'claude' });
+    recorder.start({});
+    recorder.observe({ type: 'tool_use', id: 'cli-1', name: 'execute_delegated_tool', input: {} });
+    recorder.observe({ type: 'tool_use', id: 'bridge-1', name: 'content.read', input: {}, toolOrigin: 'bridge' });
+    recorder.observe({ type: 'tool_result', toolUseId: 'bridge-1', content: 'refused', isError: true });
+    recorder.observe({ type: 'tool_result', toolUseId: 'cli-1', content: 'refused', isError: true, delegatedToolUseId: 'bridge-1' });
+    recorder.finish({ outcome: 'succeeded' });
+    expect(sink.events.filter((e) => e.kind === 'tool_call')).toHaveLength(2);
+    expect(sink.events.at(-1)).toMatchObject({ totals: { toolCalls: 1, toolErrors: 1 } });
+  });
+});
