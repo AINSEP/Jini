@@ -6,8 +6,8 @@ import type { TabViewProps } from '@jini-ai/core/contracts/admin-module';
 import { useMediaController } from './MediaPorts.hooks.js';
 import { createLibraryController } from '../../controllers/library.controller.js';
 import { settleFromCache, useSharedMediaLibrary } from './MediaPage.hooks.js';
-import { useMediaPorts } from './MediaPorts.hooks.js';
-import { mediaMessagesEn } from '../../messages.en.js';
+import { useMediaMessages, useMediaPorts } from './MediaPorts.hooks.js';
+import type { MediaMessages } from '../../messages.en.js';
 import { canRestoreMedia } from '../../rules.js';
 import type { MediaAsset, MediaContentTabId } from '../../models.js';
 import type { LibraryState } from '../../controllers/library.controller.js';
@@ -15,11 +15,7 @@ import type { MediaApiPort } from '../../ports.js';
 import { omitKeys } from '@jini-ai/core/records';
 type LibraryController = ReturnType<typeof createLibraryController>;
 type Announce = (required: { message: string; focus: { id: string; index: number } }) => void;
-const EMPTY_LABELS: Readonly<Record<MediaContentTabId, string>> = {
-  images: 'No images yet. Upload an image to see it here.',
-  videos: 'No videos yet. Upload a video to see it here.',
-  all: 'No media found',
-};
+const EMPTY_LABELS: Readonly<Record<MediaContentTabId, keyof MediaMessages>> = { images: 'emptyImages', videos: 'emptyVideos', all: 'empty' };
 function contentFilter({ params }: { params: TabViewProps['params'] }, _optional: Record<string, never> = {}): MediaContentTabId {
   return params.filter === 'images' || params.filter === 'videos' ? params.filter : 'all';
 }
@@ -199,6 +195,7 @@ export function useLibraryTab(
   _optional: Record<string, never> = {},
 ) {
   const filter = contentFilter({ params });
+  const t = useMediaMessages({});
   const { mediaApi, controller, snapshot } = useLibraryController({ filter });
   const gridRef = useRef<HTMLDivElement>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -212,7 +209,7 @@ export function useLibraryTab(
   const announce: Announce = ({ message, focus }) => { setSuccess(message); setFocusAfterAction(focus); };
   const actions = cardActions({ items, pendingIds, can, controller, announce, onEdit: edit.setEditing, onPreview: setLightboxIndex });
   return {
-    emptyLabel: EMPTY_LABELS[filter],
+    emptyLabel: t[EMPTY_LABELS[filter]],
     canUpload: can.canUpload,
     success,
     gridRef,
@@ -234,6 +231,6 @@ export function useLibraryTab(
     ...progressView({ snapshot, filter }),
     purgeDialog: purgeDialogView({ snapshot }),
     ...libraryWrites({ controller, can, items, gridRef, setSuccess, setFocusAfterPurge }),
-    t: mediaMessagesEn,
+    t,
   };
 }

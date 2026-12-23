@@ -89,9 +89,19 @@ export interface KitProviderProps {
   readonly kit?: ResolvedKit; readonly children: ReactNode; readonly agent?: AgentAttrsPort;
   readonly overlayContainer?: HTMLElement | null; readonly needs?: readonly KitNeeds[];
   readonly toast?: ToastService; readonly cancelLabel?: string; readonly guard?: GuardMode;
+  /** Translated defaults for every ConfirmDialog below; a dialog's own `errorLabel` or `actionAccessibleNames` still wins. */
+  readonly confirmLabels?: ConfirmLabels | undefined;
+}
+/** Text ConfirmDialog supplies itself. Omitted entries stay English. */
+export interface ConfirmLabels {
+  /** Shown when the confirmed action fails. */
+  readonly error?: string;
+  /** Accessible name of the cancel button, built from its visible label. */
+  readonly cancelAccessibleName?: (required: { cancelLabel: string }, optional?: Record<string, never>) => string;
 }
 export interface KitContextValue {
   readonly report?: Pick<Logger, 'warn' | 'error'> | undefined;
   readonly kit: ResolvedKit; readonly agent: AgentAttrsPort | undefined; readonly overlayContainer: HTMLElement | null;
   readonly toast: ToastService | undefined; readonly cancelLabel: string; readonly guard: GuardMode;
+  readonly confirmLabels?: ConfirmLabels | undefined;
 }

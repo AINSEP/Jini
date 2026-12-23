@@ -6,7 +6,7 @@ import { useKit, useOverlayContainer } from '../Kit.hooks.js';
 import { isDevelopment } from '../context.js';
 import { nativeKit } from '../native/index.js';
 import { inspectConfirm } from './guard.js';
-import type { ConfirmController, ConfirmDialogProps } from '../types.js';
+import type { ConfirmController, ConfirmDialogProps, KitContextValue } from '../types.js';
 import { useControlAttrs } from '../agent-attrs.hooks.js';
 function actionHandle({ spec }: { spec: AgentSpec | undefined }): string | false { return spec?.handle ?? false; }
 function reactConfirmationPlan({ props, attrs, cancelLabel, pending }: { props: ConfirmDialogProps; attrs: KitAttrs; cancelLabel: string; pending: boolean }) {
@@ -25,6 +25,9 @@ function actionLabel({ label, spec, fallback, explicit }: { label: string | unde
   if (label !== undefined) return label;
   if (!explicit) return fallback;
   return spec?.label ?? fallback;
+}
+function cancelAccessibleName({ context, cancelLabel }: { context: KitContextValue; cancelLabel: string }) {
+  return context.confirmLabels?.cancelAccessibleName?.({ cancelLabel }) ?? `${cancelLabel} — no action taken`;
 }
 /** Shared confirmation policy and execution; adapters may supply their existing agent-attribute port.
  * @example useConfirmController({ open, title, confirmLabel, onConfirm, onCancel }, { agent: agentAttrs })
@@ -58,12 +61,12 @@ export function useConfirmController(required: ConfirmDialogProps, optional: { a
     finally { if (mounted.current) setExecuting(false); }
   }
   return { className: required.className, open: required.open, pending, title: required.title, body: required.body, consequence: plan.consequence,
-    error: error ? createElement('p', { className: 'jini-notice jini-notice-error', role: 'alert' }, required.errorLabel ?? 'The action failed. Please try again.') : null,
+    error: error ? createElement('p', { className: 'jini-notice jini-notice-error', role: 'alert' }, required.errorLabel ?? context.confirmLabels?.error ?? 'The action failed. Please try again.') : null,
     frameAttrs: Object.freeze({ ...confirmationFrameAttrs({ props: required, attrs: baseAttrs }), id: frameId, 'data-jini-part': 'confirm.dialog', role: 'alertdialog' as const,
       'aria-labelledby': titleId, 'aria-modal': true, 'aria-busy': pending }),
     titleAttrs: { id: titleId, 'data-jini-part': 'confirm.title' } as ConfirmController['titleAttrs'],
     consequenceAttrs: { id: consequenceId, 'data-jini-part': 'confirm.consequence' } as NonNullable<ConfirmController['consequenceAttrs']>,
-    cancel: Object.freeze({ agentHandle: actionHandle({ spec: plan.cancel }), attrs: actionAttrs({ part: 'confirm.cancel', spec: plan.cancel, label: required.actionAccessibleNames?.cancel, fallbackLabel: `${plan.cancelLabel} — no action taken` }),
+    cancel: Object.freeze({ agentHandle: actionHandle({ spec: plan.cancel }), attrs: actionAttrs({ part: 'confirm.cancel', spec: plan.cancel, label: required.actionAccessibleNames?.cancel, fallbackLabel: cancelAccessibleName({ context, cancelLabel: plan.cancelLabel }) }),
       ref: cancelRef, disabled: pending, variant: 'secondary' as const, children: plan.cancelLabel,
       onPress: () => { model.requestDismiss({ reason: 'cancel-button' }); } }),
     confirm: Object.freeze({ agentHandle: actionHandle({ spec: plan.confirm }), attrs: actionAttrs({ part: 'confirm.confirm', spec: plan.confirm, label: required.actionAccessibleNames?.confirm, fallbackLabel: plan.confirmLabel }), disabled: pending, pending,

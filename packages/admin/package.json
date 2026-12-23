@@ -36,6 +36,8 @@
       "./react/testing-kit": "browser",
       "./media": "universal",
       "./media/react": "browser",
+      "./media/react/media.css": "browser",
+      "./react/data-table.css": "browser",
       "./media/adapters/http": "universal",
       "./media/adapters/memory": "universal",
       "./media/conformance": "universal",
@@ -1298,6 +1300,8 @@
     "./dist/screens/email/email.css",
     "./dist/screens/media/media.css",
     "./src/posts/*.css",
+    "./src/media/react/media.css",
+    "./src/react/data-table.css",
     "./src/shell/components/AssistantDock/dock.css"
   ],
   "main": "./dist/core/index.js",
@@ -4442,6 +4446,8 @@
     },
     "./screens/email/email.css": "./src/screens/email/email.css",
     "./screens/media/media.css": "./src/screens/media/media.css",
+    "./media/react/media.css": "./src/media/react/media.css",
+    "./react/data-table.css": "./src/react/data-table.css",
     "./screens/email/EmailProviderTab.hooks": {
       "types": "./dist/screens/email/EmailProviderTab.hooks.d.ts",
       "import": "./dist/screens/email/EmailProviderTab.hooks.js",

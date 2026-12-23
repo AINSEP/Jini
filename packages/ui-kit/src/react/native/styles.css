@@ -14,6 +14,18 @@
   border: 1px solid var(--jini-border-strong, currentColor);
 }
 
+.jini-btn.jini-btn-danger {
+  color: var(--jini-bg, #fff);
+  background: var(--jini-danger, #b42318);
+  border: 1px solid transparent;
+}
+
+.jini-btn.jini-btn-warning {
+  color: var(--jini-bg, #fff);
+  background: var(--jini-warning, #845800);
+  border: 1px solid transparent;
+}
+
 .jini-btn.jini-btn-ghost {
   color: var(--jini-text, ButtonText);
   background: transparent;
@@ -26,3 +38,72 @@
 
 /* Without this a disabled primary button looks exactly like a working one. */
 .jini-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Menu and tooltip. `:where()` keeps these at zero specificity, so any host rule wins.
+   The menu sets its own fixed position inline; without a background the page shows through it. */
+:where(.jini-row-menu) { display: inline-block; }
+:where(.jini-row-menu-trigger) {
+  display: inline-grid;
+  place-items: center;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 4px;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--jini-radius-sm, 6px);
+  cursor: pointer;
+}
+:where(.jini-row-menu-trigger:hover:not(:disabled), .jini-row-menu-trigger[aria-expanded='true']) {
+  background: var(--jini-bg-subtle, color-mix(in srgb, currentColor 10%, transparent));
+}
+:where(.jini-row-menu-trigger:disabled, .jini-row-menu-item:disabled) { opacity: 0.5; cursor: not-allowed; }
+:where(.jini-row-menu-popup) {
+  z-index: var(--jini-z-dropdown, 1000);
+  display: grid;
+  min-width: 160px;
+  max-width: min(320px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  padding: 4px;
+  color: var(--jini-text, CanvasText);
+  background: var(--jini-bg-panel, var(--jini-surface, Canvas));
+  border: 1px solid var(--jini-border-strong, var(--jini-border, GrayText));
+  border-radius: var(--jini-radius, 8px);
+  box-shadow: var(--jini-overlay-menu-shadow, 0 8px 24px rgb(0 0 0 / 0.18));
+}
+:where(.jini-row-menu-item) {
+  width: 100%;
+  padding: 7px 10px;
+  font: inherit;
+  text-align: start;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: var(--jini-radius-sm, 6px);
+  cursor: pointer;
+}
+:where(.jini-row-menu-item:hover:not(:disabled), .jini-row-menu-item:focus-visible) {
+  background: var(--jini-bg-subtle, color-mix(in srgb, currentColor 10%, transparent));
+}
+/* A menu row, not a filled button: the danger class only colours its text. */
+.jini-row-menu-item.jini-btn-danger { color: var(--jini-danger, #b42318); background: transparent; }
+.jini-row-menu-item.jini-btn-danger:is(:hover, :focus-visible):not(:disabled) { background: var(--jini-danger-bg, color-mix(in srgb, currentColor 10%, transparent)); }
+:where(.jini-row-menu-trigger, .jini-row-menu-item):focus-visible { outline: 2px solid var(--jini-accent, Highlight); outline-offset: -2px; }
+
+:where(.jini-tooltip-container) { position: relative; display: inline-block; }
+:where(.jini-tooltip) {
+  position: absolute;
+  z-index: var(--jini-z-dropdown, 1000);
+  bottom: calc(100% + 6px);
+  left: 0;
+  width: max-content;
+  max-width: 240px;
+  padding: 5px 8px;
+  font-size: var(--jini-font-size-xs, 12px);
+  color: var(--jini-overlay-tooltip-text, Canvas);
+  background: var(--jini-overlay-tooltip-bg, CanvasText);
+  border: 1px solid var(--jini-overlay-tooltip-border, transparent);
+  border-radius: var(--jini-radius-sm, 6px);
+}

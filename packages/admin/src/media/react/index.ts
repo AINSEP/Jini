@@ -1,17 +1,19 @@
 // Styling: scoped feature presentation used to travel with compiled JS (a `mediaStyles` string in
 // `media presentation`), which also overrode host dialog CSS that could accidentally display a closed
 // dialog or shrink a large media preview. Host CSS now supplies presentation and the closed-dialog
-// safeguards on jini- classes, so no style string ships from this module.
+// safeguards on jini- classes, so no style string ships from this module. Hosts may import
+// the optional `@jini-ai/admin/media/react/media.css`.
 export { useGallerySelection, type GallerySelectionImage } from './hooks/GallerySelection.hooks.js';
 import type { ComponentType, ReactNode } from 'react';
-import { createElement, Suspense } from 'react';
+import { createElement, Suspense, useMemo } from 'react';
 import { lazyOutlet } from '../../core/react/bind-react.js';
 import type { AdminInstance, AdminModuleUi, UseAdminController } from '@jini-ai/core/contracts/admin-module';
 import type { OverlayPort } from '../../react/overlays.js';
 import { mediaModule } from '../media.module.js';
 import type { MediaApiPort } from '../ports.js';
 import type { MediaPickerPort } from '../../contracts/media-picker.js';
-import { MediaPortsContext, MediaControllerContext } from './hooks/MediaPorts.hooks.js';
+import { MediaPortsContext, MediaControllerContext, MediaMessagesContext } from './hooks/MediaPorts.hooks.js';
+import { mediaMessagesEn, type MediaMessages } from '../messages.en.js';
 export type { MediaPageProps } from './hooks/MediaPage.hooks.js';
 export { useMediaPorts, MediaControllerContext } from './hooks/MediaPorts.hooks.js';
 /** The host injects the renderer helpers; this module states the contract and imports no implementation. */
@@ -74,10 +76,13 @@ function mediaPickerFactory({ overlays, useController }: { overlays: OverlayPort
     };
   };
 }
+/** The host's translated library text. Called as a hook on each render, so it can follow a language change. */
+export type UseMediaMessages = (required: Record<string, never>, optional?: Record<string, never>) => Partial<MediaMessages>;
+const useEnglishMessages: UseMediaMessages = () => mediaMessagesEn;
 /** One module factory per mounted admin scope. Tabs and even the picker are loaded on demand. */
 export function media<Page, Tab>(
   { ui, overlays }: { ui: ModuleUi<Page, Tab>; overlays: OverlayPort },
-  { headerActions }: { headerActions?: ReactNode } = {},
+  { headerActions, useMessages = useEnglishMessages }: { headerActions?: ReactNode; useMessages?: UseMediaMessages } = {},
 ) {
   const module = {
     ...mediaModule,
@@ -107,7 +112,10 @@ export function media<Page, Tab>(
     { context: MediaPortsContext },
   );
   function Provider({ admin, children }: { admin: AdminInstance; children: ReactNode }, _optional: Record<string, never> = {}) {
-    return createElement(MediaControllerContext.Provider, { value: ui.useController }, createElement(react.Provider, { admin, children }));
+    const messages = useMessages({});
+    const value = useMemo<MediaMessages>(() => ({ ...mediaMessagesEn, ...messages }), [messages]);
+    return createElement(MediaMessagesContext.Provider, { value },
+      createElement(MediaControllerContext.Provider, { value: ui.useController }, createElement(react.Provider, { admin, children })));
   }
   return Object.assign(module, { react: { ...react, Provider } });
 }
