@@ -121,9 +121,11 @@ export interface ExecutionCredentialController<TStored extends ExecutionCredenti
    *  `lib/stored-credential-endpoint.ts`'s `storedKeyIsForOtherEndpoint`; `false` until the stored
    *  view loads. */
   storedKeyIsForOtherEndpoint: boolean;
-  /** Model discovery waits for the credential read and needs a key unless its preset opts out. */
+  /** `false` only when nothing is typed and the stored key belongs to another endpoint. It says
+   *  nothing about the initial read or a missing key; {@link credentialRead} carries those. */
   canDiscoverModels: boolean;
-  /** Lets the tab distinguish initial hydration from a later edit of the stored key's endpoint. */
+  /** Forwarded to `ExecutionTab`, this holds model discovery until the initial read settles and, when
+   *  the preset requires a key, while none is stored or typed. */
   credentialRead?: { status: CredentialReadStatus; missingKey: boolean } | undefined;
   /** The "Save key" button's own save state — and the migration prompt's, which writes the same
    *  key. Never advanced by {@link saveSettings}; see {@link settingsSaveState}. */
@@ -435,7 +437,7 @@ export function useExecutionCredential<TStored extends ExecutionCredentialView>(
     apiKeyStoredExternally: effects.hasUsableKey({ apiKey: byok.apiKey, stored, baseUrl: byok.baseUrl }, {}),
     apiKeyPlaceholder,
     storedKeyIsForOtherEndpoint,
-    canDiscoverModels: credentialReadStatus !== 'pending' && !missingKey && !blocksProbe,
+    canDiscoverModels: !blocksProbe,
     credentialRead: { status: credentialReadStatus, missingKey },
     saveState,
     settingsSaveState,

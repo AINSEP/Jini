@@ -97,10 +97,12 @@ function modelDiscoveryAllowed({ config, presets, hostCanDiscoverModels, credent
   config: ExecutionConfig; presets: readonly ProviderPreset[]; hostCanDiscoverModels: boolean;
   credentialRead: ExecutionTabProps['credentialRead'];
 }): boolean {
-  if (hostCanDiscoverModels) return true;
+  // A host that forwards no read state keeps its own flag as the whole rule.
+  if (!credentialRead) return hostCanDiscoverModels;
+  if (credentialRead.status === 'pending') return false;
   // An explicitly keyless provider can discover after an empty credential read.
-  if (credentialRead?.status === 'pending' || !credentialRead?.missingKey) return false;
-  return !presetRequiresApiKey({ preset: resolveSelectedPreset({ presets, config: config.byok }) });
+  if (credentialRead.missingKey && presetRequiresApiKey({ preset: resolveSelectedPreset({ presets, config: config.byok }) })) return false;
+  return hostCanDiscoverModels;
 }
 
 /**
