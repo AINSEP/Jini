@@ -267,7 +267,7 @@ describe('runAzureToolTurn', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(events).toEqual([
-      { type: 'error', message: unsupportedParamError, code: '400' },
+      { type: 'error', message: unsupportedParamError, messageIsOutput: true, code: '400' },
       { type: 'end', reason: 'error' },
     ]);
   });

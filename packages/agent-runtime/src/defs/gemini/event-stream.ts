@@ -59,6 +59,9 @@ function handleGoogleToolUse(obj: JsonObject, onEvent: StreamEventHandler, state
   return true;
 }
 
+/** Error types whose `message` embeds the tool's own output. */
+const OUTPUT_QUOTING_ERRORS: ReadonlySet<string> = new Set(['mcp_tool_error', 'discovered_tool_execution_error']);
+
 function handleGoogleToolResult(obj: JsonObject, onEvent: StreamEventHandler): boolean {
   if (typeof obj.tool_id !== 'string') return false;
   const error = getRecord({ value: obj.error });
@@ -71,6 +74,7 @@ function handleGoogleToolResult(obj: JsonObject, onEvent: StreamEventHandler): b
     toolUseId: obj.tool_id,
     content: output,
     isError: obj.status === 'error' || Boolean(error),
+    ...(errorMessage && !OUTPUT_QUOTING_ERRORS.has(String(error?.type)) ? { errorMessage } : {}),
   });
   return true;
 }

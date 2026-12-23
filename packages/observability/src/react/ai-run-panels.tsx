@@ -58,6 +58,7 @@ function RunDetail({ context, run, close }: { context: Context; run: AiRunRow; c
           <div key={label}><dt>{translate(label)}</dt><dd>{value ?? translate('not known')}</dd></div>
         ))}
       </dl>
+      {(run.toolErrors ?? 0) > 0 ? <p className="jini-obs-note">{translate("A failed tool's output is not saved as an error message.")}</p> : null}
       {context.data.readTraceSpans === undefined ? null : (
         <>
           <h4 className="jini-obs-heading">{translate('Steps')}</h4>

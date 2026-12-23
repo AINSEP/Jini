@@ -1,7 +1,7 @@
 import { emitPendingToolUseEvents } from './tool-loop-verdict.js';
 import { redactSecrets } from '@jini-ai/core/redaction';
 import { createRoleMarkerGuard } from '../role-marker-guard.js';
-import { extractProviderErrorDetail } from './response-text.js';
+import { providerErrorDetail } from './response-text.js';
 import { pinnedFetch } from './connection-guard.js';
 import { parseSseJsonRecord } from './sse-decode.js';
 import { decodeSseStream, type DecodedSseEvent } from '@jini-ai/core/primitives';
@@ -74,9 +74,11 @@ async function requestOpenAiCompatibleStream(
     const rawText = await response.text();
     const retryOutcome = resolveOpenAiRetry({ init, status: response.status, rawText });
     if (retryOutcome) return retryOutcome;
+    const { detail, ...source } = providerErrorDetail({ rawText: rawText });
     onEvent({
       type: 'error',
-      message: redactSecrets({ input: extractProviderErrorDetail({ rawText: rawText }) }, { exactSecrets: init.redactSecretsList }),
+      ...source,
+      message: redactSecrets({ input: detail }, { exactSecrets: init.redactSecretsList }),
       code: String(response.status),
     });
     emitEnd('error');

@@ -304,7 +304,10 @@ function completeCodexMcpToolCall(item: CodexItem, onEvent: StreamEventHandler, 
   // `@jini-ai/protocol`'s delegated-result). Passing it on lets the daemon replace this echo with a
   // note once it has verified the bridge already saved the same result, as it does for Claude.
   const delegated = isError ? undefined : readDelegatedResult({ content: getRecord({ value: item.result })?.content });
+  // Only Codex's own `error` field: the result's text blocks and `structured_content` are output.
+  const errorMessage = isError ? trimmedNonBlank({ value: extractErrorMessage({ value: item.error, fallback: '' }) }) : '';
   onEvent({ type: 'tool_result', toolUseId: item.id, content, isError, ...(media.length > 0 ? { media } : {}),
+    ...(errorMessage ? { errorMessage: capToolEventText({ text: sanitizeUntrustedText({ text: errorMessage }) }) } : {}),
     ...(delegated ? { delegatedToolUseId: delegated.marker.toolUseId, delegatedResultContent: delegated.content } : {}) });
   return true;
 }

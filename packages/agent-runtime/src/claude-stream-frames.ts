@@ -397,9 +397,12 @@ export function emitAssistantErrorIfPresent({ obj, content, onEvent }: {
   onEvent: EventSink;
 }, _optional: Record<string, never> = {}): void {
   if (typeof obj.error !== 'string' || !obj.error.trim()) return;
+  // The frame's text is also sent as the reply, so it is model output; `obj.error` is not.
+  const text = assistantText({ content });
   onEvent({
     type: 'error',
-    message: assistantText({ content }) || obj.error,
+    message: text || obj.error,
+    ...(text ? { messageIsOutput: true as const } : {}),
     code: obj.error,
   });
 }

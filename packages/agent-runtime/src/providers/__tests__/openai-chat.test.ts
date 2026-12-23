@@ -192,7 +192,7 @@ describe('runOpenAiToolTurn', () => {
     vi.mocked(pinnedFetch).mockImplementation(vi.fn().mockResolvedValue({ ok: false, status: 503, body: null, text: async () => 'upstream down' }));
     const events: OpenAiTurnEvent[] = [];
     await runOpenAiToolTurn({ apiKey: 'sk', model: 'gpt-4o', messages: baseMessages, onEvent: (e) => events.push(e) });
-    expect(events[0]).toEqual({ type: 'error', message: 'upstream down', code: '503' });
+    expect(events[0]).toEqual({ type: 'error', message: 'upstream down', messageIsOutput: true, code: '503' });
   });
 
   it('reports a missing response body as an error', async () => {

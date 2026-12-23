@@ -87,7 +87,8 @@ export interface AiTraceModelTurn {
   readonly stopReason: string | null;
   readonly error: string | null;
   /** `errorContent` follows the same capture policy as prompts. `error` is a safe label outside full
-   * mode, unless the destination sets `keepsErrorText`: it is then the masked message. */
+   * mode, unless the destination sets `keepsErrorText`: it is then the masked message, at most 512
+   * characters. A message marked as output (`messageIsOutput`) stays a label. */
   readonly errorContent?: AiCapturedText | null;
   readonly errorCode?: string | null;
   /** Calls requested by this generation, including tools still pending when the turn closes. */
@@ -109,8 +110,8 @@ export interface AiTraceToolCall {
   readonly output: AiCapturedText | null;
   readonly isError: boolean;
   readonly errorClass: AiToolErrorClass | null;
-  /** A failed call's own error text, masked, for a destination that sets `keepsErrorText`. A
-   * successful call's result is never here. */
+  /** What the failed call's source said went wrong (`tool_result.errorMessage`), masked, for a
+   * destination that sets `keepsErrorText`. The call's result is never here. */
   readonly errorText?: string;
   /** Which validation boundary failed, when reported rather than inferred from prose. */
   readonly failureStage?: AiToolInputFailureStage;

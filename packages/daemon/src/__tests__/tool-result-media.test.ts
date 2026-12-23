@@ -24,7 +24,7 @@ describe('projectToolResultEvent', () => {
 
   it('preserves the canonical failure stage on pre-handler command validation errors', () => {
     const result = { executionId: 'e', status: 'failed', errorKind: 'validation', error: 'change page', failureStage: 'invalid_command_arguments' } as const;
-    expect(projectToolResultEvent({ result })).toEqual({ content: 'change page', isError: true, failureStage: 'invalid_command_arguments' });
+    expect(projectToolResultEvent({ result })).toEqual({ content: 'change page', isError: true, errorMessage: 'change page', failureStage: 'invalid_command_arguments' });
   });
 });
 

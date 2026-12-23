@@ -75,7 +75,7 @@
  */
 import { redactSecrets } from '@jini-ai/core/redaction';
 import { createRoleMarkerGuard, emitGuardedTextDelta } from '../role-marker-guard.js';
-import { extractProviderErrorDetail } from './response-text.js';
+import { providerErrorDetail } from './response-text.js';
 import { defaultDnsLookup, pinnedFetch, validateBaseUrlResolved, type PinnedFetch } from './connection-guard.js';
 import { type DnsLookupFn } from '@jini-ai/core/contracts/agents';
 import { parseSseJsonRecord } from './sse-decode.js';
@@ -170,7 +170,7 @@ export type AnthropicTurnEvent =
   | { readonly type: 'tool_result'; readonly toolUseId: string; readonly content: string | readonly AnthropicToolResultContentBlock[]; readonly isError: boolean }
   | { readonly type: 'usage'; readonly usage: Record<string, unknown> | null }
   | { readonly type: 'fabricated_role_marker'; readonly marker: string; readonly messageId: string }
-  | { readonly type: 'error'; readonly message: string; readonly code?: string }
+  | { readonly type: 'error'; readonly message: string; readonly messageIsOutput?: true; readonly code?: string }
   | { readonly type: 'end'; readonly reason: AnthropicTurnEndReason };
 
 export interface AnthropicTurnOptions {
@@ -514,9 +514,11 @@ async function resolveAnthropicResponse(
     if (retry.downgrade({ status: response.status, rawErrorText: rawText, toolNames })) {
       return openAnthropicResponseStream({ options, messages, emitEnd, retry });
     }
+    const { detail, ...source } = providerErrorDetail({ rawText: rawText });
     onEvent({
       type: 'error',
-      message: redactSecrets({ input: extractProviderErrorDetail({ rawText: rawText }) }, { exactSecrets: [options.apiKey] }),
+      ...source,
+      message: redactSecrets({ input: detail }, { exactSecrets: [options.apiKey] }),
       code: String(response.status),
     });
     emitEnd('error');

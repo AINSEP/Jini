@@ -1,4 +1,5 @@
 import { fromThrown, type FailureRecord } from '../../failure-record.js';
+import { keepTextStart } from '../../redaction-cut.js';
 /**
  * @module ai-trace/recorder
  *
@@ -41,6 +42,7 @@ interface OpenTurn {
   ttftMs: number | null;
   stopReason: string | null;
   error: string | null;
+  errorIsOutput?: boolean;
   errorCode: string | null;
   usage: AiTokenUsage | null;
   reportedCost: number | null;
@@ -114,6 +116,8 @@ interface RecorderCtx {
   lastFailure?: FailureRecord;
   lastError: string | null;
   lastErrorCode: string | null;
+  /** The last stream error's message is output (see `onError`), not something its source wrote. */
+  lastErrorIsOutput?: boolean;
   // Set by the first `status: requesting`; streams without request boundaries keep usage-closes-turn.
   requestBounded: boolean;
   started: boolean;
@@ -126,11 +130,17 @@ function capture({ c, text }: { c: RecorderCtx; text: string | null | undefined 
   return captureText({ text }, c.captureOptions);
 }
 
+/** Longest error message kept without full capture: one can quote what it failed on. */
+const ERROR_TEXT_LIMIT = 512;
+
 /** Error text is not captured content: a destination that keeps it gets it masked at every capture
- * level. `null` when none does, or there is no text. */
+ * level. Pass only what a source said was an error message, never output. `null` when no
+ * destination keeps it, or there is no text. */
 function keptErrorText(c: RecorderCtx, { text }: { text: string | null | undefined }): string | null {
   if (c.sink.keepsErrorText !== true || !text) return null;
-  return captureText({ text }, { ...c.captureOptions, mode: 'full' })?.text ?? null;
+  // Mask first, so the cut cannot break a secret into a shape the patterns miss.
+  const masked = captureText({ text }, { ...c.captureOptions, mode: 'full' })?.text;
+  return masked ? keepTextStart({ text: masked, max: ERROR_TEXT_LIMIT }) : null;
 }
 
 /** Streamed text: `full` redacts the kept text; other modes report the count without having kept it. */
@@ -251,7 +261,7 @@ function closeTurn(c: RecorderCtx): void {
   const usage = open.usage;
   const { costUsd, costSource } = resolveCost({ c, usage, reported: open.reportedCost });
   const errorContent = capture({ c, text: open.error });
-  record(c, { kind: 'model_turn', traceId: c.traceId, turnId: open.id, toolCallCount: open.toolCallCount, index: open.index, startedAt: open.startedAt, endedAt, model: c.model, input: open.index === 0 ? capture({ c, text: c.runInput }) : null, output: captureStreamed({ c, text: open.output, chars: open.outputChars }), reasoning: captureStreamed({ c, text: open.reasoning, chars: open.reasoningChars }), usage, costUsd, costSource, ttftMs: ttftOf(open), ...firstEventOf(open), stopReason: open.stopReason, error: open.error === null ? null : errorContent?.text ?? keptErrorText(c, { text: open.error }) ?? 'model_error', errorContent, errorCode: safeCode(c, { code: open.errorCode }) });
+  record(c, { kind: 'model_turn', traceId: c.traceId, turnId: open.id, toolCallCount: open.toolCallCount, index: open.index, startedAt: open.startedAt, endedAt, model: c.model, input: open.index === 0 ? capture({ c, text: c.runInput }) : null, output: captureStreamed({ c, text: open.output, chars: open.outputChars }), reasoning: captureStreamed({ c, text: open.reasoning, chars: open.reasoningChars }), usage, costUsd, costSource, ttftMs: ttftOf(open), ...firstEventOf(open), stopReason: open.stopReason, error: open.error === null ? null : errorContent?.text ?? (open.errorIsOutput ? null : keptErrorText(c, { text: open.error })) ?? 'model_error', errorContent, errorCode: safeCode(c, { code: open.errorCode }) });
   addToTotals({ c, usage, costUsd });
   c.turn = null;
   c.lastBoundary = endedAt;
@@ -283,9 +293,10 @@ function mediaSummary({ media }: { media: unknown }): { imageCount: number; imag
   return imageCount === 0 ? undefined : { imageCount, imageBytes };
 }
 
-/** A failed tool's result is its error text. A successful one's result stays a captured result. */
-function toolErrorText(c: RecorderCtx, { content, isError }: { content: string | null; isError: boolean }): { errorText?: string } {
-  const errorText = isError ? keptErrorText(c, { text: content }) : null;
+/** Only what the call's source marked as an error message. A failed call's result is still its
+ * output, saved only as captured content. */
+function toolErrorText(c: RecorderCtx, { errorMessage, isError }: { errorMessage?: string | null; isError: boolean }): { errorText?: string } {
+  const errorText = isError ? keptErrorText(c, { text: errorMessage }) : null;
   return errorText === null ? {} : { errorText };
 }
 
@@ -303,7 +314,7 @@ function countTool(c: RecorderCtx, { tool, isError }: { tool: PendingTool; isErr
   if (isError && bridgeFailed !== true) c.totals.toolErrors += 1;
 }
 
-function emitTool(c: RecorderCtx, { tool, result }: { tool: PendingTool; result: { content: string | null; isError: boolean; endedAt: number | null; failureStage?: unknown; media?: unknown; abandoned?: true } }): void {
+function emitTool(c: RecorderCtx, { tool, result }: { tool: PendingTool; result: { content: string | null; errorMessage?: string | null; isError: boolean; endedAt: number | null; failureStage?: unknown; media?: unknown; abandoned?: true } }): void {
   const content = result.content ?? '';
   const failureStage = result.isError ? readToolInputFailureStage({ stage: result.failureStage, name: tool.name, content }) : undefined;
   let errorClass: AiToolErrorClass | null = null;
@@ -381,7 +392,7 @@ function onToolResult(c: RecorderCtx, event: AgentEvent): void {
   if (!tools?.length) c.pending.delete(id);
   // Some CLI streams name the bridge call only on the result.
   const link = safeCode(c, { code: str(event.delegatedToolUseId) });
-  emitTool(c, { tool: link ? { ...tool, delegatedToolUseId: link } : tool, result: { content: typeof event.content === 'string' ? event.content : null, isError: event.isError === true, endedAt: c.now(), failureStage: event.failureStage, media: event.media } });
+  emitTool(c, { tool: link ? { ...tool, delegatedToolUseId: link } : tool, result: { content: typeof event.content === 'string' ? event.content : null, errorMessage: str(event.errorMessage), isError: event.isError === true, endedAt: c.now(), failureStage: event.failureStage, media: event.media } });
 }
 
 // CLI streams (OpenCode step_finish, pi-rpc turn_end, ...) report per-step usage with no request
@@ -407,7 +418,10 @@ function onError(c: RecorderCtx, event: AgentEvent): void {
   else delete c.lastFailure;
   c.lastError = str(event.message) ?? 'error';
   c.lastErrorCode = str(event.code);
+  // Model output, a raw response body or process output: saved only under full capture.
+  c.lastErrorIsOutput = event.messageIsOutput === true;
   const open = ensureTurn(c);
+  open.errorIsOutput = c.lastErrorIsOutput;
   open.error = c.lastError;
   open.errorCode = c.lastErrorCode;
 }
@@ -444,7 +458,13 @@ function runError(c: RecorderCtx, { outcome, error }: { outcome: AiRunOutcome; e
   const message = error?.message ?? (outcome === 'failed' ? c.lastError : null);
   if (!message) return null;
   const content = capture({ c, text: message });
-  return { message: content?.text ?? keptErrorText(c, { text: message }) ?? 'run_error', code: safeCode(c, { code: error?.code ?? c.lastErrorCode }), content };
+  return { message: content?.text ?? runMessageText(c, { message, error }) ?? 'run_error', code: safeCode(c, { code: error?.code ?? c.lastErrorCode }), content };
+}
+
+/** Below full capture: the message, unless it is the stream error that was marked as output. */
+function runMessageText(c: RecorderCtx, { message, error }: { message: string; error: RunError }): string | null {
+  const isOutput = error?.message === undefined && c.lastErrorIsOutput;
+  return isOutput ? null : keptErrorText(c, { text: message });
 }
 
 /** Keep the captured error and its redaction policy. An exit without a stream error
@@ -478,7 +498,8 @@ function traceError(c: RecorderCtx, terminal: ReturnType<typeof terminalError>, 
 
 /** A run that only its failure record explains: that record's own message, where errors are kept. */
 function withFailureText(c: RecorderCtx, terminal: ReturnType<typeof terminalError>, failure: FailureRecord | undefined): ReturnType<typeof terminalError> {
-  if (terminal !== null && terminal.message !== 'run_error') return terminal;
+  // An output message is also in that failure's `vendorMessage`.
+  if (c.lastErrorIsOutput || (terminal !== null && terminal.message !== 'run_error')) return terminal;
   const message = keptErrorText(c, { text: failure?.vendorMessage });
   if (message === null) return terminal;
   const unexplained = terminal ?? { code: safeCode(c, { code: failure?.code ?? null }), content: null };

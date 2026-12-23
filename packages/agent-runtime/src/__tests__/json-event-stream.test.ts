@@ -226,6 +226,7 @@ describe('createJsonEventStreamHandler (codex)', () => {
       toolUseId: 'item_0',
       content: 'MCP tool call requires approval, but approval policy is never',
       isError: true,
+      errorMessage: 'MCP tool call requires approval, but approval policy is never',
     });
   });
 
@@ -392,7 +393,9 @@ describe('createJsonEventStreamHandler (codex)', () => {
     expect(events).toEqual([
       // External MCP tools retain their server namespace to prevent built-in tool impersonation.
       { type: 'tool_use', id: 'mcp-failed', name: 'mcp__probe__probe_tool', input: {} },
-      { type: 'tool_result', toolUseId: 'mcp-failed', content: expected, isError: true },
+      // Only Codex's own error field is an error message; the result's blocks are output.
+      { type: 'tool_result', toolUseId: 'mcp-failed', content: expected, isError: true,
+        ...((error as { message?: string } | null)?.message?.trim() ? { errorMessage: expected } : {}) },
     ]);
   });
 
@@ -410,6 +413,7 @@ describe('createJsonEventStreamHandler (codex)', () => {
     expect(events.find(event => event.type === 'tool_result')).toEqual({
       type: 'tool_result', toolUseId: 'mcp-secret',
       content: 'TOOL_OPERATION_DENIED api_key=[redacted]', isError: true,
+      ...(source === 'error' ? { errorMessage: 'TOOL_OPERATION_DENIED api_key=[redacted]' } : {}),
     });
     expect(JSON.stringify(events)).not.toContain(secret);
     expect(JSON.stringify(events)).not.toContain('\\u001b');
@@ -1042,7 +1046,14 @@ describe('createJsonEventStreamHandler (gemini)', () => {
     const events = feed('legacy-google-stream-json', [
       { type: 'tool_result', tool_id: 'tool_8', error: { message: 'permission denied' } },
     ]);
-    expect(events[0]).toEqual({ type: 'tool_result', toolUseId: 'tool_8', content: 'permission denied', isError: true });
+    expect(events[0]).toEqual({ type: 'tool_result', toolUseId: 'tool_8', content: 'permission denied', isError: true, errorMessage: 'permission denied' });
+  });
+
+  it("takes no error message from an error type that embeds the tool's output", () => {
+    const events = feed('legacy-google-stream-json', [
+      { type: 'tool_result', tool_id: 'tool_8b', error: { type: 'mcp_tool_error', message: 'failed with: file text' } },
+    ]);
+    expect(events[0]).not.toHaveProperty('errorMessage');
   });
 
   it('stringifies a non-string tool_result output', () => {

@@ -64,6 +64,9 @@ export interface RunErrorPayload {
     readonly runId?: string;
   };
   message: string;
+  /** `message` is, or quotes, model output, a raw response body or process output. It is shown
+   * live, and a trace saves it only under full content capture. */
+  messageIsOutput?: true;
   cause?: RunProcessExitCause;
   error?: ApiError;
   /** When a spent plan limit resets, in epoch milliseconds. Absent when the agent did not say. */

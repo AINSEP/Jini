@@ -39,7 +39,7 @@ describe('SQLite run evidence', () => {
     recorder.start({});
     recorder.observe({ type: 'status', label: 'requesting', model: 'changed' });
     recorder.observe({ type: 'tool_use', name: 'read', id: 'call' });
-    recorder.observe({ type: 'tool_result', toolUseId: 'call', isError: true, content: 'ENOENT: no such file' });
+    recorder.observe({ type: 'tool_result', toolUseId: 'call', isError: true, content: 'private output', errorMessage: 'ENOENT: no such file' });
     recorder.observe({ type: 'tool_use', name: 'read', id: 'good' });
     recorder.observe({ type: 'tool_result', toolUseId: 'good', isError: false, content: 'private' });
     recorder.finish({ outcome: 'succeeded' });
@@ -47,7 +47,7 @@ describe('SQLite run evidence', () => {
     const timeline = await readTraceTimeline({ db, by: { runId: 'run' } });
     expect(timeline.run).toMatchObject([{ model: 'launch', outcome: 'succeeded', summary: 'succeeded_with_tool_errors', tool_errors: 1 }]);
     expect(JSON.stringify(timeline)).not.toContain('private');
-    // A failed call's text is error text, so it is kept; a successful result is not.
+    // A failed call's error message is kept; its output and a successful result are not.
     expect(await db.query({ sql: 'SELECT output_text FROM tool_calls ORDER BY is_error DESC' }))
       .toEqual([{ output_text: 'ENOENT: no such file' }, { output_text: null }]);
   });

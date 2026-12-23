@@ -258,8 +258,9 @@ the page, save them in the app and hand them to `observability.applyExportSettin
 
 An error goes with its message and stack. Keys, email addresses, phone numbers and home folder paths
 are masked; prompts, replies and cost are never sent. A failed model turn, tool call or agent run
-carries its masked message in the same way. A library that quotes user input inside its own
-error message would still have that input sent. An app that saves no error text (`errorText: 'type'`)
+carries its masked message in the same way, but only text its source marks as an error message: a
+failed tool's output, a raw response body and stderr are not. A library or provider that quotes user
+input inside its own error message would still have that input sent. An app that saves no error text (`errorText: 'type'`)
 sends none; `capture` has no say in it.
 
 ### Assistant tools

@@ -211,6 +211,8 @@ function stopForUnavailableBridge({ ctx, bridge, enqueueEmit, initStatus, bridge
     await lifecycle.emit({ runId, input: { event: 'error', data: {
       failure: fromChildExit({ ...probe, vendorMessage: message }, { code: MCP_BRIDGE_UNAVAILABLE, runId }),
       message, error: { code: MCP_BRIDGE_UNAVAILABLE, message, ...(details ? { details } : {}) },
+      // A failed probe's reason is a line of the bridge's stderr.
+      ...(probe && !probe.ok ? { messageIsOutput: true as const } : {}),
     } } });
   });
   if (ctx.warm) void ctx.warm.stop();

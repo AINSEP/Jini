@@ -197,6 +197,7 @@ async function executeInjectedTool({ ctx, continuation, toolUse, enqueueEmit }: 
   // Event projection removes pixels only from saved content; stdin keeps the original.
   let eventContent: string;
   let media: readonly ToolResultMediaBlock[] = [];
+  let errorMessage: string | undefined;
   // Suspend the slow-run watchdog for the duration of this daemon-awaited execution: the daemon
   // knows exactly why the run is quiet here (it dispatched the tool itself and is waiting on it),
   // so a legitimately long tool (an install, a build, a repo-wide scan) must not be mistaken for
@@ -211,8 +212,10 @@ async function executeInjectedTool({ ctx, continuation, toolUse, enqueueEmit }: 
     eventContent = projection.content;
     isError = projection.isError === true;
     media = projection.media ?? [];
+    errorMessage = projection.errorMessage;
   } catch (error) {
     content = errorMessageOf({ error });
+    errorMessage = content;
     eventContent = content;
     isError = true;
   } finally {
@@ -225,6 +228,7 @@ async function executeInjectedTool({ ctx, continuation, toolUse, enqueueEmit }: 
       toolUseId: toolUse.id,
       content: eventContent,
       ...(isError ? { isError: true } : {}),
+      ...(errorMessage ? { errorMessage } : {}),
       ...(media.length > 0 ? { media } : {}),
     },
   } });

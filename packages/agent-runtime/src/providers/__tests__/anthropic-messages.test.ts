@@ -200,7 +200,7 @@ describe('runAnthropicToolTurn', () => {
     vi.mocked(pinnedFetch).mockImplementation(vi.fn().mockResolvedValue({ ok: false, status: 500, body: null, text: async () => 'gateway exploded' }));
     const events: AnthropicTurnEvent[] = [];
     await runAnthropicToolTurn({ apiKey: 'sk-ant', model: 'claude-opus-4-8', maxTokens: 256, messages: baseMessages, onEvent: (e) => events.push(e) });
-    expect(events[0]).toEqual({ type: 'error', message: 'gateway exploded', code: '500' });
+    expect(events[0]).toEqual({ type: 'error', message: 'gateway exploded', messageIsOutput: true, code: '500' });
   });
 
   it('reports a missing response body as an error', async () => {

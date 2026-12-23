@@ -41,6 +41,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+const TURN_REPLY_LIMIT = 65_536;
+
 /** Mutable per-stream scratch shared by the handler functions below. */
 interface StreamCtx {
   onEvent: EventSink;
@@ -93,6 +95,9 @@ interface StreamCtx {
   // Set once this turn has reported an `error`, so the failed `result` that follows does not
   // report the same failure again. Cleared by every `result` frame.
   turnErrorReported: boolean;
+  // The newest reply text of this turn, so a failed `result` that only repeats the reply is
+  // marked as model output. Bounded by `TURN_REPLY_LIMIT`; cleared by every `result` frame.
+  turnReply: string;
   // When the spent plan limit resets, from the latest `rate_limit_event`.
   limitResetsAtMs: number | undefined;
 }
@@ -127,6 +132,7 @@ function createStreamCtx({ onEvent, options }: {
     duplicateArtifactCandidate: '',
     recentWriteContents: [],
     turnErrorReported: false,
+    turnReply: '',
     limitResetsAtMs: undefined,
   };
   return s;
@@ -210,6 +216,7 @@ function emitSafeText({ s, msgId, text, eventType }: {
   eventType: 'text_delta' | 'thinking_delta';
 }) {
   if (eventType === 'text_delta') {
+    s.turnReply = (s.turnReply + text).slice(-TURN_REPLY_LIMIT);
     text = stripDuplicateArtifactText(s, { text });
     if (!text) return;
   }
@@ -424,7 +431,8 @@ function emitFailedResultError(s: StreamCtx, { obj, stopReason }: { obj: Record<
   const message = typeof obj.result === 'string' ? obj.result.trim() : '';
   if (!message) return;
   const code = classifyAgentServiceFailure({ text: message }) ?? 'AGENT_EXECUTION_FAILED';
-  emitTurnError(s, { event: { type: 'error', message, code } });
+  const repeatsReply = s.turnReply.includes(message.slice(0, 200)) || s.turnReply.includes(message.slice(-200));
+  emitTurnError(s, { event: { type: 'error', message, ...(repeatsReply ? { messageIsOutput: true as const } : {}), code } });
 }
 
 function handleResultMessage(s: StreamCtx, { obj }: { obj: Record<string, unknown> }): void {
@@ -455,6 +463,7 @@ function handleResultMessage(s: StreamCtx, { obj }: { obj: Record<string, unknow
   // A capped turn already ends with its own verdict above.
   else emitFailedResultError(s, { obj, stopReason });
   s.turnErrorReported = false;
+  s.turnReply = '';
 }
 
 function handleObject(s: StreamCtx, { obj }: { obj: unknown }) {

@@ -52,6 +52,7 @@ export function runErrorPayload(data: RunErrorPayload, runId: string, secrets: r
   const { resetsAtMs } = data;
   const safePayload = {
     message, failure,
+    ...(data.messageIsOutput === true ? { messageIsOutput: true as const } : {}),
     ...(cause === undefined ? {} : { cause }),
     ...(typeof resetsAtMs === 'number' && Number.isFinite(resetsAtMs) ? { resetsAtMs } : {}),
   };

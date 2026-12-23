@@ -188,7 +188,7 @@ export type OllamaTurnEvent =
   | { readonly type: 'tool_result'; readonly toolUseId: string; readonly content: string; readonly images?: readonly string[]; readonly isError: boolean }
   | { readonly type: 'usage'; readonly usage: Record<string, unknown> | null }
   | { readonly type: 'fabricated_role_marker'; readonly marker: string; readonly messageId: string }
-  | { readonly type: 'error'; readonly message: string; readonly code?: string }
+  | { readonly type: 'error'; readonly message: string; readonly messageIsOutput?: true; readonly code?: string }
   | { readonly type: 'end'; readonly reason: OllamaTurnEndReason };
 
 export interface OllamaTurnOptions {
@@ -246,14 +246,15 @@ function ollamaRequestBody(options: OllamaTurnOptions, messages: readonly Ollama
   };
 }
 
-function extractOllamaErrorDetail(rawText: string): string {
+/** `messageIsOutput` marks the raw body, which can quote the request; `error` is the known field. */
+function extractOllamaErrorDetail(rawText: string): { detail: string; messageIsOutput?: true } {
   try {
     const parsed: unknown = JSON.parse(rawText);
-    if (isRecord(parsed) && typeof parsed.error === 'string') return parsed.error;
+    if (isRecord(parsed) && typeof parsed.error === 'string') return { detail: parsed.error };
   } catch {
     // fall through to raw text
   }
-  return rawText.slice(0, 500);
+  return { detail: rawText.slice(0, 500), messageIsOutput: true };
 }
 
 /**
@@ -429,9 +430,11 @@ async function openOllamaResponseStream(
 
   if (!response.ok) {
     const rawText = await response.text();
+    const { detail, ...source } = extractOllamaErrorDetail(rawText);
     onEvent({
       type: 'error',
-      message: redactSecrets({ input: extractOllamaErrorDetail(rawText) }, { exactSecrets: [options.apiKey] }),
+      ...source,
+      message: redactSecrets({ input: detail }, { exactSecrets: [options.apiKey] }),
       code: String(response.status),
     });
     emitEnd('error');

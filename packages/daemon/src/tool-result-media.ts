@@ -134,19 +134,26 @@ function redactToolOutput({ output }: { readonly output: unknown }): unknown {
   return output === undefined ? output : redactValue({ value: output }, { redactPii: false });
 }
 
+/** The call failed, a batch in it did not complete, or its output says it is an error. */
+function isFailedResult({ result }: { result: ToolExecutionResult }): boolean {
+  if (result.status !== 'completed') return true;
+  if ((batchOutcomeFor({ output: result.output }) ?? 'completed') !== 'completed') return true;
+  const output = { value: result.output };
+  return isNonArrayRecord(output) && output.value.isError === true;
+}
+
 /** Projects a model-safe result into the saved event: pixels occur only in `media`.
+ * `errorMessage` is set only from the executor's own error: an output flagged `isError`, or a
+ * failed batch, is the tool's output and not an error message.
  * Uses the existing serializer and status mapping; callers keep the original for the model.
  * @complexity O(n) output bytes, with O(n) transient serialization space. */
-export function projectToolResultEvent({ result }: { result: ToolExecutionResult }, _options = {}): { content: string; isError?: true; media?: readonly ToolResultMediaBlock[]; failureStage?: ToolInputFailureStage } {
+export function projectToolResultEvent({ result }: { result: ToolExecutionResult }, _options = {}): { content: string; isError?: true; media?: readonly ToolResultMediaBlock[]; failureStage?: ToolInputFailureStage; errorMessage?: string } {
   const { remainder, media } = extractResultMedia({ output: result.output });
-  const output = { value: result.output };
-  const outputFlagsError = isNonArrayRecord(output) && output.value.isError === true;
-  const isError = result.status !== 'completed'
-    || (batchOutcomeFor({ output: result.output }) ?? 'completed') !== 'completed'
-    || outputFlagsError;
+  const isError = isFailedResult({ result });
   return {
     content: resultContent({ result: { ...result, output: redactToolOutput({ output: remainder }) } }),
     ...(isError ? { isError: true } : {}),
+    ...(result.status !== 'completed' && result.error ? { errorMessage: result.error } : {}),
     ...(isError && result.failureStage ? { failureStage: result.failureStage } : {}),
     ...(media.length > 0 ? { media } : {}),
   };

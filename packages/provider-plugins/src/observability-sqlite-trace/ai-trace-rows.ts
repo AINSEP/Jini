@@ -27,8 +27,8 @@ function errorText({ message, label, settings }: { message: string | null; label
   return settings.errorText === 'redacted' ? maskErrorText({ text: message, secrets: settings.secrets, homeDir: settings.homeDir }) : label;
 }
 
-/** A failed call's result is its error text, so it is kept at every capture level while error text is
- * saved. `null` leaves the column to the capture policy. */
+/** A failed call's error message is kept at every capture level while error text is saved. Without
+ * one (its source sent only output), `null` leaves the column to the capture policy. */
 function toolFailureText({ event, settings }: { event: AiTraceToolCall; settings: AiTraceRowSettings }): string | null {
   if (!event.isError || settings.errorText !== 'redacted') return null;
   return errorText({ message: event.errorText ?? null, label: 'tool_error', settings });
@@ -102,7 +102,8 @@ function toolCall({ event, settings }: { event: AiTraceToolCall; settings: AiTra
     name: mask({ text: event.name, secrets: settings.secrets }),
     input_chars: input.chars, input_bytes: input.bytes, input_text: input.text,
     output_chars: output.chars, output_bytes: output.bytes,
-    output_text: toolFailureText({ event, settings }) ?? output.text,
+    // A captured result (full capture) wins: it is the whole output, the message only says what failed.
+    output_text: output.text ?? toolFailureText({ event, settings }),
     image_count: event.imageCount ?? null, image_bytes: event.imageBytes ?? null,
     is_error: event.isError ? 1 : 0, abandoned: Number(event.abandoned === true),
     error_class: event.errorClass, failure_stage: event.failureStage ?? null,

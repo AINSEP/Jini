@@ -64,7 +64,7 @@ export function createLostSessionWatch(
       const line = lostLine(stderr);
       if (line === undefined) return undefined;
       // Keep the CLI's text and the exit-derived failure code the run would have ended with.
-      return withResumeFailed({ message: line, failure: fromChildExit({ ...exit, vendorMessage: line }) }, sessionId);
+      return withResumeFailed({ message: line, messageIsOutput: true, failure: fromChildExit({ ...exit, vendorMessage: line }) }, sessionId);
     },
   };
 }
