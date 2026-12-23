@@ -1,6 +1,7 @@
 type FieldIndexAction = "provision" | "teardown" | "reprovision";
 import { nowIso as kernelNowIso } from "@jini-ai/core/primitives";
 import { EntityNotLiveError } from "../core/entity-liveness.js";
+import type { MutationActor } from "@jini-ai/core/contracts/events";
 import type { Clock } from "@jini-ai/core/primitives";
 import {
   ContentTypeAlreadyExistsError,
@@ -104,7 +105,7 @@ export interface IndexProvisionerPort {
 }
 
 export interface OutboxPort {
-  enqueue(event: { name: string; payload: Record<string, unknown> }): Promise<void>;
+  enqueue(event: { name: string; payload: Record<string, unknown>; actor?: MutationActor }): Promise<void>;
 }
 
 /** Optional — advances `database_write_watermark` by exactly 1 when supplied. See docs/decisions/DR-001-safe-schema-and-index-transitions.md. */

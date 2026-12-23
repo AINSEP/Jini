@@ -117,11 +117,11 @@ it("links a forward restore revision to its source and records it as system when
   const repo = postRepo();
   const first = postRow();
   const later = { ...first, updatedAt: NOW, version: 5 };
-  expect(await appendPostRevision({ repo, post: first, op: "create", attribution: { actorId: "creator" } }))
+  expect(await appendPostRevision({ repo, post: first, op: "create", attribution: { actorId: "creator", actor: { id: "creator", kind: "agent" } } }))
     .toEqual({ id: "revision-1", previousId: null });
   expect(await appendPostRevision({ repo, post: later, op: "restore", attribution: {} }, { restoredFrom: "revision-1" }))
     .toEqual({ id: "revision-2", previousId: "revision-1" });
   expect(await repo.listRevisions({ workspaceId: WORKSPACE, postId: "post-id" })).toMatchObject([
-    { id: "revision-1", actorId: "creator", seq: 4 }, { id: "revision-2", op: "restore", stateJson: later, actorId: "system", seq: 5, recordedAt: NOW, restoredFrom: "revision-1", delegatedByWorkspaceId: null, delegatedById: null },
+    { id: "revision-1", actorId: "creator", actorKind: "agent", seq: 4 }, { id: "revision-2", op: "restore", stateJson: later, actorId: "system", seq: 5, recordedAt: NOW, restoredFrom: "revision-1", delegatedByWorkspaceId: null, delegatedById: null },
   ]);
 });

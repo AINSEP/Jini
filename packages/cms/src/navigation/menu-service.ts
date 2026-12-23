@@ -1,3 +1,4 @@
+import type { MutationActor } from "@jini-ai/core/contracts/events";
 import { displaceLocation } from "./displace-location.js";
 import { buildNavigationEvent } from "./event.js";
 import { nowIso as kernelNowIso } from "@jini-ai/core/primitives";
@@ -59,6 +60,7 @@ async function enqueueEvent(required: {
   workspaceId: UUID;
   aggregateId: UUID;
   payload: Record<string, unknown>;
+  actor?: MutationActor | undefined;
 }): Promise<void> {
   await required.deps.outbox.enqueue(buildNavigationEvent(required));
 }
@@ -309,6 +311,7 @@ function menuHtmlFields(
 }
 
 export interface CreateMenuServiceInput {
+  actor?: MutationActor;
   workspaceId: UUID;
   title: string;
   slug: string;
@@ -374,6 +377,7 @@ export async function createMenu(
   await enqueueEvent({
     deps,
     name: "navigation.menu.created",
+    actor: input.actor,
     workspaceId: menu.workspaceId,
     aggregateId: menu.id,
     payload: { menuId: menu.id, slug: menu.slug },
@@ -389,6 +393,7 @@ export async function createMenu(
 export interface UpdateMenuTreeDeps extends CreateMenuDeps {}
 
 export interface UpdateMenuTreeServiceInput {
+  actor?: MutationActor;
   workspaceId: UUID;
   id: UUID;
   /** The entry `version` this edit was based on — OCC guard. */ 
@@ -520,6 +525,7 @@ export async function updateMenuTree(
   await enqueueEvent({
     deps,
     name: "navigation.menu.updated",
+    actor: input.actor,
     workspaceId: menu.workspaceId,
     aggregateId: menu.id,
     payload: { menuId: menu.id, slug: menu.slug },
@@ -543,6 +549,7 @@ export interface AssignLocationDeps {
 }
 
 export interface AssignLocationServiceInput {
+  actor?: MutationActor;
   workspaceId: UUID;
   menuId: UUID;
   locationKey: NavLocationKey;
@@ -576,6 +583,7 @@ async function assignMenuLocation(
     await enqueueEvent({
       deps,
       name: "navigation.location.unassigned",
+      actor: input.actor,
       workspaceId: input.workspaceId,
       aggregateId: displacedMenu.id,
       payload: { locationKey: input.locationKey, menuId: displacedMenu.id },
@@ -585,6 +593,7 @@ async function assignMenuLocation(
   await enqueueEvent({
     deps,
     name: "navigation.location.assigned",
+    actor: input.actor,
     workspaceId: input.workspaceId,
     aggregateId: input.menuId,
     payload: { locationKey: input.locationKey, menuId: input.menuId },
@@ -647,6 +656,7 @@ export async function assignLocation(
 export interface DeleteMenuDeps extends AssignLocationDeps {}
 
 export interface DeleteMenuServiceInput {
+  actor?: MutationActor;
   workspaceId: UUID;
   id: UUID;
   /** Force past the 409 dangling-location guard (needs `navigation.delete.force`). */ 
@@ -696,6 +706,7 @@ export async function deleteMenu(
     await enqueueEvent({
       deps,
       name: "navigation.menu.updated",
+      actor: input.actor,
       workspaceId: trashed.workspaceId,
       aggregateId: trashed.id,
       payload: { menuId: trashed.id, slug: trashed.slug },
@@ -721,6 +732,7 @@ export async function deleteMenu(
   await enqueueEvent({
     deps,
     name: "navigation.menu.deleted",
+    actor: input.actor,
     workspaceId: existing.workspaceId,
     aggregateId: existing.id,
     payload: { menuId: existing.id, slug: existing.slug },

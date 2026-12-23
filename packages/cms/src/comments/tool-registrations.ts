@@ -17,7 +17,7 @@ import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-s
  * the unexpected-key refusal as ports (`CommentsPackageToolDeps`), and adds its own search
  * vocabulary and approval policy around the registrations this file builds.
  */
-import { buildDomainRegistrations, indexCatalogById, optionalOneOf, optionalString, readToolLimit, requireInputRecord, requireNumber, requireString, type AgentToolSideEffect, type ToolExecutionContext, type ToolHandler, type ToolRegistration, resolveHostReadRefs, type HostReadVocabulary } from "@jini-ai/core";
+import { AGENT_TOOL_PRINCIPAL_KIND, buildDomainRegistrations, indexCatalogById, optionalOneOf, optionalString, readToolLimit, requireInputRecord, requireNumber, requireString, type AgentToolSideEffect, type ToolExecutionContext, type ToolHandler, type ToolRegistration, resolveHostReadRefs, type HostReadVocabulary } from "@jini-ai/core";
 // `ToolInputError` specifically: it is the marker the daemon's tool executor reads to classify a
 // rejection 400 rather than redacting it into a message-stripped 500.
 import { ToolInputError } from "@jini-ai/core";
@@ -153,6 +153,7 @@ function buildCommentsModerationHandler(
       action,
       toStatus,
       actorPrincipalId: ctx.principal.id,
+      actor: { id: ctx.principal.id, kind: AGENT_TOOL_PRINCIPAL_KIND },
       note: typeof input.note === "string" ? input.note : null,
     });
     if (!result.ok) {
@@ -377,6 +378,7 @@ const commentsTrashCommentHandler = ({ deps }: CommentsHandlerArgs): ToolHandler
     action: "trash",
     toStatus: "trash",
     actorPrincipalId: ctx.principal.id,
+    actor: { id: ctx.principal.id, kind: AGENT_TOOL_PRINCIPAL_KIND },
     actorPluginId: ASSISTANT_ACTOR_PLUGIN_ID,
     note: typeof input.note === "string" ? input.note : null,
   });

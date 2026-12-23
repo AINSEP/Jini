@@ -4,12 +4,13 @@ import { isTrashed } from "@jini-ai/core/contracts/site/soft-delete";
 import type { PostStatus } from "../core/index.js";
 import { isLiveAt } from "@jini-ai/core/scheduled-publish";
 import type { MutationActor, OutboxPort } from "@jini-ai/core/contracts/events";
-import { checkedMutationActor } from "../core/mutation-actor.js";
+import { checkedMutationActor, ledgerActorKind } from "../core/mutation-actor.js";
 import { announcePendingGoLive } from "../entries/go-live.js";
 
 /** Who a revision is attributed to; an absent actor is {@link SYSTEM_ACTOR_ID}, absent delegation `null`. */
 interface RevisionAttribution {
   actorId?: string;
+  actor?: MutationActor | undefined;
   delegatedByWorkspaceId?: UUID | null;
   delegatedById?: UUID | null;
 }
@@ -24,14 +25,15 @@ export function appendPostRevision(
   optional: { restoredFrom?: string | null } = {}
 ): Promise<PostRevisionAppendResult> {
   const { repo, post, op, attribution } = required;
+  const actorKind = ledgerActorKind(postEventActor({ actorId: attribution.actorId, actor: attribution.actor }));
   return repo.appendRevision({
     postId: post.id,
     workspaceId: post.workspaceId,
     seq: post.version,
     op,
     stateJson: post,
-    // The ledger has no kind column: the fallback is the bare id. The write's events carry a kind
-    // only when its channel vouched an actor (`postEventActor`); none is guessed here.
+    // Use the event's vouched attribution; a bare principal id carries no kind.
+    ...(actorKind === undefined ? {} : { actorKind }),
     actorId: attribution.actorId ?? SYSTEM_ACTOR_ID,
     delegatedByWorkspaceId: attribution.delegatedByWorkspaceId ?? null,
     delegatedById: attribution.delegatedById ?? null,

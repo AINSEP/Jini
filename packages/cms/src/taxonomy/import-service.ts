@@ -1,3 +1,4 @@
+import { actorKindField } from "./write-contracts.js";
 import type { MutationActor } from "@jini-ai/core/contracts/events";
 import { nowIso as kernelNowIso } from "@jini-ai/core/primitives";
 import { validateHierarchyAssignment, wouldCreateCycle } from "./validation-chain.js";
@@ -100,6 +101,7 @@ export async function importTaxonomy(
     op: "import",
     previousState: existing ? { name: existing.name, hierarchical: existing.hierarchical } : null,
     actorId: principalId,
+    ...actorKindField(actor),
     recordedAt: now,
   });
   await deps.stampWatermark({});
@@ -249,6 +251,7 @@ async function writeImportedTerm(required: {
     op: "import",
     previousState: existing ? { name: existing.name, parentId: existing.parentId } : null,
     actorId: principalId,
+    ...actorKindField(actor),
     recordedAt: now,
   });
   await deps.stampWatermark({});
