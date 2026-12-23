@@ -95,10 +95,27 @@ function growthReason({ series, at, windowMs, floorMs, growthMb, limitMb }: {
   return late - floorMb({ series, from: first.at, to: first.at + floorMs }) >= growthMb ? 'sustained-growth' : undefined;
 }
 
+/** Stay within `maxSamples` without shortening the history: fold the two neighbours that leave the
+ * smallest hole (the oldest on a tie), so spacing stays even. The pair keeps the earlier time, so the
+ * first point still marks the start of the window, and the lower reading, which is what the floors
+ * look at. The newest point is never folded.
+ * @complexity O(w) per folded point. Effects: rewrites `series`.
+ */
+function thin({ series, maxSamples }: { series: Point[]; maxSamples: number }, _options = {}): void {
+  while (series.length > maxSamples && series.length > 2) {
+    const hole = (i: number) => series[i + 2]!.at - series[i]!.at;
+    let start = 0;
+    for (let i = 1; i < series.length - 2; i++) if (hole(i) < hole(start)) start = i;
+    const earlier = series[start]!;
+    series.splice(start, 2, { at: earlier.at, rssMb: Math.min(earlier.rssMb, series[start + 1]!.rssMb) });
+  }
+}
+
 /** Small rolling windows keyed by local process identity. Gone processes are forgotten; kind
  * changes and backwards clocks reset history. Rate limiting is per process, not per process kind.
  * @param required Clock port, injected so tests advance time without waiting.
- * @param options Thresholds and caps. Overflow drops oldest observations; it cannot grow memory.
+ * @param options Thresholds and caps. Past `maxSamples`, neighbouring points are folded together, so
+ * the history still spans the window at any reading interval; it cannot grow memory.
  * @returns observe and reset, with no sampler, timers, I/O or provider dependencies.
  * @complexity O(p*w) per observation; O(min(p,maxProcesses)*maxSamples) retained state.
  */
@@ -124,6 +141,8 @@ export function createMemoryGrowthDetector({ now }: { now: () => number }, {
   function append({ history, at, rssBytes }: { history: History; at: number; rssBytes: number }, _options = {}): void {
     history.series.push({ at, rssMb: rssBytes / MB });
     while (history.series.length > 1 && history.series[1]!.at <= at - windowMs) history.series.shift();
+    thin({ series: history.series, maxSamples });
+    // Only a cap under two points leaves anything to drop.
     history.series = history.series.slice(-maxSamples);
   }
   return {

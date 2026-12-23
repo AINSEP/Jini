@@ -115,7 +115,29 @@ test('kind changes/gone processes reset histories; duplicate IDs and changing fl
   const warnings = detector.observe({ processes: [row(1, 2400, 'server'), row(2, 2400), row(3, 2400)] });
   expect(warnings).toHaveLength(2);
   expect(warnings[1]!.series).toHaveLength(3);
-  expect(warnings[1]!.series[0]!.at).toBe(45 * MINUTE);
+  // The cap folds points together; it does not move the start of the history forward.
+  expect(warnings[1]!.series[0]!.at).toBe(5 * MINUTE);
+});
+
+/** One reading every 30 seconds for 61 minutes, the usual sampling rate. */
+function sampleEveryHalfMinute(detector: (now: () => number) => ReturnType<typeof createMemoryGrowthDetector>, rssMb: (i: number) => number) {
+  let at = 0;
+  const instance = detector(() => at);
+  return Array.from({ length: 123 }, (_, i) => {
+    at = i * (MINUTE / 2);
+    return instance.observe({ processes: [row(1, rssMb(i))] });
+  }).flat();
+}
+
+test('more readings than the cap still span the window, so a steady rise warns once and a sawtooth does not', () => {
+  const rise = (i: number) => 1000 + i * 5;
+  const warnings = sampleEveryHalfMinute(now => createMemoryGrowthDetector({ now }), rise);
+  expect(warnings.map(warning => warning.reason)).toEqual(['sustained-growth']);
+  expect(warnings[0]!.series[0]).toEqual({ at: 0, rssMb: 1000 });
+  expect(sampleEveryHalfMinute(now => createMemoryGrowthDetector({ now }), i => 1000 + (i % 6) * 100)).toEqual([]);
+  // A warning on every reading shows what is stored each time.
+  const every = sampleEveryHalfMinute(now => createMemoryGrowthDetector({ now }, { limitMb: 0, rateLimitMs: 0 }), rise);
+  expect(Math.max(...every.map(warning => warning.series.length))).toBe(64);
 });
 
 test('aggregates sampled heap across processes without treating missing readings as sampled heap', () => {
