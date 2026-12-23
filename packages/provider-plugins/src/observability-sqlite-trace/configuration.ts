@@ -37,11 +37,12 @@ function captureOf({ value }: { value: unknown }): AiContentCapture {
   throw new TypeError("capture must be 'off', 'metadata' or 'full'");
 }
 
-/** Unset stays unset, so the store follows `capture`; the settings form saves `''` for that. */
+/** Unset stays unset, so the store follows `capture`; the settings form saves `'capture'` for that,
+ * and an empty value means the same. */
 function errorTextOf({ value }: { value: unknown }): TraceErrorText | undefined {
-  if (value === undefined || value === '') return undefined;
+  if (value === undefined || value === '' || value === 'capture') return undefined;
   if (value === 'type' || value === 'redacted') return value;
-  throw new TypeError("errorText must be 'type' or 'redacted'");
+  throw new TypeError("errorText must be 'capture', 'type' or 'redacted'");
 }
 
 class SqliteTraceDbFilterConfigError extends RangeError {

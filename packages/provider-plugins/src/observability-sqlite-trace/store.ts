@@ -8,7 +8,7 @@ import type { AiContentCapture, AiTraceEvent, AiTracePayloadSizes } from '@jini-
 import type { TraceClearRequest, TraceClearResult } from '@jini-ai/core/contracts/observability';
 import type { ErrorOrigin, FatalCrashReporter, ObservabilitySignalSink } from '@jini-ai/core/contracts/observability-module';
 import type { OpenSqliteTraceDatabase, ResourceSampleRecord, SqliteTraceDatabase, SqliteTraceTags, SpanEnd, SpanStart, TraceErrorRecord } from './contract.js';
-import { aiTraceStatement, failureStatement, fillRunModel, turnPayloadStatement } from './ai-trace-rows.js';
+import { aiTraceStatement, failureStatement, fillRunModel, turnPayloadStatement, type AiTraceRowSettings } from './ai-trace-rows.js';
 import { errorStatement, resourceSampleStatement, spanEndStatement, spanStartStatement } from './observability-rows.js';
 import { createResourceSampler, type ResourceSampler, type ResourceSamplerOptions } from './resource-sampler.js';
 import { createRetentionMaintenance, type TraceRetention } from './retention.js';
@@ -192,6 +192,45 @@ function openSampler(sampling: ResourceSamplerOptions | undefined, { record, onF
   return createResourceSampler({ ...sampling, record, ...(reporter === undefined ? {} : { onFailure: reporter }) });
 }
 
+interface AiRecording {
+  queue: ReturnType<typeof createWriteQueue>; settings: AiTraceRowSettings; sampler: ResourceSampler | undefined;
+}
+
+/** Writes one AI event's rows, then tells the sampler about the run boundary it marks. */
+function aiEventRecorder({ queue, settings, sampler }: AiRecording) {
+  return (event: AiTraceEvent): void => {
+    queue.writeGroup(() => {
+      const row = aiTraceStatement({ event, settings });
+      // Full capture persists the structured failure alongside its terminal row.
+      if (event.kind === 'run_finished' && event.outcome === 'failed' && keepsFailure(settings) && event.error?.failure) {
+        return [row, failureStatement({ event, failure: event.error.failure, settings })];
+      }
+      // A model turn and its inferred run metadata must be admitted and committed together.
+      return event.kind === 'model_turn' && typeof event.model === 'string' && event.model.trim()
+        ? [row, fillRunModel({ event, settings })] : [row];
+    });
+    // Sampler context is already normalized by admission and is passed directly to its row writer.
+    if (event.kind === 'run_started') sampler?.runStarted({ traceId: event.traceId, runId: event.runId });
+    else if (event.kind === 'model_turn') sampler?.turnEnded({ traceId: event.traceId, turnId: event.turnId });
+    else if (event.kind === 'run_finished') sampler?.runEnded({ traceId: event.traceId });
+  };
+}
+
+/** The store's AI-run half: events, turn starts and the payload sizes reported for a turn. */
+function aiRecordingPorts({ queue, settings, sampler, ids, admit, report }: AiRecording & {
+  ids: ReturnType<typeof createTraceIdentifiers>; admit: ReturnType<typeof admitIdentifiers>; report: FailureReporter;
+}): Pick<SqliteTraceStore, 'recordAiTrace' | 'turnStarted' | 'recordTurnPayload'> {
+  const recordEvent = admit(ids.event, aiEventRecorder({ queue, settings, sampler }));
+  return {
+    recordAiTrace: ({ event }) => recordEvent(event),
+    turnStarted: admit(ids.turn<{ traceId: string; turnId: string }>, input => sampler?.turnStarted(input)),
+    recordTurnPayload: admit(ids.turn<AiTracePayloadSizes>, input => {
+      // An IDs-only report has no SQL assignments to enqueue.
+      if (hasPayloadMeasurements(input, report)) queue.write(() => turnPayloadStatement({ payload: input, settings }));
+    }),
+  };
+}
+
 /** Absent follows `capture`, as stores did before the option: only full capture keeps error messages. */
 function appliedErrorText({ errorText, capture }: { errorText: TraceErrorText | undefined; capture: AiContentCapture }): TraceErrorText {
   return errorText ?? (capture === 'full' ? 'redacted' : 'type');
@@ -251,22 +290,6 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
   const sampler = openSampler(optional.resourceSampling, {
     record: sample => queue.write(() => resourceSampleStatement({ input: sample, settings })), onFailure: optional.onFailure,
   });
-  const recordEvent = admit(ids.event, event => {
-    queue.writeGroup(() => {
-      const row = aiTraceStatement({ event, settings });
-      // Full capture persists the structured failure alongside its terminal row.
-      if (event.kind === 'run_finished' && event.outcome === 'failed' && keepsFailure(settings) && event.error?.failure) {
-        return [row, failureStatement({ event, failure: event.error.failure, settings })];
-      }
-      // A model turn and its inferred run metadata must be admitted and committed together.
-      return event.kind === 'model_turn' && typeof event.model === 'string' && event.model.trim()
-        ? [row, fillRunModel({ event, settings })] : [row];
-    });
-    // Sampler context is already normalized by admission and is passed directly to its row writer.
-    if (event.kind === 'run_started') sampler?.runStarted({ traceId: event.traceId, runId: event.runId });
-    else if (event.kind === 'model_turn') sampler?.turnEnded({ traceId: event.traceId, turnId: event.turnId });
-    else if (event.kind === 'run_finished') sampler?.runEnded({ traceId: event.traceId });
-  });
   const launchId = optional.launch === undefined ? null : currentLaunchId();
   const signalSettings = { ...settings, launchId };
   const factSettings = { ...signalSettings, appRoot: required.appRoot, minifiedOrigins: required.minifiedOrigins };
@@ -290,16 +313,11 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     capture,
     errorText,
     tags: settings.tags,
-    recordAiTrace: ({ event }) => recordEvent(event),
-    turnStarted: admit(ids.turn<{ traceId: string; turnId: string }>, input => sampler?.turnStarted(input)),
+    ...aiRecordingPorts({ queue, settings, sampler, ids, admit, report }),
     recordSpan: admit(ids.span, input => queue.write(() => spanStartStatement({ input, settings }))),
     finishSpan: admit(ids.spanEnd, input => queue.write(() => spanEndStatement({ input, settings }))),
     recordError: input => writeError(input) ?? false,
     recordResourceSample: admit(ids.sample, input => queue.write(() => resourceSampleStatement({ input, settings }))),
-    recordTurnPayload: admit(ids.turn<AiTracePayloadSizes>, input => {
-      // An IDs-only report has no SQL assignments to enqueue.
-      if (hasPayloadMeasurements(input, report)) queue.write(() => turnPayloadStatement({ payload: input, settings }));
-    }),
     flush: queue.flush,
     clear: request => queue.use(db => clearEverything(db, { request, path: required.path, report })),
     droppedWrites: queue.droppedWrites,

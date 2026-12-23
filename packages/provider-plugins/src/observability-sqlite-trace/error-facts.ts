@@ -61,6 +61,18 @@ export function errorFactStatements({ errorId, facts, origin, synthetic, occurre
   })];
 }
 
+/** Errors from a minified origin keep no code locations, so they group by operation. */
+function keptLocations({ found, origin, minifiedOrigins, text }: {
+  found: readonly ErrorLocation[]; origin: ErrorOrigin | undefined;
+  minifiedOrigins: readonly ErrorOrigin[] | undefined;
+  text: (value: string | null, max: number) => string | null;
+}): readonly ErrorLocation[] {
+  if (origin !== undefined && (minifiedOrigins?.includes(origin) ?? false)) return [];
+  return found.map(location => ({
+    file: text(location.file, 512) ?? '', line: location.line, functionName: text(location.functionName, 256),
+  }));
+}
+
 /**
  * The facts of one reported error, read from the raw value now, before it can change. Nothing is
  * returned for a record that carries neither the value nor an origin. Never throws: `crashFacts`
@@ -72,10 +84,9 @@ export function reportedErrorFacts(input: TraceErrorRecord, settings: ErrorFactS
   const text = (value: string | null | undefined, max = 128): string | null => (value === null || value === undefined
     ? null : label(maskErrorText({ text: value, secrets, homeDir: settings.homeDir }), max));
   const found = crashFacts(input.thrown, settings.appRoot, value => mask({ text: value, secrets }));
-  const minified = input.origin !== undefined && (settings.minifiedOrigins?.includes(input.origin) ?? false);
-  const locations = minified ? [] : found.locations.map(location => ({
-    file: text(location.file, 512) ?? '', line: location.line, functionName: text(location.functionName, 256),
-  }));
+  const locations = keptLocations({
+    found: found.locations, origin: input.origin, minifiedOrigins: settings.minifiedOrigins, text,
+  });
   return errorFactStatements({
     errorId: input.errorId, origin: text(input.origin), synthetic: input.synthetic ?? false,
     occurredAt: input.occurredAt, tags: settings.tags, launchId: settings.launchId,

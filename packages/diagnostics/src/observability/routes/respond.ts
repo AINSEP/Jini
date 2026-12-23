@@ -18,12 +18,13 @@ export interface RouteDefinition {
 /** A request that cannot be served, with the text and code the caller is given. */
 export class RouteRefusal extends Error {
   readonly status: number;
-  readonly code: string;
+  /** What the caller is told: the code and text this refusal's author wrote. */
+  readonly answer: ServerApiError;
 
   constructor({ status, code, message }: { status: number; code: string; message: string }) {
     super(message);
     this.status = status;
-    this.code = code;
+    this.answer = { code, message };
   }
 }
 
@@ -48,7 +49,7 @@ function typedCode(error: unknown): string | undefined {
 }
 
 function failureAnswer({ error, route, onError }: { error: unknown; route: RouteDefinition; onError: ObservabilityRouteFailure | undefined }): Response {
-  if (error instanceof RouteRefusal) return refusal({ status: error.status, error: { code: error.code, message: error.message } });
+  if (error instanceof RouteRefusal) return refusal({ status: error.status, error: error.answer });
   const code = typedCode(error);
   const message = error instanceof Error && code !== undefined ? error.message : `The observability route '${route.id}' failed.`;
   // A store that refuses a value it was asked for (a limit over its own maximum) is the caller's to fix.

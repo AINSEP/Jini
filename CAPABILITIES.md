@@ -1687,11 +1687,15 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `@jini-ai/diagnostics/observability` | Correlate renderer faults to an operation within the admitted owner and window, then acknowledge the stored incident. | `createRendererFaultRelay`, `handleRendererFaultV1`, `RendererOperationContext`, `RendererFaultScope`, `RendererFaultHandlerPorts` |
 | `@jini-ai/diagnostics/log-file` | Flush rotating incident records before acknowledging writes and report storage failures to the caller. | `createDurableIncidentFileSink`, `DurableIncidentFileSink`, `IncidentLogMetadata`, `IncidentWriteError` |
 | `@jini-ai/diagnostics/redaction/secrets-only` | Apply the strict secret redaction policy inside a page with JSON-safe rule data. | `pageSecretRedactionRules`, `redactPageSecretText` |
+| `@jini-ai/diagnostics/observability/server` | Add observability to an app in one call: open its trace store with no message content by default, sample memory and processor use and notice event-loop freezes. Search for tracing, monitoring, error tracking or performance page. | `createObservabilityServer`, `ObservabilityServer`, `ObservabilityServerOptions` |
+| `@jini-ai/diagnostics/observability/routes` | Serve what the trace store reads over HTTP from any server, with an optional clear route and a bounded route for browser measurements. | `mountObservabilityRoutes`, `ObservabilityRoutesOptions` |
+| `@jini-ai/diagnostics/observability/client` | Read those routes from a page. A failed request keeps the server's text, code and error id. | `createObservabilityClient`, `ObservabilityRequestError` |
+| `@jini-ai/diagnostics/observability/react` | Show the observability page in React (slow pages and queries, AI models and tokens, jobs, errors); style it with `@jini-ai/diagnostics/observability/react/styles.css`. | `ObservabilityPage`, `ObservabilityPageProps`, `DEFAULT_RANGES` |
 
 | Prefix | Subpaths |
 |---|---|
 |`.`|`browser-diagnostics` `console-tee` `domain-dns` `local-text` `log-file` `observability` `web-evidence`|
-|`observability`|`node` `tool-registrations`|
+|`observability`|`client` `node` `react` `react/styles.css` `routes` `server` `tool-registrations`|
 |`redaction`|`repo-secret-scan` `repo-secret-scan.node` `secrets-only`|
 |`server-logs`|`agent-tools` `read-server-logs` `tool-registrations`|
 |`tool-audit`|`repo` `repo.memory` `tool-gaps.repo` `tool-registrations`|
