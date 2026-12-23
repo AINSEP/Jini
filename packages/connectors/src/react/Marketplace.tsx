@@ -44,6 +44,21 @@ function registryFailure(cause: unknown): ConnectorError {
   return new ConnectorError({ code: 'CONNECTOR_REGISTRY_UNAVAILABLE', message: 'Could not load Marketplace results from the MCP Registry' });
 }
 
+function RegistryFailure({ error, copy, errorText, onRetry }: {
+  error: ConnectorError | undefined;
+  copy: ResolvedConnectorsCopy;
+  errorText: ConnectorErrorText | undefined;
+  onRetry: () => void;
+}) {
+  if (error === undefined) return null;
+  return (
+    <div className="jini-connectors-page__error">
+      <ConnectorFailure error={error} errorText={errorText} />
+      <button type="button" onClick={onRetry}>{copy.retryAction}</button>
+    </div>
+  );
+}
+
 export function Marketplace({
   folder,
   registry,
@@ -65,6 +80,8 @@ export function Marketplace({
   const [cursor, setCursor] = useState<string>();
   const [busy, setBusy] = useState(true);
   const [failure, setFailure] = useState<ConnectorError>();
+  // Retry re-reads the same query and page, so it needs a change of its own to run the read again.
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -86,7 +103,7 @@ export function Marketplace({
       );
     }, 180);
     return () => { active = false; clearTimeout(timer); };
-  }, [client, search, cursor]);
+  }, [client, search, cursor, attempt]);
 
   const next = pages.at(-1)?.nextCursor;
   const listings = marketplaceListings({ curated, folder: folderRows, registry: pages.flatMap((page) => page.listings), search });
@@ -100,7 +117,11 @@ export function Marketplace({
           setBusy(true);
           setSearch(event.target.value);
         }} />
-      <ConnectorFailure error={failure} errorText={errorText} />
+      <RegistryFailure error={failure} copy={copy} errorText={errorText} onRetry={() => {
+        setBusy(true);
+        setFailure(undefined);
+        setAttempt((previous) => previous + 1);
+      }} />
       <FolderFailures rows={folderRows} errorText={errorText} />
       {busy ? <p role="status">{copy.loadingState}</p> : null}
       {renderListings(listings)}

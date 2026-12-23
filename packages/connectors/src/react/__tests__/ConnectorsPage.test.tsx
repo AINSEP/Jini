@@ -579,3 +579,41 @@ describe('host gaps', () => {
     expect(screen.getByRole('heading', { name: 'Notes' })).toBeDefined();
   });
 });
+
+describe('failures that must not look like an empty result', () => {
+  it('does not claim nothing is added when the installed list cannot be read', async () => {
+    const installer = fakeInstaller({ list: vi.fn(async () => { throw new Error('down'); }) });
+    render(<ConnectorsPage catalog={fakeCatalog()} installer={installer} copy={copy} />);
+    await screen.findByRole('alert');
+    expect(screen.queryByText('No connectors added yet')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeDefined();
+  });
+
+  it('retries a failed registry search', async () => {
+    const found = listing({ id: 'registry-only', title: 'Registry only', source: 'registry' });
+    const registry = {
+      list: vi.fn()
+        .mockRejectedValueOnce(new Error('down'))
+        .mockResolvedValue({ listings: [found], nextCursor: null, stale: false, dropped: 0 }),
+    };
+    render(<ConnectorsPage catalog={fakeCatalog()} installer={fakeInstaller()} copy={copy} marketplace={{ registry }} />);
+    openAdd();
+    fireEvent.click(await within(addDialog()).findByRole('button', { name: 'Retry' }));
+    await within(addDialog()).findByRole('heading', { name: 'Registry only' });
+    expect(within(addDialog()).queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('adding by address', () => {
+  it('sends an address once while its connect is running', async () => {
+    const installer = fakeInstaller({ connect: vi.fn(() => new Promise<never>(() => undefined)) });
+    page({ installer });
+    const input = screen.getByLabelText(copy.pasteUrlLabel);
+    fireEvent.change(input, { target: { value: 'https://mcp.example/sse' } });
+    fireEvent.submit(input.closest('form')!);
+    const button = input.closest('form')!.querySelector('button[type="submit"]') as HTMLButtonElement;
+    await waitFor(() => expect(button.disabled).toBe(true));
+    fireEvent.submit(input.closest('form')!);
+    expect(installer.connect).toHaveBeenCalledTimes(1);
+  });
+});
