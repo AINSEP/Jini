@@ -60,7 +60,7 @@ describe('ComposerDiscoveryMenu', () => {
     const trigger = screen.getByRole('button', { name: 'Add context' });
     expect(trigger).toHaveFocus();
     await user.keyboard('{Enter}');
-    const first = screen.getByRole('menuitem', { name: 'MCP servers' });
+    const first = screen.getByRole('menuitem', { name: /^MCP servers/ });
     expect(first).toHaveFocus();
     await user.keyboard('{ArrowDown}');
     const more = screen.getByRole('menuitem', { name: 'More' });
