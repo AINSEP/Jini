@@ -44,6 +44,8 @@ export interface AgentSummary {
   readonly id: string;
   readonly name: string;
   readonly available?: boolean;
+  /** Set by a host to list a retired runtime with this explanation. Without it a retired runtime is not sent. */
+  readonly retiredReason?: string;
   readonly version?: string | null;
   readonly authStatus?: 'ok' | 'missing' | 'unknown';
   readonly models?: readonly AgentModelSummary[];
@@ -89,9 +91,9 @@ export const agentListRoute = defineJsonRoute<void, AgentListResponse, AgentsHtt
 /** `POST /api/agents/rescan` — explicit state refresh, protected by the local same-origin gate. */
 export const agentRescanRoute = defineJsonRoute<void, AgentListResponse, AgentsHttpDeps>({ method: 'post', path: '/api/agents/rescan', parse: () => ok({ value: undefined }), handle: async ({ input: _input, deps }) => ok({ value: { agents: activeAgents(await (deps.rescanAgents ?? deps.listAgents)()) } }) }, { requireSameOrigin: true });
 
-/** Retired CLI inventories can survive in a host cache; never advertise them over this route. */
+/** Retired CLI inventories can survive in a host cache, so they are sent only when the host says why they are listed. */
 function activeAgents(agents: readonly AgentSummary[]): readonly AgentSummary[] {
-  return agents.filter((agent) => !isRetiredAgentId({ id: agent.id }));
+  return agents.filter((agent) => Boolean(agent.retiredReason) || !isRetiredAgentId({ id: agent.id }));
 }
 
 /** The read and explicit-rescan agent discovery routes as data; the rescan sits behind the same-origin gate its spec declares. */

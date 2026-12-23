@@ -1,3 +1,4 @@
+import type { AssistantReplyRedactionOptions } from '../assistant-reply-redaction.js';
 import type { RunIdPolicy } from "../../core/durable-runs/ports.js";
 import type { ChatOwnerScope, ChatStore } from "../ports.js";
 import { createSqliteChatStore } from "../sqlite/index.js";
@@ -49,12 +50,12 @@ function repairLegacyTurnOrder({ messages, isDaemonRunId }: { messages: ChatMess
  */
 export function createChatHistoryStore<DB extends ChatDatabase>(
   { kernel: hostKernel, scope, isDaemonRunId }: { kernel: ChatKernel<DB>; scope: ChatOwnerScope; isDaemonRunId: RunIdPolicy },
-  { now = Date.now }: { now?: () => number } = {},
+  { now = Date.now, ...redaction }: { now?: () => number } & AssistantReplyRedactionOptions = {},
 ): ChatStore {
   const kernel = chatKernelTables<DB, ChatDatabase>({ kernel: hostKernel }, {});
   const required = { kernel, scope, clock: { nowMs: now } };
   const createStore = storeFactory(kernel.transport);
-  const store = createStore(required, {});
+  const store = createStore(required, redaction);
   return { ...store,
     // Admin reload and recovery use this full-transcript compatibility read. Preserve stored
     // positions (and Jini's position-based page cursors); existing user databases need no migration.

@@ -1,3 +1,11 @@
+/** The server refused a removal because a site still uses the key. The code stays in the text for a bug report. */
+export const KEY_IN_USE_MESSAGE = 'A site still uses this token. Stop using it on every site listed under it, then remove it. (KEY_IN_USE)';
+/** The refusal arrives as `{ error: "KEY_IN_USE" }`, or with the code in `code`, depending on the route's envelope.
+ * Read by shape: a host's own error class carries the same `code` and `body` fields. */
+export function isKeyInUse({ error }: { error: unknown }): boolean {
+  const { code, body } = (error ?? {}) as { code?: unknown; body?: { error?: unknown } };
+  return [code, body?.error].includes('KEY_IN_USE');
+}
 /** Host-approved, translated and actionable copy for a failed credential write (for example
  * "That name is taken. Choose another."), or `undefined` for the fixed fallback. A raw `Error.message`
  * never reaches the screen on its own: only what this describer returns does. */
@@ -13,6 +21,7 @@ export function redactSecrets({ text, secrets }: { text: string; secrets: readon
  * `fallback` (module copy, which cannot hold a submitted secret). A describer that throws counts as no
  * description, so a host bug cannot surface the raw error. */
 export function credentialFailureText({ error, fallback, secrets }: { error: unknown; fallback: string; secrets: readonly string[] }, { describeError }: { describeError?: DescribeCredentialError | undefined } = {}): string {
+  if (isKeyInUse({ error })) return KEY_IN_USE_MESSAGE;
   let described: string | undefined;
   try { described = describeError?.({ error }); } catch { described = undefined; }
   return described ? redactSecrets({ text: described, secrets }) : fallback;

@@ -53,7 +53,7 @@ export const PLUGINS_DICT_PART_12: Record<string, Record<string, string>> = {
     // Agent Plugins "Add a plugin" tab (2026-10-06).
     "Add a plugin": "Dodaj wtyczkę",
     "Install a package you already have.": "Zainstaluj pakiet, który już masz.",
-    "Install an Agent Plugin package from a .zip. New plugins stay off until you switch them on in Installed.": "Zainstaluj pakiet wtyczki agenta z pliku .zip. Nowe wtyczki pozostają wyłączone, dopóki nie włączysz ich w zakładce Zainstalowane.",
+    "Install an Agent Plugin package from a .zip. New plugins are switched on; a replaced or updated version keeps its on/off setting.": "Zainstaluj pakiet wtyczki agenta z pliku .zip. Nowe wtyczki są włączone; zastąpiona lub zaktualizowana wersja zachowuje ustawienie włączenia.",
     "Upload a .zip": "Prześlij .zip",
     "Drop a .zip here": "Upuść tutaj plik .zip",
     "An agent-plugins.org package with plugin.json at its top. Up to 32 MiB.": "Pakiet agent-plugins.org z plikiem plugin.json na najwyższym poziomie. Do 32 MiB.",
@@ -74,6 +74,11 @@ export const PLUGINS_DICT_PART_12: Record<string, Record<string, string>> = {
     "Plugin URL": "Adres URL wtyczki",
     "Add from URL": "Dodaj z adresu URL",
     "{name} is already installed.": "{name} jest już zainstalowana.",
+    "{name} is installed and switched on.": "Zainstalowano {name}; wtyczka jest włączona.",
+    "Discard unsaved changes?": "Odrzucić niezapisane zmiany?",
+    "Your changes to this note have not been saved.": "Zmiany w tej notatce nie zostały zapisane.",
+    "Discard changes": "Odrzuć zmiany",
+    "Keep editing": "Edytuj dalej",
     "{name} is installed and switched off. Turn it on in Installed.": "Zainstalowano {name}; wtyczka jest wyłączona. Włącz ją w zakładce Zainstalowane.",
     "The .zip is larger than the 32 MiB limit.": "Plik .zip przekracza limit 32 MiB.",
     "The upload arrived damaged. Try again.": "Przesłany plik dotarł uszkodzony. Spróbuj ponownie.",
@@ -111,6 +116,7 @@ export const PLUGINS_DICT_PART_12: Record<string, Record<string, string>> = {
     "Capabilities": "Możliwości",
     "Hooks": "Hooki",
     "This plugin runs code with full access to this computer and every site on it.": "Ta wtyczka wykonuje kod z pełnym dostępem do tego komputera i wszystkich jego witryn.",
+    "The plugin publisher changed from {previousPublisher} to {newPublisher}.": "Wydawca wtyczki zmienił się z {previousPublisher} na {newPublisher}.",
     "It stays off in every workspace until you turn it on.": "Pozostaje wyłączona we wszystkich obszarach roboczych, dopóki jej nie włączysz.",
     // AW-7 Tier 1 + plugin-conflicts install preview (2026-10-04).
     "Content type": "Typ treści",

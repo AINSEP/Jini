@@ -109,6 +109,16 @@ describe("collection entry editor", () => {
     expect(h.editor.commands.setContent.mock.calls).toEqual([[before], [""], [""]]);
   });
 
+  it("replaces the cached copy with a newer read when a reopened entry has no unsaved edits", async () => {
+    const h = setup();
+    await waitFor(() => expect(h.result.current.controller.entry).toEqual(row));
+    await h.port.entryLifecycle({ id: row.id, op: "publish", expectedVersion: row.version });
+    h.rerender({ entryId: null, editorReady: true });
+    await waitFor(() => expect(h.result.current.controller.entry).toBeNull());
+    h.rerender({ entryId: row.slug, editorReady: true });
+    await waitFor(() => expect(h.result.current.controller.entry?.status).toBe("published"));
+  });
+
   it("prefers an exact ID over another row's matching slug even when the slug appears first", async () => {
     const alias = { ...row, id: "different-entry", slug: row.id, title: "Not the bookmarked entry" };
     const h = setup({ initialId: row.id, seed: { entries: [alias, row] } });

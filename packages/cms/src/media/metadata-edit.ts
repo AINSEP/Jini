@@ -117,6 +117,41 @@ function assertMetadataEditsValid({ input }: { input: UpdateMediaMetadataInput }
   assertDescriptionWithinLimit(input.description);
 }
 
+function assertCaptionFields(captions: NonNullable<MediaRecord["captions"]>): void {
+  if (typeof captions.assetId !== "string" || !captions.assetId.trim()
+      || typeof captions.srclang !== "string" || !/^[a-z]{2,8}(?:-[a-z0-9]{1,8})*$/i.test(captions.srclang.trim())
+      || (captions.label != null && typeof captions.label !== "string")) {
+    throw new MediaValidationError({ message: "Choose a WebVTT caption file and enter a language tag such as en or pt-BR." });
+  }
+}
+
+/** Check the submitted reference before the same compare-and-set as the other fields. */
+async function resolveCaptionEdit({ deps, input }: UpdateMediaMetadataRequired, video: MediaRecord): Promise<MediaRecord["captions"]> {
+  const { captions, workspaceId } = input;
+  if (captions == null) return captions;
+  assertCaptionFields(captions);
+  const track = await deps.mediaRepo.findById({ workspaceId, id: captions.assetId.trim() });
+  if (!track || track.id === video.id || track.status !== "active" || track.kind === "document" || track.source.private) {
+    throw new MediaValidationError({ message: "Choose an active WebVTT caption file from the media library." });
+  }
+  if (!deps.readContentType) throw new MediaValidationError({ message: "Caption files cannot be verified by this media library." });
+  await assertCaptionTypes({ readContentType: deps.readContentType, video, track });
+  return { assetId: track.id, srclang: captions.srclang.trim(), label: captions.label?.trim() || null };
+}
+
+async function assertCaptionTypes({ readContentType, video, track }: {
+  readContentType: NonNullable<UpdateMediaMetadataRequired["deps"]["readContentType"]>;
+  video: MediaRecord; track: MediaRecord;
+}): Promise<void> {
+  const [videoType, trackType] = await Promise.all([
+    readContentType({ sha256: video.source.sha256 }),
+    readContentType({ sha256: track.source.sha256 }),
+  ]);
+  if (video.kind === "document" || video.source.private || !videoType?.startsWith("video/") || trackType !== "text/vtt") {
+    throw new MediaValidationError({ message: "Captions require a video and a WebVTT caption file." });
+  }
+}
+
 /** Reads the asset, validates every edit against it and builds the next record (no write). */
 export async function buildMetadataEdit(required: UpdateMediaMetadataRequired): Promise<MediaRecord> {
   const { deps, input } = required;
@@ -136,5 +171,7 @@ export async function buildMetadataEdit(required: UpdateMediaMetadataRequired): 
   // Validated BEFORE the record is built (same "fail before any write" discipline `assertPositive
   // IntegerOrThrow` above already follows) — an invalid value must never reach a write.
   const htmlAttributes = resolveHtmlAttributesEdit(input.htmlAttributes, existing.htmlAttributes);
-  return applyMetadataEdits({ existing, input, slug, htmlAttributes, updatedAt: kernelNowIso({ clock: deps.clock }) });
+  const captions = await resolveCaptionEdit(required, existing);
+  const edited = applyMetadataEdits({ existing, input, slug, htmlAttributes, updatedAt: kernelNowIso({ clock: deps.clock }) });
+  return captions === undefined ? edited : { ...edited, captions };
 }

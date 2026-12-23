@@ -7,7 +7,7 @@ import type { LoginPort } from "../hooks/login-port.hooks.js";
 import { useLogin } from "../hooks/use-login.hooks.js";
 
 class HttpFailure extends Error {
-  constructor(readonly status: number, readonly body: { errorId?: unknown } | null = null) {
+  constructor(readonly status: number, readonly body: Record<string, unknown> | null = null) {
     super("Private server diagnosis, not for the signed-out screen");
   }
 }
@@ -27,8 +27,11 @@ function setup(port: LoginPort) {
 }
 
 describe("useLogin", () => {
-  it("passes credentials unchanged and removes diagnostic details when a retry succeeds", async () => {
-    const upstream = new HttpFailure(503, { errorId: "ERR-123A-234B-345C-456D" });
+  it.each([
+    { error: "Unavailable", code: "INTERNAL_ERROR", errorId: "ERR-123A-234B-345C-456D" },
+    { error: { message: "Unavailable", code: "INTERNAL_ERROR", details: { errorId: "ERR-123A-234B-345C-456D" } } },
+  ])("passes credentials unchanged and clears diagnostics after a successful retry for %j", async body => {
+    const upstream = new HttpFailure(503, body);
     const login = vi.fn<LoginPort["login"]>().mockRejectedValueOnce(upstream).mockResolvedValueOnce({ user });
     const { base, result, onLogin } = setup({ login });
 

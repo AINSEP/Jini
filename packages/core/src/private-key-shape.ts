@@ -8,9 +8,13 @@
 /** A base64 character, including the `\/` JSON writes for a slash. */
 export const KEY_CHAR = String.raw`(?:[A-Za-z0-9+\/=]|\\\/)`;
 
-/** What may sit between key lines: space, quoting and comment marks, literal `\n` escapes and
- * placeholders such as `...` or `<body>`. */
-export const KEY_SEPARATOR = String.raw`(?:[\s"'\x60,>|#*;.…]|\\+[nrt"]|<[^<>\r\n]{0,80}>|\+(?=[ \t])|\/\/(?=[ \t])|-(?!----))*`;
+/** The number and divider that file views and searches print before a line: `12<tab>`, `12→`, `12 | `,
+ * `12:` or `12-`. The dash may also stand right before an END line. */
+export const LINE_NUMBER = String.raw`[ \t]*\d{1,20} ?(?:[\t→|│:]|-(?=-----END )|-(?!----))`;
+
+/** What may sit between key lines: space, quoting and comment marks, literal `\n` escapes, line
+ * numbers and placeholders such as `...` or `<body>`. */
+export const KEY_SEPARATOR = String.raw`(?:(?:\n|\\+n)${LINE_NUMBER}|[\s"'\x60,>|#*;.…]|\\+[nrt"]|<[^<>\r\n]{0,80}>|\+(?=[ \t])|\/\/(?=[ \t])|-(?!----))*`;
 
 export const KEY_HEADER_NAMES: readonly string[] = ['Proc-Type', 'DEK-Info', 'Version', 'Comment', 'Charset', 'Hash', 'MessageID', 'Subject'];
 

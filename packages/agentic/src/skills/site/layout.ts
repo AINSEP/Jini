@@ -30,7 +30,7 @@
  * Pure path computation. No I/O — `tool-registrations.ts` reads the directory tree this resolves.
  */
 import path from "node:path";
-import { createSkillLayout, SKILL_STATE_FILE_NAME, type ArchiveReaderPort, type SkillFilesystemPort, type YamlReaderPort } from "../install/index.js";
+import { createSkillLayout, SKILL_STATE_FILE_NAME, type ArchiveReaderPort, type SkillBundleOptions, type SkillFilesystemPort, type YamlReaderPort } from "../install/index.js";
 import type { InstalledSkillToolPorts } from "../tools/installed-skill-tools.js";
 
 /**
@@ -55,6 +55,7 @@ export interface SkillSiteHost {
   readonly archiveReader: ArchiveReaderPort;
   /** YAML decoder for SKILL.md frontmatter validation. */
   readonly yamlReader: YamlReaderPort;
+  readonly bundle?: SkillBundleOptions;
   /** One frontmatter field of a SKILL.md, for request-time skill discovery. */
   readonly readFrontmatterField: InstalledSkillToolPorts["readFrontmatterField"];
   /** The contained supporting-file reader for one skill folder. */

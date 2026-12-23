@@ -38,7 +38,7 @@ export interface EditorDraftPort<Draft, Snapshot> {
  * own header for why the hook itself stays ignorant of both features either way.
  */
 export interface PageEditorPort<Row, Embed, Draft, Snapshot> extends EditorDraftPort<Draft, Snapshot> {
-  updatePost(required: { target: { id: string }; patch: { title?: string; slug?: string; bodyJson?: Record<string, unknown>; status?: "draft" | "published"; templateChoice?: string | null; overridesThemePage?: boolean; expectedVersion?: number } }): Promise<{ post: Row }>;
+  updatePost(required: { target: { id: string }; patch: { title?: string; slug?: string; pageSlugFromTitle?: boolean; bodyJson?: Record<string, unknown>; status?: "draft" | "published"; templateChoice?: string | null; overridesThemePage?: boolean; expectedVersion?: number } }): Promise<{ post: Row }>;
   deletePage(required: { id: string }): Promise<{ post: Row }>;
   getPage(required: { routeSlug: string }): Promise<{ post: Row; pluginEmbeds?: readonly Embed[] }>;
   getPresentation(): Promise<{

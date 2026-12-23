@@ -34,6 +34,16 @@ it.each([
   expect(s.events).toEqual([]);
 });
 
+it("rejects a supplied HTML body before creating an empty document", async () => {
+  const s = setup();
+  const input = { ...createInput, bodyHtml: "<p>Written content</p>" };
+  await assert.rejects(createPost({ deps: s.deps, input }), {
+    constructor: PostValidationError,
+    message: /HTML bodies cannot be saved on create/,
+  });
+  expect(await s.repo.findById(scope)).toBeNull();
+});
+
 it("uses a scoped account for the default credit but never replaces an explicit author or clear", async () => {
   const s = setup();
   const findByPrincipalId = vi.fn<PostAuthorAccountPort["findByPrincipalId"]>(async ({ workspaceId, principalId }) =>
@@ -105,6 +115,19 @@ it.each([
   await updatePost({ deps: s.deps, input: { ...updateInput, title: "Not a new address", slugFromTitle: true } });
   expect(await s.repo.findById(scope)).toMatchObject({ slug: post.slug, title: "Not a new address", version: 5 });
   expect(await s.repo.findBySlug({ workspaceId: WORKSPACE, slug: "not-a-new-address" })).toBeNull();
+});
+
+it("derives a draft page address and keeps it after first publish", async () => {
+  const page = postRow({ kind: "page", slug: "untitled", title: "Untitled" });
+  const s = setup([page]);
+  const published = await updatePost({ deps: s.deps, input: {
+    ...updateInput, title: "About our team", status: "published", pageSlugFromTitle: true,
+  } });
+  expect(published.post.slug).toBe("about-our-team");
+  const renamed = await updatePost({ deps: s.deps, input: {
+    ...updateInput, title: "About us", expectedVersion: published.post.version, pageSlugFromTitle: true,
+  } });
+  expect(renamed.post.slug).toBe("about-our-team");
 });
 
 it("rejects a stale no-op after the hook and keeps the other editor's save and only its revision", async () => {

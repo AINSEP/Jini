@@ -4,6 +4,8 @@ import type { SecretsVaultService } from "@jini-ai/core/contracts/site/secrets-c
 import type { CredentialVaultBinding, SourceControlCredentialSetRecord } from "@jini-ai/core/contracts/site/source-control-credentials";
 import type { VendorCredentialProjectScope, VendorCredentialSetRecord, VendorCredentialSetRepoPort } from "@jini-ai/core/contracts/site/vendor-credentials";
 import type { Clock } from "@jini-ai/core/primitives";
+import { ClientFacingError } from "@jini-ai/core/contracts/server";
+import { ToolInputError } from "@jini-ai/core/tool-input-errors";
 
 type CredentialSetRecord = SourceControlCredentialSetRecord | VendorCredentialSetRecord;
 type Kind = "vendor" | "source-control";
@@ -162,7 +164,13 @@ export function createCredentialVaultBinding({ policy }: { policy: CredentialVau
   keyring?: KeyringPort; clock?: Clock; idGen?: { newId(): string }; storageError: () => Error }, _options = {}): SecretsVaultService => {
   if (!required.repo.vault) throw new VaultError({ code: "invalid-record" });
   const protect = async <T>({ operation }: { operation: () => Promise<T> }, _optional = {}): Promise<T> => {
-    try { return await operation(); } catch { throw required.storageError(); }
+    try { return await operation(); } catch (error) {
+      // These typed errors already carry caller-safe messages. An opaque storage error may contain key material.
+      if (error instanceof VaultError || error instanceof ClientFacingError || error instanceof ToolInputError) throw error;
+      const failure = required.storageError();
+      Object.defineProperty(failure, "cause", { value: error, configurable: true, writable: true });
+      throw failure;
+    }
   };
   return policy.openService({ repo: required.repo.vault, metaParsers: policy.metaParsers,
     authorize: async ({ context }) => {

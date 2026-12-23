@@ -40,6 +40,7 @@ function site(initial: SiteConsentState = { draft: null, published: null }) {
     consentPagePath: vi.fn(({ path }: { path: string }) => {
       if (path === '/') return '/';
       if (path === '/sample/') return '/sample';
+      if (path === '/privacy') return '/privacy';
       throw new ToolInputError({ message: 'Choose a public page.' });
     }),
     deploymentRefusal: vi.fn<ConsentServicePorts['deploymentRefusal']>(({ problems }) => ({
@@ -128,13 +129,23 @@ it('samples a normalized path and reports unavailable evidence without treating 
   expect(await h.service.readiness({ ...editor, path: '/sample/' })).toMatchObject({
     ready: true, receipts: { writable: true, count: 2 }, sampledPaths: ['/sample'], blockingProblems: [], sampleOnly: true,
   });
-  expect(h.ports.renderPage.mock.calls).toEqual([[{ path: '/sample' }]]);
+  expect(h.ports.renderPage.mock.calls).toEqual([[{ path: '/sample' }], [{ path: '/privacy' }]]);
   h.ports.receiptStorage.mockRejectedValueOnce(new Error('private store path'));
   h.ports.renderPage.mockResolvedValueOnce({ html: '<h1>Truncated sample</h1>', ok: true, truncated: true });
   const { declarationEvidence: _unavailable, ...ports } = h.ports;
   const degraded = await createSiteConsentService({ ports }).readiness(editor);
   expect(degraded).toMatchObject({ ready: false, truncated: true, receipts: { writable: false, count: null } });
   expect(degraded.blockingProblems.map(({ code }) => code)).toEqual(['RECEIPT_STORAGE_UNAVAILABLE', 'PAGE_UNAVAILABLE', 'DECLARATIONS_UNAVAILABLE']);
+});
+
+it('warns without blocking while the published privacy page still asks for a contact email', async () => {
+  const h = site();
+  h.ports.renderPage.mockImplementation(async ({ path }) => ({
+    html: path === '/privacy' ? '<mark>ADD YOUR CONTACT EMAIL</mark>' : '<h1>Home</h1>', ok: true, truncated: false,
+  }));
+  const output = await h.service.readiness(editor);
+  expect(output.ready).toBe(true);
+  expect(output.warnings).toMatchObject([{ code: 'PRIVACY_PAGE_PLACEHOLDER', source: '/privacy' }]);
 });
 
 it('does not mistake rendering failure for an empty scan and logs only through the host port', async () => {

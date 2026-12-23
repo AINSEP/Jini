@@ -1,3 +1,4 @@
+import { RecordVersionConflictError } from '@jini-ai/core/optimistic-concurrency';
 import { redactSecrets, ToolInputError } from '@jini-ai/core';
 import { TOOL_PERMISSION_REFUSAL } from '@jini-ai/core/tool-permissions';
 import type { ToolExecutionErrorKind, ToolExecutionResult } from './tool-executor-types.js';
@@ -18,7 +19,7 @@ function permissionRefusalOf(error: unknown): string | true | undefined {
 /** Classify permission denials before input errors so a denial never invites argument recovery. */
 export function handlerErrorKind({ error }: { error: unknown }): ToolExecutionErrorKind {
   if (permissionRefusalOf(error) !== undefined) return 'forbidden';
-  return error instanceof ToolInputError ? 'validation' : 'internal';
+  return error instanceof ToolInputError || error instanceof RecordVersionConflictError ? 'validation' : 'internal';
 }
 
 /** The evaluator's diagnostic message is private, so disclose only the structured permission. */

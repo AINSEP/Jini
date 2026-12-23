@@ -34,8 +34,10 @@
  * single-use token minted into the dialog is what proves a human saw it. Adding a client-side
  * allow-list would suggest a protection that is not real.
  */
+import { decodeApiError } from '@jini-ai/protocol';
 import type { McpUiToolCall, McpUiToolCallHandler } from '@jini-ai/protocol/mcp-ui';
 import type { SurfaceEmission } from '@jini-ai/core';
+import { withErrorReference } from '../../../core/error-reference.js';
 import type { SurfaceRecoveryInfo } from '../../../core/surface-recovery.js';
 import { readSurfaceRecoveryStream } from './surface-recovery-stream.js';
 
@@ -72,27 +74,20 @@ export interface McpUiToolCallRequest {
   readonly params: Record<string, unknown>;
 }
 
-function errorTextFrom(body: unknown, status: number): string {
-  if (typeof body === 'string' && body.length > 0) return body;
-  if (typeof body === 'object' && body !== null) {
-    const record = body as Record<string, unknown>;
-    const message = record['error'] ?? record['message'];
-    if (typeof message === 'string' && message.length > 0) return message;
-  }
-  return `Request failed with status ${status}.`;
-}
-
 /**
  * The rejection for a non-2xx response. A string `code` in the body rides along as `error.data`,
  * which the MCP SDK relays to the View as the JSON-RPC error's `data` — how a dialog learns it is
  * no longer pending (`SURFACE_NOT_PENDING`) and should stay disabled rather than invite a retry.
+ * An incident id rides there too, and is printed with the message.
  */
 function errorFrom(body: unknown, status: number): Error {
-  const error: Error & { data?: { code: string } } = new Error(errorTextFrom(body, status));
-  if (typeof body === 'object' && body !== null) {
-    const code = (body as Record<string, unknown>)['code'];
-    if (typeof code === 'string' && code.length > 0) error.data = { code };
-  }
+  const fallback = `Request failed with status ${status}.`;
+  const { message, code, errorId } = decodeApiError({ body }, { fallbackMessage: '' });
+  const error: Error & { data?: { code?: string; errorId?: string } } = new Error(
+    withErrorReference({ message: (typeof body === 'string' ? body : message) || fallback, errorId }),
+  );
+  const data = { ...(code ? { code } : {}), ...(errorId ? { errorId } : {}) };
+  if (code || errorId) error.data = data;
   return error;
 }
 

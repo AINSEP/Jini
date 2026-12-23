@@ -18,6 +18,7 @@ import {
   useState,
 } from 'react';
 
+import { useT } from '../../features/i18n/context.js';
 import { Icon } from './Icon.js';
 import { withClassName } from '../../utils/class-names.js';
 import { useStableHandler } from '../hooks/useStableHandler.js';
@@ -195,16 +196,20 @@ function ToastActionButton({ actionLabel, actionAriaLabel, onAction }: {
 }
 
 /** A code toast is pinned open, so it gets a labelled "Dismiss" button instead of the close glyph. */
-function ToastDismissButton({ code, onDismiss }: { code: string | null | undefined; onDismiss: (() => void) | undefined }) {
+function ToastDismissButton({ code, onDismiss, useTHook = useT }: {
+  code: string | null | undefined; onDismiss: (() => void) | undefined; useTHook?: typeof useT;
+}) {
+  const t = useTHook();
   if (!onDismiss) return null;
+  const label = t('Dismiss');
   return (
     <button
       type="button"
       className={code ? 'jini-toast-dismiss' : 'jini-toast-close'}
       onClick={onDismiss}
-      aria-label="Dismiss"
+      aria-label={label}
     >
-      {code ? 'Dismiss' : <Icon name="close" size={13} />}
+      {code ? label : <Icon name="close" size={13} />}
     </button>
   );
 }

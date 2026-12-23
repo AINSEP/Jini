@@ -6,6 +6,7 @@ import { scriptsDeliveredWhenConsentOff, validateScripts } from '../contracts/sc
 import { trackerHold, type HostChoices } from '../contracts/trackers.js';
 import { parse, type DefaultTreeAdapterMap } from 'parse5';
 import type { ConsentProblem } from '@jini-ai/core/contracts/site/core-consent-refusal';
+import { PRIVACY_CONTACT_PLACEHOLDER } from './config.js';
 
 type Node = DefaultTreeAdapterMap['childNode'];
 export interface ConsentWarning extends ConsentProblem { source?: string | null; tag?: string; attributes?: string[]; host?: string }
@@ -104,6 +105,14 @@ function declarationInventory({ scripts, available, bannerMode, heldWhenConsentO
     if (warning) warnings.push({ ...warning, source: src });
   }
   return { declarations, warnings, available, truncated: declarations.length < scripts.length };
+}
+
+/** A warning, never a blocker: the owner's published policy still asks for something to be filled in.
+ * @param required The rendered privacy page and its local path. */
+export function privacyPlaceholderWarnings({ html, path }: { html: string; path: string }, _optional = {}): ConsentWarning[] {
+  if (!html.includes(PRIVACY_CONTACT_PLACEHOLDER)) return [];
+  return [{ code: 'PRIVACY_PAGE_PLACEHOLDER', source: path,
+    message: `The published privacy page still says "${PRIVACY_CONTACT_PLACEHOLDER}". Edit that page and put your contact email there.` }];
 }
 
 /** Validate declarations and label gaps separately. No allowance simulation or page rewriting.

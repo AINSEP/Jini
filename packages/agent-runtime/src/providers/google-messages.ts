@@ -101,11 +101,12 @@ import { type DnsLookupFn } from '@jini-ai/core/contracts/agents';
 import { googleCredentialHeaders, googleStreamGenerateContentUrl } from './google.js';
 import { parseSseJsonRecord } from './sse-decode.js';
 import { decodeSseStream } from '@jini-ai/core/primitives';
-import { createTurnEndGuard, type TurnEndReason } from './turn-end-guard.js';
+import { createTurnEndGuard, providerEndEvent, type TurnEndReason } from './turn-end-guard.js';
 import { createStrictToolRetry } from './openai-chat.js';
 import { type StrictToolRetryState } from './openai-chat-types.js';
 import type { ProviderToolSnapshotOptions, ProviderSchemaFallback } from './provider-tool-policy.js';
-import { toolLoopVerdict, providerToolLoopExitReason } from './tool-loop-verdict.js';
+import { emitPendingToolUseEvents, toolLoopVerdict, providerToolLoopExitReason } from './tool-loop-verdict.js';
+import { watchStreamBreak, streamBreakMessage } from './stream-break.js';
 
 export interface GoogleTextPart {
   readonly text: string;
@@ -209,7 +210,7 @@ export type GoogleTurnEvent =
   | { readonly type: 'usage'; readonly usage: Record<string, unknown> | null }
   | { readonly type: 'fabricated_role_marker'; readonly marker: string; readonly messageId: string }
   | { readonly type: 'error'; readonly message: string; readonly code?: string }
-  | { readonly type: 'end'; readonly reason: GoogleTurnEndReason };
+  | { readonly type: 'end'; readonly reason: GoogleTurnEndReason; readonly status?: 'succeeded' };
 
 export interface GoogleTurnOptions {
   readonly apiKey: string;
@@ -303,20 +304,27 @@ export interface GoogleStreamState {
   usage: Record<string, unknown> | null;
 }
 
-/** Adds the shared `input_tokens`/`output_tokens` fields (the only ones the chat usage reducers read) to raw Gemini `usageMetadata` and emits usage. */
-export function applyGoogleUsage({ state, data, onEvent }: { state: GoogleStreamState; data: Record<string, unknown>; onEvent: (event: GoogleTurnEvent) => void }, _optional: Record<string, never> = {}): void {
-  if (!isRecord(data.usageMetadata)) return;
-  const usage = data.usageMetadata;
-  const candidateTokens = typeof usage.candidatesTokenCount === 'number' ? usage.candidatesTokenCount : undefined;
-  const thoughtsTokens = typeof usage.thoughtsTokenCount === 'number' ? usage.thoughtsTokenCount : undefined;
-  state.usage = {
+/** Adds the shared `input_tokens`/`output_tokens` fields (the only ones the chat usage reducers read) to raw Gemini `usageMetadata`. */
+function normalizeGoogleUsage(usage: Record<string, unknown>): Record<string, unknown> {
+  const input = typeof usage.promptTokenCount === 'number' ? usage.promptTokenCount : undefined;
+  const candidate = typeof usage.candidatesTokenCount === 'number' ? usage.candidatesTokenCount : undefined;
+  const thoughts = typeof usage.thoughtsTokenCount === 'number' ? usage.thoughtsTokenCount : undefined;
+  return {
     ...usage,
+    ...(input === undefined ? {} : { input_tokens: input }),
     // Thoughts are reported separately from candidates; they count as output, as thinking/reasoning
     // tokens already do inside Anthropic's `output_tokens` and OpenAI's `completion_tokens`.
-    ...(typeof usage.promptTokenCount === 'number' ? { input_tokens: usage.promptTokenCount } : {}),
-    ...(candidateTokens !== undefined || thoughtsTokens !== undefined ? { output_tokens: (candidateTokens ?? 0) + (thoughtsTokens ?? 0) } : {}),
+    ...(candidate !== undefined || thoughts !== undefined ? { output_tokens: (candidate ?? 0) + (thoughts ?? 0) } : {}),
   };
-  onEvent({ type: 'usage', usage: state.usage });
+}
+
+/** Normalizes raw Gemini `usageMetadata` and emits usage. When deferred, stores frame usage so the request can report a single snapshot when it ends. */
+export function applyGoogleUsage({ state, data, onEvent }: { state: GoogleStreamState; data: Record<string, unknown>; onEvent: (event: GoogleTurnEvent) => void }, { deferUsage = false }: { deferUsage?: boolean } = {}): void {
+  if (!isRecord(data.usageMetadata)) return;
+  // A later snapshot can omit fields it did not report again.
+  const usage = deferUsage ? { ...state.usage, ...data.usageMetadata } : data.usageMetadata;
+  state.usage = normalizeGoogleUsage(usage);
+  if (!deferUsage) onEvent({ type: 'usage', usage: state.usage });
 }
 
 /** The frame's first candidate, unnarrowed — `processGoogleFrame` distinguishes "no candidate at all" (checks `promptFeedback` for a blocked-prompt error) from "a candidate that isn't a record" (silently skipped), so this deliberately does not collapse both into one `null`. */
@@ -379,8 +387,8 @@ export type GoogleFrameOutcome = { readonly action: 'continue' } | { readonly ac
  * nesting-penalized top-level `if`s into one function call plus one outcome check — see
  * `runSingleGoogleRequest`'s loop below.
  */
-export function processGoogleFrame({ state, data, onEvent }: { state: GoogleStreamState; data: Record<string, unknown>; onEvent: (event: GoogleTurnEvent) => void }, _optional: Record<string, never> = {}): GoogleFrameOutcome {
-  applyGoogleUsage({ state: state, data: data, onEvent: onEvent });
+export function processGoogleFrame({ state, data, onEvent }: { state: GoogleStreamState; data: Record<string, unknown>; onEvent: (event: GoogleTurnEvent) => void }, { deferUsage = false }: { deferUsage?: boolean } = {}): GoogleFrameOutcome {
+  applyGoogleUsage({ state, data, onEvent }, { deferUsage });
 
   const rawCandidate = firstGoogleCandidate(data);
   if (!rawCandidate) {
@@ -509,20 +517,32 @@ async function runSingleGoogleRequest(
     usage: null,
   };
 
-  for await (const frame of decodeSseStream({ source: body })) {
-    // No re-check of an "ended" flag at the top of this loop: the only way this loop calls
-    // `emitEnd` is the `outcome.action === 'end'` branch below, immediately followed by
-    // `break` — same reachability proof as
-    // `anthropic-messages.ts#runSingleAnthropicRequest`.
-    const data = parseSseJsonRecord({ raw: frame.data });
-    // A malformed/empty keep-alive frame, or a non-object payload, carries nothing to process.
-    const outcome = data ? processGoogleFrame({ state: state, data: data, onEvent: onEvent }) : null;
-    if (outcome?.action === 'end') {
-      emitEnd(outcome.reason);
-      break;
+  // A later finish frame can invalidate parsed calls, so only forward them after the loop verdict.
+  const onFrameEvent = (event: GoogleTurnEvent) => {
+    if (event.type !== 'tool_use') onEvent(event);
+  };
+  let earlyEnd: GoogleTurnEndReason | undefined;
+  const watched = watchStreamBreak({ body }, { signal: options.signal });
+  try {
+    for await (const frame of decodeSseStream({ source: watched.chunks })) {
+      const data = parseSseJsonRecord({ raw: frame.data });
+      // A malformed/empty keep-alive frame, or a non-object payload, carries nothing to process.
+      const outcome = data ? processGoogleFrame({ state, data, onEvent: onFrameEvent }, { deferUsage: true }) : null;
+      if (outcome?.action === 'end') {
+        earlyEnd = outcome.reason;
+        break;
+      }
     }
+  } finally {
+    // Publish one running total per request, even when the connection ends after a snapshot.
+    if (state.usage) onEvent({ type: 'usage', usage: state.usage });
   }
-
+  if (earlyEnd) emitEnd(earlyEnd);
+  const cut = watched.failure();
+  if (cut && !earlyEnd) {
+    onEvent({ type: 'error', message: redactSecrets({ input: streamBreakMessage({ provider: 'Google', error: cut.error }) }, { exactSecrets: [options.apiKey] }) });
+    emitEnd('error');
+  }
   return { finishReason: state.finishReason, toolCalls: state.toolCalls, text: state.fullText };
 }
 
@@ -679,6 +699,17 @@ function isFailedEmptyGoogleTurn(
   return toolTurns === 0 || (outcome.finishReason !== null && outcome.finishReason !== 'STOP');
 }
 
+/** Why a settled request cannot be acted on, or `null` when it can. */
+function googleTurnFailure({ toolTurns, outcome }: { toolTurns: number; outcome: SingleRequestOutcome }): string | null {
+  const reason = outcome.finishReason ?? 'missing finish reason';
+  // A function call is only usable once the reply closes normally. Without a finish reason the
+  // stream was cut short; any reason but STOP means Gemini refused or rejected the reply.
+  if (outcome.toolCalls.length > 0 && outcome.finishReason?.toUpperCase() !== 'STOP') {
+    return `Google requested tools without finishing the reply normally (${reason})`;
+  }
+  return isFailedEmptyGoogleTurn({ toolTurns, outcome }) ? `Google returned no text or tool calls (${reason})` : null;
+}
+
 /**
  * Runs a full Gemini `streamGenerateContent` turn, including the
  * tool-execution loop when `options.executeTool` is supplied and the model
@@ -694,22 +725,22 @@ export async function runGoogleToolTurn(requiredArgs: Pick<GoogleTurnOptions, "a
   const maxToolTurns = options.maxToolTurns ?? DEFAULT_MAX_TOOL_TURNS;
   const executeTool = options.executeTool;
 
-  const endGuard = createTurnEndGuard<GoogleTurnEvent>({ onEvent: options.onEvent, makeEndEvent: (reason) => ({ type: 'end', reason }) });
+  const endGuard = createTurnEndGuard<GoogleTurnEvent>({ onEvent: options.onEvent, makeEndEvent: providerEndEvent });
   const emitEnd = endGuard.emitEnd;
   let contents = options.contents.slice();
   let toolTurns = 0;
   let lastFinishReason: string | null = null;
 
-  /** `'error'` (after reporting it) for a failed content-free turn, else the regular loop exit reason. */
-  const turnExitReason = (outcome: Awaited<ReturnType<typeof runSingleGoogleRequest>>, turns: number) => {
-    if (!isFailedEmptyGoogleTurn({ toolTurns: turns, outcome })) {
-      return providerToolLoopExitReason({ requestsTools: true, toolCallCount: outcome.toolCalls.length, toolTurns: turns, maxToolTurns: maxToolTurns });
-    }
+  /** `'error'` (after reporting it) for a failed content-free turn or one that cannot be acted on, else the regular loop exit reason. */
+  const turnExitReason = (outcome: SingleRequestOutcome, turns: number) => {
+    const reason = providerToolLoopExitReason({ requestsTools: true, toolCallCount: outcome.toolCalls.length, toolTurns: turns, maxToolTurns }, { finishReason: outcome.finishReason });
+    // Thinking alone can exhaust the output budget. Treat that as a cutoff even with no visible text.
+    if (reason === 'output_limit') return reason;
     // Thinking can consume the entire output budget without producing any answer. Preserve
     // the reason for operator diagnostics rather than turning a content-free response into stop.
-    options.onEvent({ type: 'error', message: redactSecrets({
-      input: `Google returned no text or tool calls (${outcome.finishReason ?? 'missing finish reason'})`,
-    }, { exactSecrets: [options.apiKey] }) });
+    const failure = googleTurnFailure({ toolTurns: turns, outcome });
+    if (failure === null) return reason;
+    options.onEvent({ type: 'error', message: redactSecrets({ input: failure }, { exactSecrets: [options.apiKey] }) });
     return 'error' as const;
   };
   while (true) {
@@ -718,10 +749,16 @@ export async function runGoogleToolTurn(requiredArgs: Pick<GoogleTurnOptions, "a
 
     const verdict = toolLoopVerdict({ ended: endGuard.hasEnded(), hasExecutor: Boolean(executeTool), exitReason: () => turnExitReason(outcome, toolTurns) });
     if (verdict.stop || !executeTool) {
+      // A completed provider request still reports its calls at the host tool-step limit.
+      // Output truncation can cut the arguments short, so that verdict publishes none.
+      if (verdict.emit === 'stop' || verdict.emit === 'max_tool_turns') {
+        emitPendingToolUseEvents({ toolCalls: outcome.toolCalls, onEvent: options.onEvent });
+      }
       if (verdict.emit) emitEnd(verdict.emit);
       break;
     }
     toolTurns += 1;
+    emitPendingToolUseEvents({ toolCalls: outcome.toolCalls, onEvent: options.onEvent });
 
     const modelParts = buildGoogleAssistantParts({ text: outcome.text, toolCalls: outcome.toolCalls });
     const { functionResponseParts, followUpParts } = await executeGoogleToolCalls({ executeTool: executeTool, calls: outcome.toolCalls, onEvent: options.onEvent });

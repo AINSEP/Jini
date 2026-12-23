@@ -42,6 +42,8 @@ export interface ExternalEntryRefreshInput<Row extends ExternalEntryRevision> {
   supersedeStandingDraftBasis: (version: number) => void;
   /** Load latest only, when the re-read fails. The editor sets its own (translated) error. */
   onLoadLatestFailed: () => void;
+  /** Report a settled read failure. Returning true clears the stale change notice. */
+  onReadFailed?: (input: { id: string; error: unknown }) => boolean;
   /** The host's settlement-generation hook. Called once per render for this hook's OWN counter —
    *  never the editor's save counter (see the file header for why they must stay separate). */
   useSettlementGeneration: () => SettlementGeneration;
@@ -119,18 +121,16 @@ function useExternalRefreshLoad<Row extends ExternalEntryRevision>(
     if (loaded === null || latestRef.current.isSaving()) return;
     const generation = generations.next();
     loadInFlightRef.current = true;
-    const fresh = await latestRef.current.fetchLatest({ id: loaded.id }).then(
-      (row) => row,
-      () => null
+    const result = await latestRef.current.fetchLatest({ id: loaded.id }).then(
+      (row) => ({ ok: true as const, row }),
+      (error: unknown) => ({ ok: false as const, error }),
     );
     // A later click (or unmount) owns the in-flight state and any deferred check now.
     if (!generations.isCurrent({ generation })) return;
     loadInFlightRef.current = false;
-    if (fresh === null) {
-      latestRef.current.onLoadLatestFailed();
-    } else {
-      applyLoadedLatest(fresh);
-    }
+    if (result.ok) applyLoadedLatest(result.row);
+    else if (latestRef.current.onReadFailed?.({ id: loaded.id, error: result.error })) setNotifiedVersion(null);
+    else latestRef.current.onLoadLatestFailed();
     if (checkDeferredRef.current) {
       checkDeferredRef.current = false;
       checkForExternalChange();
@@ -179,9 +179,13 @@ function useExternalRefreshCheck<Row extends ExternalEntryRevision>(
         } else {
           // "ignore" — nothing to do; see this file's header for why a failed/no-op check is silent.
         }
-      }, () => {
-        // Best-effort background check — a failed re-read leaves the editor showing the last row
-        // it knows about; the operator sees nothing wrong that isn't already true.
+      }, (error: unknown) => {
+        if (!generations.isCurrent({ generation })) return;
+        const current = latestRef.current;
+        if (current.routeIdentity !== routeIdentity || current.loaded?.id !== loaded.id) return;
+        // Best-effort background check: unless the host handles the failure, stay silent. The editor
+        // keeps the last row it knows about, so nothing on screen becomes untrue.
+        if (current.onReadFailed?.({ id: loaded.id, error })) setNotifiedVersion(null);
       });
   }, [generations]);
   return { checkForExternalChange };

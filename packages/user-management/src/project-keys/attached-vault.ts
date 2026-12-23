@@ -14,7 +14,8 @@ function createGrantedVaultFind({ vault, siteId, attachments, policy }: Paramete
       return await vault.find(input, options);
     } catch (error) {
       policy.report({ kind: "find", error });
-      return null;
+      // A failed grant or vault read says nothing about whether the key is attached.
+      throw new Error("Could not read the attached key.", { cause: error });
     }
   };
 }
@@ -50,13 +51,14 @@ export function attachedOnlyVault({ vault, siteId, attachments, policy }: {
   return {
     find, list,
     ...(keyForLabel ? { findByLabel: async (input: { workspaceId: string; label: string }) => {
+      let id: string | null;
       try {
-        const id = await keyForLabel({ siteId, label: input.label });
-        return id ? await find({ workspaceId: input.workspaceId, id }) : null;
+        id = await keyForLabel({ siteId, label: input.label });
       } catch (error) {
         policy.report({ kind: "label", error });
-        return null;
+        throw new Error("Could not read the attached key.", { cause: error });
       }
+      return id ? find({ workspaceId: input.workspaceId, id }) : null;
     } } : {}),
     findOne: async input => (await granted(input)).find(row => row.kind === input.kind
       && (input.ownerKey === undefined || row.ownerKey === input.ownerKey)

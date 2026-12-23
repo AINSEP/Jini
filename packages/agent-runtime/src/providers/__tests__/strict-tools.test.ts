@@ -271,7 +271,11 @@ describe.each(protocols)('%s strict tool request loop', protocol => {
         throw new Error('stream closed: strict schema not supported');
       } } };
     } });
-    await expect(streamFixture.run({ tools: [writeTool], executeTool: async call => { executed.push(call.id); return { content: 'write committed' }; } })).rejects.toThrow('stream closed');
+    await expect(streamFixture.run({ tools: [writeTool], executeTool: async call => { executed.push(call.id); return { content: 'write committed' }; } })).resolves.toMatchObject({ stopReason: 'error', toolTurns: 1 });
+    expect(streamFixture.events.filter(event => event.type === 'error')).toEqual([
+      expect.objectContaining({ message: expect.stringContaining('stream closed: strict schema not supported') }),
+    ]);
+    expect(streamFixture.events.filter(event => event.type === 'end')).toEqual([{ type: 'end', reason: 'error' }]);
     expect(executed).toEqual(['committed']);
     expect(streamFixture.requests).toHaveLength(2);
     expect(streamFixture.fallbacks).toEqual([]);

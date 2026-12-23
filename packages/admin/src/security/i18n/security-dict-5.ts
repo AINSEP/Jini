@@ -14,6 +14,7 @@ export const SECURITY_DICT_PART_5: Record<string, Record<string, string>> = {
     "Use this key on this site": "یہ کلید اس سائٹ پر استعمال کریں",
     "Granted to this site": "اس سائٹ کو رسائی دے دی گئی",
     "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "یہ سرور آپ کی کنفیگریشن سے ہٹا دیا گیا ہے، لیکن اسسٹنٹ اب بھی اسے چلا رہا ہے۔ اسے ان لوڈ کرنے کے لیے اسسٹنٹ کو دوبارہ شروع کریں۔",
+    "A site still uses this token. Stop using it on every site listed under it, then remove it. (KEY_IN_USE)": "ایک سائٹ اب بھی یہ ٹوکن استعمال کر رہی ہے۔ اس کے نیچے درج ہر سائٹ پر اس کا استعمال بند کریں، پھر اسے ہٹائیں۔ (KEY_IN_USE)",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "پروجیکٹ — استعمال کرنے والی سائٹس:",
     "Project — not used by any site yet": "پروجیکٹ — ابھی کوئی سائٹ استعمال نہیں کرتی",
@@ -126,6 +127,7 @@ export const SECURITY_DICT_PART_5: Record<string, Record<string, string>> = {
     "Use this key on this site": "このサイトでこのキーを使う",
     "Granted to this site": "このサイトに許可しました",
     "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "このサーバーは設定から削除されましたが、アシスタントは引き続き実行しています。アンロードするにはアシスタントを再起動してください。",
+    "A site still uses this token. Stop using it on every site listed under it, then remove it. (KEY_IN_USE)": "このトークンはまだサイトで使われています。下に表示されているすべてのサイトで使用を停止してから削除してください。(KEY_IN_USE)",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "プロジェクト — 使用中のサイト:",
     "Project — not used by any site yet": "プロジェクト — まだどのサイトでも使われていません",
@@ -238,6 +240,7 @@ export const SECURITY_DICT_PART_5: Record<string, Record<string, string>> = {
     "Use this key on this site": "이 사이트에서 이 키 사용",
     "Granted to this site": "이 사이트에 허용됨",
     "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "이 서버는 구성에서 제거되었지만 어시스턴트는 여전히 실행 중입니다. 언로드하려면 어시스턴트를 재시작하세요.",
+    "A site still uses this token. Stop using it on every site listed under it, then remove it. (KEY_IN_USE)": "아직 이 토큰을 사용하는 사이트가 있습니다. 아래에 나열된 모든 사이트에서 사용을 중지한 뒤 삭제하세요. (KEY_IN_USE)",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "프로젝트 — 사용 중인 사이트:",
     "Project — not used by any site yet": "프로젝트 — 아직 사용하는 사이트 없음",

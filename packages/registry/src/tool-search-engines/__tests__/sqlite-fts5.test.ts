@@ -26,6 +26,17 @@ describe('createSqliteFts5ToolSearchEngine', () => {
     expect(index.search({ terms: [] })).toEqual([]);
   });
 
+  it('keeps common-only matches for broad searches and drops them when a specific term matches', () => {
+    const rows = [
+      { id: 'invoice', description: 'Open invoice' },
+      { id: 'folder', description: 'Open folder' },
+      { id: 'report', description: 'Open report' },
+    ];
+    const index = createToolSearchIndex({ rows }, { engine: createSqliteFts5ToolSearchEngine({ db: lentDb() }) });
+    expect(index.search({ query: 'open invoice' }).map(hit => hit.index)).toEqual([0]);
+    expect(index.search({ query: 'open' })).toHaveLength(3);
+  });
+
   it('builds a fresh table per build, so an earlier index keeps answering, and ranks through the shared ranker', () => {
     const db = lentDb();
     const engine = createSqliteFts5ToolSearchEngine({ db });

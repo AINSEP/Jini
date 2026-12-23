@@ -116,6 +116,13 @@ describe('EmailTemplateEditor HTML tab', () => {
 });
 
 describe('EmailTemplateEditor preview tab', () => {
+  it('publishes distinct handles for field names a handle cannot spell', () => {
+    setup(controller({ fieldNames: ['a-name', 'a_name', 'A_name'] }));
+    const handles = ['a-name', 'a_name', 'A_name'].map((n) => document.getElementById(`email-template-field-${n}`)!.getAttribute('data-agent-element'));
+    expect(handles[0]).toBe('email-template-field-a-name');
+    expect(new Set(handles).size).toBe(3);
+  });
+
   it('renders the preview at the device width with fill-in values, flags and the As sent toggle', () => {
     const c = controller({ fieldNames: ['name', 'plan'], values: { name: 'Ada' },
       preview: { data: { subject: 'S', html: '<p>Hi Ada</p>', missingFields: ['plan'], undeclaredFields: ['name'] }, error: null, pending: false } });

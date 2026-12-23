@@ -57,6 +57,7 @@ export interface ExportRunReportLike {
   droppedReferences: { page: string; url: string; attribute: string; reason: "not-exported" | "needs-server" }[];
   basePath?: string;
   basePathRewriteWarning?: string;
+  consentWarning?: string;
 }
 
 /**
@@ -98,7 +99,7 @@ export interface ExportRunner {
 /** The "completed" fields of {@link ExportRunSnapshot}, as the diagnostic returns them. */
 type ExportRunDiagnostics = Pick<
   ExportRunSnapshot,
-  "basePath" | "ok" | "counts" | "failedRoutes" | "failedAssets" | "skippedManifestEntries" | "unreferencedThemeFiles" | "droppedReferences" | "basePathRewriteWarning"
+  "basePath" | "ok" | "counts" | "failedRoutes" | "failedAssets" | "skippedManifestEntries" | "unreferencedThemeFiles" | "droppedReferences" | "basePathRewriteWarning" | "consentWarning"
 >;
 
 /** Slims a full export report down to `ExportRunSnapshot`'s "completed" fields. */
@@ -117,6 +118,7 @@ function summarizeCompletedReport(report: ExportRunReportLike): ExportRunDiagnos
     skippedManifestEntries: report.skippedManifestEntries,
     unreferencedThemeFiles: report.unreferencedThemeFiles,
     droppedReferences: report.droppedReferences,
+    ...(report.consentWarning ? { consentWarning: report.consentWarning } : {}),
     ...(report.basePathRewriteWarning !== undefined ? { basePathRewriteWarning: report.basePathRewriteWarning } : {}),
   };
 }

@@ -40,8 +40,9 @@ export interface McpRosterChangeNotifyOptions {
 
 /** Collaborators the host injects into {@link createMcpRosterChangeBus}. */
 export interface McpRosterChangeBusDeps {
-  /** Builds the safe, actionable error a failed or timed-out lowering rejects with. It must not carry
-   *  the listener's own failure text (that may hold secrets or internal detail). */
+  /** Builds the safe, actionable error a failed or timed-out lowering rejects with. Its message must not
+   *  carry the listener's own failure text (that may hold secrets or internal detail). A mutable error can
+   *  carry the cause for diagnostics. */
   readonly createLoweringError: () => Error;
   /** Default cap for one `notify` call. */
   readonly defaultWaitMs?: number;
@@ -78,15 +79,23 @@ function invokeSafely(listener: McpRosterChangeListener, lowered?: ToolAccessCha
 
 /** Lowering is a correctness boundary, unlike a best-effort discovery refresh: the serving listener
  *  awaits the authenticated daemon Stop/cleanup control and failures reach the writer. */
-function awaitLowering(args: { listeners: readonly McpRosterChangeListener[]; lowered: ToolAccessChange; waitMs: number; createLoweringError: () => Error }): Promise<void> {
-  const { listeners, lowered, waitMs, createLoweringError } = args;
-  return new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => reject(createLoweringError()), waitMs);
-    void Promise.all(listeners.map(listener => invokeSafely(listener, lowered))).then(
-      () => { clearTimeout(timer); resolve(); },
-      () => { clearTimeout(timer); reject(createLoweringError()); },
-    );
-  });
+async function awaitLowering({ listeners, lowered, waitMs, createLoweringError }: {
+  listeners: readonly McpRosterChangeListener[]; lowered: ToolAccessChange; waitMs: number; createLoweringError: () => Error;
+}): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<'timed-out'>(resolve => { timer = setTimeout(() => resolve('timed-out'), waitMs); });
+  let outcome: 'timed-out' | undefined;
+  try {
+    outcome = await Promise.race([deadline, Promise.all(listeners.map(listener => invokeSafely(listener, lowered))).then(() => undefined)]);
+  } catch (cause) {
+    const error = createLoweringError();
+    // Keep listener details off the public message, and let legacy hosts return frozen errors.
+    Reflect.defineProperty(error, 'cause', { value: cause, configurable: true, writable: true });
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+  if (outcome === 'timed-out') throw createLoweringError();
 }
 
 /** Best-effort refresh: `allSettled`, so one throwing or rejecting listener never stops the rest,

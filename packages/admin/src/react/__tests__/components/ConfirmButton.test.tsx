@@ -1,3 +1,4 @@
+import { AGENT_ELEMENT_ATTRIBUTE } from '@jini-ai/core/agent-handles';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { useRef } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -128,4 +129,10 @@ describe('ConfirmButton hook injection', () => {
     fireEvent.blur(button());
     expect(fakeHandleBlur).toHaveBeenCalledOnce();
   });
+});
+
+it('publishes the supplied handle on the confirmation button', () => {
+  const { button } = renderButton({ agentHandle: 'delete-item' });
+  expect(button()).toHaveAttribute(AGENT_ELEMENT_ATTRIBUTE, 'delete-item');
+  expect(button()).toHaveAttribute('data-agent-role', 'button');
 });

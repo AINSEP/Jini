@@ -136,9 +136,10 @@ function buildExternalMcpIdentityFieldSpecs({ t }: { t: Translate }): SourceFiel
  * @param values - The draft's current field values (or a saved item's `fields`, for the edit card).
  * @returns The specs to render AND validate against for these values — nothing else exists to the
  * form once this returns; see this module's own section header for why that is the whole mechanism.
+ * @param options.editing - True for a saved connection, whose secret fields offer to keep what is stored.
  * @complexity O(1) — a fixed, bounded number of conditionally-included entries.
  */
-export function buildExternalMcpFieldSpecs(values: SourceFieldValues, { t = identityTranslate }: { t?: Translate } = {}): SourceFieldSpec[] {
+export function buildExternalMcpFieldSpecs(values: SourceFieldValues, { t = identityTranslate, editing = false }: { t?: Translate; editing?: boolean } = {}): SourceFieldSpec[] {
   const transport = resolveExternalMcpEffectiveTransport(values);
   const authMode = resolveExternalMcpEffectiveAuthMode(values);
   const isStdio = transport === "stdio";
@@ -146,7 +147,7 @@ export function buildExternalMcpFieldSpecs(values: SourceFieldValues, { t = iden
 
   const specs = buildExternalMcpIdentityFieldSpecs({ t });
 
-  if (authMode === "static_env") specs.push(...buildAccessTokenFieldSpecs({ isStdio, t }));
+  if (authMode === "static_env") specs.push(...buildAccessTokenFieldSpecs({ isStdio, t }, { editing }));
 
   if (isStdio) {
     specs.push(
@@ -183,11 +184,11 @@ export function buildExternalMcpFieldSpecs(values: SourceFieldValues, { t = iden
       key: "env",
       label: t("Environment variables (KEY=VALUE)"),
       kind: "textarea",
-      placeholder: t("API_TOKEN=…  (leave blank to keep the stored values)"),
+      placeholder: editing ? t("API_TOKEN=…  (leave blank to keep the stored values)") : "API_TOKEN=…",
     });
   }
 
-  if (isOAuth) specs.push(...buildOAuthFieldSpecs({ isStdio, t }));
+  if (isOAuth) specs.push(...buildOAuthFieldSpecs({ isStdio, t }, { editing }));
 
   return specs;
 }
@@ -204,9 +205,9 @@ export function buildExternalMcpFieldSpecs(values: SourceFieldValues, { t = iden
  *
  * @complexity O(1).
  */
-function buildAccessTokenFieldSpecs({ isStdio, t }: { isStdio: boolean; t: Translate }, _options = {}): SourceFieldSpec[] {
+function buildAccessTokenFieldSpecs({ isStdio, t }: { isStdio: boolean; t: Translate }, { editing = false }: { editing?: boolean } = {}): SourceFieldSpec[] {
   const specs: SourceFieldSpec[] = [
-    { key: "accessToken", label: t("Access token"), kind: "password", placeholder: t("leave blank to keep the stored token") },
+    { key: "accessToken", label: t("Access token"), kind: "password", ...(editing ? { placeholder: t("leave blank to keep the stored token") } : {}) },
   ];
   if (isStdio) {
     specs.push({
@@ -219,7 +220,7 @@ function buildAccessTokenFieldSpecs({ isStdio, t }: { isStdio: boolean; t: Trans
   return specs;
 }
 
-function buildOAuthClientFieldSpecs({ isStdio, t }: { isStdio: boolean; t: Translate }): SourceFieldSpec[] {
+function buildOAuthClientFieldSpecs({ isStdio, t }: { isStdio: boolean; t: Translate }, { editing = false }: { editing?: boolean } = {}): SourceFieldSpec[] {
   const specs: SourceFieldSpec[] = [
     {
       key: "oauthProviderId",
@@ -255,7 +256,7 @@ function buildOAuthClientFieldSpecs({ isStdio, t }: { isStdio: boolean; t: Trans
       required: isStdio,
       ...(isStdio ? {} : { placeholder: t("leave blank to register with this server automatically") }),
     },
-    { key: "oauthClientSecret", label: t("Client secret"), kind: "password", placeholder: t("leave blank to keep the stored secret") },
+    { key: "oauthClientSecret", label: t("Client secret"), kind: "password", ...(editing ? { placeholder: t("leave blank to keep the stored secret") } : {}) },
     { key: "oauthScopes", label: t("Scopes"), kind: "text", placeholder: t("space- or comma-separated") },
   ];
   return specs;
@@ -270,8 +271,8 @@ function buildOAuthClientFieldSpecs({ isStdio, t }: { isStdio: boolean; t: Trans
  *
  * @complexity O(1) — a fixed, bounded number of conditionally-included entries.
  */
-function buildOAuthFieldSpecs({ isStdio, t }: { isStdio: boolean; t: Translate }, _options = {}): SourceFieldSpec[] {
-  const specs = buildOAuthClientFieldSpecs({ isStdio, t });
+function buildOAuthFieldSpecs({ isStdio, t }: { isStdio: boolean; t: Translate }, { editing = false }: { editing?: boolean } = {}): SourceFieldSpec[] {
+  const specs = buildOAuthClientFieldSpecs({ isStdio, t }, { editing });
   if (isStdio) {
     specs.push({
       key: "oauthTokenEnvName",

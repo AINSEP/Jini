@@ -85,6 +85,7 @@ describe('AppearanceTab', () => {
     const onAccentColorChange = vi.fn();
     render(<AppearanceTab theme="light" onThemeChange={() => {}} onAccentColorChange={onAccentColorChange} />);
     const picker = screen.getByLabelText('Custom accent color') as HTMLInputElement;
+    expect(picker).toHaveAttribute('title', 'Custom accent color');
     fireEvent.change(picker, { target: { value: '#123456' } });
     expect(onAccentColorChange).toHaveBeenCalledWith('#123456');
   });

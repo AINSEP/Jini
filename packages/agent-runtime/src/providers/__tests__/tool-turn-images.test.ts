@@ -43,7 +43,7 @@ function openAiTextTurn(text: string): string {
     return dataFrame({ choices: [{ index: 0, delta: { content: text }, finish_reason: null }] }) + dataFrame({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }] }) + OPENAI_DONE;
 }
 function googleToolTurn(id: string, name: string): string {
-    return dataFrame({ candidates: [{ content: { role: "model", parts: [{ functionCall: { name, args: {}, id } }] }, index: 0 }] });
+    return dataFrame({ candidates: [{ content: { role: "model", parts: [{ functionCall: { name, args: {}, id } }] }, finishReason: "STOP", index: 0 }] });
 }
 function googleTextTurn(text: string): string {
     return dataFrame({ candidates: [{ content: { role: "model", parts: [{ text }] }, finishReason: "STOP", index: 0 }] });

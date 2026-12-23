@@ -7,7 +7,7 @@ const component = readFileSync(path.resolve(__dirname, '../../react/components/H
 
 describe('header actions menu stylesheet', () => {
   it('styles every class the component renders, without outranking a host rule', () => {
-    for (const [, name] of component.matchAll(/className="(jini-header-actions-menu[\w-]*)"/g)) {
+    for (const [, name] of component.matchAll(/className(?:="|: ')(jini-header-actions-menu[\w-]*)["']/g)) {
       expect(css).toMatch(new RegExp(`\\.${name}(?![\\w-])`));
     }
     const selectors = css.replace(/\/\*[\s\S]*?\*\//g, '').match(/[^{}]+(?=\{)/g) ?? [];

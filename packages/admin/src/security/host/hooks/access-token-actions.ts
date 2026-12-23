@@ -1,7 +1,7 @@
 import type { AdminPublishCredentialSummary } from "../../api/security-api.types.js";
 import type { AdminSourceControlCredentialSummary } from "../../../source-control/api/source-control-api.types.js";
 import { accessTokenMakeDefaultErrorMessage, accessTokenRemoveErrorMessage } from "../../security-i18n.js";
-import { type AccessTokenKind, type AccessTokenRow } from "../../access-token-rows.js";
+import { withDefaultHostsTaken, type AccessTokenKind, type AccessTokenRow } from "../../access-token-rows.js";
 import type { AccessTokensArgs, DraftFields } from "./use-access-tokens.hooks.js";
 import { existingTokenDraft, IDLE } from "./access-token-state.hooks.js";
 import { writeCredential, mergeRaw, accessTokenActionErrorMessage } from "./access-token-store-operations.js";
@@ -143,7 +143,7 @@ function applyPromotedDefault({ context, kind, result }: { context: AccessTokenA
   const deps = context.args.deps;
   const { withPromotedDefault } = deps;
   const { setPublishCredentials, setSourceControlCredentials } = context.stores;
-    if (kind === "publish") setPublishCredentials((prev) => ({ ...prev, status: "ok", rows: withPromotedDefault({ credentials: prev.rows ?? [], promoted: result as AdminPublishCredentialSummary }) }));
+    if (kind === "publish") setPublishCredentials((prev) => ({ ...prev, status: "ok", rows: withDefaultHostsTaken({ rows: withPromotedDefault({ credentials: prev.rows ?? [], promoted: result as AdminPublishCredentialSummary }), promoted: result as AdminPublishCredentialSummary }) }));
     else setSourceControlCredentials((prev) => ({ ...prev, status: "ok", rows: withPromotedDefault({ credentials: prev.rows ?? [], promoted: result as AdminSourceControlCredentialSummary }) }));
   }
 

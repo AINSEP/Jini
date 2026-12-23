@@ -75,7 +75,7 @@ Recharts draws a spec only when all of these hold:
 
 Bar and line charts take several series and negative values. Axis titles (`axes`) and number
 formats (`format`) are drawn. `format` (or `axes.x.format` / `axes.y.format`, which win) takes
-`{ locale?, notation?, precision? }`, with `notation` `"standard"` or `"compact"` (1.5K) and
+`{ locale?, notation?, precision?, style? }`, with `notation` `"standard"` or `"compact"` (1.5K) and
 `precision` the most fraction digits a label shows, a whole number from 0 to 20. A pie's centre
 total is compact by default; to make it agree with its slices, set both `notation` and `precision`.
 
@@ -112,3 +112,5 @@ and only Recharts enabled).
 If the chart entries `search_components` returns all report provider `core.table`, no chart
 provider is enabled. The data will show as a table; say so, and tell the user an administrator can
 turn the Recharts chart provider on.
+
+Use `style: "percent"` for fractions such as `0.0312`, which displays as 3.12%. Supply the fraction directly. The default is up to two decimal places.

@@ -143,6 +143,8 @@ export type DbIntegrityIssueKind = 'integrity' | 'foreign_key';
 export interface DbIntegrityIssue {
   kind: DbIntegrityIssueKind;
   message: string;
+  /** Distinguishes a failed strict count from the integrity pragma. */
+  check?: 'row_counts';
 }
 
 export interface DbIntegrityReport {
@@ -211,16 +213,16 @@ function readForeignKeyIssues({ db }: { db: SqliteDb }, _options = {}): DbIntegr
 }
 
 /**
- * Runs `PRAGMA integrity_check` (or `quick_check`) plus `PRAGMA foreign_key_check`
+ * Runs `PRAGMA integrity_check` (or `quick_check`) and, by default, `PRAGMA foreign_key_check`
  * against an open database and returns a structured report so a CLI can
  * pretty-print it and automation can parse the JSON.
  *
  * @param opts - The open database handle and whether to use the faster `quick_check` variant.
- * @returns `{ ok: true }` when both pragmas report clean; otherwise the list of issues found.
+ * @returns `{ ok: true }` when the requested checks report clean; otherwise the issues found.
  *   A pragma that throws is itself recorded as one `integrity`/`foreign_key` issue rather than
  *   propagating — a caller polling DB health should always get a report, not an exception.
  */
-export function verifySqliteIntegrity(opts: VerifyDbOptions, { includeRowCounts = false }: { includeRowCounts?: boolean } = {}): DbIntegrityReport {
+export function verifySqliteIntegrity(opts: VerifyDbOptions, { includeRowCounts = false, checkForeignKeys }: { includeRowCounts?: boolean; checkForeignKeys?: boolean } = {}): DbIntegrityReport {
   const { db, quick = false } = opts;
   const startedAt = Date.now();
 
@@ -228,13 +230,12 @@ export function verifySqliteIntegrity(opts: VerifyDbOptions, { includeRowCounts 
   const pragma = quick ? 'quick_check' : 'integrity_check';
   const integrityIssues = readIntegrityIssues({ db, pragma }, { strict: includeRowCounts });
 
-  // 2. foreign_key_check.
-  const issues = integrityIssues.concat(readForeignKeyIssues({ db }));
+  const issues = checkForeignKeys === false ? integrityIssues : integrityIssues.concat(readForeignKeyIssues({ db }));
 
   let rowCounts: DaemonDbTableInfo[] | undefined;
   if (includeRowCounts && issues.length === 0) {
     try { rowCounts = readSqliteTableCounts({ db }, { strict: true }); }
-    catch (error) { issues.push({ kind: 'integrity', message: `row count verification failed: ${(error as Error).message}` }); }
+    catch (error) { issues.push({ kind: 'integrity', check: 'row_counts', message: `row count verification failed: ${(error as Error).message}` }); }
   }
   return {
     ...(includeRowCounts ? { rowCounts } : {}),

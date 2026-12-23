@@ -123,6 +123,25 @@ it.each(["toggle", "remove"] as const)("keeps the other row busy when %s settles
   expect(result.current.rowError).toBeNull();
 });
 
+it("keeps both rows locked while their toggles are pending", async () => {
+  const pending = deferred<void>();
+  const setPluginEnabled = vi.fn<PluginsPort["setPluginEnabled"]>(async ({ id, patch }) => {
+    await pending.promise;
+    return { plugin: { id, version: "1", enabled: patch.enabled, updatedAt: "2026-11-01" }, changeSetId: "saved" };
+  });
+  const { result } = setup({ listPlugins: async () => ({ plugins: [metrics, search] }), setPluginEnabled });
+  await waitFor(() => expect(result.current.plugins).toEqual([metrics, search]));
+  const requests: Promise<void>[] = [];
+  act(() => { requests.push(result.current.onToggleEnabled(metrics)); });
+  act(() => { requests.push(result.current.onToggleEnabled(search)); });
+  act(() => { requests.push(result.current.onToggleEnabled(metrics)); });
+  await waitFor(() => expect(setPluginEnabled).toHaveBeenCalledTimes(2));
+  expect(result.current.rowSavingIds).toEqual(new Set(["metrics", "search"]));
+  await act(async () => { pending.resolve(); await Promise.all(requests); });
+  expect(result.current.rowSavingIds?.size).toBe(0);
+  expect(setPluginEnabled).toHaveBeenCalledTimes(2);
+});
+
 it("requires explicit confirmation and refreshes the list after removing the selected row", async () => {
   let rows = [metrics, search];
   const uninstallPlugin = vi.fn<PluginsPort["uninstallPlugin"]>(async ({ id }) => {

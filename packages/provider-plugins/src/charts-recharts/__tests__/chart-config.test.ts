@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHART_PRIMARY_COLOR, CHART_SERIES_COLORS } from '../chart-tokens.js';
-import { chartTickFormatter, createChartConfig, formatChartValue, wholeNumberTicks } from '../chart-config.js';
+import { chartTickFormatter, createChartConfig, createTickFormatter, formatChartValue, wholeNumberTicks } from '../chart-config.js';
 
 describe('chart config', () => {
   it('exports all fourteen host-overridable series tokens in the private provider implementation', () => {
@@ -105,4 +105,10 @@ it('formats a total and its parts to the same precision', () => {
   const format = { notation: 'standard', precision: 0 } as const;
   expect(formatChartValue({ value: 1234.56 }, { notation: 'compact', format })).toBe('1,235');
   expect(formatChartValue({ value: 1234.56 }, { format })).toBe('1,235');
+});
+
+it('formats fractional rates as percentages in labels and axis ticks', () => {
+  const format = { style: 'percent' } as const;
+  expect(formatChartValue({ value: 0.0312 }, { format })).toBe('3.12%');
+  expect(createTickFormatter({ format })(0.0312)).toBe('3.12%');
 });

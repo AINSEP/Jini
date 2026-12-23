@@ -62,6 +62,7 @@ export const HU: ChatDictionary = {
   "Default": "Alapértelmezett",
   "Delete \"{title}\"? This cannot be undone.": "„{title}” törlése? Ez nem vonható vissza.",
   "Delete conversation": "Beszélgetés törlése",
+  "Denied: {target}": "Elutasítva: {target}",
   "Describe tool": "Eszköz leírása",
   "Desktop chat": "Asztali csevegés",
   "Details:": "Részletek:",
@@ -246,4 +247,6 @@ export const HU: ChatDictionary = {
   "⚠ no renderer yet for component type “{type}”": "⚠ Még nincs megjelenítő a(z) „{type}” komponenstípushoz",
   "⚠ unresolved ({reason})": "⚠ Nem oldható fel ({reason})",
   "⚠ dynamic (template) child lists are not implemented by this port": "⚠ Ez a megvalósítás nem támogatja a sablonalapú dinamikus gyermeklistákat",
+  "✓ Answered: {target}": "✓ Megválaszolva: {target}",
+  "✓ Approved: {target}": "✓ Jóváhagyva: {target}",
 };

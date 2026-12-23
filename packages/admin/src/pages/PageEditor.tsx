@@ -106,7 +106,7 @@ export function PageEditor({ slug: routeSlug, hooks, kit, deps }: PageEditorProp
   // Above the early returns below: `use*` has to be called unconditionally for the rules-of-hooks
   // lint even though this one holds no state of its own.
   const { onKeyDown: onViewTabsKeyDown } = useTabBarKeyboardHook({ tabs: VIEW_TABS, activeId: view, onChange: (id) => setView(id as PageEditorView) });
-  if (error && !page) return <LoadFailure message={t("Could not load this page.")} detail={error} onRetry={editor.reload} t={t} />;
+  if (error && !page) return <LoadFailure message={t("Could not load this page.")} detail={error} error={editor.loadError} onRetry={editor.reload} t={t} />;
   if (!page) return <div className="notice">{t("Loading editor…")}</div>;
   return (
     <div className="page content-editor-page">
@@ -114,20 +114,24 @@ export function PageEditor({ slug: routeSlug, hooks, kit, deps }: PageEditorProp
       <PageEditorNoticesSection editor={editor} page={page} kit={kit} deps={deps} />
       <PageEditorToolbar editor={editor} page={page} kit={kit} deps={deps} onViewTabsKeyDown={onViewTabsKeyDown} />
       {/* Directly under the toolbar, not in the header — see `PageEditorActions`' own doc. */}
-      <PageEditorActionsSection editor={editor} />
+      {editor.inTrash ? <p role="status">{t("This page is in Trash. Your draft is still here.")}</p> : <PageEditorActionsSection editor={editor} />}
       <PageEditorPaneSection editor={editor} page={page} hooks={hooks} kit={kit} deps={deps} />
       {/* Categories & Tags — the same box the post and collection-entry editors mount; it saves on
           its own button, separately from the page's Save/Publish. */}
-      <PageEditorTerms page={page} hooks={hooks} kit={kit} />
+      {editor.inTrash ? null : <PageEditorTerms page={page} hooks={hooks} kit={kit} />}
       {/* Save with nothing changed (owner, 2026-10-10): a warning, not a disabled button — same as
           Edit post. "Save anyway" still sends the content; the server writes nothing if it's identical. */}
-      <PageEditorUnchangedConfirm editor={editor} kit={kit} />
-      <PageEditorDeleteConfirm editor={editor} kit={kit} />
+      <PageEditorWriteDialogs editor={editor} kit={kit} />
       {/* See `PageEditorTemplateModalGate`'s own doc for why this is conditionally mounted rather
           than always-mounted-with-`open`. */}
       <PageEditorTemplateModal editor={editor} kit={kit} deps={deps} />
     </div>
   );
+}
+
+function PageEditorWriteDialogs({ editor, kit }: { editor: PageEditorController; kit: PageEditorProps["kit"] }) {
+  if (editor.inTrash) return null;
+  return <><PageEditorUnchangedConfirm editor={editor} kit={kit} /><PageEditorDeleteConfirm editor={editor} kit={kit} /></>;
 }
 
 export function bindPageEditor({ hooks, kit, deps }: Omit<PageEditorProps, "slug">, _optional = {}) {

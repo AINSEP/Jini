@@ -2,7 +2,7 @@ import type { FunctionSpec } from './catalog.js';
 
 /** Data-only expression tree: no script, property access, calls, or ambient variables. */
 export type NumericExpression = number | { readonly input: string } | {
-  readonly op: 'add' | 'subtract' | 'multiply' | 'divide';
+  readonly op: 'add' | 'subtract' | 'multiply' | 'divide' | 'power' | 'round';
   readonly left: NumericExpression;
   readonly right: NumericExpression;
 };
@@ -17,11 +17,19 @@ function arithmetic({ op, left, right }: { op: unknown; left: number; right: num
     case 'add': return left + right;
     case 'subtract': return left - right;
     case 'multiply': return left * right;
+    case 'power': return left ** right;
+    case 'round': return roundDecimal(left, right);
     case 'divide':
       if (right === 0) throw new Error('Formula division by zero');
       return left / right;
     default: throw new Error('Unsupported formula operation');
   }
+}
+
+function roundDecimal(value: number, digits: number): number {
+  if (!Number.isInteger(digits) || digits < 0 || digits > 20) throw new Error('Formula rounding requires 0 to 20 decimal places');
+  // Use decimal rounding for ties such as 1.005, which binary toFixed rounds down.
+  return Number(new Intl.NumberFormat('en-US', { useGrouping: false, maximumFractionDigits: digits }).format(value));
 }
 
 function expressionRecord({ node }: { node: unknown }, _options = {}): Record<string, unknown> {
@@ -66,4 +74,14 @@ export const numericFormulaFunction: FunctionSpec = {
   returnType: 'number', callableFrom: 'rendererOnly',
   missingBindings: 'null',
   impl: ({ expression, ...inputs }) => evaluateNumericFormula({ expression, inputs }),
+};
+
+/** Format a resolved numeric value without changing its underlying data binding. */
+export const numericCurrencyFunction: FunctionSpec = {
+  returnType: 'string', callableFrom: 'rendererOnly', missingBindings: 'null',
+  impl: ({ value, currency, locale }) => {
+    if (typeof currency !== 'string' || !/^[A-Za-z]{3}$/.test(currency)) throw new Error('Currency requires a three-letter code');
+    if (typeof locale !== 'string' || locale.length === 0 || locale.length > 128) throw new Error('Currency requires a locale');
+    return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(finite({ value }));
+  },
 };

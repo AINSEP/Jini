@@ -62,6 +62,7 @@ export const FA: ChatDictionary = {
   "Default": "پیش‌فرض",
   "Delete \"{title}\"? This cannot be undone.": "«{title}» حذف شود؟ این کار قابل بازگشت نیست.",
   "Delete conversation": "حذف گفتگو",
+  "Denied: {target}": "رد شد: {target}",
   "Describe tool": "توصیف ابزار",
   "Desktop chat": "گفتگوی برنامه",
   "Details:": "جزئیات:",
@@ -246,4 +247,6 @@ export const FA: ChatDictionary = {
   "⚠ no renderer yet for component type “{type}”": "⚠ هنوز نمایشگری برای نوع مؤلفهٔ «{type}» وجود ندارد",
   "⚠ unresolved ({reason})": "⚠ حل نشد ({reason})",
   "⚠ dynamic (template) child lists are not implemented by this port": "⚠ این پیاده‌سازی از فهرست‌های فرزند پویا بر اساس الگو پشتیبانی نمی‌کند",
+  "✓ Answered: {target}": "✓ پاسخ داده شد: {target}",
+  "✓ Approved: {target}": "✓ تأیید شد: {target}",
 };

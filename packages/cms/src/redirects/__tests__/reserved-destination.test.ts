@@ -35,13 +35,13 @@ test("checkSameOriginDestination against a plain canonical origin", () => {
   assert.deepEqual(checkSameOriginDestination({ candidate: "https://trusted.example/blog", canonical: TRUSTED, reservedSegments: new Set(["admin", "api"]) }, {}), { kind: "ok" });
   assert.deepEqual(
     checkSameOriginDestination({ candidate: "https://trusted.example:8443/admin", canonical: TRUSTED, reservedSegments: new Set(["admin", "api"]) }, {}),
-    { kind: "ok" },
-    "a different port is cross-origin — not this rule's business"
+    { kind: "reserved", surface: "admin" },
+    "the canonical host reserves admin paths across ports"
   );
   assert.deepEqual(
     checkSameOriginDestination({ candidate: "http://trusted.example/admin", canonical: TRUSTED, reservedSegments: new Set(["admin", "api"]) }, {}),
-    { kind: "ok" },
-    "a different scheme is cross-origin"
+    { kind: "reserved", surface: "admin" },
+    "the canonical host reserves admin paths across schemes"
   );
   assert.deepEqual(
     checkSameOriginDestination({ candidate: "https://partner.example/admin", canonical: TRUSTED, reservedSegments: new Set(["admin", "api"]) }, {}),

@@ -166,7 +166,7 @@ function googleChunk(payload: Record<string, unknown>): string {
     return `data: ${JSON.stringify(payload)}\n\n`;
 }
 function googleFunctionCallFrame(name: string, args: unknown, id: string): string {
-    return googleChunk({ candidates: [{ content: { role: "model", parts: [{ functionCall: { name, args, id } }] }, index: 0 }] });
+    return googleChunk({ candidates: [{ content: { role: "model", parts: [{ functionCall: { name, args, id } }] }, finishReason: "STOP", index: 0 }] });
 }
 function googleTextFrame(text: string, finishReason: string): string {
     return googleChunk({ candidates: [{ content: { role: "model", parts: [{ text }] }, finishReason, index: 0 }] });

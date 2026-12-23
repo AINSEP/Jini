@@ -4,6 +4,8 @@
  * `openNodeSqlite` (`../../sqlite/node-driver.ts`) stays the plain handle with native values.
  * Not covered: `safeIntegers`, `expand`, `bind`, `aggregate`, `table`, `loadExtension`, and `Buffer`
  * arguments to user functions (they arrive as `Uint8Array`). There is no better-sqlite3 fallback.
+ * Missing named and positional bindings become SQL NULL. The native statement API does not expose
+ * binding metadata for validation before execution.
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

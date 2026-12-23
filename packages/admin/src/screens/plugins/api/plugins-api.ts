@@ -1,3 +1,4 @@
+import type { AdminPluginSetEnabledEnvelope } from "@jini-ai/core/contracts/site/cms-plugins";
 import type { AdminRequestFn } from "../../../contracts/admin-request.js";
 import type { AdminPluginDto, AdminPluginFilesEnvelope } from "@jini-ai/core/contracts/site/cms-plugins";
 import type { AdminPluginProviderSettings } from "./plugins-api.types.js";
@@ -32,7 +33,7 @@ export function createPluginsApi({ request, workspaceId }: PluginsApiDeps, _opti
         method: "PUT", body: JSON.stringify({ values }),
       } }),
     setPluginEnabled: ({ pluginId, enabled }: { pluginId: string; enabled: boolean }, _optional: Record<string, never> = {}) =>
-      request<{ plugin: { id: string; version: string; enabled: boolean; updatedAt: string }; changeSetId: string }>(
+      request<{ plugin: { id: string; version: string; enabled: boolean; updatedAt: string }; changeSetId: string } & Pick<AdminPluginSetEnabledEnvelope, "publisherChange">>(
         { path: `/workspaces/${workspaceId}/plugins/${encodeURIComponent(pluginId)}` },
         { init: { method: "PATCH", body: JSON.stringify({ enabled }) } }
       ),

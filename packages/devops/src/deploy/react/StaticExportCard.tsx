@@ -130,6 +130,7 @@ function ExportRunResult({ run, t: translate }: { run: AdminExportRunSnapshot; t
     <>
       <ExportRunCounts counts={run.counts} outputDir={run.outputDir} t={translate} />
       <ExportRunFailures run={run} t={translate} />
+      {run.consentWarning ? <p className="save-warning">{translate(run.consentWarning)}</p> : null}
     </>
   );
 }

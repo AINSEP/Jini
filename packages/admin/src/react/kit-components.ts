@@ -205,6 +205,7 @@ export interface PreviewModalShellProps {
 /** Props of the "could not load" box. `message` is what failed; `detail` is the server's own reason. */
 export interface LoadFailureNoticeProps {
   readonly message: string;
+  readonly error?: unknown;
   readonly detail?: string | undefined;
   readonly onRetry: () => unknown;
   readonly retryLabel: string;

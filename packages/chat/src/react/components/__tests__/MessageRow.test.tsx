@@ -96,6 +96,37 @@ describe('MessageRow', () => {
     expect(screen.getByText('Done.')).toBeInTheDocument();
   });
 
+  it('keeps an interactive card between the text blocks when stripping an artifact', () => {
+    registerExtEventRenderer({ name: 'interactive', renderer: () => <button type="button">Open card</button> });
+    const events: AgentEvent[] = [
+      { kind: 'text', text: 'Before the card.\n\n<artifact identifier="test">Hidden document</artifact>' },
+      { kind: 'ext', name: 'interactive', data: {} },
+      { kind: 'text', text: 'After the card.' },
+    ];
+    render(<MessageRow message={{ id: 'ordered', role: 'assistant', runStatus: 'succeeded',
+      content: assistantContentFromEvents({ events }), events }} />);
+    const card = screen.getByRole('button', { name: 'Open card' });
+    expect(screen.getByText('Before the card.').compareDocumentPosition(card)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(card.compareDocumentPosition(screen.getByText('After the card.'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.queryByText(/Hidden document/)).toBeNull();
+  });
+
+  it.each([false, true])('hides an artifact that spans a card with another complete artifact (first: %s)', completeFirst => {
+    registerExtEventRenderer({ name: 'interactive', renderer: () => <button type="button">Open card</button> });
+    const complete = '<artifact identifier="complete">Complete document</artifact>';
+    const events: AgentEvent[] = [
+      { kind: 'text', text: `Before.\n\n${completeFirst ? complete : ''}<artifact identifier="spanning">Hidden start` },
+      { kind: 'ext', name: 'interactive', data: {} },
+      { kind: 'text', text: `Hidden end</artifact>${completeFirst ? '' : complete}\n\nAfter.` },
+    ];
+    const { container } = render(<MessageRow message={{ id: 'spanning', role: 'assistant', runStatus: 'succeeded',
+      content: assistantContentFromEvents({ events }), events }} />);
+    expect(screen.getByText('Before.')).toBeInTheDocument();
+    expect(screen.getByText('After.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Open card' })).toBeInTheDocument();
+    expect(container).not.toHaveTextContent(/Hidden (start|end)|Complete document|<artifact/);
+  });
+
   it('renders an inline question-form and forwards submit', async () => {
     const content = 'Quick question:\n<question-form id="q1" title="Pick one">\n{"questions":[{"id":"x","label":"X","type":"radio","options":["A","B"],"required":true}]}\n</question-form>';
     const message: ChatMessage = { id: 'a4', role: 'assistant', content, runStatus: 'succeeded' };
@@ -830,6 +861,15 @@ describe('MessageRow', () => {
 
       await userEvent.click(screen.getByRole('button', { name: 'Copy message' }));
       expect(writeText).toHaveBeenCalledWith(markdown);
+    });
+
+    it('copies the exact whitespace of a message without cards or artifacts', async () => {
+      const writeText = vi.fn(async () => undefined);
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+      const content = '\n  One line  \n\n    An indented line\n';
+      render(<MessageRow message={{ id: 'whitespace', role: 'assistant', content, runStatus: 'succeeded' }} />);
+      await userEvent.click(screen.getByRole('button', { name: 'Copy message' }));
+      expect(writeText).toHaveBeenCalledExactlyOnceWith(content);
     });
 
     it('copies the visible text with a stripped <artifact> block excluded, matching what the message actually renders', async () => {

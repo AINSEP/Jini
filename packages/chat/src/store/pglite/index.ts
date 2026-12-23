@@ -1,3 +1,4 @@
+import type { AssistantReplyRedactionOptions } from '../assistant-reply-redaction.js';
 import type { UserTextRedactionOptions } from '../../core/user-text-redaction.js';
 /** Pglite transcript adapter. The host owns the opened, migrated kernel and its lifetime. */
 import type { Clock } from '@jini-ai/core/primitives';
@@ -15,7 +16,7 @@ import type { Kysely } from 'kysely';
  */
 export function createPgliteChatStore<DB extends ChatDatabase>(
   required: { kernel: StorageKernel<Kysely<DB>, DB>; scope: ChatOwnerScope; clock: Clock },
-  optional: UserTextRedactionOptions = {},
+  optional: UserTextRedactionOptions & AssistantReplyRedactionOptions = {},
 ): ChatStore {
   validateKernel({ kernel: required.kernel, transports: ['pglite', 'pglite-socket'], dialect: 'postgres' });
   return createSqlChatStore(required, optional);

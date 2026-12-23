@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { agentHandle } from "@jini-ai/core/agent-handles";
+import { agentHandle, agentHandleSegment } from "@jini-ai/core/agent-handles";
 import { formatTimestamp, interpolate, splitOnPlaceholders } from "@jini-ai/core/text";
 import type { Translate } from "@jini-ai/core/text";
 import type { AdminPublishExecutionMode } from "@jini-ai/core/contracts/site/api-security-api-types";
@@ -31,7 +31,7 @@ export function CredentialStepTodo({
   return (
     <div
       className="deployment-step"
-      {...agentHandle({ handle: `deployment-static-site-credentials-row-${row.providerId}` }, {
+      {...agentHandle({ handle: `deployment-static-site-credentials-row-${agentHandleSegment({ value: row.providerId })}` }, {
         role: "region",
         label: `${row.label}'s saved publish credential — not yet connected`,
       })}
@@ -136,7 +136,7 @@ export function CredentialStepDone({
   return (
     <details
       className="deployment-step deployment-step-done"
-      {...agentHandle({ handle: `deployment-static-site-credentials-row-${row.providerId}` }, {
+      {...agentHandle({ handle: `deployment-static-site-credentials-row-${agentHandleSegment({ value: row.providerId })}` }, {
         role: "region",
         label: `${row.label}'s saved publish credential — connected`,
       })}
@@ -193,7 +193,7 @@ function CredentialVerifyAction({
           e.stopPropagation();
           void controller.verify(row.providerId);
         }}
-        {...agentHandle({ handle: `deployment-static-site-credentials-verify-${row.providerId}` }, {
+        {...agentHandle({ handle: `deployment-static-site-credentials-verify-${agentHandleSegment({ value: row.providerId })}` }, {
           role: "button",
           label: `Re-check the saved ${row.label} token against its real provider right now`,
         })}

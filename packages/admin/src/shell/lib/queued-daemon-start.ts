@@ -1,3 +1,5 @@
+import { readAdminErrorBody } from "../../core/transport/error-body.js";
+
 export interface QueuedStartPorts {
   readonly post: (required: { body: unknown }, optional?: Record<string, never>) => Promise<Response>;
   readonly wait: (required: { signal?: AbortSignal | undefined }, optional?: Record<string, never>) => Promise<void>;
@@ -18,8 +20,8 @@ export async function startQueuedDaemonRun(
     const response = await ports.post({ body }, {});
     if (response.status !== 409) return response;
     // A non-JSON conflict is returned unchanged for the caller to handle.
-    const payload = await ports.readRefusal({ response }, {}) as { code?: string } | null;
-    if (payload?.code !== "CHAT_RUN_BUSY") return response;
+    const refusal = await ports.readRefusal({ response }, {});
+    if (readAdminErrorBody(refusal).code !== "CHAT_RUN_BUSY") return response;
     await ports.wait({ signal }, {});
   }
 }

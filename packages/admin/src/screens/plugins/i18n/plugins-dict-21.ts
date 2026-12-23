@@ -53,7 +53,7 @@ export const PLUGINS_DICT_PART_21: Record<string, Record<string, string>> = {
     // Agent Plugins "Add a plugin" tab (2026-10-06).
     "Add a plugin": "প্লাগইন যোগ করুন",
     "Install a package you already have.": "আপনার কাছে থাকা একটি প্যাকেজ ইনস্টল করুন।",
-    "Install an Agent Plugin package from a .zip. New plugins stay off until you switch them on in Installed.": ".zip থেকে একটি এজেন্ট প্লাগইন প্যাকেজ ইনস্টল করুন। নতুন প্লাগইন ইনস্টল করা ট্যাবে চালু না করা পর্যন্ত বন্ধ থাকে।",
+    "Install an Agent Plugin package from a .zip. New plugins are switched on; a replaced or updated version keeps its on/off setting.": ".zip থেকে একটি এজেন্ট প্লাগইন প্যাকেজ ইনস্টল করুন। নতুন প্লাগইন চালু থাকে; প্রতিস্থাপিত বা আপডেট করা সংস্করণ তার চালু/বন্ধ সেটিং বজায় রাখে।",
     "Upload a .zip": ".zip আপলোড করুন",
     "Drop a .zip here": "এখানে .zip ছেড়ে দিন",
     "An agent-plugins.org package with plugin.json at its top. Up to 32 MiB.": "সবচেয়ে উপরের স্তরে plugin.json থাকা একটি agent-plugins.org প্যাকেজ। সর্বোচ্চ 32 MiB।",
@@ -74,6 +74,11 @@ export const PLUGINS_DICT_PART_21: Record<string, Record<string, string>> = {
     "Plugin URL": "প্লাগইন URL",
     "Add from URL": "URL থেকে যোগ করুন",
     "{name} is already installed.": "{name} আগেই ইনস্টল করা আছে।",
+    "{name} is installed and switched on.": "{name} ইনস্টল হয়েছে এবং চালু আছে।",
+    "Discard unsaved changes?": "সংরক্ষণ না করা পরিবর্তন বাতিল করবেন?",
+    "Your changes to this note have not been saved.": "এই নোটে আপনার পরিবর্তন সংরক্ষিত হয়নি।",
+    "Discard changes": "পরিবর্তন বাতিল করুন",
+    "Keep editing": "সম্পাদনা চালিয়ে যান",
     "{name} is installed and switched off. Turn it on in Installed.": "{name} ইনস্টল হয়েছে এবং বন্ধ আছে। ইনস্টল করা ট্যাবে এটি চালু করুন।",
     "The .zip is larger than the 32 MiB limit.": ".zip 32 MiB সীমার চেয়ে বড়।",
     "The upload arrived damaged. Try again.": "আপলোড করা ফাইলটি ক্ষতিগ্রস্ত অবস্থায় এসেছে। আবার চেষ্টা করুন।",
@@ -111,6 +116,7 @@ export const PLUGINS_DICT_PART_21: Record<string, Record<string, string>> = {
     "Capabilities": "ক্ষমতা",
     "Hooks": "হুক",
     "This plugin runs code with full access to this computer and every site on it.": "এই প্লাগইন এই কম্পিউটার ও এর সব সাইটে পূর্ণ প্রবেশাধিকারসহ কোড চালায়।",
+    "The plugin publisher changed from {previousPublisher} to {newPublisher}.": "প্লাগইনের প্রকাশক {previousPublisher} থেকে বদলে {newPublisher} হয়েছে।",
     "It stays off in every workspace until you turn it on.": "আপনি চালু না করা পর্যন্ত এটি সব ওয়ার্কস্পেসে বন্ধ থাকে।",
     // AW-7 Tier 1 + plugin-conflicts install preview (2026-10-04).
     "Content type": "কনটেন্ট টাইপ",

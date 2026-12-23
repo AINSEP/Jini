@@ -11,3 +11,4 @@ export * from "./lazy-run-ledger.js";
 export * from "./compact-events.js";
 export * from "./scrub-secrets.js";
 export { HISTORY_COMPACTION_INFO } from "../../core/history-compaction.js";
+export type { AssistantReplyRedactionOptions } from '../assistant-reply-redaction.js';

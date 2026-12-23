@@ -50,6 +50,7 @@ export interface SettingsUiProps {
     ExecutionTab: ComponentType<{ presets: readonly ProviderPreset[]; config: ExecutionConfig; onConfigChange: (next: ExecutionConfig) => void;
       localCliUnavailableReason: string | undefined; port: ExecutionPort; localCliScopeLabel: string; ariaLabel: string;
       apiKeyStoredExternally: boolean; apiKeyPlaceholder: string | undefined; canDiscoverModels: boolean;
+      credentialRead?: ExecutionCredentialController<ExecutionCredentialView>["credentialRead"];
       describeProbeError: (error: unknown) => string; apiKeyFooter: ReactNode; formFooter: ReactNode; agentHandle: string;
     }>;
     InstructionsTab: ComponentType<{ value: string; onChange: (next: string | undefined) => void; description: string; agentHandle: string; saveStatus?: KitSaveState["status"] | undefined }>;

@@ -24,6 +24,7 @@ export function MediaEditFields({ item, t, controller, onCancel }: {
               label: "This asset's unique lookup slug — separate from Title, must be unique in this workspace",
             })} />
         <MediaEditCaptionFields item={item} t={t} draft={draft} setCaption={setCaption} setCredit={setCredit} />
+        {controller.captionTrack ? <MediaCaptionTrackFields track={controller.captionTrack} t={t} /> : null}
         <MediaEditRenderOverrideFields
           item={item}
           draft={draft}
@@ -37,6 +38,43 @@ export function MediaEditFields({ item, t, controller, onCancel }: {
         <MediaEditCopyFields publicUrl={publicUrl} t={t} urlCopied={urlCopied} copyUrl={copyUrl} embedCopied={embedCopied} copyEmbedCode={copyEmbedCode} embedSnippet={embedSnippet} hashCopied={hashCopied} copyHash={copyHash} item={item} />
         <MediaEditActions save={save} saving={saving} t={t} onCancel={onCancel} />
       </div>
+  );
+}
+
+function MediaCaptionTrackFields({ track, t }: {
+  track: NonNullable<EditMediaPanelController["captionTrack"]>;
+  t: (key: string) => string;
+}) {
+  const { value, setValue, choices } = track;
+  const selected = value?.assetId ?? "";
+  return (
+    <fieldset>
+      <legend>{t("Video captions")}</legend>
+      <label className="field">
+        <span>{t("WebVTT file")}</span>
+        <select value={selected} onChange={(event) => {
+          const assetId = event.target.value;
+          setValue(assetId ? { srclang: "en", label: null, ...value, assetId } : null);
+        }}>
+          <option value="">{t("No captions")}</option>
+          {selected && !choices.some(asset => asset.id === selected) ? <option value={selected}>{selected}</option> : null}
+          {choices.map(asset => <option key={asset.id} value={asset.id}>{asset.title}</option>)}
+        </select>
+      </label>
+      {track.failed ? <p role="alert">{t("Could not load caption files.")}</p> : null}
+      {value ? (
+        <div className="field-row">
+          <label className="field">
+            <span>{t("Caption language")}</span>
+            <input value={value.srclang} onChange={(event) => setValue({ ...value, srclang: event.target.value })} />
+          </label>
+          <label className="field">
+            <span>{t("Caption label")}</span>
+            <input value={value.label ?? ""} onChange={(event) => setValue({ ...value, label: event.target.value })} />
+          </label>
+        </div>
+      ) : null}
+    </fieldset>
   );
 }
 

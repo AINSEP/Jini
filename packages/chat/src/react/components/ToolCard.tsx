@@ -62,6 +62,7 @@ export interface ToolCardProps {
 const RetriedContext = createContext(false);
 /** The host's title for this call, read by the shared row head. */
 const ToolTitleContext = createContext<string | undefined>(undefined);
+const ToolDiagnosticsContext = createContext<ReactNode>(null);
 
 /** A Jini registry tool id: dotted, lowercase, snake_case segments — `page.fill`, `daemon.db.vacuum`, `chat.send_message`. Never matches an agent-vendor tool name (`Bash`, `Write`, `mcp__jini__execute_delegated_tool`), which is the point — this is how a canonical delegated-tool event is told apart from everything else. */
 const JINI_TOOL_ID_PATTERN = /^[a-z][a-z_]*(\.[a-z][a-z_]*)+$/;
@@ -73,12 +74,9 @@ export function ToolCard({ use, result, runStreaming, runSucceeded, projectFileN
   use = { ...use, ...presentation };
   const name = use.name;
   const card: CardProps = { input: use.input, result: result, runStreaming: runStreaming ?? false, runSucceeded: runSucceeded ?? false };
-  // Classified on the normalized name and ahead of every registered or family renderer: a failed
-  // choice's protocol text must not reach any renderer, including one a host registers later.
-  const content = result?.isError === true && isChoiceToolName({ name: name })
-    ? <FailedChoiceCard result={result} useTHook={useT} useCopyToClipboardHook={useCopyToClipboardHook} />
-    : renderToolCardBody({ use, card, fileCtx: { projectFileNames, onRequestOpenFile }, registry, report });
-  if (content === null) return null;
+  const { content, diagnostics } = resolveToolCard({
+    use, card, fileCtx: { projectFileNames, onRequestOpenFile }, registry, report,
+  }, useCopyToClipboardHook);
   // Tagged once here, at the single dispatch point every branch below funnels through, rather than
   // in each of the dozen card variants — one place to keep correct, and every variant (including a
   // host's own custom-registered renderer) gets it automatically. `use.id` is this tool call's own
@@ -87,7 +85,9 @@ export function ToolCard({ use, result, runStreaming, runSucceeded, projectFileN
   return (
     <div data-agent-element={`tool-call-${use.id}`} data-agent-role="region" data-agent-label={`A ${humanizeToolName({ name: name }, { title: use.title })} tool call the AI made`}>
       <ToolTitleContext.Provider value={use.title}>
-        <RetriedContext.Provider value={retried}>{content}</RetriedContext.Provider>
+        <RetriedContext.Provider value={retried}>
+          <ToolDiagnosticsContext.Provider value={diagnostics}>{content}</ToolDiagnosticsContext.Provider>
+        </RetriedContext.Provider>
       </ToolTitleContext.Provider>
       <RetryOffer callId={use.id} onRetry={onRetry} result={result} runStreaming={card.runStreaming} retried={retried} />
     </div>
@@ -131,25 +131,42 @@ function translated({ t, key, fallback }: { t: ReturnType<typeof useT>; key: str
   return text === '' || text === key ? fallback : text;
 }
 
+function choiceFailureSentence(t: ReturnType<typeof useT>): string {
+  return translated({ t, key: 'chat.toolCard.choiceFailed', fallback: "The assistant couldn't open the choice form. Ask it to try again." });
+}
+
+/** Build the redacted diagnostic on click so it stays out of the DOM and accessible names. */
+function CopyToolDetails({ result, choice, useTHook = useT, useCopyToClipboardHook }: {
+  result: ToolResultEvent; choice: boolean; useTHook?: typeof useT; useCopyToClipboardHook: typeof useCopyToClipboard;
+}) {
+  const t = useTHook();
+  const { copied, copy } = useCopyToClipboardHook();
+  const copyLabel = translated({ t, key: 'chat.toolCard.copyDetails', fallback: 'Copy details' });
+  const copyDetails = () => {
+    // The recorded result carries the incident ID. Copy the complete redacted result.
+    const detail = describeToolCallDetail({ input: undefined, result }, { resultPresentation: 'copy-diagnostic', maxChars: Infinity });
+    const fallback = () => choice ? choiceFailureSentence(t) : t('Failed without an error message.');
+    void copy(detail.outputText ?? fallback());
+  };
+  return <div className="jini-op-card-detail">
+    <button type="button" className="jini-op-copy-details" onClick={copyDetails}>{copied ? t('Copied') : copyLabel}</button>
+    <span className="jini-message-copy-status" aria-live="polite">{copied ? t('Copied to clipboard') : ''}</span>
+  </div>;
+}
+
 /**
  * A failed `assistant_ask_choice`. Failed tool protocol text (the choice schema, the assistant's own
  * inputs) is for the assistant to repair its call, not a user-facing explanation, so the row,
  * badge, collapsed reader and panel only ever get a safe projection carrying the plain sentence.
- * The redacted diagnostic is built on click and handed straight to the clipboard hook — never
- * rendered, logged, or stored in an attribute. The two representations stay separate so a new
- * renderer cannot accidentally publish the diagnostic.
+ * The redacted diagnostic is built on click (`CopyToolDetails`) and handed straight to the clipboard
+ * hook — never rendered, logged, or stored in an attribute. The two representations stay separate so
+ * a new renderer cannot accidentally publish the diagnostic.
  */
-function FailedChoiceCard({ result, useTHook, useCopyToClipboardHook }: { result: ToolResultEvent; useTHook: typeof useT; useCopyToClipboardHook: typeof useCopyToClipboard }, _optional: Record<string, never> = {}) {
+function FailedChoiceCard({ result, useTHook = useT }: { result: ToolResultEvent; useTHook?: typeof useT }) {
   const t = useTHook();
-  const { copied, copy } = useCopyToClipboardHook();
-  const sentence = translated({ t, key: 'chat.toolCard.choiceFailed', fallback: "The assistant couldn't open the choice form. Ask it to try again." });
-  const copyLabel = translated({ t, key: 'chat.toolCard.copyDetails', fallback: 'Copy details' });
+  const sentence = choiceFailureSentence(t);
   const safeResult: ToolResultEvent = { kind: 'tool_result', toolUseId: result.toolUseId, content: sentence, isError: true };
   const safeCall: CardProps = { input: undefined, result: safeResult, runStreaming: false, runSucceeded: false };
-  const copyDetails = () => {
-    const diagnostic = describeToolCallDetail({ input: undefined, result }, { resultPresentation: 'copy-diagnostic' }).outputText;
-    void copy(diagnostic ?? sentence);
-  };
   return (
     <ExpandableCard className="jini-op-generic jini-op-choice-failed" call={safeCall} head={
       <>
@@ -160,8 +177,6 @@ function FailedChoiceCard({ result, useTHook, useCopyToClipboardHook }: { result
     }>
       <div className="jini-op-card-detail">
         <p className="jini-op-detail-note">{sentence}</p>
-        <button type="button" className="jini-op-copy-details" onClick={copyDetails}>{copied ? t('Copied') : copyLabel}</button>
-        <span className="jini-message-copy-status" aria-live="polite">{copied ? t('Copied to clipboard') : ''}</span>
       </div>
     </ExpandableCard>
   );
@@ -173,6 +188,17 @@ interface ToolCardBodyArgs {
   card: CardProps;
   fileCtx: FileToolCtx;
   registry: ToolRendererRegistry;
+}
+
+function resolveToolCard(args: ToolCardBodyArgs, useCopyToClipboardHook: typeof useCopyToClipboard) {
+  const { result } = args.card;
+  if (!result?.isError) return { content: renderToolCardBody(args, null), diagnostics: null };
+  const choice = isChoiceToolName({ name: args.use.name });
+  const diagnostics = <CopyToolDetails result={result} choice={choice} useCopyToClipboardHook={useCopyToClipboardHook} />;
+  // Classified on the normalized name and ahead of every registered or family renderer: a failed
+  // choice's protocol text must not reach any renderer, including one a host registers later.
+  const content = choice ? <FailedChoiceCard result={result} /> : renderToolCardBody(args, diagnostics);
+  return { content, diagnostics };
 }
 
 type FamilyCardRender = (card: CardProps, fileCtx: FileToolCtx) => ReactNode;
@@ -209,14 +235,14 @@ function renderRegistered({ use, card, registry, report }: ToolCardBodyArgs): Re
   return undefined;
 }
 
-function renderToolCardBody(args: ToolCardBodyArgs): ReactNode {
+function renderToolCardBody(args: ToolCardBodyArgs, diagnostics: ReactNode): ReactNode {
   const custom = renderRegistered(args);
-  if (custom !== undefined) return custom;
+  if (custom !== undefined) return <>{custom}{diagnostics}</>;
 
   const { use, card, fileCtx } = args;
   const name = use.name;
   // The timeline folds correlated wrapper events. A remaining wrapper may be the only record of the call.
-  if (isTodoWriteToolName({ name: name })) return <TodoCard todos={parseTodoWriteInput({ input: use.input })} runStreaming={card.runStreaming} announceOnMount={card.runStreaming && !card.result} />;
+  if (isTodoWriteToolName({ name: name })) return <><TodoCard todos={parseTodoWriteInput({ input: use.input })} runStreaming={card.runStreaming} announceOnMount={card.runStreaming && !card.result} />{diagnostics}</>;
   // Jini tool ids are dotted and wrapper names are `execute_*delegated_tool`, so neither ever
   // collides with a family name — the search/describe cards can sit in the same table as the rest
   // even though they are looked up ahead of the Jini-id check below.
@@ -433,6 +459,7 @@ function GenericCard({ name, input, result, runStreaming, runSucceeded }: CardPr
 function ExpandableCard({ className, head, after, call, children }: { className: string; head: ReactNode; after?: ReactNode; call: CardProps; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
+  const diagnostics = useContext(ToolDiagnosticsContext);
   return (
     <div className={`op-card ${className}`}>
       <button type="button" className="op-card-head" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((o) => !o)}>
@@ -442,7 +469,7 @@ function ExpandableCard({ className, head, after, call, children }: { className:
         </span>
       </button>
       <div id={panelId} className={`accordion-collapsible${open ? ' open' : ''}`}>
-        {open ? <div className="jini-accordion-collapsible-inner">{children}</div> : null}
+        {open ? <div className="jini-accordion-collapsible-inner">{children}{diagnostics}</div> : null}
       </div>
       {open ? null : <CollapsedReaderText call={call} />}
       {after}

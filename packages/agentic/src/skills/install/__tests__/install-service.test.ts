@@ -6,7 +6,7 @@ import { test } from 'vitest';
 import { createSkillInstaller } from '../install-service.js';
 import { createSkillLayout } from '../layout.js';
 import { createNodeSkillFilesystem } from '../node-filesystem.js';
-import { validateSkillFiles } from '../validation.js';
+import { validateSkillFiles, type SkillBundleOptions } from '../validation.js';
 import type { ArchiveReaderPort, SkillFetchPort, YamlReaderPort } from '../ports.js';
 
 // Characterization cases ported from the original installation suite.
@@ -16,7 +16,12 @@ const ctx = { workspaceId: 'workspace-local' };
 // Fixture reader only: YAML syntax/schema enforcement belongs to the injected adapter.
 const yamlReader: YamlReaderPort = { read: ({ yaml }) => {
   if ((yaml.match(/^name:/gm) ?? []).length > 1) throw new Error('duplicate key');
-  return { name: yaml.match(/^name: (.*)$/m)?.[1], description: yaml.match(/^description: (.*)$/m)?.[1] };
+  return {
+    name: yaml.match(/^name: (.*)$/m)?.[1],
+    description: yaml.match(/^description: (.*)$/m)?.[1],
+    platforms: yaml.match(/^platforms: (.*)$/m)?.[1],
+    'allowed-tools': yaml.match(/^allowed-tools: (.*)$/m)?.[1],
+  };
 } };
 interface FixtureEntry { path: string; content: string; kind?: 'file' | 'directory' | 'other' }
 const archiveReader: ArchiveReaderPort = { open: async ({ bytes }) => {
@@ -30,7 +35,7 @@ const archiveReader: ArchiveReaderPort = { open: async ({ bytes }) => {
 } };
 const archive = (entries: FixtureEntry[]) => Buffer.from(JSON.stringify(entries)).toString('base64');
 
-async function fixture(work: (api: ReturnType<typeof createSkillInstaller>, root: string) => Promise<void>, fetchImpl: SkillFetchPort = async () => { throw new Error('unexpected fetch'); }) {
+async function fixture(work: (api: ReturnType<typeof createSkillInstaller>, root: string) => Promise<void>, fetchImpl: SkillFetchPort = async () => { throw new Error('unexpected fetch'); }, bundle: SkillBundleOptions = {}) {
   const root = await mkdtemp(path.join(tmpdir(), 'skill-install-'));
   const layout = createSkillLayout({ root, stagingRoot: path.join(root, 'staging'), workspaceDirectory: 'tenants', stateFileName: '.host-install.json' });
   let sequence = 0;
@@ -47,7 +52,7 @@ async function fixture(work: (api: ReturnType<typeof createSkillInstaller>, root
         return { id: `skill_${skill.name.replace(/-/g, '_')}`, skillName: skill.name, description: skill.description, directory: entry.name };
       }));
     } },
-  });
+  }, { bundle });
   try { await work(api, root); } finally { await rm(root, { recursive: true, force: true }); }
 }
 
@@ -64,6 +69,17 @@ test('upload preserves exact guidance, provenance, enable state and removal unde
   await api.uninstallSkill({ ...ctx, toolId: result.toolId });
   assert.deepEqual(await api.listManagedSkills(ctx), []);
 }));
+
+test('installs configured notice files and reports custom metadata and requested tools', () => fixture(async (api, root) => {
+  const markdown = MD.replace('description: Respond to outages.', 'description: Respond to outages.\nplatforms: desktop\nallowed-tools: Search Read');
+  const result = await api.installSkill({ ...ctx, files: [
+    file('SKILL.md', markdown), file('SKILL-LICENSE', 'Copyright notice'),
+  ] });
+  assert.deepEqual(result.frontmatter, { platforms: 'desktop' });
+  assert.deepEqual(result.requestedTools, ['Search', 'Read']);
+  assert.equal(result.enabled, true);
+  assert.equal(await readFile(path.join(root, 'tenants', ctx.workspaceId, result.name, 'SKILL-LICENSE'), 'utf8'), 'Copyright notice');
+}, undefined, { noticeFiles: ['SKILL-LICENSE'], frontmatterFields: ['platforms'] }));
 
 test('archive port feeds the same validator and script content is stored as data', () => fixture(async (api, root) => {
   await api.installSkill({ ...ctx, archiveBase64: archive([{ path: 'incident/SKILL.md', content: MD }, { path: 'incident/scripts/check.sh', content: 'exit 81\n' }]) });

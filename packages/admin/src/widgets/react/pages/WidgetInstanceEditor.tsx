@@ -33,7 +33,7 @@ export interface WidgetInstanceEditorProps {
 export default function WidgetInstanceEditor({ widgetId, widgetType: queryWidgetType, useWidgetInstanceEditorHook = useWiredWidgetInstanceEditor, useWidgetInstanceEditorViewHook = useWidgetInstanceEditorView, useWidgetsOptionsHook = useWidgetsOptions }: WidgetInstanceEditorProps) {
   const { slots: { ConfigFields: WidgetConfigFields }, widgetTypes } = useWidgetsOptionsHook();
   const { isNew, widget, whereUsed, title, setTitle, config, setConfig, message, error,
-    fieldErrors, saving, save, t, gate, onBackClick, reload,
+    fieldErrors, saving, inTrash, save, t, gate, onBackClick, reload,
   } = useWidgetInstanceEditorViewHook({ widgetId, widgetType: queryWidgetType, useWidgetInstanceEditorHook, widgetTypes });
 
   if (gate.guard !== null) return <WidgetInstanceGuardNotice guard={gate.guard} t={t} onRetry={reload} />;
@@ -44,7 +44,7 @@ export default function WidgetInstanceEditor({ widgetId, widgetType: queryWidget
 
   return (
     <div className="page">
-      <WidgetInstanceEditorHeader t={t} isNew={isNew} message={message} error={error} saving={saving} save={save} onBackClick={onBackClick} />
+      <WidgetInstanceEditorHeader t={t} isNew={isNew} message={message} error={error} saving={saving} inTrash={inTrash} save={save} onBackClick={onBackClick} />
 
       {widget ? <WhereUsedBanner whereUsed={whereUsed} t={t} /> : null}
 

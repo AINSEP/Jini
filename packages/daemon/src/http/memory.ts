@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { createDictionaryTranslator } from '@jini-ai/core/text';
 import { readOptionalString } from './optional-fields.js';
 import { parseIdParam } from './resource-request.js';
 import { isNonArrayRecord } from '@jini-ai/core/records';
@@ -58,11 +60,13 @@ import {
   defineJsonRoute,
   err,
   ok,
+  routeReply,
   sameOriginRefusal,
   validationError,
   type ReportRouteInternalError,
   type Result,
   type RouteInputContext,
+  type RouteReply,
   type SseEvent,
 } from '@jini-ai/core/contracts/server';
 import type { DaemonRouteHost } from './route-host.js';
@@ -118,6 +122,10 @@ export interface MemoryNoteStore {
   writeIndex({ dataDir, body }: { dataDir: string; body: string }): Promise<void>;
   listEntries({ dataDir }: { dataDir: string }): Promise<readonly MemoryNoteEntrySummary[]>;
   readEntry({ dataDir, id }: { dataDir: string; id: string }): Promise<MemoryNoteEntry | null>;
+  /** The default id used by upsertEntry when no id is supplied. */
+  deriveId?(input: { type: string; name: string }): string;
+  /** Atomic creation and replacement, where supported by the host store. */
+  createEntry?(required: { dataDir: string; input: MemoryEntryInput }, optional?: { replace?: boolean }): Promise<MemoryCreateOutcome>;
   upsertEntry({ dataDir, input }: { dataDir: string; input: { id?: string; name: string; description?: string; type: string; body?: string } }
   ): Promise<MemoryNoteEntry>;
   deleteEntry({ dataDir, id }: { dataDir: string; id: string }): Promise<void>;
@@ -425,14 +433,85 @@ function parseEntryInput(input: RouteInputContext): Result<MemoryEntryInput> {
   });
 }
 
-export const memoryCreateEntryRoute = defineJsonRoute<MemoryEntryInput, MemoryEntryResponse, MemoryRouteDeps>({
+type MemoryCreateInput = MemoryEntryInput & { readonly replace?: boolean };
+type MemoryCreateOutcome = { kind: 'exists'; reason?: 'id-collision' } | { kind: 'created' | 'replaced'; entry: MemoryNoteEntry };
+const translateMemory = createDictionaryTranslator({ featureDictionary: {} });
+
+function parseCreateEntry(request: RouteInputContext): Result<MemoryCreateInput> {
+  const parsed = parseEntryInput(request);
+  const body = { value: request.body };
+  if (!parsed.ok || !isNonArrayRecord(body)) return parsed;
+  const { replace } = body.value;
+  if (replace === undefined) return parsed;
+  if (typeof replace !== 'boolean') return err({ error: validationError({
+    message: translateMemory({ locale: 'en', key: 'Replace must be true or false.' }),
+  }) });
+  return ok({ value: { ...parsed.value, replace } });
+}
+
+async function createMemoryEntry({ deps, input, replace }: { deps: MemoryRouteDeps; input: MemoryEntryInput; replace: boolean }): Promise<MemoryCreateOutcome> {
+  const { notes, dataDir } = deps;
+  if (notes.createEntry) return notes.createEntry({ dataDir, input }, { replace });
+  return queueLegacyCreate({ store: notes, run: () => createWithoutAtomicPort({ notes, dataDir, input, replace }) });
+}
+
+/** A legacy store's check and write are separate calls, so only one create per store may be between them. */
+function createStoreQueue() {
+  const tails = new WeakMap<MemoryNoteStore, Promise<unknown>>();
+  return <T>({ store, run }: { store: MemoryNoteStore; run: () => Promise<T> }): Promise<T> => {
+    const result = (tails.get(store) ?? Promise.resolve()).then(run);
+    tails.set(store, result.catch(() => undefined));
+    return result;
+  };
+}
+
+const queueLegacyCreate = createStoreQueue();
+
+async function createWithoutAtomicPort({ notes, dataDir, input, replace }: {
+  notes: MemoryNoteStore; dataDir: string; input: MemoryEntryInput; replace: boolean;
+}): Promise<MemoryCreateOutcome> {
+  // A legacy store can still refuse a duplicate it already sees. Only its atomic port can arbitrate a concurrent write.
+  const entries = await notes.listEntries({ dataDir });
+  const existing = entries.find(note => note.type === input.type && note.name === input.name);
+  if (existing) {
+    if (!replace) return { kind: 'exists' };
+    return { kind: 'replaced', entry: await notes.upsertEntry({ dataDir, input: { ...input, id: existing.id } }) };
+  }
+  return createLegacyMemoryEntry({ notes, dataDir, input, entries });
+}
+
+async function createLegacyMemoryEntry({ notes, dataDir, input, entries }: {
+  notes: MemoryNoteStore; dataDir: string; input: MemoryEntryInput; entries: readonly MemoryNoteEntrySummary[];
+}): Promise<MemoryCreateOutcome> {
+  const derivedId = notes.deriveId?.(input);
+  // If a store cannot tell us its default id, supply a fresh one so a renamed note is never the implicit target.
+  const id = input.id ?? derivedId ?? `note_${randomUUID().replaceAll('-', '')}`;
+  if (entries.some(entry => entry.id === id) || await notes.readEntry({ dataDir, id })) {
+    return { kind: 'exists', reason: 'id-collision' };
+  }
+  // A legacy store's reads can answer "absent" when they failed. An id the index still links to is a note
+  // that could not be read, so writing to it could destroy that note.
+  if ((await notes.readIndex({ dataDir })).includes(`](${id}.md)`)) {
+    throw new Error(`memory store: the index lists note "${id}" but it could not be read; nothing was written`);
+  }
+  const entry = await notes.upsertEntry({ dataDir, input: derivedId === id ? input : { ...input, id } });
+  return { kind: 'created', entry };
+}
+
+export const memoryCreateEntryRoute = defineJsonRoute<MemoryCreateInput, MemoryEntryResponse | RouteReply<MemoryEntryResponse>, MemoryRouteDeps>({
   method: 'post',
   path: '/api/memory',
-  parse: parseEntryInput,
-  handle: async ({ input, deps }) => {
+  parse: parseCreateEntry,
+  handle: async ({ input: { replace = false, ...input }, deps }) => {
     try {
-      const entry = await deps.notes.upsertEntry({ dataDir: deps.dataDir, input });
-      return ok({ value: { entry } });
+      const result = await createMemoryEntry({ deps, input, replace });
+      if (result.kind === 'exists') return err({ error: createApiError({ code: 'CONFLICT', message: translateMemory({
+        locale: 'en', key: result.reason === 'id-collision'
+          ? 'This name maps to an ID already used by a different note. Choose another name.'
+          : 'A note of this type with this name already exists. Read it before explicitly replacing it.',
+      }) }) });
+      const entry = { entry: result.entry };
+      return result.kind === 'replaced' ? ok({ value: routeReply({ status: 200, body: entry }) }) : ok({ value: entry });
     } catch (error) {
       return storeFailure({ deps, source: 'memory/entry-create', error });
     }

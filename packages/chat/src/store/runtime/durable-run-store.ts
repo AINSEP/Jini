@@ -1,3 +1,4 @@
+import { redactReplyForStorage, type AssistantReplyRedactionOptions } from '../assistant-reply-redaction.js';
 import { chatSlotLockKey } from "../sql/store-rows.js";
 import { parseJsonOrUndef } from '@jini-ai/core/contracts/storage';
 import { acceptedInputEvent, acceptedInputUserEvent } from "../../core/accepted-input.js";
@@ -194,7 +195,7 @@ function sameOwner(
   return run.principalId === required.principalId && run.conversationId === required.conversationId;
 }
 
-type Deps = { kernel: RunKernel; isDaemonRunId: RunIdPolicy };
+type Deps = { kernel: RunKernel; isDaemonRunId: RunIdPolicy; redaction: AssistantReplyRedactionOptions };
 /** A run read: its head, and the transcript only when that read loaded one. */
 type RunRead = { head: DurableRunHead; transcript: readonly ChatMessage[] };
 type Accept = Parameters<DurableRunStore["accept"]>[0];
@@ -408,8 +409,10 @@ async function advanceRun({ deps, args: { run, nextRunId, now, events } }: { dep
     // This transaction already holds the message lock; read its events without taking it again.
     const current = (await readRun({ deps, match: { column: "ai_chat_messages.id", value: run.messageId } }, { events: true }))?.head;
     if (!current || !mayAdvance({ current, run })) return false;
-    const projection = continuationEvents({ current, incoming: events }, {});
-    const content = runContentFromEvents({ events: projection });
+    const combined = continuationEvents({ current, incoming: events }, {});
+    const { content, events: projection } = redactReplyForStorage({
+      content: runContentFromEvents({ events: combined }), events: combined,
+    }, deps.redaction);
     if (!await casAdvanceProjection({ kernel, run, nextRunId, content, projection })) return false;
     await writeAttemptMetadata({ kernel, ...advancedAttempt({ run, current, now, projection }) });
     return true;
@@ -493,8 +496,8 @@ async function runRecoveryClock({ deps, args: { runId, now, active } }: { deps: 
 
 /** Same kernel and message lock as checkpoint/settle. Claim changes run_id before any spawn;
  * old attempts cannot write projections or dispatch tools after that transaction commits. */
-export function createDurableRunStore<DB extends ChatDatabase>({ kernel: hostKernel, isDaemonRunId }: { kernel: ChatKernel<DB>; isDaemonRunId: RunIdPolicy }, _optional = {}): DurableRunStore {
-  const deps: Deps = { kernel: chatKernelTables<DB, ChatDatabase>({ kernel: hostKernel }, {}), isDaemonRunId };
+export function createDurableRunStore<DB extends ChatDatabase>({ kernel: hostKernel, isDaemonRunId }: { kernel: ChatKernel<DB>; isDaemonRunId: RunIdPolicy }, redaction: AssistantReplyRedactionOptions = {}): DurableRunStore {
+  const deps: Deps = { kernel: chatKernelTables<DB, ChatDatabase>({ kernel: hostKernel }, {}), isDaemonRunId, redaction };
   return {
     load: ({ messageId }, options) => loadRun({ deps, messageId }, options),
     head: ({ messageId }, options) => headRun({ deps, messageId }, options),

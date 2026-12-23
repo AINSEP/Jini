@@ -80,24 +80,13 @@ export function presentScheduleFields(fields: { publishAt?: string | null | unde
   };
 }
 
-/**
- * The `kind` -> `bodyFormat` write-chokepoint gate,
- * shared by `resolveCreateFields` and `updatePost`. Deliberately takes NO input: neither
- * `CreatePostInput` nor `UpdatePostInput` has a `bodyFormat`/`bodyHtml` field at all, so there is
- * nothing to read, let alone trust, from a caller — `createPost`/`updatePost` can produce only
- * `(bodyFormat: "doc", bodyHtml: null)`, by construction, not by rejecting a bad value after the
- * fact. AC-1 ("a Post can never carry body_format: 'html'") holds even against a caller that
- * smuggles those properties onto the input object past the type system (a raw JS caller, or one
- * forwarding untyped `req.body`) — this function never looks at `input` in the first place.
- *
- * `bodyFormat: "html"` is a real, valid `PostRecord` shape (a Page written by
- * `PagesHtmlDocumentStore`, `features/pages/html-document-store.sqlite.ts`), but that adapter writes directly to
- * the `posts` row and never calls `createPost`/`updatePost` — see `PostRecord.bodyFormat`'s doc.
- *
- * @complexity O(1).
- * @overallScore 100
- */
-export function resolveBodyFields(): { bodyFormat: PostBodyFormat; bodyHtml: string | null } {
+/** Creation writes a document body. Reject supplied HTML before a write can discard it.
+ * Pages can receive an HTML body through the separate HTML update operation. */
+export function resolveBodyFields({ createInput }: { createInput?: object } = {}): { bodyFormat: PostBodyFormat; bodyHtml: string | null } {
+  const fields = createInput as { bodyFormat?: unknown; bodyHtml?: unknown } | undefined;
+  if (fields?.bodyFormat === "html" || fields?.bodyHtml) {
+    throw new PostValidationError("HTML bodies cannot be saved on create. Send a document body, or add HTML to a page after creating it.");
+  }
   return { bodyFormat: "doc", bodyHtml: null };
 }
 

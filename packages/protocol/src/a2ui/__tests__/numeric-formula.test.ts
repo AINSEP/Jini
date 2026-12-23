@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createA2uiInterpreter, createLabCatalog, snapshotSurface, writeNumericBinding, resolveDynamicValue } from '../index.js';
+import { createA2uiInterpreter, createLabCatalog, snapshotSurface, writeNumericBinding, resolveDynamicValue, type NumericExpression } from '../index.js';
 
 const expression = { op: 'divide', left: { op: 'add', left: { input: 'lodging' }, right: { input: 'transport' } }, right: { input: 'people' } };
 const formula = { call: 'jini.numericFormula', args: { expression, lodging: { path: '/lodging' }, transport: { path: '/transport' }, people: { path: '/people' } } };
@@ -81,4 +81,26 @@ it('supports subtraction, multiplication, decimal and negative constants without
   expect(interpreter.resolve({ surfaceId: 'trip', value: { call: 'jini.numericFormula', args: {
     expression: { op: 'multiply', left: { op: 'subtract', left: 2.5, right: 3 }, right: -4 },
   } } })).toEqual({ ok: true, value: 2 });
+});
+
+it('rounds a loan payment and formats it in the selected currency after a live edit', () => {
+  const { interpreter, raw } = fixture();
+  const dataModel = { principal: 10_000, annualRate: 0.06, months: 36 };
+  const rate: NumericExpression = { op: 'divide', left: { input: 'annualRate' }, right: 12 };
+  const growth: NumericExpression = { op: 'power', left: { op: 'add', left: 1, right: rate }, right: { input: 'months' } };
+  const payment: NumericExpression = {
+    op: 'divide',
+    left: { op: 'multiply', left: { input: 'principal' }, right: { op: 'multiply', left: rate, right: growth } },
+    right: { op: 'subtract', left: growth, right: 1 },
+  };
+  const formula = { call: 'jini.numericFormula', args: {
+    expression: { op: 'round', left: payment, right: 2 },
+    principal: { path: '/principal' }, annualRate: { path: '/annualRate' }, months: { path: '/months' },
+  } };
+  const formatted = { call: 'jini.formatCurrency', args: { value: formula, currency: 'EUR', locale: 'de-DE' } };
+  const createSurface = { ...raw.createSurface, dataModel, components: [{ id: 'root', component: 'Text', text: formatted }] };
+  expect(interpreter.applyAgentMessage({ raw: { ...raw, createSurface } }).rendererMessages).toEqual([]);
+  expect(interpreter.resolve({ surfaceId: 'trip', value: formula })).toEqual({ ok: true, value: 304.22 });
+  expect(writeNumericBinding({ interpreter, surfaceId: 'trip', binding: { path: '/principal' }, value: '20000' })).toEqual({ ok: true });
+  expect(interpreter.resolve({ surfaceId: 'trip', value: formatted })).toEqual({ ok: true, value: '608,44\u00a0€' });
 });

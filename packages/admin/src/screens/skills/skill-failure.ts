@@ -1,3 +1,4 @@
+import { readAdminErrorBody } from "../../core/transport/error-body.js";
 import { formatUserFacingError, type UserFacingError, type UserFacingErrorOptions } from "@jini-ai/core";
 
 import { type Translate } from '@jini-ai/core/text';
@@ -21,8 +22,9 @@ export function skillFailure(
 ): UserFacingError {
   // Trust the producer's bounded key, never a browser Error.message that happens to match it.
   const key = error instanceof SkillUploadFailure ? error.messageKey : describeApiError({ e: error, fallback: message });
+  const errorId = error instanceof ApiError ? readAdminErrorBody(error.body).errorId : undefined;
   return formatUserFacingError({ message: t(key),
     action: t("Reload skills before trying the change again."), step: "skills", cause: error },
   { ...redactionOptions,
-    ...(error instanceof ApiError && typeof error.body?.errorId === "string" ? { errorId: error.body.errorId } : {}) });
+    ...(errorId === undefined ? {} : { errorId }) });
 }

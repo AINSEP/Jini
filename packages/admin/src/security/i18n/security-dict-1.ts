@@ -15,6 +15,7 @@ export const SECURITY_DICT_PART_1: Record<string, Record<string, string>> = {
     "Use this key on this site": "Use this key on this site",
     "Granted to this site": "Granted to this site",
     "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.",
+    "A site still uses this token. Stop using it on every site listed under it, then remove it. (KEY_IN_USE)": "A site still uses this token. Stop using it on every site listed under it, then remove it. (KEY_IN_USE)",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "Project — used by:",
     "Project — not used by any site yet": "Project — not used by any site yet",
@@ -74,6 +75,7 @@ export const SECURITY_DICT_PART_1: Record<string, Record<string, string>> = {
     "Use this key on this site": "Usar esta clave en este sitio",
     "Granted to this site": "Acceso concedido a este sitio",
     "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "Este servidor se eliminó de tu configuración, pero el asistente aún lo ejecuta. Reinicia el asistente para descargarlo.",
+    "A site still uses this token. Stop using it on every site listed under it, then remove it. (KEY_IN_USE)": "Un sitio todavía usa este token. Deja de usarlo en cada sitio que aparece debajo y luego elimínalo. (KEY_IN_USE)",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "Proyecto — lo usan:",
     "Project — not used by any site yet": "Proyecto — ningún sitio lo usa aún",
@@ -149,6 +151,7 @@ export const SECURITY_DICT_PART_1: Record<string, Record<string, string>> = {
     "Use this key on this site": "Diesen Schlüssel auf dieser Website verwenden",
     "Granted to this site": "Für diese Website freigegeben",
     "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "Dieser Server wurde aus Ihrer Konfiguration entfernt, aber der Assistent führt ihn noch aus. Starten Sie den Assistenten neu, um ihn zu entladen.",
+    "A site still uses this token. Stop using it on every site listed under it, then remove it. (KEY_IN_USE)": "Eine Website verwendet dieses Token noch. Beenden Sie die Verwendung auf jeder darunter aufgeführten Website und entfernen Sie es dann. (KEY_IN_USE)",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "Projekt — verwendet von:",
     "Project — not used by any site yet": "Projekt — noch von keiner Website verwendet",
@@ -224,6 +227,7 @@ export const SECURITY_DICT_PART_1: Record<string, Record<string, string>> = {
     "Use this key on this site": "Utiliser cette clé sur ce site",
     "Granted to this site": "Accès accordé à ce site",
     "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "Ce serveur a été supprimé de votre configuration, mais l'assistant l'exécute encore. Redémarrez l'assistant pour le décharger.",
+    "A site still uses this token. Stop using it on every site listed under it, then remove it. (KEY_IN_USE)": "Un site utilise encore ce jeton. Cessez de l’utiliser sur chaque site indiqué en dessous, puis supprimez-le. (KEY_IN_USE)",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "Projet — utilisée par :",
     "Project — not used by any site yet": "Projet — aucun site ne l’utilise encore",
@@ -299,6 +303,7 @@ export const SECURITY_DICT_PART_1: Record<string, Record<string, string>> = {
     "Use this key on this site": "Usa questa chiave in questo sito",
     "Granted to this site": "Accesso concesso a questo sito",
     "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "Questo server è stato rimosso dalla tua configurazione, ma l'assistente lo sta ancora eseguendo. Riavvia l'assistente per scaricarlo.",
+    "A site still uses this token. Stop using it on every site listed under it, then remove it. (KEY_IN_USE)": "Un sito usa ancora questo token. Smetti di usarlo su ogni sito elencato sotto, poi rimuovilo. (KEY_IN_USE)",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "Progetto — usata da:",
     "Project — not used by any site yet": "Progetto — non ancora usata da nessun sito",
@@ -374,6 +379,7 @@ export const SECURITY_DICT_PART_1: Record<string, Record<string, string>> = {
     "Use this key on this site": "Usar esta chave neste site",
     "Granted to this site": "Acesso concedido a este site",
     "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "Este servidor foi removido da sua configuração, mas o assistente ainda o está executando. Reinicie o assistente para descarregá-lo.",
+    "A site still uses this token. Stop using it on every site listed under it, then remove it. (KEY_IN_USE)": "Um site ainda usa este token. Pare de usá-lo em cada site listado abaixo dele e depois remova-o. (KEY_IN_USE)",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "Projeto — usada por:",
     "Project — not used by any site yet": "Projeto — ainda não usada por nenhum site",

@@ -53,7 +53,7 @@ export const PLUGINS_DICT_PART_5: Record<string, Record<string, string>> = {
     // Agent Plugins "Add a plugin" tab (2026-10-06).
     "Add a plugin": "新增外掛",
     "Install a package you already have.": "安裝你已有的套件。",
-    "Install an Agent Plugin package from a .zip. New plugins stay off until you switch them on in Installed.": "從 .zip 安裝代理程式外掛套件。新外掛會保持關閉，直到你在「已安裝」中開啟。",
+    "Install an Agent Plugin package from a .zip. New plugins are switched on; a replaced or updated version keeps its on/off setting.": "從 .zip 安裝代理程式外掛套件。新外掛預設開啟；取代或更新版本會保留原有的開關設定。",
     "Upload a .zip": "上傳 .zip",
     "Drop a .zip here": "將 .zip 拖放到這裡",
     "An agent-plugins.org package with plugin.json at its top. Up to 32 MiB.": "最上層包含 plugin.json 的 agent-plugins.org 套件，最大 32 MiB。",
@@ -74,6 +74,11 @@ export const PLUGINS_DICT_PART_5: Record<string, Record<string, string>> = {
     "Plugin URL": "外掛 URL",
     "Add from URL": "透過 URL 新增",
     "{name} is already installed.": "{name} 已安裝。",
+    "{name} is installed and switched on.": "{name} 已安裝並已開啟。",
+    "Discard unsaved changes?": "捨棄未儲存的變更？",
+    "Your changes to this note have not been saved.": "此筆記的變更尚未儲存。",
+    "Discard changes": "捨棄變更",
+    "Keep editing": "繼續編輯",
     "{name} is installed and switched off. Turn it on in Installed.": "{name} 已安裝並處於關閉狀態。請在「已安裝」中開啟。",
     "The .zip is larger than the 32 MiB limit.": ".zip 超過 32 MiB 的上限。",
     "The upload arrived damaged. Try again.": "上傳的檔案已損毀，請再試一次。",
@@ -96,6 +101,7 @@ export const PLUGINS_DICT_PART_5: Record<string, Record<string, string>> = {
     "Capabilities": "能力",
     "Hooks": "掛鉤",
     "This plugin runs code with full access to this computer and every site on it.": "此外掛執行的程式碼可以完整存取這台電腦及其上的所有網站。",
+    "The plugin publisher changed from {previousPublisher} to {newPublisher}.": "外掛發布者已從 {previousPublisher} 變更為 {newPublisher}。",
     "It stays off in every workspace until you turn it on.": "在您啟用之前，它在所有工作區中保持停用。",
     // AW-7 Tier 1 + plugin-conflicts install preview (2026-10-04).
     "Content type": "內容類型",

@@ -14,6 +14,7 @@ export const SECURITY_DICT_PART_6: Record<string, Record<string, string>> = {
     "Use this key on this site": "ใช้คีย์นี้ในเว็บไซต์นี้",
     "Granted to this site": "ให้สิทธิ์เว็บไซต์นี้แล้ว",
     "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "เซิร์ฟเวอร์นี้ถูกลบออกจากการกำหนดค่าของคุณแล้ว แต่ผู้ช่วยยังคงเรียกใช้อยู่ รีสตาร์ทผู้ช่วยเพื่อยกเลิกการโหลด",
+    "A site still uses this token. Stop using it on every site listed under it, then remove it. (KEY_IN_USE)": "ยังมีไซต์ที่ใช้โทเคนนี้อยู่ หยุดใช้ในทุกไซต์ที่แสดงอยู่ด้านล่าง แล้วจึงลบ (KEY_IN_USE)",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "โปรเจกต์ — ใช้โดย:",
     "Project — not used by any site yet": "โปรเจกต์ — ยังไม่มีเว็บไซต์ใดใช้",
@@ -126,6 +127,7 @@ export const SECURITY_DICT_PART_6: Record<string, Record<string, string>> = {
     "Use this key on this site": "在此网站上使用此密钥",
     "Granted to this site": "已授予此网站",
     "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "此服务器已从您的配置中移除，但助手仍在运行它。重启助手以卸载它。",
+    "A site still uses this token. Stop using it on every site listed under it, then remove it. (KEY_IN_USE)": "仍有站点在使用此令牌。请在其下列出的每个站点上停止使用，然后再移除。(KEY_IN_USE)",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "项目 — 使用的站点：",
     "Project — not used by any site yet": "项目 — 尚无站点使用",
@@ -238,6 +240,7 @@ export const SECURITY_DICT_PART_6: Record<string, Record<string, string>> = {
     "Use this key on this site": "在此網站上使用此金鑰",
     "Granted to this site": "已授予此網站",
     "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "此伺服器已從您的設定中移除，但助理仍在執行它。重新啟動助理以卸載它。",
+    "A site still uses this token. Stop using it on every site listed under it, then remove it. (KEY_IN_USE)": "仍有網站在使用此權杖。請在其下列出的每個網站上停止使用，再移除。(KEY_IN_USE)",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "專案 — 使用的網站：",
     "Project — not used by any site yet": "專案 — 尚無網站使用",

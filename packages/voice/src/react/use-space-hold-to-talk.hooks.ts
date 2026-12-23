@@ -126,7 +126,10 @@ function bindHoldListeners(textarea: HTMLTextAreaElement, getCallbacks: () => Ho
   function compositionStart(): void {
     // Composition can claim the key without emitting another keydown.
     composing = true;
-    if (timer.disarm()) getCallbacks().onRelease(SPACE_TRIGGER);
+    if (timer.disarm()) {
+      const { onCancel, onRelease } = getCallbacks();
+      (onCancel ?? onRelease)(SPACE_TRIGGER);
+    }
   }
 
   const compositionEnd = () => { composing = false; };

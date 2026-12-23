@@ -90,11 +90,11 @@ describe('JB04 provider errors and frame dispatch', () => {
   it('keeps Google empty-response errors when no executor is configured', async () => {
     const events: Event[] = [];
     const { fetchImpl, requests } = transport({ wire: sse({ frames: [{ candidates: [{
-      content: { role: 'model', parts: [] }, finishReason: 'MAX_TOKENS',
+      content: { role: 'model', parts: [] }, finishReason: 'MALFORMED_FUNCTION_CALL',
     }] }] }) });
     await runProvider({ provider: 'google', fetchImpl, onEvent: event => events.push(event) });
     expect(events.filter(event => event.type === 'error')).toEqual([{
-      type: 'error', message: 'Google returned no text or tool calls (MAX_TOKENS)',
+      type: 'error', message: 'Google returned no text or tool calls (MALFORMED_FUNCTION_CALL)',
     }]);
     expect(events.filter(event => event.type === 'end')).toEqual([{ type: 'end', reason: 'error' }]);
     expect(requests).toHaveLength(1);

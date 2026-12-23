@@ -1,3 +1,4 @@
+import type { AssistantReplyRedactionOptions } from '../assistant-reply-redaction.js';
 import type { UserTextRedactionOptions } from '../../core/user-text-redaction.js';
 /** Sqlite transcript adapter. The host owns the opened, migrated kernel and its lifetime. */
 // Use this owner-bound store for shared databases: legacy/sqlite conversations filter by
@@ -18,7 +19,7 @@ export type { ChatDatabase, AiChatsTable, AiChatMessagesTable } from '../sql/tab
  */
 export function createSqliteChatStore<DB extends ChatDatabase>(
   required: { kernel: StorageKernel<Kysely<DB>, DB>; scope: ChatOwnerScope; clock: Clock },
-  optional: UserTextRedactionOptions = {},
+  optional: UserTextRedactionOptions & AssistantReplyRedactionOptions = {},
 ): ChatStore {
   validateKernel({ kernel: required.kernel, transports: ['better-sqlite3'], dialect: 'sqlite' });
   return createSqlChatStore(required, optional);
@@ -38,7 +39,7 @@ export { CHAT_HISTORY_DDL, ensureChatHistoryTables } from './schema.js';
  */
 export function createChatHistoryStore(
   { db, scope, clock }: { db: SqliteConnectionSource; scope: ChatOwnerScope; clock: Clock },
-  optional: UserTextRedactionOptions & SqliteObservationOptions = {},
+  optional: UserTextRedactionOptions & AssistantReplyRedactionOptions & SqliteObservationOptions = {},
 ): ChatStore {
   return createSqliteChatStore({ kernel: sqliteKernel<ChatDatabase>({ source: db }, optional), scope, clock }, optional);
 }

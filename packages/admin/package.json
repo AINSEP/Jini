@@ -867,6 +867,7 @@
         "src/screens/plugins/selected-skills.ts",
         "src/screens/plugins/rules.ts",
         "src/screens/plugins/agent-plugins-visuals.tsx",
+        "src/screens/plugins/plugins-memory-i18n.ts",
         "src/agent-plugins/package-file-tree.ts",
         "src/screens/taxonomy/TaxonomyRowMenu.hooks.ts",
         "src/screens/trash/rules.ts",
@@ -5389,6 +5390,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"
+  },
+  "dependencies": {
+    "@jini-ai/protocol": "workspace:^"
   },
   "peerDependencies": {
     "@jini-ai/agentic": "workspace:^",

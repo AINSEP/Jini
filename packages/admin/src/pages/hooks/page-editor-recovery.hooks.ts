@@ -1,3 +1,4 @@
+import { isReadNotFound } from "../../core/load-error.js";
 import { useCallback } from "react";
 import type { AdminPost } from "../../posts/api/posts-api.types.js";
 
@@ -17,13 +18,18 @@ export function usePageEditorRecovery(input: ReturnType<typeof usePageEditorPrev
   const externalRefresh = useExternalEntryRefresh<AdminPost>({
     routeIdentity: routeSlug,
     saveSettlement,
-    loaded: page,
+    loaded: input.inTrash ? null : page,
     fetchLatest: ({ id }, _options = {}) => readPage(id).then(({ post }) => post),
     isDirty: () => pageRefreshMayHaveUnsavedEdits({ dirty, view }),
     isSaving: () => saving,
     applyLatest: applyExternalPage,
     discardStandingDraft: autosave.clearStandingDraft,
     supersedeStandingDraftBasis: autosave.supersedeBasis,
+    onReadFailed: ({ id, error }) => {
+      if (!isReadNotFound(error)) return false;
+      input.markPageTrashed(id);
+      return true;
+    },
     onLoadLatestFailed: () => setError(t({ locale, key: "could not re-read the current version — your changes are still here, try again" })),
     // Its own counter instance, separate from `settlement` above (see the Jini hook's header).
     useSettlementGeneration,

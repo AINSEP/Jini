@@ -86,7 +86,7 @@ function AdmissionConnectionSection(props: {
       <h4>{connection.connectionId}</h4>
       {connection.notLoaded.length > 0 ? (
         <p>
-          {interpolate({ template: t("Live now: {live} tools. Saved: {saved} tools — {names} are not loaded."), vars: {
+          {interpolate({ template: t("Tools live now: {live}. Tools saved: {saved}. Not loaded: {names}."), vars: {
             live: connection.liveToolCount,
             saved: connection.savedToolCount,
             names: connection.notLoaded.join(", "),

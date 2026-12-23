@@ -8,6 +8,7 @@ export interface ToolCatalogEntry extends ToolCatalogProvenance {
   /** Search vocabulary and notes are indexed separately, never returned in search hits. */
   readonly keywords?: string;
   readonly usageNotes?: string;
+  readonly searchPhrases?: readonly string[];
   /** JSON-Schema-shaped, `unknown` for the same reason `@jini-ai/core`'s `ToolDescriptor.inputSchema` is — this table never parses or validates it. */
   readonly inputSchema?: unknown;
   /** `first-party | plugin | unverified` — carried into what a model sees, per `PROP` §7.1. Every entry seeded from an in-tree `ToolRegistry` today is `first-party`. */

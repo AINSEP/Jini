@@ -9,6 +9,8 @@ import { HISTORY_COMPACTION_INFO } from '../../core/history-compaction.js';
 
 describe('advanced chat settings', () => {
   it.each([
+    ['.jini-chat-settings-header .jini-dialog-title', 'font-weight: var(--jini-font-weight-bold, 700);'],
+    ['.jini-chat-settings-legend', 'font-weight: var(--jini-font-weight-semibold, 600);'],
     ['.jini-chat-settings-dialog', 'border-radius: var(--jini-chat-radius-lg, 12px);'],
     ['.jini-chat-settings-dialog .jini-chat-settings-close', 'border-radius: var(--jini-chat-radius, 8px);'],
     ['.jini-chat-settings-row--master', 'border-radius: var(--jini-chat-radius-lg, 12px) var(--jini-chat-radius-lg, 12px) 0 0;'],

@@ -11,7 +11,7 @@ function googleChunk(text: string): string {
   return `data: ${JSON.stringify({ candidates: [{ content: { role: 'model', parts: [{ text }] }, finishReason: 'STOP', index: 0 }] })}\n\n`;
 }
 function googleFunctionCallChunk(name: string, args: unknown): string {
-  return `data: ${JSON.stringify({ candidates: [{ content: { role: 'model', parts: [{ functionCall: { name, args } }] }, index: 0 }] })}\n\n`;
+  return `data: ${JSON.stringify({ candidates: [{ content: { role: 'model', parts: [{ functionCall: { name, args } }] }, finishReason: 'STOP', index: 0 }] })}\n\n`;
 }
 const validGoogleBody = {
   apiKey: 'goog-test',
