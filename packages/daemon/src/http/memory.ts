@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { createDictionaryTranslator } from '@jini-ai/core/text';
 import { readOptionalString } from './optional-fields.js';
 import { parseIdParam } from './resource-request.js';
@@ -121,6 +122,8 @@ export interface MemoryNoteStore {
   writeIndex({ dataDir, body }: { dataDir: string; body: string }): Promise<void>;
   listEntries({ dataDir }: { dataDir: string }): Promise<readonly MemoryNoteEntrySummary[]>;
   readEntry({ dataDir, id }: { dataDir: string; id: string }): Promise<MemoryNoteEntry | null>;
+  /** The default id used by upsertEntry when no id is supplied. */
+  deriveId?(input: { type: string; name: string }): string;
   /** Atomic creation and replacement, where supported by the host store. */
   createEntry?(required: { dataDir: string; input: MemoryEntryInput }, optional?: { replace?: boolean }): Promise<MemoryCreateOutcome>;
   upsertEntry({ dataDir, input }: { dataDir: string; input: { id?: string; name: string; description?: string; type: string; body?: string } }
@@ -431,7 +434,7 @@ function parseEntryInput(input: RouteInputContext): Result<MemoryEntryInput> {
 }
 
 type MemoryCreateInput = MemoryEntryInput & { readonly replace?: boolean };
-type MemoryCreateOutcome = { kind: 'exists' } | { kind: 'created' | 'replaced'; entry: MemoryNoteEntry };
+type MemoryCreateOutcome = { kind: 'exists'; reason?: 'id-collision' } | { kind: 'created' | 'replaced'; entry: MemoryNoteEntry };
 const translateMemory = createDictionaryTranslator({ featureDictionary: {} });
 
 function parseCreateEntry(request: RouteInputContext): Result<MemoryCreateInput> {
@@ -452,9 +455,20 @@ async function createMemoryEntry({ deps, input, replace }: { deps: MemoryRouteDe
   // A legacy store can still refuse a duplicate it already sees. Only its atomic port can arbitrate a concurrent write.
   const entries = await notes.listEntries({ dataDir });
   const existing = entries.find(note => note.type === input.type && note.name === input.name);
-  if (existing && !replace) return { kind: 'exists' };
-  const entry = await notes.upsertEntry({ dataDir, input: existing ? { ...input, id: existing.id } : input });
-  return { kind: existing ? 'replaced' : 'created', entry };
+  if (existing) {
+    if (!replace) return { kind: 'exists' };
+    return { kind: 'replaced', entry: await notes.upsertEntry({ dataDir, input: { ...input, id: existing.id } }) };
+  }
+  return createLegacyMemoryEntry({ notes, dataDir, input });
+}
+
+async function createLegacyMemoryEntry({ notes, dataDir, input }: { notes: MemoryNoteStore; dataDir: string; input: MemoryEntryInput }): Promise<MemoryCreateOutcome> {
+  const derivedId = notes.deriveId?.(input);
+  // If a store cannot tell us its default id, supply a fresh one so a renamed note is never the implicit target.
+  const id = input.id ?? derivedId ?? `note_${randomUUID().replaceAll('-', '')}`;
+  if (await notes.readEntry({ dataDir, id })) return { kind: 'exists', reason: 'id-collision' };
+  const entry = await notes.upsertEntry({ dataDir, input: derivedId === id ? input : { ...input, id } });
+  return { kind: 'created', entry };
 }
 
 export const memoryCreateEntryRoute = defineJsonRoute<MemoryCreateInput, MemoryEntryResponse | RouteReply<MemoryEntryResponse>, MemoryRouteDeps>({
@@ -465,7 +479,9 @@ export const memoryCreateEntryRoute = defineJsonRoute<MemoryCreateInput, MemoryE
     try {
       const result = await createMemoryEntry({ deps, input, replace });
       if (result.kind === 'exists') return err({ error: createApiError({ code: 'CONFLICT', message: translateMemory({
-        locale: 'en', key: 'A note of this type with this name already exists. Read it before explicitly replacing it.',
+        locale: 'en', key: result.reason === 'id-collision'
+          ? 'This name maps to an ID already used by a different note. Choose another name.'
+          : 'A note of this type with this name already exists. Read it before explicitly replacing it.',
       }) }) });
       const entry = { entry: result.entry };
       return result.kind === 'replaced' ? ok({ value: routeReply({ status: 200, body: entry }) }) : ok({ value: entry });

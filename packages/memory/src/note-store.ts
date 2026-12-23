@@ -149,7 +149,7 @@ export interface NoteStore {
   readEntry(required: { dataDir: string; id: string }): Promise<NoteEntry | null>;
   /** Check and write under the same mutation queue as other note changes. */
   createEntry?(required: { dataDir: string; input: NoteUpsertInput }, optional?: { replace?: boolean }):
-    Promise<{ kind: 'exists' } | { kind: 'created' | 'replaced'; entry: NoteEntry }>;
+    Promise<{ kind: 'exists'; reason?: 'id-collision' } | { kind: 'created' | 'replaced'; entry: NoteEntry }>;
   upsertEntry(required: { dataDir: string; input: NoteUpsertInput }, optional?: { silent?: boolean; source?: string }): Promise<NoteEntry>;
   deleteEntry(required: { dataDir: string; id: string }): Promise<void>;
   updateTreeNode(required: { dataDir: string; id: string; patch: NoteTreePatch }): Promise<NoteEntry>;
@@ -578,13 +578,14 @@ async function upsertEntry(s: NoteStoreState, { dataDir, input }: { dataDir: str
 
 async function createEntry(s: NoteStoreState, { dataDir, input }: { dataDir: string; input: NoteUpsertInput },
   { replace = false }: { replace?: boolean },
-): Promise<{ kind: 'exists' } | { kind: 'created' | 'replaced'; entry: NoteEntry }> {
+): Promise<{ kind: 'exists'; reason?: 'id-collision' } | { kind: 'created' | 'replaced'; entry: NoteEntry }> {
   const { type, name } = input;
   const id = checkedEntryId(s, input);
   const entries = await listEntries(s, { dataDir }, { strict: true });
   // A renamed note keeps its original ID. Find the name first, then check the derived ID for collisions.
   const existing = entries.find(note => note.type === type && note.name === name)
     ?? await readEntry(s, { dataDir, id }, { strict: true });
+  if (existing && (existing.type !== type || existing.name !== name)) return { kind: 'exists', reason: 'id-collision' };
   if (existing && !replace) return { kind: 'exists' };
   const target = { dataDir, id: existing?.id ?? id, input };
   if (!await writeEntryFile(s, target, { exclusive: !existing })) return { kind: 'exists' };

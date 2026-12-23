@@ -109,6 +109,16 @@ describe('createNoteStore', () => {
     expect(await store.readEntry({ dataDir, id: original.id })).toEqual(original);
   });
 
+  it('refuses to replace a renamed note when its old name is created again', async () => {
+    const input = { name: 'Budget', type: 'user', body: 'saved plan' };
+    const original = await store.upsertEntry({ dataDir, input });
+    const renamed = await store.updateTreeNode({ dataDir, id: original.id, patch: { name: 'Plan' } });
+
+    await expect(store.createEntry!({ dataDir, input: { ...input, body: 'new budget' } }, { replace: true }))
+      .resolves.toEqual({ kind: 'exists', reason: 'id-collision' });
+    expect(await store.readEntry({ dataDir, id: original.id })).toEqual(renamed);
+  });
+
   describe('deriveId', () => {
     it('slugifies the name under the type prefix', () => {
       expect(store.deriveId({ type: 'user', name: 'My Role!' })).toBe('user_my_role');

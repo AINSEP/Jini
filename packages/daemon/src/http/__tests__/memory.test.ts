@@ -72,6 +72,7 @@ function makeNoteStore(overrides: Partial<MemoryNoteStore> = {}): MemoryNoteStor
     readIndex: vi.fn(async () => '# Notes\n'),
     writeIndex: vi.fn(async () => { }),
     listEntries: vi.fn(async () => [entry]),
+    deriveId: ({ type, name }) => `${type}_${name}`,
     readEntry: vi.fn(async ({ dataDir: _dataDir, id }: { dataDir: string; id: string }) => (id === entry.id ? entry : null)),
     upsertEntry: vi.fn(async ({ dataDir: _dataDir, input }: Parameters<MemoryNoteStore['upsertEntry']>[0]) => ({ ...entry, ...input, id: input.id ?? entry.id, description: input.description ?? '' })),
     deleteEntry: vi.fn(async () => { }),
@@ -658,6 +659,23 @@ describe('memoryRoutes — every route end to end on a route table', () => {
       status: 200, body: { entry: { id: entry.id, body: input.body } },
     });
     expect(notes.upsertEntry).toHaveBeenCalledExactlyOnceWith({ dataDir: deps.dataDir, input: { ...input, id: entry.id } });
+  });
+
+  it('refuses a legacy create when the derived id belongs to a differently named note', async () => {
+    const renamed = { ...entry, name: 'Renamed' };
+    const notes = makeNoteStore({
+      listEntries: vi.fn(async () => [renamed]),
+      readEntry: vi.fn(async () => renamed),
+      deriveId: () => renamed.id,
+    });
+    const deps = makeDeps({ notes });
+    const input = { name: entry.name, type: entry.type, body: 'new note' };
+    for (const replace of [false, true]) {
+      expect(await send(deps, 'POST', '/api/memory', { ...input, replace })).toMatchObject({
+        status: 409, body: { error: { code: 'CONFLICT', message: expect.stringContaining('different note') } },
+      });
+    }
+    expect(notes.upsertEntry).not.toHaveBeenCalled();
   });
 
   it('serves entry CRUD end to end: create, read, update, delete, each forwarding the real parsed body to the note store', async () => {
