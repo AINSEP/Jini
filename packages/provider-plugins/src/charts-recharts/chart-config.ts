@@ -1,9 +1,10 @@
 import { CHART_SERIES_COLORS } from './chart-tokens.js';
 
-/** Number display options from `ChartSpec.format` / `axes.y.format`; both fields are optional. */
+/** Number display options from `ChartSpec.format` / `axes.y.format`; every field is optional. */
 export interface ChartNumberFormat {
   readonly locale?: string | undefined;
   readonly notation?: 'standard' | 'compact' | undefined;
+  readonly precision?: number | undefined;
 }
 
 /** One plotted series; `key` names its column in every data row. */
@@ -79,7 +80,7 @@ export function formatChartValue(
   if (typeof value !== 'number') return String(value);
   // A spec-supplied notation wins over the call site's default (compact ticks, standard tooltips).
   const effective = format?.notation ?? notation;
-  return new Intl.NumberFormat(format?.locale ?? 'en-US', { notation: effective, maximumFractionDigits: effective === 'compact' ? 1 : 20 }).format(value);
+  return new Intl.NumberFormat(format?.locale ?? 'en-US', { notation: effective, maximumFractionDigits: format?.precision ?? (effective === 'compact' ? 1 : 20) }).format(value);
 }
 
 /** Recharts callback convention is positional; all formatting delegates to the shared owner. */

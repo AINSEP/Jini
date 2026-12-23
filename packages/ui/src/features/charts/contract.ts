@@ -5,7 +5,7 @@ import type { ChartModel, ChartSpec, ChartValue } from '@jini-ai/core/contracts/
 const chartValueSchema: z.ZodType<ChartValue> = z.lazy(() => z.union([
   z.string(), z.number().finite(), z.boolean(), z.null(), z.array(chartValueSchema), z.record(chartValueSchema),
 ]));
-const formatSchema = z.object({ locale: z.string().optional(), notation: z.enum(['standard', 'compact']).optional() }).strict();
+const formatSchema = z.object({ locale: z.string().optional(), notation: z.enum(['standard', 'compact']).optional(), precision: z.number().int().min(0).max(20).optional() }).strict();
 const axisSchema = z.object({ label: z.string().optional(), format: formatSchema.optional() }).strict();
 
 /** Serializable, provider-neutral specification; kind admission belongs to each provider. */

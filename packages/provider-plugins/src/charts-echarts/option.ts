@@ -50,7 +50,10 @@ function categoryLabel(value: ChartValue | undefined): string {
 
 function numberFormatter(format: ChartFormat | undefined): NumberFormatter | undefined {
   if (!format) return undefined;
-  const formatter = new Intl.NumberFormat(format.locale, format.notation ? { notation: format.notation } : {});
+  const formatter = new Intl.NumberFormat(format.locale, {
+    ...(format.notation ? { notation: format.notation } : {}),
+    ...(format.precision === undefined ? {} : { maximumFractionDigits: format.precision }),
+  });
   return (value) => formatter.format(value);
 }
 
