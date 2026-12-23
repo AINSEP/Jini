@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, type PathLike } from 'node:fs';
+import { mkdtempSync, rmSync, promises as filesystem, type PathLike } from 'node:fs';
 import type { FileHandle } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -59,6 +59,21 @@ describe('createNoteStore', () => {
     const id = store.deriveId(input);
     expect(await store.readEntry({ dataDir, id })).toMatchObject({ body });
     expect(changes.filter(({ kind }) => kind === 'upsert')).toHaveLength(1);
+  });
+
+  it.each(['readdir', 'readFile'] as const)('reports a %s failure before creating a note', async (method) => {
+    const input = { type: 'user', name: 'Budget', body: 'saved body' };
+    const original = await store.upsertEntry({ dataDir, input });
+    const failure = Object.assign(new Error('Could not read notes'), { code: 'EIO' });
+    const failingStore = createNoteStore(config, { filesystem: {
+      ...filesystem,
+      [method]: async () => { throw failure; },
+    } });
+
+    await expect(failingStore.createEntry!({
+      dataDir, input: { ...input, body: 'new body' },
+    })).rejects.toBe(failure);
+    expect(await store.readEntry({ dataDir, id: original.id })).toEqual(original);
   });
 
   describe('deriveId', () => {

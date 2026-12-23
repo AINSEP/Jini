@@ -249,7 +249,7 @@ async function resolveContainedDir({ state, dataDir, create }: { state: NoteStor
 }
 
 /** Reads a file only if it is a regular file (not a symlink/directory/device), rejecting via `lstat` rather than following. */
-async function readRegularFileStrict(s: NoteStoreState, { filePath }: { filePath: string }): Promise<string> {
+async function readRegularFileStrict(s: NoteStoreState, { filePath }: { filePath: string }): Promise<{ raw: string; mtimeMs: number }> {
   const { fsp } = s;
   const st = await fsp.lstat(filePath);
   if (!st.isFile()) {
@@ -257,23 +257,20 @@ async function readRegularFileStrict(s: NoteStoreState, { filePath }: { filePath
     err.code = 'ENOTREG';
     throw err;
   }
-  return fsp.readFile(filePath, 'utf8');
+  const raw = await fsp.readFile(filePath, 'utf8');
+  return { raw, mtimeMs: st.mtimeMs };
 }
 
-/** Same regular-file guard as `readRegularFileStrict`, but reports "not found/unreadable" as `null` instead of throwing — for best-effort read paths. */
-async function readRegularFileOrNull(s: NoteStoreState, { filePath }: { filePath: string }): Promise<{ raw: string; mtimeMs: number } | null> {
-  const { fsp } = s;
-  let st;
+function isMissingFile(error: unknown): boolean {
+  return (error as NodeJS.ErrnoException | null)?.code === 'ENOENT';
+}
+
+/** Best-effort reads can skip inaccessible entries. A create must distinguish missing files from read failures. */
+async function readRegularFileOrNull(s: NoteStoreState, { filePath }: { filePath: string }, { strict = false } = {}): Promise<{ raw: string; mtimeMs: number } | null> {
   try {
-    st = await fsp.lstat(filePath);
-  } catch {
-    return null;
-  }
-  if (!st.isFile()) return null;
-  try {
-    const raw = await fsp.readFile(filePath, 'utf8');
-    return { raw, mtimeMs: st.mtimeMs };
-  } catch {
+    return await readRegularFileStrict(s, { filePath });
+  } catch (error) {
+    if (strict && !isMissingFile(error)) throw error;
     return null;
   }
 }
@@ -368,7 +365,7 @@ async function readConfig(s: NoteStoreState, { dataDir }: { dataDir: string }): 
   let raw: string;
   try {
     const filePath = await containedStoreFilePath({ state: s, dataDir, create: false, filename: CONFIG_FILE });
-    raw = await readRegularFileStrict(s, { filePath });
+    ({ raw } = await readRegularFileStrict(s, { filePath }));
   } catch (err) {
     const code = (err as NodeJS.ErrnoException)?.code;
     if (code === 'ENOENT') return { enabled: true };
@@ -429,14 +426,15 @@ function summarize(s: NoteStoreState, { id, raw, mtime }: { id: string; raw: str
   };
 }
 
-async function listEntries(s: NoteStoreState, { dataDir }: { dataDir: string }): Promise<NoteEntrySummary[]> {
+async function listEntries(s: NoteStoreState, { dataDir }: { dataDir: string }, { strict = false } = {}): Promise<NoteEntrySummary[]> {
   const { fsp } = s;
   let base: string;
   let names: string[] = [];
   try {
     base = await resolveContainedDir({ state: s, dataDir, create: false });
     names = await fsp.readdir(base);
-  } catch {
+  } catch (error) {
+    if (strict && !isMissingFile(error)) throw error;
     return [];
   }
   const out: NoteEntrySummary[] = [];
@@ -444,9 +442,8 @@ async function listEntries(s: NoteStoreState, { dataDir }: { dataDir: string }):
   for (const name of entryFiles) {
     const id = name.slice(0, -3);
     const filePath = path.join(base, name);
-    // Skip unreadable/malformed/non-regular (e.g. symlink) files rather
-    // than let one shadow the rest or read through a planted symlink.
-    const found = await readRegularFileOrNull(s, { filePath });
+    // A best-effort listing can skip an unreadable file so it doesn't shadow the rest.
+    const found = await readRegularFileOrNull(s, { filePath }, { strict });
     if (found) out.push(summarize(s, { id, raw: found.raw, mtime: found.mtimeMs }).summary);
   }
   out.sort((a, b) => b.updatedAt - a.updatedAt);
@@ -459,14 +456,15 @@ async function listActiveEntries({ state, dataDir }: { state: NoteStoreState; da
   return entries.filter((entry) => linkedIds.has(entry.id));
 }
 
-async function readEntry(s: NoteStoreState, { dataDir, id }: { dataDir: string; id: string }): Promise<NoteEntry | null> {
+async function readEntry(s: NoteStoreState, { dataDir, id }: { dataDir: string; id: string }, { strict = false } = {}): Promise<NoteEntry | null> {
   try {
     const filePath = await containedEntryPath(s, { dataDir, id, create: false });
-    const found = await readRegularFileOrNull(s, { filePath });
+    const found = await readRegularFileOrNull(s, { filePath }, { strict });
     if (!found) return null;
     const { summary, body } = summarize(s, { id, raw: found.raw, mtime: found.mtimeMs });
     return { ...summary, body };
-  } catch {
+  } catch (error) {
+    if (strict && !isMissingFile(error)) throw error;
     return null;
   }
 }
@@ -539,10 +537,10 @@ async function createEntry(s: NoteStoreState, { dataDir, input }: { dataDir: str
 ): Promise<{ kind: 'exists' } | { kind: 'created' | 'replaced'; entry: NoteEntry }> {
   const { type, name } = input;
   const id = checkedEntryId(s, input);
-  const entries = await listEntries(s, { dataDir });
+  const entries = await listEntries(s, { dataDir }, { strict: true });
   // A renamed note keeps its original ID. Find the name first, then check the derived ID for collisions.
   const existing = entries.find(note => note.type === type && note.name === name)
-    ?? await readEntry(s, { dataDir, id });
+    ?? await readEntry(s, { dataDir, id }, { strict: true });
   if (existing && !replace) return { kind: 'exists' };
   const entry = await upsertEntry(s, { dataDir, input: { ...input, id: existing?.id ?? id } });
   return { kind: existing ? 'replaced' : 'created', entry };
