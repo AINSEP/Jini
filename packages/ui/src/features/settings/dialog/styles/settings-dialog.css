@@ -527,6 +527,12 @@ select.jini-input {
   gap: 10px;
 }
 
+/* Equalize compact cards while leaving room for inline settings to expand independently. */
+.jini-agent-grid:not(:has(> .jini-agent-card > .jini-agent-settings)) {
+  align-items: stretch;
+  grid-auto-rows: 1fr;
+}
+
 /* "Show N not installed" — the uninstalled tail of the grid sits behind this toggle. */
 .jini-local-cli-more {
   display: block;

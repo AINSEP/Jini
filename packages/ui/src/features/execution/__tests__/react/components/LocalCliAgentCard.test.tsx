@@ -674,3 +674,11 @@ describe('LocalCliAgentCard — effort encoded in the model id', () => {
     ]);
   });
 });
+
+
+it('equalizes compact agent cards without stretching cards beside expanded settings', () => {
+  const css = readFileSync(resolve('src/features/settings/dialog/styles/settings-dialog.css'), 'utf8');
+  const compact = css.match(/\.jini-agent-grid:not\(:has\(> \.jini-agent-card > \.jini-agent-settings\)\)\s*\{([^}]*)\}/)?.[1];
+  expect(compact).toMatch(/align-items:\s*stretch\s*;/);
+  expect(compact).toMatch(/grid-auto-rows:\s*1fr\s*;/);
+});
