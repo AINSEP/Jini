@@ -283,3 +283,22 @@ describe('ObservabilityPage clearing and export', () => {
     expect(fetch).toHaveBeenCalledWith('/o/export/status', expect.objectContaining({ method: 'GET' }));
   });
 });
+
+describe('ObservabilityPage export settings', () => {
+  it('saves a stored secret by name, and drops hidden headers when the address changes', async () => {
+    const onSave = vi.fn(async () => {});
+    const value = {
+      enabled: true as const, kinds: ['span' as const], aiFields: { model: false, toolNames: false, tokens: false },
+      target: { endpoint: 'https://one.invalid', headers: { authorization: { credentialRef: 'first' } }, credentialRef: null },
+    };
+    render(<ObservabilityPage data={{}} exportSettings={{ value, onSave }} />);
+    fireEvent.change(screen.getByLabelText('Address of the service'), { target: { value: 'https://two.invalid' } });
+    fireEvent.change(screen.getByLabelText('Name of the stored secret'), { target: { value: 'second' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Export settings were saved.')).toBeDefined();
+    expect(onSave.mock.calls).toEqual([[{
+      enabled: true, kinds: ['span'], aiFields: value.aiFields,
+      target: { endpoint: 'https://two.invalid', credentialRef: 'second' },
+    }]]);
+  });
+});

@@ -10,6 +10,7 @@ import { LatestErrors, OVERVIEW_READS, OverviewCounts, Slowest } from './overvie
 import { Pages } from './page-panels.js';
 import { ErrorList } from './error-panels.js';
 import { ExportStatus } from './export-panels.js';
+import { ExportSettingsPanel } from './export-settings.js';
 import { Freezes, Memory, Startup } from './process-panels.js';
 import { RowList, columnContext, timeQuery, type Context } from './row-list.js';
 import { OutsideCalls, Queries, Requests, Tools } from './timing-panels.js';
@@ -51,7 +52,8 @@ function Crashes(context: Context) {
 }
 
 interface ModulePanel extends ObservabilityPanel<ReactNode> {
-  readonly read: keyof ObservabilityPageData;
+  /** Absent for a panel that reads nothing. */
+  readonly read?: keyof ObservabilityPageData | undefined;
 }
 
 interface ModuleTab {
@@ -64,7 +66,12 @@ interface ModuleTab {
 }
 
 /** The module's tabs, holding only the panels whose read the host has. */
-export function moduleTabs({ data, translate }: { data: ObservabilityPageData; translate: (key: string) => string }): readonly PageTab<ReactNode>[] {
+export function moduleTabs({ data, translate, settings = false }: {
+  data: ObservabilityPageData;
+  translate: (key: string) => string;
+  /** The host offers export settings. */
+  settings?: boolean;
+}): readonly PageTab<ReactNode>[] {
   const panel = (id: string, title: string, read: keyof ObservabilityPageData, Panel: ObservabilityPanel<ReactNode>['Panel']): ModulePanel =>
     ({ id, title: translate(title), read, Panel });
   const areas = OVERVIEW_READS.filter(read => data[read] !== undefined);
@@ -100,10 +107,13 @@ export function moduleTabs({ data, translate }: { data: ObservabilityPageData; t
       panel('freezes', 'Freezes', 'readFreezes', Freezes),
     ] },
     { id: 'startup', label: translate('Start-up'), panels: [panel('steps', 'Steps', 'readStartupSteps', Startup)] },
-    { id: 'export', label: translate('Export'), panels: [panel('status', 'Status', 'readExportStatus', ExportStatus)] },
+    { id: 'export', label: translate('Export'), panels: [
+      ...(settings ? [{ id: 'settings', title: translate('Settings'), Panel: ExportSettingsPanel }] : []),
+      panel('status', 'Status', 'readExportStatus', ExportStatus),
+    ] },
   ];
   const offered = (read: keyof ObservabilityPageData) => data[read] !== undefined;
   return tabs.filter(tab => tab.needs?.some(offered) ?? true)
-    .map(({ id, label, split = false, panels }) => ({ id, label, split, panels: panels.filter(entry => offered(entry.read)) }))
+    .map(({ id, label, split = false, panels }) => ({ id, label, split, panels: panels.filter(entry => entry.read === undefined || offered(entry.read)) }))
     .filter(tab => tab.panels.length > 0);
 }

@@ -3,6 +3,7 @@
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import type { ObservabilityPageOptions, ObservabilityUiSlots } from '@jini-ai/core/contracts/observability-module';
 import { ClearRecorded } from './clear.js';
+import { ExportSettingsContext, type ExportSettingsControl } from './export-settings.js';
 import { LocaleContext, TranslateContext, pageSlots } from './kit.js';
 import { DEFAULT_RANGES, openTarget, resolveTabs, scopeOf } from './model.js';
 import { moduleTabs } from './panels.js';
@@ -12,6 +13,8 @@ import { useVersions, VersionFailure, VersionSelect } from './version-filter.js'
 export type ObservabilityPageProps = Omit<ObservabilityPageOptions<ReactNode>, 'slots'> & {
   /** Any of the host's own parts; the rest are the package's plain ones. */
   readonly slots?: Partial<ObservabilityUiSlots<ReactNode>> | undefined;
+  /** Given, the export tab holds the settings form. */
+  readonly exportSettings?: ExportSettingsControl | undefined;
 };
 
 /** The open address, kept here unless the host keeps it through `activeTab`. */
@@ -52,7 +55,7 @@ export function ObservabilityPage(props: ObservabilityPageProps) {
   const { data, locale } = props;
   const slots = pageSlots(props.slots);
   const { translate } = slots;
-  const tabs = resolveTabs(moduleTabs({ data, translate }), props);
+  const tabs = resolveTabs(moduleTabs({ data, translate, settings: props.exportSettings !== undefined }), props);
   const [address, openTab] = useAddress(props);
   const time = useScope(props);
   const ids = useId();
@@ -62,9 +65,11 @@ export function ObservabilityPage(props: ObservabilityPageProps) {
   const panelId = `${ids}-panel`;
   const split = tab.split === true && tab.panels.length > 1;
   const shown = tab.split === true ? [panel] : tab.panels;
+  const settings = props.exportSettings === undefined ? undefined : { ...props.exportSettings, translate };
   return (
     <TranslateContext.Provider value={translate}>
       <LocaleContext.Provider value={locale}>
+      <ExportSettingsContext.Provider value={settings}>
       <div className="jini-obs">
         <div className="jini-obs-bar-row">
           <TabRow items={tabs} selected={tab.id} label={translate('Observability')} idPrefix={`${ids}-tab`} panelId={panelId} onSelect={openTab} />
@@ -80,6 +85,7 @@ export function ObservabilityPage(props: ObservabilityPageProps) {
         </div>
         <ClearRecorded data={data} slots={slots} onCleared={time.refresh} />
       </div>
+      </ExportSettingsContext.Provider>
       </LocaleContext.Provider>
     </TranslateContext.Provider>
   );

@@ -1710,7 +1710,7 @@ Deprecated: every entry forwards to [`@jini-ai/observability`](CAPABILITIES-INDE
 | `@jini-ai/observability/routes` | Serve what the trace store reads over HTTP from any server, with an optional clear route and a bounded route for browser measurements. | `mountObservabilityRoutes`, `ObservabilityRoutesOptions` |
 | `@jini-ai/observability/browser` | Record what a page measures about itself: load, views, long tasks, paint, interaction delay, layout shift and window errors. Browser only. | `recordPage`, `createPageTimings`, `createPagePaintRecorder` |
 | `@jini-ai/observability/client` | Read those routes from a page. A failed request keeps the server's text, code and error id. | `createObservabilityClient`, `ObservabilityRequestError` |
-| `@jini-ai/observability/react` | Show the observability page in React (slow pages and queries, AI models and tokens, jobs, errors); style it with `@jini-ai/observability/react/styles.css`. | `ObservabilityPage`, `ObservabilityPageProps`, `DEFAULT_RANGES` |
+| `@jini-ai/observability/react` | Show the observability page in React (slow pages and queries, AI models and tokens, jobs, errors); style it with `@jini-ai/observability/react/styles.css`. | `ObservabilityPage`, `ObservabilityPageProps`, `DEFAULT_RANGES`, `ExportSettingsCard`, `ExportSettingsCardProps`, `ExportSettingsControl` |
 
 | Prefix | Subpaths |
 |---|---|
