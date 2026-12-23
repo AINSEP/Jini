@@ -9,9 +9,9 @@
  *
  * T2 scope note (exclusive cross-process lock): in this codebase's actual deployment topology
  * (single Node process, single long-lived `better-sqlite3` connection per site — the original design's own
- * "single-node remains target" line), restore only ever runs at BOOT-TIME recovery
- * (`migration-recovery.ts`), before the app's long-lived connection is constructed and before any
- * traffic is served. There is structurally no concurrent connection to quiesce at that point, so
+ * "single-node remains target" line), restore only ever runs when a person asks for it
+ * (`restoreSqliteSnapshots` in `migration-recovery.ts`), with the app's long-lived connection closed
+ * and no traffic being served. There is structurally no concurrent connection to quiesce at that point, so
  * the exclusive-lock requirement is satisfied by the boot sequencing itself, not by an
  * explicit `PRAGMA locking_mode=EXCLUSIVE` call here. If a future LIVE (mid-process) restore path
  * is ever added, it MUST acquire that lock first — this file does not, and must not be reused for

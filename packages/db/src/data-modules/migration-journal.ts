@@ -69,8 +69,26 @@ export async function beginJournalEntry(
       .returning("id")
       .executeTakeFirstOrThrow()
   );
-  await checkpointWal({ kernel });
-  return Number(row.id);
+  const id = Number(row.id);
+  try {
+    await checkpointWal({ kernel });
+  } catch (err) {
+    await abandonJournalEntry(kernel, id, err);
+    throw err;
+  }
+  return id;
+}
+
+/** No DDL has run for an entry whose opening failed, so it is settled now rather than at next boot. */
+async function abandonJournalEntry(kernel: PluginKernel, id: number, cause: unknown): Promise<void> {
+  try {
+    await stageJournalPhase({ db: kernel, id, phase: "ROLLED_BACK" });
+  } catch (settleError) {
+    throw new AggregateError(
+      [cause, settleError],
+      `JOURNAL_SETTLE_FAILED: migration journal entry ${id} could not be checkpointed or marked ROLLED_BACK; the next boot's recovery settles it.`
+    );
+  }
 }
 
 /**

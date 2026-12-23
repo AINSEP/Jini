@@ -3004,6 +3004,14 @@
     {
       "id": "27de135ae367",
       "reason": "Reworded in place: a delete the running assistant applied no longer needs a restart, so the flag is not set by every write."
+    },
+    {
+      "id": "f69af1acf4ac",
+      "reason": "Obsolete behaviour: the header said SQLite boot recovery restores snapshots. Automatic recovery now settles journal entries from the ledger and never restores; the new header says why. Was packages/db/src/data-modules/migration-recovery.ts."
+    },
+    {
+      "id": "d3fd8719edaa",
+      "reason": "Obsolete behaviour: explained why a journal row is not marked after a boot restore, which no longer happens. The kept parts (audit list, run at open) are in the new doc. Was packages/db/src/data-modules/migration-recovery.ts."
     }
   ]
 }
