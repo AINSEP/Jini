@@ -1,3 +1,4 @@
+import { RecordVersionConflictError, VERSION_CONFLICT_CODE } from '@jini-ai/core/optimistic-concurrency';
 import { redactSecrets, type ToolDescriptor } from '@jini-ai/core';
 import { handlerErrorKind, permissionRefusalMessage, settledPermissionRefusal } from './tool-permission-refusal.js';
 import type { DenialExplanation } from './denial-explanations.js';
@@ -112,6 +113,11 @@ export function createExecutionFailureResult(
       const error = err.message;
       appendEvent(executionId, 'failed', error);
       return stampToolIncident({ result: { executionId, status: 'failed', errorKind: 'internal', error }, errorId: err.errorId });
+    }
+    if (err instanceof RecordVersionConflictError) {
+      // The daemon projects its shared conflict copy without exposing the record ID or versions.
+      appendEvent(executionId, 'failed', VERSION_CONFLICT_CODE);
+      return { executionId, status: 'failed', errorKind: 'validation', error: `${VERSION_CONFLICT_CODE}:` };
     }
     const errorKind = handlerErrorKind({ error: err });
     // A permission denial is final for these credentials. Guidance could invite an invalid retry.

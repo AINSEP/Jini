@@ -1,3 +1,5 @@
+import { CORE_ERROR_SENTENCES, interpolateSentence } from '@jini-ai/core/errors/sentences';
+import { RecordVersionConflictError, VERSION_CONFLICT_CODE } from '@jini-ai/core/optimistic-concurrency';
 import { orFallback } from '@jini-ai/core/errors/idioms';
 import { formatIncidentCopy } from '@jini-ai/core/errors/reporter';
 import { handlerErrorKind, permissionRefusalMessage, settledPermissionRefusal } from '../tool-permission-refusal.js';
@@ -424,6 +426,20 @@ function toolExecutionResultToApiResult(
   }
 }
 
+/** Existing domain adapters put their reviewed conflict code first in a ToolInputError. */
+function delegatedVersionConflict(message: string) {
+  const match = /^(?:VERSION_CONFLICT|CONCURRENT_EDIT):\s*(.*)$/su.exec(message);
+  if (!match) return undefined;
+  return versionConflictReply(match[1]?.trim());
+}
+
+function versionConflictReply(whatChanged?: string) {
+  const copy = CORE_ERROR_SENTENCES.codes[VERSION_CONFLICT_CODE]!;
+  const message = whatChanged || interpolateSentence({ text: copy.message });
+  const action = interpolateSentence({ text: copy.action });
+  return createApiError({ code: 'CONFLICT', message }, { details: { kind: 'conflict', message, action } });
+}
+
 /** The `failed` arm of {@link toolExecutionResultToApiResult} — see its doc for the outcome mappings. */
 function failedResultToApiError(
   deps: DelegatedToolsHttpDeps,
@@ -434,8 +450,9 @@ function failedResultToApiError(
     return createApiError({ code: 'FORBIDDEN', message: settledPermissionRefusal(result).error });
   }
   if (result.errorKind === 'validation') {
-    return createApiError({ code: 'BAD_REQUEST', message: result.error ?? 'invalid tool input' },
-      result.inputRecovery === undefined ? {} : { details: result.inputRecovery });
+    const message = result.error ?? 'invalid tool input';
+    return (result.inputRecovery === undefined ? delegatedVersionConflict(message) : undefined)
+      ?? createApiError({ code: 'BAD_REQUEST', message }, result.inputRecovery === undefined ? {} : { details: result.inputRecovery });
   }
   if (result.error && deps.isModelSafeToolFailure?.({ result }) === true) {
     const errorId = recordedToolIncident({ result });
@@ -620,7 +637,8 @@ function delegatedExecutionError({ deps, input, error }: {
     });
   }
   if (handlerErrorKind({ error }) === 'forbidden') return createApiError({ code: 'FORBIDDEN', message: permissionRefusalMessage({ error }) });
-  if (error instanceof ToolInputError) return createApiError({ code: 'BAD_REQUEST', message: error.message });
+  if (error instanceof RecordVersionConflictError) return versionConflictReply();
+  if (error instanceof ToolInputError) return delegatedVersionConflict(error.message) ?? createApiError({ code: 'BAD_REQUEST', message: error.message });
   return reportInternalError({ deps, report: { source: 'delegated-tool-execute', error, runId: input.runId, toolId: input.toolId } });
 }
 

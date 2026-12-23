@@ -1,3 +1,4 @@
+import { ToolInputError } from '@jini-ai/core';
 import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { createApiError } from '@jini-ai/protocol';
 import { splitServerFixture } from '../../__tests__/args-fixtures.js';
@@ -772,6 +773,17 @@ describe('typed delegated publication — real MCP wire and existing daemon owne
     expect(confirm).toHaveBeenCalledTimes(2);
     expect(handler).toHaveBeenCalledTimes(decision === 'confirm' ? 2 : 0);
     expect(fixture.requests.filter(request => request.init.method === 'POST').every(request => !Object.hasOwn(JSON.parse(String(request.init.body)), 'requireReadOnly'))).toBe(true);
+  });
+
+  it('returns a plain typed version conflict through the daemon and MCP', async () => {
+    const fixture = await daemonFixture([{ descriptor: operation(), policy: { authorize: () => 'allow' },
+      handler: () => { throw new ToolInputError({ message: 'VERSION_CONFLICT: The workspace record changed.' }); } }]);
+    const { client } = await bootWireServer({ tools: fixture.tools, fetchImpl: fixture.fetchImpl, delegatedTools: { runId: fixture.run.id } });
+    const result = await client.callTool({ name: 'execute_delegated_tool', arguments: { toolId: 'content.read', input: { id: 'x' } } });
+    expect(result).toMatchObject({ isError: true, structuredContent: {
+      kind: 'conflict', message: expect.stringContaining('The workspace record changed.'), action: expect.stringContaining('Reload it'),
+    }, content: [{ type: 'text', text: expect.stringContaining('The workspace record changed.') }] });
+    expect(JSON.stringify(result.content)).not.toContain('HTTP 400');
   });
 
   for (const typedIngress of [true, false]) it(`propagates MCP cancellation while confirmation is pending (${typedIngress ? 'typed' : 'legacy'})`, async () => {
