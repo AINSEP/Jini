@@ -18,4 +18,6 @@ runs:
       run: |
         [[ "$CHECKSUM" =~ ^[0-9a-f]{64}$ ]]
         printf '%s  release.tar\n' "$CHECKSUM" | sha256sum --check --strict
+        # Extract into a fresh destination so only files covered by this checksum are usable.
+        [[ ! -e archives && ! -L archives ]]
         tar -xf release.tar

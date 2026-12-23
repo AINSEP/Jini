@@ -23,6 +23,8 @@ it('restores one checksum-verified archive for both guards and publication', () 
     const file = join(scratch, 'release.tar');
     const checksum = createHash('sha256').update(readFileSync(file)).digest('hex');
     const restore = () => spawnSync('bash', ['-ec', script], { cwd: scratch, env: { ...process.env, CHECKSUM: checksum } });
+    expect(restore().status).toBe(1);
+    rmSync(join(scratch, 'archives'), { recursive: true });
     expect(restore().status).toBe(0);
     writeFileSync(join(scratch, 'archives/fixture.tgz'), 'changed archive');
     expect(spawnSync('tar', ['-cf', 'release.tar', 'archives'], { cwd: scratch }).status).toBe(0);
