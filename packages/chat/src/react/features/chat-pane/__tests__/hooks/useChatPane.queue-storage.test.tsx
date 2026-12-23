@@ -209,7 +209,11 @@ it('retires a restored input when the transcript arrives after the queue', () =>
   const storage = memoryStorage([{ id: 'sent', text: 'already delivered' }]);
   const pane = open(storage);
   expect(pane.result.current.queuedMessages).toHaveLength(1);
-  act(() => pane.result.current.conversation.setMessages([{ id: 'sent', role: 'user', content: 'already delivered' }]));
+  const message = { id: 'sent', role: 'user' as const, content: 'already delivered' };
+  act(() => pane.result.current.conversation.setMessages([{ ...message, inputPending: true }]));
+  expect(pane.result.current.queuedMessages).toHaveLength(1);
+  expect(storage.read()).not.toBeNull();
+  act(() => pane.result.current.conversation.setMessages([message]));
   expect(pane.result.current.queuedMessages).toEqual([]);
   expect(storage.read()).toBeNull();
 });

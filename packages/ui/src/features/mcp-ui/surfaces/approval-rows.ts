@@ -102,6 +102,7 @@ function afterHostRows(
   { all, details, labels, locale }: { all: readonly Field[]; details: readonly SurfaceDetail[]; labels: Labels; locale: string },
   _options = {},
 ): SurfaceDetail[] {
+  const bodyValues = new Set(all.filter(field => isHtmlBody(field.path, field.value)).map(field => field.value));
   const texts = details.flatMap((detail) => detailTexts(detail.value));
   const isShown = (part: string): boolean => isLongText({ text: part })
     ? texts.some((text) => text.includes(part))
@@ -110,7 +111,7 @@ function afterHostRows(
   const long = missing.filter((field) => isHtmlBody(field.path, field.value) || field.parts.some((text) => isLongText({ text })));
   const names = missing.filter((field) => !long.includes(field)).map((field) => field.path || approvalText({ locale, key: 'Input' }));
   return [
-    ...details.flatMap(detail => bodyRows(detail, detail.label)),
+    ...details.flatMap(detail => bodyRows(detail, bodyValues.has(detail.value) ? 'body' : detail.label)),
     ...long.flatMap((field) => fieldRows({ field, labels, locale })),
     ...(names.length ? [{ label: approvalText({ locale, key: 'Not shown above' }), value: names.join(', ') }] : []),
   ];

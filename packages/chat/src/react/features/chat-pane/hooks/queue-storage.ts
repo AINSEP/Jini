@@ -100,7 +100,9 @@ export function reconcileRestoredQueueIds(restored: QueuedChatInput[], messages:
 }
 
 export function deliveredQueueEntries(restored: readonly QueuedChatInput[], messages: readonly ChatMessage[]) {
-  const sent = new Map(messages.filter(message => message.role === 'user').map(message => [message.id, message.content]));
+  // The pane inserts a speculative user bubble before the transport accepts the run.
+  const sent = new Map(messages.filter(message => message.role === 'user' && !message.inputPending)
+    .map(message => [message.id, message.content]));
   const delivered = new Map<string, string>();
   for (const input of restored) {
     const id = savedQueueId(input);
