@@ -83,7 +83,11 @@ export function useRenderReceipt(input: UseRenderReceiptInput): ExpectChartDraw 
         if (!live || !isDrawnCleanly(input)) return;
         sentFor.current = surfaceId;
         const message = buildRenderReceiptMessage({ surfaceId, timestamp: new Date(clock.nowMs()).toISOString(), report: reportOf(outcomes) });
-        void Promise.resolve().then(() => onAgentAction(runId, message)).catch(() => undefined);
+        try {
+          void Promise.resolve(onAgentAction(runId, message)).catch(() => undefined);
+        } catch {
+          // A receipt is best effort, including when the host throws before returning a promise.
+        }
       }, 0);
     });
     return () => { live = false; clearTimeout(timer); };
