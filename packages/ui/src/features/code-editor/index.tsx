@@ -24,12 +24,17 @@ function useHighlight({ value, highlighter, language, scheme }: CodeEditorProps)
   useEffect(() => {
     if (!highlighter || !language) return;
     let active = true;
-    highlighter.highlight({ code: value, lang: language }, scheme === undefined ? undefined : { scheme }).then(html => {
-      const lines = /<code[^>]*>([\s\S]*)<\/code>/.exec(html)?.[1]?.split('\n');
-      if (active && lines) setResult({ value, language, highlighter, scheme, lines });
-    }).catch(() => {
-      // The native editor remains usable if the optional syntax engine fails to load.
-    });
+    const request = { code: value, lang: language };
+    async function highlightLines(engine: CodeHighlighter, lang: string) {
+      try {
+        const html = await (scheme === undefined ? engine.highlight(request) : engine.highlight(request, { scheme }));
+        const lines = /<code[^>]*>([\s\S]*)<\/code>/.exec(html)?.[1]?.split('\n');
+        if (active && lines) setResult({ value, language: lang, highlighter: engine, scheme, lines });
+      } catch {
+        // The native editor remains usable if the optional syntax engine fails to load.
+      }
+    }
+    void highlightLines(highlighter, language);
     return () => { active = false; };
   }, [value, highlighter, language, scheme]);
   if (result?.value === value && result.language === language &&
@@ -88,6 +93,7 @@ export function CodeEditor(props: CodeEditorProps) {
   const { label, onChange, readOnly, wrap, jumpToLine } = props;
   const lines = value.split('\n');
   const highlighted = useHighlight({ ...props, value });
+  const alignedHighlights = highlighted?.length === lines.length ? highlighted : undefined;
   const { input, mirror, sync } = useEditorViewport();
   useEffect(() => {
     if (jumpToLine === undefined || !Number.isFinite(jumpToLine) || !input.current || !mirror.current) return;
@@ -99,10 +105,10 @@ export function CodeEditor(props: CodeEditorProps) {
     <div className="jini-code-editor" data-wrap={wrap || undefined} style={style}>
       <div className="jini-code-editor__mirror" ref={mirror} aria-hidden="true">
         {lines.map((line, i) => <EditorLine key={i} line={line} number={i + 1}
-          html={highlighted?.length === lines.length ? highlighted[i] : undefined} />)}
+          html={alignedHighlights?.[i]} />)}
       </div>
       <textarea className="jini-code-editor__input" ref={input} aria-label={label} value={value}
-        readOnly={readOnly || !onChange} wrap={wrap ? 'soft' : 'off'} spellCheck={false}
+        readOnly={readOnly || !onChange} wrap={wrap ? 'soft' : 'off'} spellCheck={false} autoCapitalize="off" autoCorrect="off"
         onChange={event => onChange?.(event.currentTarget.value)} onScroll={sync} />
     </div>
   );

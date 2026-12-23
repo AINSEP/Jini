@@ -14,7 +14,7 @@
   tab-size: 4;
 }
 .jini-code-editor:focus-within {
-  outline: 2px solid var(--jini-border-focus, Highlight);
+  outline: 2px solid var(--jini-primary, Highlight);
 }
 .jini-code-editor__input,
 .jini-code-editor__mirror {
