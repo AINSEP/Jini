@@ -115,6 +115,11 @@ function save({ waits, window, state }: { waits: Waits; window: WaitableWindow; 
 function onClose({ waits, window, state, event }: { waits: Waits; window: WaitableWindow; state: WindowState; event: { preventDefault(): void } }): void {
   // Drained means saves and services are over, so a page that aborted the quit must not be held again.
   if (waits.installing || waits.phase === "drained" || window.isCrashed()) return;
+  if (waits.phase === "draining") {
+    // The quit owns the window saves and will release native closes once services stop.
+    event.preventDefault();
+    return;
+  }
   if (state.released) {
     state.released = false;
     return;
@@ -124,7 +129,7 @@ function onClose({ waits, window, state, event }: { waits: Waits; window: Waitab
   state.closing = true;
   void save({ waits, window, state }).then(() => {
     state.closing = false;
-    if (window.isDestroyed()) return;
+    if (waits.phase !== "idle" || window.isDestroyed()) return;
     state.released = true;
     window.close();
   });
