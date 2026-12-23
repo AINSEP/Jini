@@ -1619,15 +1619,18 @@ describe('DELETE /api/attachments', () => {
     await expect(stat(staged.filePath)).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
-  it('reports a missing owner for cleanup on a host that identifies attachment owners', async () => {
-    const { url } = await harness({ resolveOwnerId: () => undefined });
+  it.each([undefined, 'owner'])('lets an ownerless guest clean up only an ownerless upload (upload owner: %s)', async uploadOwner => {
+    const { url, store } = await harness({ resolveOwnerId: () => undefined });
+    const batchId = 'batch-delete-guest';
+    const { attachment, filePath } = await stage(store, batchId, 'notes.txt', 'notes', uploadOwner);
     const response = await fetch(url, {
       method: 'DELETE',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ batchId: 'batch-delete-owner', paths: ['attachment:pending'] }),
+      body: JSON.stringify({ batchId, paths: [attachment.path] }),
     });
-    expect(response.status).toBe(403);
-    expect(await response.json()).toMatchObject({ error: { message: 'Attachment cleanup requires an owner.' } });
+    expect(response.status).toBe(204);
+    if (uploadOwner) await expect(stat(filePath)).resolves.toBeDefined();
+    else await expect(stat(filePath)).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
   it('rejects a malformed cleanup request', async () => {
