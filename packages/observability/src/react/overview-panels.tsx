@@ -31,7 +31,7 @@ function shownAs({ bad, of, cut }: Counted, { translate, locale }: Words): Shown
 }
 
 function FailedCard({ title, failure, retry, translate }: {
-  title: string; failure: unknown; retry: () => void; translate: Context['slots']['translate'];
+  title: string; failure: import('./model.js').ReadFailure; retry: () => void; translate: Context['slots']['translate'];
 }) {
   return (
     <div className="jini-obs-card-failed">
