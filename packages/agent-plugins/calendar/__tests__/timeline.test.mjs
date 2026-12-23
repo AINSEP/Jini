@@ -87,15 +87,21 @@ test('month and list cards carry no time layout', () => {
   }
 });
 
-async function mount(t, { now = '2026-03-03T10:40:30Z', view = 'week', today, events = [], timeZone = 'UTC' } = {}) {
+async function mount(t, {
+  now = '2026-03-03T10:40:30Z', view = 'week', today, events = [], timeZone = 'UTC',
+  layout = { hour: 40, row: 0 }, observer,
+} = {}) {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.parse(now) });
   const { window } = new JSDOM(html);
   const root = window.document.querySelector('.jini-calendar');
   Object.assign(root.dataset, { view }, today && { today });
-  // jsdom has no layout: give hour cells a height of 40px and every column a top of 0.
+  // jsdom has no layout: give hour cells a height, 40px unless a test changes it, and every column
+  // a top of 0.
   window.Element.prototype.getBoundingClientRect = function () {
-    return { top: 0, height: this.matches('[data-hour]') ? 40 : 0 };
+    return { top: 0, height: this.matches('[data-hour]') ? layout.hour : 0 };
   };
+  Object.defineProperty(window.HTMLElement.prototype, 'offsetHeight', { configurable: true, get: () => layout.row });
+  if (observer) window.ResizeObserver = observer;
   const calls = [];
   const app = mountCalendar({ root, invoke(name, input) { calls.push({ name, input }); return { events }; } },
     { timeZone, locale: 'en-GB' });
@@ -224,4 +230,27 @@ test('dragging a later day of an all-day event moves it by the days dragged', as
   fire(find('[data-day="2026-03-04"] [data-action="select"]'), 'dragstart', 0);
   fire(find('[data-day="2026-03-05"]'), 'drop', 0);
   assert.equal(calls[1].input.start, '2026-03-04');
+});
+
+test('a calendar mounted without a size measures its pinned rows and opens once it has one', async (t) => {
+  const layout = { hour: 0, row: 0 };
+  const observed = {};
+  class Observer {
+    constructor(callback) { observed.resize = callback; }
+    observe(target) { observed.target = target; }
+    disconnect() { observed.stopped = true; }
+  }
+  const { app, root, find } = await mount(t, { events: [meeting], layout, observer: Observer });
+  const grid = () => find('.jini-calendar__grid');
+  assert.equal(observed.target, root);
+  assert.equal(grid().style.getPropertyValue('--jini-calendar-head'), '0px');
+  Object.assign(layout, { hour: 40, row: 20 });
+  observed.resize();
+  assert.equal(grid().style.getPropertyValue('--jini-calendar-head'), '20px');
+  assert.equal(grid().scrollTop, (9 + 40 / 60) * 40);
+  grid().scrollTop = 100;
+  observed.resize();
+  assert.equal(grid().scrollTop, 100);
+  app.destroy();
+  assert.equal(observed.stopped, true);
 });

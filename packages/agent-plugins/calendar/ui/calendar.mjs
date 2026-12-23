@@ -3,7 +3,7 @@ import { refusal } from './copy.mjs';
 import { bindDrag } from './drag.mjs';
 import { renderCalendarFragment } from './fragment.mjs';
 import { calendarLocale, localeWeekStart, visibleRange, wallClock } from './pickers.mjs';
-import { markNow, placeTimeline, scrollToOpening } from './timeline.mjs';
+import { markNow, measureHead, placeTimeline, scrollToOpening, timeGrid } from './timeline.mjs';
 
 export function mountCalendar(
   { root, invoke, page },
@@ -24,6 +24,8 @@ export function mountCalendar(
   const listeners = new root.ownerDocument.defaultView.AbortController();
   // The range whose opening scroll position has been set; redraws of it keep the reader's place.
   let shown;
+  // False while that position could not be set, as in a calendar mounted in a hidden tab.
+  let opened;
   function render() {
     Object.assign(root.dataset, { view: state.view, today: state.today, selected: state.selected ?? '' });
     const focused = root.ownerDocument.activeElement;
@@ -40,16 +42,24 @@ export function mountCalendar(
   }
 
   function restoreScroll(offset, now) {
-    const grid = root.querySelector('.jini-calendar__grid:is([data-view="day"], [data-view="week"])');
+    const grid = timeGrid(root);
     const range = grid && `${state.view} ${state.days[0]}`;
     if (grid && range === shown && offset) {
       grid.scrollTop = offset.top;
       grid.scrollLeft = offset.left;
       return;
     }
-    if (grid) scrollToOpening(grid, now);
+    if (grid) opened = scrollToOpening(grid, now);
     // Wait for the events before settling: the first one can decide the position.
     shown = state.pending ? undefined : range;
+  }
+
+  // Sizes are only known once the calendar is shown, and change with its width.
+  function resized() {
+    const grid = timeGrid(root);
+    if (!grid) return;
+    measureHead(grid);
+    if (!opened) opened = scrollToOpening(grid, wall(Date.now()));
   }
 
   // Only the line and today's highlight change, so an open form keeps its draft.
@@ -80,7 +90,17 @@ export function mountCalendar(
   bindActions(context);
   bindDrag(context);
   keepTime({ document: root.ownerDocument, signal: listeners.signal, tick });
+  watchSize({ root, signal: listeners.signal, resized });
   return { ready: transport.refresh(), refresh: transport.refresh, destroy: transport.destroy };
+}
+
+// Engines without ResizeObserver keep the sizes measured at each render.
+function watchSize({ root, signal, resized }) {
+  const Observer = root.ownerDocument.defaultView.ResizeObserver;
+  if (!Observer) return;
+  const observer = new Observer(() => resized());
+  observer.observe(root);
+  signal.addEventListener('abort', () => observer.disconnect());
 }
 
 // Tick as each minute starts, and at once when a hidden page, whose timers are slowed, returns.

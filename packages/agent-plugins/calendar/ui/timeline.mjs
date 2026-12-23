@@ -69,8 +69,13 @@ function track(day) {
   return `minmax(${Math.max(6, columns * 5)}rem, 1fr)`;
 }
 
+/** The day or week grid of a rendered fragment; other views have none. */
+export function timeGrid(root) {
+  return root.querySelector('.jini-calendar__grid:is([data-view="day"], [data-view="week"])');
+}
+
 // The date row and all-day events stay above the hours while they scroll.
-function measureHead(grid) {
+export function measureHead(grid) {
   const weekdays = grid.dataset.view === 'week' ? grid.querySelector('.jini-calendar__weekdays') : null;
   const top = weekdays?.offsetHeight ?? 0;
   const date = grid.querySelector('.jini-calendar__day > button')?.offsetHeight ?? 0;
@@ -82,7 +87,7 @@ function measureHead(grid) {
 
 /** Position the timed events of a rendered day or week fragment. Other views are left alone. */
 export function placeTimeline(root) {
-  const grid = root.querySelector('.jini-calendar__grid:is([data-view="day"], [data-view="week"])');
+  const grid = timeGrid(root);
   if (!grid) return;
   for (const entry of grid.querySelectorAll('.jini-calendar__entry[data-start]')) {
     for (const key of ['start', 'end', 'column', 'width', 'columns']) {
@@ -116,7 +121,10 @@ function openingMinute(grid, now) {
   return starts.length ? Math.min(...starts) : 8 * 60;
 }
 
+/** Returns false, leaving the grid alone, while there is no time scale to scroll. */
 export function scrollToOpening(grid, now) {
   const height = hourHeight(grid.querySelector('.jini-calendar__timed'));
+  if (!height) return false;
   grid.scrollTop = Math.max(0, openingMinute(grid, now)) / 60 * height;
+  return true;
 }
