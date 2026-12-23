@@ -218,23 +218,24 @@ describe('handleByokFrame', () => {
     expect(r.events).toEqual([]);
   });
 
-  it('reports an error frame with its message and settles only at the end', () => {
-    const { internal } = harness();
-    const { r, ctx, finish } = frameCtx();
-    const onTurnState = vi.fn();
-    const client = createAssistantTransportClient({ ports: internal.ports });
-    const delivery = { ...ctx, handlers: { ...ctx.handlers, onTurnState } };
-    client.handleByokFrame({ frame: { event: 'error', data: JSON.stringify({ message: 'quota' }) }, ctx: delivery }, {});
-    expect(r.errors.map((error) => error.message)).toEqual(['quota']);
-    expect(r.events).toEqual([{ kind: 'status', code: 'BYOK_FAILED', label: 'quota',
-      failure: expect.objectContaining({ code: 'BYOK_FAILED', vendorMessage: 'quota' }) }]);
-    expect(onTurnState).not.toHaveBeenCalled();
-    expect(finish).not.toHaveBeenCalled();
-    client.handleByokFrame({ frame: { event: 'agent', data: JSON.stringify({ type: 'text_delta', delta: 'hi' }) }, ctx: delivery }, {});
-    expect(r.events.at(-1)).toEqual({ kind: 'text', text: 'hi' });
-    client.handleByokFrame({ frame: { event: 'end', data: JSON.stringify({ status: 'failed' }) }, ctx: delivery }, {});
-    expect(onTurnState).toHaveBeenCalledExactlyOnceWith('failed');
-    expect(finish).toHaveBeenCalledOnce();
+  it.each([{ status: 'failed' }, { reason: 'output_limit' }, { reason: 'unknown' }])(
+    'reports an error frame with its message and settles as failed at end %j', (end) => {
+      const { internal } = harness();
+      const { r, ctx, finish } = frameCtx();
+      const onTurnState = vi.fn();
+      const client = createAssistantTransportClient({ ports: internal.ports });
+      const delivery = { ...ctx, handlers: { ...ctx.handlers, onTurnState } };
+      client.handleByokFrame({ frame: { event: 'error', data: JSON.stringify({ message: 'quota' }) }, ctx: delivery }, {});
+      expect(r.errors.map((error) => error.message)).toEqual(['quota']);
+      expect(r.events).toEqual([{ kind: 'status', code: 'BYOK_FAILED', label: 'quota',
+        failure: expect.objectContaining({ code: 'BYOK_FAILED', vendorMessage: 'quota' }) }]);
+      expect(onTurnState).not.toHaveBeenCalled();
+      expect(finish).not.toHaveBeenCalled();
+      client.handleByokFrame({ frame: { event: 'agent', data: JSON.stringify({ type: 'text_delta', delta: 'hi' }) }, ctx: delivery }, {});
+      expect(r.events.at(-1)).toEqual({ kind: 'text', text: 'hi' });
+      client.handleByokFrame({ frame: { event: 'end', data: JSON.stringify(end) }, ctx: delivery }, {});
+      expect(onTurnState).toHaveBeenCalledExactlyOnceWith('failed');
+      expect(finish).toHaveBeenCalledOnce();
   });
 
   it('reports an error frame with no message as a generic BYOK failure', () => {

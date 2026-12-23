@@ -127,9 +127,8 @@ function handleAgentFrame({ data, ctx }: { data: string; ctx: ByokFrameContext }
 function handleEndFrame({ transport, data, ctx }: { transport: TransportCtx; data: string; ctx: ByokFrameContext }): void {
   const notice = runEvents.terminalReasonNotice({ reason: runEvents.readTerminalReason({ raw: data, wrapped: false }, {}), notice: transport.ports.notices.toolStepLimit }, {});
   if (notice) emitByokEvent(ctx, notice);
-  const outcome = providerOutcome(data);
-  // A later "stop" does not erase an error already reported in this turn.
-  ctx.handlers.onTurnState?.(ctx.providerFailed && outcome === 'succeeded' ? 'failed' : outcome);
+  // The end frame can add a notice, but an error already reported owns the outcome.
+  ctx.handlers.onTurnState?.(ctx.providerFailed ? 'failed' : providerOutcome(data));
   ctx.finish();
 }
 
