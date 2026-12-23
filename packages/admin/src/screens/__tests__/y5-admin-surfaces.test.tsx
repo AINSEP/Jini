@@ -104,11 +104,12 @@ test("media metadata saves only the edited fields from the mount baseline", asyn
   act(() => result.current.setTitle("Mine"));
   rerender({ current: { ...item, alt: "Changed elsewhere" } });
   await act(() => result.current.save());
-  expect(update).toHaveBeenLastCalledWith({ id: "one" }, { title: "Mine" });
+  expect(update).toHaveBeenLastCalledWith({ id: "one" }, { title: "Mine", expectedVersion: 1 });
   expect(onSaved).toHaveBeenCalledOnce();
   act(() => result.current.setDescription(" "));
   await act(() => result.current.save());
-  expect(update).toHaveBeenLastCalledWith({ id: "one" }, { title: "Mine", description: "" });
+  // This mount stays open here (a real one closes on save), so it still names the version it was seeded with.
+  expect(update).toHaveBeenLastCalledWith({ id: "one" }, { title: "Mine", description: "", expectedVersion: 1 });
 });
 
 test("media keeps the exact deep-link item available for editing and sends one pending upload", async () => {

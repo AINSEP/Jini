@@ -167,7 +167,7 @@ it("renames only a valid trimmed stem, ignores another submit while busy, and le
   act(() => { settling = result.current.rename.save(); });
   expect(result.current.rename.saving).toBe(true);
   await act(() => result.current.rename.save());
-  expect(rename.mock.calls).toEqual([[{ target: { id: "Guides" }, input: { title: "New stem" } }]]);
+  expect(rename.mock.calls).toEqual([[{ target: { id: "Guides" }, input: { title: "New stem", expectedVersion: 1 } }]]);
   await act(async () => { failed.reject(new Error("Title already in use")); await settling; });
   expect(result.current.rowError).toBe("Title already in use");
   expect(result.current.rename.editingId).toBe("Guides");
