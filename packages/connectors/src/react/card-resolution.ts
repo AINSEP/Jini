@@ -105,12 +105,17 @@ function resumesByAddress(row: InstalledConnector, rows: readonly InstalledConne
   return !rows.some((other) => other.id !== row.id && other.url !== null && endpointHref(other.url) === url);
 }
 
+/** A stored address a listing can be rebuilt from: a well-formed https one. */
+function httpsAddress(url: string | null): string | undefined {
+  return url !== null && URL.canParse(url) && url.startsWith('https:') ? url : undefined;
+}
+
 /**
  * The listing a stored row stands for when no catalog describes it. A URL that derives the row's own
  * id rebuilds the listing it was pasted as.
  */
 function listingFromRow(row: InstalledConnector, rows: readonly InstalledConnector[]): { listing: ConnectorListing; resumable: boolean } {
-  const url = row.url !== null && URL.canParse(row.url) && row.url.startsWith('https:') ? row.url : undefined;
+  const url = httpsAddress(row.url);
   if (url !== undefined) {
     const listing = connectorListingFromUrl({ url });
     if (connectorServerId({ listingId: listing.id, endpoint: listing.remoteUrl ?? url }) === row.id) {

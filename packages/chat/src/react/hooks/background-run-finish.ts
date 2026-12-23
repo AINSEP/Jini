@@ -64,7 +64,7 @@ export function useBackgroundRunFinish({
       try {
         const outcome = await current.fetchRunStatus(runId);
         if (disposed || tracked.get(runId) !== run) return;
-        if (outcome !== 'succeeded' && outcome !== 'failed' && outcome !== 'canceled') {
+        if (!isFinalOutcome(outcome)) {
           if (outcome === 'queued' || outcome === 'running') run.alive = true;
           return;
         }
@@ -94,6 +94,11 @@ export function useBackgroundRunFinish({
   }, [activeIdRef, enabled, settled, tracked]);
 
   return observe;
+}
+
+/** Whether a status answer says the run is over. */
+function isFinalOutcome(outcome: unknown): outcome is FinishEvent['outcome'] {
+  return outcome === 'succeeded' || outcome === 'failed' || outcome === 'canceled';
 }
 
 /** Stops tracking a run its own transcript shows as finished. Returns the report still owed when
