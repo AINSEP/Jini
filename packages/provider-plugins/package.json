@@ -143,6 +143,7 @@
     "dist/charts-recharts/runtime",
     "dist/observability-opentelemetry",
     "dist/observability-sqlite-trace",
+    "dist/export-attributes.*",
     "dist/xai",
     "dist/model-proxy-anthropic",
     "dist/model-proxy-azure",
