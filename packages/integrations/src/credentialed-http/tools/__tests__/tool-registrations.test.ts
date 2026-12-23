@@ -176,10 +176,14 @@ describe('credential write-files tool', () => {
     const { f, byId } = tools();
     f.sourceControlWrite.build.mockResolvedValueOnce({ ok: false, message: 'no provider', refusals: [] });
     await expect(byId(ids.writeFiles)(ctx(input))).rejects.toThrow('write failed: no provider');
+    f.sourceControlWrite.build.mockResolvedValueOnce({ ok: false, message: 'no provider', refusals: [] });
+    await expect(byId(ids.writeFiles)(ctx(input))).rejects.toBeInstanceOf(ToolInputError);
     const failure = { ok: false, code: 'branch-not-found', message: 'no branch' };
     f.sourceControlWrite.planFileWrite.mockResolvedValueOnce(failure);
     await expect(byId(ids.writeFiles)(ctx(input))).rejects.toThrow('write failed: no branch');
     expect(f.diagnostics.writeFailure).toHaveBeenCalledWith({ phase: 'plan', failure });
+    f.sourceControlWrite.planFileWrite.mockResolvedValueOnce(failure);
+    await expect(byId(ids.writeFiles)(ctx(input))).rejects.toBeInstanceOf(ToolInputError);
   });
 
   it('abandons after planning when aborted, and reports a commit failure as an error result', async () => {
