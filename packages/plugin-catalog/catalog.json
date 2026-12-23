@@ -1557,7 +1557,7 @@
       "licenses/_sentry_server-utils/LICENSE": "sha256-f3df0b92efcd9d8cc0de5a36c151569a12a647d65b851abbb696ef7b13dee10b",
       "licenses/_sentry_server-utils/LICENSE-SOURCE": "sha256-dabf27713f74b53ed1b4f6412fa417dfa1b757da97f94ea243bbdb05503c168d",
       "licenses/_sentry_server-utils/package-license.json": "sha256-fc86dcf64159ae72833f6c8655f0841c714aed8b67a241e76ca00a2bfb0bd9b7",
-      "server/index.mjs": "sha256-433c405804ee57865324307dc1d33716ad1c4dd380b9f7b339393435836655a5"
+      "server/index.mjs": "sha256-303543276626c12fd2eb875208a0234604f810f54bb3c136ea3e7b112c662d4e"
     }
   },
   {
@@ -1580,7 +1580,7 @@
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
       "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-ffa28b5edc6c0988cc11e75a49ca27683cc57bc589cff0227582d9ad2556cc67",
-      "server/index.mjs": "sha256-abed35ecb467cd1dd09ec47cc716098ff0817612b2ef2d9006f33541ef3fcf8f",
+      "server/index.mjs": "sha256-ef0ac856eacfa27f208656d4b77db6cf174b47557eb9ea52390d319a7724988a",
       "trace-run.mjs": "sha256-60644e7dc334cf944249acd91fa80f27df2cbff564acb27a289e13d775959eac"
     }
   },
@@ -2806,7 +2806,7 @@
       "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-ffa28b5edc6c0988cc11e75a49ca27683cc57bc589cff0227582d9ad2556cc67",
       "licenses/zod/LICENSE": "sha256-3f1189b28e3866e0d979968d466b78f813f76827cfdca1fbb124cc0a5c8841f8",
       "licenses/zod/package-license.json": "sha256-1f058089c31eda730028ccdafd8bb40f818b259dbd0c8f204f1eef44976c69fd",
-      "server/index.mjs": "sha256-57c1f091daf168da976bf6023e1370a8cc2a5ebab4507889f8eb71a8d49b9d07"
+      "server/index.mjs": "sha256-3f009eee535a2081d536952e48c18d8fa43b3bb0d79d84793f4e4796ccf51fa9"
     }
   }
 ]
