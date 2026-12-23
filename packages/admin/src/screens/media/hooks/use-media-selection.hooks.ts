@@ -2,8 +2,18 @@ import { useRef, useState } from "react";
 import type { AdminMedia } from "@jini-ai/core/contracts/site/cms-admin-media";
 import type { MediaController } from "./use-media.hooks.js";
 
-export function useMediaSelection({ trashMany }: Pick<MediaController, "trashMany">) {
-  const [selected, setSelected] = useState<ReadonlyMap<string, AdminMedia>>(() => new Map());
+/** The ticked items the current grid shows: an action never reaches an item the operator cannot see. */
+function onScreen(checked: ReadonlyMap<string, AdminMedia>, visible: readonly AdminMedia[] | undefined): ReadonlyMap<string, AdminMedia> {
+  if (!visible) return checked;
+  const ids = new Set(visible.map(item => item.id));
+  return new Map([...checked].filter(([id]) => ids.has(id)));
+}
+
+export function useMediaSelection(
+  { trashMany, visibleMedia }: Pick<MediaController, "trashMany"> & { visibleMedia?: readonly AdminMedia[] | undefined },
+) {
+  const [checked, setSelected] = useState<ReadonlyMap<string, AdminMedia>>(() => new Map());
+  const selected = onScreen(checked, visibleMedia);
   const [failures, setFailures] = useState<Awaited<ReturnType<NonNullable<MediaController["trashMany"]>>>>([]);
   const [pending, setPending] = useState(false);
   const busy = useRef(false);
@@ -22,6 +32,7 @@ export function useMediaSelection({ trashMany }: Pick<MediaController, "trashMan
     busy.current = true;
     setPending(true);
     setFailures([]);
+    // The operation keeps this list, whatever the grid shows by the time it finishes.
     const items = [...selected.values()];
     try {
       const failed = await trashMany(items);

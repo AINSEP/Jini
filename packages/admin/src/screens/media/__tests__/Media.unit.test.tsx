@@ -403,3 +403,19 @@ it("keeps only failed files selected and reports why each failed", async () => {
   expect(secondCheckbox).toBeChecked();
   expect(screen.getByRole("status")).toHaveTextContent("1 selected");
 });
+
+it("trashes only ticked items the current grid shows", async () => {
+  const user = userEvent.setup();
+  const trashMany = vi.fn(async () => []);
+  const clip = asset("clip", "Clip", { contentType: "video/mp4" });
+  const overrides: Partial<MediaController> = { media: [beach], trashMany };
+  const { view } = setup(overrides);
+  const { rerender } = render(view({ tabId: "images" }));
+  await user.click(screen.getByRole("checkbox", { name: "Select Beach.png" }));
+  overrides.media = [clip];
+  rerender(view({ tabId: "videos" }));
+  expect(screen.getByRole("status")).toHaveTextContent("0 selected");
+  await user.click(screen.getByRole("checkbox", { name: /Select Clip/ }));
+  await user.click(screen.getByRole("button", { name: "Move to Trash" }));
+  expect(trashMany).toHaveBeenCalledExactlyOnceWith([clip]);
+});
