@@ -19,7 +19,6 @@ const required = {
 
 describe('Google empty initial turn', () => {
   for (const { name, frames, reason } of [
-    { name: 'thinking exhausts the output cap', frames: [{ candidates: [{ finishReason: 'MAX_TOKENS' }], usageMetadata: { thoughtsTokenCount: 1024 } }], reason: 'MAX_TOKENS' },
     { name: 'usage-only stream', frames: [{ usageMetadata: { totalTokenCount: 7 } }], reason: 'missing finish reason' },
     { name: 'empty successful candidate', frames: [{ candidates: [{ finishReason: 'STOP' }] }], reason: 'STOP' },
     { name: 'whitespace-only candidate', frames: [{ candidates: [{ content: { parts: [{ text: ' \n' }] }, finishReason: 'STOP' }] }], reason: 'STOP' },
@@ -37,17 +36,34 @@ describe('Google empty initial turn', () => {
     });
   }
 
-  it('keeps a partial answer cut off by MAX_TOKENS successful', async () => {
+  it('reports an output limit even when thinking used the entire budget', async () => {
     const events: GoogleTurnEvent[] = [];
-    await runGoogleToolTurn({ ...required, onEvent: event => events.push(event) }, {
+    const result = await runGoogleToolTurn({ ...required, onEvent: event => events.push(event) }, {
       baseUrl: 'http://127.0.0.1:1234', fetchImpl: responseFor({ frames: [
-        { candidates: [{ content: { parts: [{ text: 'Hello!' }] }, finishReason: 'MAX_TOKENS' }] },
-        { usageMetadata: { totalTokenCount: 7 } },
+        { candidates: [{ finishReason: 'MAX_TOKENS' }], usageMetadata: { thoughtsTokenCount: 1024 } },
       ] }),
     });
     expect(events.filter(event => event.type === 'error')).toEqual([]);
+    expect(events).toContainEqual({ type: 'usage', usage: { thoughtsTokenCount: 1024, output_tokens: 1024 } });
+    expect(events.at(-1)).toEqual({ type: 'end', reason: 'output_limit' });
+    expect(result.toolTurns).toBe(0);
+  });
+
+  it('keeps partial text and refuses a tool call when the response reaches its output limit', async () => {
+    const events: GoogleTurnEvent[] = [];
+    const calls: string[] = [];
+    await runGoogleToolTurn({ ...required, onEvent: event => events.push(event) }, {
+      baseUrl: 'http://127.0.0.1:1234', fetchImpl: responseFor({ frames: [
+        { candidates: [{ content: { parts: [{ text: 'Hello!' }, { functionCall: { name: 'lookup', args: {} } }] }, finishReason: 'MAX_TOKENS' }] },
+        { usageMetadata: { totalTokenCount: 7 } },
+      ] }),
+      executeTool: async call => { calls.push(call.name); return { content: 'result' }; },
+      maxToolTurns: 1,
+    });
+    expect(events.filter(event => event.type === 'error')).toEqual([]);
     expect(events.filter(event => event.type === 'text_delta')).toEqual([{ type: 'text_delta', delta: 'Hello!' }]);
-    expect(events.at(-1)).toEqual({ type: 'end', reason: 'stop' });
+    expect(events.at(-1)).toEqual({ type: 'end', reason: 'output_limit' });
+    expect(calls).toEqual([]);
   });
 
   it('preserves tool-only turns whose host action is already the answer', async () => {

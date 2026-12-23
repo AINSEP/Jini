@@ -685,7 +685,7 @@ export async function runAnthropicToolTurn(requiredArgs: Pick<AnthropicTurnOptio
   while (true) {
     const outcome = await runSingleAnthropicRequest(options, messages, emitEnd, retry);
     lastStopReason = outcome.stopReason;
-    const verdict = toolLoopVerdict({ ended: endGuard.hasEnded(), hasExecutor: Boolean(executeTool), exitReason: () => providerToolLoopExitReason({ requestsTools: outcome.stopReason === 'tool_use', toolCallCount: outcome.toolCalls.length, toolTurns: toolTurns, maxToolTurns: maxToolTurns }) });
+    const verdict = toolLoopVerdict({ ended: endGuard.hasEnded(), hasExecutor: Boolean(executeTool), exitReason: () => providerToolLoopExitReason({ requestsTools: outcome.stopReason === 'tool_use', toolCallCount: outcome.toolCalls.length, toolTurns: toolTurns, maxToolTurns: maxToolTurns }, { finishReason: outcome.stopReason }) });
     if (verdict.stop || !executeTool) {
       if (verdict.emit) emitEnd(verdict.emit);
       break;

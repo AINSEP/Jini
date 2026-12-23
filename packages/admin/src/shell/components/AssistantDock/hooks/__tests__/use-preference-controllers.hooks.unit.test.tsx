@@ -71,7 +71,7 @@ it("chains runtime edits against the latest request and adopts external changes 
   expect(memory.invalidate).not.toHaveBeenCalled();
 });
 
-it("keeps an unsaved runtime choice visible and clears the error after a successful retry", async () => {
+it("restores the saved runtime choice and clears the error after a successful retry", async () => {
   const defaults = { preferSubagents: false, useClaudeInChrome: false, replyLength: "normal" } as const;
   const memory = memoryPreferences<Parameters<typeof useAssistantRuntimePreferences>[0]["defaults"]>(defaults);
   const { result } = renderHook(() => useAssistantRuntimePreferences({ ...memory.query, namespace, defaults, port: memory }));
@@ -79,7 +79,7 @@ it("keeps an unsaved runtime choice visible and clears the error after a success
   memory.refuse(new Error("Ledger unavailable"));
   await act(async () => { result.current.update({ replyLength: "short" }); });
   expect(result.current.saveFailed).toBe(true);
-  expect(result.current.preferences).toEqual({ ...defaults, replyLength: "short" });
+  expect(result.current.preferences).toEqual(defaults);
   expect(memory.read()).toEqual(defaults);
   memory.refuse(undefined);
   await act(async () => { result.current.update({ replyLength: "detailed" }); });
@@ -87,21 +87,21 @@ it("keeps an unsaved runtime choice visible and clears the error after a success
   expect(memory.read()).toEqual({ ...defaults, replyLength: "detailed" });
 });
 
-it("reflects a failed plugin choice locally, then persists the retry and follows the latest server choice", async () => {
+it("restores the saved plugin choice, then persists the retry and follows the latest server choice", async () => {
   const memory = memoryPreferences<"auto" | "ask" | "off">("ask");
   const { result, unmount } = renderHook(() => useChatAgentPlugins({ ...memory.query, namespace, port: memory }));
   expect(result.current.mode).toBe("auto");
   await waitFor(() => expect(result.current.mode).toBe("ask"));
   memory.refuse(new Error("Cannot store preference"));
   await act(async () => { result.current.update("off"); });
-  expect(result.current).toMatchObject({ mode: "off", saveFailed: true });
+  expect(result.current).toMatchObject({ mode: "ask", saveFailed: true });
   expect(memory.read()).toBe("ask");
-  expect(memory.invalidate).not.toHaveBeenCalled();
+  expect(memory.invalidate).toHaveBeenCalledWith({ key: ["settings", namespace, "agent-plugins"] });
   memory.refuse(undefined);
   await act(async () => { result.current.update("auto"); });
   expect(result.current).toMatchObject({ mode: "auto", saveFailed: false });
   expect(memory.read()).toBe("auto");
-  expect(memory.save.mock.calls).toEqual([[{ previous: "ask", next: "off" }, {}], [{ previous: "off", next: "auto" }, {}]]);
+  expect(memory.save.mock.calls).toEqual([[{ previous: "ask", next: "off" }, {}], [{ previous: "ask", next: "auto" }, {}]]);
   await waitFor(() => expect(memory.load.mock.calls.length).toBeGreaterThan(1));
   await act(async () => { memory.changeElsewhere("ask"); });
   expect(memory.invalidate).toHaveBeenLastCalledWith({ key: ["settings", namespace, "agent-plugins"] });
@@ -112,7 +112,7 @@ it("reflects a failed plugin choice locally, then persists the retry and follows
   expect(memory.invalidate).not.toHaveBeenCalled();
 });
 
-it("uses the prior optimistic display state for a second write and releases it when confirmed", async () => {
+it("uses the last saved display state after a rejected write", async () => {
   const defaults = { toolCalls: "collapsed", showUsageLine: true, showThinking: false } as const;
   const stored = { ...defaults, toolCalls: "show" } as const;
   const memory = memoryPreferences<Parameters<typeof useChatDisplayPreferences>[0]["defaults"]>(stored);
@@ -124,13 +124,13 @@ it("uses the prior optimistic display state for a second write and releases it w
   const first = { ...stored, showUsageLine: false };
   await act(async () => { result.current.update({ showUsageLine: false }); });
   expect(result.current.saveFailed).toBe(true);
-  expect(result.current.preferences).toEqual(first);
+  expect(result.current.preferences).toEqual(stored);
   expect(memory.read()).toEqual(stored);
   memory.refuse(undefined);
-  const second = { ...first, showThinking: true };
+  const second = { ...stored, showThinking: true };
   await act(async () => { result.current.update({ showThinking: true }); });
   expect(result.current.saveFailed).toBe(false);
-  expect(memory.save.mock.calls).toEqual([[{ next: first, previous: stored }], [{ next: second, previous: first }]]);
+  expect(memory.save.mock.calls).toEqual([[{ next: first, previous: stored }], [{ next: second, previous: stored }]]);
   expect(memory.read()).toEqual(second);
   await waitFor(() => expect(memory.load.mock.calls.length).toBeGreaterThan(1));
   await act(async () => { memory.changeElsewhere(defaults); });
@@ -187,7 +187,7 @@ it.each([true, false])("orders overlapping preference saves (first fails: %s)", 
   expect(memory.save).toHaveBeenCalledTimes(1);
   await act(async () => {
     if (firstFails) first.reject(new Error("First failed"));
-    else first.resolve();
+    else { memory.load.mockResolvedValue("auto"); first.resolve(); }
   });
   expect(memory.save).toHaveBeenCalledTimes(2);
   expect(result.current).toMatchObject({ mode: "off", saveFailed: false });
@@ -203,5 +203,6 @@ it.each([true, false])("orders overlapping preference saves (first fails: %s)", 
     }
   });
   await act(async () => staleRead.resolve("ask"));
-  expect(result.current).toMatchObject({ mode: "off", saveFailed: !firstFails });
+  await waitFor(() => expect(result.current).toMatchObject({ mode: firstFails ? "off" : "auto", saveFailed: !firstFails }));
+  expect(memory.save.mock.calls[1]?.[0]).toEqual({ next: "off", previous: firstFails ? "ask" : "auto" });
 });

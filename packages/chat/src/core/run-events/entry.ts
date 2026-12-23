@@ -1,3 +1,4 @@
+import { processExitNotice } from './process-exit.js';
 import { failureReason, fromThrown, type FailureRecord } from '@jini-ai/core/redaction';
 /** Framework-free daemon frame reduction, shared by live and saved chat turns.
  * Preserve named frame vocabulary, terminal classifications, error-before-success precedence,
@@ -233,30 +234,13 @@ export interface RunNotices {
   readonly failedLabel: string;
   readonly terminalDetail: (args: { outcome: TerminalOutcome }) => string;
 }
-/**
- * Turns a terminal stream `reason` into the one renderable event a human needs to see, or `null`
- * when the reason speaks for itself.
- *
- * Only `max_tool_turns` qualifies today, and it qualifies for a specific reason: it is the one
- * terminal reason that is INDISTINGUISHABLE from success in the pane. `stop`/`end_turn` mean the
- * assistant finished; an `error` reason already renders as an error. A turn that hit the tool-step
- * ceiling just stops — mid-task, with whatever partial text it had, and nothing on screen saying
- * the work was cut short rather than completed. That is the failure this exists to close: the
- * server now reports the loop's real reason (`byok-provider-turn.ts`'s `normalizeTurnResult`
- * captures it instead of echoing the provider's last raw stop code), and until this, the browser
- * received that reason and dropped it.
- *
- * Rendered as a `status` event rather than an `error`, deliberately: nothing failed. The turn did
- * real work and stopped at a budget, and the useful next action is "ask it to continue", which is
- * what the detail says.
- */
-
-
 /** The terminal `reason` of a run that hit its tool-step budget; also the `code` on its notice, so the pane can offer "Continue". */
 export const MAX_TOOL_TURNS_REASON = "max_tool_turns";
 
-/** A host notice for a run that used its tool-step budget. */
+/** A budget stop can carry partial work. A status notice explains the cutoff while preserving
+ * the reply and keeping it distinct from a provider failure. */
 export function terminalReasonNotice({ reason, notice }: { reason: string; notice: Extract<AgentEvent, { kind: "status" }> }, _options: Record<string, never> = {}): AgentEvent | null {
+  if (reason === 'output_limit') return { kind: 'status', code: reason, label: 'The response reached its output limit.' };
   return reason === MAX_TOOL_TURNS_REASON ? { ...notice, code: MAX_TOOL_TURNS_REASON } : null;
 }
 /**
@@ -397,9 +381,12 @@ export function terminalFailureError({ raw }: { raw: string | undefined }, _opti
   if (failure) return frameError(failure);
   // A launch refusal has no process exit to diagnose.
   if (neverStarted(outcome)) return Object.assign(new Error("The run failed before the agent started."), { code: "CHAT_AGENT_NOT_STARTED" });
-  return Object.assign(new Error(
-    `The agent process exited without answering (exit code ${outcome.code}, signal ${outcome.signal}, resumable ${outcome.resumable}).`,
-  ), { code: "CHAT_AGENT_PROCESS_EXITED" });
+  const evidence = fromThrown({ error: {
+    code: 'CHAT_AGENT_PROCESS_EXITED',
+    exitCode: outcome.code === 'none' ? undefined : Number(outcome.code),
+    signal: outcome.signal === 'none' ? undefined : outcome.signal,
+  } });
+  return Object.assign(new Error(processExitNotice(outcome.resumable === 'yes' ? 'yes' : 'no')), { code: evidence.code, failure: evidence });
 }
 /** Reads a terminal frame's `reason` from either stream shape without letting a malformed or absent
  *  body prevent the turn from ending: the daemon path wraps it in a `RunProtocolEventWire.payload`,

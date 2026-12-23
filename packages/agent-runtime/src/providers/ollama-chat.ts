@@ -377,11 +377,14 @@ export function processOllamaLine({ state, line, onEvent, emitEnd }: { state: Ol
   }
   if (message) handleOllamaToolCallsField({ state: state, message: message });
 
-  if (line.done === true) {
-    if (state.finishReason !== 'contaminated' && state.finishReason !== 'tool_calls') state.finishReason = 'stop';
-    return 'done';
-  }
-  return 'continue';
+  if (line.done !== true) return 'continue';
+  if (line.done_reason === 'length') state.finishReason = 'length';
+  else state.finishReason = completedOllamaReason(state.finishReason);
+  return 'done';
+}
+
+function completedOllamaReason(reason: string | null): string {
+  return reason === 'contaminated' || reason === 'tool_calls' ? reason : 'stop';
 }
 
 /**
@@ -586,7 +589,7 @@ export async function runOllamaToolTurn(requiredArgs: Pick<OllamaTurnOptions, "a
     const outcome = await runSingleOllamaRequest(options, messages, emitEnd);
     lastFinishReason = outcome.finishReason;
 
-    const verdict = toolLoopVerdict({ ended: endGuard.hasEnded(), hasExecutor: Boolean(executeTool), exitReason: () => providerToolLoopExitReason({ requestsTools: outcome.finishReason === 'tool_calls', toolCallCount: outcome.toolCalls.length, toolTurns: toolTurns, maxToolTurns: maxToolTurns }) });
+    const verdict = toolLoopVerdict({ ended: endGuard.hasEnded(), hasExecutor: Boolean(executeTool), exitReason: () => providerToolLoopExitReason({ requestsTools: outcome.finishReason === 'tool_calls', toolCallCount: outcome.toolCalls.length, toolTurns: toolTurns, maxToolTurns: maxToolTurns }, { finishReason: outcome.finishReason }) });
     if (verdict.stop || !executeTool) {
       if (verdict.emit) emitEnd(verdict.emit);
       break;

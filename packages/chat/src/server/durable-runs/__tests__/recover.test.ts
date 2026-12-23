@@ -286,7 +286,7 @@ describe("durable recovery: terminal failure details", () => {
       kind: "status", code: "run_terminal_recovery_exhausted", label: EXHAUSTED_NOTICE, detail: `${reason}\n${exit}`,
     });
     expect(terminalMessageNotice({ message: { id: settled.messageId, role: "assistant", content: settled.content, runStatus: settled.status, events: [...settled.events] } }))
-      .toBe(`The assistant could not continue within its recovery limits. Saved work is above. ${reason}\n${exit}`);
+      .toBe(`The assistant could not continue within its recovery limits. Saved work is above. ${reason}`);
   });
 
   it("does not duplicate the exit when it is already the last diagnostic", async () => {

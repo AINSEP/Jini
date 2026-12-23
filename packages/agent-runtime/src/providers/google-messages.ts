@@ -303,20 +303,26 @@ export interface GoogleStreamState {
   usage: Record<string, unknown> | null;
 }
 
-/** Adds the shared `input_tokens`/`output_tokens` fields (the only ones the chat usage reducers read) to raw Gemini `usageMetadata` and emits usage. */
-export function applyGoogleUsage({ state, data, onEvent }: { state: GoogleStreamState; data: Record<string, unknown>; onEvent: (event: GoogleTurnEvent) => void }, _optional: Record<string, never> = {}): void {
-  if (!isRecord(data.usageMetadata)) return;
-  const usage = data.usageMetadata;
-  const candidateTokens = typeof usage.candidatesTokenCount === 'number' ? usage.candidatesTokenCount : undefined;
-  const thoughtsTokens = typeof usage.thoughtsTokenCount === 'number' ? usage.thoughtsTokenCount : undefined;
-  state.usage = {
+/** Normalize the snapshot to the fields consumed by the chat usage reducers. */
+function normalizeGoogleUsage(usage: Record<string, unknown>): Record<string, unknown> {
+  const input = typeof usage.promptTokenCount === 'number' ? usage.promptTokenCount : undefined;
+  const candidate = typeof usage.candidatesTokenCount === 'number' ? usage.candidatesTokenCount : undefined;
+  const thoughts = typeof usage.thoughtsTokenCount === 'number' ? usage.thoughtsTokenCount : undefined;
+  return {
     ...usage,
-    // Thoughts are reported separately from candidates; they count as output, as thinking/reasoning
-    // tokens already do inside Anthropic's `output_tokens` and OpenAI's `completion_tokens`.
-    ...(typeof usage.promptTokenCount === 'number' ? { input_tokens: usage.promptTokenCount } : {}),
-    ...(candidateTokens !== undefined || thoughtsTokens !== undefined ? { output_tokens: (candidateTokens ?? 0) + (thoughtsTokens ?? 0) } : {}),
+    ...(input === undefined ? {} : { input_tokens: input }),
+    // Thinking tokens count as output even when the provider reports them separately.
+    ...(candidate !== undefined || thoughts !== undefined ? { output_tokens: (candidate ?? 0) + (thoughts ?? 0) } : {}),
   };
-  onEvent({ type: 'usage', usage: state.usage });
+}
+
+/** Store frame usage so the request can report a single snapshot when it ends. */
+export function applyGoogleUsage({ state, data, onEvent }: { state: GoogleStreamState; data: Record<string, unknown>; onEvent: (event: GoogleTurnEvent) => void }, { deferUsage = false }: { deferUsage?: boolean } = {}): void {
+  if (!isRecord(data.usageMetadata)) return;
+  // A later snapshot can omit fields it did not report again.
+  const usage = deferUsage ? { ...state.usage, ...data.usageMetadata } : data.usageMetadata;
+  state.usage = normalizeGoogleUsage(usage);
+  if (!deferUsage) onEvent({ type: 'usage', usage: state.usage });
 }
 
 /** The frame's first candidate, unnarrowed — `processGoogleFrame` distinguishes "no candidate at all" (checks `promptFeedback` for a blocked-prompt error) from "a candidate that isn't a record" (silently skipped), so this deliberately does not collapse both into one `null`. */
@@ -379,8 +385,8 @@ export type GoogleFrameOutcome = { readonly action: 'continue' } | { readonly ac
  * nesting-penalized top-level `if`s into one function call plus one outcome check — see
  * `runSingleGoogleRequest`'s loop below.
  */
-export function processGoogleFrame({ state, data, onEvent }: { state: GoogleStreamState; data: Record<string, unknown>; onEvent: (event: GoogleTurnEvent) => void }, _optional: Record<string, never> = {}): GoogleFrameOutcome {
-  applyGoogleUsage({ state: state, data: data, onEvent: onEvent });
+export function processGoogleFrame({ state, data, onEvent }: { state: GoogleStreamState; data: Record<string, unknown>; onEvent: (event: GoogleTurnEvent) => void }, { deferUsage = false }: { deferUsage?: boolean } = {}): GoogleFrameOutcome {
+  applyGoogleUsage({ state, data, onEvent }, { deferUsage });
 
   const rawCandidate = firstGoogleCandidate(data);
   if (!rawCandidate) {
@@ -509,20 +515,22 @@ async function runSingleGoogleRequest(
     usage: null,
   };
 
-  for await (const frame of decodeSseStream({ source: body })) {
-    // No re-check of an "ended" flag at the top of this loop: the only way this loop calls
-    // `emitEnd` is the `outcome.action === 'end'` branch below, immediately followed by
-    // `break` — same reachability proof as
-    // `anthropic-messages.ts#runSingleAnthropicRequest`.
-    const data = parseSseJsonRecord({ raw: frame.data });
-    // A malformed/empty keep-alive frame, or a non-object payload, carries nothing to process.
-    const outcome = data ? processGoogleFrame({ state: state, data: data, onEvent: onEvent }) : null;
-    if (outcome?.action === 'end') {
-      emitEnd(outcome.reason);
-      break;
+  let earlyEnd: GoogleTurnEndReason | undefined;
+  try {
+    for await (const frame of decodeSseStream({ source: body })) {
+      const data = parseSseJsonRecord({ raw: frame.data });
+      // A malformed/empty keep-alive frame, or a non-object payload, carries nothing to process.
+      const outcome = data ? processGoogleFrame({ state, data, onEvent }, { deferUsage: true }) : null;
+      if (outcome?.action === 'end') {
+        earlyEnd = outcome.reason;
+        break;
+      }
     }
+  } finally {
+    // Publish one running total per request, even when the connection ends after a snapshot.
+    if (state.usage) onEvent({ type: 'usage', usage: state.usage });
   }
-
+  if (earlyEnd) emitEnd(earlyEnd);
   return { finishReason: state.finishReason, toolCalls: state.toolCalls, text: state.fullText };
 }
 
@@ -702,11 +710,9 @@ export async function runGoogleToolTurn(requiredArgs: Pick<GoogleTurnOptions, "a
 
   /** `'error'` (after reporting it) for a failed content-free turn, else the regular loop exit reason. */
   const turnExitReason = (outcome: Awaited<ReturnType<typeof runSingleGoogleRequest>>, turns: number) => {
-    if (!isFailedEmptyGoogleTurn({ toolTurns: turns, outcome })) {
-      return providerToolLoopExitReason({ requestsTools: true, toolCallCount: outcome.toolCalls.length, toolTurns: turns, maxToolTurns: maxToolTurns });
-    }
-    // Thinking can consume the entire output budget without producing any answer. Preserve
-    // the reason for operator diagnostics rather than turning a content-free response into stop.
+    const reason = providerToolLoopExitReason({ requestsTools: true, toolCallCount: outcome.toolCalls.length, toolTurns: turns, maxToolTurns }, { finishReason: outcome.finishReason });
+    // Thinking alone can exhaust the output budget. Treat that as a cutoff even with no visible text.
+    if (reason === 'output_limit' || !isFailedEmptyGoogleTurn({ toolTurns: turns, outcome })) return reason;
     options.onEvent({ type: 'error', message: redactSecrets({
       input: `Google returned no text or tool calls (${outcome.finishReason ?? 'missing finish reason'})`,
     }, { exactSecrets: [options.apiKey] }) });

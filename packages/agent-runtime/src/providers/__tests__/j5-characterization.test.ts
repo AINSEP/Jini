@@ -90,7 +90,7 @@ describe('J5 behavior pins before cleanup', () => {
   it.each([
     { parts: [{ text: 'answer' }], finishReason: 'STOP', end: 'stop' },
     { parts: [{ text: '  ' }], finishReason: 'STOP', end: 'error' },
-    { parts: [], finishReason: 'MAX_TOKENS', end: 'error' },
+    { parts: [], finishReason: 'MAX_TOKENS', end: 'output_limit' },
     { parts: [{ functionCall: { name: 'tool', args: {}, id: 'call' } }], finishReason: 'STOP', end: 'stop' },
   ])('preserves Google initial turn completion for %j', async ({ parts, finishReason, end }) => {
     const events: GoogleTurnEvent[] = [];

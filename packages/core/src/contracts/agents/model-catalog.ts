@@ -16,6 +16,8 @@ export type RuntimeModelOption = {
   label: string;
   identityKind?: ModelIdentityKind;
   resolvedId?: string;
+  /** Reported base token rates in USD per million tokens. A missing rate is unknown. */
+  cost?: { input?: number; output?: number };
   /**
    * The reasoning-effort levels THIS model supports, when the runtime's own catalog reports them
    * per model rather than per agent.
