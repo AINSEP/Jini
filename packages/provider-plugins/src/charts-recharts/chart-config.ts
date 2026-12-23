@@ -4,6 +4,7 @@ import { CHART_SERIES_COLORS, seriesCue, type SeriesCue } from './chart-tokens.j
  * Number display options from `ChartSpec.format` / `axes.y.format`; both fields are optional.
  * So is every option in them. */
 export interface ChartNumberFormat {
+  readonly style?: 'percent' | undefined;
   readonly locale?: string | undefined;
   readonly notation?: 'standard' | 'compact' | undefined;
   readonly precision?: number | undefined;
@@ -91,9 +92,20 @@ export function formatChartValue(
 ): string {
   if (value == null) return '';
   if (typeof value !== 'number') return String(value);
+  return formatNumber(value, format ?? {}, notation);
+}
+
+function formatNumber(
+  value: number,
+  { locale = 'en-US', style, notation, precision }: ChartNumberFormat,
+  defaultNotation: 'standard' | 'compact',
+): string {
+  if (style === 'percent') {
+    return new Intl.NumberFormat(locale, { style, maximumFractionDigits: precision ?? 2 }).format(value);
+  }
   // A spec-supplied notation wins over the call site's default (compact ticks, standard tooltips).
-  const effective = format?.notation ?? notation;
-  return new Intl.NumberFormat(format?.locale ?? 'en-US', { notation: effective, maximumFractionDigits: fractionDigits({ precision: format?.precision, notation: effective }) }).format(value);
+  const effective = notation ?? defaultNotation;
+  return new Intl.NumberFormat(locale, { notation: effective, maximumFractionDigits: fractionDigits({ precision, notation: effective }) }).format(value);
 }
 
 /** Recharts callback convention is positional; all formatting delegates to the shared owner. */

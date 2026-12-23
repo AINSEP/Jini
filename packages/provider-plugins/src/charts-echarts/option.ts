@@ -77,7 +77,9 @@ function categoryLabel(value: ChartValue | undefined): string {
 
 function numberFormatter(format: ChartFormat | undefined): NumberFormatter | undefined {
   if (!format) return undefined;
-  const formatter = new Intl.NumberFormat(format.locale, {
+  const formatter = new Intl.NumberFormat(format.locale, format.style === 'percent' ? {
+    style: 'percent', maximumFractionDigits: format.precision ?? 2,
+  } : {
     ...(format.notation ? { notation: format.notation } : {}),
     ...(format.precision === undefined ? {} : { maximumFractionDigits: format.precision }),
   });

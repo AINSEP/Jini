@@ -114,10 +114,10 @@ select.jini-input {
   appearance: none;
   padding-right: 2rem;
   cursor: pointer;
-  /* A data-URL SVG cannot inherit the select's color. The two strokes are painted on the
-     control itself so its text color also drives the chevron in every theme. */
-  background-image: linear-gradient(45deg, transparent 39%, currentColor 40% 60%, transparent 61%),
-                    linear-gradient(135deg, transparent 39%, currentColor 40% 60%, transparent 61%);
+  /* A data-URL SVG cannot inherit the select's colour. Paint the strokes on the control
+     so they can use the theme token and fall back to the select's foreground. */
+  background-image: linear-gradient(45deg, transparent 39%, var(--jini-theme-control-chevron-color, currentColor) 40% 60%, transparent 61%),
+                    linear-gradient(135deg, transparent 39%, var(--jini-theme-control-chevron-color, currentColor) 40% 60%, transparent 61%);
   background-repeat: no-repeat;
   background-position: right calc(0.7rem + 5px) center, right 0.7rem center;
   background-size: 5px 5px;
@@ -525,6 +525,12 @@ select.jini-input {
   align-items: start;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 10px;
+}
+
+/* Equalize compact cards while leaving room for inline settings to expand independently. */
+.jini-agent-grid:not(:has(> .jini-agent-card > .jini-agent-settings)) {
+  align-items: stretch;
+  grid-auto-rows: 1fr;
 }
 
 /* "Show N not installed" — the uninstalled tail of the grid sits behind this toggle. */
