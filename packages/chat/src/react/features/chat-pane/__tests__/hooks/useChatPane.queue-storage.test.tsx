@@ -52,8 +52,11 @@ it('restores only unsent text by conversation and never auto-flushes it, even af
   expect(storage.read({ conversationId: 'queue-a' })).toBeNull();
 });
 
-it('continues sending from memory when storage reads and writes throw', async () => {
-  const read = vi.fn(() => { throw new Error('blocked'); });
+it.each([true, false])('continues sending from memory when storage fails (blocked read: %s)', async blocked => {
+  const read = vi.fn(() => {
+    if (blocked) throw new Error('blocked');
+    return null;
+  });
   const write = vi.fn(() => { throw new Error('full'); });
   const pane = open({ read, write });
   await pane.send('start');
@@ -61,7 +64,8 @@ it('continues sending from memory when storage reads and writes throw', async ()
   await act(async () => pane.transport.finish());
   expect(pane.transport.calls.map(call => call.input.history.at(-1)?.content)).toEqual(['start', 'next']);
   expect(read).toHaveBeenCalled();
-  expect(write).not.toHaveBeenCalled();
+  if (blocked) expect(write).not.toHaveBeenCalled();
+  else expect(write).toHaveBeenCalledWith(expect.objectContaining({ value: expect.stringContaining('next') }));
 });
 
 it('uses the current guard once for restored text, receipts and host context', async () => {
@@ -117,10 +121,15 @@ it('persists the reserved rows until the next run is accepted', async () => {
   act(() => pane.transport.finish());
   await waitFor(() => expect(pane.transport.startRun).toHaveBeenCalledOnce());
   expect(storage.read()).toBe(saved);
+  const other = open(storage);
+  await other.send('other run');
+  await other.send('later input');
+  const remaining = other.result.current.queuedMessages.find(input => input.text === 'later input');
+
   await act(async () => accept());
   expect(pane.transport.calls.at(-1)?.input.history.at(-1)?.content).toBe('first queued input\n\nsecond queued input');
   expect(pane.result.current.queuedMessages).toEqual([]);
-  expect(storage.read()).toBeNull();
+  expect(JSON.parse(storage.read()!)).toEqual([{ id: remaining!.id, text: 'later input', names: [] }]);
 });
 
 it('merges additions and removals by id across two panes on the same conversation', async () => {
