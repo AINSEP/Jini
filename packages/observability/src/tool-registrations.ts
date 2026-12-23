@@ -18,8 +18,8 @@ export interface ObservabilityToolDeps {
   runSelfTest?: () => Promise<ObservabilitySelfTestResult>;
   /** @deprecated Ignored: no tool sends to outside services. */
   sendTelemetryTest?: (required: Record<string, never>, optional?: Record<string, never>) => Promise<TelemetryTestResult>;
-  /** The reader the page uses. Without it the two timing tools say it is unavailable. Each other read
-   * tool exists only when the reader has its read. */
+  /** Reads timings from the host's local trace. Without it the two timing tools say it is unavailable.
+   * It is the reader the page uses: each other read tool exists only when the reader has its read. */
   traceTimings?: ObservabilityReader;
   /** Without it there is no export status tool. */
   readExportStatus?: ObservabilityPageData["readExportStatus"];

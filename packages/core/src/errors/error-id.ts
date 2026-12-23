@@ -8,8 +8,8 @@
  * decorator mints its IDs the same way, so a tool failure and a route incident look alike.
  */
 
-/** Means "no ID": the last stand-in, when neither the host's ID port nor the runtime's random source
- * gives one, so the record and the caller still agree on one value. */
+/** Means "no ID". Stands in when the host's ID port itself fails, so the record and the caller still agree on one value.
+ * It is the last stand-in: the runtime's random source is asked first. */
 export const UNAVAILABLE_ERROR_ID = 'ERR-0000-0000-0000-0000';
 
 /**

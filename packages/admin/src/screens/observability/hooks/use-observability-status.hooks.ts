@@ -46,7 +46,7 @@ export interface ObservabilityStatusController {
 
 /**
  * Loads provider configuration and delivery evidence on mount and explicit refresh. The self-test
- * action runs the same authorized check as the assistant tool and never submits error text.
+ * action uses the same authorized endpoint as the assistant tool and never submits error text.
  *
  * @complexity One GET on mount.
  */

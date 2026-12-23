@@ -38,8 +38,8 @@ function narrowTurn({ event, keepsErrorText, text }: {
 }
 
 /** Preserve each destination's content policy when another sink opts into full capture.
- * No prompt, response, reasoning or tool result crosses a metadata-only boundary; error text does
- * only to a destination that keeps it. @complexity O(1); captured text is never copied. */
+ * No prompt, response, reasoning, tool text or error prose crosses a metadata-only boundary, except
+ * error text to a destination that keeps it. @complexity O(1); captured text is never copied. */
 function eventForCapture({ event, mode, keepsErrorText }: { event: AiTraceEvent; mode: AiContentCapture; keepsErrorText: boolean }): AiTraceEvent {
   if (mode === 'full') return event;
   const text = (value: AiCapturedText | null | undefined) => mode === 'off' || !value ? null

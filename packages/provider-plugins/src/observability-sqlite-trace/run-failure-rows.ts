@@ -68,8 +68,9 @@ function runTraceLink({ errorId, traceId, settings }: { errorId: string; traceId
   };
 }
 
-/** The statements that list one failed run. Without an incident id the row is the run's own, and a
- * repeated delivery updates it. */
+/** The statements that list one failed run. Without an incident id the row is the run's own.
+ * A deterministic incident ID makes a repeated terminal delivery an upsert. Using the existing
+ * errors table keeps the full bounded fields queryable beside the errors hosts report. */
 export function runFailureStatements({ event, settings }: { event: AiTraceRunFinished; settings: Settings }): readonly Statement[] {
   const incidentId = incidentIdOf(event);
   const synthetic = incidentId !== undefined;

@@ -134,7 +134,7 @@ function sanitizedException(report: ErrorReport, helpers: SentryProviderContext)
   const sanitized = new Error(message ?? '');
   sanitized.name = exportName(type, context) ?? 'Error';
   const lines = [...frames].reverse().map(frame => `    at ${frame.filename}:${frame.lineno ?? 1}:${frame.colno ?? 1}`);
-  // The SDK parses this again, so the header is fixed and only the frames follow it.
+  // The SDK parses this again. Keeping the message out of the stack header prevents a multiline message from adding frames.
   sanitized.stack = ['Error', ...lines].join('\n');
   return { sanitized, frames, message };
 }
@@ -154,6 +154,7 @@ function captureReport(report: ErrorReport, { helpers, aiFields }: Allowed): voi
   const { context } = report;
   const { exactSecrets } = context;
   const { sanitized, frames, message } = sanitizedException(report, helpers);
+  // A provider may be loaded by a host whose attribute helper only knows standing redaction rules.
   const attributes = exportAttributes(context.attributes ?? {}, { aiFields, exactSecrets });
   const code = errorCode(report);
   const incidentId = exportId(context.incidentId, context);

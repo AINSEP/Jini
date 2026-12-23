@@ -90,7 +90,8 @@ export const observabilitySelfTestRoute = defineJsonRoute<Record<string, never>,
       workspaceId: deps.workspaceId, entityType: 'observability' });
     if (!access.allowed) rejectRoute({ status: 403, error: 'not authorized to run the observability self-test', code: 'FORBIDDEN' });
     if (!deps.runSelfTest) rejectRoute({ status: 503, error: 'observability self-test is unavailable' });
-    // Takes no input: only the fixed made-up error is saved, and nothing is sent outside.
+    // No submitted error text: only the fixed diagnostic bound by the composition root is saved,
+    // and nothing is sent outside.
     return ok({ value: await deps.runSelfTest() });
   },
 });

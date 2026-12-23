@@ -3108,6 +3108,66 @@
     {
       "id": "0de6c12a3e5a",
       "reason": "Rewritten in place: a retired runtime is now sent when the host gives a reason, so 'never advertise them' would be false."
+    },
+    {
+      "id": "19e7a77932e3",
+      "reason": "Obsolete: the send-a-test-error button was replaced by a local self-test, so the function this described no longer exists."
+    },
+    {
+      "id": "8a60443a55f8",
+      "reason": "Rewritten in place: the test-error route was replaced by the self-test route, whose comment states what it gates and that it saves locally."
+    },
+    {
+      "id": "bfaf715c067e",
+      "reason": "Rewritten in place: a destination that keeps error text now receives the masked message, so error is no longer always a label outside full mode."
+    },
+    {
+      "id": "c1c9b7225a99",
+      "reason": "Rewritten in place: the host record now masks contact details; only the reply to the caller keeps them, which the comment in redactionFor says."
+    },
+    {
+      "id": "1f1cd7e8c3f9",
+      "reason": "The diagnostics code moved to the observability package and now masks by default, so the comment saying the redactor defaults to identity would be false. It keeps the never-raw rule."
+    },
+    {
+      "id": "2cbe01fd2719",
+      "reason": "The diagnostics code moved to the observability package and now cuts an oversized entry to fit instead of omitting it. The comment states the new rule."
+    },
+    {
+      "id": "061749cb5886",
+      "reason": "The diagnostics code moved to the observability package and now cuts an oversized record to fit, except in the incident sink. The comment states the new rule."
+    },
+    {
+      "id": "6c98c1a8c77d",
+      "reason": "The diagnostics code moved to the observability package and now masks contact details in fields, so the comment saying addresses stay readable would be false."
+    },
+    {
+      "id": "c818da5e1b04",
+      "reason": "Obsolete: the option is ignored and marked deprecated, because the self-test saves its own fixed message."
+    },
+    {
+      "id": "6562d48c17b8",
+      "reason": "Obsolete: more than one provider now has a stable entry, listed in the table of stable entries."
+    },
+    {
+      "id": "56dd12244aba",
+      "reason": "Rewritten in place: a reported error now carries its masked message and stack, so the type-only sentence would be false. The first sentence is kept."
+    },
+    {
+      "id": "858c3e5cf35d",
+      "reason": "Rewritten in place: the text is masked by the core function before the copy is built, and the copy still leaves causes and custom fields behind, as its doc comment says."
+    },
+    {
+      "id": "7de9d0895b86",
+      "reason": "Obsolete: the error-text policy now applies at every capture level, so the comment tying it to capture would be false."
+    },
+    {
+      "id": "3f48a1ce88b0",
+      "reason": "Obsolete: every failed run is now listed as an error at every capture level, which the comment in the same place says."
+    },
+    {
+      "id": "4b464124fa1a",
+      "reason": "Reversed on purpose: a record refused during shutdown is now counted as lost, and the comment in the same place says why."
     }
   ]
 }

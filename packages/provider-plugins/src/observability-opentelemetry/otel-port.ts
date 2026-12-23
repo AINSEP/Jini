@@ -280,7 +280,7 @@ function reportError({ ctx, error, context }: { ctx: OtelCtx; error: unknown; co
 function agentUsageAttributes({ usage }: { usage: AgentRunTrackingOutcome['usage'] }, _optional = {}): Attributes {
  const attributes: Attributes = {};
  if (!usage) return attributes;
- // Unreported usage stays absent; a reported zero is still usage.
+ // Unreported usage stays absent; a reported zero is still usage, and pricing is never estimated.
  for (const [name, value] of [['gen_ai.usage.input_tokens', usage.inputTokens], ['gen_ai.usage.output_tokens', usage.outputTokens]] as const) {
   if (value !== undefined && Number.isInteger(value) && value >= 0) attributes[name] = value;
  }
