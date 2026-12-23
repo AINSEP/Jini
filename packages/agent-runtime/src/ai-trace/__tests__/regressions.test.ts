@@ -127,7 +127,7 @@ describe('request boundaries, usage snapshots, and tool identity (review #5–#7
 
   it('records both Google requests that generate call_0 and pairs each result with its own span', async () => {
     const { sink, recorder } = fixture({ capture: 'full' });
-    const toolFrame = (value: string) => ({ candidates: [{ content: { parts: [{ functionCall: { name: 'lookup', args: { value } } }] } }], usageMetadata: { promptTokenCount: 10 } });
+    const toolFrame = (value: string) => ({ candidates: [{ content: { parts: [{ functionCall: { name: 'lookup', args: { value } } }] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 10 } });
     const network = transport({ requests: [[toolFrame('one')], [toolFrame('two')], [{ candidates: [{ content: { parts: [{ text: 'done' }] }, finishReason: 'STOP' }] }]] });
     const executeTool = vi.fn(async ({ input }: { input: unknown }) => ({ content: JSON.stringify(input) }));
     await runGoogleToolTurn({ apiKey: 'fixture', model: 'gemini', contents: [{ role: 'user', parts: [{ text: 'hi' }] }], onEvent: (event) => recorder.observe(event) }, { ...network, executeTool });

@@ -219,7 +219,7 @@ function googleChunk(text: string): string {
 
 /** Gemini `functionCall` part, which the turn-runner surfaces as a tool call. */
 function googleFunctionCallChunk(name: string, args: unknown): string {
-  return `data: ${JSON.stringify({ candidates: [{ content: { role: 'model', parts: [{ functionCall: { name, args } }] }, index: 0 }] })}\n\n`;
+  return `data: ${JSON.stringify({ candidates: [{ content: { role: 'model', parts: [{ functionCall: { name, args } }] }, finishReason: 'STOP', index: 0 }] })}\n\n`;
 }
 
 /** Ollama's native `/api/chat` NDJSON — one JSON object per line, not SSE. */

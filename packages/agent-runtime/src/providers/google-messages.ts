@@ -691,6 +691,17 @@ function isFailedEmptyGoogleTurn(
   return toolTurns === 0 || (outcome.finishReason !== null && outcome.finishReason !== 'STOP');
 }
 
+/** Why a settled request cannot be acted on, or `null` when it can. */
+function googleTurnFailure({ toolTurns, outcome }: { toolTurns: number; outcome: SingleRequestOutcome }): string | null {
+  const reason = outcome.finishReason ?? 'missing finish reason';
+  // A function call is only usable once the reply closes normally. Without a finish reason the
+  // stream was cut short; any reason but STOP means Gemini refused or rejected the reply.
+  if (outcome.toolCalls.length > 0 && outcome.finishReason?.toUpperCase() !== 'STOP') {
+    return `Google requested tools without finishing the reply normally (${reason})`;
+  }
+  return isFailedEmptyGoogleTurn({ toolTurns, outcome }) ? `Google returned no text or tool calls (${reason})` : null;
+}
+
 /**
  * Runs a full Gemini `streamGenerateContent` turn, including the
  * tool-execution loop when `options.executeTool` is supplied and the model
@@ -712,14 +723,14 @@ export async function runGoogleToolTurn(requiredArgs: Pick<GoogleTurnOptions, "a
   let toolTurns = 0;
   let lastFinishReason: string | null = null;
 
-  /** `'error'` (after reporting it) for a failed content-free turn, else the regular loop exit reason. */
-  const turnExitReason = (outcome: Awaited<ReturnType<typeof runSingleGoogleRequest>>, turns: number) => {
+  /** `'error'` (after reporting it) for a turn that cannot be acted on, else the regular loop exit reason. */
+  const turnExitReason = (outcome: SingleRequestOutcome, turns: number) => {
     const reason = providerToolLoopExitReason({ requestsTools: true, toolCallCount: outcome.toolCalls.length, toolTurns: turns, maxToolTurns }, { finishReason: outcome.finishReason });
     // Thinking alone can exhaust the output budget. Treat that as a cutoff even with no visible text.
-    if (reason === 'output_limit' || !isFailedEmptyGoogleTurn({ toolTurns: turns, outcome })) return reason;
-    options.onEvent({ type: 'error', message: redactSecrets({
-      input: `Google returned no text or tool calls (${outcome.finishReason ?? 'missing finish reason'})`,
-    }, { exactSecrets: [options.apiKey] }) });
+    if (reason === 'output_limit') return reason;
+    const failure = googleTurnFailure({ toolTurns: turns, outcome });
+    if (failure === null) return reason;
+    options.onEvent({ type: 'error', message: redactSecrets({ input: failure }, { exactSecrets: [options.apiKey] }) });
     return 'error' as const;
   };
   while (true) {
