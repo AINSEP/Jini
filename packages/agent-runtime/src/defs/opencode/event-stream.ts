@@ -88,15 +88,28 @@ function emitOpenCodeToolOutcome(required: {
   onEvent({ type: 'tool_result', toolUseId: callId, content: OPENCODE_FAILED_TOOL_COPY, isError: true });
 }
 
-function bridgeResultCandidate(name: string, statePart: JsonObject, _options = {}) {
-  // OpenCode 1.17.10 renders MCP text blocks joined by two newlines.
+type OpenCodeCall = { callId: string; blockSeparator: '\n' | '\n\n' };
+
+/**
+ * The tool call's id, with how that release joins an MCP result's text blocks into `state.output`.
+ * 1.x frames carry `callID` (their `id` is the message part's own id) and join with two newlines.
+ * 2.x `run --format json` frames carry no `callID`: `id` is the call id, `partID` the part's, and
+ * blocks are joined with one newline.
+ */
+function openCodeCall(part: JsonObject): OpenCodeCall | undefined {
+  if (typeof part.callID === 'string') return { callId: part.callID, blockSeparator: '\n\n' };
+  return typeof part.id === 'string' ? { callId: part.id, blockSeparator: '\n' } : undefined;
+}
+
+function bridgeResultCandidate(name: string, statePart: JsonObject, blockSeparator: OpenCodeCall['blockSeparator']) {
   // Reconstruct the single-text result only. The daemon matches it against the saved bridge receipt.
+  // The leading marker is one line of JSON, so the first separator ends it.
   if (!name.startsWith('jini_') || statePart.status !== 'completed' || typeof statePart.output !== 'string') return {};
-  const separator = statePart.output.indexOf('\n\n');
+  const separator = statePart.output.indexOf(blockSeparator);
   if (separator < 0) return {};
   const receipt = readDelegatedResult({ content: [
     { type: 'text', text: statePart.output.slice(0, separator) },
-    { type: 'text', text: statePart.output.slice(separator + 2) },
+    { type: 'text', text: statePart.output.slice(separator + blockSeparator.length) },
   ] });
   return receipt ? {
     delegatedToolUseId: receipt.marker.toolUseId, delegatedResultContent: receipt.content,
@@ -105,20 +118,21 @@ function bridgeResultCandidate(name: string, statePart: JsonObject, _options = {
 
 function handleOpenCodeToolUse(obj: JsonObject, onEvent: StreamEventHandler, state: ParserState): boolean {
   const part = openCodePart(obj);
-  if (typeof part.tool !== 'string' || typeof part.callID !== 'string') return false;
+  const call = openCodeCall(part);
+  if (typeof part.tool !== 'string' || !call) return false;
   const statePart = getRecord({ value: part.state }) ?? {};
-  const key = `${obj.sessionID || 'session'}:${part.callID}`;
+  const key = `${obj.sessionID || 'session'}:${call.callId}`;
   if (!state.opencode.toolUses.has(key)) {
     state.opencode.toolUses.add(key);
     onEvent({
       type: 'tool_use',
-      id: part.callID,
+      id: call.callId,
       name: part.tool,
       input: safeParseJson({ value: statePart.input }) ?? statePart.input ?? null,
-      ...bridgeResultCandidate(part.tool, statePart),
+      ...bridgeResultCandidate(part.tool, statePart, call.blockSeparator),
     });
   }
-  emitOpenCodeToolOutcome({ statePart, callId: part.callID, key, onEvent, state });
+  emitOpenCodeToolOutcome({ statePart, callId: call.callId, key, onEvent, state });
   return true;
 }
 
