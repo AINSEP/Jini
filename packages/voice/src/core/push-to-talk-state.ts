@@ -13,16 +13,21 @@
 /** A released pending permission request may settle or be superseded by a fresh hold. */
 export type PushToTalkStatus = "idle" | "requesting-mic" | "recording" | "transcribing" | "error" | "cancelling";
 
+/** Why the microphone did not open: the person or OS refused access, or anything else. */
+export type MicFailure = "permission-denied" | "open-failed";
+
 export interface PushToTalkState {
   status: PushToTalkStatus;
   /** Present only when `status === "error"` — the reason to show the user. */
   errorReason?: string;
+  /** Present only in the `"error"` state that opening the microphone led to. */
+  micFailure?: MicFailure;
 }
 
 export type PushToTalkEvent =
   | { type: "start" }
   | { type: "mic-granted" }
-  | { type: "mic-denied"; reason: string }
+  | { type: "mic-denied"; reason: string; micFailure?: MicFailure }
   | { type: "stop" }
   | { type: "cancel" }
   | { type: "transcript-ready" }
@@ -47,7 +52,8 @@ type TransitionKey = `${PushToTalkStatus}:${PushToTalkEvent["type"]}`;
  */
 /** Builds the `"error"` state, shared by both failure transitions below. */
 function errorState(event: PushToTalkEvent): PushToTalkState {
-  return { status: "error", errorReason: (event as { reason: string }).reason };
+  const { reason, micFailure } = event as { reason: string; micFailure?: MicFailure };
+  return { status: "error", errorReason: reason, ...(micFailure === undefined ? {} : { micFailure }) };
 }
 
 const TRANSITIONS: Partial<Record<TransitionKey, (event: PushToTalkEvent) => PushToTalkState>> = {

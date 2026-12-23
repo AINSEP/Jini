@@ -56,9 +56,13 @@ export function initialPushToTalkSnapshot(source: VoiceInputSource | null): Push
   };
 }
 
-export function microphoneFailure(error: unknown): string {
+function errorName(error: unknown): unknown {
   // DOM exceptions can come from an iframe or another realm; match only the known error names.
-  const name = error !== null && typeof error === "object" && "name" in error ? error.name : undefined;
+  return error !== null && typeof error === "object" && "name" in error ? error.name : undefined;
+}
+
+export function microphoneFailure(error: unknown): string {
+  const name = errorName(error);
   if (name === "NotAllowedError") {
     return "Microphone access was denied. Allow microphone access and try again.";
   }
@@ -91,12 +95,19 @@ async function discard(attempt: Attempt): Promise<void> {
 
 type StartOutcome = Extract<PushToTalkEvent, { type: "mic-granted" | "mic-denied" }>;
 
+/** Both ways of failing to open the microphone report here: logged redacted, and classified. */
+function micOpenFailed(error: unknown): Extract<PushToTalkEvent, { type: "mic-denied" }> {
+  const denied = errorName(error) === "NotAllowedError";
+  logVoiceFailure({ message: denied ? "Could not open the microphone: permission denied" : "Could not open the microphone", error });
+  return { type: "mic-denied", reason: microphoneFailure(error), micFailure: denied ? "permission-denied" : "open-failed" };
+}
+
 async function startCapture({ capture, onDurationLimit }: { capture: PushToTalkCapture; onDurationLimit: () => void }): Promise<StartOutcome> {
   try {
     await capture.start({ onDurationLimit });
     return { type: "mic-granted" };
   } catch (error) {
-    return { type: "mic-denied", reason: microphoneFailure(error) };
+    return micOpenFailed(error);
   }
 }
 
@@ -223,7 +234,7 @@ function createStarter({ memory, source, endHold }: SessionInputForStart): HoldA
       setAttempt(attempt);
       void settleStart(attempt);
     } catch (error) {
-      transition({ type: "mic-denied", reason: microphoneFailure(error) });
+      transition(micOpenFailed(error));
     }
     return true;
   }

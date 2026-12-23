@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { VoiceInputSource } from "../contracts/capture.js";
 import type { TranscriptionAvailability } from "../contracts/speech-transcription.js";
-import { describePushToTalkIndicator, type PushToTalkIndicator } from "../core/push-to-talk-state.js";
+import { describePushToTalkIndicator, type MicFailure, type PushToTalkIndicator } from "../core/push-to-talk-state.js";
 import { createPushToTalkSession, initialPushToTalkSnapshot, type HoldActions, type HoldInput } from "./push-to-talk-session.js";
 import {
   describeVoiceUnavailability,
@@ -29,6 +29,8 @@ interface AvailabilityView {
 
 export interface PushToTalkController extends AvailabilityView, HoldActions {
   indicator: PushToTalkIndicator;
+  /** Set while the indicator shows that the microphone did not open. */
+  micFailure?: MicFailure | undefined;
 }
 
 /**
@@ -77,6 +79,7 @@ export function usePushToTalk(
   return {
     ...describeAvailability({ availability: visible.availability }, options),
     indicator: describePushToTalkIndicator(visible.state),
+    micFailure: visible.state.micFailure,
     startHold,
     endHold,
     cancelHold,

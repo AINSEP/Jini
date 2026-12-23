@@ -15,6 +15,7 @@ export {
   describePushToTalkIndicator,
   INITIAL_PUSH_TO_TALK_STATE,
   nextPushToTalkState,
+  type MicFailure,
   type PushToTalkEvent,
   type PushToTalkIndicator,
   type PushToTalkState,
