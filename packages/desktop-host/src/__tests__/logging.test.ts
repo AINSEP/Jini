@@ -409,3 +409,17 @@ it('contains hostile getters and proxies in meta; the file line and the host sin
   expect((records[0] as { meta: unknown }).meta).toBe(hostile);
   expect(lines.join('')).not.toContain('SECRETSECRET');
 });
+
+it('adds a redacted error message to opted-in file logs without echoing it', () => {
+  const lines: string[] = [];
+  const out = { error: vi.fn(), info: vi.fn(), warn: vi.fn() };
+  const logger = createFileLogger({ logPath: 'runtime.log' }, {
+    console: out, append: ({ data }) => { lines.push(data); },
+    fileErrorRedaction: { exactSecrets: ['fixture-value'] },
+  });
+  const error = Object.assign(new Error('Permission denied for fixture-value'), { code: 'EACCES' });
+  logger.error({ message: 'Could not read settings' }, { error });
+
+  expect(JSON.parse(lines[0]!).meta.error).toBe('Error(EACCES): Permission denied for [REDACTED:exact_secret]');
+  expect(out.error).toHaveBeenCalledWith('Could not read settings', { error: 'Error(EACCES)' });
+});
