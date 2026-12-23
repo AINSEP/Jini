@@ -31,6 +31,8 @@ Hosts import `@jini-ai/provider-plugins/observability-opentelemetry/exporter`, w
 built artifact's module, so it needs no OpenTelemetry packages installed. Its `createOtlpExporter` is the `exporter` that `createObservabilityServer` takes, so the
 module's export settings can send to any OTLP/HTTP collector: spans to `/v1/traces`, metrics to
 `/v1/metrics` and errors to `/v1/logs` under the configured address. The one option is `serviceName`.
+A batch is not retried. Each of its three requests is made even when another is refused, and the
+batch then counts as dropped in full, including what did arrive.
 Secrets are read through `resolveCredential` at each send. No redirect is followed, and a failure never
 quotes the response.
 

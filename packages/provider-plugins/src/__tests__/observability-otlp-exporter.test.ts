@@ -59,3 +59,13 @@ test('a refused batch rejects with the status and nothing from the response', as
   await assert.rejects(exporter.export(records), (error: Error & { statusCode?: number }) =>
     error.statusCode === 401 && !error.message.includes('response body') && !error.message.includes('stored-token'));
 });
+
+test('a refused signal does not stop the errors in the same batch', async () => {
+  const sent: string[] = [];
+  const exporter = createOtlpExporter(
+    { target: { endpoint: 'https://collector.example', credentialRef: null }, resolveCredential: async () => undefined },
+    { fetch: async url => { sent.push(String(url)); return new Response('', { status: String(url).endsWith('/v1/traces') ? 404 : 200 }); } },
+  );
+  await assert.rejects(exporter.export(records));
+  assert.ok(sent.includes('https://collector.example/v1/logs'));
+});

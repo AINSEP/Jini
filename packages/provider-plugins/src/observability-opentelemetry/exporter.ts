@@ -194,9 +194,12 @@ export function createOtlpExporter(
     providerId: 'otlp',
     async export(batch) {
       const signed = await headers(target, resolveCredential);
-      for (const [path, bytes] of requests(batch, resource)) {
-        await post(send, `${base}${path}`, { headers: signed, body: new TextDecoder().decode(bytes), signal: closed.signal });
-      }
+      // Each signal is sent even when another is refused, so a collector without /v1/metrics still
+      // gets the errors. Nothing is sent twice: the caller drops a failed batch.
+      const results = await Promise.allSettled(requests(batch, resource).map(([path, bytes]) =>
+        post(send, `${base}${path}`, { headers: signed, body: new TextDecoder().decode(bytes), signal: closed.signal })));
+      const refused = results.find(result => result.status === 'rejected');
+      if (refused !== undefined) throw refused.reason;
     },
     async shutdown() { closed.abort(); },
   };
