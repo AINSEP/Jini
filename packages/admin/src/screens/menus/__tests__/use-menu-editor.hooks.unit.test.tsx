@@ -374,3 +374,34 @@ it.each([false, true])("queues a refresh only for the route that was loading (le
   await waitFor(() => expect(result.current.menu).toEqual(leave ? other : refreshed));
   expect(getMenu.mock.calls).toEqual([[{ id: MENU.id }], [{ id: leave ? other.id : MENU.id }]]);
 });
+
+it.each([false, true])("compares a refresh against the saved version (read already started=%s)", async (readStarted) => {
+  const port = createFakeMenusPort({ menus: [MENU] });
+  const saved = { ...MENU, version: MENU.version + 1, title: "Saved draft" };
+  const write = Promise.withResolvers<{ menu: typeof MENU }>();
+  const read = Promise.withResolvers<{ menu: typeof MENU }>();
+  const getMenu = vi.spyOn(port, "getMenu");
+  port.updateMenuTree = vi.fn(() => write.promise);
+  const dependencies = { port, navigate: vi.fn(), t: (key: string) => key, kit: stubKit() };
+  const { result } = renderHook(() => useMenuEditor({ menuId: MENU.id, dependencies }));
+  await waitFor(() => expect(result.current.menu).toEqual(MENU));
+  act(() => result.current.setTitle({ next: saved.title }));
+  if (readStarted) {
+    getMenu.mockReturnValueOnce(read.promise);
+    act(() => publishContentRefresh({ resources: ["menus"] }));
+  }
+  getMenu.mockResolvedValue({ menu: saved });
+  let saving!: Promise<void>;
+  act(() => {
+    saving = result.current.save();
+    if (!readStarted) publishContentRefresh({ resources: ["menus"] });
+  });
+  if (readStarted) await act(async () => read.resolve({ menu: saved }));
+  expect(getMenu).toHaveBeenCalledTimes(readStarted ? 2 : 1);
+  expect(result.current.error).toBeNull();
+  await act(async () => { write.resolve({ menu: saved }); await saving; });
+  expect(getMenu).toHaveBeenCalledTimes(readStarted ? 3 : 2);
+  expect(result.current.menu).toEqual(saved);
+  expect(result.current.error).toBeNull();
+  expect(result.current.message).toBe("Saved · version 2");
+});
