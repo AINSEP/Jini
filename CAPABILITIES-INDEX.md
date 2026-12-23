@@ -3054,7 +3054,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/desktop-host/shell/site-presence` | `createSitePresence`, `PresenceSender`, `SitePresence` | universal | Tovu |
 | `@jini-ai/desktop-host/shell/spellcheck-menu` | `buildSpellCheckMenuTemplate`, `registerSpellCheckContextMenu`, `SpellCheckWebContents`, `MenuBuilder` | desktop | Tovu |
 | `@jini-ai/desktop-host/shell/supervised-site-url` | `isSupervisedSiteUrl` | universal | Tovu |
-| `@jini-ai/desktop-host/shutdown` | `createShutdownTracker`, `decideBeforeQuit`, `routeQuitSignals`, `BeforeQuitAction`, `BeforeQuitInput`, `QuitPhase`, `QUIT_SIGNALS`, `createLastWindowQuitPrompt`, `lastWindowQuitDialog`, `quitChildCounts`, `LastWindowQuitPorts`, `LastWindowQuitPrompt`, `QuitPromptWindow`, `LastWindowQuitLabels`, `LastWindowQuitDialogOptions`, `createStorageFlush`, `FlushableSession`, `StorageFlush` | node | Tovu, OM, Jenzi |
+| `@jini-ai/desktop-host/shutdown` | `createShutdownTracker`, `decideBeforeQuit`, `routeQuitSignals`, `BeforeQuitAction`, `BeforeQuitInput`, `QuitPhase`, `QUIT_SIGNALS`, `createLastWindowQuitPrompt`, `lastWindowQuitDialog`, `quitChildCounts`, `LastWindowQuitPorts`, `LastWindowQuitPrompt`, `QuitPromptWindow`, `LastWindowQuitLabels`, `LastWindowQuitDialogOptions`, `createStorageFlush`, `FlushableSession`, `StorageFlush`, `createCloseQuitWaits`, `ShutdownWaitError`, `DEFAULT_BEFORE_CLOSE_DEADLINE_MS`, `DEFAULT_BEFORE_QUIT_DEADLINE_MS`, `CloseQuitWaits`, `CloseQuitWaitsOptional`, `ShutdownWaitErrorCode`, `WaitableWindow` | node | Tovu, OM, Jenzi |
 | `@jini-ai/desktop-host/tauri` | `createTauriSingleInstanceLockPort`, `createTauriWindowLifecyclePort`, `createTauriProtocolHandlerPort`, `TauriSingleInstanceApi`, `TauriWindowLike`, `TauriWindowCreateOptions`, `TauriWindowFactory`, `TauriShellApi`, `TauriFileInfo`, `TauriFsApi`, `TauriOpenDialogOptions`, `TauriDialogApi`, `TauriChildProcessLike`, `TauriSidecarCommandApi`, `TauriWindowHandle`, `TauriWindowLifecyclePort`, `TauriWindowLifecycleOptions`, `NotImplementedError`, `createTauriRenderService`, `TauriShellSurfaces`, `createTauriShellPort`, `createTauriSidecarLauncher`, `TauriDesktopHostSurfaces`, `createTauriDesktopHost`, `createFakeTauriSingleInstanceApi`, `createFakeTauriWindowFactory`, `createFakeTauriShellApi`, `createFakeTauriFsApi`, `createFakeTauriDialogApi`, `FakeTauriSidecarScript`, `createFakeTauriSidecarCommandApi` | desktop | — |
 
 </details>
@@ -3070,7 +3070,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/desktop-host/electron/updates` | Coordinate updater checks, restart decisions and multi-instance presence. |
 | `@jini-ai/desktop-host/electron/usability` | Find-in-page, zoom, spelling menus and remembered window bounds. |
 | `@jini-ai/desktop-host/node-toolchain` | Build/write portable Node/npm/npx shims and host-named environments. |
-| `@jini-ai/desktop-host/shutdown` | Track pending teardown, drain/quit decisions and shutdown signal routing. |
+| `@jini-ai/desktop-host/shutdown` | Track pending teardown, drain/quit decisions, bounded waits before close and quit, and shutdown signal routing. |
 
 ## `@jini-ai/devops`
 

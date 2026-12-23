@@ -47,6 +47,15 @@ before quit. Hosts that open sessions elsewhere add them to `createStorageFlush`
 **`./tauri`** — `createTauriDesktopHost`, per-port factories, standalone sidecar launching and fakes.
 Recent directories explicitly reject with `NotImplementedError` because Tauri has no equivalent API.
 
+`createElectronDesktopHost` also takes two optional waits, as its second argument. `beforeClose`
+keeps an app window open until the host has saved; `beforeQuit` holds the quit until services have
+stopped, after every `beforeClose`. Each has a deadline (10 s and 15 s by default); a failure or an
+overrun reports a `ShutdownWaitError` with a `code` and proceeds. They need `app.onBeforeQuit`;
+`beforeClose` also needs `app.onBeforeQuitForUpdate` and `onClose` on the windows. An update install
+and a crashed renderer are never held, so save before asking the updater to install. If that install fails, closes stay unheld until the app
+restarts. Once a quit has finished its waits, closes are no longer held either, even if a page's
+`beforeunload` then aborts the quit.
+
 ## Argument convention
 
 Public functions and constructors take a required-arguments object, followed by an optional-arguments object when needed. Functions with only optional values receive `{}` first. Port methods use the same convention. Retired surfaces are listed in development/cut-log/w2-108.md; there are no compatibility overloads. Native Electron/Tauri modules must be bound to the exported object-argument interfaces before injection. Event callbacks deliver payloads in the object shapes documented by those interfaces.
