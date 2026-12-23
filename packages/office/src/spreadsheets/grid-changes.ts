@@ -4,6 +4,7 @@ import { deleteGridCharts, deleteGridSpan } from './delete-span.js';
 import { eachFormula, gridTab, sameName } from './layout.js';
 import { checkCoordinates, checkSheetSize } from './limits.js';
 import { assertVisible, nonOverlappingMerges } from './merges.js';
+import type { SheetDocument } from './ports.js';
 import type { SheetChart, SheetGridChange, SheetGridPatch, SheetGridRange, SheetGridSpan, WorkbookContent } from './model.js';
 import { formatPoints, mapCellReferences, parsePoint, type RefPoint } from './references.js';
 import { captureWorkbook, restoreWorkbook, workbookGrid } from './workbook.js';
@@ -75,6 +76,44 @@ function moveCharts(charts: SheetChart[], spans: SheetGridSpan[], first: string)
       ? { ...chart, range: formatPoints(insertPoints(chart.range.split(':').map(parsePoint), span)) } : chart);
   }
   return charts;
+}
+
+function tabIds(grid: Grid) {
+  return new Map((grid.sheetOrder ?? []).map(id => [grid.sheets![id]!.name!, id]));
+}
+
+function movedIfPossible(charts: SheetChart[], span: SheetGridSpan, first: string) {
+  try {
+    return moveCharts(charts, [span], first);
+  } catch (error) {
+    if (!(error instanceof OfficeError)) throw error;
+    return charts;
+  }
+}
+
+/**
+ * The charts after a full capture. The capture already holds the new cells and formulas, so queued
+ * row and column changes only move charts here and never refuse the save. Charts follow a renamed
+ * tab by its id and go with a deleted one.
+ */
+export function capturedCharts(charts: SheetChart[], spans: readonly SheetGridSpan[], previous: SheetDocument, next: SheetDocument) {
+  if (!charts.length) return charts;
+  const before = tabIds(restoreWorkbook(previous, 'Workbook'));
+  const after = tabIds(workbookGrid(next.grid));
+  const oldNames = new Map([...before].map(([name, id]) => [id, name]));
+  const newNames = new Map([...after].map(([name, id]) => [id, name]));
+  let moved = charts;
+  for (const span of spans) {
+    // A span carries the tab's name at the time of the change, which may be its name after a rename.
+    const id = after.get(span.sheet);
+    const sheet = id === undefined ? span.sheet : oldNames.get(id);
+    if (sheet !== undefined) moved = movedIfPossible(moved, { ...span, sheet }, previous.worksheets[0]!.name);
+  }
+  return moved.flatMap(chart => {
+    if (!chart.sheet || !before.has(chart.sheet)) return [chart];
+    const name = newNames.get(before.get(chart.sheet)!) ?? (after.has(chart.sheet) ? chart.sheet : undefined);
+    return name === undefined ? [] : [{ ...chart, sheet: name }];
+  });
 }
 
 function readObject<T extends object>(data: string): T {

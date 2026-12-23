@@ -1,4 +1,5 @@
 import type { ICellData, IWorkbookData, IWorksheetData } from '@univerjs/core';
+import { OfficeError } from '../core/errors.js';
 import { applyGridSpans, gridRangeKey } from './grid-changes.js';
 import type { SheetGridAxis, SheetGridCell, SheetGridChange, SheetGridPatch, SheetGridSpan } from './model.js';
 
@@ -90,10 +91,26 @@ function tabChanges(before: Tab, after: Tab, older: Grid, newer: Grid): SheetGri
   }
 }
 
+/**
+ * The baseline with the queued row and column changes applied, or undefined when it cannot take them:
+ * a tab added or renamed since the last save, or a formula whose every reference was deleted. The grid
+ * has already made those changes, so the caller saves it whole instead of refusing them.
+ */
+function replayedBaseline(before: Grid, spans: SheetGridSpan[]): Grid | undefined {
+  if (!spans.length) return before;
+  const base = structuredClone(before);
+  try {
+    applyGridSpans(base, spans, before);
+  } catch (error) {
+    if (!(error instanceof OfficeError)) throw error;
+    return undefined;
+  }
+  return base;
+}
+
 export function diffGrid(before: Grid, after: Grid, spans: SheetGridSpan[]): SheetGridPatch | undefined {
-  const base = spans.length ? structuredClone(before) : before;
-  applyGridSpans(base, spans, before);
-  if (encoding(gridMeta(before)) !== encoding(gridMeta(after))) return undefined;
+  const base = replayedBaseline(before, spans);
+  if (!base || encoding(gridMeta(before)) !== encoding(gridMeta(after))) return undefined;
   const tabs = diffTabs(base, after);
   if (tabs) return { op: 'sheet.grid', spans, tabs };
 }

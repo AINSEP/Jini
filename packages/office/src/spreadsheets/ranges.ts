@@ -5,7 +5,7 @@ import { applyNumberFormat, captureWorkbook } from './workbook.js';
 import type { WorkbookContent, SheetPatch, Matrix } from './model.js';
 import { assertVisible, mergedRanges, rowPastMerges } from './merges.js';
 import { applyLayout, layoutKeys, manageSheet, type FormatPatch } from './layout.js';
-import { applyGridChanges } from './grid-changes.js';
+import { applyGridChanges, capturedCharts } from './grid-changes.js';
 import { deleteSpan } from './delete-span.js';
 
 export function emptyWorksheet(name: string): Worksheet {
@@ -208,11 +208,8 @@ function applyPatch(next: WorkbookContent, patch: Exclude<SheetPatch, { op: 'she
 }
 
 function captureNative(next: WorkbookContent, { grid, spans }: Extract<SheetPatch, { op: 'sheet.capture' }>) {
-  if (spans?.length) applyGridChanges(next, { op: 'sheet.grid', spans, tabs: [] });
   const previous = next.workbook;
   next.workbook = captureWorkbook(grid, previous.format);
-  const oldTabs = new Set(previous.worksheets.map(({ name }) => name));
-  const currentTabs = new Set(next.workbook.worksheets.map(({ name }) => name));
-  next.charts = next.charts.filter(({ sheet }) => !sheet || !oldTabs.has(sheet) || currentTabs.has(sheet));
+  next.charts = capturedCharts(next.charts, spans ?? [], previous, next.workbook);
   return next;
 }

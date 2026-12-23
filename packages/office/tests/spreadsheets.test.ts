@@ -329,3 +329,53 @@ it('saves a style-only edit on a workbook larger than a capture and refuses a st
   expect(saved.workbook.worksheets).toEqual(worksheets);
   await expect(port.edit({ ref, expectedRevision: initial.revision, patch: delta })).rejects.toMatchObject({ code: 'stale-revision' });
 });
+
+describe('saving rows and columns changed in the grid', () => {
+  const column = (values: (number | string)[]) => values.map((value, row) => ({ row, column: 0, value }));
+  async function opened(cells: { row: number; column: number; value: string | number; formula?: string }[]) {
+    const workbook = { format: 'xlsx' as const, worksheets: [{ name: 'Data', rows: 3, columns: 2, cells }] };
+    const port = fixture();
+    await port.create({ ref, title: 'Data', workbook });
+    return { port, before: restoreWorkbook(workbook, 'Data') };
+  }
+  const insertAtTop = (sheet: string) => ({ sheet, axis: 'row' as const, action: 'insert' as const, from: 0, to: 0 });
+
+  it('saves a renamed tab with inserted rows and keeps its chart', async () => {
+    const { port, before } = await opened(column([1, 2, 3]));
+    const charted = await port.edit({ ref, expectedRevision: 1, patch: { op: 'sheet.add_chart', type: 'bar', range: 'A1:B3' } });
+    const after = structuredClone(before);
+    const tab = after.sheets!['sheet-0']!;
+    tab.name = 'Renamed';
+    tab.cellData = { 1: tab.cellData![0]!, 2: tab.cellData![1]!, 3: tab.cellData![2]! };
+    const spans = [insertAtTop('Renamed')];
+    expect(diffGrid(before, after, spans)).toBeUndefined();
+    const saved = await port.edit({ ref, expectedRevision: charted.revision, patch: { op: 'sheet.capture', grid: JSON.stringify(after), spans } });
+    expect(saved.workbook.worksheets[0]).toMatchObject({ name: 'Renamed', rows: 4 });
+    expect(saved.charts).toMatchObject([{ sheet: 'Renamed', range: 'A2:B4' }]);
+  });
+
+  it('saves a new tab with inserted rows', async () => {
+    const { port, before } = await opened(column([1]));
+    const after = structuredClone(before);
+    after.sheets!['sheet-new'] = { id: 'sheet-new', name: 'Extra', cellData: { 1: { 0: { v: 'x' } } } };
+    after.sheetOrder!.push('sheet-new');
+    const spans = [insertAtTop('Extra')];
+    expect(diffGrid(before, after, spans)).toBeUndefined();
+    const saved = await port.edit({ ref, expectedRevision: 1, patch: { op: 'sheet.capture', grid: JSON.stringify(after), spans } });
+    expect(saved.workbook.worksheets.map(({ name }) => name)).toEqual(['Data', 'Extra']);
+  });
+
+  it('saves deleted rows that a formula depends on, though the delete command still refuses them', async () => {
+    const { port, before } = await opened([...column([1, 2, 3]), { row: 0, column: 1, value: 3, formula: '=A3' }]);
+    await expect(port.edit({ ref, expectedRevision: 1, patch: { op: 'sheet.delete_rows', rows: '3:3' } }))
+      .rejects.toMatchObject({ code: 'invalid-range' });
+    const after = structuredClone(before);
+    const tab = after.sheets!['sheet-0']!;
+    delete tab.cellData![2];
+    tab.cellData![0]![1] = { f: '=#REF!' };
+    const spans = [{ sheet: 'Data', axis: 'row' as const, action: 'delete' as const, from: 2, to: 2 }];
+    expect(diffGrid(before, after, spans)).toBeUndefined();
+    const saved = await port.edit({ ref, expectedRevision: 1, patch: { op: 'sheet.capture', grid: JSON.stringify(after), spans } });
+    expect(saved.workbook.worksheets[0]).toMatchObject({ rows: 2 });
+  });
+});
