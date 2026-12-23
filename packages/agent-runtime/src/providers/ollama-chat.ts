@@ -518,9 +518,19 @@ async function runSingleOllamaRequest(
     finishReason: null,
   };
 
+  let done = false;
   for await (const line of decodeNdjsonStream(body)) {
     const result = isRecord(line) ? processOllamaLine({ state: state, line: line, onEvent: onEvent, emitEnd: emitEnd }) : null;
-    if (result === 'break' || result === 'done') break;
+    done = result === 'done';
+    if (result === 'break' || done) break;
+  }
+
+  // Tool calls arrive ahead of the closing `done: true` record. A stream that ends without it was cut
+  // short, so the calls must neither run nor be published.
+  if (state.finishReason === 'tool_calls' && !done) {
+    onEvent({ type: 'error', message: 'Ollama stream ended before the reply that requested tools was complete' });
+    emitEnd('error');
+    return { finishReason: null, toolCalls: [], text: state.fullText };
   }
 
   if (state.finishReason === 'tool_calls') {

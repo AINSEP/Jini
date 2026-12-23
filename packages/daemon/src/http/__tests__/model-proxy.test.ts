@@ -584,7 +584,7 @@ describe('POST /api/proxy/ollama/stream', () => {
   });
 
   it('SEC-005: redacts an executeTool exception behind a correlation id under the ollama provider tag', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(okResponse(ollamaBody(ollamaToolCallLine('boom', {}))));
+    const fetchMock = vi.fn().mockResolvedValue(okResponse(ollamaBody(ollamaToolCallLine('boom', {}), ollamaDoneLine())));
     injectedFetch.mockImplementation(fetchMock);
     const onInternalError = vi.fn();
     const ollamaExecuteTool = vi.fn().mockRejectedValue(new Error('ollama tool exploded: ollama-secret'));
@@ -719,7 +719,7 @@ describe('POST /api/proxy/:provider/stream — the generic catch-all', () => {
     ['openai', 'openaiExecuteTool', () => validOpenAiBody, () => sseBody(openAiToolCallChunk('call_1', 'get_weather', '{"location":"SF"}'))],
     ['azure', 'azureExecuteTool', () => validAzureBody, () => sseBody(openAiToolCallChunk('call_1', 'get_weather', '{"location":"SF"}'))],
     ['google', 'googleExecuteTool', () => validGoogleBody, () => sseBody(googleFunctionCallChunk('get_weather', { location: 'SF' }))],
-    ['ollama', 'ollamaExecuteTool', () => validOllamaBody, () => ollamaBody(ollamaToolCallLine('get_weather', { location: 'SF' }))],
+    ['ollama', 'ollamaExecuteTool', () => validOllamaBody, () => ollamaBody(ollamaToolCallLine('get_weather', { location: 'SF' }), ollamaDoneLine())],
   ])('wires %s’s registry entry to the matching deps.%s executor', async (provider, depsKey, body, stream) => {
     const executeTool = vi.fn().mockResolvedValue({ content: '72F' });
     const fetchMock = vi.fn().mockResolvedValue(okResponse(stream()));
