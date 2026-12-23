@@ -183,6 +183,19 @@ describe('host extras in the Display tab', () => {
     await user.click(toggle);
     expect(change).toHaveBeenCalledWith({ on: true });
   });
+  it('offers Use multiple agents with its explanation in an info tip', async () => {
+    const change = vi.fn(), permissions = { enabled: true, canEdit: true, capabilities: [], onChange: vi.fn() };
+    render(<ChatSettingsDialog open onClose={vi.fn()} displaySections={[]} permissions={permissions}
+      multipleAgents={{ on: false, error: 'The setting could not be saved. (SAVE_FAILED)', onChange: change }} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('tab', { name: 'Agent behavior' }));
+    const toggle = screen.getByRole('switch', { name: 'Use multiple agents' });
+    expect(toggle).not.toBeChecked();
+    expect(toggle).toHaveAccessibleDescription('When this is on, the main agent can use subagents for work.');
+    expect(screen.getByRole('alert').textContent).toBe('The setting could not be saved. (SAVE_FAILED)');
+    await user.click(toggle);
+    expect(change).toHaveBeenCalledWith({ on: true });
+  });
   it('shows a capability row in the tab it names, with the permission error beside it', async () => {
     const change = vi.fn();
     render(<ChatSettingsDialog open onClose={vi.fn()} displaySections={[]} permissions={{ enabled: true, canEdit: true,
