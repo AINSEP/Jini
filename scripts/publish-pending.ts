@@ -21,7 +21,7 @@
  */
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -49,7 +49,7 @@ type PublishedPackage = {
 
 function npmView<T>(
   { specifier, fields }: { specifier: string; fields: readonly string[] },
-  { fresh = false }: { fresh?: boolean } = {},
+  { fresh }: { fresh?: boolean } = {},
 ): T | undefined {
   const args = ['view', specifier, ...fields, '--json'];
   // Visibility must come from the registry, with a bound on each request as well as on retries.
@@ -88,28 +88,55 @@ function parseOnly(argv: readonly string[], known: ReadonlySet<string>): Set<str
   return new Set(names);
 }
 
-function packAndCheck(name: string, entry: JiniPackageEntry, prepared?: string): string {
-  assertJiniPackagePublicationAllowed({ name });
-  assertJiniPackagePublicationAllowed({ name: entry.pkg.name ?? name });
-  const outDir = mkdtempSync(join(tmpdir(), 'jini-publish-'));
-  if (prepared) {
-    // Keep each distribution's extracted manifest and payload in a separate directory.
-    const file = tarballFileName({ name, version: entry.pkg.version! });
-    copyFileSync(join(prepared, file), join(outDir, file));
-  } else {
-    execFileSync('pnpm', ['pack', '--pack-destination', outDir], { cwd: entry.dir, stdio: 'inherit' });
+type PackedReleaseManifest = JiniPackageEntry['pkg'] & {
+  optionalDependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
+  peerDependenciesMeta?: Record<string, { optional?: boolean }>;
+};
+
+function archiveManifest(tarball: string): string {
+  return execFileSync('tar', ['-xzOf', tarball, 'package/package.json'], { encoding: 'utf8' });
+}
+
+function checkPublishArchive(tarball: string, name: string, version: string | undefined): void {
+  const raw = archiveManifest(tarball);
+  if (raw.includes('workspace:')) throw new Error(`${name}: packed package.json still has a workspace: range`);
+  const manifest = JSON.parse(raw) as PackedReleaseManifest;
+  if (manifest.name !== name || manifest.version !== version) {
+    throw new Error(`${name}@${version}: archive identity differs from the release plan`);
   }
-  const tarball = join(outDir, readdirSync(outDir).find((file) => file.endsWith('.tgz'))!);
-  const manifest = execFileSync('tar', ['-xzOf', tarball, 'package/package.json'], { encoding: 'utf8' });
-  if (manifest.includes('workspace:')) throw new Error(`${name}: packed package.json still has a workspace: range`);
   const paths = execFileSync('tar', ['-tzf', tarball], { encoding: 'utf8' }).split('\n');
-  assertPackedExports({ manifest: JSON.parse(manifest), packedPaths: paths });
+  assertPackedExports({ manifest, packedPaths: paths });
   const maps = paths.filter((path) => path.endsWith('.map'));
   if (maps.length > 0) throw new Error(`${name}: tarball contains source maps, e.g. ${maps[0]}`);
   // tsc emits every test under src/ into dist/; each package's "files" must negate them.
   const tests = paths.filter((path) => /\/__tests__\/|\.test\.[^/]+$/.test(path));
   if (tests.length > 0) throw new Error(`${name}: tarball contains compiled tests, e.g. ${tests[0]}`);
-  return tarball;
+}
+
+function packAndCheck(name: string, entry: JiniPackageEntry, prepared?: string): string {
+  assertJiniPackagePublicationAllowed({ name });
+  assertJiniPackagePublicationAllowed({ name: entry.pkg.name ?? name });
+  const outDir = mkdtempSync(join(tmpdir(), 'jini-publish-'));
+  try {
+    if (prepared !== undefined) {
+      // Keep each distribution's extracted manifest and payload in a separate directory.
+      const file = tarballFileName({ name, version: entry.pkg.version! });
+      const source = join(prepared, file);
+      if (!existsSync(source)) throw new Error(`${name}@${entry.pkg.version}: release archive was not staged for upload`);
+      copyFileSync(source, join(outDir, file));
+    } else {
+      execFileSync('pnpm', ['pack', '--pack-destination', outDir], { cwd: entry.dir, stdio: 'inherit' });
+    }
+    const file = readdirSync(outDir).find((file) => file.endsWith('.tgz'));
+    if (!file) throw new Error(`${name}: missing packed archive`);
+    const tarball = join(outDir, file);
+    checkPublishArchive(tarball, name, entry.pkg.version);
+    return tarball;
+  } catch (error) {
+    rmSync(outDir, { recursive: true, force: true });
+    throw error;
+  }
 }
 
 function writeSummary(rows: ReadonlyArray<readonly [string, string]>): void {
@@ -200,11 +227,6 @@ export function publicationLevels(registry: Registry, pending: readonly string[]
   return levels.filter(Boolean);
 }
 
-type PackedReleaseManifest = JiniPackageEntry['pkg'] & {
-  optionalDependencies?: Record<string, string>;
-  peerDependencies?: Record<string, string>;
-  peerDependenciesMeta?: Record<string, { optional?: boolean }>;
-};
 type Requirement = { name: string; range: string; pending: boolean };
 
 function requiredPackedRange(pkg: PackedReleaseManifest, name: string): string | undefined {
@@ -213,14 +235,19 @@ function requiredPackedRange(pkg: PackedReleaseManifest, name: string): string |
   return pkg.dependencies?.[name] ?? (pkg.peerDependenciesMeta?.[name]?.optional ? undefined : pkg.peerDependencies?.[name]);
 }
 
+function registryWithPackedManifests(registry: Registry, tarballs: ReadonlyMap<string, string>): Registry {
+  const packed = new Map(registry);
+  // Hooks may change dependency declarations and pnpm converts workspace protocols when it packs.
+  for (const [name, archive] of tarballs) {
+    packed.set(name, { ...registry.get(name)!, pkg: JSON.parse(archiveManifest(archive)) as PackedReleaseManifest });
+  }
+  return packed;
+}
+
 function packageRequirements(registry: Registry, tarballs: ReadonlyMap<string, string>, name: string): Requirement[] {
-  const dependencies = publicationDependencies(registry, name);
-  if (!dependencies.length) return [];
-  // Requirements must reflect the packed ranges, including pnpm's workspace protocol conversion.
-  const pkg = JSON.parse(execFileSync('tar', ['-xzOf', tarballs.get(name)!, 'package/package.json'],
-    { encoding: 'utf8' })) as PackedReleaseManifest;
+  const pkg: PackedReleaseManifest = registry.get(name)!.pkg;
   const catalogDependencies = catalogPublicationDependencies(name);
-  return dependencies.flatMap(dep => {
+  return publicationDependencies(registry, name).flatMap(dep => {
     const pending = tarballs.has(dep);
     const range = pending || catalogDependencies.includes(dep) ? registry.get(dep)!.pkg.version : requiredPackedRange(pkg, dep);
     return range === undefined ? [] : [{ name: dep, range, pending }];
@@ -243,7 +270,7 @@ async function requireRegistryVersions(requirements: readonly Requirement[], vis
     if (!semver.validRange(range)) throw new Error(`${specifier}: invalid packed dependency range`);
     await waitForRegistry(specifier, () => {
       const versions = npmView<string | string[]>({ specifier, fields: ['version'] }, { fresh: true });
-      return [versions].flat().find(version => version !== undefined && semver.satisfies(version, range));
+      return [versions].flat().find(version => typeof version === 'string' && semver.satisfies(version, range));
     });
     visible.add(specifier);
   });
@@ -287,7 +314,8 @@ async function uploadAndConfirm(name: string, version: string, tarball: string):
   return 'skipped: matching version already on npm';
 }
 
-async function uploadLevels(registry: Registry, tarballs: ReadonlyMap<string, string>, rows: Array<[string, string]>) {
+async function uploadLevels(workspace: Registry, tarballs: ReadonlyMap<string, string>, rows: Array<[string, string]>) {
+  const registry = registryWithPackedManifests(workspace, tarballs);
   const requirements = new Map([...tarballs.keys()].map(name => [name, packageRequirements(registry, tarballs, name)]));
   const visible = new Set<string>();
   // Resolve excluded dependencies before any upload can leave a partial release.

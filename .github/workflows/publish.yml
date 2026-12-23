@@ -128,7 +128,6 @@ jobs:
         with:
           checksum: ${{ needs.prepare.outputs.checksum }}
 
-
       # Run even for filtered releases: a core package must never publish plugin payloads.
       - run: pnpm guard:plugins
         if: ${{ matrix.check == 'plugins' && inputs.force != true }}

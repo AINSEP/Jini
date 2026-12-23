@@ -138,13 +138,17 @@ it('drains a failed level and resumes from registry state without repeating succ
   })));
   release.registryView.mockImplementation((_cmd, [, spec]) => {
     const id = spec.split('/')[1].split('@')[0];
-    if (spec.endsWith('@1.0.1')) return registryVersion(published.has(id) ? '1.0.1' : undefined);
+    if (!spec.endsWith('@latest')) return registryVersion(published.has(id) ? '1.0.1' : undefined);
     return { status: 0, stdout: JSON.stringify({ versions: published.has(id) ? ['1.0.1'] : ['1.0.0'] }) };
   });
   release.pack.mockImplementation((cmd, args, options) => {
     if (cmd === 'pnpm') writeFileSync(join(args[2], 'packed.tgz'), options.cwd);
-    else if (cmd === 'tar') return args[0] === '-tzf' ? 'package/package.json' : '{}';
-    else throw new Error('Unexpected command');
+    else if (cmd === 'tar' && args[0] === '-tzf') return 'package/package.json';
+    else if (cmd === 'tar' && args[0] === '-xzOf') {
+      const id = readFileSync(args[1], 'utf8');
+      const dependencies = id === 'last' ? { '@jini-ai/a': '*' } : {};
+      return JSON.stringify({ name: '@jini-ai/' + id, version: '1.0.1', dependencies });
+    } else throw new Error('Unexpected command');
   });
   release.upload.mockImplementation((_cmd, args) => {
     expect(release.check).toHaveBeenCalled();
@@ -187,7 +191,7 @@ function registryVersion(value: unknown) {
   return value === undefined ? { status: 1, stderr: 'npm error code E404' } : { status: 0, stdout: JSON.stringify(value) };
 }
 
-function fixtureRelease() {
+function fixtureRelease({ packedDependencyOnly = false }: { packedDependencyOnly?: boolean } = {}) {
   const base = '@jini-ai/base';
   const consumer = '@jini-ai/consumer';
   const manifests = new Map([
@@ -195,7 +199,9 @@ function fixtureRelease() {
     [consumer, { name: consumer, version: '1.0.1', dependencies: { [base]: '^1.0.0' } }],
   ]);
   vi.stubEnv('TMPDIR', scratch);
-  release.registry.mockReturnValue(new Map([...manifests].map(([name, pkg]) => [name, { dir: name, pkg }])));
+  release.registry.mockReturnValue(new Map([...manifests].map(([name, pkg]) => [
+    name, { dir: name, pkg: packedDependencyOnly ? { name, version: pkg.version } : pkg },
+  ])));
   release.pack.mockImplementation((cmd, args, options) => {
     if (cmd === 'pnpm') return writeFileSync(join(args[2], 'packed.tgz'), options.cwd);
     if (cmd === 'tar' && args[0] === '-xzOf') return JSON.stringify(manifests.get(readFileSync(args[1], 'utf8')));
@@ -216,7 +222,7 @@ function fakeUpload(error?: { code?: string; summary?: string }) {
 }
 
 it('waits for the exact selected dependency version before issuing the dependent upload', async () => {
-  const { base, consumer } = fixtureRelease();
+  const { base, consumer } = fixtureRelease({ packedDependencyOnly: true });
   const events: string[] = [];
   let reads = 0;
   release.registryView.mockImplementation((_cmd, [, spec]) => {
@@ -277,3 +283,34 @@ it.each(['match', 'different integrity', 'different version', 'access denied'])(
     }
   },
 );
+
+it('stages check-only archives without making them eligible for upload', async () => {
+  const { base, consumer } = fixtureRelease();
+  vi.stubEnv('RELEASE_ARCHIVES', scratch);
+  vi.stubEnv('GITHUB_REF_TYPE', 'branch');
+  vi.stubEnv('PACKAGES', base);
+  release.registryView.mockReturnValue(registryVersion({ versions: ['1.0.0'] }));
+  const pack = release.pack.getMockImplementation()!;
+  release.pack.mockImplementation((cmd, args, options) => {
+    if (cmd !== 'npm') return pack(cmd, args, options);
+    expect(args.slice(0, 3)).toEqual(['pack', '--offline', '--ignore-scripts']);
+    expect(args.slice(7)).toEqual([consumer]);
+    writeFileSync(join(args[6], 'jini-ai-consumer-1.0.1.tgz'), consumer);
+  });
+
+  process.argv.push('--stage', '--stage-checks');
+  await main();
+  expect(readFileSync(join(scratch, 'jini-ai-base-1.0.1.tgz'), 'utf8')).toBe(base);
+  expect(readFileSync(join(scratch, 'check-only', 'jini-ai-consumer-1.0.1.tgz'), 'utf8')).toBe(consumer);
+  expect(release.upload).not.toHaveBeenCalled();
+
+  vi.stubEnv('PACKAGES', consumer);
+  process.argv[2] = '--from-stage';
+  await expect(main()).rejects.toThrow('release archive was not staged for upload');
+  expect(release.upload).not.toHaveBeenCalled();
+
+  vi.stubEnv('PACKAGES', base);
+  await main();
+  expect(release.upload).toHaveBeenCalledTimes(1);
+  expect(release.pack.mock.calls.filter(([cmd]) => cmd === 'pnpm')).toHaveLength(1);
+});
