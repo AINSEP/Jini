@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/voice",
-  "version": "0.7.47",
+  "version": "0.7.48",
   "description": "Voice capture and transcription contracts, push-to-talk controls, and opt-in platform adapters.",
   "license": "Apache-2.0",
   "repository": {

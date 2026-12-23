@@ -1,3 +1,22 @@
+## 0.7.48
+
+- Tag new pagination cursors for the list that issued them and reject cursors tagged for another list. Existing untagged cursors can still resume pagination during an upgrade.
+
+- - `openAppTrace({ appName, dataDir, development })` opens a host's own SQLite trace file: on in
+    development, off otherwise unless `enabled`, `metadata` capture outside development, database
+    queries over 50 ms recorded one by one. It never throws.
+  - Request spans carry `db.query_count` and `db.query_time_ms`.
+  - `openDefaultLocalTrace` accepts `recordDbQueries`.
+  - The SQLite kernel treats the disabled observability port as none, so it adds no timing work.
+
+- `openNodeSqliteClient` (`@jini-ai/db/kernel/sqlite`) is a `node:sqlite` client with better-sqlite3 behaviour: column metadata, raw and plucked rows, `Buffer` blobs, `SQLITE_*` error codes, `serialize`, `function` and open options. `openNodeSqlite` now honours `readonly` and `fileMustExist` instead of ignoring them.
+
+- Saving a publish key again for another host it serves now updates the saved key instead of adding a second one, and a shared key seen through a read-only view no longer reports a failure after it has saved. Importing a site whose title ends in a period or space works. Switching deployment tabs asks before dropping an unsaved Dockerfile draft. The database copy card names each left-out reason with its own row count and shows the time zone. A form delivery whose shared connection is no longer permitted now says authorization is required and is not retried.
+
+- `sqliteKernel`, `openSqliteFileKernel`, `openMemorySqliteKernel` and the chat history store accept optional `observability` and `tables`: each statement, `BEGIN` and `COMMIT` is timed and labelled with its operation and table, never SQL text or values. A later call can turn timing on for a kernel that already exists; a second, different port for the same connection throws. Without the option nothing is wrapped.
+
+- Record SQLite streaming queries when consumption ends, including early return and driver failure.
+
 ## 0.7.47
 
 - `recoverIncompleteDataModuleMigrations` no longer restores a snapshot over the database. A whole-file restore erased everything written after an interrupted table change. Each unfinished journal entry is now settled from the migration ledger, and each returned entry has `action` (`kept`, `rolled-back` or `deferred`) and `reason`; log them. `deferred` means the database stayed locked: the open carries on and a later one settles the entry. Recovery is safe to run while another process is mid-change. Hosts: `restoreSnapshots` is deprecated, optional and never called, so the store is no longer closed by recovery. Remove any reopen that assumed it was. `restoreSqliteSnapshots` remains for a restore a person asks for. A failed journal write during a rollback is now reported beside the original DDL error and no longer replaces it.

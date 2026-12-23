@@ -1,5 +1,9 @@
 # @jini-ai/cookie-consent
 
+## 0.7.48
+
+- Update HTML parsing and serialization to parse5 8.1.1.
+
 ## 0.7.47
 
 - Consent can switch itself on. Pass `{ hasHeldItems }` to `resolveSiteConsentActivation`, `createSiteConsentConfig` or `readSiteConsentAuthoringSettings`: while the owner has made no on/off choice, a site with a held item is on and a clean site stays off. An owner's explicit on or off always wins, and leaving the option out keeps today's behaviour.

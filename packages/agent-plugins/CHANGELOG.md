@@ -1,3 +1,21 @@
+## 0.7.48
+
+- Installed plugins are no longer re-read on every call. An unchanged package is walked once per process (each listing still reads the directories, so installs, removals and edited manifests made by another process are seen), concurrent callers share one read, and a failed read is not kept. Listing or resolving one plugin reads only that plugin's folder. New on the lifecycle: `setAgentPluginsEnabled` applies many on/off decisions from one listing and writes only the ones that change something; `listInstalledAgentPluginsWithState` returns installed plugins with their verdict; `isAgentPluginEnabled` reads only the activation record; and `readAgentPluginsRevision` is a cheap cross-process value that changes when installed or switched plugins do (for the workspace or for one scope), and with installed skills when the host passes their folders as `skillRoots`. `listInstalledAgentPluginNames` returns ids and verdicts without reading a manifest or guide. It and `listInstalledAgentPluginsWithState` take `pluginId` (look up one) and `enabledOnly` (off plugins are not read). `findTrustedPluginPackages` takes `listed`, the unnarrowed result of `listInstalledAgentPluginsWithState`, to judge it without listing the disk again. `seedBundledAgentPlugins` takes `pruneSupersededBundled` (off by default) to remove earlier builds' revisions of bundled plugins. A copy is removed only when its files still pack to its own digest, so edited and user-installed copies stay, as does everything for a plugin with an unfinished update. Seeding no longer reads, hashes and packs a bundled plugin when neither its shipped folder nor its published copy changed since the last start, judged by a stat stamp of every file in both. Inside an `.asar` archive it always packs unless the host passes `sourceVersion`, which must change whenever the shipped files do.
+
+- The README has a template for an app playbook plugin: how the app works, request routing and pitfalls, loaded on every turn with `alwaysLoaded`.
+
+- Chart specs take `format.precision` (and `axes.*.format.precision`), the most fraction digits a chart label shows. With `notation` set too, a donut's centre total reads like its legend and tooltip. The data table still shows exact values.
+
+- Keep file action tooltips short while retaining the file name for assistive technology.
+
+- Put file names above dates and actions in narrow file lists and give rename fields a full line.
+
+- Give file search a legible placeholder, a stronger outline that includes the icon on focus, and a full row on narrow screens.
+
+- The PDFs list has one way to add a file, the drop area: the description line and the "+" button that repeated it are gone, along with the `.jini-office-pdfs-pick` rule.
+
+- Plugins can be switched off per host-chosen scope: a stored off record, `setScopeAgentPluginEnabled`, a `scopeFor` option on the tool gate, search, connect and executable tools, and `listToolIdsHiddenForScope`.
+
 ## 0.7.47
 
 - Add `@jini-ai/agent-plugins/site/bundled-selection`: `readBundledPluginSelection` validates a host's parsed bundled-plugin selection file (shipped packages, default-enabled and "soon" plugins, retired ids) and reports the offending row and field with a typed error. It imports nothing, so build scripts can use it.

@@ -352,6 +352,18 @@ describe('createMcpFederationInstaller connect', () => {
     expect(oauth?.beginConnect).toHaveBeenCalledTimes(2);
   });
 
+  it('drops a sign-in the server refused before starting a new one', async () => {
+    const checkConnection = vi.fn(async () => ({ ok: false as const, failure: { kind: 'auth' as const } }));
+    const { installer, repo, oauth } = setup({ checkConnection });
+    await installer.connect({ listing: listing({ auth: 'oauth' }) });
+    const row = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: DOCS_ID });
+    await repo.upsert({ ...row!, oauthStatus: 'connected' });
+    await installer.check!(DOCS_ID);
+    expect(await installer.connect({ listing: listing({ auth: 'oauth' }) })).toMatchObject({ status: 'needs_auth', serverId: DOCS_ID });
+    expect(oauth?.disconnect).toHaveBeenCalledExactlyOnceWith({ serverId: DOCS_ID });
+    expect(vi.mocked(oauth!.disconnect).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(oauth!.beginConnect).mock.invocationCallOrder[1]!);
+  });
+
   it('returns the device verification link for a device-code grant', async () => {
     const beginConnect = vi.fn<ExternalMcpOAuthService['beginConnect']>(async () => ({
       kind: 'device_code',

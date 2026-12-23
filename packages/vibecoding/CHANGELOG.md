@@ -1,3 +1,13 @@
+## 0.7.48
+
+- A file-tree project no longer fails as a whole when one file has a name it cannot write back (for example one containing `:`). That file is left on disk, kept out of revisions, and returned by the new `FileTreeProject.listSkippedFiles()`. Hosts that export a project should show the list and refuse only when their application source imports a skipped file.
+
+- Update HTML parsing and serialization to parse5 8.1.1.
+
+- Keep undo available for verified edits to files containing NUL bytes when binary capture is enabled.
+
+- Opt in to binary turn capture, verify current file hashes when planning undo, and retain the exact blobs needed to restore binary changes.
+
 ## 0.7.47
 
 - Capturing a local project reads each unchanged stored object once instead of twice.

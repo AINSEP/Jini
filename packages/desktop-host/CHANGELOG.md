@@ -1,3 +1,9 @@
+## 0.7.48
+
+- `createElectronDesktopHost` takes optional `beforeClose` and `beforeQuit` waits: a window stays open until the host has saved, and a quit waits for windows and then services. Each wait has a deadline and reports a `ShutdownWaitError` code before proceeding. Nothing changes without them.
+
+- Hold window close requests during service shutdown and avoid duplicate window saves.
+
 ## 0.7.47
 
 - Save window storage before quit. `createElectronDesktopHost` flushes the sessions of the windows it opened when the app's `onWillQuit` port is bound, and `@jini-ai/desktop-host/shutdown` adds `createStorageFlush` for hosts that open sessions themselves.

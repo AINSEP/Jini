@@ -161,6 +161,18 @@ describe.runIf(process.platform !== 'win32')('warm Claude stream-json sessions',
     await f.lifecycle.waitForTerminal({ runId: run.id });
   });
 
+  it('refuses to launch when a delete approval was asked for and the CLI cannot hold calls for a card', async () => {
+    const requestApproval = vi.fn(async () => ({ approved: true }));
+    const f = fixture({ supported: false, approvals: { nativeDeleteApproval: { requestApproval } } });
+    const { run } = await f.lifecycle.start({ contextRef: 'unheld' });
+    await f.executor.run({ runId: run.id, agentId: 'claude', cwd: f.site, prompt: 'work' }, {
+      filesystemRoot: f.site, permissionMode: 'bypass', nativeToolAccess: true, nativeCapabilities: { userMcp: false },
+    }).catch(() => undefined);
+    expect((await f.lifecycle.waitForTerminal({ runId: run.id })).state).toBe('failed');
+    expect(f.children).toEqual([]);
+    expect(requestApproval).not.toHaveBeenCalled();
+  });
+
   it.each(['app', 'inherit-user'] as const)('applies %s CLI isolation to the live child and its SDK MCP set', async cliIsolation => {
     const f = fixture({ cliIsolation, live: true, projectServers: { personal: { command: 'fixture-personal' } } });
     const runId = await f.start();

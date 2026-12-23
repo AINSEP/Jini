@@ -1,3 +1,79 @@
+## 0.7.48
+
+- Tag new pagination cursors for the list that issued them and reject cursors tagged for another list. Existing untagged cursors can still resume pagination during an upgrade.
+
+- Resume slow-run notices when personal tool approval times out, is withdrawn, or receives an answer.
+
+- Tools can look up names for the owner's confirmation card. A failed or slow lookup keeps the existing description and the approved input stays unchanged.
+
+- Allow guest cleanup of ownerless uploads on hosts that also support authenticated uploads. The disk store reports how many attachments it removed.
+
+- Connect `ChatPane` to a daemon in one call.
+
+  - `@jini-ai/chat/react`: `createDaemonChatPaneProps` (and `createDaemonRuntimeAccess`) supply `runtimeAccess` and `uploadAttachments`, with `overrides` and `omit`. A failed agent listing keeps the server's text, code and request ID, and a 401 or 403 does not read as offline.
+  - With the new `isDevMode` prop, `ChatPane` warns once per mount about control props that are missing. Pass your bundler's dev flag, for example `import.meta.env.DEV`. List the ones left out on purpose in the new `omittedControls` prop.
+  - `@jini-ai/daemon/http`: `chatPaneRoutes` returns the agent, liveness and attachment routes, each behind the required `requireAuth` hook, with the upload owner from `ownerIdFor`. Attachment lookup is not included.
+
+- A failed Claude result now reaches the host as an `error` event with the CLI's own text, so a spent plan limit no longer shows only as an exit code. When the CLI says when the limit resets, the run's error payload carries it as `resetsAtMs` (epoch milliseconds).
+
+- Codex token usage now describes the reply it is attached to. A live chat reply counts all of its model calls, not only the last one, and also reports `lastCallInputTokens`, which the context-size notices use. A resumed one-shot Codex run can only report totals that include earlier replies; its `usage` event is marked `includesEarlierTurns`, the reply shows the figure labelled as such, and it is not added to other replies' counts.
+
+- Pause slow-run notices while waiting for a live delete approval.
+
+- Trusted approval describers can look up normalized command arguments while confirmation cards continue to receive redacted arguments.
+
+- Expose optional personal tool approval and schedule settings on the public executor.
+
+- `createRunLifecycle` takes an optional `readExactSecrets({ runId })`: the values it returns are masked in a run's failure text, `finish()` reason, stderr events and MCP bridge probe output on top of the built-in patterns. If it throws, the run goes on, the failure text is left out and `onInternalError` hears of it once per run. While it is set, the end of a stderr chunk that could be the start of a secret is logged with the next chunk or when the run ends. Where failure text is cut to length, the word the cut broke is now left out too (`[cut]` when nothing else remains), and text is redacted before the final cut. The run log's head and tail limit on agent stderr no longer cuts through a word either. `@jini-ai/core/redaction` exports the cuts as `keepTextStart`, `keepTextEnd` and `dropBrokenStart`.
+
+- Release the live turn and staged resources if the approval status cannot be written.
+
+- Always-on chats no longer report a model or reasoning effort the launched process never received. `live_chat_status` now carries `notApplied`: one entry per requested setting the launch could not apply, with the code `LIVE_CHAT_MODEL_NOT_APPLIED` or `LIVE_CHAT_EFFORT_NOT_APPLIED` and a reason. ACP runtimes select over their protocol and are unchanged.
+
+- Release an undispatched chat session when its awake status cannot be written.
+
+- Ask before built-in browser actions when tool approval is enabled. Reading and navigation stay quiet. Site approvals last one turn, and uploads, scripts and shortcuts require a fresh answer.
+
+- Hosts can supply a native delete approval port to review shell commands and file removals before execution. Directory grants expire with the turn, and external targets require review.
+
+- Route one-shot render receipts separately from interactive surface answers.
+
+- Claude live chats can ask before the person's own MCP tools spend, post, send or delete: pass `personalToolApproval` to `createAgentExecutor`, and `approvedSchedule` on a scheduled run so calls approved with the schedule are not asked again. No answer refuses the call. Launches that can not ask report a `personal_tool_approval_unsupported` status. Without the option nothing changes.
+
+- When the host passes `personalToolApproval`, OpenCode runs now ask before the person's own MCP tools spend, post, send or delete. The runtime adds `ask` rules to `OPENCODE_CONFIG_CONTENT` without replacing existing configuration, and the daemon answers OpenCode's ACP permission requests from the port. No answer, a failing port or missing call arguments refuse the call. A run that falls back to `opencode run` can not ask: tools that need approval are refused, and the run reports `personal_tool_approval_refused`. Without the port nothing changes. Cursor and Antigravity are not supported.
+
+- With `personalToolApproval` set, a Claude Code or Codex run that keeps no chat process (no chat, Always on off, a full or failed chat process) takes a live session for that one turn, so it can ask before personal tool calls. The process stops when the turn ends. If the session can not start, the run goes one-shot and reports `personal_tool_approval_unsupported`. Without the option nothing changes.
+
+- A rendered visual is reported as drawn only when the renderer says so. Silence is no longer success.
+
+  - The one-shot render tool now returns `renderStatus`: `drawn` or `table` (both `rendered: true`), `failed` (`rendered: false`), or `unconfirmed` as `{ delivered: true, renderStatus: 'unconfirmed' }` with no `rendered` field. The `confirmation` field is gone.
+  - A surface asks for a receipt with `surfaceProperties.renderReceipt`; `A2uiSurfaceCard` answers with the reserved action `jini.surfaceMounted`. Surface content may not use that name.
+
+  What hosts must change:
+
+  - Branch on `renderStatus` instead of `!rendered`, which is also true for `unconfirmed`.
+  - Bind `ChartDrawReportContext.Provider` (`@jini-ai/ui/charts/react`) as `surfaces.interactiveUi.DrawReportProvider` for `@jini-ai/chat`. Without it, a surface with registry components such as charts stays `unconfirmed`, because the card cannot tell a drawn chart from its data table.
+  - Deliver the `jini.surfaceMounted` action to the actions route. Never turn it into a chat message.
+  - A custom surface renderer stays `unconfirmed` until it sends the receipt (`buildRenderReceiptMessage`).
+
+- Hosts can erase stored personal text with `RoutineStore.erase({ routineIds, runIds })`: run entries, run summaries and errors, and a deleted routine's name, prompt and job. It runs in one transaction and returns counts.
+
+- Include finite reset times in run error events.
+
+- Undo approvals can display Trash labels that need redaction or a fallback name while preserving the exact target binding.
+
+- Keep split stderr masking ordered when appends overlap or a run finishes during a write.
+
+- Preserve buffered stderr when a run event append fails and the operation is retried.
+
+- Keep masking split values when the host updates its secrets between stderr chunks.
+
+- Omit stderr from failure details if it could not be checked when it arrived.
+
+- Run traces: a tool call made through a CLI bridge is counted once, the default session id no longer holds a structured launch ref (which can contain the user message), and a delegated tool failure records one incident, not two.
+
+- Undo previews can identify items that will move to Trash. The approval card lists only names from eligible records and keeps restoration data private.
+
 ## 0.7.47
 
 - Keep accepting chat uploads when the attachment folder is removed while the daemon is running. The record folder is created again, private to the user, instead of every upload failing with a 500 until a restart.

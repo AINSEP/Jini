@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.48
+
+- `createAnonymousProductAnalytics` sends product events with no user or device id, behind a host-supplied off switch.
+
 ## 0.7.6
 
 ### Changes
