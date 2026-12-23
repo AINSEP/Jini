@@ -1,3 +1,15 @@
+## 0.7.47
+
+- A media file is no longer left half written when a write fails, for example on a full disk, and replacing a file can no longer destroy the old one. Backups skip the temporary files used while writing.
+
+- The deployment overview now says "Not available yet" for the full-site option, in plain words, in every locale.
+
+- A static publish now returns `formsWarning`, naming the forms and pages, when exported forms would have nothing to receive their submissions. The assistant result and `PublishRunResult` show it. Publishing is not blocked.
+
+- `ShareExpiryControls` offers its dismiss button only for an expired link, and shows the expiry as a readable date and time. A new optional `locale` picks the language.
+
+- Hosts without a "Soon" plugin lock no longer need to supply one. `findSoonAgentPlugin` and `soonCatalog` (site import) and `isError.notReady` (agent plugin set-enabled) are optional and deprecated. Hosts that pass them behave as before.
+
 ## 0.7.45
 
 - Tool descriptions for `media_convert_video`, `publish_content_publish` and `source_control_execute_commit` no longer say the call waits for approval. The host decides that, so the text is now true with or without an approval card. `@jini-ai/core` documents what each `approval.confirmation` value means for hosts.

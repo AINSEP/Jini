@@ -1,3 +1,9 @@
+## 0.7.47
+
+- PDF page layout reports printed checkboxes (`source: "checkbox"`, with `height`) from box glyphs, bracket pairs and small outlined squares.
+
+- `readPptx` reports the alignment (left, center, right, justify) each paragraph sets on itself. Alignment inherited from the layout or master is not reported.
+
 ## 0.7.45
 
 - Read PowerPoint files. `@jini-ai/file-processor/read/pptx` adds `pptxExtractor` for file readers and `readPptx`, which returns slides, notes, theme colors and fonts, layouts with placeholder positions, and embedded pictures.

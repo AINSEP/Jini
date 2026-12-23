@@ -1,3 +1,19 @@
+## 0.7.47
+
+- Tool descriptions tell the model that approval cards appear on their own, so it stops writing "if an approval card appears".
+
+- External MCP servers: opening the add form moves focus into it and hides the second "Add server" button; Escape closes the form and keeps the draft; focus returns to the button on close.
+
+- Removing or turning off an external MCP server now closes its connection on the next reload, which stops a local server program without restarting the app. Calls still waiting on that server fail right away, and adding or turning it back on connects again. `readFrozenFederationToolNames` returns `null` for a removed connection.
+
+- Deleting an external MCP server no longer shows the restart notice when the server reports that no restart is needed.
+
+- Shorter descriptions for `search_tools`, `describe_tool`, `execute_delegated_tool` and `execute_readonly_delegated_tool`, which are sent with every model request. The command surface's gateway input schemas also no longer carry a repeated example.
+
+- A federated connection can set `toolListBudget` with `maxTools` and `maxBytes` to bound a paged `tools/list`. Without it the limits are unchanged: no tool count limit and 128 MiB.
+
+- Editing a source keeps the editor open and shows the reason when the save is refused, and the fields follow the draft (choosing an HTTP transport for an MCP server now shows its URL). The source list's update call resolves whether the save was stored and why not; the item card accepts fieldSpecsForDraft, and a port reports a refused write with updateError on the item it resolves.
+
 ## 0.7.46
 
 - A plugin tool called with a chat attachment ID that lacks its `attachment:` prefix now says so, instead of reporting the attachment as unavailable. The Spreadsheets tools and skill state the full form.

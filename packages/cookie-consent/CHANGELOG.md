@@ -1,5 +1,21 @@
 # @jini-ai/cookie-consent
 
+## 0.7.47
+
+- Consent can switch itself on. Pass `{ hasHeldItems }` to `resolveSiteConsentActivation`, `createSiteConsentConfig` or `readSiteConsentAuthoringSettings`: while the owner has made no on/off choice, a site with a held item is on and a clean site stays off. An owner's explicit on or off always wins, and leaving the option out keeps today's behaviour.
+
+- New `./site/cookie-list` export: `cookieListHtml` builds a cookie and service list for the privacy page from the consent policy. The features asset shows its date in the viewer's time zone.
+
+- Known trackers are held until consent, even when nobody declared them. A declared script for a listed host now gains that host's category, and with the banner off it stays paused (readiness code `KNOWN_TRACKER_PAUSED`) until `hostChoices` says `keep` (a kept tracker loads without asking, whatever category was declared); `heldWhenConsentOff: false` no longer releases it. The new `holdTrackerTags` helper (`@jini-ai/cookie-consent/site/hold-trackers`) holds pasted tracking tags in page HTML without changing their bytes.
+
+- Owner decisions about trackers are kept in the consent policy. The new service method `decideHost` records Keep, Ask or Remove for a known host and publishes it without changing whether consent is on and without publishing an unpublished draft. `ConsentConfig` gains `hostChoices` and `enabledSource`; `siteConsentEnabled` resolves an automatic on/off against the site's held items.
+
+- New `@jini-ai/cookie-consent/trackers` entry point: a list of known tracker hosts with their consent categories.
+
+- Consent no longer refuses a deployment or export. `deploymentCheck` only authorizes and returns null; the new `deploymentWarnings` method returns the problems for the owner to see. The `deploymentRefusal` port is now optional and unused.
+
+- Reject is offered beside Accept in every region, including opt-out, and the banner CSS locks both buttons to one size. The action buttons now take their font size from the banner, so a button-only font size in Custom CSS no longer applies to them.
+
 ## 0.7.20
 
 - Align the package version with the 0.7.20 release. No API changes.

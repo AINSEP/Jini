@@ -1,5 +1,13 @@
 # @jini-ai/http-kit
 
+## 0.7.47
+
+- The close-live-chat route also takes `chatIds`, `principalId` or `everyone: true`. Closing another person's chats is refused unless the host supplies `canCloseOthers`. A `principalId` in the body is now read, where it used to be ignored. `@jini-ai/daemon` exports `toLegacyWarmPeerRecord` for hosts that keep the older peer-turn record shape.
+
+- Looking up an installed plugin no longer reads every superseded revision on disk. A plugin with a readable shipped copy has only that copy indexed, and a plugin page file reads only the plugin it belongs to. A host that builds `findTrustedPluginPackages` itself should forward the new optional `pluginId`; passing the lifecycle's function through already does.
+
+- Plugin pages can opt into versioned page-file addresses with `versionedAssets`, served with an immutable private cache header. A request naming a revision other than the active one is refused.
+
 ## 0.7.45
 
 - Add `build-identity` entry points so a host can warn a person whose open tab runs older code than the server: an uncached route in `@jini-ai/http-kit/build-identity`, and `StaleBuildNotice` / `useBuildIdentity` in `@jini-ai/ui/build-identity`.

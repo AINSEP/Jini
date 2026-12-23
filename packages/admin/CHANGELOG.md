@@ -1,3 +1,61 @@
+## 0.7.47
+
+- Outline the conversation list's tick boxes clearly in light mode too.
+
+- Show the conversation list's delete button on touch screens, and use readable ink for its heading, search hint and active row.
+
+- Raise the default chat palette's muted, faint and danger colors to readable contrast.
+
+- Dialogs built on the media edit lifecycle no longer close on a click in their own padding or a drag that ends outside; a backdrop click does nothing once a field has been edited.
+
+- Empty Posts and Pages lists now have a create button, and the media edit dialog has a close button at its top right, styled by the new `screens/media/media.css`.
+
+- The remaining admin screens that fail to load now say what failed, show the server's reason and offer Try again (Plugins, Taxonomy, Menus, the menu editor, Analytics, the Database timeline, the visitor assistant's saved settings and cookie consent readiness). Email reads that had no Retry button now have one, and a refused read shows the server's code. `useCursorPages` has a new optional `reload` that reads the first page again.
+
+- A screen that fails to load now says what failed, shows the server's reason and offers Try again (Posts, Pages, the page editor, Media, Library documents, Collections, collection entries, Cookie Consent). Pass `LoadFailureNotice` from `@jini-ai/ui/panel-kit` as the optional kit component of the same name to match the rest of the host, and load `@jini-ai/ui/load-failure.css`; without it admin draws a plain box.
+
+- An agent plugin row no longer repeats its description when the details are open.
+
+- The Agent Plugin row eye button has a tooltip. `AgentPluginsPort` takes an optional `getAgentPluginFileContent`, which the package files viewer uses for files listed without text.
+
+- `navigate` with `replace` now keeps the entry's `history.state`, and hash-mode subscribers are notified even when the address was changed outside the router beforehand.
+
+- Sidebar customization takes `linksScroll: 'page'` to leave scrolling to the host page, and a `Checkbox` for the link list. The default checkboxes now carry the shared kit checkbox classes.
+
+- The Observability "Tool gaps" tab groups identical entries with a count and last-seen time, shows readable dates, keeps ids under a Details disclosure and reveals long lists with "Show more".
+
+- A CLI rescan in Settings or in the chat dock now reaches the other one, and other open tabs, at once. Before, the dock's model picker could keep its old list for up to 15 minutes.
+
+- `ChatFab` takes an opt-in `reserveSpace` prop that publishes `--jini-chat-fab-reserve` on the document root, so a page can add bottom padding and keep content clear of the button.
+
+- Hosts can now tell a message the person typed from one sent by code. `runContext` receives `origin`: `'composer'` only when the person typed and sent the words, `'programmatic'` for anything code wrote or sent, including a draft code filled and the person then edited. Treat an absent value as `'programmatic'`. `useComposerVoiceInput` now inserts transcripts with `composerHandle.insertDictation` when the composer has it, so microphone dictation counts as `'composer'`. `insertText` stays `'programmatic'`. A host that rewrites the person's own draft, for example to redact it before sending, can call `composer.setDraft(text, { keepOrigin: true })` to keep its origin.
+
+- New opt-in stylesheet `@jini-ai/chat/react/styles/conversation-list.css` styles the conversation list and title. The admin `dock.css` no longer repeats those rules: a host that loads it must now also import `@jini-ai/chat/react/styles/conversation-list.css`, before `dock.css`, to keep the same look.
+
+- Date cells in admin list tables carry a `date-cell` class, and `@jini-ai/ui/styles/admin.css` keeps them on one line.
+
+- The deployment overview now says "Not available yet" for the full-site option, in plain words, in every locale.
+
+- Trash can keep its registry in JSON files an app already has (`@jini-ai/cms/trash/adapters/file-registry`), read in place with no migration. The host passes `withFileLock` and `writeJsonFileAtomicAsync` from `@jini-ai/platform/fs` as `io`. Retention can be `"forever"`, so entries stay until someone deletes them permanently; the list tool then reports no removal date, and the admin trash screens show "Kept until deleted". `daysRemaining`, `trashDaysRemaining` and the trash page's `retentionDays` can now be `null`.
+
+- The Media library accepts a file dropped on it: the Upload dialog opens with that file, under the same size and type limits as the file button. Dropping a file elsewhere on the screen no longer navigates away.
+
+- A page that fails to load in the editor now shows the server's own message and code, and a page that does not exist says so, instead of only "failed to load page".
+
+- `useAssistantChats` takes an optional `pickConversation`, used when no last conversation is remembered (or the remembered one is gone). `pickNewestIdleConversation` is a ready picker. Without it an empty new chat opens, as before.
+
+- The post and page lists show about 20 characters of each title with an ellipsis. The full title appears in a tooltip on hover or keyboard focus, and a blank title reads "Untitled".
+
+- The sidebar collapse button shows a panel icon whose chevron points the way the panel will move, in place of a shape that read as code.
+
+- Sidebar: a group without a heading no longer shows "Ungrouped" while links can be reordered.
+
+- The taxonomy row menu takes keyboard focus when it opens, so arrow keys, Home, End and Escape work in a browser.
+
+- The external server tool picker now ticks every tool for a saved `*` grant, and keeps `*` on save unless a tool is unticked.
+
+- A widget's "where used" list now gives each source its own kind (`region`, `embed` or `field`) and, where the source can be read, its title, entry kind and slug. The widget editor shows the title with a link to the source instead of a bare id. Route hosts can pass `postRepo` to name posts and pages.
+
 ## 0.7.46
 
 - The slide, header and footer HTML boxes show their markup indented, one element per line. Opening a slide does not change its saved HTML. `prettifyHtml` moved to `@jini-ai/core/text`. It now also indents SVG shapes and keeps an empty element on one line. `@jini-ai/admin/pages/lib/prettify-html` still exports it.

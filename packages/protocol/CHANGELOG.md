@@ -1,3 +1,7 @@
+## 0.7.47
+
+- The `live_chat_status` event of an awake live chat now carries the `model` and `effort` the CLI process launched with, so a host can show what was used.
+
 ## 0.7.44
 
 - The chat shows the daemon's slow-run notice as a status that clears when output resumes or the run ends. A host that registers its own `slow_running` renderer keeps it. The notice no longer splits a sentence or resets the activity line.

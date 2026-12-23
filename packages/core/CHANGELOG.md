@@ -1,3 +1,53 @@
+## 0.7.47
+
+- A CLI rescan in Settings or in the chat dock now reaches the other one, and other open tabs, at once. Before, the dock's model picker could keep its old list for up to 15 minutes.
+
+- Export `redactCardNumbers`, which masks only Luhn-valid card numbers.
+
+- Deleting an external MCP server can now take effect without a restart: pass the optional `notifyRosterChanged` to `externalMcpDeleteRoute`. The delete response's `restartRequired` is `false` when that succeeds, so its type is now `boolean`.
+
+- `CommandHistoryStep` no longer refers to an unexported interface, so an app that exports a function returning it can emit declaration files.
+
+- Known trackers are held until consent, even when nobody declared them. A declared script for a listed host now gains that host's category, and with the banner off it stays paused (readiness code `KNOWN_TRACKER_PAUSED`) until `hostChoices` says `keep` (a kept tracker loads without asking, whatever category was declared); `heldWhenConsentOff: false` no longer releases it. The new `holdTrackerTags` helper (`@jini-ai/cookie-consent/site/hold-trackers`) holds pasted tracking tags in page HTML without changing their bytes.
+
+- Owner decisions about trackers are kept in the consent policy. The new service method `decideHost` records Keep, Ask or Remove for a known host and publishes it without changing whether consent is on and without publishing an unpublished draft. `ConsentConfig` gains `hostChoices` and `enabledSource`; `siteConsentEnabled` resolves an automatic on/off against the site's held items.
+
+- Add `describeChildExit`, which puts a child process's exit code or signal into plain words without guessing at the cause.
+
+- Agent detection now passes each model's `identityKind` and `resolvedId` to the admin, so the model picker lists an alias and the model it resolves to as one entry.
+
+- `@jini-ai/diagnostics/log-file` adds `createRotatingTextLogSink` for plain lines, with the same rotation, size limits and file permissions as the JSON sink. The JSON and incident sinks take `fields`, the host's own values, and store them redacted. `createPrivateKeyLineRedactor` is now also exported from `@jini-ai/core/redaction`.
+
+- Trash can keep its registry in JSON files an app already has (`@jini-ai/cms/trash/adapters/file-registry`), read in place with no migration. The host passes `withFileLock` and `writeJsonFileAtomicAsync` from `@jini-ai/platform/fs` as `io`. Retention can be `"forever"`, so entries stay until someone deletes them permanently; the list tool then reports no removal date, and the admin trash screens show "Kept until deleted". `daysRemaining`, `trashDaysRemaining` and the trash page's `retentionDays` can now be `null`.
+
+- The "Invalid command arguments" message now names the first three bad fields and what is wrong with each, then "And N more.". Received values are not included. `commandIssueSummary` is exported from `@jini-ai/core`.
+
+- Secret redaction no longer slows down badly on large text with many unclosed quotes (such as JSON that was cut short) or many `key=` labels in one unbroken run. What gets masked is unchanged.
+
+- `pageFromOverfetch` and `pageFromArray` take `maxBytes` to cut a page by output size as well as row count. Only whole rows are returned, with the cursor for the first one left out; a single row larger than the budget is returned alone.
+
+- A page action refused because no tab is bound to the run now uses the host's wording from `createLostFrontendBindings().wrap`: the lost-binding message, or `frontend_disconnected (retryable)`. The refusal explanation also survives a copied descriptor. The call is still refused. Hosts using `createFrontendControl` and `wrap` need both packages updated. An empty or non-string bind token now counts as no token, so it reads as a disconnected tab and not as a lost binding.
+
+- Members can be created and re-enabled: admin routes `memberCreateRoute` and `memberEnableRoute`, the `enableMember` write, and the `members_enable` agent tool.
+
+- A call to a tool with an object input schema that sends no input is now read as `{}` instead of being refused. `null`, arrays, strings and numbers are still refused, and missing required fields are still reported.
+
+- A failed OpenCode run now says why (usage limit, empty balance, sign-in) when OpenCode wrote the reason only to its own log.
+
+- Retired runtime ids are listed once, behind `isRetiredAgentId`, which the chat picker and the agent routes share.
+
+- Add `StorageFullError` (507, `INSUFFICIENT_STORAGE`, free and needed MB) and `assertFreeDiskSpace` in `@jini-ai/platform/fs`. `DatabaseDiskSpaceError` now extends it; its name, code, status and message are unchanged. `StorageFullError` also takes an optional `cause`, and `freeBytes` may be omitted when unknown; the message then leaves it out.
+
+- `createStreamingRedactor` takes `lines: true`, for output that may never end: each finished line is redacted and returned straight away, and a line longer than `maxHold` is cut with a visible `[cut]` marker. The default is unchanged.
+
+- `stripControlSequences` takes an optional `sgrOnly` flag that removes only colour and style sequences.
+
+- Approval cards show what is being approved. Without host details every argument is an open row (up to 12, then "N more fields" next to Details). With host details, long text they left out is added and other missing arguments are named. Values under secret-like names are replaced by their length, HTML messages show their text above the source, and only text that is entirely CSS rules is treated as CSS.
+
+- Registering a tool whose approval is `confirmation: 'policy'` without `applyApprovalPolicy` now logs a warning, because it runs with no approval card.
+
+- Files dropped inside folders now keep their relative path through upload and claim (`relativePath`), so same-named files stay apart. The upload route refuses absolute paths, `..` segments and control characters.
+
 ## 0.7.46
 
 - When an assistant uses a post or page id that does not exist, the error now says to look the id up with `content_post_list`.

@@ -1,3 +1,55 @@
+## 0.7.47
+
+- Add `@jini-ai/agent-plugins/site/bundled-selection`: `readBundledPluginSelection` validates a host's parsed bundled-plugin selection file (shipped packages, default-enabled and "soon" plugins, retired ids) and reports the offending row and field with a typed error. It imports nothing, so build scripts can use it.
+
+- The calendar can show read-only events supplied by the host: pass `hostEvents(range)` and `openHostEvent(id)` to `mountCalendar`. Without them nothing changes.
+
+- Calendar: day and week views have an hour axis, and dragging an event onto an hour moves it to that time. Month cells with more than two events show a "+N more" button that opens the day. View names follow the locale and can be replaced with `viewLabels`.
+
+- Changing or deleting a calendar event now needs its current title and start (`currentTitle`, `currentStart`), and is refused when they do not match. Changing a repeating remote event also needs `scope`.
+
+- Days from the previous and next month in the calendar month view now show their month.
+
+- The Gmail plugin can list, read and delete drafts, and attach a file to a draft when the host supplies a files port.
+
+- The mail send card lists attachments (name, type, size), and sending is refused when they differ from the approved review.
+
+- The refusal for a switched-off plugin now says to switch it on with the host's plugin tool, or ask the person when there is none, then try again. Hosts can supply their own wording with the new `inactiveMessage` option.
+
+- New `listInstalledAgentPluginSkills` returns the skills inside installed, active plugins (id, name, description, plugin), for a host to show.
+
+- The mail send card shows the message text, marks how much was cut when it is long, and says whether an HTML version exists and whether its text differs. Sending is refused when either differs from the approved review.
+
+- Office list pages: the PDF list keeps space around its search box and leaves out the page count when it is unknown, and the Docs and Spreadsheets lists draw the search icon inside the search box with matching name fields.
+
+- Office hosts can leave out features they do not have. `StickyBoardUi.tasksAvailable: false` hides the To-do conversion, and `createStickies` no longer requires `createTask` (converting then fails with `missing-capability`). `DocumentsUi.signingAvailable: false` shows PDFs with form filling and no signing, including no signing badges or wording in the PDF list. Both default to the previous behaviour.
+
+- Closing or reloading the tab, or closing the app window, no longer loses the last Docs, Slides or Spreadsheets edits. The Office page holds the window once and saves. If the save fails, the next close goes through. The Slides editor takes an optional `guardClose` port for this.
+
+- The spreadsheet page offers "Load latest version" when a save is refused as stale, and lists the unsaved cell values so they can be applied again.
+
+- The bundled guides now require Orc-BASH for every feature in React and Expo apps, in one `core/<feature>/` layout shared by web and phone.
+
+- Enabling a plugin no longer provisions a server that its own manifest names as an OAuth `proxyServer`, and turns off the row an earlier enable created for it. Hosts that sign in through the proxy pass `includeLoginProxyServers: true` to `createAgentPluginLifecycle`.
+
+- Looking up an installed plugin no longer reads every superseded revision on disk. A plugin with a readable shipped copy has only that copy indexed, and a plugin page file reads only the plugin it belongs to. A host that builds `findTrustedPluginPackages` itself should forward the new optional `pluginId`; passing the lifecycle's function through already does.
+
+- Plugin pages can opt into versioned page-file addresses with `versionedAssets`, served with an immutable private cache header. A request naming a revision other than the active one is refused.
+
+- The Recharts skill now says the provider draws several series, negative values, axis titles and number formats, so the assistant stops treating those charts as unsupported.
+
+- Deleting a schedule is now its own tool, `scheduler_delete`, marked destructive because the run history goes with it. `scheduler_cancel` only stops a run and requires `runId`. A host that lists tool names must add `scheduler_delete`.
+
+- `mountScheduler` takes `showRunLimits: false` to leave out the "Run limits and spending" section; the page then sends no limits or spending settings.
+
+- `mountScheduler` takes `locale` and `translate`, like the Office page. English is the default and Spanish is built in.
+
+- The default slide toolbar keeps Delete deck in the three-dots menu, away from Present. Slide HTML starts collapsed, and the packaged Slides list no longer repeats the page title on screen.
+
+- Spreadsheets can rank which columns predict a chosen column, and a rejected argument is now named in the error.
+
+- Web search now reports a search engine's human check as `SEARCH_HUMAN_CHECK` with plain text, instead of an unrecognized results page. It does not try to get past the check.
+
 ## 0.7.46
 
 - A plugin tool called with a chat attachment ID that lacks its `attachment:` prefix now says so, instead of reporting the attachment as unavailable. The Spreadsheets tools and skill state the full form.
