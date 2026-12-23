@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { readdir } from 'node:fs/promises';
+import { buildAgentPluginToolRegistrations } from '../../packages/agent-plugins/src/lifecycle/host-tools/skill-tool.js';
 import { PAGE_CAPABILITIES, NAVIGATION_CAPABILITIES } from '../../packages/agentic/src/core/page-capabilities.js';
 import { mailProviderAgentToolCatalog } from '../../packages/user-management/src/mail/status/provider-agent-tools.js';
 import { mailStatusAgentToolCatalog } from '../../packages/user-management/src/mail/status/agent-tools.js';
@@ -368,8 +369,28 @@ async function shippedSearchDescriptors(): Promise<ToolDescriptor[]> {
   return [...metadata.values()];
 }
 
+function guidanceDescriptors(): ToolDescriptor[] {
+  const pluginId = 'review-guide';
+  return buildAgentPluginToolRegistrations({
+    sources: [{
+      id: 'agent_plugin_review_guide',
+      pluginId,
+      archiveDigest: 'fixture',
+      description: 'Read review guidance.',
+      searchSummary: 'Audit accessibility and read a file for review.',
+      skills: [{ name: 'checklist', summary: '', markdown: '' }],
+      defaultSkillName: 'checklist',
+    }],
+    gate: { isCallable: async () => true },
+    withExtensionApprovalPolicy: ({ registration }) => registration,
+    ports: { permissions: { use: 'plugin.use' } },
+  }).map(({ descriptor }) => descriptor);
+}
+
 test('everyday requests rank the matching tool first', async () => {
-  const catalog = buildToolCatalogQuery(catalogInputs(await shippedSearchDescriptors()));
+  const [guidance] = guidanceDescriptors();
+  const catalog = buildToolCatalogQuery(catalogInputs([...await shippedSearchDescriptors(), guidance!]));
+  const idsFor = (query: string, limit: number) => catalog.search({ query }, { limit }).map(({ id }) => id);
   const requests = [
     ['what permissions exist', 'identity_policy_list_permissions'],
     ['save this API key', 'credential_save'],
@@ -385,6 +406,10 @@ test('everyday requests rank the matching tool first', async () => {
   for (const [query, expected] of requests) {
     expect.soft(catalog.search({ query }, { limit: 1 })[0]?.id, query).toBe(expected);
   }
-  expect(catalog.search({ query: 'what changes are waiting to be published' }, { limit: 2 }).map(({ id }) => id))
-    .toContain('admin.publish_content');
+  expect(idsFor('what changes are waiting to be published', 2)).toContain('admin.publish_content');
+  expect(idsFor('audit accessibility', 10)).toContain(guidance!.id);
+  expect(idsFor('access', 1000)).not.toContain(guidance!.id);
+  const fileHits = idsFor('read file', 1000);
+  expect(fileHits).toContain(guidance!.id);
+  expect(fileHits.indexOf('fs_read_file')).toBeLessThan(fileHits.indexOf(guidance!.id));
 });
