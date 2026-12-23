@@ -1,5 +1,6 @@
 import { agentHandleProps } from '@jini-ai/core/agent-handles';
 import { useT } from '../../../i18n/index.js';
+import type { SaveState } from '../../../panel-kit/hooks/settings-slice.helpers.js';
 
 export interface InstructionsTabProps {
   value: string;
@@ -12,6 +13,8 @@ export interface InstructionsTabProps {
    * field never stores a distinguishable "empty string" state.
    */
   onChange: (value: string | undefined) => void;
+  /** The persistence layer's current status for this field. */
+  saveStatus?: SaveState["status"];
   title?: string;
   description?: string;
   placeholder?: string;
@@ -22,15 +25,18 @@ export interface InstructionsTabProps {
   useTHook?: typeof useT;
 }
 
-/**
- * A plain textarea bound to a free-text "custom instructions" string.
- * Origin: the inline `instructions` tab body in `SettingsDialog.tsx` —
- * GENERIC, the simplest tab in the whole sweep (no state beyond the bound
- * value, no branching, no side effects).
- */
+const SAVE_STATUS_COPY = {
+  idle: '',
+  saving: 'Saving…',
+  saved: 'Saved',
+  error: 'Could not save instructions.',
+} as const;
+
+/** A textarea bound to a free-text custom instructions setting. */
 export function InstructionsTab({
   value,
   onChange,
+  saveStatus,
   title,
   description,
   placeholder,
@@ -64,6 +70,11 @@ export function InstructionsTab({
           onChange={(event) => onChange(event.target.value || undefined)}
           {...agentHandleProps({}, { base: agentHandle, ...({ role: 'field', label: resolvedTitle }) })}
         />
+        {saveStatus !== undefined && (
+          <p className="jini-hint" role="status" aria-atomic="true">
+            {saveStatus === 'idle' ? '' : t(SAVE_STATUS_COPY[saveStatus])}
+          </p>
+        )}
       </div>
     </section>
   );
