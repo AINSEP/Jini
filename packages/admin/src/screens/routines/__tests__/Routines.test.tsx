@@ -3,6 +3,7 @@ import { act, cleanup, render, renderHook, screen, waitFor, within } from "@test
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RoutineRow, RoutineSchedule } from "@jini-ai/core/contracts/site/routines";
+import type { RecurringSchedulePicker } from "@jini-ai/ui";
 import { createDictionaryTranslator } from "@jini-ai/core/text";
 import { projectRoutineRow } from "../project-routine-row.js";
 import { useRoutinesController, type RoutinesController, type RoutinesFocus, type RoutinesTimers } from "../Routines.hooks.js";
@@ -66,6 +67,12 @@ function routineFormKit(): RoutinesKit {
 }
 const useSchedulePicker: SchedulePickerHook = () => { throw new Error("picker UI is injected for this test"); };
 const translateForm = createDictionaryTranslator({ featureDictionary: { es: { "New routine": "Nueva rutina", Name: "Nombre", "Desktop notice": "Solo escritorio" } } });
+
+it("accepts ui's schedule picker as the kit's picker without a cast", () => {
+  // The type check is the assertion: it fails if the two hook shapes drift apart.
+  const asKitPicker = (picker: typeof RecurringSchedulePicker): RoutinesKit["RecurringSchedulePicker"] => picker;
+  expect(asKitPicker).toBeTypeOf("function");
+});
 
 it("creates a routine from labelled fields, keeping the prompt and normalizing default agent/model values", async () => {
   const user = userEvent.setup();
