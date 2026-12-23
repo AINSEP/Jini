@@ -35,7 +35,17 @@ export function LifecycleConfirmDialog(props: LifecycleConfirmDialogProps) {
         <p>
           {copy.body} (<strong>{contentType.label}</strong>)
         </p>
-        <span className="jini-editor-actions">
+        {/* Every confirm dialog keeps one order and place: Cancel first, the action last, both at the end of the row. */}
+        <span className="jini-editor-actions jini-confirm-dialog-actions">
+          <button
+            type="button"
+            className="jini-btn-secondary"
+            data-jini-autofocus={autoFocusCancel ? "" : undefined}
+            onClick={onCancel}
+            {...agentHandle({ handle: "lifecycle-cancel" }, { role: "button", label: "Close this dialog without changing the lifecycle" })}
+          >
+            {t({ key: "Cancel" })}
+          </button>
           {/* Deprecate is reversible (Reactivate exists) but access-affecting — `.jini-btn-warning`,
               same distinction as Users.tsx's Disable. Tombstone is not, per its own copy above
               ("not reversible from this screen") — `.jini-btn-danger`, matching Roles.tsx/redirects/react/pages/RedirectsPage.tsx's
@@ -52,15 +62,6 @@ export function LifecycleConfirmDialog(props: LifecycleConfirmDialogProps) {
             })}
           >
             {op === "deprecate" ? t({ key: "Deprecate" }) : t({ key: "Delete" })}
-          </button>
-          <button
-            type="button"
-            className="jini-btn-secondary"
-            data-jini-autofocus={autoFocusCancel ? "" : undefined}
-            onClick={onCancel}
-            {...agentHandle({ handle: "lifecycle-cancel" }, { role: "button", label: "Close this dialog without changing the lifecycle" })}
-          >
-            {t({ key: "Cancel" })}
           </button>
         </span>
     </Dialog>

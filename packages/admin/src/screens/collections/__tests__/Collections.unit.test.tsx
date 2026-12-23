@@ -650,6 +650,13 @@ describe("LifecycleConfirmDialog", () => {
     expect(screen.getByRole("button", { name: "Delete" })).toHaveClass("jini-btn-danger");
   });
 
+  it.each([["deprecate", "Deprecate"], ["tombstone", "Delete"]] as const)("puts Cancel before the %s action, like every other confirm dialog", (op, confirm) => {
+    renderCollections({ pendingLifecycle: { op, contentType: TYPE } });
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    expect(cancel.compareDocumentPosition(screen.getByRole("button", { name: confirm })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(cancel.parentElement).toHaveClass("jini-confirm-dialog-actions");
+  });
+
   it("confirming calls runLifecycle(contentType, op) then setPendingLifecycle(null)", async () => {
     const user = userEvent.setup();
     const c = renderCollections({ pendingLifecycle: { op: "deprecate", contentType: TYPE } });

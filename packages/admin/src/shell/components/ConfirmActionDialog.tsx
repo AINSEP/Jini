@@ -23,7 +23,8 @@ export function ConfirmActionDialog({ dialogRef, titleId, title, body, extra, on
         <h2 id={titleId}>{title}</h2>
         <p>{body}</p>
         {extra ? <p>{extra}</p> : null}
-        <span className="editor-actions">
+        {/* Same order and place as `ConfirmDialog`: Cancel first, the action last, both at the end of the row. */}
+        <span className="editor-actions confirm-dialog-actions">
           <button type="button" className="btn-secondary" autoFocus onClick={onCancel} {...agentHandle({ handle: cancelHandle }, { role: "button", label: cancelAgentLabel })}>
             {cancelText}
           </button>
