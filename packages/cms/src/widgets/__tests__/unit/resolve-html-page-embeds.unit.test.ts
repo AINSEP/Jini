@@ -77,11 +77,13 @@ describe("resolveHtmlPageEmbeds", () => {
     );
   });
 
-  it("shortens a very long unknown type in the warning", async () => {
-    const html = `<div data-embed-config='{"type":"${"x".repeat(200)}","id":"x"}'></div>`;
+  it.each([
+    ["x".repeat(41)], ["someone@example.test"], ["token-4f9a21"], ["two words"],
+  ])("does not copy an unknown type that is no plain name into the warning: %s", async (type) => {
+    const html = `<div data-embed-config='{"type":"${type}","id":"x"}'></div>`;
     await resolveHtmlPageEmbeds({ deps: await taxonomyDeps(), input: { workspaceId: WS, html } });
 
-    expect(warn).toHaveBeenCalledWith(expect.any(String), { type: "x".repeat(80), occurrences: 1 });
+    expect(warn).toHaveBeenCalledWith(expect.any(String), { type: "(not a plain type name)", occurrences: 1 });
   });
 
   it("names the page and the bad reference, and warns once per page+reference across renders", async () => {
