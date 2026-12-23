@@ -39,7 +39,7 @@ const time = (ms: number): Time => [Math.floor(ms / 1000), Math.round((ms % 1000
 
 /** The listed values that are known. Text goes through the masking rules. */
 function attributes(listed: Readonly<Record<string, unknown>>): Attributes {
-  return Object.fromEntries(Object.entries(listed).flatMap(([name, value]) => {
+  return Object.fromEntries(Object.entries(listed).flatMap(([name, value]): (readonly [string, string | number | boolean])[] => {
     if (typeof value === 'string') return [[name, redactSecrets({ input: value })] as const];
     return typeof value === 'number' || typeof value === 'boolean' ? [[name, value] as const] : [];
   }));
