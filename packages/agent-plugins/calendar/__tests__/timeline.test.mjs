@@ -96,7 +96,7 @@ test('the fragment lays out calendar and host events together, in time order and
 
 test('a short card keeps its title on its one line and in its accessible name', () => {
   const fragment = JSDOM.fragment(renderCalendarFragment({
-    today: '2026-03-03', view: 'day', timeZone: 'UTC',
+    today: '2026-03-03', view: 'day', timeZone: 'UTC', locale: 'en-GB',
     events: [timed('call', '2026-03-03T09:00:00Z', '2026-03-03T09:15:00Z'), timed('long', '2026-03-03T11:00:00Z', '2026-03-03T12:00:00Z')],
   }));
   const [short, long] = fragment.querySelectorAll('.jini-calendar__timed > .jini-calendar__entry');
