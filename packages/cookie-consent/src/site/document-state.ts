@@ -16,10 +16,10 @@ export type DocumentState = {
   refresh?: () => Promise<void>;
 };
 
-/** One read per minute per mounted site, including a retry after an unavailable publication. */
+/** Retry on the next request until a policy loads, then refresh at most once a minute. */
 export async function documentPolicy({ state }: { state: DocumentState | undefined }, _optional = {}): Promise<ConsentConfig | null> {
   if (!state) return null;
-  if (state.now() >= state.nextReadAt) {
+  if (!state.pending && (!state.policy || state.now() >= state.nextReadAt)) {
     // The refresh logs its own failure; visitors keep the last good policy.
     void state.refresh?.().catch(() => undefined);
   }
