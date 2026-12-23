@@ -491,3 +491,9 @@ export function applyApprovalPolicy<TDescription>(
     },
   }, optional) } });
 }
+
+/** Model-facing receipt for a person declining a write before it ran. Saved cards also read the
+ * cancellation marker to show the person's decision after reload. */
+export function declinedConfirmationResult(): { cancelled: true; note: string } {
+  return { cancelled: true, note: 'The user cancelled. Nothing was changed.' };
+}

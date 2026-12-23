@@ -9,7 +9,7 @@ export type { IconName } from './components/Icon.js';
 export { ChatSettingsDialog } from './components/ChatSettingsDialog.js';
 export { ChatSettingsSegmented } from './components/ChatSettingsSegmented.js';
 export { useChatSettingsDialog } from './components/ChatSettingsDialog.hooks.js';
-export type { ChatAlwaysOnPort, ChatHistoryCompactionPort, ChatMultipleAgentsPort, ChatPermissionsPort, ChatSettingsSection, ChatSettingsTab, ChatStopOnExitPort } from './components/ChatSettingsDialog.hooks.js';
+export type { ChatAlwaysOnPort, ChatHistoryCompactionPort, ChatMemoryPort, ChatMultipleAgentsPort, ChatPermissionsPort, ChatSettingsSection, ChatSettingsTab, ChatStopOnExitPort } from './components/ChatSettingsDialog.hooks.js';
 export { HISTORY_COMPACTION_INFO } from '../core/history-compaction.js';
 // ChatTransport is a framework-free port owned by chat/core. This compatibility re-export
 // preserves existing imports; new hosts should import the port from chat/core directly.
@@ -397,6 +397,7 @@ export type {
 
 export { createBrowserComposerHistoryStorage } from './hooks/composer-history-storage.js';
 export { createBrowserChatQueueStorage, type ChatQueueStoragePort } from './features/chat-pane/hooks/queue-storage.js';
+export { createChatQueueMemory, type ChatQueueMemory } from './features/chat-pane/hooks/queue-memory.js';
 export type { ComposerHistoryStoragePort } from '../core/composer-history.js';
 
 // ChatPane consumers share the same redaction and draft/preview state owners.

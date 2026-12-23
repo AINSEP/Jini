@@ -118,6 +118,7 @@ export {
   expandBatchContexts, createBatchApprovalHandler, applyApprovalPolicy,
   type AccessApprovalResource, type AccessApprovalDescription, type ApprovalPlan, type ApprovalAnswer,
   type RememberedApprovalPort, type ApprovalContextPort, type ApprovalSteps,
+  declinedConfirmationResult,
 } from "./approval.js";
 export * from './target-scope.js';
 

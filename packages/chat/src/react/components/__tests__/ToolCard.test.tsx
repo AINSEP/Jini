@@ -761,6 +761,19 @@ describe('ToolCard', () => {
       expect(screen.queryByTitle('Done')).toBeNull();
     });
 
+    it('shows a declined call as cancelled, not done', () => {
+      const content = JSON.stringify({ executed: false, cancelled: true, note: 'The user cancelled. Nothing was changed.' });
+      render(<ToolCard use={{ kind: 'tool_use', id: 'rb-no', name: 'CustomTool', input: {} }} result={{ kind: 'tool_result', toolUseId: 'rb-no', content }} runSucceeded />);
+      expect(screen.getByTitle('Cancelled')).toHaveClass('jini-op-status-declined');
+      expect(screen.queryByTitle('Done')).toBeNull();
+    });
+
+    it('keeps the done badge when a tool returns a cancelled thing of its own', () => {
+      const content = JSON.stringify({ cancelled: true, orderId: 5 });
+      render(<ToolCard use={{ kind: 'tool_use', id: 'rb-own', name: 'CustomTool', input: {} }} result={{ kind: 'tool_result', toolUseId: 'rb-own', content }} runSucceeded />);
+      expect(screen.getByTitle('Done')).toBeInTheDocument();
+    });
+
     it('shows an error badge with the result content as the title when the result errored', () => {
       render(<ToolCard use={{ kind: 'tool_use', id: 'rb2', name: 'CustomTool', input: {} }} result={{ kind: 'tool_result', toolUseId: 'rb2', content: 'bad things happened', isError: true }} />);
       expect(screen.getByTitle('bad things happened')).toBeInTheDocument();

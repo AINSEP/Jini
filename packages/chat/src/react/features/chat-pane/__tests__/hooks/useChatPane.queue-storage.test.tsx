@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest';
 import type { ChatMessage } from '../../../../../core/messages.js';
 import { createFakeChatTransport } from '../../../../hooks/testing/fake-transport.js';
 import { createBrowserChatQueueStorage, type ChatQueueStoragePort } from '../../hooks/queue-storage.js';
-import { acceptedInputEvent } from '../../../../../core/accepted-input.js';
+import { acceptedInputEvent, acceptedInputUserEvent } from '../../../../../core/accepted-input.js';
 import { useChatPane, type UseChatPaneOptions } from '../../hooks/useChatPane.hooks.js';
 
 function open(queueStorage: ChatQueueStoragePort, options: Partial<UseChatPaneOptions> = {}) {
@@ -50,6 +50,20 @@ it('restores only unsent text by conversation and never auto-flushes it, even af
   expect(next.transport.calls).toHaveLength(3);
   expect(next.transport.calls.at(-1)?.input.history.at(-1)?.content).toBe('another');
   expect(storage.read({ conversationId: 'queue-a' })).toBeNull();
+});
+
+it('keeps a message submitted behind a host Stop held after a reload', async () => {
+  const storage = createBrowserChatQueueStorage({ prefix: 'stopped-reload' });
+  const first = open(storage);
+  first.transport.stopRun = () => new Promise<void>(() => {});
+  await first.send('start');
+  act(() => { void first.result.current.conversation.cancelAndWait().catch(() => {}); });
+  await first.send('after the stop');
+  first.unmount();
+
+  const next = open(storage);
+  expect(next.result.current.queuedMessages).toMatchObject([{ text: 'after the stop', restored: true }]);
+  expect(next.transport.calls).toHaveLength(0);
 });
 
 it.each([true, false])('continues sending from memory when storage fails (blocked read: %s)', async blocked => {
@@ -203,6 +217,19 @@ it('drops restored inputs already in the transcript and keeps a collision with d
   ]);
   expect(JSON.parse(storage.read()!)).toEqual([{ id: 'collision', text: 'unsent text' }]);
   expect(pane.transport.calls).toHaveLength(0);
+});
+
+it('retires restored inputs that a joined send delivered under its own bubble id', () => {
+  const entries = [{ id: 'one', text: 'first' }, { id: 'two', text: 'second' }];
+  const storage = memoryStorage(entries);
+  const pane = open(storage);
+  const events = entries.map(input => acceptedInputUserEvent({ input }, { receipt: 'accepted' }));
+  const bubble = { id: 'joined', role: 'user' as const, content: 'first\n\nsecond', events };
+  act(() => pane.result.current.conversation.setMessages([{ ...bubble, inputPending: true }]));
+  expect(pane.result.current.queuedMessages).toHaveLength(2);
+  act(() => pane.result.current.conversation.setMessages([bubble]));
+  expect(pane.result.current.queuedMessages).toEqual([]);
+  expect(storage.read()).toBeNull();
 });
 
 it('retires a restored input when the transcript arrives after the queue', () => {

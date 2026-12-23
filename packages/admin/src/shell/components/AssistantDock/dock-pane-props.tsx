@@ -35,6 +35,7 @@ export function chatPaneSessionProps({ dock, deps }: Parameters<typeof DockChatP
         // when they hold a value — see `optionalChatPaneProps`. Recent prompt recall
         // (`composerHistoryScope`) is local to this signed-in admin, including in a new chat.
         ...optionalChatPaneProps({ agents: agentsPlaceholder, conversationId: chats.activeId, refreshSignal, composerHistoryScope: principalId }),
+        ...(chats.queueMemory === undefined ? {} : { queueMemory: chats.queueMemory }),
         // The Local CLI / API · BYOK row (`AgentRuntimePicker`, `@jini-ai/chat`) — previously
         // hardcoded to `executionMode: 'local'` / `apiModeAvailable: false` (never passed at all),
         // which made "API · BYOK" permanently disabled with a "not configured" label that was

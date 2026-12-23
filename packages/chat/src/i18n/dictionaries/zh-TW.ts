@@ -1,6 +1,12 @@
 import type { ChatDictionary } from './en.js';
 
 export const ZH_TW: ChatDictionary = {
+  "Approve: {target}": "核准：{target}",
+  "Deny: {target}": "拒絕：{target}",
+  "Could not send your decision for {target}.": "無法傳送你對 {target} 的決定。",
+  "Reply length limit reached": "回覆已達長度上限",
+  "Use memory": "使用記憶",
+  "Applies to the next message in this chat.": "從這個聊天室的下一則訊息開始生效。",
   "(no return value)": "(無傳回值)",
   "A confirmation is pending human response: \"{title}\". Buttons: {actions}.": "等待人工確認：「{title}」。按鈕：{actions}。",
   "A newer message answered this": "已有較新的訊息回答此問題",

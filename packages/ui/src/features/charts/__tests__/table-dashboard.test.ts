@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { ChartSpec } from '@jini-ai/core/contracts/charts';
 import { renderChartTable } from '../table.js';
 import { chartSpecSchema } from '../contract.js';
+import { chartSpecPropsSchema } from '../wire.js';
 import { expectDashboardTable } from '../../interactive-ui/__tests__/dashboard-table-expectations.js';
 
 const LONG_NAME = 'Spring launch - prospecting - lookalike 3% - EU';
@@ -33,7 +34,7 @@ describe('chart data-table fallback dashboard look', () => {
   it('injects the shared stylesheet next to the element and meets the dashboard contract', () => {
     const element = renderInto(spec);
     expect(document.head.querySelectorAll('style[data-jini-data-table-styles]')).toHaveLength(1);
-    const firstRow = element.querySelector('tbody tr')!;
+    const firstRow = element.querySelector<HTMLTableRowElement>('tbody tr')!;
     expectDashboardTable({
       frame: element,
       numericCell: firstRow.children[1],
@@ -71,4 +72,26 @@ describe('chart data-table fallback dashboard look', () => {
   it('draws no footer when the spec has no totals', () => {
     expect(renderInto({ ...spec, totals: undefined }).querySelector('tfoot')).toBeNull();
   });
+});
+
+it('validates and presents explicit date, currency and missing-value meanings', () => {
+  const chart: ChartSpec = {
+    kind: 'bar', categoryKey: 'day', series: [{ key: 'cost' }, { key: 'rate' }],
+    data: [{ day: '2026-02-03', cost: -12.5 }],
+    totals: { cost: -12.5, rate: 1 },
+    format: { locale: 'en-US' },
+    columns: {
+      day: { meaning: { kind: 'date' } },
+      cost: { meaning: { kind: 'currency', code: 'USD' } },
+      rate: { meaning: { kind: 'percent', scale: 'whole' }, missing: 'gap' },
+    },
+  };
+  expect(chartSpecPropsSchema.safeParse({ spec: chart }).success).toBe(true);
+  expect(chartSpecPropsSchema.safeParse({ spec: {
+    ...chart, columns: { cost: { meaning: { kind: 'currency', code: 'dollars' } } },
+  } }).success).toBe(false);
+  const table = renderInto(chart);
+  const row = table.querySelector<HTMLTableRowElement>('tbody tr')!;
+  expect(Array.from(row.cells, cell => cell.textContent)).toEqual(['Feb 3, 2026', '-$12.50', '–']);
+  expect(Array.from(table.querySelectorAll('tfoot th, tfoot td'), cell => cell.textContent)).toEqual(['Total', '-$12.50', '1%']);
 });

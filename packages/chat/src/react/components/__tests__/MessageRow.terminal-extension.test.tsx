@@ -79,7 +79,7 @@ it('shows an output-limit notice below the saved partial answer', () => {
     events: event ? [{ kind: 'usage', outputTokens: 7 }, event] : [] }} showUsageLine />);
   expect(screen.getByText('Partial answer.')).toBeInTheDocument();
   expect(screen.getByRole('status')).toHaveTextContent('The response reached its output limit.');
-  expect(screen.getByRole('note')).toHaveTextContent('Interrupted');
+  expect(screen.getByRole('note')).toHaveTextContent('Reply length limit reached');
 });
 
 it('explains a process exit in plain words and copies the recorded diagnostics', async () => {

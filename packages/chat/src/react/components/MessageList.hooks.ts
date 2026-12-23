@@ -61,7 +61,7 @@ export function useMessageListAutoScroll(
   // `scrollTop` at the previous `scroll` event — `nextStickToBottom` needs the direction of travel.
   // Only scroll events write it (a browser fires one for programmatic scrolls too). Starts at
   // Infinity, "no position seen yet", so a first event away from the bottom unsticks as it always did.
-  const lastScrollTopRef = useRef(Number.POSITIVE_INFINITY);
+  const lastScrollRef = useRef({ top: Number.POSITIVE_INFINITY, height: undefined as number | undefined });
   // State mirror of `!stickToBottomRef.current` for the "Jump to latest" button; the ref stays the
   // source of truth for the scroll effects, which must not wait for a render.
   const [awayFromLatest, setAwayFromLatest] = useState(false);
@@ -124,8 +124,12 @@ export function useMessageListAutoScroll(
 
   const onScroll = (event: UIEvent<HTMLElement>) => {
     const el = event.currentTarget;
-    stickToBottomRef.current = nextStickToBottom(el, { wasSticking: stickToBottomRef.current, previousScrollTop: lastScrollTopRef.current });
-    lastScrollTopRef.current = el.scrollTop;
+    stickToBottomRef.current = nextStickToBottom(el, {
+      wasSticking: stickToBottomRef.current,
+      previousScrollTop: lastScrollRef.current.top,
+      previousScrollHeight: lastScrollRef.current.height ?? el.scrollHeight,
+    });
+    lastScrollRef.current = { top: el.scrollTop, height: el.scrollHeight };
     setAwayFromLatest(!stickToBottomRef.current);
     setScrollable(hasOverflow(el));
   };

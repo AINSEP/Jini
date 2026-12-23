@@ -1,12 +1,12 @@
 /** Accepted composer input has one identity across optimistic display, replay and recall. */
 import { omitKeys } from '@jini-ai/core/records';
-import type { ChatMessageOrigin } from './message-origin.js';
+import type { ChatInputProvenance, ChatMessageOrigin } from './message-origin.js';
 import { questionAnswerFromResult, questionAnswerLabel } from './question-answer.js';
 import type { ChatAttachment, ChatMessage } from './messages.js';
 import { MID_RUN_USER_MESSAGE_EVENT_NAME } from './turn-usage.js';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
-export interface AcceptedChatInput {
+export interface AcceptedChatInput extends ChatInputProvenance {
   id: string;
   text: string;
   /** Who wrote the words; absent (and in every older record) means `'programmatic'`. */

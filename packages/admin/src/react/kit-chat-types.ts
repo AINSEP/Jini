@@ -176,6 +176,7 @@ export interface AssistantChatsPort {
 }
 export interface UseAssistantChats {
   conversations: AssistantConversation[]; activeId: string | null; paneKey: string; initialMessages: ChatMessage[];
+  queueMemory?: import('./kit-chat-component-types.js').KitChatQueueMemory;
   select: (required: { id: string }, optional?: Record<string, never>) => void;
   create: (required: Record<string, never>, optional?: Record<string, never>) => Promise<void>;
   remove: (required: { id: string }, optional?: Record<string, never>) => Promise<void>;

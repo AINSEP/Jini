@@ -87,6 +87,8 @@ export interface UseStoredConversations<TSummary extends ConversationSummaryLike
    * (`../../hooks/assistant-chats-contracts.ts`), which found this the hard way.
    */
   paneKey: string;
+  /** Pass to `ChatPane`'s `queueMemory`: the pane is remounted per chat, so queued messages wait here. */
+  queueMemory?: import('../chat-pane/hooks/queue-memory.js').ChatQueueMemory;
   /** Messages to seed the pane with. Changes identity only on a real conversation switch. */
   initialMessages: ChatMessage[];
   select: (id: string) => void;

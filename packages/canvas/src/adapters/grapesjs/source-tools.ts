@@ -3,7 +3,7 @@ import {
 } from '../../html-editor/editor-blocks.js';
 import { serializeEditorSource as serialize } from '../../html-editor/editor-serialization.js';
 import { registerProtectedElementType as register } from '../../html-editor/protected-elements.js';
-import { parse5SourceRanges } from './source-ranges.js';
+import { parse5SourceRanges } from '../parse5/source-ranges.js';
 
 export function detectEditorBlocks(required: { html: string }, optional: Parameters<typeof detect>[1] = {}): ReturnType<typeof detect> {
   return detect({ ...required, sourceRanges: parse5SourceRanges }, optional);

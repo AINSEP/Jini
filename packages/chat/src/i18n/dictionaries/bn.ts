@@ -1,6 +1,12 @@
 import type { ChatDictionary } from './en.js';
 
 export const BN: ChatDictionary = {
+  "Approve: {target}": "অনুমোদন করুন: {target}",
+  "Deny: {target}": "প্রত্যাখ্যান করুন: {target}",
+  "Could not send your decision for {target}.": "{target} সম্পর্কে আপনার সিদ্ধান্ত পাঠানো যায়নি।",
+  "Reply length limit reached": "উত্তর দৈর্ঘ্যের সীমায় পৌঁছেছে",
+  "Use memory": "মেমরি ব্যবহার করুন",
+  "Applies to the next message in this chat.": "এই চ্যাটের পরের বার্তা থেকে প্রযোজ্য।",
   "(no return value)": "(কোনো ফেরত মান নেই)",
   "A confirmation is pending human response: \"{title}\". Buttons: {actions}.": "নিশ্চিতকরণ ব্যবহারকারীর উত্তরের অপেক্ষায় আছে: “{title}”। বোতাম: {actions}।",
   "A newer message answered this": "একটি নতুন বার্তায় এর উত্তর দেওয়া হয়েছে",

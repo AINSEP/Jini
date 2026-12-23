@@ -159,7 +159,7 @@ describe('withBatchInput item mode', () => {
     expect(invokeTool.mock.calls.map(([required]) => required.input)).toEqual([{ path: 'shared', count: 1 }, { path: 'own', count: 7 }]);
     expect(invokeTool.mock.calls.map(([, optional]) => optional?.batchItem)).toEqual([0, 1]);
     expect(result).toEqual({
-      batch: true, outcome: 'completed', total: 2, succeeded: 2, failed: 0,
+      batch: true, outcome: 'completed', total: 2, succeeded: 2, declined: 0, failed: 0,
       results: [
         { index: 0, ok: true, result: { echoed: { path: 'shared', count: 1 } } },
         { index: 1, ok: true, result: { echoed: { path: 'own', count: 7 } }, notes: ['count: string→integer'] },
@@ -196,10 +196,26 @@ describe('withBatchInput item mode', () => {
     const wrapped = withBatchInput({ registration: registrationWith(), tool: { toolId: 'edit' } });
     const output = await wrapped.handler(context({ items: [{ path: 'a', count: '7' }, { path: 'b', count: '8' }] }), { invokeTool });
     expect(output).toEqual({
-      batch: true, outcome: 'error', isError: true, total: 2, succeeded: 0, failed: 2,
+      batch: true, outcome: 'error', isError: true, total: 2, succeeded: 0, declined: 0, failed: 2,
       results: [
         { index: 0, ok: false, error: 'Locked', notes: ['count: string→integer'] },
         { index: 1, ok: false, error: 'Already edited', result: refusal, notes: ['count: string→integer'] },
+      ],
+    });
+  });
+
+  it('counts a declined item separately from completed work and failures', async () => {
+    const cancelled = { executed: false, cancelled: true };
+    const invokeTool = vi.fn<Invoke>().mockResolvedValueOnce('done').mockResolvedValueOnce(cancelled)
+      .mockRejectedValueOnce(new ToolInputError({ message: 'Locked' }));
+    const wrapped = withBatchInput({ registration: registrationWith(), tool: { toolId: 'edit' } });
+    const output = await wrapped.handler(context({ items: [{ path: 'a' }, { path: 'b' }, { path: 'c' }] }), { invokeTool });
+    expect(output).toEqual({
+      batch: true, outcome: 'partial_failure', total: 3, succeeded: 1, declined: 1, failed: 1,
+      results: [
+        { index: 0, ok: true, result: 'done' },
+        { index: 1, ok: false, error: 'The person declined the item.', result: cancelled },
+        { index: 2, ok: false, error: 'Locked' },
       ],
     });
   });
@@ -211,7 +227,7 @@ describe('withBatchInput item mode', () => {
 
     const { content, ...summary } = result as { content: unknown[] };
     expect(summary).toEqual({
-      batch: true, outcome: 'completed', total: 1, succeeded: 1, failed: 0,
+      batch: true, outcome: 'completed', total: 1, succeeded: 1, declined: 0, failed: 0,
       results: [{ index: 0, ok: true, result: { content: [{ type: 'text', text: '{"id":"m1"}' }] } }],
     });
     expect(JSON.stringify(summary)).not.toContain('PIXELS');
@@ -230,7 +246,7 @@ describe('withBatchInput item mode', () => {
     expect(output.content.filter(block => block.type === 'image')).toHaveLength(4);
     const summary = JSON.parse(output.content[0]!.text!);
     expect(summary.results).toEqual(output.results);
-    expect(summary).toMatchObject({ batch: true, total: 6, succeeded: 6, failed: 0 });
+    expect(summary).toMatchObject({ batch: true, total: 6, succeeded: 6, declined: 0, failed: 0 });
   });
 
   it('bounds preview bytes without dropping saved results or later small previews', async () => {
@@ -256,7 +272,7 @@ describe('withBatchInput item mode', () => {
     const result = await wrapped.handler(context({ items: [{ path: 'forbidden' }, { path: 'boom' }, { path: 'fine' }] }), { invokeTool });
 
     expect(result).toEqual({
-      batch: true, outcome: 'partial_failure', total: 3, succeeded: 1, failed: 2,
+      batch: true, outcome: 'partial_failure', total: 3, succeeded: 1, declined: 0, failed: 2,
       results: [
         { index: 0, ok: false, error: 'path is outside the window' },
         { index: 1, ok: false, error: 'plain string failure' },
@@ -284,7 +300,7 @@ describe('withBatchInput item mode', () => {
     const wrapped = withBatchInput({ registration: registrationWith(), tool: { toolId: 'edit' } });
     const result = await wrapped.handler(context({ items: [{ path: 'a' }, { path: 'b' }] }));
     expect(result).toMatchObject({
-      outcome: 'error', isError: true, succeeded: 0, failed: 2,
+      outcome: 'error', isError: true, succeeded: 0, declined: 0, failed: 2,
       results: [0, 1].map(index => ({ index, ok: false, error: 'edit: batch items require the gated ToolExecutor invocation port' })),
     });
   });
@@ -471,7 +487,7 @@ it('uses the tool’s configured plan mode unless the caller explicitly requests
     return input;
   });
   await expect(items.handler(context(options), { invokeTool })).resolves.toEqual({
-    batch: true, outcome: 'completed', total: 2, succeeded: 2, failed: 0,
+    batch: true, outcome: 'completed', total: 2, succeeded: 2, declined: 0, failed: 0,
     results: [{ index: 0, ok: true, result: { path: 'first' } }, { index: 1, ok: true, result: { path: 'second' } }],
   });
   expect(invokeTool.mock.calls.map(([request]) => request)).toEqual([
