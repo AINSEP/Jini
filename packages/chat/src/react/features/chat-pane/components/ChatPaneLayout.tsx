@@ -105,6 +105,7 @@ interface ChatPaneTranscriptProps {
   sendingLabel: ChatPaneProps['sendingLabel'];
   renderMessageActions: ChatPaneProps['renderMessageActions'];
   onForkFromMessage: ChatPaneProps['onForkFromMessage'];
+  onRetryToolCall: ChatPaneProps['onRetryToolCall'];
   approvalCardsByMessageId: ChatPaneProps['approvalCardsByMessageId'];
   messageNotices: ChatPaneProps['messageNotices'];
   onContinueRun: (() => void) | undefined;
@@ -122,7 +123,7 @@ interface ChatPaneTranscriptProps {
 
 function ChatPaneTranscript({
   pane,
-  sendingLabel, renderMessageActions, onForkFromMessage, approvalCardsByMessageId, messageNotices,
+  sendingLabel, renderMessageActions, onForkFromMessage, onRetryToolCall, approvalCardsByMessageId, messageNotices,
   onContinueRun,
   emptyState,
   embed,
@@ -146,7 +147,7 @@ function ChatPaneTranscript({
   return (
     <MessageList
       messages={pane.conversation.messages}
-      {...definedProps({ source: { sendingLabel, renderMessageActions, approvalCardsByMessageId, messageNotices, onFork: bindFork({ onForkFromMessage, sessionId: pane.conversation.conversationId }) } })}
+      {...definedProps({ source: { sendingLabel, onRetryToolCall, renderMessageActions, approvalCardsByMessageId, messageNotices, onFork: bindFork({ onForkFromMessage, sessionId: pane.conversation.conversationId }) } })}
       isStreaming={pane.conversation.isStreaming}
       scrollIntent={pane.conversation.scrollIntent}
       onScrolled={pane.conversation.acknowledgeScroll}
@@ -201,7 +202,7 @@ export function ChatPaneLayout({ p, pane, surface, runtimeView, base, unavailabl
           emptyState={p.emptyState} embed={surface.embed}
           suggestions={p.suggestions} onSelectSuggestion={selectSuggestion} pendingPrompts={pendingPrompts}
           projectFileNameSet={projectFileNameSet} toolCallDisplay={p.toolCallDisplay}
-          showUsageLine={p.showUsageLine} showThinking={p.showThinking} renderMessageActions={p.renderMessageActions} onForkFromMessage={p.onForkFromMessage} t={t} />
+          showUsageLine={p.showUsageLine} showThinking={p.showThinking} renderMessageActions={p.renderMessageActions} onForkFromMessage={p.onForkFromMessage} onRetryToolCall={p.onRetryToolCall} t={t} />
         <ChatPaneControls p={p} pane={pane} surface={surface} runtimeView={runtimeView} base={base}
           unavailable={unavailable} fileDrop={fileDrop} inventory={inventory} t={t} slots={slots}
           composerPlaceholder={composerPlaceholder} selectSuggestion={selectSuggestion} controlsRef={controlsRef} />
