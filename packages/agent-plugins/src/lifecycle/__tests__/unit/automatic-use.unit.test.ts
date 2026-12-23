@@ -327,6 +327,17 @@ it('50 enabled plugins each have a load row, bulk-load nothing, and all remain u
   expect(f.publish.mock.calls.at(-1)?.[0].plugins).toHaveLength(50);
 });
 
+it('a very large catalog stops adding full rows but still names every plugin', async () => {
+  const f = fixture();
+  const ids = Array.from({ length: 200 }, (_, index) => `match-${index}`);
+  f.ports.list = async () => ids.map(id => plugin(id));
+  f.ports.rank = () => [];
+  const note = await f.controller.prepare({ query: 'unrelated', loaded: ['pinned'] });
+  expect(note.length).toBeLessThan(8 * 1024 + 200 * 'match-199, '.length + 200);
+  expect(note).toContain('Also enabled (load by id the same way): ');
+  for (const id of ids) expect(note).toMatch(new RegExp(`\\b${id}\\b`));
+});
+
 it('a guarded capability loads only its providers after a note, never other relevant plugins', async () => {
   const f = fixture();
   f.ports.list = async () => [plugin('tovu-theme'), { ...plugin('other-topic'), provides: ['other'] }];
