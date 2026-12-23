@@ -5,6 +5,7 @@ import type { ToolMetadata } from './tool-metadata-types.js';
 interface CatalogRow {
   readonly id: string; readonly description: string; readonly inputSchema?: unknown;
   readonly purpose?: string;
+  readonly searchPhrases?: readonly string[];
   readonly keywords?: string; readonly usageNotes?: string;
 }
 
@@ -21,7 +22,7 @@ export function createMemoryCatalog<Row extends CatalogRow>(
   const index = createToolSearchIndex({ rows }, { engine });
   const byId = new Map(rows.map(entry => [entry.id, entry]));
   const hitOf = (entry: Row, score: number) => {
-    const { inputSchema: _schema, keywords: _keywords, usageNotes: _notes, purpose, ...hit } = entry;
+    const { inputSchema: _schema, keywords: _keywords, usageNotes: _notes, searchPhrases: _phrases, purpose, ...hit } = entry;
     return { ...hit, description: toolSearchHitText({ purpose, description: entry.description }), score };
   };
   return {

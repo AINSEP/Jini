@@ -14,6 +14,7 @@ import { readJsonBody } from './request-body.js';
 import { ClientFacingError } from './client-facing-error.js';
 import { httpFallbackCopy, internalErrorMessage } from './failure-copy.js';
 import type { Result } from './result.js';
+import { isRouteReply } from './route-reply.js';
 
 /**
  * The normalized shape of a raw HTTP request handed to a route's `parse` function: body, query,
@@ -509,6 +510,12 @@ function finalAnswer<I, O, D, C>({ spec, result, request }: { readonly spec: Jso
   // internal error if the socket rejects the write.
   if (request.signal.aborted) return tag({ response: new Response(null, { status: CLIENT_CLOSED_STATUS }), verdict: CANCELLED });
   if (!result.ok) return errorTagged({ error: result.error, method: spec.method }, { host });
+  const candidate = { value: result.value };
+  if (isRouteReply(candidate)) {
+    const { status, headers = {}, body } = candidate.value;
+    const response = body === undefined ? new Response(null, { status, headers }) : jsonResponse({ status, body }, { headers });
+    return tag({ response, verdict: COMPLETED });
+  }
   return tag({ response: jsonResponse({ status: spec.successStatus ?? 200, body: result.value }), verdict: COMPLETED });
 }
 

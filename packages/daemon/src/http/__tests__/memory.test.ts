@@ -648,6 +648,18 @@ describe('memoryRoutes — every route end to end on a route table', () => {
     expect(await send(deps, 'GET', '/api/memory/tree')).toEqual({ status: 200, body: { enabled: true, rootDir: '/data/notes', tree: [] } });
   });
 
+  it('refuses a duplicate note and returns 200 when its replacement is explicit', async () => {
+    const notes = makeNoteStore();
+    const deps = makeDeps({ notes });
+    const input = { name: entry.name, type: entry.type, body: 'replacement' };
+    expect(await send(deps, 'POST', '/api/memory', input)).toMatchObject({ status: 409, body: { error: { code: 'CONFLICT' } } });
+    expect(notes.upsertEntry).not.toHaveBeenCalled();
+    expect(await send(deps, 'POST', '/api/memory', { ...input, replace: true })).toMatchObject({
+      status: 200, body: { entry: { id: entry.id, body: input.body } },
+    });
+    expect(notes.upsertEntry).toHaveBeenCalledExactlyOnceWith({ dataDir: deps.dataDir, input: { ...input, id: entry.id } });
+  });
+
   it('serves entry CRUD end to end: create, read, update, delete, each forwarding the real parsed body to the note store', async () => {
     const notes = makeNoteStore();
     const deps = makeDeps({ notes });

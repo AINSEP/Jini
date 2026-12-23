@@ -12,7 +12,7 @@
  *
  * @example createSqliteCatalogStoreFactory({ db }, { engine: createSqliteFts5ToolSearchEngine({ db }) })
  */
-import type { ToolSearchEngine, ToolSearchEngineDocument, ToolSearchEngineIndex } from '@jini-ai/core/tool-search-ranker';
+import type { ToolSearchEngine, ToolSearchEngineDocument, ToolSearchEngineHit, ToolSearchEngineIndex } from '@jini-ai/core/tool-search-ranker';
 
 import { distinctTerms, joinAnalyzedTerms } from './shared.js';
 
@@ -53,14 +53,27 @@ function createTable(db: ToolSearchFts5Db, sequence: { next: number }, fieldCoun
   return table;
 }
 
-/** Query terms per document id, each probed alone. Every document of an OR query matches one. */
-function matchedTermsByDocument(db: ToolSearchFts5Db, table: string, documents: readonly ToolSearchEngineDocument[], terms: readonly string[]): Map<number, string[]> {
+/** Probe each term once so rarity and coverage use the same tokenizer as BM25. */
+function probeQuery(db: ToolSearchFts5Db, table: string, size: number, terms: readonly string[]) {
   const probe = db.prepare(`SELECT rowid AS id FROM ${table} WHERE ${table.slice('temp.'.length)} MATCH ?`);
-  const matched = new Map(documents.map(document => [document.id, [] as string[]]));
+  const matched = new Map<number, string[]>();
+  const common = new Set<string>();
   for (const term of terms) {
-    for (const row of probe.all(quoteTerm(term)) as readonly { id: number }[]) matched.get(row.id)!.push(term);
+    const rows = probe.all(quoteTerm(term)) as readonly { id: number }[];
+    if (rows.length > size / 2) common.add(term);
+    for (const { id } of rows) {
+      const previous = matched.get(id);
+      if (previous === undefined) matched.set(id, [term]);
+      else previous.push(term);
+    }
   }
-  return matched;
+  return { matched, common };
+}
+
+function keepRelevantHits(hits: ToolSearchEngineHit[], common: ReadonlySet<string>): ToolSearchEngineHit[] {
+  const hasSpecificMatch = hits.some(({ matchedTerms }) => matchedTerms.some(term => !common.has(term)));
+  // Keep common-only searches usable, and keep corroborating matches on more than one term.
+  return hasSpecificMatch ? hits.filter(({ matchedTerms }) => matchedTerms.length > 1 || !common.has(matchedTerms[0]!)) : hits;
 }
 
 export function createSqliteFts5ToolSearchEngine({ db }: { db: ToolSearchFts5Db }, _optional: Record<string, never> = {}): ToolSearchEngine {
@@ -76,9 +89,10 @@ export function createSqliteFts5ToolSearchEngine({ db }: { db: ToolSearchFts5Db 
         search: ({ terms }) => {
           const queryTerms = distinctTerms(terms);
           if (queryTerms.length === 0) return [];
-          const matched = matchedTermsByDocument(db, table, documents, queryTerms);
-          return (ranked.all(queryTerms.map(quoteTerm).join(' OR ')) as readonly { id: number; score: number }[])
+          const { matched, common } = probeQuery(db, table, documents.length, queryTerms);
+          const hits = (ranked.all(queryTerms.map(quoteTerm).join(' OR ')) as readonly { id: number; score: number }[])
             .map(({ id, score }) => ({ id, score, matchedTerms: matched.get(id)! }));
+          return keepRelevantHits(hits, common);
         },
       };
     },
