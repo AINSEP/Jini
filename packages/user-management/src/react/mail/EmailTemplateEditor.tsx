@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import type { ComponentType, KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
-import { agentHandle } from '@jini-ai/core/agent-handles';
+import { agentHandle, agentHandleSegment } from '@jini-ai/core/agent-handles';
 import type { EmailKit, EmailLoadView, EmailStatusShape, EmailTranslate } from './email-view.types.js';
 
 /**
@@ -92,7 +92,7 @@ function Fields(props: Base & { Chip: EmailKit<EmailStatusShape>['Chip'] }) {
               </label>
               <input id={`email-template-field-${name}`} className="jini-input" value={controller.values[name] ?? ''} aria-invalid={missing.has(name)}
                 onChange={(e) => controller.setValue(name, e.target.value)}
-                {...agentHandle({ handle: `email-template-field-${name}` }, { role: 'field', label: `Preview value for ${name}` })} />
+                {...agentHandle({ handle: `email-template-field-${agentHandleSegment({ value: name })}` }, { role: 'field', label: `Preview value for ${name}` })} />
             </div>
           ))}
         </div>
