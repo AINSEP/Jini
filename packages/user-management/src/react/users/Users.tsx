@@ -3,6 +3,7 @@ import type { AdminPolicy, AdminRole } from "@jini-ai/core/contracts/site/user-m
 import { InfoTip, SecretInput } from "../kit.js";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "../../server/password-policy.js";
 import { UsersTable, type UserManageController } from "./UsersTable.js";
 import { UsersDialogs } from "./UsersDialogs.js";
 import { useUsers, type UsersController, type UsersDependencies, type UsersOptions } from "./hooks/use-users.hooks.js";
@@ -66,12 +67,15 @@ function NewUserForm({ controller }: { controller: NewUserFormController }) {
             signed-in admin's saved credentials into a different user's account. */}
         <SecretInput
           label={t("Password")} toggleLabels={{ show: t("Show password"), hide: t("Hide password") }}
-          id={passwordInputId} autoComplete="new-password"
-          value={password} onChange={(e) => setPassword(e.target.value)} required minLength={1}
+          id={passwordInputId} autoComplete="new-password" aria-describedby={`${passwordInputId}-hint`}
+          value={password} onChange={(e) => setPassword(e.target.value)} required minLength={MIN_PASSWORD_LENGTH}
           {...agentHandle({ handle: "users-new-password" }, {
             role: "field", label: "The new user's password — a credential field, so only a human can fill it",
           })}
         />
+        <p className="field-hint" id={`${passwordInputId}-hint`}>
+          {t("Use {min}–{max} characters.").replace("{min}", String(MIN_PASSWORD_LENGTH)).replace("{max}", String(MAX_PASSWORD_LENGTH))}
+        </p>
       </div>
       <button type="submit" disabled={saving}
         {...agentHandle({ handle: "users-new-submit" }, { role: "button", label: "Create this operator account" })}
