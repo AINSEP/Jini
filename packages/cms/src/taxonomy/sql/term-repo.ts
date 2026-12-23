@@ -23,6 +23,22 @@ export class SqlTermRepo implements TermRepoPort, TermListPort, ImportableTermRe
     this.workspaceId = workspaceId;
   }
 
+  async withMergeLock<T>({ termIds, fn }: { termIds: readonly string[]; fn: () => Promise<T> }): Promise<T> {
+    return this.kernel.transaction(async () => {
+      // A no-op update takes the write lock on all supported dialects. Use the same order
+      // for every merge so crossing source and target pairs acquire their locks consistently.
+      for (const id of [...new Set(termIds)].sort()) {
+        await this.kernel.run((db) => db.withTables<TermTableViews>()
+          .updateTable(this.tables.terms)
+          .set((eb) => ({ version: eb.ref("version") }))
+          .where("workspace_id", "=", this.workspaceId)
+          .where("id", "=", id)
+          .execute());
+      }
+      return fn();
+    });
+  }
+
   async insert(row: Term): Promise<unknown> {
     await this.kernel.run((db) =>
       db.withTables<TermTableViews>().insertInto(this.tables.terms).values(toTermRow({ workspaceId: this.workspaceId, row })).execute()

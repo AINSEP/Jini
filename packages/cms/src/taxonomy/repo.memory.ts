@@ -71,6 +71,14 @@ export class InMemoryTaxonomyRepo implements TaxonomyRepoPort, TaxonomyListPort 
 export class InMemoryTermRepo implements TermRepoPort, TermListPort {
   private readonly rows = new Map<string, Term>();
 
+  private mergeTail = Promise.resolve();
+
+  async withMergeLock<T>({ fn }: { termIds: readonly string[]; fn: () => Promise<T> }): Promise<T> {
+    const merge = this.mergeTail.then(fn);
+    this.mergeTail = merge.then(() => undefined, () => undefined);
+    return merge;
+  }
+
   async insert(row: Term): Promise<unknown> {
     this.rows.set(row.id, { ...row });
     return row;

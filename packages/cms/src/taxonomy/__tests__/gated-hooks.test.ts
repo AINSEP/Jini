@@ -48,7 +48,7 @@ test("a repoint failure propagates before term updates or audit writes", async (
     taxonomyRevisionRepo: { insert: async (row) => { seen.push("revision"); return row; } },
   });
   await assert.rejects(hooks.executeMutation(await hooks.computePlan({})), { message: "storage failed" });
-  assert.deepEqual(seen, ["read:from", "read:into", "repoint"]);
+  assert.deepEqual(seen, ["read:from", "read:into", "read:from", "read:into", "repoint"]);
 });
 
 test("an absent source term still returns the repointed count without inventing a revision", async () => {
@@ -85,7 +85,7 @@ test('merge preserves repoint, deprecation and revision order with host ceremony
   assert.equal(plan.planHash, 'host-hash:2');
   assert.deepEqual(await hooks.executeMutation(plan), { mergedCount: 3 });
   assert.deepEqual(effects, [
-    'read', 'read', 'repoint', 'read', ['update', { id: 'from', taxonomyId: 't', parentId: null, name: 'From', status: 'deprecated', updatedAt: AT, version: 10 }],
+    'read', 'read', 'read', 'read', 'repoint', 'read', ['update', { id: 'from', taxonomyId: 't', parentId: null, name: 'From', status: 'deprecated', updatedAt: AT, version: 10 }],
     ['revision', { taxonomyId: 't', op: 'deprecate', previousState: { mergedInto: 'into', fromTermId: 'from', repointedCount: 3 }, actorId: 'actor', recordedAt: '2026-09-29T12:00:01.000Z' }],
   ]);
 });
@@ -96,4 +96,39 @@ test("a merge into a term of another taxonomy is refused at planning time", asyn
   await terms.insert({ id: "into", taxonomyId: "categories", parentId: null, name: "New", status: "active", updatedAt: "before", version: 1 });
   const hooks = buildMergeTermHooks({ ...ceremony, workspaceId: "ws", fromTermId: "from", intoTermId: "into", actorId: "actor", clock: { nowMs: () => Date.parse(AT) }, termRepo: terms, entryTermRepo: new InMemoryEntryTermRepo(), taxonomyRevisionRepo: { insert: async (row) => row } });
   await assert.rejects(hooks.computePlan({}), { name: "TermRecordNotFoundError" });
+});
+
+test("overlapping merges cannot repoint to a target the first merge deprecates", async () => {
+  const termRepo = new InMemoryTermRepo();
+  const assignments = new InMemoryEntryTermRepo();
+  for (const id of ["first", "middle", "last"]) {
+    await termRepo.insert({ id, taxonomyId: "topics", parentId: null, name: id, status: "active", updatedAt: AT, version: 1 });
+  }
+  await assignments.upsert({ contentType: "post", contentId: "p", termId: "first", addedAt: AT });
+  const reachedRepoint = Promise.withResolvers<void>();
+  const releaseRepoint = Promise.withResolvers<void>();
+  const entryTermRepo = {
+    countOverlap: (params: { fromTermId: string; intoTermId: string }) => assignments.countOverlap(params),
+    repointTerm: async (params: { fromTermId: string; intoTermId: string }) => {
+      if (params.fromTermId === "middle") {
+        reachedRepoint.resolve();
+        await releaseRepoint.promise;
+      }
+      return assignments.repointTerm(params);
+    },
+  };
+  const hooks = (fromTermId: string, intoTermId: string) => buildMergeTermHooks({
+    ...ceremony, workspaceId: "ws", fromTermId, intoTermId, actorId: "editor",
+    clock: { nowMs: () => Date.parse(AT) }, termRepo, entryTermRepo,
+    taxonomyRevisionRepo: { insert: async (row) => row },
+  });
+  const deprecating = hooks("middle", "last");
+  const first = deprecating.executeMutation(await deprecating.computePlan({}));
+  await reachedRepoint.promise;
+  const assigning = hooks("first", "middle");
+  const second = assert.rejects(assigning.executeMutation(await assigning.computePlan({})), { name: "TermRecordNotFoundError" });
+  releaseRepoint.resolve();
+  await Promise.all([first, second]);
+  assert.equal(await assignments.countByTerm({ termId: "first" }), 1);
+  assert.equal(await assignments.countByTerm({ termId: "middle" }), 0);
 });
