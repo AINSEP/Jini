@@ -28,6 +28,7 @@ test.each(['ftp://public@sentry.invalid/123', 'https://%ZZ@sentry.invalid/123'])
   const close = vi.fn(async () => true);
   const resource = createSentryObservabilityAdapter({ config: { ...CONFIG, dsn } }, {
     client: { close, getOptions: () => ({}) } as never,
+    nativeCrashUpload: true,
   });
   try { assert.equal(Object.hasOwn(resource.port, 'crashUpload'), false); }
   finally { await resource.dispose(); }
@@ -67,7 +68,7 @@ test('revoked Sentry pending spans and queued errors are dropped while a fresh c
       operation.end({ outcome: 'completed', failed: false });
     } finally { resume(); await resource.dispose(); capture.mockRestore(); }
   }
-  assert.deepEqual(items.filter(item => item.type === 'event').map(item => item.payload.exception.values[0].value), ['fresh']);
+  assert.deepEqual(items.filter(item => item.type === 'event').map(item => item.payload.tags['error.code']), ['fresh']);
   assert.deepEqual(items.filter(item => item.type === 'transaction').map(item => item.payload.transaction), ['fresh']);
 });
 
@@ -197,7 +198,7 @@ test("review #6: repeated private clients deliver, close and release only their 
         assert.equal(new Set(listeners.slice(baseline.length)).size, 2);
         port.reportError({ error: Object.assign(new Error('failure'), { code: `lifecycle-${i}` }), context: { operation: 'fixture.lifecycle' } });
       } finally { await dispose(); }
-      assert.deepEqual(items.filter(item => item.type === 'event').map(item => item.payload.exception.values[0].value), [`lifecycle-${i}`]);
+      assert.deepEqual(items.filter(item => item.type === 'event').map(item => item.payload.tags['error.code']), [`lifecycle-${i}`]);
       assert.deepEqual(process.listeners("beforeExit"), baseline);
       assert.equal(close.mock.calls.length, i + 1);
       assert.equal(close.mock.calls[i]?.[0], 2_000);
@@ -211,20 +212,23 @@ test("review #6: repeated private clients deliver, close and release only their 
   }
 });
 
-test('a tagged incident exports its label, ID and frames without its message', async () => {
+test('a tagged incident exports its label, ID, frames and masked message, without the computer name', async () => {
   const { items, transport } = recordingTransport();
   const { port, dispose } = createSentryObservabilityAdapter({ config: CONFIG }, { transport });
-  port.reportError({ error: new Error('secret canary-XYZ'), context: {
-    operation: 'site.export', incidentId: 'ERR-1111-2222-3333-4444', label: 'TypeError',
-  } });
+  const error = new Error(`Export failed for jo@example.com (+1 415 555 0134) reading /Users/private-home/site.json with ${SECRET}`);
+  port.reportError({ error, context: { operation: 'site.export', incidentId: 'ERR-1111-2222-3333-4444', label: 'TypeError' } });
   await dispose();
   const events = items.filter(item => item.type === 'event');
   assert.equal(events.length, 1, 'one incident produces one event');
   const exception = events[0]!.payload.exception.values[0];
   assert.equal(exception.type, 'TypeError', 'the supplied label is the exception type');
-  assert.equal(exception.value, 'ERR-1111-2222-3333-4444', 'the incident ID replaces the message');
+  assert.equal(events[0]!.payload.tags['incident.id'], 'ERR-1111-2222-3333-4444');
+  assert.match(exception.value, /^Export failed for .* reading ~\/site\.json with /, 'the rest of the message stays readable');
   assert.ok(exception.stacktrace.frames.length > 0, 'original stack frames remain available');
-  assert.ok(!JSON.stringify(events[0]).includes('canary-XYZ'), 'the message never enters the event');
+  for (const hidden of ['jo@example.com', '415 555 0134', 'private-home', SECRET]) {
+    assert.equal(JSON.stringify(events[0]).includes(hidden), false, hidden);
+  }
+  assert.equal(events[0]!.payload.server_name, undefined, 'a computer name often holds a person\'s name');
 });
 
 test('Sentry operation traceIds belong to that tracker outside its active scope', async () => {
@@ -387,7 +391,7 @@ test.each([
   'https://public:fixture-secret@sentry.invalid/prefix/123',
   'http://public@localhost:9000/123',
   'not-a-url',
-])('offers no native crash upload, which would send process memory, for %s', async dsn => {
+])('offers no native crash upload, which would send process memory, unless the host asks, for %s', async dsn => {
   assert.equal(Object.hasOwn(createNoopObservabilityPort({}), 'crashUpload'), false);
   const { items, transport } = recordingTransport();
   const resource = createSentryObservabilityAdapter({ config: { ...CONFIG, dsn } }, { transport, exportEnabled: true });
@@ -396,7 +400,20 @@ test.each([
   assert.deepEqual(items, []);
 });
 
-test.each(['non-Error', 'stackless Error'])('an incident with %s exports its ID without inventing a label or frames', async kind => {
+test('a host that asks gets the native crash upload address, and only when it may export', async () => {
+  const where = { release: '1.2.3', environment: 'desktop' };
+  for (const exportEnabled of [true, false]) {
+    const { transport } = recordingTransport();
+    const resource = createSentryObservabilityAdapter({ config: CONFIG }, { transport, exportEnabled, nativeCrashUpload: true });
+    try {
+      assert.deepEqual(resource.port.crashUpload?.(where), exportEnabled
+        ? { submitURL: 'https://sentry.invalid/api/1/minidump/?sentry_key=public', globalExtra: { sentry: JSON.stringify(where) } }
+        : undefined);
+    } finally { await resource.dispose(); }
+  }
+});
+
+test.each(['non-Error', 'stackless Error'])('an incident with %s exports its message and ID without inventing a label or frames', async kind => {
   const stackless = new Error('private incident detail');
   delete stackless.stack;
   const error = kind === 'non-Error' ? 'private incident detail' : stackless;
@@ -406,17 +423,17 @@ test.each(['non-Error', 'stackless Error'])('an incident with %s exports its ID 
   try {
     assert.equal(resource.port.reportError({ error, context: { operation: 'site.export', incidentId: 'ERR-5555-6666' } }), undefined);
     assert.equal(capture.mock.calls.length, 1);
-    assert.deepEqual(capture.mock.calls[0]![0].exception, { values: [{ value: 'ERR-5555-6666' }] });
+    assert.deepEqual(capture.mock.calls[0]![0].exception, { values: [{ value: 'private incident detail' }] });
     await resource.dispose();
     const events = items.filter(item => item.type === 'event');
     assert.equal(events.length, 1);
-    assert.equal(events[0]!.payload.exception.values[0].value, 'ERR-5555-6666');
+    assert.equal(events[0]!.payload.tags['incident.id'], 'ERR-5555-6666');
+    assert.equal(events[0]!.payload.exception.values[0].value, 'private incident detail');
     assert.equal(events[0]!.payload.exception.values[0].stacktrace, undefined);
-    assert.equal(JSON.stringify(events).includes('private incident detail'), false);
   } finally { await resource.dispose(); capture.mockRestore(); }
 });
 
-test.each([true, false])('tagged=%s exports safe frames and omits message secrets, frame URL data, home paths and causes', async tagged => {
+test.each([true, false])('tagged=%s exports safe frames and a masked message, without frame URL data, home paths or causes', async tagged => {
   const { items, transport } = recordingTransport();
   // An older host's helper only recognizes the attribute argument.
   const context = { ...OBSERVABILITY_CONTEXT, redactOperationAttributes: (input: Parameters<typeof OBSERVABILITY_CONTEXT.redactOperationAttributes>[0]) =>
@@ -445,7 +462,5 @@ test.each([true, false])('tagged=%s exports safe frames and omits message secret
   const [exception] = events[0]!.payload.exception.values;
   assert.equal(events[0]!.payload.contexts.operation.jobName, 'known-host');
   assert.equal(exception.stacktrace.frames.some((frame: { filename?: string }) => frame.filename === 'safe-source.js'), true);
-  if (tagged) assert.equal(exception.value, id);
-  else assert.equal(exception.value ?? '', '', 'without a code, nothing replaces the message');
-  assert.equal(body.includes('Write failed'), false);
+  assert.match(exception.value, /^Write failed with /);
 });

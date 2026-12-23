@@ -17,6 +17,17 @@ The provider implements `@jini-ai/observability`. Hosts supply DSN and optional
 environment configuration through the existing provider factory. This server-only plugin
 has no browser consent adapter.
 
+## What is sent
+
+An error goes as its type, its code, its message and its source file positions. Message and stack are
+masked first: keys, emails, phone numbers and home folders are hidden. A library that quotes something
+a person typed inside its own error message still has that text sent. No prompt, reply or cost is
+sent, attribute names are a fixed list, and the computer's name is not sent.
+
+Native crash upload is off. Pass `nativeCrashUpload: true` in the factory options, with
+`exportEnabled: true`, to get `port.crashUpload`, the address a desktop app uploads minidumps to. A
+minidump holds process memory, so it can contain text a person typed, and nothing masks it.
+
 Sources remain in `packages/provider-plugins/src/observability-sentry`.
 Both `build` and `prepack` call the existing single-plugin builder, using this package's
 version for the generated artifact. The npm release is **0.7.8** in Jini's fixed

@@ -1,4 +1,5 @@
-/** What a person typed leaves through neither exporting adapter, whichever input carries it. */
+/** What a person typed leaves through neither exporting adapter, except in an error's own message
+ * and stack, which go with keys, emails, phone numbers and home folders masked. */
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { createTransport } from '@sentry/node';
@@ -16,6 +17,10 @@ const PRIVATE = [
   '12 Harbour Street, Springfield',
 ];
 
+/** An error's message does leave; these are the parts of one that must not. */
+const MASKED = [PRIVATE[0]!, 'sam@example.com', '+1 415 555 0134', '/Users/private-home'];
+const MESSAGE = `Delivery failed for ${MASKED[1]} with ${MASKED[0]}, call ${MASKED[2]}, see ${MASKED[3]}/mail.log`;
+
 function attributesFrom(text: string): Record<string, string> {
   const names = ['unlisted', 'jobName', 'model', 'toolName', 'route', 'http.route', 'db.table', 'agent.run.id', 'http.request_id', 'gen_ai.agent.name'];
   return { [text]: 'value', ...Object.fromEntries(names.map(name => [name, text])) };
@@ -24,7 +29,7 @@ function attributesFrom(text: string): Record<string, string> {
 /** Every input a person's text could reach. The route template is left out: the router writes it. */
 function useEveryInput(port: ObservabilityPort, text: string): void {
   const attributes = attributesFrom(text);
-  const error = Object.assign(new Error(text, { cause: new Error(text) }), { code: text, name: text });
+  const error = Object.assign(new Error(MESSAGE, { cause: new Error(text) }), { code: text, name: text });
   const encoded = encodeURIComponent(text);
   port.reportError({ error, context: { operation: text, attributes, incidentId: text, label: text } });
   port.reportError({ error, context: { operation: 'jobs.run', attributes } });
@@ -38,9 +43,15 @@ function useEveryInput(port: ObservabilityPort, text: string): void {
 }
 
 function assertNothingPrivate(sent: string): void {
-  for (const text of PRIVATE) {
+  for (const text of [...PRIVATE, ...MASKED]) {
     for (const form of [text, encodeURIComponent(text)]) assert.equal(sent.includes(form), false, form);
   }
+}
+
+/** For the signals that carry errors: the rest of a masked message arrives readable. */
+function assertMasked(sent: string): void {
+  assertNothingPrivate(sent);
+  assert.ok(sent.includes('Delivery failed for '), 'the message arrives');
 }
 
 test('the Sentry adapter sends none of it, with every AI field allowed', async () => {
@@ -56,7 +67,7 @@ test('the Sentry adapter sends none of it, with every AI field allowed', async (
   for (const text of PRIVATE) useEveryInput(port, text);
   await dispose();
   assert.ok(bodies.length > 0);
-  assertNothingPrivate(bodies.join('\n'));
+  assertMasked(bodies.join('\n'));
 });
 
 test('the OpenTelemetry spans carry none of it, with every AI field allowed', () => {
@@ -65,7 +76,7 @@ test('the OpenTelemetry spans carry none of it, with every AI field allowed', ()
     exporter, { aiFields: { model: true, toolNames: true, tokens: true } });
   for (const text of PRIVATE) useEveryInput(port, text);
   assert.ok(exporter.getFinishedSpans().length > 0);
-  assertNothingPrivate(JSON.stringify(exporter.getFinishedSpans()));
+  assertMasked(JSON.stringify(exporter.getFinishedSpans()));
 });
 
 test('the OpenTelemetry metric labels carry none of it', async () => {

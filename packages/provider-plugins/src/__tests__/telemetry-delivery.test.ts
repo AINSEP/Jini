@@ -80,7 +80,7 @@ it("provider factory options reach both sanitized initialization logs exactly on
   expect(() => broken.result({ phase: "export", outcome: "failed", error: new Error("private") })).not.toThrow();
 });
 
-it("the default Sentry provider sends the fixed diagnostic exception, without its message, with traces at zero", async () => {
+it("the default Sentry provider sends the fixed diagnostic exception with its message and traces at zero", async () => {
   const items: { type: string; payload: { tags?: Record<string, string>; exception?: { values: { value?: string }[] } } }[] = [];
   const transport = (options: Parameters<typeof createTransport>[0]) => createTransport(options, async request => {
     const lines = String(request.body).split("\n").filter(Boolean);
@@ -92,7 +92,7 @@ it("the default Sentry provider sends the fixed diagnostic exception, without it
   await tracker.trace({ name: "telemetry.test", run: async () => tracker.error({ error: new Error("Tovu test error — safe to ignore") }, { context: { operation: "telemetry.test" } }) });
   await resource.dispose({});
   expect(items.map(item => item.type)).toEqual(["event"]);
-  expect(items[0]!.payload.exception!.values.map(value => value.value ?? "")).toEqual([""]);
+  expect(items[0]!.payload.exception!.values.map(value => value.value ?? "")).toEqual(["Tovu test error — safe to ignore"]);
   expect(items[0]!.payload.tags).toMatchObject({ operation: "telemetry.test" });
 });
 

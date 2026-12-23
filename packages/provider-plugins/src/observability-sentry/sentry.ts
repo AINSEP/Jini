@@ -13,10 +13,12 @@
  * `captureException`) and leaves request/DB/outbound/agent-run signals to the OpenTelemetry adapter
  * (no-op here). When both are configured, the host fans out to both (diagnostics' fan-out).
  *
- * NOTHING A PERSON TYPED IS SENT: an error goes as its type, its code and source file positions,
- * never its message; names and attributes pass `../export-attributes.ts`, so provider, model and tool
- * names go only when the host allows them in `aiFields`. Native crash uploads hold process memory,
- * so this adapter does not offer them.
+ * NO PROMPT, REPLY OR COST IS SENT. An error goes as its type, its code, its message and its source
+ * file positions, message and stack masked by core's `redactThrownText`: keys, emails, phone numbers
+ * and home folders are hidden, but input a library quotes inside its own error message is still sent.
+ * Names and attributes pass `../export-attributes.ts`, so provider, model and tool names go only when
+ * the host allows them in `aiFields`. The computer's name is not sent. A native crash dump holds
+ * process memory, so its upload is offered only with `nativeCrashUpload: true`.
  *
  * PROCESS-WIDE STATE IS THE HOST'S, never this adapter's (review 2026-10-25 #5):
  * - Never `Sentry.init()`: init installs a process-wide client and default integrations (global
@@ -46,7 +48,8 @@ import {
   type ObservabilityAdapter,
 } from "@jini-ai/core/contracts/observability";
 import { createProviderTelemetryReporter, type ProviderTelemetryOptions } from "../telemetry-reporter.js";
-import { redactSecrets } from '@jini-ai/core';
+import { redactThrownText, type RedactedThrownText } from '@jini-ai/core/redaction';
+import { trimCharsEnd } from '@jini-ai/core/text';
 import { exportAttributes, exportId, exportName, type AllowedAiFields } from '../export-attributes.js';
 
 export interface SentryConfigEnabled {
@@ -64,6 +67,10 @@ export interface SentryAdapterOptions extends ProviderTelemetryOptions {
   exportEnabled?: boolean;
   /** Which AI details may be sent. Absent sends no provider, model or tool name. */
   aiFields?: AllowedAiFields;
+  /** Offers `port.crashUpload`, the address a desktop app uploads native crash dumps to. Off unless
+   * `true`, and it still needs `exportEnabled`. A dump holds process memory, so it can contain text a
+   * person typed. */
+  nativeCrashUpload?: boolean;
   /** Test seam: a transport that records envelopes instead of sending them. */
   transport?: NodeOptions["transport"];
   /** A client the host already initialized: reused as-is, never closed by `dispose`. */
@@ -105,45 +112,57 @@ function errorCode({ error, context }: ErrorReport): string {
   return exportName((error as { code?: unknown } | null | undefined)?.code, context) ?? '';
 }
 
-/** The stack with the message taken out first, so no line of it can be read as a frame. */
-function framesOf({ error, context }: ErrorReport): SentryFrame[] {
-  if (!(error instanceof Error) || typeof error.stack !== 'string') return [];
-  const stack = error.message === '' ? error.stack : error.stack.replaceAll(error.message, '');
-  return sanitizedFrames(redactSecrets({ input: stack }, { exactSecrets: context.exactSecrets ?? [] }));
+/** The thrown value's message and stack as the saved copy holds them. */
+function maskedText({ error, context }: ErrorReport): RedactedThrownText {
+  return redactThrownText({ error }, { exactSecrets: context.exactSecrets });
 }
 
-/** The copy holds the type, the code and the frames; the message, causes and custom fields stay here. */
-function sanitizedException(report: ErrorReport, helpers: SentryProviderContext): { sanitized: Error; frames: SentryFrame[] } {
+/** A copy of the thrown value holding its type, masked message and frames; causes and custom fields
+ * stay here. */
+function sanitizedException(report: ErrorReport, helpers: SentryProviderContext): { sanitized: Error; frames: SentryFrame[]; message: string | null } {
   const { error, context } = report;
   const { type } = helpers.describeReportedError({ error });
-  const frames = framesOf(report);
-  const sanitized = new Error(errorCode(report));
+  const { message, stack } = maskedText(report);
+  const frames = sanitizedFrames(stack ?? undefined);
+  const sanitized = new Error(message ?? '');
   sanitized.name = exportName(type, context) ?? 'Error';
   const lines = [...frames].reverse().map(frame => `    at ${frame.filename}:${frame.lineno ?? 1}:${frame.colno ?? 1}`);
   // The SDK parses this again, so the header is fixed and only the frames follow it.
   sanitized.stack = ['Error', ...lines].join('\n');
-  return { sanitized, frames };
+  return { sanitized, frames, message };
 }
 
 interface Allowed { readonly helpers: SentryProviderContext; readonly aiFields: AllowedAiFields | undefined }
 
+/** The code and incident id are tags, so that either can be searched for. */
+function reportTags({ context, code, incidentId }: { context: ErrorReport['context']; code: string; incidentId: string | undefined }): Record<string, string> {
+  return {
+    operation: exportName(context.operation, context) ?? 'unknown',
+    ...(code === '' ? {} : { 'error.code': code }),
+    ...(incidentId === undefined ? {} : { 'incident.id': incidentId }),
+  };
+}
+
 function captureReport(report: ErrorReport, { helpers, aiFields }: Allowed): void {
   const { context } = report;
   const { exactSecrets } = context;
-  const { sanitized, frames } = sanitizedException(report, helpers);
+  const { sanitized, frames, message } = sanitizedException(report, helpers);
   const attributes = exportAttributes(context.attributes ?? {}, { aiFields, exactSecrets });
-  const details = { ...(context.level ? { level: context.level } : {}), tags: { operation: exportName(context.operation, context) ?? 'unknown' }, contexts: {
+  const code = errorCode(report);
+  const incidentId = exportId(context.incidentId, context);
+  const details = { ...(context.level ? { level: context.level } : {}), tags: reportTags({ context, code, incidentId }), contexts: {
     operation: helpers.redactOperationAttributes({ attributes }),
     ...(context.trace ? { otel: { trace_id: context.trace.traceId, span_id: context.trace.spanId } } : {}),
   } };
-  const incidentId = exportId(context.incidentId, context);
   if (incidentId === undefined) {
+    // A value with no message of its own is named by its code.
+    if (message === null) sanitized.message = code;
     captureException(sanitized, details);
     return;
   }
   const type = exportName(context.label, context);
   captureEvent({ ...details, exception: { values: [{
-    ...(type === undefined ? {} : { type }), value: incidentId,
+    ...(type === undefined ? {} : { type }), value: message ?? incidentId,
     ...(frames.length === 0 ? {} : { stacktrace: { frames } }),
   }] } });
 }
@@ -154,6 +173,8 @@ function privateClient({ config, transport, exportEnabled }: { config: SentryCon
     enabled: exportEnabled === true,
     dsn: config.dsn, environment: config.environment, tracesSampleRate: config.tracesSampleRate,
     ...(config.release === undefined ? {} : { release: config.release }),
+    // The SDK would otherwise send the computer's name, which often holds a person's name.
+    includeServerName: false,
     // No default integrations: they patch globals. Collect nothing personal (Sentry 11's successor to
     // sendDefaultPii): no user/IP, cookies, headers, query strings, bodies or local variable values.
     integrations: [], stackParser: defaultStackParser, transport,
@@ -162,11 +183,32 @@ function privateClient({ config, transport, exportEnabled }: { config: SentryCon
   });
 }
 
+/** Derive the native endpoint without exposing a DSN's optional secret key. Invalid DSN: absent.
+ * @complexity O(n) in DSN length; configuration only, with no network or global registration. */
+function minidumpEndpoint({ dsn }: { dsn: string }, _options = {}): string | undefined {
+  try {
+    const url = new URL(dsn);
+    const parts = trimCharsEnd({ text: url.pathname, chars: '/' }).split('/');
+    const project = parts.pop();
+    if (!/^https?:$/.test(url.protocol) || !url.username || !/^\d+$/.test(project ?? '')) return undefined;
+    return `${url.protocol}//${url.host}${parts.join('/')}/api/${project}/minidump/?sentry_key=${encodeURIComponent(decodeURIComponent(url.username))}`;
+  } catch { return undefined; }
+}
+
+/** The port's `crashUpload` member, only for a host that asked for it and may export. */
+function nativeUpload({ dsn }: { dsn: string }, { nativeCrashUpload, exportEnabled }: SentryAdapterOptions): Pick<ObservabilityAdapter['port'], 'crashUpload'> {
+  const submitURL = nativeCrashUpload === true && exportEnabled === true ? minidumpEndpoint({ dsn }) : undefined;
+  if (submitURL === undefined) return {};
+  return { crashUpload({ release, environment }: { release: string; environment: string }, _options = {}) {
+    return { submitURL, globalExtra: { sentry: JSON.stringify({ release, environment }) } };
+  } };
+}
+
 /**
  * @param required The configuration and diagnostics' helpers as the host binds them (`context`); never imported here.
  * @param options Host export permission, SDK seams and local diagnostics. Missing permission denies.
  * @returns `{ port, dispose }`: allowed operations/errors reach Sentry; denied errors still admit
- *   locally;
+ *   locally, and native upload configuration is withheld;
  *   `dispose` flushes and closes a private client, removes its constructor's flush listeners and
  *   never throws; private clients are never initialized globally.
  * @throws SDK construction errors (an invalid DSN) during setup.
@@ -184,6 +226,7 @@ export function createSentryObservabilityAdapter({ config, context: helpers }: {
   const port: ObservabilityAdapter["port"] = {
     // Numeric metrics have no matching configured Sentry pipeline; inherit the port's no-op.
     ...createNoopObservabilityPort({}),
+    ...nativeUpload(config, options),
     trackOperation: createSentryOperationTracker({ exportEnabled, active, helpers, aiFields: options.aiFields, inClient }),
     reportError(report) {
       // Denied export is still an admitted local handoff, preserving request deduplication.
