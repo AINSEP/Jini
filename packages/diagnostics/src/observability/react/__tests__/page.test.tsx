@@ -151,4 +151,18 @@ describe('ObservabilityPage', () => {
     expect(await screen.findByText('125.0')).toBeDefined();
     expect(screen.getByText('400.0')).toBeDefined();
   });
+
+  it('shows page speed per page, and no slow figure for a measure too few views reported', async () => {
+    const figure = (samples: number, p50: number, p95: number) => ({ samples, p50, p95 });
+    const row = {
+      page: '/documents/:id', views: 40, lastSeenAt: 1,
+      firstContentMs: figure(40, 300, 800), largestContentMs: figure(40, 900, 2400), firstByteMs: figure(40, 50, 120),
+      interactionDelayMs: figure(3, 80, 999), layoutShift: figure(40, 0, 0),
+    };
+    render(<ObservabilityPage data={{ readPagePaintTotals: answer([row]) }} locale="en-US" />);
+    expect(await screen.findByText('/documents/:id')).toBeDefined();
+    expect(screen.getByText('2,400')).toBeDefined();
+    expect(screen.getByText('too few to tell')).toBeDefined();
+    expect(screen.queryByText('999')).toBeNull();
+  });
 });

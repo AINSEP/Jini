@@ -13,7 +13,7 @@ export interface ColumnContext {
 const modelName = (row: AiTotalsRow) => row.model ?? row.agentId;
 
 /** A slow-end figure, left out when there are too few samples for it to mean anything. */
-function slowEnd<Row>(
+export function slowEnd<Row>(
   { samples, figure }: { samples: (row: Row) => number; figure: (row: Row) => number | null }, translate: Translate,
 ): Pick<ColumnSpec<Row>, 'value' | 'muted'> {
   const tooFew = (row: Row) => samples(row) < ENOUGH_SAMPLES;

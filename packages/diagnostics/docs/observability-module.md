@@ -229,7 +229,7 @@ one uses the same reader and the same access check as the page, and is left out 
   `observability_read_slowest`, `readServerLogs` is `system_read_server_logs`, `readToolGaps` is `tool_gaps_list`.
 - **New,** each named `observability_read_` and then: `examples`, `trace_spans`, `launches`, `ai_runs`,
   `ai_totals`, `error_groups`, `crashes`, `resource_samples`, `resource_series`, `freezes`, `jobs`, `job_totals`,
-  `startup_steps`, `page_paints`, `export_status`.
+  `startup_steps`, `page_paints`, `page_paint_totals`, `export_status`.
 
 ## Required before export is offered
 

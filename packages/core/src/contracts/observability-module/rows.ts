@@ -138,6 +138,26 @@ export interface ResourceSeriesRow {
 export type ResourceSampleRow = ResourceSampleSignal;
 export type FreezeRow = FreezeSignal;
 export type PagePaintRow = PagePaintSignal;
+
+/** One measure over a page's views. `samples` counts the views that reported it, which not every
+ * browser does, and is what a percentile is worth. */
+export interface PagePaintFigure {
+  readonly samples: number;
+  readonly p50: number | null;
+  readonly p95: number | null;
+}
+
+/** How fast one page was over every view of it in the range. */
+export interface PagePaintTotalsRow {
+  readonly page: string;
+  readonly views: number;
+  readonly firstContentMs: PagePaintFigure;
+  readonly largestContentMs: PagePaintFigure;
+  readonly firstByteMs: PagePaintFigure;
+  readonly interactionDelayMs: PagePaintFigure;
+  readonly layoutShift: PagePaintFigure;
+  readonly lastSeenAt: number;
+}
 /** One crash, however many copies of it were saved. The error's own facts are `null` or empty for a
  * crash whose handler never ran, such as a killed process. */
 export interface ProcessCrashRow extends ProcessCrashSignal {

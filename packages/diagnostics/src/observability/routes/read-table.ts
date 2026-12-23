@@ -35,5 +35,6 @@ export const READS: readonly ReadDefinition[] = [
   { id: 'job_totals', path: '/jobs/totals', method: 'readJobTotals', keys: ['since', 'until', 'appVersion', 'stuckAfterMs'] },
   { id: 'startup_steps', path: '/startup', method: 'readStartupSteps', keys: [...PROCESS, 'launchId'] },
   { id: 'page_paints', path: '/page-paints', method: 'readPagePaints', keys: RANGE },
+  { id: 'page_paint_totals', path: '/page-paints/totals', method: 'readPagePaintTotals', keys: RANGE },
 ];
 

@@ -6,6 +6,7 @@ import type { ErrorOrigin } from '@jini-ai/core/contracts/observability';
 import { aiModelColumns, crashColumns, errorColumns, tokenColumns } from './columns.js';
 import { JobCounts, JobRuns } from './job-panels.js';
 import type { PageTab } from './model.js';
+import { Pages } from './page-panels.js';
 import { Freezes, Memory, Startup } from './process-panels.js';
 import { RowList, columnContext, timeQuery, type Context } from './row-list.js';
 import { OutsideCalls, Queries, Requests, Tools } from './timing-panels.js';
@@ -64,6 +65,7 @@ export function moduleTabs({ data, translate }: { data: ObservabilityPageData; t
   const panel = (id: string, title: string, read: keyof ObservabilityPageData, Panel: ObservabilityPanel<ReactNode>['Panel']): ModulePanel =>
     ({ id, title: translate(title), read, Panel });
   const tabs: readonly ModuleTab[] = [
+    { id: 'pages', label: translate('Pages'), panels: [panel('speed', 'Speed', 'readPagePaintTotals', Pages)] },
     { id: 'server', label: translate('Server'), panels: [panel('requests', 'Requests', 'readTimings', Requests)] },
     { id: 'database', label: translate('Database'), panels: [panel('queries', 'Queries', 'readTimings', Queries)] },
     // Timings alone are not an AI tab, so this one names the reads it is about.

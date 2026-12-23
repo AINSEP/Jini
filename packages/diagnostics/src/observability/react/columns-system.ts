@@ -1,6 +1,6 @@
-/** @file The columns for jobs, memory, freezes and start-up. */
-import type { AppStartupStepRow, FreezeRow, JobRunRow } from '@jini-ai/core/contracts/observability-module';
-import { moment, type ColumnContext } from './columns.js';
+/** @file The columns for page speed, jobs, memory, freezes and start-up. */
+import type { AppStartupStepRow, FreezeRow, JobRunRow, PagePaintTotalsRow } from '@jini-ai/core/contracts/observability-module';
+import { moment, slowEnd, type ColumnContext } from './columns.js';
 import type { ColumnSpec } from './model.js';
 import type { MemoryRow } from './series.js';
 
@@ -13,6 +13,25 @@ function jobTone(row: JobRunRow) {
 /** How long it ran; to nothing when it has not ended. */
 function ranMs({ startedAt, endedAt }: JobRunRow): number | null {
   return startedAt === null || endedAt === null ? null : endedAt - startedAt;
+}
+
+type PaintMeasure = 'firstContentMs' | 'largestContentMs' | 'firstByteMs' | 'interactionDelayMs' | 'layoutShift';
+
+export function pageColumns({ translate }: ColumnContext): readonly ColumnSpec<PagePaintTotalsRow>[] {
+  const typical = (measure: PaintMeasure) => (row: PagePaintTotalsRow) => row[measure].p50;
+  const slow = (measure: PaintMeasure) => slowEnd<PagePaintTotalsRow>(
+    { samples: row => row[measure].samples, figure: row => row[measure].p95 }, translate);
+  return [
+    { label: 'Page', primary: true, value: row => row.page },
+    { label: 'Views', unit: 'count', value: row => row.views },
+    { label: 'Main content, typical', unit: 'ms', hint: 'P50', measure: 'load', value: typical('largestContentMs') },
+    { label: 'Main content, slow', unit: 'ms', hint: 'P95', measure: 'load', emphasis: 'slow', primary: true, sortFirst: true,
+      ...slow('largestContentMs') },
+    { label: 'First content, slow', unit: 'ms', hint: 'P95', measure: 'load', ...slow('firstContentMs') },
+    { label: 'First byte, slow', unit: 'ms', hint: 'P95', measure: 'load', ...slow('firstByteMs') },
+    { label: 'Input delay, slow', unit: 'ms', hint: 'P95', ...slow('interactionDelayMs') },
+    { label: 'Layout shift, slow', hint: 'P95', ...slow('layoutShift') },
+  ];
 }
 
 export function jobColumns({ translate, locale }: ColumnContext): readonly ColumnSpec<JobRunRow>[] {

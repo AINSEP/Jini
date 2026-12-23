@@ -1,12 +1,13 @@
 /** @file What the processes did: crashes, resource use, freezes, start-up steps and page paints. */
 import type {
-  AppStartupStepRow, ErrorLocation, FreezeRow, ObservabilityQuery, ObservabilityRows, PagePaintRow, ProcessCrashRow,
+  AppStartupStepRow, ErrorLocation, FreezeRow, ObservabilityQuery, ObservabilityRows, PagePaintFigure, PagePaintRow,
+  PagePaintTotalsRow, ProcessCrashRow,
   ProcessQuery, ResourceSampleRow, ResourceSeriesQuery, ResourceSeriesRow, StartupStepsQuery,
 } from '@jini-ai/core/contracts/observability-module';
 import type { SqliteTraceRow } from './contract.js';
 import { crashSummary } from './crash-import.js';
 import {
-  all, equals, limitOf, none, numberOf, ofVersion, oneOf, page, textOf, within, type Condition, type ReadContext,
+  all, equals, limitOf, none, numberOf, ofVersion, oneOf, page, percentile, textOf, within, type Condition, type ReadContext,
 } from './observability-read-context.js';
 import { TraceTimingError } from './timings.js';
 
@@ -165,9 +166,46 @@ function paintRow(row: SqliteTraceRow): PagePaintRow {
   };
 }
 
+function paintsNewestFirst(context: ReadContext, query: ObservabilityQuery, limit: number): PagePaintRow[] {
+  const where = [within('at', query, context), ofVersion('launch_id', query, context)];
+  return newest(context, { table: 'page_paints', time: 'at', where, limit }).map(paintRow);
+}
+
 export function readPagePaints(context: ReadContext, query: ObservabilityQuery): ObservabilityRows<PagePaintRow> {
   const limit = limitOf(query, 500, 5_000);
   if (!context.tables.has('page_paints')) return none();
-  const where = [within('at', query, context), ofVersion('launch_id', query, context)];
-  return page(newest(context, { table: 'page_paints', time: 'at', where, limit }).map(paintRow), limit);
+  return page(paintsNewestFirst(context, query, limit), limit);
+}
+
+function figureOf(values: readonly (number | null | undefined)[]): PagePaintFigure {
+  const known = values.filter(value => value !== null && value !== undefined);
+  return { samples: known.length, p50: percentile(known, 50), p95: percentile(known, 95) };
+}
+
+/** `paints` is one page's views, newest first and never empty. */
+function pageTotals(paints: readonly PagePaintRow[]): PagePaintTotalsRow {
+  return {
+    page: paints[0]!.page,
+    views: paints.length,
+    firstContentMs: figureOf(paints.map(paint => paint.firstContentMs)),
+    largestContentMs: figureOf(paints.map(paint => paint.largestContentMs)),
+    firstByteMs: figureOf(paints.map(paint => paint.firstByteMs)),
+    interactionDelayMs: figureOf(paints.map(paint => paint.interactionDelayMs)),
+    layoutShift: figureOf(paints.map(paint => paint.layoutShift)),
+    lastSeenAt: paints[0]!.at,
+  };
+}
+
+export function readPagePaintTotals(context: ReadContext, query: ObservabilityQuery): ObservabilityRows<PagePaintTotalsRow> {
+  const limit = limitOf(query, 100, 1_000);
+  if (!context.tables.has('page_paints')) return none();
+  const paints = paintsNewestFirst(context, query, context.scanLimit);
+  const pages = new Map<string, PagePaintRow[]>();
+  for (const paint of paints.slice(0, context.scanLimit)) {
+    const own = pages.get(paint.page) ?? [];
+    own.push(paint);
+    pages.set(paint.page, own);
+  }
+  const result = page([...pages.values()].map(pageTotals).sort((left, right) => right.views - left.views), limit);
+  return { rows: result.rows, truncated: result.truncated || paints.length > context.scanLimit };
 }

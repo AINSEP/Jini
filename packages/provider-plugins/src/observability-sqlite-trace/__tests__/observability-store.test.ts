@@ -73,6 +73,20 @@ describe('observability records', () => {
     expect(failures).toEqual([]);
   });
 
+  it('adds up page speed per page, counting only the views that reported a measure', async () => {
+    const { store, reader } = open();
+    const paint = (at: number, page: string, largestContentMs: number | null) =>
+      ({ kind: 'page_paint', at, page, firstContentMs: 10, largestContentMs }) as const;
+    for (const signal of [paint(1_000, '/a', 100), paint(2_000, '/a', null), paint(3_000, '/a', 300), paint(1_500, '/b', 50)]) {
+      store.signals.record(signal);
+    }
+
+    expect(await reader.readPagePaintTotals({ since: 0 })).toMatchObject({ truncated: false, rows: [
+      { page: '/a', views: 3, lastSeenAt: 3_000, largestContentMs: { samples: 2, p50: 100, p95: 300 }, firstByteMs: { samples: 0, p50: null } },
+      { page: '/b', views: 1 },
+    ] });
+  });
+
   it('reads back each signal and clears every table', async () => {
     const { store, reader } = open();
     for (const signal of signals) store.signals.record(signal);

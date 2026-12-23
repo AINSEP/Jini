@@ -85,3 +85,9 @@ export function sumOf(values: readonly (number | null)[]): number | null {
   const known = values.filter(value => value !== null);
   return known.length === 0 ? null : known.reduce((total, value) => total + value, 0);
 }
+
+/** Nearest rank: the smallest value with at least `share` percent of the values at or below it. */
+export function percentile(values: readonly (number | null)[], share: number): number | null {
+  const sorted = values.filter(value => value !== null).sort((left, right) => left - right);
+  return sorted[Math.max(0, Math.ceil(sorted.length * share / 100) - 1)] ?? null;
+}

@@ -8,7 +8,7 @@ import type {
 import type { FatalCrashReporter } from './fatal.js';
 import type {
   AiRunRow, AiTotalsRow, AppStartupStepRow, ErrorGroupRow, ErrorOrigin, FreezeRow, JobRunRow, JobTotals,
-  PagePaintRow, ProcessCrashRow, ResourceSampleRow, ResourceSeriesRow,
+  PagePaintRow, PagePaintTotalsRow, ProcessCrashRow, ResourceSampleRow, ResourceSeriesRow,
 } from './rows.js';
 import type { JobRunState, ObservabilityProcessRole, ObservabilitySignalSink } from './signals.js';
 
@@ -82,6 +82,8 @@ export interface ObservabilityReader extends TraceTimingsReader {
   readonly readJobTotals?: (query?: JobTotalsQuery) => Promise<JobTotals>;
   readonly readStartupSteps?: ObservabilityRead<StartupStepsQuery, AppStartupStepRow>;
   readonly readPagePaints?: ObservabilityRead<ObservabilityQuery, PagePaintRow>;
+  /** Page speed per page. Never work it out from `readPagePaints` rows, which a row limit cuts. */
+  readonly readPagePaintTotals?: ObservabilityRead<ObservabilityQuery, PagePaintTotalsRow>;
 }
 
 /** An open store. A `LocalTraceOpener` result is one already. */

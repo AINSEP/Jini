@@ -6,7 +6,7 @@ import type { AiTokenUsage } from '@jini-ai/core/contracts/ai-trace';
 import type { AiIdentity, AiRunRow, AiRunsQuery, AiTotalsRow, ObservabilityRows } from '@jini-ai/core/contracts/observability-module';
 import type { SqliteTraceRow } from './contract.js';
 import {
-  all, equals, limitOf, numberOf, ofVersion, page, sumOf, textOf, within, type ReadContext,
+  all, equals, limitOf, numberOf, ofVersion, page, percentile, sumOf, textOf, within, type ReadContext,
 } from './observability-read-context.js';
 
 const OUTCOMES = ['succeeded', 'failed', 'cancelled'] as const;
@@ -80,12 +80,6 @@ function runsNewestFirst(context: ReadContext, query: AiRunsQuery, rows: number)
 export function readAiRuns(context: ReadContext, query: AiRunsQuery): ObservabilityRows<AiRunRow> {
   const limit = limitOf(query, 100, 1_000);
   return page(runsNewestFirst(context, query, limit + 1), limit);
-}
-
-/** Nearest rank: the smallest value with at least `share` percent of the values at or below it. */
-function percentile(values: readonly (number | null)[], share: number): number | null {
-  const sorted = values.filter(value => value !== null).sort((left, right) => left - right);
-  return sorted[Math.max(0, Math.ceil(sorted.length * share / 100) - 1)] ?? null;
 }
 
 function totalUsage(runs: readonly AiRunRow[]): AiTokenUsage {
