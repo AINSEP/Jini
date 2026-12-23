@@ -137,7 +137,11 @@ function admitIdentifiers(report: FailureReporter) {
  */
 export function createSqliteTraceStore(required: DatabaseOptions & {
   tags: SqliteTraceTags; capture?: AiContentCapture; errorText?: TraceErrorText; exactSecrets?: readonly string[];
-}, optional: { onFailure?: FailureReporter; resourceSampling?: ResourceSamplerOptions; failureObservability?: SqliteTraceFailureObservability   /** Records this process start and stamps each new row with it. Opens the file straight away. */
+}, optional: {
+  onFailure?: FailureReporter;
+  resourceSampling?: ResourceSamplerOptions;
+  failureObservability?: SqliteTraceFailureObservability;
+  /** Records this process start and stamps each new row with it. Opens the file straight away. */
   launch?: LaunchOptions | undefined;
 } = {}): SqliteTraceStore {
   const capture = required.capture ?? 'full';
