@@ -281,6 +281,7 @@
 }
 
 @media (hover: none), (pointer: coarse), (max-width: 640px) {
+  .jini-conv .jini-conv-item-delete { min-height: 36px; }
   .jini-conv .jini-conv-item-rename,
   .jini-conv .jini-conv-item-pin { opacity: 1; }
 }
