@@ -9,6 +9,7 @@ import type { ClaimResult, DurableRoutine, DurableRoutineRun, RoutineDurablePers
 import { assertRoutineSpend } from '../spending.js';
 import { createSqliteRoutineSpendLedger } from './spend-ledger.js';
 import { decodeJobFields, decodeRoutineContext, encodeJobFields, encodeRoutineContext, mergeJobFields, type StoredJobFields } from './job-columns.js';
+import { prepareRoutineErase } from './erase.js';
 import { prepareHistoryRetention, type RoutineHistoryRetention } from './history-retention.js';
 import { nextRunAtForSchedule } from '../schedule.js';
 import { JINI_ROUTINES_LEDGER_TABLE, JINI_ROUTINES_MIGRATIONS } from './migrations/index.js';
@@ -438,14 +439,16 @@ export function createSqliteRoutineStore(
   RoutineHistoryRetention & { now?: () => number; newId?: () => string; holderId?: string; schemaSetup?: 'host'; observability?: NativeSqliteObservability } = {},
 ): { store: RoutineStore; persistence: RoutineDurablePersistence } {
   assertMigrationHistory({ db: borrowed, schemaSetup });
-  const db = observeNativeSqlite({ db: borrowed, tables: ['jini_routines', 'jini_routine_runs', 'jini_routine_leases', 'jini_routine_run_entries', 'jini_routine_spends'] }, { observability });
+  const db = observeNativeSqlite({ db: borrowed, tables: ['jini_routines', 'jini_routine_runs', 'jini_routine_leases', 'jini_routine_run_entries', 'jini_routine_spends', 'jini_routine_ahead'] }, { observability });
   const readers = prepareRoutineReaders({ db, scope });
   const prune = prepareHistoryRetention({ db, scope, listRuns: readers.listRuns, now, retention });
   const statements = prepareRunStatements({ db, scope, prune });
   const claimDueSlot = prepareDueSlotClaim({ db, scope, list: readers.list, statements });
   const recordSkipped = prepareSkipRecord({ db, scope, statements });
   const update = prepareRoutineUpdate({ db, scope, list: readers.list, now });
+  const erase = prepareRoutineErase({ db, scope });
   const store: RoutineStore = {
+    async erase(required) { return erase(required); },
     async list(filter = {}, _optional = {}) { return readers.list().filter((row) => matchesRoutineFilter(row, filter)); },
     async get({ id }, _optional = {}) { return readers.list().find((r) => r.id === id) ?? null; },
     ...createRoutineMutationMethods({ db, scope, list: readers.list, now, newId, update }),
