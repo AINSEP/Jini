@@ -15,6 +15,8 @@ export interface RecurringSchedulePickerProps {
   onChange: (next: ScheduleValue) => void;
   /** Override the default Hourly/Daily/Weekdays/Weekly tab set. */
   kinds?: ScheduleKindOption[];
+  /** Offer Once and Cron alongside the default recurring choices. */
+  allowOnceAndCron?: boolean;
   /** Override the default Sunday-first weekday grid. */
   weekdays?: WeekdayOption[];
   /** Override the timezone `<select>` options. Defaults to every timezone
@@ -44,7 +46,8 @@ export interface RecurringSchedulePickerProps {
 export function RecurringSchedulePicker({
   value,
   onChange,
-  kinds = DEFAULT_SCHEDULE_KINDS,
+  kinds,
+  allowOnceAndCron = false,
   weekdays = DEFAULT_WEEKDAYS,
   timezones,
   disabled = false,
@@ -53,6 +56,7 @@ export function RecurringSchedulePicker({
 }: RecurringSchedulePickerProps) {
   const t = useTHook();
   const picker = useRecurringSchedulePickerHook({ value, onChange, timezones });
+  const offered = offeredScheduleKinds({ kinds, allowOnceAndCron, current: value.kind });
 
   return (
     <div ref={picker.containerRef} className="jini-schedule-picker">
@@ -65,10 +69,22 @@ export function RecurringSchedulePicker({
         onClick={picker.toggleOpen}
         disabled={disabled}
       >
-        {picker.open ? <RecurringScheduleFields picker={picker} kinds={kinds} weekdays={weekdays} t={t} /> : null}
+        {picker.open ? <RecurringScheduleFields picker={picker} kinds={offered} weekdays={weekdays} t={t} /> : null}
       </PillButton>
     </div>
   );
+}
+
+function offeredScheduleKinds({ kinds, allowOnceAndCron, current }: {
+  kinds: ScheduleKindOption[] | undefined; allowOnceAndCron: boolean; current: ScheduleValue['kind'];
+}): ScheduleKindOption[] {
+  const offered = kinds ?? (allowOnceAndCron ? DEFAULT_SCHEDULE_KINDS
+    : DEFAULT_SCHEDULE_KINDS.filter(({ kind }) => kind !== 'once' && kind !== 'cron'));
+  // Existing special schedules must still have their own selected tab and editor.
+  if (current !== 'once' && current !== 'cron') return offered;
+  if (offered.some(({ kind }) => kind === current)) return offered;
+  const currentOption = DEFAULT_SCHEDULE_KINDS.find(({ kind }) => kind === current);
+  return currentOption ? [...offered, currentOption] : offered;
 }
 
 /** The configured field set commits through the same picker controller as the trigger. */

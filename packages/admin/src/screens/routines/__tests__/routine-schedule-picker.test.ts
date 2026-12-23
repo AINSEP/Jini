@@ -11,7 +11,7 @@ it('preserves supported values and offers a daily editor for one-time and cron v
   expect(toPickerSchedule({ kind: 'cron', timezone: 'Europe/Paris', expression: '0 9 * * *' })).toEqual(daily);
 });
 
-it('forwards the fallback to the injected picker and ignores unsupported kind changes', () => {
+it('forwards the actual saved schedule and every kind to the injected picker', () => {
   const setKind = vi.fn();
   const picker = {
     setKind, open: true, toggleOpen: vi.fn(), containerRef: { current: null }, state: { ...daily, minute: 0, weekday: 1 as const },
@@ -21,10 +21,10 @@ it('forwards the fallback to the injected picker and ignores unsupported kind ch
   const useRoutineSchedulePicker = bindRoutineSchedulePicker({ useRecurringSchedulePicker });
   const onChange = vi.fn();
   const result = useRoutineSchedulePicker({ value: once, onChange });
-  expect(useRecurringSchedulePicker).toHaveBeenCalledWith({ value: daily, onChange });
+  expect(useRecurringSchedulePicker).toHaveBeenCalledWith({ value: once, onChange });
   result.setKind('cron');
   result.setKind('once');
   result.setKind('weekly');
-  expect(setKind.mock.calls).toEqual([['weekly']]);
+  expect(setKind.mock.calls).toEqual([['cron'], ['once'], ['weekly']]);
   expect(onChange).not.toHaveBeenCalled();
 });

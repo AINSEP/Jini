@@ -15,7 +15,7 @@ import { RoutineForm } from "./RoutineForm.js";
  * authorized conversation without selecting or starting anything here.
  */
 export type RoutinesKit = Readonly<{
-  DataTable: typeof DataTable; RowMenu: typeof RowMenu; ConfirmDialog: typeof ConfirmDialog; RecurringSchedulePicker: ComponentType<{ value: RoutineSchedule; onChange: (next: RoutineSchedule) => void; useRecurringSchedulePicker: SchedulePickerHook }>;
+  DataTable: typeof DataTable; RowMenu: typeof RowMenu; ConfirmDialog: typeof ConfirmDialog; RecurringSchedulePicker: ComponentType<{ value: RoutineSchedule; onChange: (next: RoutineSchedule) => void; useRecurringSchedulePicker: SchedulePickerHook; allowOnceAndCron?: boolean }>;
 }>;
 export type SchedulePickerHook = (required: { value: RoutineSchedule; onChange: (next: RoutineSchedule) => void }) => {
   open: boolean;
@@ -28,6 +28,10 @@ export type SchedulePickerHook = (required: { value: RoutineSchedule; onChange: 
   setTime: (time: string) => void;
   setWeekday: (weekday: Weekday) => void;
   setTimezone: (timezone: string) => void;
+  setOnceAt?: (at: number | null) => void;
+  setOnceWall?: (wall: { date: string; time: string }) => void;
+  commitError?: string | undefined;
+  setCronExpression?: (expression: string) => void;
   commit: () => void;
 };
 export type ConversationLinkBuilder = () => Readonly<{ hrefFor: (required: { conversationId: string }) => string }>;

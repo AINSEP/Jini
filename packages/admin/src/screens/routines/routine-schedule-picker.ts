@@ -3,11 +3,6 @@ import type { SchedulePickerHook } from './Routines.js';
 
 export type PickerSchedule = Exclude<RoutineSchedule, { kind: 'once' | 'cron' }>;
 type PickerKind = PickerSchedule['kind'];
-type RecurringPicker = (required: {
-  value: PickerSchedule;
-  onChange: (next: PickerSchedule) => void;
-}) => Omit<ReturnType<SchedulePickerHook>, 'setKind'> & { setKind: (kind: PickerKind) => void };
-
 export function isPickerKind(kind: RoutineSchedule['kind']): kind is PickerKind {
   return kind !== 'once' && kind !== 'cron';
 }
@@ -22,17 +17,8 @@ export function toPickerSchedule(schedule: RoutineSchedule): PickerSchedule {
 }
 
 export function bindRoutineSchedulePicker(
-  { useRecurringSchedulePicker }: { useRecurringSchedulePicker: RecurringPicker },
+  { useRecurringSchedulePicker }: { useRecurringSchedulePicker: SchedulePickerHook },
   _optional: Record<string, never> = {},
 ): SchedulePickerHook {
-  return function useRoutineSchedulePicker({ value, onChange }) {
-    const picker = useRecurringSchedulePicker({ value: toPickerSchedule(value), onChange });
-    return {
-      ...picker,
-      setKind(kind) {
-        // The underlying picker has no editor for one-time or cron schedules.
-        if (isPickerKind(kind)) picker.setKind(kind);
-      },
-    };
-  };
+  return useRecurringSchedulePicker;
 }

@@ -44,7 +44,7 @@ export function RoutineForm({ row, onSave, onCancel, useSchedulePicker, useRouti
       <label>{label("Agent")}<input value={agent} placeholder={label("Agent default")} onChange={(event) => setAgent(event.target.value)} /></label>
       <label>{label("Model")}<input value={model} onChange={(event) => setModel(event.target.value)} /></label>
       <div><span>{label("Schedule")}</span>
-        <kit.RecurringSchedulePicker value={schedule} onChange={(next) => setSchedule(next)} useRecurringSchedulePicker={useSchedulePicker} />
+        <kit.RecurringSchedulePicker value={schedule} onChange={(next) => setSchedule(next)} useRecurringSchedulePicker={useSchedulePicker} allowOnceAndCron />
       </div>
       <p className="routine-form__note">{label(desktopNoticeKey)}</p>
       <button type="submit">{label("Save")}</button>
