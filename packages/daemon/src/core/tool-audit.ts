@@ -1,5 +1,6 @@
 import type { ToolAttemptPhase, ToolAttemptEvent, ToolAttemptAuditSink } from '@jini-ai/core/contracts/site/daemon-tool-audit';
 export type { ToolAttemptPhase, ToolAttemptEvent, ToolAttemptAuditSink } from '@jini-ai/core/contracts/site/daemon-tool-audit';
+import type { ToolCatalogDescribeOptions } from '../http/tool-catalog.js';
 import { isUnknownToolError } from '../tool-executor-authorization.js';
 import type { Principal, RunRef, SurfaceEmitter } from '@jini-ai/core';
 import type {
@@ -140,7 +141,8 @@ export function appendToolCatalogAttempt(
 /** Structural source port: no database or catalog-provider dependency. */
 export interface ToolCatalogAuditSource<Hit extends { id: string }, Entry> {
   search(args: { query: string }, options?: { limit?: number }): readonly Hit[];
-  describe(args: { id: string }, optional?: Record<string, never>): Entry | null;
+  describe(args: { id: string }, optional?: ToolCatalogDescribeOptions): Entry | null;
+  describeForStartup?(args: { id: string }, optional?: ToolCatalogDescribeOptions): Entry | null;
 }
 /** Preserve catalog results/ranking while appending under the supplied fixed identity. Hosts
  * with per-call attribution use appendToolCatalogAttempt directly; no identity is inferred here. */
@@ -148,16 +150,19 @@ export function withToolCatalogAudit<Hit extends { id: string }, Entry>(
   deps: ToolAuditDependencies & { catalog: ToolCatalogAuditSource<Hit, Entry>; identity: ToolCatalogAuditIdentity; searchToolId: string; describeToolId: string },
   options: ToolAuditOptions = {},
 ) {
+  const { describeForStartup } = deps.catalog;
   return {
     search({ query }: { query: string }, { limit }: { limit?: number | undefined } = {}): readonly Hit[] {
       const hits = deps.catalog.search({ query }, limit === undefined ? {} : { limit });
       appendToolCatalogAttempt({ ...deps, event: { ...deps.identity, toolId: deps.searchToolId, detail: searchToolsAuditDetail({ query, limit: limit ?? null, hits }) } }, options);
       return hits;
     },
-    describe({ id }: { id: string }): Entry | null {
-      const entry = deps.catalog.describe({ id });
+    describe({ id }: { id: string }, optional?: ToolCatalogDescribeOptions): Entry | null {
+      const entry = deps.catalog.describe({ id }, optional);
       appendToolCatalogAttempt({ ...deps, event: { ...deps.identity, toolId: deps.describeToolId, detail: describeToolAuditDetail({ id, entry }) } }, options);
       return entry;
     },
+    // The server reads this itself when it publishes start-up tools, so it records no attempt.
+    ...(describeForStartup ? { describeForStartup: describeForStartup.bind(deps.catalog) } : {}),
   };
 }

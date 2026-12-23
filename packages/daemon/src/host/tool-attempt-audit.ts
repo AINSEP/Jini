@@ -31,6 +31,7 @@ export function auditRunCatalog({ catalog, audit, runId, principalId }: {
   const audited = withToolCatalogAudit({ ...audit, catalog, identity,
     searchToolId: 'search_tools', describeToolId: 'describe_tool',
   }, { onSinkError: audit.onSinkError });
-  // The startup batch reads the same scoped catalog, but no model asked for it, so it adds no attempt.
-  return { ...audited, describeForStartup: (required, optional) => catalog.describe(required, optional) };
+  // The startup batch adds no attempt, because no model asked for it. The audit wrapper passes a
+  // catalog's own start-up lookup through; a catalog without one is read through `describe`.
+  return audited.describeForStartup ? audited : { ...audited, describeForStartup: (required, optional) => catalog.describe(required, optional) };
 }
