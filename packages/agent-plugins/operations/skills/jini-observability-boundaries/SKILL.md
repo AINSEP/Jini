@@ -11,7 +11,7 @@ Use Jini's public package entry points. These are package names and subpaths, no
 | --- | --- | --- |
 | `core` | `contracts/observability` | Inject `ObservabilityPort` and, separately, `ProductAnalyticsPort`. Use `createNoopObservabilityPort` unless the host explicitly enables an adapter. Keep analytics disabled by default too. |
 | `core` | `errors/reporter`, `errors/error-id`, `errors/sentences` | Compose one reporter per process. At an outward-facing boundary, translate an unexpected failure to a safe user message and incident ID. |
-| `diagnostics` | `observability` | Use the public tracker helpers and export eligibility policy. An exporter failure must not fail the original operation. |
+| `observability` | the package root | Use the public tracker helpers and export eligibility policy. An exporter failure must not fail the original operation. |
 | `provider-plugins` | `observability-sentry`, `observability-opentelemetry`, `analytics-posthog` | Choose optional host adapters for error tracking, tracing and metrics, or product analytics respectively. Configure them at composition, never in feature code. |
 
 ## Place one reporting boundary
