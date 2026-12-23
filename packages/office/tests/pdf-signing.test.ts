@@ -221,6 +221,18 @@ test('another signer\'s date that is not a signing date takes a given value', ()
   for (const fieldId of ['unlabelled', 'signing']) {
     expect(() => planSigningBatch(onPage, saved, { values: [{ fieldId, value: '2026-12-22' }] }, at)).toThrow('Only the owner');
   }
+  const started = planSigningBatch(empty, saved, { placements: [{ ...theirs, label: 'Start date', initialValue: '2026-12-22' }] }, at);
+  expect(started.draft.fields[0]?.value).toMatchObject({ kind: 'text' });
+  for (const label of ['Signature date', 'Tenant signature date', 'Date signed by tenant']) {
+    const named = { ...empty, fields: [{ ...theirs, id: 'named', label }] };
+    expect(() => planSigningBatch(named, saved, { values: [{ fieldId: 'named', value: '2026-12-22' }] }, at)).toThrow('Only the owner');
+    expect(() => planSigningBatch(empty, saved, { placements: [{ ...theirs, label, initialValue: '2026-12-22' }] }, at)).toThrow('Only the owner');
+  }
+  for (const names of [{ label: 'Date of birth', caption: 'Date signed' }, { label: 'Date of birth', caption: 'Signature date' }, { caption: '' }]) {
+    expect(() => planSigningBatch(empty, saved, { placements: [{ ...theirs, ...names, initialValue: '2026-12-22' }] }, at)).toThrow('Only the owner');
+  }
+  const own = { ...empty, fields: [{ ...position, kind: 'date' as const, label: 'Tenant signature date', id: 'own' }] };
+  expect(planSigningBatch(own, saved, { finish: true }, at).updates.size).toBe(0);
 });
 
 test('without a saved signature, one named signer can be dated by hand but never automatically', () => {

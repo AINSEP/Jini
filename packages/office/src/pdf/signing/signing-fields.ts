@@ -190,6 +190,12 @@ export function signingReviewRows(draft: PdfSigningDraft, included?: ReadonlySet
 const notOwnersDate = 'Only the owner\'s own signing date can be filled here. Leave another signer\'s Date signed box for them.';
 const dateSignedLabel = /^(?:date(?:\s+signed|\s+of\s+sign(?:ing|ature))?|signing\s+date|today['’]s\s+date)\s*:?\s*$/iu;
 
+/** Wider than dateSignedLabel because it only refuses: any name for the box can mark it, and a box nothing names is one. */
+function mayBeSigningDate(...names: (string | undefined)[]) {
+  const named = names.filter((name): name is string => Boolean(name));
+  return !named.length || named.some((name) => dateSignedLabel.test(name) || (/\bsign/iu.test(name) && /\bdated?\b/iu.test(name)));
+}
+
 type Owned = ReturnType<typeof ownerFields>;
 type Placement = NonNullable<SigningBatch['placements']>[number];
 /** `automatic` decides what may be dated unasked; `explicit` what may take a given date. */
@@ -198,9 +204,10 @@ type Ownership = { automatic: Owned; explicit: Owned };
 /** The value a newly placed field starts with. A batch never writes another signer's signing date. */
 function placedValue(field: PdfSigningField, { initialValue, caption }: Pick<Placement, 'initialValue' | 'caption'>, owned: Ownership, at: string) {
   if (field.kind !== 'date') return initialValue;
-  const signingDate = dateSignedLabel.test(field.label ?? caption ?? 'Date signed');
-  if (initialValue === undefined) return signingDate && owned.automatic(field) ? localSigningDate(at) : undefined;
-  if (signingDate && !owned.explicit(field)) throw new CommandRefusal('INPUT', notOwnersDate);
+  if (initialValue === undefined) {
+    return dateSignedLabel.test(field.label ?? caption ?? 'Date signed') && owned.automatic(field) ? localSigningDate(at) : undefined;
+  }
+  if (mayBeSigningDate(field.label, caption) && !owned.explicit(field)) throw new CommandRefusal('INPUT', notOwnersDate);
   return initialValue;
 }
 
@@ -234,7 +241,7 @@ function planValues({ fields, values, owned, at, locale }: {
     if (updates.has(fieldId)) throw new CommandRefusal('INPUT', 'Give only one value per signing field.');
     const before = emptyTarget(fields, fieldId);
     if (isMark(before.kind)) throw new CommandRefusal('INPUT', 'Use a saved signature or initials for this field.');
-    if (before.kind === 'date' && dateSignedLabel.test(before.label ?? 'Date signed') && !owned(before)) throw new CommandRefusal('INPUT', notOwnersDate);
+    if (before.kind === 'date' && mayBeSigningDate(before.label) && !owned(before)) throw new CommandRefusal('INPUT', notOwnersDate);
     updates.set(fieldId, { before, after: { ...before, value: fieldValue(before, value, at, locale) } });
   }
   return updates;
