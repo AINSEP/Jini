@@ -1,3 +1,41 @@
+## 0.7.49
+
+- The approved, denied and answered lines of an approval card are now translated in every chat language.
+
+- Let hosts redact whole assistant replies and thinking before saving chat history or durable run progress.
+
+- Show each approval card of a batched call with its own outcome, also after the chat is reloaded. A card from an older chat that cannot be matched to an item reads "Cancelled" only when that is certain, and "Done" otherwise.
+
+- A confirmation card the person cancelled now closes as "Cancelled" instead of "Answered", also when the tool then ends as a failed call or the card belongs to the agent CLI's own tool call. A single approval card whose offered choice is `allow` or `deny` now reports "Approved" or "Denied".
+
+- Keep artifact markup hidden when a reply contains multiple artifacts and a card splits one of them.
+
+- Export `withErrorReference` from `@jini-ai/chat/react`, so a host's own MCP-UI tool caller can show a server error with its incident id the way `ChatPane` does.
+
+- Keep a streamed failure visible when the provider sends a terminal notice afterwards.
+
+- Offer Copy details for every failed tool card. The copied diagnostic includes the reported error ID when available.
+
+- The embed widget's SSE transport now reports an `end` event with reason `error` as a failed run instead of a completed one.
+
+- A refusal sent as a flat `{ code, message }` body now shows the server's message, and its error id is printed with it in the embedded chat and in confirmation dialogs. `@jini-ai/admin` depends on `@jini-ai/protocol` to read these bodies.
+
+- Keep interactive cards in transcript order when an assistant reply also contains an artifact.
+
+- Explain unexpected run exits in plain language, including whether the run can be continued. Copy details keeps the process exit code and signal available.
+
+- Report a truncated response with the exact terminal reason `output_limit`, show a notice in chat, and stop before executing any tools from the cut-off response. Consumers with an exhaustive list of reasons must handle `output_limit` as a finished turn with potentially partial content.
+
+- Read legacy and nested API refusals consistently and preserve incident references from either format.
+
+- With reply redaction configured, a cut-off final reply no longer replaces the longer saved one just because its unredacted text is longer. Both are now compared as they would be stored.
+
+- Keep newly staged attachments visible in the composer tray while preserving keyboard focus.
+
+- Use theme tokens for settings font weights and the select chevron colour. A host changes the chevron colour with `--jini-ui-control-chevron-color`.
+
+- A message whose reply was stopped is no longer resent to the agent as never delivered. The next prompt carries it, with the partial reply, as context that must not be answered or continued unless the newest message asks. `historyForTranscript` now keeps a stopped reply as a labeled note instead of dropping it.
+
 ## 0.7.48
 
 - Keep admin chat bindings compatible with the exported chat components and save outcomes, including older hosts whose save callback returns no result.

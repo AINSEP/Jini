@@ -1,3 +1,25 @@
+## 0.7.49
+
+- Show each approval card of a batched call with its own outcome, also after the chat is reloaded. A card from an older chat that cannot be matched to an item reads "Cancelled" only when that is certain, and "Done" otherwise.
+
+- `GET /api/agents` and the rescan now send a retired runtime when its row has a `retiredReason`, so the picker can list it with that explanation. Retired runtimes without a reason are still left out.
+
+- The tool-call history no longer gets one `describe_tool` entry per tool when a run starts. Those reads come from the server publishing its startup tools, not from the model. `ToolCatalogQuery` has a new optional `describeForStartup`; descriptions the model asks for are still recorded.
+
+- Return typed version conflicts to delegated tool callers with instructions to read the latest record before retrying.
+
+- For note stores without `createEntry`, `POST /api/memory` now runs one create at a time per store, so two creates of the same name no longer both succeed. It also refuses to write to an ID that the store's index lists but the store cannot read.
+
+- Refuse duplicate note creation with HTTP 409. Set `replace: true` to deliberately replace an existing note and receive HTTP 200.
+
+- Protect renamed notes when their old name is used again, including with legacy note stores.
+
+- Include the success status on output-limit end frames so older clients recognize a completed response.
+
+- Let daemon tool registration log and quarantine individual unclassified tools. Runtime domains can opt in with `skipUnclassified` while strict checks still fail by default.
+
+- A delegated tool call cancelled because the run was stopped, or had ended as cancelled or succeeded, is no longer recorded as a server fault. The route answers `409 CONFLICT` with a plain message, still including any facts from `recoverInterruptedTool`. A cancellation while the run goes on, by the inactivity watchdog (unless it closed an already answered run), or in a failed run is reported as before. `delegatedToolErrorDisclosure` now also returns `redactRecoveryMessage`, the redaction used for those facts. A host that passes its own `describeInternalError` should pass `redactRecoveryMessage` too; without it the describer's words stand in for the facts.
+
 ## 0.7.48
 
 - Tag new pagination cursors for the list that issued them and reject cursors tagged for another list. Existing untagged cursors can still resume pagination during an upgrade.

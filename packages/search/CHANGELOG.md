@@ -1,3 +1,7 @@
+## 0.7.49
+
+- Recheck paused agent publications in public search when the host supplies an agent hold reader. Held posts become searchable when the hold ends without rebuilding the index.
+
 ## 0.7.44
 
 - Restore everyday search words and example requests on the site search tools.

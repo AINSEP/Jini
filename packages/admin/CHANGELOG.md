@@ -1,3 +1,81 @@
+## 0.7.49
+
+- An open Agent Plugin uninstall confirmation now stays bound to the port and plugin it was opened for. It closes when the host port changes or the plugin stops being removable.
+
+- List enabled and disabled Agent Plugins together and let hosts offer confirmed uninstall of operator-installed packages with optional memory deletion.
+
+- The analytics screen can say whether visits are being recorded. A host passes the optional `tracking` field (`{ active, setupHref? }`) on the analytics controller; without it the screen is unchanged.
+
+- Show failures from composer capability sources and allow retry while keeping available choices visible.
+
+- Allow confirmation buttons to publish an optional agent handle.
+
+- Set or clear a video's WebVTT caption asset, language, and label from the media details dialog.
+
+- Keep page, form, and widget drafts readable and stop saving when a previously loaded record disappears into Trash.
+
+- A refusal sent as a flat `{ code, message }` body now shows the server's message, and its error id is printed with it in the embedded chat and in confirmation dialogs. `@jini-ai/admin` depends on `@jini-ai/protocol` to read these bodies.
+
+- Allow load failure notices to receive the original error for host diagnostics.
+
+- Show media upload dates in the viewer's time zone when the host does not supply a zone.
+
+- Explain when a saved authenticator cannot be read and point the person to a recovery code or passkey.
+
+- Allow saving a restored page after the editor loads it again.
+
+- The page editor no longer imports the post-address rule itself. To let a draft page's address follow its title, pass `derivePostSlugBase` and `isAutomaticPostSlug` (from `@jini-ai/cms/posts/slug`) in the page editor dependencies; without them the address stays as stored.
+
+- Let a draft page's automatic address follow its title until the address is edited or the page is first published.
+
+- Keep every plugin row disabled while its own update is pending.
+
+- Read legacy and nested API refusals consistently and preserve incident references from either format.
+
+- `createServerReconnect` keeps probing after its timeout (every 5 seconds by default, `slowPollMs`) until the server answers, so the "unreachable" notice clears on an idle screen. Waiting requests still fail at the timeout. Pass the optional `onVisible` dependency to probe at once when the tab becomes visible again.
+
+- Show the old and new publisher when a site plugin replacement declares a different publisher, including at preview, install, and activation.
+
+- Restore the last saved chat display, plugin, or runtime preference when a save fails. The dock keeps the save error visible, and queued edits use the last successful value.
+
+- Show and edit once and cron schedules in routine forms while keeping the default picker focused on recurring schedules.
+
+- The schedule picker no longer offers a Once or Cron tab to a picker hook that has no setter for it, and a routine binding without `allowOnceAndCron` hands on none. A saved once or cron schedule is still named on the trigger.
+
+- A reopened collection entry shows its current status and content. It was painted once from the cached read, so an entry published a moment earlier still showed as a draft. A newer read now replaces the copy unless it has unsaved edits, and a JSON field follows the replaced value.
+
+- Saved connections show the chosen option's name instead of its stored code, a failed request to a hosted MCP server says so in plain words with the underlying cause, and the "not loaded" line reads correctly for one tool and no longer lists "*" as a tool.
+
+- Cookie Consent warns while the published privacy page still carries the "ADD YOUR CONTACT EMAIL" prompt; it does not block publishing. Unmanaged content without a file name is now listed by its tag, so each finding says where it is.
+
+- The buttons on the database screen, including "Plan migration", now use the standard button classes.
+
+- A form editor opened again over a cached read no longer stays on "Loading form…". The read tag was an empty object, which the query cache treats as unchanged, so the fresh result kept the previous editor's tag and was never applied.
+
+- A refused form save now shows the server's reason next to the Name and Slug fields, and the server's message instead of "save failed", also when the host's transport throws its own error class.
+
+- A stored or typed name with an underscore, a capital or a dot (an email template field, a form answer key, a provider or plugin id) no longer crashes the screen that shows it. These names now pass through `agentHandleSegment` before becoming part of an agent handle. Names that were already valid keep the same handle.
+
+- Removing a token that a site still uses now says so and what to do, instead of showing only the `KEY_IN_USE` code (the code stays at the end of the message).
+
+- The "Add server" form no longer tells you to leave a field blank to keep a stored token or secret; only a saved connection does.
+
+- The Agent Plugins upload dialog no longer says a new plugin stays off. A first install is switched on, and the button, description and success message now say so; a replaced or updated plugin keeps its on/off setting.
+
+- Closing an Agent Plugin's memory dialog with unsaved text now asks before discarding it (close button, backdrop and Escape). A host that passes its own memory hook returns `dirty` to get the prompt. The preview modal no longer reacts to Escape pressed inside a dialog stacked on top of it.
+
+- The restore screen shows the restore point's time in the viewer's time zone and describes what it counts in plain words.
+
+- Row buttons on the menu and redirect screens now name the menu, item or path they act on for assistive technology.
+
+- The secrets screen no longer lists a connector as a saved token when nothing is stored for it, for example one that was never signed in.
+
+- A publish token that works for more than one host is now listed under each of them. Before, a token saved on one host's card could move to another card after a reload.
+
+- Keep surrounding page markup unchanged when editing source HTML.
+
+- Wait for the saved credential check before listing models in Execution settings. When the provider requires a key and none is available, leave discovery idle.
+
 ## 0.7.48
 
 - New app identity settings screen (name, icon, web address) at `@jini-ai/admin/screens/app-identity/AppIdentity`, with `useAppIdentity` taking the host's load and save. Hosts style `jini-app-identity-page` and `jini-app-identity-icon`. No assistant tool is included; a host registers one over the same port.

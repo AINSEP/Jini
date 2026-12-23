@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.49
+
+- Allow PDF approval callbacks to distinguish expired requests from explicit declines.
+
 ## 0.7.48
 
 - Highlight Present as the main toolbar action and use the page background around the slide preview.
