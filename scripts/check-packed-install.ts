@@ -307,8 +307,8 @@ function npmConfig({ scratch }: { scratch: string }): Npm {
   const user = join(scratch, 'user.npmrc');
   const global = join(scratch, 'global.npmrc');
   for (const path of [user, global]) writeFileSync(path, '');
-  // Reuse npm's content cache across consumers and runs. Every install still gets a fresh tree and lock.
-  return { scratch, args: [...isolatedNpmArgs({ user, global }), '--prefer-offline'] };
+  // A fresh tree and lock can still resolve missing registry content from a shared npm cache.
+  return { scratch, args: [...isolatedNpmArgs({ user, global }), '--cache', join(scratch, 'npm-cache')] };
 }
 
 async function packCandidates(

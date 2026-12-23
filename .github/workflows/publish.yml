@@ -125,12 +125,6 @@ jobs:
       # Run even for filtered releases: a core package must never publish plugin payloads.
       - run: pnpm guard:plugins
         if: ${{ matrix.check == 'plugins' && inputs.force != true }}
-      - uses: actions/cache@v4
-        if: ${{ matrix.check == 'packed-install' && inputs.force != true }}
-        with:
-          path: ~/.npm/_cacache
-          key: packed-npm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: packed-npm-${{ runner.os }}-
       - run: pnpm check:packed-install
         if: ${{ matrix.check == 'packed-install' && inputs.force != true }}
         env:
