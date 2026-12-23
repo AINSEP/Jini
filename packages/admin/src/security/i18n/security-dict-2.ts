@@ -5,6 +5,14 @@
 
 export const SECURITY_DICT_PART_2: Record<string, Record<string, string>> = {
   pl: {
+    // "Use a saved key" dialog.
+    "Use a saved key": "Użyj zapisanego klucza",
+    "Shared Keys and keys saved on your other sites. A key from another site is added to Shared Keys first.": "Klucze współdzielone i klucze zapisane w innych Twoich witrynach. Klucz z innej witryny jest najpierw dodawany do kluczy współdzielonych.",
+    "Loading Shared Keys…": "Ładowanie kluczy współdzielonych…",
+    "No saved keys are available. Use Add credential to enter a new key.": "Brak zapisanych kluczy. Użyj opcji Dodaj poświadczenie, aby wprowadzić nowy klucz.",
+    "more not shown": "więcej niepokazanych",
+    "Use this key on this site": "Użyj tego klucza w tej witrynie",
+    "Granted to this site": "Przyznano dostęp tej witrynie",
     "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "Ten serwer został usunięty z Twojej konfiguracji, ale asystent nadal go uruchamia. Uruchom ponownie asystenta, aby go wyładować.",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "Projekt — używany przez:",
@@ -72,6 +80,14 @@ export const SECURITY_DICT_PART_2: Record<string, Record<string, string>> = {
     "Your credentials need their original site key — use the card above.": "Twoje dane uwierzytelniające wymagają oryginalnego klucza witryny — użyj karty powyżej.",
   },
   hu: {
+    // "Use a saved key" dialog.
+    "Use a saved key": "Mentett kulcs használata",
+    "Shared Keys and keys saved on your other sites. A key from another site is added to Shared Keys first.": "Megosztott kulcsok és a többi webhelyén mentett kulcsok. A más webhelyről származó kulcs először a megosztott kulcsok közé kerül.",
+    "Loading Shared Keys…": "Megosztott kulcsok betöltése…",
+    "No saved keys are available. Use Add credential to enter a new key.": "Nincs elérhető mentett kulcs. Új kulcs megadásához használja a Hitelesítő adat hozzáadása lehetőséget.",
+    "more not shown": "további nem látható",
+    "Use this key on this site": "Kulcs használata ezen a webhelyen",
+    "Granted to this site": "Hozzáférés megadva ennek a webhelynek",
     "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "Ezt a szervert eltávolították a konfigurációdból, de az asszisztens még mindig futtatja. Indítsd újra az asszisztenst az eltávolításához.",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "Projekt — használja:",
@@ -139,6 +155,14 @@ export const SECURITY_DICT_PART_2: Record<string, Record<string, string>> = {
     "Your credentials need their original site key — use the card above.": "A hitelesítő adatokhoz az eredeti webhelykulcs kell — használja a fenti kártyát.",
   },
   tr: {
+    // "Use a saved key" dialog.
+    "Use a saved key": "Kayıtlı bir anahtar kullan",
+    "Shared Keys and keys saved on your other sites. A key from another site is added to Shared Keys first.": "Paylaşılan anahtarlar ve diğer sitelerinizde kayıtlı anahtarlar. Başka bir siteden gelen anahtar önce paylaşılan anahtarlara eklenir.",
+    "Loading Shared Keys…": "Paylaşılan anahtarlar yükleniyor…",
+    "No saved keys are available. Use Add credential to enter a new key.": "Kayıtlı anahtar yok. Yeni bir anahtar girmek için Kimlik bilgisi ekle seçeneğini kullanın.",
+    "more not shown": "tane daha gösterilmiyor",
+    "Use this key on this site": "Bu anahtarı bu sitede kullan",
+    "Granted to this site": "Bu siteye erişim verildi",
     "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "Bu sunucu yapılandırmanızdan kaldırıldı, ancak asistan onu hâlâ çalıştırıyor. Kaldırmak için asistanı yeniden başlatın.",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "Proje — kullanan:",
@@ -243,6 +267,14 @@ export const SECURITY_DICT_PART_2: Record<string, Record<string, string>> = {
     "Your credentials need their original site key — use the card above.": "Kimlik bilgileriniz için özgün site anahtarı gerekiyor; yukarıdaki kartı kullanın.",
   },
   ru: {
+    // "Use a saved key" dialog.
+    "Use a saved key": "Использовать сохранённый ключ",
+    "Shared Keys and keys saved on your other sites. A key from another site is added to Shared Keys first.": "Общие ключи и ключи, сохранённые на других ваших сайтах. Ключ с другого сайта сначала добавляется в общие ключи.",
+    "Loading Shared Keys…": "Загрузка общих ключей…",
+    "No saved keys are available. Use Add credential to enter a new key.": "Сохранённых ключей нет. Чтобы ввести новый ключ, используйте «Добавить учётные данные».",
+    "more not shown": "ещё не показано",
+    "Use this key on this site": "Использовать этот ключ на этом сайте",
+    "Granted to this site": "Доступ для этого сайта предоставлен",
     "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "Этот сервер был удалён из вашей конфигурации, но ассистент всё ещё его выполняет. Перезапустите ассистента, чтобы выгрузить его.",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "Проект — используют:",

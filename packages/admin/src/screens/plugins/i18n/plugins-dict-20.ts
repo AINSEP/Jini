@@ -147,6 +147,8 @@ export const PLUGINS_DICT_PART_20: Record<string, Record<string, string>> = {
     "This package ships with {productName} — it can't be deleted outright, only turned off.": "یہ پیکیج {productName} کے ساتھ آتا ہے — اسے مکمل طور پر حذف نہیں کیا جا سکتا، صرف بند کیا جا سکتا ہے۔",
     "Its skills stop reaching the assistant on the next run. The package stays on disk and can be enabled again.": "اگلی بار چلنے پر اس کی اسکلز اسسٹنٹ تک پہنچنا بند ہو جائیں گی۔ پیکیج ڈسک پر رہے گا اور دوبارہ فعال کیا جا سکتا ہے۔",
     "Turn off": "غیرفعال کریں",
+    "Turn off {name}?": "{name} بند کریں؟",
+    "Disable {name} for this site?": "اس سائٹ کے لیے {name} غیر فعال کریں؟",
     "Move to trash": "ٹریش میں منتقل کریں",
     "This plugin is already in the Trash. Restore or delete it there first.": "یہ پلگ ان پہلے ہی ٹریش میں ہے۔ پہلے اسے وہاں سے بحال یا حذف کریں۔",
     "This removes it for all workspaces on this site. You can restore it from the Trash for 60 days.": "یہ اسے اس سائٹ کے تمام ورک اسپیسز سے ہٹا دیتا ہے۔ آپ اسے 60 دن تک ٹریش سے بحال کر سکتے ہیں۔",

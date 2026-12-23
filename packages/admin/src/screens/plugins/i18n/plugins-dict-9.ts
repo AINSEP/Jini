@@ -150,6 +150,8 @@ export const PLUGINS_DICT_PART_9: Record<string, Record<string, string>> = {
     Enable: "تفعيل",
     Disable: "تعطيل",
     "Turn off": "تعطيل",
+    "Turn off {name}?": "إيقاف {name}؟",
+    "Disable {name} for this site?": "تعطيل {name} لهذا الموقع؟",
     "Move to trash": "نقل إلى سلة المهملات",
     "This plugin is already in the Trash. Restore or delete it there first.": "هذه الإضافة موجودة بالفعل في سلة المهملات. استعدها أو احذفها من هناك أولاً.",
     "This removes it for all workspaces on this site. You can restore it from the Trash for 60 days.": "يؤدي هذا إلى إزالتها من جميع مساحات العمل في هذا الموقع. يمكنك استعادتها من سلة المهملات لمدة 60 يومًا.",

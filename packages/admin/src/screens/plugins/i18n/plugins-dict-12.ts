@@ -147,6 +147,8 @@ export const PLUGINS_DICT_PART_12: Record<string, Record<string, string>> = {
     "This package ships with {productName} — it can't be deleted outright, only turned off.": "Ten pakiet jest dostarczany z {productName} — nie można go całkowicie usunąć, można go tylko wyłączyć.",
     "Its skills stop reaching the assistant on the next run. The package stays on disk and can be enabled again.": "Przy następnym uruchomieniu jego umiejętności przestaną docierać do asystenta. Pakiet pozostaje na dysku i można go ponownie włączyć.",
     "Turn off": "Wyłącz",
+    "Turn off {name}?": "Wyłączyć {name}?",
+    "Disable {name} for this site?": "Wyłączyć {name} w tej witrynie?",
     "Move to trash": "Przenieś do Kosza",
     "This plugin is already in the Trash. Restore or delete it there first.": "Ta wtyczka jest już w Koszu. Najpierw przywróć ją lub usuń stamtąd.",
     "This removes it for all workspaces on this site. You can restore it from the Trash for 60 days.": "Spowoduje to usunięcie jej ze wszystkich obszarów roboczych w tej witrynie. Możesz ją przywrócić z Kosza przez 60 dni.",

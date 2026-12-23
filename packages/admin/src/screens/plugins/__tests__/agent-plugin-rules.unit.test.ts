@@ -95,6 +95,14 @@ describe("buildAgentPluginDisableConfirmCopy", () => {
     );
   });
 
+  it("translates the confirm title and keeps the plugin name as sent", () => {
+    const copy = buildAgentPluginDisableConfirmCopy(
+      { name: "Writer $&", variant: "remove" },
+      { translate: (key) => (key === "Turn off {name}?" ? "\u00bfDesactivar {name}?" : key) },
+    );
+    expect(copy.title).toBe("\u00bfDesactivar Writer $&?");
+  });
+
   it("renders the English remove (turn off) copy", () => {
     const copy = buildAgentPluginDisableConfirmCopy({ name: "Writer", variant: "remove" });
     expect(copy.title).toBe("Turn off Writer?");

@@ -147,6 +147,8 @@ export const PLUGINS_DICT_PART_8: Record<string, Record<string, string>> = {
     "This package ships with {productName} — it can't be deleted outright, only turned off.": "این بسته همراه {productName} ارائه می‌شود — نمی‌توان آن را کاملاً حذف کرد، فقط می‌توان خاموشش کرد.",
     "Its skills stop reaching the assistant on the next run. The package stays on disk and can be enabled again.": "مهارت‌هایش از اجرای بعدی دیگر به دستیار نمی‌رسند. بسته روی دیسک می‌ماند و می‌توان دوباره فعالش کرد.",
     "Turn off": "غیرفعال‌سازی",
+    "Turn off {name}?": "{name} خاموش شود؟",
+    "Disable {name} for this site?": "{name} برای این سایت غیرفعال شود؟",
     "Move to trash": "انتقال به زباله‌دان",
     "This plugin is already in the Trash. Restore or delete it there first.": "این افزونه از قبل در زباله‌دان است. ابتدا آن را از آنجا بازیابی یا حذف کنید.",
     "This removes it for all workspaces on this site. You can restore it from the Trash for 60 days.": "این کار افزونه را برای همهٔ فضاهای کاری این سایت حذف می‌کند. تا ۶۰ روز می‌توانید آن را از زباله‌دان بازیابی کنید.",

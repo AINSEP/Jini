@@ -5,6 +5,14 @@
 
 export const SECURITY_DICT_PART_4: Record<string, Record<string, string>> = {
   fa: {
+    // "Use a saved key" dialog.
+    "Use a saved key": "استفاده از کلید ذخیره‌شده",
+    "Shared Keys and keys saved on your other sites. A key from another site is added to Shared Keys first.": "کلیدهای مشترک و کلیدهای ذخیره‌شده در سایت‌های دیگر شما. کلیدی که از سایت دیگری می‌آید ابتدا به کلیدهای مشترک افزوده می‌شود.",
+    "Loading Shared Keys…": "در حال بارگیری کلیدهای مشترک…",
+    "No saved keys are available. Use Add credential to enter a new key.": "هیچ کلید ذخیره‌شده‌ای در دسترس نیست. برای وارد کردن کلید جدید از «افزودن اعتبارنامه» استفاده کنید.",
+    "more not shown": "مورد دیگر نمایش داده نشده",
+    "Use this key on this site": "استفاده از این کلید در این سایت",
+    "Granted to this site": "دسترسی به این سایت داده شد",
     "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "این سرور از پیکربندی شما حذف شده است، اما دستیار همچنان آن را اجرا می‌کند. برای خارج‌کردن آن، دستیار را دوباره راه‌اندازی کنید.",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "پروژه — استفاده‌شده در:",
@@ -109,6 +117,14 @@ export const SECURITY_DICT_PART_4: Record<string, Record<string, string>> = {
     "Your credentials need their original site key — use the card above.": "اطلاعات ورود شما به کلید اصلی سایت نیاز دارد؛ از کارت بالا استفاده کنید.",
   },
   hi: {
+    // "Use a saved key" dialog.
+    "Use a saved key": "सहेजी गई कुंजी इस्तेमाल करें",
+    "Shared Keys and keys saved on your other sites. A key from another site is added to Shared Keys first.": "साझा कुंजियाँ और आपकी दूसरी साइटों पर सहेजी गई कुंजियाँ। दूसरी साइट की कुंजी पहले साझा कुंजियों में जोड़ी जाती है।",
+    "Loading Shared Keys…": "साझा कुंजियाँ लोड हो रही हैं…",
+    "No saved keys are available. Use Add credential to enter a new key.": "कोई सहेजी गई कुंजी उपलब्ध नहीं है। नई कुंजी दर्ज करने के लिए क्रेडेंशियल जोड़ें का इस्तेमाल करें।",
+    "more not shown": "और नहीं दिखाई गईं",
+    "Use this key on this site": "इस साइट पर यह कुंजी इस्तेमाल करें",
+    "Granted to this site": "इस साइट को अनुमति दी गई",
     "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "यह सर्वर आपके कॉन्फ़िगरेशन से हटा दिया गया है, लेकिन सहायक अभी भी इसे चला रहा है। इसे अनलोड करने के लिए सहायक को पुनः आरंभ करें।",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "प्रोजेक्ट — इस्तेमाल करने वाली साइटें:",
@@ -213,6 +229,14 @@ export const SECURITY_DICT_PART_4: Record<string, Record<string, string>> = {
     "Your credentials need their original site key — use the card above.": "आपकी सहेजी गई क्रेडेंशियल को मूल साइट कुंजी चाहिए — ऊपर दिए कार्ड का उपयोग करें।",
   },
   bn: {
+    // "Use a saved key" dialog.
+    "Use a saved key": "সংরক্ষিত কী ব্যবহার করুন",
+    "Shared Keys and keys saved on your other sites. A key from another site is added to Shared Keys first.": "শেয়ার করা কী এবং আপনার অন্য সাইটগুলিতে সংরক্ষিত কী। অন্য সাইটের কী আগে শেয়ার করা কী-তে যোগ করা হয়।",
+    "Loading Shared Keys…": "শেয়ার করা কী লোড হচ্ছে…",
+    "No saved keys are available. Use Add credential to enter a new key.": "কোনো সংরক্ষিত কী নেই। নতুন কী লিখতে ক্রেডেনশিয়াল যোগ করুন ব্যবহার করুন।",
+    "more not shown": "আরও দেখানো হয়নি",
+    "Use this key on this site": "এই সাইটে এই কী ব্যবহার করুন",
+    "Granted to this site": "এই সাইটকে অনুমতি দেওয়া হয়েছে",
     "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "এই সার্ভারটি আপনার কনফিগারেশন থেকে সরানো হয়েছে, কিন্তু সহকারী এখনও এটি চালাচ্ছে। এটি আনলোড করতে সহকারী পুনরায় চালু করুন।",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "প্রজেক্ট — ব্যবহার করছে:",

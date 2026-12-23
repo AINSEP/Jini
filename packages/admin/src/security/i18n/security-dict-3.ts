@@ -5,6 +5,14 @@
 
 export const SECURITY_DICT_PART_3: Record<string, Record<string, string>> = {
   uk: {
+    // "Use a saved key" dialog.
+    "Use a saved key": "Використати збережений ключ",
+    "Shared Keys and keys saved on your other sites. A key from another site is added to Shared Keys first.": "Спільні ключі та ключі, збережені на інших ваших сайтах. Ключ з іншого сайту спочатку додається до спільних ключів.",
+    "Loading Shared Keys…": "Завантаження спільних ключів…",
+    "No saved keys are available. Use Add credential to enter a new key.": "Збережених ключів немає. Щоб ввести новий ключ, скористайтеся «Додати облікові дані».",
+    "more not shown": "ще не показано",
+    "Use this key on this site": "Використати цей ключ на цьому сайті",
+    "Granted to this site": "Доступ для цього сайту надано",
     "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "Цей сервер було видалено з вашої конфігурації, але асистент досі його виконує. Перезапустіть асистента, щоб вивантажити його.",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "Проєкт — використовують:",
@@ -109,6 +117,14 @@ export const SECURITY_DICT_PART_3: Record<string, Record<string, string>> = {
     "Your credentials need their original site key — use the card above.": "Для ваших облікових даних потрібен початковий ключ сайту — скористайтеся карткою вище.",
   },
   id: {
+    // "Use a saved key" dialog.
+    "Use a saved key": "Gunakan kunci tersimpan",
+    "Shared Keys and keys saved on your other sites. A key from another site is added to Shared Keys first.": "Kunci bersama dan kunci yang tersimpan di situs Anda yang lain. Kunci dari situs lain ditambahkan dulu ke kunci bersama.",
+    "Loading Shared Keys…": "Memuat kunci bersama…",
+    "No saved keys are available. Use Add credential to enter a new key.": "Tidak ada kunci tersimpan yang tersedia. Gunakan Tambahkan kredensial untuk memasukkan kunci baru.",
+    "more not shown": "lainnya tidak ditampilkan",
+    "Use this key on this site": "Gunakan kunci ini di situs ini",
+    "Granted to this site": "Akses diberikan ke situs ini",
     "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "Server ini dihapus dari konfigurasi Anda, tetapi asisten masih menjalankannya. Mulai ulang asisten untuk membongkarnya.",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "Proyek — dipakai oleh:",
@@ -213,6 +229,14 @@ export const SECURITY_DICT_PART_3: Record<string, Record<string, string>> = {
     "Your credentials need their original site key — use the card above.": "Kredensial Anda memerlukan kunci situs aslinya; gunakan kartu di atas.",
   },
   ar: {
+    // "Use a saved key" dialog.
+    "Use a saved key": "استخدام مفتاح محفوظ",
+    "Shared Keys and keys saved on your other sites. A key from another site is added to Shared Keys first.": "المفاتيح المشتركة والمفاتيح المحفوظة في مواقعك الأخرى. يُضاف المفتاح المأخوذ من موقع آخر إلى المفاتيح المشتركة أولاً.",
+    "Loading Shared Keys…": "جارٍ تحميل المفاتيح المشتركة…",
+    "No saved keys are available. Use Add credential to enter a new key.": "لا توجد مفاتيح محفوظة متاحة. استخدم «إضافة بيانات اعتماد» لإدخال مفتاح جديد.",
+    "more not shown": "أخرى غير معروضة",
+    "Use this key on this site": "استخدام هذا المفتاح في هذا الموقع",
+    "Granted to this site": "مُنح الوصول لهذا الموقع",
     "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "تمت إزالة هذا الخادم من إعداداتك، لكن المساعد لا يزال يشغّله. أعد تشغيل المساعد لإلغاء تحميله.",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "المشروع — تستخدمه:",

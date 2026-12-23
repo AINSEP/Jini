@@ -5,6 +5,14 @@
 
 export const SECURITY_DICT_PART_6: Record<string, Record<string, string>> = {
   th: {
+    // "Use a saved key" dialog.
+    "Use a saved key": "ใช้คีย์ที่บันทึกไว้",
+    "Shared Keys and keys saved on your other sites. A key from another site is added to Shared Keys first.": "คีย์ที่ใช้ร่วมกันและคีย์ที่บันทึกไว้ในเว็บไซต์อื่นของคุณ คีย์จากเว็บไซต์อื่นจะถูกเพิ่มในคีย์ที่ใช้ร่วมกันก่อน",
+    "Loading Shared Keys…": "กำลังโหลดคีย์ที่ใช้ร่วมกัน…",
+    "No saved keys are available. Use Add credential to enter a new key.": "ไม่มีคีย์ที่บันทึกไว้ ใช้ เพิ่มข้อมูลรับรอง เพื่อป้อนคีย์ใหม่",
+    "more not shown": "รายการที่ไม่ได้แสดง",
+    "Use this key on this site": "ใช้คีย์นี้ในเว็บไซต์นี้",
+    "Granted to this site": "ให้สิทธิ์เว็บไซต์นี้แล้ว",
     "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "เซิร์ฟเวอร์นี้ถูกลบออกจากการกำหนดค่าของคุณแล้ว แต่ผู้ช่วยยังคงเรียกใช้อยู่ รีสตาร์ทผู้ช่วยเพื่อยกเลิกการโหลด",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "โปรเจกต์ — ใช้โดย:",
@@ -109,6 +117,14 @@ export const SECURITY_DICT_PART_6: Record<string, Record<string, string>> = {
     "Your credentials need their original site key — use the card above.": "ข้อมูลรับรองของคุณต้องใช้คีย์เว็บไซต์เดิม ใช้การ์ดด้านบน",
   },
   "zh-CN": {
+    // "Use a saved key" dialog.
+    "Use a saved key": "使用已保存的密钥",
+    "Shared Keys and keys saved on your other sites. A key from another site is added to Shared Keys first.": "共享密钥以及保存在你其他网站上的密钥。来自其他网站的密钥会先添加到共享密钥。",
+    "Loading Shared Keys…": "正在加载共享密钥…",
+    "No saved keys are available. Use Add credential to enter a new key.": "没有可用的已保存密钥。请使用“添加凭据”输入新密钥。",
+    "more not shown": "个未显示",
+    "Use this key on this site": "在此网站上使用此密钥",
+    "Granted to this site": "已授予此网站",
     "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "此服务器已从您的配置中移除，但助手仍在运行它。重启助手以卸载它。",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "项目 — 使用的站点：",
@@ -213,6 +229,14 @@ export const SECURITY_DICT_PART_6: Record<string, Record<string, string>> = {
     "Your credentials need their original site key — use the card above.": "您的凭据需要原来的站点密钥；请使用上方卡片。",
   },
   "zh-TW": {
+    // "Use a saved key" dialog.
+    "Use a saved key": "使用已儲存的金鑰",
+    "Shared Keys and keys saved on your other sites. A key from another site is added to Shared Keys first.": "共用金鑰以及儲存在你其他網站上的金鑰。來自其他網站的金鑰會先新增到共用金鑰。",
+    "Loading Shared Keys…": "正在載入共用金鑰…",
+    "No saved keys are available. Use Add credential to enter a new key.": "沒有可用的已儲存金鑰。請使用「新增憑證」輸入新金鑰。",
+    "more not shown": "個未顯示",
+    "Use this key on this site": "在此網站上使用此金鑰",
+    "Granted to this site": "已授予此網站",
     "This server was removed from your configuration, but the assistant is still running it. Restart the assistant to unload it.": "此伺服器已從您的設定中移除，但助理仍在執行它。重新啟動助理以卸載它。",
     // Access Tokens project-key usage (Opus UI review 2026-10-26).
     "Project — used by:": "專案 — 使用的網站：",

@@ -147,6 +147,8 @@ export const PLUGINS_DICT_PART_13: Record<string, Record<string, string>> = {
     "This package ships with {productName} — it can't be deleted outright, only turned off.": "Ez a csomag a {productName} része — nem törölhető véglegesen, csak kikapcsolható.",
     "Its skills stop reaching the assistant on the next run. The package stays on disk and can be enabled again.": "A képességei a következő futtatástól nem jutnak el az asszisztenshez. A csomag a lemezen marad, és újra engedélyezhető.",
     "Turn off": "Letiltás",
+    "Turn off {name}?": "Kikapcsolja ezt: {name}?",
+    "Disable {name} for this site?": "Letiltja ezen a webhelyen: {name}?",
     "Move to trash": "Áthelyezés a Kukába",
     "This plugin is already in the Trash. Restore or delete it there first.": "Ez a bővítmény már a Kukában van. Előbb állítsa vissza vagy törölje onnan.",
     "This removes it for all workspaces on this site. You can restore it from the Trash for 60 days.": "Ez eltávolítja a webhely összes munkaterületéről. A Kukából 60 napig visszaállíthatja.",

@@ -147,6 +147,8 @@ export const PLUGINS_DICT_PART_14: Record<string, Record<string, string>> = {
     "This package ships with {productName} — it can't be deleted outright, only turned off.": "Ce package est fourni avec {productName} : il ne peut pas être supprimé définitivement, seulement désactivé.",
     "Its skills stop reaching the assistant on the next run. The package stays on disk and can be enabled again.": "Ses compétences ne parviendront plus à l’assistant à la prochaine exécution. Le package reste sur le disque et peut être réactivé.",
     "Turn off": "Désactiver",
+    "Turn off {name}?": "Désactiver {name} ?",
+    "Disable {name} for this site?": "Désactiver {name} pour ce site ?",
     "Move to trash": "Déplacer vers la Corbeille",
     "This plugin is already in the Trash. Restore or delete it there first.": "Ce plugin se trouve déjà dans la Corbeille. Restaurez-le ou supprimez-le d’abord depuis celle-ci.",
     "This removes it for all workspaces on this site. You can restore it from the Trash for 60 days.": "Cela le retire de tous les espaces de travail de ce site. Vous pouvez le restaurer depuis la Corbeille pendant 60 jours.",

@@ -563,7 +563,7 @@ function createAgentPluginDisableRules({ productName, translate: t, agentPluginD
     const bundledFact = params.origin === "operator-installed" ? "You added this package. Turning it off keeps its files and memory." : `This package ships with ${productName} — it can't be deleted outright, only turned off.`;
     // Both tabs retain switched-off packages, so either control describes the same reversible change.
     return {
-      title: params.variant === "remove" ? `Turn off ${params.name}?` : `Disable ${params.name} for this site?`,
+      title: translate(params.variant === "remove" ? "Turn off {name}?" : "Disable {name} for this site?").replace("{name}", () => params.name),
       body: `${translate("Its skills stop reaching the assistant on the next run. The package stays on disk and can be enabled again.")} ${translate(bundledFact)}`,
     };
   }

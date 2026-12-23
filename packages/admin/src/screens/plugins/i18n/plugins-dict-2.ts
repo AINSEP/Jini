@@ -147,6 +147,8 @@ export const PLUGINS_DICT_PART_2: Record<string, Record<string, string>> = {
     "This package ships with {productName} — it can't be deleted outright, only turned off.": "Paket ini disertakan dengan {productName} — tidak dapat dihapus sepenuhnya, hanya dapat dinonaktifkan.",
     "Its skills stop reaching the assistant on the next run. The package stays on disk and can be enabled again.": "Keterampilannya berhenti menjangkau asisten pada proses berikutnya. Paket tetap di disk dan dapat diaktifkan lagi.",
     "Turn off": "Nonaktifkan",
+    "Turn off {name}?": "Matikan {name}?",
+    "Disable {name} for this site?": "Nonaktifkan {name} untuk situs ini?",
     "Move to trash": "Pindahkan ke Sampah",
     "This plugin is already in the Trash. Restore or delete it there first.": "Plugin ini sudah ada di Sampah. Pulihkan atau hapus di sana terlebih dahulu.",
     "This removes it for all workspaces on this site. You can restore it from the Trash for 60 days.": "Ini menghapusnya dari semua ruang kerja di situs ini. Anda dapat memulihkannya dari Sampah selama 60 hari.",
