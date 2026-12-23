@@ -110,3 +110,35 @@ it('refuses extra bytes in a JFIF header and after a GIF looping instruction', a
     await expect(stripImageMetadataLosslessly({ bytes })).rejects.toThrow('Invalid or unsupported image data');
   }
 });
+
+function pngChunk(type: string, data: Buffer): Buffer {
+  const chunk = Buffer.alloc(data.length + 12);
+  chunk.writeUInt32BE(data.length);
+  chunk.write(type, 4);
+  data.copy(chunk, 8);
+  chunk.writeUInt32BE(crc32(chunk.subarray(4, -4)), chunk.length - 4);
+  return chunk;
+}
+
+function words(...values: number[]): Buffer {
+  const data = Buffer.alloc(values.length * 4);
+  values.forEach((value, index) => data.writeUInt32BE(value, index * 4));
+  return data;
+}
+
+it('checks the image data of every animated PNG frame', async () => {
+  const png = await image().png().toBuffer();
+  const at = png.indexOf('IDAT') - 4;
+  const idat = png.subarray(at + 8, at + 8 + png.readUInt32BE(at));
+  // Sequence, width, height, offsets, then delay, dispose and blend.
+  const control = (sequence: number) => pngChunk('fcTL', Buffer.concat([words(sequence, 4, 3, 0, 0), Buffer.from([0, 1, 0, 10, 0, 0])]));
+  const animated = (second: Buffer) => Buffer.concat([
+    png.subarray(0, 33), pngChunk('acTL', words(2, 0)), control(0), pngChunk('IDAT', idat),
+    control(1), pngChunk('fdAT', Buffer.concat([words(2), second])), pngChunk('IEND', Buffer.alloc(0)),
+  ]);
+  const valid = animated(idat);
+  expect(Buffer.from(await stripImageMetadataLosslessly({ bytes: valid }))).toEqual(valid);
+  for (const second of [Buffer.from('not compressed'), Buffer.concat([idat, Buffer.from('note')])]) {
+    await expect(stripImageMetadataLosslessly({ bytes: animated(second) })).rejects.toThrow('Invalid or unsupported image data');
+  }
+});
