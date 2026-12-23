@@ -142,6 +142,6 @@ describe("styles/jini-ui-see-more.css comment hygiene", () => {
     const ruleStart = stripped.indexOf(".jini-ui-see-more .jini-ui-see-more-toggle {");
     expect(ruleStart).toBeGreaterThan(-1);
     const block = stripped.slice(ruleStart, stripped.indexOf("}", ruleStart));
-    expect(declarations(block)).toMatchObject({ display: "inline-block", background: "none", color: "var(--jini-accent)", border: "none" });
+    expect(declarations(block)).toMatchObject({ display: "inline-block", background: "none", color: "var(--jini-accent-text)", border: "none" });
   });
 });
