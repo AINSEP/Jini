@@ -22,7 +22,7 @@ type Translate = (key: string) => string;
 const KINDS: readonly (readonly [Kind, string])[] = [
   ['span', 'How long operations took'],
   ['metric', 'Counts and measurements'],
-  ['error', 'Errors, without their messages'],
+  ['error', 'Errors, with private details masked'],
 ];
 const AI_FIELDS: readonly (readonly [keyof AiExportFields, string])[] = [
   ['model', 'Provider and model'],
