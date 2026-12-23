@@ -1,6 +1,30 @@
 /* Hosts opt into these native defaults by importing this stylesheet. */
 [data-jini-part][hidden] { display: none; }
 
+.jini-spinner {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--jini-space-2, .5rem);
+  overflow-wrap: anywhere;
+}
+
+.jini-spinner::before {
+  content: "";
+  flex: none;
+  box-sizing: border-box;
+  width: 1.125em;
+  height: 1.125em;
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .jini-spinner::before { animation: jini-kit-spin .8s linear infinite; }
+}
+
+@keyframes jini-kit-spin { to { transform: rotate(1turn); } }
+
 /* Match both kit classes so generic host button rules do not flatten the variants. */
 .jini-btn.jini-btn-primary {
   color: var(--jini-accent-ink, #fff);
