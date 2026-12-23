@@ -1110,7 +1110,7 @@ function createRetirementDisableWrite({ reads, lock, durable }: ActivationWriteP
 function buildModule(ports: ActivationPorts) {
   const reads = createActivationReads({ ports });
   const phases: ActivationWritePhases = { reads, lock: createActivationLock({ ports }), durable: createDurableActivationWrites({ ports }) };
-  const { readAgentPluginActivations, isAgentPluginRecordedAsBundled, isAgentPluginDisabledByOperator, resolveAgentPluginActivation, readScopeDisabledPlugins } = reads;
+  const { readAgentPluginActivations, isAgentPluginRecordedAsBundled, isAgentPluginDisabledByOperator, resolveAgentPluginActivation, resolveAgentPluginActivations, readScopeDisabledPlugins } = reads;
   const { assertAgentPluginActivationsWritable, setAgentPluginActivation, reconcileAgentPluginActivation, deleteAgentPluginActivation, setScopeAgentPluginEnabled } = createOperatorActivationWrites({ ...phases, ports });
   const bundled = createBundledActivationWrites(phases);
   const retirement = createRetirementActivationWrites(phases);
