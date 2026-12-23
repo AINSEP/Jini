@@ -1,0 +1,33 @@
+import { columnName } from './merges.js';
+
+/** One end of an A1 reference. A whole-row or whole-column reference leaves the other axis unset. */
+export interface RefPoint { row?: number | undefined; column?: number | undefined; rowMark: string; columnMark: string }
+
+// A quoted string, a reference with its optional sheet, or a word that only contains something like one.
+const token = /("(?:[^"]|"")*")|((?:'(?:[^']|'')+'|[\p{L}_][\p{L}\p{N}_.]*)!)?(\$?[A-Z]{1,3}\$?[0-9]+(?::\$?[A-Z]{1,3}\$?[0-9]+)?|\$?[A-Z]{1,3}:\$?[A-Z]{1,3}|\$?[0-9]+:\$?[0-9]+)(?![\p{L}\p{N}_.(!])|'(?:[^']|'')+'|[\p{L}\p{N}_.$]+/giu;
+
+export function parsePoint(text: string): RefPoint {
+  const [, first, letters, second, digits] = /^(\$?)([A-Z]*)(\$?)([0-9]*)$/iu.exec(text)!;
+  const column = letters ? [...letters.toUpperCase()].reduce((total, letter) => total * 26 + letter.charCodeAt(0) - 64, 0) - 1 : undefined;
+  return { column, columnMark: letters ? first! : '', row: digits ? Number(digits) - 1 : undefined,
+    rowMark: letters ? second! : first! || second! };
+}
+
+export function formatPoints(points: readonly RefPoint[]) {
+  return points.map(({ row, column, rowMark, columnMark }) =>
+    `${column === undefined ? '' : columnMark + columnName(column)}${row === undefined ? '' : `${rowMark}${row + 1}`}`).join(':');
+}
+
+function sheetOf(prefix: string | undefined) {
+  const name = prefix?.slice(0, -1);
+  return name?.startsWith("'") ? name.slice(1, -1).replaceAll("''", "'") : name;
+}
+
+/** Rewrite each A1 reference in a formula. `map` returns undefined to leave a reference as it is. */
+export function mapCellReferences(formula: string, map: (sheet: string | undefined, points: RefPoint[]) => RefPoint[] | undefined) {
+  return formula.replace(token, (match, _quoted: string | undefined, prefix: string | undefined, reference: string | undefined) => {
+    if (!reference) return match;
+    const points = map(sheetOf(prefix), reference.split(':').map(parsePoint));
+    return points ? `${prefix ?? ''}${formatPoints(points)}` : match;
+  });
+}

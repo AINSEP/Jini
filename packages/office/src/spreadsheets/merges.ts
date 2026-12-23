@@ -9,13 +9,16 @@ export function mergedRanges(grid: string | undefined, sheet: string): MergeRang
   return tab?.mergeData ?? [];
 }
 
-function address(row: number, column: number) {
+/** The letters of a zero-based column: 0 is A, 26 is AA. */
+export function columnName(column: number) {
   let letters = '';
   for (let index = column + 1; index > 0; index = Math.floor((index - 1) / 26)) {
     letters = String.fromCharCode(65 + ((index - 1) % 26)) + letters;
   }
-  return `${letters}${row + 1}`;
+  return letters;
 }
+
+const address = (row: number, column: number) => `${columnName(column)}${row + 1}`;
 
 /** Only the top-left cell of a merge shows, and an export fails on content in any other. Clearing such a cell is allowed. */
 function hides({ startRow, endRow, startColumn, endColumn }: MergeRange, { row, column, value, formula }: SheetCell) {

@@ -171,6 +171,71 @@ describe('spreadsheet compatibility', () => {
     expect(book.workbook.worksheets.map(sheet => sheet.name)).toEqual(["Bob's Q1"]);
   });
 
+  it('deletes rows and moves formulas, charts, merged cells and frozen rows with them', async () => {
+    const port = fixture();
+    let book = await port.create({ ref, title: 'Budget' });
+    const apply = async (patch: Parameters<typeof port.edit>[0]['patch']) => {
+      book = await port.edit({ ref, expectedRevision: book.revision, patch });
+      return JSON.parse(book.workbook.grid ?? '{}');
+    };
+    await apply({ op: 'sheet.set_range', sheet: 'Sheet1', range: 'A1',
+      values: [['Old', 1], ['Ada', 2], ['Bo', 3], ['Total', { formula: '=SUM(B1:B3)' }]] });
+    await apply({ op: 'sheet.add_chart', range: 'A2:B3', title: 'Kept', style: 'bar' });
+    await apply({ op: 'sheet.add_chart', range: 'A1:B1', title: 'Gone', style: 'bar' });
+    await apply({ op: 'sheet.format', sheet: 'Sheet1', range: 'C1:C3', merge: true, freeze: { rows: 2, columns: 0 } });
+    const grid = await apply({ op: 'sheet.delete_rows', sheet: 'Sheet1', rows: '1:1' });
+
+    expect((await port.readRange({ ref, range: 'B1:B3' })).values).toEqual([[2], [3], [{ formula: '=SUM(B1:B2)', value: 5 }]]);
+    expect(book.charts).toEqual([{ sheet: 'Sheet1', range: 'A1:B2', title: 'Kept', style: 'bar' }]);
+    const tab = grid.sheets[grid.sheetOrder[0]];
+    expect(tab.mergeData).toEqual([{ startRow: 0, startColumn: 2, endRow: 1, endColumn: 2 }]);
+    expect(tab.freeze).toMatchObject({ ySplit: 1, startRow: 1 });
+  });
+
+  it('deletes columns, following references from other sheets and dropping a chart that loses a column', async () => {
+    const port = fixture();
+    let book = await port.create({ ref, title: 'Budget' });
+    const apply = async (patch: Parameters<typeof port.edit>[0]['patch']) => {
+      book = await port.edit({ ref, expectedRevision: book.revision, patch });
+    };
+    await apply({ op: 'sheet.set_range', sheet: 'Sheet1', range: 'A1', values: [['note', 'Ada', 2]] });
+    await apply({ op: 'sheet.add_sheet', name: 'Totals' });
+    await apply({ op: 'sheet.set_range', sheet: 'Totals', range: 'A1', values: [[{ formula: '=Sheet1!$C$1*2&"C1"' }]] });
+    await apply({ op: 'sheet.add_chart', range: 'B1:C1', title: 'Moved', style: 'bar' });
+    await apply({ op: 'sheet.delete_columns', sheet: 'Sheet1', columns: 'A:A' });
+    expect(book.workbook.worksheets[1]!.cells[0]!.formula).toBe('=Sheet1!$B$1*2&"C1"');
+    expect(book.charts[0]!.range).toBe('A1:B1');
+
+    await expect(apply({ op: 'sheet.delete_columns', sheet: 'Sheet1', columns: 'B:B' })).rejects.toMatchObject({ code: 'invalid-range' });
+    await apply({ op: 'sheet.set_range', sheet: 'Totals', range: 'A1', values: [[null]] });
+    await apply({ op: 'sheet.delete_columns', sheet: 'Sheet1', columns: 'B:B' });
+    expect(book.charts).toEqual([]);
+  });
+
+  it('gives filled-down cells their own formula before deleting rows', async () => {
+    const port = fixture();
+    const created = await port.create({ ref, title: 'Budget' });
+    const grid = JSON.stringify({ sheetOrder: ['a'], sheets: { a: { name: 'Sheet1', cellData: {
+      1: { 0: { v: 4 }, 1: { f: '=A2*2', si: 'fill', v: 8 } },
+      2: { 0: { v: 5 }, 1: { si: 'fill', v: 10 } },
+    } } } });
+    const captured = await port.edit({ ref, expectedRevision: created.revision, patch: { op: 'sheet.capture', grid } });
+    await port.edit({ ref, expectedRevision: captured.revision, patch: { op: 'sheet.delete_rows', rows: '1:1' } });
+    expect((await port.readRange({ ref, range: 'B1:B2' })).values).toEqual([
+      [{ formula: '=A1*2', value: 8 }], [{ formula: '=A2*2', value: 10 }],
+    ]);
+  });
+
+  it('asks a person before an agent deletes rows or columns', () => {
+    const register = vi.fn();
+    registerSpreadsheetTools({ register } as unknown as ToolRegistry, {} as SpreadsheetToolHost, { authorize: () => 'allow' });
+    for (const [id, title] of [['sheet.delete_rows', 'Delete rows'], ['sheet.delete_columns', 'Delete columns']]) {
+      const { descriptor } = register.mock.calls.find(([entry]) => entry.descriptor.id === id)![0];
+      expect(descriptor).toMatchObject({ requiresConfirmation: true, metadata: { title, approval: { class: 'delete' } } });
+      expect(descriptor.inputSchema.required).toContain('sheet');
+    }
+  });
+
   it('asks a person before an agent deletes a worksheet tab', () => {
     const register = vi.fn();
     registerSpreadsheetTools({ register } as unknown as ToolRegistry, {} as SpreadsheetToolHost, { authorize: () => 'allow' });
@@ -194,7 +259,8 @@ describe('spreadsheet compatibility', () => {
       tools.filter(tool => !tool.uiOnly).map(tool => tool.id).sort(),
     );
     expect(tools.map(tool => tool.id).sort()).toEqual([
-      'sheet.add_chart', 'sheet.add_rows', 'sheet.add_sheet', 'sheet.create', 'sheet.delete_sheet', 'sheet.duplicate', 'sheet.format',
+      'sheet.add_chart', 'sheet.add_rows', 'sheet.add_sheet', 'sheet.create', 'sheet.delete_columns', 'sheet.delete_rows',
+      'sheet.delete_sheet', 'sheet.duplicate', 'sheet.format',
       'sheet.inspect', 'sheet.list', 'sheet.listLocal', 'sheet.manage_sheet', 'sheet.open', 'sheet.openLocal', 'sheet.query', 'sheet.read_range',
       'sheet.recalc', 'sheet.rename', 'sheet.saveResult', 'sheet.setRange', 'sheet.set_range', 'sheet.trash', 'sheet.undo',
     ]);

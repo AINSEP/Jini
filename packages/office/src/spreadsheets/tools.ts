@@ -64,6 +64,10 @@ export const sheetPatchSchema = z.discriminatedUnion('op', [
   }),
   z.strictObject({ op: z.literal('sheet.manage_sheet'), action: z.enum(['rename', 'delete', 'move']), sheet: sheetName.optional(),
     name: sheetName.optional(), position: z.number().int().min(0).optional() }),
+  z.strictObject({ op: z.literal('sheet.delete_rows'), sheet: sheetName.optional(),
+    rows: z.string().regex(/^[1-9][0-9]{0,6}:[1-9][0-9]{0,6}$/u).describe('Whole rows, first to last, such as 2:5 or 3:3.') }),
+  z.strictObject({ op: z.literal('sheet.delete_columns'), sheet: sheetName.optional(),
+    columns: z.string().regex(/^[A-Z]{1,3}:[A-Z]{1,3}$/iu).describe('Whole columns, first to last, such as B:D or C:C.') }),
   z.strictObject({ op: z.literal('sheet.recalc') }),
 ]);
 
@@ -121,6 +125,8 @@ export type SpreadsheetTool = {
   risk: 'read' | 'local-reversible' | 'delete' | 'destructive';
   uiOnly?: boolean | undefined;
   summarizeApproval?: ToolApprovalFormatter | undefined;
+  /** The heading of a destructive tool's approval request. */
+  approvalTitle?: string | undefined;
   execute(input: unknown, caller: SpreadsheetCaller): Promise<unknown>;
 };
 
@@ -155,7 +161,7 @@ function rangeReply(workbook: Awaited<ReturnType<WorkbookPort['open']>>, data: {
 
 function defaults(op: SheetPatch['op'], selected: Resolved) {
   if (op === 'sheet.add_sheet' || op === 'sheet.recalc') return {};
-  if (op === 'sheet.add_rows' || op === 'sheet.manage_sheet') return { sheet: selected.sheet };
+  if (['sheet.add_rows', 'sheet.manage_sheet', 'sheet.delete_rows', 'sheet.delete_columns'].includes(op)) return { sheet: selected.sheet };
   return { range: selected.range, sheet: selected.sheet };
 }
 
@@ -214,6 +220,27 @@ const summarizeSheetDeletion: ToolApprovalFormatter = ({ input }) => {
   return { summary: 'Delete the worksheet tab and its charts.',
     facts: [{ label: 'Worksheet', value: sheet }, { label: 'Revision', value: String(revision) }] };
 };
+
+// The worksheet is required so that the approval request names what will change.
+function deleteSpanTools(host: SpreadsheetToolHost): SpreadsheetTool[] {
+  return (['rows', 'columns'] as const).map((lines): SpreadsheetTool => {
+    const op = `sheet.delete_${lines}` as const;
+    const patch = sheetPatchSchema.options.find(option => option.shape.op.value === op)! as z.ZodObject;
+    return { ...editTool(host, op, `Delete whole ${lines} from a worksheet.`, { fields: patch.omit({ op: true }).extend({ sheet: sheetName }) }),
+      risk: 'destructive', approvalTitle: `Delete ${lines}`, summarizeApproval: summarizeSpanDeletion(lines) };
+  });
+}
+
+function summarizeSpanDeletion(lines: 'rows' | 'columns'): ToolApprovalFormatter {
+  const summary = lines === 'rows'
+    ? 'Delete these rows and move the rows below them up. A chart that plots only these rows is removed.'
+    : 'Delete these columns and move the columns after them left. A chart that plots any of these columns is removed.';
+  return ({ input }) => {
+    const data = z.looseObject({ sheet: sheetName, revision: z.number(), [lines]: z.string() }).parse(input);
+    return { summary, facts: [{ label: 'Worksheet', value: data.sheet },
+      { label: lines === 'rows' ? 'Rows' : 'Columns', value: String(data[lines]) }, { label: 'Revision', value: String(data.revision) }] };
+  };
+}
 
 function editReply(selected: Resolved, next: Awaited<ReturnType<WorkbookPort['open']>>) {
   return { ...replyTarget(selected), revision: next.revision, pending: next.pending,
@@ -276,6 +303,7 @@ export function buildSpreadsheetTools(host: SpreadsheetToolHost): SpreadsheetToo
     editTool(host, 'sheet.add_chart', 'Plot two adjacent columns as a chart.'),
     editTool(host, 'sheet.format', 'Format, style, merge, size, hide or freeze cells, rows and columns.'),
     ...sheetTabTools(host),
+    ...deleteSpanTools(host),
     editTool(host, 'sheet.recalc', 'Recalculate workbook formulas.'),
   ];
 }
@@ -301,7 +329,7 @@ export function registerSpreadsheetTools(registry: ToolRegistry, host: Spreadshe
       descriptor: defineTool({ id: tool.id, purpose: tool.description, description: registryDescription(tool),
         inputSchema: tool.inputSchema, readOnly: tool.risk === 'read',
         ...(tool.risk === 'destructive' && { requiresConfirmation: true, sideEffects: 'mutates-durable-state' as const,
-          metadata: { title: 'Delete worksheet', actionVerb: 'Delete', approval: { class: 'delete' as const, confirmation: 'plan' as const } } }) }),
+          metadata: { title: tool.approvalTitle ?? 'Delete worksheet', actionVerb: 'Delete', approval: { class: 'delete' as const, confirmation: 'plan' as const } } }) }),
       ...(tool.summarizeApproval && { summarizeApproval: tool.summarizeApproval }),
       policy,
       handler: ({ input, run, signal }) => tool.execute(input, { runId: run.id, signal }),

@@ -29,6 +29,9 @@ export type SheetPatch =
     freeze?: { rows: number; columns: number } | undefined }
   | { op: 'sheet.manage_sheet'; action: 'rename' | 'delete' | 'move'; sheet?: string | undefined; name?: string | undefined;
     position?: number | undefined }
+  /** Whole rows such as "2:5", or whole columns such as "B:D". */
+  | { op: 'sheet.delete_rows'; sheet?: string | undefined; rows: string }
+  | { op: 'sheet.delete_columns'; sheet?: string | undefined; columns: string }
   | { op: 'sheet.recalc' };
 
 export interface WorkbookContent {

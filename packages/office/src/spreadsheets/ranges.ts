@@ -5,6 +5,7 @@ import { applyNumberFormat, captureWorkbook } from './workbook.js';
 import type { WorkbookContent, SheetPatch, Matrix } from './model.js';
 import { assertVisible, mergedRanges, rowPastMerges } from './merges.js';
 import { applyLayout, layoutKeys, manageSheet, type FormatPatch } from './layout.js';
+import { deleteSpan } from './delete-span.js';
 
 export function emptyWorksheet(name: string): Worksheet {
   return { name, rows: 0, columns: 0, cells: [] };
@@ -198,6 +199,8 @@ function applyPatch(next: WorkbookContent, patch: Exclude<SheetPatch, { op: 'she
     case 'sheet.add_rows': applyCells(next, patch); break;
     case 'sheet.add_sheet': addSheet(next, patch.name, emptyWorksheet); break;
     case 'sheet.add_chart': addChart(next, patch); break;
+    case 'sheet.delete_rows':
+    case 'sheet.delete_columns': deleteSpan(next, patch); break;
     case 'sheet.recalc': break;
   }
 }
