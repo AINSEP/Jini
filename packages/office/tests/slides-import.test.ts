@@ -1,0 +1,60 @@
+import { randomUUID } from 'node:crypto';
+import { expect, it, vi } from 'vitest';
+import { convertPresentation, createDeckStore, createMemoryDeckPersistence, importPresentation, type PresentationSource } from '../src/slides.js';
+import { sanitizeSlide, sanitizeStyle } from '../src/slides/static-html.js';
+
+const fixture = (): PresentationSource => ({
+  size: { width: 960, height: 540 },
+  themes: [{
+    fonts: { heading: 'Georgia', body: 'Serif;{}' },
+    background: '#112233 to #445566',
+    shapes: [{ kind: 'picture', image: 'logo', text: [], box: { x: 0, y: 0, width: 10, height: 10 } },
+      { kind: 'shape', placeholder: 'text', style: { bold: true, points: 12 }, text: [] }],
+    layouts: [{ key: 'layout', shapes: [
+      { kind: 'shape', placeholder: 'content', box: { x: 10, y: 20, width: 80, height: 40 }, style: { points: 24 }, text: [] },
+      { kind: 'shape', placeholder: 'content', box: { x: 20, y: 60, width: 80, height: 40 }, text: [] },
+    ] }],
+  }],
+  slides: [{
+    layoutKey: 'layout', notes: ['Notes'],
+    shapes: [
+      { kind: 'shape', placeholder: 'title', text: ['<Deck>'] },
+      { kind: 'shape', placeholder: 'content', text: ['R&D'], style: { color: '#abcdef' } },
+      { kind: 'shape', placeholder: 'text', text: ['Second'] },
+      { kind: 'chart', text: [] }, { kind: 'graphic', text: [] }, { kind: 'picture', image: 'missing', text: [] },
+    ],
+  }],
+  images: [{ path: 'logo', mime: 'image/png', bytes: Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10) }],
+});
+
+it('converts editable text, inherits nth placeholders, layers pictures and counts omissions', () => {
+  const { slides, omitted, pictures } = convertPresentation(fixture());
+  expect(omitted).toEqual({ charts: 1, drawings: 1, pictures: 1 });
+  expect(pictures.map(({ path }) => path)).toEqual(['logo']);
+  expect(slides[0]).toMatchObject({ title: '<Deck>', notes: 'Notes', layout: 'html', chrome: false });
+  const html = (slides[0] as Extract<typeof slides[number], { layout: 'html' }>).html;
+  expect(html).toContain('linear-gradient(90deg,#112233,#445566)');
+  expect(html).toContain('left:10%;top:20%;width:80%;height:40%;overflow:hidden;color:#abcdef;font-size:24px;font-weight:bold;font-family:Serif');
+  expect(html).toContain('left:20%;top:60%');
+  expect(html).toContain('&#60;Deck&#62;');
+  expect(html).toContain('R&#38;D');
+  expect(html.indexOf('<img')).toBeLessThan(html.indexOf('R&#38;D'));
+});
+
+it('rejects oversized and over-count decks before saving pictures and persists a valid import', async () => {
+  const source = fixture();
+  const store = createDeckStore({ storage: createMemoryDeckPersistence(), newId: randomUUID, changed: vi.fn(), maxSlides: 1,
+    sanitizer: { sanitizeSlide, sanitizeStyle } });
+  const slide = source.slides[0]!;
+  const savePictures = vi.fn(async () => ['LIB:' + randomUUID()]);
+  const read = vi.fn().mockResolvedValueOnce({ ...source, slides: [slide, slide] })
+    .mockResolvedValueOnce({ ...source, slides: [{ ...slide, shapes: [{ kind: 'shape', text: ['x'.repeat(100_000)] }] }] })
+    .mockResolvedValueOnce(source);
+  const input = { name: 'Quarterly.potx', bytes: new Uint8Array(), store, context: {}, port: { open: vi.fn(), read, savePictures } };
+  await expect(importPresentation(input)).rejects.toMatchObject({ code: 'invalid-data' });
+  await expect(importPresentation(input)).rejects.toMatchObject({ code: 'invalid-data' });
+  expect(savePictures).not.toHaveBeenCalled();
+  const imported = await importPresentation(input);
+  expect(savePictures).toHaveBeenCalledOnce();
+  expect(store.get({ id: imported.id })).toMatchObject({ title: 'Quarterly', slides: [{ content: { layout: 'html', title: '<Deck>' } }] });
+});

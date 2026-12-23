@@ -123,6 +123,15 @@ export function createDeckStore({ storage, changed, newId, sanitizer, workspaceI
     if (!record) throw new OfficeError('not-found', 'This deck is unavailable.');
     return record;
   };
+  function validateCreate({ slides }: z.infer<typeof deckCreate>) {
+    if (!slides) return;
+    assertSlideLimit(slides.length, 0, maxSlides);
+    for (const slide of slides) {
+      if (!slideContent.safeParse(sanitizer.sanitizeSlide(slide)).success) {
+        throw new OfficeError('invalid-data', 'An imported slide exceeds the slide size limit.');
+      }
+    }
+  }
   const create = ({ title, theme = 'paper', style, slides = [blankSlide(style ? 'html' : 'title', title)] }: z.infer<typeof deckCreate>,
     authorize?: (draft: DeckDraft) => void) => {
     assertSlideLimit(slides.length, 0, maxSlides);
@@ -167,7 +176,7 @@ export function createDeckStore({ storage, changed, newId, sanitizer, workspaceI
     }
     changed();
   }
-  return { list: storage.list, get, create, edit, deleteDeck, get workspaceId() { return workspaceId; } };
+  return { list: storage.list, get, create, validateCreate, edit, deleteDeck, get workspaceId() { return workspaceId; } };
 }
 
 export type DeckStore = ReturnType<typeof createDeckStore>;

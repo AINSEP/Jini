@@ -11,5 +11,7 @@ export * from './slides/chart.js';
 export type { SlideDeck as Deck } from './slides/schema.js';
 export { createMemoryDeckPersistence } from './slides/memory.js';
 export * from './slides/port.js';
+export { convertPresentation, importPresentation } from './slides/import-presentation.js';
+export type { DeckImportCounts, DeckImportPort, DeckImportResult, PresentationSource } from './slides/import-presentation.js';
 export { OfficeError } from './core/errors.js';
 export type { OfficeErrorCode } from './core/errors.js';

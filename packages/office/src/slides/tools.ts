@@ -15,6 +15,7 @@ import {
 } from '../slides.js';
 import type { SlideAssets } from './slide-ports.js';
 import { authorizeReferences } from './reference-access.js';
+import { importPresentation, type DeckImportPort } from './import-presentation.js';
 import type { DeckStore } from './store.js';
 import { designedDeckGuidance } from './guidance.js';
 import type { SlideDocuments } from './slide-ports.js';
@@ -32,7 +33,8 @@ type Ports = { ids?: SlideIds; store: DeckStore; assets: SlideAssets; documents:
   exportFile: FileExporter; renderer: SlideRenderer; navigate: (page: string) => void; report?: DocumentFailure;
   setWorkspace: (caller: CommandCaller, workspace: WorkspaceContext) => void;
   /** False leaves out `deck.delete`, for a host that removes decks its own way. */
-  deckDelete?: boolean | undefined; };
+  deckDelete?: boolean | undefined;
+  deckImport?: DeckImportPort<CommandCaller>; };
 
 
 function outline(deck: SlideDeck) {
@@ -261,8 +263,26 @@ function registerDeckDelete({ registry, store }: { registry: SlideToolRegistry; 
   }));
 }
 
+function registerDeckImport({ registry, store, deckImport }: Ports & { registry: SlideToolRegistry }) {
+  if (!deckImport) return;
+  const count = z.number().int().nonnegative();
+  registry.register(command({
+    id: 'deck.import',
+    description: 'Import a PowerPoint file as a new editable slide deck. Pass a source reference granted by the host. Returns the saved deck address and the counts of charts, drawings, and pictures left out.',
+    input: z.strictObject({ source: z.string().trim().min(1).max(512) }),
+    output: z.strictObject({ id: z.uuid(), slug: z.string().optional(), title: z.string(),
+      omitted: z.strictObject({ charts: count, drawings: count, pictures: count }) }),
+    risk: 'local-reversible',
+    apply: async ({ source }, caller) => {
+      const file = await deckImport.open(source, caller);
+      return importPresentation({ ...file, store, port: deckImport, context: caller, signal: caller.signal });
+    },
+  }));
+}
+
 export function registerDeckCommands(ports: Ports & { registry: SlideToolRegistry }) {
   registerDeckReads(ports);
+  registerDeckImport(ports);
   registerDeckNavigation(ports);
   registerDeckExport(ports);
   registerDeckWrites(ports);

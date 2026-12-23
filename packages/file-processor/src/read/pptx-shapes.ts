@@ -3,7 +3,7 @@ import type { PptxPart } from './pptx-package.js';
 
 /** Percent of the slide, measured from its top left corner. */
 export interface PptxBox { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
-export interface PptxTextStyle { readonly points?: number; readonly bold?: boolean; readonly color?: string }
+export interface PptxTextStyle { readonly points?: number; readonly bold?: boolean; readonly color?: string; readonly font?: string }
 export type PptxTextAlign = 'left' | 'center' | 'right' | 'justify';
 
 /** Text, names and links come from the file. Treat them as untrusted. */
@@ -32,7 +32,7 @@ type Box = PptxBox;
 export type Palette = ReadonlyMap<string, string>;
 
 // Maps, because these are looked up by names from the file and an object would also answer to `constructor`.
-const shapeKinds: ReadonlyMap<string, PptxShape['kind']> = new Map([['sp', 'shape'], ['pic', 'picture'], ['graphicFrame', 'graphic']]);
+const shapeKinds: ReadonlyMap<string, PptxShape['kind']> = new Map([['sp', 'shape'], ['pic', 'picture'], ['graphicFrame', 'graphic'], ['cxnSp', 'graphic']]);
 const placeholderNames: ReadonlyMap<string, string> = new Map(Object.entries({
   title: 'title', ctrTitle: 'title', subTitle: 'subtitle', obj: 'content', body: 'text', pic: 'picture', clipArt: 'picture', tbl: 'table', chart: 'chart',
   dgm: 'diagram', media: 'media', dt: 'date', hdr: 'header', ftr: 'footer', sldNum: 'slide number', sldImg: 'slide picture',
@@ -176,7 +176,10 @@ function textAlign(shape: XmlElement): Pick<PptxShape, 'align'> {
 export function textStyle({ style, palette }: { style: XmlElement | undefined; palette: Palette }): PptxTextStyle | undefined {
   const points = Number(style?.attributes.sz) / 100;
   const color = fillOf({ element: style, palette });
-  const found = { ...(points && { points }), ...(isTrue(style?.attributes.b) && { bold: true }), ...(color && { color }) };
+  const font = childAt({ element: style, path: ['latin'] })?.attributes.typeface;
+  const bold = style?.attributes.b;
+  const found = { ...(points && { points }), ...(bold !== undefined && { bold: isTrue(bold) }), ...(color && { color }),
+    ...(font && !font.startsWith('+') && { font }) };
   return Object.keys(found).length ? found : undefined;
 }
 
@@ -198,7 +201,7 @@ function readShape({ shape, box }: Placed, { part, size, palette }: Scene): Pptx
     ?? descendants({ element: shape, name: 'rPr' })[0] });
   const image = imageOf({ element: shape.name === 'pic' ? shape : properties, part });
   return { kind: kindOf(shape), text: shapeText(shape), ...textAlign(shape), ...(placeholder && { placeholder }), ...(box && { box: percentBox({ box, size }) }),
-    ...(fill && { fill }), ...(style && { style }), ...(image && { image }) };
+    ...((fill || image) && { fill: fill ?? 'picture' }), ...(style && { style }), ...(image && { image }) };
 }
 
 /** Read what a slide, layout or master draws, from back to front. */
