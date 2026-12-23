@@ -7,6 +7,7 @@
  */
 
 export { mailboxTools } from './server/mailbox-tools.js';
+export { openMailbox, createMailboxInbox, type PeerMail, type MailboxAddressState, type MailboxInboxMessage } from './server/mailbox.js';
 export { startMcpHttpToolServer, createMcpHttpToolServerRuntime, MCP_HTTP_SESSION_MODE_SUPPORTED } from './server/http-tool-server.adapter.js';
 export type { McpHttpToolServerHandle } from './server/http-tool-server.adapter.js';
 export { buildToolIndex, handleToolCall, daemonCallOptions, errorResult, okResult, requireString, toolsToList, projectMcpRegistration } from './server/tool-protocol.js';

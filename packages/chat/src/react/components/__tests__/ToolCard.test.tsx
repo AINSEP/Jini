@@ -25,6 +25,9 @@ describe('ToolCard', () => {
     rerender(<ToolCard use={use} result={result} onRetry={onRetry} runStreaming />);
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
 
+    rerender(<ToolCard use={use} result={{ ...result, outcome: 'unknown' }} onRetry={onRetry} />);
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+
     rerender(<ToolCard use={use} result={result} onRetry={onRetry} />);
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(onRetry).toHaveBeenCalledTimes(1);

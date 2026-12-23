@@ -231,16 +231,18 @@ class ClaudeStreamJsonSession implements LiveSession {
       return this.respond(frame.request_id, { behavior: 'deny', message: PEER_TOOLS_REFUSAL });
     }
     if (!allowed) return this.respond(frame.request_id, this.hookResult(PEER_TOOLS_REFUSAL));
-    this.handleOwnerHook(request, String(frame.request_id));
+    this.handleOwnerHook(request, frame.request_id);
   }
 
-  private handleOwnerHook(request: Frame, requestId: string) {
-    const deletes = this.deletes;
+  private handleOwnerHook(request: Frame, requestId: unknown) {
+    const { deletes, personal: binding } = this;
+    if (!deletes && !binding) return this.respond(requestId, {});
+    // An approval answers one request, so a request without an id cannot be approved.
+    if (typeof requestId !== 'string' || requestId === '') return this.respond(requestId, this.hookResult(PEER_TOOLS_REFUSAL));
     const native = deletes && deleteRequest(request, deletes);
     if (native && deletes) return void this.holdHook(requestId,
       (signal, finish) => deletes.decide(native.id, native.operation, signal).then(finish));
-    const binding = this.personal;
-    const call = binding && personalHookCall({ request, hostServerName: this.ports.requiredServerName });
+    const call = binding && personalHookCall({ request, requestId, hostServerName: this.ports.requiredServerName });
     if (call && binding) return void this.holdHook(requestId,
       (signal, finish) => this.askPersonal(signal, call, binding, finish));
     this.respond(requestId, {});

@@ -2072,7 +2072,9 @@ describe('createDiskAttachmentStore — retainAcrossRestarts', () => {
     const root = await tempDirectory();
     const first = await retainingStore(root);
     const staged = await stage(first, 'batch-deleted-1', 'upload.bin', 'bytes', 'admin-1');
-    await first.deleteUnclaimed({ batchId: 'batch-deleted-1', paths: [staged.attachment.path] });
+    await first.deleteUnclaimed({ batchId: 'batch-deleted-1', paths: [staged.attachment.path], ownerId: 'other' });
+    await expect(stat(sidecarPath(root, staged.attachment.path))).resolves.toBeDefined();
+    await first.deleteUnclaimed({ batchId: 'batch-deleted-1', paths: [staged.attachment.path], ownerId: 'admin-1' });
 
     await expect(stat(sidecarPath(root, staged.attachment.path))).rejects.toMatchObject({ code: 'ENOENT' });
     const second = await retainingStore(root);

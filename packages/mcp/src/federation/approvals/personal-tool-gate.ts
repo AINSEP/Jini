@@ -58,10 +58,11 @@ export function createPersonalToolApprovalGate<Context extends FederatedConfirma
       const risk = classifyPersonalToolCall({ toolName: call.toolName, args: call.input, annotations: call.annotations });
       const browser = call.browserOrigin !== undefined;
       if (!browser && risk.confirmation === "none") return { approved: true };
-      // A schedule's approval never covers a payment, so it is not even consulted for one.
-      if (!risk.spends && context.preapproved?.()) return { approved: true };
+      // A schedule's approval never covers a payment or an unreadable call, so it is not even consulted for one.
+      const requiresFreshApproval = risk.spends || risk.unreadable;
+      if (!requiresFreshApproval && context.preapproved?.()) return { approved: true };
       // Only the adapter knows which site and turn the person approved.
-      const confirm = browser || risk.spends || risk.unreadable ? everyTime : remembering;
+      const confirm = browser || requiresFreshApproval ? everyTime : remembering;
       return decision(await confirm({ context: await required.contextFor({ call, context }), request: confirmationRequest(call, risk) }));
     },
   };

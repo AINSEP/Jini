@@ -4,7 +4,7 @@ import { failureReason, fromChildExit, fromThrown, redactSecrets, redactValue, t
 import type { RunEndPayload, RunErrorPayload, RunProcessExitCause } from '@jini-ai/protocol';
 import type { RunRecord } from './run-lifecycle-registry.js';
 import type { FinishRunInput } from './run-lifecycle.js';
-import { SECRETS_UNREADABLE_NOTE, splitAtPartialSecret } from './run-exact-secrets.js';
+import { SECRETS_UNREADABLE_NOTE, heldSecretCandidates, splitAtPartialSecret } from './run-exact-secrets.js';
 
 export function processExitCause(value: unknown): RunProcessExitCause | undefined {
   const candidate = { value };
@@ -49,7 +49,12 @@ export function runErrorPayload(data: RunErrorPayload, runId: string, secrets: r
   const failure = secrets === undefined ? withoutText(raw) : raw;
   const message = safeMessage(data.message, failure, secrets);
   const cause = processExitCause(data.cause);
-  const safePayload = { message, failure, ...(cause === undefined ? {} : { cause }) };
+  const { resetsAtMs } = data;
+  const safePayload = {
+    message, failure,
+    ...(cause === undefined ? {} : { cause }),
+    ...(typeof resetsAtMs === 'number' && Number.isFinite(resetsAtMs) ? { resetsAtMs } : {}),
+  };
   return data.error ? { ...safePayload, error: safeApiError(data.error, message, secrets) } : safePayload;
 }
 
@@ -82,31 +87,37 @@ export interface StderrPiece {
 }
 
 function stderrPiece(text: string, secrets: readonly string[] | undefined): StderrPiece {
-  if (secrets === undefined) return { shown: SECRETS_UNREADABLE_NOTE, kept: text };
+  if (secrets === undefined) return { shown: SECRETS_UNREADABLE_NOTE, kept: '' };
   const kept = secrets.length === 0 ? text : redactSecrets({ input: text }, { exactSecrets: secrets, policy: 'exact-only' });
   return { shown: safeStderr(text, secrets), kept };
 }
 
 /**
  * One stderr chunk, ready to log. An end that could be the start of an exact secret is held on the
- * record for the next chunk, or for {@link takeHeldStderr} when the run ends.
+ * record for the next chunk, or for {@link heldStderrPiece} when the run ends.
  */
-export function safeStderrChunk(record: RunRecord, chunk: string): StderrPiece {
+export function safeStderrChunk(record: RunRecord, chunk: string): StderrPiece & { held: RunRecord['heldStderr'] } {
   const secrets = secretsOf(record);
-  const text = (record.heldStderr ?? '') + chunk;
-  delete record.heldStderr;
-  if (secrets === undefined) return stderrPiece(text, secrets);
-  const { ready, held } = splitAtPartialSecret({ text, secrets });
-  if (held !== '') record.heldStderr = held;
-  return stderrPiece(ready, secrets);
+  const previous = record.heldStderr;
+  const text = (previous?.text ?? '') + chunk;
+  if (secrets === undefined) return { ...stderrPiece(text, secrets), held: undefined };
+  // The host can rotate a value before the chunk that completes its spelling arrives.
+  const candidates = mergeHeldSecrets(secrets, previous);
+  const { ready, held } = splitAtPartialSecret({ text, secrets: candidates });
+  const next = held === '' ? undefined : { text: held, secrets: heldSecretCandidates(held, candidates) };
+  return { ...stderrPiece(ready, candidates), held: next };
+}
+
+function mergeHeldSecrets(secrets: readonly string[], held: RunRecord['heldStderr']): readonly string[] {
+  return held ? [...new Set([...secrets, ...held.secrets])] : secrets;
 }
 
 /** What stderr is still held, ready to log, or `undefined` when nothing is. */
-export function takeHeldStderr(record: RunRecord): StderrPiece | undefined {
+export function heldStderrPiece(record: RunRecord): StderrPiece | undefined {
   const held = record.heldStderr;
   if (held === undefined) return undefined;
-  delete record.heldStderr;
-  return stderrPiece(held, secretsOf(record));
+  const secrets = secretsOf(record);
+  return stderrPiece(held.text, secrets === undefined ? undefined : mergeHeldSecrets(secrets, held));
 }
 
 /** The caller's own `reason` for `finish()`, masked like the rest; left out when the secrets cannot be read. */

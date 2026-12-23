@@ -94,9 +94,10 @@ export function ToolCard({ use, result, runStreaming, runSucceeded, projectFileN
   );
 }
 
-/** Not while the run is live (the assistant may still retry itself), nor once a later call succeeded. */
+/** While the run is live the assistant may still retry itself, or a later call may already have succeeded.
+ * An unknown outcome needs verification before another execution. */
 function offersRetry({ result, runStreaming, retried }: { result: ToolResultEvent | undefined; runStreaming: boolean; retried: boolean }, _optional: Record<string, never> = {}): boolean {
-  return result?.isError === true && !runStreaming && !retried;
+  return result?.isError === true && result.outcome !== 'unknown' && !runStreaming && !retried;
 }
 
 function RetryOffer({ callId, onRetry, ...call }: { callId: string; onRetry: (() => void) | undefined } & Parameters<typeof offersRetry>[0]) {

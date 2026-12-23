@@ -70,7 +70,7 @@ function attachmentLists({ deps, host }: { readonly deps: ChatPaneRoutesDeps; re
   if (deps.attachments === false) return { routes: [], rawBodyRoutes: [] };
   const owner = ownerMiddleware({ ownerIdFor: deps.ownerIdFor, host });
   const owned = (route: DaemonRoute): DaemonRoute => ({ ...withRouteMiddleware({ route, middleware: [owner] }), gates: route.gates });
-  // The owner step is not a per-owner check on cleanup: `deleteUnclaimed` checks only the batch and paths.
+  // Upload and cleanup use the same authenticated owner so an upload stays scoped to its caller.
   const call = {
     host,
     deps: { ...deps.attachments, resolveOwnerId: ({ locals }: { readonly locals: Record<string, unknown> }) => locals[OWNER_LOCAL] as string },

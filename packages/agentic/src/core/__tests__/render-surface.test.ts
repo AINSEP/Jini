@@ -41,6 +41,23 @@ describe('renderA2uiSurface', () => {
       .resolves.toEqual({ rendered: false, renderStatus: 'failed', reason: 'rejected-by-renderer', detail: 'The browser rejected this surface.' });
   });
 
+  test('bounds renderer diagnostics and keeps only short identifier codes', async () => {
+    const render = (message: unknown) => renderA2uiSurface({
+      exchanges: exchangesWith({ status: 'received', params: { message } }).exchanges,
+      emitSurface: async () => undefined, toolId: 't', principalId: 'p', components: tree, ...renderProtocol,
+    });
+    await expect(render({ error: { code: 'VALIDATION_FAILED' } })).resolves.toMatchObject({ code: 'VALIDATION_FAILED' });
+    for (const code of ['not an identifier', 'ERROR\n', 'A'.repeat(65)]) {
+      await expect(render({ error: { code } })).resolves.not.toHaveProperty('code');
+    }
+    const reason = `\u001b[31mUnable to draw ${'word '.repeat(500)}`;
+    const receipt = await render({ action: { name: 'jini.surfaceMounted', context: { renderStatus: 'table', reason } } });
+    expect(receipt).toMatchObject({ renderStatus: 'table', detail: expect.stringContaining('[truncated]') });
+    if (receipt.renderStatus !== 'table') throw new Error('Expected table receipt');
+    expect(receipt.detail).toHaveLength(2000);
+    expect(receipt.detail).not.toContain('\u001b');
+  });
+
   test('only a receipt confirms a draw: a click is ignored, then the first receipt wins', async () => {
     const answers = [
       { action: { name: 'go' } },

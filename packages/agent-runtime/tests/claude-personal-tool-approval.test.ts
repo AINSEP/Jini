@@ -41,9 +41,10 @@ async function openTurn(personalTools: PersonalToolBinding | undefined, args: st
     staged: { closeToolConnection: undefined, personalTools, ...(nativeDeleteApproval ? { nativeDeleteApproval } : {}) } });
   bound!.turn.attach({ stdout: () => {}, stderr: () => {}, fail: () => {}, finish: async () => {} });
   feed({ type: 'user', uuid: bound!.turn.ownerMessageId });
-  const hook = async (tool_name: string, tool_input = {}, extra = {}) => {
-    feed({ type: 'control_request', request_id: tool_name, request: { subtype: 'hook_callback', callback_id: 'owner-turn',
-      tool_use_id: 'use-1', input: { hook_event_name: 'PreToolUse', tool_name, tool_input, ...extra } } });
+  const hook = async (tool_name: string, tool_input = {}, { requestId = tool_name, includeToolUseId = true, ...extra }: {
+    requestId?: string; includeToolUseId?: boolean; agent_id?: string } = {}) => {
+    feed({ type: 'control_request', request_id: requestId, request: { subtype: 'hook_callback', callback_id: 'owner-turn',
+      ...(includeToolUseId ? { tool_use_id: 'use-1' } : {}), input: { hook_event_name: 'PreToolUse', tool_name, tool_input, ...extra } } });
     await vi.advanceTimersByTimeAsync(0);
   };
   const answer = (id: string) => sent.find(frame => frame.response?.request_id === id)?.response?.response;
@@ -71,6 +72,16 @@ test('a personal server whose name starts like the host server is still asked ab
   await hook('mcp__host__x__send');
   expect(approve).toHaveBeenCalledWith(expect.objectContaining({ serverName: 'host__x', toolName: 'send' }),
     expect.objectContaining({ turnId: 'run-1', principalId: 'person' }));
+});
+
+test('calls without a tool-use id give the schedule distinct execution ids', async () => {
+  const preapproved = vi.fn<NonNullable<PersonalToolBinding['preapproved']>>(() => true);
+  const { hook } = await openTurn({ preapproved, approval: { approve: async (_call, context) =>
+    context.preapproved?.() ? { approved: true } : { approved: false, reason: 'Declined' } } });
+  for (const requestId of ['request-1', 'request-2']) {
+    await hook('mcp__mail__send', {}, { requestId, includeToolUseId: false });
+  }
+  expect(preapproved.mock.calls.map(([call]) => call.executionId)).toEqual(['control:request-1', 'control:request-2']);
 });
 
 test('a silent approval port is answered with a refusal before Claude gives up on the hook', async () => {
