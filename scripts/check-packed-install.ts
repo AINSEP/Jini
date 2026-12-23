@@ -4,7 +4,7 @@ import { forEachLimited } from './lib/for-each-limited.js';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, parse, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { discoverJiniPackages, tarballFileName, type JiniPackageEntry } from './lib/pack-jini-packages.js';
+import { discoverJiniPackages, stagedCheckArchive, tarballFileName, type JiniPackageEntry } from './lib/pack-jini-packages.js';
 import { parseNpmPackJson } from './lib/npm-pack-json.js';
 import ts from 'typescript';
 import { runtimeImportReferences } from '../packages/devops/src/packaging/electron/typescript.js';
@@ -123,8 +123,13 @@ async function pack(
   { published, packages, npm }: {
     published: Published; packages: ReadonlyMap<string, Published>; npm: Npm;
   },
+  { staged }: { staged?: string } = {},
 ): Promise<Packed> {
   const { scratch } = npm;
+  if (staged !== undefined) {
+    const raw = stagedCheckArchive(staged, published);
+    return repack({ published, packages, scratch, raw });
+  }
   const args = ['pack', '--offline', '--ignore-scripts', '--json', ...npm.args, '--pack-destination', scratch];
   const { filename } = parseNpmPackJson({ stdout: await command({ executable: 'npm', args, cwd: published.entry.dir }) });
   // npm pack retains workspace protocols. Rewrite only their install locators, never the set of declared dependencies.
@@ -308,17 +313,21 @@ function npmConfig({ scratch }: { scratch: string }): Npm {
 
 async function packCandidates(
   { names, packages, npm }: { names: readonly string[]; packages: ReadonlyMap<string, Published>; npm: Npm },
+  options: { staged?: string } = {},
 ): Promise<Map<string, Packed>> {
   const packed = new Map<string, Packed>();
   await forEachLimited(names, 3, async name => {
-    try { packed.set(name, await pack({ published: packages.get(name)!, packages, npm })); }
+    try { packed.set(name, await pack({ published: packages.get(name)!, packages, npm }, options)); }
     catch (err) { reportFailure({ name, phase: 'pack', entry: '(archive)', err }); }
   });
   return packed;
 }
 
 /** Pass package names to probe just those consumers while still staging their required local closure. */
-async function checkPackedInstall({ root, names }: { root: string; names: readonly string[] }): Promise<boolean> {
+export async function checkPackedInstall(
+  { root, names }: { root: string; names: readonly string[] },
+  options: { staged?: string } = {},
+): Promise<boolean> {
   // Do not trust TMPDIR here: it may point at a workspace with hoisted dependencies.
   const scratch = mkdtempSync('/tmp/jini-packed-install-');
   try {
@@ -334,7 +343,7 @@ async function checkPackedInstall({ root, names }: { root: string; names: readon
     const npm = npmConfig({ scratch });
     const closure = packedSiblingClosure({ selected, manifests });
     // Finish the whole closure once before any consumer resolves a sibling archive.
-    const packed = await packCandidates({ names: closure, packages, npm });
+    const packed = await packCandidates({ names: closure, packages, npm }, options);
     let passed = packed.size === closure.length;
     await forEachLimited(selected, 3, async name => {
       const packageInfo = packed.get(name);
@@ -347,7 +356,10 @@ async function checkPackedInstall({ root, names }: { root: string; names: readon
 async function main(): Promise<void> {
   try {
     const root = fileURLToPath(new URL('..', import.meta.url));
-    if (!await checkPackedInstall({ root, names: process.argv.slice(2) })) process.exitCode = 1;
+    const staged = process.env.RELEASE_ARCHIVES;
+    if (!await checkPackedInstall({ root, names: process.argv.slice(2) }, staged === undefined ? {} : { staged })) {
+      process.exitCode = 1;
+    }
   } catch (err) {
     reportFailure({ name: 'packed-install', phase: 'pack', entry: '(harness setup)', err });
     process.exitCode = 1;

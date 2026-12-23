@@ -102,7 +102,7 @@ jobs:
         uses: ./.github/actions/save-build
 
   checks:
-    needs: build
+    needs: [build, prepare]
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -116,6 +116,11 @@ jobs:
         with:
           checksum: ${{ needs.build.outputs.checksum }}
       - run: npm install -g npm@11
+      - uses: ./.github/actions/restore-release-archives
+        if: ${{ (matrix.check == 'packed-install' || matrix.check == 'packed-plugins') && inputs.force != true }}
+        with:
+          checksum: ${{ needs.prepare.outputs.checksum }}
+
 
       # Run even for filtered releases: a core package must never publish plugin payloads.
       - run: pnpm guard:plugins
@@ -128,6 +133,8 @@ jobs:
           restore-keys: packed-npm-${{ runner.os }}-
       - run: pnpm check:packed-install
         if: ${{ matrix.check == 'packed-install' && inputs.force != true }}
+        env:
+          RELEASE_ARCHIVES: ${{ runner.temp }}/archives
       - run: pnpm exec vitest run scripts/__tests__/check-plugin-isolation.test.ts scripts/__tests__/plugin-package-gates.test.ts scripts/__tests__/agent-plugin-subpaths.test.ts scripts/__tests__/retired-plugin-packages.test.ts scripts/__tests__/standalone-agent-plugin.integration.test.ts
         if: ${{ matrix.check == 'isolation' && inputs.force != true }}
       - run: pnpm test:plugins:artifacts
@@ -137,8 +144,10 @@ jobs:
         if: ${{ matrix.check == 'content' && inputs.force != true }}
       - run: pnpm guard:plugins:packed
         if: ${{ matrix.check == 'packed-plugins' && inputs.force != true }}
+        env:
+          RELEASE_ARCHIVES: ${{ runner.temp }}/archives
 
-  # Finish lifecycle hooks while the independent checks run, without upload credentials.
+  # Finish lifecycle hooks before the guards inspect the release archives.
   prepare:
     needs: build
     runs-on: ubuntu-latest
@@ -154,7 +163,7 @@ jobs:
       - run: npm install -g npm@11
       - run: mkdir "$RUNNER_TEMP/archives"
       # The tag and manual filters are read as data by both phases.
-      - run: pnpm exec tsx scripts/publish-pending.ts --stage
+      - run: pnpm exec tsx scripts/publish-pending.ts --stage ${{ inputs.force != true && '--stage-checks' || '' }}
         env:
           PACKAGES: ${{ inputs.packages }}
           RELEASE_ARCHIVES: ${{ runner.temp }}/archives
@@ -186,17 +195,9 @@ jobs:
         with:
           checksum: ${{ needs.build.outputs.checksum }}
       - run: npm install -g npm@11
-      - uses: actions/download-artifact@v4
+      - uses: ./.github/actions/restore-release-archives
         with:
-          name: release-${{ github.sha }}
-          path: ${{ runner.temp }}
-      - working-directory: ${{ runner.temp }}
-        env:
-          CHECKSUM: ${{ needs.prepare.outputs.checksum }}
-        run: |
-          [[ "$CHECKSUM" =~ ^[0-9a-f]{64}$ ]]
-          printf '%s  release.tar\n' "$CHECKSUM" | sha256sum --check --strict
-          tar -xf release.tar
+          checksum: ${{ needs.prepare.outputs.checksum }}
       - run: pnpm exec tsx scripts/publish-pending.ts --from-stage
         env:
           PACKAGES: ${{ inputs.packages }}

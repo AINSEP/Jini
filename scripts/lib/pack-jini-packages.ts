@@ -60,6 +60,13 @@ export function tarballFileName({ name, version }: { name: string; version: stri
   return `${name.replace(/^@/, '').replace(/\//g, '-')}-${version}.tgz`;
 }
 
+/** Guards also inspect packages outside the release selection. Only the root archives can be uploaded. */
+export function stagedCheckArchive(directory: string, identity: { name: string; version: string }): string {
+  const filename = tarballFileName(identity);
+  const pending = join(directory, filename);
+  return existsSync(pending) ? pending : join(directory, 'check-only', filename);
+}
+
 /**
  * The `packages:` globs of `pnpm-workspace.yaml`, the one list of what is a workspace package.
  * Only the two shapes the file uses are supported — `dir/*` (one level) and a literal path — and

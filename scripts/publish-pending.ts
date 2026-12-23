@@ -20,7 +20,7 @@
  *   tsx scripts/publish-pending.ts --dry-run --only canvas # pack and run npm preflight, no upload
  */
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { appendFileSync, copyFileSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import { appendFileSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -217,8 +217,31 @@ function stagePackages(registry: Registry, pending: readonly string[], destinati
   for (const name of pending) {
     const entry = registry.get(name)!;
     const file = tarballFileName({ name, version: entry.pkg.version! });
-    copyFileSync(packAndCheck(name, entry), join(destination, file));
+    const archive = packAndCheck(name, entry);
+    try { copyFileSync(archive, join(destination, file)); }
+    finally { rmSync(dirname(archive), { recursive: true, force: true }); }
   }
+}
+
+function stageCheckOnlyPackages(registry: Registry, pending: readonly string[], destination: string): void {
+  const uploadable = new Set(pending);
+  const directories = [...registry].filter(([name, entry]) => entry.pkg.private !== true && !uploadable.has(name))
+    .map(([, entry]) => entry.dir);
+  if (directories.length === 0) return;
+  const checkOnly = join(destination, 'check-only');
+  mkdirSync(checkOnly);
+  const cache = mkdtempSync(join(tmpdir(), 'jini-pack-cache-'));
+  // Preserve coverage of filtered and already published packages without running their prepack hooks.
+  try {
+    execFileSync('npm', ['pack', '--offline', '--ignore-scripts', '--cache', cache, '--pack-destination', checkOnly, ...directories],
+      { stdio: 'inherit' });
+  } finally { rmSync(cache, { recursive: true, force: true }); }
+}
+
+function stageRelease(registry: Registry, pending: readonly string[], argv: readonly string[]): void {
+  const directory = stageDirectory();
+  stagePackages(registry, pending, directory);
+  if (argv.includes('--stage-checks')) stageCheckOnlyPackages(registry, pending, directory);
 }
 
 function stageDirectory(): string {
@@ -267,7 +290,7 @@ export async function main(): Promise<void> {
       for (const name of pending) rows.push([`${name}@${registry.get(name)!.pkg.version}`, 'planned: pending publication']);
       return;
     }
-    if (argv.includes('--stage')) return stagePackages(registry, pending, stageDirectory());
+    if (argv.includes('--stage')) return stageRelease(registry, pending, argv);
     const options = argv.includes('--from-stage') ? { prepared: stageDirectory() } : {};
     const tarballs = await preparePluginRelease({ repoRoot, registry, pending }, options);
     await uploadLevels(registry, tarballs, rows);
