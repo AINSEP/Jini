@@ -1,4 +1,4 @@
-import { isForm, openDraft, target } from './actions.mjs';
+import { isForm, openDraft, selected, target } from './actions.mjs';
 import { instantOf, keepZone, shiftDate, wallClock } from './pickers.mjs';
 import { hourHeight } from './timeline.mjs';
 
@@ -75,6 +75,18 @@ function nudged(value, { days = 0, minutes = 0 }, allDay) {
   return wallAt(value, days * dayMinutes + minutes);
 }
 
+// The buttons of an open event that move its end by one step, for a screen that cannot drag.
+const endSteps = { 'end-earlier': -1, 'end-later': 1 };
+
+// A save closes the event; it opens again so that the button can be pressed again.
+function reopen({ root, state, render }, action) {
+  const said = root.querySelector('[role="status"]').textContent;
+  state.mode = 'details';
+  render();
+  root.querySelector('[role="status"]').textContent = said;
+  root.querySelector(`[data-action="${action}"]`)?.focus();
+}
+
 // The end a dragged handle would give, drawn before it is dropped. Without a time scale the days it
 // would cover are marked instead.
 function resizePreview({ root, text, wall }) {
@@ -101,7 +113,8 @@ function resizePreview({ root, text, wall }) {
   };
 }
 
-function bindMove({ root, listen, state, save, moveHost, notify, text }) {
+function bindMove(context) {
+  const { root, listen, state, save, moveHost, notify, text } = context;
   const wall = wallClock({ timeZone: state.timeZone });
   const preview = resizePreview({ root, text, wall });
   const local = (item, value) => item.allDay ? value : wall(value);
@@ -162,6 +175,15 @@ function bindMove({ root, listen, state, save, moveHost, notify, text }) {
     const { item, resizing } = dropped;
     apply(dropped, resizing ? { end: draggedEnd(dropped, wall) }
       : { start: movedStart({ ...dropped, start: local(item, item.start), allDay: item.allDay }) });
+  });
+
+  listen('click', async (event) => {
+    const { action } = event.target.closest('button[data-action]')?.dataset ?? {};
+    const item = Object.hasOwn(endSteps, action ?? '') && selected(state);
+    if (!item) return;
+    const step = item.allDay ? { days: endSteps[action] } : { minutes: endSteps[action] * slot };
+    const patch = { end: nudged(local(item, item.end), step, item.allDay) };
+    if (await apply({ item, hosted: false }, patch)) reopen(context, action);
   });
 
   // The same moves from the keyboard. The card keeps focus, so the keys can be repeated.

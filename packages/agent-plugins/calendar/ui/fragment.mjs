@@ -47,6 +47,15 @@ function deleteLabel({ text, scope }) {
   return scope === 'series' ? text.deleteSeries : text.deleteEvent;
 }
 
+// Moves the end without the editor or a drag, which a touch screen cannot do. Only for an event
+// that can be resized.
+function lengthControls({ text, event }) {
+  if (event.originalStart || event.recurrence) return '';
+  const button = (action, label) => `<button type="button" data-action="${action}">${escape(label)}</button>`;
+  const [earlier, later] = event.allDay ? [text.endDayEarlier, text.endDayLater] : [text.endEarlier, text.endLater];
+  return `<div>${button('end-earlier', earlier)} ${button('end-later', later)}</div>`;
+}
+
 function details({ text, event, mode, scope, locale, timeZone }) {
   const deleting = mode === 'delete';
   return `<aside class="jini-calendar__panel">
@@ -54,6 +63,7 @@ function details({ text, event, mode, scope, locale, timeZone }) {
     <div>${escape(detailDates(event, locale, timeZone))}</div>
     <strong>${escape(event.location)}</strong>
     <div class="jini-calendar__notes">${escape(event.notes)}</div>
+    ${deleting ? '' : lengthControls({ text, event })}
     ${deleting
       ? `<button data-action="confirm-delete" type="button">${escape(deleteLabel({ text, scope }))}</button>`
       : `<div><button data-action="edit" type="button">${escape(text.edit)}</button> <button type="button" data-action="delete">${escape(text.delete)}</button></div>`}

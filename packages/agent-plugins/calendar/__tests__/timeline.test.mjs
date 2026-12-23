@@ -118,7 +118,7 @@ test('month and list cards carry no time layout', () => {
 
 async function mount(t, {
   now = '2026-03-03T10:40:30Z', view = 'week', today, events = [], timeZone = 'UTC',
-  layout = { hour: 40, row: 0 }, observer,
+  layout = { hour: 40, row: 0 }, observer, saved,
 } = {}) {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.parse(now) });
   const { window } = new JSDOM(html);
@@ -132,7 +132,7 @@ async function mount(t, {
   Object.defineProperty(window.HTMLElement.prototype, 'offsetHeight', { configurable: true, get: () => layout.row });
   if (observer) window.ResizeObserver = observer;
   const calls = [];
-  const app = mountCalendar({ root, invoke(name, input) { calls.push({ name, input }); return { events }; } },
+  const app = mountCalendar({ root, invoke(name, input) { calls.push({ name, input }); return { events, event: saved }; } },
     { timeZone, locale: 'en-GB' });
   t.after(() => { app.destroy(); window.close(); });
   await app.ready;
@@ -219,6 +219,15 @@ test('a resize preview keeps the column of its event, and a day without its card
   fire(find('[data-day="2026-03-04"] [data-hour="1"]'), 'dragover', 1.2 * 40);
   assert.deepEqual(lane('2026-03-03'), ['1', '1', '2']);
   assert.deepEqual(lane('2026-03-04'), ['', '', '']);
+});
+
+test('an open event has buttons that move its end by half an hour, and stays open', async (t) => {
+  const { find, calls } = await mount(t, { events: [meeting], saved: meeting });
+  find('[data-action="select"]').click();
+  find('[data-action="end-later"]').click();
+  await setImmediate();
+  assert.deepEqual([calls[1].name, calls[1].input.end], ['calendar_update_event', '2026-03-03T12:30:00']);
+  assert.ok(find('aside [data-action="end-earlier"]'));
 });
 
 test('dragging a long event by its middle moves it by the hours dragged', async (t) => {

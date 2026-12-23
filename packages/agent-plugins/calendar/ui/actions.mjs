@@ -5,7 +5,7 @@ export function target({ event }) {
   return { eventId: event.id, etag: event.etag, currentTitle: event.title, currentStart: event.start };
 }
 
-function selected(state) {
+export function selected(state) {
   return state.events.find((item) =>
     item.id === state.selected && (!state.originalStart || item.originalStart === state.originalStart));
 }

@@ -320,6 +320,7 @@ function requests({ root, listeners, state, invoke, host, render, notify, text }
     if (code) return notify(code);
     // A failed reload keeps its own message.
     if (loaded) confirm(name);
+    return loaded;
   }
 
   function confirm(name) {
