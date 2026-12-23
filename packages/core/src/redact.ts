@@ -33,7 +33,8 @@
  */
 
 import type { JsonValue } from './primitives/json.js';
-import { CATEGORY, STRUCTURED_SECRET_FIELD_RE, looksLikeKeySecret, type SecretRedactionOptions } from './redaction-patterns.js';
+import { CATEGORY, looksLikeKeySecret, type SecretRedactionOptions } from './redaction-patterns.js';
+import { isOrdinaryValue, isPlainTokenName, secretFieldLabel } from './redaction-label-names.js';
 import { collectCardSpans, collectSpans, firstPiiCategory } from './redaction-collectors.js';
 import { mergeSpans } from './redaction-spans.js';
 import { EXACT_SECRET_MARKER } from './redaction-exact-secrets.js';
@@ -134,7 +135,19 @@ function isLabeledValue(key: string, value: JsonValue, options: SecretRedactionO
   if (options.policy === 'exact-only') return false;
   // Ordinary data keys use value shapes to distinguish credentials from identifiers.
   if (key.toLowerCase() === 'key') return typeof value === 'string' && looksLikeKeySecret(value);
-  return STRUCTURED_SECRET_FIELD_RE.test(key) && !isCredentialSettings(key, value);
+  const found = secretFieldLabel({ key });
+  if (!found) return false;
+  if (found.position === 'ending' && isOrdinaryField(key, found.label, value)) return false;
+  return !isCredentialSettings(found.label, value);
+}
+
+/** A longer name (`sort_key`, `next_token`) whose value is not what a credential field holds. */
+function isOrdinaryField(key: string, label: string, value: JsonValue): boolean {
+  const word = label.toLowerCase();
+  if (word === 'key') return !(typeof value === 'string' && looksLikeKeySecret(value));
+  if (word === 'token' && isPlainTokenName({ text: key, labelEnd: key.length })) return true;
+  if (typeof value !== 'string' && typeof value !== 'number') return false;
+  return isOrdinaryValue({ label, value: String(value) });
 }
 
 function isCredentialSettings(key: string, value: JsonValue): boolean {

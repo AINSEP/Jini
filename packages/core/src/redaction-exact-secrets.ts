@@ -1,4 +1,5 @@
 import { CATEGORY, GENERATED_MARKER, MASK_AWARE_LABELED_SECRET_RE, URL_SECRET_PARAM_RE } from './redaction-patterns.js';
+import { secretNamePosition } from './redaction-label-names.js';
 import { collectMatches, mergeSpans, startsSeparateSpan, type Span, type AddSpan, type SpanPass } from './redaction-spans.js';
 
 const LONG_SECRET_LENGTH = 12;
@@ -88,7 +89,9 @@ function exactSyntaxRanges({ text }: { text: string }, _options = {}): Span[] {
   const add: AddSpan = (start, end) => { ranges.push({ start, end, category: 'syntax' }); };
   const pass = { text, add };
   collectMatches({ pass, regex: new RegExp(`${GENERATED_MARKER}|\\[redacted\\]`, 'gi'), spanOf: (m, at) => ({ start: at, end: at + m[0].length, category: 'syntax' }) });
-  collectMatches({ pass, regex: MASK_AWARE_LABELED_SECRET_RE, spanOf: (m, at) => ({ start: at, end: at + m[0].length - 1, category: 'syntax' }) });
+  collectMatches({ pass, regex: MASK_AWARE_LABELED_SECRET_RE, spanOf: (m, at) => secretNamePosition({ text, index: at, open: m[1], close: m[3] })
+    ? { start: at, end: at + m[0].length - 1, category: 'syntax' }
+    : undefined });
   collectMatches({ pass, regex: /\bBearer\s+|\bhttps?:\/\/|(?:x-api-key|api-key|x-goog-api-key)\s*[:=]\s*/gi, spanOf: (m, at) => ({ start: at, end: at + m[0].length, category: 'syntax' }) });
   collectMatches({ pass, regex: URL_SECRET_PARAM_RE, spanOf: (m, at) => ({ start: at, end: at + m[0].indexOf('=') + 1, category: 'syntax' }) });
   return mergeSpans(ranges);
