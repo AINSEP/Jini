@@ -37,10 +37,11 @@ it.each(['timeout', 'withdrawal', 'answer'] as const)('resumes slow-run notices 
 
 it('pauses the slow-run notice for a delete card until the wait ends', async () => {
   const lifecycle = { suspendSlowRunNotice: vi.fn(), resumeSlowRunNotice: vi.fn() };
-  const answer = Promise.withResolvers<{ approved: boolean }>();
-  const requestApproval = vi.fn(() => answer.promise);
+  let settle!: (answer: { approved: boolean }) => void;
+  const answer = new Promise<{ approved: boolean }>(resolve => { settle = resolve; });
+  const requestApproval = vi.fn(() => answer);
   const scope = { lifecycle, options: { nativeDeleteApproval: { requestApproval } } } as unknown as ExecutorScope;
-  const { staged } = sessionBinding({ scope, input: { runId: 'run' },
+  const { staged } = sessionBinding({ scope, input: { runId: 'run', agentId: 'agent', prompt: 'Review requested changes', cwd: '.' },
     launch: {} as Parameters<typeof sessionBinding>[0]['launch'],
     staged: { prepared: { resources: {} } } as Parameters<typeof sessionBinding>[0]['staged'] });
   const controller = new AbortController();
@@ -50,7 +51,7 @@ it('pauses the slow-run notice for a delete card until the wait ends', async () 
   expect(lifecycle.resumeSlowRunNotice).not.toHaveBeenCalled();
   controller.abort();
   expect(lifecycle.resumeSlowRunNotice).toHaveBeenCalledExactlyOnceWith({ runId: 'run' });
-  answer.resolve({ approved: false });
+  settle({ approved: false });
   await pending;
   expect(lifecycle.resumeSlowRunNotice).toHaveBeenCalledOnce();
 });
