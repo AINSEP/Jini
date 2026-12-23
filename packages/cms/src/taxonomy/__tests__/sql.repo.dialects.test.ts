@@ -55,6 +55,28 @@ function assign(contentId: string, termId: string, addedAt = T0, contentType = "
 describeEachDialect<Bundle>({ title: "taxonomy repo", options: { tables: TABLES, createTables, make: bundleFor }, body: (make) => {
     let ctx!: Bundle;
     const makeRepo = () => ((ctx = make()), ctx.taxonomies);
+    test("a concurrent term lock reads the status committed by the first transaction", async () => {
+      const { taxonomies, terms } = make();
+      await taxonomies.insert(taxonomy("topics"));
+      const row = term("middle", "topics");
+      await terms.insert(row);
+      const locked = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+
+      const first = terms.withMergeLock({ termIds: [row.id], fn: async () => {
+        locked.resolve();
+        await release.promise;
+        await terms.update({ ...row, status: "deprecated", version: 2 });
+      } });
+      await locked.promise;
+      const second = terms.withMergeLock({ termIds: [row.id], fn: () => terms.findByIdFull({ id: row.id }) });
+      release.resolve();
+
+      const [, updated] = await Promise.all([first, second]);
+      assert.equal(updated?.status, "deprecated");
+      assert.equal(updated?.version, 2);
+    });
+
     test("insert round-trips every field incl. the hierarchical boolean", async () => {
       const repo = makeRepo();
       const row = taxonomy("t1", { hierarchical: true, version: 3 });

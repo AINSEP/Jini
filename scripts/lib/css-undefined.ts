@@ -104,13 +104,14 @@ function scriptDefinitions(file: string): Declaration[] {
 
 function unreadableNames(value: string, known: ReadonlySet<string>): string[] {
   const missing: string[] = [];
-  for (let start = value.indexOf('var('); start >= 0;) {
-    const { name, fallback, end } = varAt(value, start);
+  const references = /(?<![\w-])var\(/g;
+  for (let match = references.exec(value); match; match = references.exec(value)) {
+    const { name, fallback, end } = varAt(value, match.index);
     if (!known.has(name)) {
       if (fallback !== undefined) missing.push(...unreadableNames(fallback, known));
       else if (name.startsWith('--jini-')) missing.push(name);
     }
-    start = value.indexOf('var(', end);
+    references.lastIndex = end + 1;
   }
   return missing;
 }
