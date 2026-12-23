@@ -45,7 +45,15 @@ export function modelProbeTimeoutMs({ agentId }: { agentId: string }, _optional:
 /** Shared CLI-subcommand adapter. Output parsers are pure def-owned functions, not vendor tools. */
 export async function probeCliSubcommand({ context, config, deps, signal }: { context: ModelDiscoveryContext; config: AgentDiscoveryConfiguration; deps: ModelDiscoveryDeps; signal: AbortSignal }, _optional: Record<string, never> = {}): Promise<ModelProbeResult> {
   const timeoutMs = config.timeoutMs ?? 8_000;
-  const { stdout } = await withModelProbeTimeout({ work: active => deps.process.run({ context, args: config.args || [], signal: active, timeoutMs }), timeoutMs }, { parent: signal });
+  const { stdout } = await withModelProbeTimeout({ timeoutMs, work: async active => {
+    const run = (args: readonly string[]) => deps.process.run({ context, args, signal: active, timeoutMs });
+    try { return await run(config.args ?? []); }
+    catch (error) {
+      // Both listings share one deadline so disk-cache recovery retains its reserved time.
+      if (!config.fallbackArgs || active.aborted) throw error;
+      return run(config.fallbackArgs);
+    }
+  } }, { parent: signal });
   const models = config.parse?.({ stdout });
   if (!models) throw new ModelProbeError('malformed-response');
   // The bracketed class is `\s` minus line terminators, so neither end of the line can slide into

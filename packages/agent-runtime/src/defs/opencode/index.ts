@@ -1,7 +1,8 @@
+import { parseOpenCodeModels } from './model-listing.js';
 import { readOpenCodeServiceFailure } from '../../opencode-log.js';
 import { probeOpenCodeConfiguredSettings, verifyOpenCodeLaunchModel } from './model-discovery.js';
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
-import { DEFAULT_MODEL_OPTION, nonDefaultFlag, parseLineSeparatedModels } from '../shared.js';
+import { DEFAULT_MODEL_OPTION, nonDefaultFlag } from '../shared.js';
 import { agentCapabilities } from '../../runtime-state.js';
 import type { RuntimeAgentDef, RuntimeBuildOptions, RuntimeContext } from '@jini-ai/core/contracts/agents';
 
@@ -32,7 +33,7 @@ function resumeArgs(runtimeContext: RuntimeContext): string[] {
 }
 
 export const opencodeAgentDef = {
-  ...createAgentModelDiscovery('opencode', { fallbackModels: (): readonly import('@jini-ai/core/contracts/agents').RuntimeModelOption[] => opencodeAgentDef.fallbackModels, args: ['models'], parse: parseLineSeparatedModels, configuredSettings: probeOpenCodeConfiguredSettings, listingNamesProviders: true }),
+  ...createAgentModelDiscovery('opencode', { fallbackModels: (): readonly import('@jini-ai/core/contracts/agents').RuntimeModelOption[] => opencodeAgentDef.fallbackModels, args: ['models', '--verbose'], fallbackArgs: ['models'], parse: parseOpenCodeModels, configuredSettings: probeOpenCodeConfiguredSettings, listingNamesProviders: true }),
     id: 'opencode',
     validateLaunchModel: verifyOpenCodeLaunchModel,
     supportsIsolatedNativeToolAccess: true,

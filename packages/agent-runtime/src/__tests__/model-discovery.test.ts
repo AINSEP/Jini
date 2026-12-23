@@ -108,7 +108,7 @@ describe('OpenCode discovery provenance', () => {
     };
     const def = AGENT_DEFS.find(row => row.id === 'opencode')!;
     const catalog = await def.discoverModels!({ context: scope }, { deps: fake.deps });
-    expect(commands).toEqual([['debug', 'config'], ['models']]);
+    expect(commands).toEqual([['debug', 'config'], ['models', '--verbose']]);
     expect(catalog.configuredProviders).toEqual([
       { id: 'inline', source: 'config-file' }, { id: 'merged', source: 'config-file' }, { id: 'previous', source: 'cli' },
     ]);
