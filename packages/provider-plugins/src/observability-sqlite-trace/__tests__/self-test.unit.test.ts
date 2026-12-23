@@ -7,6 +7,8 @@ import type {
 import { createObservabilityServer } from '@jini-ai/observability/server';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { createSqliteAiTraceSink } from '../ai-trace-sink.js';
+import { openDefaultLocalTrace } from '../default.js';
+import { openSqliteTraceDatabase, openSqliteTraceReadConnection as openReader } from '../load.js';
 import { createSqliteTraceObservabilityPort } from '../observability-port.js';
 import { createTraceObservabilityReader } from '../observability-reader.js';
 import { createSqliteTraceStore } from '../store.js';
@@ -59,6 +61,18 @@ it('passes every check on a real trace file and leaves its row out of lists and 
   expect((await reader.readError!({ errorId: result.errorId })).row).not.toBeNull();
   expect((await reader.readErrorGroups!({ since: 0 })).rows).toEqual([]);
   expect(sent).toEqual([]);
+});
+
+it('reads its row back straight after saving, through the real store and reader, with no flush of its own', async () => {
+  const server = createObservabilityServer({
+    appName: 'test', dataDir: folder,
+    openStore: (required, options) => openDefaultLocalTrace(required, { ...options, open: openSqliteTraceDatabase, openReader }),
+  }, { sampling: false, freezes: false });
+  try {
+    expect(await server.selfTest!()).toMatchObject({ saved: 'pass', readBack: 'pass' });
+  } finally {
+    await server.close();
+  }
 });
 
 it('does not claim masking was proven when no message text is saved', async () => {
