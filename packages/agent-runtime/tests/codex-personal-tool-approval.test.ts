@@ -129,6 +129,7 @@ test('a directory approval releases ordinary deletes but declines additional com
     [95, 'decline', { additionalPermissions: { network: { enabled: true } } }],
     [96, 'decline', { networkApprovalContext: { host: 'example.test', protocol: 'https' } }],
     [97, 'decline', { reason: 'Requires network access for the requested command.' }],
+    [98, 'accept', { proposedExecpolicyAmendment: ['rm', 'draft.txt'] }],
   ] as const) {
     feed({ id, method, params: { ...owner, itemId: String(id), command: 'rm draft.txt', ...extra } });
     await vi.waitFor(() => expect(sent).toContainEqual({ id, result: { decision } }));

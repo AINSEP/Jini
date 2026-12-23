@@ -27,11 +27,11 @@ function permitsOrdinaryWork(policy: unknown) {
 }
 
 function requestsAdditionalAuthority({ kind, reason, additionalPermissions, networkApprovalContext,
-  proposedExecpolicyAmendment, proposedNetworkPolicyAmendments, grantRoot }: Frame) {
+  proposedNetworkPolicyAmendments, grantRoot }: Frame) {
   // Older requests may carry the permission justification only as prose.
   if (typeof reason === 'string' && reason.trim()) return true;
   if (kind != null && kind !== 'command') return true;
-  if (additionalPermissions != null || networkApprovalContext != null || proposedExecpolicyAmendment != null) return true;
+  if (additionalPermissions != null || networkApprovalContext != null) return true;
   if (grantRoot != null) return true;
   return Array.isArray(proposedNetworkPolicyAmendments)
     ? proposedNetworkPolicyAmendments.length > 0 : proposedNetworkPolicyAmendments != null;

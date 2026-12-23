@@ -142,6 +142,7 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
     const accepted = deletes && await deletes.approve(frame.method, frame.params as Frame, this.launchApprovalPolicy).catch(() => false);
     if (this.closing) return;
     const open = this.owner && !this.cancelPending && this.deletes === deletes;
+    // Plain acceptance decides only this call. Applying a proposed rule needs a different reply.
     this.send({ id: frame.id, result: { decision: accepted && open ? 'accept' : 'decline' } });
   }
 
